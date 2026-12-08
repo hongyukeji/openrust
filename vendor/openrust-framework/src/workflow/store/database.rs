@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, time::Duration};
 
 use jiff::{Timestamp, tz::TimeZone};
 
-use super::{Claim, Created, Entry, Lease, NewRun, Outcome, RunRecord};
+use super::{Claim, Created, Delivery, Entry, Lease, NewRun, Outcome, RunRecord, Waited};
 use crate::workflow::{RunId, Status};
 use crate::{
     Result,
@@ -288,6 +288,183 @@ impl DatabaseStore {
             .collect()
     }
 
+    pub async fn wait(&self, id: RunId, lease: &Lease, token: &str, number: u32) -> Result<Waited> {
+        if number == 0 {
+            return Err(fail("工作流恢复值从 1 开始编号"));
+        }
+        let key = id.to_string();
+        let mut tx = self.connection.begin_transaction().await?;
+        if self.holding(&mut tx, &key, lease).await?.is_none() {
+            tx.roll_back(None).await?;
+            return Ok(Waited::Lost);
+        }
+        tx.table(self.settings.waits_table.as_str())
+            .insert_or_ignore(&[Record::from([
+                ("token".into(), token.into()),
+                ("run_id".into(), key.as_str().into()),
+            ])])
+            .await?;
+        let owner = tx
+            .table(self.settings.waits_table.as_str())
+            .r#where("token", "=", token)
+            .lock_for_update()
+            .first_row()
+            .await?
+            .ok_or_else(|| fail("工作流等待记录缺失"))?;
+        let owner: RunId = text(&owner, "run_id")?.parse()?;
+        if owner != id {
+            tx.roll_back(None).await?;
+            return Ok(Waited::Taken(owner));
+        }
+        let value = tx
+            .table(self.settings.resumes_table.as_str())
+            .r#where("run_id", "=", key.as_str())
+            .r#where("token", "=", token)
+            .r#where("number", "=", i64::from(number))
+            .first_row()
+            .await?;
+        let result = match value {
+            Some(row) => Waited::Value(text(&row, "value")?.into()),
+            None => Waited::Waiting,
+        };
+        let waiting = if matches!(result, Waited::Waiting) {
+            i64::from(number).into()
+        } else {
+            Value::Null
+        };
+        tx.table(self.settings.waits_table.as_str())
+            .r#where("token", "=", token)
+            .r#where("run_id", "=", key.as_str())
+            .update(Record::from([
+                ("number".into(), waiting),
+                ("resumed_at".into(), Value::Null),
+            ]))
+            .await?;
+        tx.commit().await?;
+        Ok(result)
+    }
+
+    pub async fn stop_waiting(&self, id: RunId, lease: &Lease, token: &str) -> Result<bool> {
+        let key = id.to_string();
+        let mut tx = self.connection.begin_transaction().await?;
+        if self.holding(&mut tx, &key, lease).await?.is_none() {
+            tx.roll_back(None).await?;
+            return Ok(false);
+        }
+        tx.table(self.settings.waits_table.as_str())
+            .r#where("token", "=", token)
+            .r#where("run_id", "=", key.as_str())
+            .update(Record::from([
+                ("number".into(), Value::Null),
+                ("resumed_at".into(), Value::Null),
+            ]))
+            .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    pub async fn resume(&self, token: &str, value: String) -> Result<Delivery> {
+        // 与等待和终态结算使用相同的运行锁顺序，串行分配恢复编号。
+        for _ in 0..10 {
+            let Some(row) = self
+                .connection
+                .table(self.settings.waits_table.as_str())
+                .use_write_connection()
+                .r#where("token", "=", token)
+                .first_row()
+                .await?
+            else {
+                return Ok(Delivery::NotFound);
+            };
+            let key = text(&row, "run_id")?.to_owned();
+            let mut tx = self.connection.begin_transaction().await?;
+            tx.table(self.settings.runs_table.as_str())
+                .r#where("id", "=", key.as_str())
+                .update(Record::from([("id".into(), key.as_str().into())]))
+                .await?;
+            let owner = tx
+                .table(self.settings.waits_table.as_str())
+                .r#where("token", "=", token)
+                .lock_for_update()
+                .first_row()
+                .await?;
+            let Some(owner) = owner else {
+                tx.commit().await?;
+                return Ok(Delivery::NotFound);
+            };
+            if text(&owner, "run_id")? != key {
+                tx.roll_back(None).await?;
+                continue;
+            }
+            let run = tx
+                .table(self.settings.runs_table.as_str())
+                .r#where("id", "=", key.as_str())
+                .first_row()
+                .await?
+                .map(decode)
+                .transpose()?;
+            if run.is_none_or(|run| run.status.has_ended()) {
+                tx.commit().await?;
+                return Ok(Delivery::NotFound);
+            }
+            let last = tx
+                .table(self.settings.resumes_table.as_str())
+                .r#where("run_id", "=", key.as_str())
+                .r#where("token", "=", token)
+                .order_by_desc("number")
+                .first_row()
+                .await?;
+            let number = match last {
+                Some(row) => integer(&row, "number")?
+                    .checked_add(1)
+                    .ok_or_else(|| fail("工作流恢复值编号溢出"))?,
+                None => 1,
+            };
+            tx.table(self.settings.resumes_table.as_str())
+                .insert(&[Record::from([
+                    ("run_id".into(), key.as_str().into()),
+                    ("token".into(), token.into()),
+                    ("number".into(), number.into()),
+                    ("value".into(), value.as_str().into()),
+                    ("created_at".into(), date(Timestamp::now())),
+                ])])
+                .await?;
+            let due = !matches!(owner.get("number"), Some(Value::Null))
+                && integer(&owner, "number")? <= number;
+            if due {
+                tx.table(self.settings.waits_table.as_str())
+                    .r#where("token", "=", token)
+                    .r#where("run_id", "=", key.as_str())
+                    .update(Record::from([(
+                        "resumed_at".into(),
+                        date(Timestamp::now()),
+                    )]))
+                    .await?;
+            }
+            tx.commit().await?;
+            let id = key.parse()?;
+            return Ok(if due {
+                Delivery::Due(id)
+            } else {
+                Delivery::Queued(id)
+            });
+        }
+        Err(fail("工作流 token 所有权变更过于频繁"))
+    }
+
+    pub async fn waiting(&self, token: &str) -> Result<Option<RunId>> {
+        let row = self
+            .connection
+            .table(self.settings.waits_table.as_str())
+            .use_write_connection()
+            .r#where("token", "=", token)
+            .where_not_null("number")
+            .first_row()
+            .await?;
+        row.map(|row| Ok(text(&row, "run_id")?.parse()?))
+            .transpose()
+    }
+
     pub async fn set_attributes(
         &self,
         id: RunId,
@@ -421,6 +598,14 @@ fn optional_text(row: &Row, key: &str) -> Result<Option<String>> {
     match row.get(key) {
         Some(Value::Null) => Ok(None),
         _ => Ok(Some(text(row, key)?.into())),
+    }
+}
+
+fn integer(row: &Row, key: &str) -> Result<i64> {
+    match row.get(key) {
+        Some(Value::Integer(value)) => Ok(*value),
+        Some(Value::Unsigned(value)) => Ok(i64::try_from(*value)?),
+        _ => Err(fail(format!("无效的工作流整数列 {key}"))),
     }
 }
 

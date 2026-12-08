@@ -47,3 +47,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `46101165e1826acece961a56ab01c4db5850df73` 接续，补齐 `record`、`entries`、`set_attributes`、`renew`、`release`。通过事务锁定运行记录并核对租约，实现步骤更新、属性替换和终态的唯一键及 token 回收。
 - Rust 1.95.0／WSL2 的 `workflow_tables` 三库实际消费者通过，覆盖步骤重放、旧租约写入及续租拒绝、再次领取、终态释放和 token 重用。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-db-journal/`。恢复、取消、重试、查询、清理和完整 Store 装配继续开放。
+
+## 数据库 Store 等待与恢复值
+
+- 从 `4193bdb1baeb38babc3bbaf5753db2bf2e565991` 接续，实现 `wait`、`stop_waiting`、`resume` 和 `waiting`，使用事务与一致的运行锁顺序保护 token 所有权、按序编号和可重放的恢复值。
+- Rust 1.95.0／WSL2 的 `workflow_tables` 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 实际运行通过。验收包括提前恢复值、两个并发恢复请求分别编号、等待取消、重复读取、重新领取以及旧租约拒绝。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-db-resume/`。取消、失败重试、查询、清理、完整 Store 装配及独立 Worker 仍开放。

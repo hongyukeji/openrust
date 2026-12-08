@@ -5,7 +5,10 @@ use openrust::{
     time::Timestamp,
     workflow::{
         RunId, Status,
-        store::{Claim, Created, DatabaseStore, Entry, EntryStatus, Kind, NewRun, Outcome},
+        store::{
+            Claim, Created, DatabaseStore, Delivery, Entry, EntryStatus, Kind, NewRun, Outcome,
+            Waited,
+        },
     },
 };
 use openrust::{
@@ -105,6 +108,53 @@ async fn verify_tables(
         store.find(id).await.unwrap().unwrap().status,
         Status::Running
     );
+    assert_eq!(
+        store.resume("unknown-token", "null".into()).await.unwrap(),
+        Delivery::NotFound
+    );
+    assert_eq!(
+        store.resume("workflow-token", "1".into()).await.unwrap(),
+        Delivery::Queued(id)
+    );
+    assert_eq!(
+        store.wait(id, &lease, "workflow-token", 1).await.unwrap(),
+        Waited::Value("1".into())
+    );
+    assert_eq!(
+        store.wait(id, &lease, "workflow-token", 3).await.unwrap(),
+        Waited::Waiting
+    );
+    assert_eq!(store.waiting("workflow-token").await.unwrap(), Some(id));
+    let (a, b) = tokio::join!(
+        store.resume("workflow-token", "2".into()),
+        store.resume("workflow-token", "3".into())
+    );
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert!(matches!(
+        (a, b),
+        (Delivery::Queued(_), Delivery::Due(_)) | (Delivery::Due(_), Delivery::Queued(_))
+    ));
+    let second = store.wait(id, &lease, "workflow-token", 2).await.unwrap();
+    let third = store.wait(id, &lease, "workflow-token", 3).await.unwrap();
+    assert!(
+        matches!((&second, &third), (Waited::Value(a), Waited::Value(b)) if (a == "2" && b == "3") || (a == "3" && b == "2"))
+    );
+    assert_eq!(
+        store.wait(id, &lease, "workflow-token", 2).await.unwrap(),
+        second
+    );
+    assert_eq!(store.waiting("workflow-token").await.unwrap(), None);
+    assert_eq!(
+        store.wait(id, &lease, "workflow-token", 4).await.unwrap(),
+        Waited::Waiting
+    );
+    assert!(
+        store
+            .stop_waiting(id, &lease, "workflow-token")
+            .await
+            .unwrap()
+    );
+    assert_eq!(store.waiting("workflow-token").await.unwrap(), None);
     let mut step = Entry::pending(Kind::Step, "prepare", now);
     step.tries = 1;
     assert!(store.record(id, &lease, step.clone()).await.unwrap());
@@ -151,6 +201,14 @@ async fn verify_tables(
         panic!("expected new lease")
     };
     assert_ne!(next, lease);
+    assert_eq!(
+        store.wait(id, &lease, "workflow-token", 3).await.unwrap(),
+        Waited::Lost
+    );
+    assert_eq!(
+        store.wait(id, &next, "workflow-token", 3).await.unwrap(),
+        third
+    );
     assert_eq!(entries[0].output.as_deref(), Some("42"));
     assert_eq!(entries[0].tries, 2);
     assert!(!store.record(id, &lease, step).await.unwrap());
