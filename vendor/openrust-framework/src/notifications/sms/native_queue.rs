@@ -1,0 +1,164 @@
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::{
+    Result,
+    contracts::queue::JobHandler,
+    database::{DatabaseError, Db},
+    notifications::{
+        NotificationResult, channels::ChannelResponse, delivery, new_id,
+        send_queued_notifications::stop_sms, sms_delivery::SmsTicket,
+    },
+    queue::{DispatchOptions, JobContext, Payload, QueueError, QueueFuture, QueueResult},
+    support::facades::{Config, Crypt, Facade, Queue},
+};
+
+use super::{QueuedSmsStatus as Status, Sms, SmsMessage};
+
+#[derive(Serialize, Deserialize)]
+struct Message {
+    sender: String,
+    message: SmsMessage,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Job {
+    ticket: SmsTicket,
+    encrypted_message: String,
+}
+
+pub(in crate::notifications) struct NativeSmsDelivery;
+
+impl NativeSmsDelivery {
+    pub(in crate::notifications) const NAME: &'static str = "sms.deliver.v1";
+}
+
+fn configured_name(key: &str) -> Result<Option<String>> {
+    match Config::get(key)? {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(name)) if !name.trim().is_empty() => Ok(Some(name)),
+        _ => Err(crate::fail(format!("短信队列配置 {key} 无效"))),
+    }
+}
+
+pub(crate) async fn queue_native(
+    sender: Option<String>,
+    message: SmsMessage,
+    mut options: DispatchOptions,
+) -> Result<()> {
+    let sender = Sms::get_facade_root()?.select_profile(sender.as_deref())?;
+    if options.connection.is_none() {
+        options.connection = configured_name("sms.queue_connection")?;
+    }
+    if options.queue.is_none() {
+        options.queue = configured_name("sms.queue")?;
+    }
+    let queue = Queue::get_facade_root()?;
+    queue.connection(options.connection.as_deref())?;
+    let encrypted_message =
+        Crypt::encrypt_string(serde_json::to_vec(&Message { sender, message })?)?;
+    let dispatch = move || async move { dispatch_native(encrypted_message, options).await };
+    if Db::has_active_transaction()? {
+        Db::after_commit(move || async move {
+            dispatch()
+                .await
+                .map_err(|error| DatabaseError::AfterCommit {
+                    source: error.into(),
+                })
+        })
+        .await?;
+    } else {
+        dispatch().await?;
+    }
+    Ok(())
+}
+
+async fn dispatch_native(encrypted_message: String, options: DispatchOptions) -> Result<()> {
+    let ticket = SmsTicket::admit().await?;
+    let payload = Payload::new(
+        NativeSmsDelivery::NAME,
+        serde_json::to_value(Job {
+            ticket,
+            encrypted_message,
+        })?,
+    )?;
+    crate::log::context::Context::scope(
+        Queue::dispatch(payload, options, None),
+        Default::default(),
+        [(crate::log::context::SENSITIVE_DATA.to_owned(), json!(true))]
+            .into_iter()
+            .collect(),
+    )
+    .await??;
+    Ok(())
+}
+
+impl JobHandler for NativeSmsDelivery {
+    fn handle<'a>(
+        &'a self,
+        context: &'a mut JobContext<'_>,
+        payload: &'a Payload,
+    ) -> QueueFuture<'a, QueueResult<()>> {
+        Box::pin(async move {
+            let result = deliver(context, payload).await;
+            result.map_err(|source| QueueError::Execution {
+                source: Arc::new(source),
+            })
+        })
+    }
+}
+
+async fn deliver(context: &mut JobContext<'_>, payload: &Payload) -> NotificationResult<()> {
+    crate::log::context::Context::add_hidden(crate::log::context::SENSITIVE_DATA, json!(true))
+        .map_err(delivery)?;
+    let job: Job = serde_json::from_value(payload.data().clone()).map_err(|error| {
+        context.fail_without_retry();
+        delivery(error)
+    })?;
+    let message: Message = Crypt::decrypt_string(&job.encrypted_message)
+        .map_err(delivery)
+        .and_then(|bytes| serde_json::from_slice(&bytes).map_err(delivery))
+        .inspect_err(|_| context.fail_without_retry())?;
+    let ledger = job
+        .ticket
+        .ledger()
+        .inspect_err(|_| context.fail_without_retry())?;
+    let status = ledger
+        .status()
+        .await
+        .inspect_err(|_| context.fail_without_retry())?;
+    let previous = match status {
+        Some(Status::Accepted) => return Ok(()),
+        Some(previous @ (Status::Ready | Status::Retryable)) => previous,
+        _ => return stop_sms(context, ledger.id(), status),
+    };
+    let owner = new_id()?;
+    if !ledger
+        .claim(previous, &owner)
+        .await
+        .inspect_err(|_| context.fail_without_retry())?
+    {
+        let status = ledger
+            .status()
+            .await
+            .inspect_err(|_| context.fail_without_retry())?;
+        return stop_sms(context, ledger.id(), status);
+    }
+    let result = async {
+        Sms::driver(&message.sender)?
+            .submit(message.message)
+            .await
+            .map(|submission| Some(ChannelResponse::Sms(submission)))
+    }
+    .await;
+    match ledger
+        .finish(&owner, &result)
+        .await
+        .inspect_err(|_| context.fail_without_retry())?
+    {
+        Status::Accepted | Status::Retryable => result.map(drop),
+        status => stop_sms(context, ledger.id(), Some(status)),
+    }
+}

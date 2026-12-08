@@ -289,7 +289,7 @@ async fn send_durable_sms(
     delivery.complete(result).await
 }
 
-fn stop_sms(
+pub(super) fn stop_sms(
     context: &mut JobContext<'_>,
     id: uuid::Uuid,
     status: Option<Status>,

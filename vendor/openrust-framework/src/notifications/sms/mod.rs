@@ -5,6 +5,7 @@
 mod facade;
 mod failure;
 mod message;
+mod native_queue;
 pub(super) mod providers;
 mod sms_manager;
 mod sms_sender;
@@ -15,6 +16,8 @@ pub use facade::Sms;
 pub use failure::{SmsFailure, SmsFailureKind};
 pub(super) use message::international_number;
 pub use message::{SmsMessage, SmsTemplate, SmsTemplateParameters};
+pub(super) use native_queue::NativeSmsDelivery;
+pub(crate) use native_queue::queue_native;
 pub use sms_manager::SmsManager;
 pub use sms_sender::SmsSender;
 pub use submission::{SmsDeliveryStatus, SmsSubmission, SmsSubmissionStatus};

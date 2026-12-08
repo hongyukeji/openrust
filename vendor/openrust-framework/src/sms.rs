@@ -7,6 +7,8 @@ use futures_util::future::BoxFuture;
 use crate::{
     Result, fail,
     notifications::sms::{Sms as SmsFacade, SmsMessage},
+    queue::DispatchOptions,
+    time::Moment,
 };
 
 /// 字符串形式的电话号码，发送时校验并规范化为 E.164。
@@ -147,6 +149,51 @@ impl PendingSms {
             sms: self,
             message: message.into(),
         }
+    }
+
+    pub fn queue(self, message: impl Into<Message>) -> PendingQueue {
+        PendingQueue {
+            sms: self,
+            message: message.into(),
+            options: DispatchOptions::default(),
+        }
+    }
+}
+
+/// 等待派发的短信，可指定队列、连接和延迟。
+#[must_use]
+pub struct PendingQueue {
+    sms: PendingSms,
+    message: Message,
+    options: DispatchOptions,
+}
+
+impl PendingQueue {
+    pub fn on_connection(mut self, connection: impl Into<String>) -> Self {
+        self.options.connection = Some(connection.into());
+        self
+    }
+
+    pub fn on_queue(mut self, queue: impl Into<String>) -> Self {
+        self.options.queue = Some(queue.into());
+        self
+    }
+
+    pub fn delay(mut self, delay: impl Into<Moment>) -> Self {
+        self.options = self.options.delay(delay.into());
+        self
+    }
+}
+
+impl IntoFuture for PendingQueue {
+    type Output = Result<()>;
+    type IntoFuture = BoxFuture<'static, Self::Output>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(async move {
+            let message = self.message.render(&self.sms.to)?;
+            crate::notifications::sms::queue_native(self.sms.sender, message, self.options).await
+        })
     }
 }
 

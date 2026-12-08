@@ -61,7 +61,7 @@ LR-04 原生字符串 trait 的 44 个方法、五个生成函数及 Prelude 已
 
 LR-04 原生 Decimal 两个类型与公开方法、转换和运算已逐项核对，补齐 f32 反序列化并通过 HTTP、数值规则及三语回归。 [Decimal 验收](audits/07-01/README.md#lr-04-原生-decimal)
 
-LR-04 原生短信直接发送、E.164 和具名 profile 已通过 HTTP、供应商协议回归及三语验收，原生队列、Fake、Telnyx 和剩余公开契约继续接续。 [短信验收](audits/06-06/README.md#lr-04-原生短信直接发送)
+LR-04 原生短信直接发送、E.164 和具名 profile 已通过 HTTP、供应商协议回归及三语验收，原生队列已通过事务及独立 SQLite Worker 验收，Fake、Telnyx 和剩余公开契约继续接续。 [短信验收](audits/06-06/README.md#lr-04-原生短信直接发送)
 
 LR-04 原生 Lottery 已通过实际 HTTP 应用级抽样、会话清理顺序及三语文档验收，固定 feature flag 消费者已通过 SQLite、MySQL 和 PostgreSQL，macOS 本机复验待执行。 [抽样验收](audits/07-01/README.md#lr-04-应用级概率抽样)
 

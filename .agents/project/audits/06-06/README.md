@@ -293,3 +293,9 @@ Rust 队列载荷显式保存邮件定义或通知渠道载荷及语言，Worker
 - 从 `726d2cec359b7ad21654a5b4855eac629e3a0f22` 接续，核对固定上游 `crates/notifications/src/sms/{message,pending}.rs`，接入根级 `sms::to`、`PhoneNumber`、`Message`、`PendingSms`、`PendingSend` 和 `SentSms`。号码采用带加号的 E.164 规范化，沿用现有具名发送器、消息校验及提交结果。新增可选发送方字段，Twilio、Vonage 和自定义驱动可读取逐条配置，既有仅配置级发送方的驱动显式拒绝逐条覆盖。
 - Rust 1.95.0／WSL2，`--test sms_manager --test sms_providers --test sms_vonage` 9 项通过，覆盖实际 HTTP 的日志与自定义配置、号码和消息拒绝、具名配置失败，以及既有供应商协议夹具。三语文档构建及六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-native-sms-send/`。
 - 原生队列、已校验 Sms 类型、Fake、Telnyx、逐条发送方供应商协议专项、上下文外调用行为和最终平台复验继续接续。
+
+## LR-04 原生短信队列派发
+
+- 从 `1457fe186425b2fe79206a3c93b8cef66f35503e` 接续，对照固定上游 SMS PendingQueue。原生 queue 复用具名发送器、加密与现有投递状态仓储，接入队列连接、队列名、延迟和事务提交后派发。独立 Worker 使用同一投递 ID 识别受理状态。
+- WSL2／Linux x86_64、Rust 1.95.0，`--test sms_manager` 8 项通过，独立 SQLite Artisan Worker 夹具由消费者启动。已实测密文载荷、共享文件缓存投递状态、事务回滚和提交、默认及显式队列配置，Worker 完成后任务及失败表均为空。三语文档构建及六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-native-sms-queue/`。
+- 原生 Fake、Sms 类型、Telnyx 及独立原生队列的重投递与失败分支专项仍待完成。

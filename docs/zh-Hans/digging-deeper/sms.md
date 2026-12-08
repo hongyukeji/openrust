@@ -13,6 +13,19 @@ let result = sms::to("+1 (555) 555-0123")
 
 `SentSms::id()` 返回可用的供应商消息 ID。`Message::from` 可为 Twilio、Vonage 及支持此功能的自定义驱动指定单条消息的发送方。日志驱动在本地记录投递，要求配置级发送方的供应商会拒绝逐条覆盖。
 
+通过 `queue` 将加密的文本短信派发给 Worker。使用 `SMS_QUEUE_CONNECTION` 与 `SMS_QUEUE` 配置短信默认队列，也可在待派发短信上覆盖。当前数据库事务提交后才派发短信。
+
+```rust
+use openrust::{sms, time::ToSpan};
+
+sms::to("+15555550123")
+    .queue("Your order shipped.")
+    .on_connection("database")
+    .on_queue("messages")
+    .delay(5.minutes())
+    .await?;
+```
+
 统一短信 API 使用与[文件存储](filesystem.md)相同的具名驱动设计。`Storage::disk` 按名称选择由已注册驱动支持的磁盘，`Sms::driver` 同样按名称选择由已注册供应商驱动支持的短信配置。多个配置可以复用同一驱动，并分别设置参数。
 
 应用在 `config/sms.rs` 中提供默认的 `log` 配置。自定义配置加载器替换短信设置时，必须提供 `default` 及 `drivers` 下对应的具名配置；缺失设置会返回错误。

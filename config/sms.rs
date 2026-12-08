@@ -18,6 +18,8 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
 
         // 队列短信的共享投递缓存仓储。未设置时使用 CACHE_STORE。
         "delivery_store": get(env, "SMS_DELIVERY_STORE", Value::Null)?,
+        "queue_connection": get(env, "SMS_QUEUE_CONNECTION", Value::Null)?,
+        "queue": get(env, "SMS_QUEUE", Value::Null)?,
 
         /*
         |--------------------------------------------------------------------------

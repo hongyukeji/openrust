@@ -16,6 +16,164 @@ use openrust::{
 use serde_json::{Value, json};
 
 struct Driver(Value);
+
+mod native_sms_migration {
+    openrust::queue::tables!();
+}
+
+fn native_sms_config(
+    root: &std::path::Path,
+    _: &openrust::config::Environment,
+) -> Result<std::collections::BTreeMap<String, Value>, openrust::config::ConfigError> {
+    let path = root.join("native-sms.sqlite");
+    if !path.exists() {
+        std::fs::write(&path, []).unwrap();
+    }
+    Ok([
+        ("app".into(), json!({"locale":"en", "key":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"})),
+        ("database".into(), json!({"default":"test","connections":{"test":{"driver":"sqlite","database":path}}})),
+        ("cache".into(), json!({"default":"file","stores":{"file":{"driver":"file","path":"delivery-cache"}}})),
+        ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","retry_after":30}},"failed":{"driver":"database-uuids","database":"test","table":"failed_jobs"}})),
+        ("sms".into(), json!({"default":"log","drivers":{"log":{"driver":"log"}},"queue_connection":"database","queue":"native-sms"})),
+    ].into())
+}
+
+#[tokio::test]
+async fn native_sms_queue_encrypts_and_delivers_via_independent_worker() {
+    use openrust::{
+        database::{Db, Value as DbValue, migrations::MigrationEntry},
+        notifications::sms::{QueuedSmsStatus, Sms},
+        sms,
+        testing::TestApp,
+    };
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &native_sms_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(native_sms_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let ticket = app
+        .app()
+        .scope(async {
+            let mut transaction = Db::begin_transaction().await.unwrap();
+            transaction
+                .scope(|_| {
+                    Box::pin(async {
+                        sms::to("+15555550123").queue("rolled back").await.unwrap();
+                        assert_eq!(Db::table("jobs")?.count().await?, 0);
+                        Ok(())
+                    })
+                })
+                .await
+                .unwrap();
+            transaction.roll_back(None).await.unwrap();
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            let mut transaction = Db::begin_transaction().await.unwrap();
+            transaction
+                .scope(|_| {
+                    Box::pin(async {
+                        sms::to("+1 (555) 555-0123")
+                            .queue("private fixture text")
+                            .on_connection("database")
+                            .on_queue("native-sms")
+                            .delay(std::time::Duration::ZERO)
+                            .await
+                            .unwrap();
+                        assert_eq!(Db::table("jobs")?.count().await?, 0);
+                        Ok(())
+                    })
+                })
+                .await
+                .unwrap();
+            transaction.commit().await.unwrap();
+            let rows = Db::connection(None)
+                .unwrap()
+                .select("SELECT queue, payload FROM jobs", &[])
+                .await
+                .unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(
+                rows[0].get("queue"),
+                Some(&DbValue::Text("native-sms".into()))
+            );
+            let Some(DbValue::Text(payload)) = rows[0].get("payload") else {
+                panic!("expected queued payload")
+            };
+            assert!(!payload.contains("private fixture text"));
+            assert!(!payload.contains("+15555550123"));
+            let payload: Value = serde_json::from_str(payload).unwrap();
+            let ticket: uuid::Uuid =
+                serde_json::from_value(payload["data"]["ticket"]["id"].clone()).unwrap();
+            assert_eq!(
+                Sms::queued_status(ticket).await.unwrap(),
+                Some(QueuedSmsStatus::Ready)
+            );
+            ticket
+        })
+        .await;
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "native_sms_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("NATIVE_SMS_WORKER_ROOT", app.root())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(
+                Sms::queued_status(ticket).await.unwrap(),
+                Some(QueuedSmsStatus::Accepted)
+            );
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
+#[ignore = "由独立短信 Worker 消费者启动"]
+async fn native_sms_worker_fixture() {
+    let root = std::path::PathBuf::from(std::env::var_os("NATIVE_SMS_WORKER_ROOT").unwrap());
+    let app = Application::configure(root)
+        .with_config(native_sms_config)
+        .create()
+        .unwrap();
+    let args = [
+        "queue:work",
+        "database",
+        "--queue=native-sms",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ]
+    .map(std::ffi::OsString::from);
+    assert_eq!(app.handle_command(&args).await.unwrap(), 0);
+}
 impl SmsDriver for Driver {
     fn send(&self, message: SmsMessage) -> NotificationFuture<'_, NotificationResult<Value>> {
         Box::pin(async move { Ok(json!({"config":self.0,"content":message.content()})) })

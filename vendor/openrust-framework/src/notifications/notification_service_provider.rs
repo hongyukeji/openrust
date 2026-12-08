@@ -50,6 +50,10 @@ impl ServiceProvider for NotificationServiceProvider {
                 SendQueuedNotifications::NAME,
                 Arc::new(SendQueuedNotifications),
             )?;
+            container.make::<QueueManager>()?.register(
+                super::sms::NativeSmsDelivery::NAME,
+                Arc::new(super::sms::NativeSmsDelivery),
+            )?;
             self.publishes(
                 app,
                 &[(

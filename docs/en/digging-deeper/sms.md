@@ -13,6 +13,19 @@ let result = sms::to("+1 (555) 555-0123")
 
 `SentSms::id()` returns the provider message ID when available. `Message::from` selects a per-message sender for Twilio, Vonage and supporting custom drivers. The log driver records the delivery locally, and providers that require profile-level sender settings reject a per-message override.
 
+Use `queue` to dispatch an encrypted text message to a Worker. Set `SMS_QUEUE_CONNECTION` and `SMS_QUEUE` to select the default SMS queue, or override them on the pending message. The queue receives the message after the current database transaction commits.
+
+```rust
+use openrust::{sms, time::ToSpan};
+
+sms::to("+15555550123")
+    .queue("Your order shipped.")
+    .on_connection("database")
+    .on_queue("messages")
+    .delay(5.minutes())
+    .await?;
+```
+
 The unified SMS API uses the named-driver design described in [file storage](filesystem.md). Just as `Storage::disk` selects a named disk backed by a registered driver, `Sms::driver` selects a named SMS profile backed by a registered provider driver. Multiple profiles can use the same driver with different settings.
 
 The application supplies the default `log` profile in `config/sms.rs`. If a custom configuration loader replaces the SMS settings, it must provide both `default` and the selected entry under `drivers`; missing settings produce an error.
