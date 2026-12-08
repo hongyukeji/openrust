@@ -17,3 +17,8 @@
 三语正文沿用队列章节，说明现有链、批次、调度入口和持久化工作流缺口。 [简体中文](../../../../docs/zh-Hans/digging-deeper/queues.md#workflow-orchestration) · [繁體中文](../../../../docs/zh-Hant/digging-deeper/queues.md#workflow-orchestration) · [English](../../../../docs/en/digging-deeper/queues.md#workflow-orchestration)
 
 Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三项命令与版本检查、三语内容和 VitePress 构建均通过。Chrome 158 在 `/` 和 `/docs/` 六组三语实际页面核对工作流边界，并点击任务链、批次和调度入口。日志位于 `target/tmp/lr04-workflow-docs/`。
+
+## 数据库迁移基线
+
+- 从 `0fb74b128691643f772ddb897479699bccb12878` 接续，按固定框架 `macros/database/src/tables.rs` 实现应用迁移宏 `openrust::workflow::tables!()`，创建运行、步骤、等待、恢复值与属性五张表及对应约束。应用显式登记迁移，回滚按逆序删除。 [固定迁移定义](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/database/src/tables.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test workflow_tables` 三库定向消费者。SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 通过实际 Artisan migrate 与 migrate:rollback，检查五表列及主键与唯一索引。三语文档构建和两个部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-tables/`。具名 Store、原子领取、运行与恢复仍待实现。
