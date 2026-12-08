@@ -378,3 +378,140 @@ async fn server_tick_process_fixture() {
         .unwrap();
     app.start().await.unwrap();
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn terminal_worker_and_opted_in_command_run_ticks() {
+    for mode in ["worker", "command", "ordinary"] {
+        let root = tempfile::tempdir().unwrap();
+        let mut child = tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "terminal_tick_process_fixture",
+                "--nocapture",
+            ])
+            .env("TICK_TEST_ROOT", root.path())
+            .env("TICK_TEST_MODE", mode)
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        if mode != "ordinary" {
+            task::timeout(5.seconds(), async {
+                while !root.path().join("tick").exists() {
+                    task::sleep(10.milliseconds()).await;
+                }
+            })
+            .await
+            .unwrap();
+            if mode == "worker" {
+                assert!(
+                    std::process::Command::new("kill")
+                        .args(["-TERM", &child.id().unwrap().to_string()])
+                        .status()
+                        .unwrap()
+                        .success()
+                );
+            } else {
+                std::fs::write(root.path().join("release"), b"release").unwrap();
+            }
+        }
+        assert!(
+            task::timeout(10.seconds(), child.wait())
+                .await
+                .unwrap()
+                .unwrap()
+                .success(),
+            "{mode}"
+        );
+        assert_eq!(root.path().join("tick").exists(), mode != "ordinary");
+        assert_eq!(root.path().join("shutdown").exists(), mode != "ordinary");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+#[ignore = "由终端周期任务消费者启动"]
+async fn terminal_tick_process_fixture() {
+    use openrust::{console::AsyncCommandCallback, foundation::Host};
+    let root = std::path::PathBuf::from(std::env::var_os("TICK_TEST_ROOT").unwrap());
+    let mode = std::env::var("TICK_TEST_MODE").unwrap();
+    let app = openrust::Application::configure(root.clone())
+        .with_config(|_, _| {
+            Ok([
+                ("app".into(), serde_json::json!({"locale":"en"})),
+                (
+                    "queue".into(),
+                    serde_json::json!({"default":"null", "connections":{"null":{"driver":"null"}}}),
+                ),
+                ("server".into(), serde_json::json!({"shutdown_timeout":4})),
+            ]
+            .into())
+        })
+        .with_ticks(move |ticks, _| {
+            let path = root.clone();
+            ticks
+                .every(10.milliseconds(), move || {
+                    let path = path.clone();
+                    async move {
+                        std::fs::write(path.join("tick"), b"tick").unwrap();
+                    }
+                })
+                .immediately()
+                .when(|host| match host {
+                    Host::Worker { connection, queues } => {
+                        connection == "null" && queues == &["priority".to_owned()]
+                    }
+                    Host::Command(name) => name == "tick:watch",
+                    _ => false,
+                });
+            ticks
+                .every(1.hours(), move || {
+                    let path = root.clone();
+                    async move {
+                        std::fs::write(path.join("shutdown"), b"shutdown").unwrap();
+                    }
+                })
+                .run_on_shutdown();
+        })
+        .with_commands(|artisan| {
+            artisan
+                .command_with(
+                    "tick:watch",
+                    AsyncCommandCallback::new(|app, _, _| {
+                        Box::pin(async move {
+                            assert_eq!(app.host(), Some(Host::Command("tick:watch".into())));
+                            let root = std::path::PathBuf::from(
+                                std::env::var_os("TICK_TEST_ROOT").unwrap(),
+                            );
+                            while !root.join("release").exists() {
+                                task::sleep(10.milliseconds()).await;
+                            }
+                            Ok(0)
+                        })
+                    }),
+                )?
+                .with_ticks();
+            artisan.command("tick:ordinary", |_| {
+                assert!(openrust::foundation::host().is_none());
+            })?;
+            Ok(())
+        })
+        .create()
+        .unwrap();
+    let arguments: Vec<std::ffi::OsString> = match mode.as_str() {
+        "worker" => vec![
+            "queue:work",
+            "null",
+            "--queue=priority",
+            "--sleep=1",
+            "--memory=0",
+        ],
+        "command" => vec!["tick:watch"],
+        _ => vec!["tick:ordinary"],
+    }
+    .into_iter()
+    .map(Into::into)
+    .collect();
+    assert_eq!(app.handle_command(&arguments).await.unwrap(), 0);
+}

@@ -13,6 +13,7 @@ pub struct CommandDefinition {
     pub(super) syntax: Arc<clap::Command>,
     help_namespace: Option<&'static str>,
     pub(super) isolated: bool,
+    with_ticks: bool,
     pub(super) missing_argument: Option<(&'static str, Arc<Prompt>)>,
 }
 
@@ -22,8 +23,18 @@ impl CommandDefinition {
             syntax: Arc::new(syntax),
             help_namespace: None,
             isolated: false,
+            with_ticks: false,
             missing_argument: None,
         }
+    }
+
+    pub fn with_ticks(mut self) -> Self {
+        self.with_ticks = true;
+        self
+    }
+
+    pub(super) fn runs_ticks(&self) -> bool {
+        self.with_ticks
     }
 
     pub(crate) fn with_missing_argument_prompt(
@@ -165,6 +176,10 @@ pub struct ClosureCommand {
 }
 
 impl ClosureCommand {
+    pub fn with_ticks(&mut self) -> &mut Self {
+        self.definition = self.definition.clone().with_ticks();
+        self
+    }
     pub fn get_helper_set(&self) -> Option<&HelperSet> {
         self.helper_set.as_ref()
     }

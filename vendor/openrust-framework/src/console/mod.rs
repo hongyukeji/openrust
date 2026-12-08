@@ -2,6 +2,7 @@
 
 mod ansi_color_mode;
 mod application;
+pub(crate) use application::{is_terminal_command, terminal_scope};
 mod color;
 mod command;
 mod command_events;

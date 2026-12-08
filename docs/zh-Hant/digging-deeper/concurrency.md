@@ -6,7 +6,7 @@
 
 ## 週期工作註冊 {#registered-ticks}
 
-使用 `ApplicationBuilder::with_ticks` 或 `Registrar::ticks` 宣告週期工作。透過 `ticks.every(10.seconds(), callback).name("flush")` 註冊非同步回呼，回呼可傳回 `()` 或 `openrust::Result<()>`。`Inject<T>` 等依賴在應用程式內解析。`app.tick("flush").await?` 明確執行具名回呼並將錯誤或 panic 轉換為應用程式錯誤。HTTP 服務執行已註冊的週期工作。每次執行結束後開始計算下次間隔，`immediately()` 在啟動時立即執行，`when(|host| host.is_server())` 篩選 HTTP 服務。`run_on_shutdown()` 在進行中的工作結束後、關停期限內執行最後一次。
+使用 `ApplicationBuilder::with_ticks` 或 `Registrar::ticks` 宣告週期工作。透過 `ticks.every(10.seconds(), callback).name("flush")` 註冊非同步回呼，回呼可傳回 `()` 或 `openrust::Result<()>`。`Inject<T>` 等依賴在應用程式內解析。`app.tick("flush").await?` 明確執行具名回呼並將錯誤或 panic 轉換為應用程式錯誤。HTTP 服務、終端佇列 Worker 和透過 `with_ticks()` 註冊的命令執行已註冊的週期工作。`foundation::host()` 傳回目前服務、Worker 連線及佇列清單或啟用週期工作的命令名稱。每次執行結束後開始計算下次間隔，`immediately()` 在啟動時立即執行，`when(|host| host.is_server())` 篩選 HTTP 服務。`run_on_shutdown()` 在進行中的工作結束後、關停期限內執行最後一次。
 
 ## 執行並行工作 {#running-concurrent-tasks}
 

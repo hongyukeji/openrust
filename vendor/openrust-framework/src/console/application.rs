@@ -240,6 +240,15 @@ impl Application {
         Ok(())
     }
 
+    pub(crate) fn set_closure_ticks(
+        &mut self,
+        name: &str,
+        definition: &std::sync::Weak<Syntax>,
+    ) -> Result<(), ConsoleError> {
+        self.active_closure(name, definition)?.with_ticks();
+        Ok(())
+    }
+
     pub(crate) fn set_closure_help_namespace(
         &mut self,
         name: &str,
@@ -1171,7 +1180,23 @@ async fn run_command(
             Some(constructor.make(input, super::AsOutput::as_output(output))?);
     }
 
-    let result = super::command_signals::scope(command.handle(application, input, output)).await;
+    let root = TERMINAL_ROOT
+        .try_with(|available| available.replace(false))
+        .unwrap_or(false);
+    if root && command.definition().runs_ticks() {
+        application.start_ticks(crate::foundation::Host::Command(
+            command.definition().name().to_owned(),
+        ));
+    }
+    let result = TERMINAL_COMMAND
+        .scope(
+            root,
+            super::command_signals::scope(command.handle(application, input, output)),
+        )
+        .await;
+    if root && application.host().is_some() {
+        application.begin_shutdown();
+    }
     let status = match result {
         Ok(status) => status,
         Err(error) => {
@@ -1183,6 +1208,21 @@ async fn run_command(
         }
     };
     Ok(status)
+}
+
+tokio::task_local! {
+    static TERMINAL_ROOT: std::cell::Cell<bool>;
+    static TERMINAL_COMMAND: bool;
+}
+
+pub(crate) async fn terminal_scope<F: std::future::Future>(future: F) -> F::Output {
+    TERMINAL_ROOT
+        .scope(std::cell::Cell::new(true), future)
+        .await
+}
+
+pub(crate) fn is_terminal_command() -> bool {
+    TERMINAL_COMMAND.try_with(|root| *root).unwrap_or(false)
 }
 
 // 长时间运行的命令被取消时也恢复当前调用的输出配置。

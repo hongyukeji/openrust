@@ -1067,6 +1067,15 @@ pub struct RegisteredCommand {
 }
 
 impl RegisteredCommand {
+    pub fn with_ticks(self) -> Result<(), ConsoleError> {
+        CONSOLE
+            .try_with(|console| {
+                console
+                    .borrow_mut()
+                    .set_closure_ticks(&self.name, &self.definition)
+            })
+            .map_err(|_| ConsoleError::new("当前没有 Artisan 注册作用域"))?
+    }
     pub fn purpose(self, description: &'static str) -> Result<(), ConsoleError> {
         CONSOLE
             .try_with(|console| {

@@ -6,7 +6,7 @@ Use `openrust::task::join!`, `try_join!`, and `select!` for concurrent work in t
 
 ## Registered ticks {#registered-ticks}
 
-Declare periodic callbacks with `ApplicationBuilder::with_ticks` or `Registrar::ticks`. Use `ticks.every(10.seconds(), callback).name("flush")` with an async callback returning `()` or `openrust::Result<()>`. Dependencies such as `Inject<T>` are resolved in the application. `app.tick("flush").await?` runs a named callback explicitly and returns its error or panic as an application error. HTTP services run registered ticks repeatedly. The interval starts after the preceding execution finishes, `immediately()` runs the first tick at startup, and `when(|host| host.is_server())` selects the server host. `run_on_shutdown()` runs a final tick after active work drains within the shutdown deadline.
+Declare periodic callbacks with `ApplicationBuilder::with_ticks` or `Registrar::ticks`. Use `ticks.every(10.seconds(), callback).name("flush")` with an async callback returning `()` or `openrust::Result<()>`. Dependencies such as `Inject<T>` are resolved in the application. `app.tick("flush").await?` runs a named callback explicitly and returns its error or panic as an application error. HTTP services, terminal queue workers, and commands registered with `with_ticks()` run registered ticks repeatedly. `foundation::host()` returns the current server, worker connection and queue list, or the name of an opted-in command. The interval starts after the preceding execution finishes, `immediately()` runs the first tick at startup, and `when(|host| host.is_server())` selects the server host. `run_on_shutdown()` runs a final tick after active work drains within the shutdown deadline.
 
 ## Running concurrent tasks {#running-concurrent-tasks}
 

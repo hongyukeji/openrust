@@ -512,3 +512,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `5d37e913ee33710292a540bcc85fe882a342fd75` 接续，实现 HTTP Host、周期循环、立即运行、条件筛选、抖动、关停停止接收与最终回调。预渲染路径在应用启动完成后开始周期任务，共享既有 HTTP 关停期限和后台任务状态。
 - Rust 1.95.0／WSL2 六项 Task 消费者通过，包含独立 HTTP 进程的 Host、重复执行、不重叠及 SIGTERM 后等待在途任务和最终回调。后台事件四项实际消费者及三语构建、六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-ticks-http/`。继续 Worker 与长运行命令接入。
+
+## Worker 与长运行命令的 Ticks
+
+- 从 `75b91138a43c649d76192276f361a3046f4df6fc` 接续，实现终端 Worker 的 Host、连接及具名队列和 `with_ticks` 命令定义及闭包注册入口。真实独立进程验证 Worker 与长运行命令周期执行和关停回调，普通终端命令不启动周期任务。
+- Rust 1.95.0／WSL2 七项 Task 消费者、四项后台事件回归及三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-ticks-terminal/`。
