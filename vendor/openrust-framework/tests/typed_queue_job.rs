@@ -293,6 +293,24 @@ impl ChainRecord {
 #[derive(queue::Queueable)]
 struct FailingChainRecord;
 
+#[derive(queue::Queueable)]
+struct RetryBatchRecord;
+
+#[queue::job(name = "test.typed.retry-batch-record", queue = "people", tries = 1)]
+impl RetryBatchRecord {
+    async fn handle(self) -> openrust::Result<()> {
+        if Db::table("typed_job_records")?
+            .r#where("name", "=", "repaired")
+            .count()
+            .await?
+            == 0
+        {
+            return Err(openrust::fail("chain failure fixture"));
+        }
+        ChainRecord("retry-head".into()).handle().await
+    }
+}
+
 #[queue::job(name = "test.typed.failing-chain-record", queue = "people", tries = 1)]
 impl FailingChainRecord {
     async fn handle(self) -> openrust::Result<()> {
@@ -742,6 +760,152 @@ async fn typed_batch_tracks_skipped_and_failed_members() {
                     1
                 );
             }
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
+async fn typed_batch_retry_revives_members_and_prune_removes_them() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let id = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::batch(queue::chain((
+                RetryBatchRecord,
+                ChainRecord("retry-rest".into()),
+            )))
+            .allow_failures()
+            .then(BatchRecord("retry".into()))
+            .catch(BatchRecord("retry".into()))
+            .finally(BatchRecord("retry".into()))
+            .await
+            .unwrap()
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    app.app()
+        .scope(async {
+            let batch = queue::find_batch(id).await.unwrap().unwrap();
+            assert!(batch.is_finished());
+            assert_eq!((batch.pending_jobs(), batch.failed_jobs()), (1, 1));
+            ChainRecord("repaired".into()).handle().await.unwrap();
+        })
+        .await;
+    app.artisan(["queue:retry-batch", &id.to_string()])
+        .await
+        .assert_successful();
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    app.app()
+        .scope(async {
+            let batch = queue::find_batch(id).await.unwrap().unwrap();
+            assert!(!batch.is_finished());
+            assert_eq!((batch.pending_jobs(), batch.failed_jobs()), (1, 0));
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    app.app()
+        .scope(async {
+            let batch = queue::find_batch(id).await.unwrap().unwrap();
+            assert!(batch.is_finished());
+            assert_eq!((batch.pending_jobs(), batch.failed_jobs()), (0, 0));
+            assert_eq!(
+                Db::table("job_batch_jobs")
+                    .unwrap()
+                    .r#where("status", "=", "succeeded")
+                    .count()
+                    .await
+                    .unwrap(),
+                2
+            );
+            for (name, count) in [
+                ("retry:catch", 1),
+                ("retry:then", 1),
+                ("retry:finally", 2),
+                ("retry-rest", 1),
+            ] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    count
+                );
+            }
+            Db::connection(None)
+                .unwrap()
+                .statement(
+                    "UPDATE job_batches SET finished_at = ? WHERE id = ?",
+                    &[1_i64.into(), id.to_string().into()],
+                )
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["queue:prune-batches", "--hours=0"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            assert!(queue::find_batch(id).await.unwrap().is_none());
+            assert_eq!(
+                Db::table("job_batch_jobs").unwrap().count().await.unwrap(),
+                0
+            );
             Db::connection(None)
                 .unwrap()
                 .unprepared("DROP TABLE typed_job_records")

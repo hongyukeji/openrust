@@ -765,6 +765,8 @@ For FIFO batches, the default deduplication ID is derived from the serialized jo
 
 Typed batches record each member status in `job_batch_jobs` and update the counters under a row lock in `job_batches`. Cancellation skips pending members and their remaining chain steps. Business handlers may run again after a crash. Use application idempotency keys for business side effects.
 
+When a failed member is retried through `queue:retry-batch` and succeeds, its previously skipped chain members become pending again. `queue:prune-batches` removes the batch and its persisted member records together.
+
 ### Batch callbacks {#batch-callbacks}
 
 Register each callback by a stable name during provider boot in both the application and worker. The batch stores these names so a separate worker can resolve them. The callback receives a batch snapshot and, where applicable, the terminal failure message.

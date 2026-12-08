@@ -551,9 +551,42 @@ impl DatabaseBatchRepository {
     }
 
     pub async fn delete(&self, id: &str) -> QueueResult<bool> {
-        self.connection
+        let mut transaction = self.begin().await?;
+        let batch = transaction
             .table(&self.table)
             .r#where("id", "=", id)
+            .lock_for_update()
+            .first_row()
+            .await
+            .map_err(backend)?
+            .map(decode)
+            .transpose()
+            .map_err(backend)?;
+        let Some(batch) = batch else {
+            transaction.commit().await.map_err(backend)?;
+            return Ok(false);
+        };
+        let deleted = self.delete_locked(&mut transaction, &batch).await?;
+        transaction.commit().await.map_err(backend)?;
+        Ok(deleted)
+    }
+
+    async fn delete_locked(
+        &self,
+        transaction: &mut Transaction,
+        batch: &Batch,
+    ) -> QueueResult<bool> {
+        if batch.tracks_members() {
+            transaction
+                .table(&self.jobs_table)
+                .r#where("batch_id", "=", batch.id.as_str())
+                .delete()
+                .await
+                .map_err(backend)?;
+        }
+        transaction
+            .table(&self.table)
+            .r#where("id", "=", batch.id.as_str())
             .delete()
             .await
             .map(|rows| rows != 0)
@@ -595,16 +628,27 @@ impl DatabaseBatchRepository {
 
     async fn prune_matching(
         &self,
-        predicate: impl Fn(Builder<'static>) -> Builder<'static>,
+        predicate: impl for<'a> Fn(Builder<'a>) -> Builder<'a>,
     ) -> QueueResult<u64> {
         let mut total = 0;
         loop {
-            let count = predicate(self.connection.table(&self.table))
+            let mut transaction = self.begin().await?;
+            let batches = predicate(transaction.table(&self.table))
                 .order_by_column("id", "asc")
-                .limit(1000)
-                .delete()
+                .limit(200)
+                .lock_for_update()
+                .get_rows()
                 .await
+                .map_err(backend)?
+                .into_iter()
+                .map(decode)
+                .collect::<DatabaseResult<Vec<_>>>()
                 .map_err(backend)?;
+            let mut count = 0;
+            for batch in batches {
+                count += u64::from(self.delete_locked(&mut transaction, &batch).await?);
+            }
+            transaction.commit().await.map_err(backend)?;
             total += count;
             if count == 0 {
                 return Ok(total);

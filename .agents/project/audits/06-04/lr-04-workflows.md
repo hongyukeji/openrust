@@ -267,3 +267,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `31b96db5beccda1fad7c69b3d4be2155abf5a1bf` 接续，核对固定上游 `queue/batch/store.rs` 和队列表迁移宏。增加 `job_batch_jobs` 复合主键成员表及 `queue.batching.jobs_table` 设置，类型化批次和成员在同一事务创建。
 - 实际 Worker 验证取消后跳过头任务和未派发链成员、允许失败时继续独立任务、失败成员与跳过成员独立计数、完成状态及终态回调。SQLite 类型化消费者 11 项、MySQL 8.4.13 与 PostgreSQL 18.7 各 1 项通过，三库均执行应用迁移与回滚。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-members/`。
 - 失败重试恢复成员、动态新增成员的并发交付、成员表清理以及链内批次继续专项验收。
+
+## 类型化批次重试和成员清理
+
+- 从 `5cd255e400ad46e80d3c0273232b134e49fc8a24` 接续，按固定上游批次 Store 的重试状态和清理契约，在批次行锁及同一数据库事务内删除批次成员和批次记录。
+- 实际 Artisan `queue:retry-batch`、Worker 与 `queue:prune-batches` 验证失败链修复后恢复跳过的成员、重新开启完成状态、成功回调及再次完成回调、清除批次和成员表数据。
+- Rust 1.95.0／WSL2 下 SQLite 类型化消费者 12 项、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过。三语文档及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-retry/`。动态成员和链内批次继续验收。
