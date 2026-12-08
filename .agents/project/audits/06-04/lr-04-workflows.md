@@ -217,3 +217,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `879ce0d1662cf84901a406ec0c0443a13b727247` 接续，扩展独立 Worker 消费者，验证最大等待窗口到期后执行及重新开启窗口、事务回滚后的旧任务、入队拒绝后的旧任务、显式延迟和同步派发跳过去抖。
 - Rust 1.95.0／WSL2 下 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的去抖专项分别通过，日志见 `target/tmp/rel-v01-wsl/lr04-debounce-boundaries/`。缓存读取和写入故障、重试及任务链的去抖仍待验证。
+
+## 原生 Job 去抖缓存失败与重投递
+
+- 从 `fdadbecc8f6f0945aa05bb3f2a4215bf789a66e0` 接续，真实文件缓存的单记录读写异常导致新任务派发失败且队列数量不变。独立 Artisan Worker 在同一缓存读取异常时执行之前已派发的任务。
+- 旧任务首次执行后主动释放，新任务覆盖同一默认去抖 ID，独立 Worker 不再次执行旧任务且正常执行新任务。队列最终为空，消费者确认两条首次执行记录。
+- Rust 1.95.0／WSL2 下 SQLite 类型化任务消费者 5 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 的去抖专项各 2 项通过。日志见 `target/tmp/rel-v01-wsl/lr04-debounce-failure/`。任务链去抖及剩余类型化队列公开契约继续登记。本批为消费者验收补充，公开文档契约沿用前批。
