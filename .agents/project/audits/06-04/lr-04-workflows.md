@@ -102,3 +102,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `5ce9e598e9bed5c4a7d3300d2dac6412cf0fb91a` 接续，新增 HTTP 与 Artisan 消费者，使用应用时钟验证具名休眠在截止前不推进、截止后进入限时等待、等待超时后按原始投递顺序读取两个提前投递的 Inbox 值。
 - Rust 1.95.0／WSL2 的 `workflow_store` 九项通过。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-timed/`。真实延迟队列、独立进程和并发租约恢复仍待验收。
+
+## Scheduler 与真实延迟队列
+
+- 从 `fa6ed14d2e66b451cb5f14f1b53ee6f1018b6083` 接续，应用注册每分钟的 `workflow:recover`，通过实际 `schedule:run` 验证具名休眠和等待超时。SQLite 数据库队列消费者验证延迟首次启动及休眠后再次投递，运行依次进入 Pending、Waiting、Completed。
+- Rust 1.95.0／WSL2 的 `workflow_store` 九项通过。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-scheduled/`。独立 Worker、多数据库与并发故障恢复验收继续开放。

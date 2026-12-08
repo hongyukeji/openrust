@@ -565,7 +565,7 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 每次推進都會恢復啟動時儲存的公開與隱藏日誌上下文。觸發恢復的請求繼續使用自己的上下文值。
 
-具名休眠在重播時保留原始截止時間。限時等候在截止前未收到值時傳回 `None`。`Run::inbox_for` 依投遞順序讀取恢復值，啟動時預先領取 token 後，也能讀取首次等候前投遞的值。
+具名休眠在重播時保留原始截止時間。限時等候在截止前未收到值時傳回 `None`。`Run::inbox_for` 依投遞順序讀取恢復值，啟動時預先領取 token 後，也能讀取首次等候前投遞的值。在應用程式排程計畫中註冊 `schedule.command("workflow:recover", []).every_minute()`，每分鐘恢復逾期執行。
 
 ## 工作鏈 {#job-chaining}
 

@@ -50,6 +50,18 @@ mod queue_migration {
 #[derive(serde::Serialize, serde::Deserialize)]
 struct TimedWorkflow;
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct DelayedWorkflow;
+
+#[openrust::workflow::workflow(name = "test.workflow.delayed", queue = "workflow")]
+impl DelayedWorkflow {
+    async fn handle(self, run: &openrust::workflow::Run) -> openrust::Result<u32> {
+        use openrust::time::ToSpan;
+        run.sleep(2.seconds()).named("cooldown").await?;
+        Ok(42)
+    }
+}
+
 #[openrust::workflow::workflow(name = "test.workflow.timed")]
 impl TimedWorkflow {
     async fn handle(
@@ -82,8 +94,16 @@ async fn timed_workflow_recovers_sleep_timeout_and_ordered_inbox() {
                         json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
                     ),
                     ("queue".into(), json!({"default":"sync"})),
+                    (
+                        "cache".into(),
+                        json!({"default":"array","stores":{"array":{"driver":"array"}}}),
+                    ),
                 ]
                 .into())
+            })
+            .with_schedule(|schedule| {
+                schedule.command("workflow:recover", []).every_minute();
+                Ok(())
             })
             .with_routing(Routing::default().web(|| {
                 Route::get("/timed-start", || async {
@@ -121,13 +141,13 @@ async fn timed_workflow_recovers_sleep_timeout_and_ordered_inbox() {
     );
     assert_eq!(store.entries(id).await.unwrap()[0].kind, Kind::Sleep);
     app.travel(9).seconds().await.unwrap();
-    app.artisan(["workflow:recover"]).await.assert_successful();
+    app.artisan(["schedule:run"]).await.assert_successful();
     assert_eq!(store.entries(id).await.unwrap().len(), 1);
     app.travel(1).second().await.unwrap();
-    app.artisan(["workflow:recover"]).await.assert_successful();
+    app.artisan(["schedule:run"]).await.assert_successful();
     assert_eq!(store.entries(id).await.unwrap().len(), 2);
     app.travel(5).seconds().await.unwrap();
-    app.artisan(["workflow:recover"]).await.assert_successful();
+    app.artisan(["schedule:run"]).await.assert_successful();
     let record = store.find(id).await.unwrap().unwrap();
     assert_eq!(record.status, Status::Completed);
     assert_eq!(record.output.as_deref(), Some("[null,4,9]"));
@@ -191,6 +211,11 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
         }).with_migrations(MIGRATIONS).with_routing(Routing::default().web(|| {
             Route::get("/start-worker", || async {
                 let id = ReplayWorkflow.start().on_queue("workflow").await?;
+                Ok::<_, openrust::Error>(openrust::http::Response::json(openrust::http::StatusCode::OK, id)?)
+            })?;
+            Route::get("/start-delayed", || async {
+                use openrust::time::ToSpan;
+                let id = DelayedWorkflow.start().delay(2.seconds()).await?;
                 Ok::<_, openrust::Error>(openrust::http::Response::json(openrust::http::StatusCode::OK, id)?)
             })?;
             Route::get("/resume-worker", || async {
@@ -474,6 +499,41 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
         serde_json::from_str::<serde_json::Value>(finished.output.as_deref().unwrap()).unwrap(),
         json!({"initial":"initial","current":"initial","hidden":7})
     );
+
+    let delayed: RunId = app.get("/start-delayed").await.unwrap().json().unwrap();
+    assert_eq!(
+        stored.find(delayed).await.unwrap().unwrap().status,
+        Status::Pending
+    );
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    assert_eq!(
+        stored.find(delayed).await.unwrap().unwrap().status,
+        Status::Waiting
+    );
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    let finished = stored.find(delayed).await.unwrap().unwrap();
+    assert_eq!(finished.status, Status::Completed);
+    assert_eq!(finished.output.as_deref(), Some("42"));
 }
 
 #[tokio::test]

@@ -565,7 +565,7 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 每次推进都会恢复启动时保存的公开及隐藏日志上下文。触发恢复的请求继续使用自己的上下文值。
 
-具名休眠在重放时保留原始截止时间。限时等待在截止前未收到值时返回 `None`。`Run::inbox_for` 按投递顺序读取恢复值，启动时预先领取 token 后，也能读取首次等待前投递的值。
+具名休眠在重放时保留原始截止时间。限时等待在截止前未收到值时返回 `None`。`Run::inbox_for` 按投递顺序读取恢复值，启动时预先领取 token 后，也能读取首次等待前投递的值。在应用调度计划中注册 `schedule.command("workflow:recover", []).every_minute()`，每分钟恢复逾期运行。
 
 ## 任务链 {#job-chaining}
 
