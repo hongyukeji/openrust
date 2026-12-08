@@ -1,13 +1,17 @@
 //! 在本应用的执行作用域内启动 Tokio 任务。
 
 use std::{
-    future::Future,
+    fmt,
+    future::{Future, IntoFuture},
     pin::Pin,
     sync::Arc,
     task::{Context, Poll},
+    time::Duration,
 };
 
+use futures_util::{StreamExt, stream::FuturesUnordered};
 use tokio::task::JoinHandle;
+pub use tokio::{join, select, try_join};
 use tracing::Instrument as _;
 
 use crate::{
@@ -18,6 +22,93 @@ use crate::{
     support::facades::{self, CloseContext, ContextSnapshot},
     view::{ViewValue, middleware as views},
 };
+
+/// 在当前任务中并发处理集合，按输入顺序返回结果。首个错误取消其余操作。
+#[track_caller]
+pub fn map<I, T, R, E, F, Fut>(
+    items: I,
+    limit: usize,
+    mut operation: F,
+) -> impl Future<Output = std::result::Result<Vec<R>, E>>
+where
+    I: IntoIterator<Item = T>,
+    F: FnMut(T) -> Fut,
+    Fut: Future<Output = std::result::Result<R, E>>,
+{
+    assert!(limit > 0, "task::map 的并发限制必须至少为 1");
+    async move {
+        async fn indexed<F: Future>(index: usize, future: F) -> (usize, F::Output) {
+            (index, future.await)
+        }
+        let mut items = items.into_iter().enumerate();
+        let mut running = FuturesUnordered::new();
+        let mut results = Vec::new();
+        for (index, item) in items.by_ref().take(limit) {
+            results.push(None);
+            running.push(indexed(index, operation(item)));
+        }
+        while let Some((index, outcome)) = running.next().await {
+            results[index] = Some(outcome?);
+            if let Some((index, item)) = items.next() {
+                results.push(None);
+                running.push(indexed(index, operation(item)));
+            }
+        }
+        Ok(results
+            .into_iter()
+            .map(|value| value.expect("所有已启动任务均已完成"))
+            .collect())
+    }
+}
+
+fn exact_duration(amount: impl Into<crate::time::ZonedDateTimeArithmetic>) -> Duration {
+    let now = crate::time::Timestamp::now().to_zoned(crate::time::tz::TimeZone::UTC);
+    let Ok(later) = now.checked_add(amount) else {
+        return Duration::MAX;
+    };
+    Duration::try_from(later.timestamp().duration_since(now.timestamp())).unwrap_or(Duration::ZERO)
+}
+
+/// 在指定时间内等待任意可 await 的值，超时取消仍在运行的 Future。
+pub fn timeout<F: IntoFuture>(
+    limit: impl Into<crate::time::ZonedDateTimeArithmetic>,
+    future: F,
+) -> impl Future<Output = crate::Result<F::Output>> {
+    let limit = exact_duration(limit);
+    let operation = tokio::time::timeout(limit, future);
+    async move {
+        operation
+            .await
+            .map_err(|_| crate::Error::new(504, TimedOut { limit }))
+    }
+}
+
+/// 非阻塞等待指定时长。
+pub fn sleep(
+    amount: impl Into<crate::time::ZonedDateTimeArithmetic>,
+) -> impl Future<Output = ()> + Send + Sync + 'static {
+    tokio::time::sleep(exact_duration(amount))
+}
+
+/// 调用超过时间限制时返回的 504 错误。
+#[derive(Debug)]
+pub struct TimedOut {
+    limit: Duration,
+}
+
+impl TimedOut {
+    pub fn limit(&self) -> crate::time::ExactDuration {
+        self.limit.into()
+    }
+}
+
+impl fmt::Display for TimedOut {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "操作未在 {:?} 内完成", self.limit)
+    }
+}
+
+impl std::error::Error for TimedOut {}
 
 /// 启动继承当前应用作用域和 tracing span 的异步任务。
 ///

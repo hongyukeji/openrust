@@ -1,5 +1,9 @@
 # Concurrency
 
+## In-process tasks {#in-process-tasks}
+
+Use `openrust::task::join!`, `try_join!`, and `select!` for concurrent work in the caller. `task::map(items, limit, operation)` limits the number of concurrent operations, preserves input order and cancels remaining work on the first error. `task::sleep(500.milliseconds())` waits without blocking. `task::timeout(3.seconds(), operation)` returns an application error with HTTP status 504 and `task::TimedOut::limit()` when time expires.
+
 ## Running concurrent tasks {#running-concurrent-tasks}
 
 Use `Concurrency` from `openrust::support::facades` inside an application. Register typed handlers in an application provider and send tasks with `Task::new(name, input)`. The default `process` driver starts the application executable through a hidden Artisan command for each task. Register the same provider in the entry point that serves HTTP and Artisan.

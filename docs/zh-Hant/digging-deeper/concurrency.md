@@ -1,5 +1,9 @@
 # 並行
 
+## 程序內工作 {#in-process-tasks}
+
+使用 `openrust::task::join!`、`try_join!` 和 `select!` 在呼叫工作內執行並行操作。`task::map(items, limit, operation)` 限制並行數量、保持輸入順序，並在首次錯誤時取消其餘操作。`task::sleep(500.milliseconds())` 非阻塞等待。`task::timeout(3.seconds(), operation)` 逾時後傳回 HTTP 狀態為 504 的應用程式錯誤，可透過 `task::TimedOut::limit()` 取得時限。
+
 ## 執行並行工作 {#running-concurrent-tasks}
 
 在應用程式內使用 `openrust::support::facades` 中的 `Concurrency`。在應用程式 Provider 註冊型別化工作，再用 `Task::new(name, input)` 提交。預設 `process` 驅動會為各項工作透過隱藏的 Artisan 命令啟動應用程式執行檔。HTTP 與 Artisan 入口需裝配同一個工作 Provider。

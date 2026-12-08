@@ -1,5 +1,9 @@
 # 并发
 
+## 进程内任务 {#in-process-tasks}
+
+使用 `openrust::task::join!`、`try_join!` 和 `select!` 在调用任务内执行并发操作。`task::map(items, limit, operation)` 限制并发数量、保持输入顺序，并在首次错误时取消其余操作。`task::sleep(500.milliseconds())` 非阻塞等待。`task::timeout(3.seconds(), operation)` 超时后返回 HTTP 状态为 504 的应用错误，可通过 `task::TimedOut::limit()` 获取时限。
+
 ## 运行并发任务 {#running-concurrent-tasks}
 
 在应用内使用 `openrust::support::facades` 中的 `Concurrency`。在应用 Provider 中注册类型化任务，用 `Task::new(name, input)` 提交。默认 `process` 驱动为每个任务通过隐藏 Artisan 命令启动应用可执行文件。HTTP 和 Artisan 入口需要装配同一个任务 Provider。

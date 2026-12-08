@@ -492,3 +492,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `7ca1575c463093284c5860e7b84354aaf98195a1` 接续，核对固定上游 `tests/broadcast.rs` 的条件广播及驱动与监听器失败顺序。修正无活动事务时的广播失败诊断，直接保留广播原始错误。实际消费者验证条件关闭、无频道、无效载荷、驱动错误阻止本地监听器、监听器失败后已成功投递的广播仍然有效。
 - Rust 1.95.0／WSL2 下广播消费者十一项、SQLite／Redis 类型化消费者 45 项、三语文档构建及六项浏览器检查、Rust 格式检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-broadcast-failure/`。
+
+## Task 进程内并发与超时
+
+- 从 `d4423dbcde933303f30a68cde31a7ca10761ad69` 接续，核对固定上游 `src/task.rs`、`crates/core/src/task.rs` 与 `crates/core/src/clock.rs`。增加 `task::join!`、`try_join!`、`select!`、`map`、`sleep`、`timeout` 和 `TimedOut`。复用 Tokio 与 Jiff 时间类型，保留调用任务作用域及输入顺序。
+- Rust 1.95.0／WSL2 两项专项消费者通过，验证并发上限、错误取消、非 Send 局部任务、实际 HTTP 正常响应与 504、超时错误的类型化时限。三语文档构建及六项浏览器检查、Rust 格式检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-task-api/`。后台任务与 Ticks 继续开放。
