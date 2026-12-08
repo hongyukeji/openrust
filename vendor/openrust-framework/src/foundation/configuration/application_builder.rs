@@ -344,6 +344,19 @@ impl ApplicationBuilder {
         })
     }
 
+    /// 使用最终应用配置登记周期任务。
+    pub fn with_ticks(
+        self,
+        configure: impl FnOnce(&mut crate::task::Ticks, &dyn Repository) + Send + Sync + 'static,
+    ) -> Self {
+        self.registered(move |app| {
+            let mut ticks = crate::task::Ticks::default();
+            let config = app.configuration_repository()?;
+            configure(&mut ticks, config.as_ref());
+            ticks.install(&app.container_handle())
+        })
+    }
+
     /// 在 Provider 启动与应用监听器发现完成后，使用最终配置注册类型化事件监听器。
     pub fn with_events(
         mut self,

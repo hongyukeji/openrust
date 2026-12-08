@@ -1,5 +1,8 @@
 //! 在本应用的执行作用域内启动 Tokio 任务。
 
+pub(crate) mod ticks;
+pub use ticks::{Tick, Ticks};
+
 use std::{
     fmt,
     future::{Future, IntoFuture},
@@ -62,7 +65,7 @@ where
     }
 }
 
-fn exact_duration(amount: impl Into<crate::time::ZonedDateTimeArithmetic>) -> Duration {
+pub(super) fn exact_duration(amount: impl Into<crate::time::ZonedDateTimeArithmetic>) -> Duration {
     let now = crate::time::Timestamp::now().to_zoned(crate::time::tz::TimeZone::UTC);
     let Ok(later) = now.checked_add(amount) else {
         return Duration::MAX;

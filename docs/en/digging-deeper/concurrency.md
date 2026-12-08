@@ -4,6 +4,10 @@
 
 Use `openrust::task::join!`, `try_join!`, and `select!` for concurrent work in the caller. `task::map(items, limit, operation)` limits the number of concurrent operations, preserves input order and cancels remaining work on the first error. `task::sleep(500.milliseconds())` waits without blocking. `task::timeout(3.seconds(), operation)` returns an application error with HTTP status 504 and `task::TimedOut::limit()` when time expires. `task::background(async { ... })` starts best-effort work immediately in the caller application and tracing scope. Shutdown waits until the configured deadline, then cancels unfinished work. Errors and panics are reported, and new work is rejected with 503 during shutdown.
 
+## Registered ticks {#registered-ticks}
+
+Declare periodic callbacks with `ApplicationBuilder::with_ticks` or `Registrar::ticks`. Use `ticks.every(10.seconds(), callback).name("flush")` with an async callback returning `()` or `openrust::Result<()>`. Dependencies such as `Inject<T>` are resolved in the application. `app.tick("flush").await?` runs a named callback explicitly and returns its error or panic as an application error.
+
 ## Running concurrent tasks {#running-concurrent-tasks}
 
 Use `Concurrency` from `openrust::support::facades` inside an application. Register typed handlers in an application provider and send tasks with `Task::new(name, input)`. The default `process` driver starts the application executable through a hidden Artisan command for each task. Register the same provider in the entry point that serves HTTP and Artisan.

@@ -40,3 +40,25 @@ pub use paths::Paths;
 pub use precognition::Precognition;
 pub use runner::{Runner, RunnerContext, RunningService, RuntimeResult, wait_for_shutdown};
 pub use vite::Vite;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Host {
+    Server,
+    Worker {
+        connection: String,
+        queues: Vec<String>,
+    },
+    Command(String),
+}
+
+impl Host {
+    pub const fn is_server(&self) -> bool {
+        matches!(self, Self::Server)
+    }
+    pub const fn is_worker(&self) -> bool {
+        matches!(self, Self::Worker { .. })
+    }
+    pub const fn is_command(&self) -> bool {
+        matches!(self, Self::Command(_))
+    }
+}

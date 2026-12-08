@@ -4,6 +4,10 @@
 
 使用 `openrust::task::join!`、`try_join!` 和 `select!` 在调用任务内执行并发操作。`task::map(items, limit, operation)` 限制并发数量、保持输入顺序，并在首次错误时取消其余操作。`task::sleep(500.milliseconds())` 非阻塞等待。`task::timeout(3.seconds(), operation)` 超时后返回 HTTP 状态为 504 的应用错误，可通过 `task::TimedOut::limit()` 获取时限。`task::background(async { ... })` 在调用应用与 tracing 作用域内立即启动后台工作。应用关停时等待至配置的期限，然后取消未完成的工作。异常与 panic 由异常处理器报告，关停期间新任务返回 503。
 
+## 周期任务注册 {#registered-ticks}
+
+使用 `ApplicationBuilder::with_ticks` 或 `Registrar::ticks` 声明周期任务。通过 `ticks.every(10.seconds(), callback).name("flush")` 登记异步回调，回调可返回 `()` 或 `openrust::Result<()>`。`Inject<T>` 等依赖在应用内解析。`app.tick("flush").await?` 显式执行具名回调，并将错误或 panic 转换成应用错误。
+
 ## 运行并发任务 {#running-concurrent-tasks}
 
 在应用内使用 `openrust::support::facades` 中的 `Concurrency`。在应用 Provider 中注册类型化任务，用 `Task::new(name, input)` 提交。默认 `process` 驱动为每个任务通过隐藏 Artisan 命令启动应用可执行文件。HTTP 和 Artisan 入口需要装配同一个任务 Provider。

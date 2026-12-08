@@ -607,6 +607,9 @@ impl Application {
             .instance(Arc::new(super::background::BackgroundTasks::default()))
             .expect("后台任务状态初始未绑定");
         container
+            .instance(Arc::new(crate::task::ticks::Registry::default()))
+            .expect("周期任务注册表初始未绑定");
+        container
             .instance(Arc::new(crate::support::TestClock::default()))
             .expect("应用时钟初始未绑定");
         container
@@ -994,6 +997,14 @@ impl Application {
     /// 停止接收普通后台任务，允许在途事务提交后派发。
     pub fn begin_shutdown(&self) {
         self.background_tasks().begin();
+    }
+
+    /// 执行具名周期任务，供测试和应用内直接调用。
+    pub async fn tick(&self, name: &str) -> crate::Result<()> {
+        self.container_handle()
+            .make::<crate::task::ticks::Registry>()?
+            .run_named(self, name)
+            .await
     }
 
     pub(crate) fn background_tasks(&self) -> Arc<super::background::BackgroundTasks> {
@@ -1463,6 +1474,11 @@ impl Application {
             .await?;
         self.shared.state.store(FINALIZING_BOOT, Ordering::Release);
         self.run_lifecycle(3).await?;
+        self.shared
+            .container
+            .make::<crate::task::ticks::Registry>()?
+            .validate(&self.shared.container)
+            .map_err(BootstrapError::Ticks)?;
         self.shared.state.store(BOOTED, Ordering::Release);
         Ok(())
     }

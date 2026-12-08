@@ -36,18 +36,27 @@ impl<T: ?Sized> From<Inject<T>> for Arc<T> {
 }
 
 pub trait __ServiceDependency: Sized {
+    fn available(_container: &Container) -> bool {
+        true
+    }
     fn resolve(
         container: &Container,
     ) -> impl Future<Output = Result<Self, BindingResolutionError>> + Send;
 }
 
 impl<T: ?Sized + Send + Sync + 'static> __ServiceDependency for Arc<T> {
+    fn available(container: &Container) -> bool {
+        container.bound::<T>()
+    }
     async fn resolve(container: &Container) -> Result<Self, BindingResolutionError> {
         container.make_async().await
     }
 }
 
 impl<T: ?Sized + Send + Sync + 'static> __ServiceDependency for Inject<T> {
+    fn available(container: &Container) -> bool {
+        container.bound::<T>()
+    }
     async fn resolve(container: &Container) -> Result<Self, BindingResolutionError> {
         container.make_async().await.map(Self)
     }

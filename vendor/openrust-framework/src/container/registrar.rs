@@ -21,6 +21,7 @@ pub struct Registrar<'a> {
     features: Option<crate::feature::Drivers>,
     social: Option<crate::auth::social::Drivers>,
     workflow: Option<crate::workflow::Drivers>,
+    ticks: Option<crate::task::Ticks>,
 }
 
 impl<'a> Registrar<'a> {
@@ -34,6 +35,7 @@ impl<'a> Registrar<'a> {
             features: None,
             social: None,
             workflow: None,
+            ticks: None,
         }
     }
 
@@ -71,6 +73,10 @@ impl<'a> Registrar<'a> {
 
     pub fn workflow(&mut self) -> &mut crate::workflow::Drivers {
         self.workflow.get_or_insert_with(Default::default)
+    }
+
+    pub fn ticks(&mut self) -> &mut crate::task::Ticks {
+        self.ticks.get_or_insert_with(Default::default)
     }
 
     pub fn instance<T: Send + Sync + 'static>(&mut self, service: T) -> &mut Self {
@@ -164,6 +170,9 @@ impl<'a> Registrar<'a> {
         }
         if let Some(workflow) = self.workflow {
             workflow.install(container)?;
+        }
+        if let Some(ticks) = self.ticks {
+            ticks.install(container)?;
         }
         Ok(())
     }

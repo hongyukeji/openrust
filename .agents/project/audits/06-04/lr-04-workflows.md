@@ -502,3 +502,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `f9bf53e80e540ab9e982d05f20df8d5963f93b81` 接续，按固定上游 `crates/core/src/task.rs` 的后台任务契约实现 `task::background`，复用后台事件的应用作用域、异常报告及关停等待。关停期间拒绝新增普通后台任务并返回 503。
 - Rust 1.95.0／WSL2 下 Task 消费者三项通过，覆盖实际 HTTP、异常及 panic 报告、等待完成和关停拒绝。后台事件回归四项通过，包含实际 HTTP／Artisan 进程和关停取消。三语文档构建、六项浏览器检查及 Rust 格式检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-task-background/`。
+
+## Ticks 注册与具名执行
+
+- 从 `86f29ca8bd39d676ce8c503320f35ccabe0a52cb` 接续，核对固定上游 `crates/core/src/task/ticks.rs`、`foundation/hosting.rs` 与 `tests/tasks.rs`，实现 Ticks、Tick、Host、应用 Builder 和 Registrar 注册及 `Application::tick`。使用应用容器注入服务，具名执行返回错误及 panic。配置校验随本仓异步启动执行。
+- Rust 1.95.0／WSL2 下五项 Task 消费者通过，覆盖 Provider／Builder 注册、具名执行、失败与 panic、零间隔以及缺失服务的启动拒绝。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-ticks-register/`。HTTP、Worker 与长运行命令中的周期执行及关停回调继续开放。

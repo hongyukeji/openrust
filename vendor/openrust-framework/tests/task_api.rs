@@ -156,3 +156,88 @@ struct BackgroundProbe {
     release: std::sync::Arc<tokio::sync::Notify>,
     finished: std::sync::Arc<tokio::sync::Notify>,
 }
+
+#[tokio::test]
+async fn named_ticks_use_services_from_the_application_and_preserve_failures() {
+    use openrust::container::Inject;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct Count(AtomicUsize);
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_services(|services| {
+                services.instance(Count(AtomicUsize::new(0)));
+                services
+                    .ticks()
+                    .every(1.minutes(), |count: Inject<Count>| async move {
+                        count.0.fetch_add(1, Ordering::SeqCst);
+                    })
+                    .name("provider-count");
+            })
+            .with_ticks(|ticks, _| {
+                ticks
+                    .every(1.minutes(), |count: Inject<Count>| async move {
+                        count.0.fetch_add(1, Ordering::SeqCst);
+                    })
+                    .name("count")
+                    .when(|_| false);
+                ticks
+                    .every(1.minutes(), || async { Err(openrust::fail("tick failed")) })
+                    .name("failed");
+                ticks
+                    .every(1.minutes(), || async { panic!("tick panic") as () })
+                    .name("panic");
+            })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.app().tick("provider-count").await.unwrap();
+    app.app().tick("count").await.unwrap();
+    let count = app.app().make::<Count>().await.unwrap();
+    assert_eq!(count.0.load(Ordering::SeqCst), 2);
+    assert!(
+        app.app()
+            .tick("failed")
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("tick failed")
+    );
+    assert!(
+        app.app()
+            .tick("panic")
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("tick panic")
+    );
+}
+
+#[tokio::test]
+async fn invalid_ticks_fail_application_boot() {
+    struct Missing;
+    let mut app = TestApp::create(|builder| {
+        builder.with_ticks(|ticks, _| {
+            ticks.every(0.seconds(), || async {}).name("invalid");
+        })
+    })
+    .unwrap();
+    assert!(matches!(
+        app.boot().await,
+        Err(openrust::foundation::BootstrapError::Ticks(_))
+    ));
+    let mut app = TestApp::create(|builder| {
+        builder.with_ticks(|ticks, _| {
+            ticks
+                .every(
+                    1.seconds(),
+                    |_: openrust::container::Inject<Missing>| async {},
+                )
+                .name("missing");
+        })
+    })
+    .unwrap();
+    assert!(matches!(
+        app.boot().await,
+        Err(openrust::foundation::BootstrapError::Ticks(_))
+    ));
+}

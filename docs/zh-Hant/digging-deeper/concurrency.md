@@ -4,6 +4,10 @@
 
 使用 `openrust::task::join!`、`try_join!` 和 `select!` 在呼叫工作內執行並行操作。`task::map(items, limit, operation)` 限制並行數量、保持輸入順序，並在首次錯誤時取消其餘操作。`task::sleep(500.milliseconds())` 非阻塞等待。`task::timeout(3.seconds(), operation)` 逾時後傳回 HTTP 狀態為 504 的應用程式錯誤，可透過 `task::TimedOut::limit()` 取得時限。`task::background(async { ... })` 在呼叫應用程式與 tracing 作用域內立即啟動背景工作。應用程式關停時等待至設定的期限，再取消未完成的工作。例外與 panic 由例外處理器回報，關停期間新工作傳回 503。
 
+## 週期工作註冊 {#registered-ticks}
+
+使用 `ApplicationBuilder::with_ticks` 或 `Registrar::ticks` 宣告週期工作。透過 `ticks.every(10.seconds(), callback).name("flush")` 註冊非同步回呼，回呼可傳回 `()` 或 `openrust::Result<()>`。`Inject<T>` 等依賴在應用程式內解析。`app.tick("flush").await?` 明確執行具名回呼並將錯誤或 panic 轉換為應用程式錯誤。
+
 ## 執行並行工作 {#running-concurrent-tasks}
 
 在應用程式內使用 `openrust::support::facades` 中的 `Concurrency`。在應用程式 Provider 註冊型別化工作，再用 `Task::new(name, input)` 提交。預設 `process` 驅動會為各項工作透過隱藏的 Artisan 命令啟動應用程式執行檔。HTTP 與 Artisan 入口需裝配同一個工作 Provider。

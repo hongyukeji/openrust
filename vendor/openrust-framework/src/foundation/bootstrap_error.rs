@@ -38,6 +38,7 @@ pub enum BootstrapError {
         source: Box<dyn Error + Send + Sync>,
     },
     SeedOnceWithoutRefresh,
+    Ticks(String),
     ProviderRegistrationFailed {
         provider: TypeId,
         name: &'static str,
@@ -79,6 +80,7 @@ impl fmt::Display for BootstrapError {
             }
             Self::ServiceDiscoveryFailed { source } => write!(f, "服务工厂发现失败：{source}"),
             Self::SeedOnceWithoutRefresh => f.write_str("seed_once 需要启用 refresh_database"),
+            Self::Ticks(message) => write!(f, "周期任务配置无效：{message}"),
             Self::ProviderRegistrationFailed { name, source, .. } => {
                 write!(f, "provider {name} failed during register: {source}")
             }
