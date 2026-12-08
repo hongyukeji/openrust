@@ -567,7 +567,7 @@ impl Dispatcher {
 
     pub(crate) async fn deliver_typed_broadcast(
         &self,
-        delivery: BroadcastEvent,
+        mut delivery: BroadcastEvent,
         immediately: bool,
         event_type: Option<TypeId>,
         name: &str,
@@ -577,8 +577,7 @@ impl Dispatcher {
         let owner = self.owner.upgrade().ok_or(EventError::QueueUnavailable)?;
         let config = owner.config()?;
         let factory = owner.make::<dyn BroadcastFactory>()?;
-        let recording = self.broadcast_fakes.active();
-        let records = if recording.is_some() || event_type.is_none() {
+        if delivery.connections().is_empty() {
             let default = match config.get("broadcasting.default") {
                 Some(serde_json::Value::String(name)) => name,
                 None => "null".into(),
@@ -588,19 +587,17 @@ impl Dispatcher {
                     ));
                 }
             };
-            let records = delivery.recordings(&default, !immediately);
-            for record in &records {
-                factory
-                    .connection(Some(&record.connection))
-                    .map_err(EventError::Broadcast)?;
-            }
-            records
-        } else {
-            Vec::new()
-        };
+            delivery.set_default_connection(default);
+        }
+        for connection in delivery.connections() {
+            factory
+                .connection(Some(connection))
+                .map_err(EventError::Broadcast)?;
+        }
+        let recording = self.broadcast_fakes.active();
         if immediately {
             if let Some(recording) = recording {
-                for record in records {
+                for record in delivery.recordings(false) {
                     recording.record(event_type, record);
                 }
             } else {
@@ -628,6 +625,7 @@ impl Dispatcher {
                 .route_chain_step(&options)
                 .map_err(EventError::Queue)?;
             if let Some(recording) = recording {
+                let records = delivery.recordings(true);
                 crate::database::Db::after_commit(move || async move {
                     for record in records {
                         recording.record(event_type, record);

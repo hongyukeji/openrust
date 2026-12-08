@@ -42,31 +42,32 @@ impl UniqueBroadcast {
 }
 
 impl BroadcastEvent {
-    pub(crate) fn recordings(
-        &self,
-        default: &str,
-        queued: bool,
-    ) -> Vec<crate::broadcast::Broadcasted> {
-        let make = |connection: &str| crate::broadcast::Broadcasted {
-            name: self.event.clone(),
-            channels: self
-                .channels
-                .iter()
-                .map(|channel| channel.wire_name().into_owned())
-                .collect(),
-            payload: serde_json::Value::Object(self.payload.clone()),
-            socket: self.socket.clone(),
-            connection: connection.to_owned(),
-            queued,
-        };
+    pub(crate) fn connections(&self) -> &[String] {
+        &self.connections
+    }
+
+    pub(crate) fn set_default_connection(&mut self, connection: String) {
         if self.connections.is_empty() {
-            vec![make(default)]
-        } else {
-            self.connections
-                .iter()
-                .map(|connection| make(connection))
-                .collect()
+            self.connections.push(connection);
         }
+    }
+
+    pub(crate) fn recordings(&self, queued: bool) -> Vec<crate::broadcast::Broadcasted> {
+        self.connections
+            .iter()
+            .map(|connection| crate::broadcast::Broadcasted {
+                name: self.event.clone(),
+                channels: self
+                    .channels
+                    .iter()
+                    .map(|channel| channel.wire_name().into_owned())
+                    .collect(),
+                payload: serde_json::Value::Object(self.payload.clone()),
+                socket: self.socket.clone(),
+                connection: connection.clone(),
+                queued,
+            })
+            .collect()
     }
 
     #[cfg(feature = "inertia")]

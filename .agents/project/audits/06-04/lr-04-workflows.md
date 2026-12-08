@@ -477,3 +477,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `be5bbfca9a8b0b6dfda77ebc305ec484bca0f601` 接续，核对固定上游 `crates/events/src/broadcast/anonymous.rs` 和 `tests/broadcast.rs`。实现 `broadcast::public`、`private`、`presence`、`PendingChannel`、`PendingSend` 与延迟序列化。复用类型化广播投递、连接和 Socket 选项及广播替身，具名消息无本地事件身份。验证非法频道、名称、Socket、连接和非对象载荷、未轮询 Future、提交与回滚、真实 HTTP 及队列 Worker。
 - Rust 1.95.0／WSL2 下广播消费者八项、SQLite／Redis 类型化消费者 45 项、三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-broadcast-anonymous/`。继续 Inertia feature、跨应用与并发、模型频道占位和相关失败路径验收。
+
+## 广播替身的并发、隔离及 Inertia 组合
+
+- 从 `647f87cf0a587185ad91e53b36ca0789a7d2d3e0` 接续。类型化及具名频道广播在派发时解析并校验广播连接，随投递任务固定连接名称。两个 HTTP 服务实例的并发消费者验证同一应用共享记录、不同应用独立投递及非顺序释放恢复，Inertia 组合验证假记录与真实投递的实时属性一致。
+- Rust 1.95.0／WSL2 下关闭 Inertia feature 九项广播消费者和启用 feature 十一项广播消费者均通过，三语文档构建及六项浏览器检查、Rust 格式检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-broadcast-isolation/`。继续模型频道占位及剩余失败路径。

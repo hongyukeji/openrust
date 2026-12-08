@@ -1034,6 +1034,86 @@ async fn typed_broadcast_fake_records_delivery_without_queueing_or_publishing() 
 }
 
 #[tokio::test]
+async fn broadcast_fake_shared_by_concurrent_requests_and_isolated_between_applications() {
+    let first_recorder = Arc::new(Recorder::default());
+    let second_recorder = Arc::new(Recorder::default());
+    let first_root = tempfile::tempdir().unwrap();
+    let second_root = tempfile::tempdir().unwrap();
+    let mut first = Kernel::new(application_at(first_recorder.clone(), first_root.path()));
+    let mut second = Kernel::new(application_at(second_recorder.clone(), second_root.path()));
+    first.bootstrap().await.unwrap();
+    second.bootstrap().await.unwrap();
+    let outer = first
+        .get_application()
+        .scope(async { openrust::broadcast::fake() })
+        .await;
+    let inner = first
+        .get_application()
+        .scope(async { openrust::broadcast::fake() })
+        .await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let first_address = listener.local_addr().unwrap();
+    let first_server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            transport.with_state(Arc::new(first)).into_make_service(),
+        )
+        .await
+        .unwrap();
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let second_address = listener.local_addr().unwrap();
+    let second_server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            transport.with_state(Arc::new(second)).into_make_service(),
+        )
+        .await
+        .unwrap();
+    });
+    let client = reqwest::Client::new();
+    let send = |address, socket: &'static str| {
+        let client = client.clone();
+        async move {
+            client
+                .get(format!("http://{address}/broadcast/channel"))
+                .header("X-Socket-ID", socket)
+                .send()
+                .await
+                .unwrap()
+                .status()
+        }
+    };
+    let (left, right, independent) = tokio::join!(
+        send(first_address, "1.2"),
+        send(first_address, "3.4"),
+        send(second_address, "5.6")
+    );
+    assert_eq!(
+        (left.as_u16(), right.as_u16(), independent.as_u16()),
+        (204, 204, 204)
+    );
+    outer.assert_nothing_broadcasted();
+    let records = inner.broadcast_named("export.progress");
+    let mut sockets = records
+        .iter()
+        .map(|record| record.socket.as_deref().unwrap())
+        .collect::<Vec<_>>();
+    sockets.sort_unstable();
+    assert_eq!(sockets, ["1.2", "3.4"]);
+    assert!(first_recorder.delivered.lock().unwrap().is_empty());
+    assert_eq!(second_recorder.delivered.lock().unwrap().len(), 1);
+    drop(outer);
+    assert_eq!(send(first_address, "7.8").await, 204);
+    assert_eq!(inner.broadcast_named("export.progress").len(), 3);
+    drop(inner);
+    assert_eq!(send(first_address, "9.10").await, 204);
+    assert_eq!(first_recorder.delivered.lock().unwrap().len(), 1);
+    first_server.abort();
+    second_server.abort();
+}
+
+#[tokio::test]
 async fn named_channel_messages_use_real_http_queue_and_transaction_boundaries() {
     use openrust::broadcast;
     use std::future::IntoFuture;
@@ -1468,6 +1548,19 @@ async fn typed_inertia_broadcast_props_reach_direct_and_queued_deliveries() {
         .unwrap();
     create_jobs(&db).await;
     app.scope(async {
+        let broadcasts = openrust::broadcast::fake();
+        TypedLiveNotice { revision: 4 }.dispatch().await.unwrap();
+        TypedQueuedLiveNotice { revision: 4 }
+            .dispatch()
+            .await
+            .unwrap();
+        broadcasts.assert_broadcasted_where::<TypedLiveNotice>(|record| {
+            !record.queued && record.payload["__inertia"]["props"]["account.status"] == "ready"
+        });
+        broadcasts.assert_broadcasted_where::<TypedQueuedLiveNotice>(|record| {
+            record.queued && record.payload["__inertia"]["props"]["account.status"] == "ready"
+        });
+        drop(broadcasts);
         TypedLiveNotice { revision: 4 }.dispatch().await.unwrap();
         assert!(
             TypedQueuedLiveNotice { revision: 0 }
