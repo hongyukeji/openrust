@@ -87,3 +87,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `22190f3f4a5b4c9d28653512e18c0ecbc4454270` 接续，扩展实际 HTTP 与 SQLite Artisan Worker 消费者。验证事务内唯一启动返回 Pending，提交前不可见，回滚不保存运行，提交后入队。验证恢复返回 Pending，回滚值未进入步骤日志，提交值经 Worker 产生预期输出。
 - Rust 1.95.0／WSL2 的 `workflow_store` 八项全部通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-transaction/`。嵌套事务与其他数据库的专项消费者仍待验收。
+
+## 工作流声明宏
+
+- 从 `f5a28f35e8f07b4e69b12466338a4e7a3b14d212` 接续，实现 `#[workflow]`、`name`、`queue`、`handle` 与可选 `failed` 适配、`Inject<T>` 和 `Section<T>` 解析、编译期注册与固有启动方法。 [固定声明宏](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/queue/src/workflow.rs)
+- Rust 1.95.0／WSL2 的 `workflow_store` 八项通过，应用工作流改用属性宏及两类依赖注入，经 HTTP 与 SQLite Artisan Worker 实际消费。`openrust-routing-macros` 的 `workflow::tests` 验证八种无效声明的诊断。三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-macro/`。Queueable 模型恢复、失败钩子注入专项、默认名称及独立进程验收仍开放。

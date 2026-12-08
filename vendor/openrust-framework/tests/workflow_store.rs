@@ -19,11 +19,15 @@ use serde_json::json;
 #[derive(serde::Serialize, serde::Deserialize)]
 struct ReplayWorkflow;
 
-impl openrust::workflow::Workflow for ReplayWorkflow {
-    const NAME: &'static str = "test.workflow.replay";
-    type Output = u32;
-
-    async fn handle(self, run: &openrust::workflow::Run) -> openrust::Result<u32> {
+#[openrust::workflow::workflow(name = "test.workflow.replay", queue = "workflow")]
+impl ReplayWorkflow {
+    async fn handle(
+        self,
+        run: &openrust::workflow::Run,
+        settings: openrust::config::Section<openrust::config::workflow::Workflow>,
+        _manager: Inject<openrust::workflow::StoreManager>,
+    ) -> openrust::Result<u32> {
+        assert!(!settings.default.is_empty());
         let initial = run
             .step("calculate", async {
                 assert_eq!(openrust::workflow::current_step().attempt(), 1);
@@ -34,10 +38,6 @@ impl openrust::workflow::Workflow for ReplayWorkflow {
         run.set_attribute("phase", "completed");
         Ok(initial + result)
     }
-}
-
-openrust::workflow::__inventory::submit! {
-    openrust::workflow::__Registration::new::<ReplayWorkflow>()
 }
 
 mod workflow_migration {
@@ -313,7 +313,7 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
 
 #[tokio::test]
 async fn workflow_public_start_and_resume_dispatch_through_queue() {
-    use openrust::workflow::{self, Resumed, Started, Workflow};
+    use openrust::workflow::{self, Resumed, Started};
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|_, _| {

@@ -6,6 +6,33 @@ use serde::{Serialize, de::DeserializeOwned};
 use super::Run;
 use crate::{Error, Result, fail};
 
+#[doc(hidden)]
+pub trait __WorkflowResult {
+    type Output: Serialize + DeserializeOwned + Send + 'static;
+    fn into_result(self) -> Result<Self::Output>;
+}
+
+impl __WorkflowResult for () {
+    type Output = ();
+    fn into_result(self) -> Result<()> {
+        Ok(())
+    }
+}
+
+impl<T: Serialize + DeserializeOwned + Send + 'static> __WorkflowResult for Result<T> {
+    type Output = T;
+    fn into_result(self) -> Result<T> {
+        self
+    }
+}
+
+#[doc(hidden)]
+pub async fn __resolve_dependency<T: crate::container::__ServiceDependency>() -> Result<T> {
+    let container =
+        crate::support::facades::current_container().ok_or_else(|| fail("缺少工作流应用上下文"))?;
+    Ok(T::resolve(&container).await?)
+}
+
 /// 可从持久化输入恢复的工作流声明。
 pub trait Workflow: Serialize + DeserializeOwned + Send + 'static {
     const NAME: &'static str;

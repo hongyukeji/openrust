@@ -31,6 +31,15 @@ mod sql_template;
 mod status;
 mod testing;
 mod validation;
+mod workflow;
+
+/// 声明并注册持久化工作流。
+#[proc_macro_attribute]
+pub fn workflow(args: TokenStream, input: TokenStream) -> TokenStream {
+    workflow::expand(args.into(), parse_macro_input!(input as ItemImpl))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 /// 将函数声明为具有作用域和返回值类型的特性开关。
 #[proc_macro_attribute]

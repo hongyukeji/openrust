@@ -26,8 +26,11 @@ pub use id::{RunId, Status};
 pub use info::{RunInfo, StepInfo};
 #[doc(hidden)]
 pub use inventory as __inventory;
+pub use openrust_routing_macros::workflow;
 pub use operations::{PendingCancel, Resumed, cancel, find, resume, waiting_for};
 pub use registration::{__Registration, Workflow};
+#[doc(hidden)]
+pub use registration::{__WorkflowResult, __resolve_dependency};
 pub use run::{
     CurrentStep, Inbox, Run, Sleep, Step, StepFailed, TimedWait, Wait, current_step, fatal,
     retry_after,
