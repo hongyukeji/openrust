@@ -445,3 +445,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `fd100c0e6426c1a09295d34a5b009148a456b65a` 接续，对照固定上游事件派生与 `broadcast::Broadcast`、`Channel`、编译期广播注册入口。支持立即及队列广播、公开字段序列化与 skip/rename、具名频道模板、手动频道实现和提交后广播，沿用既有广播驱动及持久化队列处理器。
 - Rust 1.95.0／WSL2 的真实广播记录器及 Artisan Worker 验证三个频道、公开载荷、回滚及提交后投递，广播套件四项通过，SQLite／Redis 类型化消费者 43 项通过，三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-broadcast/`。测试夹具隐藏字段产生 dead_code 警告，待下批消费者覆盖。
 - 固定上游 `PendingBroadcast` 选项、广播配置默认队列、Inertia 属性、EventFake 和 BroadcastFake、模型频道占位与无效声明/载荷、实际 HTTP 消费者仍待继续核对和验收。
+
+## 类型化广播投递选项与 HTTP Socket ID
+
+- 从 `a303ebcf6ccd89034ddb624dfe0c3023b9ab7669` 接续，对齐 `broadcast::event`、`PendingBroadcast`、`to_others`、`except_socket`、`via`、`on_connection` 和 `on_queue`。广播配置提供队列默认值。当前请求元数据保留 `X-Socket-ID`，允许处理器独占请求时解析排除选项。
+- Rust 1.95.0／WSL2 的实际 HTTP、广播记录器与数据库队列消费者验证合法和非法 Socket ID、显式及默认队列、丢弃待派发值无副作用。广播套件五项、SQLite／Redis 类型化消费者 43 项及三语构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-broadcast-options/`。
+- 隔离文件系统首次构建耗尽，经项目守卫执行 `cargo clean -p openrust-framework` 回收 6.6 GiB 编译产物后重新验收通过。继续 Inertia、广播及事件替身、剩余诊断和模型占位验收。

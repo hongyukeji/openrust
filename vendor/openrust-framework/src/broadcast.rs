@@ -1,6 +1,11 @@
 //! 类型化广播事件。
 
-use std::any::{Any, TypeId};
+use std::{
+    any::{Any, TypeId},
+    future::Future,
+    future::IntoFuture,
+    pin::Pin,
+};
 
 use crate::{
     Result,
@@ -112,6 +117,100 @@ pub trait Broadcast: __Event {
     }
 }
 
+#[derive(Default, Debug)]
+pub(crate) struct Options {
+    pub(crate) connection: Option<String>,
+    pub(crate) socket: Option<String>,
+    pub(crate) queue_connection: Option<String>,
+    pub(crate) queue: Option<String>,
+}
+
+#[derive(Default, Debug)]
+enum Exclude {
+    #[default]
+    None,
+    Others,
+    Socket(String),
+}
+
+#[must_use = "广播事件仅在等待时派发"]
+pub struct PendingBroadcast<E> {
+    event: E,
+    exclude: Exclude,
+    options: Options,
+}
+
+pub fn event<E: Broadcast>(event: E) -> PendingBroadcast<E> {
+    PendingBroadcast {
+        event,
+        exclude: Exclude::None,
+        options: Options::default(),
+    }
+}
+
+impl<E: Broadcast> PendingBroadcast<E> {
+    pub fn to_others(mut self) -> Self {
+        self.exclude = Exclude::Others;
+        self
+    }
+    pub fn except_socket(mut self, socket: impl Into<String>) -> Self {
+        self.exclude = Exclude::Socket(socket.into());
+        self
+    }
+    pub fn via(mut self, connection: impl Into<String>) -> Self {
+        self.options.connection = Some(connection.into());
+        self
+    }
+    pub fn on_connection(mut self, connection: impl Into<String>) -> Self {
+        self.options.queue_connection = Some(connection.into());
+        self
+    }
+    pub fn on_queue(mut self, queue: impl Into<String>) -> Self {
+        self.options.queue = Some(queue.into());
+        self
+    }
+}
+
+impl<E: Broadcast> IntoFuture for PendingBroadcast<E> {
+    type Output = Result<()>;
+    type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send>>;
+    fn into_future(mut self) -> Self::IntoFuture {
+        Box::pin(async move {
+            self.options.socket = match self.exclude {
+                Exclude::None => None,
+                Exclude::Socket(socket) => Some(socket),
+                Exclude::Others => crate::http::request_context::broadcast_socket()
+                    .map(|value| {
+                        value
+                            .to_str()
+                            .map(str::to_owned)
+                            .map_err(|_| crate::abort_with(400, "广播连接 ID 无效"))
+                    })
+                    .transpose()?,
+            };
+            if let Some(socket) = &self.options.socket {
+                validate_socket(socket)?;
+            }
+            crate::event::dispatch_with_options(self.event, self.options).await
+        })
+    }
+}
+
+pub fn validate_socket(socket: &str) -> Result<()> {
+    if socket.len() <= 200
+        && socket.split_once('.').is_some_and(|(left, right)| {
+            !left.is_empty()
+                && !right.is_empty()
+                && left.bytes().all(|byte| byte.is_ascii_digit())
+                && right.bytes().all(|byte| byte.is_ascii_digit())
+        })
+    {
+        Ok(())
+    } else {
+        Err(crate::abort_with(400, "广播连接 ID 无效"))
+    }
+}
+
 #[doc(hidden)]
 pub struct __Registration {
     type_id: fn() -> TypeId,
@@ -160,10 +259,21 @@ pub(crate) fn registration<E: Send + Sync + 'static>() -> Option<&'static __Regi
 }
 
 impl __Registration {
-    pub(crate) async fn dispatch<E: Send + Sync + 'static>(&self, event: &E) -> Result<()> {
+    pub(crate) async fn dispatch<E: Send + Sync + 'static>(
+        &self,
+        event: &E,
+        options: Options,
+    ) -> Result<()> {
         if let Some(delivery) = (self.prepare)(event)? {
+            let delivery = delivery.with_typed_options(options.connection, options.socket);
             crate::support::facades::Event::dispatcher()?
-                .deliver_typed_broadcast(delivery, self.immediately, std::any::type_name::<E>())
+                .deliver_typed_broadcast(
+                    delivery,
+                    self.immediately,
+                    std::any::type_name::<E>(),
+                    options.queue_connection,
+                    options.queue,
+                )
                 .await?;
         }
         Ok(())

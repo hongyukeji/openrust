@@ -1,5 +1,7 @@
 # Events
 
+Use `broadcast::event(value).to_others().await?` to exclude the originating socket. The current request's `X-Socket-ID` must contain two digit sequences separated by a dot. Outside a request, use `.except_socket("123.456")`. Set the broadcaster with `.via(...)` and the delivery job's queue connection and name with `.on_connection(...)` and `.on_queue(...)`. Otherwise the job uses `broadcasting.queue_connection` and `broadcasting.queue` when configured.
+
 Use `#[derive(event::Event)]` and `#[event(broadcast(private = "orders.{id}", name = "order.updated"))]` to declare typed broadcasts. The payload includes public fields, supports `#[event(rename = "order_id")]`, and omits `#[event(skip)]` fields. Add `immediately` to send through the broadcaster without a delivery job. For dynamic channels, use `#[event(broadcast)]` and implement `openrust::broadcast::Broadcast::broadcast_on`. Typed broadcasts wait for an active transaction to commit.
 
 Call `event::dispatch_background(event)?` or the derived `.dispatch_background()?` method to start an in-process event task. It inherits the caller's application scope and tracing span. All listeners, including those marked `at_dispatch`, wait for the active transaction to commit. A rollback discards the event. Application shutdown rejects new background dispatches. On the HTTP server, in-flight requests and admitted background work share `server.shutdown_timeout` seconds (20 by default) from the shutdown signal. At the deadline, unfinished work is cancelled.

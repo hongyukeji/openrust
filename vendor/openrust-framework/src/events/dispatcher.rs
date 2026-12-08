@@ -558,6 +558,8 @@ impl Dispatcher {
         delivery: BroadcastEvent,
         immediately: bool,
         name: &'static str,
+        connection: Option<String>,
+        queue: Option<String>,
     ) -> EventResult<()> {
         if immediately {
             let owner = self.owner.upgrade().ok_or(EventError::QueueUnavailable)?;
@@ -567,11 +569,26 @@ impl Dispatcher {
                 .await
                 .map_err(EventError::Broadcast)?;
         } else {
+            let owner = self.owner.upgrade().ok_or(EventError::QueueUnavailable)?;
+            let config = owner.config()?;
+            let options = crate::queue::DispatchOptions {
+                connection: connection.or_else(|| {
+                    config
+                        .get("broadcasting.queue_connection")
+                        .and_then(|value| value.as_str().map(str::to_owned))
+                }),
+                queue: queue.or_else(|| {
+                    config
+                        .get("broadcasting.queue")
+                        .and_then(|value| value.as_str().map(str::to_owned))
+                }),
+                ..Default::default()
+            };
             let payload = crate::queue::Payload::new(JOB, delivery)
                 .map_err(EventError::Queue)?
                 .with_job_subject(crate::queue::JobType::Broadcast, name);
             self.queue()?
-                .dispatch(payload, crate::queue::DispatchOptions::default(), None)
+                .dispatch(payload, options, None)
                 .await
                 .map_err(EventError::Queue)?;
         }

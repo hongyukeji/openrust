@@ -42,6 +42,15 @@ impl UniqueBroadcast {
 }
 
 impl BroadcastEvent {
+    pub(crate) fn with_typed_options(
+        mut self,
+        connection: Option<String>,
+        socket: Option<String>,
+    ) -> Self {
+        self.connections = connection.into_iter().collect();
+        self.socket = socket;
+        self
+    }
     pub(crate) fn typed(
         event: String,
         channels: Vec<BroadcastChannel>,

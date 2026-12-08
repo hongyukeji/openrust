@@ -84,6 +84,7 @@ struct RouteValues {
 struct Metadata {
     uri: crate::http::Uri,
     host: Option<::http::HeaderValue>,
+    broadcast_socket: Option<::http::HeaderValue>,
     base_url: String,
     client_ips: Vec<std::net::IpAddr>,
     attributes: RequestAttributes,
@@ -179,6 +180,7 @@ pub(crate) async fn scope<F: Future>(
     container: Arc<Container>,
     uri: crate::http::Uri,
     host: Option<::http::HeaderValue>,
+    broadcast_socket: Option<::http::HeaderValue>,
     base_url: String,
     attributes: RequestAttributes,
     client_ips: Vec<std::net::IpAddr>,
@@ -191,6 +193,7 @@ pub(crate) async fn scope<F: Future>(
                 metadata: Mutex::new(Metadata {
                     uri,
                     host,
+                    broadcast_socket,
                     base_url,
                     client_ips,
                     attributes,
@@ -342,6 +345,13 @@ fn with_metadata<T>(get: impl FnOnce(&Metadata) -> T) -> Option<T> {
     with_context(|context| get(&context.metadata.lock().expect("请求元数据锁已损坏")))
 }
 
+pub(crate) fn broadcast_socket() -> Option<::http::HeaderValue> {
+    if let Some(request) = current_request().and_then(|request| request.try_lock_owned().ok()) {
+        return request.headers().get("x-socket-id").cloned();
+    }
+    with_metadata(|metadata| metadata.broadcast_socket.clone()).flatten()
+}
+
 /// 请求替换及一次独占借用结束后，同步现有消费者使用的快照。
 pub(crate) fn refresh_metadata(request: &Request) {
     let retired = with_context(|context| {
@@ -350,6 +360,7 @@ pub(crate) fn refresh_metadata(request: &Request) {
             Metadata {
                 uri: request.uri().clone(),
                 host: request.headers().get(http::header::HOST).cloned(),
+                broadcast_socket: request.headers().get("x-socket-id").cloned(),
                 base_url: request.get_base_url().to_owned(),
                 client_ips: request.ips().to_vec(),
                 attributes: request.attributes().clone(),

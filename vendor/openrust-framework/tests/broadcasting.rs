@@ -374,12 +374,30 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     });
     router.get("/broadcast/anonymous-now", anonymous_now)?;
     router.get("/broadcast/anonymous", anonymous_queued)?;
+    router.get("/broadcast/typed", typed_pending_http)?;
     router.get("/broadcast/unique/{id}", send_unique::<1>)?;
     router.get("/broadcast/unique-other/{id}", send_unique::<2>)?;
     router.get("/broadcast/unique-now/{id}", send_unique::<3>)?;
     router.get("/broadcast/commit/{id}", transaction_unique::<true>)?;
     router.get("/broadcast/rollback/{id}", transaction_unique::<false>)?;
     Ok(router)
+}
+
+fn typed_pending_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let notice = TypedBroadcastNotice {
+            id: 42,
+            internal: "hidden".into(),
+            private: "private".into(),
+        };
+        assert_eq!(notice.internal, "hidden");
+        assert_eq!(notice.private, "private");
+        openrust::broadcast::event(notice)
+            .to_others()
+            .via("probe")
+            .await?;
+        Ok(Response::empty(StatusCode::NO_CONTENT))
+    })
 }
 
 fn anonymous_now(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -773,6 +791,91 @@ async fn typed_broadcast_derive_uses_actual_broadcaster_and_queue() {
         deliveries[1].2,
         BroadcastPayload::from_iter([("id".into(), json!(43))])
     );
+}
+
+#[tokio::test]
+async fn typed_pending_broadcast_uses_socket_and_queue_options() {
+    let recorder = Arc::new(Recorder::default());
+    let root = tempfile::tempdir().unwrap();
+    let mut app = application_at(recorder.clone(), root.path());
+    app.boot().await.unwrap();
+    let config = app.config().unwrap();
+    config
+        .set("broadcasting.queue_connection", json!("db"))
+        .unwrap();
+    config
+        .set("broadcasting.queue", json!("configured"))
+        .unwrap();
+    let db = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    create_jobs(&db).await;
+    app.scope(async {
+        drop(openrust::broadcast::event(TypedQueuedNotice { id: 1 }));
+        assert!(
+            openrust::broadcast::event(TypedQueuedNotice { id: 2 })
+                .except_socket("invalid")
+                .await
+                .is_err()
+        );
+        openrust::broadcast::event(TypedQueuedNotice { id: 3 })
+            .except_socket("12.34")
+            .await
+            .unwrap();
+        openrust::broadcast::event(TypedQueuedNotice { id: 4 })
+            .except_socket("56.78")
+            .via("probe")
+            .on_connection("db")
+            .on_queue("explicit")
+            .await
+            .unwrap();
+    })
+    .await;
+    let queue = app
+        .make::<QueueManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    assert_eq!(queue.size(Some("configured")).await.unwrap(), 1);
+    assert_eq!(queue.size(Some("explicit")).await.unwrap(), 1);
+    assert_eq!(queue.size(Some("default")).await.unwrap(), 0);
+    for name in ["configured", "explicit"] {
+        let mut job = queue.pop(Some(name)).await.unwrap().unwrap();
+        job.fire(&mut JobContext::default()).await.unwrap();
+        job.delete().await.unwrap();
+    }
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            transport.with_state(Arc::new(kernel)).into_make_service(),
+        )
+        .await
+        .unwrap();
+    });
+    let client = reqwest::Client::new();
+    for (socket, status) in [("invalid", 400), ("123.456", 204)] {
+        let response = client
+            .get(format!("http://{address}/broadcast/typed"))
+            .header("X-Socket-ID", socket)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+    }
+    server.abort();
+    let deliveries = recorder.delivered.lock().unwrap();
+    assert_eq!(deliveries.len(), 3);
+    assert_eq!(deliveries[0].3.as_deref(), Some("12.34"));
+    assert_eq!(deliveries[1].3.as_deref(), Some("56.78"));
+    assert_eq!(deliveries[2].3.as_deref(), Some("123.456"));
 }
 
 #[tokio::test]

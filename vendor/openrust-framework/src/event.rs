@@ -276,10 +276,17 @@ impl<T: Send + Sync + 'static> crate::contracts::events::Event for Event<T> {
 }
 
 pub async fn dispatch<T: Send + Sync + 'static>(event: T) -> Result<()> {
+    dispatch_with_options(event, crate::broadcast::Options::default()).await
+}
+
+pub(crate) async fn dispatch_with_options<T: Send + Sync + 'static>(
+    event: T,
+    options: crate::broadcast::Options,
+) -> Result<()> {
     let event = Arc::new(event);
     if let Some(registration) = crate::broadcast::registration::<T>() {
         let event = event.clone();
-        after_commit(async move { registration.dispatch(event.as_ref()).await }).await?;
+        after_commit(async move { registration.dispatch(event.as_ref(), options).await }).await?;
     }
     crate::support::facades::Event::dispatch(Event::__new(event)).await?;
     Ok(())
