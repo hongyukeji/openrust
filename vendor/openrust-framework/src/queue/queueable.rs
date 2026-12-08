@@ -120,6 +120,36 @@ pub use crate::__serde_queueable as serde_queueable;
 /// 支持字段上的 Serde `default`、`default = "path"`、`rename`、`alias` 属性。
 /// 元组结构体按位置存储，模型的默认值仅支持 `Option` 和 `Vec`。
 /// 必需模型行缺失会导致恢复失败，向量中缺失的模型会被省略。
+///
+/// 普通字段必须能序列化及反序列化。
+///
+/// ```compile_fail,E0599
+/// use openrust::queue::Queueable;
+/// struct Report;
+/// #[derive(Queueable)]
+/// struct Job { report: Report }
+/// ```
+///
+/// 必需模型字段无法指定默认值。
+///
+/// ```compile_fail,E0277
+/// use openrust::{model::model, queue::Queueable};
+/// #[model]
+/// struct User { id: i64 }
+/// #[derive(Queueable)]
+/// struct Job { #[serde(default)] user: User }
+/// ```
+///
+/// 模型集合不能使用自定义默认值函数。
+///
+/// ```compile_fail,E0277
+/// use openrust::{model::model, queue::Queueable};
+/// #[model]
+/// struct User { id: i64 }
+/// fn defaults() -> Vec<User> { Vec::new() }
+/// #[derive(Queueable)]
+/// struct Job { #[serde(default = "defaults")] users: Vec<User> }
+/// ```
 pub use openrust_routing_macros::Queueable;
 
 /// 必需模型字段引用的数据库行已不存在。

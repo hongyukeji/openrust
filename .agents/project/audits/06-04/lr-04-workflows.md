@@ -152,3 +152,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `ac6807ca4a2cff3d83a3ae789137a4fdeba92f88` 接续，修正缺失字符串主键的显示值，扩充工作流真实消费者覆盖关联清除、字符串主键持久化、非空可选模型缺失及结构化 MissingModels 错误。
 - Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 13 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 的 Queueable 模型消费者各一项通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-model-boundaries/`。现有三语用法未发生变化。独立编译诊断和签名路由补充验收仍开放。
+
+## Queueable 派生诊断
+
+- 从 `ba2b342f7e3a422bb951a7e8dc2bee2f1230b66e` 接续，核对固定上游派生宏诊断，覆盖泛型、枚举、结构体级和不支持的字段 Serde 属性、重复选项和元组字段属性。新增实际编译消费者，验证普通不可序列化字段、必需模型默认值和模型集合自定义默认值函数均被拒绝。
+- Rust 1.95.0／WSL2：宏专项 2 项通过，公开 Queueable 文档的正向编译 1 项与 compile-fail 3 项通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-queueable-diagnostics/`。签名路由补充验收仍开放。
