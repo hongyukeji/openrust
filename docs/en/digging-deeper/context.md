@@ -1,5 +1,24 @@
 # Context
 
+Use `openrust::context` within a request, command, job or application scope to attach serializable values to the current execution. Public values are included in log context. Hidden values are only available through `get_hidden`.
+
+```rust
+use openrust::context::{self, Context};
+
+async fn record_tenant() {
+    context::add("tenant", 42_u64);
+    context::add_hidden("token", "secret");
+    let scope = Context::current().expect("application context");
+    tokio::spawn(scope.scope(async {
+        assert_eq!(context::get::<u64>("tenant"), Some(42));
+        assert!(context::has("tenant"));
+        context::forget_hidden("token");
+    })).await.unwrap();
+}
+```
+
+`Context::current()` returns `None` outside the application. Cloned contexts share the execution scope, and `is_request()` identifies an HTTP request. The value helpers panic outside an application scope. `get` and `get_hidden` return `None` for missing values or values that cannot deserialize to the requested type. A stored JSON null can be read as `Some(None)` with `get::<Option<T>>`. A serialization failure is logged and preserves the previous value. `all` returns public values, and `forget` removes public keys.
+
 ## Capturing Context
 
 Use the `Context` facade inside an HTTP request or Artisan command to attach data to the current execution. For example, middleware can call `Context::add("trace_id", trace_id.into())?`. Use `add_many` to add a map or `add_if` to keep an existing entry. Context keys are exact strings.

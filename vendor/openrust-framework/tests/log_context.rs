@@ -203,17 +203,12 @@ async fn application_tasks_use_distinct_repository_instances() {
 #[tokio::test]
 async fn native_context_facade_macros_share_request_fields_without_leaking_hidden_values() {
     use openrust::{
-        contracts::http::Kernel as _,
-        foundation::{configuration::Routing, http::Kernel},
-        http::{Body, Request},
-        routing::Router,
-        support::facades::Context,
+        foundation::configuration::Routing, support::facades::Context, support::facades::Route,
+        testing::TestApp,
     };
-    let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_path_buf())
-        .with_routing(Routing::new(|_| {
-            let mut router = Router::new();
-            router.get("/", || {
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().web(|| {
+            Route::get("/", || {
                 assert!(Context::missing_hidden("token").unwrap());
                 Context::add_many(fields("public", json!("visible"))).unwrap();
                 Context::add_many_hidden(fields("token", json!("secret"))).unwrap();
@@ -239,23 +234,84 @@ async fn native_context_facade_macros_share_request_fields_without_leaking_hidde
                 assert!(Context::all_hidden().unwrap().is_empty());
                 serde_json::to_string(&Context::all().unwrap()).unwrap()
             })?;
-            Ok(router)
+            Ok(())
         }))
-        .create()
-        .unwrap();
-    let mut kernel = Kernel::new(app);
-    kernel.bootstrap().await.unwrap();
+    })
+    .unwrap();
     for _ in 0..2 {
-        let mut request = Request::from(
-            http::Request::builder()
-                .uri("/")
-                .body(Body::empty())
-                .unwrap(),
-        );
-        let response = kernel.handle(&mut request).await;
-        assert_eq!(response.status().as_u16(), 200);
-        let (_, body) = response.into_parts();
-        let body = axum::body::to_bytes(body, 1024).await.unwrap();
-        assert_eq!(body.as_ref(), br#"{"public":"visible"}"#);
+        let response = app.get("/").await.unwrap();
+        response.assert_ok();
+        let mut values: LogContext = serde_json::from_str(&response.text()).unwrap();
+        assert!(values.remove("request_id").unwrap().is_string());
+        assert_eq!(values, fields("public", json!("visible")));
     }
+}
+
+#[tokio::test]
+async fn native_context_values_and_captured_scope_share_http_lifecycle() {
+    use openrust::{
+        context::{self, Context},
+        foundation::configuration::Routing,
+        support::facades::Route,
+        testing::TestApp,
+    };
+    use serde::{Serialize, Serializer};
+
+    struct Unserializable;
+    impl Serialize for Unserializable {
+        fn serialize<S: Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("expected failure"))
+        }
+    }
+
+    assert!(Context::current().is_none());
+    assert!(std::panic::catch_unwind(context::all).is_err());
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().web(|| {
+            Route::get("/", || async {
+                assert!(!context::has("tenant"));
+                let scope = Context::current().unwrap();
+                assert!(scope.is_request());
+                context::add("tenant", 42);
+                context::add("tenant", Unserializable);
+                context::add("nullable", Option::<u32>::None);
+                context::add_hidden("token", "secret");
+                assert_eq!(context::get::<u32>("tenant"), Some(42));
+                assert_eq!(context::get::<String>("tenant"), None);
+                assert_eq!(context::get::<Option<u32>>("nullable"), Some(None));
+                assert!(context::has("nullable"));
+                assert!(!context::has("token"));
+                let copy = scope.clone();
+                tokio::spawn(async move {
+                    assert!(Context::current().is_none());
+                    copy.scope(async {
+                        assert!(Context::current().unwrap().is_request());
+                        assert_eq!(
+                            context::get_hidden::<String>("token").as_deref(),
+                            Some("secret")
+                        );
+                        context::add("tenant", 43);
+                        context::forget_hidden("token");
+                    })
+                    .await;
+                    assert!(Context::current().is_none());
+                })
+                .await
+                .unwrap();
+                assert_eq!(context::get::<u32>("tenant"), Some(43));
+                assert_eq!(context::get_hidden::<String>("token"), None);
+                context::forget("nullable");
+                let mut values = context::all();
+                assert!(values.remove("request_id").unwrap().is_string());
+                assert_eq!(values, fields("tenant", json!(43)));
+                "ok"
+            })?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    for _ in 0..2 {
+        app.get("/").await.unwrap().assert_ok();
+    }
+    assert!(Context::current().is_none());
 }

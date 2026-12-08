@@ -574,3 +574,10 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - Rust 1.95.0／WSL2 框架消费者 81 项和应用服务解析 4 项通过，隔离 Redis 专项一项保持忽略。覆盖实际启动钩子执行进程、服务解析、失败中断与重复启动门禁。既有本地化测试夹具补齐显式 locale 后通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr01-async-booted/`。
 
 - 在同批提交 `72d18a63fc7a0f721d9a45c6ef7ececb1be7b31d` 上单独启动 Redis 8.10.3，使用隔离环回连接执行先前忽略的具名连接重建、自定义连接器、旧连接句柄和事件回归，一项通过。日志见 `target/tmp/rel-v01-wsl/lr04-redis-connection-regression/consumer.log`。
+
+## 原生 Context 数据与作用域
+
+- 从 `3a922cb4a6b3c524a35132ebe32cddec7b9b1e5b` 接续，核对固定上游 `crates/core/src/context/{mod,values}.rs`。实现 `openrust::context` 的类型化公开及隐藏值读写、存在判断、删除和公开快照，以及 `Context::current`、`scope` 和 `is_request`。复用现有日志 Repository 与任务作用域租约，保留既有日志 Facade 的 JSON null 契约。
+- WSL2／Linux x86_64、Rust 1.95.0 下 `cargo test --locked --offline -p openrust-framework --no-default-features --test log_context` 5 项通过，覆盖真实 HTTP 内的类型不匹配、JSON null、序列化失败、隐藏数据、独立 Tokio 任务传递与重复请求隔离。修复既有测试的测试应用初始化及自动 request_id 字段断言。
+- `--test task_api --test native_logger` 10 项通过，2 项子进程夹具按既有消费者启动。三语文档构建、两种部署路径的六项浏览器检查均通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-context/`。
+- `once`、`once_for`、`Context::part`、跨应用嵌套作用域与 Worker／Artisan 专项消费者及 macOS 本机复验仍待核对。

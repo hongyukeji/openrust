@@ -10,6 +10,7 @@ pub mod config;
 pub mod console;
 pub mod container;
 pub use container::resolve;
+pub mod context;
 pub mod contracts;
 pub mod cookie;
 pub mod database;

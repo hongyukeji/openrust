@@ -1,5 +1,24 @@
 # 上下文
 
+在请求、命令、任务或应用作用域中，通过 `openrust::context` 为当前执行添加可序列化的数据。公开数据会进入日志上下文，隐藏数据通过 `get_hidden` 读取。
+
+```rust
+use openrust::context::{self, Context};
+
+async fn record_tenant() {
+    context::add("tenant", 42_u64);
+    context::add_hidden("token", "secret");
+    let scope = Context::current().expect("application context");
+    tokio::spawn(scope.scope(async {
+        assert_eq!(context::get::<u64>("tenant"), Some(42));
+        assert!(context::has("tenant"));
+        context::forget_hidden("token");
+    })).await.unwrap();
+}
+```
+
+`Context::current()` 在应用作用域之外返回 `None`。克隆上下文会共享同一执行作用域，`is_request()` 判断是否为 HTTP 请求。数据辅助函数在应用作用域之外触发 panic。`get` 和 `get_hidden` 在键缺失或无法反序列化为指定类型时返回 `None`；已保存的 JSON null 可通过 `get::<Option<T>>` 读取为 `Some(None)`。序列化失败会记录日志并保留已有值。`all` 返回公开数据，`forget` 移除公开键。
+
 ## 捕获上下文
 
 在 HTTP 请求或 Artisan 命令中，通过 `Context` Facade 为当前执行添加数据。例如，中间件可以调用 `Context::add("trace_id", trace_id.into())?`。`add_many` 批量添加，`add_if` 保留已有值。键按字符串精确匹配。

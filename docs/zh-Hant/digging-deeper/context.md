@@ -1,5 +1,24 @@
 # 上下文
 
+在請求、命令、任務或應用作用域中，透過 `openrust::context` 為目前執行加入可序列化的資料。公開資料會進入日誌上下文，隱藏資料透過 `get_hidden` 讀取。
+
+```rust
+use openrust::context::{self, Context};
+
+async fn record_tenant() {
+    context::add("tenant", 42_u64);
+    context::add_hidden("token", "secret");
+    let scope = Context::current().expect("application context");
+    tokio::spawn(scope.scope(async {
+        assert_eq!(context::get::<u64>("tenant"), Some(42));
+        assert!(context::has("tenant"));
+        context::forget_hidden("token");
+    })).await.unwrap();
+}
+```
+
+`Context::current()` 在應用作用域之外回傳 `None`。複製上下文會共享同一執行作用域，`is_request()` 判斷是否為 HTTP 請求。資料輔助函式在應用作用域之外觸發 panic。`get` 和 `get_hidden` 在鍵缺少或無法反序列化為指定型別時回傳 `None`。已儲存的 JSON null 可透過 `get::<Option<T>>` 讀取為 `Some(None)`。序列化失敗會記錄日誌並保留既有值。`all` 回傳公開資料，`forget` 移除公開鍵。
+
 ## 擷取上下文
 
 在 HTTP 請求或 Artisan 命令中，透過 `Context` Facade 為目前執行加入資料。例如，中介軟體可以呼叫 `Context::add("trace_id", trace_id.into())?`。`add_many` 批次加入，`add_if` 保留既有值。鍵依字串精確比對。

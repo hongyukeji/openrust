@@ -257,6 +257,10 @@ pub(crate) fn set_route_head(head: Option<Arc<crate::head::Head>>) {
 pub(crate) struct StreamRequestScope(Option<Arc<RequestContext>>);
 
 impl StreamRequestScope {
+    pub(crate) fn is_request(&self) -> bool {
+        self.0.is_some()
+    }
+
     pub(crate) fn capture() -> Self {
         Self(CURRENT.try_with(Arc::clone).ok())
     }

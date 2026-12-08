@@ -266,6 +266,17 @@ impl CapturedScope {
     }
 
     pub(crate) fn bind<F: Future>(self, future: F) -> impl Future<Output = F::Output> {
+        Arc::new(self).bind_shared(future)
+    }
+
+    pub(crate) fn is_request(&self) -> bool {
+        self.request.is_request()
+    }
+
+    pub(crate) fn bind_shared<F: Future>(
+        self: Arc<Self>,
+        future: F,
+    ) -> impl Future<Output = F::Output> {
         ScopedFuture {
             scope: self,
             future: Some(Box::pin(future)),
@@ -274,7 +285,7 @@ impl CapturedScope {
 }
 
 struct ScopedFuture<F> {
-    scope: CapturedScope,
+    scope: Arc<CapturedScope>,
     future: Option<Pin<Box<F>>>,
 }
 
