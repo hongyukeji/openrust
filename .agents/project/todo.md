@@ -53,7 +53,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [ ] **依赖与范围**。依赖 LR-01 的配置、容器和进程入口。涉及事务、共享状态或持久化任务时使用 LR-03 对应契约。按调用链核对缓存、存储、事件、队列、调度、广播、通知、邮件、Slack、短信、HTTP 客户端、进程、哈希／加密、日期／字符串／Lottery、错误／日志／Tracing 和渲染。先确定 Context、Task、Workflow、Inertia、Head 的本地对应和缺口。
 - **验收标准**。从应用、独立 Worker 和 Scheduler 验证提交后派发、重试、失败恢复、作用域隔离及正常关停。共享缓存按 Redis、database、file 覆盖；视图及前端入口验证真实渲染响应和所支持的协议；持久任务覆盖暂停、恢复和重复执行。
 
-- [ ] **SQLite Worker 回归**。WSL2 的完整 Worker 用例在当前实现和 LR-03 改动前的框架基线均有失败，复核 `queue:restart`、`JobPopped` 拒绝后的重试及条件释放的重新领取。 [运行记录](audits/02-01/README.md#lr-03-作用域内的默认连接)
+- [x] **SQLite Worker 回归（WSL2）**。完整 Worker 用例修复 `queue:failed --json` 测试运行器前缀解析后连续两次通过，覆盖 `queue:restart`、`JobPopped` 拒绝后的重试及条件释放的重新领取。 [运行记录](audits/02-01/README.md#lr-03-作用域内的默认连接)
 - [ ] **Lottery**。固定原生布尔入口和应用级测试控制已通过 HTTP、会话清理及三语检查，固定 feature flag 消费者已通过三库。macOS 本机复验待执行。 [抽样验收](audits/07-01/README.md#lr-04-应用级概率抽样)
 - [ ] **Time**。原生 UTC 时钟、Jiff 类型导出、Prelude 的 `ToSpan`、`Dates`、`ExactDuration`、`Moment` 和应用原生时间位移已通过 HTTP 和既有测试时钟回归。队列派发、任务链、任务释放、任务超时与退避参数、邮件及通知原生时间参数通过三库与 Worker 验收，Blade 日期辅助入口通过实际 HTTP 渲染，缓存 TTL、锁参数及应用时钟控制过期通过文件与三库验收，Redis 服务端过期和原生时间命令已验收。HTTP 超时及类型化 CacheHeaders 原生时间参数通过实际 TCP 和 Inertia 页面验收，Process 原生超时及停止宽限通过实际子进程和进程池验收，调度互斥租期通过 Redis 与 Artisan 验收，SSE 原生保活及应用日历通过流式 HTTP 响应验收，文件系统临时链接原生时间通过实际本地 HTTP 和 SeaweedFS 4.53 S3 上传下载验收。相对重试期限和释放前期限预判已通过三库与 Worker 初验，Redis、Beanstalkd 与 ElasticMQ SQS 重投递已复验，显式重试已通过三库，批量派发已通过三库、Redis、Beanstalkd 与 ElasticMQ SQS，托管 AWS 待专项复验，继续核对其余时间参数及外部缓存驱动专项。 [时钟验收](audits/07-01/README.md#lr-04-原生-utc-时钟)
 - [ ] **持久化 Workflow**。按固定上游核对声明和启动、三库 Store、步骤重放、类型化等待和签名恢复、Artisan 运维及测试替身。沿用 Queue 和 Scheduler，实测独立 Worker 重启、重复唤醒、租约竞争和终态门禁。三语正文已登记当前支持范围。 [LR-04 Workflows](audits/06-04/lr-04-workflows.md)

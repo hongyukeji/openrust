@@ -2222,8 +2222,17 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
         Value::Text("queued job timed out".into())
     );
     let listing = run(&root.0, &["queue:failed", "--json"]).await;
-    let data: Vec<Json> =
-        serde_json::from_str(listing.lines().find(|line| line.starts_with("[{")).unwrap()).unwrap();
+    let data: Vec<Json> = serde_json::from_str(
+        listing
+            .lines()
+            .map(|line| {
+                line.strip_prefix("test worker_artisan_fixture ... ")
+                    .unwrap_or(line)
+            })
+            .find(|line| line.starts_with("[{"))
+            .unwrap(),
+    )
+    .unwrap();
     let terminal = data.iter().find(|job| job["name"] == "terminal").unwrap()["id"]
         .as_str()
         .unwrap();
