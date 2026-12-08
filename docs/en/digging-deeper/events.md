@@ -1,5 +1,7 @@
 # Events
 
+Call `event::dispatch_background(event)?` or the derived `.dispatch_background()?` method to start an in-process event task. It inherits the caller's application scope and tracing span. All listeners, including those marked `at_dispatch`, wait for the active transaction to commit. A rollback discards the event. Application shutdown rejects new background dispatches and allows admitted work to finish within `server.shutdown_timeout` seconds (20 by default).
+
 Register additional typed listeners with `Application::configure(base_path).with_events(|events, config| { ... })`. The callback receives the application dispatcher and final configuration. Provider listeners register first, followed by the discovered `app` listeners and then the builder callbacks in declaration order. Existing compiled `DiscoverEvents` manifests use `with_event_manifest`.
 
 The typed `openrust::event` API accepts events with `Queueable` fields for queued listeners. Implement `QueuedListener`, register the listener with `Dispatcher::listen_queued::<L>()` during application boot, and dispatch with `event::dispatch(event).await?`. The listener runs through the queue worker, restores models from storage, and evaluates `should_queue` after the active transaction commits. In tests, use `queue::fake()` to inspect `Queued<L>` or `RunsJobs::job(Queued::<L>::new(event))` to execute one attempt.

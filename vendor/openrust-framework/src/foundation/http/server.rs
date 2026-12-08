@@ -122,14 +122,20 @@ impl Kernel {
         shutdown: RunnerContext,
     ) -> RuntimeResult<()> {
         let termination_tasks = self.termination_tasks.clone();
+        let application = self.application.share();
+        let shutdown_application = application.share();
         let service = handle
             .with_state((self, shutdown.clone()))
             .into_make_service_with_connect_info::<std::net::SocketAddr>();
         let result = axum::serve(listener, service)
-            .with_graceful_shutdown(shutdown.cancelled_owned())
+            .with_graceful_shutdown(async move {
+                shutdown.cancelled_owned().await;
+                shutdown_application.begin_shutdown();
+            })
             .await;
         termination_tasks.close();
         termination_tasks.wait().await;
+        application.finish_background().await;
         result?;
         Ok(())
     }

@@ -339,6 +339,142 @@ async fn discovered_listener(
 #[event(at_dispatch)]
 struct ImmediateEvent;
 
+#[derive(openrust::event::Event)]
+struct BackgroundEvent(&'static str);
+
+#[tokio::test]
+async fn typed_background_event_waits_for_commit_and_finishes_at_shutdown() {
+    use openrust::event;
+    use std::sync::Arc;
+    use tokio::sync::Notify;
+    let gate = Arc::new(Notify::new());
+    let entered = Arc::new(Notify::new());
+    let finished = Arc::new(Notify::new());
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_services(|services| {
+                services.instance(MiddlewareEvents::default());
+            })
+            .with_events({
+                let gate = gate.clone();
+                let entered = entered.clone();
+                let finished = finished.clone();
+                move |events, _| {
+                    events.listen_at_dispatch(
+                        move |event: event::Event<BackgroundEvent>,
+                              records: Inject<MiddlewareEvents>| {
+                            let gate = gate.clone();
+                            let entered = entered.clone();
+                            let finished = finished.clone();
+                            async move {
+                                records.0.lock().unwrap().push(event.0.into());
+                                if event.0 == "commit" {
+                                    entered.notify_one();
+                                    gate.notified().await;
+                                    finished.notify_one();
+                                }
+                            }
+                        },
+                    );
+                }
+            })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let records = app.app().make::<MiddlewareEvents>().await.unwrap();
+    app.app()
+        .scope(async {
+            let mut transaction = Db::begin_transaction().await.unwrap();
+            transaction
+                .scope(|_| {
+                    Box::pin(async {
+                        BackgroundEvent("rollback").dispatch_background().unwrap();
+                        Ok(())
+                    })
+                })
+                .await
+                .unwrap();
+            transaction.roll_back(None).await.unwrap();
+            let mut transaction = Db::begin_transaction().await.unwrap();
+            transaction
+                .scope(|_| {
+                    Box::pin(async {
+                        BackgroundEvent("commit").dispatch_background().unwrap();
+                        Ok(())
+                    })
+                })
+                .await
+                .unwrap();
+            assert!(records.0.lock().unwrap().is_empty());
+            app.app().begin_shutdown();
+            transaction.commit().await.unwrap();
+            assert!(event::dispatch_background(BackgroundEvent("rejected")).is_err());
+        })
+        .await;
+    tokio::time::timeout(std::time::Duration::from_secs(5), entered.notified())
+        .await
+        .unwrap();
+    assert_eq!(*records.0.lock().unwrap(), ["commit"]);
+    gate.notify_one();
+    app.app().finish_background().await;
+    tokio::time::timeout(std::time::Duration::from_secs(5), finished.notified())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn typed_background_event_shutdown_cancels_and_drops_payload() {
+    use openrust::event;
+    use std::sync::Arc;
+    use tokio::sync::Notify;
+
+    struct Payload(Arc<Notify>);
+    impl Drop for Payload {
+        fn drop(&mut self) {
+            self.0.notify_one();
+        }
+    }
+    let entered = Arc::new(Notify::new());
+    let dropped = Arc::new(Notify::new());
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en"})),
+                    ("server".into(), json!({"shutdown_timeout":0})),
+                ]
+                .into())
+            })
+            .with_events({
+                let entered = entered.clone();
+                move |events, _| {
+                    events.listen(move |_: event::Event<Payload>| {
+                        let entered = entered.clone();
+                        async move {
+                            entered.notify_one();
+                            std::future::pending::<()>().await;
+                        }
+                    });
+                }
+            })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            event::dispatch_background(Payload(dropped.clone())).unwrap();
+        })
+        .await;
+    tokio::time::timeout(std::time::Duration::from_secs(5), entered.notified())
+        .await
+        .unwrap();
+    app.app().finish_background().await;
+    tokio::time::timeout(std::time::Duration::from_secs(5), dropped.notified())
+        .await
+        .unwrap();
+}
+
 #[openrust::event::listener]
 async fn discovered_immediate_listener(
     _: openrust::event::Event<ImmediateEvent>,

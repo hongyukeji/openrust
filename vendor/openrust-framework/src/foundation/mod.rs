@@ -2,6 +2,7 @@
 
 mod application;
 pub mod auth;
+pub(crate) mod background;
 pub mod bootstrap;
 mod bootstrap_error;
 pub mod cloud;

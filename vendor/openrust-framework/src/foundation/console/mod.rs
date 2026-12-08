@@ -300,6 +300,7 @@ impl Kernel {
         let mut output = Output::for_terminal();
         let status = self.handle(arguments, &mut output).await;
         self.terminate(arguments, status).await;
+        self.application.finish_background().await;
         std::io::stdout().write_all(output.stdout.as_bytes())?;
         std::io::stderr().write_all(output.stderr.as_bytes())?;
         Ok(status)

@@ -303,6 +303,19 @@ impl Db {
         Ok(super::transaction::joined(None)?.is_some())
     }
 
+    pub(crate) fn defer_after_commit<F>(callback: F) -> DatabaseResult<Option<F>>
+    where
+        F: FnOnce() -> DatabaseFuture<'static, DatabaseResult<()>> + Send + 'static,
+    {
+        match super::transaction::joined(None)? {
+            Some(mut transaction) => {
+                transaction.after_commit(callback)?;
+                Ok(None)
+            }
+            None => Ok(Some(callback)),
+        }
+    }
+
     pub(crate) async fn after_commit_on<F, Work>(
         connection: Option<&Connection>,
         callback: F,

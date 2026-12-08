@@ -1,5 +1,7 @@
 # 事件
 
+使用 `event::dispatch_background(event)?` 或派生的 `.dispatch_background()?` 在目前程序中背景派送事件。任務繼承呼叫端的應用程式作用域和 tracing span。存在活動交易時，所有監聽器（包括 `at_dispatch`）均等待交易提交，回滾則捨棄事件。應用程式關閉時拒絕新的背景派送，已接收任務可在 `server.shutdown_timeout` 秒（預設 20 秒）內完成。
+
 使用 `Application::configure(base_path).with_events(|events, config| { ... })` 註冊額外的型別化監聽器。回呼接收應用程式 Dispatcher 和最終設定。應用程式首先註冊 Provider 監聽器，接著探索 `app` 監聽器，最後依宣告順序執行 Builder 回呼。現有編譯期 `DiscoverEvents` 清單使用 `with_event_manifest`。
 
 型別化 `openrust::event` 介面支援包含 `Queueable` 欄位的佇列事件。實作 `QueuedListener`，在應用啟動時透過 `Dispatcher::listen_queued::<L>()` 註冊監聽器，並使用 `event::dispatch(event).await?` 派送事件。監聽器由佇列 Worker 執行並恢復模型，`should_queue` 在活動交易提交後判斷。測試中可透過 `queue::fake()` 檢查 `Queued<L>`，或透過 `RunsJobs::job(Queued::<L>::new(event))` 執行單次嘗試。

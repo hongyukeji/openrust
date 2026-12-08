@@ -413,3 +413,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `b32557645921c03be42af47fee81e9f752a71bf2` 接续，核对固定上游 `macros/queue/src/listener.rs` 中无效签名和队列选项检查。补齐未知选项诊断和泛型即时事件限制，验证重复选项、队列和立即派发冲突、无效参数、钩子及去抖选项组合。
 - Rust 1.95.0／WSL2 下两个宏单元测试覆盖 32 组非法声明，公开 API 的五项实际编译失败消费者通过，Redis 8.10.3 下完整 SQLite 类型化消费者 39 项通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-diagnostics/`。三语用法未发生变化。接续后台派发、广播派生及测试替身。
+
+## 类型化事件后台派发及关闭边界
+
+- 从 `f56457e2026e413184fcea496afce7b99242a843` 接续，对照固定上游 `crates/events/src/event/mod.rs`、`src/tests/event.rs` 与应用关闭注册表。实现 `dispatch_background` 和派生实例方法，复用任务作用域捕获与事务提交回调，后台任务脱离事务，复用应用级任务跟踪及取消，初步接入实际 HTTP 服务关闭和顶层 Artisan 终止。
+- Rust 1.95.0／WSL2 下 SQLite 两项专项通过，MySQL 8.4.13 与 PostgreSQL 18.7 各一项事务专项通过。验证即时监听也等待提交、回滚释放、关闭时拒绝新的普通派发、在途事务提交后继续派发和超时释放载荷。Redis 8.10.3 下完整 SQLite 类型化消费者 41 项通过。三语构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-background/`。
+- 后台任务关闭时限按 `server.shutdown_timeout` 秒（默认 20）处理，当前 HTTP 路径在请求和终止任务结束后开始后台任务等待。整条真实 HTTP／Artisan 关闭路径、错误与 panic 报告、上下文及共享关闭时限仍需验证与收口。继续广播派生与 EventFake。

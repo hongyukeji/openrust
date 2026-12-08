@@ -280,6 +280,65 @@ pub async fn dispatch<T: Send + Sync + 'static>(event: T) -> Result<()> {
     Ok(())
 }
 
+/// 在当前应用作用域中异步派发事件，活动事务回滚时丢弃事件。
+#[track_caller]
+pub fn dispatch_background<T: Send + Sync + 'static>(event: T) -> Result<()> {
+    use crate::contracts::container::Container as _;
+    let owner = crate::support::facades::current_container()
+        .expect("dispatch_background 需要活动的应用作用域");
+    let scope = crate::task::CapturedScope::capture()
+        .expect("dispatch_background 需要活动的应用作用域")
+        .without_transactions();
+    let tasks = owner.make::<crate::foundation::background::BackgroundTasks>()?;
+    let span = tracing::Span::current();
+    let committed = crate::database::Db::has_active_transaction()?;
+    let launch = move || -> Result<()> {
+        use futures_util::FutureExt as _;
+        use tracing::Instrument as _;
+        let runtime = tokio::runtime::Handle::try_current()
+            .map_err(|_| crate::fail("后台事件派发需要 Tokio 运行时"))?;
+        let work = tasks
+            .admit(committed)
+            .ok_or_else(|| crate::fail("应用正在关闭，无法派发后台事件"))?;
+        runtime.spawn(
+            async move {
+                tasks
+                    .run(
+                        work,
+                        scope.bind(async move {
+                            let result = std::panic::AssertUnwindSafe(dispatch(event))
+                                .catch_unwind()
+                                .await;
+                            match result {
+                                Ok(Ok(())) => {}
+                                Ok(Err(error)) => crate::foundation::exceptions::report(error),
+                                Err(_) => crate::foundation::exceptions::report(crate::fail(
+                                    "后台事件监听器发生 panic",
+                                )),
+                            }
+                        }),
+                    )
+                    .await;
+            }
+            .instrument(span),
+        );
+        Ok(())
+    };
+    if committed {
+        let callback = move || -> crate::database::DatabaseFuture<'static, crate::database::DatabaseResult<()>> {
+            Box::pin(async move { launch().map_err(|error| crate::database::DatabaseError::AfterCommit { source: Box::from(error) }) })
+        };
+        if let Some(callback) = crate::database::Db::defer_after_commit(callback)? {
+            // 无事务的同步派发由上面的活动事务检查保证，此处仅防御状态变化。
+            drop(callback);
+            return Err(crate::fail("活动事务已关闭"));
+        }
+        Ok(())
+    } else {
+        launch()
+    }
+}
+
 pub trait QueuedListener: Send + Sync + 'static {
     type Event: Queueable;
     const NAME: &'static str;

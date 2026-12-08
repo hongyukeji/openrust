@@ -69,6 +69,11 @@ pub(crate) struct CapturedScope {
 }
 
 impl CapturedScope {
+    pub(crate) fn without_transactions(mut self) -> Self {
+        self.transactions.clear();
+        self
+    }
+
     pub(crate) fn capture() -> Option<Self> {
         let owner = facades::current_container()?;
         let application_lease = facades::retain_context()?;

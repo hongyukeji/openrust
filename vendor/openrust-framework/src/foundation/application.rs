@@ -604,6 +604,9 @@ impl Application {
         } = http;
         let container = Arc::new(Container::default());
         container
+            .instance(Arc::new(super::background::BackgroundTasks::default()))
+            .expect("后台任务状态初始未绑定");
+        container
             .instance(Arc::new(crate::support::TestClock::default()))
             .expect("应用时钟初始未绑定");
         container
@@ -986,6 +989,30 @@ impl Application {
             self.container_handle(),
             future,
         ))
+    }
+
+    /// 停止接收普通后台任务，允许在途事务提交后派发。
+    pub fn begin_shutdown(&self) {
+        self.background_tasks().begin();
+    }
+
+    pub(crate) fn background_tasks(&self) -> Arc<super::background::BackgroundTasks> {
+        self.container_handle()
+            .make::<super::background::BackgroundTasks>()
+            .expect("应用已绑定后台任务状态")
+    }
+
+    /// 等待后台工作，超过配置的关闭时限后取消剩余工作。
+    pub async fn finish_background(&self) {
+        let timeout = self
+            .configuration_repository()
+            .ok()
+            .and_then(|config| config.get("server.shutdown_timeout"))
+            .and_then(|value| value.as_u64())
+            .unwrap_or(20);
+        self.background_tasks()
+            .finish(std::time::Duration::from_secs(timeout))
+            .await;
     }
 
     /// 按 UTC 日历计算应用时间并冻结于计算结果。

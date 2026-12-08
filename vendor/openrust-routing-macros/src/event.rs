@@ -331,6 +331,9 @@ pub(super) fn derive(event: DeriveInput) -> syn::Result<TokenStream> {
             pub fn dispatch(self) -> impl ::std::future::Future<Output=::openrust::Result<()>> + Send {
                 ::openrust::event::dispatch(self)
             }
+            pub fn dispatch_background(self) -> ::openrust::Result<()> {
+                ::openrust::event::dispatch_background(self)
+            }
         }
         #marker
     })
