@@ -18,6 +18,8 @@
 
 批次也可作为任务链的一个步骤。使用 `queue::chain(first).then(queue::batch([second, third])).then(last)`，批次完成后继续任务链。以批次开始的任务链返回 `ChainDispatched::Batch(id)`，且不能设置首步骤延迟。
 
+批次成员失败时会取消批次并停止外层任务链，除非批次允许失败。外层任务链的失败回调收到原始任务错误。手动取消的批次在成员结算后停止剩余任务链。
+
 运行中的任务可使用 `Attempt::batch_id` 获取批次 ID，并通过 `Attempt::add_to_batch` 在成功完成时加入类型化任务或任务链。释放本次尝试时舍弃新增成员。`Attempt::cancel_batch` 在尝试结束时请求取消批次，包括释放的尝试。
 
 定义同步 `middleware(&self)` 方法，根据恢复后的任务数据选择中间件。可返回 `Middleware`、元组、可选中间件或 `MiddlewareGroup`。首个中间件通过 `Next::run().await` 包装后续中间件和处理方法。 在返回 `openrust::Result<()>` 的异步函数上使用 `#[openrust::queue::middleware]`。服务、配置分区与 `&Attempt` 位于 `Next` 前，拥有所有权的构造参数位于其后。

@@ -1395,13 +1395,17 @@ impl QueueManager {
                     let (connection, queue) = self.route_chain_step(&options)?;
                     Box::pin(self.execute_chained_batch(&next, &connection, &queue)).await
                 } else if next.debounce_id.is_some() {
-                    super::debounce::dispatch(next, options).await.map(drop)
+                    super::debounce::dispatch(next.clone(), options)
+                        .await
+                        .map(drop)
                 } else {
-                    self.dispatch(next, options, None).await.map(drop)
+                    self.dispatch(next.clone(), options, None).await.map(drop)
                 }
             }
             .await;
             if let Err(error) = result {
+                self.run_chain_callbacks(&next, &error, &continuation.catches)
+                    .await;
                 let context = serde_json::Map::from_iter([
                     ("connection".into(), continuation.connection.into()),
                     ("error".into(), error.to_string().into()),

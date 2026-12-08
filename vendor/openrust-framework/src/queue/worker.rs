@@ -1391,12 +1391,13 @@ impl BatchCompletion {
                     .run_batch_callbacks(&transition.batch, &[phase], failure, cause)
                     .await;
                 if matches!(phase, BatchPhase::Catch)
-                    && let Some(cause) = failure
+                    && let Some(failure) = failure
                     && !transition.chain_catches.is_empty()
                 {
-                    let error = QueueError::ChainedBatchFailed(cause.to_owned());
+                    let fallback = QueueError::ChainedBatchFailed(failure.to_owned());
+                    let error = cause.unwrap_or(&fallback);
                     self.queue
-                        .run_chain_callbacks(job, &error, &transition.chain_catches)
+                        .run_chain_callbacks(job, error, &transition.chain_catches)
                         .await;
                 }
             }

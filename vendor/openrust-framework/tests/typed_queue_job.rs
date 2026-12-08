@@ -340,6 +340,15 @@ async fn record_chain_failure(error: &openrust::Error, label: String) -> openrus
     ChainRecord(label).handle().await
 }
 
+#[queue::callback]
+async fn record_exact_chain_failure(
+    error: &openrust::Error,
+    label: String,
+) -> openrust::Result<()> {
+    assert_eq!(error.to_string(), "chain failure fixture");
+    ChainRecord(label).handle().await
+}
+
 #[derive(queue::Queueable)]
 struct BatchRecord(String);
 
@@ -904,6 +913,116 @@ async fn typed_chain_waits_for_chained_batches() {
                     .unwrap(),
                 8
             );
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
+async fn typed_chain_handles_failed_and_cancelled_batches() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::chain(
+                queue::batch((FailingChainRecord, ChainRecord("skip-member".into())))
+                    .catch(BatchRecord("failed".into()))
+                    .finally(BatchRecord("failed".into())),
+            )
+            .then(ChainRecord("skip-chain".into()))
+            .catch(record_exact_chain_failure("outer-catch".into()))
+            .await
+            .unwrap();
+            queue::chain(
+                queue::batch(FailingChainRecord)
+                    .allow_failures()
+                    .catch(BatchRecord("allowed".into()))
+                    .finally(BatchRecord("allowed".into())),
+            )
+            .then(ChainRecord("allowed-next".into()))
+            .catch(record_exact_chain_failure("unexpected-catch".into()))
+            .await
+            .unwrap();
+            let queue::ChainDispatched::Batch(cancelled) = queue::chain(
+                queue::batch(ChainRecord("manual-member".into()))
+                    .finally(BatchRecord("manual".into())),
+            )
+            .then(ChainRecord("manual-next".into()))
+            .catch(record_exact_chain_failure("manual-catch".into()))
+            .await
+            .unwrap() else {
+                panic!("expected batch")
+            };
+            queue::cancel_batch(cancelled).await.unwrap();
+        })
+        .await;
+    for _ in 0..5 {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                7
+            );
+            for name in [
+                "failed:catch",
+                "failed:finally",
+                "outer-catch",
+                "allowed:catch",
+                "allowed:finally",
+                "allowed-next",
+                "manual:finally",
+            ] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1,
+                    "{name}"
+                );
+            }
             Db::connection(None)
                 .unwrap()
                 .unprepared("DROP TABLE typed_job_records")
