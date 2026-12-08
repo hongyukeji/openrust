@@ -53,6 +53,36 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
     async fn confirmation(resume: workflow::Resume<u32>) -> openrust::Result<String> {
         Ok(format!("{}:{:?}", resume.value, resume.outcome))
     }
+    struct ConfirmationDetails(String, String);
+    impl openrust::http::FromRequestParts for ConfirmationDetails {
+        async fn from_request_parts(
+            parts: &mut openrust::http::RequestParts,
+        ) -> Result<Self, openrust::http::HttpError> {
+            let order = parts
+                .uri
+                .path()
+                .rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            let query: std::collections::HashMap<String, String> =
+                serde_urlencoded::from_str(parts.uri.query().unwrap_or_default())
+                    .map_err(|_| openrust::http::HttpError::InvalidRequest)?;
+            Ok(Self(
+                order,
+                query.get("source").cloned().unwrap_or_default(),
+            ))
+        }
+    }
+    async fn confirmation_details(
+        ConfirmationDetails(order, source): ConfirmationDetails,
+        resume: workflow::Resume<u32>,
+    ) -> openrust::Result<String> {
+        Ok(format!(
+            "{order}:{source}:{}:{:?}",
+            resume.value, resume.outcome
+        ))
+    }
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|_, _| {
@@ -75,13 +105,15 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
                     let link = workflow::resume_url("replay-approval", 2u32)?.to_string();
                     let webhook = workflow::webhook_url("replay-approval")?.to_string();
                     let custom = workflow::resume_url("replay-approval", 2u32)?.respond(confirmation, ())?.to_string();
+                    let details = workflow::webhook_url("replay-approval")?.respond(confirmation_details, [("order", "42"), ("source", "portal")])?.to_string();
                     let expired = workflow::resume_url("replay-approval", 2u32)?.expires(Timestamp::UNIX_EPOCH).to_string();
                     Ok::<_, openrust::Error>(openrust::http::Response::json(
                         openrust::http::StatusCode::OK,
-                        json!({"id":id,"link":link,"webhook":webhook,"custom":custom,"expired":expired}),
+                        json!({"id":id,"link":link,"webhook":webhook,"custom":custom,"details":details,"expired":expired}),
                     )?)
                 })?;
                 Route::get("/workflow-confirmation", confirmation)?;
+                Route::post("/workflow-confirmation/{order}", confirmation_details)?;
                 Ok(())
             }))
     })
@@ -138,6 +170,33 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
         .unwrap()
         .assert_status(200)
         .assert_content("2:Delivered");
+
+    let started: serde_json::Value = app.get("/start-link").await.unwrap().json().unwrap();
+    let details = started["details"].as_str().unwrap();
+    let post_details = |body: &'static str| {
+        http::Request::post(details)
+            .header("content-type", "application/json")
+            .body(openrust::http::Body::from(body))
+            .unwrap()
+    };
+    let id: RunId = serde_json::from_value(started["id"].clone()).unwrap();
+    app.call(post_details("\"pending\""))
+        .await
+        .unwrap()
+        .assert_status(400);
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().status,
+        Status::Waiting
+    );
+    app.call(post_details("2"))
+        .await
+        .unwrap()
+        .assert_status(200)
+        .assert_content("42:portal:2:Delivered");
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().output.as_deref(),
+        Some("42")
+    );
 }
 
 fn workflow_worker_config(

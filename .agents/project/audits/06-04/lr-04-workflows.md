@@ -157,3 +157,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `ba2b342f7e3a422bb951a7e8dc2bee2f1230b66e` 接续，核对固定上游派生宏诊断，覆盖泛型、枚举、结构体级和不支持的字段 Serde 属性、重复选项和元组字段属性。新增实际编译消费者，验证普通不可序列化字段、必需模型默认值和模型集合自定义默认值函数均被拒绝。
 - Rust 1.95.0／WSL2：宏专项 2 项通过，公开 Queueable 文档的正向编译 1 项与 compile-fail 3 项通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-queueable-diagnostics/`。签名路由补充验收仍开放。
+
+## 自定义恢复路由的类型化消费者
+
+- 从 `359881a6d70348dea6c1f10a4a1822086e6908a1` 接续，按固定上游的 ResumeUrl::respond 和 Resume<T> 公共契约，扩展实际 HTTP 消费者，验证具名路径和查询参数随链接传递，前置元数据抽取器与末尾类型化恢复抽取器共同装配。
+- Rust 1.95.0／WSL2 的定向 HTTP 测试通过，普通类型不匹配返回 400 并保留等待状态，随后合法 JSON 提交完成工作流。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-custom-route/`。原三语文档契约保留。下一批继续失败钩子、注册默认名称及剩余公开契约核对。
