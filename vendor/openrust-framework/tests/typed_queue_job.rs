@@ -1675,6 +1675,235 @@ async fn typed_batch_acknowledges_settled_member_redelivery() {
 }
 
 #[tokio::test]
+async fn typed_nested_batch_recovers_after_cross_transport_dispatch() {
+    use openrust::{database::migrations::MigrationEntry, support::facades::Queue};
+    let port = std::env::var("TEST_TYPED_REDIS_PORT").ok();
+    assert!(port.is_some() || std::env::var_os("REQUIRE_TYPED_QUEUE_REDIS").is_none());
+    let Some(_) = port else { return };
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let parent = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::batch(
+                queue::chain(ChainRecord("parent-head".into()))
+                    .then(
+                        queue::batch([
+                            ChainRecord("child-a".into()),
+                            ChainRecord("child-b".into()),
+                        ])
+                        .on_connection("redis")
+                        .on_queue("people")
+                        .name("child")
+                        .then(BatchRecord("child".into()))
+                        .finally(BatchRecord("child".into())),
+                    )
+                    .then(ChainRecord("parent-tail".into())),
+            )
+            .name("parent")
+            .on_connection("database")
+            .on_queue("people")
+            .then(BatchRecord("parent".into()))
+            .finally(BatchRecord("parent".into()))
+            .await
+            .unwrap()
+        })
+        .await;
+    let interrupted = tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", app.root())
+            .env("TYPED_WORKER_EXIT_AFTER_BATCH_DISPATCH", "1")
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        interrupted.status.code(),
+        Some(77),
+        "{}\n{}",
+        String::from_utf8_lossy(&interrupted.stdout),
+        String::from_utf8_lossy(&interrupted.stderr)
+    );
+    app.app()
+        .scope(async {
+            let snapshot = queue::find_batch(parent).await.unwrap().unwrap();
+            assert_eq!((snapshot.total_jobs(), snapshot.pending_jobs()), (3, 2));
+            assert_eq!(Db::table("job_batches").unwrap().count().await.unwrap(), 2);
+            assert_eq!(
+                Db::table("job_batch_jobs")
+                    .unwrap()
+                    .where_not_null("chain_publication")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            let redis = Queue::manager().unwrap().connection(Some("redis")).unwrap();
+            assert_eq!(redis.size(Some("people")).await.unwrap(), 2);
+            assert_eq!(
+                Db::table("jobs")
+                    .unwrap()
+                    .where_not_null("reserved_at")
+                    .update([("reserved_at".into(), 0.into())].into_iter().collect())
+                    .await
+                    .unwrap(),
+                1
+            );
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("job_batches").unwrap().count().await.unwrap(), 2);
+            assert_eq!(
+                Db::table("job_batch_jobs")
+                    .unwrap()
+                    .where_not_null("chain_publication")
+                    .count()
+                    .await
+                    .unwrap(),
+                0
+            );
+            let redis = Queue::manager().unwrap().connection(Some("redis")).unwrap();
+            assert_eq!(redis.size(Some("people")).await.unwrap(), 2);
+        })
+        .await;
+    for _ in 0..2 {
+        app.artisan([
+            "queue:work",
+            "redis",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    app.app()
+        .scope(async {
+            assert_eq!(
+                queue::find_batch(parent)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .pending_jobs(),
+                1
+            );
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 1);
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    app.app()
+        .scope(async {
+            let snapshot = queue::find_batch(parent).await.unwrap().unwrap();
+            assert!(snapshot.is_finished());
+            assert_eq!(
+                (
+                    snapshot.total_jobs(),
+                    snapshot.pending_jobs(),
+                    snapshot.failed_jobs()
+                ),
+                (3, 0, 0)
+            );
+            assert_eq!(
+                Db::table("job_batches")
+                    .unwrap()
+                    .where_not_null("finished_at")
+                    .count()
+                    .await
+                    .unwrap(),
+                2
+            );
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(
+                Queue::manager()
+                    .unwrap()
+                    .connection(Some("redis"))
+                    .unwrap()
+                    .size(Some("people"))
+                    .await
+                    .unwrap(),
+                0
+            );
+            for name in [
+                "parent-head",
+                "parent-tail",
+                "child-a",
+                "child-b",
+                "child:then",
+                "child:finally",
+                "parent:then",
+                "parent:finally",
+            ] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+            }
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn typed_batch_resumes_redis_chain_after_worker_exit() {
     use openrust::{database::migrations::MigrationEntry, support::facades::Queue};
     let port = std::env::var("TEST_TYPED_REDIS_PORT").ok();
@@ -3186,7 +3415,13 @@ async fn typed_worker_fixture() {
     let root = std::path::PathBuf::from(std::env::var_os("TYPED_WORKER_ROOT").unwrap());
     let mut builder = openrust::Application::configure(root).with_config(database_config);
     if std::env::var_os("TYPED_WORKER_EXIT_AFTER_BATCH_START").is_some() {
-        builder = builder.with_providers(vec![Box::new(ExitAfterBatchStart)]);
+        builder = builder.with_providers(vec![Box::new(ExitOnBatchEvent(
+            openrust::bus::events::BatchStarted::NAME,
+        ))]);
+    } else if std::env::var_os("TYPED_WORKER_EXIT_AFTER_BATCH_DISPATCH").is_some() {
+        builder = builder.with_providers(vec![Box::new(ExitOnBatchEvent(
+            openrust::bus::events::BatchDispatched::NAME,
+        ))]);
     }
     let app = builder.create().unwrap();
     let connection = std::env::var("TYPED_WORKER_CONNECTION").unwrap_or_else(|_| "database".into());
@@ -3202,17 +3437,17 @@ async fn typed_worker_fixture() {
     assert_eq!(app.handle_command(&args).await.unwrap(), 0);
 }
 
-struct ExitAfterBatchStart;
+struct ExitOnBatchEvent(&'static str);
 
-impl openrust::support::ServiceProvider for ExitAfterBatchStart {
+impl openrust::support::ServiceProvider for ExitOnBatchEvent {
     fn boot<'a>(
         &'a mut self,
         _: &'a openrust::Application,
     ) -> openrust::http::HttpFuture<'a, openrust::support::ProviderResult> {
         Box::pin(async move {
             openrust::support::facades::Event::listen(
-                openrust::bus::events::BatchStarted::NAME,
-                std::sync::Arc::new(ExitAfterBatchStart),
+                self.0,
+                std::sync::Arc::new(ExitOnBatchEvent(self.0)),
                 openrust::events::Delivery::Sync,
             )?;
             Ok(())
@@ -3220,7 +3455,7 @@ impl openrust::support::ServiceProvider for ExitAfterBatchStart {
     }
 }
 
-impl openrust::contracts::events::Listener for ExitAfterBatchStart {
+impl openrust::contracts::events::Listener for ExitOnBatchEvent {
     fn handle<'a>(
         &'a self,
         _: &'a dyn openrust::contracts::events::Event,

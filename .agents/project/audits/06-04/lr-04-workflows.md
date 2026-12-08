@@ -329,3 +329,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `dbe1fc3648b0171494d7627976f3c016370ae462` 接续。新增真实 Redis 运输层消费者，首次独立 Artisan Worker 在批次成员事务提交后退出，等待 Redis 预约租约自然到期；下一 Worker 恢复已登记的动态任务链，再投递相同头任务载荷。
 - 验证 Redis 预约状态、关系数据库内批次的成员登记、头任务和两个终态回调各执行一次，四个成员全部成功，Redis 队列、数据库队列、失败队列及待派发记录归零。
 - Rust 1.95.0／WSL2、Redis 8.10.3 下 SQLite 完整类型化消费者 22 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项 Redis 恢复通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-redis-recovery/`。本批为消费者验收，公开三语文档沿用前批。其他运输层、跨连接确认中断与终态回调恢复仍待验收。
+## 跨数据库与 Redis 运输层的子批次派发确认恢复
+
+- 从 `ab879ea77bbd2a829692ec79337ee0fd21ed8249` 接续。实际 Artisan Worker 消费数据库队列中的父链头任务，将子批次派发至 Redis，子批次事务提交后的 `BatchDispatched` 监听器退出，源预约未确认。
+- 让源预约过期后由后续 Worker 恢复，按已持久化的子批次 ID 复用原定义，确认数据库预约。随后分别消费 Redis 子任务与数据库父链尾任务，验证父子各终态回调及所有处理方法执行一次，批次、待派发记录及两种队列状态正确。
+- Rust 1.95.0／WSL2、Redis 8.10.3 下 SQLite 完整类型化消费者 23 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项跨运输层恢复通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-cross-transport/`。本批为消费者验收，三语文档沿用现有契约。子批次终态传播前的进程中断仍需验收。
