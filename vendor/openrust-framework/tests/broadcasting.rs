@@ -655,6 +655,126 @@ async fn actual_channel_requests_use_guard_rules_and_presence_payloads() {
     assert_eq!(status, 0);
 }
 
+#[derive(openrust::event::Event)]
+#[event(broadcast(
+    immediately,
+    public = "news",
+    private = "orders.{id}",
+    presence = "rooms.{id}",
+    name = "order.updated"
+))]
+struct TypedBroadcastNotice {
+    #[event(rename = "order_id")]
+    pub id: u64,
+    #[event(skip)]
+    pub internal: String,
+    private: String,
+}
+
+#[derive(openrust::event::Event)]
+#[event(broadcast)]
+struct TypedQueuedNotice {
+    pub id: u64,
+}
+
+impl openrust::broadcast::Broadcast for TypedQueuedNotice {
+    fn broadcast_on(&self) -> openrust::Result<Vec<openrust::broadcast::Channel>> {
+        Ok(vec![openrust::broadcast::Channel::private(format!(
+            "orders.{}",
+            self.id
+        ))?])
+    }
+}
+
+#[tokio::test]
+async fn typed_broadcast_derive_uses_actual_broadcaster_and_queue() {
+    let recorder = Arc::new(Recorder::default());
+    let root = tempfile::tempdir().unwrap();
+    let mut app = application_at(recorder.clone(), root.path());
+    app.boot().await.unwrap();
+    let db = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    create_jobs(&db).await;
+    app.scope(async {
+        let mut tx = Db::begin_transaction().await.unwrap();
+        tx.scope(|_| {
+            Box::pin(async {
+                TypedBroadcastNotice {
+                    id: 42,
+                    internal: "hidden".into(),
+                    private: "private".into(),
+                }
+                .dispatch()
+                .await
+                .unwrap();
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        assert!(recorder.delivered.lock().unwrap().is_empty());
+        tx.roll_back(None).await.unwrap();
+        let mut tx = Db::begin_transaction().await.unwrap();
+        tx.scope(|_| {
+            Box::pin(async {
+                TypedBroadcastNotice {
+                    id: 42,
+                    internal: "hidden".into(),
+                    private: "private".into(),
+                }
+                .dispatch()
+                .await
+                .unwrap();
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        assert!(recorder.delivered.lock().unwrap().is_empty());
+        tx.commit().await.unwrap();
+        TypedQueuedNotice { id: 43 }.dispatch().await.unwrap();
+    })
+    .await;
+    let queue = app
+        .make::<QueueManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    assert_eq!(queue.size(Some("default")).await.unwrap(), 1);
+    assert_eq!(
+        app.handle_command(&[
+            "queue:work".into(),
+            "--once".into(),
+            "--queue=default".into()
+        ])
+        .await
+        .unwrap(),
+        0
+    );
+    let deliveries = recorder.delivered.lock().unwrap();
+    assert_eq!(deliveries.len(), 2);
+    assert_eq!(
+        deliveries[0].0,
+        ["news", "private-orders.42", "presence-rooms.42"]
+    );
+    assert_eq!(deliveries[0].1, "order.updated");
+    assert_eq!(
+        deliveries[0].2,
+        BroadcastPayload::from_iter([("order_id".into(), json!(42))])
+    );
+    assert_eq!(deliveries[1].0, ["private-orders.43"]);
+    assert_eq!(deliveries[1].1, "TypedQueuedNotice");
+    assert_eq!(
+        deliveries[1].2,
+        BroadcastPayload::from_iter([("id".into(), json!(43))])
+    );
+}
+
 #[tokio::test]
 async fn broadcast_deliveries_respect_transaction_boundaries_and_queue_retry() {
     let recorder = Arc::new(Recorder::default());

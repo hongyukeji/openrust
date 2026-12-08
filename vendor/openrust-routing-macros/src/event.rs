@@ -297,19 +297,39 @@ fn queued_impl(implementation: ItemImpl, debounce: bool) -> syn::Result<QueuedIm
 
 pub(super) fn derive(event: DeriveInput) -> syn::Result<TokenStream> {
     let mut at_dispatch = false;
+    let mut broadcast = None;
     for attribute in event
         .attrs
         .iter()
         .filter(|attribute| attribute.path().is_ident("event"))
     {
         attribute.parse_nested_meta(|meta| {
-            if !meta.path.is_ident("at_dispatch") || at_dispatch {
-                return Err(meta.error("event 支持单个 at_dispatch 选项"));
+            if meta.path.is_ident("at_dispatch") && !at_dispatch {
+                at_dispatch = true;
+            } else if meta.path.is_ident("broadcast") && broadcast.is_none() {
+                broadcast = Some(BroadcastOptions::parse(meta)?);
+            } else {
+                return Err(meta.error("event 支持单个 at_dispatch 选项和单个 broadcast 选项"));
             }
-            at_dispatch = true;
             Ok(())
         })?;
     }
+    let broadcast = if let Some(options) = broadcast {
+        options.expand(&event)?
+    } else {
+        if let syn::Data::Struct(data) = &event.data {
+            for field in &data.fields {
+                if let Some(attribute) = field
+                    .attrs
+                    .iter()
+                    .find(|attribute| attribute.path().is_ident("event"))
+                {
+                    return Err(Error::new_spanned(attribute, "字段事件选项需要 broadcast"));
+                }
+            }
+        }
+        TokenStream::new()
+    };
     if at_dispatch && (!event.generics.params.is_empty() || event.generics.where_clause.is_some()) {
         return Err(Error::new_spanned(
             &event.generics,
@@ -336,7 +356,186 @@ pub(super) fn derive(event: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
         #marker
+        #broadcast
     })
+}
+
+#[derive(Default)]
+struct BroadcastOptions {
+    immediately: bool,
+    channels: Vec<(Ident, LitStr)>,
+    name: Option<LitStr>,
+}
+
+impl BroadcastOptions {
+    fn parse(meta: syn::meta::ParseNestedMeta<'_>) -> syn::Result<Self> {
+        let mut options = Self::default();
+        if meta.input.peek(syn::token::Paren) {
+            meta.parse_nested_meta(|item| {
+                if item.path.is_ident("immediately") && !options.immediately {
+                    options.immediately = true;
+                } else if item.path.is_ident("name") && options.name.is_none() {
+                    options.name = Some(item.value()?.parse()?);
+                } else if item.path.is_ident("public")
+                    || item.path.is_ident("private")
+                    || item.path.is_ident("presence")
+                {
+                    options.channels.push((
+                        item.path.get_ident().unwrap().clone(),
+                        item.value()?.parse()?,
+                    ));
+                } else {
+                    return Err(item.error("广播选项无效或重复"));
+                }
+                Ok(())
+            })?;
+        }
+        if options.channels.is_empty() && options.name.is_some() {
+            return Err(meta.error("广播名称需要至少一个频道"));
+        }
+        Ok(options)
+    }
+
+    fn expand(&self, event: &DeriveInput) -> syn::Result<TokenStream> {
+        use syn::{Data, Fields, Visibility, ext::IdentExt};
+        if !event.generics.params.is_empty() || event.generics.where_clause.is_some() {
+            return Err(Error::new_spanned(&event.generics, "广播事件不接受泛型"));
+        }
+        let fields = match &event.data {
+            Data::Struct(data) if matches!(data.fields, Fields::Named(_) | Fields::Unit) => {
+                &data.fields
+            }
+            _ => {
+                return Err(Error::new_spanned(
+                    event,
+                    "广播事件需要具名字段或单元结构体",
+                ));
+            }
+        };
+        let mut payload = Vec::new();
+        let mut keys = std::collections::HashSet::new();
+        for field in fields {
+            let mut skip = false;
+            let mut rename: Option<LitStr> = None;
+            for attribute in field
+                .attrs
+                .iter()
+                .filter(|attribute| attribute.path().is_ident("event"))
+            {
+                attribute.parse_nested_meta(|meta| {
+                    if meta.path.is_ident("skip") && !skip {
+                        skip = true;
+                    } else if meta.path.is_ident("rename") && rename.is_none() {
+                        rename = Some(meta.value()?.parse()?);
+                    } else {
+                        return Err(meta.error("广播字段选项无效或重复"));
+                    }
+                    Ok(())
+                })?;
+            }
+            if skip && rename.is_some() {
+                return Err(Error::new_spanned(field, "skip 和 rename 不能同时使用"));
+            }
+            if skip || !matches!(field.vis, Visibility::Public(_)) {
+                continue;
+            }
+            let ident = field.ident.as_ref().unwrap();
+            let key =
+                rename.unwrap_or_else(|| LitStr::new(&ident.unraw().to_string(), ident.span()));
+            if !keys.insert(key.value()) {
+                return Err(Error::new_spanned(key, "重复的广播载荷字段"));
+            }
+            payload.push(quote!(payload.insert(#key.to_owned(), ::openrust::broadcast::__serde_json::to_value(&self.#ident)?);));
+        }
+        let mutable = (!payload.is_empty()).then(|| quote!(mut));
+        let ident = &event.ident;
+        let name = self
+            .name
+            .clone()
+            .unwrap_or_else(|| LitStr::new(&ident.unraw().to_string(), ident.span()));
+        let immediately = self.immediately;
+        let channels = self
+            .channels
+            .iter()
+            .map(|(kind, template)| {
+                let expression = channel_template(template, fields)?;
+                Ok(quote!(::openrust::broadcast::Channel::#kind(#expression)?))
+            })
+            .collect::<syn::Result<Vec<_>>>()?;
+        let implementation = (!channels.is_empty()).then(|| quote! {
+            impl ::openrust::broadcast::Broadcast for #ident {
+                fn broadcast_on(&self) -> ::openrust::Result<Vec<::openrust::broadcast::Channel>> { Ok(vec![#(#channels),*]) }
+            }
+        });
+        Ok(quote! {
+            impl ::openrust::broadcast::__Event for #ident {
+                const __NAME: &'static str = #name;
+                fn __payload(&self) -> ::openrust::Result<::openrust::broadcast::__serde_json::Value> {
+                    let #mutable payload = ::openrust::broadcast::__serde_json::Map::new();
+                    #(#payload)*
+                    Ok(::openrust::broadcast::__serde_json::Value::Object(payload))
+                }
+            }
+            #implementation
+            ::openrust::broadcast::__inventory::submit! { ::openrust::broadcast::__Registration::new::<#ident>(#immediately) }
+        })
+    }
+}
+
+fn channel_template(template: &LitStr, fields: &syn::Fields) -> syn::Result<TokenStream> {
+    use syn::ext::IdentExt;
+    let value = template.value();
+    let mut chars = value.chars().peekable();
+    let mut format = String::new();
+    let mut arguments = Vec::new();
+    while let Some(character) = chars.next() {
+        match character {
+            '{' if chars.peek() == Some(&'{') => {
+                chars.next();
+                format.push_str("{{");
+            }
+            '}' if chars.peek() == Some(&'}') => {
+                chars.next();
+                format.push_str("}}");
+            }
+            '{' => {
+                let mut field_name = String::new();
+                loop {
+                    match chars.next() {
+                        Some('}') => break,
+                        Some('{') | None => {
+                            return Err(Error::new_spanned(template, "未闭合的广播频道字段"));
+                        }
+                        Some(character) => field_name.push(character),
+                    }
+                }
+                let field = fields
+                    .iter()
+                    .filter_map(|field| field.ident.as_ref())
+                    .find(|ident| ident.unraw() == field_name)
+                    .ok_or_else(|| {
+                        Error::new_spanned(template, format!("未知广播频道字段 {field_name}"))
+                    })?;
+                format.push_str("{}");
+                arguments.push(
+                    quote!((&::openrust::broadcast::__placeholder::Part(&self.#field)).part()),
+                );
+            }
+            '}' => {
+                return Err(Error::new_spanned(
+                    template,
+                    "广播频道模板中存在未匹配的右括号",
+                ));
+            }
+            character => format.push(character),
+        }
+    }
+    let format = LitStr::new(&format, template.span());
+    Ok(quote!({
+        #[allow(unused_imports)]
+        use ::openrust::broadcast::__placeholder::{DisplayPart as _, RoutePart as _};
+        ::std::format!(#format #(, #arguments)*)
+    }))
 }
 
 #[cfg(test)]

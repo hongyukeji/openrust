@@ -1,6 +1,7 @@
 //! Public module layout and contracts for the OpenRust framework.
 
 pub mod auth;
+pub mod broadcast;
 pub mod broadcasting;
 pub mod bus;
 pub mod cache;

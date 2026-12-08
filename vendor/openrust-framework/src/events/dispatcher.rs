@@ -553,6 +553,31 @@ impl Dispatcher {
         Ok(())
     }
 
+    pub(crate) async fn deliver_typed_broadcast(
+        &self,
+        delivery: BroadcastEvent,
+        immediately: bool,
+        name: &'static str,
+    ) -> EventResult<()> {
+        if immediately {
+            let owner = self.owner.upgrade().ok_or(EventError::QueueUnavailable)?;
+            let factory = owner.make::<dyn BroadcastFactory>()?;
+            delivery
+                .handle(factory.as_ref())
+                .await
+                .map_err(EventError::Broadcast)?;
+        } else {
+            let payload = crate::queue::Payload::new(JOB, delivery)
+                .map_err(EventError::Queue)?
+                .with_job_subject(crate::queue::JobType::Broadcast, name);
+            self.queue()?
+                .dispatch(payload, crate::queue::DispatchOptions::default(), None)
+                .await
+                .map_err(EventError::Queue)?;
+        }
+        Ok(())
+    }
+
     async fn deliver(
         &self,
         event: Arc<dyn Event>,

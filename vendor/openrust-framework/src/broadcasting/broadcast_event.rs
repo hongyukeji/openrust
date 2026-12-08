@@ -42,6 +42,20 @@ impl UniqueBroadcast {
 }
 
 impl BroadcastEvent {
+    pub(crate) fn typed(
+        event: String,
+        channels: Vec<BroadcastChannel>,
+        payload: BroadcastPayload,
+    ) -> Self {
+        Self {
+            event,
+            channels,
+            payload,
+            connections: Vec::new(),
+            socket: None,
+            unique: None,
+        }
+    }
     pub(crate) fn from_event(
         event: &dyn ShouldBroadcast,
         socket: Option<&str>,

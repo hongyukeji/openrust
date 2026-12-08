@@ -439,3 +439,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `0485d5fb809d05acae701f712bd957e7ae41d0f4` 接续，正常 HTTP 服务与维护预渲染入口复用关闭期限、后台任务取消及请求释放机制。独立进程先实际读取启动期间的预渲染页面，解除维护后让请求与后台监听器保持在途，发送 SIGTERM 并验证一秒期限、503 响应、两类资源释放和正常退出。
 - Rust 1.95.0／WSL2 的维护预渲染回归两项、完整 SQLite／Redis 类型化消费者 43 项通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-shutdown-prerender/`。现有三语文档关闭期限契约继续适用，其他长连接边界保留后续验收。
+
+## 类型化广播事件派生
+
+- 从 `fd100c0e6426c1a09295d34a5b009148a456b65a` 接续，对照固定上游事件派生与 `broadcast::Broadcast`、`Channel`、编译期广播注册入口。支持立即及队列广播、公开字段序列化与 skip/rename、具名频道模板、手动频道实现和提交后广播，沿用既有广播驱动及持久化队列处理器。
+- Rust 1.95.0／WSL2 的真实广播记录器及 Artisan Worker 验证三个频道、公开载荷、回滚及提交后投递，广播套件四项通过，SQLite／Redis 类型化消费者 43 项通过，三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-broadcast/`。测试夹具隐藏字段产生 dead_code 警告，待下批消费者覆盖。
+- 固定上游 `PendingBroadcast` 选项、广播配置默认队列、Inertia 属性、EventFake 和 BroadcastFake、模型频道占位与无效声明/载荷、实际 HTTP 消费者仍待继续核对和验收。

@@ -1,5 +1,7 @@
 # Events
 
+Use `#[derive(event::Event)]` and `#[event(broadcast(private = "orders.{id}", name = "order.updated"))]` to declare typed broadcasts. The payload includes public fields, supports `#[event(rename = "order_id")]`, and omits `#[event(skip)]` fields. Add `immediately` to send through the broadcaster without a delivery job. For dynamic channels, use `#[event(broadcast)]` and implement `openrust::broadcast::Broadcast::broadcast_on`. Typed broadcasts wait for an active transaction to commit.
+
 Call `event::dispatch_background(event)?` or the derived `.dispatch_background()?` method to start an in-process event task. It inherits the caller's application scope and tracing span. All listeners, including those marked `at_dispatch`, wait for the active transaction to commit. A rollback discards the event. Application shutdown rejects new background dispatches. On the HTTP server, in-flight requests and admitted background work share `server.shutdown_timeout` seconds (20 by default) from the shutdown signal. At the deadline, unfinished work is cancelled.
 
 Register additional typed listeners with `Application::configure(base_path).with_events(|events, config| { ... })`. The callback receives the application dispatcher and final configuration. Provider listeners register first, followed by the discovered `app` listeners and then the builder callbacks in declaration order. Existing compiled `DiscoverEvents` manifests use `with_event_manifest`.
