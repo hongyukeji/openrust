@@ -9,7 +9,7 @@ use super::Batch;
 
 #[derive(Serialize, Deserialize)]
 #[serde(remote = "Batch")]
-struct BatchSnapshot {
+pub(crate) struct BatchSnapshot {
     id: String,
     name: String,
     total_jobs: u32,

@@ -9,7 +9,9 @@ pub mod events;
 
 pub use batch::Batch;
 pub use callback::BatchCallback;
-pub(crate) use callback::{BatchPhase, BatchTransition};
+pub(crate) use callback::{
+    BatchCallbackAction, BatchPhase, BatchTransition, PendingBatchCallbacks,
+};
 pub use database_batch_repository::DatabaseBatchRepository;
 pub(crate) use database_batch_repository::new_batch;
 

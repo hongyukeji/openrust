@@ -981,54 +981,60 @@ impl QueueManager {
     ) {
         for phase in phases {
             for entry in phase.entries(batch) {
-                let (name, result) =
-                    if let Some(name) = entry.as_str() {
-                        let result = match self.batch_callback(name) {
-                            Ok(callback) => {
-                                callback(batch, failure.filter(|_| phase.takes_failure())).await
-                            }
-                            Err(error) => Err(error),
-                        };
-                        (name.to_owned(), result)
-                    } else if let Ok(callback) =
-                        serde_json::from_value::<super::EncodedCallback>(entry.clone())
-                    {
-                        let error = cause
-                            .map(super::typed_job::job_error)
-                            .or_else(|| failure.map(crate::fail));
-                        let point = match phase {
-                            BatchPhase::Then => Some(super::Point::Then(batch)),
-                            BatchPhase::Catch => error
-                                .as_ref()
-                                .map(|error| super::Point::Catch(Some(batch), error)),
-                            BatchPhase::Finally => Some(super::Point::Finally(batch)),
-                            _ => None,
-                        };
-                        let result =
-                            match point {
-                                Some(point) => callback.run(point).await.map_err(|error| {
-                                    QueueError::Execution {
-                                        source: Arc::from(
-                                            Box::<dyn std::error::Error + Send + Sync>::from(error),
-                                        ),
-                                    }
-                                }),
-                                None => Err(QueueError::InvalidPayload),
-                            };
-                        (callback.name().to_owned(), result)
-                    } else {
-                        (phase.key().to_owned(), Err(QueueError::InvalidPayload))
-                    };
-                if let Err(error) = result {
-                    let context = serde_json::Map::from_iter([
-                        ("batch_id".into(), batch.id.as_str().into()),
-                        ("phase".into(), phase.key().into()),
-                        ("callback".into(), name.into()),
-                        ("error".into(), error.to_string().into()),
-                    ]);
-                    let _ = crate::log::Log::error("Batch callback failed", &context);
-                }
+                self.run_batch_callback(batch, *phase, entry, failure, cause)
+                    .await;
             }
+        }
+    }
+
+    pub(super) async fn run_batch_callback(
+        &self,
+        batch: &Batch,
+        phase: BatchPhase,
+        entry: &serde_json::Value,
+        failure: Option<&str>,
+        cause: Option<&QueueError>,
+    ) {
+        let (name, result) = if let Some(name) = entry.as_str() {
+            let result = match self.batch_callback(name) {
+                Ok(callback) => callback(batch, failure.filter(|_| phase.takes_failure())).await,
+                Err(error) => Err(error),
+            };
+            (name.to_owned(), result)
+        } else if let Ok(callback) = serde_json::from_value::<super::EncodedCallback>(entry.clone())
+        {
+            let error = cause
+                .map(super::typed_job::job_error)
+                .or_else(|| failure.map(crate::fail));
+            let point = match phase {
+                BatchPhase::Then => Some(super::Point::Then(batch)),
+                BatchPhase::Catch => error
+                    .as_ref()
+                    .map(|error| super::Point::Catch(Some(batch), error)),
+                BatchPhase::Finally => Some(super::Point::Finally(batch)),
+                _ => None,
+            };
+            let result = match point {
+                Some(point) => callback
+                    .run(point)
+                    .await
+                    .map_err(|error| QueueError::Execution {
+                        source: Arc::from(Box::<dyn std::error::Error + Send + Sync>::from(error)),
+                    }),
+                None => Err(QueueError::InvalidPayload),
+            };
+            (callback.name().to_owned(), result)
+        } else {
+            (phase.key().to_owned(), Err(QueueError::InvalidPayload))
+        };
+        if let Err(error) = result {
+            let context = serde_json::Map::from_iter([
+                ("batch_id".into(), batch.id.as_str().into()),
+                ("phase".into(), phase.key().into()),
+                ("callback".into(), name.into()),
+                ("error".into(), error.to_string().into()),
+            ]);
+            let _ = crate::log::Log::error("Batch callback failed", &context);
         }
     }
 

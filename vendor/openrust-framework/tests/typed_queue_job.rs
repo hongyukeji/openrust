@@ -1733,6 +1733,7 @@ async fn verify_nested_terminal_recovery(outcome: NestedTerminalOutcome) {
             }
             .name("child-terminal")
             .then(BatchRecord("child-terminal".into()))
+            .finally(BatchRecord("child-checkpointed".into()))
             .finally(BatchRecord("child-terminal".into()));
             let parent = queue::batch(
                 queue::chain(ChainRecord("parent-head".into()))
@@ -1902,7 +1903,7 @@ async fn verify_nested_terminal_recovery(outcome: NestedTerminalOutcome) {
             );
             let mut expected = vec![
                 "parent-head",
-                "child-terminal:finally",
+                "child-checkpointed:finally",
                 "parent-terminal:finally",
             ];
             match outcome {
@@ -1923,7 +1924,26 @@ async fn verify_nested_terminal_recovery(outcome: NestedTerminalOutcome) {
                     .count()
                     .await
                     .unwrap(),
-                expected.len() as u64
+                expected.len() as u64 + 2
+            );
+            // 进程在回调返回前退出，回调必须重试，已检查点的前序回调不重复执行。
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .r#where("name", "=", "child-terminal:finally")
+                    .count()
+                    .await
+                    .unwrap(),
+                2
+            );
+            assert_eq!(
+                Db::table("job_batch_jobs")
+                    .unwrap()
+                    .where_not_null("batch_callbacks")
+                    .count()
+                    .await
+                    .unwrap(),
+                0
             );
             for name in expected {
                 assert_eq!(

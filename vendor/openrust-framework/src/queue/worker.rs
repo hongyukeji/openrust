@@ -8,7 +8,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     bus::{
-        BatchPhase, DatabaseBatchRepository, PendingBatchContinuation,
+        BatchCallbackAction, BatchPhase, DatabaseBatchRepository, PendingBatchCallbacks,
+        PendingBatchContinuation,
         events::{BatchCanceled, BatchFinished, BatchStarted, emit},
     },
     cache::{
@@ -646,6 +647,9 @@ impl Worker {
             && snapshot.tracks_members()
             && let Some(member) = batch.repository.member_state(&batch.id, &batch.job).await?
         {
+            if let Some(callbacks) = member.callbacks {
+                Box::pin(batch.resume_callbacks(&self.app, job.payload(), callbacks, None)).await?;
+            }
             if let Some(continuation) = member.continuation {
                 Box::pin(batch.resume_continuation(&self.app, continuation, None)).await?;
             }
@@ -1497,25 +1501,29 @@ impl BatchCompletion {
                 })
                 .await;
             }
-            for phase in transition.phases {
-                if matches!(phase, BatchPhase::Then) {
-                    emit(BatchFinished {
-                        batch: transition.batch.clone(),
-                    })
-                    .await;
-                }
-                self.queue
-                    .run_batch_callbacks(&transition.batch, &[phase], failure, cause)
-                    .await;
-                if matches!(phase, BatchPhase::Catch)
-                    && let Some(failure) = failure
-                    && !transition.chain_catches.is_empty()
-                {
-                    let fallback = QueueError::ChainedBatchFailed(failure.to_owned());
-                    let error = cause.unwrap_or(&fallback);
-                    self.queue
-                        .run_chain_callbacks(job, error, &transition.chain_catches)
+            if let Some(callbacks) = transition.callbacks {
+                Box::pin(self.resume_callbacks(app, job, callbacks, cause)).await?;
+            } else if !transition.batch.tracks_members() {
+                for phase in transition.phases {
+                    if matches!(phase, BatchPhase::Then) {
+                        emit(BatchFinished {
+                            batch: transition.batch.clone(),
+                        })
                         .await;
+                    }
+                    self.queue
+                        .run_batch_callbacks(&transition.batch, &[phase], failure, cause)
+                        .await;
+                    if matches!(phase, BatchPhase::Catch)
+                        && let Some(failure) = failure
+                        && !transition.chain_catches.is_empty()
+                    {
+                        let fallback = QueueError::ChainedBatchFailed(failure.to_owned());
+                        let error = cause.unwrap_or(&fallback);
+                        self.queue
+                            .run_chain_callbacks(job, error, &transition.chain_catches)
+                            .await;
+                    }
                 }
             }
             if let Some(continuation) = transition.continuation {
@@ -1537,6 +1545,51 @@ impl BatchCompletion {
                     ))
                     .await;
                 }
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    async fn resume_callbacks(
+        &self,
+        app: &Arc<Container>,
+        job: &Payload,
+        mut callbacks: PendingBatchCallbacks,
+        cause: Option<&QueueError>,
+    ) -> QueueResult<()> {
+        isolated_scope(app.clone(), async {
+            while let Some(action) = callbacks.actions.pop_front() {
+                match action {
+                    BatchCallbackAction::Finished => {
+                        emit(BatchFinished {
+                            batch: callbacks.batch.clone(),
+                        })
+                        .await
+                    }
+                    BatchCallbackAction::Callback(phase, entry) => {
+                        self.queue
+                            .run_batch_callback(
+                                &callbacks.batch,
+                                phase,
+                                &entry,
+                                callbacks.failure.as_deref(),
+                                cause,
+                            )
+                            .await
+                    }
+                    BatchCallbackAction::ChainCatch(entry) => {
+                        if let Some(failure) = callbacks.failure.as_deref() {
+                            let fallback = QueueError::ChainedBatchFailed(failure.to_owned());
+                            self.queue
+                                .run_chain_callbacks(job, cause.unwrap_or(&fallback), &[entry])
+                                .await;
+                        }
+                    }
+                }
+                self.repository
+                    .save_batch_callbacks(&self.id, &self.job, &callbacks)
+                    .await?;
             }
             Ok(())
         })
@@ -1591,9 +1644,13 @@ pub(super) async fn record_nested_batch(
         .repository
         .member_state(&completion.id, &completion.job)
         .await?
-        && let Some(continuation) = member.continuation
     {
-        Box::pin(completion.resume_continuation(app, continuation, error)).await?;
+        if let Some(callbacks) = member.callbacks {
+            Box::pin(completion.resume_callbacks(app, parent, callbacks, error)).await?;
+        }
+        if let Some(continuation) = member.continuation {
+            Box::pin(completion.resume_continuation(app, continuation, error)).await?;
+        }
     }
     Ok(())
 }

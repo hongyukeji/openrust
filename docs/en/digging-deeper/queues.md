@@ -22,7 +22,7 @@ A batch can also be a step in a chain. Use `queue::chain(first).then(queue::batc
 
 A batch nested as a step of a chain within a parent batch counts as one member of the parent. Its member remains pending until the nested batch finishes.
 
-The terminal member records the next batch continuation in the same transaction as its settlement. If the worker exits after its terminal callbacks run and before the continuation starts, a subsequent reservation resumes settlement of the parent member and dispatch of the remaining chain.
+The terminal member records pending callbacks and the next batch continuation in its settlement transaction. A later reservation resumes the remaining callbacks and continuation. Each callback is acknowledged after it returns, so a callback interrupted before acknowledgement may run again. Make any external side effects idempotent.
 
 If the nested batch is cancelled by a failed member, the parent batch settles that child step as failed after the nested members finish, preserving the error message for the parent failure callback.
 

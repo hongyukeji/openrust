@@ -9,7 +9,10 @@ use crate::{
     queue::{ChainUpdate, Payload, QueueError, QueueResult, backend},
 };
 
-use super::{Batch, BatchContinuation, BatchPhase, BatchTransition, PendingBatchContinuation};
+use super::{
+    Batch, BatchCallbackAction, BatchContinuation, BatchPhase, BatchTransition,
+    PendingBatchCallbacks, PendingBatchContinuation,
+};
 
 /// Persists queue batches in a configured SQL table.
 #[derive(Clone)]
@@ -23,6 +26,7 @@ pub(crate) struct BatchMemberState {
     pub(crate) settled: bool,
     pub(crate) next: Option<Payload>,
     pub(crate) continuation: Option<PendingBatchContinuation>,
+    pub(crate) callbacks: Option<PendingBatchCallbacks>,
 }
 
 impl DatabaseBatchRepository {
@@ -295,6 +299,7 @@ impl DatabaseBatchRepository {
                             canceled,
                             continuation,
                             chain_catches,
+                            callbacks: None,
                         }))
                     })
                 },
@@ -457,6 +462,48 @@ impl DatabaseBatchRepository {
                 );
             }
         }
+        let mut actions = std::collections::VecDeque::new();
+        for phase in &phases {
+            if matches!(phase, BatchPhase::Then) {
+                actions.push_back(BatchCallbackAction::Finished);
+            }
+            actions.extend(
+                phase
+                    .entries(&batch)
+                    .cloned()
+                    .map(|entry| BatchCallbackAction::Callback(*phase, entry)),
+            );
+            if matches!(phase, BatchPhase::Catch) {
+                actions.extend(
+                    chain_catches
+                        .iter()
+                        .cloned()
+                        .map(BatchCallbackAction::ChainCatch),
+                );
+            }
+        }
+        let callbacks = (!actions.is_empty()).then(|| PendingBatchCallbacks {
+            batch: batch.clone(),
+            failure: failure.map(str::to_owned),
+            actions,
+        });
+        if let Some(callbacks) = &callbacks {
+            transaction
+                .table(&self.jobs_table)
+                .r#where("batch_id", "=", batch.id.as_str())
+                .r#where("job_id", "=", job)
+                .update(
+                    [(
+                        "batch_callbacks".into(),
+                        serde_json::to_string(callbacks)
+                            .map_err(|_| invalid())?
+                            .into(),
+                    )]
+                    .into_iter()
+                    .collect(),
+                )
+                .await?;
+        }
         transaction
             .table(&self.table)
             .r#where("id", "=", batch.id.as_str())
@@ -469,6 +516,7 @@ impl DatabaseBatchRepository {
             canceled,
             continuation,
             chain_catches,
+            callbacks,
         }))
     }
 
@@ -538,11 +586,38 @@ impl DatabaseBatchRepository {
             Some(Value::Text(payload)) => Some(serde_json::from_str(payload).map_err(backend)?),
             _ => return Err(QueueError::InvalidPayload),
         };
+        let callbacks = match row.get("batch_callbacks") {
+            None | Some(Value::Null) => None,
+            Some(Value::Text(payload)) => Some(serde_json::from_str(payload).map_err(backend)?),
+            _ => return Err(QueueError::InvalidPayload),
+        };
         Ok(Some(BatchMemberState {
             settled,
             next,
             continuation,
+            callbacks,
         }))
+    }
+
+    pub(crate) async fn save_batch_callbacks(
+        &self,
+        id: &str,
+        job: &str,
+        callbacks: &PendingBatchCallbacks,
+    ) -> QueueResult<()> {
+        let value = if callbacks.actions.is_empty() {
+            Value::Null
+        } else {
+            serde_json::to_string(callbacks).map_err(backend)?.into()
+        };
+        self.connection
+            .table(&self.jobs_table)
+            .r#where("batch_id", "=", id)
+            .r#where("job_id", "=", job)
+            .update([("batch_callbacks".into(), value)].into_iter().collect())
+            .await
+            .map_err(backend)?;
+        Ok(())
     }
 
     pub(crate) async fn finish_batch_continuation(&self, id: &str, job: &str) -> QueueResult<()> {

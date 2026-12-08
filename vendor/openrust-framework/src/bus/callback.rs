@@ -6,7 +6,7 @@ use super::Batch;
 /// The optional string contains the terminal job failure for failure callbacks.
 pub type BatchCallback = for<'a> fn(&'a Batch, Option<&'a str>) -> QueueFuture<'a, QueueResult<()>>;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) enum BatchPhase {
     Before,
     Progress,
@@ -14,6 +14,21 @@ pub(crate) enum BatchPhase {
     Catch,
     Finally,
     Failure,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) enum BatchCallbackAction {
+    Finished,
+    Callback(BatchPhase, serde_json::Value),
+    ChainCatch(crate::queue::ChainCatchEntry),
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct PendingBatchCallbacks {
+    #[serde(with = "super::events::BatchSnapshot")]
+    pub(crate) batch: Batch,
+    pub(crate) failure: Option<String>,
+    pub(crate) actions: std::collections::VecDeque<BatchCallbackAction>,
 }
 
 impl BatchPhase {
@@ -58,4 +73,5 @@ pub(crate) struct BatchTransition {
     pub(crate) canceled: bool,
     pub(crate) continuation: Option<super::BatchContinuation>,
     pub(crate) chain_catches: Vec<crate::queue::ChainCatchEntry>,
+    pub(crate) callbacks: Option<PendingBatchCallbacks>,
 }
