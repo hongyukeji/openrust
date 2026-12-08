@@ -313,3 +313,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `a6ad490bb8f9137c1d488b7706aedbf03c1c2518` 接续。通过两轮各四个独立 Artisan Worker 进程消费八个成员，验证成员状态、汇总计数及两个终态回调各执行一次。
 - Rust 1.95.0／WSL2 下 SQLite 类型化消费者 19 项、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项并发专项通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-concurrent/`。动态插入链成员的登记和派发顺序，以及消费者异常退出后的恢复仍需实测。
+
+## 类型化批次动态链登记与 Worker 恢复
+
+- 从 `8cc068fbf7c909be6a908f586bca2cdcd7385b93` 接续，核对固定上游 `payload.rs` 中先结算批次成员再派发后续链的顺序。成员结算、动态新增成员和待派发的后续载荷在同一数据库事务提交。预约恢复复用已记录的载荷，跳过已成功的处理方法。派发或取消结算后清除待派发记录。
+- 实际 Artisan Worker 在首次成员事务提交后的 `BatchStarted` 监听器退出，测试将该预约的租约标为过期，再由多个独立 Worker 重新领取。验证新增成员先于执行登记、头任务只执行一次、四个成员成功、两个终态回调各一次且剩余队列与待派发记录归零。
+- Rust 1.95.0／WSL2 下 SQLite 类型化消费者 20 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项故障恢复专项通过，三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-chain-order/`。跨运输层重复交付、派发成功但确认中断、嵌套批次直接派发错误仍需独立验收。

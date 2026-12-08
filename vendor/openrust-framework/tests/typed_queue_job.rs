@@ -1518,6 +1518,210 @@ async fn typed_batch_settles_concurrent_independent_workers() {
         .assert_successful();
 }
 
+#[derive(queue::Queueable)]
+struct BatchChainEditor;
+
+#[queue::job(name = "test.typed.batch-chain-editor", queue = "people")]
+impl BatchChainEditor {
+    async fn handle(self, attempt: &Attempt) -> openrust::Result<()> {
+        ChainRecord("head".into()).handle().await?;
+        attempt.prepend_to_chain(RegisteredBatchMember("inserted".into()));
+        attempt.append_to_chain(RegisteredBatchMember("appended".into()));
+        Ok(())
+    }
+}
+
+#[derive(queue::Queueable)]
+struct RegisteredBatchMember(String);
+
+#[queue::job(name = "test.typed.registered-batch-member", queue = "people")]
+impl RegisteredBatchMember {
+    async fn handle(self, attempt: &Attempt) -> openrust::Result<()> {
+        let batch = attempt.batch_id().unwrap();
+        assert_eq!(queue::find_batch(batch).await?.unwrap().total_jobs(), 4);
+        assert_eq!(
+            Db::table("job_batch_jobs")?
+                .r#where("batch_id", "=", batch.to_string())
+                .r#where("job_id", "=", attempt.id().to_string())
+                .r#where("status", "=", "pending")
+                .count()
+                .await?,
+            1
+        );
+        ChainRecord(self.0).handle().await
+    }
+}
+
+#[tokio::test]
+async fn typed_batch_registers_edited_chain_before_workers_consume() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let batch = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::batch(
+                queue::chain(BatchChainEditor).then(RegisteredBatchMember("original".into())),
+            )
+            .then(BatchRecord("chain-edited".into()))
+            .finally(BatchRecord("chain-edited".into()))
+            .await
+            .unwrap()
+        })
+        .await;
+    let interrupted = tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", app.root())
+            .env("TYPED_WORKER_EXIT_AFTER_BATCH_START", "1")
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        interrupted.status.code(),
+        Some(77),
+        "{}\n{}",
+        String::from_utf8_lossy(&interrupted.stdout),
+        String::from_utf8_lossy(&interrupted.stderr)
+    );
+    app.app()
+        .scope(async {
+            let snapshot = queue::find_batch(batch).await.unwrap().unwrap();
+            assert_eq!((snapshot.total_jobs(), snapshot.pending_jobs()), (4, 3));
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(
+                Db::table("job_batch_jobs")
+                    .unwrap()
+                    .where_not_null("chain_publication")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            // 模拟已经过期的预留租约，下一 Worker 通过真实数据库驱动重新领取。
+            assert_eq!(
+                Db::table("jobs")
+                    .unwrap()
+                    .update([("reserved_at".into(), 0.into())].into_iter().collect())
+                    .await
+                    .unwrap(),
+                1
+            );
+        })
+        .await;
+    for _ in 0..5 {
+        let workers = (0..2).map(|_| async {
+            tokio::time::timeout(
+                std::time::Duration::from_secs(30),
+                tokio::process::Command::new(std::env::current_exe().unwrap())
+                    .args([
+                        "--exact",
+                        "typed_worker_fixture",
+                        "--ignored",
+                        "--nocapture",
+                    ])
+                    .env("TYPED_WORKER_ROOT", app.root())
+                    .kill_on_drop(true)
+                    .output(),
+            )
+            .await
+            .unwrap()
+            .unwrap()
+        });
+        for output in futures_util::future::join_all(workers).await {
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+    app.app()
+        .scope(async {
+            let snapshot = queue::find_batch(batch).await.unwrap().unwrap();
+            assert!(snapshot.is_finished());
+            assert_eq!(
+                (
+                    snapshot.total_jobs(),
+                    snapshot.pending_jobs(),
+                    snapshot.failed_jobs()
+                ),
+                (4, 0, 0)
+            );
+            assert_eq!(
+                Db::table("job_batch_jobs")
+                    .unwrap()
+                    .r#where("status", "=", "succeeded")
+                    .where_null("chain_publication")
+                    .count()
+                    .await
+                    .unwrap(),
+                4
+            );
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            for name in [
+                "head",
+                "inserted",
+                "original",
+                "appended",
+                "chain-edited:then",
+                "chain-edited:finally",
+            ] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+            }
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
 #[tokio::test]
 async fn typed_batch_tracks_skipped_and_failed_members() {
     use openrust::database::migrations::MigrationEntry;
@@ -2684,10 +2888,11 @@ async fn typed_job_debounce_keeps_latest_per_key() {
 #[ignore = "由独立类型化 Worker 消费者启动"]
 async fn typed_worker_fixture() {
     let root = std::path::PathBuf::from(std::env::var_os("TYPED_WORKER_ROOT").unwrap());
-    let app = openrust::Application::configure(root)
-        .with_config(database_config)
-        .create()
-        .unwrap();
+    let mut builder = openrust::Application::configure(root).with_config(database_config);
+    if std::env::var_os("TYPED_WORKER_EXIT_AFTER_BATCH_START").is_some() {
+        builder = builder.with_providers(vec![Box::new(ExitAfterBatchStart)]);
+    }
+    let app = builder.create().unwrap();
     let args = [
         "queue:work",
         "database",
@@ -2698,6 +2903,37 @@ async fn typed_worker_fixture() {
     ]
     .map(std::ffi::OsString::from);
     assert_eq!(app.handle_command(&args).await.unwrap(), 0);
+}
+
+struct ExitAfterBatchStart;
+
+impl openrust::support::ServiceProvider for ExitAfterBatchStart {
+    fn boot<'a>(
+        &'a mut self,
+        _: &'a openrust::Application,
+    ) -> openrust::http::HttpFuture<'a, openrust::support::ProviderResult> {
+        Box::pin(async move {
+            openrust::support::facades::Event::listen(
+                openrust::bus::events::BatchStarted::NAME,
+                std::sync::Arc::new(ExitAfterBatchStart),
+                openrust::events::Delivery::Sync,
+            )?;
+            Ok(())
+        })
+    }
+}
+
+impl openrust::contracts::events::Listener for ExitAfterBatchStart {
+    fn handle<'a>(
+        &'a self,
+        _: &'a dyn openrust::contracts::events::Event,
+        _: &'a mut openrust::events::EventContext<'_>,
+    ) -> openrust::events::EventFuture<
+        'a,
+        openrust::events::EventResult<Option<openrust::events::ListenerResponse>>,
+    > {
+        Box::pin(async { std::process::exit(77) })
+    }
 }
 
 #[tokio::test]

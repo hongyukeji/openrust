@@ -6,7 +6,7 @@ use crate::{
         Connection, DatabaseError, DatabaseResult, Row, Transaction, Value,
         query::{Builder, Record},
     },
-    queue::{ChainUpdate, QueueError, QueueResult, backend},
+    queue::{ChainUpdate, Payload, QueueError, QueueResult, backend},
 };
 
 use super::{Batch, BatchContinuation, BatchPhase, BatchTransition};
@@ -182,6 +182,7 @@ impl DatabaseBatchRepository {
         rest: Vec<String>,
         joined: Vec<String>,
         failure: Option<String>,
+        next: Option<Payload>,
     ) -> QueueResult<Option<BatchTransition>> {
         let added = edit.map_or(0, |edit| edit.added);
         let repository = self.clone();
@@ -194,6 +195,7 @@ impl DatabaseBatchRepository {
                     let rest = rest.clone();
                     let joined = joined.clone();
                     let failure = failure.clone();
+                    let next = next.clone();
                     Box::pin(async move {
                         let Some(row) = transaction
                             .table(&repository.table)
@@ -216,6 +218,7 @@ impl DatabaseBatchRepository {
                                     &rest,
                                     &joined,
                                     failure.as_deref(),
+                                    next.as_ref(),
                                 )
                                 .await;
                         }
@@ -305,6 +308,7 @@ impl DatabaseBatchRepository {
         rest: &[String],
         joined: &[String],
         failure: Option<&str>,
+        next: Option<&Payload>,
     ) -> DatabaseResult<Option<BatchTransition>> {
         let first = batch.pending_jobs == batch.total_jobs && batch.failed_jobs == 0;
         let was_finished = batch.finished();
@@ -360,6 +364,21 @@ impl DatabaseBatchRepository {
                 batch.failed_job_ids.retain(|failed| failed != job);
             }
             self.insert_members(transaction, &batch.id, joined).await?;
+            if let Some(next) = next {
+                transaction
+                    .table(&self.jobs_table)
+                    .r#where("batch_id", "=", batch.id.as_str())
+                    .r#where("job_id", "=", job)
+                    .update(
+                        [(
+                            "chain_publication".into(),
+                            serde_json::to_string(next).map_err(|_| invalid())?.into(),
+                        )]
+                        .into_iter()
+                        .collect(),
+                    )
+                    .await?;
+            }
             let joined = u32::try_from(joined.len()).map_err(|_| invalid())?;
             batch.total_jobs = increment(batch.total_jobs, joined)?;
             batch.pending_jobs = increment(
@@ -460,6 +479,42 @@ impl DatabaseBatchRepository {
             .map(decode)
             .transpose()
             .map_err(backend)
+    }
+
+    pub(crate) async fn chain_publication(
+        &self,
+        id: &str,
+        job: &str,
+    ) -> QueueResult<Option<Payload>> {
+        let row = self
+            .connection
+            .table(&self.jobs_table)
+            .use_write_pdo()
+            .r#where("batch_id", "=", id)
+            .r#where("job_id", "=", job)
+            .first_row()
+            .await
+            .map_err(backend)?;
+        match row.as_ref().and_then(|row| row.get("chain_publication")) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::Text(payload)) => serde_json::from_str(payload).map(Some).map_err(backend),
+            _ => Err(QueueError::InvalidPayload),
+        }
+    }
+
+    pub(crate) async fn finish_chain_publication(&self, id: &str, job: &str) -> QueueResult<()> {
+        self.connection
+            .table(&self.jobs_table)
+            .r#where("batch_id", "=", id)
+            .r#where("job_id", "=", job)
+            .update(
+                [("chain_publication".into(), Value::Null)]
+                    .into_iter()
+                    .collect(),
+            )
+            .await
+            .map_err(backend)?;
+        Ok(())
     }
 
     pub async fn increment_total_jobs(&self, id: &str, amount: u32) -> QueueResult<Option<Batch>> {

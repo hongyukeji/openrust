@@ -10,6 +10,8 @@
 
 處理方法可呼叫 `Attempt::prepend_to_chain` 或 `Attempt::append_to_chain`，傳入單一型別化工作、元組或迭代器。前置工作保留傳入順序。新增步驟在本次嘗試成功或明確刪除自己時加入工作鏈，編碼失敗會使本次嘗試進入終態失敗。
 
+型別化批次的 Worker 在派送後續工作前持久化新增鏈成員及後續工作。若 Worker 在該交易提交後結束，後續保留將繼續派送已記錄的後續工作，無須再次執行已完成的處理方法。
+
 使用 `queue::chain(first).catch(callback).await?` 登記終態失敗回呼。在衍生 `Queueable` 的輸入型別的 impl 上使用 `#[openrust::queue::callback]`，定義非同步 `catch(self, error: &openrust::Error)` 方法，也可宣告接收自有捕獲參數和錯誤參照的非同步函式。Worker 執行回呼時從資料庫還原模型欄位，模型缺失預設略過回呼。
 
 使用 `queue::batch([first, second]).name("Import").then(callback).await?` 建立型別化批次。等待後傳回 `BatchId`，使用 `queue::find_batch(id).await?` 查詢持久化進度。批次支援型別化 `then`、`catch` 和 `finally` 回呼。資料庫交易內的派送須等待交易提交。

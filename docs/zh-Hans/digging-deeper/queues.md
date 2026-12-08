@@ -10,6 +10,8 @@
 
 处理方法可调用 `Attempt::prepend_to_chain` 或 `Attempt::append_to_chain`，传入单个类型化任务、元组或迭代器。前置任务保留传入顺序。新增步骤在本次尝试成功或显式删除自己时加入任务链，编码失败会使本次尝试进入终态失败。
 
+类型化批次的 Worker 在派发后续任务前持久化新增链成员及后续任务。若 Worker 在该事务提交后退出，后续预约将继续派发已记录的后续任务，无需再次运行已完成的处理方法。
+
 使用 `queue::chain(first).catch(callback).await?` 登记终态失败回调。在派生 `Queueable` 的输入类型的 impl 上使用 `#[openrust::queue::callback]`，定义异步 `catch(self, error: &openrust::Error)` 方法，也可声明接收自有捕获参数和错误引用的异步函数。Worker 执行回调时从数据库恢复模型字段，模型缺失默认跳过回调。
 
 使用 `queue::batch([first, second]).name("Import").then(callback).await?` 创建类型化批次。等待后返回 `BatchId`，使用 `queue::find_batch(id).await?` 查询持久化进度。批次支持类型化 `then`、`catch` 和 `finally` 回调。数据库事务内的派发等待事务提交。

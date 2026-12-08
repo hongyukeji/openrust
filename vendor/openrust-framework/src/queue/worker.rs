@@ -641,6 +641,18 @@ impl Worker {
         signals: Option<&watch::Receiver<WorkerSignalState>>,
     ) -> QueueResult<WorkResult> {
         let batch = BatchCompletion::resolve(&self.app, job)?;
+        if let Some(batch) = &batch
+            && let Some(snapshot) = batch.repository.find(&batch.id).await?
+            && snapshot.tracks_members()
+            && let Some(next) = batch
+                .repository
+                .chain_publication(&batch.id, &batch.job)
+                .await?
+        {
+            self.publish_batch_chain(job, batch, next).await?;
+            self.release_unique_lock(job.payload()).await;
+            return Ok(WorkResult::Processed);
+        }
         if let Some(failed) = self.failed.find(job.uuid()).await?
             && failed.payload.delivery_id == job.payload().delivery_id
         {
@@ -939,12 +951,36 @@ impl Worker {
         let missing_model = matches!(&result, Err(QueueError::MissingModel(_)));
         let discard = (missing_model && job.payload().delete_when_missing_models)
             || matches!(&result, Err(QueueError::Debounced));
+        let mut chain_recorded = false;
         let result = if result.is_ok() && !discard && context.release_after.is_none() {
-            self.complete(
-                job,
-                context.chain_update.as_ref().map(|edit| edit.next.clone()),
-            )
-            .await
+            let edited_next = context.chain_update.as_ref().map(|edit| edit.next.clone());
+            let next = edited_next
+                .clone()
+                .or_else(|| job.payload().next_chain_job());
+            if let Some(batch) = batch
+                && job.payload().chained_batch.is_none()
+                && let Some(next) = next
+                && batch
+                    .repository
+                    .find(&batch.id)
+                    .await?
+                    .is_some_and(|batch| batch.tracks_members())
+            {
+                // 先持久化成员结算与续链，其他 Worker 才能看到完整成员记录。
+                batch
+                    .record_with_publication(
+                        &self.app,
+                        job.payload(),
+                        context.chain_update.as_ref(),
+                        next.clone(),
+                    )
+                    .await?;
+                self.publish_batch_chain(job, batch, next).await?;
+                chain_recorded = true;
+                Ok(())
+            } else {
+                self.complete(job, edited_next).await
+            }
         } else {
             result
         };
@@ -1088,6 +1124,7 @@ impl Worker {
                 job.delete().await?;
             }
             if let Some(batch) = batch
+                && !chain_recorded
                 && (discard
                     || !job
                         .payload()
@@ -1203,6 +1240,37 @@ impl Worker {
             return job.delete().await;
         }
         job.delete().await
+    }
+
+    async fn publish_batch_chain(
+        &self,
+        job: &mut dyn Job,
+        batch: &BatchCompletion,
+        next: Payload,
+    ) -> QueueResult<()> {
+        if batch
+            .repository
+            .find(&batch.id)
+            .await?
+            .is_some_and(|batch| batch.cancelled())
+        {
+            let successor = BatchCompletion {
+                repository: batch.repository.clone(),
+                queue: batch.queue.clone(),
+                id: batch.id.clone(),
+                job: next.uuid().to_owned(),
+            };
+            successor
+                .record(&self.app, &next, None, None, None, true)
+                .await?;
+            job.delete().await?;
+        } else {
+            self.complete(job, Some(next)).await?;
+        }
+        batch
+            .repository
+            .finish_chain_publication(&batch.id, &batch.job)
+            .await
     }
 
     async fn fail(
@@ -1348,6 +1416,31 @@ impl BatchCompletion {
         cause: Option<&QueueError>,
         skipped: bool,
     ) -> QueueResult<()> {
+        self.record_inner(app, job, failure, edit, cause, skipped, None)
+            .await
+    }
+
+    async fn record_with_publication(
+        &self,
+        app: &Arc<Container>,
+        job: &Payload,
+        edit: Option<&ChainUpdate>,
+        next: Payload,
+    ) -> QueueResult<()> {
+        self.record_inner(app, job, None, edit, None, false, Some(next))
+            .await
+    }
+
+    async fn record_inner(
+        &self,
+        app: &Arc<Container>,
+        job: &Payload,
+        failure: Option<&str>,
+        edit: Option<&ChainUpdate>,
+        cause: Option<&QueueError>,
+        skipped: bool,
+        next: Option<Payload>,
+    ) -> QueueResult<()> {
         let rest: Vec<String> = job
             .chain
             .iter()
@@ -1374,6 +1467,7 @@ impl BatchCompletion {
                 cause
                     .map(|error| super::typed_job::job_error(error).to_string())
                     .or_else(|| failure.map(str::to_owned)),
+                next,
             )
             .await?
         else {
