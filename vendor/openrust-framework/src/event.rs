@@ -322,7 +322,7 @@ async fn deliver<T: Send + Sync + 'static>(
 ) -> Result<()> {
     if let Some(registration) = crate::broadcast::registration::<T>() {
         let event = event.clone();
-        if runs_at_dispatch::<T>() {
+        if runs_at_dispatch::<T>() || !crate::database::Db::has_active_transaction()? {
             Box::pin(registration.dispatch(event.as_ref(), options)).await?;
         } else {
             after_commit(Box::pin(async move {

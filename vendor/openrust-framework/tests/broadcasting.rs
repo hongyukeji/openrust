@@ -707,6 +707,124 @@ struct TypedQueuedNotice {
     pub id: u64,
 }
 
+#[derive(openrust::event::Event)]
+#[event(broadcast(immediately))]
+struct ConditionalNotice {
+    pub id: u64,
+    enabled: bool,
+    destinations: bool,
+    invalid_payload: bool,
+}
+
+impl openrust::broadcast::Broadcast for ConditionalNotice {
+    fn broadcast_when(&self) -> bool {
+        self.enabled
+    }
+
+    fn broadcast_on(&self) -> openrust::Result<Vec<openrust::broadcast::Channel>> {
+        if self.destinations {
+            Ok(vec![openrust::broadcast::Channel::public("news")?])
+        } else {
+            Ok(Vec::new())
+        }
+    }
+
+    fn broadcast_with(&self) -> openrust::Result<Value> {
+        if self.invalid_payload {
+            Ok(json!([self.id]))
+        } else {
+            Ok(json!({"id": self.id}))
+        }
+    }
+}
+
+#[tokio::test]
+async fn typed_broadcast_conditions_and_failures_preserve_listener_order() {
+    let recorder = Arc::new(Recorder::default());
+    let root = tempfile::tempdir().unwrap();
+    let mut app = application_at(recorder.clone(), root.path());
+    app.boot().await.unwrap();
+    app.scope(async {
+        let received = Arc::new(Mutex::new(Vec::new()));
+        openrust::event::Dispatcher::current().unwrap().listen({
+            let received = received.clone();
+            move |event: openrust::event::Event<ConditionalNotice>| {
+                let received = received.clone();
+                async move {
+                    received.lock().unwrap().push(event.id);
+                    if event.id == 5 {
+                        return Err(openrust::fail("listener rejected notice"));
+                    }
+                    Ok(())
+                }
+            }
+        });
+        let fake = openrust::broadcast::fake();
+        for (id, enabled, destinations) in [(1, false, true), (2, true, false), (3, true, true)] {
+            ConditionalNotice {
+                id,
+                enabled,
+                destinations,
+                invalid_payload: false,
+            }
+            .dispatch()
+            .await
+            .unwrap();
+        }
+        fake.assert_broadcasted_times::<ConditionalNotice>(1);
+        assert_eq!(*received.lock().unwrap(), [1, 2, 3]);
+        assert!(
+            ConditionalNotice {
+                id: 4,
+                enabled: true,
+                destinations: true,
+                invalid_payload: true
+            }
+            .dispatch()
+            .await
+            .is_err()
+        );
+        fake.assert_broadcasted_times::<ConditionalNotice>(1);
+        drop(fake);
+        recorder.fail_once.store(true, Ordering::SeqCst);
+        let error = ConditionalNotice {
+            id: 5,
+            enabled: true,
+            destinations: true,
+            invalid_payload: false,
+        }
+        .dispatch()
+        .await
+        .unwrap_err();
+        let messages: Vec<_> = error.chain().map(ToString::to_string).collect();
+        assert!(
+            messages.iter().any(|message| message.contains("retry")),
+            "{messages:?}"
+        );
+        assert!(
+            !messages
+                .iter()
+                .any(|message| message == "event listener failed"),
+            "{messages:?}"
+        );
+        assert_eq!(*received.lock().unwrap(), [1, 2, 3]);
+        assert!(
+            ConditionalNotice {
+                id: 5,
+                enabled: true,
+                destinations: true,
+                invalid_payload: false
+            }
+            .dispatch()
+            .await
+            .is_err()
+        );
+        assert_eq!(*received.lock().unwrap(), [1, 2, 3, 5]);
+        assert_eq!(recorder.delivered.lock().unwrap().len(), 1);
+    })
+    .await;
+}
+
 #[openrust::model::model(table = "channel_rooms", route_key = "slug")]
 struct ChannelRoom {
     id: i64,
