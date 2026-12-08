@@ -112,6 +112,10 @@ pub trait Broadcast: __Event {
     fn broadcast_with(&self) -> Result<serde_json::Value> {
         self.__payload()
     }
+    #[cfg(feature = "inertia")]
+    fn broadcast_props(&self) -> Result<serde_json::Value> {
+        Ok(serde_json::Value::Object(serde_json::Map::new()))
+    }
     fn broadcast_when(&self) -> bool {
         true
     }
@@ -245,11 +249,19 @@ fn prepare<E: Broadcast>(event: &(dyn Any + Send + Sync)) -> Result<Option<Broad
     let serde_json::Value::Object(payload) = event.broadcast_with()? else {
         return Err(crate::fail("广播载荷须为 JSON 对象"));
     };
-    Ok(Some(BroadcastEvent::typed(
+    let delivery = BroadcastEvent::typed(
         name.into(),
         channels.into_iter().map(|channel| channel.0).collect(),
         payload,
-    )))
+    );
+    #[cfg(feature = "inertia")]
+    let delivery = {
+        let serde_json::Value::Object(props) = event.broadcast_props()? else {
+            return Err(crate::fail("广播实时属性须为 JSON 对象"));
+        };
+        delivery.with_live_props(props)?
+    };
+    Ok(Some(delivery))
 }
 
 pub(crate) fn registration<E: Send + Sync + 'static>() -> Option<&'static __Registration> {

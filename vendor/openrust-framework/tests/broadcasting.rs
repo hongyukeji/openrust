@@ -1086,6 +1086,101 @@ async fn inertia_broadcast_props_reach_direct_and_queued_deliveries() {
     }
 }
 
+#[cfg(feature = "inertia")]
+#[derive(openrust::event::Event)]
+#[event(broadcast(immediately))]
+struct TypedLiveNotice {
+    pub revision: u64,
+}
+
+#[cfg(feature = "inertia")]
+impl openrust::broadcast::Broadcast for TypedLiveNotice {
+    fn broadcast_on(&self) -> openrust::Result<Vec<openrust::broadcast::Channel>> {
+        Ok(vec![openrust::broadcast::Channel::public("news")?])
+    }
+    fn broadcast_props(&self) -> openrust::Result<Value> {
+        Ok(json!({"account.status":"ready"}))
+    }
+}
+
+#[cfg(feature = "inertia")]
+#[derive(openrust::event::Event)]
+#[event(broadcast)]
+struct TypedQueuedLiveNotice {
+    pub revision: u64,
+}
+
+#[cfg(feature = "inertia")]
+impl openrust::broadcast::Broadcast for TypedQueuedLiveNotice {
+    fn broadcast_on(&self) -> openrust::Result<Vec<openrust::broadcast::Channel>> {
+        Ok(vec![openrust::broadcast::Channel::public("news")?])
+    }
+    fn broadcast_props(&self) -> openrust::Result<Value> {
+        match self.revision {
+            0 => Ok(json!(["invalid"])),
+            1 => Err(openrust::fail("live property failure")),
+            _ => Ok(json!({"account.status":"ready"})),
+        }
+    }
+}
+
+#[cfg(feature = "inertia")]
+#[tokio::test]
+async fn typed_inertia_broadcast_props_reach_direct_and_queued_deliveries() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::File::create(root.path().join("broadcast-probe.sqlite")).unwrap();
+    let recorder = Arc::new(Recorder::default());
+    let mut app = application_at(recorder.clone(), root.path());
+    app.boot().await.unwrap();
+    let db = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    create_jobs(&db).await;
+    app.scope(async {
+        TypedLiveNotice { revision: 4 }.dispatch().await.unwrap();
+        assert!(
+            TypedQueuedLiveNotice { revision: 0 }
+                .dispatch()
+                .await
+                .is_err()
+        );
+        assert!(
+            TypedQueuedLiveNotice { revision: 1 }
+                .dispatch()
+                .await
+                .is_err()
+        );
+        openrust::broadcast::event(TypedQueuedLiveNotice { revision: 4 })
+            .on_queue("broadcasts")
+            .await
+            .unwrap();
+    })
+    .await;
+    let queue = app
+        .make::<QueueManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    assert_eq!(queue.size(Some("broadcasts")).await.unwrap(), 1);
+    artisan_work(recorder.clone(), root.path(), "broadcasts", 1).await;
+    assert_eq!(queue.size(Some("broadcasts")).await.unwrap(), 0);
+    let deliveries = recorder.delivered.lock().unwrap();
+    assert_eq!(deliveries.len(), 2);
+    assert_eq!(deliveries[0].1, "TypedLiveNotice");
+    assert_eq!(deliveries[1].1, "TypedQueuedLiveNotice");
+    for (channels, _, payload, _) in deliveries.iter() {
+        assert_eq!(channels, &["news"]);
+        assert_eq!(
+            json!(payload),
+            json!({"revision":4,"__inertia":{"props":{"account.status":"ready"}}})
+        );
+    }
+}
+
 #[tokio::test]
 async fn actual_http_and_artisan_deliver_anonymous_and_unique_broadcasts() {
     let root = tempfile::tempdir().unwrap();

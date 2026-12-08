@@ -1,5 +1,7 @@
 # 事件
 
+启用 `inertia` feature 后，在手动实现 `broadcast::Broadcast` 时可实现 `broadcast_props()`，返回以属性名（如 `account.status`）为键的 JSON 对象，以携带 Inertia 实时属性。即时广播与队列广播使用相同的实时属性载荷。
+
 使用 `broadcast::event(value).to_others().await?` 排除发起请求的连接。当前请求的 `X-Socket-ID` 必须由点号分隔的两组数字组成。请求外可使用 `.except_socket("123.456")`。使用 `.via(...)` 指定广播连接，使用 `.on_connection(...)` 和 `.on_queue(...)` 指定投递任务的队列连接和名称。未指定队列选项时，优先使用已配置的 `broadcasting.queue_connection` 和 `broadcasting.queue`。
 
 使用 `#[derive(event::Event)]` 和 `#[event(broadcast(private = "orders.{id}", name = "order.updated"))]` 声明类型化广播。载荷包含公开字段，支持 `#[event(rename = "order_id")]`，并省略标记 `#[event(skip)]` 的字段。添加 `immediately` 通过广播驱动直接发送。动态频道可用 `#[event(broadcast)]` 并实现 `openrust::broadcast::Broadcast::broadcast_on`。类型化广播等待活动事务提交。

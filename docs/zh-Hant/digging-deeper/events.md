@@ -1,5 +1,7 @@
 # 事件
 
+啟用 `inertia` feature 後，在手動實作 `broadcast::Broadcast` 時可實作 `broadcast_props()`，回傳以屬性名稱（如 `account.status`）為鍵的 JSON 物件，以攜帶 Inertia 即時屬性。即時廣播與佇列廣播使用相同的即時屬性酬載。
+
 使用 `broadcast::event(value).to_others().await?` 排除發起請求的連線。目前請求的 `X-Socket-ID` 必須由點號分隔的兩組數字組成。請求外可使用 `.except_socket("123.456")`。使用 `.via(...)` 指定廣播連線，使用 `.on_connection(...)` 和 `.on_queue(...)` 指定投遞任務的佇列連線和名稱。未指定佇列選項時，優先使用已設定的 `broadcasting.queue_connection` 和 `broadcasting.queue`。
 
 使用 `#[derive(event::Event)]` 與 `#[event(broadcast(private = "orders.{id}", name = "order.updated"))]` 宣告型別化廣播。酬載包含公開欄位，支援 `#[event(rename = "order_id")]`，並省略標記 `#[event(skip)]` 的欄位。加入 `immediately` 透過廣播驅動程式直接傳送。動態頻道可用 `#[event(broadcast)]` 並實作 `openrust::broadcast::Broadcast::broadcast_on`。型別化廣播等待活動交易提交。

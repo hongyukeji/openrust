@@ -42,6 +42,11 @@ impl UniqueBroadcast {
 }
 
 impl BroadcastEvent {
+    #[cfg(feature = "inertia")]
+    pub(crate) fn with_live_props(mut self, props: BroadcastPayload) -> BroadcastResult<Self> {
+        self.payload = with_inertia_props(self.payload, props)?;
+        Ok(self)
+    }
     pub(crate) fn with_typed_options(
         mut self,
         connection: Option<String>,

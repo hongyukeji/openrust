@@ -1,5 +1,7 @@
 # Events
 
+With the `inertia` feature, implement `broadcast_props()` on a manual `broadcast::Broadcast` implementation to include live Inertia props. Return a JSON object keyed by prop name, such as `account.status`. Immediate and queued broadcasts carry the same prop envelope.
+
 Use `broadcast::event(value).to_others().await?` to exclude the originating socket. The current request's `X-Socket-ID` must contain two digit sequences separated by a dot. Outside a request, use `.except_socket("123.456")`. Set the broadcaster with `.via(...)` and the delivery job's queue connection and name with `.on_connection(...)` and `.on_queue(...)`. Otherwise the job uses `broadcasting.queue_connection` and `broadcasting.queue` when configured.
 
 Use `#[derive(event::Event)]` and `#[event(broadcast(private = "orders.{id}", name = "order.updated"))]` to declare typed broadcasts. The payload includes public fields, supports `#[event(rename = "order_id")]`, and omits `#[event(skip)]` fields. Add `immediately` to send through the broadcaster without a delivery job. For dynamic channels, use `#[event(broadcast)]` and implement `openrust::broadcast::Broadcast::broadcast_on`. Typed broadcasts wait for an active transaction to commit.

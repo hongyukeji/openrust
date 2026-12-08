@@ -451,3 +451,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `a303ebcf6ccd89034ddb624dfe0c3023b9ab7669` 接续，对齐 `broadcast::event`、`PendingBroadcast`、`to_others`、`except_socket`、`via`、`on_connection` 和 `on_queue`。广播配置提供队列默认值。当前请求元数据保留 `X-Socket-ID`，允许处理器独占请求时解析排除选项。
 - Rust 1.95.0／WSL2 的实际 HTTP、广播记录器与数据库队列消费者验证合法和非法 Socket ID、显式及默认队列、丢弃待派发值无副作用。广播套件五项、SQLite／Redis 类型化消费者 43 项及三语构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-broadcast-options/`。
 - 隔离文件系统首次构建耗尽，经项目守卫执行 `cargo clean -p openrust-framework` 回收 6.6 GiB 编译产物后重新验收通过。继续 Inertia、广播及事件替身、剩余诊断和模型占位验收。
+
+## 类型化广播的 Inertia 实时属性
+
+- 从 `22889618a38a35f2691c87a0cc9df47f1754500a` 接续，对齐 `Broadcast::broadcast_props`，复用已存在的 Inertia 实时属性协议合并机制，拒绝非对象属性和属性生成失败。
+- Rust 1.95.0／WSL2 下启用 `inertia` feature 的广播实际消费者七项通过，其中即时及真实 Artisan 队列投递携带一致属性载荷。关闭 feature 的广播套件五项、SQLite／Redis 类型化消费者 43 项、三语构建和六项浏览器检查均通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-broadcast-inertia/`。继续事件和广播测试替身及剩余诊断。
