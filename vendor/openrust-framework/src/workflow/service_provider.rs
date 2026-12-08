@@ -1,3 +1,4 @@
+use super::StoreManager;
 use crate::{
     config::{ConfigSection, Environment, workflow::Workflow},
     contracts::container::Container as _,
@@ -10,6 +11,17 @@ use crate::{
 pub(crate) struct WorkflowServiceProvider;
 
 impl ServiceProvider for WorkflowServiceProvider {
+    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            let container = app.container_handle();
+            let owner = std::sync::Arc::downgrade(&container);
+            container.singleton::<StoreManager, _>(move |_| {
+                Ok(std::sync::Arc::new(StoreManager::new(owner.clone())))
+            })?;
+            Ok(())
+        })
+    }
+
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             let container = app.container_handle();
@@ -19,7 +31,8 @@ impl ServiceProvider for WorkflowServiceProvider {
                 let workflow = Workflow::from_env(&env);
                 config.set(Workflow::KEY, serde_json::to_value(workflow)?)?;
             }
-            config.section::<Workflow>()?.validate()?;
+            let workflow = config.section::<Workflow>()?;
+            container.make::<StoreManager>()?.validate(&workflow)?;
             Ok(())
         })
     }

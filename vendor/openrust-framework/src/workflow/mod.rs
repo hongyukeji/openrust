@@ -1,5 +1,7 @@
 //! 持久化工作流。
 
+mod drivers;
+mod erased_store;
 mod id;
 mod service_provider;
 pub mod store;
@@ -7,6 +9,8 @@ mod tables;
 
 pub(crate) use service_provider::WorkflowServiceProvider;
 
+pub use drivers::{Drivers, StoreDefinition, StoreManager, store};
+pub use erased_store::ErasedStore;
 pub use id::{RunId, Status};
 pub use tables::WorkflowTables;
 

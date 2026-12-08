@@ -156,3 +156,50 @@ async fn memory_store_is_shared_by_application_http_consumers() {
         .unwrap()
         .assert_json_path("count", &json!(1));
 }
+
+#[tokio::test]
+async fn named_store_is_resolved_lazily_and_shared_by_http_consumers() {
+    use openrust::workflow::{StoreManager, store};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let factory_calls = calls.clone();
+    let mut app = TestApp::create(move |builder| {
+        builder.with_config(|_, _| {
+            Ok([("app".into(), json!({"locale":"en"})), ("workflow".into(), json!({"default":"external","stores":{"external":{"driver":"custom","driver_name":"mock","settings":{"name":"external"}},"other":{"driver":"memory"}}}))].into())
+        }).with_services(move |services| {
+            services.workflow().extend("MOCK", move |_, definition| {
+                let calls = factory_calls.clone();
+                async move {
+                    assert_eq!(definition.name(), "external");
+                    assert_eq!(definition.settings::<serde_json::Value>()?, json!({"name":"external"}));
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    Ok(MemoryStore::default())
+                }
+            });
+        }).with_routing(Routing::default().web(|| {
+            Route::get("/start-named", || async {
+                store().await?.create(run(RunId::generate(), Timestamp::now())).await?;
+                Ok::<_, openrust::Error>("created")
+            })?;
+            Route::get("/count-named", |manager: Inject<StoreManager>| async move {
+                let count = manager.store(None).await?.list(Filter::new(100)).await?.len();
+                let other = manager.store(Some("other")).await?.list(Filter::new(100)).await?.len();
+                Ok::<_, openrust::Error>(openrust::http::Response::json(openrust::http::StatusCode::OK, json!({"count":count,"other":other}))?)
+            })?;
+            Ok(())
+        }))
+    }).unwrap();
+    app.boot().await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    app.get("/start-named").await.unwrap().assert_successful();
+    app.get("/count-named")
+        .await
+        .unwrap()
+        .assert_json_path("count", &json!(1))
+        .assert_json_path("other", &json!(0));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}

@@ -20,6 +20,7 @@ pub struct Registrar<'a> {
     search: Option<crate::search::Drivers>,
     features: Option<crate::feature::Drivers>,
     social: Option<crate::auth::social::Drivers>,
+    workflow: Option<crate::workflow::Drivers>,
 }
 
 impl<'a> Registrar<'a> {
@@ -32,6 +33,7 @@ impl<'a> Registrar<'a> {
             search: None,
             features: None,
             social: None,
+            workflow: None,
         }
     }
 
@@ -65,6 +67,10 @@ impl<'a> Registrar<'a> {
     /// 登记应用的第三方登录驱动工厂。
     pub fn social(&mut self) -> &mut crate::auth::social::Drivers {
         self.social.get_or_insert_with(Default::default)
+    }
+
+    pub fn workflow(&mut self) -> &mut crate::workflow::Drivers {
+        self.workflow.get_or_insert_with(Default::default)
     }
 
     pub fn instance<T: Send + Sync + 'static>(&mut self, service: T) -> &mut Self {
@@ -155,6 +161,9 @@ impl<'a> Registrar<'a> {
         }
         if let Some(social) = self.social {
             social.install(container)?;
+        }
+        if let Some(workflow) = self.workflow {
+            workflow.install(container)?;
         }
         Ok(())
     }

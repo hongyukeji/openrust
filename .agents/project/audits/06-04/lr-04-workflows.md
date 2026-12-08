@@ -32,3 +32,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `d1ad6fd90ad5db24ce93e4376c70667e61e971a2` 接续，复用 MIT 许可的固定上游 Store 与内存实现并适配本地错误、UUID 与时间类型。新增 `RunId`、`Status`、`Store` 及运行、日志、租约、等待、恢复、筛选相关类型。保留上游许可。 [固定 Store](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/workflow/src/workflow/store.rs)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test workflow_store`，两项通过。实际 HTTP 验证应用内部共享 Store，契约用例验证唯一键、token 归属、重复读取、租约换代、过期唤醒、日志及完成状态。三语文档构建和六项浏览器检查通过。具名解析、数据库驱动及 Worker 推进、失败重试和清理的扩展消费者仍开放。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-memory-store/`。
+
+## 具名 Store 解析与驱动注册
+
+- 从 `9281466a13de8cd0b03015341dc3b739054065bc` 接续，接入 `ErasedStore`、`Drivers::extend`、`StoreDefinition`、`StoreManager::store` 与应用默认 `workflow::store()`。Registrar 按应用注册驱动，名称忽略大小写，具名 Store 惰性解析并缓存。保留已有 MIT 许可。 [固定驱动](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/workflow/src/workflow/drivers.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test workflow_store` 三项通过，HTTP 消费者核对自定义设置、工厂延迟调用、具名隔离和跨请求复用。三语文档构建和两个部署前缀六项浏览器检查通过。数据库驱动、工厂失败重试及独立包消费者专项仍开放。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-drivers/`。
