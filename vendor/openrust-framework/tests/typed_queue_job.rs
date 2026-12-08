@@ -278,6 +278,84 @@ struct RecordPerson {
 }
 
 #[tokio::test]
+async fn typed_queue_fake_isolated_between_artisan_applications() {
+    fn application() -> TestApp {
+        TestApp::create(|builder| {
+            builder
+                .with_config(|_, _| {
+                    Ok([
+                        ("app".into(), json!({"locale":"en"})),
+                        ("queue".into(), json!({"default":"sync"})),
+                    ]
+                    .into())
+                })
+                .with_services(|services| {
+                    services.instance(Recorded::default());
+                })
+                .with_commands(|artisan| {
+                    artisan.command_with(
+                        "fixture:queue-fake",
+                        openrust::console::AsyncCommandCallback::new(|_, _, _| {
+                            Box::pin(async move {
+                                Notice {
+                                    message: "artisan".into(),
+                                }
+                                .dispatch_sync()
+                                .await
+                                .map_err(|error| {
+                                    openrust::console::ConsoleError::new(error.to_string())
+                                })?;
+                                Ok(0)
+                            })
+                        }),
+                    )?;
+                    Ok(())
+                })
+        })
+        .unwrap()
+    }
+    let mut first = application();
+    let mut second = application();
+    first.boot().await.unwrap();
+    second.boot().await.unwrap();
+    let first_fake = first.app().scope(async { queue::fake() }).await;
+    first
+        .artisan(["fixture:queue-fake"])
+        .await
+        .assert_successful();
+    second
+        .artisan(["fixture:queue-fake"])
+        .await
+        .assert_successful();
+    first_fake
+        .assert_pushed_times::<Notice>(1)
+        .assert_pushed_where::<Notice>(|job| job.message == "artisan");
+    let first_records = first.app().make::<Recorded>().await.unwrap();
+    let second_records = second.app().make::<Recorded>().await.unwrap();
+    assert!(first_records.0.lock().unwrap().is_empty());
+    assert_eq!(second_records.0.lock().unwrap().len(), 1);
+    let second_fake = second.app().scope(async { queue::fake() }).await;
+    second
+        .artisan(["fixture:queue-fake"])
+        .await
+        .assert_successful();
+    first_fake.assert_pushed_times::<Notice>(1);
+    second_fake.assert_pushed_times::<Notice>(1);
+    drop(first_fake);
+    first
+        .artisan(["fixture:queue-fake"])
+        .await
+        .assert_successful();
+    second
+        .artisan(["fixture:queue-fake"])
+        .await
+        .assert_successful();
+    second_fake.assert_pushed_times::<Notice>(2);
+    assert_eq!(first_records.0.lock().unwrap().len(), 1);
+    assert_eq!(second_records.0.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn typed_queue_fake_records_batches_and_callback_snapshots() {
     use openrust::database::migrations::MigrationEntry;
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(

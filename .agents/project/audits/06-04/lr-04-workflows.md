@@ -359,3 +359,7 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `8c985eaeb4f52165916315f85c807515907c85e9` 接续，对照固定上游 `PushedBatch`、`CallbackList`、`JobList::batch`、`Pushed::chain_catch` 与批次查询及取消入口。类型化批次在替身有效时直接记录定义，包括以批次开头的链，任务类型选择不影响批次记录，回调保留派发时模型快照。
 - 真实应用消费者通过批次派发、嵌套链、批次取消、回调模型删除后还原、内外替身查找与释放，验证批次成员、选项、回调、无真实队列及无真实批次记录。
 - Rust 1.95.0／WSL2、Redis 8.10.3 下完整 SQLite 类型化消费者 29 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过，三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-queue-fake-batches/`。跨应用隔离、Artisan 消费者与剩余测试入口仍需验收。
+## QueueFake 独立应用与 Artisan 消费者
+
+- 从 `30b718f690bd8f75eea9209d1560fa6ba8bd77e5` 接续。两个独立应用注册实际 Artisan 命令，每个应用分别派发同步任务，安装、并存和释放替身时核对各自处理方法与记录数量。
+- Rust 1.95.0／WSL2、Redis 8.10.3 下完整 SQLite 类型化消费者 30 项通过，其中 QueueFake 专项四项通过。日志见 `target/tmp/rel-v01-wsl/lr04-queue-fake-artisan/`。本批为消费者验收，三语文档沿用现有契约。固定上游 `src/testing/queue.rs` 的 RunsJobs、TestJob、TestJobResult 和 TestCallback 继续对齐。
