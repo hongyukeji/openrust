@@ -6,8 +6,8 @@ use openrust::{
     workflow::{
         RunId, Status,
         store::{
-            Claim, Created, DatabaseStore, Delivery, Entry, EntryStatus, Kind, NewRun, Outcome,
-            Waited,
+            Claim, Created, DatabaseStore, Delivery, Entry, EntryStatus, Filter, Kind, NewRun,
+            Outcome, Waited,
         },
     },
 };
@@ -240,9 +240,82 @@ async fn verify_tables(
         Claim::Ended
     );
     let mut restarted = run();
+    let restarted_id = restarted.id;
     restarted.unique = Some("unique-workflow".into());
     restarted.tokens.push("workflow-token".into());
     assert_eq!(store.create(restarted).await.unwrap(), Created::Saved);
+    let manager = app
+        .app()
+        .make::<openrust::workflow::StoreManager>()
+        .await
+        .unwrap();
+    let named = manager.store(None).await.unwrap();
+    assert_eq!(
+        named.find(id).await.unwrap().unwrap().status,
+        Status::Completed
+    );
+    let mut filter = Filter::new(10);
+    filter.attributes.insert("phase".into(), "prepared".into());
+    assert_eq!(named.list(filter).await.unwrap()[0].id, id);
+    assert!(
+        named
+            .overdue(now)
+            .await
+            .unwrap()
+            .iter()
+            .any(|run| run.id == restarted_id)
+    );
+    let Claim::Claimed { lease, .. } = named
+        .claim(restarted_id, std::time::Duration::from_secs(60))
+        .await
+        .unwrap()
+    else {
+        panic!("expected lease")
+    };
+    let mut failed = Entry::pending(Kind::Step, "failure", now);
+    failed.status = EntryStatus::Failed;
+    assert!(named.record(restarted_id, &lease, failed).await.unwrap());
+    assert!(
+        named
+            .release(
+                restarted_id,
+                &lease,
+                Outcome::Failed {
+                    error: "failed".into()
+                },
+                now
+            )
+            .await
+            .unwrap()
+    );
+    assert!(named.retry(restarted_id, now).await.unwrap());
+    assert!(named.entries(restarted_id).await.unwrap().is_empty());
+    assert!(
+        named
+            .cancel(restarted_id, Some("cancelled".into()), now)
+            .await
+            .unwrap()
+    );
+    assert!(!named.retry(restarted_id, now).await.unwrap());
+    assert_eq!(
+        named
+            .find(restarted_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .error
+            .as_deref(),
+        Some("cancelled")
+    );
+    assert_eq!(
+        named
+            .prune(now.checked_add(jiff::SignedDuration::from_secs(2)).unwrap())
+            .await
+            .unwrap(),
+        2
+    );
+    assert!(named.find(id).await.unwrap().is_none());
+    assert!(named.entries(id).await.unwrap().is_empty());
     let mut schema = db.get_schema_builder();
     let tables: [(&str, &[&str], &[&str]); 5] = [
         (

@@ -10,7 +10,7 @@ use tokio::sync::OnceCell;
 
 use super::{
     ErasedStore,
-    store::{MemoryStore, Store},
+    store::{DatabaseStore, MemoryStore, Store},
 };
 use crate::{
     Result,
@@ -161,6 +161,12 @@ impl StoreManager {
                 match definition.config {
                     StoreConfig::Memory => {
                         Ok(Arc::new(MemoryStore::default()) as Arc<dyn ErasedStore>)
+                    }
+                    StoreConfig::Database(settings) => {
+                        let database = container.make::<crate::database::DatabaseManager>()?;
+                        let connection = database.connection(settings.connection.as_deref())?;
+                        Ok(Arc::new(DatabaseStore::new(connection, settings)?)
+                            as Arc<dyn ErasedStore>)
                     }
                     _ => Err(fail(format!(
                         "工作流存储 {} 的驱动尚不可用",

@@ -2,7 +2,9 @@ use std::{collections::BTreeMap, time::Duration};
 
 use jiff::{Timestamp, tz::TimeZone};
 
-use super::{Claim, Created, Delivery, Entry, Lease, NewRun, Outcome, RunRecord, Waited};
+use super::{
+    Claim, Created, Delivery, Entry, EntryStatus, Filter, Lease, NewRun, Outcome, RunRecord, Waited,
+};
 use crate::workflow::{RunId, Status};
 use crate::{
     Result,
@@ -525,6 +527,13 @@ impl DatabaseStore {
         };
         let mut run = decode(row)?;
         run.end(outcome, now);
+        self.save_outcome(&mut tx, run).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    async fn save_outcome(&self, tx: &mut Transaction, run: RunRecord) -> Result<()> {
+        let key = run.id.to_string();
         let mut values = Record::from([
             ("status".into(), run.status.as_str().into()),
             ("wake_at".into(), run.wake_at.map_or(Value::Null, date)),
@@ -567,8 +576,304 @@ impl DatabaseStore {
             .r#where("id", "=", key.as_str())
             .update(values)
             .await?;
+        Ok(())
+    }
+
+    pub async fn cancel(&self, id: RunId, reason: Option<String>, now: Timestamp) -> Result<bool> {
+        let key = id.to_string();
+        let mut tx = self.connection.begin_transaction().await?;
+        tx.table(self.settings.runs_table.as_str())
+            .r#where("id", "=", key.as_str())
+            .update(Record::from([("id".into(), key.as_str().into())]))
+            .await?;
+        let row = tx
+            .table(self.settings.runs_table.as_str())
+            .r#where("id", "=", key.as_str())
+            .lock_for_update()
+            .first_row()
+            .await?;
+        let Some(mut run) = row
+            .map(decode)
+            .transpose()?
+            .filter(|run| !run.status.has_ended())
+        else {
+            tx.roll_back(None).await?;
+            return Ok(false);
+        };
+        run.cancel(reason, now);
+        self.save_outcome(&mut tx, run).await?;
         tx.commit().await?;
         Ok(true)
+    }
+
+    pub async fn retry(&self, id: RunId, now: Timestamp) -> Result<bool> {
+        let key = id.to_string();
+        let mut tx = self.connection.begin_transaction().await?;
+        let changed = tx
+            .table(self.settings.runs_table.as_str())
+            .r#where("id", "=", key.as_str())
+            .r#where("status", "=", Status::Failed.as_str())
+            .r#where("purge_data", "=", false)
+            .update(Record::from([
+                ("status".into(), Status::Pending.as_str().into()),
+                ("error".into(), Value::Null),
+                ("wake_at".into(), date(now)),
+                ("finished_at".into(), Value::Null),
+            ]))
+            .await?;
+        if changed == 0 {
+            tx.roll_back(None).await?;
+            return Ok(false);
+        }
+        tx.table(self.settings.steps_table.as_str())
+            .r#where("run_id", "=", key.as_str())
+            .r#where("status", "=", EntryStatus::Failed.as_str())
+            .delete()
+            .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    pub async fn list(&self, filter: Filter) -> Result<Vec<RunRecord>> {
+        let mut query = self
+            .connection
+            .table(self.settings.runs_table.as_str())
+            .use_write_connection();
+        if let Some(status) = filter.status {
+            query = query.r#where("status", "=", status.as_str());
+        }
+        if let Some(workflow) = filter.workflow {
+            query = query.r#where("workflow", "=", workflow);
+        }
+        for (name, value) in filter.attributes {
+            let mut attributes = self
+                .connection
+                .table(self.settings.attributes_table.as_str())
+                .select(["run_id"])
+                .r#where("name", "=", name)
+                .r#where("value", "=", value);
+            query = query.where_in_sub("id", &mut attributes)?;
+        }
+        let rows = query
+            .order_by_desc("id")
+            .limit(filter.limit as u64)
+            .get_rows()
+            .await?;
+        self.select_runs(rows).await
+    }
+
+    async fn select_runs(&self, rows: Vec<Row>) -> Result<Vec<RunRecord>> {
+        let mut runs = rows.into_iter().map(decode).collect::<Result<Vec<_>>>()?;
+        let ids: Vec<_> = runs.iter().map(|run| run.id.to_string()).collect();
+        for ids in ids.chunks(200) {
+            let attributes = self
+                .connection
+                .table(self.settings.attributes_table.as_str())
+                .use_write_connection()
+                .where_in("run_id", ids.iter().map(Value::from).collect())
+                .get_rows()
+                .await?;
+            let by_id = runs
+                .iter_mut()
+                .map(|run| (run.id, run))
+                .collect::<BTreeMap<_, _>>();
+            let mut by_id = by_id;
+            for attribute in attributes {
+                let id: RunId = text(&attribute, "run_id")?.parse()?;
+                if let Some(run) = by_id.get_mut(&id) {
+                    run.attributes.insert(
+                        text(&attribute, "name")?.into(),
+                        text(&attribute, "value")?.into(),
+                    );
+                }
+            }
+        }
+        Ok(runs)
+    }
+
+    pub async fn overdue(&self, now: Timestamp) -> Result<Vec<RunRecord>> {
+        let runs = || {
+            self.connection
+                .table(self.settings.runs_table.as_str())
+                .use_write_connection()
+        };
+        let rows = runs()
+            .where_nested(|query| {
+                query
+                    .where_in(
+                        "status",
+                        vec![
+                            Status::Pending.as_str().into(),
+                            Status::Waiting.as_str().into(),
+                        ],
+                    )
+                    .r#where("wake_at", "<=", date(now))
+            })
+            .or_where_nested(|query| {
+                query
+                    .r#where("status", "=", Status::Running.as_str())
+                    .where_nested(|query| {
+                        query.where_null("leased_until").or_where(
+                            "leased_until",
+                            "<=",
+                            date(Timestamp::now()),
+                        )
+                    })
+            })
+            .get_rows()
+            .await?;
+        let mut resumed = self
+            .connection
+            .table(self.settings.waits_table.as_str())
+            .select(["run_id"])
+            .where_not_null("number")
+            .where_not_null("resumed_at");
+        let resumed_rows = runs()
+            .r#where("status", "=", Status::Waiting.as_str())
+            .where_in_sub("id", &mut resumed)?
+            .get_rows()
+            .await?;
+        let mut unique = BTreeMap::new();
+        for row in rows.into_iter().chain(resumed_rows) {
+            let id: RunId = text(&row, "id")?.parse()?;
+            unique.insert(id, row);
+        }
+        self.select_runs(unique.into_values().collect()).await
+    }
+
+    pub async fn prune(&self, before: Timestamp) -> Result<u64> {
+        let mut deleted = 0;
+        loop {
+            let rows = self
+                .connection
+                .table(self.settings.runs_table.as_str())
+                .use_write_connection()
+                .r#where("finished_at", "<", date(before))
+                .order_by_column("finished_at", "asc")
+                .limit(200)
+                .get_rows()
+                .await?;
+            if rows.is_empty() {
+                return Ok(deleted);
+            }
+            for row in rows {
+                let key = text(&row, "id")?;
+                let mut tx = self.connection.begin_transaction().await?;
+                tx.table(self.settings.runs_table.as_str())
+                    .r#where("id", "=", key)
+                    .update(Record::from([("id".into(), key.into())]))
+                    .await?;
+                let eligible = tx
+                    .table(self.settings.runs_table.as_str())
+                    .r#where("id", "=", key)
+                    .r#where("finished_at", "<", date(before))
+                    .lock_for_update()
+                    .first_row()
+                    .await?;
+                if eligible.is_none() {
+                    tx.roll_back(None).await?;
+                    continue;
+                }
+                for table in [
+                    &self.settings.steps_table,
+                    &self.settings.attributes_table,
+                    &self.settings.waits_table,
+                    &self.settings.resumes_table,
+                ] {
+                    tx.table(table.as_str())
+                        .r#where("run_id", "=", key)
+                        .delete()
+                        .await?;
+                }
+                deleted += tx
+                    .table(self.settings.runs_table.as_str())
+                    .r#where("id", "=", key)
+                    .delete()
+                    .await?;
+                tx.commit().await?;
+            }
+        }
+    }
+}
+
+impl super::Store for DatabaseStore {
+    async fn create(&self, input: NewRun) -> Result<Created> {
+        DatabaseStore::create(self, input).await
+    }
+
+    async fn claim(&self, id: RunId, duration: Duration) -> Result<Claim> {
+        DatabaseStore::claim(self, id, duration).await
+    }
+
+    async fn record(&self, id: RunId, lease: &Lease, entry: Entry) -> Result<bool> {
+        DatabaseStore::record(self, id, lease, entry).await
+    }
+
+    async fn wait(&self, id: RunId, lease: &Lease, token: &str, number: u32) -> Result<Waited> {
+        DatabaseStore::wait(self, id, lease, token, number).await
+    }
+
+    async fn stop_waiting(&self, id: RunId, lease: &Lease, token: &str) -> Result<bool> {
+        DatabaseStore::stop_waiting(self, id, lease, token).await
+    }
+
+    async fn resume(&self, token: &str, value: String) -> Result<Delivery> {
+        DatabaseStore::resume(self, token, value).await
+    }
+
+    async fn waiting(&self, token: &str) -> Result<Option<RunId>> {
+        DatabaseStore::waiting(self, token).await
+    }
+
+    async fn set_attributes(
+        &self,
+        id: RunId,
+        lease: &Lease,
+        attributes: BTreeMap<String, String>,
+    ) -> Result<bool> {
+        DatabaseStore::set_attributes(self, id, lease, attributes).await
+    }
+
+    async fn renew(&self, id: RunId, lease: &Lease, duration: Duration) -> Result<bool> {
+        DatabaseStore::renew(self, id, lease, duration).await
+    }
+
+    async fn release(
+        &self,
+        id: RunId,
+        lease: &Lease,
+        outcome: Outcome,
+        now: Timestamp,
+    ) -> Result<bool> {
+        DatabaseStore::release(self, id, lease, outcome, now).await
+    }
+
+    async fn find(&self, id: RunId) -> Result<Option<RunRecord>> {
+        DatabaseStore::find(self, id).await
+    }
+
+    async fn entries(&self, id: RunId) -> Result<Vec<Entry>> {
+        DatabaseStore::entries(self, id).await
+    }
+
+    async fn list(&self, filter: Filter) -> Result<Vec<RunRecord>> {
+        DatabaseStore::list(self, filter).await
+    }
+
+    async fn cancel(&self, id: RunId, reason: Option<String>, now: Timestamp) -> Result<bool> {
+        DatabaseStore::cancel(self, id, reason, now).await
+    }
+
+    async fn retry(&self, id: RunId, now: Timestamp) -> Result<bool> {
+        DatabaseStore::retry(self, id, now).await
+    }
+
+    async fn overdue(&self, now: Timestamp) -> Result<Vec<RunRecord>> {
+        DatabaseStore::overdue(self, now).await
+    }
+
+    async fn prune(&self, before: Timestamp) -> Result<u64> {
+        DatabaseStore::prune(self, before).await
     }
 }
 

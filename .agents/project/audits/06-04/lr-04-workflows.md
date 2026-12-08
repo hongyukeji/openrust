@@ -52,3 +52,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `4193bdb1baeb38babc3bbaf5753db2bf2e565991` 接续，实现 `wait`、`stop_waiting`、`resume` 和 `waiting`，使用事务与一致的运行锁顺序保护 token 所有权、按序编号和可重放的恢复值。
 - Rust 1.95.0／WSL2 的 `workflow_tables` 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 实际运行通过。验收包括提前恢复值、两个并发恢复请求分别编号、等待取消、重复读取、重新领取以及旧租约拒绝。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-db-resume/`。取消、失败重试、查询、清理、完整 Store 装配及独立 Worker 仍开放。
+
+## 数据库 Store 查询、终态操作与默认驱动
+
+- 从 `5a224eb1543bcd842888ef0a0e08fdfe51cc44ca` 接续，补齐 `list`、`cancel`、`retry`、`overdue`、`prune`，实现完整 Store trait 并接入默认数据库驱动解析。事务内校验终态，清理前复核候选记录，避免删除并发重试的运行。
+- Rust 1.95.0／WSL2 的 `workflow_tables` SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 三项实际通过。应用默认 Store 解析、属性筛选、待执行查询、失败重试、取消及终态清理均有消费者证据。三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-db-complete/`。独立 Worker、恢复命令、工作流运行状态机及完整并发故障专项仍开放。
