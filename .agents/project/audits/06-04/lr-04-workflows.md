@@ -112,3 +112,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `956449fb556e79561d9457d8ad5bc2a6e71284b6` 接续，SQLite 持久化消费者使用同一迁移后的数据库。父进程 HTTP 启动工作流，独立 Artisan Worker 进程领取任务并进入 Waiting 后退出。父进程 HTTP 恢复后启动新的 Worker 进程，验证运行完成与持久化步骤重放。
 - Rust 1.95.0／WSL2 的 `workflow_store` 九项通过，另一个标记忽略的测试入口由父测试实际启动两次。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-independent/`。异常退出后的租约回收、并发 Worker 及其他数据库消费者仍待验收。
+
+## 三库独立 Worker 与持久化队列
+
+- 从 `1fb38476b5523c4263cec77c8cc19954a71b77a0` 接续，共享父进程 HTTP 与独立 Worker 的数据库配置，在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 实际执行迁移、启动、恢复、重试、延迟队列、事务提交和回滚、上下文隔离与迁移回滚。
+- Rust 1.95.0／WSL2 的 SQLite `workflow_store` 九项通过，MySQL 与 PostgreSQL 各一项完整数据库消费者实际通过。首次 MySQL 夹具使用了 Unix 纪元时间，改为当前时间之前五分钟后复测通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-multidb/`。异常退出和并发 Worker 仍待验收。

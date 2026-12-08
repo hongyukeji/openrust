@@ -47,6 +47,28 @@ mod queue_migration {
     openrust::queue::tables!();
 }
 
+fn workflow_worker_config(
+    root: &std::path::Path,
+    _: &openrust::config::Environment,
+) -> Result<std::collections::BTreeMap<String, serde_json::Value>, openrust::config::ConfigError> {
+    let connection = match std::env::var("TEST_WORKFLOW_WORKER_URL") {
+        Ok(url) => json!({"url": url, "prefix": "workflow_worker_"}),
+        Err(_) => {
+            let path = root.join("workflow.sqlite");
+            if !path.exists() {
+                std::fs::write(&path, []).unwrap();
+            }
+            json!({"driver": "sqlite", "database": path})
+        }
+    };
+    Ok([
+        ("app".into(), json!({"locale":"en"})),
+        ("database".into(), json!({"default":"test","connections":{"test":connection},"migrations":{"table":"history"}})),
+        ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","retry_after":30}}})),
+        ("cache".into(), json!({"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}})),
+    ].into())
+}
+
 #[tokio::test]
 #[ignore = "由工作流独立 Worker 集成测试启动"]
 async fn workflow_worker_artisan_fixture() {
@@ -54,14 +76,7 @@ async fn workflow_worker_artisan_fixture() {
 
     let root = PathBuf::from(std::env::var_os("WORKFLOW_WORKER_FIXTURE").unwrap());
     let app = openrust::Application::configure(root)
-        .with_config(|root, _| {
-            Ok([
-                ("app".into(), json!({"locale":"en"})),
-                ("database".into(), json!({"default":"test","connections":{"test":{"driver":"sqlite","database":root.join("workflow.sqlite")}},"migrations":{"table":"history"}})),
-                ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","retry_after":30}}})),
-                ("cache".into(), json!({"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}})),
-            ].into())
-        })
+        .with_config(workflow_worker_config)
         .create()
         .unwrap();
     let arguments = [
@@ -251,88 +266,136 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
         ),
     ];
     let mut app = TestApp::create(|builder| {
-        builder.with_config(|root, _| {
-            let path = root.join("workflow.sqlite");
-            if !path.exists() { std::fs::write(&path, []).unwrap(); }
-            Ok([
-                ("app".into(), json!({"locale":"en"})),
-                ("database".into(), json!({"default":"test","connections":{"test":{"driver":"sqlite","database":path}},"migrations":{"table":"history"}})),
-                ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","retry_after":30}}})),
-                ("cache".into(), json!({"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}})),
-            ].into())
-        }).with_migrations(MIGRATIONS).with_routing(Routing::default().web(|| {
-            Route::get("/start-worker", || async {
-                let id = ReplayWorkflow.start().on_queue("workflow").await?;
-                Ok::<_, openrust::Error>(openrust::http::Response::json(openrust::http::StatusCode::OK, id)?)
-            })?;
-            Route::get("/start-delayed", || async {
-                use openrust::time::ToSpan;
-                let id = DelayedWorkflow.start().delay(2.seconds()).await?;
-                Ok::<_, openrust::Error>(openrust::http::Response::json(openrust::http::StatusCode::OK, id)?)
-            })?;
-            Route::get("/resume-worker", || async {
-                assert_eq!(workflow::resume("replay-approval", 2u32).await?, workflow::Resumed::Delivered);
-                Ok::<_, openrust::Error>("ok")
-            })?;
-            Route::get("/start-context", || async {
-                use openrust::log::context::Context;
-                Context::add("workflow-origin", json!("initial"))?;
-                Context::add_hidden("workflow-hidden", json!(7))?;
-                let id = ContextWorkflow.start().await?;
-                Ok::<_, openrust::Error>(openrust::http::Response::json(openrust::http::StatusCode::OK, id)?)
-            })?;
-            Route::get("/resume-context", || async {
-                use openrust::log::context::Context;
-                Context::add("workflow-origin", json!("changed"))?;
-                Context::add("resume-only", json!(true))?;
-                assert_eq!(workflow::resume("context-approval", 1u32).await?, workflow::Resumed::Delivered);
-                assert_eq!(Context::get("workflow-origin")?, Some(json!("changed")));
-                Ok::<_, openrust::Error>("ok")
-            })?;
-            Route::get("/transaction-start", || async {
-                use openrust::database::Db;
-                let mut transaction = Db::begin_transaction().await?;
-                let rolled_back = transaction.scope(|_| Box::pin(async {
-                    let started = ReplayWorkflow.start().on_queue("workflow").unique("transaction-key").await.unwrap();
-                    assert!(matches!(started, workflow::Started::Pending(_)));
-                    assert!(workflow::find(started.id()).await.unwrap().is_none());
-                    Ok(started.id())
-                })).await?;
-                transaction.roll_back(None).await?;
-                assert!(workflow::find(rolled_back).await?.is_none());
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(MIGRATIONS)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/start-worker", || async {
+                    let id = ReplayWorkflow.start().on_queue("workflow").await?;
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        id,
+                    )?)
+                })?;
+                Route::get("/start-delayed", || async {
+                    use openrust::time::ToSpan;
+                    let id = DelayedWorkflow.start().delay(2.seconds()).await?;
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        id,
+                    )?)
+                })?;
+                Route::get("/resume-worker", || async {
+                    assert_eq!(
+                        workflow::resume("replay-approval", 2u32).await?,
+                        workflow::Resumed::Delivered
+                    );
+                    Ok::<_, openrust::Error>("ok")
+                })?;
+                Route::get("/start-context", || async {
+                    use openrust::log::context::Context;
+                    Context::add("workflow-origin", json!("initial"))?;
+                    Context::add_hidden("workflow-hidden", json!(7))?;
+                    let id = ContextWorkflow.start().await?;
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        id,
+                    )?)
+                })?;
+                Route::get("/resume-context", || async {
+                    use openrust::log::context::Context;
+                    Context::add("workflow-origin", json!("changed"))?;
+                    Context::add("resume-only", json!(true))?;
+                    assert_eq!(
+                        workflow::resume("context-approval", 1u32).await?,
+                        workflow::Resumed::Delivered
+                    );
+                    assert_eq!(Context::get("workflow-origin")?, Some(json!("changed")));
+                    Ok::<_, openrust::Error>("ok")
+                })?;
+                Route::get("/transaction-start", || async {
+                    use openrust::database::Db;
+                    let mut transaction = Db::begin_transaction().await?;
+                    let rolled_back = transaction
+                        .scope(|_| {
+                            Box::pin(async {
+                                let started = ReplayWorkflow
+                                    .start()
+                                    .on_queue("workflow")
+                                    .unique("transaction-key")
+                                    .await
+                                    .unwrap();
+                                assert!(matches!(started, workflow::Started::Pending(_)));
+                                assert!(workflow::find(started.id()).await.unwrap().is_none());
+                                Ok(started.id())
+                            })
+                        })
+                        .await?;
+                    transaction.roll_back(None).await?;
+                    assert!(workflow::find(rolled_back).await?.is_none());
 
-                let mut transaction = Db::begin_transaction().await?;
-                let committed = transaction.scope(|_| Box::pin(async {
-                    let started = ReplayWorkflow.start().on_queue("workflow").unique("transaction-key").await.unwrap();
-                    assert!(matches!(started, workflow::Started::Pending(_)));
-                    assert!(workflow::find(started.id()).await.unwrap().is_none());
-                    Ok(started.id())
-                })).await?;
-                transaction.commit().await?;
-                assert_eq!(workflow::find(committed).await?.unwrap().status(), Status::Pending);
-                Ok::<_, openrust::Error>(openrust::http::Response::json(openrust::http::StatusCode::OK, committed)?)
-            })?;
-            Route::get("/transaction-resume", || async {
-                use openrust::database::Db;
-                let mut transaction = Db::begin_transaction().await?;
-                transaction.scope(|_| Box::pin(async {
-                    assert_eq!(workflow::resume("replay-approval", 99u32).await.unwrap(), workflow::Resumed::Pending);
-                    Ok(())
-                })).await?;
-                transaction.roll_back(None).await?;
-                assert!(workflow::waiting_for("replay-approval").await?.is_some());
+                    let mut transaction = Db::begin_transaction().await?;
+                    let committed = transaction
+                        .scope(|_| {
+                            Box::pin(async {
+                                let started = ReplayWorkflow
+                                    .start()
+                                    .on_queue("workflow")
+                                    .unique("transaction-key")
+                                    .await
+                                    .unwrap();
+                                assert!(matches!(started, workflow::Started::Pending(_)));
+                                assert!(workflow::find(started.id()).await.unwrap().is_none());
+                                Ok(started.id())
+                            })
+                        })
+                        .await?;
+                    transaction.commit().await?;
+                    assert_eq!(
+                        workflow::find(committed).await?.unwrap().status(),
+                        Status::Pending
+                    );
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        committed,
+                    )?)
+                })?;
+                Route::get("/transaction-resume", || async {
+                    use openrust::database::Db;
+                    let mut transaction = Db::begin_transaction().await?;
+                    transaction
+                        .scope(|_| {
+                            Box::pin(async {
+                                assert_eq!(
+                                    workflow::resume("replay-approval", 99u32).await.unwrap(),
+                                    workflow::Resumed::Pending
+                                );
+                                Ok(())
+                            })
+                        })
+                        .await?;
+                    transaction.roll_back(None).await?;
+                    assert!(workflow::waiting_for("replay-approval").await?.is_some());
 
-                let mut transaction = Db::begin_transaction().await?;
-                transaction.scope(|_| Box::pin(async {
-                    assert_eq!(workflow::resume("replay-approval", 2u32).await.unwrap(), workflow::Resumed::Pending);
-                    Ok(())
-                })).await?;
-                transaction.commit().await?;
-                Ok::<_, openrust::Error>("ok")
-            })?;
-            Ok(())
-        }))
-    }).unwrap();
+                    let mut transaction = Db::begin_transaction().await?;
+                    transaction
+                        .scope(|_| {
+                            Box::pin(async {
+                                assert_eq!(
+                                    workflow::resume("replay-approval", 2u32).await.unwrap(),
+                                    workflow::Resumed::Pending
+                                );
+                                Ok(())
+                            })
+                        })
+                        .await?;
+                    transaction.commit().await?;
+                    Ok::<_, openrust::Error>("ok")
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
@@ -373,7 +436,9 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
         ("database".into(), "workflow".into()),
         Timestamp::now(),
     );
-    pending.wake_at = Timestamp::UNIX_EPOCH;
+    pending.wake_at = Timestamp::now()
+        .checked_sub(Duration::from_secs(300))
+        .unwrap();
     assert_eq!(stored.create(pending).await.unwrap(), Created::Saved);
     for _ in 0..2 {
         app.artisan(["workflow:recover"]).await.assert_successful();
@@ -424,7 +489,9 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
         serde_json::to_string(&FailingWorkflow).unwrap(),
         "{}".into(),
         ("database".into(), "workflow".into()),
-        Timestamp::UNIX_EPOCH,
+        Timestamp::now()
+            .checked_sub(Duration::from_secs(300))
+            .unwrap(),
     );
     assert_eq!(stored.create(failed).await.unwrap(), Created::Saved);
     app.artisan(["workflow:recover"]).await.assert_successful();
@@ -568,6 +635,9 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
     let finished = stored.find(delayed).await.unwrap().unwrap();
     assert_eq!(finished.status, Status::Completed);
     assert_eq!(finished.output.as_deref(), Some("42"));
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
 }
 
 #[tokio::test]
