@@ -1,10 +1,13 @@
 //! 持久化工作流。
 
+mod id;
 mod service_provider;
+pub mod store;
 mod tables;
 
 pub(crate) use service_provider::WorkflowServiceProvider;
 
+pub use id::{RunId, Status};
 pub use tables::WorkflowTables;
 
 /// 在应用迁移中注册默认的工作流存储表。

@@ -1,0 +1,158 @@
+use std::time::Duration;
+
+use openrust::{
+    container::Inject,
+    foundation::configuration::Routing,
+    support::facades::Route,
+    testing::TestApp,
+    time::Timestamp,
+    workflow::{
+        RunId, Status,
+        store::{
+            Claim, Created, Delivery, Entry, EntryStatus, Filter, Kind, MemoryStore, NewRun,
+            Outcome, Store, Waited,
+        },
+    },
+};
+use serde_json::json;
+
+fn run(id: RunId, at: Timestamp) -> NewRun {
+    NewRun::__starting(
+        id,
+        "sample".into(),
+        "{}".into(),
+        "{}".into(),
+        ("database".into(), "default".into()),
+        at,
+    )
+}
+
+#[tokio::test]
+async fn memory_store_preserves_workflow_journal_and_token_ownership() {
+    let store = MemoryStore::default();
+    let now = Timestamp::now();
+    let id = RunId::generate();
+    let mut start = run(id, now);
+    start.unique = Some("unique".into());
+    start.tokens.push("token".into());
+    assert_eq!(store.create(start).await.unwrap(), Created::Saved);
+    let mut duplicate = run(RunId::generate(), now);
+    duplicate.unique = Some("unique".into());
+    assert_eq!(
+        store.create(duplicate).await.unwrap(),
+        Created::Existing(id)
+    );
+    let mut other = run(RunId::generate(), now);
+    other.tokens.push("token".into());
+    assert!(
+        matches!(store.create(other).await.unwrap(), Created::Taken { owner, .. } if owner == id)
+    );
+    let (first, second) = tokio::join!(
+        store.claim(id, Duration::from_secs(30)),
+        store.claim(id, Duration::from_secs(30))
+    );
+    let (lease, held) = match (first.unwrap(), second.unwrap()) {
+        (Claim::Claimed { lease, .. }, Claim::Held)
+        | (Claim::Held, Claim::Claimed { lease, .. }) => (lease, true),
+        other => panic!("unexpected claim: {other:?}"),
+    };
+    assert!(held);
+    let mut entry = Entry::pending(Kind::Step, "step", now);
+    entry.status = EntryStatus::Completed;
+    entry.tries = 1;
+    entry.output = Some("42".into());
+    assert!(store.record(id, &lease, entry.clone()).await.unwrap());
+    assert_eq!(
+        store.resume("token", "1".into()).await.unwrap(),
+        Delivery::Queued(id)
+    );
+    assert_eq!(
+        store.wait(id, &lease, "token", 1).await.unwrap(),
+        Waited::Value("1".into())
+    );
+    assert_eq!(
+        store.wait(id, &lease, "token", 2).await.unwrap(),
+        Waited::Waiting
+    );
+    assert_eq!(
+        store.resume("token", "2".into()).await.unwrap(),
+        Delivery::Due(id)
+    );
+    assert!(
+        store
+            .release(id, &lease, Outcome::Waiting { wake_at: None }, now)
+            .await
+            .unwrap()
+    );
+    assert_eq!(store.overdue(now).await.unwrap()[0].id, id);
+    let Claim::Claimed {
+        lease: next,
+        entries,
+        ..
+    } = store.claim(id, Duration::from_secs(30)).await.unwrap()
+    else {
+        panic!("expected new claim")
+    };
+    assert_ne!(next, lease);
+    assert_eq!(entries, [entry.clone()]);
+    assert!(!store.record(id, &lease, entry).await.unwrap());
+    assert_eq!(
+        store.wait(id, &next, "token", 2).await.unwrap(),
+        Waited::Value("2".into())
+    );
+    assert!(
+        store
+            .release(
+                id,
+                &next,
+                Outcome::Completed {
+                    output: "true".into()
+                },
+                now
+            )
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        store.resume("token", "3".into()).await.unwrap(),
+        Delivery::NotFound
+    );
+    assert_eq!(
+        store.list(Filter::new(1)).await.unwrap()[0].status,
+        Status::Completed
+    );
+}
+
+#[tokio::test]
+async fn memory_store_is_shared_by_application_http_consumers() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_services(|services| {
+                services.instance(MemoryStore::default());
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/start", |store: Inject<MemoryStore>| async move {
+                    let id = RunId::generate();
+                    store.create(run(id, Timestamp::now())).await?;
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        json!(id.to_string()),
+                    )?)
+                })?;
+                Route::get("/count", |store: Inject<MemoryStore>| async move {
+                    let count = store.list(Filter::new(100)).await?.len();
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        json!({"count":count}),
+                    )?)
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.get("/start").await.unwrap().assert_successful();
+    app.get("/count")
+        .await
+        .unwrap()
+        .assert_json_path("count", &json!(1));
+}
