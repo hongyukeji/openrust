@@ -23,6 +23,21 @@ assert_eq!(result.output(), b"test");
 
 ## 非同步執行 {#running-asynchronously}
 
+原生 `Process::start()` 傳回 `RunningProcess`。可透過 `chunks()` 一次性取得輸出串流，或用 `wait_until` 消費資料區塊直到符合條件。輸出串流包含剩餘的資料區塊，最終結果仍保留全部擷取的輸出。子程序結束後仍可讀取其程序 ID。
+
+```rust
+use openrust::{process::Process, stream::StreamExt};
+
+let mut process = Process::new(["git", "status"]).start()?;
+let mut chunks = process.chunks();
+while let Some(output) = chunks.next().await {
+    print!("{}", output.text());
+}
+let result = process.wait().await?.ensure_successful()?;
+```
+
+在 Unix 上使用 `signal(openrust::console::Signal::Terminate)` 傳送終止請求。原生控制代碼也支援帶寬限時間的 `stop`。釋放控制代碼會取消程序。
+
 用 `start` 取得執行中的程序控制代碼。可讀取 `output` 和 `error_output`，或透過 `latest_output`、`latest_error_output` 取得未讀取的位元組。`start_with_output` 對每個可用的 stdout 或 stderr 區塊呼叫回呼。用 `wait` 等待結果，或用 `stop` 要求終止，寬限期結束後強制終止。執行中的程序或程序池的 `stop` 接受原生時間值，例如匯入 `openrust::time::ToSpan` 後使用 `1.second()`。macOS 和 Linux 會在完成、逾時或取消時清理程序群組。
 
 用 `pool` 和 `concurrently` 並行執行具名子程序。`pipe` 把每一步成功程序的 stdout 當作下一步輸入，遇到失敗時停止。

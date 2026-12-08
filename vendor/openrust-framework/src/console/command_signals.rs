@@ -8,7 +8,7 @@ use std::{
 use super::ConsoleError;
 
 /// 当前进程可供 Artisan 命令订阅的操作系统信号。
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum CommandSignal {
     Interrupt,
     Terminate,
@@ -17,6 +17,12 @@ pub enum CommandSignal {
     Break,
     /// Unix 原生信号编号。
     Raw(i32),
+    #[cfg(unix)]
+    User1,
+    #[cfg(unix)]
+    User2,
+    #[cfg(unix)]
+    Unix(i32),
 }
 
 // 根命令轮询 OS 订阅，嵌套命令共享同一组订阅并拥有自己的注册作用域。
@@ -164,7 +170,7 @@ fn poll_event(registry: &Registry, cx: &mut Context<'_>) -> Poll<Event> {
 }
 
 impl CommandSignal {
-    fn number(self) -> io::Result<i32> {
+    pub(crate) fn number(self) -> io::Result<i32> {
         #[cfg(unix)]
         match self {
             Self::Interrupt => return Ok(libc::SIGINT),
@@ -172,6 +178,9 @@ impl CommandSignal {
             Self::Quit => return Ok(libc::SIGQUIT),
             Self::Hangup => return Ok(libc::SIGHUP),
             Self::Raw(number) => return Ok(number),
+            Self::Unix(number) => return Ok(number),
+            Self::User1 => return Ok(libc::SIGUSR1),
+            Self::User2 => return Ok(libc::SIGUSR2),
             Self::Break => {}
         }
         #[cfg(windows)]

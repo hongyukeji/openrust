@@ -23,6 +23,21 @@ Both `timeout` and `idle_timeout` accept native time spans, such as `5.minutes()
 
 ## Running asynchronously {#running-asynchronously}
 
+The native `Process::start()` returns a `RunningProcess`. Take its output stream once with `chunks()`, or use `wait_until` to consume chunks until a predicate matches. The stream contains the remaining chunks and the final result retains all captured output. The process ID remains available after the child exits.
+
+```rust
+use openrust::{process::Process, stream::StreamExt};
+
+let mut process = Process::new(["git", "status"]).start()?;
+let mut chunks = process.chunks();
+while let Some(output) = chunks.next().await {
+    print!("{}", output.text());
+}
+let result = process.wait().await?.ensure_successful()?;
+```
+
+On Unix, use `signal(openrust::console::Signal::Terminate)` to send a termination request. The native handle also supports `stop` with a grace period. Dropping the handle cancels the process.
+
 Use `start` to get a live handle. Inspect `output` and `error_output`, or use `latest_output` and `latest_error_output` for unread bytes. `start_with_output` invokes a callback for each available stdout or stderr chunk. Use `wait` for the result, or `stop` to request termination and force it after the grace period. Pass a native time value such as `1.second()` (import `openrust::time::ToSpan`) to `stop` on a running process or process pool. On macOS and Linux the process group is cleaned up on completion, timeout, or cancellation.
 
 Run named children together with `pool` and `concurrently`. `pipe` passes each successful child’s stdout as input to the next command and stops on failure.

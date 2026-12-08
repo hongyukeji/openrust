@@ -1,0 +1,117 @@
+use std::{
+    fmt,
+    pin::Pin,
+    task::{Context, Poll},
+};
+
+use futures_util::stream::{Stream, StreamExt};
+use tokio::sync::mpsc;
+
+use super::{InvokedProcess, Output, ProcessResult, Result};
+
+/// 原生进程句柄及其单个输出流。
+#[must_use = "释放运行中进程的句柄会终止进程"]
+pub struct RunningProcess {
+    command: String,
+    process: InvokedProcess,
+    chunks: Option<Chunks>,
+}
+
+impl RunningProcess {
+    pub(super) fn new(
+        command: String,
+        process: InvokedProcess,
+        receiver: mpsc::UnboundedReceiver<Output>,
+    ) -> Self {
+        Self {
+            command,
+            process,
+            chunks: Some(Chunks(receiver)),
+        }
+    }
+
+    pub fn command(&self) -> &str {
+        &self.command
+    }
+
+    pub fn id(&self) -> Option<u32> {
+        self.process.spawned_id()
+    }
+
+    pub fn running(&self) -> bool {
+        self.process.running()
+    }
+
+    #[track_caller]
+    pub fn chunks(&mut self) -> Chunks {
+        self.chunks.take().expect("进程的输出流已经被取走")
+    }
+
+    pub async fn wait_until(&mut self, mut predicate: impl FnMut(&Output) -> bool) -> bool {
+        let chunks = self.chunks.as_mut().expect("进程的输出流已经被取走");
+        while let Some(output) = chunks.next().await {
+            if predicate(&output) {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[cfg(unix)]
+    #[track_caller]
+    pub fn signal(&self, signal: crate::console::Signal) -> Result<()> {
+        let number = signal.number()?;
+        // sigaddset 验证系统支持的信号编号，且仅写入本地集合。
+        let valid = unsafe {
+            let mut set = std::mem::zeroed();
+            libc::sigemptyset(&mut set);
+            libc::sigaddset(&mut set, number) == 0
+        };
+        if !valid {
+            return Err(
+                std::io::Error::new(std::io::ErrorKind::InvalidInput, "无效的进程信号").into(),
+            );
+        }
+        self.process.queue_signal(super::Signal::Raw(number))
+    }
+
+    pub async fn stop(
+        self,
+        grace: impl Into<crate::time::ZonedDateTimeArithmetic>,
+    ) -> Result<ProcessResult> {
+        drop(self.chunks);
+        self.process.stop(crate::task::exact_duration(grace)).await
+    }
+
+    pub async fn wait(self) -> Result<ProcessResult> {
+        drop(self.chunks);
+        self.process.wait().await
+    }
+}
+
+impl fmt::Debug for RunningProcess {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RunningProcess")
+            .field("command", &self.command)
+            .field("id", &self.id())
+            .field("running", &self.running())
+            .finish_non_exhaustive()
+    }
+}
+
+/// 按读取顺序返回标准输出及标准错误的异步流。
+pub struct Chunks(mpsc::UnboundedReceiver<Output>);
+
+impl Stream for Chunks {
+    type Item = Output;
+
+    fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        self.0.poll_recv(context)
+    }
+}
+
+impl fmt::Debug for Chunks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Chunks").finish_non_exhaustive()
+    }
+}

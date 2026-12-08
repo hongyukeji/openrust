@@ -2,6 +2,92 @@ use openrust::process::{Command, Error, Factory};
 use openrust::time::ToSpan;
 
 #[tokio::test]
+async fn native_running_process_streams_unread_chunks_and_joins() {
+    use openrust::{
+        process::{self, OutputKind, Process, RunningProcess},
+        stream::StreamExt,
+        testing::TestApp,
+    };
+
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let _fake = process::fake().with(
+                "import *",
+                process::result()
+                    .output("ready\nfinished\n")
+                    .error_output("warning"),
+            );
+            let mut process: RunningProcess =
+                Process::new(["import", "two words"]).start().unwrap();
+            assert_eq!(process.command(), "import 'two words'");
+            assert_eq!(process.id(), None);
+            assert!(!process.running());
+            assert!(
+                process
+                    .wait_until(|output| output.text() == "ready\n")
+                    .await
+            );
+            let mut chunks = process.chunks();
+            let stdout = chunks.next().await.unwrap();
+            assert_eq!(stdout.kind(), OutputKind::Stdout);
+            assert_eq!(stdout.text(), "finished\n");
+            let stderr = chunks.next().await.unwrap();
+            assert_eq!(stderr.kind(), OutputKind::Stderr);
+            assert_eq!(stderr.bytes(), b"warning");
+            assert!(chunks.next().await.is_none());
+            let result = process.wait().await.unwrap();
+            assert_eq!(result.output(), b"ready\nfinished\n");
+            assert_eq!(result.error_output(), b"warning");
+
+            let mut quiet = Process::new(["import", "two words"])
+                .quietly()
+                .start()
+                .unwrap();
+            assert!(!quiet.wait_until(|_| true).await);
+            assert!(quiet.chunks().next().await.is_none());
+            assert!(quiet.stop(1.second()).await.unwrap().output().is_empty());
+        })
+        .await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn native_running_process_reads_live_output_and_preserves_pid() {
+    use openrust::{process::Process, stream::StreamExt, testing::TestApp};
+
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let mut process = Process::shell("trap 'printf finished; exit 0' USR1; printf 'ready\n'; while :; do sleep 0.02; done")
+                .timeout(4.seconds())
+                .start()
+                .unwrap();
+            let pid = process.id().unwrap();
+            assert!(
+                process
+                    .wait_until(|output| output.text().contains("ready"))
+                    .await
+            );
+            assert!(process.signal(openrust::console::Signal::Unix(0)).is_err());
+            process.signal(openrust::console::Signal::User1).unwrap();
+            let mut chunks = process.chunks();
+            let mut output = Vec::new();
+            while let Some(chunk) = chunks.next().await {
+                output.extend_from_slice(chunk.bytes());
+            }
+            assert_eq!(output, b"finished");
+            assert_eq!(process.id(), Some(pid));
+            let result = process.wait().await.unwrap();
+            assert!(result.successful());
+            assert_eq!(result.output(), b"ready\nfinished");
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn native_process_fake_records_scoped_invocations_and_failures() {
     use openrust::{
         process::{self, Invocation, Process},

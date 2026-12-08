@@ -23,6 +23,21 @@ assert_eq!(result.output(), b"test");
 
 ## 异步运行 {#running-asynchronously}
 
+原生 `Process::start()` 返回 `RunningProcess`。可通过 `chunks()` 一次性取得输出流，或用 `wait_until` 消费数据块直到满足条件。输出流包含剩余的数据块，最终结果仍保留全部捕获的输出。子进程退出后仍可读取其进程 ID。
+
+```rust
+use openrust::{process::Process, stream::StreamExt};
+
+let mut process = Process::new(["git", "status"]).start()?;
+let mut chunks = process.chunks();
+while let Some(output) = chunks.next().await {
+    print!("{}", output.text());
+}
+let result = process.wait().await?.ensure_successful()?;
+```
+
+在 Unix 上使用 `signal(openrust::console::Signal::Terminate)` 发送终止请求。原生句柄也支持带宽限时间的 `stop`。释放句柄会取消进程。
+
 用 `start` 获取运行中的进程句柄。可读取 `output` 和 `error_output`，或通过 `latest_output`、`latest_error_output` 取得未读取的字节。`start_with_output` 对每个可用的 stdout 或 stderr 数据块调用回调。用 `wait` 等待结果，或用 `stop` 请求终止，宽限期结束后强制终止。运行中的进程或进程池的 `stop` 接受原生时间值，例如导入 `openrust::time::ToSpan` 后使用 `1.second()`。macOS 和 Linux 会在完成、超时或取消时清理进程组。
 
 用 `pool` 和 `concurrently` 并行运行命名子进程。`pipe` 把每一步成功进程的 stdout 作为下一步输入，遇到失败时停止。

@@ -16,6 +16,19 @@ pub enum Command {
 }
 
 impl Command {
+    pub(super) fn display(&self) -> String {
+        match self {
+            Self::Shell(script) => script.to_string_lossy().into_owned(),
+            Self::Arguments(arguments) => {
+                let words = arguments
+                    .iter()
+                    .map(|value| value.to_string_lossy())
+                    .collect::<Vec<_>>();
+                shlex::try_join(words.iter().map(AsRef::as_ref)).unwrap_or_else(|_| words.join(" "))
+            }
+        }
+    }
+
     pub fn arguments(arguments: impl IntoIterator<Item = impl Into<OsString>>) -> Self {
         Self::Arguments(arguments.into_iter().map(Into::into).collect())
     }

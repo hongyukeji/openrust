@@ -192,6 +192,28 @@ impl InvokedProcess {
         self.playback().map(|fake| fake.id).or(self.id)
     }
 
+    pub(super) fn finish_fake_output(&self) {
+        if let Some(mut fake) = self.playback() {
+            while self.publish_fake_chunk(&mut fake) {}
+            fake.remaining_polls = 0;
+            fake.callback = None;
+        }
+    }
+
+    #[cfg(unix)]
+    pub(super) fn queue_signal(&self, signal: Signal) -> Result<()> {
+        if self.task.is_none() {
+            return Ok(());
+        }
+        if !self.running() {
+            return Err(io::Error::other("进程已经结束").into());
+        }
+        let (acknowledge, _) = oneshot::channel();
+        self.signals
+            .send(SignalRequest::Signal(signal, false, acknowledge))
+            .map_err(|_| Error::Io(io::Error::other("进程已经结束")))
+    }
+
     pub fn running(&self) -> bool {
         if let Some(mut fake) = self.playback() {
             if fake.remaining_polls == 0 {
@@ -378,7 +400,11 @@ impl InvokedProcess {
             .ok_or_else(|| io::Error::other("process result unavailable"))?;
         let result = task.await;
         self.task = None;
-        let status = result.map_err(io::Error::other)??;
+        let status = match result {
+            Ok(result) => result?,
+            Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+            Err(error) => return Err(io::Error::other(error).into()),
+        };
         self.completion = Some(status);
         Ok(status)
     }

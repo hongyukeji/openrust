@@ -23,6 +23,7 @@ mod invoked_process;
 mod pending_process;
 mod pool;
 mod process_result;
+mod running;
 #[cfg(windows)]
 pub(crate) mod windows_background;
 
@@ -38,6 +39,7 @@ pub use native::{Output, OutputKind, Process, run};
 pub use pending_process::{Command, PendingProcess};
 pub use pool::{InvokedProcessPool, Pool, ProcessPoolResults};
 pub use process_result::ProcessResult;
+pub use running::{Chunks, RunningProcess};
 
 use std::{fmt, io};
 

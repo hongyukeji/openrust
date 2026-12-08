@@ -3,15 +3,16 @@ use std::{borrow::Cow, ffi::OsString, path::PathBuf};
 use crate::support::facades::{App, Facade};
 
 use super::{
-    Command, Factory, InvokedProcess, OutputStream, PendingProcess, ProcessFacade, ProcessResult,
-    Result,
+    Command, Factory, OutputStream, PendingProcess, ProcessFacade, ProcessResult, Result,
+    RunningProcess,
 };
 
 pub use super::OutputStream as OutputKind;
 
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Output {
-    kind: OutputKind,
-    bytes: Vec<u8>,
+    pub(super) kind: OutputKind,
+    pub(super) bytes: Vec<u8>,
 }
 
 impl Output {
@@ -108,21 +109,26 @@ impl Process {
         self
     }
 
-    pub fn start(self) -> Result<InvokedProcess> {
+    pub fn start(self) -> Result<RunningProcess> {
         let factory = ProcessFacade::get_facade_root()?;
         let pending = self
             .pending
             .in_application((*factory).clone(), App::base_path("")?);
-        if let Some(mut callback) = self.callback {
-            pending.start_with_output(move |kind: OutputStream, bytes| {
-                callback(&Output {
-                    kind,
-                    bytes: bytes.to_vec(),
-                })
-            })
-        } else {
-            pending.start()
-        }
+        let command = pending.command().display();
+        let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let mut callback = self.callback;
+        let process = pending.start_with_output(move |kind: OutputStream, bytes| {
+            let output = Output {
+                kind,
+                bytes: bytes.to_vec(),
+            };
+            if let Some(callback) = &mut callback {
+                callback(&output);
+            }
+            let _ = sender.send(output);
+        })?;
+        process.finish_fake_output();
+        Ok(RunningProcess::new(command, process, receiver))
     }
 
     pub async fn run(self) -> Result<ProcessResult> {

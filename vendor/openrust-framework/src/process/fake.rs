@@ -24,12 +24,7 @@ impl Invocation {
     fn new(recorded: RecordedProcess, input_set: bool) -> Self {
         let (command, program, arguments) = match &recorded.command {
             Command::Arguments(arguments) => {
-                let words = arguments
-                    .iter()
-                    .map(|value| value.to_string_lossy())
-                    .collect::<Vec<_>>();
-                let command = shlex::try_join(words.iter().map(AsRef::as_ref))
-                    .unwrap_or_else(|_| words.join(" "));
+                let command = recorded.command.display();
                 let (program, arguments) = arguments
                     .split_first()
                     .map_or((OsString::new(), Vec::new()), |(program, arguments)| {

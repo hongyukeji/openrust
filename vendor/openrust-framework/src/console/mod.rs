@@ -65,6 +65,7 @@ pub use command::{
 pub use command_input::CommandInput;
 pub use command_io::CommandIo;
 pub use command_signals::CommandSignal;
+pub use command_signals::CommandSignal as Signal;
 pub use formatter::{
     FormatterHandle, OutputFormatter, OutputFormatterInterface, WrappableOutputFormatterInterface,
 };

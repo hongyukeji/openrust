@@ -527,3 +527,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `d1be5dda9a6dddddf77badd54540785ae07b439b` 接续，按固定上游 `crates/schedule/src/process/fake.rs` 与 `mod.rs` 实现应用级替身、字符串及闭包结果、序列、Invocation 记录与顺序断言。支持嵌套恢复、拒绝未匹配命令、显式空输入与 Shell 引号。超时在等待时返回并保留输出，启动失败在 start 返回，原生替身输出按行回调。
 - Rust 1.95.0／WSL2 的进程消费者二十一项通过，含应用隔离、默认及严格替身、序列耗尽、启动失败、超时逐行输出，以及既有 Artisan 和真实进程回归。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-process-fake/`。RunningProcess、结构化失败类型及公开 Debug 契约仍开放。
+
+## 原生 RunningProcess 与 Chunks
+
+- 从 `cd4ecd62e809406d1b07bc3e6484a3a142aa9d88` 接续，核对固定上游 `crates/schedule/src/process/running.rs`，在既有进程驱动上接入单次异步输出流、逐块等待、命令显示、PID 保留及 Unix 信号入口。旧 Factory／PendingProcess 消费者继续使用 InvokedProcess。
+- Rust 1.95.0／WSL2 下进程消费者二十三项通过。Artisan 信号回归首次 HTTP 返回 500，定位其独立测试应用缺少 web 中间件所需的应用密钥及会话配置，补齐测试配置后 CLI 与实际 HTTP 双场景通过。三语构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-process-running/`。结构化进程结果与错误类型仍开放。

@@ -196,6 +196,19 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
 
 fn application(root: &Path) -> Application {
     let app = Application::configure(root.into())
+        .with_config(|_, _| {
+            Ok([
+                (
+                    "app".into(),
+                    json!({"env":"testing","locale":"en","key":"a".repeat(32)}),
+                ),
+                (
+                    "session".into(),
+                    json!({"driver":"array","lottery":[0,100]}),
+                ),
+            ]
+            .into())
+        })
         .with_routing(Routing::default().web(routes).commands(commands))
         .create()
         .unwrap();
