@@ -537,3 +537,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `ece8ff0b88f66d7e66ed637968d4347bd5d86042` 接续，核对固定上游 `crates/schedule/src/process/result.rs`，实现原生结果的命令行、可选退出码、文本及字节输出与结构化失败和超时类型。Factory、门面及相关类型显式使用 `FactoryProcessResult`，保留既有行为。
 - Rust 1.95.0／WSL2 进程消费者二十四项及错误转换二十九项通过，含真实进程非零退出、总超时、空闲超时及模拟启动失败。修正两处测试竞态，分别按输出流类型断言信号消费者及等候分离进程写完标记。三语构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-process-result/`。原生进程剩余 Debug、平台及边界行为继续开放。
+
+## 原生进程 Debug 契约
+
+- 从 `8f0c5de1d8837fbc287caba670ed1b19cb538703` 接续，按固定上游补齐 Process、Invocation、FakeHandler 和 ProcessFake 的 Debug 实现。进程配置与调用记录包含命令、路径、时限和环境名称，省略环境值及输入。
+- Rust 1.95.0／WSL2 进程消费者二十五项通过，三语构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-process-debug/`。剩余平台与边界行为继续开放。

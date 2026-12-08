@@ -1,4 +1,4 @@
-use std::{borrow::Cow, ffi::OsString, path::PathBuf};
+use std::{borrow::Cow, ffi::OsString, fmt, path::PathBuf};
 
 use crate::support::facades::{App, Facade};
 
@@ -34,6 +34,16 @@ type OnOutput = Box<dyn FnMut(&Output) + Send + 'static>;
 pub struct Process {
     pending: PendingProcess,
     callback: Option<OnOutput>,
+}
+
+impl fmt::Debug for Process {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Process")
+            .field("invocation", &self.pending.invocation())
+            .field("quietly", &!self.pending.captures_output())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Process {

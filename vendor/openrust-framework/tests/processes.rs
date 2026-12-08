@@ -1,6 +1,37 @@
 use openrust::process::{Command, Error, Factory};
 use openrust::time::ToSpan;
 
+#[tokio::test]
+async fn native_process_debug_describes_configuration_without_input_or_env_values() {
+    use openrust::{
+        process::{self, FakeHandler, Process},
+        testing::TestApp,
+    };
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let handler: FakeHandler = process::result().into();
+            assert!(format!("{handler:?}").contains("FakeHandler"));
+            let processes = process::fake().with("example", handler);
+            let process = Process::new(["example"])
+                .env("PROBE", "private-value")
+                .input("private-input");
+            let debug = format!("{process:?}");
+            assert!(debug.contains("PROBE"));
+            assert!(debug.contains("example"));
+            assert!(!debug.contains("private-value"));
+            assert!(!debug.contains("private-input"));
+            process.run().await.unwrap();
+            let invocation = format!("{:?}", processes.ran()[0]);
+            assert!(invocation.contains("PROBE"));
+            assert!(!invocation.contains("private-value"));
+            assert!(!invocation.contains("private-input"));
+            assert!(format!("{processes:?}").contains("example"));
+        })
+        .await;
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn native_result_retains_typed_failure_and_timeout() {

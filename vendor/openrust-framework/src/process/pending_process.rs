@@ -104,6 +104,22 @@ pub struct PendingProcess {
 }
 
 impl PendingProcess {
+    pub(super) fn invocation(&self) -> super::Invocation {
+        super::Invocation::new(
+            RecordedProcess {
+                command: self.command.clone(),
+                path: self.path.clone(),
+                environment: self.environment.clone(),
+                inherit_env: self.inherit_env,
+                input: self.input.clone(),
+                timeout: self.timeout,
+                idle_timeout: self.idle_timeout,
+                quiet: self.quiet,
+                tty: self.tty,
+            },
+            self.input_set,
+        )
+    }
     pub(super) fn limits(&self) -> (Option<Duration>, Option<Duration>) {
         (self.timeout, self.idle_timeout)
     }

@@ -1,7 +1,7 @@
 use std::{
     collections::VecDeque,
     ffi::{OsStr, OsString},
-    io,
+    fmt, io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
@@ -23,7 +23,7 @@ pub struct Invocation {
 }
 
 impl Invocation {
-    fn new(recorded: RecordedProcess, input_set: bool) -> Self {
+    pub(super) fn new(recorded: RecordedProcess, input_set: bool) -> Self {
         let (command, program, arguments) = match &recorded.command {
             Command::Arguments(arguments) => {
                 let command = recorded.command.display();
@@ -86,6 +86,20 @@ impl Invocation {
     }
     pub fn input(&self) -> Option<&[u8]> {
         self.input_set.then_some(self.recorded.input.as_slice())
+    }
+}
+
+impl fmt::Debug for Invocation {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Invocation")
+            .field("command", &self.command)
+            .field("path", &self.path)
+            .field("timeout", &self.recorded.timeout)
+            .field("idle_timeout", &self.recorded.idle_timeout)
+            .field("env", &self.recorded.environment.keys().collect::<Vec<_>>())
+            .field("inherit_env", &self.recorded.inherit_env)
+            .finish_non_exhaustive()
     }
 }
 
@@ -165,6 +179,13 @@ type Handler = dyn Fn(&Invocation) -> Result<FakeResult> + Send + Sync;
 
 #[derive(Clone)]
 pub struct FakeHandler(Arc<Handler>);
+impl fmt::Debug for FakeHandler {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("FakeHandler")
+            .finish_non_exhaustive()
+    }
+}
 impl From<FakeResult> for FakeHandler {
     fn from(value: FakeResult) -> Self {
         Self(Arc::new(move |_| Ok(value.clone())))
@@ -259,6 +280,22 @@ impl Recording {
 pub struct ProcessFake {
     stack: Arc<Fakes>,
     recording: Arc<Recording>,
+}
+
+impl fmt::Debug for ProcessFake {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ProcessFake")
+            .field(
+                "ran",
+                &self
+                    .ran()
+                    .iter()
+                    .map(Invocation::command)
+                    .collect::<Vec<_>>(),
+            )
+            .finish_non_exhaustive()
+    }
 }
 
 #[track_caller]

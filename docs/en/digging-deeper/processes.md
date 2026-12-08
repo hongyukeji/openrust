@@ -106,6 +106,8 @@ assert_eq!(result.output(), b"readycaught");
 
 ## Testing {#testing}
 
+The `Debug` representation of a native process and its recorded invocation includes the command, working directory, deadlines and environment variable names. Environment values and input bytes are omitted.
+
 Within an application scope, retain the handle returned by `process::fake()` while exercising the code under test. It records invocations, returns an empty successful result for unmatched commands by default, and restores any enclosing fake when dropped. The first matching pattern wins. Patterns and exact assertions use the shell-quoted command line for argument arrays.
 
 ```rust
