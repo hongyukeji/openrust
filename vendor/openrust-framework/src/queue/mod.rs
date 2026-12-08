@@ -248,6 +248,26 @@ pub struct JobOptions {
     pub hard_timeout: bool,
 }
 
+impl JobOptions {
+    /// 配置各次失败后的重试间隔。
+    pub fn backoff(
+        mut self,
+        delays: impl IntoIterator<Item = impl Into<crate::time::ExactDuration>>,
+    ) -> Self {
+        self.backoff = delays
+            .into_iter()
+            .map(|delay| delay.into().into())
+            .collect();
+        self
+    }
+
+    /// 配置单次任务的执行时限。
+    pub fn timeout(mut self, timeout: impl Into<crate::time::ExactDuration>) -> Self {
+        self.timeout = Some(timeout.into().into());
+        self
+    }
+}
+
 /// 原生入队入口创建的任务类型。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]

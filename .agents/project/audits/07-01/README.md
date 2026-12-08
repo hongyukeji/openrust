@@ -58,6 +58,11 @@
 - 从 `a3e6a288e31b172fbf3ec747e1a045e6eaafb063` 接续。固定 Rust 的运行中任务接受原生时间区间请求释放。OpenRust 的 `JobContext::release` 接收 `Into<ExactDuration>` 并复用现有 Worker 与后端释放链。 [固定任务尝试契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/queue/src/queue/attempt.rs)
 - Rust 1.95.0／WSL2 的 `cargo test --locked --offline -p openrust-framework --no-default-features --test queues` 三库 HTTP 消费者各 `--exact` 实测通过。实际 Artisan Worker 验证任务释放后保留原尝试次数、五分钟后方可领取且后继任务未派发。MySQL 8.4.13、PostgreSQL 18.7 实际运行。三语站点构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-queue-release/`。
 
+### 队列任务原生超时及退避参数
+
+- 从 `74e4deae4f8503fd253ae9b5e7c5d4c3188e8f05` 接续。固定 Rust 的任务选项支持原生区间构造执行时限及逐次退避。OpenRust 的 `JobOptions::timeout` 和 `JobOptions::backoff` 复用 `ExactDuration`，沿用已发布的序列化字段与 Worker 调度。 [固定任务契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/queue/src/queue/job.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test queues` 的三库 HTTP 消费者各 `--exact` 实测通过。实际 Artisan Worker 读取持久化原生超时、自定义失败后的五分钟退避及保留尝试次数，后继任务未提前执行。MySQL 8.4.13、PostgreSQL 18.7 实际运行。三语站点构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-job-options/`。
+
 ### 模板日期辅助入口
 
 - 从 `bd3153e525faf4bc238ba06fd82ea2f37998c47e` 接续。固定上游模板的 `date`、`for_humans`、`compact_for_humans` 在本框架使用 Blade 的已有辅助函数调用语法实现。支持 UTC 默认格式、显式时区、日期与时间戳字符串、Unix 整数秒、空值及应用相对时间。 [固定模板日期实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/view/jinja/dates.rs)

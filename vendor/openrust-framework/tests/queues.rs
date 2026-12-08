@@ -17,8 +17,8 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     queue::{
-        Delay, DispatchOptions, DispatchResult, JobContext, Payload, QueueError, QueueFuture,
-        QueueManager, QueueResult,
+        Delay, DispatchOptions, DispatchResult, JobContext, JobOptions, Payload, QueueError,
+        QueueFuture, QueueManager, QueueResult,
     },
     routing::{Router, RoutingError},
     support::facades::{App, Artisan, Facade as _, Queue},
@@ -62,6 +62,12 @@ impl JobHandler for Handler {
                 .push((context.queue().into(), context.attempts(), value));
             if value == 42 && context.attempts() == 1 {
                 context.release(5.minutes());
+            }
+            if value == 43 {
+                assert_eq!(payload.options().timeout, Some(Duration::from_secs(3)));
+                return Err(QueueError::execution(std::io::Error::other(
+                    "fixture retry",
+                )));
             }
             Ok(())
         })
@@ -109,6 +115,17 @@ fn send_chain(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
             "successor" => Bus::chain([payload().without_delay(), payload().delay(5.minutes())])
                 .delay(5.minutes()),
             "released" => Bus::chain([Payload::new(JOB, json!({"user_id":42}))?, payload()]),
+            "retried" => Bus::chain([
+                Payload::new(JOB, json!({"user_id":43}))?.with_options(
+                    JobOptions {
+                        max_tries: Some(3),
+                        ..Default::default()
+                    }
+                    .timeout(3.seconds())
+                    .backoff([5.minutes(), 10.minutes()]),
+                ),
+                payload(),
+            ]),
             _ => return Ok(Response::empty(StatusCode::NOT_FOUND)),
         };
         assert!(matches!(
@@ -587,12 +604,12 @@ async fn verify_database(db_config: Value) {
         .await;
     assert!(matches!(unknown, Err(QueueError::UnknownJob(_))));
 
-    for kind in ["relative", "absolute", "successor", "released"] {
+    for kind in ["relative", "absolute", "successor", "released", "retried"] {
         assert_eq!(request(address, &format!("chain/{kind}")).await, "queued");
     }
     worker_app
         .scope(async {
-            for kind in ["successor", "released"] {
+            for kind in ["successor", "released", "retried"] {
                 let (status, _) = Artisan::call_captured(
                     "queue:work",
                     &[
@@ -607,10 +624,10 @@ async fn verify_database(db_config: Value) {
             }
         })
         .await;
-    assert_eq!(handler.0.lock().unwrap().len(), 5);
+    assert_eq!(handler.0.lock().unwrap().len(), 6);
     assert_eq!(
-        handler.0.lock().unwrap().last(),
-        Some(&("released".into(), 1, 42))
+        &handler.0.lock().unwrap()[4..],
+        &[("released".into(), 1, 42), ("retried".into(), 1, 43)]
     );
     let rows = db
         .table(&table)
@@ -619,10 +636,10 @@ async fn verify_database(db_config: Value) {
         .get_rows()
         .await
         .unwrap();
-    assert_eq!(rows.len(), 4);
-    for (row, kind) in rows
-        .into_iter()
-        .zip(["absolute", "relative", "released", "successor"])
+    assert_eq!(rows.len(), 5);
+    for (row, kind) in
+        rows.into_iter()
+            .zip(["absolute", "relative", "released", "retried", "successor"])
     {
         assert_eq!(row.get("queue").unwrap(), &kind.into());
         let seconds = |column| match row.get(column).unwrap() {
@@ -635,7 +652,14 @@ async fn verify_database(db_config: Value) {
         } else {
             assert_eq!(seconds("available_at") - seconds("created_at"), 300);
         }
-        assert_eq!(seconds("attempts"), if kind == "released" { 1 } else { 0 });
+        assert_eq!(
+            seconds("attempts"),
+            if matches!(kind, "released" | "retried") {
+                1
+            } else {
+                0
+            }
+        );
         assert!(queue.pop(Some(kind)).await.unwrap().is_none());
     }
     server.abort();
