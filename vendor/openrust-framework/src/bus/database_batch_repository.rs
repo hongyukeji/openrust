@@ -16,13 +16,73 @@ use super::{Batch, BatchContinuation, BatchPhase, BatchTransition};
 pub struct DatabaseBatchRepository {
     connection: Connection,
     table: String,
+    jobs_table: String,
 }
 
 impl DatabaseBatchRepository {
     pub fn new(connection: Connection, table: impl Into<String>) -> QueueResult<Self> {
         let table = table.into();
         connection.queue_table(&table).map_err(backend)?;
-        Ok(Self { connection, table })
+        Ok(Self {
+            connection,
+            table,
+            jobs_table: "job_batch_jobs".into(),
+        })
+    }
+
+    pub(crate) fn with_jobs_table(mut self, table: String) -> QueueResult<Self> {
+        self.connection.queue_table(&table).map_err(backend)?;
+        self.jobs_table = table;
+        Ok(self)
+    }
+
+    pub(crate) async fn insert_members(
+        &self,
+        transaction: &mut Transaction,
+        id: &str,
+        members: &[String],
+    ) -> DatabaseResult<()> {
+        for chunk in members.chunks(200) {
+            let rows: Vec<Record> = chunk
+                .iter()
+                .map(|job| {
+                    [
+                        ("batch_id".into(), id.into()),
+                        ("job_id".into(), job.as_str().into()),
+                        ("status".into(), "pending".into()),
+                    ]
+                    .into_iter()
+                    .collect()
+                })
+                .collect();
+            transaction.table(&self.jobs_table).insert(&rows).await?;
+        }
+        Ok(())
+    }
+
+    async fn move_members(
+        &self,
+        transaction: &mut Transaction,
+        id: &str,
+        members: &[String],
+        from: &str,
+        to: &str,
+    ) -> DatabaseResult<u32> {
+        let mut changed = 0;
+        for chunk in members.chunks(200) {
+            let count = transaction
+                .table(&self.jobs_table)
+                .r#where("batch_id", "=", id)
+                .r#where("status", "=", from)
+                .where_in(
+                    "job_id",
+                    chunk.iter().map(|id| id.as_str().into()).collect(),
+                )
+                .update([("status".into(), to.into())].into_iter().collect())
+                .await?;
+            changed = increment(changed, u32::try_from(count).map_err(|_| invalid())?)?;
+        }
+        Ok(changed)
     }
 
     pub async fn store(
@@ -118,6 +178,9 @@ impl DatabaseBatchRepository {
         job: &str,
         succeeded: bool,
         edit: Option<&ChainUpdate>,
+        skipped: bool,
+        rest: Vec<String>,
+        joined: Vec<String>,
     ) -> QueueResult<Option<BatchTransition>> {
         let added = edit.map_or(0, |edit| edit.added);
         let repository = self.clone();
@@ -127,6 +190,8 @@ impl DatabaseBatchRepository {
                 move |transaction| {
                     let repository = repository.clone();
                     let (id, job) = (id.clone(), job.clone());
+                    let rest = rest.clone();
+                    let joined = joined.clone();
                     Box::pin(async move {
                         let Some(row) = transaction
                             .table(&repository.table)
@@ -138,6 +203,19 @@ impl DatabaseBatchRepository {
                             return Ok(None);
                         };
                         let mut batch = decode(row)?;
+                        if batch.tracks_members() {
+                            return repository
+                                .record_members(
+                                    transaction,
+                                    batch,
+                                    &job,
+                                    succeeded,
+                                    skipped,
+                                    &rest,
+                                    &joined,
+                                )
+                                .await;
+                        }
                         let first =
                             batch.pending_jobs == batch.total_jobs && batch.failed_jobs == 0;
                         let was_terminal = all_jobs_terminal(&batch);
@@ -212,6 +290,131 @@ impl DatabaseBatchRepository {
             )
             .await
             .map_err(backend)
+    }
+
+    async fn record_members(
+        &self,
+        transaction: &mut Transaction,
+        mut batch: Batch,
+        job: &str,
+        succeeded: bool,
+        skipped: bool,
+        rest: &[String],
+        joined: &[String],
+    ) -> DatabaseResult<Option<BatchTransition>> {
+        let first = batch.pending_jobs == batch.total_jobs && batch.failed_jobs == 0;
+        let was_finished = batch.finished();
+        let was_pending = batch.pending_jobs;
+        let was_failed = batch.failed_jobs;
+        let status = if skipped {
+            "skipped"
+        } else if succeeded {
+            "succeeded"
+        } else {
+            "failed"
+        };
+        let current = [job.to_owned()];
+        let mut changed = self
+            .move_members(transaction, &batch.id, &current, "pending", status)
+            .await?;
+        let retried = succeeded
+            && !skipped
+            && changed == 0
+            && self
+                .move_members(transaction, &batch.id, &current, "failed", "succeeded")
+                .await?
+                != 0;
+        if retried {
+            changed = 1;
+        }
+        if changed == 0 {
+            return Ok(None);
+        }
+
+        let mut phases = Vec::new();
+        let mut canceled = false;
+        if skipped || !succeeded {
+            let skipped_count = self
+                .move_members(transaction, &batch.id, rest, "pending", "skipped")
+                .await?;
+            let count = if skipped {
+                increment(changed, skipped_count)?
+            } else {
+                skipped_count
+            };
+            batch.pending_jobs = batch.pending_jobs.checked_sub(count).ok_or(invalid())?;
+        }
+        if succeeded && !skipped {
+            let revived = if retried {
+                self.move_members(transaction, &batch.id, rest, "skipped", "pending")
+                    .await?
+            } else {
+                0
+            };
+            if retried {
+                batch.failed_jobs = batch.failed_jobs.checked_sub(1).ok_or(invalid())?;
+                batch.failed_job_ids.retain(|failed| failed != job);
+            }
+            self.insert_members(transaction, &batch.id, joined).await?;
+            let joined = u32::try_from(joined.len()).map_err(|_| invalid())?;
+            batch.total_jobs = increment(batch.total_jobs, joined)?;
+            batch.pending_jobs = increment(
+                increment(
+                    batch.pending_jobs.checked_sub(changed).ok_or(invalid())?,
+                    revived,
+                )?,
+                joined,
+            )?;
+            phases.push(BatchPhase::Progress);
+        } else if !skipped {
+            batch.failed_jobs = increment(batch.failed_jobs, changed)?;
+            batch.failed_job_ids.push(job.to_owned());
+            if batch.allows_failures() {
+                phases.extend([BatchPhase::Progress, BatchPhase::Failure]);
+            }
+            if was_failed == 0 {
+                phases.push(BatchPhase::Catch);
+            }
+            if !batch.allows_failures() && !batch.cancelled() {
+                batch.cancelled_at = Some(now());
+                canceled = true;
+            }
+        }
+        let finished = all_jobs_terminal(&batch);
+        if finished != was_finished {
+            batch.finished_at = finished.then(now);
+        }
+        if !batch.cancelled() && was_pending > 0 && batch.pending_jobs == 0 {
+            phases.push(BatchPhase::Then);
+        }
+        if finished && !was_finished {
+            phases.push(BatchPhase::Finally);
+        }
+        let mut continuation = None;
+        let mut chain_catches = Vec::new();
+        if (canceled || finished)
+            && let Some(raw) = batch.options.remove(BatchContinuation::OPTION)
+        {
+            let next: BatchContinuation = serde_json::from_value(raw).map_err(|_| invalid())?;
+            if canceled {
+                chain_catches = next.catches;
+            } else if !batch.cancelled() {
+                continuation = Some(next);
+            }
+        }
+        transaction
+            .table(&self.table)
+            .r#where("id", "=", batch.id.as_str())
+            .update(state(&batch)?)
+            .await?;
+        Ok(Some(BatchTransition {
+            started: first.then(|| batch.clone()),
+            batch,
+            phases,
+            canceled,
+            continuation,
+            chain_catches,
+        }))
     }
 
     /// Returns batches newest first, optionally before the supplied ID.
@@ -308,18 +511,27 @@ impl DatabaseBatchRepository {
                 move |transaction| {
                     let (table, id) = (table.clone(), id.clone());
                     Box::pin(async move {
+                        let batch = transaction
+                            .table(&table)
+                            .r#where("id", "=", id.as_str())
+                            .lock_for_update()
+                            .first_row()
+                            .await?
+                            .map(decode)
+                            .transpose()?;
+                        let Some(batch) = batch else {
+                            return Ok((None, false));
+                        };
+                        let mut changes: Record =
+                            [("cancelled_at".into(), now.into())].into_iter().collect();
+                        if !batch.tracks_members() {
+                            changes.insert("finished_at".into(), now.into());
+                        }
                         let changed = transaction
                             .table(&table)
                             .r#where("id", "=", id.as_str())
                             .where_null("cancelled_at")
-                            .update(
-                                [
-                                    ("cancelled_at".into(), now.into()),
-                                    ("finished_at".into(), now.into()),
-                                ]
-                                .into_iter()
-                                .collect(),
-                            )
+                            .update(changes)
                             .await?
                             != 0;
                         let batch = transaction

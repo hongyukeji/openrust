@@ -617,6 +617,144 @@ async fn typed_batch_runs_chains_and_standalone_jobs() {
 }
 
 #[tokio::test]
+async fn typed_batch_tracks_skipped_and_failed_members() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let (cancelled, allowed) = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            let cancelled = queue::batch((
+                queue::chain((
+                    ChainRecord("skip-head".into()),
+                    ChainRecord("skip-rest".into()),
+                )),
+                ChainRecord("skip-alone".into()),
+            ))
+            .then(BatchRecord("cancelled".into()))
+            .finally(BatchRecord("cancelled".into()))
+            .await
+            .unwrap();
+            queue::cancel_batch(cancelled).await.unwrap();
+            let snapshot = queue::find_batch(cancelled).await.unwrap().unwrap();
+            assert!(snapshot.is_cancelled() && !snapshot.is_finished());
+            let allowed = queue::batch((
+                queue::chain((FailingChainRecord, ChainRecord("skip-after-failure".into()))),
+                ChainRecord("allowed".into()),
+            ))
+            .allow_failures()
+            .then(BatchRecord("allowed".into()))
+            .catch(BatchRecord("allowed".into()))
+            .finally(BatchRecord("allowed".into()))
+            .await
+            .unwrap();
+            assert_eq!(
+                Db::table("job_batch_jobs").unwrap().count().await.unwrap(),
+                6
+            );
+            (cancelled, allowed)
+        })
+        .await;
+    for _ in 0..4 {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    app.app()
+        .scope(async {
+            let cancelled = queue::find_batch(cancelled).await.unwrap().unwrap();
+            assert!(cancelled.is_finished() && cancelled.is_cancelled());
+            assert_eq!(cancelled.pending_jobs(), 0);
+            let allowed = queue::find_batch(allowed).await.unwrap().unwrap();
+            assert!(allowed.is_finished() && !allowed.is_cancelled());
+            assert_eq!((allowed.pending_jobs(), allowed.failed_jobs()), (1, 1));
+            assert_eq!(
+                Db::table("job_batch_jobs")
+                    .unwrap()
+                    .r#where("status", "=", "skipped")
+                    .count()
+                    .await
+                    .unwrap(),
+                4
+            );
+            assert_eq!(
+                Db::table("job_batch_jobs")
+                    .unwrap()
+                    .r#where("status", "=", "failed")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(
+                Db::table("job_batch_jobs")
+                    .unwrap()
+                    .r#where("status", "=", "succeeded")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                4
+            );
+            for name in [
+                "cancelled:finally",
+                "allowed",
+                "allowed:catch",
+                "allowed:finally",
+            ] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+            }
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn typed_chain_callbacks_restore_input_in_independent_worker() {
     use openrust::database::migrations::MigrationEntry;
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(

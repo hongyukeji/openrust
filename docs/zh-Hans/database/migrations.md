@@ -292,7 +292,7 @@ async fn create_users() -> DatabaseResult<()> {
 
 PostgreSQL、MySQL 和 MariaDB 会保存这些注释；当前 SQLite、SQL Server 实现不保存。每个数据库对象仅保存一条注释，其语言在迁移执行时确定。修改应用语言或已经执行过的建表迁移，不会自动更新数据库注释。更新表注释使用新迁移中的 `table.comment(...)`。通过 Schema 修改字段时，给出完整字段定义并调用 `.comment(...).change()`；PostgreSQL 仅更新元数据时，可以通过现有 `MigrationContext::statement` 执行可信的 `COMMENT ON COLUMN` 语句，无须另设 Schema API。
 
-初始应用迁移遵循 框架：`0001_01_01_000000_create_users_table`、`0001_01_01_000001_create_cache_table`、`0001_01_01_000002_create_jobs_table`。任务迁移统一创建和回滚 `jobs`、`job_batches`、`failed_jobs`。应用专属迁移使用正常时间戳命名。Rust 以 `.rs` 文件、注册的迁移类型、异步执行和 `Result` 对应 PHP 匿名类及异常。已有数据库若使用拆分的队列迁移，须先备份并校准迁移记录，再使用合并迁移；仅重命名源码文件不能完成升级。
+初始应用迁移遵循 框架：`0001_01_01_000000_create_users_table`、`0001_01_01_000001_create_cache_table`、`0001_01_01_000002_create_jobs_table`。任务迁移统一创建和回滚 `jobs`、`job_batches`、`job_batch_jobs`、`failed_jobs`。应用专属迁移使用正常时间戳命名。Rust 以 `.rs` 文件、注册的迁移类型、异步执行和 `Result` 对应 PHP 匿名类及异常。已有数据库若使用拆分的队列迁移，须先备份并校准迁移记录，再使用合并迁移；仅重命名源码文件不能完成升级。
 
 ### 临时表 {#temporary-tables}
 

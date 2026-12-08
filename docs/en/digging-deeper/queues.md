@@ -662,7 +662,7 @@ The methods return `None` when the chain is skipped and `Some(DispatchResult)` w
 
 ## Job batching {#job-batching}
 
-Queue storage follows the framework layout: `jobs` holds pending database jobs, `failed_jobs` holds failures, and `job_batches` holds batch counters and callback options. No companion recovery tables are required. Existing installations should drain pending publications and forwarding jobs with the previous worker before upgrading. This change leaves old tables and data intact; remove them only after confirming they are unused and backed up.
+Queue storage follows the framework layout. `jobs` holds pending database jobs, `failed_jobs` holds failures, `job_batches` holds batch counters and callback options, and `job_batch_jobs` records the status of typed batch members. Existing installations should drain pending publications and forwarding jobs with the previous worker before upgrading. This change leaves old tables and data intact; remove them only after confirming they are unused and backed up.
 
 Run `./artisan migrate` to create the `job_batches` table. Register the job handler during application boot, then dispatch the jobs together with `Bus::batch`.
 
@@ -763,7 +763,7 @@ An SQS partial failure stops further chunks and returns an error. Beanstalkd ret
 
 For FIFO batches, the default deduplication ID is derived from the serialized job. Explicit deduplication settings still apply. SQS deduplication is limited to its service window and does not provide SQL transaction atomicity.
 
-Queue delivery and batch callbacks may run again after a crash. Batch counters are updated under a row lock in `job_batches`; no per-delivery completion ledger is maintained. Use application idempotency keys for business side effects.
+Typed batches record each member status in `job_batch_jobs` and update the counters under a row lock in `job_batches`. Cancellation skips pending members and their remaining chain steps. Business handlers may run again after a crash. Use application idempotency keys for business side effects.
 
 ### Batch callbacks {#batch-callbacks}
 

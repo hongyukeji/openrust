@@ -261,3 +261,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `4bf33992285475e892ec8ad9e13987291feb5281` 接续，核对固定上游 `queue/batch.rs` 的 IntoBatchJob 与 IntoBatchJobs，支持在批次中混合独立任务与任务链，保留链的队列配置、回调及成员计数，拒绝空链和带首任务延迟的链。
 - SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 实际 Artisan Worker 验证不同队列的独立任务及顺序链、每步待处理计数、批次完成与回调。SQLite 类型化消费者 10 项通过，MySQL 和 PostgreSQL 各 1 项通过，既有 queues 回归 9 项通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-chains/`。
 - 链内批次、批次失败后的未运行链成员结算、取消、动态成员、批次去抖及多连接实际消费仍需验收。
+
+## 类型化批次成员状态及取消
+
+- 从 `31b96db5beccda1fad7c69b3d4be2155abf5a1bf` 接续，核对固定上游 `queue/batch/store.rs` 和队列表迁移宏。增加 `job_batch_jobs` 复合主键成员表及 `queue.batching.jobs_table` 设置，类型化批次和成员在同一事务创建。
+- 实际 Worker 验证取消后跳过头任务和未派发链成员、允许失败时继续独立任务、失败成员与跳过成员独立计数、完成状态及终态回调。SQLite 类型化消费者 11 项、MySQL 8.4.13 与 PostgreSQL 18.7 各 1 项通过，三库均执行应用迁移与回滚。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-members/`。
+- 失败重试恢复成员、动态新增成员的并发交付、成员表清理以及链内批次继续专项验收。

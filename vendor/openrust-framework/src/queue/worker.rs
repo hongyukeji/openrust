@@ -651,6 +651,7 @@ impl Worker {
                     Some(&failed.exception),
                     None,
                     None,
+                    false,
                 ))
                 .await?;
             }
@@ -659,6 +660,20 @@ impl Worker {
             job.observe_worker_failure(&failed.exception).await;
             self.release_unique_lock(job.payload()).await;
             return Ok(WorkResult::Failed);
+        }
+        if let Some(batch) = &batch
+            && batch
+                .repository
+                .find(&batch.id)
+                .await?
+                .is_some_and(|batch| batch.tracks_members() && batch.cancelled())
+        {
+            batch
+                .record(&self.app, job.payload(), None, None, None, true)
+                .await?;
+            job.delete().await?;
+            self.release_unique_lock(job.payload()).await;
+            return Ok(WorkResult::Processed);
         }
         let manager = self.app.make::<QueueManager>()?;
         let deferred = crate::concurrency::DeferredCallbacks::default();
@@ -1053,7 +1068,7 @@ impl Worker {
             }
             if let Some(batch) = batch {
                 batch
-                    .record(&self.app, job.payload(), None, edit.as_ref(), None)
+                    .record(&self.app, job.payload(), None, edit.as_ref(), None, discard)
                     .await?;
             }
             self.release_unique_lock(job.payload()).await;
@@ -1167,6 +1182,7 @@ impl Worker {
                 Some(&failed.exception),
                 None,
                 Some(error),
+                false,
             ))
             .await?;
         }
@@ -1289,10 +1305,32 @@ impl BatchCompletion {
         failure: Option<&str>,
         edit: Option<&ChainUpdate>,
         cause: Option<&QueueError>,
+        skipped: bool,
     ) -> QueueResult<()> {
+        let rest: Vec<String> = job
+            .chain
+            .iter()
+            .flat_map(|chain| &chain.remaining)
+            .map(|job| job.uuid().to_owned())
+            .collect();
+        let joined = edit.map_or_else(Vec::new, |edit| {
+            std::iter::once(&edit.next)
+                .chain(edit.next.chain.iter().flat_map(|chain| &chain.remaining))
+                .filter(|job| !rest.iter().any(|id| id == job.uuid()))
+                .map(|job| job.uuid().to_owned())
+                .collect()
+        });
         let Some(transition) = self
             .repository
-            .record(&self.id, &self.job, failure.is_none(), edit)
+            .record(
+                &self.id,
+                &self.job,
+                failure.is_none(),
+                edit,
+                skipped,
+                rest,
+                joined,
+            )
             .await?
         else {
             return Ok(());

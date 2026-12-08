@@ -25,6 +25,12 @@ pub struct Batch {
 }
 
 impl Batch {
+    pub(crate) fn tracks_members(&self) -> bool {
+        self.options
+            .get("member_tracking")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
     pub fn id(&self) -> crate::queue::BatchId {
         self.id.parse().expect("valid persisted batch ID")
     }

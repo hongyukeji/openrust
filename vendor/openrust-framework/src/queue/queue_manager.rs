@@ -849,7 +849,12 @@ impl QueueManager {
             .get("queue.batching.table")
             .and_then(|value| value.as_str().map(str::to_owned))
             .unwrap_or_else(|| "job_batches".into());
-        DatabaseBatchRepository::new(connection, table)
+        let jobs_table = self
+            .config
+            .get("queue.batching.jobs_table")
+            .and_then(|value| value.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "job_batch_jobs".into());
+        DatabaseBatchRepository::new(connection, table)?.with_jobs_table(jobs_table)
     }
 
     pub(crate) fn register_chain_callback(
@@ -1127,6 +1132,7 @@ impl QueueManager {
         let mut batch = new_batch(name, options, 0)?;
         if let Some(id) = id {
             batch.id = id.to_string();
+            batch.options.insert("member_tracking".into(), true.into());
         }
         for phase in BatchPhase::ALL {
             for entry in phase.entries(&batch) {
@@ -1156,6 +1162,17 @@ impl QueueManager {
         repository
             .store_in_transaction(&mut transaction, &batch)
             .await?;
+        if id.is_some() {
+            let members: Vec<String> = jobs
+                .iter_mut()
+                .flat_map(BatchJob::members)
+                .map(|job| job.uuid().to_owned())
+                .collect();
+            repository
+                .insert_members(&mut transaction, &batch.id, &members)
+                .await
+                .map_err(backend)?;
+        }
         self.enqueue_batch_jobs(&repository, &mut transaction, &configured, &batch, jobs)
             .await?;
         transaction.commit().await.map_err(backend)?;
@@ -1190,6 +1207,17 @@ impl QueueManager {
             return Ok(Some(batch));
         }
         let configured = self.resolve_batch_destination(&batch.options)?;
+        if batch.tracks_members() {
+            let members: Vec<String> = jobs
+                .iter_mut()
+                .flat_map(BatchJob::members)
+                .map(|job| job.uuid().to_owned())
+                .collect();
+            repository
+                .insert_members(&mut transaction, &batch.id, &members)
+                .await
+                .map_err(backend)?;
+        }
         self.enqueue_batch_jobs(&repository, &mut transaction, &configured, &batch, jobs)
             .await?;
         transaction.commit().await.map_err(backend)?;

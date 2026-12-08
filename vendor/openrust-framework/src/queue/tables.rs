@@ -84,6 +84,15 @@ impl Migration for QueueTables {
                 })
                 .await?;
             schema
+                .create("job_batch_jobs", |table| -> DatabaseResult<()> {
+                    table.string("batch_id", Some(36));
+                    table.string("job_id", Some(36));
+                    table.string("status", Some(16));
+                    table.primary(&["batch_id", "job_id"], None);
+                    Ok(())
+                })
+                .await?;
+            schema
                 .create("failed_jobs", |table| -> DatabaseResult<()> {
                     table.comment(__("schema.tables.failed_jobs", &Default::default())?);
                     table
@@ -123,6 +132,7 @@ impl Migration for QueueTables {
         Box::pin(async move {
             let mut schema = connection.get_schema_builder();
             schema.drop_if_exists("jobs").await?;
+            schema.drop_if_exists("job_batch_jobs").await?;
             schema.drop_if_exists("job_batches").await?;
             schema.drop_if_exists("failed_jobs").await
         })

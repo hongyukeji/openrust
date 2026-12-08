@@ -292,7 +292,7 @@ async fn create_users() -> DatabaseResult<()> {
 
 PostgreSQL、MySQL 與 MariaDB 會儲存這些註解；目前 SQLite、SQL Server 實作不儲存。每個資料庫物件僅儲存一條註解，其語言於遷移執行時決定。修改應用程式語言或已執行的建表遷移，不會自動更新資料庫註解。更新資料表註解使用新遷移中的 `table.comment(...)`。透過 Schema 修改欄位時，提供完整欄位定義並呼叫 `.comment(...).change()`；PostgreSQL 僅更新中繼資料時，可透過現有 `MigrationContext::statement` 執行可信的 `COMMENT ON COLUMN` 陳述式，無須另設 Schema API。
 
-初始應用程式遷移遵循 框架：`0001_01_01_000000_create_users_table`、`0001_01_01_000001_create_cache_table`、`0001_01_01_000002_create_jobs_table`。工作遷移統一建立與回復 `jobs`、`job_batches`、`failed_jobs`。應用程式專屬遷移使用正常時間戳記命名。Rust 以 `.rs` 檔案、註冊的遷移型別、非同步執行和 `Result` 對應 PHP 匿名類別及例外。既有資料庫若使用拆分的佇列遷移，須先備份並校準遷移記錄，再使用合併遷移；僅重新命名原始碼檔案無法完成升級。
+初始應用程式遷移遵循 框架：`0001_01_01_000000_create_users_table`、`0001_01_01_000001_create_cache_table`、`0001_01_01_000002_create_jobs_table`。工作遷移統一建立與回復 `jobs`、`job_batches`、`job_batch_jobs`、`failed_jobs`。應用程式專屬遷移使用正常時間戳記命名。Rust 以 `.rs` 檔案、註冊的遷移型別、非同步執行和 `Result` 對應 PHP 匿名類別及例外。既有資料庫若使用拆分的佇列遷移，須先備份並校準遷移記錄，再使用合併遷移；僅重新命名原始碼檔案無法完成升級。
 
 ### 暫存資料表 {#temporary-tables}
 

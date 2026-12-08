@@ -98,7 +98,7 @@ pub(super) fn load(env: &Environment, database: &Value) -> Result<Value, ConfigE
         | 配置任务批次和失败任务的记录方式，数据库连接取自默认数据库配置。
         |
         */
-        "batching": {"database": database, "table": "job_batches"},
+        "batching": {"database": database, "table": "job_batches", "jobs_table": "job_batch_jobs"},
         "failed": {
             "driver": get(env, "QUEUE_FAILED_DRIVER", "database-uuids")?,
             "database": database,
