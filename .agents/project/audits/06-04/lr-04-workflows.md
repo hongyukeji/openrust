@@ -107,3 +107,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `fa6ed14d2e66b451cb5f14f1b53ee6f1018b6083` 接续，应用注册每分钟的 `workflow:recover`，通过实际 `schedule:run` 验证具名休眠和等待超时。SQLite 数据库队列消费者验证延迟首次启动及休眠后再次投递，运行依次进入 Pending、Waiting、Completed。
 - Rust 1.95.0／WSL2 的 `workflow_store` 九项通过。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-scheduled/`。独立 Worker、多数据库与并发故障恢复验收继续开放。
+
+## 独立 Worker 正常退出与重新启动
+
+- 从 `956449fb556e79561d9457d8ad5bc2a6e71284b6` 接续，SQLite 持久化消费者使用同一迁移后的数据库。父进程 HTTP 启动工作流，独立 Artisan Worker 进程领取任务并进入 Waiting 后退出。父进程 HTTP 恢复后启动新的 Worker 进程，验证运行完成与持久化步骤重放。
+- Rust 1.95.0／WSL2 的 `workflow_store` 九项通过，另一个标记忽略的测试入口由父测试实际启动两次。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-independent/`。异常退出后的租约回收、并发 Worker 及其他数据库消费者仍待验收。

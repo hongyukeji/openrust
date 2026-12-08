@@ -47,6 +47,58 @@ mod queue_migration {
     openrust::queue::tables!();
 }
 
+#[tokio::test]
+#[ignore = "由工作流独立 Worker 集成测试启动"]
+async fn workflow_worker_artisan_fixture() {
+    use std::{ffi::OsString, path::PathBuf};
+
+    let root = PathBuf::from(std::env::var_os("WORKFLOW_WORKER_FIXTURE").unwrap());
+    let app = openrust::Application::configure(root)
+        .with_config(|root, _| {
+            Ok([
+                ("app".into(), json!({"locale":"en"})),
+                ("database".into(), json!({"default":"test","connections":{"test":{"driver":"sqlite","database":root.join("workflow.sqlite")}},"migrations":{"table":"history"}})),
+                ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","retry_after":30}}})),
+                ("cache".into(), json!({"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}})),
+            ].into())
+        })
+        .create()
+        .unwrap();
+    let arguments = [
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ]
+    .map(OsString::from);
+    assert_eq!(app.handle_command(&arguments).await.unwrap(), 0);
+}
+
+async fn independent_worker(root: &std::path::Path) {
+    let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
+    command
+        .args([
+            "--exact",
+            "workflow_worker_artisan_fixture",
+            "--ignored",
+            "--nocapture",
+        ])
+        .env("WORKFLOW_WORKER_FIXTURE", root)
+        .kill_on_drop(true);
+    let output = tokio::time::timeout(Duration::from_secs(15), command.output())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct TimedWorkflow;
 
@@ -298,31 +350,13 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
         stored.find(id).await.unwrap().unwrap().status,
         Status::Pending
     );
-    app.artisan([
-        "queue:work",
-        "database",
-        "--queue=workflow",
-        "--once",
-        "--sleep=0",
-        "--force",
-    ])
-    .await
-    .assert_successful();
+    independent_worker(app.root()).await;
     assert_eq!(
         stored.find(id).await.unwrap().unwrap().status,
         Status::Waiting
     );
     app.get("/resume-worker").await.unwrap().assert_status(200);
-    app.artisan([
-        "queue:work",
-        "database",
-        "--queue=workflow",
-        "--once",
-        "--sleep=0",
-        "--force",
-    ])
-    .await
-    .assert_successful();
+    independent_worker(app.root()).await;
     let run = stored.find(id).await.unwrap().unwrap();
     assert_eq!(run.status, Status::Completed);
     assert_eq!(run.output.as_deref(), Some("42"));
