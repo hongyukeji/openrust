@@ -482,3 +482,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `647f87cf0a587185ad91e53b36ca0789a7d2d3e0` 接续。类型化及具名频道广播在派发时解析并校验广播连接，随投递任务固定连接名称。两个 HTTP 服务实例的并发消费者验证同一应用共享记录、不同应用独立投递及非顺序释放恢复，Inertia 组合验证假记录与真实投递的实时属性一致。
 - Rust 1.95.0／WSL2 下关闭 Inertia feature 九项广播消费者和启用 feature 十一项广播消费者均通过，三语文档构建及六项浏览器检查、Rust 格式检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-broadcast-isolation/`。继续模型频道占位及剩余失败路径。
+
+## 模型频道占位与广播声明诊断
+
+- 从 `89ed2f08a125f2addf52c143da09c10a5e4a1522` 接续，核对固定上游 `crates/http/src/broadcast/mod.rs`、`macros/queue/src/event.rs` 及广播文档。类型化模型频道占位使用本仓 `UrlRoutable` 路由键，保留现有 RouteModel 与 Display 解析。实际数据库加载具有自定义 slug 路由键的模型，验证私有模型字段参与频道插值且不进入公开载荷。
+- Rust 1.95.0／WSL2 下广播消费者十项、宏测试十二项、完整 SQLite／Redis 类型化消费者 45 项、三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-broadcast-model/`。继续广播失败路径及其他 LR-04 公开契约。

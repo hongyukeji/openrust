@@ -518,7 +518,7 @@ fn channel_template(template: &LitStr, fields: &syn::Fields) -> syn::Result<Toke
                     })?;
                 format.push_str("{}");
                 arguments.push(
-                    quote!((&::openrust::broadcast::__placeholder::Part(&self.#field)).part()),
+                    quote!((&&::openrust::broadcast::__placeholder::Part(&self.#field)).part()),
                 );
             }
             '}' => {
@@ -533,7 +533,9 @@ fn channel_template(template: &LitStr, fields: &syn::Fields) -> syn::Result<Toke
     let format = LitStr::new(&format, template.span());
     Ok(quote!({
         #[allow(unused_imports)]
-        use ::openrust::broadcast::__placeholder::{DisplayPart as _, RoutePart as _};
+        use ::openrust::broadcast::__placeholder::{
+            DisplayPart as _, ModelRoutePart as _, RoutePart as _,
+        };
         ::std::format!(#format #(, #arguments)*)
     }))
 }
@@ -672,6 +674,44 @@ mod tests {
                 "单个 at_dispatch",
             ),
             ("#[event(unknown)] struct Example;", "单个 at_dispatch"),
+        ] {
+            let error = derive(syn::parse_str(input).unwrap()).unwrap_err();
+            assert!(error.to_string().contains(message), "{input}: {error}");
+        }
+    }
+
+    #[test]
+    fn event_derive_rejects_invalid_broadcast_declarations() {
+        for (input, message) in [
+            (
+                "#[event(broadcast(public = \"{missing}\"))] struct Example { id: i64 }",
+                "未知广播频道字段",
+            ),
+            (
+                "#[event(broadcast(public = \"{id:?}\"))] struct Example { id: i64 }",
+                "未知广播频道字段",
+            ),
+            (
+                "#[event(broadcast(public = \"{id\"))] struct Example { id: i64 }",
+                "未闭合",
+            ),
+            (
+                "#[event(broadcast(public = \"id}\"))] struct Example { id: i64 }",
+                "未匹配",
+            ),
+            (
+                "#[event(broadcast(name = \"example\"))] struct Example;",
+                "至少一个频道",
+            ),
+            ("#[event(broadcast)] struct Example(i64);", "具名字段"),
+            (
+                "#[event(broadcast(public = \"news\"))] struct Example { #[event(skip, rename = \"ignored\")] pub id: i64 }",
+                "不能同时使用",
+            ),
+            (
+                "#[event(broadcast(public = \"news\"))] struct Example { #[event(rename = \"id\")] pub other: i64, pub id: i64 }",
+                "重复的广播载荷字段",
+            ),
         ] {
             let error = derive(syn::parse_str(input).unwrap()).unwrap_err();
             assert!(error.to_string().contains(message), "{input}: {error}");

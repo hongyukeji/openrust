@@ -25,6 +25,14 @@ pub use serde_json as __serde_json;
 #[doc(hidden)]
 pub mod __placeholder {
     pub struct Part<'a, T: ?Sized>(pub &'a T);
+    pub trait ModelRoutePart {
+        fn part(&self) -> String;
+    }
+    impl<T: crate::contracts::routing::UrlRoutable> ModelRoutePart for &&Part<'_, T> {
+        fn part(&self) -> String {
+            crate::url::RouteParam::to_route_param(&self.0)
+        }
+    }
     pub trait RoutePart {
         fn part(&self) -> String;
     }

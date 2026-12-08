@@ -707,6 +707,63 @@ struct TypedQueuedNotice {
     pub id: u64,
 }
 
+#[openrust::model::model(table = "channel_rooms", route_key = "slug")]
+struct ChannelRoom {
+    id: i64,
+    slug: String,
+    owner: String,
+}
+
+#[derive(openrust::event::Event)]
+#[event(broadcast(immediately, private = "rooms.{room}", public = "updates.{id}"))]
+struct ModelChannelNotice {
+    room: ChannelRoom,
+    pub id: i64,
+}
+
+#[tokio::test]
+async fn typed_channel_placeholder_uses_model_route_key() {
+    let recorder = Arc::new(Recorder::default());
+    let root = tempfile::tempdir().unwrap();
+    let mut app = application_at(recorder.clone(), root.path());
+    app.boot().await.unwrap();
+    let db = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.get_schema_builder()
+        .create("channel_rooms", |table| {
+            table.id();
+            table.string("slug", 100);
+            table.string("owner", 100);
+        })
+        .await
+        .unwrap();
+    db.statement(
+        "insert into channel_rooms (slug, owner) values ('lobby', '42')",
+        &[],
+    )
+    .await
+    .unwrap();
+    app.scope(async {
+        let room = ChannelRoom::find_or_fail(1).await.unwrap();
+        ModelChannelNotice { room, id: 12 }
+            .dispatch()
+            .await
+            .unwrap();
+    })
+    .await;
+    let records = recorder.delivered.lock().unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].0, ["private-rooms.lobby", "updates.12"]);
+    assert_eq!(
+        records[0].2,
+        BroadcastPayload::from_iter([("id".into(), json!(12))])
+    );
+}
+
 impl openrust::broadcast::Broadcast for TypedQueuedNotice {
     fn broadcast_on(&self) -> openrust::Result<Vec<openrust::broadcast::Channel>> {
         Ok(vec![openrust::broadcast::Channel::private(format!(
