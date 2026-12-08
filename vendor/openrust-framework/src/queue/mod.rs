@@ -28,6 +28,12 @@ pub mod failed;
 mod failover_queue;
 pub(crate) mod isolated_job;
 mod job_popper;
+mod typed_job;
+#[doc(hidden)]
+pub use inventory as __inventory;
+#[doc(hidden)]
+pub use typed_job::__Registration;
+pub use typed_job::{Attempt, Job, JobId, PendingDispatch, dispatch};
 mod lifecycle_queue;
 pub use job_popper::{JobPopCallback, JobPopper};
 pub mod jobs;
@@ -236,6 +242,10 @@ impl From<crate::time::ExactDuration> for Delay {
 /// Retry, backoff, and timeout metadata preserved with a queued payload.
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct JobOptions {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fail_when_missing_models: bool,
     pub max_tries: Option<u32>,
     /// Maximum number of unhandled job exceptions within the worker's counting window.
     #[serde(default)]
@@ -257,6 +267,30 @@ pub struct JobOptions {
 }
 
 impl JobOptions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn queue(mut self, queue: impl Into<String>) -> Self {
+        self.queue = Some(queue.into());
+        self
+    }
+
+    pub fn tries(mut self, tries: u32) -> Self {
+        self.max_tries = Some(tries.max(1));
+        self
+    }
+
+    pub fn max_errors(mut self, errors: u32) -> Self {
+        self.max_exceptions = Some(errors.max(1));
+        self.count_crashes_as_exceptions = true;
+        self
+    }
+
+    pub fn fail_when_missing_models(mut self) -> Self {
+        self.fail_when_missing_models = true;
+        self
+    }
     /// 配置各次失败后的重试间隔。
     pub fn backoff(
         mut self,

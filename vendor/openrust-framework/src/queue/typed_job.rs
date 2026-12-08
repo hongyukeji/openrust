@@ -1,0 +1,294 @@
+//! 以 Queueable 为输入契约的原生任务。
+
+use super::{
+    DispatchOptions, JobContext, JobOptions, MissingModels, Payload, QueueError, QueueFacade,
+    QueueFuture, QueueManager, QueueResult, Queueable,
+};
+use crate::{
+    Error, Result,
+    contracts::queue::JobHandler,
+    time::{ExactDuration, Moment},
+};
+use futures_util::future::BoxFuture;
+use std::{
+    fmt,
+    future::{Future, IntoFuture},
+    marker::PhantomData,
+    str::FromStr,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+/// 按稳定名称注册并从载荷恢复的任务。
+pub trait Job: Queueable {
+    const NAME: &'static str;
+
+    fn options() -> JobOptions {
+        JobOptions::new()
+    }
+
+    fn handle(self, attempt: &Attempt) -> impl Future<Output = Result<()>> + Send;
+
+    fn failed(self, _error: &Error, _attempt: &Attempt) -> impl Future<Output = Result<()>> + Send {
+        async { Ok(()) }
+    }
+
+    fn dispatch(self) -> PendingDispatch<Self> {
+        dispatch(self)
+    }
+}
+
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(transparent)]
+pub struct JobId(uuid::Uuid);
+
+impl fmt::Display for JobId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.hyphenated().fmt(f)
+    }
+}
+
+impl FromStr for JobId {
+    type Err = uuid::Error;
+    fn from_str(id: &str) -> std::result::Result<Self, Self::Err> {
+        id.parse().map(Self)
+    }
+}
+
+/// 任务一次执行的上下文与处理器请求的结果。
+#[derive(Debug)]
+pub struct Attempt {
+    id: JobId,
+    name: &'static str,
+    connection: String,
+    queue: String,
+    number: u32,
+    requested: Mutex<Option<Requested>>,
+}
+
+#[derive(Debug)]
+enum Requested {
+    Release(Duration),
+    Delete,
+    Fail(Error),
+}
+
+impl Attempt {
+    fn new<J: Job>(context: &JobContext<'_>, payload: &Payload) -> QueueResult<Self> {
+        Ok(Self {
+            id: payload
+                .uuid()
+                .parse()
+                .map_err(|_| QueueError::InvalidPayload)?,
+            name: J::NAME,
+            connection: context.connection().to_owned(),
+            queue: context.queue().to_owned(),
+            number: context.attempts(),
+            requested: Mutex::new(None),
+        })
+    }
+    pub const fn id(&self) -> JobId {
+        self.id
+    }
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
+    pub fn connection(&self) -> &str {
+        &self.connection
+    }
+    pub fn queue(&self) -> &str {
+        &self.queue
+    }
+    pub const fn number(&self) -> u32 {
+        self.number
+    }
+    pub fn release(&self, delay: impl Into<ExactDuration>) {
+        *self.requested.lock().unwrap() = Some(Requested::Release(delay.into().into()));
+    }
+    pub fn delete(&self) {
+        *self.requested.lock().unwrap() = Some(Requested::Delete);
+    }
+    pub fn fail(&self, error: impl Into<Error>) {
+        *self.requested.lock().unwrap() = Some(Requested::Fail(error.into()));
+    }
+}
+
+#[doc(hidden)]
+pub struct __Registration {
+    name: &'static str,
+    handler: fn() -> Arc<dyn JobHandler>,
+}
+
+impl __Registration {
+    pub const fn new<J: Job>() -> Self {
+        Self {
+            name: J::NAME,
+            handler: || Arc::new(Handler::<J>(PhantomData)),
+        }
+    }
+}
+
+inventory::collect!(__Registration);
+
+pub(super) fn register(manager: &QueueManager) -> QueueResult<()> {
+    for registration in inventory::iter::<__Registration> {
+        manager.register(registration.name, (registration.handler)())?;
+    }
+    Ok(())
+}
+
+struct Handler<J>(PhantomData<fn() -> J>);
+
+fn execution(error: Error) -> QueueError {
+    QueueError::Execution {
+        source: Arc::from(Box::<dyn std::error::Error + Send + Sync>::from(error)),
+    }
+}
+
+async fn restore<J: Job>(payload: &Payload) -> QueueResult<J> {
+    J::__restore(payload.data().clone()).await.map_err(|error| {
+        if let Some(missing) = error.downcast_ref::<MissingModels>() {
+            QueueError::MissingModel(missing.model().to_owned())
+        } else {
+            execution(error)
+        }
+    })
+}
+
+impl<J: Job> JobHandler for Handler<J> {
+    fn queue_subject_type(&self) -> &'static str {
+        std::any::type_name::<J>()
+    }
+
+    fn handle<'a>(
+        &'a self,
+        context: &'a mut JobContext<'_>,
+        payload: &'a Payload,
+    ) -> QueueFuture<'a, QueueResult<()>> {
+        Box::pin(async move {
+            let job = restore::<J>(payload).await?;
+            let attempt = Attempt::new::<J>(context, payload)?;
+            let result = job.handle(&attempt).await;
+            match attempt.requested.into_inner().unwrap() {
+                Some(Requested::Release(delay)) => {
+                    context.release(delay);
+                    Ok(())
+                }
+                Some(Requested::Delete) => Ok(()),
+                Some(Requested::Fail(error)) => {
+                    context.fail_without_retry();
+                    Err(execution(error))
+                }
+                None => result.map_err(execution),
+            }
+        })
+    }
+
+    fn failed<'a>(
+        &'a self,
+        context: &'a mut JobContext<'_>,
+        payload: &'a Payload,
+        error: &'a QueueError,
+    ) -> QueueFuture<'a, QueueResult<()>> {
+        Box::pin(async move {
+            let job = restore::<J>(payload).await?;
+            let attempt = Attempt::new::<J>(context, payload)?;
+            job.failed(&error.clone().into(), &attempt)
+                .await
+                .map_err(execution)
+        })
+    }
+}
+
+/// 构造类型化派发，等待后才执行。
+pub fn dispatch<J: Job>(job: J) -> PendingDispatch<J> {
+    PendingDispatch {
+        job,
+        options: DispatchOptions::default(),
+        group: None,
+        deduplication_id: None,
+        display_name: None,
+    }
+}
+
+#[must_use = "必须等待任务派发"]
+pub struct PendingDispatch<J> {
+    job: J,
+    options: DispatchOptions,
+    group: Option<String>,
+    deduplication_id: Option<String>,
+    display_name: Option<String>,
+}
+
+impl<J: Job> PendingDispatch<J> {
+    pub fn on_connection(mut self, connection: impl Into<String>) -> Self {
+        self.options.connection = Some(connection.into());
+        self
+    }
+    pub fn on_queue(mut self, queue: impl Into<String>) -> Self {
+        self.options.queue = Some(queue.into());
+        self
+    }
+    pub fn delay(mut self, delay: impl Into<Moment>) -> Self {
+        self.options = self.options.delay(delay.into());
+        self
+    }
+    pub fn on_group(mut self, group: impl Into<String>) -> Self {
+        self.group = Some(group.into());
+        self
+    }
+    pub fn with_deduplication_id(mut self, id: impl Into<String>) -> Self {
+        self.deduplication_id = Some(id.into());
+        self
+    }
+    pub fn display_name(mut self, name: impl Into<String>) -> Self {
+        self.display_name = Some(name.into());
+        self
+    }
+
+    async fn send(mut self) -> Result<JobId> {
+        let settings = J::options();
+        self.options.queue = self.options.queue.or_else(|| settings.queue.clone());
+        let data = super::__queueable::store("job", J::NAME, &self.job, &mut Default::default())?;
+        let mut payload = Payload::new(J::NAME, data)?;
+        if !settings.fail_when_missing_models {
+            payload = payload.delete_when_missing_models();
+        }
+        payload = payload.with_options(settings);
+        if let Some(group) = self.group {
+            payload = payload.on_group(group);
+        }
+        if let Some(id) = self.deduplication_id {
+            payload = payload.with_deduplication_id(id);
+        }
+        if let Some(name) = self.display_name {
+            payload = payload.with_display_name(name);
+        }
+        let id = payload.uuid().parse()?;
+        let options = self.options;
+        if crate::database::Db::has_active_transaction()? {
+            crate::database::Db::after_commit(move || async move {
+                QueueFacade::dispatch(payload, options, None)
+                    .await
+                    .map(drop)
+                    .map_err(|error| crate::database::DatabaseError::AfterCommit {
+                        source: Box::new(error),
+                    })
+            })
+            .await?;
+        } else {
+            QueueFacade::dispatch(payload, options, None).await?;
+        }
+        Ok(id)
+    }
+}
+
+impl<J: Job> IntoFuture for PendingDispatch<J> {
+    type Output = Result<JobId>;
+    type IntoFuture = BoxFuture<'static, Self::Output>;
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(self.send())
+    }
+}

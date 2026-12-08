@@ -2,6 +2,8 @@
 
 ## Generating job classes {#generating-job-classes}
 
+Typed jobs can implement `openrust::queue::Job` on inputs deriving `Queueable`. Registered implementations use `dispatch().await` to enqueue and receive a `JobId`. The `Attempt` argument exposes the current ID, connection, queue and attempt number.
+
 Artisan creates job modules under `app/jobs`. A queued job carries serializable data and registers a handler for the worker. A `--sync` job executes directly when its `dispatch` future is awaited. Use `--test` for a matching feature test and `--force` to overwrite existing files.
 
 ```sh

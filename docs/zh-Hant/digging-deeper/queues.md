@@ -2,6 +2,8 @@
 
 ## 產生工作型別 {#generating-job-classes}
 
+型別化工作可在衍生 `Queueable` 的輸入上實作 `openrust::queue::Job`。已註冊的實作透過 `dispatch().await` 加入佇列並傳回 `JobId`。`Attempt` 參數提供目前 ID、連線、佇列和嘗試次數。
+
 Artisan 在 `app/jobs` 下產生工作模組。佇列工作攜帶可序列化資料並註冊 Worker 所需的處理器。用 `--sync` 產生的工作在等待其 `dispatch` Future 時直接執行。`--test` 產生配套功能測試，`--force` 覆寫現有檔案。
 
 ```sh

@@ -182,3 +182,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `5324996c3905fe0e10a63aacee64da7121eae37e` 接续，复用内存 Store 应用消费者，以实际 Artisan 迁移和反向迁移核对数据库 Store 的并发唯一启动、自动 token 重放、终态数据清除及保留轮廓。
 - Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 17 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 的数据库专项各一项通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-database-purge/`。
+
+## 原生 Job 运行入口
+
+- 从 `74b3d5bec07fbec2e72b4a743f343e9a92068130` 接续，核对固定队列 Job、Attempt、PendingDispatch 和 JobOptions。实现类型化注册、Queueable 输入编码和恢复、队列选择、执行上下文以及提交后派发的运行基础。保留现有注册式 JobHandler 消费者。
+- Rust 1.95.0／WSL2 的 `typed_queue_job` 实际 HTTP 消费者 1 项通过，既有 `queues` 与 `queue_worker` 16 项回归通过，独立 Worker 夹具按父测试运行。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-job/`。原生 Job 属性宏、模型恢复及失败、独立 Worker、事务、动态中间件、去抖和后续队列公开契约仍须逐项验收。

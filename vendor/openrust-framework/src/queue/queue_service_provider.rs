@@ -23,6 +23,8 @@ impl ServiceProvider for QueueServiceProvider {
             app.container_handle()
                 .make::<QueueManager>()?
                 .register(QueuedCommand::NAME, Arc::new(QueuedCommand))?;
+            let manager = app.container_handle().make::<QueueManager>()?;
+            super::typed_job::register(&manager)?;
             let registry = app
                 .container_handle()
                 .make::<crate::concurrency::Registry>()?;

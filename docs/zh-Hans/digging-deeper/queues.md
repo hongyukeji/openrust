@@ -2,6 +2,8 @@
 
 ## 生成任务类型 {#generating-job-classes}
 
+类型化任务可在派生 `Queueable` 的输入上实现 `openrust::queue::Job`。已注册的实现通过 `dispatch().await` 入队并返回 `JobId`。`Attempt` 参数提供当前 ID、连接、队列和尝试次数。
+
 Artisan 在 `app/jobs` 下生成任务模块。队列任务携带可序列化数据并注册 Worker 所需的处理器。用 `--sync` 生成的任务在等待其 `dispatch` Future 时直接执行。`--test` 生成配套功能测试，`--force` 覆盖现有文件。
 
 ```sh
