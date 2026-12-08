@@ -192,3 +192,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `63a810d2409afcbb8ec1689d4b6f92d01ea34046` 接续，实现 `#[queue::job]` 对 Queueable 输入的注册、处理方法和可选失败方法的依赖注入，以及常用队列与尝试选项。直接同步派发复用现有同步队列并立即执行。
 - Rust 1.95.0／WSL2 的 `typed_queue_job` HTTP 消费者通过，核对属性选项、具名队列、类型化服务注入及同步派发。三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-job-macro/`。去抖选项、动态中间件、编译诊断及数据库独立 Worker 仍须继续对齐验证。
+
+## 原生 Job 独立 Worker 与模型恢复
+
+- 从 `1abb270dde973fba5b9d16c4efa717724cebd0d5` 接续，独立 Artisan Worker 消费 Queueable 模型任务，核对提交后派发、事务回滚、模型最新值、缺失模型默认删除和显式失败，以及终态失败钩子重新恢复模型并写入应用记录。
+- Rust 1.95.0／WSL2 的 SQLite 类型化任务测试 2 项通过，独立 Worker 夹具由父消费者执行四次。MySQL 8.4.13 和 PostgreSQL 18.7 的独立 Worker 专项各一项通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-job-worker/`。

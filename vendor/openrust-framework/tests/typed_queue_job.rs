@@ -1,3 +1,4 @@
+use openrust::database::Db;
 use std::sync::Mutex;
 
 use openrust::{
@@ -89,4 +90,221 @@ async fn typed_job_dispatches_through_the_actual_http_queue() {
         })
         .await;
     assert_eq!(recorded.0.lock().unwrap()[1].4, "sync");
+}
+
+#[openrust::model::model(table = "typed_job_people")]
+struct Person {
+    id: i64,
+    name: String,
+}
+
+#[derive(queue::Queueable)]
+struct RecordPerson {
+    person: Person,
+    fail: bool,
+}
+
+#[queue::job(name = "test.typed.record-person", queue = "people", tries = 1)]
+impl RecordPerson {
+    async fn handle(self) -> openrust::Result<()> {
+        if self.fail {
+            return Err(openrust::fail("fixture failure"));
+        }
+        Db::connection(None)?
+            .statement(
+                "INSERT INTO typed_job_records (name) VALUES (?)",
+                &[self.person.name.into()],
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn failed(self, _error: &openrust::Error) -> openrust::Result<()> {
+        Db::connection(None)?
+            .statement(
+                "INSERT INTO typed_job_records (name) VALUES (?)",
+                &[format!("failed:{}", self.person.name).into()],
+            )
+            .await?;
+        Ok(())
+    }
+}
+
+#[derive(queue::Queueable)]
+struct RequiredPerson {
+    person: Person,
+}
+
+#[queue::job(
+    name = "test.typed.required-person",
+    queue = "people",
+    fail_when_missing_models
+)]
+impl RequiredPerson {
+    async fn handle(self) {
+        panic!("missing model must not run")
+    }
+    async fn failed(self) {
+        panic!("missing model must not call failed hook")
+    }
+}
+
+fn database_config(
+    root: &std::path::Path,
+    _: &openrust::config::Environment,
+) -> Result<std::collections::BTreeMap<String, serde_json::Value>, openrust::config::ConfigError> {
+    let connection = if let Ok(url) = std::env::var("TEST_TYPED_JOB_URL") {
+        json!({"url":url})
+    } else {
+        let path = root.join("typed-job.sqlite");
+        if !path.exists() {
+            std::fs::write(&path, []).unwrap();
+        }
+        json!({"driver":"sqlite","database":path})
+    };
+    Ok([
+        ("app".into(), json!({"locale":"en"})),
+        ("database".into(), json!({"default":"test","connections":{"test":connection}})),
+        ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","retry_after":30}},"failed":{"driver":"database-uuids","database":"test","table":"failed_jobs"}})),
+        ("cache".into(), json!({"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}})),
+    ].into())
+}
+
+mod queue_migration {
+    openrust::queue::tables!();
+}
+
+#[tokio::test]
+#[ignore = "由独立类型化 Worker 消费者启动"]
+async fn typed_worker_fixture() {
+    let root = std::path::PathBuf::from(std::env::var_os("TYPED_WORKER_ROOT").unwrap());
+    let app = openrust::Application::configure(root)
+        .with_config(database_config)
+        .create()
+        .unwrap();
+    let args = [
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ]
+    .map(std::ffi::OsString::from);
+    assert_eq!(app.handle_command(&args).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn typed_jobs_restore_models_in_an_independent_worker() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let application = app.app();
+    application.scope(async {
+        let connection = Db::connection(None).unwrap();
+        connection.unprepared("CREATE TABLE typed_job_people (id BIGINT PRIMARY KEY, name VARCHAR(100) NOT NULL)").await.unwrap();
+        connection.unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)").await.unwrap();
+        connection.unprepared("INSERT INTO typed_job_people (id,name) VALUES (1,'old'),(2,'missing')").await.unwrap();
+        let mut transaction = Db::begin_transaction().await.unwrap();
+        transaction.scope(|_| Box::pin(async {
+            let person = Person::find_or_fail(1).await.unwrap();
+            RecordPerson {person, fail:false}.dispatch().await.unwrap();
+            assert_eq!(Db::table("jobs")?.count().await?, 0);
+            Ok(())
+        })).await.unwrap();
+        transaction.roll_back(None).await.unwrap();
+        assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+        let mut transaction = Db::begin_transaction().await.unwrap();
+        transaction.scope(|_| Box::pin(async {
+            let person = Person::find_or_fail(1).await.unwrap();
+            RecordPerson {person, fail:false}.dispatch().await.unwrap();
+            assert_eq!(Db::table("jobs")?.count().await?, 0);
+            Ok(())
+        })).await.unwrap();
+        transaction.commit().await.unwrap();
+        let person = Person::find_or_fail(1).await.unwrap();
+        RecordPerson {person, fail:true}.dispatch().await.unwrap();
+        let missing = Person::find_or_fail(2).await.unwrap();
+        RecordPerson {person:missing.clone(), fail:false}.dispatch().await.unwrap();
+        RequiredPerson {person:missing}.dispatch().await.unwrap();
+        connection.unprepared("UPDATE typed_job_people SET name='fresh' WHERE id=1").await.unwrap();
+        connection.unprepared("DELETE FROM typed_job_people WHERE id=2").await.unwrap();
+        assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 4);
+    }).await;
+    for _ in 0..4 {
+        let output = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            tokio::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "typed_worker_fixture",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env("TYPED_WORKER_ROOT", app.root())
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 2);
+            let connection = Db::connection(None).unwrap();
+            let records = connection
+                .select("SELECT name FROM typed_job_records ORDER BY name", &[])
+                .await
+                .unwrap();
+            assert_eq!(records.len(), 2);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .r#where("name", "=", "fresh")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .r#where("name", "=", "failed:fresh")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            connection
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+            connection
+                .unprepared("DROP TABLE typed_job_people")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
 }
