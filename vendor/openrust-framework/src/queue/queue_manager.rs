@@ -961,15 +961,48 @@ impl QueueManager {
         batch: &Batch,
         phases: &[BatchPhase],
         failure: Option<&str>,
+        cause: Option<&QueueError>,
     ) {
         for phase in phases {
-            for name in phase.names(batch) {
-                let result = match self.batch_callback(name) {
-                    Ok(callback) => {
-                        callback(batch, failure.filter(|_| phase.takes_failure())).await
-                    }
-                    Err(error) => Err(error),
-                };
+            for entry in phase.entries(batch) {
+                let (name, result) =
+                    if let Some(name) = entry.as_str() {
+                        let result = match self.batch_callback(name) {
+                            Ok(callback) => {
+                                callback(batch, failure.filter(|_| phase.takes_failure())).await
+                            }
+                            Err(error) => Err(error),
+                        };
+                        (name.to_owned(), result)
+                    } else if let Ok(callback) =
+                        serde_json::from_value::<super::EncodedCallback>(entry.clone())
+                    {
+                        let error = cause
+                            .map(super::typed_job::job_error)
+                            .or_else(|| failure.map(crate::fail));
+                        let point = match phase {
+                            BatchPhase::Then => Some(super::Point::Then(batch)),
+                            BatchPhase::Catch => error
+                                .as_ref()
+                                .map(|error| super::Point::Catch(Some(batch), error)),
+                            BatchPhase::Finally => Some(super::Point::Finally(batch)),
+                            _ => None,
+                        };
+                        let result =
+                            match point {
+                                Some(point) => callback.run(point).await.map_err(|error| {
+                                    QueueError::Execution {
+                                        source: Arc::from(
+                                            Box::<dyn std::error::Error + Send + Sync>::from(error),
+                                        ),
+                                    }
+                                }),
+                                None => Err(QueueError::InvalidPayload),
+                            };
+                        (callback.name().to_owned(), result)
+                    } else {
+                        (phase.key().to_owned(), Err(QueueError::InvalidPayload))
+                    };
                 if let Err(error) = result {
                     let context = serde_json::Map::from_iter([
                         ("batch_id".into(), batch.id.as_str().into()),
@@ -1055,6 +1088,7 @@ impl QueueManager {
             options,
             spec.pending.jobs.clone(),
             Some(&continuation),
+            None,
         )
         .await?;
         Ok(())
@@ -1066,7 +1100,16 @@ impl QueueManager {
         options: serde_json::Map<String, serde_json::Value>,
         jobs: Vec<BatchJob>,
     ) -> QueueResult<Batch> {
-        self.dispatch_batch_definition(name, options, jobs, None)
+        self.dispatch_batch_definition(name, options, jobs, None, None)
+            .await
+    }
+
+    pub(crate) async fn dispatch_typed_batch(
+        &self,
+        id: super::BatchId,
+        spec: crate::bus::PendingBatch,
+    ) -> QueueResult<Batch> {
+        self.dispatch_batch_definition(spec.name, spec.options, spec.jobs, None, Some(id))
             .await
     }
 
@@ -1076,20 +1119,32 @@ impl QueueManager {
         options: serde_json::Map<String, serde_json::Value>,
         mut jobs: Vec<BatchJob>,
         continuation: Option<&BatchContinuation>,
+        id: Option<super::BatchId>,
     ) -> QueueResult<Batch> {
         let count = prepare_batch_jobs(&mut jobs, false)?;
         let repository = self.batch_repository()?;
         let configured = self.resolve_batch_destination(&options)?;
         let mut batch = new_batch(name, options, 0)?;
+        if let Some(id) = id {
+            batch.id = id.to_string();
+        }
         for phase in BatchPhase::ALL {
-            for callback in phase.names(&batch) {
-                self.batch_callback(callback)?;
+            for entry in phase.entries(&batch) {
+                if let Some(callback) = entry.as_str() {
+                    self.batch_callback(callback)?;
+                } else {
+                    serde_json::from_value::<super::EncodedCallback>(entry.clone())
+                        .map_err(backend)?;
+                }
             }
         }
-        self.run_batch_callbacks(&batch, &[BatchPhase::Before], None)
+        self.run_batch_callbacks(&batch, &[BatchPhase::Before], None, None)
             .await;
         batch.total_jobs = count;
         batch.pending_jobs = count;
+        if count == 0 && id.is_some() {
+            batch.finished_at = Some(batch.created_at);
+        }
 
         if let Some(continuation) = continuation {
             batch.options.insert(
@@ -1108,6 +1163,10 @@ impl QueueManager {
             batch: batch.clone(),
         })
         .await;
+        if count == 0 && id.is_some() {
+            self.run_batch_callbacks(&batch, &[BatchPhase::Then, BatchPhase::Finally], None, None)
+                .await;
+        }
         Ok(batch)
     }
 
@@ -1178,10 +1237,14 @@ impl QueueManager {
         for entry in jobs {
             let mut head = entry.into_head(&batch.id)?;
             self.capture_context(&mut head)?;
+            let destination = queue
+                .or(head.options().queue.as_deref())
+                .unwrap_or(&configured.default_queue)
+                .to_owned();
             let observation = observability::begin(
                 &owner,
                 Operation::JobCreate {
-                    destination: queue.unwrap_or(&configured.default_queue),
+                    destination: &destination,
                     trace: &mut head.trace_context,
                 },
             );
@@ -1192,17 +1255,30 @@ impl QueueManager {
                 .await;
             heads.push(head.for_dispatch().into_owned());
         }
-        let options = DispatchOptions {
-            queue: queue.map(str::to_owned),
-            ..Default::default()
-        };
         if let BatchBackend::Sqs(sqs) = &configured.batch_backend {
-            for job in &heads {
-                emit_queueing(&owner, configured.queue.as_ref(), job, &options).await?;
+            let mut groups = BTreeMap::<String, Vec<Payload>>::new();
+            for job in heads {
+                let queue = configured
+                    .queue_name(queue.or(job.options().queue.as_deref()))?
+                    .to_owned();
+                let options = DispatchOptions {
+                    queue: Some(queue.clone()),
+                    ..Default::default()
+                };
+                emit_queueing(&owner, configured.queue.as_ref(), &job, &options).await?;
+                groups.entry(queue).or_default().push(job);
             }
-            return sqs.send_batch(configured.queue_name(queue)?, &heads).await;
+            for (queue, jobs) in groups {
+                sqs.send_batch(&queue, &jobs).await?;
+            }
+            return Ok(());
         }
         for job in &heads {
+            let queue = queue.or(job.options().queue.as_deref());
+            let options = DispatchOptions {
+                queue: queue.map(str::to_owned),
+                ..Default::default()
+            };
             emit_queueing(&owner, configured.queue.as_ref(), job, &options).await?;
             if let BatchBackend::Database(connection) = &configured.batch_backend
                 && repository.uses_connection(connection)

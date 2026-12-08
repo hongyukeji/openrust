@@ -41,14 +41,13 @@ impl BatchPhase {
         matches!(self, Self::Progress | Self::Catch | Self::Failure)
     }
 
-    pub(crate) fn names(self, batch: &Batch) -> impl Iterator<Item = &str> {
+    pub(crate) fn entries(self, batch: &Batch) -> impl Iterator<Item = &serde_json::Value> {
         batch
             .options
             .get(self.key())
             .and_then(serde_json::Value::as_array)
             .into_iter()
             .flatten()
-            .filter_map(serde_json::Value::as_str)
     }
 }
 

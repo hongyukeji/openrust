@@ -322,6 +322,175 @@ async fn record_chain_failure(error: &openrust::Error, label: String) -> openrus
     ChainRecord(label).handle().await
 }
 
+#[derive(queue::Queueable)]
+struct BatchRecord(String);
+
+#[queue::callback]
+impl BatchRecord {
+    async fn then(self, batch: &queue::Batch) -> openrust::Result<()> {
+        assert_eq!(batch.pending_jobs(), 0);
+        ChainRecord(format!("{}:then", self.0)).handle().await
+    }
+
+    async fn catch(self, error: &openrust::Error, batch: &queue::Batch) -> openrust::Result<()> {
+        assert!(error.to_string().contains("chain failure fixture"));
+        assert!(batch.has_failures());
+        ChainRecord(format!("{}:catch", self.0)).handle().await
+    }
+
+    async fn finally(self, batch: &queue::Batch) -> openrust::Result<()> {
+        assert!(batch.is_finished());
+        ChainRecord(format!("{}:finally", self.0)).handle().await
+    }
+}
+
+#[tokio::test]
+async fn typed_batch_dispatches_callbacks_and_waits_for_commit() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let (success, failed) = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            let mut transaction = Db::begin_transaction().await.unwrap();
+            transaction
+                .scope(|_| {
+                    Box::pin(async {
+                        let id = queue::batch(ChainRecord("rolled-back".into()))
+                            .await
+                            .unwrap();
+                        assert!(queue::find_batch(id).await.unwrap().is_none());
+                        Ok(())
+                    })
+                })
+                .await
+                .unwrap();
+            transaction.roll_back(None).await.unwrap();
+            assert_eq!(Db::table("job_batches").unwrap().count().await.unwrap(), 0);
+            let mut transaction = Db::begin_transaction().await.unwrap();
+            let success = transaction
+                .scope(|_| {
+                    Box::pin(async {
+                        let id = queue::batch([ChainRecord("a".into()), ChainRecord("b".into())])
+                            .name("successful")
+                            .then(BatchRecord("success".into()))
+                            .finally(BatchRecord("success".into()))
+                            .await
+                            .unwrap();
+                        assert!(queue::find_batch(id).await.unwrap().is_none());
+                        Ok(id)
+                    })
+                })
+                .await
+                .unwrap();
+            transaction.commit().await.unwrap();
+            let snapshot = queue::find_batch(success).await.unwrap().unwrap();
+            assert_eq!(snapshot.id(), success);
+            assert_eq!(snapshot.name(), Some("successful"));
+            assert_eq!(snapshot.total_jobs(), 2);
+            let failed = queue::batch(FailingChainRecord)
+                .then(BatchRecord("failed".into()))
+                .catch(BatchRecord("failed".into()))
+                .finally(BatchRecord("failed".into()))
+                .await
+                .unwrap();
+            let empty = queue::batch(Vec::<ChainRecord>::new())
+                .on_queue("people")
+                .then(BatchRecord("empty".into()))
+                .finally(BatchRecord("empty".into()))
+                .await
+                .unwrap();
+            assert!(
+                queue::find_batch(empty)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .is_finished()
+            );
+            (success, failed)
+        })
+        .await;
+    for _ in 0..3 {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    app.app()
+        .scope(async {
+            assert!(
+                queue::find_batch(success)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .is_finished()
+            );
+            let failed = queue::find_batch(failed).await.unwrap().unwrap();
+            assert!(failed.is_finished() && failed.is_cancelled());
+            assert_eq!(failed.failed_jobs(), 1);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                8
+            );
+            for name in [
+                "a",
+                "b",
+                "success:then",
+                "success:finally",
+                "failed:catch",
+                "failed:finally",
+                "empty:then",
+                "empty:finally",
+            ] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1,
+                    "{name}"
+                );
+            }
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
 #[tokio::test]
 async fn typed_chain_callbacks_restore_input_in_independent_worker() {
     use openrust::database::migrations::MigrationEntry;

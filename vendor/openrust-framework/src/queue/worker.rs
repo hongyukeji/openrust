@@ -645,8 +645,14 @@ impl Worker {
             && failed.payload.delivery_id == job.payload().delivery_id
         {
             if let Some(batch) = &batch {
-                Box::pin(batch.record(&self.app, job.payload(), Some(&failed.exception), None))
-                    .await?;
+                Box::pin(batch.record(
+                    &self.app,
+                    job.payload(),
+                    Some(&failed.exception),
+                    None,
+                    None,
+                ))
+                .await?;
             }
             job.mark_as_failed();
             job.delete().await?;
@@ -1047,7 +1053,7 @@ impl Worker {
             }
             if let Some(batch) = batch {
                 batch
-                    .record(&self.app, job.payload(), None, edit.as_ref())
+                    .record(&self.app, job.payload(), None, edit.as_ref(), None)
                     .await?;
             }
             self.release_unique_lock(job.payload()).await;
@@ -1155,7 +1161,14 @@ impl Worker {
         let failed = FailedJob::new(job, error);
         self.failed.log(&failed).await?;
         if let Some(batch) = batch {
-            Box::pin(batch.record(&self.app, job.payload(), Some(&failed.exception), None)).await?;
+            Box::pin(batch.record(
+                &self.app,
+                job.payload(),
+                Some(&failed.exception),
+                None,
+                Some(error),
+            ))
+            .await?;
         }
         job.settle_worker_failure(error).await?;
         let payload = job.payload();
@@ -1275,6 +1288,7 @@ impl BatchCompletion {
         job: &super::Payload,
         failure: Option<&str>,
         edit: Option<&ChainUpdate>,
+        cause: Option<&QueueError>,
     ) -> QueueResult<()> {
         let Some(transition) = self
             .repository
@@ -1302,7 +1316,7 @@ impl BatchCompletion {
                     .await;
                 }
                 self.queue
-                    .run_batch_callbacks(&transition.batch, &[phase], failure)
+                    .run_batch_callbacks(&transition.batch, &[phase], failure, cause)
                     .await;
                 if matches!(phase, BatchPhase::Catch)
                     && let Some(cause) = failure

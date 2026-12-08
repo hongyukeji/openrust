@@ -14,7 +14,8 @@ use super::{Batch, BatchPhase};
     reason = "Keeps ordinary jobs inline in the batch builder"
 )]
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-pub(crate) enum BatchJob {
+#[doc(hidden)]
+pub enum BatchJob {
     Job(Payload),
     Chain(VecDeque<Payload>),
 }

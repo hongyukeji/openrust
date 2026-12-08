@@ -12,6 +12,8 @@ Within a handler, call `Attempt::prepend_to_chain` or `Attempt::append_to_chain`
 
 Register terminal failure callbacks with `queue::chain(first).catch(callback).await?`. Use `#[openrust::queue::callback]` on an input deriving `Queueable` with an async `catch(self, error: &openrust::Error)` method, or on an async function that takes owned captured arguments and the error reference. The worker restores model fields from the database when the callback runs. Missing models skip the callback by default.
 
+Create a typed batch with `queue::batch([first, second]).name("Import").then(callback).await?`. Awaiting returns a `BatchId`. Use `queue::find_batch(id).await?` to read its persisted progress. A batch supports typed `then`, `catch` and `finally` callbacks. Dispatch inside a database transaction waits until commit.
+
 Define a synchronous `middleware(&self)` method to select middleware from the restored job data. Return a `Middleware`, a tuple, an optional middleware, or a `MiddlewareGroup`. The first middleware wraps subsequent middleware and the handler through `Next::run().await`. Use `#[openrust::queue::middleware]` on an async function returning `openrust::Result<()>`. Services, configuration sections and `&Attempt` go before `Next`; owned constructor parameters go after it.
 
 Artisan creates job modules under `app/jobs`. A queued job carries serializable data and registers a handler for the worker. A `--sync` job executes directly when its `dispatch` future is awaited. Use `--test` for a matching feature test and `--force` to overwrite existing files.

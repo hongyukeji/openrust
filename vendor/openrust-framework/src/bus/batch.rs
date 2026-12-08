@@ -25,6 +25,39 @@ pub struct Batch {
 }
 
 impl Batch {
+    pub fn id(&self) -> crate::queue::BatchId {
+        self.id.parse().expect("valid persisted batch ID")
+    }
+
+    pub fn name(&self) -> Option<&str> {
+        (!self.name.is_empty()).then_some(self.name.as_str())
+    }
+
+    pub const fn total_jobs(&self) -> u64 {
+        self.total_jobs as u64
+    }
+    pub const fn pending_jobs(&self) -> u64 {
+        self.pending_jobs as u64
+    }
+    pub const fn failed_jobs(&self) -> u64 {
+        self.failed_jobs as u64
+    }
+    pub const fn created_at(&self) -> Timestamp {
+        self.created_at
+    }
+    pub const fn cancelled_at(&self) -> Option<Timestamp> {
+        self.cancelled_at
+    }
+    pub const fn finished_at(&self) -> Option<Timestamp> {
+        self.finished_at
+    }
+    pub fn is_finished(&self) -> bool {
+        self.finished()
+    }
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled()
+    }
+
     /// Appends jobs to the persisted batch and returns its updated snapshot.
     #[allow(clippy::should_implement_trait, reason = "保留既定公开接口及命名")]
     pub async fn add(&self, jobs: impl IntoIterator<Item = Payload>) -> QueueResult<Option<Self>> {

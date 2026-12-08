@@ -29,7 +29,11 @@ pub mod failed;
 mod failover_queue;
 pub(crate) mod isolated_job;
 mod job_popper;
+mod typed_batch;
 mod typed_callback;
+pub use typed_batch::{
+    BatchId, IntoBatchJob, IntoBatchJobs, PendingBatch, batch, cancel_batch, find_batch,
+};
 mod typed_chain;
 pub use crate::bus::Batch;
 pub use openrust_routing_macros::queue_callback as callback;
