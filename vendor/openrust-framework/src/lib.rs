@@ -70,7 +70,7 @@ pub mod model {
 }
 pub mod notifications;
 pub mod numeric;
-pub use openrust_routing_macros::{Enum, Newtype, embed, input, query, test};
+pub use openrust_routing_macros::{Enum, Newtype, embed, input, once, query, test};
 pub mod pagination;
 pub mod pipeline;
 pub mod prelude;

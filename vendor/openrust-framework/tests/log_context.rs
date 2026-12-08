@@ -444,3 +444,61 @@ async fn native_once_retries_panics_and_computations_with_no_remaining_waiters()
         })
         .await;
 }
+
+#[tokio::test]
+async fn once_attribute_memoizes_arguments_patterns_and_associated_functions() {
+    use openrust::{
+        context, foundation::configuration::Routing, support::facades::Route, testing::TestApp,
+    };
+
+    #[openrust::once]
+    async fn lookup(id: u64, (first, last): (String, String)) -> Result<String, &'static str> {
+        let attempts = context::get::<u32>("attribute_attempts").unwrap_or_default();
+        context::add("attribute_attempts", attempts + 1);
+        if id == 0 {
+            Err("missing")
+        } else {
+            Ok(format!("{id}: {first} {last}"))
+        }
+    }
+
+    #[derive(Clone, Debug, PartialEq)]
+    struct Team(u32);
+    impl Team {
+        #[openrust::once]
+        async fn current() -> Self {
+            let attempts = context::get::<u32>("team_attempts").unwrap_or_default() + 1;
+            context::add("team_attempts", attempts);
+            Self(attempts)
+        }
+    }
+
+    #[openrust::once]
+    async fn patterns(mut name: String, _: &'static str, ref value: u32) -> String {
+        name.push_str(&value.to_string());
+        name
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().web(|| {
+            Route::get("/", || async {
+                let names = || ("Ada".to_owned(), "Lovelace".to_owned());
+                assert_eq!(lookup(1, names()).await.unwrap(), "1: Ada Lovelace");
+                assert_eq!(lookup(1, names()).await.unwrap(), "1: Ada Lovelace");
+                assert_eq!(lookup(0, names()).await, Err("missing"));
+                assert_eq!(lookup(0, names()).await, Err("missing"));
+                assert_eq!(lookup(2, names()).await.unwrap(), "2: Ada Lovelace");
+                assert_eq!(context::get::<u32>("attribute_attempts"), Some(3));
+                assert_eq!(Team::current().await, Team(1));
+                assert_eq!(Team::current().await, Team(1));
+                assert_eq!(patterns("team".to_owned(), "name", 2).await, "team2");
+                "ok"
+            })?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    for _ in 0..2 {
+        app.get("/").await.unwrap().assert_ok();
+    }
+}

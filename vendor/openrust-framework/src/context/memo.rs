@@ -14,6 +14,14 @@ use futures_util::{
 use crate::{errors::panic::message, support::facades::current_memos};
 
 /// 在当前执行作用域中计算一次，后续调用共享结果，包括错误。
+///
+/// ```compile_fail
+/// async fn find(id: u64) -> u64 {
+///     openrust::once(move || async move { id }).await
+/// }
+/// #[tokio::main]
+/// async fn main() { let _ = find(1).await; }
+/// ```
 #[track_caller]
 pub fn once<F, Fut, T>(compute: F) -> impl Future<Output = T>
 where

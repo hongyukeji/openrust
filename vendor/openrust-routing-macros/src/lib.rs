@@ -25,6 +25,7 @@ mod model;
 mod model_fill;
 mod model_update;
 mod morph;
+mod once;
 mod policy;
 mod queue_callback;
 mod queueable;
@@ -37,6 +38,15 @@ mod status;
 mod testing;
 mod validation;
 mod workflow;
+
+/// 将异步函数的结果按其参数记忆化到当前应用执行作用域。
+#[proc_macro_attribute]
+pub fn once(args: TokenStream, input: TokenStream) -> TokenStream {
+    parse_macro_input!(args as syn::parse::Nothing);
+    once::expand(parse_macro_input!(input as syn::ItemFn))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 #[proc_macro_attribute]
 pub fn listener(args: TokenStream, input: TokenStream) -> TokenStream {

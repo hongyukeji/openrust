@@ -31,6 +31,15 @@ async fn squared(number: u64) -> u64 {
 
 Closures must not capture external variables. Results must be cloneable, including any errors returned as `Result`. Concurrent callers share the computation. If every waiter cancels, the next call starts a new computation. A panic is propagated to waiting callers and the next call can retry. Both functions require an application context.
 
+Apply `#[openrust::once]` to an async function to memoize its result using all of its arguments as the key. The arguments must implement `Hash` and be owned or have a static lifetime. Associated functions without a receiver are supported.
+
+```rust
+#[openrust::once]
+async fn display_name(id: u64, name: String) -> String {
+    format!("{id}: {name}")
+}
+```
+
 ## Capturing Context
 
 Use the `Context` facade inside an HTTP request or Artisan command to attach data to the current execution. For example, middleware can call `Context::add("trace_id", trace_id.into())?`. Use `add_many` to add a map or `add_if` to keep an existing entry. Context keys are exact strings.

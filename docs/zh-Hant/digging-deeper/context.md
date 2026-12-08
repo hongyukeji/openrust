@@ -31,6 +31,15 @@ async fn squared(number: u64) -> u64 {
 
 閉包不能擷取外部變數。結果必須可複製，包括以 `Result` 回傳的錯誤。並行呼叫共用同一次計算。如果所有等候者均已取消，下次呼叫會重新計算。計算發生 panic 時傳播給等候者，下次呼叫可以重試。兩個函式均需要應用上下文。
 
+在非同步函式上使用 `#[openrust::once]`，以函式的全部參數為鍵記憶化結果。參數須實作 `Hash`，並擁有所有權或具有靜態生命週期。支援不接收 `self` 的關聯函式。
+
+```rust
+#[openrust::once]
+async fn display_name(id: u64, name: String) -> String {
+    format!("{id}: {name}")
+}
+```
+
 ## 擷取上下文
 
 在 HTTP 請求或 Artisan 命令中，透過 `Context` Facade 為目前執行加入資料。例如，中介軟體可以呼叫 `Context::add("trace_id", trace_id.into())?`。`add_many` 批次加入，`add_if` 保留既有值。鍵依字串精確比對。

@@ -31,6 +31,15 @@ async fn squared(number: u64) -> u64 {
 
 闭包不能捕获外部变量。结果必须可克隆，包括以 `Result` 返回的错误。并发调用共享同一次计算。如果所有等待者均已取消，下次调用会重新计算。计算发生 panic 时传播给等待者，下次调用可以重试。两个函数均需要应用上下文。
 
+在异步函数上使用 `#[openrust::once]`，以函数的全部参数为键记忆化结果。参数须实现 `Hash`，并拥有所有权或具有静态生命周期。支持不接收 `self` 的关联函数。
+
+```rust
+#[openrust::once]
+async fn display_name(id: u64, name: String) -> String {
+    format!("{id}: {name}")
+}
+```
+
 ## 捕获上下文
 
 在 HTTP 请求或 Artisan 命令中，通过 `Context` Facade 为当前执行添加数据。例如，中间件可以调用 `Context::add("trace_id", trace_id.into())?`。`add_many` 批量添加，`add_if` 保留已有值。键按字符串精确匹配。
