@@ -10,7 +10,9 @@ use jiff::Timestamp;
 use super::{RunId, Status};
 use crate::Result;
 
+mod database;
 mod memory;
+pub use database::DatabaseStore;
 pub use memory::MemoryStore;
 
 /// 新建运行及启动时领取的 token。

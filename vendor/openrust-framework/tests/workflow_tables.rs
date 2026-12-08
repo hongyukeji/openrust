@@ -1,6 +1,14 @@
 use std::{collections::BTreeMap, path::Path};
 
 use openrust::{
+    config::workflow::DatabaseStore as WorkflowSettings,
+    time::Timestamp,
+    workflow::{
+        RunId, Status,
+        store::{Claim, Created, DatabaseStore, NewRun},
+    },
+};
+use openrust::{
     config::{ConfigError, Environment, Value},
     database::{DatabaseManager, migrations::MigrationEntry},
     testing::TestApp,
@@ -45,6 +53,58 @@ async fn verify_tables(
         .unwrap()
         .connection(None)
         .unwrap();
+    let store = DatabaseStore::new(db.clone(), WorkflowSettings::new()).unwrap();
+    let now = Timestamp::now();
+    let run = || {
+        NewRun::__starting(
+            RunId::generate(),
+            "fixture".into(),
+            "{}".into(),
+            "{}".into(),
+            ("database".into(), "default".into()),
+            now,
+        )
+    };
+    let mut first = run();
+    let id = first.id;
+    first.unique = Some("unique-workflow".into());
+    first.tokens.push("workflow-token".into());
+    first.attributes.insert("tenant".into(), "fixture".into());
+    assert_eq!(store.create(first).await.unwrap(), Created::Saved);
+    let mut duplicate = run();
+    duplicate.unique = Some("unique-workflow".into());
+    assert_eq!(
+        store.create(duplicate).await.unwrap(),
+        Created::Existing(id)
+    );
+    let mut conflict = run();
+    let conflict_id = conflict.id;
+    conflict.tokens.push("workflow-token".into());
+    assert!(
+        matches!(store.create(conflict).await.unwrap(), Created::Taken { owner, .. } if owner == id)
+    );
+    assert!(store.find(conflict_id).await.unwrap().is_none());
+    let stored = store.find(id).await.unwrap().unwrap();
+    assert_eq!(stored.status, Status::Pending);
+    assert_eq!(stored.attributes["tenant"], "fixture");
+    assert!(matches!(
+        store
+            .claim(id, std::time::Duration::from_secs(60))
+            .await
+            .unwrap(),
+        Claim::Claimed { .. }
+    ));
+    assert_eq!(
+        store
+            .claim(id, std::time::Duration::from_secs(60))
+            .await
+            .unwrap(),
+        Claim::Held
+    );
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().status,
+        Status::Running
+    );
     let mut schema = db.get_schema_builder();
     let tables: [(&str, &[&str], &[&str]); 5] = [
         (
