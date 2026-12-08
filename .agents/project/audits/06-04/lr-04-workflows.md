@@ -117,3 +117,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `1fb38476b5523c4263cec77c8cc19954a71b77a0` 接续，共享父进程 HTTP 与独立 Worker 的数据库配置，在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 实际执行迁移、启动、恢复、重试、延迟队列、事务提交和回滚、上下文隔离与迁移回滚。
 - Rust 1.95.0／WSL2 的 SQLite `workflow_store` 九项通过，MySQL 与 PostgreSQL 各一项完整数据库消费者实际通过。首次 MySQL 夹具使用了 Unix 纪元时间，改为当前时间之前五分钟后复测通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-multidb/`。异常退出和并发 Worker 仍待验收。
+
+## 异常退出、真实租约过期与并发恢复
+
+- 从 `dab677f79f338b49512d12e74f32673c5cb00b81` 接续，独立 Artisan Worker 保存首个步骤后进入下一步骤并阻塞，父测试实际终止进程。验证过期前领取返回 Held，等待真实租约过期 61 秒，再由 Artisan 恢复命令派发任务并启动两个独立 Worker 并发消费。验证最终输出来自已持久化首步骤，日志仅保留两个完成步骤。
+- Rust 1.95.0／WSL2 的 SQLite 九项完整测试通过，MySQL 8.4.13 与 PostgreSQL 18.7 各一项故障恢复消费者通过。首次 SQLite 测试的夹具路由登记错误，修正后通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-crash/`。

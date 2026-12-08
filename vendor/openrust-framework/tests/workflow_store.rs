@@ -91,7 +91,7 @@ async fn workflow_worker_artisan_fixture() {
     assert_eq!(app.handle_command(&arguments).await.unwrap(), 0);
 }
 
-async fn independent_worker(root: &std::path::Path) {
+fn worker_process(root: &std::path::Path) -> tokio::process::Command {
     let mut command = tokio::process::Command::new(std::env::current_exe().unwrap());
     command
         .args([
@@ -102,6 +102,11 @@ async fn independent_worker(root: &std::path::Path) {
         ])
         .env("WORKFLOW_WORKER_FIXTURE", root)
         .kill_on_drop(true);
+    command
+}
+
+async fn independent_worker(root: &std::path::Path) {
+    let mut command = worker_process(root);
     let output = tokio::time::timeout(Duration::from_secs(15), command.output())
         .await
         .unwrap()
@@ -112,6 +117,34 @@ async fn independent_worker(root: &std::path::Path) {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct CrashWorkflow;
+
+#[openrust::workflow::workflow(name = "test.workflow.crash", queue = "workflow")]
+impl CrashWorkflow {
+    async fn handle(self, run: &openrust::workflow::Run) -> openrust::Result<u32> {
+        let first = run
+            .step("persist-before-crash", async {
+                Ok(if std::env::var_os("WORKFLOW_CRASH_MARKER").is_some() {
+                    41u32
+                } else {
+                    99
+                })
+            })
+            .await?;
+        let next = run
+            .step("interrupted", async {
+                if let Some(marker) = std::env::var_os("WORKFLOW_CRASH_MARKER") {
+                    std::fs::write(marker, b"running")?;
+                    std::future::pending::<()>().await;
+                }
+                Ok(1u32)
+            })
+            .await?;
+        Ok(first + next)
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -272,6 +305,13 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
             .with_routing(Routing::default().web(|| {
                 Route::get("/start-worker", || async {
                     let id = ReplayWorkflow.start().on_queue("workflow").await?;
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        id,
+                    )?)
+                })?;
+                Route::get("/start-crash", || async {
+                    let id = CrashWorkflow.start().await?;
                     Ok::<_, openrust::Error>(openrust::http::Response::json(
                         openrust::http::StatusCode::OK,
                         id,
@@ -635,6 +675,46 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
     let finished = stored.find(delayed).await.unwrap().unwrap();
     assert_eq!(finished.status, Status::Completed);
     assert_eq!(finished.output.as_deref(), Some("42"));
+
+    let crashed: RunId = app.get("/start-crash").await.unwrap().json().unwrap();
+    let marker = app.root().join("workflow-crash-ready");
+    let mut worker = worker_process(app.root());
+    worker.env("WORKFLOW_CRASH_MARKER", &marker);
+    let mut worker = worker.spawn().unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !marker.exists() {
+            assert!(worker.try_wait().unwrap().is_none());
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        stored.find(crashed).await.unwrap().unwrap().status,
+        Status::Running
+    );
+    assert_eq!(stored.entries(crashed).await.unwrap().len(), 1);
+    worker.kill().await.unwrap();
+    assert!(!worker.wait().await.unwrap().success());
+    assert!(matches!(
+        stored
+            .claim(crashed, Duration::from_secs(60))
+            .await
+            .unwrap(),
+        Claim::Held
+    ));
+
+    // 等待真实租约过期，让两个新 Worker 同时消费恢复任务与原有队列任务。
+    tokio::time::sleep(Duration::from_secs(61)).await;
+    app.artisan(["workflow:recover"]).await.assert_successful();
+    tokio::join!(
+        independent_worker(app.root()),
+        independent_worker(app.root())
+    );
+    let recovered = stored.find(crashed).await.unwrap().unwrap();
+    assert_eq!(recovered.status, Status::Completed);
+    assert_eq!(recovered.output.as_deref(), Some("42"));
+    assert_eq!(stored.entries(crashed).await.unwrap().len(), 2);
     app.artisan(["migrate:rollback", "--force"])
         .await
         .assert_successful();
