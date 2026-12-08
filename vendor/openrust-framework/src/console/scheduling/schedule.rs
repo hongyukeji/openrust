@@ -383,6 +383,22 @@ impl Schedule {
         self.when(move |app| !condition(app))
     }
 
+    pub fn between(&mut self, start: impl AsRef<str>, end: impl AsRef<str>) -> &mut Self {
+        let start = start.as_ref().to_owned();
+        let end = end.as_ref().to_owned();
+        self.with_pending(move |event| {
+            event.between(&start, &end);
+        })
+    }
+
+    pub fn unless_between(&mut self, start: impl AsRef<str>, end: impl AsRef<str>) -> &mut Self {
+        let start = start.as_ref().to_owned();
+        let end = end.as_ref().to_owned();
+        self.with_pending(move |event| {
+            event.unless_between(&start, &end);
+        })
+    }
+
     pub fn name(&mut self, name: impl Into<String>) -> &mut Self {
         let name = name.into();
         self.with_pending(move |event| {
@@ -454,6 +470,9 @@ impl Schedule {
             register()?;
             let schedule = REGISTRATION.with(|current| current.take());
             for event in schedule.events() {
+                if let Some(error) = &event.invalid_window {
+                    return Err(ConsoleError::new(error.to_string()));
+                }
                 if matches!(event.action, Action::Callback(..) | Action::Job(..))
                     && (event.one_server || event.overlap.is_some())
                     && event.description.as_deref().is_none_or(|name| name.trim().is_empty())

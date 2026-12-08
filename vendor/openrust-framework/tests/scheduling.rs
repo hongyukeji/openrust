@@ -167,6 +167,64 @@ fn routes() -> Result<(), ConsoleError> {
     }
     Schedule::configure(|schedule| {
         let at = std::env::var("SCHEDULING_TIME").unwrap().parse().unwrap();
+        if profile == "windows" || profile == "window-invalid" || profile == "window-snapshot" {
+            let clock = Arc::new(AtomicU64::new(at));
+            let current = clock.clone();
+            schedule.use_clock(move || {
+                UNIX_EPOCH + Duration::from_secs(current.load(Ordering::Relaxed))
+            });
+            if profile == "window-invalid" {
+                schedule
+                    .command("fixture:hello", [])
+                    .between("24:00", "08:00");
+                return Ok(());
+            }
+            if profile == "window-snapshot" {
+                schedule.call(move |_, _| {
+                    clock.fetch_add(60, Ordering::Relaxed);
+                    Box::pin(async { Ok(()) })
+                });
+                schedule
+                    .call(|_, output| {
+                        output.comment("snapshot marker");
+                        Box::pin(async { Ok(()) })
+                    })
+                    .between("08:00", "08:00")
+                    .timezone(jiff::tz::TimeZone::UTC)
+                    .daily_at("08:00")?;
+                schedule
+                    .call(|_, output| {
+                        output.comment("unexpected next minute");
+                        Box::pin(async { Ok(()) })
+                    })
+                    .timezone(jiff::tz::TimeZone::UTC)
+                    .daily_at("08:01")?;
+                return Ok(());
+            }
+            schedule
+                .call(|_, output| {
+                    output.comment("night marker");
+                    Box::pin(async { Ok(()) })
+                })
+                .between("23:00", "04:00")
+                .timezone(jiff::tz::TimeZone::get("Asia/Shanghai").unwrap());
+            schedule
+                .call(|_, output| {
+                    output.comment("day marker");
+                    Box::pin(async { Ok(()) })
+                })
+                .unless_between("23:00", "04:00");
+            schedule.between("23:00", "04:00").group(|schedule| {
+                schedule
+                    .call(|_, output| {
+                        output.comment("group marker");
+                        Box::pin(async { Ok(()) })
+                    })
+                    .unless_between("23:00", "23:59");
+                Ok(())
+            })?;
+            return Ok(());
+        }
         let start = std::time::Instant::now();
         let advances = profile == "work";
         schedule.use_clock(move || {
@@ -1222,6 +1280,38 @@ async fn artisan_sub_minute_tasks_remember_maintenance_until_the_next_run() {
     assert_eq!(maintenance_receipts(&root, "ordinary"), 1);
     run(&root, "maintenance", MONDAY + 60, &["schedule:run"]).await;
     assert_eq!(maintenance_receipts(&root, "ordinary"), 2);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn artisan_schedule_time_windows_use_the_starting_utc_minute() {
+    let root = root(None);
+    let stdout = |output: Output| String::from_utf8(output.stdout).unwrap();
+    let midnight = MONDAY + 16 * 3600;
+    for (at, night, group) in [
+        (midnight - 3601, false, false),
+        (midnight - 3600, true, false),
+        (midnight, true, true),
+        (midnight + 4 * 3600 + 59, true, true),
+        (midnight + 4 * 3600 + 60, false, false),
+    ] {
+        let out = stdout(run(&root, "windows", at, &["schedule:run"]).await);
+        assert_eq!(out.contains("night marker"), night, "{out}");
+        assert_eq!(out.contains("day marker"), !night, "{out}");
+        assert_eq!(out.contains("group marker"), group, "{out}");
+    }
+    let out = stdout(run(&root, "window-snapshot", MONDAY, &["schedule:run"]).await);
+    assert!(out.contains("snapshot marker"), "{out}");
+    assert!(!out.contains("unexpected next minute"), "{out}");
+    let invalid = artisan(&root, "window-invalid", MONDAY, &["schedule:run"])
+        .output()
+        .await
+        .unwrap();
+    assert!(!invalid.status.success());
+    assert!(
+        String::from_utf8_lossy(&invalid.stderr).contains("24:00"),
+        "{invalid:?}"
+    );
     std::fs::remove_dir_all(root).unwrap();
 }
 

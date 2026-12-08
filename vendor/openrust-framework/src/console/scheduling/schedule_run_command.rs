@@ -653,7 +653,7 @@ impl ScheduleRunCommand {
         if let Some(interval) = event.interval {
             entry.next_run = Instant::now() + interval;
         }
-        if !event.filters_pass(app) {
+        if !event.filters_pass(app, Timestamp::try_from(time).map_err(error)?) {
             dispatch_skipped(event).await?;
             return Ok(false);
         }

@@ -4,7 +4,7 @@ use croner::{
     Cron,
     parser::{CronParser, Seconds, Year},
 };
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::{Timestamp, civil::Time, tz::TimeZone};
 use serde_json::{Map, Value};
 
 use crate::{
@@ -65,6 +65,23 @@ enum AfterHook {
 
 type Condition = dyn Fn(&Application) -> bool + Send + Sync;
 
+struct TimeWindow {
+    start: Time,
+    end: Time,
+    inside: bool,
+}
+
+impl TimeWindow {
+    fn admits(&self, time: Time) -> bool {
+        let within = if self.start <= self.end {
+            self.start <= time && time <= self.end
+        } else {
+            self.start <= time || time <= self.end
+        };
+        within == self.inside
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum HookKind {
     Before,
@@ -94,6 +111,8 @@ pub struct Event {
     even_in_maintenance_mode: bool,
     even_when_paused: bool,
     pub(super) environments: Vec<String>,
+    windows: Vec<TimeWindow>,
+    pub(super) invalid_window: Option<ConsoleError>,
     filters: Vec<Box<Condition>>,
     attributes: Map<String, Value>,
     before_hooks: Vec<Arc<Callback>>,
@@ -117,6 +136,8 @@ impl Event {
             even_in_maintenance_mode: false,
             even_when_paused: false,
             environments: Vec::new(),
+            windows: Vec::new(),
+            invalid_window: None,
             filters: Vec::new(),
             attributes: Map::new(),
             before_hooks: Vec::new(),
@@ -613,6 +634,24 @@ impl Event {
         self
     }
 
+    /// 仅在 UTC 时间窗口内运行，包含开始和结束分钟，支持跨午夜。
+    pub fn between(&mut self, start: impl AsRef<str>, end: impl AsRef<str>) -> &mut Self {
+        self.window(start.as_ref(), end.as_ref(), true)
+    }
+
+    /// 跳过 UTC 时间窗口内的运行，包含开始和结束分钟。
+    pub fn unless_between(&mut self, start: impl AsRef<str>, end: impl AsRef<str>) -> &mut Self {
+        self.window(start.as_ref(), end.as_ref(), false)
+    }
+
+    fn window(&mut self, start: &str, end: &str, inside: bool) -> &mut Self {
+        match (parse_window_time(start), parse_window_time(end)) {
+            (Ok(start), Ok(end)) => self.windows.push(TimeWindow { start, end, inside }),
+            (Err(error), _) | (_, Err(error)) => self.invalid_window = Some(error),
+        }
+        self
+    }
+
     pub fn skip(
         &mut self,
         condition: impl Fn(&Application) -> bool + Send + Sync + 'static,
@@ -671,8 +710,11 @@ impl Event {
         self.environments.is_empty() || self.environments.iter().any(|name| name == environment)
     }
 
-    pub(super) fn filters_pass(&self, app: &Application) -> bool {
-        self.filters.iter().all(|condition| condition(app))
+    pub(super) fn filters_pass(&self, app: &Application, minute: Timestamp) -> bool {
+        let utc = minute.to_zoned(TimeZone::UTC).time();
+        let minute = jiff::civil::time(utc.hour(), utc.minute(), 0, 0);
+        self.windows.iter().all(|window| window.admits(minute))
+            && self.filters.iter().all(|condition| condition(app))
     }
 
     pub(super) fn command_name(&self) -> String {
@@ -750,6 +792,14 @@ pub(super) fn parse_cron(expression: &str) -> Result<Cron, ConsoleError> {
 pub(super) fn daily_expression(time: &str) -> Result<String, ConsoleError> {
     let time = jiff::civil::Time::strptime("%H:%M", time).map_err(super::error)?;
     Ok(format!("{} {} * * *", time.minute(), time.hour()))
+}
+
+fn parse_window_time(value: &str) -> Result<Time, ConsoleError> {
+    let invalid = || ConsoleError::new(format!("无效的调度时间窗口 `{value}`，应为 HH:MM。"));
+    let (hour, minute) = value.split_once(':').ok_or_else(invalid)?;
+    let hour = hour.parse::<i8>().map_err(|_| invalid())?;
+    let minute = minute.parse::<i8>().map_err(|_| invalid())?;
+    Time::new(hour, minute, 0, 0).map_err(|_| invalid())
 }
 
 pub(super) fn repeat_interval(seconds: u32) -> Result<Duration, ConsoleError> {

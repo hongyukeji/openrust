@@ -24,6 +24,8 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
 
 用 `cron` 設定五欄位運算式，用 `daily_at` 設定每日的本地時間，用 `every_minute` 或 `every_ten_seconds` 等子分鐘頻率執行重複任務。排程時區依序取 `app.schedule_timezone`、`app.timezone`、UTC。用 `timezone` 覆寫單個任務的時區。用 `environments`、`when` 和 `skip` 限制執行條件。日光節約時間切換時，同一本地時間可能出現兩次，也可能被跳過。
 
+用 `between("23:00", "04:00")` 限制任務在包含端點的 UTC 時間視窗內執行，用 `unless_between("23:00", "04:00")` 跳過視窗內的執行。視窗可以跨午夜，以 `schedule:run` 啟動時的分鐘為準，子分鐘重複執行也沿用該分鐘。排程群組內條件累積。無效的視窗時間會導致 Artisan 排程註冊失敗。
+
 ### 維護模式 {#maintenance-mode}
 
 應用程式進入[維護模式](../getting-started/configuration.md#maintenance-mode)後，預設略過排程工作。需要在維護期間執行的工作，可在 `Schedule::configure` 中呼叫 `even_in_maintenance_mode()`。

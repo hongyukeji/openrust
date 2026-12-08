@@ -122,6 +122,11 @@
 - 从 `ba39f7264b2f7f0107b7ffc9e984e4ca1f550c61` 接续。`Event` 与 `Schedule` 的 `without_overlapping_for` 支持原生时长，同时保留整数分钟和非正租期错误契约。原生租期直接进入现有调度缓存互斥实现。 [固定任务实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/schedule/src/schedule/task.rs)
 - Rust 1.95.0／WSL2 使用独立 Redis 8.10.3，`cargo test --locked --offline -p openrust-framework --no-default-features --test scheduling` 的 `artisan_instances_coordinate_overlap_election_and_interrupt_on_redis` 和 `artisan_schedule_groups_inherit_and_restore_attributes` 分别实测通过。实际 Artisan 进程检查 Redis 90 秒租期、并行互斥、释放及任务组继承。任务组断言兼容测试运行器首行前缀。三语站点构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-schedule-overlap/`。
 
+### 调度 UTC 时间窗口
+
+- 从 `314f847d60ccf69d6e12ecfb198ceb6c7abba23b` 接续。固定 Rust 支持 `between` 与 `unless_between`，包含 UTC 起止分钟、跨午夜及调度开始分钟快照。OpenRust 补齐 Event 与调度组入口，沿用条件及跳过事件执行链，无效时间在 Artisan 注册阶段返回错误。 [固定任务契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/schedule/src/schedule/task.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test scheduling` 的 `artisan_schedule_time_windows_use_the_starting_utc_minute` 及既有普通和子分钟调度组两个测试，均通过。首次快照夹具使用既有东京调度默认时区，显式设置 UTC 后复验通过。三语文档构建及两个部署前缀的六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-windows/`。
+
 ### SSE 保活原生时间参数
 
 - 从 `b2ec35e2c008a168d933ae3a320e94df01060279` 接续。固定 Rust 的 `EventStream::keep_alive` 按应用 UTC 时钟计算日历区间。现有原生区间公开入口改用共享时钟，应用外使用系统时钟。 [固定 SSE 实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/sse.rs)

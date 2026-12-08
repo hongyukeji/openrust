@@ -24,6 +24,8 @@ Use `call` for an async callback, `command` for a registered Artisan command, `e
 
 Use `cron` for a five-field expression, `daily_at` for a daily wall-clock time, and `every_minute` or a sub-minute frequency such as `every_ten_seconds` for repeated tasks. The scheduler uses `app.schedule_timezone`, then `app.timezone`, then UTC. Use `timezone` to override it for one task. `environments`, `when` and `skip` filter execution. At daylight-saving transitions a local time can occur twice or be skipped.
 
+Use `between("23:00", "04:00")` to run within an inclusive UTC time window and `unless_between("23:00", "04:00")` to skip it. Windows may cross midnight and use the minute in which `schedule:run` started, including sub-minute repetitions. Conditions accumulate within schedule groups. Invalid window times cause Artisan schedule registration to fail.
+
 ### Maintenance mode {#maintenance-mode}
 
 By default, scheduled tasks are skipped while the application is in [maintenance mode](../getting-started/configuration.md#maintenance-mode). To keep a task eligible during maintenance, add `even_in_maintenance_mode()` inside `Schedule::configure`.
