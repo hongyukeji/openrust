@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeMap,
     ffi::OsString,
+    future::Future,
     io,
     path::{Path, PathBuf},
     sync::Arc,
@@ -55,6 +56,24 @@ pub struct ApplicationBuilder {
     grpc: Option<grpc::Registrar>,
     exceptions: Option<Exceptions>,
     runners: Option<RunnerRegistrar>,
+}
+
+/// 应用启动钩子可返回空值或应用错误。
+pub trait BootCallbackResult {
+    #[doc(hidden)]
+    fn into_result(self) -> crate::support::ProviderResult;
+}
+
+impl BootCallbackResult for () {
+    fn into_result(self) -> crate::support::ProviderResult {
+        Ok(())
+    }
+}
+
+impl BootCallbackResult for crate::Result<()> {
+    fn into_result(self) -> crate::support::ProviderResult {
+        self.map_err(Into::into)
+    }
 }
 
 impl ApplicationBuilder {
@@ -212,7 +231,21 @@ impl ApplicationBuilder {
         self.lifecycle[1].push(LifecycleCallback::Sync(Box::new(callback)));
         self
     }
-    pub fn booted(
+    /// 等待所有服务提供者启动后，按注册顺序执行异步钩子。
+    pub fn booted<F, Fut, R>(mut self, callback: F) -> Self
+    where
+        F: FnOnce(Arc<crate::container::Container>) -> Fut + Send + 'static,
+        Fut: Future<Output = R> + Send + 'static,
+        R: BootCallbackResult + 'static,
+    {
+        self.lifecycle[3].push(LifecycleCallback::Async(Box::new(move |container| {
+            Box::pin(async move { callback(container).await.into_result() })
+        })));
+        self
+    }
+
+    /// 注册使用 Application 引用的同步启动钩子。
+    pub fn booted_sync(
         mut self,
         callback: impl FnOnce(&Application) -> crate::support::ProviderResult + Send + Sync + 'static,
     ) -> Self {
@@ -280,7 +313,7 @@ impl ApplicationBuilder {
     }
     pub fn prefers_json_responses(self, prefer: bool) -> Self {
         if prefer {
-            self.booted(|app| {
+            self.booted_sync(|app| {
                 app.shared
                     .prefer_json
                     .store(true, std::sync::atomic::Ordering::Release);

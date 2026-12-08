@@ -567,3 +567,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `9de7a1c2b9cea415a7f1e8965adcb1721d805b22` 接续，按固定上游进程消费者用例验证两个独立应用的 HTTP 请求并发使用各自的进程替身，以及真实子进程正常结束后及时关闭输出流。
 - Rust 1.95.0／WSL2 进程消费者三十一项通过。日志见 `target/tmp/rel-v01-wsl/lr04-process-consumers/`。异步启动钩子契约和剩余平台行为继续开放。
+
+## 应用异步启动钩子
+
+- 从 `3d2bd40f800776d1fa91c6f010526501d21186bd` 接续，核对固定上游 `src/foundation/mod.rs` 的异步 `booted`。钩子接收应用共享容器，在 Provider 启动后按登记顺序执行并等待完成，支持空值及应用错误。原同步入口迁移至 `booted_sync`。
+- Rust 1.95.0／WSL2 框架消费者 81 项和应用服务解析 4 项通过，隔离 Redis 专项一项保持忽略。覆盖实际启动钩子执行进程、服务解析、失败中断与重复启动门禁。既有本地化测试夹具补齐显式 locale 后通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr01-async-booted/`。

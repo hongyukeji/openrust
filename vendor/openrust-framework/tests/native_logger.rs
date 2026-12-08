@@ -170,7 +170,7 @@ async fn facade_and_manager_return_the_same_default_native_instance() {
     let captured = resolved.clone();
     let mut app = Application::configure(root.0.clone())
         .with_config(configuration)
-        .booted(move |app| {
+        .booted_sync(move |app| {
             let manager = app.container().make::<LogManager>().unwrap();
             assert!(manager.get_channels().is_empty());
             let direct = manager.get_logger().unwrap();

@@ -384,7 +384,7 @@ async fn facade_sink_and_resource_writes_match_saved_php_reference() {
     let captured = request.clone();
     let output = path.clone();
     let mut app = Application::configure(temp.path().to_path_buf())
-        .booted(move |_| {
+        .booted_sync(move |_| {
             *captured.lock().unwrap() = Some(Http::sink(output.clone())?);
             Ok(())
         })

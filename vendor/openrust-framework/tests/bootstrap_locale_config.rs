@@ -40,7 +40,7 @@ async fn bootstrap_configuration_survives_register_boot_and_booted_callbacks() {
     let mut app = Application::configure(root.path().to_owned())
         .with_config(|_, _| Ok(BTreeMap::new()))
         .with_providers(vec![Box::new(Settings)])
-        .booted(|app| {
+        .booted_sync(|app| {
             assert!(app.is_booted());
             assert_eq!(Config::string("app.locale")?, "zh-Hans");
             app.set_fallback_locale("en")?;

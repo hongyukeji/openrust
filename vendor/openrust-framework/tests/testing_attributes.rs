@@ -39,7 +39,7 @@ fn application(named: bool) -> Application {
             router.get("/test-counter", count)?;
             Ok(())
         }))
-        .booted(|app| {
+        .booted_sync(|app| {
             app.container()
                 .make::<Counter>()?
                 .0
@@ -154,7 +154,7 @@ fn failed_factory() -> Application {
         .with_services(move |services| {
             services.instance(directory);
         })
-        .booted(|_| Err(std::io::Error::other("启动夹具失败").into()))
+        .booted_sync(|_| Err(std::io::Error::other("启动夹具失败").into()))
         .create()
         .unwrap()
 }

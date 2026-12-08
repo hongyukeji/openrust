@@ -28,3 +28,5 @@
 `Application::configure` 支持 `with_bindings::<T, _>`、`with_singletons::<T, _>`、`with_scoped_singletons::<T, _>` 工厂。按 Rust 类型逐项链式注册，工厂返回 `Result<Arc<T>, BindingResolutionError>`。普通绑定每次解析，单例属于应用，作用域单例属于当前请求或队列任务。
 
 `registered`、`booting`、`booted` 围绕 Provider 启动依次执行，成功启动后重复 boot 不再执行。钩子失败会停止后续阶段并返回启动错误。`with_schedule` 延迟登记调度配置，不在应用启动时执行任务。`prefers_json_responses(true)` 在 booted 阶段启用宽泛 Accept 请求头的 JSON 偏好，显式异常 JSON 策略仍优先。
+
+使用 `booted(|container| async move { ... })` 在 Provider 启动后初始化共享服务。回调接收应用的共享容器，可以返回 `()` 或 `openrust::Result<()>`。接收 Application 引用的既有同步回调使用 `booted_sync`。

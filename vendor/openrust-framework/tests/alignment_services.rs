@@ -37,7 +37,7 @@ async fn builder_bindings_and_hooks_follow_provider_lifecycle_and_scopes() {
     });
     let o = order.clone();
     let mut app = builder
-        .booted(move |_| {
+        .booted_sync(move |_| {
             o.lock().unwrap().push("booted");
             Ok(())
         })
@@ -63,6 +63,29 @@ async fn builder_bindings_and_hooks_follow_provider_lifecycle_and_scopes() {
         assert_eq!(c.make::<AtomicUsize>().unwrap().load(Ordering::SeqCst), 0);
     })
     .await;
+}
+
+#[tokio::test]
+async fn failed_async_booted_hook_stops_subsequent_hooks_and_repeated_boot() {
+    let root = tempfile::tempdir().unwrap();
+    let observed = Arc::new(AtomicUsize::new(0));
+    let first = observed.clone();
+    let second = observed.clone();
+    let mut app = Application::configure(root.path().to_owned())
+        .with_singletons::<String, _>(|_| Ok(Arc::new("shared".into())))
+        .booted(move |container| async move {
+            assert_eq!(container.resolve::<String>().await?.as_str(), "shared");
+            first.fetch_add(1, Ordering::SeqCst);
+            Err::<(), _>(openrust::Error::msg("启动钩子失败"))
+        })
+        .booted(move |_| async move {
+            second.fetch_add(1, Ordering::SeqCst);
+        })
+        .create()
+        .unwrap();
+    assert!(app.boot().await.is_err());
+    assert!(app.boot().await.is_err());
+    assert_eq!(observed.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -1094,6 +1117,13 @@ async fn view_and_translation_facades_keep_boot_defaults_and_concurrent_scopes_s
     )
     .unwrap();
     let mut app = Application::configure(root.path().to_owned())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                json!({"locale": "en", "fallback_locale": "en"}),
+            )]
+            .into())
+        })
         .create()
         .unwrap();
     app.boot().await.unwrap();

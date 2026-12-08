@@ -44,7 +44,7 @@ async fn resolves_before_explicit_boot_and_waits_for_the_same_boot() {
     let app = Application::configure(std::env::current_dir().unwrap())
         .with_providers(vec![Box::new(YieldOnBoot)])
         .with_singletons(|_| Ok(Arc::new(Service)))
-        .booted({
+        .booted_sync({
             let calls = calls.clone();
             move |app| {
                 calls.fetch_add(1, Ordering::SeqCst);
@@ -99,7 +99,7 @@ async fn failed_boot_hook_cannot_be_observed_as_a_successful_lazy_boot() {
             app.container().instance(Arc::new(Service))?;
             Ok(())
         })
-        .booted(|_| Err(std::io::Error::other("late failure").into()))
+        .booted_sync(|_| Err(std::io::Error::other("late failure").into()))
         .create()
         .unwrap();
     assert!(matches!(

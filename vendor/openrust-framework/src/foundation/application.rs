@@ -42,9 +42,14 @@ use crate::{
 
 type SyncLifecycleCallback =
     Box<dyn FnOnce(&Application) -> crate::support::ProviderResult + Send + Sync>;
+type AsyncLifecycleCallback = Box<
+    dyn FnOnce(Arc<Container>) -> crate::http::HttpFuture<'static, crate::support::ProviderResult>
+        + Send,
+>;
 type ServicesCallback = Box<dyn FnOnce(&mut crate::container::Registrar<'_>) + Send + Sync>;
 pub(super) enum LifecycleCallback {
     Sync(SyncLifecycleCallback),
+    Async(AsyncLifecycleCallback),
     Services(ServicesCallback),
 }
 pub(super) type ScheduleConfigurator = Box<
@@ -158,6 +163,7 @@ impl Application {
         for callback in callbacks {
             match callback {
                 LifecycleCallback::Sync(callback) => callback(self),
+                LifecycleCallback::Async(callback) => callback(self.container_handle()).await,
                 LifecycleCallback::Services(configure) => self.register_services(configure).await,
             }
             .map_err(|source| BootstrapError::LifecycleFailed { source })?;

@@ -87,7 +87,7 @@ async fn fixture() -> (Application, Arc<AtomicUsize>) {
     let count = Arc::new(AtomicUsize::new(0));
     let constructed = count.clone();
     let mut app = Application::configure(std::env::temp_dir())
-        .booted(move |app| {
+        .booted_sync(move |app| {
             let container = app.container();
             container.instance(Arc::new(41usize))?;
             container.bind::<app::policies::ArticlePolicy, _>(move |container| {
@@ -425,7 +425,7 @@ async fn discovered_policies_authorize_real_http_in_independent_applications() {
                     Route::get("/discovered-policy", authorize)?;
                     Ok(())
                 }))
-                .booted(move |app| {
+                .booted_sync(move |app| {
                     app.container()
                         .bind::<app::policies::ArticlePolicy, _>(|_| {
                             Ok(Arc::new(app::policies::ArticlePolicy {

@@ -1,6 +1,35 @@
 use openrust::process::{Command, Error, Factory};
 use openrust::time::ToSpan;
 
+#[cfg(unix)]
+#[tokio::test]
+async fn booted_hook_awaits_native_process_in_application_root() {
+    use openrust::{process, testing::TestApp};
+    use std::sync::{Arc, Mutex};
+
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let first = observed.clone();
+    let second = observed.clone();
+    let mut app = TestApp::create(|builder| {
+        builder
+            .booted(move |_| async move {
+                let result = process::run(["cat", "VERSION"])
+                    .await?
+                    .ensure_successful()?;
+                first.lock().unwrap().push(result.output().into_owned());
+                Ok::<_, openrust::Error>(())
+            })
+            .booted(move |_| async move {
+                second.lock().unwrap().push("second".into());
+            })
+    })
+    .unwrap();
+    std::fs::write(app.root().join("VERSION"), "1.2.3").unwrap();
+    app.boot().await.unwrap();
+    app.boot().await.unwrap();
+    assert_eq!(*observed.lock().unwrap(), ["1.2.3", "second"]);
+}
+
 #[tokio::test]
 async fn native_process_fake_is_visible_to_http_consumers_only_in_its_application() {
     use openrust::{
