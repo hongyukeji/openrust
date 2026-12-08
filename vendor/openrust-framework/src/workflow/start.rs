@@ -124,7 +124,7 @@ impl<W: Workflow, S> PendingStart<W, S> {
             id,
             W::NAME.to_owned(),
             serde_json::to_string(&self.workflow)?,
-            "{}".into(),
+            super::advance::encode_context()?,
             (connection, queue),
             now,
         );

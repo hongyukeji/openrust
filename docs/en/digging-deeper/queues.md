@@ -563,6 +563,8 @@ Use `./artisan workflow:retry <id>` to resume a failed run whose data is still a
 
 When starting or resuming a workflow within a database transaction, the operation takes effect when the transaction commits. Rolling back discards the operation. A unique start returns `Started::Pending(id)` while awaiting commit, and a resume returns `Resumed::Pending`.
 
+Each advance restores the public and hidden logging context saved when the run started. Values from the request that resumes a run remain in that request's context.
+
 ## Job chaining {#job-chaining}
 
 Pass registered job payloads to `Bus::chain`. Call `dispatch().await` on the builder to dispatch the first job. On the database and Redis drivers, the worker acknowledges each successful job and enqueues the next one in a single storage operation. A retry or release pauses the chain at the current job. A permanent failure stops it. The sync driver runs the chain inline.

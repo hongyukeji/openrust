@@ -26,6 +26,22 @@ use crate::{
     Error, Result, errors::panic, fail, support::facades::Event, time::clock_timestamp as now,
 };
 
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct WorkflowContext {
+    logged: crate::log::LogContext,
+    hidden: crate::log::LogContext,
+}
+
+/// 保存启动请求的公开与隐藏上下文。
+pub(super) fn encode_context() -> Result<String> {
+    let context = crate::log::context::Context::repository()?;
+    Ok(serde_json::to_string(&WorkflowContext {
+        logged: context.all(),
+        hidden: context.all_hidden(),
+    })?)
+}
+
 const LEASE: Duration = Duration::from_secs(60);
 const HELD_RETRY: Duration = Duration::from_secs(10);
 
@@ -128,6 +144,7 @@ pub enum Advanced {
 
 /// 领取并推进工作流一次。
 pub async fn advance(id: RunId, replacements: HashMap<String, String>) -> Result<Advanced> {
+    let context = crate::log::context::Context::repository()?;
     let store = super::store().await?;
     let (record, entries, lease) = match store.claim(id, LEASE).await? {
         Claim::Claimed {
@@ -138,6 +155,30 @@ pub async fn advance(id: RunId, replacements: HashMap<String, String>) -> Result
         Claim::Held => return Ok(Advanced::Held),
         Claim::Ended => return Ok(Advanced::Ended),
     };
+    let saved: WorkflowContext = serde_json::from_str(&record.context).unwrap_or_default();
+    context
+        .scope(
+            async {
+                // 每次推进都重建启动时的上下文，退出作用域后还原 Worker 原有值。
+                context.flush();
+                context.add_many(saved.logged);
+                context.add_many_hidden(saved.hidden);
+                advance_claimed(store, record, entries, lease, replacements).await
+            },
+            Default::default(),
+            Default::default(),
+        )
+        .await
+}
+
+async fn advance_claimed(
+    store: Arc<dyn ErasedStore>,
+    record: RunRecord,
+    entries: Vec<super::store::Entry>,
+    lease: Lease,
+    replacements: HashMap<String, String>,
+) -> Result<Advanced> {
+    let id = record.id;
     let registration = match __Registration::find(&record.workflow) {
         Ok(registration) => registration,
         Err(error) => return fail_run(&*store, &record, &lease, None, error).await,

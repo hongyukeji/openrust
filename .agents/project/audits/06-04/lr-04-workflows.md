@@ -92,3 +92,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `f5a28f35e8f07b4e69b12466338a4e7a3b14d212` 接续，实现 `#[workflow]`、`name`、`queue`、`handle` 与可选 `failed` 适配、`Inject<T>` 和 `Section<T>` 解析、编译期注册与固有启动方法。 [固定声明宏](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/queue/src/workflow.rs)
 - Rust 1.95.0／WSL2 的 `workflow_store` 八项通过，应用工作流改用属性宏及两类依赖注入，经 HTTP 与 SQLite Artisan Worker 实际消费。`openrust-routing-macros` 的 `workflow::tests` 验证八种无效声明的诊断。三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-macro/`。Queueable 模型恢复、失败钩子注入专项、默认名称及独立进程验收仍开放。
+
+## 运行上下文的持久化与重建
+
+- 从 `93ba77c8698f6848698e2996bc396532c887e315` 接续，按固定上游保存启动时的公开及隐藏日志字段，每次推进在独立日志作用域中恢复字段。推进结束后释放作用域，兼容此前空上下文记录。
+- Rust 1.95.0／WSL2 的 `workflow_store` 八项通过。SQLite 实际 HTTP 和 Artisan Worker 消费者验证启动字段、隐藏字段、恢复请求的上下文隔离与重复推进后的输出。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-context/`。独立进程及生命周期事件监听的上下文专项仍待验收。

@@ -47,6 +47,28 @@ mod queue_migration {
     openrust::queue::tables!();
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ContextWorkflow;
+
+#[openrust::workflow::workflow(name = "test.workflow.context", queue = "workflow")]
+impl ContextWorkflow {
+    async fn handle(self, run: &openrust::workflow::Run) -> openrust::Result<serde_json::Value> {
+        use openrust::log::context::Context;
+        assert_eq!(Context::get("workflow-origin")?, Some(json!("initial")));
+        assert_eq!(Context::get_hidden("workflow-hidden")?, Some(json!(7)));
+        assert!(Context::get("resume-only")?.is_none());
+        let initial = run
+            .step("initial-context", async {
+                Ok(Context::get("workflow-origin")?)
+            })
+            .await?;
+        let _: u32 = run.wait_for("context-approval").await?;
+        Ok(
+            json!({"initial": initial, "current": Context::get("workflow-origin")?, "hidden": Context::get_hidden("workflow-hidden")?}),
+        )
+    }
+}
+
 #[tokio::test]
 async fn database_workflow_is_advanced_by_artisan_worker() {
     use openrust::{
@@ -80,6 +102,21 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
             })?;
             Route::get("/resume-worker", || async {
                 assert_eq!(workflow::resume("replay-approval", 2u32).await?, workflow::Resumed::Delivered);
+                Ok::<_, openrust::Error>("ok")
+            })?;
+            Route::get("/start-context", || async {
+                use openrust::log::context::Context;
+                Context::add("workflow-origin", json!("initial"))?;
+                Context::add_hidden("workflow-hidden", json!(7))?;
+                let id = ContextWorkflow.start().await?;
+                Ok::<_, openrust::Error>(openrust::http::Response::json(openrust::http::StatusCode::OK, id)?)
+            })?;
+            Route::get("/resume-context", || async {
+                use openrust::log::context::Context;
+                Context::add("workflow-origin", json!("changed"))?;
+                Context::add("resume-only", json!(true))?;
+                assert_eq!(workflow::resume("context-approval", 1u32).await?, workflow::Resumed::Delivered);
+                assert_eq!(Context::get("workflow-origin")?, Some(json!("changed")));
                 Ok::<_, openrust::Error>("ok")
             })?;
             Route::get("/transaction-start", || async {
@@ -309,6 +346,41 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
     let finished = stored.find(committed).await.unwrap().unwrap();
     assert_eq!(finished.status, Status::Completed);
     assert_eq!(finished.output.as_deref(), Some("42"));
+
+    let response = app.get("/start-context").await.unwrap();
+    response.assert_status(200);
+    let context_id: RunId = response.json().unwrap();
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    assert_eq!(
+        stored.find(context_id).await.unwrap().unwrap().status,
+        Status::Waiting
+    );
+    app.get("/resume-context").await.unwrap().assert_status(200);
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    let finished = stored.find(context_id).await.unwrap().unwrap();
+    assert_eq!(finished.status, Status::Completed);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(finished.output.as_deref().unwrap()).unwrap(),
+        json!({"initial":"initial","current":"initial","hidden":7})
+    );
 }
 
 #[tokio::test]
