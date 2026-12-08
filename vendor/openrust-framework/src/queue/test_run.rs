@@ -60,79 +60,78 @@ impl<J: Job> TestJob<J> {
             batch,
         } = self;
         application.boot().await.expect("测试应用启动失败");
-        application
-            .scope(async move {
-                let mut result = TestJobResult {
-                    job: J::NAME,
-                    outcome: Outcome::Succeeded,
-                    chain: JobList::default(),
-                    added: JobList::default(),
-                    cancelled: false,
-                };
-                let mut payload = match typed_job::encode_job(&job) {
-                    Ok(payload) => payload,
-                    Err(error) => {
-                        result.outcome = Outcome::Failed(error);
-                        return result;
-                    }
-                };
-                payload.debounce_id = None;
-                payload.batch_id = batch.map(|id| id.to_string());
-                let manager = QueueFacade::manager().expect("测试应用队列不可用");
-                let (connection, queue) = manager
-                    .route_chain_step(&DispatchOptions {
-                        queue: payload.options().queue.clone(),
-                        ..Default::default()
-                    })
-                    .expect("测试任务队列不可用");
-                let mut context = JobContext {
-                    connection,
-                    queue,
-                    attempts: attempt,
-                    ..Default::default()
-                };
-                let execution = crate::errors::panic::catch(
-                    false,
-                    manager.fire_isolated_job(&mut context, &payload),
-                )
-                .await;
-                result.cancelled = context.cancel_batch;
-                result.outcome = match execution {
-                    Err(error) => Outcome::Failed(error.into_error()),
-                    Ok(Err(QueueError::MissingModel(_))) if payload.delete_when_missing_models => {
-                        Outcome::Deleted
-                    }
-                    Ok(Err(error)) => Outcome::Failed(typed_job::job_error(&error)),
-                    Ok(Ok(())) if context.release_after.is_some() => {
-                        Outcome::Released(context.release_after.unwrap_or_default())
-                    }
-                    Ok(Ok(())) if context.deleted => Outcome::Deleted,
-                    Ok(Ok(())) => Outcome::Succeeded,
-                };
-                if let Some(edit) = context.chain_update {
-                    let mut jobs = vec![edit.next.clone()];
-                    jobs.extend(
-                        edit.next
-                            .chain
-                            .iter()
-                            .flat_map(|chain| chain.remaining.iter().cloned()),
-                    );
-                    result.chain = JobList(jobs);
+        crate::support::facades::isolated_scope(application.container_handle(), async move {
+            let mut result = TestJobResult {
+                job: J::NAME,
+                outcome: Outcome::Succeeded,
+                chain: JobList::default(),
+                added: JobList::default(),
+                cancelled: false,
+            };
+            let mut payload = match typed_job::encode_job(&job) {
+                Ok(payload) => payload,
+                Err(error) => {
+                    result.outcome = Outcome::Failed(error);
+                    return result;
                 }
-                result.added = JobList(
-                    context
-                        .batch_additions
-                        .into_iter()
-                        .filter_map(|job| match job {
-                            BatchJob::Job(payload) => Some(payload),
-                            BatchJob::Chain(mut chain) => chain.pop_front(),
-                            BatchJob::TypedChain(mut chain) => chain.jobs.pop_front(),
-                        })
-                        .collect(),
+            };
+            payload.debounce_id = None;
+            payload.batch_id = batch.map(|id| id.to_string());
+            let manager = QueueFacade::manager().expect("测试应用队列不可用");
+            let (connection, queue) = manager
+                .route_chain_step(&DispatchOptions {
+                    queue: payload.options().queue.clone(),
+                    ..Default::default()
+                })
+                .expect("测试任务队列不可用");
+            let mut context = JobContext {
+                connection,
+                queue,
+                attempts: attempt,
+                ..Default::default()
+            };
+            let execution = crate::errors::panic::catch(
+                false,
+                manager.fire_isolated_job(&mut context, &payload),
+            )
+            .await;
+            result.cancelled = context.cancel_batch;
+            result.outcome = match execution {
+                Err(error) => Outcome::Failed(error.into_error()),
+                Ok(Err(QueueError::MissingModel(_))) if payload.delete_when_missing_models => {
+                    Outcome::Deleted
+                }
+                Ok(Err(error)) => Outcome::Failed(typed_job::job_error(&error)),
+                Ok(Ok(())) if context.release_after.is_some() => {
+                    Outcome::Released(context.release_after.unwrap_or_default())
+                }
+                Ok(Ok(())) if context.deleted => Outcome::Deleted,
+                Ok(Ok(())) => Outcome::Succeeded,
+            };
+            if let Some(edit) = context.chain_update {
+                let mut jobs = vec![edit.next.clone()];
+                jobs.extend(
+                    edit.next
+                        .chain
+                        .iter()
+                        .flat_map(|chain| chain.remaining.iter().cloned()),
                 );
-                result
-            })
-            .await
+                result.chain = JobList(jobs);
+            }
+            result.added = JobList(
+                context
+                    .batch_additions
+                    .into_iter()
+                    .filter_map(|job| match job {
+                        BatchJob::Job(payload) => Some(payload),
+                        BatchJob::Chain(mut chain) => chain.pop_front(),
+                        BatchJob::TypedChain(mut chain) => chain.jobs.pop_front(),
+                    })
+                    .collect(),
+            );
+            result
+        })
+        .await
     }
 }
 
@@ -301,35 +300,34 @@ impl<C: Callback> TestCallback<C> {
             batch,
         } = self;
         application.boot().await.expect("测试应用启动失败");
-        application
-            .scope(async move {
-                let failed = batch
-                    .failed
-                    .unwrap_or(u64::from(matches!(method, CallbackMethod::Catch(_))));
-                let pending = batch.pending.unwrap_or(failed);
-                let total = batch.total.unwrap_or(1).max(pending).max(failed);
-                let now = crate::time::clock_timestamp();
-                let snapshot = crate::bus::Batch {
-                    id: BatchId::generate().to_string(),
-                    name: batch.name.unwrap_or_default(),
-                    total_jobs: u32::try_from(total)?,
-                    pending_jobs: u32::try_from(pending)?,
-                    failed_jobs: u32::try_from(failed)?,
-                    failed_job_ids: Vec::new(),
-                    options: Default::default(),
-                    cancelled_at: batch.cancelled.then_some(now),
-                    created_at: now,
-                    finished_at: (pending == failed).then_some(now),
-                };
-                let encoded = EncodedCallback::new(callback)?;
-                let point = match &method {
-                    CallbackMethod::Then => Point::Then(&snapshot),
-                    CallbackMethod::Catch(error) => Point::Catch(Some(&snapshot), error),
-                    CallbackMethod::Finally => Point::Finally(&snapshot),
-                };
-                encoded.run(point).await
-            })
-            .await
+        crate::support::facades::isolated_scope(application.container_handle(), async move {
+            let failed = batch
+                .failed
+                .unwrap_or(u64::from(matches!(method, CallbackMethod::Catch(_))));
+            let pending = batch.pending.unwrap_or(failed);
+            let total = batch.total.unwrap_or(1).max(pending).max(failed);
+            let now = crate::time::clock_timestamp();
+            let snapshot = crate::bus::Batch {
+                id: BatchId::generate().to_string(),
+                name: batch.name.unwrap_or_default(),
+                total_jobs: u32::try_from(total)?,
+                pending_jobs: u32::try_from(pending)?,
+                failed_jobs: u32::try_from(failed)?,
+                failed_job_ids: Vec::new(),
+                options: Default::default(),
+                cancelled_at: batch.cancelled.then_some(now),
+                created_at: now,
+                finished_at: (pending == failed).then_some(now),
+            };
+            let encoded = EncodedCallback::new(callback)?;
+            let point = match &method {
+                CallbackMethod::Then => Point::Then(&snapshot),
+                CallbackMethod::Catch(error) => Point::Catch(Some(&snapshot), error),
+                CallbackMethod::Finally => Point::Finally(&snapshot),
+            };
+            encoded.run(point).await
+        })
+        .await
     }
 }
 

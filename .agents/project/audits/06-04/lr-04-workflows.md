@@ -372,3 +372,7 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `bab5a314eee72cceeea2d6d3729511f66e0c1d93` 接续。实际测试应用通过最新模型读取、缺失模型删除与显式失败、回调模型恢复、失败钩子不执行、两层中间件和跳过处理器、具名错误类型以及 panic 捕获验证公开断言。
 - Rust 1.95.0／WSL2、Redis 8.10.3 下 SQLite 完整类型化消费者 33 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项模型专项通过。日志见 `target/tmp/rel-v01-wsl/lr04-runs-jobs-boundaries/`。本批为消费者验收，三语文档沿用已有契约。上下文隔离和剩余公开队列契约继续核对。
+## RunsJobs 独立执行上下文
+
+- 从 `a60a8533f67edea4bd20218ebd20e59e33cd5b35` 接续，复用 Worker 的 `isolated_scope` 建立独立应用作用域。测试从已活动的调用者上下文连续执行两次任务与一次批次回调，验证每次使用新的日志 Context 并在结束后恢复调用方状态。
+- Rust 1.95.0／WSL2、Redis 8.10.3 下完整 SQLite 类型化消费者 34 项通过，RunsJobs 四项通过。日志见 `target/tmp/rel-v01-wsl/lr04-runs-jobs-context/`。该批实现与验收补足现有单次执行契约，三语文档沿用前批用法。

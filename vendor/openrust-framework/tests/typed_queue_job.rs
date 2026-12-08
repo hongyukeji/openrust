@@ -3270,6 +3270,48 @@ impl EditChain {
 }
 
 #[tokio::test]
+async fn runs_jobs_uses_fresh_context_and_restores_caller() {
+    use openrust::{log::context::Context, testing::RunsJobs};
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    let application = app.app();
+    application
+        .scope(async {
+            Context::add("caller", json!("outside")).unwrap();
+            application.job(ContextProbe).await.assert_succeeded();
+            application
+                .job(ContextProbe)
+                .attempt(2)
+                .await
+                .assert_succeeded();
+            application.callback(ContextProbe).finally().await.unwrap();
+            assert_eq!(Context::get("caller").unwrap(), Some(json!("outside")));
+            assert!(Context::get("attempt").unwrap().is_none());
+        })
+        .await;
+}
+
+#[derive(queue::Queueable)]
+struct ContextProbe;
+
+#[queue::job(name = "test.typed.context-probe")]
+impl ContextProbe {
+    async fn handle(self) {
+        use openrust::log::context::Context;
+        assert!(Context::get("caller").unwrap().is_none());
+        assert!(Context::get("attempt").unwrap().is_none());
+        Context::add("attempt", json!(true)).unwrap();
+    }
+}
+
+#[queue::callback(name = "test.typed.context-probe-callback")]
+impl ContextProbe {
+    async fn finally(self, _batch: &queue::Batch) {
+        self.handle().await;
+    }
+}
+
+#[tokio::test]
 async fn runs_jobs_restores_current_models_and_observes_missing_policy() {
     use openrust::{database::migrations::MigrationEntry, testing::RunsJobs};
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
