@@ -20,7 +20,7 @@ use serde_json::json;
 async fn workflow_public_operations_read_and_cancel_a_waiting_run_over_http() {
     use openrust::{
         support::facades::Event,
-        workflow::{self, events::RunCancelled},
+        workflow::{self, Token, events::RunCancelled},
     };
     let mut app = TestApp::create(|builder| {
         builder
@@ -55,7 +55,16 @@ async fn workflow_public_operations_read_and_cancel_a_waiting_run_over_http() {
                     store
                         .release(id, &lease, Outcome::Waiting { wake_at: None }, now)
                         .await?;
-                    let waiting = workflow::waiting_for("approval").await?.unwrap();
+                    #[derive(serde::Serialize, serde::Deserialize)]
+                    enum Decision {
+                        Approved,
+                        Rejected,
+                    }
+                    let token = Token::<Decision>::new("approval");
+                    assert_eq!(serde_json::to_value(&token)?, json!("approval"));
+                    let restored: Token<Decision> = serde_json::from_value(json!("approval"))?;
+                    assert_eq!(token, restored);
+                    let waiting = workflow::waiting_for(&restored).await?.unwrap();
                     assert_eq!(waiting.id(), id);
                     assert_eq!(waiting.waiting_for().collect::<Vec<_>>(), ["approval"]);
                     let events = Event::fake(&[RunCancelled::NAME])?;
@@ -89,6 +98,81 @@ fn run(id: RunId, at: Timestamp) -> NewRun {
         ("database".into(), "default".into()),
         at,
     )
+}
+
+#[tokio::test]
+async fn artisan_workflow_commands_filter_show_cancel_and_prune() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_config(|_, _| {
+            Ok([
+                ("app".into(), json!({"locale":"en"})),
+                (
+                    "workflow".into(),
+                    json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+                ),
+            ]
+            .into())
+        })
+    })
+    .unwrap();
+    app.artisan(["workflow:list", "--json"])
+        .await
+        .assert_successful()
+        .expects_output("[]");
+    let store = app
+        .app()
+        .make::<openrust::workflow::StoreManager>()
+        .await
+        .unwrap()
+        .store(None)
+        .await
+        .unwrap();
+    let id = RunId::generate();
+    let other = RunId::generate();
+    let now = Timestamp::now();
+    let mut first = run(id, now);
+    first.attributes.insert("tenant".into(), "alpha".into());
+    store.create(first).await.unwrap();
+    store.create(run(other, now)).await.unwrap();
+    let listed = app
+        .artisan(["workflow:list", "--attribute=tenant=alpha", "--json"])
+        .await;
+    listed.assert_successful();
+    let listed: serde_json::Value = serde_json::from_str(&listed.stdout).unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["id"], json!(id));
+    app.artisan(["workflow:cancel"]).await.assert_exit_code(1);
+    app.artisan([
+        "workflow:cancel",
+        "--name=sample",
+        "--attribute=tenant=alpha",
+        "--force",
+        "--reason=cancelled by operator",
+    ])
+    .await
+    .assert_successful();
+    let shown = app
+        .artisan(["workflow:show", &id.to_string(), "--json"])
+        .await;
+    shown.assert_successful();
+    let shown: serde_json::Value = serde_json::from_str(&shown.stdout).unwrap();
+    assert_eq!(shown["status"], "cancelled");
+    assert_eq!(shown["error"], "cancelled by operator");
+    app.artisan(["workflow:cancel", &id.to_string()])
+        .await
+        .assert_exit_code(1);
+    app.artisan(["workflow:show", "missing", "--json"])
+        .await
+        .assert_exit_code(1);
+    assert_eq!(
+        store.find(other).await.unwrap().unwrap().status,
+        Status::Pending
+    );
+    app.artisan(["workflow:prune", "--hours=0"])
+        .await
+        .assert_successful();
+    assert!(store.find(id).await.unwrap().is_none());
+    assert!(store.find(other).await.unwrap().is_some());
 }
 
 #[tokio::test]

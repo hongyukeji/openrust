@@ -557,6 +557,8 @@ The typed configuration `openrust::config::workflow::Workflow` defines named sto
 
 Use `openrust::workflow::find(id).await?` to read the run and its recorded steps, or `openrust::workflow::waiting_for(token).await?` to find a waiting run. The returned `RunInfo` can be serialized as JSON. Use `openrust::workflow::cancel(id).reason("declined").await?` to cancel an active run with an optional reason. A successful cancellation returns `true` and dispatches the `RunCancelled` event. Repeated cancellation returns `false`.
 
+The `openrust::workflow::Token<T>` type identifies an expected value type by name and serializes as the name string. It can also be passed to `waiting_for`. Inspect and manage persisted runs using `./artisan workflow:list --status=waiting --json`, `./artisan workflow:show <id> --json`, `./artisan workflow:cancel <id> --reason="declined"` or `./artisan workflow:prune --hours=24`. The list and cancel commands accept `--name`, repeated `--attribute=NAME=VALUE` filters and `--limit`. Filtered cancellation requires confirmation or `--force`.
+
 ## Job chaining {#job-chaining}
 
 Pass registered job payloads to `Bus::chain`. Call `dispatch().await` on the builder to dispatch the first job. On the database and Redis drivers, the worker acknowledges each successful job and enqueues the next one in a single storage operation. A retry or release pauses the chain at the current job. A permanent failure stops it. The sync driver runs the chain inline.

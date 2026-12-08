@@ -1,0 +1,334 @@
+use clap::{Arg, ArgAction, ArgMatches, Command as Syntax, value_parser};
+use jiff::{SignedDuration, Timestamp};
+
+use super::{ErasedStore, RunId, RunInfo, Status, StoreManager, cancel, store::Filter};
+use crate::{
+    console::{
+        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Output,
+    },
+    foundation::Application,
+};
+
+enum Action {
+    List,
+    Show,
+    Cancel,
+    Prune,
+}
+
+struct WorkflowCommand(CommandDefinition, Action);
+
+impl Command for WorkflowCommand {
+    fn definition(&self) -> &CommandDefinition {
+        &self.0
+    }
+
+    fn handle<'a>(
+        &'a self,
+        app: &'a Application,
+        input: &'a Input,
+        output: &'a mut Output,
+    ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
+        Box::pin(async move {
+            let store = app
+                .make::<StoreManager>()
+                .await
+                .map_err(error)?
+                .store(None)
+                .await
+                .map_err(error)?;
+            let args = input.matches();
+            match self.1 {
+                Action::List => list(&*store, input, output).await,
+                Action::Show => show(&*store, input, output).await,
+                Action::Cancel => cancel_runs(&*store, input, output).await,
+                Action::Prune => {
+                    let hours = *args.get_one::<u32>("hours").expect("默认保留时间");
+                    let cutoff = crate::time::clock_timestamp()
+                        .checked_sub(SignedDuration::from_hours(i64::from(hours)))
+                        .unwrap_or(Timestamp::MIN);
+                    let deleted = store.prune(cutoff).await.map_err(error)?;
+                    output.info(&format!("已清理 {deleted} 个工作流运行。"));
+                    Ok(0)
+                }
+            }
+        })
+    }
+}
+
+fn error(error: impl std::fmt::Display) -> ConsoleError {
+    ConsoleError::new(error.to_string())
+}
+
+fn filter(args: &ArgMatches) -> Filter {
+    let mut filter = Filter::new(*args.get_one::<usize>("limit").expect("默认数量"));
+    filter.status = args.get_one::<Status>("status").copied();
+    filter.workflow = args.get_one::<String>("name").cloned();
+    if let Some(attributes) = args.get_many::<(String, String)>("attribute") {
+        filter.attributes.extend(attributes.cloned());
+    }
+    filter
+}
+
+fn has_filter(filter: &Filter) -> bool {
+    filter.status.is_some() || filter.workflow.is_some() || !filter.attributes.is_empty()
+}
+
+async fn list(
+    store: &dyn ErasedStore,
+    input: &Input,
+    output: &mut Output,
+) -> Result<i32, ConsoleError> {
+    let args = input.matches();
+    let runs = store.list(filter(args)).await.map_err(error)?;
+    if args.get_flag("json") {
+        let records: Vec<_> = runs
+            .iter()
+            .map(|run| {
+                serde_json::json!({
+                    "id": run.id, "workflow": run.workflow, "status": run.status,
+                    "attributes": run.attributes, "created_at": run.created_at,
+                    "wake_at": run.wake_at.filter(|_| !run.status.has_ended()),
+                    "finished_at": run.finished_at,
+                })
+            })
+            .collect();
+        output
+            .stdout
+            .push_str(&serde_json::to_string(&records).map_err(error)?);
+        output.stdout.push('\n');
+    } else if runs.is_empty() {
+        output.info("未找到工作流运行。");
+    } else {
+        input.io(output).table(
+            ["ID", "工作流", "状态", "启动时间"],
+            runs.iter().map(|run| {
+                [
+                    run.id.to_string(),
+                    run.workflow.clone(),
+                    run.status.to_string(),
+                    run.created_at.to_string(),
+                ]
+            }),
+        )?;
+    }
+    Ok(0)
+}
+
+async fn show(
+    store: &dyn ErasedStore,
+    input: &Input,
+    output: &mut Output,
+) -> Result<i32, ConsoleError> {
+    let args = input.matches();
+    let given = args.get_one::<String>("id").expect("必填运行 ID");
+    let run = match given.parse::<RunId>() {
+        Ok(id) => store.find(id).await.map_err(error)?,
+        Err(_) => None,
+    };
+    let Some(run) = run else {
+        output.error(&format!("未找到工作流运行 {given}。"));
+        return Ok(1);
+    };
+    let entries = store.entries(run.id).await.map_err(error)?;
+    if args.get_flag("json") {
+        output
+            .stdout
+            .push_str(&serde_json::to_string(&RunInfo::new(run, entries)).map_err(error)?);
+        output.stdout.push('\n');
+    } else {
+        let run_input = if run.purge && run.status.has_ended() {
+            "<数据已清除>"
+        } else {
+            &run.input
+        };
+        output.stdout.push_str(&format!(
+            "运行 {}\n工作流 {}\n状态 {}\n队列 {}:{}\n输入 {}\n启动 {}\n",
+            run.id, run.workflow, run.status, run.connection, run.queue, run_input, run.created_at
+        ));
+        for (name, value) in &run.attributes {
+            output.stdout.push_str(&format!("属性 {name}={value}\n"));
+        }
+        if let Some(finished_at) = run.finished_at {
+            output.stdout.push_str(&format!("结束 {finished_at}\n"));
+        }
+        if let Some(wake_at) = run.wake_at.filter(|_| !run.status.has_ended()) {
+            output.stdout.push_str(&format!("唤醒 {wake_at}\n"));
+        }
+        if let Some(value) = run.output {
+            output.stdout.push_str(&format!("输出 {value}\n"));
+        }
+        if let Some(reason) = run.error {
+            output.stdout.push_str(&format!(
+                "{} {reason}\n",
+                if run.status == Status::Cancelled {
+                    "取消理由"
+                } else {
+                    "错误"
+                }
+            ));
+        }
+        if !entries.is_empty() {
+            input.io(output).table(
+                ["类型", "名称", "状态", "尝试次数", "错误"],
+                entries.iter().map(|entry| {
+                    [
+                        entry.kind.as_str().into(),
+                        entry.name.clone(),
+                        entry.status.as_str().into(),
+                        entry.tries.to_string(),
+                        entry.error.clone().unwrap_or_default(),
+                    ]
+                }),
+            )?;
+        }
+    }
+    Ok(0)
+}
+
+async fn cancel_runs(
+    store: &dyn ErasedStore,
+    input: &Input,
+    output: &mut Output,
+) -> Result<i32, ConsoleError> {
+    let args = input.matches();
+    let selection = filter(args);
+    let selected = has_filter(&selection);
+    let mut failed = false;
+    let ids = if let Some(given) = args.get_many::<String>("ids") {
+        if selected {
+            output.error("请使用运行 ID 或筛选条件之一。");
+            return Ok(1);
+        }
+        let mut ids = Vec::new();
+        for given in given {
+            match given.parse::<RunId>() {
+                Ok(id) => ids.push(id),
+                Err(_) => {
+                    output.error(&format!("未找到工作流运行 {given}。"));
+                    failed = true;
+                }
+            }
+        }
+        ids
+    } else {
+        if !selected || selection.status.is_some_and(Status::has_ended) {
+            output.error("请选择未结束的运行，或提供运行 ID。");
+            return Ok(1);
+        }
+        let ids: Vec<_> = store
+            .list(selection)
+            .await
+            .map_err(error)?
+            .into_iter()
+            .filter(|run| !run.status.has_ended())
+            .map(|run| run.id)
+            .collect();
+        if ids.is_empty() {
+            output.info("未找到未结束的工作流运行。");
+            return Ok(0);
+        }
+        if !args.get_flag("force")
+            && !input
+                .io(output)
+                .confirm_with(&format!("取消 {} 个工作流运行？", ids.len()), false)
+                .await?
+        {
+            output.info("命令已取消。");
+            return Ok(1);
+        }
+        ids
+    };
+    let reason = args.get_one::<String>("reason");
+    for id in ids {
+        let mut pending = cancel(id);
+        if let Some(reason) = reason {
+            pending = pending.reason(reason);
+        }
+        if pending.await.map_err(error)? {
+            output.info(&format!("已取消工作流运行 {id}。"));
+        } else {
+            output.error(&format!("工作流运行 {id} 不存在或已结束。"));
+            failed = true;
+        }
+    }
+    Ok(i32::from(failed))
+}
+
+fn parse_status(value: &str) -> Result<Status, String> {
+    Status::from_name(value).ok_or_else(|| "未知工作流状态".into())
+}
+
+fn parse_attribute(value: &str) -> Result<(String, String), String> {
+    value
+        .split_once('=')
+        .map(|(name, value)| (name.into(), value.into()))
+        .ok_or_else(|| "属性格式必须为 NAME=VALUE".into())
+}
+
+fn select(syntax: Syntax) -> Syntax {
+    syntax
+        .arg(
+            Arg::new("status")
+                .long("status")
+                .value_name("STATUS")
+                .value_parser(parse_status),
+        )
+        .arg(Arg::new("name").long("name").value_name("NAME"))
+        .arg(
+            Arg::new("attribute")
+                .long("attribute")
+                .value_name("NAME=VALUE")
+                .value_parser(parse_attribute)
+                .action(ArgAction::Append),
+        )
+        .arg(
+            Arg::new("limit")
+                .long("limit")
+                .value_name("COUNT")
+                .default_value("50")
+                .value_parser(value_parser!(usize)),
+        )
+}
+
+pub(crate) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
+    for (syntax, action) in [
+        (
+            select(Syntax::new("workflow:list").about("列出工作流运行"))
+                .arg(Arg::new("json").long("json").action(ArgAction::SetTrue)),
+            Action::List,
+        ),
+        (
+            Syntax::new("workflow:show")
+                .about("显示工作流运行及步骤")
+                .arg(Arg::new("id").required(true))
+                .arg(Arg::new("json").long("json").action(ArgAction::SetTrue)),
+            Action::Show,
+        ),
+        (
+            select(Syntax::new("workflow:cancel").about("取消工作流运行"))
+                .arg(Arg::new("ids").num_args(1..))
+                .arg(Arg::new("reason").long("reason"))
+                .arg(Arg::new("force").long("force").action(ArgAction::SetTrue)),
+            Action::Cancel,
+        ),
+        (
+            Syntax::new("workflow:prune")
+                .about("清理已结束的历史工作流运行")
+                .arg(
+                    Arg::new("hours")
+                        .long("hours")
+                        .default_value("24")
+                        .value_parser(value_parser!(u32)),
+                ),
+            Action::Prune,
+        ),
+    ] {
+        artisan.add_command(Box::new(WorkflowCommand(
+            CommandDefinition::new(syntax),
+            action,
+        )))?;
+    }
+    Ok(())
+}

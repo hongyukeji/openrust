@@ -557,6 +557,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 使用 `openrust::workflow::find(id).await?` 读取运行及步骤记录，或使用 `openrust::workflow::waiting_for(token).await?` 查找等待中的运行。返回的 `RunInfo` 可以序列化为 JSON。使用 `openrust::workflow::cancel(id).reason("declined").await?` 取消活跃运行，可以附带取消理由。成功取消时返回 `true` 并派发 `RunCancelled` 事件，重复取消返回 `false`。
 
+`openrust::workflow::Token<T>` 通过名称标识预期的值类型，序列化为名称字符串，也可传入 `waiting_for`。使用 `./artisan workflow:list --status=waiting --json`、`./artisan workflow:show <id> --json`、`./artisan workflow:cancel <id> --reason="declined"` 或 `./artisan workflow:prune --hours=24` 查询及管理持久化运行记录。列表和取消命令支持 `--name`、可重复的 `--attribute=NAME=VALUE` 筛选及 `--limit`。按筛选条件取消时需要确认或提供 `--force`。
+
 ## 任务链 {#job-chaining}
 
 将已注册的任务载荷传给 `Bus::chain`，在构建器上调用 `dispatch().await` 派发首个任务。使用数据库或 Redis 驱动时，Worker 在同一次存储操作中确认当前任务成功并将下一项入队。重试或释放时，任务链停在当前任务。任务最终失败时，任务链停止。sync 驱动在当前进程内依次执行。

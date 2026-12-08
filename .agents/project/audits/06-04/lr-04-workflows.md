@@ -62,3 +62,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `91d5f540315b8bf4fb346da407df9d76dac3a0a3` 接续，实现 `RunInfo`、`StepInfo`、`find`、`waiting_for`、`cancel` 和 `RunCancelled`，复用默认 Store 和应用事件派发器。
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test workflow_store`，四项通过。新增 HTTP 消费者验证等待 token 查询、步骤快照、取消理由、重复取消、取消事件单次派发、取消后 token 释放和 JSON 响应。三语文档构建和两个部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-operations/`。运行状态机、独立 Worker、其余生命周期事件、运维命令和测试替身继续开放。
+
+## 类型化 token 与 Artisan 运行管理
+
+- 从 `21f211b40dec88eef3086690af0f0411b30e63d2` 接续，按固定上游实现 `Token<T>` 及字符串转换、比较、哈希和序列化契约。实现 `workflow:list/show/cancel/prune`，支持 JSON、状态和名称与属性筛选、结果上限、取消理由和批量确认。 [固定命令](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/workflow/src/workflow/commands.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test workflow_store`，五项通过。HTTP 消费者验证类型化 token 查询与序列化，实际 Artisan 验证空存储、属性筛选、JSON、过滤取消和理由、重复取消、未知运行及清理终态记录。三语文档构建和两个部署前缀六项浏览器检查通过。首次测试在应用启动前解析 Store 失败，经实际 Artisan 启动后通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-console/`。独立数据库 CLI 消费者、交互确认、运行推进、`workflow:retry/recover`、类型化恢复及其余生命周期事件继续开放。
