@@ -1,5 +1,7 @@
 # Events
 
+The typed `openrust::event` API accepts events with `Queueable` fields for queued listeners. Implement `QueuedListener`, register the listener with `Dispatcher::listen_queued::<L>()` during application boot, and dispatch with `event::dispatch(event).await?`. The listener runs through the queue worker, restores models from storage, and evaluates `should_queue` after the active transaction commits. In tests, use `queue::fake()` to inspect `Queued<L>` or `RunsJobs::job(Queued::<L>::new(event))` to execute one attempt.
+
 ## Generating Events and Listeners {#generating-events-and-listeners}
 
 Generate event and listener modules with Artisan. Add `--event` to type the handler, `--queued` to dispatch through a queue, and `--test` to generate a matching feature test for a listener. Existing files are preserved unless you pass `--force`.

@@ -208,6 +208,10 @@ pub(super) fn register(manager: &QueueManager) -> QueueResult<()> {
     Ok(())
 }
 
+pub(crate) fn register_typed_listener<J: Job>(manager: &QueueManager) -> QueueResult<()> {
+    manager.register(J::NAME, Arc::new(Handler::<J>(PhantomData)))
+}
+
 struct Handler<J>(PhantomData<fn() -> J>);
 
 fn execution(error: Error) -> QueueError {

@@ -19,6 +19,7 @@ pub use error::{
     Error, ErrorContext, OrAbort, Result, abort, abort_if, abort_unless, abort_with, fail,
 };
 pub mod errors;
+pub mod event;
 pub mod events;
 pub mod feature;
 pub mod filesystem;

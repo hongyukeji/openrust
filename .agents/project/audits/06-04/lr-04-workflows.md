@@ -376,3 +376,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `a60a8533f67edea4bd20218ebd20e59e33cd5b35` 接续，复用 Worker 的 `isolated_scope` 建立独立应用作用域。测试从已活动的调用者上下文连续执行两次任务与一次批次回调，验证每次使用新的日志 Context 并在结束后恢复调用方状态。
 - Rust 1.95.0／WSL2、Redis 8.10.3 下完整 SQLite 类型化消费者 34 项通过，RunsJobs 四项通过。日志见 `target/tmp/rel-v01-wsl/lr04-runs-jobs-context/`。该批实现与验收补足现有单次执行契约，三语文档沿用前批用法。
+## 类型化队列事件监听器
+
+- 从 `6b91cb82db8e62b0c371df964cf5f2320d53f37c` 接续，核对固定上游 `crates/events/src/event/queued.rs`。实现 `event::Event<T>`、`QueuedListener`、`Queued<L>` 及类型化派发，注册接入已有事件 Dispatcher 和队列处理器。事务提交后判断 `should_queue`，载荷复用 Queueable 模型持久化和恢复，支持 QueueFake 与 RunsJobs。
+- 通过实际应用 Provider、提交和回滚、替身、独立 Artisan Worker 和单次执行入口验证条件入队、模型最新值和无重复派发。
+- Rust 1.95.0／WSL2、Redis 8.10.3 下完整 SQLite 类型化消费者 35 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过，三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-event-listener/`。当前使用现有 Dispatcher 的 `listen_queued` 注册入口，固定上游事件注册宏、同步类型化监听器及 EventFake 仍须实现和验收。

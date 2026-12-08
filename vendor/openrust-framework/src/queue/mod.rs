@@ -46,6 +46,7 @@ pub(crate) mod test_run;
 mod typed_job;
 pub use fake::{CallbackList, JobList, JobTypes, Pushed, PushedBatch, QueueFake, fake};
 pub use typed_chain::{ChainDispatched, IntoJobs, PendingChain, chain};
+pub(crate) use typed_job::register_typed_listener;
 mod typed_middleware;
 #[doc(hidden)]
 pub use crate::workflow::{__WorkflowResult as __JobResult, __resolve_dependency};

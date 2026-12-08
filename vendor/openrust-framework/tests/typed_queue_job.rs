@@ -277,6 +277,190 @@ struct RecordPerson {
     fail: bool,
 }
 
+#[derive(queue::Queueable)]
+struct TypedPersonEvent {
+    person: Person,
+    enabled: bool,
+}
+
+struct TypedPersonListener;
+
+impl openrust::event::QueuedListener for TypedPersonListener {
+    type Event = TypedPersonEvent;
+    const NAME: &'static str = "test.typed.person-listener";
+    fn options() -> JobOptions {
+        JobOptions::new().queue("people").tries(2)
+    }
+    fn should_queue(event: &Self::Event) -> bool {
+        event.enabled
+    }
+    async fn handle(
+        event: openrust::event::Event<Self::Event>,
+        attempt: &Attempt,
+    ) -> openrust::Result<()> {
+        assert_eq!(attempt.queue(), "people");
+        ChainRecord(event.person.name.clone()).handle().await
+    }
+}
+
+struct TypedEventProvider;
+
+impl openrust::support::ServiceProvider for TypedEventProvider {
+    fn boot<'a>(
+        &'a mut self,
+        _: &'a openrust::Application,
+    ) -> openrust::http::HttpFuture<'a, openrust::support::ProviderResult> {
+        Box::pin(async move {
+            openrust::support::facades::Event::dispatcher()?
+                .listen_queued::<TypedPersonListener>()?;
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn typed_event_listener_uses_queueable_models_and_actual_worker() {
+    use openrust::{database::migrations::MigrationEntry, event, testing::RunsJobs};
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+            .with_providers(vec![Box::new(TypedEventProvider)])
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            let db = Db::connection(None).unwrap();
+            db.unprepared(
+                "CREATE TABLE typed_job_people (id BIGINT PRIMARY KEY, name VARCHAR(100) NOT NULL)",
+            )
+            .await
+            .unwrap();
+            db.unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            db.unprepared("INSERT INTO typed_job_people (id,name) VALUES (1,'snapshot')")
+                .await
+                .unwrap();
+            let fake = queue::fake();
+            event::dispatch(TypedPersonEvent {
+                person: Person::find_or_fail(1).await.unwrap(),
+                enabled: true,
+            })
+            .await
+            .unwrap();
+            event::dispatch(TypedPersonEvent {
+                person: Person::find_or_fail(1).await.unwrap(),
+                enabled: false,
+            })
+            .await
+            .unwrap();
+            fake.assert_pushed_times::<event::Queued<TypedPersonListener>>(1)
+                .assert_pushed_where::<event::Queued<TypedPersonListener>>(|job| {
+                    job.person.name == "snapshot"
+                });
+            drop(fake);
+            let mut transaction = Db::begin_transaction().await.unwrap();
+            transaction
+                .scope(|_| {
+                    Box::pin(async {
+                        event::dispatch(TypedPersonEvent {
+                            person: Person::find_or_fail(1).await?,
+                            enabled: true,
+                        })
+                        .await
+                        .unwrap();
+                        Ok(())
+                    })
+                })
+                .await
+                .unwrap();
+            transaction.roll_back(None).await.unwrap();
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            let mut transaction = Db::begin_transaction().await.unwrap();
+            transaction
+                .scope(|_| {
+                    Box::pin(async {
+                        event::dispatch(TypedPersonEvent {
+                            person: Person::find_or_fail(1).await?,
+                            enabled: true,
+                        })
+                        .await
+                        .unwrap();
+                        assert_eq!(Db::table("jobs")?.count().await?, 0);
+                        Ok(())
+                    })
+                })
+                .await
+                .unwrap();
+            transaction.commit().await.unwrap();
+            db.unprepared("UPDATE typed_job_people SET name='current' WHERE id=1")
+                .await
+                .unwrap();
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 1);
+        })
+        .await;
+    let output = tokio::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "typed_worker_fixture",
+            "--ignored",
+            "--nocapture",
+        ])
+        .env("TYPED_WORKER_ROOT", app.root())
+        .env("TYPED_EVENT_PROVIDER", "1")
+        .kill_on_drop(true)
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let person = app
+        .app()
+        .scope(async { Person::find_or_fail(1).await.unwrap() })
+        .await;
+    app.app()
+        .job(event::Queued::<TypedPersonListener>::new(
+            TypedPersonEvent {
+                person,
+                enabled: true,
+            },
+        ))
+        .await
+        .assert_succeeded();
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .r#where("name", "=", "current")
+                    .count()
+                    .await
+                    .unwrap(),
+                2
+            );
+            let db = Db::connection(None).unwrap();
+            db.unprepared("DROP TABLE typed_job_records").await.unwrap();
+            db.unprepared("DROP TABLE typed_job_people").await.unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
 #[tokio::test]
 async fn typed_queue_fake_isolated_between_artisan_applications() {
     fn application() -> TestApp {
@@ -4330,7 +4514,9 @@ async fn typed_job_debounce_keeps_latest_per_key() {
 async fn typed_worker_fixture() {
     let root = std::path::PathBuf::from(std::env::var_os("TYPED_WORKER_ROOT").unwrap());
     let mut builder = openrust::Application::configure(root).with_config(database_config);
-    if std::env::var_os("TYPED_WORKER_EXIT_AFTER_BATCH_START").is_some() {
+    if std::env::var_os("TYPED_EVENT_PROVIDER").is_some() {
+        builder = builder.with_providers(vec![Box::new(TypedEventProvider)]);
+    } else if std::env::var_os("TYPED_WORKER_EXIT_AFTER_BATCH_START").is_some() {
         builder = builder.with_providers(vec![Box::new(ExitOnBatchEvent(
             openrust::bus::events::BatchStarted::NAME,
         ))]);
