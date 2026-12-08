@@ -1404,6 +1404,121 @@ async fn typed_nested_batch_manual_cancellation_settles_parent() {
 }
 
 #[tokio::test]
+async fn typed_batch_settles_concurrent_independent_workers() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let batch = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::batch((0..8).map(|index| ChainRecord(format!("member-{index}"))))
+                .then(BatchRecord("concurrent".into()))
+                .finally(BatchRecord("concurrent".into()))
+                .await
+                .unwrap()
+        })
+        .await;
+    for _ in 0..2 {
+        let workers = (0..4).map(|_| async {
+            tokio::time::timeout(
+                std::time::Duration::from_secs(30),
+                tokio::process::Command::new(std::env::current_exe().unwrap())
+                    .args([
+                        "--exact",
+                        "typed_worker_fixture",
+                        "--ignored",
+                        "--nocapture",
+                    ])
+                    .env("TYPED_WORKER_ROOT", app.root())
+                    .kill_on_drop(true)
+                    .output(),
+            )
+            .await
+            .unwrap()
+            .unwrap()
+        });
+        for output in futures_util::future::join_all(workers).await {
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+    app.app()
+        .scope(async {
+            let snapshot = queue::find_batch(batch).await.unwrap().unwrap();
+            assert!(snapshot.is_finished());
+            assert_eq!(
+                (
+                    snapshot.total_jobs(),
+                    snapshot.pending_jobs(),
+                    snapshot.failed_jobs()
+                ),
+                (8, 0, 0)
+            );
+            assert_eq!(
+                Db::table("job_batch_jobs")
+                    .unwrap()
+                    .r#where("status", "=", "succeeded")
+                    .count()
+                    .await
+                    .unwrap(),
+                8
+            );
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                10
+            );
+            for name in (0..8)
+                .map(|index| format!("member-{index}"))
+                .chain(["concurrent:then".into(), "concurrent:finally".into()])
+            {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+            }
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn typed_batch_tracks_skipped_and_failed_members() {
     use openrust::database::migrations::MigrationEntry;
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(

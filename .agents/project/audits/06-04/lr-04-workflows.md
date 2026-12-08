@@ -308,3 +308,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `83d477ff77ec76725b12ce7c8a112430b2816ee6` 接续，实际取消已派发的子批次。验证父批次在子批次未完成时保持待处理计数，子批次成员跳过后结算父成员失败并完成父批次取消，父子 finally 回调各执行一次，剩余链不再派发。
 - Rust 1.95.0／WSL2 下 SQLite 类型化消费者 18 项、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过。日志见 `target/tmp/rel-v01-wsl/lr04-nested-batch-cancel/`。本批为消费者验收，三语文档沿用现有取消契约。并发和重复交付继续验收。
+
+## 类型化批次并发独立消费者
+
+- 从 `a6ad490bb8f9137c1d488b7706aedbf03c1c2518` 接续。通过两轮各四个独立 Artisan Worker 进程消费八个成员，验证成员状态、汇总计数及两个终态回调各执行一次。
+- Rust 1.95.0／WSL2 下 SQLite 类型化消费者 19 项、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项并发专项通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-concurrent/`。动态插入链成员的登记和派发顺序，以及消费者异常退出后的恢复仍需实测。
