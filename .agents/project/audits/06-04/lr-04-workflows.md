@@ -162,3 +162,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `359881a6d70348dea6c1f10a4a1822086e6908a1` 接续，按固定上游的 ResumeUrl::respond 和 Resume<T> 公共契约，扩展实际 HTTP 消费者，验证具名路径和查询参数随链接传递，前置元数据抽取器与末尾类型化恢复抽取器共同装配。
 - Rust 1.95.0／WSL2 的定向 HTTP 测试通过，普通类型不匹配返回 400 并保留等待状态，随后合法 JSON 提交完成工作流。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-custom-route/`。原三语文档契约保留。下一批继续失败钩子、注册默认名称及剩余公开契约核对。
+
+## 默认注册名称与失败钩子
+
+- 从 `0fd18f8902bec847bed450b46c2e1bcf51418305` 接续，实际 HTTP 启动无 name、queue 选项的工作流，核对持久化名称和默认队列，验证终态 failed 方法恢复原输入、注入 Section 与 Inject，重复推进终态不会再次调用钩子。
+- Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 14 项通过，独立 Worker 夹具由父测试执行。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-failed-hook/`。继续剩余公开契约和相关专项依赖核对。

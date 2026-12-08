@@ -877,6 +877,97 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
 }
 
 #[tokio::test]
+async fn workflow_default_registration_and_failed_hook_resolve_services() {
+    use openrust::{
+        config::Section,
+        workflow::{self, Workflow},
+    };
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Cleanup(Mutex<Vec<(u32, String, String)>>);
+
+    #[derive(openrust::queue::Queueable)]
+    struct CleanupWorkflow {
+        order: u32,
+    }
+
+    #[openrust::workflow::workflow]
+    impl CleanupWorkflow {
+        async fn handle(self, run: &workflow::Run) -> openrust::Result<()> {
+            run.step("decline", async {
+                Err(workflow::fatal(openrust::fail("order declined")))
+            })
+            .await
+        }
+
+        async fn failed(
+            self,
+            settings: Section<openrust::config::workflow::Workflow>,
+            error: &openrust::Error,
+            cleanup: Inject<Cleanup>,
+        ) {
+            cleanup.0.lock().unwrap().push((
+                self.order,
+                settings.default.clone(),
+                error.to_string(),
+            ));
+        }
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en"})),
+                    (
+                        "workflow".into(),
+                        json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+                    ),
+                    ("queue".into(), json!({"default":"sync"})),
+                ]
+                .into())
+            })
+            .with_services(|services| {
+                services.instance(Cleanup::default());
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/workflow-cleanup", || async {
+                    let id = CleanupWorkflow { order: 42 }.start().await?;
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        id,
+                    )?)
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let id: RunId = app.get("/workflow-cleanup").await.unwrap().json().unwrap();
+    let cleanup = app.app().make::<Cleanup>().await.unwrap();
+    assert_eq!(
+        CleanupWorkflow::NAME,
+        concat!(module_path!(), "::CleanupWorkflow")
+    );
+    assert_eq!(CleanupWorkflow::queue(), None);
+    app.app()
+        .scope(async {
+            let info = workflow::find(id).await.unwrap().unwrap();
+            assert_eq!(info.workflow(), CleanupWorkflow::NAME);
+            assert_eq!(info.status(), Status::Failed);
+            assert!(matches!(
+                workflow::advance(id, Default::default()).await.unwrap(),
+                workflow::Advanced::Ended
+            ));
+        })
+        .await;
+    let calls = cleanup.0.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!((calls[0].0, calls[0].1.as_str()), (42, "memory"));
+    assert!(calls[0].2.contains("order declined"));
+}
+
+#[tokio::test]
 async fn workflow_queueable_restores_models_and_fake_snapshots() {
     use openrust::{
         database::Db, model::Model as _, queue::Queueable, testing::RunsWorkflows, workflow,
