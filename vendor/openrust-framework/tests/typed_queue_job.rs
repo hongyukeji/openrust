@@ -1281,6 +1281,129 @@ async fn typed_nested_batch_failure_settles_parent_after_children_stop() {
 }
 
 #[tokio::test]
+async fn typed_nested_batch_manual_cancellation_settles_parent() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let parent = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::batch(
+                queue::chain(ChainRecord("head".into()))
+                    .then(
+                        queue::batch([
+                            ChainRecord("child-one".into()),
+                            ChainRecord("child-two".into()),
+                        ])
+                        .name("child")
+                        .finally(BatchRecord("child".into())),
+                    )
+                    .then(ChainRecord("tail-skipped".into())),
+            )
+            .finally(BatchRecord("parent".into()))
+            .await
+            .unwrap()
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    app.app()
+        .scope(async {
+            let child = queue::QueueFacade::manager()
+                .unwrap()
+                .batch_repository()
+                .unwrap()
+                .get(10, None)
+                .await
+                .unwrap()
+                .into_iter()
+                .find(|batch| batch.name() == Some("child"))
+                .unwrap();
+            queue::cancel_batch(child.id()).await.unwrap();
+            let snapshot = queue::find_batch(child.id()).await.unwrap().unwrap();
+            assert!(snapshot.is_cancelled() && !snapshot.is_finished());
+        })
+        .await;
+    for expected in [2, 1] {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+        app.app()
+            .scope(async {
+                let batch = queue::find_batch(parent).await.unwrap().unwrap();
+                assert_eq!(batch.pending_jobs(), expected);
+            })
+            .await;
+    }
+    app.app()
+        .scope(async {
+            let batch = queue::find_batch(parent).await.unwrap().unwrap();
+            assert!(batch.is_finished() && batch.is_cancelled());
+            assert_eq!(batch.failed_jobs(), 1);
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                3
+            );
+            for name in ["head", "child:finally", "parent:finally"] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+            }
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn typed_batch_tracks_skipped_and_failed_members() {
     use openrust::database::migrations::MigrationEntry;
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
