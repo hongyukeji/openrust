@@ -57,7 +57,7 @@ LR-04 Workflows 已核对固定上游的声明、运行、存储、恢复与测�
 
 LR-04 原生 Lottery 已通过实际 HTTP 应用级抽样、会话清理顺序及三语文档验收，固定 feature flag 消费者已通过 SQLite、MySQL 和 PostgreSQL，macOS 本机复验待执行。 [抽样验收](audits/07-01/README.md#lr-04-应用级概率抽样)
 
-LR-04 原生 UTC 时钟、Jiff 导出、Dates 日期辅助 trait、ExactDuration、Moment 和应用原生时间位移已通过实际 HTTP 与既有时间位移测试。队列派发、任务链、任务释放、任务超时与退避参数、邮件及通知原生时间参数通过三库与 Worker 验收，Blade 日期辅助入口通过实际 HTTP 渲染，缓存 TTL、锁原生时间参数和应用时钟控制过期已通过文件与三库实测，Redis 服务端过期和原生时间命令通过真实 HTTP 验收。HTTP 超时及类型化 CacheHeaders 原生时间参数通过实际 TCP 和 Inertia 页面验收，Process 原生超时及停止宽限通过实际子进程和进程池验收，调度互斥租期通过 Redis 与 Artisan 验收，SSE 原生保活及应用日历通过流式 HTTP 响应验收，文件系统临时链接原生时间通过实际本地 HTTP 和 SeaweedFS 4.53 S3 上传下载验收。相对重试期限和释放前期限预判已通过三库与 Worker 初验，Redis、Beanstalkd 与 ElasticMQ SQS 重投递已复验，托管 AWS、批量和显式重试待复验，继续核对其余时间参数及外部缓存驱动专项。 [时钟验收](audits/07-01/README.md#lr-04-原生-utc-时钟)
+LR-04 原生 UTC 时钟、Jiff 导出、Dates 日期辅助 trait、ExactDuration、Moment 和应用原生时间位移已通过实际 HTTP 与既有时间位移测试。队列派发、任务链、任务释放、任务超时与退避参数、邮件及通知原生时间参数通过三库与 Worker 验收，Blade 日期辅助入口通过实际 HTTP 渲染，缓存 TTL、锁原生时间参数和应用时钟控制过期已通过文件与三库实测，Redis 服务端过期和原生时间命令通过真实 HTTP 验收。HTTP 超时及类型化 CacheHeaders 原生时间参数通过实际 TCP 和 Inertia 页面验收，Process 原生超时及停止宽限通过实际子进程和进程池验收，调度互斥租期通过 Redis 与 Artisan 验收，SSE 原生保活及应用日历通过流式 HTTP 响应验收，文件系统临时链接原生时间通过实际本地 HTTP 和 SeaweedFS 4.53 S3 上传下载验收。相对重试期限和释放前期限预判已通过三库与 Worker 初验，Redis、Beanstalkd 与 ElasticMQ SQS 重投递已复验，显式重试已通过三库，托管 AWS 与批量待复验，继续核对其余时间参数及外部缓存驱动专项。 [时钟验收](audits/07-01/README.md#lr-04-原生-utc-时钟)
 
 LR-05 Fortify API 预设的根路径已通过真实 HTTP 和完整用户套件回归。资料、密码和双因素管理重合的账户路由由 API 处理，仍支持单独配置的 Fortify 地址和邮件落地。 [用户套件账本](audits/user-auth-starter/README.md#lr-05-api-预设的根路径与-fortify-装配)
 

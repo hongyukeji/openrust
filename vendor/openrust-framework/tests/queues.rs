@@ -390,6 +390,26 @@ async fn exercise_storage(
 async fn verify_database(db_config: Value) {
     let table = format!("queue_test_{:016x}", fastrand::u64(..));
     let (app, manager, db, handler) = application(db_config, None, &table).await;
+    let failed_table = format!("{table}_failed");
+    app.config()
+        .unwrap()
+        .set(
+            "queue.failed",
+            json!({"driver":"database-uuids", "table":failed_table}),
+        )
+        .unwrap();
+    db.get_schema_builder()
+        .create(&failed_table, |table| {
+            table.id();
+            table.string("uuid", 255).unique();
+            table.text("connection");
+            table.text("queue");
+            table.long_text("payload");
+            table.long_text("exception");
+            table.timestamp("failed_at", 0);
+        })
+        .await
+        .unwrap();
     db.get_schema_builder()
         .create(&table, |table| {
             table.id();
@@ -684,7 +704,41 @@ async fn verify_database(db_config: Value) {
         );
         assert!(queue.pop(Some(kind)).await.unwrap().is_none());
     }
+    let failures = worker_app
+        .container()
+        .get::<dyn openrust::queue::failed::FailedJobProviderInterface>("queue.failer")
+        .unwrap();
+    let failed = failures.all().await.unwrap();
+    assert_eq!(failed.len(), 1);
+    let failed = &failed[0];
+    assert_eq!(failed.queue, "expired");
+    let original = serde_json::to_value(&failed.payload).unwrap()["dispatched_at"].clone();
+    assert!(!original.is_null());
+    sleep(Duration::from_millis(20)).await;
+    worker_app
+        .scope(async {
+            let (status, _) = Artisan::call_captured("queue:retry", &[failed.id.clone().into()])
+                .await
+                .unwrap();
+            assert_eq!(status, 0);
+        })
+        .await;
+    assert!(failures.all().await.unwrap().is_empty());
+    let mut retried = queue.pop(Some("expired")).await.unwrap().unwrap();
+    assert_eq!(retried.attempts(), 1);
+    assert_eq!(
+        retried.payload().options().retry_for,
+        Some(Duration::from_secs(60))
+    );
+    let renewed = serde_json::to_value(retried.payload()).unwrap()["dispatched_at"].clone();
+    assert!(!renewed.is_null());
+    assert_ne!(renewed, original);
+    retried.delete().await.unwrap();
     server.abort();
+    db.get_schema_builder()
+        .drop_if_exists(&failed_table)
+        .await
+        .unwrap();
     db.get_schema_builder()
         .drop_if_exists(&table)
         .await
