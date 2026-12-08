@@ -1,6 +1,6 @@
 use std::{collections::VecDeque, sync::Arc};
 
-use super::{Factory, OutputStream, ProcessResult, invoked_process::OutputCallback};
+use super::{Factory, FactoryProcessResult, OutputStream, invoked_process::OutputCallback};
 
 /// An ordered sequence of output lines and the exit status of a fake process.
 #[derive(Clone, Debug)]
@@ -63,7 +63,7 @@ impl FakeProcessDescription {
     }
 
     /// Use this result with a fake registration or a fake sequence.
-    pub fn result(self) -> ProcessResult {
+    pub fn result(self) -> FactoryProcessResult {
         let mut result = Factory::result(Vec::new(), Vec::new(), self.exit_code);
         for (stream, bytes) in &self.chunks {
             match stream {

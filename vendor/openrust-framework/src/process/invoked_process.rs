@@ -13,7 +13,7 @@ use tokio::{
 };
 
 use super::{
-    Command, Error, ProcessResult, Result, child::ChildGroup, fake_description::FakePlayback,
+    Command, Error, FactoryProcessResult, Result, child::ChildGroup, fake_description::FakePlayback,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -60,6 +60,7 @@ struct LiveOutput {
 #[derive(Clone, Copy)]
 struct Completion {
     exit_code: i32,
+    actual_exit_code: Option<i32>,
     idle_timeout: Option<bool>,
 }
 
@@ -123,7 +124,7 @@ impl InvokedProcess {
 
     pub(super) fn fake(
         command: Command,
-        result: ProcessResult,
+        result: FactoryProcessResult,
         mut callback: Option<OutputCallback>,
         capture: bool,
         native_timeout: Option<bool>,
@@ -165,6 +166,7 @@ impl InvokedProcess {
             task: None,
             completion: Some(Completion {
                 exit_code: result.exit_code,
+                actual_exit_code: result.actual_exit_code,
                 idle_timeout: native_timeout.filter(|timed_out| *timed_out).map(|_| false),
             }),
             fake,
@@ -306,7 +308,7 @@ impl InvokedProcess {
     pub async fn stop(
         mut self,
         grace: impl Into<crate::time::ExactDuration>,
-    ) -> Result<ProcessResult> {
+    ) -> Result<FactoryProcessResult> {
         let grace = Duration::from(grace.into());
         self.signal(Signal::Terminate).await?;
         if let Ok(result) = timeout(grace, self.collect()).await {
@@ -316,7 +318,7 @@ impl InvokedProcess {
         self.wait().await
     }
 
-    pub async fn wait(mut self) -> Result<ProcessResult> {
+    pub async fn wait(mut self) -> Result<FactoryProcessResult> {
         self.wait_ref().await
     }
 
@@ -372,7 +374,7 @@ impl InvokedProcess {
     pub async fn wait_with_output(
         mut self,
         mut callback: impl FnMut(OutputStream, &[u8]),
-    ) -> Result<ProcessResult> {
+    ) -> Result<FactoryProcessResult> {
         self.wait_until(|stream, bytes| {
             callback(stream, bytes);
             false
@@ -381,7 +383,7 @@ impl InvokedProcess {
         self.wait().await
     }
 
-    pub(crate) async fn wait_ref(&mut self) -> Result<ProcessResult> {
+    pub(crate) async fn wait_ref(&mut self) -> Result<FactoryProcessResult> {
         let status = self.collect().await?;
         self.finish(status)
     }
@@ -443,11 +445,12 @@ impl InvokedProcess {
         Some(chunk)
     }
 
-    fn finish(&self, status: Completion) -> Result<ProcessResult> {
+    fn finish(&self, status: Completion) -> Result<FactoryProcessResult> {
         let output = self.read_output();
-        let result = ProcessResult {
+        let result = FactoryProcessResult {
             command: self.command.clone(),
             exit_code: status.exit_code,
+            actual_exit_code: status.actual_exit_code,
             stdout: output.stdout.clone(),
             stderr: output.stderr.clone(),
             description: None,
@@ -574,6 +577,7 @@ async fn drive_with_pipes(
     };
     Ok(Completion {
         exit_code: exit_code(status),
+        actual_exit_code: status.code(),
         idle_timeout,
     })
 }

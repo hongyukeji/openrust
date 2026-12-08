@@ -9,11 +9,11 @@ use std::{
 use indexmap::IndexMap;
 
 use super::{
-    Command, Error, FakeProcessDescription, InvokedProcess, PendingProcess, Pool,
-    ProcessPoolResults, ProcessResult, Result,
+    Command, Error, FactoryProcessResult, FakeProcessDescription, InvokedProcess, PendingProcess,
+    Pool, ProcessPoolResults, Result,
 };
 
-type Fake = dyn Fn(&RecordedProcess) -> Option<Result<ProcessResult>> + Send + Sync;
+type Fake = dyn Fn(&RecordedProcess) -> Option<Result<FactoryProcessResult>> + Send + Sync;
 
 /// The process builder and testing state owned by one application.
 #[derive(Clone, Default)]
@@ -26,7 +26,7 @@ pub struct Factory {
 struct Testing {
     fakes: IndexMap<String, Arc<Fake>>,
     prevent_stray: bool,
-    recorded: Vec<(RecordedProcess, Option<ProcessResult>)>,
+    recorded: Vec<(RecordedProcess, Option<FactoryProcessResult>)>,
 }
 
 #[derive(Clone)]
@@ -63,7 +63,7 @@ impl Factory {
         PendingProcess::new(self.clone(), command.into())
     }
 
-    pub async fn run(&self, command: impl Into<Command>) -> Result<ProcessResult> {
+    pub async fn run(&self, command: impl Into<Command>) -> Result<FactoryProcessResult> {
         self.command(command).run().await
     }
 
@@ -87,7 +87,7 @@ impl Factory {
     pub async fn pipe<C: Into<Command>>(
         &self,
         commands: impl IntoIterator<Item = C>,
-    ) -> Result<ProcessResult> {
+    ) -> Result<FactoryProcessResult> {
         let mut commands = commands.into_iter();
         let command = commands.next().ok_or(Error::InvalidCommand)?;
         let mut result = self.run(command).await?;
@@ -108,10 +108,11 @@ impl Factory {
         output: impl Into<Vec<u8>>,
         error_output: impl Into<Vec<u8>>,
         exit_code: i32,
-    ) -> ProcessResult {
-        ProcessResult {
+    ) -> FactoryProcessResult {
+        FactoryProcessResult {
             command: Command::Arguments(Vec::new()),
             exit_code,
+            actual_exit_code: Some(exit_code),
             stdout: output.into(),
             stderr: error_output.into(),
             description: None,
@@ -120,14 +121,17 @@ impl Factory {
 
     pub fn fake(
         &self,
-        callback: impl Fn(&RecordedProcess) -> Option<Result<ProcessResult>> + Send + Sync + 'static,
+        callback: impl Fn(&RecordedProcess) -> Option<Result<FactoryProcessResult>>
+        + Send
+        + Sync
+        + 'static,
     ) {
         let mut testing = self.testing();
         testing.fakes.clear();
         testing.fakes.insert("*".into(), Arc::new(callback));
     }
 
-    pub fn fake_command(&self, pattern: impl Into<String>, result: ProcessResult) {
+    pub fn fake_command(&self, pattern: impl Into<String>, result: FactoryProcessResult) {
         self.testing()
             .fakes
             .insert(pattern.into(), Arc::new(move |_| Some(Ok(result.clone()))));
@@ -136,7 +140,7 @@ impl Factory {
     pub fn fake_sequence(
         &self,
         pattern: impl Into<String>,
-        results: impl IntoIterator<Item = Result<ProcessResult>>,
+        results: impl IntoIterator<Item = Result<FactoryProcessResult>>,
     ) {
         let queue = Mutex::new(results.into_iter().collect::<VecDeque<_>>());
         self.testing().fakes.insert(
@@ -157,14 +161,14 @@ impl Factory {
         self.testing().prevent_stray = prevent;
     }
 
-    pub fn recorded(&self) -> Vec<(RecordedProcess, Option<ProcessResult>)> {
+    pub fn recorded(&self) -> Vec<(RecordedProcess, Option<FactoryProcessResult>)> {
         self.testing().recorded.clone()
     }
 
     #[track_caller]
     pub fn assert_ran(
         &self,
-        predicate: impl Fn(&RecordedProcess, Option<&ProcessResult>) -> bool,
+        predicate: impl Fn(&RecordedProcess, Option<&FactoryProcessResult>) -> bool,
     ) -> &Self {
         assert!(
             self.recorded()
@@ -178,7 +182,7 @@ impl Factory {
     #[track_caller]
     pub fn assert_not_ran(
         &self,
-        predicate: impl Fn(&RecordedProcess, Option<&ProcessResult>) -> bool,
+        predicate: impl Fn(&RecordedProcess, Option<&FactoryProcessResult>) -> bool,
     ) -> &Self {
         assert!(
             !self
@@ -193,7 +197,7 @@ impl Factory {
     #[track_caller]
     pub fn assert_didnt_run(
         &self,
-        predicate: impl Fn(&RecordedProcess, Option<&ProcessResult>) -> bool,
+        predicate: impl Fn(&RecordedProcess, Option<&FactoryProcessResult>) -> bool,
     ) -> &Self {
         self.assert_not_ran(predicate)
     }
@@ -222,7 +226,7 @@ impl Factory {
     #[track_caller]
     pub fn assert_ran_times(
         &self,
-        predicate: impl Fn(&RecordedProcess, Option<&ProcessResult>) -> bool,
+        predicate: impl Fn(&RecordedProcess, Option<&FactoryProcessResult>) -> bool,
         expected: usize,
     ) -> &Self {
         assert_eq!(
@@ -238,7 +242,7 @@ impl Factory {
     pub(super) fn resolve_fake(
         &self,
         process: impl FnOnce() -> RecordedProcess,
-    ) -> Result<Option<Result<ProcessResult>>> {
+    ) -> Result<Option<Result<FactoryProcessResult>>> {
         let (fakes, prevent_stray) = {
             let testing = self.testing();
             (testing.fakes.clone(), testing.prevent_stray)
@@ -283,4 +287,5 @@ impl Factory {
 }
 
 /// 进程断言可同时读取记录和已完成结果；失败记录的结果可能为空。
-pub type ProcessAssertion<'a> = dyn Fn(&RecordedProcess, Option<&ProcessResult>) -> bool + 'a;
+pub type ProcessAssertion<'a> =
+    dyn Fn(&RecordedProcess, Option<&FactoryProcessResult>) -> bool + 'a;

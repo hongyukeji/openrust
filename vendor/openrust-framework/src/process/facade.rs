@@ -9,8 +9,8 @@ use crate::{
 };
 
 use super::{
-    Command, Factory, FakeProcessDescription, InvokedProcess, PendingProcess, Pool,
-    ProcessPoolResults, ProcessResult, RecordedProcess, Result,
+    Command, Factory, FactoryProcessResult, FakeProcessDescription, InvokedProcess, PendingProcess,
+    Pool, ProcessPoolResults, RecordedProcess, Result,
 };
 
 /// Resolves the process factory in the current application scope.
@@ -29,7 +29,7 @@ impl Process {
         Ok(Self::get_facade_root()?.command(command))
     }
 
-    pub async fn run(command: impl Into<Command>) -> Result<ProcessResult> {
+    pub async fn run(command: impl Into<Command>) -> Result<FactoryProcessResult> {
         Self::command(command)?.run().await
     }
 
@@ -47,7 +47,7 @@ impl Process {
 
     pub async fn pipe<C: Into<Command>>(
         commands: impl IntoIterator<Item = C>,
-    ) -> Result<ProcessResult> {
+    ) -> Result<FactoryProcessResult> {
         Self::get_facade_root()?.pipe(commands).await
     }
 
@@ -59,12 +59,15 @@ impl Process {
         output: impl Into<Vec<u8>>,
         error_output: impl Into<Vec<u8>>,
         exit_code: i32,
-    ) -> ProcessResult {
+    ) -> FactoryProcessResult {
         Factory::result(output, error_output, exit_code)
     }
 
     pub fn fake(
-        callback: impl Fn(&RecordedProcess) -> Option<Result<ProcessResult>> + Send + Sync + 'static,
+        callback: impl Fn(&RecordedProcess) -> Option<Result<FactoryProcessResult>>
+        + Send
+        + Sync
+        + 'static,
     ) -> Result<()> {
         Self::get_facade_root()?.fake(callback);
         Ok(())
@@ -77,7 +80,7 @@ impl Process {
 
     #[track_caller]
     pub fn assert_ran(
-        predicate: impl Fn(&RecordedProcess, Option<&ProcessResult>) -> bool,
+        predicate: impl Fn(&RecordedProcess, Option<&FactoryProcessResult>) -> bool,
     ) -> Result<()> {
         Self::get_facade_root()?.assert_ran(predicate);
         Ok(())
@@ -85,7 +88,7 @@ impl Process {
 
     #[track_caller]
     pub fn assert_ran_times(
-        predicate: impl Fn(&RecordedProcess, Option<&ProcessResult>) -> bool,
+        predicate: impl Fn(&RecordedProcess, Option<&FactoryProcessResult>) -> bool,
         expected: usize,
     ) -> Result<()> {
         Self::get_facade_root()?.assert_ran_times(predicate, expected);
@@ -94,7 +97,7 @@ impl Process {
 
     #[track_caller]
     pub fn assert_not_ran(
-        predicate: impl Fn(&RecordedProcess, Option<&ProcessResult>) -> bool,
+        predicate: impl Fn(&RecordedProcess, Option<&FactoryProcessResult>) -> bool,
     ) -> Result<()> {
         Self::get_facade_root()?.assert_not_ran(predicate);
         Ok(())
@@ -114,7 +117,7 @@ impl Process {
 
     #[track_caller]
     pub fn assert_didnt_run(
-        predicate: impl Fn(&RecordedProcess, Option<&ProcessResult>) -> bool,
+        predicate: impl Fn(&RecordedProcess, Option<&FactoryProcessResult>) -> bool,
     ) -> Result<()> {
         Self::get_facade_root()?.assert_didnt_run(predicate);
         Ok(())

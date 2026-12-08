@@ -11,6 +11,7 @@ pub use windows_shutdown::ParentShutdown;
 
 mod child;
 mod native;
+mod native_result;
 
 pub(crate) use child::ChildGroup;
 #[cfg(unix)]
@@ -36,9 +37,10 @@ pub use fake::{
 pub use fake_description::FakeProcessDescription;
 pub use invoked_process::{InvokedProcess, OutputStream, Signal};
 pub use native::{Output, OutputKind, Process, run};
+pub use native_result::{ProcessFailed, ProcessResult, ProcessTimedOut};
 pub use pending_process::{Command, PendingProcess};
 pub use pool::{InvokedProcessPool, Pool, ProcessPoolResults};
-pub use process_result::ProcessResult;
+pub use process_result::FactoryProcessResult;
 pub use running::{Chunks, RunningProcess};
 
 use std::{fmt, io};
@@ -51,18 +53,18 @@ pub enum Error {
     Io(io::Error),
     TimedOut {
         idle: bool,
-        result: Box<ProcessResult>,
+        result: Box<FactoryProcessResult>,
     },
     TtyUnavailable,
     OutputUnavailable,
-    Failed(Box<ProcessResult>),
+    Failed(Box<FactoryProcessResult>),
     StrayProcess,
     SequenceExhausted,
     Unavailable(crate::contracts::container::BindingResolutionError),
 }
 
 impl Error {
-    pub fn result(&self) -> Option<&ProcessResult> {
+    pub fn result(&self) -> Option<&FactoryProcessResult> {
         match self {
             Self::TimedOut { result, .. } | Self::Failed(result) => Some(result),
             _ => None,

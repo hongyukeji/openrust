@@ -4,15 +4,16 @@ use super::{Command, Error, FakeProcessDescription, Result};
 
 /// The exit status and captured output of a completed process.
 #[derive(Clone, Debug)]
-pub struct ProcessResult {
+pub struct FactoryProcessResult {
     pub(super) command: Command,
     pub(super) exit_code: i32,
+    pub(super) actual_exit_code: Option<i32>,
     pub(super) stdout: Vec<u8>,
     pub(super) stderr: Vec<u8>,
     pub(super) description: Option<Arc<FakeProcessDescription>>,
 }
 
-impl ProcessResult {
+impl FactoryProcessResult {
     pub fn command(&self) -> &Command {
         &self.command
     }

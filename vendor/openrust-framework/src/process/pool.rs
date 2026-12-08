@@ -1,7 +1,9 @@
 use futures_util::future::join_all;
 use indexmap::IndexMap;
 
-use super::{Command, Factory, InvokedProcess, PendingProcess, ProcessResult, Result, Signal};
+use super::{
+    Command, Factory, FactoryProcessResult, InvokedProcess, PendingProcess, Result, Signal,
+};
 
 /// The commands to start together, indexed by their registration names.
 pub struct Pool {
@@ -46,7 +48,7 @@ pub struct InvokedProcessPool {
     running: IndexMap<String, InvokedProcess>,
 }
 
-pub type ProcessPoolResults = IndexMap<String, Result<ProcessResult>>;
+pub type ProcessPoolResults = IndexMap<String, Result<FactoryProcessResult>>;
 
 impl InvokedProcessPool {
     pub fn get(&self, name: &str) -> Option<&InvokedProcess> {

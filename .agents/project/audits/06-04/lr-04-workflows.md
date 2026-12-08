@@ -532,3 +532,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `cd4ecd62e809406d1b07bc3e6484a3a142aa9d88` 接续，核对固定上游 `crates/schedule/src/process/running.rs`，在既有进程驱动上接入单次异步输出流、逐块等待、命令显示、PID 保留及 Unix 信号入口。旧 Factory／PendingProcess 消费者继续使用 InvokedProcess。
 - Rust 1.95.0／WSL2 下进程消费者二十三项通过。Artisan 信号回归首次 HTTP 返回 500，定位其独立测试应用缺少 web 中间件所需的应用密钥及会话配置，补齐测试配置后 CLI 与实际 HTTP 双场景通过。三语构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-process-running/`。结构化进程结果与错误类型仍开放。
+
+## 原生 ProcessResult 与错误类型
+
+- 从 `ece8ff0b88f66d7e66ed637968d4347bd5d86042` 接续，核对固定上游 `crates/schedule/src/process/result.rs`，实现原生结果的命令行、可选退出码、文本及字节输出与结构化失败和超时类型。Factory、门面及相关类型显式使用 `FactoryProcessResult`，保留既有行为。
+- Rust 1.95.0／WSL2 进程消费者二十四项及错误转换二十九项通过，含真实进程非零退出、总超时、空闲超时及模拟启动失败。修正两处测试竞态，分别按输出流类型断言信号消费者及等候分离进程写完标记。三语构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-process-result/`。原生进程剩余 Debug、平台及边界行为继续开放。

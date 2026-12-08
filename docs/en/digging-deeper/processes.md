@@ -23,6 +23,8 @@ Both `timeout` and `idle_timeout` accept native time spans, such as `5.minutes()
 
 ## Running asynchronously {#running-asynchronously}
 
+Native `ProcessResult` exposes the command line, an optional exit code, output text via `output()` and `error_output()`, and the original bytes via `output_bytes()` and `error_output_bytes()`. A signal-terminated process has no exit code. `ensure_successful()` returns a `ProcessFailed` containing the result on failure. When execution exceeds a deadline, downcast the application error to `ProcessTimedOut` to inspect the captured result, the limit and whether it was an idle timeout. Factory and facade consumers use `FactoryProcessResult`, which retains the command and byte-oriented methods.
+
 The native `Process::start()` returns a `RunningProcess`. Take its output stream once with `chunks()`, or use `wait_until` to consume chunks until a predicate matches. The stream contains the remaining chunks and the final result retains all captured output. The process ID remains available after the child exits.
 
 ```rust
@@ -162,4 +164,4 @@ assert_eq!(worker.wait().await?.output(), b"finished\n");
 
 ## Ordered assertions
 
-Call `assert_nothing_ran()` before any simulated invocation to require an empty record. `assert_not_ran(|process, result| ...)` rejects any matching record. `assert_ran_in_order(&[&first, &second])` requires exactly that many records in that order; each predicate receives `&RecordedProcess` and `Option<&ProcessResult>`. A failed simulated operation may have no result. Each assertion panics when its expectation is violated; use the same methods on the `Process` facade inside an application scope.
+Call `assert_nothing_ran()` before any simulated invocation to require an empty record. `assert_not_ran(|process, result| ...)` rejects any matching record. `assert_ran_in_order(&[&first, &second])` requires exactly that many records in that order; each predicate receives `&RecordedProcess` and `Option<&FactoryProcessResult>`. A failed simulated operation may have no result. Each assertion panics when its expectation is violated; use the same methods on the `Process` facade inside an application scope.

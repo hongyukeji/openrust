@@ -23,6 +23,8 @@ assert_eq!(result.output(), b"test");
 
 ## 异步运行 {#running-asynchronously}
 
+原生 `ProcessResult` 提供命令行、可选的退出码、通过 `output()` 和 `error_output()` 读取的文本，以及通过 `output_bytes()` 和 `error_output_bytes()` 读取的原始字节。进程被信号终止时没有退出码。执行失败时，`ensure_successful()` 返回包含结果的 `ProcessFailed`。超过执行时限时，可将应用错误向下转换为 `ProcessTimedOut`，读取已捕获的结果、时限及是否为空闲超时。Factory 和门面消费者使用 `FactoryProcessResult`，保留命令及字节输出方法。
+
 原生 `Process::start()` 返回 `RunningProcess`。可通过 `chunks()` 一次性取得输出流，或用 `wait_until` 消费数据块直到满足条件。输出流包含剩余的数据块，最终结果仍保留全部捕获的输出。子进程退出后仍可读取其进程 ID。
 
 ```rust
@@ -162,4 +164,4 @@ assert_eq!(worker.wait().await?.output(), b"finished\n");
 
 ## 顺序断言
 
-调用 `assert_nothing_ran()` 要求当前没有调用记录。`assert_not_ran(|process, result| ...)` 要求没有记录符合条件。`assert_ran_in_order(&[&first, &second])` 同时检查调用总数与顺序；每个谓词接收 `&RecordedProcess` 和 `Option<&ProcessResult>`，失败的模拟操作可能没有结果。预期不符时断言 panic。在应用作用域内也可通过 `Process` Facade 调用这些方法。
+调用 `assert_nothing_ran()` 要求当前没有调用记录。`assert_not_ran(|process, result| ...)` 要求没有记录符合条件。`assert_ran_in_order(&[&first, &second])` 同时检查调用总数与顺序；每个谓词接收 `&RecordedProcess` 和 `Option<&FactoryProcessResult>`，失败的模拟操作可能没有结果。预期不符时断言 panic。在应用作用域内也可通过 `Process` Facade 调用这些方法。

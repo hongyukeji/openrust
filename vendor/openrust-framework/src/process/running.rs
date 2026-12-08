@@ -7,7 +7,8 @@ use std::{
 use futures_util::stream::{Stream, StreamExt};
 use tokio::sync::mpsc;
 
-use super::{InvokedProcess, Output, ProcessResult, Result};
+use super::{Error, FactoryProcessResult, InvokedProcess, Output, ProcessResult, ProcessTimedOut};
+use crate::Result;
 
 /// 原生进程句柄及其单个输出流。
 #[must_use = "释放运行中进程的句柄会终止进程"]
@@ -15,6 +16,7 @@ pub struct RunningProcess {
     command: String,
     process: InvokedProcess,
     chunks: Option<Chunks>,
+    limits: (Option<std::time::Duration>, Option<std::time::Duration>),
 }
 
 impl RunningProcess {
@@ -22,11 +24,13 @@ impl RunningProcess {
         command: String,
         process: InvokedProcess,
         receiver: mpsc::UnboundedReceiver<Output>,
+        limits: (Option<std::time::Duration>, Option<std::time::Duration>),
     ) -> Self {
         Self {
             command,
             process,
             chunks: Some(Chunks(receiver)),
+            limits,
         }
     }
 
@@ -72,7 +76,7 @@ impl RunningProcess {
                 std::io::Error::new(std::io::ErrorKind::InvalidInput, "无效的进程信号").into(),
             );
         }
-        self.process.queue_signal(super::Signal::Raw(number))
+        Ok(self.process.queue_signal(super::Signal::Raw(number))?)
     }
 
     pub async fn stop(
@@ -80,12 +84,28 @@ impl RunningProcess {
         grace: impl Into<crate::time::ZonedDateTimeArithmetic>,
     ) -> Result<ProcessResult> {
         drop(self.chunks);
-        self.process.stop(crate::task::exact_duration(grace)).await
+        let result = self.process.stop(crate::task::exact_duration(grace)).await;
+        native_result(result, self.limits)
     }
 
     pub async fn wait(self) -> Result<ProcessResult> {
         drop(self.chunks);
-        self.process.wait().await
+        native_result(self.process.wait().await, self.limits)
+    }
+}
+
+fn native_result(
+    result: super::Result<FactoryProcessResult>,
+    limits: (Option<std::time::Duration>, Option<std::time::Duration>),
+) -> Result<ProcessResult> {
+    match result {
+        Ok(result) => Ok(ProcessResult::from_factory(result)),
+        Err(Error::TimedOut { idle, result }) => {
+            let timeout = if idle { limits.1 } else { limits.0 }.unwrap_or_default();
+            Err(ProcessTimedOut::new(*result, timeout, idle).into())
+        }
+        Err(Error::Io(error)) => Err(error.into()),
+        Err(error) => Err(error.into()),
     }
 }
 

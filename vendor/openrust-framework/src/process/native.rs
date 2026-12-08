@@ -3,9 +3,9 @@ use std::{borrow::Cow, ffi::OsString, path::PathBuf};
 use crate::support::facades::{App, Facade};
 
 use super::{
-    Command, Factory, OutputStream, PendingProcess, ProcessFacade, ProcessResult, Result,
-    RunningProcess,
+    Command, Factory, OutputStream, PendingProcess, ProcessFacade, ProcessResult, RunningProcess,
 };
+use crate::Result;
 
 pub use super::OutputStream as OutputKind;
 
@@ -115,20 +115,26 @@ impl Process {
             .pending
             .in_application((*factory).clone(), App::base_path("")?);
         let command = pending.command().display();
+        let limits = pending.limits();
         let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
         let mut callback = self.callback;
-        let process = pending.start_with_output(move |kind: OutputStream, bytes| {
-            let output = Output {
-                kind,
-                bytes: bytes.to_vec(),
-            };
-            if let Some(callback) = &mut callback {
-                callback(&output);
-            }
-            let _ = sender.send(output);
-        })?;
+        let process = pending
+            .start_with_output(move |kind: OutputStream, bytes| {
+                let output = Output {
+                    kind,
+                    bytes: bytes.to_vec(),
+                };
+                if let Some(callback) = &mut callback {
+                    callback(&output);
+                }
+                let _ = sender.send(output);
+            })
+            .map_err(|error| match error {
+                super::Error::Io(error) => crate::Error::from(error),
+                error => crate::Error::from(error),
+            })?;
         process.finish_fake_output();
-        Ok(RunningProcess::new(command, process, receiver))
+        Ok(RunningProcess::new(command, process, receiver, limits))
     }
 
     pub async fn run(self) -> Result<ProcessResult> {

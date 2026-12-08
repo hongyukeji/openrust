@@ -3,7 +3,7 @@ use std::{ffi::OsString, io, path::PathBuf, process::Stdio, time::Duration};
 use indexmap::IndexMap;
 
 use super::{
-    Error, Factory, InvokedProcess, OutputStream, ProcessResult, RecordedProcess, Result,
+    Error, Factory, FactoryProcessResult, InvokedProcess, OutputStream, RecordedProcess, Result,
     child::ChildGroup,
     invoked_process::{Options, OutputCallback},
 };
@@ -104,6 +104,9 @@ pub struct PendingProcess {
 }
 
 impl PendingProcess {
+    pub(super) fn limits(&self) -> (Option<Duration>, Option<Duration>) {
+        (self.timeout, self.idle_timeout)
+    }
     /// 返回即将执行的字面命令，不改变工作目录、环境或参数。
     pub fn command(&self) -> &Command {
         &self.command
@@ -209,14 +212,14 @@ impl PendingProcess {
         self
     }
 
-    pub async fn run(self) -> Result<ProcessResult> {
+    pub async fn run(self) -> Result<FactoryProcessResult> {
         self.start()?.wait().await
     }
 
     pub async fn run_with_output(
         self,
         callback: impl FnMut(OutputStream, &[u8]) + Send + 'static,
-    ) -> Result<ProcessResult> {
+    ) -> Result<FactoryProcessResult> {
         self.start_with_output(callback)?.wait().await
     }
 

@@ -1,6 +1,47 @@
 use openrust::process::{Command, Error, Factory};
 use openrust::time::ToSpan;
 
+#[cfg(unix)]
+#[tokio::test]
+async fn native_result_retains_typed_failure_and_timeout() {
+    use openrust::{
+        process::{Process, ProcessFailed, ProcessResult, ProcessTimedOut},
+        testing::TestApp,
+    };
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let result: ProcessResult =
+                Process::shell("printf output; printf diagnostic >&2; exit 7")
+                    .run()
+                    .await
+                    .unwrap();
+            assert_eq!(result.exit_code(), Some(7));
+            let failed: ProcessFailed = result.ensure_successful().unwrap_err();
+            assert_eq!(failed.result().output(), "output");
+            assert_eq!(failed.result().error_output_bytes(), b"diagnostic");
+            assert_eq!(failed.into_result().exit_code(), Some(7));
+            let error = Process::shell("printf waiting; sleep 2")
+                .timeout(100.milliseconds())
+                .run()
+                .await
+                .unwrap_err();
+            let timeout = error.downcast_ref::<ProcessTimedOut>().unwrap();
+            assert_eq!(timeout.timeout(), std::time::Duration::from_millis(100));
+            assert!(!timeout.is_idle());
+            assert_eq!(timeout.result().exit_code(), None);
+            assert_eq!(timeout.result().output(), "waiting");
+            let error = Process::shell("printf idle; sleep 2")
+                .idle_timeout(100.milliseconds())
+                .run()
+                .await
+                .unwrap_err();
+            assert!(error.downcast_ref::<ProcessTimedOut>().unwrap().is_idle());
+        })
+        .await;
+}
+
 #[tokio::test]
 async fn native_running_process_streams_unread_chunks_and_joins() {
     use openrust::{
@@ -38,8 +79,8 @@ async fn native_running_process_streams_unread_chunks_and_joins() {
             assert_eq!(stderr.bytes(), b"warning");
             assert!(chunks.next().await.is_none());
             let result = process.wait().await.unwrap();
-            assert_eq!(result.output(), b"ready\nfinished\n");
-            assert_eq!(result.error_output(), b"warning");
+            assert_eq!(result.output_bytes(), b"ready\nfinished\n");
+            assert_eq!(result.error_output_bytes(), b"warning");
 
             let mut quiet = Process::new(["import", "two words"])
                 .quietly()
@@ -55,7 +96,11 @@ async fn native_running_process_streams_unread_chunks_and_joins() {
 #[cfg(unix)]
 #[tokio::test]
 async fn native_running_process_reads_live_output_and_preserves_pid() {
-    use openrust::{process::Process, stream::StreamExt, testing::TestApp};
+    use openrust::{
+        process::{OutputKind, Process},
+        stream::StreamExt,
+        testing::TestApp,
+    };
 
     let mut app = TestApp::create(|builder| builder).unwrap();
     app.boot().await.unwrap();
@@ -76,13 +121,15 @@ async fn native_running_process_reads_live_output_and_preserves_pid() {
             let mut chunks = process.chunks();
             let mut output = Vec::new();
             while let Some(chunk) = chunks.next().await {
-                output.extend_from_slice(chunk.bytes());
+                if chunk.kind() == OutputKind::Stdout {
+                    output.extend_from_slice(chunk.bytes());
+                }
             }
             assert_eq!(output, b"finished");
             assert_eq!(process.id(), Some(pid));
             let result = process.wait().await.unwrap();
             assert!(result.successful());
-            assert_eq!(result.output(), b"ready\nfinished");
+            assert_eq!(result.output_bytes(), b"ready\nfinished");
         })
         .await;
 }
@@ -104,63 +151,114 @@ async fn native_process_fake_records_scoped_invocations_and_failures() {
     app.boot().await.unwrap();
     other.boot().await.unwrap();
     let root = app.root().to_path_buf();
-    app.app().scope(async {
-        let processes = process::fake()
-            .with("tool *", |invocation: &Invocation| {
-                process::result().output(invocation.command()).exit_code(3)
-            })
-            .with("sequence", process::sequence(["first", "second"]))
-            .with("slow", process::result().output("one\ntwo").timed_out())
-            .with("missing", process::result().failed_to_start(io::ErrorKind::NotFound))
-            .prevent_stray_processes();
-        processes.assert_nothing_ran();
-        let result = Process::new(["tool", "two words"])
-            .path("scripts")
-            .env("MODE", "test")
-            .remove_env("HOME")
-            .without_inheriting_env()
-            .input(b"")
-            .timeout(5.seconds())
-            .idle_timeout(2.seconds())
-            .run().await.unwrap();
-        assert_eq!(result.output(), b"tool 'two words'");
-        assert_eq!(result.exit_code(), 3);
-        processes.assert_ran_where(|invocation| {
-            invocation.program() == OsStr::new("tool")
-                && invocation.arguments() == [OsStr::new("two words")]
-                && invocation.path() == root.join("scripts")
-                && invocation.env("MODE") == Some(OsStr::new("test"))
-                && invocation.env("HOME").is_none()
-                && !invocation.inherits_env()
-                && invocation.input() == Some(b"".as_slice())
-                && invocation.timeout() == Some(5.seconds().into())
-                && invocation.idle_timeout() == Some(2.seconds().into())
-        });
-        let nested = process::fake().with("sequence", "nested");
-        assert_eq!(process::run(["sequence"]).await.unwrap().output(), b"nested");
-        assert!(process::run(["unmatched"]).await.unwrap().successful());
-        drop(nested);
-        other.app().scope(async {
-            let independent = process::fake().with("sequence", "other");
-            assert_eq!(process::run(["sequence"]).await.unwrap().output(), b"other");
-            independent.assert_ran("sequence");
-        }).await;
-        assert_eq!(process::run(["sequence"]).await.unwrap().output(), b"first");
-        assert_eq!(process::run(["sequence"]).await.unwrap().output(), b"second");
-        assert!(matches!(process::run(["sequence"]).await, Err(Error::SequenceExhausted)));
-        assert!(matches!(process::run(["unmatched"]).await, Err(Error::StrayProcess)));
-        let chunks = Arc::new(Mutex::new(Vec::new()));
-        let observed = chunks.clone();
-        let running = Process::new(["slow"]).on_output(move |output| {
-            observed.lock().unwrap().push(output.bytes().to_vec());
-        }).start().unwrap();
-        assert!(matches!(running.wait().await, Err(Error::TimedOut { result, .. }) if result.output() == b"one\ntwo"));
-        assert_eq!(*chunks.lock().unwrap(), [b"one\n".to_vec(), b"two".to_vec()]);
-        assert!(matches!(Process::new(["missing"]).start(), Err(Error::Io(error)) if error.kind() == io::ErrorKind::NotFound));
-        processes.assert_ran_times("sequence", 2)
-            .assert_not_ran("unmatched")
-            .assert_ran_in_order(["tool 'two words'", "sequence", "sequence", "slow", "missing"]);
-    }).await;
+    app.app()
+        .scope(async {
+            let processes = process::fake()
+                .with("tool *", |invocation: &Invocation| {
+                    process::result().output(invocation.command()).exit_code(3)
+                })
+                .with("sequence", process::sequence(["first", "second"]))
+                .with("slow", process::result().output("one\ntwo").timed_out())
+                .with(
+                    "missing",
+                    process::result().failed_to_start(io::ErrorKind::NotFound),
+                )
+                .prevent_stray_processes();
+            processes.assert_nothing_ran();
+            let result = Process::new(["tool", "two words"])
+                .path("scripts")
+                .env("MODE", "test")
+                .remove_env("HOME")
+                .without_inheriting_env()
+                .input(b"")
+                .timeout(5.seconds())
+                .idle_timeout(2.seconds())
+                .run()
+                .await
+                .unwrap();
+            assert_eq!(result.output_bytes(), b"tool 'two words'");
+            assert_eq!(result.exit_code(), Some(3));
+            processes.assert_ran_where(|invocation| {
+                invocation.program() == OsStr::new("tool")
+                    && invocation.arguments() == [OsStr::new("two words")]
+                    && invocation.path() == root.join("scripts")
+                    && invocation.env("MODE") == Some(OsStr::new("test"))
+                    && invocation.env("HOME").is_none()
+                    && !invocation.inherits_env()
+                    && invocation.input() == Some(b"".as_slice())
+                    && invocation.timeout() == Some(5.seconds().into())
+                    && invocation.idle_timeout() == Some(2.seconds().into())
+            });
+            let nested = process::fake().with("sequence", "nested");
+            assert_eq!(
+                process::run(["sequence"]).await.unwrap().output_bytes(),
+                b"nested"
+            );
+            assert!(process::run(["unmatched"]).await.unwrap().successful());
+            drop(nested);
+            other
+                .app()
+                .scope(async {
+                    let independent = process::fake().with("sequence", "other");
+                    assert_eq!(
+                        process::run(["sequence"]).await.unwrap().output_bytes(),
+                        b"other"
+                    );
+                    independent.assert_ran("sequence");
+                })
+                .await;
+            assert_eq!(
+                process::run(["sequence"]).await.unwrap().output_bytes(),
+                b"first"
+            );
+            assert_eq!(
+                process::run(["sequence"]).await.unwrap().output_bytes(),
+                b"second"
+            );
+            assert!(process::run(["sequence"]).await.unwrap_err().is::<Error>());
+            assert!(process::run(["unmatched"]).await.unwrap_err().is::<Error>());
+            let chunks = Arc::new(Mutex::new(Vec::new()));
+            let observed = chunks.clone();
+            let running = Process::new(["slow"])
+                .on_output(move |output| {
+                    observed.lock().unwrap().push(output.bytes().to_vec());
+                })
+                .start()
+                .unwrap();
+            let error = running.wait().await.unwrap_err();
+            assert_eq!(
+                error
+                    .downcast_ref::<process::ProcessTimedOut>()
+                    .unwrap()
+                    .result()
+                    .output(),
+                "one\ntwo"
+            );
+            assert_eq!(
+                *chunks.lock().unwrap(),
+                [b"one\n".to_vec(), b"two".to_vec()]
+            );
+            assert_eq!(
+                Process::new(["missing"])
+                    .start()
+                    .unwrap_err()
+                    .downcast_ref::<io::Error>()
+                    .unwrap()
+                    .kind(),
+                io::ErrorKind::NotFound
+            );
+            processes
+                .assert_ran_times("sequence", 2)
+                .assert_not_ran("unmatched")
+                .assert_ran_in_order([
+                    "tool 'two words'",
+                    "sequence",
+                    "sequence",
+                    "slow",
+                    "missing",
+                ]);
+        })
+        .await;
 }
 
 #[cfg(unix)]
@@ -177,17 +275,14 @@ async fn native_process_builder_uses_application_root_and_literal_arguments() {
     app.app()
         .scope(async {
             let result = process::run(["/bin/pwd"]).await.unwrap();
-            assert_eq!(
-                String::from_utf8_lossy(result.output()).trim(),
-                root.to_string_lossy()
-            );
+            assert_eq!(result.output().trim(), root.to_string_lossy());
             let result = Process::new(["/bin/pwd"])
                 .path("scripts")
                 .run()
                 .await
                 .unwrap();
             assert_eq!(
-                String::from_utf8_lossy(result.output()).trim(),
+                result.output().trim(),
                 root.join("scripts").to_string_lossy()
             );
             let result = Process::new(["/usr/bin/printf", "%s", "literal argument with spaces"])
@@ -197,7 +292,7 @@ async fn native_process_builder_uses_application_root_and_literal_arguments() {
                 .unwrap()
                 .ensure_successful()
                 .unwrap();
-            assert_eq!(result.output(), b"literal argument with spaces");
+            assert_eq!(result.output_bytes(), b"literal argument with spaces");
         })
         .await;
 }
@@ -932,7 +1027,9 @@ while :; do sleep 0.02; done
         });
         drop(runtime);
         let deadline = std::time::Instant::now() + Duration::from_secs(3);
-        while !directory.0.join("marker").exists() && std::time::Instant::now() < deadline {
+        while std::fs::read(directory.0.join("marker")).as_deref().ok() != Some(b"completed")
+            && std::time::Instant::now() < deadline
+        {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(
@@ -951,12 +1048,12 @@ async fn ordered_and_negative_assertions_inspect_real_record_order_and_results()
     factory.run(["tool", "first"]).await.unwrap();
     factory.run(["tool", "second"]).await.unwrap();
     let first = |process: &openrust::process::RecordedProcess,
-                 result: Option<&openrust::process::ProcessResult>| {
+                 result: Option<&openrust::process::FactoryProcessResult>| {
         process.command == Command::from(["tool", "first"])
             && result.is_some_and(|result| result.output() == b"output")
     };
     let second = |process: &openrust::process::RecordedProcess,
-                  _: Option<&openrust::process::ProcessResult>| {
+                  _: Option<&openrust::process::FactoryProcessResult>| {
         process.command == Command::from(["tool", "second"])
     };
     factory

@@ -23,6 +23,8 @@ assert_eq!(result.output(), b"test");
 
 ## 非同步執行 {#running-asynchronously}
 
+原生 `ProcessResult` 提供命令列、可選的結束碼、透過 `output()` 和 `error_output()` 讀取的文字，以及透過 `output_bytes()` 和 `error_output_bytes()` 讀取的原始位元組。程序被訊號終止時沒有結束碼。執行失敗時，`ensure_successful()` 傳回包含結果的 `ProcessFailed`。超過執行時限時，可將應用程式錯誤向下轉型為 `ProcessTimedOut`，讀取已擷取的結果、時限及是否為閒置逾時。Factory 和 Facade 消費者使用 `FactoryProcessResult`，保留命令及位元組輸出方法。
+
 原生 `Process::start()` 傳回 `RunningProcess`。可透過 `chunks()` 一次性取得輸出串流，或用 `wait_until` 消費資料區塊直到符合條件。輸出串流包含剩餘的資料區塊，最終結果仍保留全部擷取的輸出。子程序結束後仍可讀取其程序 ID。
 
 ```rust
@@ -162,4 +164,4 @@ assert_eq!(worker.wait().await?.output(), b"finished\n");
 
 ## 順序斷言
 
-呼叫 `assert_nothing_ran()` 要求目前沒有呼叫紀錄。`assert_not_ran(|process, result| ...)` 要求沒有紀錄符合條件。`assert_ran_in_order(&[&first, &second])` 同時檢查呼叫總數與順序；每個謂詞接收 `&RecordedProcess` 和 `Option<&ProcessResult>`，失敗的模擬操作可能沒有結果。預期不符時斷言 panic。在應用作用域內也可透過 `Process` Facade 呼叫這些方法。
+呼叫 `assert_nothing_ran()` 要求目前沒有呼叫紀錄。`assert_not_ran(|process, result| ...)` 要求沒有紀錄符合條件。`assert_ran_in_order(&[&first, &second])` 同時檢查呼叫總數與順序；每個謂詞接收 `&RecordedProcess` 和 `Option<&FactoryProcessResult>`，失敗的模擬操作可能沒有結果。預期不符時斷言 panic。在應用作用域內也可透過 `Process` Facade 呼叫這些方法。

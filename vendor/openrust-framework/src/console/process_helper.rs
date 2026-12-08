@@ -3,7 +3,7 @@ use super::{
     AsOutput, ConsoleError, DebugFormatterHelper, Helper, HelperInterface, HelperSet,
     OutputOptions, OutputVerbosity,
 };
-use crate::process::{Command, OutputStream, PendingProcess, ProcessResult};
+use crate::process::{Command, FactoryProcessResult, OutputStream, PendingProcess};
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
@@ -38,7 +38,7 @@ impl ProcessHelper {
         &self,
         output: &mut (impl AsOutput + ?Sized),
         command: impl Into<PendingProcess>,
-    ) -> Result<ProcessResult, ConsoleError> {
+    ) -> Result<FactoryProcessResult, ConsoleError> {
         self.run_with(output, command, None, None, OutputVerbosity::VeryVerbose)
             .await
     }
@@ -50,7 +50,7 @@ impl ProcessHelper {
         error_message: Option<&str>,
         callback: Option<&mut OutputCallback<'_>>,
         verbosity: OutputVerbosity,
-    ) -> Result<ProcessResult, ConsoleError> {
+    ) -> Result<FactoryProcessResult, ConsoleError> {
         let mut selected = output.as_output();
         let mut output = selected.for_error_style();
         let formatter = self.debug_formatter()?;
@@ -126,7 +126,7 @@ impl ProcessHelper {
         &self,
         output: &mut (impl AsOutput + ?Sized),
         command: impl Into<PendingProcess>,
-    ) -> Result<ProcessResult, ConsoleError> {
+    ) -> Result<FactoryProcessResult, ConsoleError> {
         self.run(output, command)
             .await?
             .throw()
@@ -140,7 +140,7 @@ impl ProcessHelper {
         error_message: Option<&str>,
         callback: Option<&mut OutputCallback<'_>>,
         verbosity: OutputVerbosity,
-    ) -> Result<ProcessResult, ConsoleError> {
+    ) -> Result<FactoryProcessResult, ConsoleError> {
         self.run_with(output, command, error_message, callback, verbosity)
             .await?
             .throw()
