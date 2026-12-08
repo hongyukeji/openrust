@@ -187,6 +187,15 @@ fn execution(error: Error) -> QueueError {
     }
 }
 
+pub(super) fn job_error(error: &QueueError) -> Error {
+    if let QueueError::Execution { source } = error
+        && let Some(original) = Error::from_boxed_ref(source.as_ref())
+    {
+        return original;
+    }
+    error.clone().into()
+}
+
 async fn restore<J: Job>(payload: &Payload) -> QueueResult<J> {
     J::__restore(payload.data().clone()).await.map_err(|error| {
         if let Some(missing) = error.downcast_ref::<MissingModels>() {
@@ -252,7 +261,7 @@ impl<J: Job> JobHandler for Handler<J> {
         Box::pin(async move {
             let job = restore::<J>(payload).await?;
             let attempt = Attempt::new::<J>(context, payload)?;
-            job.failed(&error.clone().into(), &attempt)
+            job.failed(&job_error(error), &attempt)
                 .await
                 .map_err(execution)
         })

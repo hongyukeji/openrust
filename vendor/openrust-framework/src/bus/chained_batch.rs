@@ -33,7 +33,7 @@ pub(crate) struct BatchContinuation {
     pub(crate) connection: String,
     pub(crate) queue: String,
     pub(crate) next: Option<Payload>,
-    pub(crate) catches: Vec<String>,
+    pub(crate) catches: Vec<crate::queue::ChainCatchEntry>,
 }
 
 impl BatchContinuation {

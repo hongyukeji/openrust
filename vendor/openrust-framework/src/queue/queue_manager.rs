@@ -890,17 +890,34 @@ impl QueueManager {
         &self,
         job: &Payload,
         cause: &QueueError,
-        names: &[String],
+        names: &[super::ChainCatchEntry],
     ) {
         for name in names {
-            let result = match self.chain_callback(name) {
-                Ok(callback) => callback(job, cause).await,
-                Err(error) => Err(error),
+            let (name, result) = match name {
+                super::ChainCatchEntry::Named(name) => {
+                    let result = match self.chain_callback(name) {
+                        Ok(callback) => callback(job, cause).await,
+                        Err(error) => Err(error),
+                    };
+                    (name.as_str(), result)
+                }
+                super::ChainCatchEntry::Typed(callback) => {
+                    let error = super::typed_job::job_error(cause);
+                    let result = callback
+                        .run(super::Point::Catch(None, &error))
+                        .await
+                        .map_err(|error| QueueError::Execution {
+                            source: Arc::from(Box::<dyn std::error::Error + Send + Sync>::from(
+                                error,
+                            )),
+                        });
+                    (callback.name(), result)
+                }
             };
             if let Err(error) = result {
                 let context = serde_json::Map::from_iter([
                     ("job_uuid".into(), job.uuid().into()),
-                    ("callback".into(), name.as_str().into()),
+                    ("callback".into(), name.into()),
                     ("error".into(), error.to_string().into()),
                 ]);
                 let _ = crate::log::Log::error("Chain callback failed", &context);

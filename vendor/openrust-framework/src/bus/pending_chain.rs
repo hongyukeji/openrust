@@ -161,9 +161,13 @@ impl PendingChain {
         for name in &self.catches {
             queue.chain_callback(name)?;
         }
-        let head = head
-            .with_chain_route(&self.options)
-            .with_chain(self.jobs, self.catches);
+        let head = head.with_chain_route(&self.options).with_chain(
+            self.jobs,
+            self.catches
+                .into_iter()
+                .map(crate::queue::ChainCatchEntry::Named)
+                .collect(),
+        );
         let options = head.first_chain_options(self.options);
         queue.dispatch(head, options, transaction).await
     }

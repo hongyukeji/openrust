@@ -242,3 +242,10 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `0c4b7e6dbb9ef3056d8742d4fa539a7f42857adb` 接续，核对固定上游 `queue/attempt.rs`、`queue/payload.rs` 和 `tests/queue_chains.rs`。实现 `Attempt::prepend_to_chain` 与 `append_to_chain`，通过既有持久化链编辑交付成功尝试的步骤。
 - 实际 Artisan Worker 验证多次前置的顺序、显式删除仍执行后续、原始链与追加步骤的相对顺序、独立任务形成链、释放后舍弃当次编辑、重试成功提交新编辑、无法编码的动态步骤导致终态失败及链停止。同步原有执行路径及批次动态编辑专项继续登记。
 - Rust 1.95.0／WSL2 下 SQLite 类型化任务消费者 7 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-chain-edits/`。
+
+## 类型化任务链失败回调
+
+- 从 `102b0ebe33c66f503533d8ccb29d15e9e4ae8c3d` 接续，按固定上游 `queue/callback.rs`、`macros/queue/src/queue_callback.rs` 和 `tests/queue_callbacks.rs` 引入回调契约、持久化编码和结构体及函数属性宏。类型化链 `catch` 复用现有链终态分发，原 Bus 的具名回调载荷仍可解析。
+- 首轮实际验收发现类型化回调收到队列包装错误，修正为恢复原应用错误并同步用于任务失败钩子。独立 Worker 验证回调恢复最新模型、跳过缺失模型、后续回调继续执行、失败后链停止及原始错误消息。
+- Rust 1.95.0／WSL2 下 SQLite 类型化任务消费者 8 项、MySQL 8.4.13 与 PostgreSQL 18.7 各 1 项专项通过。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-chain-callback/`。
+- 批次 then、catch、finally 的消费路径、模型缺失严格选项及回调编译诊断继续纳入批次和测试专项。

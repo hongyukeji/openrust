@@ -291,6 +291,127 @@ impl ChainRecord {
 }
 
 #[derive(queue::Queueable)]
+struct FailingChainRecord;
+
+#[queue::job(name = "test.typed.failing-chain-record", queue = "people", tries = 1)]
+impl FailingChainRecord {
+    async fn handle(self) -> openrust::Result<()> {
+        Err(openrust::fail("chain failure fixture"))
+    }
+}
+
+#[derive(queue::Queueable)]
+struct ChainFailureRecord {
+    label: String,
+    person: Person,
+}
+
+#[queue::callback(name = "test.typed.chain-failure-record")]
+impl ChainFailureRecord {
+    async fn catch(self, error: &openrust::Error) -> openrust::Result<()> {
+        assert!(error.to_string().contains("chain failure fixture"));
+        ChainRecord(format!("{}:{}", self.label, self.person.name))
+            .handle()
+            .await
+    }
+}
+
+#[queue::callback]
+async fn record_chain_failure(error: &openrust::Error, label: String) -> openrust::Result<()> {
+    assert!(error.to_string().contains("chain failure fixture"));
+    ChainRecord(label).handle().await
+}
+
+#[tokio::test]
+async fn typed_chain_callbacks_restore_input_in_independent_worker() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app().scope(async {
+        let connection = Db::connection(None).unwrap();
+        connection.unprepared("CREATE TABLE typed_job_people (id BIGINT PRIMARY KEY, name VARCHAR(100) NOT NULL)").await.unwrap();
+        connection.unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)").await.unwrap();
+        connection.unprepared("INSERT INTO typed_job_people (id,name) VALUES (1,'old'),(2,'missing')").await.unwrap();
+        queue::chain(FailingChainRecord).then(ChainRecord("must-not-run".into()))
+            .catch(ChainFailureRecord {label:"restored".into(),person:Person::find_or_fail(1).await.unwrap()})
+            .catch(ChainFailureRecord {label:"missing".into(),person:Person::find_or_fail(2).await.unwrap()})
+            .catch(record_chain_failure("after-missing".into())).await.unwrap();
+        connection.unprepared("UPDATE typed_job_people SET name='current' WHERE id=1").await.unwrap();
+        connection.unprepared("DELETE FROM typed_job_people WHERE id=2").await.unwrap();
+    }).await;
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", app.root())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 1);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                2
+            );
+            for name in ["restored:current", "after-missing"] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+            }
+            let connection = Db::connection(None).unwrap();
+            connection
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+            connection
+                .unprepared("DROP TABLE typed_job_people")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[derive(queue::Queueable)]
 struct OrderedRecord {
     name: String,
     before: u64,

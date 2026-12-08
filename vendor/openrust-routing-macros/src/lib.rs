@@ -25,6 +25,7 @@ mod model_fill;
 mod model_update;
 mod morph;
 mod policy;
+mod queue_callback;
 mod queueable;
 mod schema;
 mod section;
@@ -49,6 +50,14 @@ pub fn job(args: TokenStream, input: TokenStream) -> TokenStream {
 pub fn job_middleware(args: TokenStream, input: TokenStream) -> TokenStream {
     parse_macro_input!(args as syn::parse::Nothing);
     job_middleware::expand(parse_macro_input!(input as syn::ItemFn))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 声明类型化队列回调。
+#[proc_macro_attribute]
+pub fn queue_callback(args: TokenStream, input: TokenStream) -> TokenStream {
+    queue_callback::expand(args.into(), parse_macro_input!(input as syn::Item))
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

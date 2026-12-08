@@ -73,12 +73,14 @@ pub enum ChainDispatched {
 pub struct PendingChain {
     jobs: Result<VecDeque<Payload>>,
     options: DispatchOptions,
+    catches: Result<Vec<super::ChainCatchEntry>>,
 }
 
 pub fn chain<Kind>(jobs: impl IntoJobs<Kind>) -> PendingChain {
     PendingChain {
         jobs: jobs.into_jobs().map(VecDeque::from),
         options: DispatchOptions::default(),
+        catches: Ok(Vec::new()),
     }
 }
 
@@ -106,6 +108,16 @@ impl PendingChain {
         self
     }
 
+    pub fn catch(mut self, callback: impl super::ChainCatch) -> Self {
+        self.catches = self.catches.and_then(|mut callbacks| {
+            callbacks.push(super::ChainCatchEntry::Typed(super::EncodedCallback::new(
+                callback,
+            )?));
+            Ok(callbacks)
+        });
+        self
+    }
+
     async fn send(self) -> Result<ChainDispatched> {
         let mut jobs = self.jobs?;
         let manager = QueueFacade::manager()?;
@@ -114,7 +126,7 @@ impl PendingChain {
             .pop_front()
             .ok_or(QueueError::InvalidPayload)?
             .with_chain_route(&self.options)
-            .with_chain(jobs, Vec::new());
+            .with_chain(jobs, self.catches?);
         let options = head.first_chain_options(self.options);
         typed_job::dispatch_payload(head, options, false)
             .await

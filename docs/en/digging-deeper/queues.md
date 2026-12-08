@@ -10,6 +10,8 @@ Use `queue::chain((first, second)).then(more).await?` to dispatch a typed chain.
 
 Within a handler, call `Attempt::prepend_to_chain` or `Attempt::append_to_chain` with a single typed job, tuple or iterable. Prepending preserves the order of the supplied jobs. Added steps join the chain only when the attempt succeeds or explicitly deletes itself. Encoding failures permanently fail the attempt.
 
+Register terminal failure callbacks with `queue::chain(first).catch(callback).await?`. Use `#[openrust::queue::callback]` on an input deriving `Queueable` with an async `catch(self, error: &openrust::Error)` method, or on an async function that takes owned captured arguments and the error reference. The worker restores model fields from the database when the callback runs. Missing models skip the callback by default.
+
 Define a synchronous `middleware(&self)` method to select middleware from the restored job data. Return a `Middleware`, a tuple, an optional middleware, or a `MiddlewareGroup`. The first middleware wraps subsequent middleware and the handler through `Next::run().await`. Use `#[openrust::queue::middleware]` on an async function returning `openrust::Result<()>`. Services, configuration sections and `&Attempt` go before `Next`; owned constructor parameters go after it.
 
 Artisan creates job modules under `app/jobs`. A queued job carries serializable data and registers a handler for the worker. A `--sync` job executes directly when its `dispatch` future is awaited. Use `--test` for a matching feature test and `--force` to overwrite existing files.

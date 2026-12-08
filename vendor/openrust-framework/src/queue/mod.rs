@@ -29,7 +29,14 @@ pub mod failed;
 mod failover_queue;
 pub(crate) mod isolated_job;
 mod job_popper;
+mod typed_callback;
 mod typed_chain;
+pub use crate::bus::Batch;
+pub use openrust_routing_macros::queue_callback as callback;
+pub(crate) use typed_callback::ChainCatchEntry;
+#[doc(hidden)]
+pub use typed_callback::{__CallbackRegistration, EncodedCallback, Point};
+pub use typed_callback::{Callback, Catch, ChainCatch, Finally, Then};
 mod typed_job;
 pub use typed_chain::{ChainDispatched, IntoJobs, PendingChain, chain};
 mod typed_middleware;
@@ -425,7 +432,7 @@ pub struct Payload {
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct JobChain {
     remaining: std::collections::VecDeque<Payload>,
-    catches: Vec<String>,
+    catches: Vec<ChainCatchEntry>,
 }
 
 impl Payload {
@@ -613,7 +620,7 @@ impl Payload {
     pub(crate) fn with_chain(
         mut self,
         remaining: std::collections::VecDeque<Payload>,
-        catches: Vec<String>,
+        catches: Vec<ChainCatchEntry>,
     ) -> Self {
         if !remaining.is_empty() || !catches.is_empty() {
             self.chain = Some(JobChain { remaining, catches });
@@ -632,7 +639,7 @@ impl Payload {
         Some(next.with_chain(remaining, catches))
     }
 
-    fn chain_catches(&self) -> &[String] {
+    fn chain_catches(&self) -> &[ChainCatchEntry] {
         self.chain.as_ref().map_or(&[], |chain| &chain.catches)
     }
 

@@ -49,6 +49,10 @@ impl fmt::Display for Message {
 impl StdError for Message {}
 
 impl Error {
+    pub(crate) fn from_boxed_ref(error: &(dyn StdError + 'static)) -> Option<Self> {
+        error.downcast_ref::<Boxed>().map(|boxed| boxed.0.clone())
+    }
+
     /// 指定原始错误在 HTTP 中使用的状态码。
     #[track_caller]
     pub fn new(status: impl crate::http::IntoStatusCode, cause: impl Into<anyhow::Error>) -> Self {

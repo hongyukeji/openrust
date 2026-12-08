@@ -10,6 +10,8 @@
 
 處理方法可呼叫 `Attempt::prepend_to_chain` 或 `Attempt::append_to_chain`，傳入單一型別化工作、元組或迭代器。前置工作保留傳入順序。新增步驟在本次嘗試成功或明確刪除自己時加入工作鏈，編碼失敗會使本次嘗試進入終態失敗。
 
+使用 `queue::chain(first).catch(callback).await?` 登記終態失敗回呼。在衍生 `Queueable` 的輸入型別的 impl 上使用 `#[openrust::queue::callback]`，定義非同步 `catch(self, error: &openrust::Error)` 方法，也可宣告接收自有捕獲參數和錯誤參照的非同步函式。Worker 執行回呼時從資料庫還原模型欄位，模型缺失預設略過回呼。
+
 定義同步 `middleware(&self)` 方法，根據恢復後的工作資料選擇中介層。可傳回 `Middleware`、元組、選用中介層或 `MiddlewareGroup`。首個中介層透過 `Next::run().await` 包裝後續中介層和處理方法。 在傳回 `openrust::Result<()>` 的非同步函式上使用 `#[openrust::queue::middleware]`。服務、設定區段與 `&Attempt` 位於 `Next` 前，擁有所有權的建構參數位於其後。
 
 Artisan 在 `app/jobs` 下產生工作模組。佇列工作攜帶可序列化資料並註冊 Worker 所需的處理器。用 `--sync` 產生的工作在等待其 `dispatch` Future 時直接執行。`--test` 產生配套功能測試，`--force` 覆寫現有檔案。
