@@ -134,6 +134,10 @@ fn send_chain(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
             ]),
             _ => return Ok(Response::empty(StatusCode::NOT_FOUND)),
         };
+        let chain = match request.route("driver") {
+            Some(driver) => chain.on_connection(driver),
+            None => chain,
+        };
         assert!(matches!(
             chain.on_queue(kind).dispatch().await?,
             DispatchResult::Queued(_)
@@ -146,6 +150,7 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
     router.get("/queue/{driver}", send)?;
     router.get("/queue/chain/{kind}", send_chain)?;
+    router.get("/queue/chain/{driver}/{kind}", send_chain)?;
     Ok(router)
 }
 
@@ -730,6 +735,9 @@ async fn redis_queue_over_http_and_blocking_reservation() {
         &table,
     )
     .await;
+    let worker_app = app
+        .scope(async { App::get_facade_application().unwrap().unwrap() })
+        .await;
     let (address, server) = start(app).await;
     assert_eq!(request(address, "sync").await, "sync");
     let id = request(address, "redis").await;
@@ -772,6 +780,46 @@ async fn redis_queue_over_http_and_blocking_reservation() {
         .delete()
         .await
         .unwrap();
+
+    for kind in ["retried", "expired"] {
+        assert_eq!(
+            request(address, &format!("chain/redis/{kind}")).await,
+            "queued"
+        );
+    }
+    worker_app
+        .scope(async {
+            for kind in ["retried", "expired"] {
+                let (status, _) = Artisan::call_captured(
+                    "queue:work",
+                    &[
+                        "redis".into(),
+                        format!("--queue={kind}").into(),
+                        "--once".into(),
+                    ],
+                )
+                .await
+                .unwrap();
+                assert_eq!(status, 0);
+            }
+        })
+        .await;
+    assert_eq!(queue.delayed_size(Some("retried")).await.unwrap(), Some(1));
+    assert_eq!(queue.size(Some("expired")).await.unwrap(), 0);
+
+    let payload = payload().with_options(JobOptions::default().retry_for(20.minutes()));
+    queue.push(&payload, Some("redelivery")).await.unwrap();
+    let mut first = queue.pop(Some("redelivery")).await.unwrap().unwrap();
+    let dispatched_at = serde_json::to_value(first.payload()).unwrap()["dispatched_at"].clone();
+    assert!(!dispatched_at.is_null());
+    first.release(Duration::ZERO).await.unwrap();
+    let mut second = queue.pop(Some("redelivery")).await.unwrap().unwrap();
+    assert_eq!(second.attempts(), 2);
+    assert_eq!(
+        serde_json::to_value(second.payload()).unwrap()["dispatched_at"],
+        dispatched_at
+    );
+    second.delete().await.unwrap();
     server.abort();
 }
 
