@@ -8,6 +8,8 @@
 
 使用 `queue::chain((first, second)).then(more).await?` 派送型別化工作鏈。支援單一工作、工作元組及相同型別工作的迭代器，可透過 `on_connection`、`on_queue` 選擇工作鏈的連線和佇列，並使用 `delay` 延遲第一個工作。後續去抖工作在前一個工作成功後登記等待視窗。被取代的工作停止所屬工作鏈。
 
+應用測試中持有 `let fake = queue::fake();` 即可記錄型別化工作派送。使用 `assert_pushed::<Job>()`、`assert_pushed_where::<Job>(...)`、`assert_pushed_times::<Job>(count)` 和 `assert_chained::<(First, Second)>()` 檢查記錄及路由。替身保留派送時的模型快照，交易內派送在提交後記錄，釋放替身後恢復上一層替身或真實佇列。使用 `only::<Job>()` 和 `except::<Job>()` 選擇記錄的工作型別。
+
 處理方法可呼叫 `Attempt::prepend_to_chain` 或 `Attempt::append_to_chain`，傳入單一型別化工作、元組或迭代器。前置工作保留傳入順序。新增步驟在本次嘗試成功或明確刪除自己時加入工作鏈，編碼失敗會使本次嘗試進入終態失敗。
 
 型別化批次的 Worker 在確認保留前持久化成員結算，並在派送後續工作前記錄新增鏈成員及後續工作。若 Worker 在該交易提交後結束，後續保留將確認已結算成員或繼續派送已記錄的後續工作，無須再次執行已完成的處理方法。

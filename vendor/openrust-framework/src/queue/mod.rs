@@ -41,7 +41,9 @@ pub(crate) use typed_callback::ChainCatchEntry;
 #[doc(hidden)]
 pub use typed_callback::{__CallbackRegistration, EncodedCallback, Point};
 pub use typed_callback::{Callback, Catch, ChainCatch, Finally, Then};
+mod fake;
 mod typed_job;
+pub use fake::{JobList, JobTypes, Pushed, QueueFake, fake};
 pub use typed_chain::{ChainDispatched, IntoJobs, PendingChain, chain};
 mod typed_middleware;
 #[doc(hidden)]
@@ -384,6 +386,8 @@ pub struct Payload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     display_name: Option<String>,
     data: serde_json::Value,
+    #[serde(skip)]
+    dispatched_rows: Option<std::sync::Arc<queueable::ModelRows>>,
     options: JobOptions,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     dispatched_at: Option<SystemTime>,
@@ -454,6 +458,7 @@ impl Payload {
             event_type: None,
             display_name: None,
             data: serde_json::to_value(data).map_err(|_| QueueError::InvalidPayload)?,
+            dispatched_rows: None,
             options: JobOptions::default(),
             dispatched_at: None,
             delete_when_missing_models: false,

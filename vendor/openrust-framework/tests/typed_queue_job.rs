@@ -176,10 +176,151 @@ struct Person {
     name: String,
 }
 
+#[tokio::test]
+async fn typed_queue_fake_records_http_dispatch_and_restores_nested_selection() {
+    use openrust::time::ToSpan;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en"})),
+                    ("queue".into(), json!({"default":"sync"})),
+                ]
+                .into())
+            })
+            .with_services(|services| {
+                services.instance(Recorded::default());
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/fake-job", || async {
+                    let id = Notice {
+                        message: "http".into(),
+                    }
+                    .dispatch()
+                    .on_queue("notices")
+                    .await?;
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        id,
+                    )?)
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let outer = app.app().scope(async { queue::fake() }).await;
+    let response = app.get("/fake-job").await.unwrap();
+    assert_eq!(response.status(), 200, "{}", response.text());
+    let id: JobId = response.json().unwrap();
+    outer
+        .assert_pushed::<Notice>()
+        .assert_pushed_times::<Notice>(1)
+        .assert_pushed_where::<Notice>(|job| {
+            job.id() == id
+                && job.message == "http"
+                && job.connection() == "sync"
+                && job.queue() == "notices"
+        })
+        .assert_pushed_without_chain::<Notice>();
+    app.app()
+        .scope(async {
+            let inner = queue::fake().only::<Notice>().except::<Notice>();
+            Notice {
+                message: "real".into(),
+            }
+            .dispatch_sync()
+            .await
+            .unwrap();
+            inner.assert_nothing_pushed().assert_not_pushed::<Notice>();
+            drop(inner);
+            queue::chain(Notice {
+                message: "head".into(),
+            })
+            .then(Notice {
+                message: "tail".into(),
+            })
+            .delay(3.seconds())
+            .await
+            .unwrap();
+        })
+        .await;
+    outer
+        .assert_pushed_times::<Notice>(2)
+        .assert_chained::<(Notice, Notice)>()
+        .assert_not_pushed_where::<Notice>(|job| job.message == "real")
+        .assert_pushed_where::<Notice>(|job| {
+            job.message == "head"
+                && job.delay() == 3.seconds()
+                && job.chain().names() == [Notice::NAME]
+                && job.chain().get::<Notice>(0).unwrap().message == "tail"
+        });
+    let recorded = app.app().make::<Recorded>().await.unwrap();
+    assert_eq!(recorded.0.lock().unwrap().len(), 1);
+    drop(outer);
+    app.app()
+        .scope(async {
+            Notice {
+                message: "restored".into(),
+            }
+            .dispatch_sync()
+            .await
+            .unwrap();
+        })
+        .await;
+    assert_eq!(recorded.0.lock().unwrap().len(), 2);
+}
+
 #[derive(queue::Queueable)]
 struct RecordPerson {
     person: Person,
     fail: bool,
+}
+
+#[tokio::test]
+async fn typed_queue_fake_preserves_models_and_transaction_boundary() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app().scope(async {
+        let connection = Db::connection(None).unwrap();
+        connection.unprepared("CREATE TABLE typed_job_people (id BIGINT PRIMARY KEY, name VARCHAR(100) NOT NULL)").await.unwrap();
+        connection.unprepared("INSERT INTO typed_job_people (id,name) VALUES (1,'snapshot')").await.unwrap();
+        let fake = queue::fake();
+        let mut transaction = Db::begin_transaction().await.unwrap();
+        transaction.scope(|_| Box::pin(async {
+            RecordPerson { person: Person::find_or_fail(1).await?, fail: false }.dispatch().await.unwrap();
+            Ok(())
+        })).await.unwrap();
+        fake.assert_nothing_pushed();
+        transaction.roll_back(None).await.unwrap();
+        fake.assert_nothing_pushed();
+        let mut transaction = Db::begin_transaction().await.unwrap();
+        transaction.scope(|_| Box::pin(async {
+            RecordPerson { person: Person::find_or_fail(1).await?, fail: false }.dispatch().await.unwrap();
+            Ok(())
+        })).await.unwrap();
+        fake.assert_nothing_pushed();
+        transaction.commit().await.unwrap();
+        connection.unprepared("DELETE FROM typed_job_people WHERE id=1").await.unwrap();
+        fake.assert_pushed_times::<RecordPerson>(1).assert_pushed_where::<RecordPerson>(|job| job.person.name == "snapshot");
+        assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+        connection.unprepared("DROP TABLE typed_job_people").await.unwrap();
+    }).await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
 }
 
 #[queue::job(name = "test.typed.record-person", queue = "people", tries = 1)]

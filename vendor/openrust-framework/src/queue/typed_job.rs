@@ -326,8 +326,10 @@ pub async fn dispatch_sync<J: Job>(job: J) -> Result<()> {
 
 pub(super) fn encode_job<J: Job>(job: &J) -> Result<Payload> {
     let settings = J::options();
-    let data = super::__queueable::store("job", J::NAME, job, &mut Default::default())?;
+    let mut rows = super::__queueable::ModelRows::default();
+    let data = super::__queueable::store("job", J::NAME, job, &mut rows)?;
     let mut payload = Payload::new(J::NAME, data)?;
+    payload.dispatched_rows = Some(Arc::new(rows));
     if !settings.fail_when_missing_models {
         payload = payload.delete_when_missing_models();
     }

@@ -42,6 +42,7 @@ use super::{
 
 /// Resolves and caches configured queue connections for one application.
 pub struct QueueManager {
+    pub(super) fakes: Arc<super::fake::Fakes>,
     config: Arc<dyn Repository>,
     owner: Weak<Container>,
     registry: Arc<Queue>,
@@ -170,6 +171,7 @@ impl QueueManager {
     }
     pub(super) fn new(config: Arc<dyn Repository>, owner: Weak<Container>) -> Self {
         Self {
+            fakes: Arc::default(),
             config,
             registry: Arc::new(Queue::new(owner.clone())),
             bus_pipes: RwLock::default(),

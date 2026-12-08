@@ -8,6 +8,8 @@
 
 使用 `queue::chain((first, second)).then(more).await?` 派发类型化任务链。支持单个任务、任务元组和同类型任务的迭代器，可通过 `on_connection`、`on_queue` 选择链的连接和队列，并使用 `delay` 延迟首任务。后续去抖任务在前一任务成功后登记等待窗口。被替代的任务停止所属链。
 
+应用测试中持有 `let fake = queue::fake();` 即可记录类型化任务派发。使用 `assert_pushed::<Job>()`、`assert_pushed_where::<Job>(...)`、`assert_pushed_times::<Job>(count)` 和 `assert_chained::<(First, Second)>()` 检查记录及路由。替身保留派发时的模型快照，事务内派发在提交后记录，释放替身后恢复上一层替身或真实队列。使用 `only::<Job>()` 和 `except::<Job>()` 选择记录的任务类型。
+
 处理方法可调用 `Attempt::prepend_to_chain` 或 `Attempt::append_to_chain`，传入单个类型化任务、元组或迭代器。前置任务保留传入顺序。新增步骤在本次尝试成功或显式删除自己时加入任务链，编码失败会使本次尝试进入终态失败。
 
 类型化批次的 Worker 在确认预约前持久化成员结算，并在派发后续任务前记录新增链成员及后续任务。若 Worker 在该事务提交后退出，后续预约将确认已结算成员或继续派发已记录的后续任务，无需再次运行已完成的处理方法。

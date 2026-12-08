@@ -8,6 +8,8 @@ Use `debounce_for` to delay dispatches and retain the latest job for each deboun
 
 Use `queue::chain((first, second)).then(more).await?` to dispatch a typed chain. Each job may be supplied individually, in a tuple, or as an iterator of jobs of the same type. The chain supports `on_connection`, `on_queue` and `delay` for the initial job. A debounced successor registers its waiting window when the previous job succeeds. A superseded job stops its chain.
 
+In application tests, hold `let fake = queue::fake();` while dispatching typed jobs. Use `assert_pushed::<Job>()`, `assert_pushed_where::<Job>(...)`, `assert_pushed_times::<Job>(count)` and `assert_chained::<(First, Second)>()` to check the recorded jobs and their routing. The fake preserves model snapshots from dispatch time, records transaction-bound dispatches after commit, and restores the previous fake or real queue when dropped. Use `only::<Job>()` and `except::<Job>()` to select which job types it records.
+
 Within a handler, call `Attempt::prepend_to_chain` or `Attempt::append_to_chain` with a single typed job, tuple or iterable. Prepending preserves the order of the supplied jobs. Added steps join the chain only when the attempt succeeds or explicitly deletes itself. Encoding failures permanently fail the attempt.
 
 For typed batches, the worker records member completion before acknowledging the reservation, including added chain members and the successor before dispatching it. When the worker exits after this transaction commits, a later reservation acknowledges the already settled member or resumes successor dispatch without running the completed handler again.

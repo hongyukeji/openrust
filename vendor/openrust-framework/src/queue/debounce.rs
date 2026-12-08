@@ -21,7 +21,11 @@ pub(super) async fn dispatch(
     mut payload: Payload,
     mut options: DispatchOptions,
 ) -> QueueResult<DispatchResult> {
-    if QueueFacade::manager()?.connection_is_synchronous(options.connection.as_deref())? {
+    let manager = QueueFacade::manager()?;
+    if manager.record_fake(&payload, &options)? {
+        return Ok(DispatchResult::Queued(payload.uuid().to_owned()));
+    }
+    if manager.connection_is_synchronous(options.connection.as_deref())? {
         payload.debounce_id = None;
         return QueueFacade::dispatch(payload, options, None).await;
     }
