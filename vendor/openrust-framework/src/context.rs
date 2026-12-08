@@ -1,5 +1,9 @@
 //! 当前应用执行作用域中的公开及隐藏数据。
 
+mod memo;
+pub(crate) use memo::Memos;
+pub use memo::{once, once_for};
+
 use std::{future::Future, sync::Arc};
 
 use serde::{Serialize, de::DeserializeOwned};

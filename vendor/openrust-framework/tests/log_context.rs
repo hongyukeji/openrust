@@ -315,3 +315,132 @@ async fn native_context_values_and_captured_scope_share_http_lifecycle() {
     }
     assert!(Context::current().is_none());
 }
+
+#[tokio::test]
+async fn native_once_shares_values_errors_and_inflight_work_per_http_request() {
+    use openrust::{
+        context, foundation::configuration::Routing, once, once_for, support::facades::Route,
+        testing::TestApp,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static RUNS: AtomicUsize = AtomicUsize::new(0);
+    async fn count() -> usize {
+        once(|| async {
+            tokio::task::yield_now().await;
+            RUNS.fetch_add(1, Ordering::SeqCst)
+        })
+        .await
+    }
+    async fn by_key(key: u32) -> Result<u32, u32> {
+        once_for(key, |key| async move {
+            let attempts = context::get::<u32>("attempts").unwrap_or_default();
+            context::add("attempts", attempts + 1);
+            if key == 0 { Err(key) } else { Ok(key) }
+        })
+        .await
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().web(|| {
+            Route::get("/", || async {
+                let scope = context::Context::current().unwrap();
+                let other = tokio::spawn(scope.scope(count()));
+                let (first, second) = tokio::join!(count(), other);
+                assert_eq!(first, second.unwrap());
+                assert_eq!(count().await, first);
+                assert_eq!(by_key(0).await, Err(0));
+                assert_eq!(by_key(0).await, Err(0));
+                assert_eq!(by_key(2).await, Ok(2));
+                assert_eq!(by_key(2).await, Ok(2));
+                assert_eq!(context::get::<u32>("attempts"), Some(2));
+                first.to_string()
+            })?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    for expected in ["0", "1"] {
+        let response = app.get("/").await.unwrap();
+        response.assert_ok();
+        assert_eq!(response.text(), expected);
+    }
+}
+
+#[tokio::test]
+async fn native_once_retries_panics_and_computations_with_no_remaining_waiters() {
+    use futures_util::FutureExt;
+    use openrust::{once, testing::TestApp};
+    use std::{
+        future::poll_fn,
+        panic::AssertUnwindSafe,
+        sync::atomic::{AtomicUsize, Ordering},
+        task::Poll,
+    };
+
+    static PANICS: AtomicUsize = AtomicUsize::new(0);
+    static CANCELS: AtomicUsize = AtomicUsize::new(0);
+    static RELEASE: tokio::sync::Notify = tokio::sync::Notify::const_new();
+    async fn flaky() -> usize {
+        once(|| async {
+            let attempt = PANICS.fetch_add(1, Ordering::SeqCst);
+            tokio::task::yield_now().await;
+            assert!(attempt > 0, "first attempt");
+            attempt
+        })
+        .await
+    }
+    async fn cancellable() -> usize {
+        once(|| async {
+            let attempt = CANCELS.fetch_add(1, Ordering::SeqCst);
+            RELEASE.notified().await;
+            attempt
+        })
+        .await
+    }
+    let app = TestApp::create(|builder| builder).unwrap();
+    app.app()
+        .scope(async {
+            let (a, b) = tokio::join!(
+                AssertUnwindSafe(flaky()).catch_unwind(),
+                AssertUnwindSafe(flaky()).catch_unwind()
+            );
+            for result in [a, b] {
+                assert_eq!(
+                    result
+                        .unwrap_err()
+                        .downcast_ref::<String>()
+                        .map(String::as_str),
+                    Some("first attempt")
+                );
+            }
+            assert_eq!(flaky().await, 1);
+
+            let mut first = Box::pin(cancellable());
+            let mut second = Box::pin(cancellable());
+            poll_fn(|cx| {
+                assert!(first.as_mut().poll(cx).is_pending());
+                assert!(second.as_mut().poll(cx).is_pending());
+                assert_eq!(CANCELS.load(Ordering::SeqCst), 1);
+                Poll::Ready(())
+            })
+            .await;
+            drop(first);
+            RELEASE.notify_one();
+            assert_eq!(second.await, 0);
+        })
+        .await;
+    app.app()
+        .scope(async {
+            let mut waiting = Box::pin(cancellable());
+            poll_fn(|cx| {
+                assert!(waiting.as_mut().poll(cx).is_pending());
+                Poll::Ready(())
+            })
+            .await;
+            drop(waiting);
+            RELEASE.notify_one();
+            assert_eq!(cancellable().await, 2);
+        })
+        .await;
+}

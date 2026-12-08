@@ -581,3 +581,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - WSL2／Linux x86_64、Rust 1.95.0 下 `cargo test --locked --offline -p openrust-framework --no-default-features --test log_context` 5 项通过，覆盖真实 HTTP 内的类型不匹配、JSON null、序列化失败、隐藏数据、独立 Tokio 任务传递与重复请求隔离。修复既有测试的测试应用初始化及自动 request_id 字段断言。
 - `--test task_api --test native_logger` 10 项通过，2 项子进程夹具按既有消费者启动。三语文档构建、两种部署路径的六项浏览器检查均通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-context/`。
 - `once`、`once_for`、`Context::part`、跨应用嵌套作用域与 Worker／Artisan 专项消费者及 macOS 本机复验仍待核对。
+
+## 原生 Context 记忆化函数
+
+- 从 `fcd37459237eaee2323b1547183afb3dc4660a4c` 接续，核对固定上游 `crates/core/src/context/once.rs`，新增根级和 context 模块的 `once`、`once_for`，由现有应用执行作用域持有记忆化状态，并发等待采用弱引用共享计算，错误值可缓存，全部取消及 panic 后允许重试。
+- Rust 1.95.0／WSL2，`cargo test --locked --offline -p openrust-framework --no-default-features --test log_context --test task_api` 共 14 项通过，两个子进程夹具由实际消费者启动。验证 HTTP 重复请求、捕获作用域并行共享、键和错误隔离、取消及 panic 重试。三语文档构建及两个部署路径共六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-context-once/`。
+- 属性宏 `#[openrust::once]`、非捕获闭包的编译失败、`Context::part` 及剩余跨作用域和平台验收继续接续。

@@ -11,6 +11,7 @@ pub mod console;
 pub mod container;
 pub use container::resolve;
 pub mod context;
+pub use context::{once, once_for};
 pub mod contracts;
 pub mod cookie;
 pub mod database;

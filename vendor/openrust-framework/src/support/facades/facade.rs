@@ -26,6 +26,7 @@ struct Context {
     resolved: Mutex<HashMap<ServiceKey, Cached>>,
     closed: AtomicBool,
     database: crate::database::ConnectionScope,
+    memos: Arc<crate::context::Memos>,
     changed: tokio::sync::watch::Sender<bool>,
 }
 tokio::task_local! {static APPLICATION:Option<Arc<Context>>;}
@@ -79,6 +80,10 @@ fn with_context<R>(
 }
 pub(crate) fn current_container() -> Option<Arc<Container>> {
     with_context(|context| Ok(context.container.clone())).ok()
+}
+
+pub(crate) fn current_memos() -> Option<Arc<crate::context::Memos>> {
+    with_context(|context| Ok(context.memos.clone())).ok()
 }
 
 pub(crate) fn database_routing(
@@ -480,6 +485,7 @@ fn open_context(container: Arc<Container>) -> (Arc<Context>, CloseContext) {
         resolved: Mutex::default(),
         closed: AtomicBool::new(false),
         database: Default::default(),
+        memos: Default::default(),
         changed: tokio::sync::watch::channel(false).0,
     });
     (context.clone(), CloseContext(context))

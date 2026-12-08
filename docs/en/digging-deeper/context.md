@@ -19,6 +19,18 @@ async fn record_tenant() {
 
 `Context::current()` returns `None` outside the application. Cloned contexts share the execution scope, and `is_request()` identifies an HTTP request. The value helpers panic outside an application scope. `get` and `get_hidden` return `None` for missing values or values that cannot deserialize to the requested type. A stored JSON null can be read as `Some(None)` with `get::<Option<T>>`. A serialization failure is logged and preserves the previous value. `all` returns public values, and `forget` removes public keys.
 
+## Memoized values
+
+Use `openrust::once` to compute and reuse an async result at the same call site within a request, command, job or application scope. Use `once_for` for values that depend on a key. The functions are also available under `openrust::context`.
+
+```rust
+async fn squared(number: u64) -> u64 {
+    openrust::once_for(number, |number| async move { number * number }).await
+}
+```
+
+Closures must not capture external variables. Results must be cloneable, including any errors returned as `Result`. Concurrent callers share the computation. If every waiter cancels, the next call starts a new computation. A panic is propagated to waiting callers and the next call can retry. Both functions require an application context.
+
 ## Capturing Context
 
 Use the `Context` facade inside an HTTP request or Artisan command to attach data to the current execution. For example, middleware can call `Context::add("trace_id", trace_id.into())?`. Use `add_many` to add a map or `add_if` to keep an existing entry. Context keys are exact strings.
