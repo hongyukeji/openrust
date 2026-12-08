@@ -127,6 +127,11 @@
 - 从 `314f847d60ccf69d6e12ecfb198ceb6c7abba23b` 接续。固定 Rust 支持 `between` 与 `unless_between`，包含 UTC 起止分钟、跨午夜及调度开始分钟快照。OpenRust 补齐 Event 与调度组入口，沿用条件及跳过事件执行链，无效时间在 Artisan 注册阶段返回错误。 [固定任务契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/schedule/src/schedule/task.rs)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test scheduling` 的 `artisan_schedule_time_windows_use_the_starting_utc_minute` 及既有普通和子分钟调度组两个测试，均通过。首次快照夹具使用既有东京调度默认时区，显式设置 UTC 后复验通过。三语文档构建及两个部署前缀的六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-windows/`。
 
+### 调度分钟、小时与星期频率
+
+- 从 `b3a3dd22199f69fcbf4762a265334bf0a5d95f59` 接续，按固定 Rust `frequencies.rs` 补齐常用分钟、小时、工作日、周末及逐星期的链式入口，复用五字段表达式、现有调度组属性和验证链。星期约束保留子分钟重复周期，具体频率覆盖继承的执行周期。 [固定频率契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/schedule/src/schedule/frequencies.rs)
+- Rust 1.95.0／WSL2 的 `scheduling` 套件运行频率与星期组合、两项既有调度组及 UTC 窗口，共四项通过。实际 `schedule:list --json` 与 `schedule:run` 验证表达式、继承覆盖、到期运行及无效分钟注册失败。三语文档构建与两个部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-frequency/`。固定上游剩余月、季、年及类型化多星期入口和 `twice_daily` 签名继续核对。
+
 ### SSE 保活原生时间参数
 
 - 从 `b2ec35e2c008a168d933ae3a320e94df01060279` 接续。固定 Rust 的 `EventStream::keep_alive` 按应用 UTC 时钟计算日历区间。现有原生区间公开入口改用共享时钟，应用外使用系统时钟。 [固定 SSE 实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/sse.rs)

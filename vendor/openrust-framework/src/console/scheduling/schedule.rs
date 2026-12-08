@@ -10,7 +10,8 @@ use crate::{
 use super::{
     CallbackEvent, Event, IntoOverlapDuration,
     event::{
-        Action, Callback, HookKind, daily_expression, overlap_duration, parse_cron, repeat_interval,
+        Action, Callback, HookKind, overlap_duration, parse_cron, parse_window_time,
+        repeat_interval,
     },
     pending_event_attributes::PendingEventAttributes,
 };
@@ -257,27 +258,37 @@ impl Schedule {
     }
 
     pub fn every_minute(&mut self) -> &mut Self {
-        self.cron("* * * * *").expect("valid minute frequency")
+        self.with_pending(|event| {
+            event.every_minute();
+        })
     }
 
     pub fn daily(&mut self) -> &mut Self {
-        self.cron("0 0 * * *").expect("valid daily frequency")
+        self.with_pending(|event| {
+            event.daily();
+        })
     }
 
     pub fn twice_daily(&mut self) -> &mut Self {
-        self.cron("0 1,13 * * *")
-            .expect("valid twice-daily frequency")
+        self.with_pending(|event| {
+            event.twice_daily();
+        })
     }
 
     pub fn daily_at(&mut self, time: &str) -> Result<&mut Self, ConsoleError> {
-        self.cron(&daily_expression(time)?)
+        parse_window_time(time)?;
+        let time = time.to_owned();
+        Ok(self.with_pending(move |event| {
+            event.daily_at(&time).expect("validated daily time");
+        }))
     }
 
     pub fn every_seconds(&mut self, seconds: u32) -> Result<&mut Self, ConsoleError> {
-        let interval = repeat_interval(seconds)?;
-        let cron = parse_cron("* * * * *").expect("valid minute frequency");
+        repeat_interval(seconds)?;
         Ok(self.with_pending(move |event| {
-            event.set_frequency(cron.clone(), "* * * * *", Some(interval));
+            event
+                .every_seconds(seconds)
+                .expect("validated repeat interval");
         }))
     }
 
@@ -307,6 +318,136 @@ impl Schedule {
 
     pub fn every_thirty_seconds(&mut self) -> &mut Self {
         self.every_seconds(30).expect("valid repeat frequency")
+    }
+
+    pub fn every_two_minutes(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.every_two_minutes();
+        })
+    }
+
+    pub fn every_three_minutes(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.every_three_minutes();
+        })
+    }
+
+    pub fn every_four_minutes(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.every_four_minutes();
+        })
+    }
+
+    pub fn every_five_minutes(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.every_five_minutes();
+        })
+    }
+
+    pub fn every_ten_minutes(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.every_ten_minutes();
+        })
+    }
+
+    pub fn every_fifteen_minutes(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.every_fifteen_minutes();
+        })
+    }
+
+    pub fn every_thirty_minutes(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.every_thirty_minutes();
+        })
+    }
+
+    pub fn weekdays(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.weekdays();
+        })
+    }
+
+    pub fn weekends(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.weekends();
+        })
+    }
+
+    pub fn sundays(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.sundays();
+        })
+    }
+
+    pub fn mondays(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.mondays();
+        })
+    }
+
+    pub fn tuesdays(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.tuesdays();
+        })
+    }
+
+    pub fn wednesdays(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.wednesdays();
+        })
+    }
+
+    pub fn thursdays(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.thursdays();
+        })
+    }
+
+    pub fn fridays(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.fridays();
+        })
+    }
+
+    pub fn saturdays(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.saturdays();
+        })
+    }
+
+    pub fn hourly(&mut self) -> &mut Self {
+        self.hourly_at(0)
+    }
+
+    pub fn hourly_at(&mut self, minute: u8) -> &mut Self {
+        self.with_pending(move |event| {
+            event.hourly_at(minute);
+        })
+    }
+
+    pub fn every_two_hours(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.every_two_hours();
+        })
+    }
+
+    pub fn every_three_hours(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.every_three_hours();
+        })
+    }
+
+    pub fn every_four_hours(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.every_four_hours();
+        })
+    }
+
+    pub fn every_six_hours(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.every_six_hours();
+        })
     }
 
     pub fn timezone(&mut self, zone: jiff::tz::TimeZone) -> &mut Self {
@@ -470,7 +611,7 @@ impl Schedule {
             register()?;
             let schedule = REGISTRATION.with(|current| current.take());
             for event in schedule.events() {
-                if let Some(error) = &event.invalid_window {
+                if let Some(error) = &event.invalid_configuration {
                     return Err(ConsoleError::new(error.to_string()));
                 }
                 if matches!(event.action, Action::Callback(..) | Action::Job(..))

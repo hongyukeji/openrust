@@ -112,7 +112,7 @@ pub struct Event {
     even_when_paused: bool,
     pub(super) environments: Vec<String>,
     windows: Vec<TimeWindow>,
-    pub(super) invalid_window: Option<ConsoleError>,
+    pub(super) invalid_configuration: Option<ConsoleError>,
     filters: Vec<Box<Condition>>,
     attributes: Map<String, Value>,
     before_hooks: Vec<Arc<Callback>>,
@@ -137,7 +137,7 @@ impl Event {
             even_when_paused: false,
             environments: Vec::new(),
             windows: Vec::new(),
-            invalid_window: None,
+            invalid_configuration: None,
             filters: Vec::new(),
             attributes: Map::new(),
             before_hooks: Vec::new(),
@@ -541,20 +541,26 @@ impl Event {
     }
 
     pub fn every_minute(&mut self) -> &mut Self {
-        self.cron("* * * * *").expect("valid minute frequency")
+        self.change_frequency(&[(0, "*")], None)
     }
 
     pub fn daily(&mut self) -> &mut Self {
-        self.cron("0 0 * * *").expect("valid daily frequency")
+        self.change_frequency(&[(0, "0"), (1, "0")], None)
     }
 
     pub fn twice_daily(&mut self) -> &mut Self {
-        self.cron("0 1,13 * * *")
-            .expect("valid twice-daily frequency")
+        self.change_frequency(&[(0, "0"), (1, "1,13")], None)
     }
 
     pub fn daily_at(&mut self, time: &str) -> Result<&mut Self, ConsoleError> {
-        self.cron(&daily_expression(time)?)
+        let time = parse_window_time(time)?;
+        Ok(self.change_frequency(
+            &[
+                (0, &time.minute().to_string()),
+                (1, &time.hour().to_string()),
+            ],
+            None,
+        ))
     }
 
     pub fn every_seconds(&mut self, seconds: u32) -> Result<&mut Self, ConsoleError> {
@@ -594,6 +600,119 @@ impl Event {
 
     fn repeat(&mut self, seconds: u32) -> &mut Self {
         self.every_seconds(seconds).expect("valid repeat frequency")
+    }
+
+    pub fn every_two_minutes(&mut self) -> &mut Self {
+        self.change_frequency(&[(0, "*/2")], None)
+    }
+
+    pub fn every_three_minutes(&mut self) -> &mut Self {
+        self.change_frequency(&[(0, "*/3")], None)
+    }
+
+    pub fn every_four_minutes(&mut self) -> &mut Self {
+        self.change_frequency(&[(0, "*/4")], None)
+    }
+
+    pub fn every_five_minutes(&mut self) -> &mut Self {
+        self.change_frequency(&[(0, "*/5")], None)
+    }
+
+    pub fn every_ten_minutes(&mut self) -> &mut Self {
+        self.change_frequency(&[(0, "*/10")], None)
+    }
+
+    pub fn every_fifteen_minutes(&mut self) -> &mut Self {
+        self.change_frequency(&[(0, "*/15")], None)
+    }
+
+    pub fn every_thirty_minutes(&mut self) -> &mut Self {
+        self.change_frequency(&[(0, "*/30")], None)
+    }
+
+    pub fn weekdays(&mut self) -> &mut Self {
+        self.change_frequency(&[(4, "1-5")], self.interval)
+    }
+
+    pub fn weekends(&mut self) -> &mut Self {
+        self.change_frequency(&[(4, "0,6")], self.interval)
+    }
+
+    pub fn sundays(&mut self) -> &mut Self {
+        self.change_frequency(&[(4, "0")], self.interval)
+    }
+
+    pub fn mondays(&mut self) -> &mut Self {
+        self.change_frequency(&[(4, "1")], self.interval)
+    }
+
+    pub fn tuesdays(&mut self) -> &mut Self {
+        self.change_frequency(&[(4, "2")], self.interval)
+    }
+
+    pub fn wednesdays(&mut self) -> &mut Self {
+        self.change_frequency(&[(4, "3")], self.interval)
+    }
+
+    pub fn thursdays(&mut self) -> &mut Self {
+        self.change_frequency(&[(4, "4")], self.interval)
+    }
+
+    pub fn fridays(&mut self) -> &mut Self {
+        self.change_frequency(&[(4, "5")], self.interval)
+    }
+
+    pub fn saturdays(&mut self) -> &mut Self {
+        self.change_frequency(&[(4, "6")], self.interval)
+    }
+
+    pub fn hourly(&mut self) -> &mut Self {
+        self.hourly_at(0)
+    }
+
+    pub fn hourly_at(&mut self, minute: u8) -> &mut Self {
+        self.change_frequency(&[(0, &minute.to_string()), (1, "*")], None)
+    }
+
+    pub fn every_two_hours(&mut self) -> &mut Self {
+        self.change_frequency(&[(0, "0"), (1, "*/2")], None)
+    }
+
+    pub fn every_three_hours(&mut self) -> &mut Self {
+        self.change_frequency(&[(0, "0"), (1, "*/3")], None)
+    }
+
+    pub fn every_four_hours(&mut self) -> &mut Self {
+        self.change_frequency(&[(0, "0"), (1, "*/4")], None)
+    }
+
+    pub fn every_six_hours(&mut self) -> &mut Self {
+        self.change_frequency(&[(0, "0"), (1, "*/6")], None)
+    }
+
+    fn change_frequency(
+        &mut self,
+        updates: &[(usize, &str)],
+        interval: Option<Duration>,
+    ) -> &mut Self {
+        let mut fields: Vec<_> = self
+            .cron_text
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        if fields.len() != 5 {
+            self.invalid_configuration = Some(ConsoleError::new("调度表达式必须包含五个字段。"));
+            return self;
+        }
+        for (index, value) in updates {
+            fields[*index] = (*value).to_owned();
+        }
+        let expression = fields.join(" ");
+        match parse_cron(&expression) {
+            Ok(cron) => self.set_frequency(cron, &expression, interval),
+            Err(error) => self.invalid_configuration = Some(error),
+        }
+        self
     }
 
     pub fn timezone(&mut self, zone: TimeZone) -> &mut Self {
@@ -647,7 +766,7 @@ impl Event {
     fn window(&mut self, start: &str, end: &str, inside: bool) -> &mut Self {
         match (parse_window_time(start), parse_window_time(end)) {
             (Ok(start), Ok(end)) => self.windows.push(TimeWindow { start, end, inside }),
-            (Err(error), _) | (_, Err(error)) => self.invalid_window = Some(error),
+            (Err(error), _) | (_, Err(error)) => self.invalid_configuration = Some(error),
         }
         self
     }
@@ -789,12 +908,7 @@ pub(super) fn parse_cron(expression: &str) -> Result<Cron, ConsoleError> {
         .map_err(super::error)
 }
 
-pub(super) fn daily_expression(time: &str) -> Result<String, ConsoleError> {
-    let time = jiff::civil::Time::strptime("%H:%M", time).map_err(super::error)?;
-    Ok(format!("{} {} * * *", time.minute(), time.hour()))
-}
-
-fn parse_window_time(value: &str) -> Result<Time, ConsoleError> {
+pub(super) fn parse_window_time(value: &str) -> Result<Time, ConsoleError> {
     let invalid = || ConsoleError::new(format!("无效的调度时间窗口 `{value}`，应为 HH:MM。"));
     let (hour, minute) = value.split_once(':').ok_or_else(invalid)?;
     let hour = hour.parse::<i8>().map_err(|_| invalid())?;

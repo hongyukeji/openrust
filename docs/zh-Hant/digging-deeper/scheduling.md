@@ -26,6 +26,8 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
 
 用 `between("23:00", "04:00")` 限制任務在包含端點的 UTC 時間視窗內執行，用 `unless_between("23:00", "04:00")` 跳過視窗內的執行。視窗可以跨午夜，以 `schedule:run` 啟動時的分鐘為準，子分鐘重複執行也沿用該分鐘。排程群組內條件累積。無效的視窗時間會導致 Artisan 排程註冊失敗。
 
+使用 `every_two_minutes()` 至 `every_thirty_minutes()`、`hourly()`、`hourly_at(15)` 或 `every_two_hours()` 至 `every_six_hours()` 設定常用分鐘與小時頻率。`weekdays()`、`weekends()`、`sundays()` 至 `saturdays()` 可與這些頻率及子分鐘重複執行組合。例如 `weekdays().hourly_at(15)` 在工作日的每小時第 15 分鐘執行。這些頻率與星期方法也可作為排程群組屬性。
+
 ### 維護模式 {#maintenance-mode}
 
 應用程式進入[維護模式](../getting-started/configuration.md#maintenance-mode)後，預設略過排程工作。需要在維護期間執行的工作，可在 `Schedule::configure` 中呼叫 `even_in_maintenance_mode()`。

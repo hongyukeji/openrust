@@ -26,6 +26,8 @@ Use `cron` for a five-field expression, `daily_at` for a daily wall-clock time, 
 
 Use `between("23:00", "04:00")` to run within an inclusive UTC time window and `unless_between("23:00", "04:00")` to skip it. Windows may cross midnight and use the minute in which `schedule:run` started, including sub-minute repetitions. Conditions accumulate within schedule groups. Invalid window times cause Artisan schedule registration to fail.
 
+Use `every_two_minutes()` through `every_thirty_minutes()`, `hourly()`, `hourly_at(15)`, or `every_two_hours()` through `every_six_hours()` for common minute and hour intervals. The weekday methods `weekdays()`, `weekends()`, and `sundays()` through `saturdays()` compose with these frequencies and with sub-minute repeats. For example, `weekdays().hourly_at(15)` runs at minute 15 on weekdays. The same frequency and weekday methods can be used as schedule group attributes.
+
 ### Maintenance mode {#maintenance-mode}
 
 By default, scheduled tasks are skipped while the application is in [maintenance mode](../getting-started/configuration.md#maintenance-mode). To keep a task eligible during maintenance, add `even_in_maintenance_mode()` inside `Schedule::configure`.

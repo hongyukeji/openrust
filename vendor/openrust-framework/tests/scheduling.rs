@@ -235,6 +235,39 @@ fn routes() -> Result<(), ConsoleError> {
                 fixed
             }
         });
+        if profile == "frequencies" {
+            schedule
+                .command("fixture:hello", [])
+                .name("hourly-weekdays")
+                .weekdays()
+                .hourly_at(0)
+                .timezone(jiff::tz::TimeZone::UTC);
+            schedule
+                .command("fixture:hello", [])
+                .name("five-minute-weekends")
+                .every_five_minutes()
+                .weekends()
+                .timezone(jiff::tz::TimeZone::UTC);
+            schedule.mondays().group(|schedule| {
+                schedule
+                    .command("fixture:hello", [])
+                    .name("two-hour-monday")
+                    .every_two_hours()
+                    .timezone(jiff::tz::TimeZone::UTC);
+                schedule
+                    .command("fixture:hello", [])
+                    .name("tuesday-override")
+                    .tuesdays()
+                    .daily_at("08:00")?
+                    .timezone(jiff::tz::TimeZone::UTC);
+                Ok(())
+            })?;
+            return Ok(());
+        }
+        if profile == "frequency-invalid" {
+            schedule.command("fixture:hello", []).hourly_at(60);
+            return Ok(());
+        }
         if profile == "output-mail" {
             schedule
                 .command("fixture:hello", [])
@@ -1280,6 +1313,52 @@ async fn artisan_sub_minute_tasks_remember_maintenance_until_the_next_run() {
     assert_eq!(maintenance_receipts(&root, "ordinary"), 1);
     run(&root, "maintenance", MONDAY + 60, &["schedule:run"]).await;
     assert_eq!(maintenance_receipts(&root, "ordinary"), 2);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn artisan_schedule_frequency_fields_compose_with_weekday_constraints() {
+    let root = root(None);
+    let output = run(
+        &root,
+        "frequencies",
+        MONDAY,
+        &["schedule:list", "--json", "--timezone=UTC"],
+    )
+    .await;
+    let text = String::from_utf8(output.stdout).unwrap();
+    let rows: Vec<Value> = serde_json::from_str(
+        text.lines()
+            .map(|line| {
+                line.strip_prefix("test scheduler_artisan_fixture ... ")
+                    .unwrap_or(line)
+            })
+            .find(|line| line.starts_with('['))
+            .unwrap(),
+    )
+    .unwrap();
+    for (name, expression) in [
+        ("hourly-weekdays", "0 * * * 1-5"),
+        ("five-minute-weekends", "*/5 * * * 0,6"),
+        ("two-hour-monday", "0 */2 * * 1"),
+        ("tuesday-override", "0 8 * * 2"),
+    ] {
+        let row = rows.iter().find(|row| row["description"] == name).unwrap();
+        assert_eq!(row["expression"], expression);
+    }
+    let output = run(&root, "frequencies", MONDAY, &["schedule:run"]).await;
+    assert_eq!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .matches("artisan command")
+            .count(),
+        2
+    );
+    let invalid = artisan(&root, "frequency-invalid", MONDAY, &["schedule:run"])
+        .output()
+        .await
+        .unwrap();
+    assert!(!invalid.status.success());
     std::fs::remove_dir_all(root).unwrap();
 }
 
