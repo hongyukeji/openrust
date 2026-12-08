@@ -815,6 +815,36 @@ async fn beanstalkd_relative_retry_window_over_http() {
     server.abort();
 }
 
+#[tokio::test]
+async fn sqs_relative_retry_window_over_http() {
+    let endpoint = std::env::var("TEST_RETRY_SQS_ENDPOINT").ok();
+    assert!(endpoint.is_some() || std::env::var_os("REQUIRE_QUEUE_RETRY_SQS").is_none());
+    let Some(endpoint) = endpoint else { return };
+    let (app, manager, _, _) = application(
+        json!({"driver":"sqlite","database":":memory:"}),
+        None,
+        "unused_jobs",
+    )
+    .await;
+    app.config()
+        .unwrap()
+        .set(
+            "queue.connections.sqs",
+            json!({
+                "driver":"sqs", "endpoint":endpoint, "prefix":format!("{endpoint}/000000000000"),
+                "region":"us-east-1", "key":"local", "secret":"local", "queue":"default"
+            }),
+        )
+        .unwrap();
+    let queue = manager.connection(Some("sqs")).unwrap();
+    let worker_app = app
+        .scope(async { App::get_facade_application().unwrap().unwrap() })
+        .await;
+    let (address, server) = start(app).await;
+    verify_relative_retry_window(&worker_app, address, queue.as_ref(), "sqs").await;
+    server.abort();
+}
+
 async fn verify_relative_retry_window(
     worker_app: &Application,
     address: SocketAddr,
@@ -844,7 +874,14 @@ async fn verify_relative_retry_window(
             }
         })
         .await;
-    assert_eq!(queue.delayed_size(Some("retried")).await.unwrap(), Some(1));
+    let metrics = queue.metrics(Some("retried")).await.unwrap();
+    assert_eq!(metrics.size, 1);
+    assert_eq!(metrics.pending, Some(0));
+    if driver == "sqs" {
+        assert_eq!(metrics.reserved, Some(1));
+    } else {
+        assert_eq!(metrics.delayed, Some(1));
+    }
     assert_eq!(queue.size(Some("expired")).await.unwrap(), 0);
 
     let payload = payload().with_options(JobOptions::default().retry_for(20.minutes()));
