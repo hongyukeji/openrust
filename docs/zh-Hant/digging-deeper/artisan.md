@@ -526,7 +526,7 @@ fn register_signal_command() -> Result<(), ConsoleError> {
 
 ### 啟動 Artisan {#artisan-starting-event}
 
-應用程式首次呼叫主控台時，Artisan 在定型命令註冊表前派送 `ArtisanStarting`。同步監聽器可呼叫 `with_artisan` 註冊命令。用 `with_events(DiscoverEvents::new(&[register_console_listeners]))` 註冊監聽器。啟動事件返回後，註冊表可用於執行命令。
+應用程式首次呼叫主控台時，Artisan 在定型命令註冊表前派送 `ArtisanStarting`。同步監聽器可呼叫 `with_artisan` 註冊命令。用 `with_event_manifest(DiscoverEvents::new(&[register_console_listeners]))` 註冊監聽器。啟動事件返回後，註冊表可用於執行命令。
 
 ```rust
 use std::sync::Arc;

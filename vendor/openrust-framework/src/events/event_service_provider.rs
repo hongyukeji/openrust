@@ -13,12 +13,6 @@ use super::{Dispatcher, EventFuture};
 pub struct EventServiceProvider;
 
 impl ServiceProvider for EventServiceProvider {
-    fn boot<'a>(&'a mut self, _: &'a Application) -> EventFuture<'a, ProviderResult> {
-        Box::pin(async {
-            crate::event::Dispatcher::current()?.discover("app");
-            Ok(())
-        })
-    }
     fn register<'a>(&'a mut self, app: &'a Application) -> EventFuture<'a, ProviderResult> {
         Box::pin(async move {
             let container = app.container_handle();

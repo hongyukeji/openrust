@@ -76,7 +76,8 @@ fn commands() -> Result<(), ConsoleError> {
 
 fn application(root: &Path) -> Application {
     let app = Application::configure(root.into())
-        .with_events(DiscoverEvents::new(&[listeners]))
+        .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
+        .with_event_manifest(DiscoverEvents::new(&[listeners]))
         .with_routing(Routing::default().commands(commands).web(routes))
         .create()
         .unwrap();

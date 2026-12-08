@@ -1,5 +1,7 @@
 # 事件
 
+使用 `Application::configure(base_path).with_events(|events, config| { ... })` 注册额外的类型化监听器。回调接收应用 Dispatcher 和最终配置。应用首先注册 Provider 监听器，然后发现 `app` 监听器，最后按声明顺序运行 Builder 回调。现有编译期 `DiscoverEvents` 清单使用 `with_event_manifest`。
+
 类型化 `openrust::event` 接口支持包含 `Queueable` 字段的队列事件。实现 `QueuedListener`，在应用启动时通过 `Dispatcher::listen_queued::<L>()` 注册监听器，并使用 `event::dispatch(event).await?` 派发事件。监听器由队列 Worker 执行并恢复模型，`should_queue` 在活动事务提交后判断。测试中可通过 `queue::fake()` 检查 `Queued<L>`，或通过 `RunsJobs::job(Queued::<L>::new(event))` 执行单次尝试。
 
 通过 `event::Dispatcher::current()?.listen(handler)` 注册异步类型化监听函数，监听函数接收 `Event<T>` 和可选的注入服务或配置分区。监听器在活动事务提交后执行。使用 `listen_at_dispatch(handler)` 在事务内部执行监听器。事务外的监听器按注册顺序执行。
@@ -22,7 +24,7 @@
 
 `--event` 接受 `OrderPlaced` 等 PascalCase 事件名、`App/Events/OrderPlaced` 等应用限定名，或 `crate::app::events::order_placed::OrderPlaced` 等 Rust 路径。
 
-在 Rust 模块树中声明生成的文件，并在应用构建器的 `with_events` 中传入 `openrust::foundation::events::DiscoverEvents::new(&[register_orders])`。未使用 `--event` 的队列监听器在注册时指定事件类型。生成的事件通过 Serde 派生队列所需的序列化能力。
+在 Rust 模块树中声明生成的文件，并在应用构建器的 `with_event_manifest` 中传入 `openrust::foundation::events::DiscoverEvents::new(&[register_orders])`。未使用 `--event` 的队列监听器在注册时指定事件类型。生成的事件通过 Serde 派生队列所需的序列化能力。
 
 ```rust
 use crate::app::{
@@ -41,11 +43,11 @@ fn register_orders(registry: &mut ListenerRegistry) -> EventResult<()> {
 
 ## 注册监听器与订阅者
 
-在应用中声明注册函数，通过 `with_events(DiscoverEvents::new(&[register_orders]))` 接入。应用启动时加载编译后的清单。实现 `Subscriber` 后，可用 `Event::subscribe` 成组登记监听器。运行 `./artisan event:list --event=orders --json` 查看注册结果。
+在应用中声明注册函数，通过 `with_event_manifest(DiscoverEvents::new(&[register_orders]))` 接入。应用启动时加载编译后的清单。实现 `Subscriber` 后，可用 `Event::subscribe` 成组登记监听器。运行 `./artisan event:list --event=orders --json` 查看注册结果。
 
 在清单中调用 `registry.listen_class::<OrderListener>("orders.created", Delivery::Sync)?` 注册监听器类型，也可以在应用作用域内调用 `Event::listen_class`。在应用容器中为该类型绑定工厂，异步依赖可用 `bind_async`。派发到该监听器时，框架从所属应用的容器解析实例。缺少绑定会使派发失败。使用 `Delivery::AfterCommit` 时，实例在派发时解析，事务成功提交后调用。
 
-需要动态发现时，实现 `ShouldBeDiscovered`，用 `with_listener` 接入监听器注册。用 `with_events(discover_events())` 接入生成的清单。启动时，发现条件读取当前应用并决定是否注册监听器。条件返回错误时，本次清单注册失败。通过 `Event::listen` 手动注册的监听器独立于发现条件。
+需要动态发现时，实现 `ShouldBeDiscovered`，用 `with_listener` 接入监听器注册。用 `with_event_manifest(discover_events())` 接入生成的清单。启动时，发现条件读取当前应用并决定是否注册监听器。条件返回错误时，本次清单注册失败。通过 `Event::listen` 手动注册的监听器独立于发现条件。
 
 ```rust
 use std::sync::Arc;

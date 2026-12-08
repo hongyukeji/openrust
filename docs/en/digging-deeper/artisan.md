@@ -526,7 +526,7 @@ Returning, failing, or cancelling the command releases its callbacks. Call `io.u
 
 ### Starting Artisan {#artisan-starting-event}
 
-Artisan dispatches `ArtisanStarting` before finalizing the command registry, on the first console invocation for the application. A synchronous listener may call `with_artisan` to register commands. Use `with_events(DiscoverEvents::new(&[register_console_listeners]))` to register the listener. The registry becomes available for command execution after the startup event returns.
+Artisan dispatches `ArtisanStarting` before finalizing the command registry, on the first console invocation for the application. A synchronous listener may call `with_artisan` to register commands. Use `with_event_manifest(DiscoverEvents::new(&[register_console_listeners]))` to register the listener. The registry becomes available for command execution after the startup event returns.
 
 ```rust
 use std::sync::Arc;

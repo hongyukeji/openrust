@@ -72,7 +72,7 @@ pub struct Application {
 pub(super) struct ApplicationState {
     base_path: PathBuf,
     console_only: bool,
-    pub(super) lifecycle: Mutex<[Vec<LifecycleCallback>; 3]>,
+    pub(super) lifecycle: Mutex<[Vec<LifecycleCallback>; 4]>,
     pub(super) prefer_json: AtomicBool,
     pub(super) schedule_configurators: Mutex<Vec<ScheduleConfigurator>>,
     pub(super) service_crates: OnceLock<Vec<&'static str>>,
@@ -1376,6 +1376,12 @@ impl Application {
                 })?;
         }
         deferred.boot_registered().await?;
+        crate::event::Dispatcher::current()
+            .map_err(|source| BootstrapError::LifecycleFailed {
+                source: Box::new(source),
+            })?
+            .discover("app");
+        self.run_lifecycle(2).await?;
         if !self.shared.console_only {
             use crate::database::DatabaseServiceProvider;
 
@@ -1425,7 +1431,7 @@ impl Application {
             .boot_registered()
             .await?;
         self.shared.state.store(FINALIZING_BOOT, Ordering::Release);
-        self.run_lifecycle(2).await?;
+        self.run_lifecycle(3).await?;
         self.shared.state.store(BOOTED, Ordering::Release);
         Ok(())
     }

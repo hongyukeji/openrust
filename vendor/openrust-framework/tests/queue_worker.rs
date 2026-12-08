@@ -1514,7 +1514,7 @@ fn application(root: &Path) -> Application {
             Ok(config.into_iter().collect())
         })
         .with_providers(vec![Box::new(Providers)])
-        .with_events(DiscoverEvents::new(&[listeners]))
+        .with_event_manifest(DiscoverEvents::new(&[listeners]))
         .with_exceptions(|exceptions| {
             if std::env::var_os("QUEUE_WORKER_POLICY_DISABLED").is_none() {
                 exceptions

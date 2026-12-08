@@ -355,7 +355,8 @@ async fn request(address: SocketAddr, path: &str) -> Json {
 
 async fn verify(connection: Json) {
     let mut app = Application::configure(std::env::temp_dir())
-        .with_events(DiscoverEvents::new(&[register]))
+        .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
+        .with_event_manifest(DiscoverEvents::new(&[register]))
         .with_routing(Routing::new(routing))
         .create()
         .unwrap();
@@ -381,6 +382,7 @@ async fn verify(connection: Json) {
         db.statement(sql, &[]).await.unwrap();
     }
     let other = Application::configure(std::env::temp_dir())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
         .with_routing(Routing::new(routing))
         .create()
         .unwrap();
@@ -466,7 +468,8 @@ async fn event_contracts_run_after_wildcards_over_http() {
         Ok(())
     }
     let app = Application::configure(std::env::temp_dir())
-        .with_events(DiscoverEvents::new(&[register_interfaces]))
+        .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
+        .with_event_manifest(DiscoverEvents::new(&[register_interfaces]))
         .with_routing(Routing::new(routing))
         .create()
         .unwrap();
@@ -494,7 +497,8 @@ async fn verify_class_listeners(connection: Json) {
 
     for label in ["first-app", "second-app"] {
         let mut app = Application::configure(std::env::temp_dir())
-            .with_events(DiscoverEvents::new(&[register_classes]))
+            .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
+            .with_event_manifest(DiscoverEvents::new(&[register_classes]))
             .with_routing(Routing::new(routing))
             .create()
             .unwrap();
@@ -610,14 +614,14 @@ fn discovery_manifest() -> DiscoverEvents {
 #[tokio::test]
 async fn discovery_policy_filters_http_and_artisan_per_application() {
     let production = Application::configure(std::env::temp_dir())
-        .with_config(|_, _| Ok([("app".into(), json!({"env":"production"}))].into()))
-        .with_events(discovery_manifest())
+        .with_config(|_, _| Ok([("app".into(), json!({"env":"production","locale":"en"}))].into()))
+        .with_event_manifest(discovery_manifest())
         .with_routing(Routing::new(routing))
         .create()
         .unwrap();
     let testing = Application::configure(std::env::temp_dir())
-        .with_config(|_, _| Ok([("app".into(), json!({"env":"testing"}))].into()))
-        .with_events(discovery_manifest())
+        .with_config(|_, _| Ok([("app".into(), json!({"env":"testing","locale":"en"}))].into()))
+        .with_event_manifest(discovery_manifest())
         .with_routing(Routing::new(routing))
         .create()
         .unwrap();
@@ -634,11 +638,14 @@ async fn discovery_policy_filters_http_and_artisan_per_application() {
 
     let mut production = TestApp::create(|builder| {
         builder
-            .with_config(|_, _| Ok([("app".into(), json!({"env":"production"}))].into()))
-            .with_events(discovery_manifest())
+            .with_config(|_, _| {
+                Ok([("app".into(), json!({"env":"production","locale":"en"}))].into())
+            })
+            .with_event_manifest(discovery_manifest())
     })
     .unwrap();
-    let mut testing = TestApp::create(|builder| builder.with_events(discovery_manifest())).unwrap();
+    let mut testing =
+        TestApp::create(|builder| builder.with_event_manifest(discovery_manifest())).unwrap();
     let arguments = ["event:list", "--event=order.ready", "--json"];
     let (included, excluded) =
         tokio::join!(production.artisan(arguments), testing.artisan(arguments));
@@ -692,8 +699,9 @@ async fn failed_discovery_leaves_the_manifest_unregistered() {
     }
 
     let mut app = TestApp::create(|builder| {
-        builder
-            .with_events(DiscoverEvents::new(&[register]).with_listener::<FailingPolicy>(register))
+        builder.with_event_manifest(
+            DiscoverEvents::new(&[register]).with_listener::<FailingPolicy>(register),
+        )
     })
     .unwrap();
     assert!(app.boot().await.is_err());
@@ -708,9 +716,9 @@ async fn event_cache_artisan_fixture() {
     let app = Application::configure(root.into())
         .with_config(|_, _| {
             let environment = std::env::var("EVENT_CACHE_TEST_ENV").unwrap();
-            Ok([("app".into(), json!({"env": environment}))].into())
+            Ok([("app".into(), json!({"env": environment,"locale":"en"}))].into())
         })
-        .with_events(discovery_manifest())
+        .with_event_manifest(discovery_manifest())
         .create()
         .unwrap();
     let arguments = std::env::var("EVENT_CACHE_TEST_COMMAND").unwrap();
@@ -761,8 +769,8 @@ async fn event_cache_survives_process_restart_and_clears_per_application() {
     assert!(run(other.path(), "testing", list, "0").contains("[]"));
     let application = || {
         Application::configure(root.path().to_owned())
-            .with_config(|_, _| Ok([("app".into(), json!({"env":"testing"}))].into()))
-            .with_events(discovery_manifest())
+            .with_config(|_, _| Ok([("app".into(), json!({"env":"testing","locale":"en"}))].into()))
+            .with_event_manifest(discovery_manifest())
             .with_routing(Routing::new(routing))
             .create()
             .unwrap()

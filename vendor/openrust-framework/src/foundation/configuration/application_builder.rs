@@ -33,7 +33,7 @@ use crate::{
 pub struct ApplicationBuilder {
     base_path: PathBuf,
     environment: EnvironmentOptions,
-    lifecycle: [Vec<LifecycleCallback>; 3],
+    lifecycle: [Vec<LifecycleCallback>; 4],
     schedule_configurators: Vec<super::super::application::ScheduleConfigurator>,
     load_config: ConfigLoader,
     providers: Vec<Box<dyn ServiceProvider>>,
@@ -216,7 +216,7 @@ impl ApplicationBuilder {
         mut self,
         callback: impl FnOnce(&Application) -> crate::support::ProviderResult + Send + Sync + 'static,
     ) -> Self {
-        self.lifecycle[2].push(LifecycleCallback::Sync(Box::new(callback)));
+        self.lifecycle[3].push(LifecycleCallback::Sync(Box::new(callback)));
         self
     }
 
@@ -344,8 +344,25 @@ impl ApplicationBuilder {
         })
     }
 
+    /// 在 Provider 启动与应用监听器发现完成后，使用最终配置注册类型化事件监听器。
+    pub fn with_events(
+        mut self,
+        configure: impl FnOnce(&mut crate::event::Dispatcher, &dyn Repository) + Send + Sync + 'static,
+    ) -> Self {
+        self.lifecycle[2].push(LifecycleCallback::Sync(Box::new(move |app| {
+            let mut events = crate::event::Dispatcher::current()?;
+            let config = app.configuration_repository()?;
+            configure(&mut events, config.as_ref());
+            Ok(())
+        })));
+        self
+    }
+
     /// Adds a compiled manifest of event listeners to application boot.
-    pub fn with_events(mut self, manifest: crate::foundation::events::DiscoverEvents) -> Self {
+    pub fn with_event_manifest(
+        mut self,
+        manifest: crate::foundation::events::DiscoverEvents,
+    ) -> Self {
         self.providers.push(Box::new(
             crate::foundation::support::providers::EventServiceProvider::new(manifest),
         ));

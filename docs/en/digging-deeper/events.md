@@ -1,5 +1,7 @@
 # Events
 
+Register additional typed listeners with `Application::configure(base_path).with_events(|events, config| { ... })`. The callback receives the application dispatcher and final configuration. Provider listeners register first, followed by the discovered `app` listeners and then the builder callbacks in declaration order. Existing compiled `DiscoverEvents` manifests use `with_event_manifest`.
+
 The typed `openrust::event` API accepts events with `Queueable` fields for queued listeners. Implement `QueuedListener`, register the listener with `Dispatcher::listen_queued::<L>()` during application boot, and dispatch with `event::dispatch(event).await?`. The listener runs through the queue worker, restores models from storage, and evaluates `should_queue` after the active transaction commits. In tests, use `queue::fake()` to inspect `Queued<L>` or `RunsJobs::job(Queued::<L>::new(event))` to execute one attempt.
 
 Register asynchronous typed listener functions receiving `Event<T>` and optional injected services or configuration sections through `event::Dispatcher::current()?.listen(handler)`. These listeners run after the active transaction commits. Use `listen_at_dispatch(handler)` to execute inside the transaction. Outside a transaction, listeners execute in registration order.
@@ -22,7 +24,7 @@ Generate event and listener modules with Artisan. Add `--event` to type the hand
 
 Pass a PascalCase event name such as `OrderPlaced`, an application-qualified name such as `App/Events/OrderPlaced`, or a Rust path such as `crate::app::events::order_placed::OrderPlaced` to `--event`.
 
-Declare the generated files in your Rust module tree and pass `openrust::foundation::events::DiscoverEvents::new(&[register_orders])` to `with_events` in your application builder. The queued listener without `--event` takes the event type at registration. Generated events derive Serde serialization for use in the queue.
+Declare the generated files in your Rust module tree and pass `openrust::foundation::events::DiscoverEvents::new(&[register_orders])` to `with_event_manifest` in your application builder. The queued listener without `--event` takes the event type at registration. Generated events derive Serde serialization for use in the queue.
 
 ```rust
 use crate::app::{
@@ -41,11 +43,11 @@ fn register_orders(registry: &mut ListenerRegistry) -> EventResult<()> {
 
 ## Registering listeners and subscribers
 
-Declare event registration functions in your application and pass them to `with_events(DiscoverEvents::new(&[register_orders]))`. The application loads this compiled manifest during boot. Implement `Subscriber` and call `Event::subscribe` to register related listeners together. Use `./artisan event:list --event=orders --json` to inspect the resulting registrations.
+Declare event registration functions in your application and pass them to `with_event_manifest(DiscoverEvents::new(&[register_orders]))`. The application loads this compiled manifest during boot. Implement `Subscriber` and call `Event::subscribe` to register related listeners together. Use `./artisan event:list --event=orders --json` to inspect the resulting registrations.
 
 Register a listener type with `registry.listen_class::<OrderListener>("orders.created", Delivery::Sync)?` in the manifest, or use `Event::listen_class` in the application scope. Bind the type with an application container factory, such as `bind_async` for asynchronous dependencies. The dispatcher resolves it when the event reaches that listener, using the owning application's container. A missing binding fails the dispatch. With `Delivery::AfterCommit`, dispatch resolves the instance immediately and a successful commit invokes it.
 
-For dynamic discovery, implement `ShouldBeDiscovered` and attach the listener registration with `with_listener`. Pass the resulting manifest to `with_events(discover_events())`. During boot, the policy reads the current application and decides whether to include that listener. Returning an error aborts the manifest registration. Manual registration through `Event::listen` is independent of discovery.
+For dynamic discovery, implement `ShouldBeDiscovered` and attach the listener registration with `with_listener`. Pass the resulting manifest to `with_event_manifest(discover_events())`. During boot, the policy reads the current application and decides whether to include that listener. Returning an error aborts the manifest registration. Manual registration through `Event::listen` is independent of discovery.
 
 ```rust
 use std::sync::Arc;

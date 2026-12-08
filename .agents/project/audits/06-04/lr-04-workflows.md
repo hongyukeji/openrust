@@ -402,3 +402,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `e00c1cbb1dd393caf076dbfce4f83fc2b1728206` 接续，以现有队列属性宏实际消费者验收延迟派发、连接及队列选择、相同去抖键仅执行最新事件、不同键独立执行、`Inject` 和 `Section` 注入、中间件前后记录及跳过处理，以及失败记录和带原始错误、尝试次数及配置注入的 `failed` 钩子。
 - Rust 1.95.0／WSL2 下 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项独立 Worker 专项通过。Redis 8.10.3 下完整 SQLite 类型化消费者 39 项通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-queued-hooks/`。本批为消费者验收，三语文档沿用已验契约。
+
+## 应用事件 Builder 与默认发现顺序
+
+- 从 `221a0cd1ef91ffb647823d11ac861bd63393a868` 接续，对照固定上游 `src/foundation/mod.rs` 的 `with_events` 与 `src/tests/event.rs`。将默认 `app` 发现移至 Provider 启动后、Builder 事件回调和路由装配前。`with_events` 接收类型化 Dispatcher 与最终配置，可连续声明。既有公开清单入口迁为 `with_event_manifest`，同步迁移仓内消费者、三语事件和 Artisan 文档。
+- Rust 1.95.0／WSL2 实际名为 `app` 的独立 HTTP 消费者验证两个应用、Provider 注册与启动、自动发现、重复发现及两个 Builder 回调的顺序。既有事件清单 8 项、Artisan 事件 3 项、Artisan 启动 2 项、队列 Worker 7 项测试通过（按各测试配置运行，部分外部驱动在未提供连接时跳过），Redis 8.10.3 下完整 SQLite 类型化消费者 39 项通过，三语构建和六项浏览器检查通过。迁移回归中补齐旧 HTTP 夹具要求的 `app.locale`，修复其 500 响应。
+- 日志见 `target/tmp/rel-v01-wsl/lr04-event-builder/`。根应用 `startup` 中的模板发布和重新生成的 Artisan 文档编译消费者仍待复测，本轮隔离 Linux 文件系统余量约 850 MiB，待构建空间恢复后执行。继续事件编译诊断与后台派发、测试替身。

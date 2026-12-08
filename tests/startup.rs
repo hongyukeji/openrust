@@ -984,7 +984,8 @@ async fn artisan_publishes_templates_modified_by_application_listeners() {
     }
 
     let mut app =
-        TestApp::create(|builder| builder.with_events(DiscoverEvents::new(&[register]))).unwrap();
+        TestApp::create(|builder| builder.with_event_manifest(DiscoverEvents::new(&[register])))
+            .unwrap();
     app.artisan(["stub:publish"]).await.assert_successful();
     assert!(!app.root().join("stubs/model.rs.stub").exists());
     assert!(!app.root().join("escape.stub").exists());

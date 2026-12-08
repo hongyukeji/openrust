@@ -173,7 +173,8 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
 
 fn app(root: &Path) -> (Application, Arc<Trace>) {
     let app = Application::configure(root.into())
-        .with_events(DiscoverEvents::new(&[listeners]))
+        .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
+        .with_event_manifest(DiscoverEvents::new(&[listeners]))
         .with_routing(Routing::default().commands(commands).web(routes))
         .create()
         .unwrap();
@@ -275,8 +276,10 @@ async fn actual_http_facade_call_dispatches_only_its_own_start_and_finish() {
     let response = reqwest::get(format!("http://{address}/console-events"))
         .await
         .unwrap();
-    assert_eq!(response.status(), 200);
-    let received: Value = response.json().await.unwrap();
+    let status = response.status();
+    let content = response.text().await.unwrap();
+    assert_eq!(status, 200, "{content}");
+    let received: Value = serde_json::from_str(&content).unwrap();
     let oracle: Value = serde_json::from_str(REFERENCE).unwrap();
     let values = oracle["trace"].as_array().unwrap();
     let expected = vec![

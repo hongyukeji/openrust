@@ -623,7 +623,7 @@ use openrust::{foundation::{Application,events::DiscoverEvents},support::facades
 async fn formal_artisan_starting_event_example() {
     let root=std::env::temp_dir().join(format!("artisan-starting-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app=Application::configure(root.clone()).with_events(DiscoverEvents::new(&[register_console_listeners]))
+    let mut app=Application::configure(root.clone()).with_event_manifest(DiscoverEvents::new(&[register_console_listeners]))
         .create().unwrap();
     app.boot().await.unwrap();
     App::set_facade_application(Some(&app),async {
@@ -655,7 +655,7 @@ fn commands() -> Result<(),ConsoleError> {
 async fn formal_command_execution_events_example() {
     let root=std::env::temp_dir().join(format!("artisan-lifecycle-{}-{}",std::process::id(),module_path!()));
     std::fs::create_dir_all(&root).unwrap();
-    let mut app=Application::configure(root.clone()).with_events(DiscoverEvents::new(&[listen_to_commands]))
+    let mut app=Application::configure(root.clone()).with_event_manifest(DiscoverEvents::new(&[listen_to_commands]))
         .with_routing(Routing::default().commands(commands)).create().unwrap();
     let log=Arc::new(CommandLog::default());
     app.container().instance(log.clone()).unwrap();
