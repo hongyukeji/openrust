@@ -141,21 +141,7 @@ impl Kernel {
             application.finish_background().await;
             result.map_err(Into::into)
         };
-        let mut drain = std::pin::pin!(drain);
-        tokio::select! {
-            result = drain.as_mut() => result,
-            _ = async {
-                deadline.cancelled().await;
-                tokio::time::sleep(application.shutdown_timeout()).await;
-            } => {
-                application.background_tasks().cut_off();
-                // 给收到取消信号的请求和后台任务留出最后的资源释放时间。
-                match tokio::time::timeout(std::time::Duration::from_secs(1), drain.as_mut()).await {
-                    Ok(result) => result,
-                    Err(_) => Ok(()),
-                }
-            }
-        }
+        drain_with_deadline(&application, deadline, drain).await
     }
 
     pub(in crate::foundation) async fn serve_development(
@@ -200,6 +186,28 @@ impl Kernel {
         let (request, _) = request.into_parts();
         let body = super::termination::ResponseBody::wrap(body, self, request, parts.clone());
         TransportResponse::from_parts(parts, body)
+    }
+}
+
+pub(super) async fn drain_with_deadline(
+    application: &super::Application,
+    deadline: RunnerContext,
+    drain: impl Future<Output = RuntimeResult<()>>,
+) -> RuntimeResult<()> {
+    let mut drain = std::pin::pin!(drain);
+    tokio::select! {
+        result = drain.as_mut() => result,
+        _ = async {
+            deadline.cancelled().await;
+            tokio::time::sleep(application.shutdown_timeout()).await;
+        } => {
+            application.background_tasks().cut_off();
+            // 给收到取消信号的请求和后台任务留出最后的资源释放时间。
+            match tokio::time::timeout(std::time::Duration::from_secs(1), drain.as_mut()).await {
+                Ok(result) => result,
+                Err(_) => Ok(()),
+            }
+        }
     }
 }
 

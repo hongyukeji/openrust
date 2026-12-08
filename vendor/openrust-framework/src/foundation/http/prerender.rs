@@ -7,7 +7,7 @@ use std::{
 use axum::{
     extract::{Request as TransportRequest, State},
     handler::Handler as _,
-    response::Response as TransportResponse,
+    response::{IntoResponse as _, Response as TransportResponse},
 };
 use serde_json::Value;
 use tokio::{
@@ -17,7 +17,7 @@ use tokio::{
 
 use super::{
     Kernel, middleware,
-    server::{http_eligible, listen_for},
+    server::{drain_with_deadline, http_eligible, listen_for},
 };
 use crate::{
     contracts::foundation::Application as _,
@@ -32,6 +32,7 @@ type BootState = Option<Result<Arc<Kernel>, ()>>;
 
 #[derive(Clone)]
 struct EarlyHttp {
+    background: Arc<crate::foundation::background::BackgroundTasks>,
     marker: PathBuf,
     kernel: watch::Receiver<BootState>,
     except: Arc<[String]>,
@@ -90,8 +91,10 @@ pub(super) async fn serve(kernel: Kernel, marker: PathBuf) -> RuntimeResult<()> 
     let listener = listen_for(&app).await?;
     let (ready, receiver) = watch::channel(None);
     let http = Arc::new(PrerenderRunner {
+        application: app.share(),
         listener: Mutex::new(Some(listener)),
         state: EarlyHttp {
+            background: app.background_tasks(),
             marker: marker.clone(),
             kernel: receiver,
             except,
@@ -135,6 +138,7 @@ pub(super) async fn serve(kernel: Kernel, marker: PathBuf) -> RuntimeResult<()> 
 }
 
 struct PrerenderRunner {
+    application: super::Application,
     listener: Mutex<Option<TcpListener>>,
     state: EarlyHttp,
 }
@@ -157,20 +161,28 @@ impl Runner for PrerenderRunner {
                 .with_state((self.state.clone(), context.clone()))
                 .into_make_service_with_connect_info::<std::net::SocketAddr>();
             println!("Server running on http://{}", listener.local_addr()?);
-            let result = axum::serve(listener, service)
-                .with_graceful_shutdown(context.cancelled_owned())
-                .await;
-            let kernel = termination
-                .borrow()
-                .as_ref()
-                .and_then(|state| state.as_ref().ok())
-                .cloned();
-            if let Some(kernel) = kernel {
-                kernel.termination_tasks.close();
-                kernel.termination_tasks.wait().await;
-            }
-            result?;
-            Ok(())
+            let shutdown = context.clone();
+            let application = &self.application;
+            let shutdown_application = application.share();
+            let server = axum::serve(listener, service).with_graceful_shutdown(async move {
+                shutdown.cancelled_owned().await;
+                shutdown_application.begin_shutdown();
+            });
+            drain_with_deadline(application, context, async {
+                let result = server.await;
+                let kernel = termination
+                    .borrow()
+                    .as_ref()
+                    .and_then(|state| state.as_ref().ok())
+                    .cloned();
+                if let Some(kernel) = kernel {
+                    kernel.termination_tasks.close();
+                    kernel.termination_tasks.wait().await;
+                }
+                application.finish_background().await;
+                result.map_err(Into::into)
+            })
+            .await
         })
     }
 }
@@ -186,7 +198,19 @@ async fn wait_for_up(marker: &Path) {
 }
 
 async fn handle(
-    State((mut state, shutdown)): State<(EarlyHttp, RunnerContext)>,
+    State((state, shutdown)): State<(EarlyHttp, RunnerContext)>,
+    incoming: TransportRequest,
+) -> TransportResponse {
+    let tasks = state.background.clone();
+    tokio::select! {
+        response = handle_request(state, shutdown, incoming) => response,
+        _ = tasks.cancelled() => http::StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    }
+}
+
+async fn handle_request(
+    mut state: EarlyHttp,
+    shutdown: RunnerContext,
     incoming: TransportRequest,
 ) -> TransportResponse {
     let kernel = state

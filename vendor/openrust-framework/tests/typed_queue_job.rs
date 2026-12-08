@@ -542,8 +542,17 @@ async fn wait_background_marker(root: &std::path::Path, name: &str) {
 #[tokio::test]
 async fn typed_background_event_real_http_and_artisan_wait_on_shutdown() {
     use tokio::io::{AsyncBufReadExt, BufReader};
-    for mode in ["http", "artisan", "cutoff"] {
+    for mode in ["http", "artisan", "cutoff", "prerender"] {
         let root = tempfile::tempdir().unwrap();
+        let marker = root.path().join("storage/framework/down");
+        if mode == "prerender" {
+            std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+            std::fs::write(
+                &marker,
+                json!({"template":"<h1>Booting</h1>", "status":503}).to_string(),
+            )
+            .unwrap();
+        }
         let mut child = tokio::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--ignored",
@@ -575,7 +584,13 @@ async fn typed_background_event_real_http_and_artisan_wait_on_shutdown() {
             })
             .await
             .unwrap();
-            if mode == "cutoff" {
+            if mode == "prerender" {
+                let response = reqwest::get(format!("{url}/")).await.unwrap();
+                assert_eq!(response.status(), 503);
+                assert!(response.text().await.unwrap().contains("Booting"));
+                std::fs::remove_file(&marker).unwrap();
+            }
+            if matches!(mode, "cutoff" | "prerender") {
                 pending_request = Some(tokio::spawn(reqwest::get(format!(
                     "{url}/background-cutoff"
                 ))));
@@ -601,7 +616,7 @@ async fn typed_background_event_real_http_and_artisan_wait_on_shutdown() {
             child.try_wait().unwrap().is_none(),
             "{mode} 应等待在途后台事件"
         );
-        if mode == "cutoff" {
+        if matches!(mode, "cutoff" | "prerender") {
             let response =
                 tokio::time::timeout(std::time::Duration::from_secs(4), pending_request.unwrap())
                     .await
@@ -644,20 +659,36 @@ async fn typed_background_process_fixture() {
     };
     let root = std::path::PathBuf::from(std::env::var_os("TYPED_BACKGROUND_ROOT").unwrap());
     let mode = std::env::var("TYPED_BACKGROUND_MODE").unwrap();
+    struct SlowBoot;
+    impl openrust::support::ServiceProvider for SlowBoot {
+        fn boot<'a>(
+            &'a mut self,
+            _: &'a openrust::Application,
+        ) -> openrust::http::HttpFuture<'a, openrust::support::ProviderResult> {
+            Box::pin(async {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                Ok(())
+            })
+        }
+    }
     struct OnDrop(std::path::PathBuf);
     impl Drop for OnDrop {
         fn drop(&mut self) {
             std::fs::write(&self.0, b"dropped").unwrap();
         }
     }
-    let app = openrust::Application::configure(root.clone())
+    let mut builder = openrust::Application::configure(root.clone());
+    if mode == "prerender" {
+        builder = builder.with_providers(vec![Box::new(SlowBoot)]);
+    }
+    let app = builder
         .with_config(|_, _| {
             Ok([
                 (
                     "app".into(),
                     json!({"locale":"en", "host":"127.0.0.1", "port":0}),
                 ),
-                ("server".into(), json!({"shutdown_timeout": if std::env::var("TYPED_BACKGROUND_MODE").unwrap() == "cutoff" { 1 } else { 5 }})),
+                ("server".into(), json!({"shutdown_timeout": if matches!(std::env::var("TYPED_BACKGROUND_MODE").unwrap().as_str(), "cutoff" | "prerender") { 1 } else { 5 }})),
             ]
             .into())
         })
