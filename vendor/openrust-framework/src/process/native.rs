@@ -1,4 +1,4 @@
-use std::{borrow::Cow, ffi::OsString, fmt, path::PathBuf};
+use std::{borrow::Cow, ffi::OsString, fmt, future::Future, panic::Location, path::PathBuf};
 
 use crate::support::facades::{App, Facade};
 
@@ -168,8 +168,20 @@ impl Process {
         self
     }
 
+    #[track_caller]
     pub fn start(self) -> Result<RunningProcess> {
-        let factory = ProcessFacade::get_facade_root()?;
+        let caller = Location::caller();
+        self.start_at(caller).map_err(|error| error.at(caller))
+    }
+
+    fn start_at(self, caller: &'static Location<'static>) -> Result<RunningProcess> {
+        let factory = ProcessFacade::get_facade_root().unwrap_or_else(|_| {
+            panic!(
+                "process 需要应用上下文（{}:{}）",
+                caller.file(),
+                caller.line()
+            )
+        });
         let pending = self
             .pending
             .in_application((*factory).clone(), App::base_path("")?);
@@ -209,15 +221,22 @@ impl Process {
         Ok(RunningProcess::new(command, process, receiver, limits))
     }
 
-    pub async fn run(self) -> Result<ProcessResult> {
-        self.start()?.wait().await
+    #[track_caller]
+    pub fn run(self) -> impl Future<Output = Result<ProcessResult>> + Send {
+        self.run_at(Location::caller())
+    }
+
+    async fn run_at(self, caller: &'static Location<'static>) -> Result<ProcessResult> {
+        let running = self.start_at(caller).map_err(|error| error.at(caller))?;
+        running.wait().await.map_err(|error| error.at(caller))
     }
 }
 
-pub async fn run<I>(command: I) -> Result<ProcessResult>
+#[track_caller]
+pub fn run<I>(command: I) -> impl Future<Output = Result<ProcessResult>> + Send
 where
     I: IntoIterator,
     I::Item: Into<OsString>,
 {
-    Process::new(command).run().await
+    Process::new(command).run_at(Location::caller())
 }

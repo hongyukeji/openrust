@@ -23,6 +23,8 @@ Both `timeout` and `idle_timeout` accept native time spans, such as `5.minutes()
 
 ## Running asynchronously {#running-asynchronously}
 
+Native process errors retain the consumer's call location for `run`, `start`, `wait` and `stop`. Execute the native builder in an application scope.
+
 The native output stream and callback preserve complete UTF-8 characters across reads. Any incomplete final byte sequence is delivered when its stream ends. The result retains the original bytes.
 
 With the native process builder, `quietly()` discards retained output while still delivering chunks to an output callback or stream. Idle deadlines continue to track actual output. Launch errors preserve the original I/O error with the command and working directory as context.

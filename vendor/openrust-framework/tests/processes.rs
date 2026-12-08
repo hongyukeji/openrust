@@ -1,6 +1,49 @@
 use openrust::process::{Command, Error, Factory};
 use openrust::time::ToSpan;
 
+#[tokio::test]
+async fn native_process_errors_retain_consumer_call_locations() {
+    use openrust::{
+        process::{self, Process, ProcessTimedOut},
+        testing::TestApp,
+    };
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let _fake = process::fake()
+                .with(
+                    "missing",
+                    process::result().failed_to_start(std::io::ErrorKind::NotFound),
+                )
+                .with("slow", process::result().timed_out());
+            let location = |error: &openrust::Error| {
+                let location = error.location().unwrap();
+                (location.file(), location.line())
+            };
+            let line = line!() + 1;
+            let error = Process::new(["missing"]).start().unwrap_err();
+            assert_eq!(location(&error), (file!(), line));
+            let line = line!() + 1;
+            let pending = process::run(["missing"]);
+            assert_eq!(location(&pending.await.unwrap_err()), (file!(), line));
+            let line = line!() + 1;
+            let pending = Process::new(["slow"]).run();
+            let error = pending.await.unwrap_err();
+            assert!(error.is::<ProcessTimedOut>());
+            assert_eq!(location(&error), (file!(), line));
+            let running = Process::new(["slow"]).start().unwrap();
+            let line = line!() + 1;
+            let pending = running.wait();
+            assert_eq!(location(&pending.await.unwrap_err()), (file!(), line));
+            let running = Process::new(["slow"]).start().unwrap();
+            let line = line!() + 1;
+            let pending = running.stop(1.second());
+            assert_eq!(location(&pending.await.unwrap_err()), (file!(), line));
+        })
+        .await;
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn native_process_output_preserves_utf8_across_reads_and_flushes_invalid_tail() {

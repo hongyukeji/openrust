@@ -1,5 +1,7 @@
 use std::{
     fmt,
+    future::Future,
+    panic::Location,
     pin::Pin,
     task::{Context, Poll},
 };
@@ -79,18 +81,27 @@ impl RunningProcess {
         Ok(self.process.queue_signal(super::Signal::Raw(number))?)
     }
 
-    pub async fn stop(
+    #[track_caller]
+    pub fn stop(
         self,
         grace: impl Into<crate::time::ZonedDateTimeArithmetic>,
-    ) -> Result<ProcessResult> {
-        drop(self.chunks);
-        let result = self.process.stop(crate::task::exact_duration(grace)).await;
-        native_result(result, self.limits)
+    ) -> impl Future<Output = Result<ProcessResult>> + Send {
+        let caller = Location::caller();
+        let grace = crate::task::exact_duration(grace);
+        async move {
+            drop(self.chunks);
+            let result = self.process.stop(grace).await;
+            native_result(result, self.limits).map_err(|error| error.at(caller))
+        }
     }
 
-    pub async fn wait(self) -> Result<ProcessResult> {
-        drop(self.chunks);
-        native_result(self.process.wait().await, self.limits)
+    #[track_caller]
+    pub fn wait(self) -> impl Future<Output = Result<ProcessResult>> + Send {
+        let caller = Location::caller();
+        async move {
+            drop(self.chunks);
+            native_result(self.process.wait().await, self.limits).map_err(|error| error.at(caller))
+        }
     }
 }
 
