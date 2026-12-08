@@ -177,3 +177,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `0f30ad2d0f7cf1e7ae41afdb635847c0d727fa59` 接续，新增实际应用消费者，验证并发唯一启动、终态释放唯一键、自动 wait 和 inbox token 跨次推进稳定、完成后清除输入与步骤输出，同时保留运行轮廓及 Artisan 查询结果。
 - Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 16 项通过，独立 Worker 夹具由父测试执行。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-unique-purge/`。该新增消费者使用内存 Store，数据库 Store 专项证据继续按既有三库账本追溯。
+
+## 数据库 Store 的唯一启动、自动 token 和终态数据清除
+
+- 从 `5324996c3905fe0e10a63aacee64da7121eae37e` 接续，复用内存 Store 应用消费者，以实际 Artisan 迁移和反向迁移核对数据库 Store 的并发唯一启动、自动 token 重放、终态数据清除及保留轮廓。
+- Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 17 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 的数据库专项各一项通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-database-purge/`。

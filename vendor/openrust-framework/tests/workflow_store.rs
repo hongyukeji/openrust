@@ -1181,7 +1181,17 @@ async fn application_workflow_test_runner_advances_without_queue() {
 
 #[tokio::test]
 async fn workflow_unique_start_automatic_tokens_and_purge() {
+    verify_workflow_unique_start_automatic_tokens_and_purge::<false>().await;
+}
+
+#[tokio::test]
+async fn database_workflow_unique_start_automatic_tokens_and_purge() {
+    verify_workflow_unique_start_automatic_tokens_and_purge::<true>().await;
+}
+
+async fn verify_workflow_unique_start_automatic_tokens_and_purge<const DATABASE: bool>() {
     use openrust::{
+        database::migrations::MigrationEntry,
         time::ToSpan,
         workflow::{self, Resumed, Started},
     };
@@ -1206,20 +1216,31 @@ async fn workflow_unique_start_automatic_tokens_and_purge() {
         }
     }
 
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_workflow.rs",
+        &workflow_migration::Definition,
+    )];
     let mut app = TestApp::create(|builder| {
-        builder.with_config(|_, _| {
-            Ok([
-                ("app".into(), json!({"locale":"en"})),
-                (
-                    "workflow".into(),
-                    json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
-                ),
-                ("queue".into(), json!({"default":"sync"})),
-            ]
-            .into())
-        })
+        builder
+            .with_config(|root, env| {
+                let mut config = workflow_worker_config(root, env)?;
+                if !DATABASE {
+                    config.insert(
+                        "workflow".into(),
+                        json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+                    );
+                }
+                config.insert("queue".into(), json!({"default":"sync"}));
+                Ok(config)
+            })
+            .with_migrations(MIGRATIONS)
     })
     .unwrap();
+    if DATABASE {
+        app.artisan(["migrate", "--force"])
+            .await
+            .assert_successful();
+    }
     app.boot().await.unwrap();
     let application = app.app();
     application.freeze_time();
@@ -1301,6 +1322,11 @@ async fn workflow_unique_start_automatic_tokens_and_purge() {
     shown.assert_successful();
     assert!(shown.stdout.contains("<数据已清除>"));
     assert!(!shown.stdout.contains("private-fixture"));
+    if DATABASE {
+        app.artisan(["migrate:rollback", "--force"])
+            .await
+            .assert_successful();
+    }
 }
 
 #[tokio::test]
