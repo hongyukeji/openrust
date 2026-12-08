@@ -212,3 +212,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `ff004d4157a1f07ecd1e46485f0d03a316599a75` 接续，按固定上游新增去抖选项、按任务名称及业务 ID 的缓存记录、提交后派发与 Worker 执行前判定。保留现有队列处理入口。
 - Rust 1.95.0／WSL2 的 SQLite 类型化消费者验证独立 Worker 仅执行同 ID 最新任务及不同 ID 的任务。类型化、队列及 Worker 合计 20 项回归通过。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-job-debounce/`。最大等待窗口、缓存失败、事务、重试和任务链的去抖边界仍需专项消费者验收。
+
+## 原生 Job 去抖边界
+
+- 从 `879ce0d1662cf84901a406ec0c0443a13b727247` 接续，扩展独立 Worker 消费者，验证最大等待窗口到期后执行及重新开启窗口、事务回滚后的旧任务、入队拒绝后的旧任务、显式延迟和同步派发跳过去抖。
+- Rust 1.95.0／WSL2 下 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的去抖专项分别通过，日志见 `target/tmp/rel-v01-wsl/lr04-debounce-boundaries/`。缓存读取和写入故障、重试及任务链的去抖仍待验证。

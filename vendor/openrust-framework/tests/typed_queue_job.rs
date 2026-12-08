@@ -307,9 +307,90 @@ async fn typed_job_debounce_keeps_latest_per_key() {
                 .await
                 .unwrap();
             }
+            DebouncedRecord {
+                key: "rollback".into(),
+                message: "committed".into(),
+            }
+            .dispatch()
+            .delay(0.seconds())
+            .await
+            .unwrap();
+            let mut transaction = Db::begin_transaction().await.unwrap();
+            transaction
+                .scope(|_| {
+                    Box::pin(async {
+                        DebouncedRecord {
+                            key: "rollback".into(),
+                            message: "rolled-back".into(),
+                        }
+                        .dispatch()
+                        .delay(0.seconds())
+                        .await
+                        .unwrap();
+                        Ok(())
+                    })
+                })
+                .await
+                .unwrap();
+            transaction.roll_back(None).await.unwrap();
+
+            DebouncedRecord {
+                key: "rejected".into(),
+                message: "before-error".into(),
+            }
+            .dispatch()
+            .delay(0.seconds())
+            .await
+            .unwrap();
+            assert!(
+                DebouncedRecord {
+                    key: "rejected".into(),
+                    message: "rejected".into()
+                }
+                .dispatch()
+                .on_queue("")
+                .await
+                .is_err()
+            );
+
+            DebouncedRecord {
+                key: "wait".into(),
+                message: "waiting".into(),
+            }
+            .dispatch()
+            .delay(0.seconds())
+            .await
+            .unwrap();
+            app.app().travel(5.seconds());
+            DebouncedRecord {
+                key: "wait".into(),
+                message: "forced".into(),
+            }
+            .dispatch()
+            .await
+            .unwrap();
+            app.app().travel_back();
+            DebouncedRecord {
+                key: "wait".into(),
+                message: "new-window".into(),
+            }
+            .dispatch()
+            .delay(0.seconds())
+            .await
+            .unwrap();
+
+            for message in ["sync-first", "sync-second"] {
+                DebouncedRecord {
+                    key: "one".into(),
+                    message: message.into(),
+                }
+                .dispatch_sync()
+                .await
+                .unwrap();
+            }
         })
         .await;
-    for _ in 0..3 {
+    for _ in 0..8 {
         let output = tokio::time::timeout(
             std::time::Duration::from_secs(20),
             tokio::process::Command::new(std::env::current_exe().unwrap())
@@ -342,7 +423,7 @@ async fn typed_job_debounce_keeps_latest_per_key() {
                     .count()
                     .await
                     .unwrap(),
-                2
+                8
             );
             assert_eq!(
                 Db::table("typed_job_records")
@@ -353,6 +434,25 @@ async fn typed_job_debounce_keeps_latest_per_key() {
                     .unwrap(),
                 1
             );
+            for message in [
+                "committed",
+                "before-error",
+                "forced",
+                "new-window",
+                "sync-first",
+                "sync-second",
+            ] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", message)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1,
+                    "{message}"
+                );
+            }
             assert_eq!(
                 Db::table("typed_job_records")
                     .unwrap()
