@@ -16,16 +16,18 @@ struct Recorded(Mutex<Vec<(JobId, String, String, u32, String)>>);
 #[derive(Default)]
 struct MiddlewareEvents(Mutex<Vec<String>>);
 
-struct Trace(&'static str);
-
-impl queue::Middleware for Trace {
-    async fn handle(self, _: &Attempt, next: queue::Next) -> openrust::Result<()> {
-        let events: Inject<MiddlewareEvents> = queue::__resolve_dependency().await?;
-        events.0.lock().unwrap().push(format!("{}:before", self.0));
-        let result = next.run().await;
-        events.0.lock().unwrap().push(format!("{}:after", self.0));
-        result
-    }
+#[queue::middleware]
+async fn trace(
+    events: Inject<MiddlewareEvents>,
+    attempt: &Attempt,
+    next: queue::Next,
+    label: &'static str,
+) -> openrust::Result<()> {
+    assert_eq!(attempt.connection(), "sync");
+    events.0.lock().unwrap().push(format!("{label}:before"));
+    let result = next.run().await;
+    events.0.lock().unwrap().push(format!("{label}:after"));
+    result
 }
 
 struct SkipWork;
@@ -45,9 +47,9 @@ struct MiddlewareJob {
 impl MiddlewareJob {
     fn middleware(&self) -> impl queue::IntoMiddleware {
         (
-            Trace("outer"),
+            trace("outer"),
             queue::MiddlewareGroup::new()
-                .with(Trace("inner"))
+                .with(trace("inner"))
                 .with(self.skip.then_some(SkipWork)),
         )
     }

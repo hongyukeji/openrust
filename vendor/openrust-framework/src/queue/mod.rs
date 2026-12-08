@@ -35,6 +35,7 @@ pub use crate::workflow::{__WorkflowResult as __JobResult, __resolve_dependency}
 #[doc(hidden)]
 pub use inventory as __inventory;
 pub use openrust_routing_macros::job;
+pub use openrust_routing_macros::job_middleware as middleware;
 #[doc(hidden)]
 pub use typed_job::__Registration;
 pub use typed_job::{Attempt, Job, JobId, PendingDispatch, dispatch, dispatch_sync};

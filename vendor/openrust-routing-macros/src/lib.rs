@@ -17,6 +17,7 @@ mod factory;
 mod feature;
 mod input_scalar;
 mod job;
+mod job_middleware;
 mod join_row;
 mod middleware;
 mod model;
@@ -39,6 +40,15 @@ mod workflow;
 #[proc_macro_attribute]
 pub fn job(args: TokenStream, input: TokenStream) -> TokenStream {
     job::expand(args.into(), parse_macro_input!(input as ItemImpl))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 声明函数式队列任务中间件。
+#[proc_macro_attribute]
+pub fn job_middleware(args: TokenStream, input: TokenStream) -> TokenStream {
+    parse_macro_input!(args as syn::parse::Nothing);
+    job_middleware::expand(parse_macro_input!(input as syn::ItemFn))
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

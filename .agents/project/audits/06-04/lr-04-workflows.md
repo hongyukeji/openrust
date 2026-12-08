@@ -202,3 +202,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `355a4862252a935a61fe57bed58e8b16744b9e1c` 接续，复用固定上游 Middleware、Next、MiddlewareGroup 与 IntoMiddleware 契约，任务在模型恢复后按输入构建中间件，按声明顺序包裹处理方法。
 - Rust 1.95.0／WSL2 的 SQLite 类型化任务消费者 3 项通过，覆盖嵌套顺序、动态条件跳过和原有独立 Worker 回归。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-job-middleware/`。函数形式 Middleware 属性宏、故障与重试专项仍待继续。
+
+## 原生 Job 函数式中间件
+
+- 从 `e2e3ea14fc0e0948ca6f937b824e61f1faebd333` 接续，实现 `#[queue::middleware]` 异步函数声明、Next 前依赖解析及 Next 后构造参数存储。核对固定 Rust 上游的参数约束。
+- Rust 1.95.0／WSL2 的宏诊断专项通过 7 种非法声明，SQLite 类型化任务消费者 3 项通过。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-function-job-middleware/`。继续去抖、尝试状态和剩余队列公开契约。
