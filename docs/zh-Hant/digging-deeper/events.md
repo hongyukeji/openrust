@@ -130,6 +130,8 @@ fn discover_events() -> DiscoverEvents {
 
 對於型別化事件，在應用程式作用域中安裝 `event::fake()`，並在執行消費者期間持有傳回的 `EventFake`。預設記錄所有型別化事件，可鏈式呼叫 `only::<E>()` 和 `except::<E>()` 選取和排除型別。使用 `dispatched::<E>()` 取得型別化酬載快照，並使用 `assert_dispatched`、`assert_dispatched_where`、`assert_dispatched_times`、`assert_not_dispatched`、`assert_not_dispatched_where` 或 `assert_nothing_dispatched` 檢查派送記錄。替身會攔截監聽器、佇列任務及型別化廣播。交易中的派送在提交後記錄，宣告 `#[event(at_dispatch)]` 的事件在同步派送時立即記錄。背景派送在獲准執行後記錄，交易中的背景派送還須等待提交。復原會捨棄延後的事件。釋放替身後還原先前的應用程式層級替身。
 
+HTTP 請求、Artisan 命令和應用程式作用域共用同一個活動的型別化事件替身。不同的應用程式執行個體分別記錄各自的事件。
+
 `TestApp::fake_events` 在目前的測試應用程式記錄選定的事件派發。處於應用程式作用域時也可呼叫 `Event::fake`。傳入空切片以選取所有事件，傳入完整事件名稱限定範圍，或呼叫 `except` 讓指定事件繼續交給監聽器。
 
 ```rust

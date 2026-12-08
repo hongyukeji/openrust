@@ -462,3 +462,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `9a0071c35b93a9da8e05f72bc66eec8704d25c5d` 接续，核对固定上游 `crates/events/src/event/fake.rs` 和 `tests/event_fakes.rs`，实现应用级 `event::fake()`、`EventFake`、类型选择、快照及七类派发断言。验证事务提交、回滚以及 `at_dispatch`、后台准入和嵌套替身恢复，拦截类型化广播及监听器。
 - Rust 1.95.0／WSL2 的 SQLite 专项一项、MySQL 8.4.13 和 PostgreSQL 18.7 各一项通过。SQLite／Redis 8.10.3 完整类型化消费者 44 项通过，两个由独立进程消费者启动的 fixture 保持 ignored。广播消费者六项、三语文档构建及两种部署路径的六项浏览器检查通过，改动 Rust 文件格式检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-fake/`。
 - 初次专项执行发现 debug 异步派发栈溢出，缩小派发 Future 大小后重跑通过。继续核对 HTTP／Artisan 应用隔离、并发与失败断言诊断、BroadcastFake、模型频道占位和编译诊断。
+
+## 类型化事件替身的 HTTP 与 Artisan 消费者
+
+- 从 `29abbb7235d2f310a3d9e678cb536b089db739a5` 接续，验证同应用 HTTP 同步／后台事件与 Artisan 派发共享记录、两个独立应用隔离、非顺序释放及谓词重入。失败断言补充实际记录类型与匹配数量，专项实际捕获失败诊断。
+- Rust 1.95.0／WSL2 专项一项及完整 SQLite／Redis 类型化消费者 45 项通过，两个独立进程 fixture 保持 ignored。三语文档构建、两种部署路径六项浏览器检查及改动 Rust 文件格式检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-fake-isolation/`。继续 BroadcastFake、并发及剩余失败路径。

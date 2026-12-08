@@ -130,6 +130,8 @@ fn discover_events() -> DiscoverEvents {
 
 对于类型化事件，在应用作用域中安装 `event::fake()`，并在执行消费者期间持有返回的 `EventFake`。默认记录所有类型化事件，可链式调用 `only::<E>()` 和 `except::<E>()` 选择和排除类型。使用 `dispatched::<E>()` 获取类型化负载快照，并使用 `assert_dispatched`、`assert_dispatched_where`、`assert_dispatched_times`、`assert_not_dispatched`、`assert_not_dispatched_where` 或 `assert_nothing_dispatched` 检查派发记录。替身会拦截监听器、队列任务及类型化广播。事务中的派发在提交后记录，声明 `#[event(at_dispatch)]` 的事件在同步派发时立即记录。后台派发在获准执行后记录，事务中的后台派发还须等待提交。回滚会丢弃延迟的事件。释放替身后恢复先前的应用级替身。
 
+HTTP 请求、Artisan 命令和应用作用域共享同一个活动的类型化事件替身。不同的应用实例分别记录各自的事件。
+
 `TestApp::fake_events` 在当前测试应用记录选中的事件分发。处于应用作用域时也可调用 `Event::fake`。传空切片选中所有事件，传入事件全名限定范围，或调用 `except` 让指定事件继续交给监听器。
 
 ```rust

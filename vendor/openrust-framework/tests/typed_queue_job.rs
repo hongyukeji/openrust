@@ -343,6 +343,88 @@ struct ImmediateEvent;
 struct FakeEvent(u64);
 
 #[tokio::test]
+async fn typed_event_fake_records_http_and_artisan_in_its_application() {
+    use openrust::event;
+
+    fn application() -> TestApp {
+        TestApp::create(|builder| {
+            builder
+                .with_services(|services| {
+                    services.instance(MiddlewareEvents::default());
+                })
+                .with_events(|events, _| {
+                    events.listen(
+                        |event: event::Event<FakeEvent>, records: Inject<MiddlewareEvents>| async move {
+                            records.0.lock().unwrap().push(event.0.to_string());
+                        },
+                    );
+                })
+                .with_routing(Routing::default().web(|| {
+                    Route::get("/fake-event", || async {
+                        FakeEvent(1).dispatch().await?;
+                        FakeEvent(2).dispatch_background()?;
+                        Ok::<_, openrust::Error>("ok")
+                    })?;
+                    Ok(())
+                }))
+                .with_commands(|artisan| {
+                    artisan.command_with(
+                        "fixture:event-fake",
+                        openrust::console::AsyncCommandCallback::new(|_, _, _| {
+                            Box::pin(async {
+                                FakeEvent(3).dispatch().await.map_err(|error| {
+                                    openrust::console::ConsoleError::new(error.to_string())
+                                })?;
+                                Ok(0)
+                            })
+                        }),
+                    )?;
+                    Ok(())
+                })
+        })
+        .unwrap()
+    }
+
+    let mut first = application();
+    let mut second = application();
+    first.boot().await.unwrap();
+    second.boot().await.unwrap();
+    let outer = first.app().scope(async { event::fake() }).await;
+    let inner = first.app().scope(async { event::fake() }).await;
+    drop(outer);
+    first.get("/fake-event").await.unwrap().assert_ok();
+    first
+        .artisan(["fixture:event-fake"])
+        .await
+        .assert_successful();
+    second
+        .artisan(["fixture:event-fake"])
+        .await
+        .assert_successful();
+    inner
+        .assert_dispatched_times::<FakeEvent>(3)
+        .assert_dispatched_where::<FakeEvent>(|event| {
+            inner.dispatched::<FakeEvent>().len() == 3 && event.0 == 2
+        });
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        inner.assert_dispatched::<ImmediateEvent>();
+    }))
+    .unwrap_err();
+    let message = failure.downcast_ref::<String>().unwrap();
+    assert!(message.contains("ImmediateEvent") && message.contains("FakeEvent"));
+    let first_records = first.app().make::<MiddlewareEvents>().await.unwrap();
+    let second_records = second.app().make::<MiddlewareEvents>().await.unwrap();
+    assert!(first_records.0.lock().unwrap().is_empty());
+    assert_eq!(*second_records.0.lock().unwrap(), ["3"]);
+    drop(inner);
+    first
+        .artisan(["fixture:event-fake"])
+        .await
+        .assert_successful();
+    assert_eq!(*first_records.0.lock().unwrap(), ["3"]);
+}
+
+#[tokio::test]
 async fn typed_event_fake_records_transaction_and_background_dispatch() {
     use openrust::event;
     let mut app = TestApp::create(|builder| {

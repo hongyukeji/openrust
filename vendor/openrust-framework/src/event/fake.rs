@@ -108,8 +108,9 @@ impl EventFake {
     pub fn assert_dispatched<E: Send + Sync + 'static>(&self) -> &Self {
         assert!(
             !self.dispatched::<E>().is_empty(),
-            "事件 {} 未派发",
-            type_name::<E>()
+            "事件 {} 未派发，已记录事件：{:?}",
+            type_name::<E>(),
+            self.recorded_names()
         );
         self
     }
@@ -119,10 +120,12 @@ impl EventFake {
         &self,
         predicate: impl Fn(&E) -> bool,
     ) -> &Self {
+        let events = self.dispatched::<E>();
         assert!(
-            self.dispatched::<E>().iter().any(|event| predicate(event)),
-            "事件 {} 未派发匹配载荷",
-            type_name::<E>()
+            events.iter().any(|event| predicate(event)),
+            "事件 {} 未派发匹配载荷，已记录同类型事件 {} 次",
+            type_name::<E>(),
+            events.len()
         );
         self
     }
@@ -148,33 +151,40 @@ impl EventFake {
         &self,
         predicate: impl Fn(&E) -> bool,
     ) -> &Self {
-        assert!(
-            !self.dispatched::<E>().iter().any(|event| predicate(event)),
-            "事件 {} 意外派发匹配载荷",
-            type_name::<E>()
+        let events = self.dispatched::<E>();
+        let matching = events.iter().filter(|event| predicate(event)).count();
+        assert_eq!(
+            matching,
+            0,
+            "事件 {} 意外派发匹配载荷，已记录同类型事件 {} 次",
+            type_name::<E>(),
+            events.len()
         );
         self
     }
 
     #[track_caller]
     pub fn assert_nothing_dispatched(&self) -> &Self {
-        assert!(self.recording.state().events.is_empty(), "意外派发事件");
+        let names = self.recorded_names();
+        assert!(names.is_empty(), "意外派发事件：{names:?}");
         self
+    }
+
+    fn recorded_names(&self) -> Vec<&'static str> {
+        self.recording
+            .state()
+            .events
+            .iter()
+            .map(|(name, _)| *name)
+            .collect()
     }
 }
 
 impl fmt::Debug for EventFake {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let names: Vec<_> = self
-            .recording
-            .state()
-            .events
-            .iter()
-            .map(|(name, _)| *name)
-            .collect();
         formatter
             .debug_struct("EventFake")
-            .field("recorded_events", &names)
+            .field("recorded_events", &self.recorded_names())
             .finish_non_exhaustive()
     }
 }
