@@ -2,6 +2,86 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use openrust::support::Str;
 use serde::Deserialize;
 
+#[tokio::test]
+async fn native_string_helpers_match_the_fixed_contract_in_http_handler() {
+    use openrust::prelude::*;
+    use openrust::{foundation::configuration::Routing, str as strings, testing::TestApp};
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().web(|| {
+            Route::get("/", || {
+                assert_eq!(String::from("UserHTTPName").snake(), "user_h_t_t_p_name");
+                assert_eq!("User Name".kebab(), "user-name");
+                assert_eq!("user_name".studly(), "UserName");
+                assert_eq!("user_name".camel(), "userName");
+                assert_eq!("Été @ Home".slug(), "été-at-home");
+                assert_eq!("Été @ Home".slug_with("_"), "été_at_home");
+                assert_eq!("o'neil's FIRST-class".title(), "O'neil's First-Class");
+                assert_eq!(
+                    "EmailNotificationSent".headline(),
+                    "Email Notification Sent"
+                );
+                assert_eq!("ßeta".upper_first(), "SSeta");
+                assert_eq!("Taylor".lower_first(), "taylor");
+                assert_eq!("userName".split_upper(), ["user", "Name"]);
+                assert_eq!("BlogChild".plural(), "BlogChildren");
+                assert_eq!("BlogChildren".singular(), "BlogChild");
+                assert_eq!("Ünïcödé".ascii(), "Unicode");
+                let path = "a/b/c";
+                assert_eq!(path.after("/"), "b/c");
+                assert_eq!(path.after_last("/"), "c");
+                assert_eq!(path.before("/"), "a");
+                assert_eq!(path.before_last("/"), "a/b");
+                assert_eq!("[a] [b]".between("[", "]"), "a] [b");
+                assert_eq!("[a] [b]".between_first("[", "]"), "a");
+                assert_eq!("//path".chop_start("/"), "/path");
+                assert_eq!("path//".chop_end("/"), "path/");
+                assert_eq!("你好🙂".take(2), "你好");
+                assert_eq!("//path".start("/"), "/path");
+                assert_eq!("path//".finish("/"), "path/");
+                assert_eq!("a b a".replace_last("a", "c"), "a b c");
+                assert_eq!("aba".replace_start("a", "c"), "cba");
+                assert_eq!("aba".replace_end("a", "c"), "abc");
+                assert_eq!("ab a".swap(&[("a", "x"), ("ab", "y")]), "y x");
+                assert!("a\n中".resembles("a*中"));
+                assert!(!"A".resembles("a"));
+                assert_eq!("你好🙂".limit(2), "你好...");
+                assert_eq!("你好🙂".limit_with(2, "!"), "你好!");
+                assert_eq!("one two three".words(2), "one two...");
+                assert_eq!("one two three".words_with(1, "!"), "one!");
+                assert_eq!("你好 one\ntwo".word_count(), 3);
+                assert_eq!(
+                    "This is my name".excerpt("MY", 3).as_deref(),
+                    Some("...is my na...")
+                );
+                assert_eq!("one two three".word_wrap(7), "one two\nthree");
+                assert_eq!("a\u{3164}  b".squish(), "a b");
+                assert_eq!("a---b".deduplicate('-'), "a-b");
+                assert_eq!("你好🙂世界".mask('*', 1..=3), "你***界");
+                assert_eq!("中".pad_start(3, '🙂'), "🙂🙂中");
+                assert_eq!("中".pad_end(3, '🙂'), "中🙂🙂");
+                assert_eq!("中".pad_both(4, '🙂'), "🙂中🙂🙂");
+                assert_eq!("A1中2٣".digits(), "12");
+                let token = strings::random(40);
+                assert_eq!(token.len(), 40);
+                assert!(token.chars().all(|value| value.is_ascii_alphanumeric()));
+                let password = strings::password(3);
+                assert!(password.chars().any(|value| value.is_ascii_alphabetic()));
+                assert!(password.chars().any(|value| value.is_ascii_digit()));
+                assert!(password.chars().any(|value| !value.is_ascii_alphanumeric()));
+                assert_eq!(strings::password(0), "");
+                assert_eq!(strings::uuid().get_version_num(), 4);
+                assert_eq!(strings::uuid7().get_version_num(), 7);
+                assert_eq!(strings::ulid().to_string().len(), 26);
+                "ok"
+            })?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    app.get("/").await.unwrap().assert_ok();
+}
+
 #[derive(Deserialize)]
 struct Oracle {
     cases: Vec<OracleCase>,

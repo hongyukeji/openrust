@@ -57,6 +57,8 @@ LR-04 Workflows 已核对固定上游的声明、运行、存储、恢复与测�
 
 LR-04 原生 Context 的公开与隐藏字段、类型化读取和捕获作用域已在 WSL2 通过 HTTP、日志与任务消费者及三语验收。原生 `once`、`once_for` 通过 HTTP、应用作用域、并发取消和 panic 重试以及任务回归，属性宏及捕获变量编译负例已通过。Application::scope 独立生命周期及 HTTP 捕获作用域往返、数据库默认连接和 RunsJobs 回归已通过，独立 Artisan／SQLite Worker 与跨应用专项已通过，应用部件按其实际公开入口及最终平台组合继续验收。 [原生 Context 验收](audits/06-04/lr-04-workflows.md#原生-context-数据与作用域)
 
+LR-04 原生字符串 trait 的 44 个方法、五个生成函数及 Prelude 已通过 WSL2 HTTP、既有字符串回归和三语验收，macOS 与最终组合待复验。 [字符串验收](audits/07-01/README.md#lr-04-rust-原生字符串)
+
 LR-04 原生 Lottery 已通过实际 HTTP 应用级抽样、会话清理顺序及三语文档验收，固定 feature flag 消费者已通过 SQLite、MySQL 和 PostgreSQL，macOS 本机复验待执行。 [抽样验收](audits/07-01/README.md#lr-04-应用级概率抽样)
 
 LR-04 原生 UTC 时钟、Jiff 导出、Dates 日期辅助 trait、ExactDuration、Moment 和应用原生时间位移已通过实际 HTTP 与既有时间位移测试。队列派发、任务链、任务释放、任务超时与退避参数、邮件及通知原生时间参数通过三库与 Worker 验收，Blade 日期辅助入口通过实际 HTTP 渲染，缓存 TTL、锁原生时间参数和应用时钟控制过期已通过文件与三库实测，Redis 服务端过期和原生时间命令通过真实 HTTP 验收。HTTP 超时及类型化 CacheHeaders 原生时间参数通过实际 TCP 和 Inertia 页面验收，Process 原生超时及停止宽限通过实际子进程和进程池验收，调度互斥租期通过 Redis 与 Artisan 验收，UTC 时间窗口、分钟、小时、星期和日历频率通过实际 Artisan、调度组及三语文档验收，SSE 原生保活及应用日历通过流式 HTTP 响应验收，文件系统临时链接原生时间通过实际本地 HTTP 和 SeaweedFS 4.53 S3 上传下载验收。相对重试期限和释放前期限预判已通过三库与 Worker 初验，Redis、Beanstalkd 与 ElasticMQ SQS 重投递已复验，显式重试已通过三库，批量派发已通过三库、Redis、Beanstalkd 与 ElasticMQ SQS，托管 AWS 待专项复验，继续核对其余时间参数及外部缓存驱动专项。 [时钟验收](audits/07-01/README.md#lr-04-原生-utc-时钟)

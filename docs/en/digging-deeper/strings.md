@@ -1,5 +1,26 @@
 # Strings
 
+## Native string methods
+
+Import the `openrust::str::Str` trait or the application prelude to use string helpers directly on `str` and `String`. The native methods count Unicode scalar values for character limits, masking and padding. Slugs keep Unicode letters and digits, and pluralization follows English rules for the last word of a name.
+
+```rust
+use openrust::str::Str;
+
+assert_eq!("userName".snake(), "user_name");
+assert_eq!("Été @ Home".slug(), "été-at-home");
+assert_eq!("BlogChild".plural(), "BlogChildren");
+assert_eq!("你好🙂".limit(2), "你好...");
+assert_eq!("你好🙂".mask('*', 1..), "你**");
+assert!("api/users".resembles("api/*"));
+
+let token = openrust::str::random(40);
+let password = openrust::str::password(32);
+let id = openrust::str::uuid7();
+```
+
+The module also provides `uuid` and `ulid`. Passwords of at least three characters include letters, digits and symbols. The existing `openrust::support::Str` and `Stringable` provide the fluent and configurable helpers described below.
+
 ## Unicode strings {#unicode-strings}
 
 Import `Str` from `openrust::support`. `Str::of` creates a chainable `Stringable`. Length, indexing, slicing, and reversal operate on Unicode scalar values. A combined grapheme can span several positions. Negative offsets count from the end.

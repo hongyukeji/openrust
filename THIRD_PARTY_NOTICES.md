@@ -5406,10 +5406,10 @@ License 3.01 reproduced above. The HTML401 entity-name set is generated from
 PHP's standard translation table; named character values reuse web_atoms.
 
 
-## Rust routing parameter deserialization
+## Rust routing parameter deserialization and string helpers
 
 `vendor/openrust-framework/src/routing/params_de.rs` adapts the parameter
-deserializer from Laravel Rust Framework v0.1.3
+deserializer, and `vendor/openrust-framework/src/str.rs` adapts the native string helpers from Laravel Rust Framework v0.1.3
 (commit `7837d40d8508957fd0e48a25d0087c851095fcc9`).
 
 The MIT License (MIT)

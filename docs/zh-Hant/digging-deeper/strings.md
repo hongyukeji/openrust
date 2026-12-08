@@ -1,5 +1,26 @@
 # 字串
 
+## Rust 原生字串方法
+
+匯入 `openrust::str::Str` trait 或應用 Prelude，即可直接在 `str` 和 `String` 上呼叫字串輔助方法。原生截斷、遮蔽和填充依 Unicode 純量計數。Slug 保留 Unicode 字母和數字，複數轉換依名稱末尾單字的英語規則處理。
+
+```rust
+use openrust::str::Str;
+
+assert_eq!("userName".snake(), "user_name");
+assert_eq!("Été @ Home".slug(), "été-at-home");
+assert_eq!("BlogChild".plural(), "BlogChildren");
+assert_eq!("你好🙂".limit(2), "你好...");
+assert_eq!("你好🙂".mask('*', 1..), "你**");
+assert!("api/users".resembles("api/*"));
+
+let token = openrust::str::random(40);
+let password = openrust::str::password(32);
+let id = openrust::str::uuid7();
+```
+
+模組還提供 `uuid` 和 `ulid`。長度至少為三個字元的密碼包含字母、數字和符號。既有 `openrust::support::Str` 和 `Stringable` 提供以下鏈式及可設定的輔助方法。
+
 ## Unicode 字串 {#unicode-strings}
 
 從 `openrust::support` 匯入 `Str`。`Str::of` 回傳可鏈式操作的 `Stringable`。長度、索引、截取和反轉以 Unicode 純量值為單位。一個組合字素可能占多個位置。負位移從末尾計算。

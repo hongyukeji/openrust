@@ -11,6 +11,7 @@ pub use crate::http::{
 pub use crate::model::{MorphRelation, Relation};
 pub use crate::routing::{Bound, Params, RouteModel, Router};
 pub use crate::session::Session;
+pub use crate::str::Str;
 pub use crate::support::facades::Route;
 pub use crate::time::{Dates, ToSpan};
 pub use crate::validation::{

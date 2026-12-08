@@ -248,3 +248,8 @@
 
 - 前置 [02-08](../02-08/README.md#整单元验收) 已闭合。按固定 Helpers 和 Strings 的函数族复核数据路径、Arr、集合、日期、URI、服务辅助、计时和流水线，以及 Stringable 链式契约。最后完成格式扫描和多语言数字拼读。各批记录包含实际应用入口、三语示例与边界用例。
 - 07-01 核心契约闭合。Rust 的类型化输入、错误、回调及实例作用域，以及 PCRE、Carbon、PHP 全局状态和浮点溢出的运行时差异，见相应验收章节。
+
+## LR-04 Rust 原生字符串
+
+- 从 `2d41c2ea48864ede3c6263e250e95d196c6e5c5b` 接续，核对固定上游 `src/str.rs` 与 `crates/core/src/str/{mod,case,inflect,text,random}.rs`。44 个 trait 方法与五个生成函数均接入 `openrust::str`，并导出 Prelude。复用既有同契约辅助函数及随机源，Rust 上游与 PHP 的字符计数、Unicode Slug 和词形规则存在差异时采用原生入口的规则，原有 support 入口继续提供 PHP 契约。
+- WSL2／Linux x86_64、Rust 1.95.0，`--test strings --test string_editing --test string_inflection --test string_slug` 15 项通过，实际 HTTP 处理器调用完整 44 个方法和生成函数，既有 PHP 对照夹具通过。三语文档构建与六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-native-str/`。macOS 与最终组合待复验。
