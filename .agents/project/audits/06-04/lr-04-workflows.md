@@ -172,3 +172,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `f81eabfd11ebb437a9832ace96ae3a18d727befc` 接续，核对固定上游的步骤外等待、重复名称及并发休眠规则。实际应用测试运行器验收失败路径、并发具名休眠和 CurrentStep 名称、稳定键、尝试次数，以及 retry_after 覆盖配置退避并禁止提前重试。
 - Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 15 项通过，独立 Worker 夹具由父测试运行。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-determinism/`。继续唯一启动、自动 token 和终态清除的消费者补充验收。
+
+## 唯一启动、自动 token 和终态数据清除
+
+- 从 `0f30ad2d0f7cf1e7ae41afdb635847c0d727fa59` 接续，新增实际应用消费者，验证并发唯一启动、终态释放唯一键、自动 wait 和 inbox token 跨次推进稳定、完成后清除输入与步骤输出，同时保留运行轮廓及 Artisan 查询结果。
+- Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 16 项通过，独立 Worker 夹具由父测试执行。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-unique-purge/`。该新增消费者使用内存 Store，数据库 Store 专项证据继续按既有三库账本追溯。

@@ -1180,6 +1180,130 @@ async fn application_workflow_test_runner_advances_without_queue() {
 }
 
 #[tokio::test]
+async fn workflow_unique_start_automatic_tokens_and_purge() {
+    use openrust::{
+        time::ToSpan,
+        workflow::{self, Resumed, Started},
+    };
+
+    #[derive(openrust::queue::Queueable)]
+    struct ReviewWorkflow {
+        label: String,
+    }
+
+    #[openrust::workflow::workflow(name = "test.workflow.review")]
+    impl ReviewWorkflow {
+        async fn handle(self, run: &workflow::Run) -> openrust::Result<String> {
+            let label = run.step("prepare", async { Ok(self.label) }).await?;
+            let decision = run.wait::<u32>();
+            assert_eq!(decision.token().as_str(), format!("{}.1", run.id()));
+            let value = decision.await?;
+            let mut inbox = run.inbox::<u32>();
+            assert_eq!(inbox.token().as_str(), format!("{}.2", run.id()));
+            let extra = inbox.next().await?;
+            let last = inbox.next().timeout(2.seconds()).await?;
+            Ok(format!("{label}:{value}:{extra}:{last:?}"))
+        }
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_config(|_, _| {
+            Ok([
+                ("app".into(), json!({"locale":"en"})),
+                (
+                    "workflow".into(),
+                    json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+                ),
+                ("queue".into(), json!({"default":"sync"})),
+            ]
+            .into())
+        })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let application = app.app();
+    application.freeze_time();
+    let first = application
+        .scope(async {
+            let start = || {
+                ReviewWorkflow {
+                    label: "private-fixture".into(),
+                }
+                .start()
+                .unique("review-key")
+                .purge_when_finished()
+            };
+            let (a, b) = tokio::join!(start(), start());
+            let (a, b) = (a.unwrap(), b.unwrap());
+            let first = match (a, b) {
+                (Started::New(id), Started::Existing(other))
+                | (Started::Existing(other), Started::New(id)) => {
+                    assert_eq!(id, other);
+                    id
+                }
+                result => panic!("unexpected unique start: {result:?}"),
+            };
+            let wait = format!("{first}.1");
+            let inbox = format!("{first}.2");
+            assert_eq!(
+                workflow::waiting_for(&wait).await.unwrap().unwrap().id(),
+                first
+            );
+            workflow::advance(first, Default::default()).await.unwrap();
+            assert_eq!(
+                workflow::waiting_for(&wait).await.unwrap().unwrap().id(),
+                first
+            );
+            assert_eq!(
+                workflow::resume(wait.as_str(), 2u32).await.unwrap(),
+                Resumed::Delivered
+            );
+            assert_eq!(
+                workflow::resume(inbox.as_str(), 3u32).await.unwrap(),
+                Resumed::Delivered
+            );
+            assert_eq!(
+                workflow::resume(inbox.as_str(), 4u32).await.unwrap(),
+                Resumed::Delivered
+            );
+            let info = workflow::find(first).await.unwrap().unwrap();
+            assert_eq!(info.status(), Status::Completed);
+            assert!(info.purged());
+            assert_eq!(info.output::<String>().unwrap(), None);
+            assert_eq!(info.steps()[0].name(), "prepare");
+            let store = workflow::store().await.unwrap();
+            let record = store.find(first).await.unwrap().unwrap();
+            assert_eq!(record.input, "null");
+            assert!(
+                store
+                    .entries(first)
+                    .await
+                    .unwrap()
+                    .iter()
+                    .all(|entry| entry.output.is_none())
+            );
+            let Started::New(next) = start().await.unwrap() else {
+                panic!("expected a new run after completion")
+            };
+            assert_ne!(first, next);
+            assert_eq!(
+                workflow::resume(wait.as_str(), 9u32).await.unwrap(),
+                Resumed::NotFound
+            );
+            assert_eq!(
+                workflow::find(next).await.unwrap().unwrap().status(),
+                Status::Waiting
+            );
+            first
+        })
+        .await;
+    let shown = app.artisan(["workflow:show", &first.to_string()]).await;
+    shown.assert_successful();
+    assert!(shown.stdout.contains("<数据已清除>"));
+    assert!(!shown.stdout.contains("private-fixture"));
+}
+
+#[tokio::test]
 async fn workflow_runner_enforces_deterministic_operations() {
     use openrust::{testing::RunsWorkflows, time::ToSpan, workflow};
 
