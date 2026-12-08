@@ -223,3 +223,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `fdadbecc8f6f0945aa05bb3f2a4215bf789a66e0` 接续，真实文件缓存的单记录读写异常导致新任务派发失败且队列数量不变。独立 Artisan Worker 在同一缓存读取异常时执行之前已派发的任务。
 - 旧任务首次执行后主动释放，新任务覆盖同一默认去抖 ID，独立 Worker 不再次执行旧任务且正常执行新任务。队列最终为空，消费者确认两条首次执行记录。
 - Rust 1.95.0／WSL2 下 SQLite 类型化任务消费者 5 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 的去抖专项各 2 项通过。日志见 `target/tmp/rel-v01-wsl/lr04-debounce-failure/`。任务链去抖及剩余类型化队列公开契约继续登记。本批为消费者验收补充，公开文档契约沿用前批。
+
+## 原生 Job 去抖与中间件等待窗口
+
+- 从 `3409b39df310944a2780df5b758cf84981adb039` 接续，核对固定 Rust 上游 `queue/job.rs` 的 `run` 以及 `tests/queue_debounce.rs` 的最大等待用例，将等待窗口清理移入真正进入类型化处理器时的执行流程。
+- 独立 Worker 在中间件释放任务后保留等待窗口，时钟推进至最大等待时间后新任务立即派发，经实际 Artisan Worker 执行且旧任务仍处于等待状态。
+- Rust 1.95.0／WSL2 下 SQLite 类型化任务消费者 5 项、MySQL 8.4.13 和 PostgreSQL 18.7 去抖专项各 2 项通过。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-debounce-middleware/`。

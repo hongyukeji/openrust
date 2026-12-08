@@ -4,7 +4,7 @@
 
 在衍生 `Queueable` 的輸入結構體的固有 impl 上使用 `#[openrust::queue::job]` 宣告工作。等候 `dispatch()` 加入佇列並取得 `JobId`，或者等候 `dispatch_sync()` 透過同步佇列執行。非同步處理方法可接收 `Inject<T>`、`Section<T>` 和 `&Attempt`。目前屬性支援 `name`、`queue`、`tries`、`max_errors`、`backoff`、`timeout`、`retry_for` 及 `fail_when_missing_models`。
 
-使用 `debounce_for` 延遲派送，並按去抖 ID 保留最新工作。定義 `debounce_id(&self)` 區分紀錄，使用 `max_wait` 限制等待視窗。明確派送延遲優先，同步工作略過去抖。
+使用 `debounce_for` 延遲派送，並按去抖 ID 保留最新工作。定義 `debounce_id(&self)` 區分紀錄，使用 `max_wait` 限制等待視窗。明確派送延遲優先，同步工作略過去抖。處理器開始執行時重設等待視窗，中介軟體在進入處理器前釋放工作時保留該視窗。
 
 定義同步 `middleware(&self)` 方法，根據恢復後的工作資料選擇中介層。可傳回 `Middleware`、元組、選用中介層或 `MiddlewareGroup`。首個中介層透過 `Next::run().await` 包裝後續中介層和處理方法。 在傳回 `openrust::Result<()>` 的非同步函式上使用 `#[openrust::queue::middleware]`。服務、設定區段與 `&Attempt` 位於 `Next` 前，擁有所有權的建構參數位於其後。
 

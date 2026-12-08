@@ -83,10 +83,9 @@ pub(super) async fn superseded(payload: &Payload) -> bool {
     }
 }
 
-pub(super) async fn running(payload: &Payload) {
-    if let Some((_, since)) = keys(payload) {
-        if let Err(error) = Cache::forget(&since).await {
-            tracing::warn!(%error, "任务防抖等待时间清理失败");
-        }
+pub(super) async fn running(name: &str, id: &str) {
+    let since = format!("queue:debounce-wait:{}:{name}:{id}", name.len());
+    if let Err(error) = Cache::forget(&since).await {
+        tracing::warn!(%error, "任务防抖等待时间清理失败");
     }
 }

@@ -4,7 +4,7 @@
 
 Declare a typed job with `#[openrust::queue::job]` on an inherent implementation of an input deriving `Queueable`. Await `dispatch()` to enqueue and receive a `JobId`, or `dispatch_sync()` to run through the synchronous queue. The async handler can receive `Inject<T>`, `Section<T>` and `&Attempt`. The attribute supports `name`, `queue`, `tries`, `max_errors`, `backoff`, `timeout`, `retry_for` and `fail_when_missing_models`.
 
-Use `debounce_for` to delay dispatches and retain the latest job for each debounce ID. Define `debounce_id(&self)` to distinguish records and `max_wait` to limit the waiting window. An explicit dispatch delay takes precedence; synchronous jobs bypass debounce.
+Use `debounce_for` to delay dispatches and retain the latest job for each debounce ID. Define `debounce_id(&self)` to distinguish records and `max_wait` to limit the waiting window. An explicit dispatch delay takes precedence. Synchronous jobs bypass debounce. The waiting window resets when the handler starts, so middleware that releases the job before entering the handler preserves the window.
 
 Define a synchronous `middleware(&self)` method to select middleware from the restored job data. Return a `Middleware`, a tuple, an optional middleware, or a `MiddlewareGroup`. The first middleware wraps subsequent middleware and the handler through `Next::run().await`. Use `#[openrust::queue::middleware]` on an async function returning `openrust::Result<()>`. Services, configuration sections and `&Attempt` go before `Next`; owned constructor parameters go after it.
 

@@ -821,7 +821,6 @@ impl Worker {
                             if super::debounce::superseded(job.payload()).await {
                                 return Err(QueueError::Debounced);
                             }
-                            super::debounce::running(job.payload()).await;
                             if job.payload().chained_batch.is_some() {
                                 // Keep the nested batch state out of the worker future's stack frame.
                                 Box::pin(manager.execute_chained_batch(

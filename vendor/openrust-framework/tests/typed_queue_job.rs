@@ -296,6 +296,34 @@ impl RetriedRecord {
     }
 }
 
+#[queue::middleware]
+async fn hold_debounced(attempt: &Attempt, _next: queue::Next) -> openrust::Result<()> {
+    attempt.release(std::time::Duration::from_secs(60));
+    Ok(())
+}
+
+#[derive(queue::Queueable)]
+struct HeldRecord {
+    hold: bool,
+}
+
+#[queue::job(name = "test.typed.debounce-held", queue = "people", debounce_for = 2.seconds(), max_wait = 5.seconds())]
+impl HeldRecord {
+    fn middleware(&self) -> impl queue::IntoMiddleware {
+        self.hold.then_some(hold_debounced)
+    }
+
+    async fn handle(self) -> openrust::Result<()> {
+        Db::connection(None)?
+            .statement(
+                "INSERT INTO typed_job_records (name) VALUES (?)",
+                &["held-replacement".into()],
+            )
+            .await?;
+        Ok(())
+    }
+}
+
 #[tokio::test]
 async fn typed_job_debounce_skips_superseded_redelivery() {
     use openrust::{database::migrations::MigrationEntry, time::ToSpan};
@@ -391,6 +419,47 @@ async fn typed_job_debounce_skips_superseded_redelivery() {
                     1
                 );
             }
+            HeldRecord { hold: true }
+                .dispatch()
+                .delay(0.seconds())
+                .await
+                .unwrap();
+        })
+        .await;
+    worker().await;
+    app.app()
+        .scope(async {
+            let name = "test.typed.debounce-held";
+            let since = format!("queue:debounce-wait:{}:{name}:", name.len());
+            assert!(openrust::cache::Cache::get(&since).await.unwrap().is_some());
+            app.app().travel(5.seconds());
+            HeldRecord { hold: false }.dispatch().await.unwrap();
+            assert!(openrust::cache::Cache::get(&since).await.unwrap().is_none());
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    app.app()
+        .scope(async {
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .r#where("name", "=", "held-replacement")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 1);
+            app.app().travel_back();
             Db::connection(None)
                 .unwrap()
                 .unprepared("DROP TABLE typed_job_records")
