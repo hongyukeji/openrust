@@ -561,6 +561,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 使用 `./artisan workflow:retry <id>` 重试仍保留数据的失败运行。将 `workflow:recover` 加入调度计划，唤醒已逾期的运行，包括丢失原始队列投递的运行。重复恢复命令可能派发多个唤醒任务，租约领取和步骤日志保护已完成的步骤免于重复执行。
 
+在数据库事务中启动或恢复工作流时，操作在事务提交后生效，事务回滚则丢弃本次操作。唯一启动等待提交时返回 `Started::Pending(id)`，恢复操作等待提交时返回 `Resumed::Pending`。
+
 ## 任务链 {#job-chaining}
 
 将已注册的任务载荷传给 `Bus::chain`，在构建器上调用 `dispatch().await` 派发首个任务。使用数据库或 Redis 驱动时，Worker 在同一次存储操作中确认当前任务成功并将下一项入队。重试或释放时，任务链停在当前任务。任务最终失败时，任务链停止。sync 驱动在当前进程内依次执行。

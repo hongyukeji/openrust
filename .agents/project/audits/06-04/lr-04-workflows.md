@@ -82,3 +82,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `33abd4a0491aa59a9f5263008d0091fd7146725f` 接续，按固定上游补齐 `workflow:retry` 与 `workflow:recover`，复用运行状态、持久化队列目的地和推进任务。重试逐 ID 校验失败及数据保留条件，恢复扫描逾期运行并重新派发。
 - Rust 1.95.0／WSL2 的 `workflow_store` 八项通过。SQLite 实际 Artisan 和 HTTP 消费者验证丢失唤醒、连续两次恢复、重复推进后的日志及输出、已完成运行拒绝重试、失败运行重新入队与再次终态失败。三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-recover/`。Scheduler 定时触发、独立进程重启、事务回滚及三库故障恢复仍待验收。
+
+## 事务内启动与恢复
+
+- 从 `22190f3f4a5b4c9d28653512e18c0ecbc4454270` 接续，扩展实际 HTTP 与 SQLite Artisan Worker 消费者。验证事务内唯一启动返回 Pending，提交前不可见，回滚不保存运行，提交后入队。验证恢复返回 Pending，回滚值未进入步骤日志，提交值经 Worker 产生预期输出。
+- Rust 1.95.0／WSL2 的 `workflow_store` 八项全部通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-transaction/`。嵌套事务与其他数据库的专项消费者仍待验收。

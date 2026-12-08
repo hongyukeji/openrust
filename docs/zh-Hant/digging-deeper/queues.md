@@ -561,6 +561,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 使用 `./artisan workflow:retry <id>` 重試仍保留資料的失敗執行。將 `workflow:recover` 加入排程計畫，喚醒已逾期的執行，包括遺失原始佇列投遞的執行。重複恢復命令可能派送多個喚醒工作，租約領取與步驟記錄保護已完成的步驟免於重複執行。
 
+在資料庫交易中啟動或恢復工作流程時，操作在交易提交後生效，交易回滾則捨棄本次操作。唯一啟動等候提交時傳回 `Started::Pending(id)`，恢復操作等候提交時傳回 `Resumed::Pending`。
+
 ## 工作鏈 {#job-chaining}
 
 將已註冊的工作承載資料傳給 `Bus::chain`，在建構器上呼叫 `dispatch().await` 派送第一個工作。使用資料庫或 Redis 驅動時，Worker 在同一次儲存操作中確認目前工作成功並將下一項入列。重試或釋放時，工作鏈停在目前工作。工作最終失敗時，工作鏈停止。sync 驅動在目前程序內依序執行。

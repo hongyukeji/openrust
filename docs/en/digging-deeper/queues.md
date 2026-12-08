@@ -561,6 +561,8 @@ The `openrust::workflow::Token<T>` type identifies an expected value type by nam
 
 Use `./artisan workflow:retry <id>` to resume a failed run whose data is still available. Schedule `workflow:recover` to enqueue wake-ups for overdue runs, including runs whose original queue delivery was lost. Repeated recovery commands may enqueue multiple wake-ups. Lease acquisition and the recorded journal protect the run from duplicate execution of completed steps.
 
+When starting or resuming a workflow within a database transaction, the operation takes effect when the transaction commits. Rolling back discards the operation. A unique start returns `Started::Pending(id)` while awaiting commit, and a resume returns `Resumed::Pending`.
+
 ## Job chaining {#job-chaining}
 
 Pass registered job payloads to `Bus::chain`. Call `dispatch().await` on the builder to dispatch the first job. On the database and Redis drivers, the worker acknowledges each successful job and enqueues the next one in a single storage operation. A retry or release pauses the chain at the current job. A permanent failure stops it. The sync driver runs the chain inline.
