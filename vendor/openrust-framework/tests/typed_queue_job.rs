@@ -4562,6 +4562,128 @@ impl ContextProbe {
     }
 }
 
+#[derive(queue::Queueable)]
+struct NativeContextProbe {
+    value: String,
+}
+
+#[openrust::once]
+async fn native_context_memo() -> String {
+    openrust::context::get::<String>("value").unwrap()
+}
+
+#[queue::job(name = "test.typed.native-context-probe", queue = "people")]
+impl NativeContextProbe {
+    async fn handle(self) -> openrust::Result<()> {
+        use openrust::context::{self, Context};
+        let scope = Context::current().expect("任务上下文");
+        assert!(!scope.is_request());
+        assert_eq!(context::get::<String>("value"), Some(self.value.clone()));
+        assert_eq!(
+            context::get_hidden::<String>("token"),
+            Some(self.value.clone())
+        );
+        assert!(!context::all().contains_key("token"));
+        assert!(!context::has("processed"));
+        assert_eq!(native_context_memo().await, self.value);
+        context::add("value", "changed");
+        context::add("processed", true);
+        let memo = tokio::spawn(scope.scope(native_context_memo()))
+            .await
+            .unwrap();
+        assert_eq!(memo, self.value);
+        Db::connection(None)?
+            .statement(
+                "INSERT INTO typed_job_records (name) VALUES (?)",
+                &[memo.into()],
+            )
+            .await?;
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn native_context_values_and_memos_are_isolated_in_an_independent_worker() {
+    use openrust::{context, database::migrations::MigrationEntry};
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            for value in ["first", "second"] {
+                context::add("value", value);
+                context::add_hidden("token", value);
+                NativeContextProbe {
+                    value: value.into(),
+                }
+                .dispatch()
+                .await
+                .unwrap();
+            }
+            assert_eq!(native_context_memo().await, "second");
+        })
+        .await;
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", app.root())
+            .env("TYPED_WORKER_MAX_JOBS", "2")
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+            let connection = Db::connection(None).unwrap();
+            let records = connection
+                .select("SELECT name FROM typed_job_records ORDER BY name", &[])
+                .await
+                .unwrap();
+            assert_eq!(records.len(), 2);
+            assert_eq!(records[0].get("name"), Some(&"first".into()));
+            assert_eq!(records[1].get("name"), Some(&"second".into()));
+            connection
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
 #[queue::callback(name = "test.typed.context-probe-callback")]
 impl ContextProbe {
     async fn finally(self, _batch: &queue::Batch) {
@@ -5601,15 +5723,21 @@ async fn typed_worker_fixture() {
     }
     let app = builder.create().unwrap();
     let connection = std::env::var("TYPED_WORKER_CONNECTION").unwrap_or_else(|_| "database".into());
-    let args = [
+    let mut args = vec![
         "queue:work",
         connection.as_str(),
         "--queue=people",
-        "--once",
         "--sleep=0",
         "--force",
     ]
-    .map(std::ffi::OsString::from);
+    .into_iter()
+    .map(std::ffi::OsString::from)
+    .collect::<Vec<_>>();
+    if let Ok(jobs) = std::env::var("TYPED_WORKER_MAX_JOBS") {
+        args.push(format!("--max-jobs={jobs}").into());
+    } else {
+        args.push("--once".into());
+    }
     assert_eq!(app.handle_command(&args).await.unwrap(), 0);
 }
 

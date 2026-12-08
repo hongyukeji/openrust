@@ -600,3 +600,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 关联请求上下文身份与实际应用执行作用域，捕获和重放时恢复对应请求及日志来源。HTTP 消费者在同一应用嵌套 Application::scope 并往返切换两个捕获作用域，验证上下文数据、记忆化结果与 is_request 的一致性。
 - WSL2／Linux x86_64、Rust 1.95.0，`--test log_context --test native_logger --test task_api` 19 项通过（2 子进程夹具由真实消费者启动）。数据库默认连接跨作用域及 RunsJobs 调用方上下文恢复各 1 项通过。三语构建、两种部署路径六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-context-isolated-scope/`。
 - Application::scope 的上游自动 boot 和异步回调签名仍归 LR-01 启动契约核对。Context 的独立 Artisan／Worker 新接口、跨应用专项和 macOS 复验继续接续。
+
+## 原生 Context 独立终端消费者
+
+- 从 `8ea641cc42b42c6a0515f4a46f01e81d971cd463` 接续。跨应用嵌套捕获作用域验证公开值和记忆化结果恢复。在独立 Artisan 进程验证公开及隐藏值、异步任务传递、嵌套 Application::scope 和命令退出。
+- 独立 SQLite 数据库 Worker 同进程领取两份任务，验证派发时数据的公开及隐藏值恢复、每次任务独立记忆化、捕获任务上下文及实际数据库记录，确认任务队列与失败表均为空。
+- WSL2／Linux x86_64、Rust 1.95.0，`--test log_context` 11 项通过（1 个独立 Artisan 夹具由实际消费者启动），`--test typed_queue_job native_context_values_and_memos_are_isolated_in_an_independent_worker` 与既有独立 Worker 模型恢复专项各 1 项通过。日志 `target/tmp/rel-v01-wsl/lr04-context-terminal/`。沿用已验收的三语 Context 文档，macOS 及最终交付组合仍待复验。

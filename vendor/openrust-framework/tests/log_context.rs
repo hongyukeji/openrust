@@ -560,3 +560,134 @@ async fn application_scope_creates_a_fresh_context_and_restores_http_scope() {
     app.get("/").await.unwrap().assert_ok();
     assert!(context::Context::current().is_none());
 }
+
+#[tokio::test]
+async fn captured_context_restores_distinct_applications() {
+    use openrust::{context, testing::TestApp};
+    #[openrust::once]
+    async fn memo() -> u32 {
+        context::get("scope").unwrap()
+    }
+    let mut outer = TestApp::create(|builder| builder).unwrap();
+    let mut inner = TestApp::create(|builder| builder).unwrap();
+    outer.boot().await.unwrap();
+    inner.boot().await.unwrap();
+    outer
+        .app()
+        .scope(async {
+            context::add("scope", 1_u32);
+            assert_eq!(memo().await, 1);
+            let captured = context::Context::current().unwrap();
+            inner
+                .app()
+                .scope(async {
+                    context::add("scope", 2_u32);
+                    assert_eq!(memo().await, 2);
+                    captured
+                        .scope(async {
+                            assert_eq!(context::get::<u32>("scope"), Some(1));
+                            assert_eq!(memo().await, 1);
+                        })
+                        .await;
+                    assert_eq!(context::get::<u32>("scope"), Some(2));
+                    assert_eq!(memo().await, 2);
+                })
+                .await;
+            assert_eq!(context::get::<u32>("scope"), Some(1));
+        })
+        .await;
+    assert!(context::Context::current().is_none());
+}
+
+#[tokio::test]
+async fn native_context_is_available_in_an_independent_artisan_process() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "native_context_artisan_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("CONTEXT_ARTISAN_ROOT", root.path())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(root.path().join("context-ok").is_file());
+}
+
+#[tokio::test]
+#[ignore = "由独立 Artisan 消费者启动"]
+async fn native_context_artisan_fixture() {
+    use openrust::{console::AsyncCommandCallback, context};
+    #[openrust::once]
+    async fn memo() -> String {
+        context::get("value").unwrap()
+    }
+    let root = std::path::PathBuf::from(std::env::var_os("CONTEXT_ARTISAN_ROOT").unwrap());
+    let app = Application::configure(root.clone())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
+        .with_commands(|artisan| {
+            artisan.command_with(
+                "context:probe",
+                AsyncCommandCallback::new(|app, _, _| {
+                    Box::pin(async move {
+                        let scope = context::Context::current().unwrap();
+                        assert!(!scope.is_request());
+                        assert!(!context::has("value"));
+                        context::add("value", "console");
+                        context::add_hidden("token", "secret");
+                        assert_eq!(memo().await, "console");
+                        context::add("value", "changed");
+                        assert_eq!(
+                            tokio::spawn(scope.scope(async {
+                                assert_eq!(
+                                    context::get_hidden::<String>("token").as_deref(),
+                                    Some("secret")
+                                );
+                                memo().await
+                            }))
+                            .await
+                            .unwrap(),
+                            "console"
+                        );
+                        app.scope(async {
+                            assert!(!context::has("value"));
+                            context::add("value", "nested");
+                            assert_eq!(memo().await, "nested");
+                        })
+                        .await;
+                        assert_eq!(memo().await, "console");
+                        std::fs::write(
+                            std::path::PathBuf::from(
+                                std::env::var_os("CONTEXT_ARTISAN_ROOT").unwrap(),
+                            )
+                            .join("context-ok"),
+                            b"ok",
+                        )
+                        .unwrap();
+                        Ok(0)
+                    })
+                }),
+            )?;
+            Ok(())
+        })
+        .create()
+        .unwrap();
+    assert_eq!(
+        app.handle_command(&["context:probe".into()]).await.unwrap(),
+        0
+    );
+    assert!(context::Context::current().is_none());
+}
