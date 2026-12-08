@@ -58,3 +58,9 @@ pub(crate) struct BatchContinuation {
 impl BatchContinuation {
     pub(crate) const OPTION: &str = "__chain";
 }
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct PendingBatchContinuation {
+    pub(crate) continuation: BatchContinuation,
+    pub(crate) cancelled: bool,
+}

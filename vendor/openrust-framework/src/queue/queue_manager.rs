@@ -1210,7 +1210,9 @@ impl QueueManager {
             self.run_batch_callbacks(&batch, &[BatchPhase::Then, BatchPhase::Finally], None, None)
                 .await;
             if let Some(continuation) = continuation {
-                Box::pin(self.dispatch_batch_continuation(continuation.clone(), false, None)).await;
+                let _ =
+                    Box::pin(self.dispatch_batch_continuation(continuation.clone(), false, None))
+                        .await;
             }
         }
         Ok(batch)
@@ -1385,7 +1387,7 @@ impl QueueManager {
         continuation: BatchContinuation,
         cancelled: bool,
         cause: Option<&QueueError>,
-    ) {
+    ) -> QueueResult<()> {
         if let Some(parent) = &continuation.parent {
             let stored_error = continuation
                 .failure
@@ -1405,14 +1407,14 @@ impl QueueManager {
                 .await;
                 if let Err(error) = result {
                     tracing::error!(%error, "嵌套批次成员结算失败");
-                    return;
+                    return Err(error);
                 }
             } else {
-                return;
+                return Err(QueueError::InvalidConfiguration);
             }
         }
         if cancelled {
-            return;
+            return Ok(());
         }
         if let Some(next) = continuation.next {
             let options = next.chain_options(&continuation.connection, &continuation.queue);
@@ -1448,6 +1450,7 @@ impl QueueManager {
                 let _ = crate::log::Log::error("Batch continuation failed", &context);
             }
         }
+        Ok(())
     }
 
     fn resolve(&self, name: Option<&str>) -> QueueResult<Arc<ConfiguredQueue>> {

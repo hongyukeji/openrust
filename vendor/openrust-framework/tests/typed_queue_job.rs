@@ -556,7 +556,13 @@ impl BatchRecord {
 
     async fn finally(self, batch: &queue::Batch) -> openrust::Result<()> {
         assert!(batch.is_finished());
-        ChainRecord(format!("{}:finally", self.0)).handle().await
+        ChainRecord(format!("{}:finally", self.0)).handle().await?;
+        if self.0 == "child-terminal"
+            && std::env::var_os("TYPED_WORKER_EXIT_AFTER_CHILD_FINALLY").is_some()
+        {
+            std::process::exit(77);
+        }
+        Ok(())
     }
 }
 
@@ -1652,6 +1658,196 @@ async fn typed_batch_acknowledges_settled_member_redelivery() {
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
             assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
             for name in ["first", "second", "redelivery:then", "redelivery:finally"] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+            }
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
+async fn typed_nested_batch_resumes_terminal_continuation_after_worker_exit() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let parent = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::batch(
+                queue::chain(ChainRecord("parent-head".into()))
+                    .then(
+                        queue::batch(ChainRecord("child-job".into()))
+                            .name("child-terminal")
+                            .then(BatchRecord("child-terminal".into()))
+                            .finally(BatchRecord("child-terminal".into())),
+                    )
+                    .then(ChainRecord("parent-tail".into())),
+            )
+            .name("parent-terminal")
+            .then(BatchRecord("parent-terminal".into()))
+            .finally(BatchRecord("parent-terminal".into()))
+            .await
+            .unwrap()
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    let interrupted = tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", app.root())
+            .env("TYPED_WORKER_EXIT_AFTER_CHILD_FINALLY", "1")
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        interrupted.status.code(),
+        Some(77),
+        "{}\n{}",
+        String::from_utf8_lossy(&interrupted.stdout),
+        String::from_utf8_lossy(&interrupted.stderr)
+    );
+    app.app()
+        .scope(async {
+            assert_eq!(
+                queue::find_batch(parent)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .pending_jobs(),
+                2
+            );
+            assert_eq!(
+                Db::table("job_batches")
+                    .unwrap()
+                    .where_not_null("finished_at")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(
+                Db::table("job_batch_jobs")
+                    .unwrap()
+                    .where_not_null("batch_continuation")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 1);
+            assert_eq!(
+                Db::table("jobs")
+                    .unwrap()
+                    .where_not_null("reserved_at")
+                    .update([("reserved_at".into(), 0.into())].into_iter().collect())
+                    .await
+                    .unwrap(),
+                1
+            );
+        })
+        .await;
+    for _ in 0..2 {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    app.app()
+        .scope(async {
+            let snapshot = queue::find_batch(parent).await.unwrap().unwrap();
+            assert!(snapshot.is_finished());
+            assert_eq!(
+                (
+                    snapshot.total_jobs(),
+                    snapshot.pending_jobs(),
+                    snapshot.failed_jobs()
+                ),
+                (3, 0, 0)
+            );
+            assert_eq!(
+                Db::table("job_batches")
+                    .unwrap()
+                    .where_not_null("finished_at")
+                    .count()
+                    .await
+                    .unwrap(),
+                2
+            );
+            assert_eq!(
+                Db::table("job_batch_jobs")
+                    .unwrap()
+                    .where_not_null("batch_continuation")
+                    .count()
+                    .await
+                    .unwrap(),
+                0
+            );
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+            for name in [
+                "parent-head",
+                "child-job",
+                "child-terminal:then",
+                "child-terminal:finally",
+                "parent-tail",
+                "parent-terminal:then",
+                "parent-terminal:finally",
+            ] {
                 assert_eq!(
                     Db::table("typed_job_records")
                         .unwrap()

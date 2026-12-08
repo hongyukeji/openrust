@@ -89,6 +89,7 @@ impl Migration for QueueTables {
                     table.string("job_id", Some(36));
                     table.string("status", Some(16));
                     table.long_text("chain_publication").nullable();
+                    table.long_text("batch_continuation").nullable();
                     table.primary(&["batch_id", "job_id"], None);
                     Ok(())
                 })

@@ -9,7 +9,7 @@ use crate::{
     queue::{ChainUpdate, Payload, QueueError, QueueResult, backend},
 };
 
-use super::{Batch, BatchContinuation, BatchPhase, BatchTransition};
+use super::{Batch, BatchContinuation, BatchPhase, BatchTransition, PendingBatchContinuation};
 
 /// Persists queue batches in a configured SQL table.
 #[derive(Clone)]
@@ -22,6 +22,7 @@ pub struct DatabaseBatchRepository {
 pub(crate) struct BatchMemberState {
     pub(crate) settled: bool,
     pub(crate) next: Option<Payload>,
+    pub(crate) continuation: Option<PendingBatchContinuation>,
 }
 
 impl DatabaseBatchRepository {
@@ -429,6 +430,25 @@ impl DatabaseBatchRepository {
                 next.failure = failure.map(str::to_owned);
             }
             if finished && (next.parent.is_some() || !batch.cancelled()) {
+                let pending = PendingBatchContinuation {
+                    continuation: next.clone(),
+                    cancelled: batch.cancelled(),
+                };
+                transaction
+                    .table(&self.jobs_table)
+                    .r#where("batch_id", "=", batch.id.as_str())
+                    .r#where("job_id", "=", job)
+                    .update(
+                        [(
+                            "batch_continuation".into(),
+                            serde_json::to_string(&pending)
+                                .map_err(|_| invalid())?
+                                .into(),
+                        )]
+                        .into_iter()
+                        .collect(),
+                    )
+                    .await?;
                 continuation = Some(next);
             } else if next.parent.is_some() {
                 batch.options.insert(
@@ -513,7 +533,31 @@ impl DatabaseBatchRepository {
             Some(Value::Text(payload)) => Some(serde_json::from_str(payload).map_err(backend)?),
             _ => return Err(QueueError::InvalidPayload),
         };
-        Ok(Some(BatchMemberState { settled, next }))
+        let continuation = match row.get("batch_continuation") {
+            None | Some(Value::Null) => None,
+            Some(Value::Text(payload)) => Some(serde_json::from_str(payload).map_err(backend)?),
+            _ => return Err(QueueError::InvalidPayload),
+        };
+        Ok(Some(BatchMemberState {
+            settled,
+            next,
+            continuation,
+        }))
+    }
+
+    pub(crate) async fn finish_batch_continuation(&self, id: &str, job: &str) -> QueueResult<()> {
+        self.connection
+            .table(&self.jobs_table)
+            .r#where("batch_id", "=", id)
+            .r#where("job_id", "=", job)
+            .update(
+                [("batch_continuation".into(), Value::Null)]
+                    .into_iter()
+                    .collect(),
+            )
+            .await
+            .map_err(backend)?;
+        Ok(())
     }
 
     pub(crate) async fn finish_chain_publication(&self, id: &str, job: &str) -> QueueResult<()> {

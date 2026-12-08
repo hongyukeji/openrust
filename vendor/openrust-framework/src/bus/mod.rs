@@ -3,7 +3,7 @@
 mod batch;
 mod callback;
 mod chained_batch;
-pub(crate) use chained_batch::{BatchContinuation, ChainedBatch};
+pub(crate) use chained_batch::{BatchContinuation, ChainedBatch, PendingBatchContinuation};
 mod database_batch_repository;
 pub mod events;
 

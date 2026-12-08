@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     bus::{
-        BatchPhase, DatabaseBatchRepository,
+        BatchPhase, DatabaseBatchRepository, PendingBatchContinuation,
         events::{BatchCanceled, BatchFinished, BatchStarted, emit},
     },
     cache::{
@@ -646,6 +646,9 @@ impl Worker {
             && snapshot.tracks_members()
             && let Some(member) = batch.repository.member_state(&batch.id, &batch.job).await?
         {
+            if let Some(continuation) = member.continuation {
+                Box::pin(batch.resume_continuation(&self.app, continuation, None)).await?;
+            }
             if let Some(next) = member.next {
                 self.publish_batch_chain(job, batch, next).await?;
                 self.release_unique_lock(job.payload()).await;
@@ -1516,16 +1519,48 @@ impl BatchCompletion {
                 }
             }
             if let Some(continuation) = transition.continuation {
-                Box::pin(self.queue.dispatch_batch_continuation(
-                    continuation,
-                    transition.batch.cancelled(),
-                    cause,
-                ))
-                .await;
+                if transition.batch.tracks_members() {
+                    Box::pin(self.resume_continuation(
+                        app,
+                        PendingBatchContinuation {
+                            continuation,
+                            cancelled: transition.batch.cancelled(),
+                        },
+                        cause,
+                    ))
+                    .await?;
+                } else {
+                    let _ = Box::pin(self.queue.dispatch_batch_continuation(
+                        continuation,
+                        transition.batch.cancelled(),
+                        cause,
+                    ))
+                    .await;
+                }
             }
+            Ok(())
         })
-        .await;
-        Ok(())
+        .await
+    }
+
+    async fn resume_continuation(
+        &self,
+        app: &Arc<Container>,
+        pending: PendingBatchContinuation,
+        cause: Option<&QueueError>,
+    ) -> QueueResult<()> {
+        isolated_scope(
+            app.clone(),
+            Box::pin(self.queue.dispatch_batch_continuation(
+                pending.continuation,
+                pending.cancelled,
+                cause,
+            )),
+        )
+        .await?;
+        self.repository
+            .finish_batch_continuation(&self.id, &self.job)
+            .await
     }
 }
 
@@ -1551,7 +1586,16 @@ pub(super) async fn record_nested_batch(
     let failure = error.map(attempt_exception_message);
     completion
         .record(app, parent, failure.as_deref(), None, error, false)
-        .await
+        .await?;
+    if let Some(member) = completion
+        .repository
+        .member_state(&completion.id, &completion.job)
+        .await?
+        && let Some(continuation) = member.continuation
+    {
+        Box::pin(completion.resume_continuation(app, continuation, error)).await?;
+    }
+    Ok(())
 }
 
 fn exceeds_attempts(job: &dyn Job, tries: u32, including_current: bool) -> bool {
