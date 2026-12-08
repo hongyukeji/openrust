@@ -167,3 +167,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `0fd18f8902bec847bed450b46c2e1bcf51418305` 接续，实际 HTTP 启动无 name、queue 选项的工作流，核对持久化名称和默认队列，验证终态 failed 方法恢复原输入、注入 Section 与 Inject，重复推进终态不会再次调用钩子。
 - Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 14 项通过，独立 Worker 夹具由父测试执行。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-failed-hook/`。继续剩余公开契约和相关专项依赖核对。
+
+## 确定性约束及显式重试时间
+
+- 从 `f81eabfd11ebb437a9832ace96ae3a18d727befc` 接续，核对固定上游的步骤外等待、重复名称及并发休眠规则。实际应用测试运行器验收失败路径、并发具名休眠和 CurrentStep 名称、稳定键、尝试次数，以及 retry_after 覆盖配置退避并禁止提前重试。
+- Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 15 项通过，独立 Worker 夹具由父测试运行。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-determinism/`。继续唯一启动、自动 token 和终态清除的消费者补充验收。

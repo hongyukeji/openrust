@@ -1100,13 +1100,19 @@ async fn application_workflow_test_runner_advances_without_queue() {
             let value = run.wait_for::<u32>("runner-confirmation").await?;
             let extra = run
                 .step("retry", async {
-                    if workflow::current_step().attempt() == 1 {
-                        return Err(openrust::fail("temporary failure"));
+                    let step = workflow::current_step();
+                    assert_eq!(step.name(), "retry");
+                    assert_eq!(step.key(), format!("{}:retry", run.id()));
+                    if step.attempt() == 1 {
+                        return Err(workflow::retry_after(
+                            5.seconds(),
+                            openrust::fail("temporary failure"),
+                        ));
                     }
                     Ok(2u32)
                 })
                 .tries(2)
-                .backoff([5.seconds()])
+                .backoff([1.seconds()])
                 .await?;
             Ok(initial + value + extra)
         }
@@ -1141,7 +1147,12 @@ async fn application_workflow_test_runner_advances_without_queue() {
         .await
         .assert_retrying("retry")
         .assert_step_tries("retry", 1);
-    application.travel(5.seconds());
+    application.travel(2.seconds());
+    run.advance()
+        .await
+        .assert_retrying("retry")
+        .assert_step_tries("retry", 1);
+    application.travel(3.seconds());
     run.advance()
         .await
         .assert_step_tries("retry", 2)
@@ -1166,6 +1177,83 @@ async fn application_workflow_test_runner_advances_without_queue() {
         .assert_failed()
         .assert_failed_with("declined")
         .assert_step_tries("decline", 1);
+}
+
+#[tokio::test]
+async fn workflow_runner_enforces_deterministic_operations() {
+    use openrust::{testing::RunsWorkflows, time::ToSpan, workflow};
+
+    #[derive(openrust::queue::Queueable)]
+    struct DeterministicWorkflow {
+        scenario: u8,
+    }
+
+    #[openrust::workflow::workflow(name = "test.workflow.deterministic")]
+    impl DeterministicWorkflow {
+        async fn handle(self, run: &workflow::Run) -> openrust::Result<()> {
+            match self.scenario {
+                0 => {
+                    run.step("first", async { Ok(()) }).await?;
+                    std::future::pending::<()>().await;
+                }
+                1 => {
+                    run.step("same", async { Ok(()) }).await?;
+                    run.step("same", async { Ok(()) }).await?;
+                }
+                2 => {
+                    tokio::try_join!(
+                        run.sleep(1.seconds()).into_future(),
+                        run.sleep(2.seconds()).into_future()
+                    )?;
+                }
+                _ => {
+                    tokio::try_join!(
+                        run.sleep(1.seconds()).named("first").into_future(),
+                        run.sleep(2.seconds()).named("second").into_future()
+                    )?;
+                }
+            }
+            Ok(())
+        }
+    }
+
+    use std::future::IntoFuture;
+    let app = TestApp::create(|builder| {
+        builder.with_config(|_, _| {
+            Ok([
+                ("app".into(), json!({"locale":"en"})),
+                (
+                    "workflow".into(),
+                    json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+                ),
+                ("queue".into(), json!({"default":"sync"})),
+            ]
+            .into())
+        })
+    })
+    .unwrap();
+    let application = app.app();
+    application.freeze_time();
+    application
+        .workflow(DeterministicWorkflow { scenario: 0 })
+        .await
+        .assert_failed_with("等待步骤之外的操作");
+    application
+        .workflow(DeterministicWorkflow { scenario: 1 })
+        .await
+        .assert_failed_with("runs twice");
+    application
+        .workflow(DeterministicWorkflow { scenario: 2 })
+        .await
+        .assert_failed_with("sleep that overlaps another operation");
+    let run = application
+        .workflow(DeterministicWorkflow { scenario: 3 })
+        .await;
+    run.assert_sleeping();
+    application.travel(1.seconds());
+    run.advance().await.assert_sleeping();
+    application.travel(1.seconds());
+    run.advance().await.assert_completed();
 }
 
 #[tokio::test]
