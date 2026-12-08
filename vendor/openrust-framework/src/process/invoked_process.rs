@@ -107,7 +107,34 @@ impl InvokedProcess {
         let output = Arc::default();
         let (signals, receiver) = mpsc::unbounded_channel();
         let capture = options.capture;
-        let task = tokio::spawn(drive(child, options, Arc::clone(&output), receiver));
+        let native_api = options.native_api;
+        let driver = drive(child, options, Arc::clone(&output), receiver);
+        let task = if native_api {
+            use tracing::instrument::WithSubscriber as _;
+            let program = match &command {
+                Command::Arguments(arguments) => arguments
+                    .first()
+                    .map(|value| value.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                Command::Shell(_) => {
+                    if cfg!(windows) {
+                        "cmd".to_owned()
+                    } else {
+                        "sh".to_owned()
+                    }
+                }
+            };
+            let started = Instant::now();
+            crate::task::spawn(async move {
+                let completion = driver.await?;
+                if completion.idle_timeout.is_none() {
+                    tracing::debug!(program = %program, exit_code = completion.actual_exit_code, elapsed = ?started.elapsed(), "Process finished");
+                }
+                Ok(completion)
+            }.with_current_subscriber())
+        } else {
+            tokio::spawn(driver)
+        };
         Self {
             command,
             id,

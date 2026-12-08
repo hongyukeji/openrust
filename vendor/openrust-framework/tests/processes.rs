@@ -1,6 +1,70 @@
 use openrust::process::{Command, Error, Factory};
 use openrust::time::ToSpan;
 
+#[cfg(unix)]
+#[tokio::test]
+async fn native_process_logs_only_program_and_exit_status() {
+    use openrust::{process, testing::TestApp};
+    use std::{
+        fmt::Debug,
+        sync::{Arc, Mutex},
+    };
+    use tracing::{
+        Event, Metadata, Subscriber,
+        field::{Field, Visit},
+        span::{Attributes, Id, Record},
+    };
+
+    #[derive(Clone, Default)]
+    struct Capture(Arc<Mutex<Vec<String>>>);
+    impl Visit for Capture {
+        fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{}={value:?}", field.name()));
+        }
+    }
+    impl Subscriber for Capture {
+        fn enabled(&self, _: &Metadata<'_>) -> bool {
+            true
+        }
+        fn new_span(&self, _: &Attributes<'_>) -> Id {
+            Id::from_u64(1)
+        }
+        fn record(&self, _: &Id, _: &Record<'_>) {}
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, event: &Event<'_>) {
+            if event
+                .metadata()
+                .target()
+                .contains("process::invoked_process")
+            {
+                event.record(&mut self.clone());
+            }
+        }
+        fn enter(&self, _: &Id) {}
+        fn exit(&self, _: &Id) {}
+    }
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    let capture = Capture::default();
+    let _guard = tracing::subscriber::set_default(capture.clone());
+    app.app()
+        .scope(async {
+            let result = process::run(["sh", "-c", "exit 3", "private-argument"])
+                .await
+                .unwrap();
+            assert_eq!(result.exit_code(), Some(3));
+        })
+        .await;
+    let values = capture.0.lock().unwrap().join(" ");
+    assert!(values.contains("Process finished"), "{values}");
+    assert!(values.contains("program=sh"), "{values}");
+    assert!(values.contains("exit_code=3"), "{values}");
+    assert!(!values.contains("private-argument"), "{values}");
+}
+
 #[tokio::test]
 async fn native_process_errors_retain_consumer_call_locations() {
     use openrust::{

@@ -23,6 +23,8 @@ Both `timeout` and `idle_timeout` accept native time spans, such as `5.minutes()
 
 ## Running asynchronously {#running-asynchronously}
 
+Native process completion emits a debug tracing event containing the program, exit code and elapsed time. Arguments are omitted from this event.
+
 Native process errors retain the consumer's call location for `run`, `start`, `wait` and `stop`. Execute the native builder in an application scope.
 
 The native output stream and callback preserve complete UTF-8 characters across reads. Any incomplete final byte sequence is delivered when its stream ends. The result retains the original bytes.
