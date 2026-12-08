@@ -146,12 +146,9 @@ fn send_chain(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
     })
 }
 
-fn routes(_: &Application) -> Result<Router, RoutingError> {
-    let mut router = Router::new();
-    router.get("/queue/{driver}", send)?;
-    router.get("/queue/chain/{kind}", send_chain)?;
-    router.get("/queue/chain/{driver}/{kind}", send_chain)?;
-    router.get("/queue/batch/retry-window", || async {
+fn send_batch(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let driver = request.route("driver").unwrap().to_owned();
         let jobs = [
             Payload::new(JOB, json!({"user_id":43}))?.with_options(
                 JobOptions {
@@ -166,12 +163,21 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
                 .with_options(JobOptions::default().retry_for(1.minute())),
         ];
         let batch = Bus::batch(jobs)
+            .on_connection(driver)
             .on_queue("retry-window-batch")
             .allow_failures()
             .dispatch()
             .await?;
         Response::json(StatusCode::OK, json!(batch.id))
-    })?;
+    })
+}
+
+fn routes(_: &Application) -> Result<Router, RoutingError> {
+    let mut router = Router::new();
+    router.get("/queue/{driver}", send)?;
+    router.get("/queue/chain/{kind}", send_chain)?;
+    router.get("/queue/chain/{driver}/{kind}", send_chain)?;
+    router.get("/queue/batch/{driver}/retry-window", send_batch)?;
     Ok(router)
 }
 
@@ -421,17 +427,13 @@ async fn exercise_storage(
     delayed.delete().await.unwrap();
 }
 
-async fn verify_database(db_config: Value) {
-    let table = format!("queue_test_{:016x}", fastrand::u64(..));
-    let (app, manager, db, handler) = application(db_config, None, &table).await;
-    let failed_table = format!("{table}_failed");
-    let batch_table = format!("{table}_batches");
+async fn create_batch_table(app: &Application, db: &Connection, batch_table: &str) {
     app.config()
         .unwrap()
         .set("queue.batching.table", json!(batch_table))
         .unwrap();
     db.get_schema_builder()
-        .create(&batch_table, |table| {
+        .create(batch_table, |table| {
             table.string("id", None).primary();
             table.string("name", None);
             table.integer("total_jobs");
@@ -445,6 +447,14 @@ async fn verify_database(db_config: Value) {
         })
         .await
         .unwrap();
+}
+
+async fn verify_database(db_config: Value) {
+    let table = format!("queue_test_{:016x}", fastrand::u64(..));
+    let (app, manager, db, handler) = application(db_config, None, &table).await;
+    let failed_table = format!("{table}_failed");
+    let batch_table = format!("{table}_batches");
+    create_batch_table(&app, &db, &batch_table).await;
     app.config()
         .unwrap()
         .set(
@@ -788,14 +798,37 @@ async fn verify_database(db_config: Value) {
     assert!(!renewed.is_null());
     assert_ne!(renewed, original);
     retried.delete().await.unwrap();
-    let batch_id = request(address, "batch/retry-window").await;
+    verify_relative_retry_batch(&worker_app, address, queue.as_ref(), "database").await;
+    assert_eq!(failures.all().await.unwrap().len(), 1);
+    server.abort();
+    db.get_schema_builder()
+        .drop_if_exists(&batch_table)
+        .await
+        .unwrap();
+    db.get_schema_builder()
+        .drop_if_exists(&failed_table)
+        .await
+        .unwrap();
+    db.get_schema_builder()
+        .drop_if_exists(&table)
+        .await
+        .unwrap();
+}
+
+async fn verify_relative_retry_batch(
+    worker_app: &Application,
+    address: SocketAddr,
+    queue: &dyn QueueContract,
+    driver: &str,
+) {
+    let batch_id = request(address, &format!("batch/{driver}/retry-window")).await;
     worker_app
         .scope(async {
             for _ in 0..2 {
                 let (status, _) = Artisan::call_captured(
                     "queue:work",
                     &[
-                        "database".into(),
+                        driver.into(),
                         "--queue=retry-window-batch".into(),
                         "--once".into(),
                     ],
@@ -811,27 +844,14 @@ async fn verify_database(db_config: Value) {
             assert!(!batch.cancelled());
         })
         .await;
-    assert_eq!(
-        queue
-            .delayed_size(Some("retry-window-batch"))
-            .await
-            .unwrap(),
-        Some(1)
-    );
-    assert_eq!(failures.all().await.unwrap().len(), 1);
-    server.abort();
-    db.get_schema_builder()
-        .drop_if_exists(&batch_table)
-        .await
-        .unwrap();
-    db.get_schema_builder()
-        .drop_if_exists(&failed_table)
-        .await
-        .unwrap();
-    db.get_schema_builder()
-        .drop_if_exists(&table)
-        .await
-        .unwrap();
+    let metrics = queue.metrics(Some("retry-window-batch")).await.unwrap();
+    assert_eq!(metrics.size, 1);
+    assert_eq!(metrics.pending, Some(0));
+    if driver == "sqs" {
+        assert_eq!(metrics.reserved, Some(1));
+    } else {
+        assert_eq!(metrics.delayed, Some(1));
+    }
 }
 
 #[tokio::test]
@@ -878,6 +898,7 @@ async fn redis_queue_over_http_and_blocking_reservation() {
         &table,
     )
     .await;
+    create_batch_table(&app, &db, "job_batches").await;
     let worker_app = app
         .scope(async { App::get_facade_application().unwrap().unwrap() })
         .await;
@@ -925,6 +946,7 @@ async fn redis_queue_over_http_and_blocking_reservation() {
         .unwrap();
 
     verify_relative_retry_window(&worker_app, address, queue.as_ref(), "redis").await;
+    verify_relative_retry_batch(&worker_app, address, queue.as_ref(), "redis").await;
     server.abort();
 }
 
@@ -933,12 +955,13 @@ async fn beanstalkd_relative_retry_window_over_http() {
     let port = std::env::var("TEST_BEANSTALKD_PORT").ok();
     assert!(port.is_some() || std::env::var_os("REQUIRE_QUEUE_BEANSTALKD").is_none());
     let Some(port) = port else { return };
-    let (app, manager, _, _) = application(
+    let (app, manager, db, _) = application(
         json!({"driver":"sqlite","database":":memory:"}),
         None,
         "unused_jobs",
     )
     .await;
+    create_batch_table(&app, &db, "job_batches").await;
     app.config()
         .unwrap()
         .set(
@@ -955,6 +978,7 @@ async fn beanstalkd_relative_retry_window_over_http() {
         .await;
     let (address, server) = start(app).await;
     verify_relative_retry_window(&worker_app, address, queue.as_ref(), "beanstalkd").await;
+    verify_relative_retry_batch(&worker_app, address, queue.as_ref(), "beanstalkd").await;
     server.abort();
 }
 
@@ -963,12 +987,13 @@ async fn sqs_relative_retry_window_over_http() {
     let endpoint = std::env::var("TEST_RETRY_SQS_ENDPOINT").ok();
     assert!(endpoint.is_some() || std::env::var_os("REQUIRE_QUEUE_RETRY_SQS").is_none());
     let Some(endpoint) = endpoint else { return };
-    let (app, manager, _, _) = application(
+    let (app, manager, db, _) = application(
         json!({"driver":"sqlite","database":":memory:"}),
         None,
         "unused_jobs",
     )
     .await;
+    create_batch_table(&app, &db, "job_batches").await;
     app.config()
         .unwrap()
         .set(
@@ -985,6 +1010,7 @@ async fn sqs_relative_retry_window_over_http() {
         .await;
     let (address, server) = start(app).await;
     verify_relative_retry_window(&worker_app, address, queue.as_ref(), "sqs").await;
+    verify_relative_retry_batch(&worker_app, address, queue.as_ref(), "sqs").await;
     server.abort();
 }
 
