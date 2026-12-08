@@ -19,6 +19,11 @@ pub struct DatabaseBatchRepository {
     jobs_table: String,
 }
 
+pub(crate) struct BatchMemberState {
+    pub(crate) settled: bool,
+    pub(crate) next: Option<Payload>,
+}
+
 impl DatabaseBatchRepository {
     pub fn new(connection: Connection, table: impl Into<String>) -> QueueResult<Self> {
         let table = table.into();
@@ -481,11 +486,11 @@ impl DatabaseBatchRepository {
             .map_err(backend)
     }
 
-    pub(crate) async fn chain_publication(
+    pub(crate) async fn member_state(
         &self,
         id: &str,
         job: &str,
-    ) -> QueueResult<Option<Payload>> {
+    ) -> QueueResult<Option<BatchMemberState>> {
         let row = self
             .connection
             .table(&self.jobs_table)
@@ -495,11 +500,20 @@ impl DatabaseBatchRepository {
             .first_row()
             .await
             .map_err(backend)?;
-        match row.as_ref().and_then(|row| row.get("chain_publication")) {
-            None | Some(Value::Null) => Ok(None),
-            Some(Value::Text(payload)) => serde_json::from_str(payload).map(Some).map_err(backend),
-            _ => Err(QueueError::InvalidPayload),
-        }
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let settled = match row.get("status") {
+            Some(Value::Text(status)) if matches!(status.as_str(), "succeeded" | "skipped") => true,
+            Some(Value::Text(status)) if matches!(status.as_str(), "pending" | "failed") => false,
+            _ => return Err(QueueError::InvalidPayload),
+        };
+        let next = match row.get("chain_publication") {
+            None | Some(Value::Null) => None,
+            Some(Value::Text(payload)) => Some(serde_json::from_str(payload).map_err(backend)?),
+            _ => return Err(QueueError::InvalidPayload),
+        };
+        Ok(Some(BatchMemberState { settled, next }))
     }
 
     pub(crate) async fn finish_chain_publication(&self, id: &str, job: &str) -> QueueResult<()> {

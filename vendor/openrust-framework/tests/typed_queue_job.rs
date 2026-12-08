@@ -1553,6 +1553,119 @@ impl RegisteredBatchMember {
 }
 
 #[tokio::test]
+async fn typed_batch_acknowledges_settled_member_redelivery() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let batch = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::batch([ChainRecord("first".into()), ChainRecord("second".into())])
+                .then(BatchRecord("redelivery".into()))
+                .finally(BatchRecord("redelivery".into()))
+                .await
+                .unwrap()
+        })
+        .await;
+    let interrupted = tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", app.root())
+            .env("TYPED_WORKER_EXIT_AFTER_BATCH_START", "1")
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        interrupted.status.code(),
+        Some(77),
+        "{}\n{}",
+        String::from_utf8_lossy(&interrupted.stdout),
+        String::from_utf8_lossy(&interrupted.stderr)
+    );
+    app.app().scope(async {
+        let snapshot = queue::find_batch(batch).await.unwrap().unwrap();
+        assert_eq!((snapshot.total_jobs(), snapshot.pending_jobs()), (2, 1));
+        assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 2);
+        let connection = Db::connection(None).unwrap();
+        // 保留原预约，并模拟运输层重复交付已成功成员的同一载荷。
+        connection.unprepared("INSERT INTO jobs (queue, payload, attempts, reserved_at, available_at, created_at) SELECT queue, payload, 0, NULL, available_at, created_at FROM jobs WHERE reserved_at IS NOT NULL").await.unwrap();
+        assert_eq!(Db::table("jobs").unwrap().where_not_null("reserved_at").update([("reserved_at".into(), 0.into())].into_iter().collect()).await.unwrap(), 1);
+    }).await;
+    for _ in 0..3 {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    app.app()
+        .scope(async {
+            let snapshot = queue::find_batch(batch).await.unwrap().unwrap();
+            assert!(snapshot.is_finished());
+            assert_eq!(
+                (
+                    snapshot.total_jobs(),
+                    snapshot.pending_jobs(),
+                    snapshot.failed_jobs()
+                ),
+                (2, 0, 0)
+            );
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+            for name in ["first", "second", "redelivery:then", "redelivery:finally"] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+            }
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn typed_batch_registers_edited_chain_before_workers_consume() {
     use openrust::database::migrations::MigrationEntry;
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(

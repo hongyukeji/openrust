@@ -644,14 +644,18 @@ impl Worker {
         if let Some(batch) = &batch
             && let Some(snapshot) = batch.repository.find(&batch.id).await?
             && snapshot.tracks_members()
-            && let Some(next) = batch
-                .repository
-                .chain_publication(&batch.id, &batch.job)
-                .await?
+            && let Some(member) = batch.repository.member_state(&batch.id, &batch.job).await?
         {
-            self.publish_batch_chain(job, batch, next).await?;
-            self.release_unique_lock(job.payload()).await;
-            return Ok(WorkResult::Processed);
+            if let Some(next) = member.next {
+                self.publish_batch_chain(job, batch, next).await?;
+                self.release_unique_lock(job.payload()).await;
+                return Ok(WorkResult::Processed);
+            }
+            if member.settled {
+                job.delete().await?;
+                self.release_unique_lock(job.payload()).await;
+                return Ok(WorkResult::Processed);
+            }
         }
         if let Some(failed) = self.failed.find(job.uuid()).await?
             && failed.payload.delivery_id == job.payload().delivery_id
@@ -959,7 +963,6 @@ impl Worker {
                 .or_else(|| job.payload().next_chain_job());
             if let Some(batch) = batch
                 && job.payload().chained_batch.is_none()
-                && let Some(next) = next
                 && batch
                     .repository
                     .find(&batch.id)
@@ -967,15 +970,22 @@ impl Worker {
                     .is_some_and(|batch| batch.tracks_members())
             {
                 // 先持久化成员结算与续链，其他 Worker 才能看到完整成员记录。
-                batch
-                    .record_with_publication(
-                        &self.app,
-                        job.payload(),
-                        context.chain_update.as_ref(),
-                        next.clone(),
-                    )
-                    .await?;
-                self.publish_batch_chain(job, batch, next).await?;
+                if let Some(next) = next {
+                    batch
+                        .record_with_publication(
+                            &self.app,
+                            job.payload(),
+                            context.chain_update.as_ref(),
+                            next.clone(),
+                        )
+                        .await?;
+                    self.publish_batch_chain(job, batch, next).await?;
+                } else {
+                    batch
+                        .record(&self.app, job.payload(), None, None, None, false)
+                        .await?;
+                    job.delete().await?;
+                }
                 chain_recorded = true;
                 Ok(())
             } else {
@@ -1120,9 +1130,6 @@ impl Worker {
             true
         } else {
             let edit = context.chain_update.take();
-            if discard {
-                job.delete().await?;
-            }
             if let Some(batch) = batch
                 && !chain_recorded
                 && (discard
@@ -1135,6 +1142,9 @@ impl Worker {
                 batch
                     .record(&self.app, job.payload(), None, edit.as_ref(), None, discard)
                     .await?;
+            }
+            if discard {
+                job.delete().await?;
             }
             self.release_unique_lock(job.payload()).await;
             false

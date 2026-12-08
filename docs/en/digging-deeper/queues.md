@@ -10,7 +10,7 @@ Use `queue::chain((first, second)).then(more).await?` to dispatch a typed chain.
 
 Within a handler, call `Attempt::prepend_to_chain` or `Attempt::append_to_chain` with a single typed job, tuple or iterable. Prepending preserves the order of the supplied jobs. Added steps join the chain only when the attempt succeeds or explicitly deletes itself. Encoding failures permanently fail the attempt.
 
-For typed batches, the worker records added chain members and the successor before dispatching it. When the worker exits after this transaction commits, a later reservation resumes dispatch without running the completed handler again.
+For typed batches, the worker records member completion before acknowledging the reservation, including added chain members and the successor before dispatching it. When the worker exits after this transaction commits, a later reservation acknowledges the already settled member or resumes successor dispatch without running the completed handler again.
 
 Register terminal failure callbacks with `queue::chain(first).catch(callback).await?`. Use `#[openrust::queue::callback]` on an input deriving `Queueable` with an async `catch(self, error: &openrust::Error)` method, or on an async function that takes owned captured arguments and the error reference. The worker restores model fields from the database when the callback runs. Missing models skip the callback by default.
 
