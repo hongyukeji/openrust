@@ -12,6 +12,7 @@ use std::{
 use futures_util::{StreamExt, stream::FuturesUnordered};
 use tokio::task::JoinHandle;
 pub use tokio::{join, select, try_join};
+use tokio_util::task::task_tracker::TaskTrackerToken;
 use tracing::Instrument as _;
 
 use crate::{
@@ -143,6 +144,67 @@ where
     let scope = CapturedScope::capture().expect("task::spawn_blocking 需要活动的应用作用域");
     let span = tracing::Span::current();
     tokio::task::spawn_blocking(move || span.in_scope(|| scope.run(operation)))
+}
+
+/// 启动由应用关停流程等待的后台工作，并报告执行错误和 panic。
+#[track_caller]
+pub fn background(
+    future: impl Future<Output = crate::Result<()>> + Send + 'static,
+) -> crate::Result<()> {
+    use crate::contracts::container::Container as _;
+    let owner = facades::current_container().expect("task::background 需要活动的应用作用域");
+    let scope = CapturedScope::capture()
+        .expect("task::background 需要活动的应用作用域")
+        .without_transactions();
+    let tasks = owner.make::<crate::foundation::background::BackgroundTasks>()?;
+    let runtime = tokio::runtime::Handle::try_current()
+        .map_err(|_| crate::fail("后台任务需要 Tokio 运行时"))?;
+    let work = tasks
+        .admit(false)
+        .ok_or_else(|| crate::abort_with(503, "应用正在关闭，无法启动后台任务"))?;
+    run_background(
+        scope,
+        runtime,
+        tasks,
+        work,
+        tracing::Span::current(),
+        future,
+    );
+    Ok(())
+}
+
+pub(crate) fn run_background(
+    scope: CapturedScope,
+    runtime: tokio::runtime::Handle,
+    tasks: Arc<crate::foundation::background::BackgroundTasks>,
+    work: TaskTrackerToken,
+    span: tracing::Span,
+    future: impl Future<Output = crate::Result<()>> + Send + 'static,
+) {
+    runtime.spawn(
+        async move {
+            tasks
+                .run(
+                    work,
+                    scope.bind(async move {
+                        let debug = facades::Config::get("app.debug").ok().flatten()
+                            == Some(serde_json::Value::Bool(true));
+                        match crate::errors::panic::catch(debug, future).await {
+                            Ok(Ok(())) => {}
+                            Ok(Err(error)) => {
+                                crate::foundation::exceptions::report_async(error).await
+                            }
+                            Err(panic) => {
+                                crate::foundation::exceptions::report_async(panic.into_error())
+                                    .await
+                            }
+                        }
+                    }),
+                )
+                .await;
+        }
+        .instrument(span),
+    );
 }
 
 /// 任务和流式响应持有原执行作用域，直至停止使用。

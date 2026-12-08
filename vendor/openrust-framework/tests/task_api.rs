@@ -87,3 +87,72 @@ async fn task_apis_run_through_http_and_timeout_maps_to_gateway_timeout() {
         Duration::from_millis(1)
     );
 }
+
+#[tokio::test]
+async fn background_tasks_start_in_http_scope_report_failures_and_wait_at_shutdown() {
+    use std::sync::Arc;
+    use tokio::sync::Notify;
+
+    let started = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let finished = Arc::new(Notify::new());
+    let probe = BackgroundProbe {
+        started: started.clone(),
+        release: release.clone(),
+        finished: finished.clone(),
+    };
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_services(move |services| {
+                services.instance(probe.clone());
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get(
+                    "/task-background",
+                    |probe: openrust::container::Inject<BackgroundProbe>| async move {
+                        task::background(async move {
+                            probe.started.notify_one();
+                            probe.release.notified().await;
+                            probe.finished.notify_one();
+                            Ok(())
+                        })?;
+                        Ok::<_, openrust::Error>("accepted")
+                    },
+                )?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let fake = app.fake_exceptions(&[]).await.unwrap();
+    let response = app.get("/task-background").await.unwrap();
+    response.assert_ok();
+    assert_eq!(response.text(), "accepted");
+    task::timeout(5.seconds(), started.notified())
+        .await
+        .unwrap();
+    app.app()
+        .scope(async {
+            task::background(async { Err(openrust::fail("background task failure")) }).unwrap();
+            task::background(async {
+                panic!("background task panic");
+            })
+            .unwrap();
+            app.app().begin_shutdown();
+            let error = task::background(async { Ok(()) }).unwrap_err();
+            assert_eq!(error.status().as_u16(), 503);
+        })
+        .await;
+    release.notify_one();
+    app.app().finish_background().await;
+    task::timeout(5.seconds(), finished.notified())
+        .await
+        .unwrap();
+    fake.assert_reported_count(2);
+}
+
+#[derive(Clone)]
+struct BackgroundProbe {
+    started: std::sync::Arc<tokio::sync::Notify>,
+    release: std::sync::Arc<tokio::sync::Notify>,
+    finished: std::sync::Arc<tokio::sync::Notify>,
+}

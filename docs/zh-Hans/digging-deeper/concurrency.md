@@ -2,7 +2,7 @@
 
 ## 进程内任务 {#in-process-tasks}
 
-使用 `openrust::task::join!`、`try_join!` 和 `select!` 在调用任务内执行并发操作。`task::map(items, limit, operation)` 限制并发数量、保持输入顺序，并在首次错误时取消其余操作。`task::sleep(500.milliseconds())` 非阻塞等待。`task::timeout(3.seconds(), operation)` 超时后返回 HTTP 状态为 504 的应用错误，可通过 `task::TimedOut::limit()` 获取时限。
+使用 `openrust::task::join!`、`try_join!` 和 `select!` 在调用任务内执行并发操作。`task::map(items, limit, operation)` 限制并发数量、保持输入顺序，并在首次错误时取消其余操作。`task::sleep(500.milliseconds())` 非阻塞等待。`task::timeout(3.seconds(), operation)` 超时后返回 HTTP 状态为 504 的应用错误，可通过 `task::TimedOut::limit()` 获取时限。`task::background(async { ... })` 在调用应用与 tracing 作用域内立即启动后台工作。应用关停时等待至配置的期限，然后取消未完成的工作。异常与 panic 由异常处理器报告，关停期间新任务返回 503。
 
 ## 运行并发任务 {#running-concurrent-tasks}
 

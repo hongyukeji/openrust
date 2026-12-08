@@ -352,12 +352,11 @@ pub fn dispatch_background<T: Send + Sync + 'static>(event: T) -> Result<()> {
     let span = tracing::Span::current();
     let committed = crate::database::Db::has_active_transaction()?;
     let launch = move || -> Result<()> {
-        use tracing::Instrument as _;
         let runtime = tokio::runtime::Handle::try_current()
             .map_err(|_| crate::fail("后台事件派发需要 Tokio 运行时"))?;
         let work = tasks
             .admit(committed)
-            .ok_or_else(|| crate::fail("应用正在关闭，无法派发后台事件"))?;
+            .ok_or_else(|| crate::abort_with(503, "应用正在关闭，无法派发后台事件"))?;
         if let Some(recording) = dispatcher.typed_fakes.matching::<T>() {
             recording.record(Arc::new(event));
             return Ok(());
@@ -366,36 +365,13 @@ pub fn dispatch_background<T: Send + Sync + 'static>(event: T) -> Result<()> {
         if dispatcher.record_matching_fake(Arc::new(Event::__new(event.clone()))) {
             return Ok(());
         }
-        runtime.spawn(
-            async move {
-                tasks
-                    .run(
-                        work,
-                        scope.bind(async move {
-                            let debug = crate::support::facades::Config::get("app.debug")
-                                .ok()
-                                .flatten()
-                                == Some(serde_json::Value::Bool(true));
-                            let result = crate::errors::panic::catch(
-                                debug,
-                                deliver(event, crate::broadcast::Options::default()),
-                            )
-                            .await;
-                            match result {
-                                Ok(Ok(())) => {}
-                                Ok(Err(error)) => {
-                                    crate::foundation::exceptions::report_async(error).await
-                                }
-                                Err(panic) => {
-                                    crate::foundation::exceptions::report_async(panic.into_error())
-                                        .await
-                                }
-                            }
-                        }),
-                    )
-                    .await;
-            }
-            .instrument(span),
+        crate::task::run_background(
+            scope,
+            runtime,
+            tasks,
+            work,
+            span,
+            deliver(event, crate::broadcast::Options::default()),
         );
         Ok(())
     };

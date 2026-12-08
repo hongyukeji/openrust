@@ -2,7 +2,7 @@
 
 ## In-process tasks {#in-process-tasks}
 
-Use `openrust::task::join!`, `try_join!`, and `select!` for concurrent work in the caller. `task::map(items, limit, operation)` limits the number of concurrent operations, preserves input order and cancels remaining work on the first error. `task::sleep(500.milliseconds())` waits without blocking. `task::timeout(3.seconds(), operation)` returns an application error with HTTP status 504 and `task::TimedOut::limit()` when time expires.
+Use `openrust::task::join!`, `try_join!`, and `select!` for concurrent work in the caller. `task::map(items, limit, operation)` limits the number of concurrent operations, preserves input order and cancels remaining work on the first error. `task::sleep(500.milliseconds())` waits without blocking. `task::timeout(3.seconds(), operation)` returns an application error with HTTP status 504 and `task::TimedOut::limit()` when time expires. `task::background(async { ... })` starts best-effort work immediately in the caller application and tracing scope. Shutdown waits until the configured deadline, then cancels unfinished work. Errors and panics are reported, and new work is rejected with 503 during shutdown.
 
 ## Running concurrent tasks {#running-concurrent-tasks}
 

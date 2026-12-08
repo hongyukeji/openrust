@@ -2,7 +2,7 @@
 
 ## 程序內工作 {#in-process-tasks}
 
-使用 `openrust::task::join!`、`try_join!` 和 `select!` 在呼叫工作內執行並行操作。`task::map(items, limit, operation)` 限制並行數量、保持輸入順序，並在首次錯誤時取消其餘操作。`task::sleep(500.milliseconds())` 非阻塞等待。`task::timeout(3.seconds(), operation)` 逾時後傳回 HTTP 狀態為 504 的應用程式錯誤，可透過 `task::TimedOut::limit()` 取得時限。
+使用 `openrust::task::join!`、`try_join!` 和 `select!` 在呼叫工作內執行並行操作。`task::map(items, limit, operation)` 限制並行數量、保持輸入順序，並在首次錯誤時取消其餘操作。`task::sleep(500.milliseconds())` 非阻塞等待。`task::timeout(3.seconds(), operation)` 逾時後傳回 HTTP 狀態為 504 的應用程式錯誤，可透過 `task::TimedOut::limit()` 取得時限。`task::background(async { ... })` 在呼叫應用程式與 tracing 作用域內立即啟動背景工作。應用程式關停時等待至設定的期限，再取消未完成的工作。例外與 panic 由例外處理器回報，關停期間新工作傳回 503。
 
 ## 執行並行工作 {#running-concurrent-tasks}
 

@@ -497,3 +497,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `d4423dbcde933303f30a68cde31a7ca10761ad69` 接续，核对固定上游 `src/task.rs`、`crates/core/src/task.rs` 与 `crates/core/src/clock.rs`。增加 `task::join!`、`try_join!`、`select!`、`map`、`sleep`、`timeout` 和 `TimedOut`。复用 Tokio 与 Jiff 时间类型，保留调用任务作用域及输入顺序。
 - Rust 1.95.0／WSL2 两项专项消费者通过，验证并发上限、错误取消、非 Send 局部任务、实际 HTTP 正常响应与 504、超时错误的类型化时限。三语文档构建及六项浏览器检查、Rust 格式检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-task-api/`。后台任务与 Ticks 继续开放。
+
+## Task 后台任务
+
+- 从 `f9bf53e80e540ab9e982d05f20df8d5963f93b81` 接续，按固定上游 `crates/core/src/task.rs` 的后台任务契约实现 `task::background`，复用后台事件的应用作用域、异常报告及关停等待。关停期间拒绝新增普通后台任务并返回 503。
+- Rust 1.95.0／WSL2 下 Task 消费者三项通过，覆盖实际 HTTP、异常及 panic 报告、等待完成和关停拒绝。后台事件回归四项通过，包含实际 HTTP／Artisan 进程和关停取消。三语文档构建、六项浏览器检查及 Rust 格式检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-task-background/`。
