@@ -1,6 +1,87 @@
 use openrust::process::{Command, Error, Factory};
 use openrust::time::ToSpan;
 
+#[tokio::test]
+async fn native_process_fake_is_visible_to_http_consumers_only_in_its_application() {
+    use openrust::{
+        foundation::configuration::Routing, process, support::facades::Route, testing::TestApp,
+    };
+
+    fn app() -> TestApp {
+        TestApp::create(|builder| {
+            builder.with_routing(Routing::default().routes(|| {
+                Route::get("/process-report", || async {
+                    let result = process::run(["report", "status"]).await?;
+                    Ok::<_, openrust::Error>(result.output().into_owned())
+                })?;
+                Ok(())
+            }))
+        })
+        .unwrap()
+    }
+
+    let mut left = app();
+    let mut right = app();
+    left.boot().await.unwrap();
+    right.boot().await.unwrap();
+    let left_fake = left
+        .app()
+        .scope(async {
+            process::fake()
+                .with("report *", "left")
+                .prevent_stray_processes()
+        })
+        .await;
+    let right_fake = right
+        .app()
+        .scope(async {
+            process::fake()
+                .with("report *", "right")
+                .prevent_stray_processes()
+        })
+        .await;
+
+    let (left_response, right_response) =
+        tokio::join!(left.get("/process-report"), right.get("/process-report"));
+    let left_response = left_response.unwrap();
+    let right_response = right_response.unwrap();
+    left_response.assert_ok();
+    right_response.assert_ok();
+    assert_eq!(left_response.text(), "left");
+    assert_eq!(right_response.text(), "right");
+    left_fake.assert_ran_times("report status", 1);
+    right_fake.assert_ran_times("report status", 1);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn native_process_wait_does_not_wait_for_background_descendants() {
+    use openrust::{process::Process, stream::StreamExt, testing::TestApp};
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let started = std::time::Instant::now();
+            let result = Process::shell("sleep 5 & printf started")
+                .run()
+                .await
+                .unwrap();
+            assert!(started.elapsed() < std::time::Duration::from_secs(2));
+            assert_eq!(result.output(), "started");
+            let mut running = Process::shell("(sleep 1; printf late) & printf early")
+                .start()
+                .unwrap();
+            let mut chunks = running.chunks();
+            let mut output = Vec::new();
+            while let Some(chunk) = chunks.next().await {
+                output.extend_from_slice(chunk.bytes());
+            }
+            assert_eq!(output, b"early");
+            assert!(running.wait().await.unwrap().successful());
+        })
+        .await;
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn native_process_logs_only_program_and_exit_status() {
