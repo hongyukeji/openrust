@@ -381,3 +381,7 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `6b91cb82db8e62b0c371df964cf5f2320d53f37c` 接续，核对固定上游 `crates/events/src/event/queued.rs`。实现 `event::Event<T>`、`QueuedListener`、`Queued<L>` 及类型化派发，注册接入已有事件 Dispatcher 和队列处理器。事务提交后判断 `should_queue`，载荷复用 Queueable 模型持久化和恢复，支持 QueueFake 与 RunsJobs。
 - 通过实际应用 Provider、提交和回滚、替身、独立 Artisan Worker 和单次执行入口验证条件入队、模型最新值和无重复派发。
 - Rust 1.95.0／WSL2、Redis 8.10.3 下完整 SQLite 类型化消费者 35 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过，三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-event-listener/`。当前使用现有 Dispatcher 的 `listen_queued` 注册入口，固定上游事件注册宏、同步类型化监听器及 EventFake 仍须实现和验收。
+## 类型化同步事件监听器及事务时机
+
+- 从 `a111113f00fb8c9a621032f42e78094391749005` 接续，对照固定上游 `Listener<E, Args>`、`Dispatcher::listen` 与 `listen_at_dispatch`，通过类型化入口注册至同一个应用事件服务，沿用现有依赖注入、队列及事务提交机制。
+- 实际 HTTP 请求及三库事务验证注入服务、事务外注册顺序、立即监听、提交后监听和回滚丢弃。Rust 1.95.0／WSL2、Redis 8.10.3 下 SQLite 完整类型化消费者 36 项通过，MySQL 8.4.13 与 PostgreSQL 18.7 各 1 项通过。三语构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-sync-events/`。接续事件宏、自动发现及测试替身。

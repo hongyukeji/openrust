@@ -318,6 +318,105 @@ impl openrust::support::ServiceProvider for TypedEventProvider {
     }
 }
 
+struct TypedSyncEvent(&'static str);
+
+async fn typed_sync_listener(
+    event: openrust::event::Event<TypedSyncEvent>,
+    recorded: Inject<MiddlewareEvents>,
+) {
+    recorded
+        .0
+        .lock()
+        .unwrap()
+        .push(format!("deferred:{}", event.0));
+}
+
+async fn typed_immediate_listener(
+    event: openrust::event::Event<TypedSyncEvent>,
+    recorded: Inject<MiddlewareEvents>,
+) -> openrust::Result<()> {
+    recorded
+        .0
+        .lock()
+        .unwrap()
+        .push(format!("immediate:{}", event.0));
+    Ok(())
+}
+
+#[tokio::test]
+async fn typed_sync_event_listeners_respect_transaction_timing() {
+    use openrust::event;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_services(|services| {
+                services.instance(MiddlewareEvents::default());
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/typed-event", || async {
+                    event::dispatch(TypedSyncEvent("http")).await?;
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        json!(true),
+                    )?)
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            event::Dispatcher::current()
+                .unwrap()
+                .listen(typed_sync_listener)
+                .listen_at_dispatch(typed_immediate_listener);
+        })
+        .await;
+    app.get("/typed-event").await.unwrap().assert_ok();
+    let recorded = app.app().make::<MiddlewareEvents>().await.unwrap();
+    assert_eq!(
+        *recorded.0.lock().unwrap(),
+        ["deferred:http", "immediate:http"]
+    );
+    app.app()
+        .scope(async {
+            let mut tx = Db::begin_transaction().await.unwrap();
+            tx.scope(|_| {
+                Box::pin(async {
+                    event::dispatch(TypedSyncEvent("rollback")).await.unwrap();
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+            assert_eq!(
+                *recorded.0.lock().unwrap(),
+                ["deferred:http", "immediate:http", "immediate:rollback"]
+            );
+            tx.roll_back(None).await.unwrap();
+            let mut tx = Db::begin_transaction().await.unwrap();
+            tx.scope(|_| {
+                Box::pin(async {
+                    event::dispatch(TypedSyncEvent("commit")).await.unwrap();
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+            assert_eq!(
+                recorded.0.lock().unwrap().last().unwrap(),
+                "immediate:commit"
+            );
+            tx.commit().await.unwrap();
+            assert_eq!(
+                recorded.0.lock().unwrap().last().unwrap(),
+                "deferred:commit"
+            );
+        })
+        .await;
+}
+
 #[tokio::test]
 async fn typed_event_listener_uses_queueable_models_and_actual_worker() {
     use openrust::{database::migrations::MigrationEntry, event, testing::RunsJobs};

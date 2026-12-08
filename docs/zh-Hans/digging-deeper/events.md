@@ -2,6 +2,8 @@
 
 类型化 `openrust::event` 接口支持包含 `Queueable` 字段的队列事件。实现 `QueuedListener`，在应用启动时通过 `Dispatcher::listen_queued::<L>()` 注册监听器，并使用 `event::dispatch(event).await?` 派发事件。监听器由队列 Worker 执行并恢复模型，`should_queue` 在活动事务提交后判断。测试中可通过 `queue::fake()` 检查 `Queued<L>`，或通过 `RunsJobs::job(Queued::<L>::new(event))` 执行单次尝试。
 
+通过 `event::Dispatcher::current()?.listen(handler)` 注册异步类型化监听函数，监听函数接收 `Event<T>` 和可选的注入服务或配置分区。监听器在活动事务提交后执行。使用 `listen_at_dispatch(handler)` 在事务内部执行监听器。事务外的监听器按注册顺序执行。
+
 ## 生成事件与监听器 {#generating-events-and-listeners}
 
 用 Artisan 生成事件和监听器模块。`--event` 指定事件类型，`--queued` 通过队列执行，`--test` 为监听器生成配套功能测试。传入 `--force` 可覆盖现有文件。

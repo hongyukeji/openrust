@@ -2,6 +2,8 @@
 
 型別化 `openrust::event` 介面支援包含 `Queueable` 欄位的佇列事件。實作 `QueuedListener`，在應用啟動時透過 `Dispatcher::listen_queued::<L>()` 註冊監聽器，並使用 `event::dispatch(event).await?` 派送事件。監聽器由佇列 Worker 執行並恢復模型，`should_queue` 在活動交易提交後判斷。測試中可透過 `queue::fake()` 檢查 `Queued<L>`，或透過 `RunsJobs::job(Queued::<L>::new(event))` 執行單次嘗試。
 
+透過 `event::Dispatcher::current()?.listen(handler)` 註冊非同步型別化監聽函式，監聽函式接收 `Event<T>` 和選用的注入服務或設定區段。監聽器在活動交易提交後執行。使用 `listen_at_dispatch(handler)` 在交易內部執行監聽器。交易外的監聽器依註冊順序執行。
+
 ## 產生事件與監聽器 {#generating-events-and-listeners}
 
 使用 Artisan 產生事件和監聽器模組。`--event` 指定事件型別，`--queued` 透過佇列執行，`--test` 為監聽器產生配套功能測試。傳入 `--force` 可覆寫現有檔案。
