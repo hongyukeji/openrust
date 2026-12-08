@@ -97,3 +97,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `93ba77c8698f6848698e2996bc396532c887e315` 接续，按固定上游保存启动时的公开及隐藏日志字段，每次推进在独立日志作用域中恢复字段。推进结束后释放作用域，兼容此前空上下文记录。
 - Rust 1.95.0／WSL2 的 `workflow_store` 八项通过。SQLite 实际 HTTP 和 Artisan Worker 消费者验证启动字段、隐藏字段、恢复请求的上下文隔离与重复推进后的输出。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-context/`。独立进程及生命周期事件监听的上下文专项仍待验收。
+
+## 定时休眠、等待超时与 Inbox
+
+- 从 `5ce9e598e9bed5c4a7d3300d2dac6412cf0fb91a` 接续，新增 HTTP 与 Artisan 消费者，使用应用时钟验证具名休眠在截止前不推进、截止后进入限时等待、等待超时后按原始投递顺序读取两个提前投递的 Inbox 值。
+- Rust 1.95.0／WSL2 的 `workflow_store` 九项通过。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-timed/`。真实延迟队列、独立进程和并发租约恢复仍待验收。

@@ -48,6 +48,99 @@ mod queue_migration {
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
+struct TimedWorkflow;
+
+#[openrust::workflow::workflow(name = "test.workflow.timed")]
+impl TimedWorkflow {
+    async fn handle(
+        self,
+        run: &openrust::workflow::Run,
+    ) -> openrust::Result<(Option<u32>, u32, u32)> {
+        use openrust::time::ToSpan;
+        run.sleep(10.seconds()).named("cooldown").await?;
+        let timeout = run
+            .wait_for::<u32>("timed-approval")
+            .timeout(5.seconds())
+            .await?;
+        let mut inbox = run.inbox_for::<u32>("timed-inbox");
+        let first = inbox.next().await?;
+        let second = inbox.next().await?;
+        Ok((timeout, first, second))
+    }
+}
+
+#[tokio::test]
+async fn timed_workflow_recovers_sleep_timeout_and_ordered_inbox() {
+    use openrust::workflow::{self, Resumed};
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en"})),
+                    (
+                        "workflow".into(),
+                        json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+                    ),
+                    ("queue".into(), json!({"default":"sync"})),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/timed-start", || async {
+                    let id = TimedWorkflow.start().claim("timed-inbox").await?;
+                    assert_eq!(
+                        workflow::resume("timed-inbox", 4u32).await?,
+                        Resumed::Delivered
+                    );
+                    assert_eq!(
+                        workflow::resume("timed-inbox", 9u32).await?,
+                        Resumed::Delivered
+                    );
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        id,
+                    )?)
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.freeze_time().await.unwrap();
+    let id: RunId = app.get("/timed-start").await.unwrap().json().unwrap();
+    let store = app
+        .app()
+        .make::<workflow::StoreManager>()
+        .await
+        .unwrap()
+        .store(None)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().status,
+        Status::Waiting
+    );
+    assert_eq!(store.entries(id).await.unwrap()[0].kind, Kind::Sleep);
+    app.travel(9).seconds().await.unwrap();
+    app.artisan(["workflow:recover"]).await.assert_successful();
+    assert_eq!(store.entries(id).await.unwrap().len(), 1);
+    app.travel(1).second().await.unwrap();
+    app.artisan(["workflow:recover"]).await.assert_successful();
+    assert_eq!(store.entries(id).await.unwrap().len(), 2);
+    app.travel(5).seconds().await.unwrap();
+    app.artisan(["workflow:recover"]).await.assert_successful();
+    let record = store.find(id).await.unwrap().unwrap();
+    assert_eq!(record.status, Status::Completed);
+    assert_eq!(record.output.as_deref(), Some("[null,4,9]"));
+    let entries = store.entries(id).await.unwrap();
+    assert_eq!(entries.len(), 4);
+    assert!(
+        entries
+            .iter()
+            .all(|entry| entry.status == EntryStatus::Completed)
+    );
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
 struct ContextWorkflow;
 
 #[openrust::workflow::workflow(name = "test.workflow.context", queue = "workflow")]

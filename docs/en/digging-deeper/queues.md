@@ -565,6 +565,8 @@ When starting or resuming a workflow within a database transaction, the operatio
 
 Each advance restores the public and hidden logging context saved when the run started. Values from the request that resumes a run remain in that request's context.
 
+Named sleeps retain their original deadline during replay. A timed wait returns `None` when its deadline passes without a value. `Run::inbox_for` reads values in delivery order, including values delivered before the first read when the token was claimed at startup.
+
 ## Job chaining {#job-chaining}
 
 Pass registered job payloads to `Bus::chain`. Call `dispatch().await` on the builder to dispatch the first job. On the database and Redis drivers, the worker acknowledges each successful job and enqueues the next one in a single storage operation. A retry or release pauses the chain at the current job. A permanent failure stops it. The sync driver runs the chain inline.
