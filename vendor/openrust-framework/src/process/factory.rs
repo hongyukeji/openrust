@@ -19,6 +19,7 @@ type Fake = dyn Fn(&RecordedProcess) -> Option<Result<ProcessResult>> + Send + S
 #[derive(Clone, Default)]
 pub struct Factory {
     testing: Arc<Mutex<Testing>>,
+    pub(super) scoped_fakes: Arc<super::fake::Fakes>,
 }
 
 #[derive(Default)]

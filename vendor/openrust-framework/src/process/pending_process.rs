@@ -81,6 +81,7 @@ pub struct PendingProcess {
     environment: IndexMap<OsString, Option<OsString>>,
     inherit_env: bool,
     input: Vec<u8>,
+    input_set: bool,
     timeout: Option<Duration>,
     idle_timeout: Option<Duration>,
     quiet: bool,
@@ -107,6 +108,7 @@ impl PendingProcess {
             environment: IndexMap::new(),
             inherit_env: true,
             input: Vec::new(),
+            input_set: false,
             timeout: Some(Duration::from_secs(60)),
             idle_timeout: None,
             quiet: false,
@@ -156,6 +158,7 @@ impl PendingProcess {
 
     pub fn input(mut self, bytes: impl Into<Vec<u8>>) -> Self {
         self.input = bytes.into();
+        self.input_set = true;
         self
     }
 
@@ -240,7 +243,7 @@ impl PendingProcess {
         let capture = piped && retain_output;
         let callback = callback.filter(|_| piped);
         let mut native = self.command.native()?;
-        if let Some(result) = self.factory.resolve_fake(|| RecordedProcess {
+        let recorded = || RecordedProcess {
             command: self.command.clone(),
             path: self.path.clone(),
             environment: self.environment.clone(),
@@ -250,12 +253,24 @@ impl PendingProcess {
             idle_timeout: self.idle_timeout,
             quiet: self.quiet,
             tty: self.tty,
-        })? {
+        };
+        if let Some(recording) = self.factory.scoped_fakes.active() {
+            let (result, timed_out) = recording.intercept(recorded(), self.input_set)?;
+            return Ok(InvokedProcess::fake(
+                self.command,
+                result,
+                callback,
+                capture,
+                Some(timed_out),
+            ));
+        }
+        if let Some(result) = self.factory.resolve_fake(recorded)? {
             return Ok(InvokedProcess::fake(
                 self.command,
                 result?,
                 callback,
                 capture,
+                None,
             ));
         }
         if let Some(path) = &self.path {

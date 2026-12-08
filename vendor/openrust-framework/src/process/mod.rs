@@ -17,6 +17,7 @@ pub(crate) use child::ChildGroup;
 pub(crate) use child::inherit_queue_process_group;
 mod facade;
 mod factory;
+mod fake;
 mod fake_description;
 mod invoked_process;
 mod pending_process;
@@ -28,6 +29,9 @@ pub(crate) mod windows_background;
 pub use facade::Process as ProcessFacade;
 pub(crate) use facade::ProcessServiceProvider;
 pub use factory::{Factory, ProcessAssertion, RecordedProcess};
+pub use fake::{
+    FakeHandler, FakeResult, FakeSequence, Invocation, ProcessFake, fake, result, sequence,
+};
 pub use fake_description::FakeProcessDescription;
 pub use invoked_process::{InvokedProcess, OutputStream, Signal};
 pub use native::{Output, OutputKind, Process, run};

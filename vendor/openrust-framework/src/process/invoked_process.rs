@@ -126,6 +126,7 @@ impl InvokedProcess {
         result: ProcessResult,
         mut callback: Option<OutputCallback>,
         capture: bool,
+        native_timeout: Option<bool>,
     ) -> Self {
         let output = Arc::new(LiveOutput::default());
         let fake = result.description.as_ref().map(|description| {
@@ -137,7 +138,16 @@ impl InvokedProcess {
                 (OutputStream::Stdout, result.stdout),
                 (OutputStream::Stderr, result.stderr),
             ] {
-                if !bytes.is_empty() {
+                if native_timeout.is_some() {
+                    for line in bytes.split_inclusive(|byte| *byte == b'\n') {
+                        record(
+                            capture.then_some(output.as_ref()),
+                            &mut callback,
+                            stream,
+                            line,
+                        );
+                    }
+                } else if !bytes.is_empty() {
                     record(
                         capture.then_some(output.as_ref()),
                         &mut callback,
@@ -155,7 +165,7 @@ impl InvokedProcess {
             task: None,
             completion: Some(Completion {
                 exit_code: result.exit_code,
-                idle_timeout: None,
+                idle_timeout: native_timeout.filter(|timed_out| *timed_out).map(|_| false),
             }),
             fake,
             capture,

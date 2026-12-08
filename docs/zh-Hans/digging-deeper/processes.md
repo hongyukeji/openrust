@@ -89,6 +89,23 @@ assert_eq!(result.output(), b"readycaught");
 
 ## 测试 {#testing}
 
+在应用上下文中保留 `process::fake()` 返回的句柄，在其存续期间执行待测代码。替身记录调用，默认对未匹配的命令返回空的成功结果，释放时恢复外层替身。首个匹配模式生效。参数数组的模式匹配及精确断言使用带 Shell 引号的命令行。
+
+```rust
+use openrust::process::{self, Process};
+
+let processes = process::fake()
+    .with("import *", process::result().output("finished").exit_code(0))
+    .with("status", process::sequence(["pending", "ready"]))
+    .prevent_stray_processes();
+let result = Process::new(["import", "data.csv"]).run().await?;
+assert!(result.successful());
+processes.assert_ran_where(|invocation| invocation.arguments().len() == 1);
+processes.assert_ran("import data.csv");
+```
+
+使用 `timed_out()` 模拟执行超时，使用 `failed_to_start(kind)` 模拟启动失败。序列耗尽后返回错误。各应用实例的调用记录彼此独立。
+
 fake 和调用记录属于各自的工厂。用 `prevent_stray_processes(true)` 使未匹配的调用在启动可执行文件前失败。
 
 ```rust

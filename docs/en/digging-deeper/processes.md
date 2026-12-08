@@ -89,6 +89,23 @@ assert_eq!(result.output(), b"readycaught");
 
 ## Testing {#testing}
 
+Within an application scope, retain the handle returned by `process::fake()` while exercising the code under test. It records invocations, returns an empty successful result for unmatched commands by default, and restores any enclosing fake when dropped. The first matching pattern wins. Patterns and exact assertions use the shell-quoted command line for argument arrays.
+
+```rust
+use openrust::process::{self, Process};
+
+let processes = process::fake()
+    .with("import *", process::result().output("finished").exit_code(0))
+    .with("status", process::sequence(["pending", "ready"]))
+    .prevent_stray_processes();
+let result = Process::new(["import", "data.csv"]).run().await?;
+assert!(result.successful());
+processes.assert_ran_where(|invocation| invocation.arguments().len() == 1);
+processes.assert_ran("import data.csv");
+```
+
+Use `timed_out()` to simulate an execution timeout and `failed_to_start(kind)` for a launch failure. A sequence returns an error when exhausted. Separate application instances have independent recordings.
+
 Fakes and recorded invocations belong to a single factory. Use `prevent_stray_processes(true)` to fail unmatched calls before launching an executable.
 
 ```rust

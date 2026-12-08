@@ -522,3 +522,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `2a6bcff9391574ccdd3a519b169daff2084618cb` 接续，核对固定上游 `src/process.rs` 和 `crates/schedule/src/process/mod.rs`。实现原生 `process::Process`、`process::run`、字面参数、显式 Shell、应用根路径和相对路径、环境及输出选项。已有门面通过 `support::facades::Process` 或 `process::ProcessFacade` 调用，内部使用者已迁移。
 - Rust 1.95.0／WSL2 的进程消费者二十项通过，包含真实原生构建器的应用路径与字面参数、既有进程和测试替身回归。三语构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-process-native/`。继续原生测试替身、运行中进程与失败类型契约。
+
+## 原生 ProcessFake
+
+- 从 `d1be5dda9a6dddddf77badd54540785ae07b439b` 接续，按固定上游 `crates/schedule/src/process/fake.rs` 与 `mod.rs` 实现应用级替身、字符串及闭包结果、序列、Invocation 记录与顺序断言。支持嵌套恢复、拒绝未匹配命令、显式空输入与 Shell 引号。超时在等待时返回并保留输出，启动失败在 start 返回，原生替身输出按行回调。
+- Rust 1.95.0／WSL2 的进程消费者二十一项通过，含应用隔离、默认及严格替身、序列耗尽、启动失败、超时逐行输出，以及既有 Artisan 和真实进程回归。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-process-fake/`。RunningProcess、结构化失败类型及公开 Debug 契约仍开放。

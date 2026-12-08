@@ -89,6 +89,23 @@ assert_eq!(result.output(), b"readycaught");
 
 ## 測試 {#testing}
 
+在應用程式上下文中保留 `process::fake()` 傳回的控制代碼，在其存續期間執行待測程式碼。替身記錄呼叫，預設對未匹配的命令傳回空的成功結果，釋放時恢復外層替身。首個匹配模式生效。參數陣列的模式匹配及精確斷言使用帶 Shell 引號的命令列。
+
+```rust
+use openrust::process::{self, Process};
+
+let processes = process::fake()
+    .with("import *", process::result().output("finished").exit_code(0))
+    .with("status", process::sequence(["pending", "ready"]))
+    .prevent_stray_processes();
+let result = Process::new(["import", "data.csv"]).run().await?;
+assert!(result.successful());
+processes.assert_ran_where(|invocation| invocation.arguments().len() == 1);
+processes.assert_ran("import data.csv");
+```
+
+使用 `timed_out()` 模擬執行逾時，使用 `failed_to_start(kind)` 模擬啟動失敗。序列耗盡後傳回錯誤。各應用程式執行個體的呼叫記錄彼此獨立。
+
 fake 與呼叫記錄屬於各自的工廠。用 `prevent_stray_processes(true)` 讓未比對的呼叫在啟動可執行檔之前失敗。
 
 ```rust
