@@ -555,6 +555,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 类型化配置 `openrust::config::workflow::Workflow` 定义具名存储设置。`WORKFLOW_STORE` 选择默认存储，`DB_WORKFLOW_CONNECTION` 指定数据库连接。内置配置名称为 `database` 和 `memory`，默认名称在应用启动时校验。使用 `./artisan config:show workflow` 查看配置。`openrust::workflow::store::MemoryStore` 已实现应用进程内的公开 `Store` 契约。使用 `openrust::workflow::store().await?` 解析默认存储，或使用 `StoreManager::store(Some(name))` 解析具名存储。通过 `services.workflow().extend(...)` 注册自定义驱动。`database` Store 将运行、步骤记录、等待及恢复值持久化到应用的工作流表。工作流执行与 Worker 接入仍待实现。
 
+使用 `openrust::workflow::find(id).await?` 读取运行及步骤记录，或使用 `openrust::workflow::waiting_for(token).await?` 查找等待中的运行。返回的 `RunInfo` 可以序列化为 JSON。使用 `openrust::workflow::cancel(id).reason("declined").await?` 取消活跃运行，可以附带取消理由。成功取消时返回 `true` 并派发 `RunCancelled` 事件，重复取消返回 `false`。
+
 ## 任务链 {#job-chaining}
 
 将已注册的任务载荷传给 `Bus::chain`，在构建器上调用 `dispatch().await` 派发首个任务。使用数据库或 Redis 驱动时，Worker 在同一次存储操作中确认当前任务成功并将下一项入队。重试或释放时，任务链停在当前任务。任务最终失败时，任务链停止。sync 驱动在当前进程内依次执行。

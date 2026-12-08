@@ -16,6 +16,70 @@ use openrust::{
 };
 use serde_json::json;
 
+#[tokio::test]
+async fn workflow_public_operations_read_and_cancel_a_waiting_run_over_http() {
+    use openrust::{
+        support::facades::Event,
+        workflow::{self, events::RunCancelled},
+    };
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en"})),
+                    (
+                        "workflow".into(),
+                        json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+                    ),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/workflow-operations", || async {
+                    let store = workflow::store().await?;
+                    let now = Timestamp::now();
+                    let id = RunId::generate();
+                    store.create(run(id, now)).await?;
+                    let Claim::Claimed { lease, .. } =
+                        store.claim(id, Duration::from_secs(30)).await?
+                    else {
+                        panic!("expected lease")
+                    };
+                    let mut entry = Entry::pending(Kind::Wait, "approval", now);
+                    entry.tries = 1;
+                    store.record(id, &lease, entry).await?;
+                    assert_eq!(
+                        store.wait(id, &lease, "approval", 1).await?,
+                        Waited::Waiting
+                    );
+                    store
+                        .release(id, &lease, Outcome::Waiting { wake_at: None }, now)
+                        .await?;
+                    let waiting = workflow::waiting_for("approval").await?.unwrap();
+                    assert_eq!(waiting.id(), id);
+                    assert_eq!(waiting.waiting_for().collect::<Vec<_>>(), ["approval"]);
+                    let events = Event::fake(&[RunCancelled::NAME])?;
+                    assert!(workflow::cancel(id).reason("declined").await?);
+                    assert!(!workflow::cancel(id).await?);
+                    events.assert_dispatched_times(RunCancelled::NAME, 1);
+                    assert!(workflow::waiting_for("approval").await?.is_none());
+                    let info = workflow::find(id).await?.unwrap();
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        info,
+                    )?)
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.get("/workflow-operations")
+        .await
+        .unwrap()
+        .assert_json_path("status", &json!("cancelled"))
+        .assert_json_path("error", &json!("declined"));
+}
+
 fn run(id: RunId, at: Timestamp) -> NewRun {
     NewRun::__starting(
         id,

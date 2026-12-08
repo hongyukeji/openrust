@@ -1,0 +1,90 @@
+use std::{future::IntoFuture, sync::Arc};
+
+use futures_util::future::BoxFuture;
+
+use super::{ErasedStore, RunId, RunInfo, StoreManager, events::RunCancelled, store};
+use crate::{
+    Result, fail,
+    foundation::Application,
+    support::facades::{App, Event, Facade},
+};
+
+async fn run_info(store: &dyn ErasedStore, id: RunId) -> Result<Option<RunInfo>> {
+    let Some(run) = store.find(id).await? else {
+        return Ok(None);
+    };
+    let entries = store.entries(id).await?;
+    Ok(Some(RunInfo::new(run, entries)))
+}
+
+/// 查询工作流运行及步骤快照。
+pub async fn find(id: RunId) -> Result<Option<RunInfo>> {
+    run_info(&*store().await?, id).await
+}
+
+/// 查询当前正在等待指定 token 的运行。
+pub async fn waiting_for(token: impl AsRef<str>) -> Result<Option<RunInfo>> {
+    let store = store().await?;
+    match store.waiting(token.as_ref()).await? {
+        Some(id) => run_info(&*store, id).await,
+        None => Ok(None),
+    }
+}
+
+/// 创建取消请求；在等待返回值时执行。
+pub fn cancel(id: RunId) -> PendingCancel {
+    let app = App::get_facade_application()
+        .map_err(crate::Error::from)
+        .and_then(|app| app.ok_or_else(|| fail("缺少工作流应用上下文")));
+    PendingCancel {
+        app,
+        id,
+        reason: None,
+    }
+}
+
+#[must_use = "必须等待取消请求以执行操作"]
+pub struct PendingCancel {
+    app: Result<Arc<Application>>,
+    id: RunId,
+    reason: Option<String>,
+}
+
+impl PendingCancel {
+    pub fn reason(mut self, reason: impl Into<String>) -> Self {
+        self.reason = Some(reason.into());
+        self
+    }
+}
+
+impl IntoFuture for PendingCancel {
+    type Output = Result<bool>;
+    type IntoFuture = BoxFuture<'static, Self::Output>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(async move {
+            let app = self.app?;
+            let active = Arc::clone(&app);
+            App::set_facade_application(Some(&active), async move {
+                let store = app.make::<StoreManager>().await?.store(None).await?;
+                let Some(run) = store.find(self.id).await? else {
+                    return Ok(false);
+                };
+                if !store
+                    .cancel(self.id, self.reason.clone(), crate::time::clock_timestamp())
+                    .await?
+                {
+                    return Ok(false);
+                }
+                Event::dispatch(RunCancelled {
+                    run_id: self.id,
+                    workflow: run.workflow,
+                    reason: self.reason,
+                })
+                .await?;
+                Ok(true)
+            })
+            .await
+        })
+    }
+}

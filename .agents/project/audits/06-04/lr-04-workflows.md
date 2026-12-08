@@ -57,3 +57,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `5a224eb1543bcd842888ef0a0e08fdfe51cc44ca` 接续，补齐 `list`、`cancel`、`retry`、`overdue`、`prune`，实现完整 Store trait 并接入默认数据库驱动解析。事务内校验终态，清理前复核候选记录，避免删除并发重试的运行。
 - Rust 1.95.0／WSL2 的 `workflow_tables` SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 三项实际通过。应用默认 Store 解析、属性筛选、待执行查询、失败重试、取消及终态清理均有消费者证据。三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-db-complete/`。独立 Worker、恢复命令、工作流运行状态机及完整并发故障专项仍开放。
+
+## 公开运行快照与取消入口
+
+- 从 `91d5f540315b8bf4fb346da407df9d76dac3a0a3` 接续，实现 `RunInfo`、`StepInfo`、`find`、`waiting_for`、`cancel` 和 `RunCancelled`，复用默认 Store 和应用事件派发器。
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test workflow_store`，四项通过。新增 HTTP 消费者验证等待 token 查询、步骤快照、取消理由、重复取消、取消事件单次派发、取消后 token 释放和 JSON 响应。三语文档构建和两个部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-operations/`。运行状态机、独立 Worker、其余生命周期事件、运维命令和测试替身继续开放。
