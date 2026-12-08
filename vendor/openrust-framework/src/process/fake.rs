@@ -139,13 +139,17 @@ impl FakeResult {
         self.timeout = false;
         self
     }
-    fn finish(self, invocation: Invocation) -> Result<(FactoryProcessResult, bool)> {
+    fn finish(
+        self,
+        invocation: Invocation,
+        native_api: bool,
+    ) -> Result<(FactoryProcessResult, bool)> {
         if let Some(kind) = self.start_error {
             return Err(Error::Io(kind.into()));
         }
         let mut result = Factory::result(self.output, self.error_output, self.exit_code);
         result.command = invocation.recorded.command;
-        if invocation.recorded.quiet || invocation.recorded.tty {
+        if !native_api && (invocation.recorded.quiet || invocation.recorded.tty) {
             result.stdout.clear();
             result.stderr.clear();
         }
@@ -251,6 +255,7 @@ impl Recording {
         &self,
         recorded: RecordedProcess,
         input_set: bool,
+        native_api: bool,
     ) -> Result<(FactoryProcessResult, bool)> {
         let invocation = Invocation::new(recorded, input_set);
         let (handler, prevent_stray) = {
@@ -272,7 +277,7 @@ impl Recording {
             None => FakeResult::default(),
         };
         self.state().ran.push(invocation.clone());
-        fake.finish(invocation)
+        fake.finish(invocation, native_api)
     }
 }
 

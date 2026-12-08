@@ -95,6 +95,7 @@ pub struct PendingProcess {
     inherit_env: bool,
     input: Vec<u8>,
     input_set: bool,
+    native_api: bool,
     timeout: Option<Duration>,
     idle_timeout: Option<Duration>,
     quiet: bool,
@@ -141,6 +142,7 @@ impl PendingProcess {
             inherit_env: true,
             input: Vec::new(),
             input_set: false,
+            native_api: false,
             timeout: Some(Duration::from_secs(60)),
             idle_timeout: None,
             quiet: false,
@@ -180,6 +182,7 @@ impl PendingProcess {
 
     pub(super) fn in_application(mut self, factory: Factory, root: PathBuf) -> Self {
         self.factory = factory;
+        self.native_api = true;
         self.path = Some(match self.path.take() {
             Some(path) if path.is_absolute() => path,
             Some(path) => root.join(path),
@@ -264,15 +267,15 @@ impl PendingProcess {
         retain_output: bool,
     ) -> Result<InvokedProcess> {
         tokio::runtime::Handle::try_current().map_err(io::Error::other)?;
-        if self.quiet && self.idle_timeout.is_some() {
+        if self.quiet && self.idle_timeout.is_some() && !self.native_api {
             return Err(Error::InvalidTimeout);
         }
         #[cfg(windows)]
         if self.shutdown_pipe && (!self.input.is_empty() || self.tty) {
             return Err(Error::InvalidCommand);
         }
-        let piped = self.captures_output();
-        let capture = piped && retain_output;
+        let piped = self.captures_output() || self.native_api;
+        let capture = self.captures_output() && retain_output;
         let callback = callback.filter(|_| piped);
         let mut native = self.command.native()?;
         let recorded = || RecordedProcess {
@@ -287,13 +290,15 @@ impl PendingProcess {
             tty: self.tty,
         };
         if let Some(recording) = self.factory.scoped_fakes.active() {
-            let (result, timed_out) = recording.intercept(recorded(), self.input_set)?;
+            let (result, timed_out) =
+                recording.intercept(recorded(), self.input_set, self.native_api)?;
+            let idle = self.timeout.is_none() && self.idle_timeout.is_some();
             return Ok(InvokedProcess::fake(
                 self.command,
                 result,
                 callback,
                 capture,
-                Some(timed_out),
+                Some((timed_out, idle)),
             ));
         }
         if let Some(result) = self.factory.resolve_fake(recorded)? {
@@ -338,12 +343,14 @@ impl PendingProcess {
             #[cfg(not(unix))]
             return Err(Error::TtyUnavailable);
         } else {
-            native.stdin(if self.input.is_empty() {
-                Stdio::null()
-            } else {
-                Stdio::piped()
-            });
-            if self.quiet {
+            native.stdin(
+                if self.input.is_empty() && !(self.native_api && self.input_set) {
+                    Stdio::null()
+                } else {
+                    Stdio::piped()
+                },
+            );
+            if self.quiet && !self.native_api {
                 native.stdout(Stdio::null()).stderr(Stdio::null());
             } else {
                 #[cfg(windows)]

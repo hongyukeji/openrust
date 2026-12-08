@@ -542,3 +542,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `8f0c5de1d8837fbc287caba670ed1b19cb538703` 接续，按固定上游补齐 Process、Invocation、FakeHandler 和 ProcessFake 的 Debug 实现。进程配置与调用记录包含命令、路径、时限和环境名称，省略环境值及输入。
 - Rust 1.95.0／WSL2 进程消费者二十五项通过，三语构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-process-debug/`。剩余平台与边界行为继续开放。
+
+## 原生进程安静模式与空闲时限
+
+- 从 `56260ff6b9c5a2b60e927e12a22803f16e558d06` 接续，按固定上游进程驱动实现安静模式依然交付输出块及跟踪空闲时限，补齐模拟空闲超时和启动失败的命令及路径上下文。
+- Rust 1.95.0／WSL2 进程消费者二十六项通过，三语构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-process-boundaries/`。UTF-8 流边界与其余平台验收继续开放。

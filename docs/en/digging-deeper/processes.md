@@ -23,6 +23,8 @@ Both `timeout` and `idle_timeout` accept native time spans, such as `5.minutes()
 
 ## Running asynchronously {#running-asynchronously}
 
+With the native process builder, `quietly()` discards retained output while still delivering chunks to an output callback or stream. Idle deadlines continue to track actual output. Launch errors preserve the original I/O error with the command and working directory as context.
+
 Native `ProcessResult` exposes the command line, an optional exit code, output text via `output()` and `error_output()`, and the original bytes via `output_bytes()` and `error_output_bytes()`. A signal-terminated process has no exit code. `ensure_successful()` returns a `ProcessFailed` containing the result on failure. When execution exceeds a deadline, downcast the application error to `ProcessTimedOut` to inspect the captured result, the limit and whether it was an idle timeout. Factory and facade consumers use `FactoryProcessResult`, which retains the command and byte-oriented methods.
 
 The native `Process::start()` returns a `RunningProcess`. Take its output stream once with `chunks()`, or use `wait_until` to consume chunks until a predicate matches. The stream contains the remaining chunks and the final result retains all captured output. The process ID remains available after the child exits.

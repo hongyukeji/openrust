@@ -1,6 +1,46 @@
 use openrust::process::{Command, Error, Factory};
 use openrust::time::ToSpan;
 
+#[cfg(unix)]
+#[tokio::test]
+async fn native_quiet_process_observes_output_and_idle_timeout() {
+    use openrust::{
+        process::{self, Process, ProcessTimedOut},
+        stream::StreamExt,
+        testing::TestApp,
+    };
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let mut running = Process::shell("printf ready; sleep 2")
+                .quietly()
+                .forever()
+                .idle_timeout(200.milliseconds())
+                .start()
+                .unwrap();
+            assert_eq!(running.chunks().next().await.unwrap().text(), "ready");
+            let error = running.wait().await.unwrap_err();
+            let timeout = error.downcast_ref::<ProcessTimedOut>().unwrap();
+            assert!(timeout.is_idle());
+            assert_eq!(timeout.timeout(), std::time::Duration::from_millis(200));
+            assert!(timeout.result().output_bytes().is_empty());
+            let _fake = process::fake().with("slow", process::result().output("ready").timed_out());
+            let error = Process::new(["slow"])
+                .quietly()
+                .forever()
+                .idle_timeout(1.second())
+                .run()
+                .await
+                .unwrap_err();
+            let timeout = error.downcast_ref::<ProcessTimedOut>().unwrap();
+            assert!(timeout.is_idle());
+            assert_eq!(timeout.timeout(), std::time::Duration::from_secs(1));
+            assert!(timeout.result().output_bytes().is_empty());
+        })
+        .await;
+}
+
 #[tokio::test]
 async fn native_process_debug_describes_configuration_without_input_or_env_values() {
     use openrust::{
@@ -117,8 +157,8 @@ async fn native_running_process_streams_unread_chunks_and_joins() {
                 .quietly()
                 .start()
                 .unwrap();
-            assert!(!quiet.wait_until(|_| true).await);
-            assert!(quiet.chunks().next().await.is_none());
+            assert!(quiet.wait_until(|output| output.text() == "ready\n").await);
+            assert_eq!(quiet.chunks().next().await.unwrap().text(), "finished\n");
             assert!(quiet.stop(1.second()).await.unwrap().output().is_empty());
         })
         .await;

@@ -127,7 +127,7 @@ impl InvokedProcess {
         result: FactoryProcessResult,
         mut callback: Option<OutputCallback>,
         capture: bool,
-        native_timeout: Option<bool>,
+        native_timeout: Option<(bool, bool)>,
     ) -> Self {
         let output = Arc::new(LiveOutput::default());
         let fake = result.description.as_ref().map(|description| {
@@ -167,7 +167,8 @@ impl InvokedProcess {
             completion: Some(Completion {
                 exit_code: result.exit_code,
                 actual_exit_code: result.actual_exit_code,
-                idle_timeout: native_timeout.filter(|timed_out| *timed_out).map(|_| false),
+                idle_timeout: native_timeout
+                    .and_then(|(timed_out, idle)| timed_out.then_some(idle)),
             }),
             fake,
             capture,
