@@ -1,5 +1,8 @@
 //! 类型化事件与队列监听器。
 
+pub(crate) mod fake;
+pub use fake::{EventFake, fake};
+
 use std::{fmt, future::Future, marker::PhantomData, ops::Deref, sync::Arc};
 
 use crate::{
@@ -59,6 +62,12 @@ pub struct __AtDispatch {
     pub type_id: fn() -> std::any::TypeId,
 }
 inventory::collect!(__AtDispatch);
+
+fn runs_at_dispatch<E: Send + Sync + 'static>() -> bool {
+    inventory::iter::<__AtDispatch>
+        .into_iter()
+        .any(|entry| (entry.type_id)() == std::any::TypeId::of::<E>())
+}
 
 /// 应用的类型化事件注册入口，和现有事件服务共享监听器。
 #[derive(Clone, Default)]
@@ -199,11 +208,7 @@ where
                 .clone();
             let listener = self.listener.clone();
             let call = async move { listener.call(event).await };
-            if self.at_dispatch
-                || inventory::iter::<__AtDispatch>
-                    .into_iter()
-                    .any(|entry| (entry.type_id)() == std::any::TypeId::of::<E>())
-            {
+            if self.at_dispatch || runs_at_dispatch::<E>() {
                 call.await
                     .map_err(|error| crate::events::EventError::Listener {
                         source: Box::from(error),
@@ -284,11 +289,52 @@ pub(crate) async fn dispatch_with_options<T: Send + Sync + 'static>(
     options: crate::broadcast::Options,
 ) -> Result<()> {
     let event = Arc::new(event);
+    let dispatcher = crate::support::facades::Event::dispatcher()?;
+    if !runs_at_dispatch::<T>()
+        && crate::database::Db::has_active_transaction()?
+        && dispatcher.typed_fakes.matching::<T>().is_some()
+    {
+        after_commit(Box::pin(dispatch_ready(event, options))).await?;
+        return Ok(());
+    }
+    Box::pin(dispatch_ready(event, options)).await
+}
+
+async fn dispatch_ready<T: Send + Sync + 'static>(
+    event: Arc<T>,
+    options: crate::broadcast::Options,
+) -> Result<()> {
+    let dispatcher = crate::support::facades::Event::dispatcher()?;
+    if let Some(recording) = dispatcher.typed_fakes.matching::<T>() {
+        recording.record(event);
+        return Ok(());
+    }
+    let wrapped = Event::__new(event.clone());
+    if dispatcher.record_matching_fake(Arc::new(wrapped)) {
+        return Ok(());
+    }
+    Box::pin(deliver(event, options)).await
+}
+
+async fn deliver<T: Send + Sync + 'static>(
+    event: Arc<T>,
+    options: crate::broadcast::Options,
+) -> Result<()> {
     if let Some(registration) = crate::broadcast::registration::<T>() {
         let event = event.clone();
-        after_commit(async move { registration.dispatch(event.as_ref(), options).await }).await?;
+        if runs_at_dispatch::<T>() {
+            Box::pin(registration.dispatch(event.as_ref(), options)).await?;
+        } else {
+            after_commit(Box::pin(async move {
+                Box::pin(registration.dispatch(event.as_ref(), options)).await
+            }))
+            .await?;
+        }
     }
-    crate::support::facades::Event::dispatch(Event::__new(event)).await?;
+    Box::pin(crate::support::facades::Event::dispatch(Event::__new(
+        event,
+    )))
+    .await?;
     Ok(())
 }
 
@@ -302,6 +348,7 @@ pub fn dispatch_background<T: Send + Sync + 'static>(event: T) -> Result<()> {
         .expect("dispatch_background 需要活动的应用作用域")
         .without_transactions();
     let tasks = owner.make::<crate::foundation::background::BackgroundTasks>()?;
+    let dispatcher = crate::support::facades::Event::dispatcher()?;
     let span = tracing::Span::current();
     let committed = crate::database::Db::has_active_transaction()?;
     let launch = move || -> Result<()> {
@@ -311,6 +358,14 @@ pub fn dispatch_background<T: Send + Sync + 'static>(event: T) -> Result<()> {
         let work = tasks
             .admit(committed)
             .ok_or_else(|| crate::fail("应用正在关闭，无法派发后台事件"))?;
+        if let Some(recording) = dispatcher.typed_fakes.matching::<T>() {
+            recording.record(Arc::new(event));
+            return Ok(());
+        }
+        let event = Arc::new(event);
+        if dispatcher.record_matching_fake(Arc::new(Event::__new(event.clone()))) {
+            return Ok(());
+        }
         runtime.spawn(
             async move {
                 tasks
@@ -321,7 +376,11 @@ pub fn dispatch_background<T: Send + Sync + 'static>(event: T) -> Result<()> {
                                 .ok()
                                 .flatten()
                                 == Some(serde_json::Value::Bool(true));
-                            let result = crate::errors::panic::catch(debug, dispatch(event)).await;
+                            let result = crate::errors::panic::catch(
+                                debug,
+                                deliver(event, crate::broadcast::Options::default()),
+                            )
+                            .await;
                             match result {
                                 Ok(Ok(())) => {}
                                 Ok(Err(error)) => {

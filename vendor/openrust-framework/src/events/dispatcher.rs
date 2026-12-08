@@ -93,6 +93,7 @@ pub struct Dispatcher {
     registrations: Arc<RwLock<Registrations>>,
     owner: Weak<Container>,
     pushed: Arc<PushedEvents>,
+    pub(crate) typed_fakes: Arc<crate::event::fake::Fakes>,
 }
 
 impl Dispatcher {
@@ -413,6 +414,16 @@ impl Dispatcher {
                     .clone()
             })
             .or_else(|| registrations.fake.clone())
+    }
+
+    pub(crate) fn record_matching_fake(&self, event: Arc<dyn Event>) -> bool {
+        let fake = self.active_fake(&self.read());
+        if let Some(fake) = fake.filter(|fake| fake.matches(event.as_ref())) {
+            fake.record(event);
+            true
+        } else {
+            false
+        }
     }
 
     async fn dispatch_event(

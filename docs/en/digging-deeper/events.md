@@ -128,6 +128,8 @@ Use `Event::defer(None, async { … })` to collect events and deliver them in or
 
 ## Testing {#testing}
 
+For typed events, install `event::fake()` inside the application scope and retain the returned `EventFake` while exercising the consumer. By default it records all typed events. Chain `only::<E>()` and `except::<E>()` to select and exclude types. Use `dispatched::<E>()` for a snapshot of typed payloads and `assert_dispatched`, `assert_dispatched_where`, `assert_dispatched_times`, `assert_not_dispatched`, `assert_not_dispatched_where`, or `assert_nothing_dispatched` to check the recorded dispatches. The fake suppresses listeners, queue jobs and typed broadcasts. Dispatches in a transaction are recorded after commit, unless the event declares `#[event(at_dispatch)]` for synchronous dispatch. Background dispatches are recorded after admission and, within a transaction, after commit. Rollback discards deferred events. Dropping the fake restores the previous application-level fake.
+
 `TestApp::fake_events` records selected dispatches in the fixture. Inside an active application scope you can also use `Event::fake`. Use an empty slice to select every event. Pass exact event names to limit the fake, or call `except` to let selected events reach their listeners.
 
 ```rust

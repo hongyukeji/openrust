@@ -879,6 +879,44 @@ async fn typed_pending_broadcast_uses_socket_and_queue_options() {
 }
 
 #[tokio::test]
+async fn typed_event_fake_intercepts_broadcast_before_delivery() {
+    let recorder = Arc::new(Recorder::default());
+    let root = tempfile::tempdir().unwrap();
+    let mut app = application_at(recorder.clone(), root.path());
+    app.boot().await.unwrap();
+    let db = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    create_jobs(&db).await;
+    app.scope(async {
+        let fake = openrust::event::fake();
+        openrust::broadcast::event(TypedBroadcastNotice {
+            id: 42,
+            internal: "hidden".into(),
+            private: "private".into(),
+        })
+        .except_socket("12.34")
+        .await
+        .unwrap();
+        TypedQueuedNotice { id: 43 }.dispatch_background().unwrap();
+        fake.assert_dispatched_where::<TypedBroadcastNotice>(|notice| notice.id == 42)
+            .assert_dispatched_where::<TypedQueuedNotice>(|notice| notice.id == 43);
+        assert!(recorder.delivered.lock().unwrap().is_empty());
+    })
+    .await;
+    let queue = app
+        .make::<QueueManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    assert_eq!(queue.size(Some("default")).await.unwrap(), 0);
+}
+
+#[tokio::test]
 async fn broadcast_deliveries_respect_transaction_boundaries_and_queue_retry() {
     let recorder = Arc::new(Recorder::default());
     let mut app = application(recorder.clone());

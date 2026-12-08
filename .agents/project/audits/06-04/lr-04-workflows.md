@@ -456,3 +456,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `22889618a38a35f2691c87a0cc9df47f1754500a` 接续，对齐 `Broadcast::broadcast_props`，复用已存在的 Inertia 实时属性协议合并机制，拒绝非对象属性和属性生成失败。
 - Rust 1.95.0／WSL2 下启用 `inertia` feature 的广播实际消费者七项通过，其中即时及真实 Artisan 队列投递携带一致属性载荷。关闭 feature 的广播套件五项、SQLite／Redis 类型化消费者 43 项、三语构建和六项浏览器检查均通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-broadcast-inertia/`。继续事件和广播测试替身及剩余诊断。
+
+## 类型化事件测试替身
+
+- 从 `9a0071c35b93a9da8e05f72bc66eec8704d25c5d` 接续，核对固定上游 `crates/events/src/event/fake.rs` 和 `tests/event_fakes.rs`，实现应用级 `event::fake()`、`EventFake`、类型选择、快照及七类派发断言。验证事务提交、回滚以及 `at_dispatch`、后台准入和嵌套替身恢复，拦截类型化广播及监听器。
+- Rust 1.95.0／WSL2 的 SQLite 专项一项、MySQL 8.4.13 和 PostgreSQL 18.7 各一项通过。SQLite／Redis 8.10.3 完整类型化消费者 44 项通过，两个由独立进程消费者启动的 fixture 保持 ignored。广播消费者六项、三语文档构建及两种部署路径的六项浏览器检查通过，改动 Rust 文件格式检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-fake/`。
+- 初次专项执行发现 debug 异步派发栈溢出，缩小派发 Future 大小后重跑通过。继续核对 HTTP／Artisan 应用隔离、并发与失败断言诊断、BroadcastFake、模型频道占位和编译诊断。

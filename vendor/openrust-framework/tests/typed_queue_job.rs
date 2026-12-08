@@ -340,6 +340,93 @@ async fn discovered_listener(
 struct ImmediateEvent;
 
 #[derive(openrust::event::Event)]
+struct FakeEvent(u64);
+
+#[tokio::test]
+async fn typed_event_fake_records_transaction_and_background_dispatch() {
+    use openrust::event;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_services(|services| {
+                services.instance(MiddlewareEvents::default());
+            })
+            .with_events(|events, _| {
+                events.listen(
+                    |event: event::Event<FakeEvent>, records: Inject<MiddlewareEvents>| async move {
+                        records.0.lock().unwrap().push(event.0.to_string());
+                    },
+                );
+            })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let records = app.app().make::<MiddlewareEvents>().await.unwrap();
+    app.app()
+        .scope(async {
+            let events = event::fake();
+            let mut tx = Db::begin_transaction().await.unwrap();
+            tx.scope(|_| {
+                Box::pin(async {
+                    FakeEvent(1).dispatch().await.unwrap();
+                    ImmediateEvent.dispatch().await.unwrap();
+                    FakeEvent(2).dispatch_background().unwrap();
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+            events
+                .assert_not_dispatched::<FakeEvent>()
+                .assert_dispatched::<ImmediateEvent>();
+            tx.roll_back(None).await.unwrap();
+            events.assert_not_dispatched::<FakeEvent>();
+            let mut tx = Db::begin_transaction().await.unwrap();
+            tx.scope(|_| {
+                Box::pin(async {
+                    FakeEvent(3).dispatch().await.unwrap();
+                    FakeEvent(4).dispatch_background().unwrap();
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+            events.assert_not_dispatched::<FakeEvent>();
+            tx.commit().await.unwrap();
+            FakeEvent(5).dispatch_background().unwrap();
+            events
+                .assert_dispatched_times::<FakeEvent>(3)
+                .assert_dispatched_where::<FakeEvent>(|event| event.0 == 4)
+                .assert_not_dispatched_where::<FakeEvent>(|event| event.0 == 2);
+            assert_eq!(
+                events
+                    .dispatched::<FakeEvent>()
+                    .iter()
+                    .map(|event| event.0)
+                    .collect::<Vec<_>>(),
+                [3, 4, 5]
+            );
+            let nested = event::fake().only::<ImmediateEvent>().except::<FakeEvent>();
+            FakeEvent(6).dispatch().await.unwrap();
+            nested.assert_nothing_dispatched();
+            assert_eq!(*records.0.lock().unwrap(), ["6"]);
+            drop(nested);
+            FakeEvent(7).dispatch().await.unwrap();
+            events.assert_dispatched_times::<FakeEvent>(4);
+            let snapshot = events.dispatched::<FakeEvent>();
+            drop(events);
+            FakeEvent(8).dispatch().await.unwrap();
+            assert_eq!(snapshot.last().unwrap().0, 7);
+            assert_eq!(*records.0.lock().unwrap(), ["6", "8"]);
+            let final_fake = event::fake();
+            app.app().begin_shutdown();
+            assert!(FakeEvent(9).dispatch_background().is_err());
+            final_fake.assert_nothing_dispatched();
+        })
+        .await;
+}
+
+#[derive(openrust::event::Event)]
 struct BackgroundEvent(&'static str);
 
 #[tokio::test]
