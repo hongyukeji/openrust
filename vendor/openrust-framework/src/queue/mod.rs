@@ -30,10 +30,13 @@ pub(crate) mod isolated_job;
 mod job_popper;
 mod typed_job;
 #[doc(hidden)]
+pub use crate::workflow::{__WorkflowResult as __JobResult, __resolve_dependency};
+#[doc(hidden)]
 pub use inventory as __inventory;
+pub use openrust_routing_macros::job;
 #[doc(hidden)]
 pub use typed_job::__Registration;
-pub use typed_job::{Attempt, Job, JobId, PendingDispatch, dispatch};
+pub use typed_job::{Attempt, Job, JobId, PendingDispatch, dispatch, dispatch_sync};
 mod lifecycle_queue;
 pub use job_popper::{JobPopCallback, JobPopper};
 pub mod jobs;

@@ -16,6 +16,7 @@ mod embed;
 mod factory;
 mod feature;
 mod input_scalar;
+mod job;
 mod join_row;
 mod middleware;
 mod model;
@@ -33,6 +34,14 @@ mod status;
 mod testing;
 mod validation;
 mod workflow;
+
+/// 声明类型化队列任务并注册 Worker 处理器。
+#[proc_macro_attribute]
+pub fn job(args: TokenStream, input: TokenStream) -> TokenStream {
+    job::expand(args.into(), parse_macro_input!(input as ItemImpl))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 /// 将队列输入字段编码为 JSON，模型字段保存其主键。
 #[proc_macro_derive(Queueable, attributes(serde))]

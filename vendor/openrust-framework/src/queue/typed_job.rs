@@ -36,6 +36,10 @@ pub trait Job: Queueable {
     fn dispatch(self) -> PendingDispatch<Self> {
         dispatch(self)
     }
+
+    fn dispatch_sync(self) -> impl Future<Output = Result<()>> + Send {
+        dispatch_sync(self)
+    }
 }
 
 #[derive(
@@ -213,6 +217,15 @@ pub fn dispatch<J: Job>(job: J) -> PendingDispatch<J> {
     }
 }
 
+/// 在当前进程中使用同步队列执行任务。
+pub async fn dispatch_sync<J: Job>(job: J) -> Result<()> {
+    dispatch(job)
+        .on_connection("sync")
+        .send(true)
+        .await
+        .map(drop)
+}
+
 #[must_use = "必须等待任务派发"]
 pub struct PendingDispatch<J> {
     job: J,
@@ -248,7 +261,7 @@ impl<J: Job> PendingDispatch<J> {
         self
     }
 
-    async fn send(mut self) -> Result<JobId> {
+    async fn send(mut self, immediate: bool) -> Result<JobId> {
         let settings = J::options();
         self.options.queue = self.options.queue.or_else(|| settings.queue.clone());
         let data = super::__queueable::store("job", J::NAME, &self.job, &mut Default::default())?;
@@ -268,7 +281,7 @@ impl<J: Job> PendingDispatch<J> {
         }
         let id = payload.uuid().parse()?;
         let options = self.options;
-        if crate::database::Db::has_active_transaction()? {
+        if !immediate && crate::database::Db::has_active_transaction()? {
             crate::database::Db::after_commit(move || async move {
                 QueueFacade::dispatch(payload, options, None)
                     .await
@@ -289,6 +302,6 @@ impl<J: Job> IntoFuture for PendingDispatch<J> {
     type Output = Result<JobId>;
     type IntoFuture = BoxFuture<'static, Self::Output>;
     fn into_future(self) -> Self::IntoFuture {
-        Box::pin(self.send())
+        Box::pin(self.send(false))
     }
 }

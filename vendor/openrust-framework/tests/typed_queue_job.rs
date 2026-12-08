@@ -17,14 +17,9 @@ struct Notice {
     message: String,
 }
 
-impl Job for Notice {
-    const NAME: &'static str = "test.typed.notice";
-    fn options() -> JobOptions {
-        JobOptions::new().queue("notices").tries(3)
-    }
-
-    async fn handle(self, attempt: &Attempt) -> openrust::Result<()> {
-        let recorded: Inject<Recorded> = openrust::workflow::__resolve_dependency().await?;
+#[queue::job(name = "test.typed.notice", queue = "notices", tries = 3, max_errors = 2, backoff = [1.seconds(), 5.seconds()], timeout = 20.seconds(), retry_for = 60.seconds())]
+impl Notice {
+    async fn handle(self, recorded: Inject<Recorded>, attempt: &Attempt) -> openrust::Result<()> {
         recorded.0.lock().unwrap().push((
             attempt.id(),
             attempt.connection().into(),
@@ -35,8 +30,6 @@ impl Job for Notice {
         Ok(())
     }
 }
-
-queue::__inventory::submit! { queue::__Registration::new::<Notice>() }
 
 #[tokio::test]
 async fn typed_job_dispatches_through_the_actual_http_queue() {
@@ -70,8 +63,30 @@ async fn typed_job_dispatches_through_the_actual_http_queue() {
     .unwrap();
     let id: JobId = app.get("/typed-job").await.unwrap().json().unwrap();
     let recorded = app.app().make::<Recorded>().await.unwrap();
+    assert_eq!(Notice::NAME, "test.typed.notice");
+    let options: JobOptions = Notice::options();
+    assert_eq!(options.max_tries, Some(3));
+    assert_eq!(options.max_exceptions, Some(2));
+    assert_eq!(
+        options.backoff,
+        vec![
+            std::time::Duration::from_secs(1),
+            std::time::Duration::from_secs(5)
+        ]
+    );
     assert_eq!(
         *recorded.0.lock().unwrap(),
         vec![(id, "sync".into(), "notices".into(), 1, "hello".into())]
     );
+    app.app()
+        .scope(async {
+            Notice {
+                message: "sync".into(),
+            }
+            .dispatch_sync()
+            .await
+            .unwrap();
+        })
+        .await;
+    assert_eq!(recorded.0.lock().unwrap()[1].4, "sync");
 }

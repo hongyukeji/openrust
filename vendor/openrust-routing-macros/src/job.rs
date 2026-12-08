@@ -1,0 +1,182 @@
+use proc_macro2::TokenStream;
+use quote::{format_ident, quote, quote_spanned};
+use std::collections::HashSet;
+use syn::{
+    Error, Expr, FnArg, ImplItem, ImplItemFn, ItemImpl, LitStr, Type, parse::Parser,
+    spanned::Spanned,
+};
+
+pub(super) fn expand(args: TokenStream, item: ItemImpl) -> syn::Result<TokenStream> {
+    let mut seen = HashSet::new();
+    let mut name = None::<LitStr>;
+    let mut setters = Vec::new();
+    syn::meta::parser(|meta| {
+        let option = meta
+            .path
+            .get_ident()
+            .map(ToString::to_string)
+            .unwrap_or_default();
+        if !seen.insert(option.clone()) {
+            return Err(meta.error("重复的队列任务选项"));
+        }
+        match option.as_str() {
+            "name" => name = Some(meta.value()?.parse()?),
+            "queue" => {
+                let value: LitStr = meta.value()?.parse()?;
+                setters.push(quote!(.queue(#value)));
+            }
+            "tries" | "max_errors" => {
+                let value: syn::LitInt = meta.value()?.parse()?;
+                if value.base10_parse::<u32>()? == 0 {
+                    return Err(meta.error("次数须大于零"));
+                }
+                let method = format_ident!("{option}");
+                setters.push(quote!(.#method(#value)));
+            }
+            "backoff" => {
+                let value: Expr = meta.value()?.parse()?;
+                match value {
+                    Expr::Array(array) => setters.push(quote!(.backoff(#array))),
+                    value => setters.push(quote!(.backoff([#value]))),
+                }
+            }
+            "timeout" | "retry_for" => {
+                let value: Expr = meta.value()?.parse()?;
+                let method = format_ident!("{option}");
+                setters.push(quote!(.#method(#value)));
+            }
+            "fail_when_missing_models" => setters.push(quote!(.fail_when_missing_models())),
+            _ => return Err(meta.error("未知的队列任务选项")),
+        }
+        Ok(())
+    })
+    .parse2(args)?;
+    if item.trait_.is_some()
+        || !item.generics.params.is_empty()
+        || item.generics.where_clause.is_some()
+    {
+        return Err(Error::new_spanned(
+            &item,
+            "队列任务属性须用于无泛型的固有 impl",
+        ));
+    }
+    let ty = &item.self_ty;
+    let Type::Path(path) = ty.as_ref() else {
+        return Err(Error::new_spanned(ty, "队列任务需要具名结构体"));
+    };
+    let ident = &path
+        .path
+        .segments
+        .last()
+        .ok_or_else(|| Error::new_spanned(ty, "队列任务需要具名结构体"))?
+        .ident;
+    let name = name.map_or_else(
+        || quote!(concat!(module_path!(), "::", stringify!(#ident))),
+        |name| quote!(#name),
+    );
+    let handle = method(&item, "handle")?
+        .ok_or_else(|| Error::new_spanned(ty, "队列任务需要 async handle 方法"))?;
+    let handle_call = call(ty, handle, false)?;
+    let failed = method(&item, "failed")?.map(|method| {
+        let call = call(ty, method, true)?;
+        Ok::<_, Error>(quote! {
+            async fn failed(self, __job_error: &::openrust::Error, __job_attempt: &::openrust::queue::Attempt) -> ::openrust::Result<()> { #call }
+        })
+    }).transpose()?;
+    Ok(quote! {
+        #item
+        impl ::openrust::queue::Job for #ty {
+            const NAME: &'static str = #name;
+            fn options() -> ::openrust::queue::JobOptions {
+                #[allow(unused_imports)] use ::openrust::time::ToSpan as _;
+                ::openrust::queue::JobOptions::new() #(#setters)*
+            }
+            async fn handle(self, __job_attempt: &::openrust::queue::Attempt) -> ::openrust::Result<()> { #handle_call }
+            #failed
+        }
+        impl #ty {
+            pub fn dispatch(self) -> ::openrust::queue::PendingDispatch<Self> {
+                ::openrust::queue::dispatch(self)
+            }
+            pub fn dispatch_sync(self) -> impl ::std::future::Future<Output = ::openrust::Result<()>> + Send {
+                ::openrust::queue::dispatch_sync(self)
+            }
+        }
+        ::openrust::queue::__inventory::submit! { ::openrust::queue::__Registration::new::<#ty>() }
+    })
+}
+
+fn method<'a>(item: &'a ItemImpl, name: &str) -> syn::Result<Option<&'a ImplItemFn>> {
+    let Some(method) = item.items.iter().find_map(|item| match item {
+        ImplItem::Fn(method) if method.sig.ident == name => Some(method),
+        _ => None,
+    }) else {
+        return Ok(None);
+    };
+    let sig = &method.sig;
+    if sig.asyncness.is_none()
+        || sig.unsafety.is_some()
+        || sig.abi.is_some()
+        || !sig.generics.params.is_empty()
+        || !matches!(sig.inputs.first(), Some(FnArg::Receiver(receiver)) if receiver.reference.is_none() && receiver.colon_token.is_none())
+    {
+        return Err(Error::new_spanned(
+            sig,
+            "队列任务方法须为无泛型且消费 self 的安全 async 方法",
+        ));
+    }
+    Ok(Some(method))
+}
+
+fn call(ty: &Type, method: &ImplItemFn, failed: bool) -> syn::Result<TokenStream> {
+    let mut provided = HashSet::new();
+    let mut resolve = Vec::new();
+    let mut values = Vec::new();
+    for (index, argument) in method.sig.inputs.iter().skip(1).enumerate() {
+        let FnArg::Typed(argument) = argument else {
+            return Err(Error::new_spanned(
+                argument,
+                "队列任务方法仅能有一个 self 参数",
+            ));
+        };
+        let ty = argument.ty.as_ref();
+        if let Type::Reference(reference) = ty
+            && reference.mutability.is_none()
+            && let Type::Path(path) = reference.elem.as_ref()
+        {
+            let name = path
+                .path
+                .segments
+                .last()
+                .map(|segment| segment.ident.to_string())
+                .unwrap_or_default();
+            if name == "Attempt" || (failed && name == "Error") {
+                if !provided.insert(name.clone()) {
+                    return Err(Error::new_spanned(ty, format!("只能接收一个 &{name}")));
+                }
+                values.push(if name == "Attempt" {
+                    quote!(__job_attempt)
+                } else {
+                    quote!(__job_error)
+                });
+                continue;
+            }
+        }
+        if matches!(ty, Type::Path(path) if path.path.segments.last().is_some_and(|segment| segment.ident == "Inject" || segment.ident == "Section"))
+        {
+            let local = format_ident!("__job_dependency_{index}");
+            resolve.push(quote_spanned!(ty.span()=> let #local = ::openrust::queue::__resolve_dependency::<#ty>().await?;));
+            values.push(quote!(#local));
+        } else {
+            return Err(Error::new_spanned(
+                ty,
+                "队列任务方法参数须为 Inject<T>、Section<T>、&Attempt 或失败方法的 &Error",
+            ));
+        }
+    }
+    let name = &method.sig.ident;
+    Ok(quote! {
+        #(#resolve)*
+        ::openrust::queue::__JobResult::into_result(<#ty>::#name(self, #(#values),*).await)
+    })
+}
