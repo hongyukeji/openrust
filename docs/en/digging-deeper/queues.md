@@ -6,6 +6,8 @@ Declare a typed job with `#[openrust::queue::job]` on an inherent implementation
 
 Use `debounce_for` to delay dispatches and retain the latest job for each debounce ID. Define `debounce_id(&self)` to distinguish records and `max_wait` to limit the waiting window. An explicit dispatch delay takes precedence. Synchronous jobs bypass debounce. The waiting window resets when the handler starts, so middleware that releases the job before entering the handler preserves the window.
 
+Use `queue::chain((first, second)).then(more).await?` to dispatch a typed chain. Each job may be supplied individually, in a tuple, or as an iterator of jobs of the same type. The chain supports `on_connection`, `on_queue` and `delay` for the initial job. A debounced successor registers its waiting window when the previous job succeeds. A superseded job stops its chain.
+
 Define a synchronous `middleware(&self)` method to select middleware from the restored job data. Return a `Middleware`, a tuple, an optional middleware, or a `MiddlewareGroup`. The first middleware wraps subsequent middleware and the handler through `Next::run().await`. Use `#[openrust::queue::middleware]` on an async function returning `openrust::Result<()>`. Services, configuration sections and `&Attempt` go before `Next`; owned constructor parameters go after it.
 
 Artisan creates job modules under `app/jobs`. A queued job carries serializable data and registers a handler for the worker. A `--sync` job executes directly when its `dispatch` future is awaited. Use `--test` for a matching feature test and `--force` to overwrite existing files.

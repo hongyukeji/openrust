@@ -275,6 +275,161 @@ impl DebouncedRecord {
 }
 
 #[derive(queue::Queueable)]
+struct ChainRecord(String);
+
+#[queue::job(name = "test.typed.chain-record", queue = "people")]
+impl ChainRecord {
+    async fn handle(self) -> openrust::Result<()> {
+        Db::connection(None)?
+            .statement(
+                "INSERT INTO typed_job_records (name) VALUES (?)",
+                &[self.0.into()],
+            )
+            .await?;
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn typed_chain_dispatches_each_debounced_step_at_its_turn() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            let queue::ChainDispatched::Job(first) = queue::chain(DebouncedRecord {
+                key: "chain".into(),
+                message: "old".into(),
+            })
+            .then(ChainRecord("must-not-run".into()))
+            .await
+            .unwrap();
+            let queue::ChainDispatched::Job(second) = queue::chain((
+                ChainRecord("first-link".into()),
+                DebouncedRecord {
+                    key: "chain".into(),
+                    message: "latest".into(),
+                },
+            ))
+            .then([
+                ChainRecord("third-link".into()),
+                ChainRecord("fourth-link".into()),
+            ])
+            .await
+            .unwrap();
+            assert_ne!(first, second);
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 2);
+            assert!(queue::chain(Vec::<ChainRecord>::new()).await.is_err());
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    app.app()
+        .scope(async {
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 2);
+        })
+        .await;
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    for _ in 0..4 {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                4
+            );
+            for name in ["first-link", "latest", "third-link", "fourth-link"] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+            }
+            queue::chain((
+                DebouncedRecord {
+                    key: "sync".into(),
+                    message: "sync-first".into(),
+                },
+                DebouncedRecord {
+                    key: "sync".into(),
+                    message: "sync-second".into(),
+                },
+            ))
+            .on_connection("sync")
+            .await
+            .unwrap();
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                6
+            );
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[derive(queue::Queueable)]
 struct RetriedRecord {
     message: String,
     retry: bool,

@@ -25,9 +25,36 @@ pub(super) async fn dispatch(
         payload.debounce_id = None;
         return QueueFacade::dispatch(payload, options, None).await;
     }
-    let (Some((latest, since)), Some(delay)) = (keys(&payload), payload.options().debounce_for)
+    let claim = claim(&mut payload, &mut options).await?;
+    let result = QueueFacade::dispatch(payload, options, None).await;
+    if result.is_err()
+        && let Some(claim) = claim
+    {
+        claim.release().await;
+    }
+    result
+}
+
+pub(super) struct Claim {
+    latest: String,
+    id: Value,
+}
+
+impl Claim {
+    pub(super) async fn release(self) {
+        if Cache::get(&self.latest).await.ok().flatten() == Some(self.id) {
+            let _ = Cache::forget(&self.latest).await;
+        }
+    }
+}
+
+pub(super) async fn claim(
+    payload: &mut Payload,
+    options: &mut DispatchOptions,
+) -> QueueResult<Option<Claim>> {
+    let (Some((latest, since)), Some(delay)) = (keys(payload), payload.options().debounce_for)
     else {
-        return QueueFacade::dispatch(payload, options, None).await;
+        return Ok(None);
     };
     let max_wait = payload.options().max_wait;
     let ttl = delay
@@ -38,35 +65,45 @@ pub(super) async fn dispatch(
     if !Cache::put(&latest, &id, ttl).await.map_err(backend)? {
         return Err(super::QueueError::InvalidConfiguration);
     }
-    let mut waited = false;
-    if let Some(max_wait) = max_wait {
+    let claim = Claim { latest, id };
+    let waited = async {
+        let Some(max_wait) = max_wait else {
+            return Ok(false);
+        };
         let now = crate::time::clock_timestamp().as_second();
-        if !Cache::add(&since, &Value::from(now), ttl)
+        if Cache::add(&since, &Value::from(now), ttl)
             .await
             .map_err(backend)?
         {
-            waited = Cache::get(&since)
-                .await
-                .map_err(backend)?
-                .and_then(|value| value.as_i64())
-                .is_some_and(|first| {
-                    now.saturating_sub(first)
-                        >= i64::try_from(max_wait.as_secs()).unwrap_or(i64::MAX)
-                });
+            return Ok(false);
         }
+        let waited = Cache::get(&since)
+            .await
+            .map_err(backend)?
+            .and_then(|value| value.as_i64())
+            .is_some_and(|first| {
+                now.saturating_sub(first) >= i64::try_from(max_wait.as_secs()).unwrap_or(i64::MAX)
+            });
         if waited {
             Cache::forget(&since).await.map_err(backend)?;
-            payload.debounce_id = None;
         }
+        Ok(waited)
+    }
+    .await;
+    let waited = match waited {
+        Ok(waited) => waited,
+        Err(error) => {
+            claim.release().await;
+            return Err(error);
+        }
+    };
+    if waited {
+        payload.debounce_id = None;
     }
     if options.delay.is_none() {
-        options = options.delay(if waited { Duration::ZERO } else { delay });
+        options.delay = Some(if waited { Duration::ZERO } else { delay }.into());
     }
-    let result = QueueFacade::dispatch(payload, options, None).await;
-    if result.is_err() && Cache::get(&latest).await.ok().flatten() == Some(id) {
-        let _ = Cache::forget(&latest).await;
-    }
-    result
+    Ok(Some(claim))
 }
 
 pub(super) async fn superseded(payload: &Payload) -> bool {

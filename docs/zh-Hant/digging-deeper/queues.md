@@ -6,6 +6,8 @@
 
 使用 `debounce_for` 延遲派送，並按去抖 ID 保留最新工作。定義 `debounce_id(&self)` 區分紀錄，使用 `max_wait` 限制等待視窗。明確派送延遲優先，同步工作略過去抖。處理器開始執行時重設等待視窗，中介軟體在進入處理器前釋放工作時保留該視窗。
 
+使用 `queue::chain((first, second)).then(more).await?` 派送型別化工作鏈。支援單一工作、工作元組及相同型別工作的迭代器，可透過 `on_connection`、`on_queue` 選擇工作鏈的連線和佇列，並使用 `delay` 延遲第一個工作。後續去抖工作在前一個工作成功後登記等待視窗。被取代的工作停止所屬工作鏈。
+
 定義同步 `middleware(&self)` 方法，根據恢復後的工作資料選擇中介層。可傳回 `Middleware`、元組、選用中介層或 `MiddlewareGroup`。首個中介層透過 `Next::run().await` 包裝後續中介層和處理方法。 在傳回 `openrust::Result<()>` 的非同步函式上使用 `#[openrust::queue::middleware]`。服務、設定區段與 `&Attempt` 位於 `Next` 前，擁有所有權的建構參數位於其後。
 
 Artisan 在 `app/jobs` 下產生工作模組。佇列工作攜帶可序列化資料並註冊 Worker 所需的處理器。用 `--sync` 產生的工作在等待其 `dispatch` Future 時直接執行。`--test` 產生配套功能測試，`--force` 覆寫現有檔案。

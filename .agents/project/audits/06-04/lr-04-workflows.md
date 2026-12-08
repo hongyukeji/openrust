@@ -229,3 +229,10 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `3409b39df310944a2780df5b758cf84981adb039` 接续，核对固定 Rust 上游 `queue/job.rs` 的 `run` 以及 `tests/queue_debounce.rs` 的最大等待用例，将等待窗口清理移入真正进入类型化处理器时的执行流程。
 - 独立 Worker 在中间件释放任务后保留等待窗口，时钟推进至最大等待时间后新任务立即派发，经实际 Artisan Worker 执行且旧任务仍处于等待状态。
 - Rust 1.95.0／WSL2 下 SQLite 类型化任务消费者 5 项、MySQL 8.4.13 和 PostgreSQL 18.7 去抖专项各 2 项通过。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-debounce-middleware/`。
+
+## 类型化任务链和链式去抖
+
+- 从 `154a6bd149bca53cd245dc09c27e4349a81a694e` 接续，核对固定上游 `queue/chain.rs`、`queue/debounce.rs` 及 `tests/queue_debounce.rs`。新增等待式 `queue::chain`、`IntoJobs`、`PendingChain::then`、连接及队列选择、首任务延迟、首任务 ID。复用既有持久化载荷与原子链推进。
+- SQLite、MySQL 8.4.13、PostgreSQL 18.7 下真实数据库 Artisan Worker 验证首任务与后续步骤的独立去抖登记、被替代链的停止、连续步骤执行以及同步队列略过去抖。首次验收使用应用时钟推进，观察到数据库队列基于数据库真实时间仍未到期，改用真实延迟后通过。
+- Rust 1.95.0／WSL2 下 SQLite 类型化任务消费者 6 项通过，MySQL 与 PostgreSQL 专项各 1 项通过，队列及 Worker 回归合计 16 项通过（外部服务条件以测试配置为准）。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-chain/`。
+- 类型化链回调、批次作为链步骤、Attempt 动态编辑、事务及不同连接路由专项继续登记，现有 Bus 公开契约保留。

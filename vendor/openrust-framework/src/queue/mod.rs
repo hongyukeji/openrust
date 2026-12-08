@@ -29,7 +29,9 @@ pub mod failed;
 mod failover_queue;
 pub(crate) mod isolated_job;
 mod job_popper;
+mod typed_chain;
 mod typed_job;
+pub use typed_chain::{ChainDispatched, IntoJobs, PendingChain, chain};
 mod typed_middleware;
 #[doc(hidden)]
 pub use crate::workflow::{__WorkflowResult as __JobResult, __resolve_dependency};

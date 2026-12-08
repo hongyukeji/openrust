@@ -1102,20 +1102,31 @@ impl Worker {
         if job.payload().chained_batch.is_none()
             && let Some(next) = edited_next.or_else(|| job.payload().next_chain_job())
         {
-            let next = next.for_dispatch().into_owned();
+            let mut next = next.for_dispatch().into_owned();
             if next.chain_route.is_none() && next.dispatch_options.is_none() {
                 return job.advance_chain(&next).await;
             }
             let manager = self.app.make::<QueueManager>()?;
-            let options = next.chain_options(job.get_connection_name(), job.get_queue());
+            let mut options = next.chain_options(job.get_connection_name(), job.get_queue());
             let target = options
                 .connection
                 .as_deref()
                 .unwrap_or(job.get_connection_name());
             if target == job.get_connection_name() {
-                return job
+                let claim = application_scope(
+                    self.app.clone(),
+                    super::debounce::claim(&mut next, &mut options),
+                )
+                .await?;
+                let result = job
                     .advance_chain_to(&next, options.queue.as_deref(), options.delay)
                     .await;
+                if result.is_err()
+                    && let Some(claim) = claim
+                {
+                    application_scope(self.app.clone(), claim.release()).await;
+                }
+                return result;
             }
             isolated_scope(self.app.clone(), async {
                 use crate::log::context::Context;
@@ -1123,7 +1134,11 @@ impl Worker {
                 Context::hooks()
                     .map_err(super::backend)?
                     .hydrate(&next.context, &context);
-                manager.dispatch(next, options, None).await
+                if next.debounce_id.is_some() {
+                    super::debounce::dispatch(next, options).await
+                } else {
+                    manager.dispatch(next, options, None).await
+                }
             })
             .await?;
             return job.delete().await;

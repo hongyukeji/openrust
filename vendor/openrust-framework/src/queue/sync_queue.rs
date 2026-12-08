@@ -45,6 +45,14 @@ impl SyncQueue {
             let mut next = None;
             loop {
                 let job = next.as_ref().unwrap_or(payload);
+                let mut inline_payload;
+                let job = if job.debounce_id.is_some() {
+                    inline_payload = job.clone();
+                    inline_payload.debounce_id = None;
+                    &inline_payload
+                } else {
+                    job
+                };
                 use crate::foundation::observability::{self, JobOutcome, Operation, Outcome};
                 let (discarded, released) = observability::begin(
                     &owner,
@@ -85,9 +93,13 @@ impl SyncQueue {
                     if connection.get_connection_name() != self.name {
                         options.connection = Some(connection.get_connection_name().to_owned());
                         let successor = next.take().expect("successor is present");
-                        manager
-                            .dispatch(successor, options, context.transaction())
-                            .await?;
+                        if successor.debounce_id.is_some() && context.transaction().is_none() {
+                            super::debounce::dispatch(successor, options).await?;
+                        } else {
+                            manager
+                                .dispatch(successor, options, context.transaction())
+                                .await?;
+                        }
                         return Ok(None);
                     }
                     context.queue = queue_name(options.queue.as_deref(), "default")?.to_owned();

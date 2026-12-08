@@ -252,6 +252,41 @@ pub async fn dispatch_sync<J: Job>(job: J) -> Result<()> {
         .map(drop)
 }
 
+pub(super) fn encode_job<J: Job>(job: &J) -> Result<Payload> {
+    let settings = J::options();
+    let data = super::__queueable::store("job", J::NAME, job, &mut Default::default())?;
+    let mut payload = Payload::new(J::NAME, data)?;
+    if !settings.fail_when_missing_models {
+        payload = payload.delete_when_missing_models();
+    }
+    if settings.debounce_for.is_some() {
+        payload.debounce_id = Some(job.debounce_id());
+    }
+    Ok(payload.with_options(settings))
+}
+
+pub(super) async fn dispatch_payload(
+    payload: Payload,
+    options: DispatchOptions,
+    immediate: bool,
+) -> Result<JobId> {
+    let id = payload.uuid().parse()?;
+    if !immediate && crate::database::Db::has_active_transaction()? {
+        crate::database::Db::after_commit(move || async move {
+            super::debounce::dispatch(payload, options)
+                .await
+                .map(drop)
+                .map_err(|error| crate::database::DatabaseError::AfterCommit {
+                    source: Box::new(error),
+                })
+        })
+        .await?;
+    } else {
+        super::debounce::dispatch(payload, options).await?;
+    }
+    Ok(id)
+}
+
 #[must_use = "必须等待任务派发"]
 pub struct PendingDispatch<J> {
     job: J,
@@ -288,17 +323,14 @@ impl<J: Job> PendingDispatch<J> {
     }
 
     async fn send(mut self, immediate: bool) -> Result<JobId> {
-        let settings = J::options();
-        self.options.queue = self.options.queue.or_else(|| settings.queue.clone());
-        let data = super::__queueable::store("job", J::NAME, &self.job, &mut Default::default())?;
-        let mut payload = Payload::new(J::NAME, data)?;
-        if !settings.fail_when_missing_models {
-            payload = payload.delete_when_missing_models();
+        let mut payload = encode_job(&self.job)?;
+        self.options.queue = self
+            .options
+            .queue
+            .or_else(|| payload.options().queue.clone());
+        if immediate {
+            payload.debounce_id = None;
         }
-        if settings.debounce_for.is_some() && !immediate {
-            payload.debounce_id = Some(self.job.debounce_id());
-        }
-        payload = payload.with_options(settings);
         if let Some(group) = self.group {
             payload = payload.on_group(group);
         }
@@ -308,22 +340,7 @@ impl<J: Job> PendingDispatch<J> {
         if let Some(name) = self.display_name {
             payload = payload.with_display_name(name);
         }
-        let id = payload.uuid().parse()?;
-        let options = self.options;
-        if !immediate && crate::database::Db::has_active_transaction()? {
-            crate::database::Db::after_commit(move || async move {
-                super::debounce::dispatch(payload, options)
-                    .await
-                    .map(drop)
-                    .map_err(|error| crate::database::DatabaseError::AfterCommit {
-                        source: Box::new(error),
-                    })
-            })
-            .await?;
-        } else {
-            super::debounce::dispatch(payload, options).await?;
-        }
-        Ok(id)
+        dispatch_payload(payload, self.options, immediate).await
     }
 }
 

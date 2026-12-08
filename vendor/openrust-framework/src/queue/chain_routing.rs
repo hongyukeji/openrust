@@ -66,7 +66,10 @@ impl Payload {
             connection: job
                 .and_then(|job| job.connection.clone())
                 .or(defaults.connection),
-            queue: job.and_then(|job| job.queue.clone()).or(defaults.queue),
+            queue: job
+                .and_then(|job| job.queue.clone())
+                .or(defaults.queue)
+                .or_else(|| self.options().queue.clone()),
             delay: job.and_then(|job| job.delay).or(defaults.delay),
             after_commit: self.dispatch_after_commit().or(defaults.after_commit),
         }
