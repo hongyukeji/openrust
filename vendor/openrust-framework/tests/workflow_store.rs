@@ -50,6 +50,9 @@ mod queue_migration {
 #[tokio::test]
 async fn workflow_signed_resume_link_delivers_to_waiting_run() {
     use openrust::workflow;
+    async fn confirmation(resume: workflow::Resume<u32>) -> openrust::Result<String> {
+        Ok(format!("{}:{:?}", resume.value, resume.outcome))
+    }
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|_, _| {
@@ -71,17 +74,24 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
                     let id = ReplayWorkflow.start().await?;
                     let link = workflow::resume_url("replay-approval", 2u32)?.to_string();
                     let webhook = workflow::webhook_url("replay-approval")?.to_string();
+                    let custom = workflow::resume_url("replay-approval", 2u32)?.respond(confirmation, ())?.to_string();
+                    let expired = workflow::resume_url("replay-approval", 2u32)?.expires(Timestamp::UNIX_EPOCH).to_string();
                     Ok::<_, openrust::Error>(openrust::http::Response::json(
                         openrust::http::StatusCode::OK,
-                        json!({"id":id,"link":link,"webhook":webhook}),
+                        json!({"id":id,"link":link,"webhook":webhook,"custom":custom,"expired":expired}),
                     )?)
                 })?;
+                Route::get("/workflow-confirmation", confirmation)?;
                 Ok(())
             }))
     })
     .unwrap();
     let started: serde_json::Value = app.get("/start-link").await.unwrap().json().unwrap();
     let link = started["link"].as_str().unwrap();
+    app.get(started["expired"].as_str().unwrap())
+        .await
+        .unwrap()
+        .assert_status(403);
     app.call(
         http::Request::head(link)
             .body(openrust::http::Body::empty())
@@ -121,6 +131,13 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
         store.find(id).await.unwrap().unwrap().output.as_deref(),
         Some("42")
     );
+    let started: serde_json::Value = app.get("/start-link").await.unwrap().json().unwrap();
+    let custom = started["custom"].as_str().unwrap();
+    app.get(custom)
+        .await
+        .unwrap()
+        .assert_status(200)
+        .assert_content("2:Delivered");
 }
 
 fn workflow_worker_config(

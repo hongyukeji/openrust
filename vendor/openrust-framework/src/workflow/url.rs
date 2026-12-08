@@ -8,7 +8,10 @@ use crate::{
     Result,
     contracts::routing::UrlGenerator as _,
     http::{FromRequest, HttpError, Method, Request, StatusCode},
-    routing::{RouteParameter, Router, RoutingError, SignatureMode, UrlGenerator, UrlResult},
+    routing::{
+        HandlerId, RouteHandler, RouteParameter, Router, RoutingError, SignatureMode, UrlError,
+        UrlGenerator, UrlResult,
+    },
     support::facades::Url,
     time::Moment,
 };
@@ -34,6 +37,7 @@ pub struct ResumeUrl {
     token: String,
     value: Option<String>,
     expiration: Option<SystemTime>,
+    target: Option<String>,
 }
 
 impl ResumeUrl {
@@ -43,6 +47,7 @@ impl ResumeUrl {
             token,
             value,
             expiration: None,
+            target: None,
         };
         link.url()?;
         Ok(link)
@@ -53,13 +58,45 @@ impl ResumeUrl {
         self
     }
 
+    /// 将签名链接指向接收类型化恢复值的应用处理器。
+    pub fn respond<H, Arguments>(
+        mut self,
+        handler: H,
+        parameters: impl crate::url::RouteParams,
+    ) -> Result<Self>
+    where
+        H: RouteHandler<Arguments>,
+        Arguments: TakesResume,
+    {
+        let target = crate::url::route_from(&self.generator, HandlerId::of(handler), parameters)?;
+        let parsed = crate::routing::valid_http_url(&target)?;
+        if parsed
+            .query_pairs()
+            .any(|(name, _)| name == TOKEN || name == VALUE)
+        {
+            return Err(UrlError::ReservedSignatureParameter.into());
+        }
+        self.target = Some(target);
+        self.url()?;
+        Ok(self)
+    }
+
     fn url(&self) -> UrlResult<String> {
         let mut parameters = vec![RouteParameter::named(TOKEN, self.token.clone())];
         if let Some(value) = &self.value {
             parameters.push(RouteParameter::named(VALUE, value.clone()));
         }
-        self.generator
-            .signed_route(ROUTE, &parameters, self.expiration, SignatureMode::Absolute)
+        if let Some(target) = &self.target {
+            self.generator
+                .signed_absolute_url(target, &parameters, self.expiration)
+        } else {
+            self.generator.signed_route(
+                ROUTE,
+                &parameters,
+                self.expiration,
+                SignatureMode::Absolute,
+            )
+        }
     }
 }
 
@@ -93,6 +130,32 @@ pub struct Resume<T> {
     pub outcome: Resumed,
 }
 
+#[doc(hidden)]
+pub trait TakesResume {}
+
+macro_rules! takes_resume {
+    ($($arg:ident),*) => {
+        impl<$($arg,)* V> TakesResume for ($($arg,)* Resume<V>,) {}
+    };
+}
+
+takes_resume!();
+takes_resume!(A);
+takes_resume!(A, B);
+takes_resume!(A, B, C);
+takes_resume!(A, B, C, D);
+takes_resume!(A, B, C, D, E);
+takes_resume!(A, B, C, D, E, F);
+takes_resume!(A, B, C, D, E, F, G);
+takes_resume!(A, B, C, D, E, F, G, H);
+takes_resume!(A, B, C, D, E, F, G, H, I);
+takes_resume!(A, B, C, D, E, F, G, H, I, J);
+takes_resume!(A, B, C, D, E, F, G, H, I, J, K);
+takes_resume!(A, B, C, D, E, F, G, H, I, J, K, L);
+takes_resume!(A, B, C, D, E, F, G, H, I, J, K, L, M);
+takes_resume!(A, B, C, D, E, F, G, H, I, J, K, L, M, N);
+takes_resume!(A, B, C, D, E, F, G, H, I, J, K, L, M, N, O);
+
 impl<T: DeserializeOwned + Send + 'static> FromRequest for Resume<T> {
     async fn from_request(request: &mut Request) -> std::result::Result<Self, HttpError> {
         if request.method() != Method::GET && request.method() != Method::POST {
@@ -106,6 +169,15 @@ impl<T: DeserializeOwned + Send + 'static> FromRequest for Resume<T> {
         let query: Vec<(String, String)> =
             serde_urlencoded::from_str(request.uri().query().unwrap_or_default())
                 .map_err(|_| HttpError::InvalidRequest)?;
+        if query.iter().any(|(key, value)| {
+            key == "expires"
+                && value
+                    .parse::<u64>()
+                    .ok()
+                    .is_none_or(|timestamp| timestamp == 0)
+        }) {
+            return Err(HttpError::InvalidSignature);
+        }
         let token = query
             .iter()
             .find(|(key, _)| key == TOKEN)

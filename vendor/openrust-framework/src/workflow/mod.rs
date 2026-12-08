@@ -39,6 +39,8 @@ pub use run::{
 pub use start::{PendingStart, Started};
 pub use tables::WorkflowTables;
 pub use token::Token;
+#[doc(hidden)]
+pub use url::TakesResume;
 pub(crate) use url::register_routes;
 pub use url::{Resume, ResumeUrl, resume_url, webhook_url};
 

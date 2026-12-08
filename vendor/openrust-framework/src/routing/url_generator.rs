@@ -340,6 +340,26 @@ impl UrlGenerator {
         })
     }
 
+    pub(crate) fn signed_absolute_url(
+        &self,
+        target: &str,
+        parameters: &[RouteParameter],
+        expiration: Option<SystemTime>,
+    ) -> UrlResult<String> {
+        let parsed = valid_http_url(target)?;
+        if parsed
+            .query_pairs()
+            .any(|(name, _)| name == "expires" || name == "signature")
+        {
+            return Err(UrlError::ReservedSignatureParameter);
+        }
+        self.sign_route_url(parameters, expiration, |parameters| {
+            let query = query_string(parameters, true)?;
+            let separator = if target.contains('?') { "&" } else { "?" };
+            Ok(format!("{target}{separator}{query}"))
+        })
+    }
+
     pub(crate) fn current_time(&self) -> SystemTime {
         crate::support::utc_now_for(self.owner.upgrade().as_deref()).into()
     }

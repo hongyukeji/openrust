@@ -127,3 +127,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `58585fcc3088390f66b8ea07a28b1ff786142cd3` 接续，复用应用 URL 签名及请求抽取契约，实现 `resume_url`、`webhook_url`、`ResumeUrl::expires`、`Resume<T>`，在默认路由处理固定值及 JSON 正文。`Wait` 与 `Inbox` 提供链接生成方法。
 - Rust 1.95.0／WSL2 的 `workflow_store` 十项通过。实际 HTTP 验收固定值链接、JSON 回调、HEAD 返回 405、终态后返回 404 以及工作流输出。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-urls/`。自定义响应路由、过期和无效签名的拒绝行为及类型化抽取器专项仍待验收。
+
+## 签名恢复链接的自定义响应与有效期
+
+- 从 `300afcffe1f385e0c0aaa4d689353bded5f0b27c` 接续，复用现有 URL 签名实现 `ResumeUrl::respond`，约束应用处理器的最后一个参数为 `Resume<T>`，并强化工作流有效期校验。
+- Rust 1.95.0／WSL2 的 `workflow_signed_resume_link_delivers_to_waiting_run` 定向 HTTP 消费者通过，覆盖默认恢复、JSON 回调、自定义响应、过期拒绝及终态查询。三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-respond/`。自定义路由参数组合和拒绝行为的扩展覆盖仍待继续。
