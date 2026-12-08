@@ -34,7 +34,7 @@ struct WorkflowContext {
 }
 
 /// 保存启动请求的公开与隐藏上下文。
-pub(super) fn encode_context() -> Result<String> {
+pub(crate) fn encode_context() -> Result<String> {
     let context = crate::log::context::Context::repository()?;
     Ok(serde_json::to_string(&WorkflowContext {
         logged: context.all(),

@@ -39,6 +39,7 @@ mod response_metadata;
 mod session_assertions;
 mod time;
 mod view_data;
+mod workflow;
 
 pub use app::{ResponseCaptureOptions, TestApp};
 pub use assertable_json::AssertableJson;
@@ -57,6 +58,7 @@ pub use response_metadata::{ResponseOffset, ViewExpectation};
 pub use session_assertions::SessionExpectation;
 pub use time::Wormhole;
 pub use view_data::ViewDataKey;
+pub use workflow::{RunsWorkflows, TestRun, TestWorkflow};
 
 #[doc(hidden)]
 pub fn __run<F: std::future::Future>(future: F) -> F::Output {
@@ -124,7 +126,9 @@ pub use parallel::{
 
 /// 应用测试常用的类型与宏。
 pub mod prelude {
-    pub use super::{MakesHttpRequests, TestApp, TestCommand, TestRequest, TestResponse};
+    pub use super::{
+        MakesHttpRequests, RunsWorkflows, TestApp, TestCommand, TestRequest, TestResponse,
+    };
     pub use crate::prelude::*;
     pub use serde_json::json;
 }

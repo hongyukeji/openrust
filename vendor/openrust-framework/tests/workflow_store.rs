@@ -814,6 +814,99 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
 }
 
 #[tokio::test]
+async fn application_workflow_test_runner_advances_without_queue() {
+    use openrust::{
+        testing::RunsWorkflows,
+        time::ToSpan,
+        workflow::{self, Token},
+    };
+
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct TestRunnerWorkflow;
+
+    #[openrust::workflow::workflow(name = "test.workflow.runner")]
+    impl TestRunnerWorkflow {
+        async fn handle(self, run: &workflow::Run) -> openrust::Result<u32> {
+            let initial = run
+                .step("external", async {
+                    panic!("替换步骤不应执行业务操作");
+                    #[allow(unreachable_code)]
+                    Ok(0u32)
+                })
+                .await?;
+            run.sleep(10.seconds()).named("pause").await?;
+            let value = run.wait_for::<u32>("runner-confirmation").await?;
+            let extra = run
+                .step("retry", async {
+                    if workflow::current_step().attempt() == 1 {
+                        return Err(openrust::fail("temporary failure"));
+                    }
+                    Ok(2u32)
+                })
+                .tries(2)
+                .backoff([5.seconds()])
+                .await?;
+            Ok(initial + value + extra)
+        }
+    }
+
+    let app = TestApp::create(|builder| {
+        builder.with_config(|root, env| {
+            let mut config = workflow_worker_config(root, env)?;
+            config.insert(
+                "workflow".into(),
+                json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+            );
+            Ok(config)
+        })
+    })
+    .unwrap();
+    let application = app.app();
+    application.freeze_time();
+    let token = Token::<u32>::new("runner-confirmation");
+    let run = application
+        .workflow(TestRunnerWorkflow)
+        .with_step("external", 40u32)
+        .claim(&token)
+        .await;
+    run.assert_sleeping()
+        .assert_step_ran("external")
+        .assert_step_not_ran("retry");
+    assert_eq!(run.info().unwrap().id(), run.id());
+    run.resume(&token, 1).await.assert_sleeping();
+    application.travel(10.seconds());
+    run.advance()
+        .await
+        .assert_retrying("retry")
+        .assert_step_tries("retry", 1);
+    application.travel(5.seconds());
+    run.advance()
+        .await
+        .assert_step_tries("retry", 2)
+        .assert_completed_with(43u32);
+
+    let waiting = application
+        .workflow(TestRunnerWorkflow)
+        .with_step("external", 40u32)
+        .await;
+    application.travel(10.seconds());
+    waiting.advance().await.assert_waiting_for(&token);
+    waiting.resume(&token, 3).await.assert_retrying("retry");
+    application.travel(5.seconds());
+    waiting
+        .advance()
+        .await
+        .assert_completed()
+        .assert_completed_with(45u32);
+
+    let failed = application.workflow(FailingWorkflow).await;
+    failed
+        .assert_failed()
+        .assert_failed_with("declined")
+        .assert_step_tries("decline", 1);
+}
+
+#[tokio::test]
 async fn workflow_fake_records_http_starts_and_transaction_commits() {
     use openrust::{database::Db, workflow};
 

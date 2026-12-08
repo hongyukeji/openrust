@@ -18,6 +18,7 @@ mod tables;
 mod token;
 mod url;
 
+pub(crate) use advance::encode_context;
 pub(crate) use service_provider::WorkflowServiceProvider;
 
 #[doc(hidden)]

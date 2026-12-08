@@ -73,7 +73,7 @@ impl __Registration {
         }
     }
 
-    pub(super) fn find(name: &str) -> Result<&'static Self> {
+    pub(crate) fn find(name: &str) -> Result<&'static Self> {
         inventory::iter::<Self>
             .into_iter()
             .find(|entry| entry.name == name)

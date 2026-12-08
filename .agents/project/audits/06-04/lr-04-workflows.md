@@ -137,3 +137,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `3e8f89bf5724e1d380dc42cf722b70f2c7c3e5f5` 接续，核对固定上游 `crates/workflow/src/workflow/fake.rs` 与启动入口，实现 `workflow::fake()`、`WorkflowFake` 及五个公开记录与断言方法。替身按应用隔离，支持嵌套恢复，启动返回临时 ID 并跳过 Store 和 Queue，事务提交后才记录启动。输入通过当前项目的序列化契约恢复，Queueable 模型恢复仍待对齐。
 - Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 11 项通过，独立 Artisan Worker 夹具由父测试实际执行。新 HTTP 消费者覆盖类型化输入断言、无持久运行、嵌套替身、应用隔离、事务提交与回滚及释放后恢复真实启动。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-fake/`。`RunsWorkflows`、`TestWorkflow`、`TestRun` 仍待实现和验收。
+
+## 应用级工作流测试入口
+
+- 从 `e18eb901bfb581abd7e7d2f158e3cf499ecf5b32` 接续，核对固定上游 `src/testing/workflow.rs` 的 `RunsWorkflows`、`TestWorkflow`、`TestRun` 全部公开方法。复用真实 Store、Advance 和应用时钟，在测试进程内直接创建、推进、投递及读取，不派发队列任务。公开输入仍沿用本地序列化契约。
+- Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 12 项通过，独立 Worker 夹具由父测试运行。新增应用消费者覆盖替换外部步骤、提前 token 投递、状态快照、休眠及时间推进、等待恢复、重试次数和完成/失败断言。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-test-runner/`。下一批核对 Queueable 模型恢复和剩余签名路由拒绝条件。

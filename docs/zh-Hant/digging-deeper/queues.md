@@ -565,6 +565,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 在應用程式測試上下文中，使用 `workflow::fake()` 記錄工作流程啟動，期間不持久化執行或派發工作。傳送測試請求時持有傳回的 `WorkflowFake`。使用 `started::<W>()`、`assert_started::<W>()`、`assert_started_times::<W>(count)`、`assert_started_where::<W>(predicate)` 或 `assert_nothing_started()` 檢查記錄的輸入。交易內啟動在提交後記錄，回滾則捨棄。各應用程式獨立持有測試替身。釋放巢狀替身將恢復上一層替身，釋放最後一個替身將恢復實際啟動行為。
 
+匯入 `openrust::testing::RunsWorkflows` 並等候 `app.workflow(input)`，即可在測試程序中儲存和推進工作流程。使用 `with_step(name, output)` 取代外部操作，使用 `claim(token)` 允許提前投遞。傳回的 `TestRun` 提供 `id()` 和 `info()`，呼叫 `advance().await` 或 `resume(token, value).await` 推進執行。推進休眠或重試前可調整應用程式時鐘。使用 `assert_completed_with`、`assert_failed_with`、`assert_sleeping`、`assert_waiting_for`、`assert_retrying`、`assert_step_ran`、`assert_step_not_ran` 和 `assert_step_tries` 斷言執行及步驟狀態。
+
 每次推進都會恢復啟動時儲存的公開與隱藏日誌上下文。觸發恢復的請求繼續使用自己的上下文值。
 
 具名休眠在重播時保留原始截止時間。限時等候在截止前未收到值時傳回 `None`。`Run::inbox_for` 依投遞順序讀取恢復值，啟動時預先領取 token 後，也能讀取首次等候前投遞的值。在應用程式排程計畫中註冊 `schedule.command("workflow:recover", []).every_minute()`，每分鐘恢復逾期執行。
