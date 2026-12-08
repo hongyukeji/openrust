@@ -1682,6 +1682,27 @@ async fn typed_batch_acknowledges_settled_member_redelivery() {
 
 #[tokio::test]
 async fn typed_nested_batch_resumes_terminal_continuation_after_worker_exit() {
+    verify_nested_terminal_recovery(NestedTerminalOutcome::Succeeded).await;
+}
+
+#[tokio::test]
+async fn typed_nested_batch_resumes_failed_continuation_after_worker_exit() {
+    verify_nested_terminal_recovery(NestedTerminalOutcome::Failed).await;
+}
+
+#[tokio::test]
+async fn typed_nested_batch_resumes_cancelled_continuation_after_worker_exit() {
+    verify_nested_terminal_recovery(NestedTerminalOutcome::Cancelled).await;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NestedTerminalOutcome {
+    Succeeded,
+    Failed,
+    Cancelled,
+}
+
+async fn verify_nested_terminal_recovery(outcome: NestedTerminalOutcome) {
     use openrust::database::migrations::MigrationEntry;
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
         "database/migrations/0001_queue.rs",
@@ -1704,21 +1725,31 @@ async fn typed_nested_batch_resumes_terminal_continuation_after_worker_exit() {
                 .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
                 .await
                 .unwrap();
-            queue::batch(
+            let child = match outcome {
+                NestedTerminalOutcome::Failed => {
+                    queue::batch(FailingChainRecord).catch(BatchRecord("child-terminal".into()))
+                }
+                _ => queue::batch(ChainRecord("child-job".into())),
+            }
+            .name("child-terminal")
+            .then(BatchRecord("child-terminal".into()))
+            .finally(BatchRecord("child-terminal".into()));
+            let parent = queue::batch(
                 queue::chain(ChainRecord("parent-head".into()))
-                    .then(
-                        queue::batch(ChainRecord("child-job".into()))
-                            .name("child-terminal")
-                            .then(BatchRecord("child-terminal".into()))
-                            .finally(BatchRecord("child-terminal".into())),
-                    )
+                    .then(child)
                     .then(ChainRecord("parent-tail".into())),
             )
             .name("parent-terminal")
             .then(BatchRecord("parent-terminal".into()))
-            .finally(BatchRecord("parent-terminal".into()))
-            .await
-            .unwrap()
+            .finally(BatchRecord("parent-terminal".into()));
+            let parent = if outcome == NestedTerminalOutcome::Failed {
+                parent
+                    .allow_failures()
+                    .catch(BatchRecord("parent-terminal".into()))
+            } else {
+                parent
+            };
+            parent.await.unwrap()
         })
         .await;
     app.artisan([
@@ -1731,6 +1762,23 @@ async fn typed_nested_batch_resumes_terminal_continuation_after_worker_exit() {
     ])
     .await
     .assert_successful();
+    if outcome == NestedTerminalOutcome::Cancelled {
+        app.app()
+            .scope(async {
+                let child = queue::QueueFacade::manager()
+                    .unwrap()
+                    .batch_repository()
+                    .unwrap()
+                    .get(10, None)
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .find(|batch| batch.name() == Some("child-terminal"))
+                    .unwrap();
+                queue::cancel_batch(child.id()).await.unwrap();
+            })
+            .await;
+    }
     let interrupted = tokio::time::timeout(
         std::time::Duration::from_secs(30),
         tokio::process::Command::new(std::env::current_exe().unwrap())
@@ -1795,7 +1843,12 @@ async fn typed_nested_batch_resumes_terminal_continuation_after_worker_exit() {
             );
         })
         .await;
-    for _ in 0..2 {
+    let expected_workers = if outcome == NestedTerminalOutcome::Succeeded {
+        2
+    } else {
+        1
+    };
+    for _ in 0..expected_workers {
         app.artisan([
             "queue:work",
             "database",
@@ -1811,13 +1864,18 @@ async fn typed_nested_batch_resumes_terminal_continuation_after_worker_exit() {
         .scope(async {
             let snapshot = queue::find_batch(parent).await.unwrap().unwrap();
             assert!(snapshot.is_finished());
+            let failures = u64::from(outcome != NestedTerminalOutcome::Succeeded);
             assert_eq!(
                 (
                     snapshot.total_jobs(),
                     snapshot.pending_jobs(),
                     snapshot.failed_jobs()
                 ),
-                (3, 0, 0)
+                (3, failures, failures)
+            );
+            assert_eq!(
+                snapshot.is_cancelled(),
+                outcome == NestedTerminalOutcome::Cancelled
             );
             assert_eq!(
                 Db::table("job_batches")
@@ -1838,16 +1896,36 @@ async fn typed_nested_batch_resumes_terminal_continuation_after_worker_exit() {
                 0
             );
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
-            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
-            for name in [
+            assert_eq!(
+                Db::table("failed_jobs").unwrap().count().await.unwrap(),
+                u64::from(outcome == NestedTerminalOutcome::Failed)
+            );
+            let mut expected = vec![
                 "parent-head",
-                "child-job",
-                "child-terminal:then",
                 "child-terminal:finally",
-                "parent-tail",
-                "parent-terminal:then",
                 "parent-terminal:finally",
-            ] {
+            ];
+            match outcome {
+                NestedTerminalOutcome::Succeeded => expected.extend([
+                    "child-job",
+                    "child-terminal:then",
+                    "parent-tail",
+                    "parent-terminal:then",
+                ]),
+                NestedTerminalOutcome::Failed => {
+                    expected.extend(["child-terminal:catch", "parent-terminal:catch"])
+                }
+                NestedTerminalOutcome::Cancelled => {}
+            }
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                expected.len() as u64
+            );
+            for name in expected {
                 assert_eq!(
                     Db::table("typed_job_records")
                         .unwrap()
