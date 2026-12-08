@@ -7,7 +7,7 @@ use std::{
 use crate::{
     Error,
     concurrency::DeferredCallbacks,
-    contracts::debug::{Exception, SharedException},
+    contracts::debug::{Exception, ExceptionHandler, SharedException},
     http::HttpFuture,
     log::context::Context as LogContext,
     support::facades::{Facade as _, current_container},
@@ -15,6 +15,7 @@ use crate::{
 };
 
 use super::{Exceptions, Handler};
+use std::sync::Arc;
 
 tokio::task_local! {
     static STARTING_REPORT: ();
@@ -39,27 +40,7 @@ pub fn report(error: impl Into<Error>) {
         || service
             .downcast_ref::<ExceptionHandlerFake>()
             .is_some_and(|fake| (fake.handler().as_ref() as &dyn std::any::Any).is::<Handler>());
-    let exception = SharedException::application(error.clone());
-    let failure = error.clone();
-    let mut future: HttpFuture<'static, ()> = Box::pin(async move {
-        let handler = if let Some(fake) =
-            (handler.as_ref() as &dyn std::any::Any).downcast_ref::<ExceptionHandlerFake>()
-        {
-            if fake.capture_application_report(&exception).await {
-                return;
-            }
-            fake.handler()
-        } else {
-            handler
-        };
-        let result = match (handler.as_ref() as &dyn std::any::Any).downcast_ref::<Handler>() {
-            Some(standard) => standard.report_application(&exception).await,
-            None => handler.report(&Exception::Error(&exception)).await,
-        };
-        if result.is_err() {
-            fallback(&failure);
-        }
-    });
+    let mut future: HttpFuture<'static, ()> = Box::pin(report_with(handler, error.clone()));
     // 标准报告在当前调用中完成。异步限流挂起后交给应用已有的生命周期继续执行。
     if immediate
         && STARTING_REPORT.sync_scope((), || {
@@ -88,6 +69,34 @@ pub fn report(error: impl Into<Error>) {
     } else if let Ok(runtime) = tokio::runtime::Handle::try_current() {
         runtime.spawn(crate::support::facades::scope(container, future));
     } else {
+        fallback(&error);
+    }
+}
+
+pub(crate) async fn report_async(error: Error) {
+    match Exceptions::get_facade_root() {
+        Ok(handler) => report_with(handler, error).await,
+        Err(_) => fallback(&error),
+    }
+}
+
+async fn report_with(handler: Arc<dyn ExceptionHandler>, error: Error) {
+    let exception = SharedException::application(error.clone());
+    let handler = if let Some(fake) =
+        (handler.as_ref() as &dyn std::any::Any).downcast_ref::<ExceptionHandlerFake>()
+    {
+        if fake.capture_application_report(&exception).await {
+            return;
+        }
+        fake.handler()
+    } else {
+        handler
+    };
+    let result = match (handler.as_ref() as &dyn std::any::Any).downcast_ref::<Handler>() {
+        Some(standard) => standard.report_application(&exception).await,
+        None => handler.report(&Exception::Error(&exception)).await,
+    };
+    if result.is_err() {
         fallback(&error);
     }
 }

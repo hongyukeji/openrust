@@ -424,3 +424,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `174120969c43b35ce16c0195762ff5fae4721935` 接续，分别启动真实 Linux HTTP 服务与顶层 Artisan 子进程。HTTP 收到 SIGTERM 和 Artisan 命令返回后均等待在途监听器，释放监听器后两进程正常退出。监听器通过派发时的日志上下文区分两个入口。
 - Rust 1.95.0／WSL2 专项真实进程验收通过，Redis 8.10.3 下完整 SQLite 类型化消费者 42 项通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-background-process/`。本批为消费者验收，三语文档沿用既有契约。共享关闭时限、错误与 panic 报告及其他作用域数据仍需验收。
+
+## 后台事件异常报告
+
+- 从 `22c92df23cdcfcdc96a378c46624bb620cba037c` 接续，复用框架的 panic 捕获边界与应用异常报告逻辑，后台任务在报告完成后才结束，保留原始监听器错误、panic 消息及源码位置。
+- Rust 1.95.0／WSL2 的专项异常替身消费者通过，既有异常替身套件 21 项通过（外部驱动按现有配置），Redis 8.10.3 下完整 SQLite 类型化消费者 43 项通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-background-errors/`。共享关闭时限仍待收口。

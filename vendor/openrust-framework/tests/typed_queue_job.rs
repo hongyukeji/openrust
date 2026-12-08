@@ -478,6 +478,55 @@ async fn typed_background_event_shutdown_cancels_and_drops_payload() {
 #[derive(openrust::event::Event)]
 struct ProcessBackgroundEvent;
 
+#[derive(Debug)]
+struct BackgroundFailure;
+
+impl std::fmt::Display for BackgroundFailure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("background listener failure")
+    }
+}
+
+impl std::error::Error for BackgroundFailure {}
+
+#[tokio::test]
+async fn typed_background_event_reports_listener_errors_and_panics() {
+    use openrust::{contracts::debug::Exception, errors::Panic, event};
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_events(|events, _| {
+            events.listen(|event: event::Event<bool>| async move {
+                if *event {
+                    panic!("background listener panic");
+                }
+                Err::<(), openrust::Error>(BackgroundFailure.into())
+            });
+        })
+    })
+    .unwrap();
+    let fake = app.fake_exceptions(&[]).await.unwrap();
+    app.app()
+        .scope(async {
+            event::dispatch_background(false).unwrap();
+            event::dispatch_background(true).unwrap();
+        })
+        .await;
+    app.app().finish_background().await;
+    fake.assert_reported_count(2);
+    let reports = fake.reported();
+    assert!(reports.iter().any(|report| {
+        Exception::Error(report)
+            .downcast_ref::<BackgroundFailure>()
+            .is_some()
+    }));
+    let panic = reports
+        .iter()
+        .find_map(|report| Exception::Error(report).downcast_ref::<Panic>())
+        .expect("应保留监听器 panic");
+    assert!(panic.to_string().contains("background listener panic"));
+    assert!(panic.location().is_some());
+}
+
 #[cfg(unix)]
 async fn wait_background_marker(root: &std::path::Path, name: &str) {
     tokio::time::timeout(std::time::Duration::from_secs(10), async {

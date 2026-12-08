@@ -293,7 +293,6 @@ pub fn dispatch_background<T: Send + Sync + 'static>(event: T) -> Result<()> {
     let span = tracing::Span::current();
     let committed = crate::database::Db::has_active_transaction()?;
     let launch = move || -> Result<()> {
-        use futures_util::FutureExt as _;
         use tracing::Instrument as _;
         let runtime = tokio::runtime::Handle::try_current()
             .map_err(|_| crate::fail("后台事件派发需要 Tokio 运行时"))?;
@@ -306,15 +305,20 @@ pub fn dispatch_background<T: Send + Sync + 'static>(event: T) -> Result<()> {
                     .run(
                         work,
                         scope.bind(async move {
-                            let result = std::panic::AssertUnwindSafe(dispatch(event))
-                                .catch_unwind()
-                                .await;
+                            let debug = crate::support::facades::Config::get("app.debug")
+                                .ok()
+                                .flatten()
+                                == Some(serde_json::Value::Bool(true));
+                            let result = crate::errors::panic::catch(debug, dispatch(event)).await;
                             match result {
                                 Ok(Ok(())) => {}
-                                Ok(Err(error)) => crate::foundation::exceptions::report(error),
-                                Err(_) => crate::foundation::exceptions::report(crate::fail(
-                                    "后台事件监听器发生 panic",
-                                )),
+                                Ok(Err(error)) => {
+                                    crate::foundation::exceptions::report_async(error).await
+                                }
+                                Err(panic) => {
+                                    crate::foundation::exceptions::report_async(panic.into_error())
+                                        .await
+                                }
                             }
                         }),
                     )
