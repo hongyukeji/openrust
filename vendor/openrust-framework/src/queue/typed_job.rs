@@ -27,6 +27,10 @@ pub trait Job: Queueable {
         JobOptions::new()
     }
 
+    fn middleware(&self) -> super::MiddlewareGroup {
+        super::MiddlewareGroup::new()
+    }
+
     fn handle(self, attempt: &Attempt) -> impl Future<Output = Result<()>> + Send;
 
     fn failed(self, _error: &Error, _attempt: &Attempt) -> impl Future<Output = Result<()>> + Send {
@@ -173,9 +177,21 @@ impl<J: Job> JobHandler for Handler<J> {
     ) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(async move {
             let job = restore::<J>(payload).await?;
-            let attempt = Attempt::new::<J>(context, payload)?;
-            let result = job.handle(&attempt).await;
-            match attempt.requested.into_inner().unwrap() {
+            let attempt = Arc::new(Attempt::new::<J>(context, payload)?);
+            let middleware = job.middleware();
+            let active = Arc::clone(&attempt);
+            let result = middleware
+                .run(
+                    Arc::clone(&attempt),
+                    Box::pin(async move { job.handle(&active).await }),
+                )
+                .await;
+            let requested = attempt
+                .requested
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take();
+            match requested {
                 Some(Requested::Release(delay)) => {
                     context.release(delay);
                     Ok(())

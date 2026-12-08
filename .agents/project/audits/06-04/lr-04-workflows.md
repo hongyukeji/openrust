@@ -197,3 +197,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `1abb270dde973fba5b9d16c4efa717724cebd0d5` 接续，独立 Artisan Worker 消费 Queueable 模型任务，核对提交后派发、事务回滚、模型最新值、缺失模型默认删除和显式失败，以及终态失败钩子重新恢复模型并写入应用记录。
 - Rust 1.95.0／WSL2 的 SQLite 类型化任务测试 2 项通过，独立 Worker 夹具由父消费者执行四次。MySQL 8.4.13 和 PostgreSQL 18.7 的独立 Worker 专项各一项通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-job-worker/`。
+
+## 原生 Job 动态中间件
+
+- 从 `355a4862252a935a61fe57bed58e8b16744b9e1c` 接续，复用固定上游 Middleware、Next、MiddlewareGroup 与 IntoMiddleware 契约，任务在模型恢复后按输入构建中间件，按声明顺序包裹处理方法。
+- Rust 1.95.0／WSL2 的 SQLite 类型化任务消费者 3 项通过，覆盖嵌套顺序、动态条件跳过和原有独立 Worker 回归。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-job-middleware/`。函数形式 Middleware 属性宏、故障与重试专项仍待继续。

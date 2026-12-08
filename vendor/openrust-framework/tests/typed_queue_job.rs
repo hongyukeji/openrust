@@ -13,6 +13,82 @@ use serde_json::json;
 #[derive(Default)]
 struct Recorded(Mutex<Vec<(JobId, String, String, u32, String)>>);
 
+#[derive(Default)]
+struct MiddlewareEvents(Mutex<Vec<String>>);
+
+struct Trace(&'static str);
+
+impl queue::Middleware for Trace {
+    async fn handle(self, _: &Attempt, next: queue::Next) -> openrust::Result<()> {
+        let events: Inject<MiddlewareEvents> = queue::__resolve_dependency().await?;
+        events.0.lock().unwrap().push(format!("{}:before", self.0));
+        let result = next.run().await;
+        events.0.lock().unwrap().push(format!("{}:after", self.0));
+        result
+    }
+}
+
+struct SkipWork;
+
+impl queue::Middleware for SkipWork {
+    async fn handle(self, _attempt: &Attempt, _next: queue::Next) -> openrust::Result<()> {
+        Ok(())
+    }
+}
+
+#[derive(queue::Queueable)]
+struct MiddlewareJob {
+    skip: bool,
+}
+
+#[queue::job]
+impl MiddlewareJob {
+    fn middleware(&self) -> impl queue::IntoMiddleware {
+        (
+            Trace("outer"),
+            queue::MiddlewareGroup::new()
+                .with(Trace("inner"))
+                .with(self.skip.then_some(SkipWork)),
+        )
+    }
+
+    async fn handle(self, events: Inject<MiddlewareEvents>) {
+        events.0.lock().unwrap().push("handle".into());
+    }
+}
+
+#[tokio::test]
+async fn typed_job_middleware_wraps_and_conditionally_skips_the_actual_handler() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_services(|services| {
+            services.instance(MiddlewareEvents::default());
+        })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            MiddlewareJob { skip: false }.dispatch_sync().await.unwrap();
+            MiddlewareJob { skip: true }.dispatch_sync().await.unwrap();
+        })
+        .await;
+    let events = app.app().make::<MiddlewareEvents>().await.unwrap();
+    assert_eq!(
+        *events.0.lock().unwrap(),
+        [
+            "outer:before",
+            "inner:before",
+            "handle",
+            "inner:after",
+            "outer:after",
+            "outer:before",
+            "inner:before",
+            "inner:after",
+            "outer:after"
+        ]
+    );
+}
+
 #[derive(queue::Queueable)]
 struct Notice {
     message: String,

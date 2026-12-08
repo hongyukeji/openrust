@@ -77,6 +77,20 @@ pub(super) fn expand(args: TokenStream, item: ItemImpl) -> syn::Result<TokenStre
     let handle = method(&item, "handle")?
         .ok_or_else(|| Error::new_spanned(ty, "队列任务需要 async handle 方法"))?;
     let handle_call = call(ty, handle, false)?;
+    let middleware = item.items.iter().find_map(|entry| match entry {
+        ImplItem::Fn(method) if method.sig.ident == "middleware" => Some(method),
+        _ => None,
+    }).map(|method| {
+        let sig = &method.sig;
+        if sig.asyncness.is_some() || sig.unsafety.is_some() || sig.abi.is_some() || !sig.generics.params.is_empty() || sig.inputs.len() != 1 || !matches!(sig.inputs.first(), Some(FnArg::Receiver(receiver)) if receiver.reference.is_some() && receiver.mutability.is_none() && receiver.colon_token.is_none()) {
+            return Err(Error::new_spanned(sig, "队列任务 middleware 方法须为同步 &self 方法"));
+        }
+        Ok(quote! {
+            fn middleware(&self) -> ::openrust::queue::MiddlewareGroup {
+                ::openrust::queue::IntoMiddleware::into_group(<#ty>::middleware(self))
+            }
+        })
+    }).transpose()?;
     let failed = method(&item, "failed")?.map(|method| {
         let call = call(ty, method, true)?;
         Ok::<_, Error>(quote! {
@@ -92,6 +106,7 @@ pub(super) fn expand(args: TokenStream, item: ItemImpl) -> syn::Result<TokenStre
                 ::openrust::queue::JobOptions::new() #(#setters)*
             }
             async fn handle(self, __job_attempt: &::openrust::queue::Attempt) -> ::openrust::Result<()> { #handle_call }
+            #middleware
             #failed
         }
         impl #ty {

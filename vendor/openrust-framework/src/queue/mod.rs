@@ -29,6 +29,7 @@ mod failover_queue;
 pub(crate) mod isolated_job;
 mod job_popper;
 mod typed_job;
+mod typed_middleware;
 #[doc(hidden)]
 pub use crate::workflow::{__WorkflowResult as __JobResult, __resolve_dependency};
 #[doc(hidden)]
@@ -37,6 +38,7 @@ pub use openrust_routing_macros::job;
 #[doc(hidden)]
 pub use typed_job::__Registration;
 pub use typed_job::{Attempt, Job, JobId, PendingDispatch, dispatch, dispatch_sync};
+pub use typed_middleware::{IntoMiddleware, Middleware, MiddlewareGroup, Next};
 mod lifecycle_queue;
 pub use job_popper::{JobPopCallback, JobPopper};
 pub mod jobs;
