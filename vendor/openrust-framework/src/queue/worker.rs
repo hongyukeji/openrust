@@ -1108,11 +1108,8 @@ impl Worker {
             }
             let manager = self.app.make::<QueueManager>()?;
             let mut options = next.chain_options(job.get_connection_name(), job.get_queue());
-            let target = options
-                .connection
-                .as_deref()
-                .unwrap_or(job.get_connection_name());
-            if target == job.get_connection_name() {
+            let target = manager.connection(options.connection.as_deref())?;
+            if target.get_connection_name() == job.get_connection_name() {
                 let claim = application_scope(
                     self.app.clone(),
                     super::debounce::claim(&mut next, &mut options),

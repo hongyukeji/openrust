@@ -8,6 +8,8 @@
 
 使用 `queue::chain((first, second)).then(more).await?` 派发类型化任务链。支持单个任务、任务元组和同类型任务的迭代器，可通过 `on_connection`、`on_queue` 选择链的连接和队列，并使用 `delay` 延迟首任务。后续去抖任务在前一任务成功后登记等待窗口。被替代的任务停止所属链。
 
+处理方法可调用 `Attempt::prepend_to_chain` 或 `Attempt::append_to_chain`，传入单个类型化任务、元组或迭代器。前置任务保留传入顺序。新增步骤在本次尝试成功或显式删除自己时加入任务链，编码失败会使本次尝试进入终态失败。
+
 定义同步 `middleware(&self)` 方法，根据恢复后的任务数据选择中间件。可返回 `Middleware`、元组、可选中间件或 `MiddlewareGroup`。首个中间件通过 `Next::run().await` 包装后续中间件和处理方法。 在返回 `openrust::Result<()>` 的异步函数上使用 `#[openrust::queue::middleware]`。服务、配置分区与 `&Attempt` 位于 `Next` 前，拥有所有权的构造参数位于其后。
 
 Artisan 在 `app/jobs` 下生成任务模块。队列任务携带可序列化数据并注册 Worker 所需的处理器。用 `--sync` 生成的任务在等待其 `dispatch` Future 时直接执行。`--test` 生成配套功能测试，`--force` 覆盖现有文件。

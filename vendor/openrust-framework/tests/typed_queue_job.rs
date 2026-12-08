@@ -290,6 +290,218 @@ impl ChainRecord {
     }
 }
 
+#[derive(queue::Queueable)]
+struct OrderedRecord {
+    name: String,
+    before: u64,
+}
+
+#[queue::job(name = "test.typed.ordered-record", queue = "people")]
+impl OrderedRecord {
+    async fn handle(self) -> openrust::Result<()> {
+        assert_eq!(
+            Db::table("typed_job_records")?.count().await?,
+            self.before,
+            "{}",
+            self.name
+        );
+        ChainRecord(self.name).handle().await
+    }
+}
+
+#[derive(queue::Queueable)]
+struct UnencodableRecord(std::collections::BTreeMap<(u8, u8), u8>);
+
+#[queue::job(name = "test.typed.unencodable", queue = "people")]
+impl UnencodableRecord {
+    async fn handle(self) {}
+}
+
+#[derive(queue::Queueable)]
+struct EditChain {
+    mode: String,
+}
+
+#[queue::job(name = "test.typed.edit-chain", queue = "people", tries = 2)]
+impl EditChain {
+    async fn handle(self, attempt: &Attempt) -> openrust::Result<()> {
+        match self.mode.as_str() {
+            "order" => {
+                ChainRecord("head".into()).handle().await?;
+                attempt.prepend_to_chain([
+                    OrderedRecord {
+                        name: "prepend-one".into(),
+                        before: 2,
+                    },
+                    OrderedRecord {
+                        name: "prepend-two".into(),
+                        before: 3,
+                    },
+                ]);
+                attempt.prepend_to_chain(OrderedRecord {
+                    name: "prepend-zero".into(),
+                    before: 1,
+                });
+                attempt.append_to_chain(OrderedRecord {
+                    name: "tail".into(),
+                    before: 5,
+                });
+                attempt.delete();
+            }
+            "retry" if attempt.number() == 1 => {
+                attempt.append_to_chain(ChainRecord("discarded-edit".into()));
+                attempt.release(std::time::Duration::ZERO);
+            }
+            "retry" => attempt.append_to_chain(OrderedRecord {
+                name: "retried-edit".into(),
+                before: 6,
+            }),
+            "encode" => attempt.append_to_chain(UnencodableRecord(
+                std::collections::BTreeMap::from([((1, 2), 3)]),
+            )),
+            _ => unreachable!(),
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn typed_chain_edits_join_only_successful_attempts() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::chain(EditChain {
+                mode: "order".into(),
+            })
+            .then(OrderedRecord {
+                name: "original".into(),
+                before: 4,
+            })
+            .await
+            .unwrap();
+        })
+        .await;
+    for _ in 0..6 {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    app.app()
+        .scope(async {
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                6
+            );
+            EditChain {
+                mode: "retry".into(),
+            }
+            .dispatch()
+            .await
+            .unwrap();
+        })
+        .await;
+    for _ in 0..3 {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    app.app()
+        .scope(async {
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                7
+            );
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .r#where("name", "=", "retried-edit")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            queue::chain(EditChain {
+                mode: "encode".into(),
+            })
+            .then(ChainRecord("must-not-run".into()))
+            .await
+            .unwrap();
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 1);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                7
+            );
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
 #[tokio::test]
 async fn typed_chain_dispatches_each_debounced_step_at_its_turn() {
     use openrust::database::migrations::MigrationEntry;

@@ -1,8 +1,8 @@
 //! 以 Queueable 为输入契约的原生任务。
 
 use super::{
-    DispatchOptions, JobContext, JobOptions, MissingModels, Payload, QueueError, QueueFuture,
-    QueueManager, QueueResult, Queueable,
+    DispatchOptions, IntoJobs, JobContext, JobOptions, MissingModels, Payload, QueueError,
+    QueueFuture, QueueManager, QueueResult, Queueable, chain_edit::ChainEdits,
 };
 use crate::{
     Error, Result,
@@ -77,7 +77,13 @@ pub struct Attempt {
     connection: String,
     queue: String,
     number: u32,
-    requested: Mutex<Option<Requested>>,
+    effects: Mutex<Effects>,
+}
+
+#[derive(Debug, Default)]
+struct Effects {
+    requested: Option<Requested>,
+    chain: ChainEdits,
 }
 
 #[derive(Debug)]
@@ -98,7 +104,7 @@ impl Attempt {
             connection: context.connection().to_owned(),
             queue: context.queue().to_owned(),
             number: context.attempts(),
-            requested: Mutex::new(None),
+            effects: Mutex::new(Effects::default()),
         })
     }
     pub const fn id(&self) -> JobId {
@@ -117,13 +123,35 @@ impl Attempt {
         self.number
     }
     pub fn release(&self, delay: impl Into<ExactDuration>) {
-        *self.requested.lock().unwrap() = Some(Requested::Release(delay.into().into()));
+        self.effects().requested = Some(Requested::Release(delay.into().into()));
     }
     pub fn delete(&self) {
-        *self.requested.lock().unwrap() = Some(Requested::Delete);
+        self.effects().requested = Some(Requested::Delete);
     }
     pub fn fail(&self, error: impl Into<Error>) {
-        *self.requested.lock().unwrap() = Some(Requested::Fail(error.into()));
+        self.effects().requested = Some(Requested::Fail(error.into()));
+    }
+
+    /// 将单个或多个任务按顺序加入剩余链的前面。
+    pub fn prepend_to_chain<Kind>(&self, jobs: impl IntoJobs<Kind>) {
+        match jobs.into_jobs() {
+            Ok(jobs) => self.effects().chain.prepend_jobs(jobs),
+            Err(error) => self.fail(error),
+        }
+    }
+
+    /// 将单个或多个任务加入链的尾部。
+    pub fn append_to_chain<Kind>(&self, jobs: impl IntoJobs<Kind>) {
+        match jobs.into_jobs() {
+            Ok(jobs) => self.effects().chain.append_jobs(jobs),
+            Err(error) => self.fail(error),
+        }
+    }
+
+    fn effects(&self) -> std::sync::MutexGuard<'_, Effects> {
+        self.effects
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -196,22 +224,21 @@ impl<J: Job> JobHandler for Handler<J> {
                     }),
                 )
                 .await;
-            let requested = attempt
-                .requested
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .take();
-            match requested {
-                Some(Requested::Release(delay)) => {
-                    context.release(delay);
-                    Ok(())
-                }
-                Some(Requested::Delete) => Ok(()),
-                Some(Requested::Fail(error)) => {
+            let Effects { requested, chain } = std::mem::take(&mut *attempt.effects());
+            match (requested, result) {
+                (Some(Requested::Fail(error)), _) => {
                     context.fail_without_retry();
                     Err(execution(error))
                 }
-                None => result.map_err(execution),
+                (_, Err(error)) => Err(execution(error)),
+                (Some(Requested::Release(delay)), Ok(())) => {
+                    context.release(delay);
+                    Ok(())
+                }
+                (Some(Requested::Delete) | None, Ok(())) => {
+                    context.chain_edits = chain;
+                    Ok(())
+                }
             }
         })
     }

@@ -236,3 +236,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - SQLite、MySQL 8.4.13、PostgreSQL 18.7 下真实数据库 Artisan Worker 验证首任务与后续步骤的独立去抖登记、被替代链的停止、连续步骤执行以及同步队列略过去抖。首次验收使用应用时钟推进，观察到数据库队列基于数据库真实时间仍未到期，改用真实延迟后通过。
 - Rust 1.95.0／WSL2 下 SQLite 类型化任务消费者 6 项通过，MySQL 与 PostgreSQL 专项各 1 项通过，队列及 Worker 回归合计 16 项通过（外部服务条件以测试配置为准）。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-chain/`。
 - 类型化链回调、批次作为链步骤、Attempt 动态编辑、事务及不同连接路由专项继续登记，现有 Bus 公开契约保留。
+
+## 类型化 Attempt 动态链编辑
+
+- 从 `0c4b7e6dbb9ef3056d8742d4fa539a7f42857adb` 接续，核对固定上游 `queue/attempt.rs`、`queue/payload.rs` 和 `tests/queue_chains.rs`。实现 `Attempt::prepend_to_chain` 与 `append_to_chain`，通过既有持久化链编辑交付成功尝试的步骤。
+- 实际 Artisan Worker 验证多次前置的顺序、显式删除仍执行后续、原始链与追加步骤的相对顺序、独立任务形成链、释放后舍弃当次编辑、重试成功提交新编辑、无法编码的动态步骤导致终态失败及链停止。同步原有执行路径及批次动态编辑专项继续登记。
+- Rust 1.95.0／WSL2 下 SQLite 类型化任务消费者 7 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-chain-edits/`。

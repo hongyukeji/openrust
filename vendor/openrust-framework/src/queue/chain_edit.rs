@@ -38,10 +38,25 @@ impl ChainJob {
     }
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(super) struct ChainEdits {
     prepend: VecDeque<Payload>,
     append: VecDeque<Payload>,
+    typed: bool,
+}
+
+impl ChainEdits {
+    pub(super) fn prepend_jobs(&mut self, jobs: Vec<Payload>) {
+        self.typed = true;
+        for job in jobs.into_iter().rev() {
+            self.prepend.push_front(job);
+        }
+    }
+
+    pub(super) fn append_jobs(&mut self, jobs: Vec<Payload>) {
+        self.typed = true;
+        self.append.extend(jobs);
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -71,6 +86,7 @@ impl JobContext<'_> {
         let ChainEdits {
             mut prepend,
             mut append,
+            typed,
         } = std::mem::take(&mut self.chain_edits);
         if prepend.is_empty() && append.is_empty() {
             return Ok(());
@@ -103,6 +119,9 @@ impl JobContext<'_> {
         let mut next = prepend.pop_front().ok_or(QueueError::InvalidPayload)?;
         next.context.clone_from(&job.context);
         next.chain_route.clone_from(&job.chain_route);
+        if typed && next.chain_route.is_none() {
+            next = next.with_chain_route(&DispatchOptions::default());
+        }
         self.chain_update = Some(ChainUpdate {
             added,
             next: next.with_chain(prepend, catches),
