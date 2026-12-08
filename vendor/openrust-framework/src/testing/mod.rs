@@ -41,6 +41,7 @@ mod time;
 mod view_data;
 mod workflow;
 
+pub use crate::queue::test_run::{RunsJobs, TestCallback, TestJob, TestJobResult};
 pub use app::{ResponseCaptureOptions, TestApp};
 pub use assertable_json::AssertableJson;
 pub use command::TestCommand;
@@ -127,7 +128,7 @@ pub use parallel::{
 /// 应用测试常用的类型与宏。
 pub mod prelude {
     pub use super::{
-        MakesHttpRequests, RunsWorkflows, TestApp, TestCommand, TestRequest, TestResponse,
+        MakesHttpRequests, RunsJobs, RunsWorkflows, TestApp, TestCommand, TestRequest, TestResponse,
     };
     pub use crate::prelude::*;
     pub use serde_json::json;

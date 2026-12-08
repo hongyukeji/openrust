@@ -279,7 +279,8 @@ impl<J: Job> JobHandler for Handler<J> {
                     context.release(delay);
                     Ok(())
                 }
-                (Some(Requested::Delete) | None, Ok(())) => {
+                (requested @ (Some(Requested::Delete) | None), Ok(())) => {
+                    context.deleted = matches!(requested, Some(Requested::Delete));
                     context.chain_edits = chain;
                     context.batch_additions = batch_additions;
                     Ok(())

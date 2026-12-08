@@ -278,7 +278,7 @@ fn decode<J: Job>(payload: &Payload) -> Arc<J> {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct JobList(Vec<Payload>);
+pub struct JobList(pub(super) Vec<Payload>);
 
 impl JobList {
     pub fn len(&self) -> usize {

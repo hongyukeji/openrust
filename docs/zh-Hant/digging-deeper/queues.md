@@ -10,6 +10,8 @@
 
 應用測試中持有 `let fake = queue::fake();` 即可記錄型別化工作派送。使用 `assert_pushed::<Job>()`、`assert_pushed_where::<Job>(...)`、`assert_pushed_times::<Job>(count)` 和 `assert_chained::<(First, Second)>()` 檢查記錄及路由。替身保留派送時的模型快照，交易內派送在提交後記錄，釋放替身後恢復上一層替身或真實佇列。使用 `only::<Job>()` 和 `except::<Job>()` 選擇記錄的工作型別。
 
+匯入 `openrust::testing::RunsJobs` 後，使用 `app.job(job).attempt(2).await` 執行單次工作嘗試，透過 `assert_succeeded`、`assert_released_after`、`assert_deleted` 或 `assert_failed` 斷言結果。`in_batch()` 可檢查批次工作追加及取消，`chain()` 可檢查工作鏈修改。測試會恢復模型及執行中介軟體，且不會派送後續工作或呼叫失敗掛鉤。使用 `app.callback(callback).then().await?`、`catch(error)` 或 `finally()` 執行回呼，並可設定測試批次的工作計數及取消狀態。
+
 處理方法可呼叫 `Attempt::prepend_to_chain` 或 `Attempt::append_to_chain`，傳入單一型別化工作、元組或迭代器。前置工作保留傳入順序。新增步驟在本次嘗試成功或明確刪除自己時加入工作鏈，編碼失敗會使本次嘗試進入終態失敗。
 
 型別化批次的 Worker 在確認保留前持久化成員結算，並在派送後續工作前記錄新增鏈成員及後續工作。若 Worker 在該交易提交後結束，後續保留將確認已結算成員或繼續派送已記錄的後續工作，無須再次執行已完成的處理方法。

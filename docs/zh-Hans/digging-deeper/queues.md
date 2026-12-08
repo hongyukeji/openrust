@@ -10,6 +10,8 @@
 
 应用测试中持有 `let fake = queue::fake();` 即可记录类型化任务派发。使用 `assert_pushed::<Job>()`、`assert_pushed_where::<Job>(...)`、`assert_pushed_times::<Job>(count)` 和 `assert_chained::<(First, Second)>()` 检查记录及路由。替身保留派发时的模型快照，事务内派发在提交后记录，释放替身后恢复上一层替身或真实队列。使用 `only::<Job>()` 和 `except::<Job>()` 选择记录的任务类型。
 
+导入 `openrust::testing::RunsJobs` 后，使用 `app.job(job).attempt(2).await` 执行单次任务尝试，通过 `assert_succeeded`、`assert_released_after`、`assert_deleted` 或 `assert_failed` 断言结果。`in_batch()` 可检查批次任务追加及取消，`chain()` 可检查任务链修改。测试会恢复模型并运行中间件，且不会派发后续任务或调用失败钩子。使用 `app.callback(callback).then().await?`、`catch(error)` 或 `finally()` 执行回调，并可配置测试批次的任务计数及取消状态。
+
 处理方法可调用 `Attempt::prepend_to_chain` 或 `Attempt::append_to_chain`，传入单个类型化任务、元组或迭代器。前置任务保留传入顺序。新增步骤在本次尝试成功或显式删除自己时加入任务链，编码失败会使本次尝试进入终态失败。
 
 类型化批次的 Worker 在确认预约前持久化成员结算，并在派发后续任务前记录新增链成员及后续任务。若 Worker 在该事务提交后退出，后续预约将确认已结算成员或继续派发已记录的后续任务，无需再次运行已完成的处理方法。

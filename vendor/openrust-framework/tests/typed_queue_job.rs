@@ -3270,6 +3270,121 @@ impl EditChain {
 }
 
 #[tokio::test]
+async fn runs_jobs_executes_single_attempt_and_callbacks_without_queue() {
+    use openrust::{database::migrations::MigrationEntry, testing::RunsJobs};
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            let connection = Db::connection(None).unwrap();
+            connection
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+        })
+        .await;
+    let application = app.app();
+    application
+        .job(ChainRecord("direct".into()))
+        .await
+        .assert_succeeded();
+    application
+        .job(EditChain {
+            mode: "retry".into(),
+        })
+        .await
+        .assert_released_after(std::time::Duration::ZERO);
+    let edited = application
+        .job(EditChain {
+            mode: "retry".into(),
+        })
+        .attempt(2)
+        .await;
+    edited.assert_succeeded().assert_chained::<OrderedRecord>();
+    assert_eq!(
+        edited.chain().get::<OrderedRecord>(0).unwrap().name,
+        "retried-edit"
+    );
+    let dynamic = application
+        .job(DynamicBatchRecord { cancel: false })
+        .in_batch()
+        .attempt(2)
+        .await;
+    dynamic.assert_deleted();
+    assert_eq!(
+        dynamic.added_to_batch().names(),
+        [ChainRecord::NAME, ChainRecord::NAME]
+    );
+    application
+        .job(DynamicBatchRecord { cancel: true })
+        .in_batch()
+        .await
+        .assert_released()
+        .assert_batch_cancelled();
+    let failed = application.job(FailingChainRecord).await;
+    failed.assert_failed();
+    assert!(
+        failed
+            .error()
+            .unwrap()
+            .to_string()
+            .contains("chain failure fixture")
+    );
+    application
+        .callback(BatchRecord("direct".into()))
+        .then()
+        .await
+        .unwrap();
+    application
+        .callback(BatchRecord("direct".into()))
+        .catch(openrust::fail("chain failure fixture"))
+        .await
+        .unwrap();
+    application
+        .callback(BatchRecord("direct".into()))
+        .total_jobs(3)
+        .failed_jobs(1)
+        .cancelled()
+        .finally()
+        .await
+        .unwrap();
+    application
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("job_batches").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                4
+            );
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn typed_chain_edits_join_only_successful_attempts() {
     use openrust::database::migrations::MigrationEntry;
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(

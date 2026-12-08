@@ -42,6 +42,7 @@ pub(crate) use typed_callback::ChainCatchEntry;
 pub use typed_callback::{__CallbackRegistration, EncodedCallback, Point};
 pub use typed_callback::{Callback, Catch, ChainCatch, Finally, Then};
 mod fake;
+pub(crate) mod test_run;
 mod typed_job;
 pub use fake::{CallbackList, JobList, JobTypes, Pushed, PushedBatch, QueueFake, fake};
 pub use typed_chain::{ChainDispatched, IntoJobs, PendingChain, chain};
@@ -704,6 +705,7 @@ pub struct JobContext<'tx> {
     transaction: Option<&'tx mut crate::database::Transaction>,
     release_after: Option<Duration>,
     fail_immediately: bool,
+    deleted: bool,
     stop_retries: Option<bool>,
     chain_edits: chain_edit::ChainEdits,
     chain_update: Option<ChainUpdate>,

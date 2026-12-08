@@ -363,3 +363,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `30b718f690bd8f75eea9209d1560fa6ba8bd77e5` 接续。两个独立应用注册实际 Artisan 命令，每个应用分别派发同步任务，安装、并存和释放替身时核对各自处理方法与记录数量。
 - Rust 1.95.0／WSL2、Redis 8.10.3 下完整 SQLite 类型化消费者 30 项通过，其中 QueueFake 专项四项通过。日志见 `target/tmp/rel-v01-wsl/lr04-queue-fake-artisan/`。本批为消费者验收，三语文档沿用现有契约。固定上游 `src/testing/queue.rs` 的 RunsJobs、TestJob、TestJobResult 和 TestCallback 继续对齐。
+## RunsJobs 单次执行和批次回调
+
+- 从 `b532b5dd4650958a5d6fcd4b67618a5c60780672` 接续，核对固定上游 `src/testing/queue.rs`。实现 `RunsJobs`、`TestJob`、`TestJobResult` 与 `TestCallback`，复用原生队列输入恢复及处理器调用；显式删除与正常完成分别提供断言。单次执行可指定尝试次数及批次，读取追加成员、链编辑和取消意图。回调支持配置测试批次名称、计数和终态。
+- 实际测试应用通过成功、释放、链编辑、显式删除、批次追加与取消、失败和三类终态回调验收，确认业务记录符合预期，队列、批次、失败存储均未写入。
+- Rust 1.95.0／WSL2、Redis 8.10.3 下完整 SQLite 类型化消费者 31 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过，三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-runs-jobs/`。模型恢复、失败类型链、中间件和上下文隔离继续专项验收。
