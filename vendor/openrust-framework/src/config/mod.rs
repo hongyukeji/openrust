@@ -13,6 +13,7 @@ pub use key::ConfigKey;
 mod repository;
 mod section;
 pub mod social;
+pub mod workflow;
 #[doc(hidden)]
 pub use inventory as __inventory;
 pub use openrust_routing_macros::{Section, section};

@@ -22,3 +22,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `0fb74b128691643f772ddb897479699bccb12878` 接续，按固定框架 `macros/database/src/tables.rs` 实现应用迁移宏 `openrust::workflow::tables!()`，创建运行、步骤、等待、恢复值与属性五张表及对应约束。应用显式登记迁移，回滚按逆序删除。 [固定迁移定义](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/database/src/tables.rs)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test workflow_tables` 三库定向消费者。SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 通过实际 Artisan migrate 与 migrate:rollback，检查五表列及主键与唯一索引。三语文档构建和两个部署前缀六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-tables/`。具名 Store、原子领取、运行与恢复仍待实现。
+
+## 具名存储配置
+
+- 从 `09fa0789811f01ca4dd53f6824c7c74d4f30b4c2` 接续，加入类型化 `Workflow`、`StoreConfig`、`DatabaseStore` 与 `CustomStore`，启动时装配环境默认值和验证默认名称及表标识。外部驱动设置经 serde 序列化，以兼容配置仓库，注册工厂与实际 Store 待后续实施。 [固定配置](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/config/workflow.rs)
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test workflow_config`，三项通过，覆盖 HTTP 类型注入、Artisan 配置读取、启动拒绝未知默认名称及配置序列化。首次编译内层卷空间不足，持 Cargo 锁清理十一项废弃编译可执行文件后继续通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-config/`。

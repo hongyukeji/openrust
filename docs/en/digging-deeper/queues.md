@@ -553,6 +553,8 @@ Use [job chaining](#job-chaining) for a sequence such as preparing, generating a
 
 The `openrust::workflow::tables!()` macro defines an application migration for the five durable workflow tables. Workflow execution, replaying named step outputs, typed external results and resume URLs are pending. Queue chains and batches track job execution. If your application waits for an external event between jobs, persist the business state and correlation ID. When the event is confirmed, check the stored state before dispatching the next job, and make repeat deliveries safe.
 
+The typed configuration `openrust::config::workflow::Workflow` defines named store settings. `WORKFLOW_STORE` selects the default store, and `DB_WORKFLOW_CONNECTION` specifies the database connection. The built-in configuration names are `database` and `memory`. The default name is validated at application boot. Use `./artisan config:show workflow` to inspect the configuration. Store execution is pending.
+
 ## Job chaining {#job-chaining}
 
 Pass registered job payloads to `Bus::chain`. Call `dispatch().await` on the builder to dispatch the first job. On the database and Redis drivers, the worker acknowledges each successful job and enqueues the next one in a single storage operation. A retry or release pauses the chain at the current job. A permanent failure stops it. The sync driver runs the chain inline.

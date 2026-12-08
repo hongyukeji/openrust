@@ -553,6 +553,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 `openrust::workflow::tables!()` 宏定义应用迁移，用于建立五张持久化工作流表。工作流执行、重放具名步骤输出、类型化外部结果和恢复 URL 仍待实现。任务链和批次跟踪任务执行。应用需要在任务间等待外部事件时，请持久化业务状态和关联 ID。确认事件后先检查已存状态，再派发下一项，并确保重复投递可安全处理。
 
+类型化配置 `openrust::config::workflow::Workflow` 定义具名存储设置。`WORKFLOW_STORE` 选择默认存储，`DB_WORKFLOW_CONNECTION` 指定数据库连接。内置配置名称为 `database` 和 `memory`，默认名称在应用启动时校验。使用 `./artisan config:show workflow` 查看配置。存储运行仍待实现。
+
 ## 任务链 {#job-chaining}
 
 将已注册的任务载荷传给 `Bus::chain`，在构建器上调用 `dispatch().await` 派发首个任务。使用数据库或 Redis 驱动时，Worker 在同一次存储操作中确认当前任务成功并将下一项入队。重试或释放时，任务链停在当前任务。任务最终失败时，任务链停止。sync 驱动在当前进程内依次执行。

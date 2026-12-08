@@ -1,6 +1,9 @@
 //! 持久化工作流。
 
+mod service_provider;
 mod tables;
+
+pub(crate) use service_provider::WorkflowServiceProvider;
 
 pub use tables::WorkflowTables;
 

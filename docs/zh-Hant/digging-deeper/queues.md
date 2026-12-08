@@ -553,6 +553,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 `openrust::workflow::tables!()` 巨集定義應用程式遷移，用於建立五張持久化工作流程資料表。工作流程執行、重播具名步驟輸出、型別化外部結果和恢復 URL 仍待實作。工作鏈和批次追蹤工作執行。應用程式需要在工作間等候外部事件時，請持久化業務狀態和關聯 ID。確認事件後先檢查已儲存的狀態，再派送下一項，並確保重複投遞可安全處理。
 
+型別化設定 `openrust::config::workflow::Workflow` 定義具名存放設定。`WORKFLOW_STORE` 選擇預設存放區，`DB_WORKFLOW_CONNECTION` 指定資料庫連線。內建設定名稱為 `database` 和 `memory`，預設名稱在應用程式啟動時驗證。使用 `./artisan config:show workflow` 檢視設定。存放區執行仍待實作。
+
 ## 工作鏈 {#job-chaining}
 
 將已註冊的工作承載資料傳給 `Bus::chain`，在建構器上呼叫 `dispatch().await` 派送第一個工作。使用資料庫或 Redis 驅動時，Worker 在同一次儲存操作中確認目前工作成功並將下一項入列。重試或釋放時，工作鏈停在目前工作。工作最終失敗時，工作鏈停止。sync 驅動在目前程序內依序執行。
