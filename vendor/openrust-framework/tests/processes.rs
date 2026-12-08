@@ -1,6 +1,45 @@
 use openrust::process::{Command, Error, Factory};
 use openrust::time::ToSpan;
 
+#[cfg(unix)]
+#[tokio::test]
+async fn native_process_builder_uses_application_root_and_literal_arguments() {
+    use openrust::{
+        process::{self, Process},
+        testing::TestApp,
+    };
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    let root = app.root().canonicalize().unwrap();
+    std::fs::create_dir(root.join("scripts")).unwrap();
+    app.app()
+        .scope(async {
+            let result = process::run(["/bin/pwd"]).await.unwrap();
+            assert_eq!(
+                String::from_utf8_lossy(result.output()).trim(),
+                root.to_string_lossy()
+            );
+            let result = Process::new(["/bin/pwd"])
+                .path("scripts")
+                .run()
+                .await
+                .unwrap();
+            assert_eq!(
+                String::from_utf8_lossy(result.output()).trim(),
+                root.join("scripts").to_string_lossy()
+            );
+            let result = Process::new(["/usr/bin/printf", "%s", "literal argument with spaces"])
+                .timeout(2.seconds())
+                .run()
+                .await
+                .unwrap()
+                .ensure_successful()
+                .unwrap();
+            assert_eq!(result.output(), b"literal argument with spaces");
+        })
+        .await;
+}
+
 #[tokio::test]
 async fn streamed_fake_output_reaches_the_callback_without_replay() {
     use openrust::process::OutputStream;

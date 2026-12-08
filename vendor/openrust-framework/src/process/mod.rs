@@ -10,6 +10,7 @@ mod windows_shutdown;
 pub use windows_shutdown::ParentShutdown;
 
 mod child;
+mod native;
 
 pub(crate) use child::ChildGroup;
 #[cfg(unix)]
@@ -24,11 +25,12 @@ mod process_result;
 #[cfg(windows)]
 pub(crate) mod windows_background;
 
-pub use facade::Process;
+pub use facade::Process as ProcessFacade;
 pub(crate) use facade::ProcessServiceProvider;
 pub use factory::{Factory, ProcessAssertion, RecordedProcess};
 pub use fake_description::FakeProcessDescription;
 pub use invoked_process::{InvokedProcess, OutputStream, Signal};
+pub use native::{Output, OutputKind, Process, run};
 pub use pending_process::{Command, PendingProcess};
 pub use pool::{InvokedProcessPool, Pool, ProcessPoolResults};
 pub use process_result::ProcessResult;

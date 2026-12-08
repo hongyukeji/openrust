@@ -517,3 +517,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `75b91138a43c649d76192276f361a3046f4df6fc` 接续，实现终端 Worker 的 Host、连接及具名队列和 `with_ticks` 命令定义及闭包注册入口。真实独立进程验证 Worker 与长运行命令周期执行和关停回调，普通终端命令不启动周期任务。
 - Rust 1.95.0／WSL2 七项 Task 消费者、四项后台事件回归及三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-ticks-terminal/`。
+
+## 原生 Process 构建器
+
+- 从 `2a6bcff9391574ccdd3a519b169daff2084618cb` 接续，核对固定上游 `src/process.rs` 和 `crates/schedule/src/process/mod.rs`。实现原生 `process::Process`、`process::run`、字面参数、显式 Shell、应用根路径和相对路径、环境及输出选项。已有门面通过 `support::facades::Process` 或 `process::ProcessFacade` 调用，内部使用者已迁移。
+- Rust 1.95.0／WSL2 的进程消费者二十项通过，包含真实原生构建器的应用路径与字面参数、既有进程和测试替身回归。三语构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-process-native/`。继续原生测试替身、运行中进程与失败类型契约。

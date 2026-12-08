@@ -9,7 +9,7 @@ use crate::{
     },
     contracts::foundation::Application as _,
     foundation::Application,
-    process::{OutputStream, Process},
+    process::{OutputStream, ProcessFacade as Process},
 };
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {

@@ -2,7 +2,7 @@ use crate::{
     console::{ConsoleError, Output},
     contracts::foundation::Application as _,
     foundation::Application,
-    process::Process,
+    process::ProcessFacade as Process,
 };
 use futures_util::{StreamExt, stream};
 use serde_json::Value;

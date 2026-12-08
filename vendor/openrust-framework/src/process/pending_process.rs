@@ -79,6 +79,7 @@ pub struct PendingProcess {
     command: Command,
     path: Option<PathBuf>,
     environment: IndexMap<OsString, Option<OsString>>,
+    inherit_env: bool,
     input: Vec<u8>,
     timeout: Option<Duration>,
     idle_timeout: Option<Duration>,
@@ -104,6 +105,7 @@ impl PendingProcess {
             command,
             path: None,
             environment: IndexMap::new(),
+            inherit_env: true,
             input: Vec::new(),
             timeout: Some(Duration::from_secs(60)),
             idle_timeout: None,
@@ -134,6 +136,21 @@ impl PendingProcess {
 
     pub fn remove_env(mut self, key: impl Into<OsString>) -> Self {
         self.environment.insert(key.into(), None);
+        self
+    }
+
+    pub fn without_inheriting_env(mut self) -> Self {
+        self.inherit_env = false;
+        self
+    }
+
+    pub(super) fn in_application(mut self, factory: Factory, root: PathBuf) -> Self {
+        self.factory = factory;
+        self.path = Some(match self.path.take() {
+            Some(path) if path.is_absolute() => path,
+            Some(path) => root.join(path),
+            None => root,
+        });
         self
     }
 
@@ -227,6 +244,7 @@ impl PendingProcess {
             command: self.command.clone(),
             path: self.path.clone(),
             environment: self.environment.clone(),
+            inherit_env: self.inherit_env,
             input: self.input.clone(),
             timeout: self.timeout,
             idle_timeout: self.idle_timeout,
@@ -242,6 +260,9 @@ impl PendingProcess {
         }
         if let Some(path) = &self.path {
             native.current_dir(path);
+        }
+        if !self.inherit_env {
+            native.env_clear();
         }
         for (key, value) in &self.environment {
             if let Some(value) = value {

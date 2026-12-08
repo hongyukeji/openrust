@@ -2,7 +2,7 @@
 
 ## Running processes {#running-processes}
 
-Use `Process` from `openrust::support::facades` within an application. A command string runs through the platform shell. Pass an argument array when values should be passed literally. Outside an application, use `openrust::process::Factory`. The example below uses a Unix shell.
+Use `openrust::process::Process::new(["git", "status"])` or `process::run(["git", "status"])` for literal arguments. `Process::shell` accepts an explicit shell script. The builder resolves relative paths from the application root, supports `env`, `envs`, `without_inheriting_env`, `on_output` and `ensure_successful()` on the result. The existing facade is available as `openrust::support::facades::Process`. A command string runs through the platform shell. Pass an argument array when values should be passed literally. Outside an application, use `openrust::process::Factory`. The example below uses a Unix shell.
 
 ```rust
 use openrust::{process::Factory, time::ToSpan};

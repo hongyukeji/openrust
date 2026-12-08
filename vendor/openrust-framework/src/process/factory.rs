@@ -33,6 +33,7 @@ pub struct RecordedProcess {
     pub command: Command,
     pub path: Option<PathBuf>,
     pub environment: IndexMap<OsString, Option<OsString>>,
+    pub inherit_env: bool,
     pub input: Vec<u8>,
     pub timeout: Option<Duration>,
     pub idle_timeout: Option<Duration>,

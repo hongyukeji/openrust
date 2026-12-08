@@ -52,6 +52,10 @@ impl ProcessResult {
         Ok(self)
     }
 
+    pub fn ensure_successful(self) -> Result<Self> {
+        self.throw()
+    }
+
     pub fn throw_if(self, condition: bool) -> Result<Self> {
         if condition { self.throw() } else { Ok(self) }
     }

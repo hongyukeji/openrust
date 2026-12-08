@@ -2,7 +2,7 @@
 
 ## 執行程序 {#running-processes}
 
-在應用程式內使用 `openrust::support::facades` 中的 `Process`。字串命令透過平台 Shell 執行。參數需要原樣傳入時，使用參數陣列。應用程式外使用 `openrust::process::Factory`。下方範例使用 Unix Shell。
+使用 `openrust::process::Process::new(["git", "status"])` 或 `process::run(["git", "status"])` 傳入字面參數。`Process::shell` 接收明確的 Shell 指令稿。Builder 相對路徑以應用程式根目錄為基準，支援 `env`、`envs`、`without_inheriting_env`、`on_output` 和結果的 `ensure_successful()`。既有門面可透過 `openrust::support::facades::Process` 使用。字串命令透過平台 Shell 執行。參數需要原樣傳入時，使用參數陣列。應用程式外使用 `openrust::process::Factory`。下方範例使用 Unix Shell。
 
 ```rust
 use openrust::{process::Factory, time::ToSpan};

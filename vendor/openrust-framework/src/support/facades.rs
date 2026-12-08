@@ -36,7 +36,7 @@ pub use crate::mail::Mail;
 pub use crate::notifications::NotificationFacade as Notification;
 pub use crate::notifications::sms::Sms;
 pub use crate::pipeline::Pipeline;
-pub use crate::process::Process;
+pub use crate::process::ProcessFacade as Process;
 pub use crate::queue::QueueFacade as Queue;
 pub use crate::redis::Redis;
 pub use crate::session::facade::Session;

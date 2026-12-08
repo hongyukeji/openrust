@@ -2,7 +2,7 @@
 
 ## 运行进程 {#running-processes}
 
-在应用内使用 `openrust::support::facades` 中的 `Process`。字符串命令通过平台 Shell 运行。参数需要按原样传入时，使用参数数组。应用外使用 `openrust::process::Factory`。下面的示例使用 Unix Shell。
+使用 `openrust::process::Process::new(["git", "status"])` 或 `process::run(["git", "status"])` 传入字面参数。`Process::shell` 接收显式 Shell 脚本。Builder 相对路径以应用根目录为基准，支持 `env`、`envs`、`without_inheriting_env`、`on_output` 和结果的 `ensure_successful()`。现有门面可通过 `openrust::support::facades::Process` 使用。字符串命令通过平台 Shell 运行。参数需要按原样传入时，使用参数数组。应用外使用 `openrust::process::Factory`。下面的示例使用 Unix Shell。
 
 ```rust
 use openrust::{process::Factory, time::ToSpan};
