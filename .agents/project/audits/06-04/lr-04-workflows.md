@@ -142,3 +142,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `e18eb901bfb581abd7e7d2f158e3cf499ecf5b32` 接续，核对固定上游 `src/testing/workflow.rs` 的 `RunsWorkflows`、`TestWorkflow`、`TestRun` 全部公开方法。复用真实 Store、Advance 和应用时钟，在测试进程内直接创建、推进、投递及读取，不派发队列任务。公开输入仍沿用本地序列化契约。
 - Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 12 项通过，独立 Worker 夹具由父测试运行。新增应用消费者覆盖替换外部步骤、提前 token 投递、状态快照、休眠及时间推进、等待恢复、重试次数和完成/失败断言。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-test-runner/`。下一批核对 Queueable 模型恢复和剩余签名路由拒绝条件。
+
+## Queueable 工作流输入及模型恢复
+
+- 从 `e47a381e4fbde25803bb62bf66567079bedf7eea` 接续，复用固定上游的 Queueable trait、派生宏、字段解析和模型分组契约，实现工作流输入按主键持久化及模型批量重新读取，并在推进前完成模型恢复。启动替身保留启动时的模型快照，应用级测试入口使用同一编码。现有工作流消费者从 Serde 派生改用 Queueable。普通队列 Job、事件监听器与回调的 Queueable 接入及独立编译诊断仍须按所属专项验收。
+- Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 13 项通过，独立 Worker 夹具由父测试执行。新增实际消费者核对主键载荷、最新模型行、可选模型、向量顺序与缺失行、省略缺失向量成员、缺失必需模型失败和替身模型快照。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-queueable/`。模型关联清除、跨库、字符串主键及编译诊断尚需补充覆盖。

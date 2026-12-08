@@ -193,7 +193,20 @@ async fn advance_claimed(
         record.attributes.clone(),
         replacements,
     ));
-    let handle = (registration.handle)(record.input.clone(), Arc::clone(&run));
+    let restored = renewing(
+        &*store,
+        id,
+        &lease,
+        (registration.handle)(record.input.clone(), Arc::clone(&run)),
+    )
+    .await;
+    let handle = match restored {
+        Some(Ok(handle)) => handle,
+        Some(Err(error)) => {
+            return fail_run(&*store, &record, &lease, Some(registration), error).await;
+        }
+        None => return Ok(Advanced::Lost),
+    };
     let handle = Box::pin(async move {
         panic::catch(false, handle)
             .await

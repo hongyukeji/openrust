@@ -115,11 +115,13 @@ impl<W: Workflow, S> PendingStart<W, S> {
             .connection
             .unwrap_or_else(|| connection.get_connection_name());
         let id = RunId::generate();
-        let input = serde_json::to_string(&self.workflow)?;
+        let mut rows = crate::queue::__queueable::ModelRows::new();
+        let input =
+            crate::queue::__queueable::store("workflow", W::NAME, &self.workflow, &mut rows)?;
         if let Some(recording) = super::fake::active()? {
             let pending = crate::database::Db::has_active_transaction()?;
             crate::database::Db::after_commit(move || async move {
-                recording.record(W::NAME, input, connection, queue);
+                recording.record(W::NAME, input, rows, connection, queue);
                 Ok(())
             })
             .await?;
@@ -137,7 +139,7 @@ impl<W: Workflow, S> PendingStart<W, S> {
         let mut run = NewRun::__starting(
             id,
             W::NAME.to_owned(),
-            input,
+            input.to_string(),
             super::advance::encode_context()?,
             (connection, queue),
             now,

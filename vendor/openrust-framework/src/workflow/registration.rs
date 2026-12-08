@@ -34,7 +34,7 @@ pub async fn __resolve_dependency<T: crate::container::__ServiceDependency>() ->
 }
 
 /// 可从持久化输入恢复的工作流声明。
-pub trait Workflow: Serialize + DeserializeOwned + Send + 'static {
+pub trait Workflow: crate::queue::Queueable {
     const NAME: &'static str;
     type Output: Serialize + DeserializeOwned + Send + 'static;
 
@@ -53,7 +53,8 @@ pub trait Workflow: Serialize + DeserializeOwned + Send + 'static {
     }
 }
 
-type Handler = fn(String, Arc<Run>) -> BoxFuture<'static, Result<String>>;
+type Handler =
+    fn(String, Arc<Run>) -> BoxFuture<'static, Result<BoxFuture<'static, Result<String>>>>;
 type Failed = for<'a> fn(String, &'a Error) -> BoxFuture<'a, Result<()>>;
 
 /// 编译期工作流注册表，供各应用进程共同识别持久化名称。
@@ -96,17 +97,22 @@ impl __Registration {
 
 inventory::collect!(__Registration);
 
-fn handle<W: Workflow>(input: String, run: Arc<Run>) -> BoxFuture<'static, Result<String>> {
+fn handle<W: Workflow>(
+    input: String,
+    run: Arc<Run>,
+) -> BoxFuture<'static, Result<BoxFuture<'static, Result<String>>>> {
     Box::pin(async move {
-        let workflow: W = serde_json::from_str(&input)?;
-        let output = workflow.handle(&run).await?;
-        Ok(serde_json::to_string(&output)?)
+        let workflow = W::__restore(serde_json::from_str(&input)?).await?;
+        Ok(Box::pin(async move {
+            let output = workflow.handle(&run).await?;
+            Ok(serde_json::to_string(&output)?)
+        }) as BoxFuture<'static, Result<String>>)
     })
 }
 
 fn failed<'a, W: Workflow>(input: String, error: &'a Error) -> BoxFuture<'a, Result<()>> {
     Box::pin(async move {
-        let workflow: W = serde_json::from_str(&input)?;
+        let workflow = W::__restore(serde_json::from_str(&input)?).await?;
         workflow.failed(error).await
     })
 }

@@ -39,7 +39,7 @@ impl WorkflowFake {
             .iter()
             .filter(|start| start.workflow == W::NAME)
             .map(|start| {
-                serde_json::from_str(&start.input).unwrap_or_else(|error| {
+                W::__assemble(start.input.clone(), &start.rows).unwrap_or_else(|error| {
                     panic!("工作流 `{}` 的输入无法恢复：{error}", type_name::<W>())
                 })
             })
@@ -141,7 +141,8 @@ pub(super) struct Recording(Mutex<Vec<Start>>);
 
 struct Start {
     workflow: &'static str,
-    input: String,
+    input: serde_json::Value,
+    rows: crate::queue::__queueable::ModelRows,
     connection: String,
     queue: String,
 }
@@ -150,7 +151,8 @@ impl Recording {
     pub(super) fn record(
         &self,
         workflow: &'static str,
-        input: String,
+        input: serde_json::Value,
+        rows: crate::queue::__queueable::ModelRows,
         connection: String,
         queue: String,
     ) {
@@ -160,6 +162,7 @@ impl Recording {
             .push(Start {
                 workflow,
                 input,
+                rows,
                 connection,
                 queue,
             });

@@ -16,7 +16,7 @@ use openrust::{
 };
 use serde_json::json;
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(openrust::queue::Queueable)]
 struct ReplayWorkflow;
 
 #[openrust::workflow::workflow(name = "test.workflow.replay", queue = "workflow")]
@@ -212,7 +212,7 @@ async fn independent_worker(root: &std::path::Path) {
     );
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(openrust::queue::Queueable)]
 struct CrashWorkflow;
 
 #[openrust::workflow::workflow(name = "test.workflow.crash", queue = "workflow")]
@@ -240,10 +240,10 @@ impl CrashWorkflow {
     }
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(openrust::queue::Queueable)]
 struct TimedWorkflow;
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(openrust::queue::Queueable)]
 struct DelayedWorkflow;
 
 #[openrust::workflow::workflow(name = "test.workflow.delayed", queue = "workflow")]
@@ -353,7 +353,7 @@ async fn timed_workflow_recovers_sleep_timeout_and_ordered_inbox() {
     );
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(openrust::queue::Queueable)]
 struct ContextWorkflow;
 
 #[openrust::workflow::workflow(name = "test.workflow.context", queue = "workflow")]
@@ -564,7 +564,9 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
     let mut pending = NewRun::__starting(
         missing_wakeup,
         ReplayWorkflow::NAME.into(),
-        serde_json::to_string(&ReplayWorkflow).unwrap(),
+        openrust::queue::Queueable::__store(&ReplayWorkflow, &mut Default::default())
+            .unwrap()
+            .to_string(),
         "{}".into(),
         ("database".into(), "workflow".into()),
         Timestamp::now(),
@@ -619,7 +621,9 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
     let failed = NewRun::__starting(
         failed_id,
         FailingWorkflow::NAME.into(),
-        serde_json::to_string(&FailingWorkflow).unwrap(),
+        openrust::queue::Queueable::__store(&FailingWorkflow, &mut Default::default())
+            .unwrap()
+            .to_string(),
         "{}".into(),
         ("database".into(), "workflow".into()),
         Timestamp::now()
@@ -814,6 +818,87 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
 }
 
 #[tokio::test]
+async fn workflow_queueable_restores_models_and_fake_snapshots() {
+    use openrust::{database::Db, testing::RunsWorkflows, workflow};
+
+    #[openrust::model::model(table = "workflow_people")]
+    struct Person {
+        id: i64,
+        name: String,
+    }
+
+    #[derive(openrust::queue::Queueable)]
+    struct ModelWorkflow {
+        person: Person,
+        optional: Option<Person>,
+        people: Vec<Person>,
+        #[serde(default, rename = "note", alias = "description")]
+        message: String,
+    }
+
+    #[openrust::workflow::workflow(name = "test.workflow.models")]
+    impl ModelWorkflow {
+        async fn handle(self, run: &workflow::Run) -> openrust::Result<serde_json::Value> {
+            run.wait_for::<bool>("models-ready").await?;
+            Ok(json!([
+                self.person.name,
+                self.optional.map(|person| person.name),
+                self.people
+                    .into_iter()
+                    .map(|person| person.name)
+                    .collect::<Vec<_>>(),
+                self.message
+            ]))
+        }
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_config(|root, env| {
+            let mut config = workflow_worker_config(root, env)?;
+            config.insert(
+                "workflow".into(),
+                json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+            );
+            config.insert("queue".into(), json!({"default":"sync"}));
+            Ok(config)
+        })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let application = app.app();
+    application.scope(async {
+        let connection = Db::connection(None).unwrap();
+        connection.unprepared("CREATE TABLE workflow_people (id BIGINT PRIMARY KEY, name VARCHAR(32) NOT NULL)").await.unwrap();
+        connection.unprepared("INSERT INTO workflow_people (id, name) VALUES (1, 'before'), (2, 'other'), (3, 'deleted')").await.unwrap();
+        let person = Person::query().find_or_fail(1i64).await.unwrap();
+        let other = Person::query().find_or_fail(2i64).await.unwrap();
+        let deleted = Person::query().find_or_fail(3i64).await.unwrap();
+        let fake = workflow::fake();
+        let input = ModelWorkflow { person: person.clone(), optional: Some(other.clone()), people: vec![deleted.clone(), person.clone(), other.clone()], message: "hello".into() };
+        let id = input.start().await.unwrap();
+        assert!(workflow::find(id).await.unwrap().is_none());
+        connection.unprepared("UPDATE workflow_people SET name = 'after' WHERE id = 1").await.unwrap();
+        fake.assert_started_where::<ModelWorkflow>(|input| input.person.name == "before" && input.people.len() == 3);
+        drop(fake);
+        let run = application.workflow(ModelWorkflow { person: person.clone(), optional: Some(other.clone()), people: vec![deleted, other.clone()], message: "hello".into() }).await;
+        run.assert_waiting_for("models-ready");
+        connection.unprepared("DELETE FROM workflow_people WHERE id = 3").await.unwrap();
+        run.resume("models-ready", true).await.assert_completed_with(json!(["after", "other", ["other"], "hello"]));
+        let id = ModelWorkflow { person: person.clone(), optional: Some(other.clone()), people: vec![], message: "real".into() }.start().await.unwrap();
+        let saved = workflow::store().await.unwrap().find(id).await.unwrap().unwrap();
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&saved.input).unwrap(), json!({"person":1,"optional":2,"people":[],"note":"real"}));
+        connection.unprepared("UPDATE workflow_people SET name = 'latest' WHERE id = 1").await.unwrap();
+        workflow::resume("models-ready", true).await.unwrap();
+        assert_eq!(workflow::find(id).await.unwrap().unwrap().output::<serde_json::Value>().unwrap(), Some(json!(["latest", "other", [], "real"])));
+
+        let missing = application.workflow(ModelWorkflow { person, optional: Some(other), people: vec![], message: String::new() }).await;
+        missing.assert_waiting_for("models-ready");
+        connection.unprepared("DELETE FROM workflow_people WHERE id = 2").await.unwrap();
+        missing.resume("models-ready", true).await.assert_failed();
+    }).await;
+}
+
+#[tokio::test]
 async fn application_workflow_test_runner_advances_without_queue() {
     use openrust::{
         testing::RunsWorkflows,
@@ -821,7 +906,7 @@ async fn application_workflow_test_runner_advances_without_queue() {
         workflow::{self, Token},
     };
 
-    #[derive(serde::Serialize, serde::Deserialize)]
+    #[derive(openrust::queue::Queueable)]
     struct TestRunnerWorkflow;
 
     #[openrust::workflow::workflow(name = "test.workflow.runner")]
@@ -910,7 +995,7 @@ async fn application_workflow_test_runner_advances_without_queue() {
 async fn workflow_fake_records_http_starts_and_transaction_commits() {
     use openrust::{database::Db, workflow};
 
-    #[derive(serde::Serialize, serde::Deserialize)]
+    #[derive(openrust::queue::Queueable)]
     struct FakeWorkflow {
         value: u32,
     }
@@ -1092,7 +1177,7 @@ async fn workflow_public_start_and_resume_dispatch_through_queue() {
         .assert_json_path("output", &json!(42));
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(openrust::queue::Queueable)]
 struct FailingWorkflow;
 
 impl openrust::workflow::Workflow for FailingWorkflow {
@@ -1135,7 +1220,11 @@ async fn workflow_advance_replays_steps_and_waits_in_http_consumer() {
                     let id = RunId::generate();
                     let mut start = run(id, Timestamp::now());
                     start.workflow = ReplayWorkflow::NAME.into();
-                    start.input = serde_json::to_string(&ReplayWorkflow)?;
+                    start.input = openrust::queue::Queueable::__store(
+                        &ReplayWorkflow,
+                        &mut Default::default(),
+                    )?
+                    .to_string();
                     store.create(start).await?;
                     let events = openrust::support::facades::Event::fake(&[
                         RunCompleted::NAME,
@@ -1167,7 +1256,11 @@ async fn workflow_advance_replays_steps_and_waits_in_http_consumer() {
                     let failed_id = RunId::generate();
                     let mut failed = run(failed_id, Timestamp::now());
                     failed.workflow = FailingWorkflow::NAME.into();
-                    failed.input = serde_json::to_string(&FailingWorkflow)?;
+                    failed.input = openrust::queue::Queueable::__store(
+                        &FailingWorkflow,
+                        &mut Default::default(),
+                    )?
+                    .to_string();
                     store.create(failed).await?;
                     let Advanced::Failed(error) =
                         workflow::advance(failed_id, Default::default()).await?

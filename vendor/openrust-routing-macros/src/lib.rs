@@ -23,6 +23,7 @@ mod model_fill;
 mod model_update;
 mod morph;
 mod policy;
+mod queueable;
 mod schema;
 mod section;
 mod seeder;
@@ -32,6 +33,14 @@ mod status;
 mod testing;
 mod validation;
 mod workflow;
+
+/// 将队列输入字段编码为 JSON，模型字段保存其主键。
+#[proc_macro_derive(Queueable, attributes(serde))]
+pub fn derive_queueable(input: TokenStream) -> TokenStream {
+    queueable::expand(parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 /// 声明并注册持久化工作流。
 #[proc_macro_attribute]

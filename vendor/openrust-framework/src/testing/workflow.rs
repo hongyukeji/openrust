@@ -87,7 +87,14 @@ impl<W: Workflow> TestWorkflow<W> {
                 let mut run = NewRun::__starting(
                     id,
                     W::NAME.to_owned(),
-                    serde_json::to_string(&workflow).expect("工作流输入序列化失败"),
+                    crate::queue::__queueable::store(
+                        "workflow",
+                        W::NAME,
+                        &workflow,
+                        &mut crate::queue::__queueable::ModelRows::new(),
+                    )
+                    .expect("工作流输入序列化失败")
+                    .to_string(),
                     workflow::encode_context().expect("工作流上下文序列化失败"),
                     (connection.get_connection_name(), queue),
                     clock_timestamp(),

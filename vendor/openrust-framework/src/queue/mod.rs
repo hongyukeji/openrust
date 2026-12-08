@@ -33,6 +33,12 @@ pub use job_popper::{JobPopCallback, JobPopper};
 pub mod jobs;
 pub mod middleware;
 mod queue_base;
+#[doc(hidden)]
+pub mod queueable;
+mod queueable_models;
+#[doc(hidden)]
+pub use queueable as __queueable;
+pub use queueable::{MissingModels, Queueable};
 mod queue_manager;
 mod queue_service_provider;
 mod redis_queue;
