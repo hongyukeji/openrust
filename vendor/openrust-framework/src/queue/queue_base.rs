@@ -185,6 +185,8 @@ impl Queue {
     ) -> QueueResult<()> {
         context.chain_edits = Default::default();
         context.chain_update = None;
+        context.batch_additions.clear();
+        context.cancel_batch = false;
         let handler = self
             .handler(payload.name())
             .ok_or_else(|| QueueError::UnknownJob(payload.name().into()))?;

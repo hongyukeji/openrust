@@ -698,6 +698,8 @@ pub struct JobContext<'tx> {
     stop_retries: Option<bool>,
     chain_edits: chain_edit::ChainEdits,
     chain_update: Option<ChainUpdate>,
+    batch_additions: Vec<crate::bus::BatchJob>,
+    cancel_batch: bool,
     running_handler: Option<&'tx worker::RunningHandler>,
 }
 

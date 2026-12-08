@@ -77,6 +77,7 @@ pub struct Attempt {
     connection: String,
     queue: String,
     number: u32,
+    batch: Option<super::BatchId>,
     effects: Mutex<Effects>,
 }
 
@@ -84,6 +85,8 @@ pub struct Attempt {
 struct Effects {
     requested: Option<Requested>,
     chain: ChainEdits,
+    batch_additions: Vec<crate::bus::BatchJob>,
+    cancel_batch: bool,
 }
 
 #[derive(Debug)]
@@ -104,6 +107,11 @@ impl Attempt {
             connection: context.connection().to_owned(),
             queue: context.queue().to_owned(),
             number: context.attempts(),
+            batch: payload
+                .batch_id()
+                .map(str::parse)
+                .transpose()
+                .map_err(|_| QueueError::InvalidPayload)?,
             effects: Mutex::new(Effects::default()),
         })
     }
@@ -121,6 +129,27 @@ impl Attempt {
     }
     pub const fn number(&self) -> u32 {
         self.number
+    }
+
+    pub const fn batch_id(&self) -> Option<super::BatchId> {
+        self.batch
+    }
+
+    /// 在本次任务成功后向所属批次加入任务或任务链。
+    pub fn add_to_batch<Kind>(&self, jobs: impl super::IntoBatchJobs<Kind>) {
+        if self.batch.is_none() {
+            self.fail(crate::fail(format!("任务 {} 不属于批次", self.name)));
+            return;
+        }
+        match jobs.into_chains() {
+            Ok(jobs) => self.effects().batch_additions.extend(jobs),
+            Err(error) => self.fail(error),
+        }
+    }
+
+    /// 本次尝试结束时取消所属批次。
+    pub fn cancel_batch(&self) {
+        self.effects().cancel_batch = true;
     }
     pub fn release(&self, delay: impl Into<ExactDuration>) {
         self.effects().requested = Some(Requested::Release(delay.into().into()));
@@ -233,7 +262,13 @@ impl<J: Job> JobHandler for Handler<J> {
                     }),
                 )
                 .await;
-            let Effects { requested, chain } = std::mem::take(&mut *attempt.effects());
+            let Effects {
+                requested,
+                chain,
+                batch_additions,
+                cancel_batch,
+            } = std::mem::take(&mut *attempt.effects());
+            context.cancel_batch = cancel_batch;
             match (requested, result) {
                 (Some(Requested::Fail(error)), _) => {
                     context.fail_without_retry();
@@ -246,6 +281,7 @@ impl<J: Job> JobHandler for Handler<J> {
                 }
                 (Some(Requested::Delete) | None, Ok(())) => {
                     context.chain_edits = chain;
+                    context.batch_additions = batch_additions;
                     Ok(())
                 }
             }

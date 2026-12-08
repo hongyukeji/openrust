@@ -41,6 +41,10 @@ struct Response {
     fail_immediately: bool,
     stop_retries: Option<bool>,
     chain_update: Option<ChainUpdate>,
+    #[serde(default)]
+    batch_additions: Vec<crate::bus::BatchJob>,
+    #[serde(default)]
+    cancel_batch: bool,
     deferred: Vec<TransferredRun>,
 }
 
@@ -146,6 +150,8 @@ pub(crate) async fn serve(
         fail_immediately: context.fail_immediately,
         stop_retries: context.stop_retries,
         chain_update: context.chain_update,
+        batch_additions: context.batch_additions,
+        cancel_batch: context.cancel_batch,
         deferred: transfers,
     };
     tokio::fs::write(
@@ -247,6 +253,8 @@ pub(super) async fn execute(
     context.fail_immediately = response.fail_immediately;
     context.stop_retries = response.stop_retries;
     context.chain_update = response.chain_update;
+    context.batch_additions = response.batch_additions;
+    context.cancel_batch = response.cancel_batch;
     if let Some(table) = response.missing_model {
         return Ok(Some(Err(QueueError::MissingModel(table))));
     }

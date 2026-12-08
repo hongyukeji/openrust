@@ -343,6 +343,186 @@ async fn record_chain_failure(error: &openrust::Error, label: String) -> openrus
 #[derive(queue::Queueable)]
 struct BatchRecord(String);
 
+#[derive(queue::Queueable)]
+struct DynamicBatchRecord {
+    cancel: bool,
+}
+
+#[queue::job(name = "test.typed.dynamic-batch-record", queue = "people", tries = 3)]
+impl DynamicBatchRecord {
+    async fn handle(self, attempt: &Attempt) -> openrust::Result<()> {
+        assert!(attempt.batch_id().is_some());
+        if self.cancel {
+            attempt.cancel_batch();
+            attempt.release(std::time::Duration::ZERO);
+        } else if attempt.number() == 1 {
+            attempt.add_to_batch(ChainRecord("discarded-addition".into()));
+            attempt.release(std::time::Duration::ZERO);
+        } else {
+            attempt.add_to_batch((
+                ChainRecord("added-one".into()),
+                queue::chain((
+                    ChainRecord("added-two".into()),
+                    ChainRecord("added-three".into()),
+                )),
+            ));
+            attempt.delete();
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn typed_attempt_adds_batch_members_only_on_success_and_cancels_on_release() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let id = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::batch(DynamicBatchRecord { cancel: false })
+                .then(BatchRecord("dynamic".into()))
+                .finally(BatchRecord("dynamic".into()))
+                .await
+                .unwrap()
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    app.app()
+        .scope(async {
+            let batch = queue::find_batch(id).await.unwrap().unwrap();
+            assert_eq!(batch.total_jobs(), 1);
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=people",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    app.app()
+        .scope(async {
+            let batch = queue::find_batch(id).await.unwrap().unwrap();
+            assert_eq!((batch.total_jobs(), batch.pending_jobs()), (4, 3));
+        })
+        .await;
+    for _ in 0..3 {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    let cancelled = app
+        .app()
+        .scope(async {
+            assert!(queue::find_batch(id).await.unwrap().unwrap().is_finished());
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                5
+            );
+            queue::batch((
+                DynamicBatchRecord { cancel: true },
+                ChainRecord("must-not-run".into()),
+            ))
+            .then(BatchRecord("cancel".into()))
+            .finally(BatchRecord("cancel".into()))
+            .await
+            .unwrap()
+        })
+        .await;
+    for _ in 0..3 {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    app.app()
+        .scope(async {
+            let batch = queue::find_batch(cancelled).await.unwrap().unwrap();
+            assert!(batch.is_finished() && batch.is_cancelled());
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                6
+            );
+            for name in [
+                "added-one",
+                "added-two",
+                "added-three",
+                "dynamic:then",
+                "dynamic:finally",
+                "cancel:finally",
+            ] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+            }
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
 #[queue::callback]
 impl BatchRecord {
     async fn then(self, batch: &queue::Batch) -> openrust::Result<()> {

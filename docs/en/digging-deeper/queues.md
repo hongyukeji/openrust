@@ -16,6 +16,8 @@ Create a typed batch with `queue::batch([first, second]).name("Import").then(cal
 
 A typed batch may contain independent jobs and chains. Use `queue::batch((first, queue::chain((second, third))))` to run the first job independently while the other two run in sequence. A chain inside a batch has no initial delay.
 
+From a running job, use `Attempt::batch_id` to read its batch ID and `Attempt::add_to_batch` to add typed jobs or chains on successful completion. Additions from a released attempt are discarded. `Attempt::cancel_batch` requests cancellation when the attempt ends, including a released attempt.
+
 Define a synchronous `middleware(&self)` method to select middleware from the restored job data. Return a `Middleware`, a tuple, an optional middleware, or a `MiddlewareGroup`. The first middleware wraps subsequent middleware and the handler through `Next::run().await`. Use `#[openrust::queue::middleware]` on an async function returning `openrust::Result<()>`. Services, configuration sections and `&Attempt` go before `Next`; owned constructor parameters go after it.
 
 Artisan creates job modules under `app/jobs`. A queued job carries serializable data and registers a handler for the worker. A `--sync` job executes directly when its `dispatch` future is awaited. Use `--test` for a matching feature test and `--force` to overwrite existing files.

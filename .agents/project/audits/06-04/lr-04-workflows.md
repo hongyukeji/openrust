@@ -273,3 +273,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `5cd255e400ad46e80d3c0273232b134e49fc8a24` 接续，按固定上游批次 Store 的重试状态和清理契约，在批次行锁及同一数据库事务内删除批次成员和批次记录。
 - 实际 Artisan `queue:retry-batch`、Worker 与 `queue:prune-batches` 验证失败链修复后恢复跳过的成员、重新开启完成状态、成功回调及再次完成回调、清除批次和成员表数据。
 - Rust 1.95.0／WSL2 下 SQLite 类型化消费者 12 项、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过。三语文档及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-retry/`。动态成员和链内批次继续验收。
+
+## 类型化 Attempt 批次动态成员
+
+- 从 `9071fce1c8e9dcd8e8466de54a6991c073582190` 接续，核对固定上游 Attempt 的批次接口。实现 `batch_id`、`add_to_batch`、`cancel_batch`，将尝试效果传递至 Worker，沿用既有批次追加事务及取消入口。
+- 实际 Worker 验证释放时舍弃新增成员、成功重投递时加入独立任务及顺序链并等待全部成员完成、释放尝试时取消批次并跳过待处理成员。
+- Rust 1.95.0／WSL2 下 SQLite 类型化消费者 13 项、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过。三语文档及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-dynamic/`。跨进程异常恢复及并发新增的结算顺序仍需专项验收。

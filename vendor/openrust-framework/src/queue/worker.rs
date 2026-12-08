@@ -915,6 +915,27 @@ impl Worker {
         } else {
             result
         };
+        let result = if let Some(batch) = batch {
+            let effect = isolated_scope(self.app.clone(), async {
+                if context.cancel_batch {
+                    crate::bus::Bus::cancel_batch(&batch.id).await?;
+                }
+                if result.is_ok()
+                    && context.release_after.is_none()
+                    && !context.batch_additions.is_empty()
+                {
+                    let jobs = std::mem::take(&mut context.batch_additions);
+                    if manager.append_batch(&batch.id, jobs).await?.is_none() {
+                        return Err(QueueError::InvalidPayload);
+                    }
+                }
+                Ok(())
+            })
+            .await;
+            result.and(effect)
+        } else {
+            result
+        };
         let missing_model = matches!(&result, Err(QueueError::MissingModel(_)));
         let discard = (missing_model && job.payload().delete_when_missing_models)
             || matches!(&result, Err(QueueError::Debounced));
