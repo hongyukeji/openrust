@@ -151,6 +151,27 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     router.get("/queue/{driver}", send)?;
     router.get("/queue/chain/{kind}", send_chain)?;
     router.get("/queue/chain/{driver}/{kind}", send_chain)?;
+    router.get("/queue/batch/retry-window", || async {
+        let jobs = [
+            Payload::new(JOB, json!({"user_id":43}))?.with_options(
+                JobOptions {
+                    max_tries: Some(1),
+                    ..Default::default()
+                }
+                .timeout(3.seconds())
+                .backoff([5.minutes()])
+                .retry_for(20.minutes()),
+            ),
+            Payload::new(JOB, json!({"user_id":44}))?
+                .with_options(JobOptions::default().retry_for(1.minute())),
+        ];
+        let batch = Bus::batch(jobs)
+            .on_queue("retry-window-batch")
+            .allow_failures()
+            .dispatch()
+            .await?;
+        Response::json(StatusCode::OK, json!(batch.id))
+    })?;
     Ok(router)
 }
 
@@ -329,6 +350,19 @@ async fn custom_queue_connections_resolve_per_application_and_dispatch_over_http
     server.abort();
 }
 
+async fn wait_for_job(queue: &dyn QueueContract, name: Option<&str>) -> Box<dyn Job> {
+    timeout(Duration::from_secs(3), async {
+        loop {
+            if let Some(job) = queue.pop(name).await.unwrap() {
+                break job;
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("任务到期后应能领取")
+}
+
 async fn exercise_storage(
     manager: &QueueManager,
     connection: &str,
@@ -346,7 +380,7 @@ async fn exercise_storage(
     let uuid = first.uuid().to_owned();
     // 为并发领取留足租约余量；过期句柄不能确认后续的保留。
     sleep(Duration::from_millis(5100)).await;
-    let mut second = queue.pop(None).await.unwrap().unwrap();
+    let mut second = wait_for_job(queue.as_ref(), None).await;
     assert_eq!(second.uuid(), uuid);
     assert_eq!(second.attempts(), 2);
     assert!(matches!(
@@ -382,7 +416,7 @@ async fn exercise_storage(
     assert_eq!(queue.size(Some("delayed")).await.unwrap(), 1);
     assert!(queue.pop(Some("delayed")).await.unwrap().is_none());
     sleep(Duration::from_millis(3100)).await;
-    let mut delayed = queue.pop(Some("delayed")).await.unwrap().unwrap();
+    let mut delayed = wait_for_job(queue.as_ref(), Some("delayed")).await;
     assert_eq!(delayed.get_queue(), "delayed");
     delayed.delete().await.unwrap();
 }
@@ -391,6 +425,26 @@ async fn verify_database(db_config: Value) {
     let table = format!("queue_test_{:016x}", fastrand::u64(..));
     let (app, manager, db, handler) = application(db_config, None, &table).await;
     let failed_table = format!("{table}_failed");
+    let batch_table = format!("{table}_batches");
+    app.config()
+        .unwrap()
+        .set("queue.batching.table", json!(batch_table))
+        .unwrap();
+    db.get_schema_builder()
+        .create(&batch_table, |table| {
+            table.string("id", None).primary();
+            table.string("name", None);
+            table.integer("total_jobs");
+            table.integer("pending_jobs");
+            table.integer("failed_jobs");
+            table.text("failed_job_ids");
+            table.text("options").nullable();
+            table.integer("cancelled_at").nullable();
+            table.integer("created_at");
+            table.integer("finished_at").nullable();
+        })
+        .await
+        .unwrap();
     app.config()
         .unwrap()
         .set(
@@ -734,7 +788,42 @@ async fn verify_database(db_config: Value) {
     assert!(!renewed.is_null());
     assert_ne!(renewed, original);
     retried.delete().await.unwrap();
+    let batch_id = request(address, "batch/retry-window").await;
+    worker_app
+        .scope(async {
+            for _ in 0..2 {
+                let (status, _) = Artisan::call_captured(
+                    "queue:work",
+                    &[
+                        "database".into(),
+                        "--queue=retry-window-batch".into(),
+                        "--once".into(),
+                    ],
+                )
+                .await
+                .unwrap();
+                assert_eq!(status, 0);
+            }
+            let batch = Bus::find_batch(&batch_id).await.unwrap().unwrap();
+            assert_eq!(batch.total_jobs, 2);
+            assert_eq!(batch.pending_jobs, 2);
+            assert_eq!(batch.failed_jobs, 1);
+            assert!(!batch.cancelled());
+        })
+        .await;
+    assert_eq!(
+        queue
+            .delayed_size(Some("retry-window-batch"))
+            .await
+            .unwrap(),
+        Some(1)
+    );
+    assert_eq!(failures.all().await.unwrap().len(), 1);
     server.abort();
+    db.get_schema_builder()
+        .drop_if_exists(&batch_table)
+        .await
+        .unwrap();
     db.get_schema_builder()
         .drop_if_exists(&failed_table)
         .await
