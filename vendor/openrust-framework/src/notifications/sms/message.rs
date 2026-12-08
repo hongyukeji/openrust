@@ -7,6 +7,8 @@ use super::{NotificationResult, delivery};
 /// The fields shared by SMS providers.
 #[derive(Deserialize, Serialize)]
 pub struct SmsMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
     pub(super) to: String,
     content: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -50,6 +52,7 @@ impl SmsTemplate {
 impl SmsMessage {
     pub fn new(to: impl Into<String>, content: impl Into<String>) -> NotificationResult<Self> {
         let message = Self {
+            id: None,
             to: to.into(),
             content: content.into(),
             from: None,
@@ -62,6 +65,7 @@ impl SmsMessage {
 
     pub fn template(to: impl Into<String>, template: SmsTemplate) -> NotificationResult<Self> {
         let message = Self {
+            id: None,
             to: to.into(),
             content: String::new(),
             from: None,
@@ -95,6 +99,20 @@ impl SmsMessage {
 
     pub fn to(&self) -> &str {
         &self.to
+    }
+
+    /// 本次短信的稳定消息标识。
+    pub fn id(&self) -> Option<&str> {
+        self.id.as_deref()
+    }
+
+    pub(crate) fn with_id(mut self, id: String) -> Self {
+        self.id = Some(id);
+        self
+    }
+
+    pub(crate) fn ensure_id(&mut self) {
+        self.id.get_or_insert_with(message_id);
     }
 
     /// Returns the text body, which is empty for a template message.
@@ -142,6 +160,10 @@ impl SmsMessage {
             None => Ok(()),
         }
     }
+}
+
+fn message_id() -> String {
+    crate::str::uuid7().to_string()
 }
 
 pub(in crate::notifications) fn international_number(number: &str) -> NotificationResult<&str> {

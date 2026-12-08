@@ -147,7 +147,9 @@ impl Sms {
     }
 
     pub(crate) fn transport(&self) -> Result<SmsMessage> {
-        Ok(SmsMessage::new(self.to.as_str(), &self.text)?.with_from(self.from.clone())?)
+        Ok(SmsMessage::new(self.to.as_str(), &self.text)?
+            .with_id(self.id.clone())
+            .with_from(self.from.clone())?)
     }
 }
 

@@ -1,6 +1,7 @@
 mod aliyun;
 mod log;
 mod smsbao;
+mod telnyx;
 mod tencent;
 mod twilio;
 mod vonage;
@@ -21,6 +22,9 @@ use super::{SmsDriver, SmsFailure, SmsFailureKind, SmsManager, SmsMessage};
 
 pub(super) fn register(manager: &SmsManager) {
     manager.extend("log", |_| Ok(Arc::new(log::LogDriver)));
+    manager.extend("telnyx", |profile| {
+        Ok(Arc::new(telnyx::Telnyx::new(profile)?))
+    });
     manager.extend("vonage", |profile| {
         Ok(Arc::new(vonage::Vonage::new(profile)?))
     });

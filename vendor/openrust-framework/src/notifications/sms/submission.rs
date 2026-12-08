@@ -67,6 +67,7 @@ impl SmsSubmission {
 
     pub(in crate::notifications) fn from_response(provider: &str, response: &Value) -> Self {
         let ids = match provider {
+            "telnyx" => response.pointer("/data/id").into_iter().collect(),
             "aliyun" => response
                 .get("BizId")
                 .or_else(|| response.get("MessageId"))

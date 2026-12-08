@@ -34,6 +34,13 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
         */
         "drivers": {
             "log": {"driver": "log"},
+            "telnyx": {
+                "driver": "telnyx",
+                "key": get(env, "TELNYX_KEY", get(env, "TELNYX_API_KEY", Value::Null)?)?,
+                "from": get(env, "SMS_FROM", Value::Null)?,
+                "messaging_profile_id": get(env, "TELNYX_MESSAGING_PROFILE_ID", Value::Null)?,
+                "endpoint": get(env, "TELNYX_ENDPOINT", Value::Null)?,
+            },
             "vonage": {
                 "driver": "vonage",
                 "api_key": get(env, "SMS_VONAGE_API_KEY", Value::Null)?,

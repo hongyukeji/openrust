@@ -11,7 +11,7 @@ let result = sms::to("+1 (555) 555-0123")
     .await?;
 ```
 
-`SentSms::id()` 回傳可用的供應商訊息 ID。`Message::from` 可為 Twilio、Vonage 及支援此功能的自訂驅動程式設定單則訊息的傳送方。日誌驅動程式在本機記錄投遞，要求設定層級傳送方的供應商會拒絕逐則覆寫。
+`SentSms::id()` 回傳可用的供應商訊息 ID。`Message::from` 可為 Telnyx、Twilio、Vonage 及支援此功能的自訂驅動程式設定單則訊息的傳送方。日誌驅動程式在本機記錄投遞，要求設定層級傳送方的供應商會拒絕逐則覆寫。
 
 透過 `queue` 將加密的文字簡訊派發給 Worker。使用 `SMS_QUEUE_CONNECTION` 與 `SMS_QUEUE` 設定簡訊預設佇列，也可在待派發簡訊上覆寫。目前資料庫交易提交後才派發簡訊。
 
@@ -58,6 +58,7 @@ let sender = Sms::driver("aliyun")?;
 | 設定 | 支援的內容 | 環境變數 |
 | --- | --- | --- |
 | `log`（預設） | 純文字和範本。應用程式日誌記錄號碼末四碼和訊息類型。 | 無 |
+| `telnyx` | 文字 | `TELNYX_KEY` 或 `TELNYX_API_KEY`，`SMS_FROM` 或 `TELNYX_MESSAGING_PROFILE_ID` |
 | `vonage` | 純文字 | `SMS_VONAGE_API_KEY`、`SMS_VONAGE_API_SECRET`、`SMS_VONAGE_FROM` |
 | `twilio` | 純文字與廠商審核範本，範本使用具名變數 | `SMS_TWILIO_ACCOUNT_SID`、`SMS_TWILIO_API_KEY_SID`、`SMS_TWILIO_API_KEY_SECRET`，以及 `SMS_TWILIO_FROM` 或 `SMS_TWILIO_MESSAGING_SERVICE_SID` |
 | `aliyun` | 中國內地審核範本，以及透過 SendMessageToGlobe 傳送國際純文字 | `SMS_ALIYUN_ACCESS_KEY_ID`, `SMS_ALIYUN_ACCESS_KEY_SECRET`. 內地範本用 `SMS_ALIYUN_SIGN_NAME`。國際文字可設定 `SMS_ALIYUN_SENDER_ID` 和 `SMS_ALIYUN_MESSAGE_TYPE`（`OTP`、`NOTIFY`、`MKT`）。 |

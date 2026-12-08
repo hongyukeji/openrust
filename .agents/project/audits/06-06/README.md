@@ -305,3 +305,9 @@ Rust 队列载荷显式保存邮件定义或通知渠道载荷及语言，Worker
 - 从 `4620d5f58b42452ced21b6ee5c9d5ce6f38e6f8b` 接续，核对固定上游 `crates/notifications/src/sms/{fake,message,pending}.rs`，新增应用级短信替身、已校验 Sms 类型及 QueuedSms 的队列与延迟信息。支持嵌套替身恢复，发送及派发先校验号码和配置，队列替身只在事务提交后记录。
 - WSL2／Linux x86_64、Rust 1.95.0，`--test sms_manager --test sms_providers --test sms_vonage` 11 项通过（独立 Worker 夹具由消费者启动），覆盖跨应用隔离、嵌套、非法号码、事务提交与回滚、队列默认配置、实际 Worker 及供应商协议回归。三语文档构建与六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-native-sms-fake/`。
 - 稳定消息 ID 的真实传输、发送方默认值与上下文外行为、Telnyx、重投递及最终平台复验继续接续。
+
+## LR-04 Telnyx 驱动与消息 ID
+
+- 从 `d37efec74d5cd6192baea4534cab8683400f7e84` 接续，核对固定上游 Telnyx 提交路径。新增具名 Telnyx 驱动、消息 ID 的 HTTP 幂等头及响应 ID，保留现有旧消息序列化形状，原生消息和新队列消息保存稳定 ID。配置支持密钥、发送方和消息配置 ID。
+- WSL2／Linux x86_64、Rust 1.95.0，`--test sms_manager --test sms_providers --test sms_vonage` 12 项通过。回环 HTTP 夹具覆盖认证头、消息 ID、规范化号码、发送方覆盖、确认、409 待处理及拒绝、无效确认和缺少密钥；既有独立 Worker 和协议回归通过。三语文档构建及六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-native-sms-telnyx/`。
+- 原生 Telnyx Worker 重投递时 ID 一致性、真实供应商账号投递、发送方默认值、上下文外行为及最终组合继续验收。

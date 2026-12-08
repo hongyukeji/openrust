@@ -11,7 +11,7 @@ let result = sms::to("+1 (555) 555-0123")
     .await?;
 ```
 
-`SentSms::id()` 返回可用的供应商消息 ID。`Message::from` 可为 Twilio、Vonage 及支持此功能的自定义驱动指定单条消息的发送方。日志驱动在本地记录投递，要求配置级发送方的供应商会拒绝逐条覆盖。
+`SentSms::id()` 返回可用的供应商消息 ID。`Message::from` 可为 Telnyx、Twilio、Vonage 及支持此功能的自定义驱动指定单条消息的发送方。日志驱动在本地记录投递，要求配置级发送方的供应商会拒绝逐条覆盖。
 
 通过 `queue` 将加密的文本短信派发给 Worker。使用 `SMS_QUEUE_CONNECTION` 与 `SMS_QUEUE` 配置短信默认队列，也可在待派发短信上覆盖。当前数据库事务提交后才派发短信。
 
@@ -58,6 +58,7 @@ let sender = Sms::driver("aliyun")?;
 | 配置 | 支持的内容 | 环境变量 |
 | --- | --- | --- |
 | `log`（默认） | 纯文本和模板。应用日志记录号码尾号和消息类型。 | 无 |
+| `telnyx` | 文本 | `TELNYX_KEY` 或 `TELNYX_API_KEY`，`SMS_FROM` 或 `TELNYX_MESSAGING_PROFILE_ID` |
 | `vonage` | 纯文本 | `SMS_VONAGE_API_KEY`、`SMS_VONAGE_API_SECRET`、`SMS_VONAGE_FROM` |
 | `twilio` | 纯文本和厂商审核模板，模板使用具名变量 | `SMS_TWILIO_ACCOUNT_SID`、`SMS_TWILIO_API_KEY_SID`、`SMS_TWILIO_API_KEY_SECRET`，以及 `SMS_TWILIO_FROM` 或 `SMS_TWILIO_MESSAGING_SERVICE_SID` |
 | `aliyun` | 中国内地审核模板，以及通过 SendMessageToGlobe 发送国际纯文本 | `SMS_ALIYUN_ACCESS_KEY_ID`, `SMS_ALIYUN_ACCESS_KEY_SECRET`. 内地模板用 `SMS_ALIYUN_SIGN_NAME`。国际文本可设 `SMS_ALIYUN_SENDER_ID` 和 `SMS_ALIYUN_MESSAGE_TYPE`（`OTP`、`NOTIFY`、`MKT`）。 |

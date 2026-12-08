@@ -17,6 +17,82 @@ use serde_json::{Value, json};
 
 struct Driver(Value);
 
+#[tokio::test]
+async fn native_telnyx_uses_message_id_and_checks_provider_confirmation() {
+    use axum::{
+        Router,
+        extract::State,
+        http::{HeaderMap, StatusCode},
+        response::IntoResponse,
+    };
+    use openrust::sms;
+    type Requests = Arc<std::sync::Mutex<Vec<(String, Value)>>>;
+    async fn receive(
+        State(requests): State<Requests>,
+        headers: HeaderMap,
+        body: String,
+    ) -> impl IntoResponse {
+        assert_eq!(headers["authorization"], "Bearer fixture-api-key");
+        let id = headers["idempotency-key"].to_str().unwrap().to_owned();
+        assert_eq!(uuid::Uuid::parse_str(&id).unwrap().get_version_num(), 7);
+        let body: Value = serde_json::from_str(&body).unwrap();
+        requests.lock().unwrap().push((id, body.clone()));
+        match body["text"].as_str().unwrap() {
+            "pending" => (
+                StatusCode::CONFLICT,
+                axum::Json(json!({"errors":[{"code":"10036"}]})),
+            ),
+            "rejected" => (
+                StatusCode::CONFLICT,
+                axum::Json(json!({"errors":[{"code":"other"}]})),
+            ),
+            "malformed" => (StatusCode::OK, axum::Json(json!({"data":{}}))),
+            _ => (
+                StatusCode::OK,
+                axum::Json(json!({"data":{"id":"fixture-message"}})),
+            ),
+        }
+    }
+    let requests = Requests::default();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let router = Router::new()
+        .route("/v2/messages", axum::routing::post(receive))
+        .with_state(requests.clone());
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let (_root, app, config, manager) = application().await;
+    config.set("sms", json!({"default":"tele","drivers":{"tele":{"driver":"telnyx","key":"fixture-api-key","from":"+15555550199","messaging_profile_id":"profile-fixture","endpoint":endpoint},"missing":{"driver":"telnyx","endpoint":endpoint}}})).unwrap();
+    manager.forget_drivers();
+    app.scope(async {
+        let sent = sms::to("+1 (555) 555-0123")
+            .send(sms::Message::new("success").from("+15555550200"))
+            .await
+            .unwrap();
+        assert_eq!(sent.id(), Some("fixture-message"));
+        for text in ["pending", "rejected", "malformed"] {
+            assert!(sms::to("+15555550123").send(text).await.is_err());
+        }
+        assert!(
+            sms::to("+15555550123")
+                .sender("missing")
+                .send("missing")
+                .await
+                .is_err()
+        );
+    })
+    .await;
+    let records = requests.lock().unwrap();
+    assert_eq!(records.len(), 4);
+    assert_eq!(
+        records[0].1,
+        json!({"to":"+15555550123","text":"success","from":"+15555550200","messaging_profile_id":"profile-fixture"})
+    );
+    assert_eq!(records[1].1["from"], "+15555550199");
+    assert_ne!(records[0].0, records[1].0);
+    drop(records);
+    server.abort();
+}
+
 mod native_sms_migration {
     openrust::queue::tables!();
 }

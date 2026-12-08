@@ -11,7 +11,7 @@ let result = sms::to("+1 (555) 555-0123")
     .await?;
 ```
 
-`SentSms::id()` returns the provider message ID when available. `Message::from` selects a per-message sender for Twilio, Vonage and supporting custom drivers. The log driver records the delivery locally, and providers that require profile-level sender settings reject a per-message override.
+`SentSms::id()` returns the provider message ID when available. `Message::from` selects a per-message sender for Telnyx, Twilio, Vonage and supporting custom drivers. The log driver records the delivery locally, and providers that require profile-level sender settings reject a per-message override.
 
 Use `queue` to dispatch an encrypted text message to a Worker. Set `SMS_QUEUE_CONNECTION` and `SMS_QUEUE` to select the default SMS queue, or override them on the pending message. The queue receives the message after the current database transaction commits.
 
@@ -58,6 +58,7 @@ Set `SMS_DRIVER` in the application's environment to select the default profile.
 | Profile | Supported content | Environment variables |
 | --- | --- | --- |
 | `log` (default) | Text and templates. Writes an info entry with the last four digits of the number and the message type. | None |
+| `telnyx` | Text | `TELNYX_KEY` or `TELNYX_API_KEY`, `SMS_FROM` or `TELNYX_MESSAGING_PROFILE_ID` |
 | `vonage` | Text | `SMS_VONAGE_API_KEY`, `SMS_VONAGE_API_SECRET`, `SMS_VONAGE_FROM` |
 | `twilio` | Text and approved templates with named variables | `SMS_TWILIO_ACCOUNT_SID`, `SMS_TWILIO_API_KEY_SID`, `SMS_TWILIO_API_KEY_SECRET`, and `SMS_TWILIO_FROM` or `SMS_TWILIO_MESSAGING_SERVICE_SID` |
 | `aliyun` | Mainland China approved templates and international text via SendMessageToGlobe | `SMS_ALIYUN_ACCESS_KEY_ID`, `SMS_ALIYUN_ACCESS_KEY_SECRET`. Use `SMS_ALIYUN_SIGN_NAME` for mainland templates or optional `SMS_ALIYUN_SENDER_ID` and `SMS_ALIYUN_MESSAGE_TYPE` (`OTP`, `NOTIFY`, `MKT`) for international text. |

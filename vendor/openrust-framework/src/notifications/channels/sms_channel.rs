@@ -82,7 +82,10 @@ impl Channel for SmsChannel {
     ) -> NotificationFuture<'a, NotificationResult<Option<Value>>> {
         Box::pin(async move {
             self.prepare(recipient, notification)?
-                .map(serde_json::to_value)
+                .map(|mut message| {
+                    message.message.ensure_id();
+                    serde_json::to_value(message)
+                })
                 .transpose()
                 .map_err(delivery)
         })
