@@ -42,3 +42,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `516c3fa4f8d19ab437e23b2e3a55cdb8c8281f90` 接续，实现数据库 Store 的事务化创建、运行记录读取及条件领取。创建事务共同保存运行、预领 token 与属性，冲突回滚，领取采用独立租约令牌。 [固定数据库 Store](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/workflow/src/workflow/store/database.rs)
 - Rust 1.95.0／WSL2 的 `workflow_tables` 三项分别在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 实际执行通过。验收覆盖 Artisan 迁移、创建、唯一键重复、预领 token 冲突回滚、属性读取及有效租约拒绝重复领取。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-db-core/`。步骤写入、续租与释放、恢复值、失败重试、查询与清理、默认驱动装配及并发消费者仍开放。
+
+## 数据库 Store 步骤日志与租约结算
+
+- 从 `46101165e1826acece961a56ab01c4db5850df73` 接续，补齐 `record`、`entries`、`set_attributes`、`renew`、`release`。通过事务锁定运行记录并核对租约，实现步骤更新、属性替换和终态的唯一键及 token 回收。
+- Rust 1.95.0／WSL2 的 `workflow_tables` 三库实际消费者通过，覆盖步骤重放、旧租约写入及续租拒绝、再次领取、终态释放和 token 重用。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-db-journal/`。恢复、取消、重试、查询、清理和完整 Store 装配继续开放。

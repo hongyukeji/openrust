@@ -2,12 +2,12 @@ use std::{collections::BTreeMap, time::Duration};
 
 use jiff::{Timestamp, tz::TimeZone};
 
-use super::{Claim, Created, Lease, NewRun, RunRecord};
+use super::{Claim, Created, Entry, Lease, NewRun, Outcome, RunRecord};
 use crate::workflow::{RunId, Status};
 use crate::{
     Result,
     config::workflow::DatabaseStore as Settings,
-    database::{Connection, Row, Value, query::Record},
+    database::{Connection, Row, Transaction, Value, query::Record},
     fail,
 };
 
@@ -114,10 +114,7 @@ impl DatabaseStore {
     /// 通过条件更新发放独立的租约令牌。
     pub async fn claim(&self, id: RunId, duration: Duration) -> Result<Claim> {
         let now = Timestamp::now();
-        let elapsed = i64::try_from(duration.as_secs()).map_err(|_| fail("工作流租期过长"))?;
-        let until = now.checked_add(jiff::SignedDuration::from_secs(
-            elapsed.saturating_add(i64::from(duration.subsec_nanos() > 0)),
-        ))?;
+        let until = lease_deadline(now, duration)?;
         let key = id.to_string();
         let lease = Lease::generate();
         let mut tx = self.connection.begin_transaction().await?;
@@ -173,7 +170,7 @@ impl DatabaseStore {
             .get_rows()
             .await?
             .into_iter()
-            .map(super::database::decode_entry)
+            .map(decode_entry)
             .collect::<Result<Vec<_>>>()?;
         tx.commit().await?;
         Ok(Claim::Claimed {
@@ -206,6 +203,203 @@ impl DatabaseStore {
         )?;
         Ok(Some(run))
     }
+
+    /// 取得运行的写锁并校验当前租约。先执行写入以避免 SQLite 的读事务升级竞争。
+    async fn holding(&self, tx: &mut Transaction, key: &str, lease: &Lease) -> Result<Option<Row>> {
+        tx.table(self.settings.runs_table.as_str())
+            .r#where("id", "=", key)
+            .r#where("status", "=", Status::Running.as_str())
+            .r#where("lease_token", "=", lease.as_str())
+            .update(Record::from([(
+                "lease_token".into(),
+                lease.as_str().into(),
+            )]))
+            .await?;
+        Ok(tx
+            .table(self.settings.runs_table.as_str())
+            .r#where("id", "=", key)
+            .r#where("status", "=", Status::Running.as_str())
+            .r#where("lease_token", "=", lease.as_str())
+            .lock_for_update()
+            .first_row()
+            .await?)
+    }
+
+    pub async fn record(&self, id: RunId, lease: &Lease, entry: Entry) -> Result<bool> {
+        let key = id.to_string();
+        let mut tx = self.connection.begin_transaction().await?;
+        if self.holding(&mut tx, &key, lease).await?.is_none() {
+            tx.roll_back(None).await?;
+            return Ok(false);
+        }
+        let existing = tx
+            .table(self.settings.steps_table.as_str())
+            .r#where("run_id", "=", key.as_str())
+            .r#where("kind", "=", entry.kind.as_str())
+            .r#where("name", "=", &entry.name)
+            .first_row()
+            .await?;
+        let mut row = Record::from([
+            ("status".into(), entry.status.as_str().into()),
+            ("tries".into(), i64::from(entry.tries).into()),
+            (
+                "output".into(),
+                entry.output.map_or(Value::Null, Value::from),
+            ),
+            ("error".into(), entry.error.map_or(Value::Null, Value::from)),
+            ("wake_at".into(), entry.wake_at.map_or(Value::Null, date)),
+            (
+                "finished_at".into(),
+                entry.finished_at.map_or(Value::Null, date),
+            ),
+        ]);
+        if existing.is_some() {
+            tx.table(self.settings.steps_table.as_str())
+                .r#where("run_id", "=", key.as_str())
+                .r#where("kind", "=", entry.kind.as_str())
+                .r#where("name", "=", &entry.name)
+                .update(row)
+                .await?;
+        } else {
+            row.extend(Record::from([
+                ("run_id".into(), key.into()),
+                ("kind".into(), entry.kind.as_str().into()),
+                ("name".into(), entry.name.into()),
+                ("started_at".into(), date(entry.started_at)),
+            ]));
+            tx.table(self.settings.steps_table.as_str())
+                .insert(&[row])
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    pub async fn entries(&self, id: RunId) -> Result<Vec<Entry>> {
+        self.connection
+            .table(self.settings.steps_table.as_str())
+            .use_write_connection()
+            .r#where("run_id", "=", id.to_string())
+            .order_by_column("id", "asc")
+            .get_rows()
+            .await?
+            .into_iter()
+            .map(decode_entry)
+            .collect()
+    }
+
+    pub async fn set_attributes(
+        &self,
+        id: RunId,
+        lease: &Lease,
+        attributes: BTreeMap<String, String>,
+    ) -> Result<bool> {
+        let key = id.to_string();
+        let mut tx = self.connection.begin_transaction().await?;
+        if self.holding(&mut tx, &key, lease).await?.is_none() {
+            tx.roll_back(None).await?;
+            return Ok(false);
+        }
+        tx.table(self.settings.attributes_table.as_str())
+            .r#where("run_id", "=", key.as_str())
+            .delete()
+            .await?;
+        for (name, value) in attributes {
+            tx.table(self.settings.attributes_table.as_str())
+                .insert(&[Record::from([
+                    ("run_id".into(), key.as_str().into()),
+                    ("name".into(), name.into()),
+                    ("value".into(), value.into()),
+                ])])
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    pub async fn renew(&self, id: RunId, lease: &Lease, duration: Duration) -> Result<bool> {
+        let key = id.to_string();
+        let until = lease_deadline(Timestamp::now(), duration)?;
+        let mut tx = self.connection.begin_transaction().await?;
+        if self.holding(&mut tx, &key, lease).await?.is_none() {
+            tx.roll_back(None).await?;
+            return Ok(false);
+        }
+        tx.table(self.settings.runs_table.as_str())
+            .r#where("id", "=", key.as_str())
+            .update(Record::from([("leased_until".into(), date(until))]))
+            .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    pub async fn release(
+        &self,
+        id: RunId,
+        lease: &Lease,
+        outcome: Outcome,
+        now: Timestamp,
+    ) -> Result<bool> {
+        let key = id.to_string();
+        let mut tx = self.connection.begin_transaction().await?;
+        let Some(row) = self.holding(&mut tx, &key, lease).await? else {
+            tx.roll_back(None).await?;
+            return Ok(false);
+        };
+        let mut run = decode(row)?;
+        run.end(outcome, now);
+        let mut values = Record::from([
+            ("status".into(), run.status.as_str().into()),
+            ("wake_at".into(), run.wake_at.map_or(Value::Null, date)),
+            ("leased_until".into(), Value::Null),
+            ("lease_token".into(), Value::Null),
+        ]);
+        if run.status.has_ended() {
+            values.extend(Record::from([
+                ("input".into(), run.input.into()),
+                ("context".into(), run.context.into()),
+                ("output".into(), run.output.map_or(Value::Null, Value::from)),
+                ("error".into(), run.error.map_or(Value::Null, Value::from)),
+                (
+                    "finished_at".into(),
+                    run.finished_at.map_or(Value::Null, date),
+                ),
+                ("unique_key".into(), Value::Null),
+            ]));
+            tx.table(self.settings.waits_table.as_str())
+                .r#where("run_id", "=", key.as_str())
+                .delete()
+                .await?;
+            if run.status != Status::Failed || run.purge {
+                tx.table(self.settings.resumes_table.as_str())
+                    .r#where("run_id", "=", key.as_str())
+                    .delete()
+                    .await?;
+            }
+            if run.purge {
+                tx.table(self.settings.steps_table.as_str())
+                    .r#where("run_id", "=", key.as_str())
+                    .update(Record::from([
+                        ("output".into(), Value::Null),
+                        ("error".into(), Value::Null),
+                    ]))
+                    .await?;
+            }
+        }
+        tx.table(self.settings.runs_table.as_str())
+            .r#where("id", "=", key.as_str())
+            .update(values)
+            .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+}
+
+fn lease_deadline(now: Timestamp, duration: Duration) -> Result<Timestamp> {
+    let elapsed = i64::try_from(duration.as_secs()).map_err(|_| fail("工作流租期过长"))?;
+    Ok(now.checked_add(jiff::SignedDuration::from_secs(
+        elapsed.saturating_add(i64::from(duration.subsec_nanos() > 0)),
+    ))?)
 }
 
 fn date(value: Timestamp) -> Value {

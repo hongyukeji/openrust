@@ -5,7 +5,7 @@ use openrust::{
     time::Timestamp,
     workflow::{
         RunId, Status,
-        store::{Claim, Created, DatabaseStore, NewRun},
+        store::{Claim, Created, DatabaseStore, Entry, EntryStatus, Kind, NewRun, Outcome},
     },
 };
 use openrust::{
@@ -87,13 +87,13 @@ async fn verify_tables(
     let stored = store.find(id).await.unwrap().unwrap();
     assert_eq!(stored.status, Status::Pending);
     assert_eq!(stored.attributes["tenant"], "fixture");
-    assert!(matches!(
-        store
-            .claim(id, std::time::Duration::from_secs(60))
-            .await
-            .unwrap(),
-        Claim::Claimed { .. }
-    ));
+    let Claim::Claimed { lease, .. } = store
+        .claim(id, std::time::Duration::from_secs(60))
+        .await
+        .unwrap()
+    else {
+        panic!("expected lease")
+    };
     assert_eq!(
         store
             .claim(id, std::time::Duration::from_secs(60))
@@ -105,6 +105,86 @@ async fn verify_tables(
         store.find(id).await.unwrap().unwrap().status,
         Status::Running
     );
+    let mut step = Entry::pending(Kind::Step, "prepare", now);
+    step.tries = 1;
+    assert!(store.record(id, &lease, step.clone()).await.unwrap());
+    step.status = EntryStatus::Completed;
+    step.tries = 2;
+    step.output = Some("42".into());
+    assert!(store.record(id, &lease, step.clone()).await.unwrap());
+    assert_eq!(store.entries(id).await.unwrap().len(), 1);
+    assert!(
+        store
+            .set_attributes(
+                id,
+                &lease,
+                BTreeMap::from([("phase".into(), "prepared".into())])
+            )
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().attributes["phase"],
+        "prepared"
+    );
+    assert!(
+        store
+            .renew(id, &lease, std::time::Duration::from_secs(60))
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .release(id, &lease, Outcome::Waiting { wake_at: Some(now) }, now)
+            .await
+            .unwrap()
+    );
+    let Claim::Claimed {
+        lease: next,
+        entries,
+        ..
+    } = store
+        .claim(id, std::time::Duration::from_secs(60))
+        .await
+        .unwrap()
+    else {
+        panic!("expected new lease")
+    };
+    assert_ne!(next, lease);
+    assert_eq!(entries[0].output.as_deref(), Some("42"));
+    assert_eq!(entries[0].tries, 2);
+    assert!(!store.record(id, &lease, step).await.unwrap());
+    assert!(
+        !store
+            .renew(id, &lease, std::time::Duration::from_secs(60))
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .release(
+                id,
+                &next,
+                Outcome::Completed {
+                    output: "true".into()
+                },
+                now
+            )
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        store.find(id).await.unwrap().unwrap().status,
+        Status::Completed
+    );
+    assert_eq!(
+        store.claim(id, std::time::Duration::ZERO).await.unwrap(),
+        Claim::Ended
+    );
+    let mut restarted = run();
+    restarted.unique = Some("unique-workflow".into());
+    restarted.tokens.push("workflow-token".into());
+    assert_eq!(store.create(restarted).await.unwrap(), Created::Saved);
     let mut schema = db.get_schema_builder();
     let tables: [(&str, &[&str], &[&str]); 5] = [
         (
