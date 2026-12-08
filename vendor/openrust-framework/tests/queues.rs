@@ -781,9 +781,49 @@ async fn redis_queue_over_http_and_blocking_reservation() {
         .await
         .unwrap();
 
+    verify_relative_retry_window(&worker_app, address, queue.as_ref(), "redis").await;
+    server.abort();
+}
+
+#[tokio::test]
+async fn beanstalkd_relative_retry_window_over_http() {
+    let port = std::env::var("TEST_BEANSTALKD_PORT").ok();
+    assert!(port.is_some() || std::env::var_os("REQUIRE_QUEUE_BEANSTALKD").is_none());
+    let Some(port) = port else { return };
+    let (app, manager, _, _) = application(
+        json!({"driver":"sqlite","database":":memory:"}),
+        None,
+        "unused_jobs",
+    )
+    .await;
+    app.config()
+        .unwrap()
+        .set(
+            "queue.connections.beanstalkd",
+            json!({
+                "driver":"beanstalkd", "host":"127.0.0.1", "port":port.parse::<u16>().unwrap(),
+                "retry_after":30, "block_for":1
+            }),
+        )
+        .unwrap();
+    let queue = manager.connection(Some("beanstalkd")).unwrap();
+    let worker_app = app
+        .scope(async { App::get_facade_application().unwrap().unwrap() })
+        .await;
+    let (address, server) = start(app).await;
+    verify_relative_retry_window(&worker_app, address, queue.as_ref(), "beanstalkd").await;
+    server.abort();
+}
+
+async fn verify_relative_retry_window(
+    worker_app: &Application,
+    address: SocketAddr,
+    queue: &dyn QueueContract,
+    driver: &str,
+) {
     for kind in ["retried", "expired"] {
         assert_eq!(
-            request(address, &format!("chain/redis/{kind}")).await,
+            request(address, &format!("chain/{driver}/{kind}")).await,
             "queued"
         );
     }
@@ -793,7 +833,7 @@ async fn redis_queue_over_http_and_blocking_reservation() {
                 let (status, _) = Artisan::call_captured(
                     "queue:work",
                     &[
-                        "redis".into(),
+                        driver.into(),
                         format!("--queue={kind}").into(),
                         "--once".into(),
                     ],
@@ -820,7 +860,6 @@ async fn redis_queue_over_http_and_blocking_reservation() {
         dispatched_at
     );
     second.delete().await.unwrap();
-    server.abort();
 }
 
 #[tokio::test]
