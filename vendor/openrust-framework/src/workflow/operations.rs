@@ -9,6 +9,58 @@ use crate::{
     support::facades::{App, Event, Facade},
 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Resumed {
+    Delivered,
+    NotFound,
+    Pending,
+}
+
+/// 向持有 token 的工作流提交类型化恢复值，并在需要时唤醒运行。
+pub fn resume<T: serde::Serialize>(
+    token: impl Into<super::Token<T>>,
+    value: T,
+) -> impl std::future::Future<Output = Result<Resumed>> + Send + 'static {
+    let token = String::from(token.into());
+    let value = serde_json::to_string(&value);
+    async move {
+        let value = value?;
+        let store = store().await?;
+        let deliver = async move {
+            match store.resume(&token, value).await? {
+                super::store::Delivery::NotFound => Ok(Resumed::NotFound),
+                super::store::Delivery::Queued(_) => Ok(Resumed::Delivered),
+                super::store::Delivery::Due(id) => {
+                    if let Some(run) = store.find(id).await? {
+                        super::advance::schedule(
+                            id,
+                            &run.workflow,
+                            &run.connection,
+                            &run.queue,
+                            None,
+                        )
+                        .await?;
+                    }
+                    Ok(Resumed::Delivered)
+                }
+            }
+        };
+        if crate::database::Db::has_active_transaction()? {
+            crate::database::Db::after_commit(move || async move {
+                deliver.await.map(drop).map_err(|error: crate::Error| {
+                    crate::database::DatabaseError::AfterCommit {
+                        source: error.into(),
+                    }
+                })
+            })
+            .await?;
+            return Ok(Resumed::Pending);
+        }
+        deliver.await
+    }
+}
+
 async fn run_info(store: &dyn ErasedStore, id: RunId) -> Result<Option<RunInfo>> {
     let Some(run) = store.find(id).await? else {
         return Ok(None);

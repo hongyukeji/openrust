@@ -551,9 +551,9 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 依序準備、產生和發布報表等操作可使用[工作鏈](#job-chaining)。目前工作成功後，Worker 派送下一項。可獨立執行且需共用進度與完成回呼的工作可使用[工作批次](#job-batching)。工作需稍後開始時，可設定佇列延遲或使用[排程器](scheduling.md)。
 
-`openrust::workflow::tables!()` 巨集定義應用程式遷移，用於建立五張持久化工作流程資料表。工作流程執行層支援重播具名步驟輸出與型別化等候。應用程式啟動、佇列派送與簽名恢復 URL 仍待實作。工作鏈和批次追蹤工作執行。應用程式需要在工作間等候外部事件時，請持久化業務狀態和關聯 ID。確認事件後先檢查已儲存的狀態，再派送下一項，並確保重複投遞可安全處理。
+`openrust::workflow::tables!()` 巨集定義應用程式遷移，用於建立五張持久化工作流程資料表。工作流程執行層支援重播具名步驟輸出與型別化等候。已註冊的工作流程可透過 `Workflow::start()` 啟動，並由佇列 Worker 推進。宣告巨集與簽名恢復 URL 仍待實作。工作鏈和批次追蹤工作執行。應用程式需要在工作間等候外部事件時，請持久化業務狀態和關聯 ID。確認事件後先檢查已儲存的狀態，再派送下一項，並確保重複投遞可安全處理。
 
-型別化設定 `openrust::config::workflow::Workflow` 定義具名存放設定。`WORKFLOW_STORE` 選擇預設存放區，`DB_WORKFLOW_CONNECTION` 指定資料庫連線。內建設定名稱為 `database` 和 `memory`，預設名稱在應用程式啟動時驗證。使用 `./artisan config:show workflow` 檢視設定。`openrust::workflow::store::MemoryStore` 已實作應用程式程序內的公開 `Store` 契約。使用 `openrust::workflow::store().await?` 解析預設存放區，或使用 `StoreManager::store(Some(name))` 解析具名存放區。透過 `services.workflow().extend(...)` 註冊自訂驅動。`database` Store 將執行記錄、步驟記錄、等候及恢復值持久化到應用程式的工作流程資料表。執行層包含 `Run::step`、`Run::sleep`、`Run::sleep_until`、`Run::wait_for` 和 `Run::inbox_for`。Worker 接入仍待實作。
+型別化設定 `openrust::config::workflow::Workflow` 定義具名存放設定。`WORKFLOW_STORE` 選擇預設存放區，`DB_WORKFLOW_CONNECTION` 指定資料庫連線。內建設定名稱為 `database` 和 `memory`，預設名稱在應用程式啟動時驗證。使用 `./artisan config:show workflow` 檢視設定。`openrust::workflow::store::MemoryStore` 已實作應用程式程序內的公開 `Store` 契約。使用 `openrust::workflow::store().await?` 解析預設存放區，或使用 `StoreManager::store(Some(name))` 解析具名存放區。透過 `services.workflow().extend(...)` 註冊自訂驅動。`database` Store 將執行記錄、步驟記錄、等候及恢復值持久化到應用程式的工作流程資料表。執行層包含 `Run::step`、`Run::sleep`、`Run::sleep_until`、`Run::wait_for` 和 `Run::inbox_for`。使用 `workflow::resume(token, value).await?` 提交型別化恢復值，並在必要時派送喚醒工作。
 
 使用 `openrust::workflow::find(id).await?` 讀取執行與步驟記錄，或使用 `openrust::workflow::waiting_for(token).await?` 尋找等候中的執行。傳回的 `RunInfo` 可以序列化為 JSON。使用 `openrust::workflow::cancel(id).reason("declined").await?` 取消進行中的執行，可以附帶取消理由。成功取消時傳回 `true` 並派送 `RunCancelled` 事件，重複取消傳回 `false`。
 

@@ -27,6 +27,87 @@ use crate::{
 };
 
 const LEASE: Duration = Duration::from_secs(60);
+const HELD_RETRY: Duration = Duration::from_secs(10);
+
+pub(super) struct AdvanceJob;
+
+impl AdvanceJob {
+    pub(super) const NAME: &'static str = "workflow.advance.v1";
+}
+
+impl crate::contracts::queue::JobHandler for AdvanceJob {
+    fn handle<'a>(
+        &'a self,
+        _context: &'a mut crate::queue::JobContext<'_>,
+        payload: &'a crate::queue::Payload,
+    ) -> crate::queue::QueueFuture<'a, crate::queue::QueueResult<()>> {
+        Box::pin(async move {
+            let id: RunId = serde_json::from_value(payload.data().clone())
+                .map_err(|_| crate::queue::QueueError::InvalidPayload)?;
+            advance_job(id).await.map_err(|error| {
+                crate::queue::QueueError::execution(std::io::Error::other(error.to_string()))
+            })
+        })
+    }
+}
+
+async fn advance_job(id: RunId) -> Result<()> {
+    match advance(id, HashMap::new()).await? {
+        Advanced::Waiting {
+            wake_at,
+            schedule: true,
+            workflow,
+            connection,
+            queue,
+        } => schedule(id, &workflow, &connection, &queue, wake_at).await,
+        Advanced::Held => {
+            if let Some(run) = super::store().await?.find(id).await? {
+                let at = now().checked_add(HELD_RETRY).ok();
+                schedule(id, &run.workflow, &run.connection, &run.queue, at).await?;
+            }
+            Ok(())
+        }
+        Advanced::Failed(_) => Ok(()),
+        _ => Ok(()),
+    }
+}
+
+pub(super) async fn schedule(
+    id: RunId,
+    workflow: &str,
+    connection: &str,
+    queue: &str,
+    at: Option<Timestamp>,
+) -> Result<()> {
+    use crate::queue::{DispatchOptions, JobOptions, Payload, QueueFacade};
+    let manager = QueueFacade::manager()?;
+    let due = at.filter(|at| *at > now());
+    if due.is_some() && manager.connection_is_synchronous(Some(connection))? {
+        return Ok(());
+    }
+    let payload = Payload::new(AdvanceJob::NAME, id)?
+        .with_display_name(format!("workflow {workflow}"))
+        .with_options(JobOptions {
+            max_tries: Some(10),
+            timeout: Some(Duration::from_secs(3600)),
+            backoff: vec![
+                Duration::from_secs(1),
+                Duration::from_secs(10),
+                Duration::from_secs(60),
+            ],
+            ..JobOptions::default()
+        });
+    let mut options = DispatchOptions {
+        connection: Some(connection.to_owned()),
+        queue: Some(queue.to_owned()),
+        ..DispatchOptions::default()
+    };
+    if let Some(at) = due {
+        options = options.delay(at);
+    }
+    manager.dispatch(payload, options, None).await?;
+    Ok(())
+}
 
 /// 单次推进的持久化结果。
 #[derive(Debug)]

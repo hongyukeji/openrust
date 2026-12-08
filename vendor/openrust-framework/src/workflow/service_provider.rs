@@ -35,6 +35,10 @@ impl ServiceProvider for WorkflowServiceProvider {
             container.make::<StoreManager>()?.validate(&workflow)?;
             super::__Registration::validate()
                 .map_err(|error| std::io::Error::other(error.to_string()))?;
+            container.make::<crate::queue::QueueManager>()?.register(
+                super::advance::AdvanceJob::NAME,
+                std::sync::Arc::new(super::advance::AdvanceJob),
+            )?;
             Ok(())
         })
     }

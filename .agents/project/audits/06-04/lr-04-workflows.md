@@ -72,3 +72,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `cbecd2ab7ec994742365b384e276a8b599acff2c` 接续，基于固定上游实现 `Run`、`Step`、`Sleep`、`Wait`、`TimedWait`、`Inbox`、`current_step`、`fatal`、`retry_after`、编译期工作流注册与租约推进，补齐运行完成与永久失败事件。按本地错误、事件、时钟和序列化体系适配。公开启动与声明宏尚待接入。 [固定运行实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/workflow/src/workflow/run.rs) · [固定推进](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/workflow/src/workflow/advance.rs)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test workflow_store`，六项通过。HTTP 测试使用实际注册的工作流与内存 Store，覆盖步骤持久化重放、等待与恢复、输出和属性、终态门禁、完成与失败事件、永久失败不重试。三语文档构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-runtime/`。公开启动、签名恢复、Queue Worker 跨进程接入、运行上下文、睡眠及 Inbox、定时重试和租约故障恢复的专项消费者仍开放。
+
+## 公开启动、恢复与队列推进
+
+- 从 `93d7f7fba0e513c5394ab5318bfd17cdaccd776c` 接续，加入 `Workflow::start`、`PendingStart`、`Started`、类型化 `resume` 和 `Resumed`，实际队列注册推进任务，支持指定连接、队列、延迟、属性、唯一键、提前领取 token 和终态清理，并接入事务提交后回调。
+- Rust 1.95.0／WSL2 的 `workflow_store` 八项通过。HTTP 消费者核对同步队列启动、重复唯一键、恢复及终态门禁。SQLite 实际 Artisan migrate 和两次 queue:work 消费者核对数据库 Store 运行从 pending 到 waiting，再由 HTTP 恢复推进到 completed。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-start/`。声明宏、事务提交及回滚消费者、跨进程 Worker、三库队列消费者、签名恢复 URL、上下文、定时重试和 recover 命令仍待验收。

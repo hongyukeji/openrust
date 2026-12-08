@@ -40,6 +40,154 @@ openrust::workflow::__inventory::submit! {
     openrust::workflow::__Registration::new::<ReplayWorkflow>()
 }
 
+mod workflow_migration {
+    openrust::workflow::tables!();
+}
+mod queue_migration {
+    openrust::queue::tables!();
+}
+
+#[tokio::test]
+async fn database_workflow_is_advanced_by_artisan_worker() {
+    use openrust::{
+        database::migrations::MigrationEntry,
+        workflow::{self, Workflow},
+    };
+    static MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/0001_queue.rs",
+            &queue_migration::Definition,
+        ),
+        MigrationEntry::new(
+            "database/migrations/0002_workflow.rs",
+            &workflow_migration::Definition,
+        ),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder.with_config(|root, _| {
+            let path = root.join("workflow.sqlite");
+            if !path.exists() { std::fs::write(&path, []).unwrap(); }
+            Ok([
+                ("app".into(), json!({"locale":"en"})),
+                ("database".into(), json!({"default":"test","connections":{"test":{"driver":"sqlite","database":path}},"migrations":{"table":"history"}})),
+                ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","retry_after":30}}})),
+                ("cache".into(), json!({"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}})),
+            ].into())
+        }).with_migrations(MIGRATIONS).with_routing(Routing::default().web(|| {
+            Route::get("/start-worker", || async {
+                let id = ReplayWorkflow.start().on_queue("workflow").await?;
+                Ok::<_, openrust::Error>(openrust::http::Response::json(openrust::http::StatusCode::OK, id)?)
+            })?;
+            Route::get("/resume-worker", || async {
+                assert_eq!(workflow::resume("replay-approval", 2u32).await?, workflow::Resumed::Delivered);
+                Ok::<_, openrust::Error>("ok")
+            })?;
+            Ok(())
+        }))
+    }).unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let response = app.get("/start-worker").await.unwrap();
+    let id: RunId = serde_json::from_value(response.json().unwrap()).unwrap();
+    let stored = app
+        .app()
+        .make::<workflow::StoreManager>()
+        .await
+        .unwrap()
+        .store(None)
+        .await
+        .unwrap();
+    assert_eq!(
+        stored.find(id).await.unwrap().unwrap().status,
+        Status::Pending
+    );
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    assert_eq!(
+        stored.find(id).await.unwrap().unwrap().status,
+        Status::Waiting
+    );
+    app.get("/resume-worker").await.unwrap().assert_status(200);
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--sleep=0",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    let run = stored.find(id).await.unwrap().unwrap();
+    assert_eq!(run.status, Status::Completed);
+    assert_eq!(run.output.as_deref(), Some("42"));
+}
+
+#[tokio::test]
+async fn workflow_public_start_and_resume_dispatch_through_queue() {
+    use openrust::workflow::{self, Resumed, Started, Workflow};
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en"})),
+                    (
+                        "workflow".into(),
+                        json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
+                    ),
+                    ("queue".into(), json!({"default":"sync"})),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/workflow-start", || async {
+                    let Started::New(id) = ReplayWorkflow
+                        .start()
+                        .unique("test-key")
+                        .claim("replay-approval")
+                        .await?
+                    else {
+                        panic!("expected new workflow")
+                    };
+                    assert_eq!(workflow::find(id).await?.unwrap().status(), Status::Waiting);
+                    assert_eq!(
+                        ReplayWorkflow.start().unique("test-key").await?,
+                        Started::Existing(id)
+                    );
+                    assert_eq!(
+                        workflow::resume("replay-approval", 2u32).await?,
+                        Resumed::Delivered
+                    );
+                    assert_eq!(
+                        workflow::resume("replay-approval", 3u32).await?,
+                        Resumed::NotFound
+                    );
+                    let info = workflow::find(id).await?.unwrap();
+                    Ok::<_, openrust::Error>(openrust::http::Response::json(
+                        openrust::http::StatusCode::OK,
+                        info,
+                    )?)
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.get("/workflow-start")
+        .await
+        .unwrap()
+        .assert_json_path("status", &json!("completed"))
+        .assert_json_path("output", &json!(42));
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct FailingWorkflow;
 

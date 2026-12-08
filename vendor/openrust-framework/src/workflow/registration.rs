@@ -20,6 +20,10 @@ pub trait Workflow: Serialize + DeserializeOwned + Send + 'static {
     fn failed(self, _error: &Error) -> impl Future<Output = Result<()>> + Send {
         async { Ok(()) }
     }
+
+    fn start(self) -> super::PendingStart<Self> {
+        super::PendingStart::new(self)
+    }
 }
 
 type Handler = fn(String, Arc<Run>) -> BoxFuture<'static, Result<String>>;

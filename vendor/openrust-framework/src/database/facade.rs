@@ -299,6 +299,10 @@ impl Db {
         Self::after_commit_on(None, callback).await
     }
 
+    pub(crate) fn has_active_transaction() -> DatabaseResult<bool> {
+        Ok(super::transaction::joined(None)?.is_some())
+    }
+
     pub(crate) async fn after_commit_on<F, Work>(
         connection: Option<&Connection>,
         callback: F,

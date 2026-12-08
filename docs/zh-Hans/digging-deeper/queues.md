@@ -551,9 +551,9 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 依次准备、生成和发布报表等操作可使用[任务链](#job-chaining)。当前任务成功后，Worker 派发下一项。可独立运行且需要共享进度和完成回调的任务可使用[任务批次](#job-batching)。任务需要稍后开始时，可配置队列延迟或使用[调度器](scheduling.md)。
 
-`openrust::workflow::tables!()` 宏定义应用迁移，用于建立五张持久化工作流表。工作流运行层支持重放具名步骤输出与类型化等待。应用启动、队列派发与签名恢复 URL 仍待实现。任务链和批次跟踪任务执行。应用需要在任务间等待外部事件时，请持久化业务状态和关联 ID。确认事件后先检查已存状态，再派发下一项，并确保重复投递可安全处理。
+`openrust::workflow::tables!()` 宏定义应用迁移，用于建立五张持久化工作流表。工作流运行层支持重放具名步骤输出与类型化等待。已注册的工作流可通过 `Workflow::start()` 启动，并由队列 Worker 推进。声明宏与签名恢复 URL 仍待实现。任务链和批次跟踪任务执行。应用需要在任务间等待外部事件时，请持久化业务状态和关联 ID。确认事件后先检查已存状态，再派发下一项，并确保重复投递可安全处理。
 
-类型化配置 `openrust::config::workflow::Workflow` 定义具名存储设置。`WORKFLOW_STORE` 选择默认存储，`DB_WORKFLOW_CONNECTION` 指定数据库连接。内置配置名称为 `database` 和 `memory`，默认名称在应用启动时校验。使用 `./artisan config:show workflow` 查看配置。`openrust::workflow::store::MemoryStore` 已实现应用进程内的公开 `Store` 契约。使用 `openrust::workflow::store().await?` 解析默认存储，或使用 `StoreManager::store(Some(name))` 解析具名存储。通过 `services.workflow().extend(...)` 注册自定义驱动。`database` Store 将运行、步骤记录、等待及恢复值持久化到应用的工作流表。运行层包含 `Run::step`、`Run::sleep`、`Run::sleep_until`、`Run::wait_for` 和 `Run::inbox_for`。Worker 接入仍待实现。
+类型化配置 `openrust::config::workflow::Workflow` 定义具名存储设置。`WORKFLOW_STORE` 选择默认存储，`DB_WORKFLOW_CONNECTION` 指定数据库连接。内置配置名称为 `database` 和 `memory`，默认名称在应用启动时校验。使用 `./artisan config:show workflow` 查看配置。`openrust::workflow::store::MemoryStore` 已实现应用进程内的公开 `Store` 契约。使用 `openrust::workflow::store().await?` 解析默认存储，或使用 `StoreManager::store(Some(name))` 解析具名存储。通过 `services.workflow().extend(...)` 注册自定义驱动。`database` Store 将运行、步骤记录、等待及恢复值持久化到应用的工作流表。运行层包含 `Run::step`、`Run::sleep`、`Run::sleep_until`、`Run::wait_for` 和 `Run::inbox_for`。使用 `workflow::resume(token, value).await?` 提交类型化恢复值，并在需要时派发唤醒任务。
 
 使用 `openrust::workflow::find(id).await?` 读取运行及步骤记录，或使用 `openrust::workflow::waiting_for(token).await?` 查找等待中的运行。返回的 `RunInfo` 可以序列化为 JSON。使用 `openrust::workflow::cancel(id).reason("declined").await?` 取消活跃运行，可以附带取消理由。成功取消时返回 `true` 并派发 `RunCancelled` 事件，重复取消返回 `false`。
 

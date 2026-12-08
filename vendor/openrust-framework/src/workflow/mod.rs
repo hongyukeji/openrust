@@ -11,6 +11,7 @@ mod operations;
 mod registration;
 mod run;
 mod service_provider;
+mod start;
 pub mod store;
 mod tables;
 mod token;
@@ -25,12 +26,13 @@ pub use id::{RunId, Status};
 pub use info::{RunInfo, StepInfo};
 #[doc(hidden)]
 pub use inventory as __inventory;
-pub use operations::{PendingCancel, cancel, find, waiting_for};
+pub use operations::{PendingCancel, Resumed, cancel, find, resume, waiting_for};
 pub use registration::{__Registration, Workflow};
 pub use run::{
     CurrentStep, Inbox, Run, Sleep, Step, StepFailed, TimedWait, Wait, current_step, fatal,
     retry_after,
 };
+pub use start::{PendingStart, Started};
 pub use tables::WorkflowTables;
 pub use token::Token;
 
