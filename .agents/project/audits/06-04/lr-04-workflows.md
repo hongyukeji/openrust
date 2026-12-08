@@ -147,3 +147,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `e47a381e4fbde25803bb62bf66567079bedf7eea` 接续，复用固定上游的 Queueable trait、派生宏、字段解析和模型分组契约，实现工作流输入按主键持久化及模型批量重新读取，并在推进前完成模型恢复。启动替身保留启动时的模型快照，应用级测试入口使用同一编码。现有工作流消费者从 Serde 派生改用 Queueable。普通队列 Job、事件监听器与回调的 Queueable 接入及独立编译诊断仍须按所属专项验收。
 - Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 13 项通过，独立 Worker 夹具由父测试执行。新增实际消费者核对主键载荷、最新模型行、可选模型、向量顺序与缺失行、省略缺失向量成员、缺失必需模型失败和替身模型快照。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-queueable/`。模型关联清除、跨库、字符串主键及编译诊断尚需补充覆盖。
+
+## Queueable 模型边界与三库验证
+
+- 从 `ac6807ca4a2cff3d83a3ae789137a4fdeba92f88` 接续，修正缺失字符串主键的显示值，扩充工作流真实消费者覆盖关联清除、字符串主键持久化、非空可选模型缺失及结构化 MissingModels 错误。
+- Rust 1.95.0／WSL2 的 SQLite `workflow_store` 完整回归 13 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 的 Queueable 模型消费者各一项通过。日志见 `target/tmp/rel-v01-wsl/lr04-workflow-model-boundaries/`。现有三语用法未发生变化。独立编译诊断和签名路由补充验收仍开放。

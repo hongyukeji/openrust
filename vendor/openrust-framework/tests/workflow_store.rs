@@ -819,12 +819,22 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
 
 #[tokio::test]
 async fn workflow_queueable_restores_models_and_fake_snapshots() {
-    use openrust::{database::Db, testing::RunsWorkflows, workflow};
+    use openrust::{
+        database::Db, model::Model as _, queue::Queueable, testing::RunsWorkflows, workflow,
+    };
 
     #[openrust::model::model(table = "workflow_people")]
     struct Person {
         id: i64,
         name: String,
+        #[has_many(foreign_key = "person_id")]
+        notes: openrust::model::HasMany<Note>,
+    }
+
+    #[openrust::model::model(table = "workflow_notes")]
+    struct Note {
+        id: String,
+        person_id: i64,
     }
 
     #[derive(openrust::queue::Queueable)]
@@ -832,6 +842,8 @@ async fn workflow_queueable_restores_models_and_fake_snapshots() {
         person: Person,
         optional: Option<Person>,
         people: Vec<Person>,
+        #[serde(rename = "reference")]
+        note: Option<Note>,
         #[serde(default, rename = "note", alias = "description")]
         message: String,
     }
@@ -839,6 +851,7 @@ async fn workflow_queueable_restores_models_and_fake_snapshots() {
     #[openrust::workflow::workflow(name = "test.workflow.models")]
     impl ModelWorkflow {
         async fn handle(self, run: &workflow::Run) -> openrust::Result<serde_json::Value> {
+            assert!(!self.person.relation_loaded("notes"));
             run.wait_for::<bool>("models-ready").await?;
             Ok(json!([
                 self.person.name,
@@ -855,6 +868,10 @@ async fn workflow_queueable_restores_models_and_fake_snapshots() {
     let mut app = TestApp::create(|builder| {
         builder.with_config(|root, env| {
             let mut config = workflow_worker_config(root, env)?;
+            config.get_mut("database").unwrap()["connections"]["test"]
+                .as_object_mut()
+                .unwrap()
+                .remove("prefix");
             config.insert(
                 "workflow".into(),
                 json!({"default":"memory","stores":{"memory":{"driver":"memory"}}}),
@@ -869,32 +886,42 @@ async fn workflow_queueable_restores_models_and_fake_snapshots() {
     application.scope(async {
         let connection = Db::connection(None).unwrap();
         connection.unprepared("CREATE TABLE workflow_people (id BIGINT PRIMARY KEY, name VARCHAR(32) NOT NULL)").await.unwrap();
+        connection.unprepared("CREATE TABLE workflow_notes (id VARCHAR(32) PRIMARY KEY, person_id BIGINT NOT NULL)").await.unwrap();
         connection.unprepared("INSERT INTO workflow_people (id, name) VALUES (1, 'before'), (2, 'other'), (3, 'deleted')").await.unwrap();
-        let person = Person::query().find_or_fail(1i64).await.unwrap();
+        connection.unprepared("INSERT INTO workflow_notes (id, person_id) VALUES ('note-a', 1)").await.unwrap();
+        let mut person = Person::query().find_or_fail(1i64).await.unwrap();
+        person.load_paths(&["notes"]).await.unwrap();
+        assert!(person.relation_loaded("notes"));
+        let note = Note::query().find_or_fail("note-a".to_owned()).await.unwrap();
         let other = Person::query().find_or_fail(2i64).await.unwrap();
         let deleted = Person::query().find_or_fail(3i64).await.unwrap();
         let fake = workflow::fake();
-        let input = ModelWorkflow { person: person.clone(), optional: Some(other.clone()), people: vec![deleted.clone(), person.clone(), other.clone()], message: "hello".into() };
+        let input = ModelWorkflow { person: person.clone(), optional: Some(other.clone()), people: vec![deleted.clone(), person.clone(), other.clone()], note: Some(note.clone()), message: "hello".into() };
         let id = input.start().await.unwrap();
         assert!(workflow::find(id).await.unwrap().is_none());
         connection.unprepared("UPDATE workflow_people SET name = 'after' WHERE id = 1").await.unwrap();
-        fake.assert_started_where::<ModelWorkflow>(|input| input.person.name == "before" && input.people.len() == 3);
+        fake.assert_started_where::<ModelWorkflow>(|input| input.person.name == "before" && !input.person.relation_loaded("notes") && input.people.len() == 3 && input.note.as_ref().is_some_and(|note| note.id == "note-a"));
         drop(fake);
-        let run = application.workflow(ModelWorkflow { person: person.clone(), optional: Some(other.clone()), people: vec![deleted, other.clone()], message: "hello".into() }).await;
+        let run = application.workflow(ModelWorkflow { person: person.clone(), optional: Some(other.clone()), people: vec![deleted, other.clone()], note: Some(note.clone()), message: "hello".into() }).await;
         run.assert_waiting_for("models-ready");
         connection.unprepared("DELETE FROM workflow_people WHERE id = 3").await.unwrap();
         run.resume("models-ready", true).await.assert_completed_with(json!(["after", "other", ["other"], "hello"]));
-        let id = ModelWorkflow { person: person.clone(), optional: Some(other.clone()), people: vec![], message: "real".into() }.start().await.unwrap();
+        let id = ModelWorkflow { person: person.clone(), optional: Some(other.clone()), people: vec![], note: Some(note.clone()), message: "real".into() }.start().await.unwrap();
         let saved = workflow::store().await.unwrap().find(id).await.unwrap().unwrap();
-        assert_eq!(serde_json::from_str::<serde_json::Value>(&saved.input).unwrap(), json!({"person":1,"optional":2,"people":[],"note":"real"}));
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&saved.input).unwrap(), json!({"person":1,"optional":2,"people":[],"note":"real","reference":"note-a"}));
         connection.unprepared("UPDATE workflow_people SET name = 'latest' WHERE id = 1").await.unwrap();
         workflow::resume("models-ready", true).await.unwrap();
         assert_eq!(workflow::find(id).await.unwrap().unwrap().output::<serde_json::Value>().unwrap(), Some(json!(["latest", "other", [], "real"])));
 
-        let missing = application.workflow(ModelWorkflow { person, optional: Some(other), people: vec![], message: String::new() }).await;
+        let missing = application.workflow(ModelWorkflow { person, optional: Some(other), people: vec![], note: Some(note), message: String::new() }).await;
         missing.assert_waiting_for("models-ready");
         connection.unprepared("DELETE FROM workflow_people WHERE id = 2").await.unwrap();
         missing.resume("models-ready", true).await.assert_failed();
+        connection.unprepared("DELETE FROM workflow_notes WHERE id = 'note-a'").await.unwrap();
+        let error = ModelWorkflow::__restore(json!({"person":1,"optional":null,"people":[],"reference":"note-a"})).await.err().unwrap();
+        assert_eq!(error.downcast_ref::<openrust::queue::MissingModels>().unwrap().keys(), &["note-a"]);
+        connection.unprepared("DROP TABLE workflow_notes").await.unwrap();
+        connection.unprepared("DROP TABLE workflow_people").await.unwrap();
     }).await;
 }
 

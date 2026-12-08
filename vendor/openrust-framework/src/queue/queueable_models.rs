@@ -90,8 +90,12 @@ impl<M: Model> Group for Rows<M> {
             let mut missing: Vec<_> = self
                 .required
                 .iter()
-                .map(Json::to_string)
-                .filter(|key| !self.found.contains_key(key))
+                .filter(|key| !self.found.contains_key(&key.to_string()))
+                .map(|key| {
+                    key.as_str()
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| key.to_string())
+                })
                 .collect();
             missing.sort_unstable();
             missing.dedup();
