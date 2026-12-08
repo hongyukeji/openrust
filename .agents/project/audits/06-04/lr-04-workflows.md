@@ -419,3 +419,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `f56457e2026e413184fcea496afce7b99242a843` 接续，对照固定上游 `crates/events/src/event/mod.rs`、`src/tests/event.rs` 与应用关闭注册表。实现 `dispatch_background` 和派生实例方法，复用任务作用域捕获与事务提交回调，后台任务脱离事务，复用应用级任务跟踪及取消，初步接入实际 HTTP 服务关闭和顶层 Artisan 终止。
 - Rust 1.95.0／WSL2 下 SQLite 两项专项通过，MySQL 8.4.13 与 PostgreSQL 18.7 各一项事务专项通过。验证即时监听也等待提交、回滚释放、关闭时拒绝新的普通派发、在途事务提交后继续派发和超时释放载荷。Redis 8.10.3 下完整 SQLite 类型化消费者 41 项通过。三语构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-background/`。
 - 后台任务关闭时限按 `server.shutdown_timeout` 秒（默认 20）处理，当前 HTTP 路径在请求和终止任务结束后开始后台任务等待。整条真实 HTTP／Artisan 关闭路径、错误与 panic 报告、上下文及共享关闭时限仍需验证与收口。继续广播派生与 EventFake。
+
+## 后台事件的真实 HTTP 与 Artisan 关闭消费者
+
+- 从 `174120969c43b35ce16c0195762ff5fae4721935` 接续，分别启动真实 Linux HTTP 服务与顶层 Artisan 子进程。HTTP 收到 SIGTERM 和 Artisan 命令返回后均等待在途监听器，释放监听器后两进程正常退出。监听器通过派发时的日志上下文区分两个入口。
+- Rust 1.95.0／WSL2 专项真实进程验收通过，Redis 8.10.3 下完整 SQLite 类型化消费者 42 项通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-background-process/`。本批为消费者验收，三语文档沿用既有契约。共享关闭时限、错误与 panic 报告及其他作用域数据仍需验收。

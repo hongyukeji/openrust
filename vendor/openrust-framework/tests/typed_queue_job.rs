@@ -475,6 +475,153 @@ async fn typed_background_event_shutdown_cancels_and_drops_payload() {
         .unwrap();
 }
 
+#[derive(openrust::event::Event)]
+struct ProcessBackgroundEvent;
+
+#[cfg(unix)]
+async fn wait_background_marker(root: &std::path::Path, name: &str) {
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while !root.join(name).exists() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("未收到后台事件标记 {name}"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn typed_background_event_real_http_and_artisan_wait_on_shutdown() {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    for mode in ["http", "artisan"] {
+        let root = tempfile::tempdir().unwrap();
+        let mut child = tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "typed_background_process_fixture",
+                "--nocapture",
+            ])
+            .env("TYPED_BACKGROUND_ROOT", root.path())
+            .env("TYPED_BACKGROUND_MODE", mode)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::inherit())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        if mode == "http" {
+            let url = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                loop {
+                    let line = lines
+                        .next_line()
+                        .await
+                        .unwrap()
+                        .expect("HTTP 子进程在监听前退出");
+                    if let Some((_, url)) = line.split_once("Server running on ") {
+                        break url.to_owned();
+                    }
+                }
+            })
+            .await
+            .unwrap();
+            let response = reqwest::get(format!("{url}/background-event"))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), 200);
+        }
+        wait_background_marker(root.path(), "entered").await;
+        if mode == "http" {
+            let status = std::process::Command::new("kill")
+                .args(["-TERM", &child.id().unwrap().to_string()])
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "{mode} 应等待在途后台事件"
+        );
+        std::fs::write(root.path().join("release"), b"release").unwrap();
+        let status = tokio::time::timeout(std::time::Duration::from_secs(10), child.wait())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(status.success(), "{mode}: {status}");
+        assert_eq!(
+            std::fs::read_to_string(root.path().join("finished")).unwrap(),
+            mode
+        );
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+#[ignore = "由后台事件实际进程消费者启动"]
+async fn typed_background_process_fixture() {
+    use openrust::{
+        event::Event,
+        log::context::Context,
+        support::facades::{App, Artisan},
+    };
+    let root = std::path::PathBuf::from(std::env::var_os("TYPED_BACKGROUND_ROOT").unwrap());
+    let mode = std::env::var("TYPED_BACKGROUND_MODE").unwrap();
+    let app = openrust::Application::configure(root.clone())
+        .with_config(|_, _| {
+            Ok([
+                (
+                    "app".into(),
+                    json!({"locale":"en", "host":"127.0.0.1", "port":0}),
+                ),
+                ("server".into(), json!({"shutdown_timeout":5})),
+            ]
+            .into())
+        })
+        .with_events(|events, _| {
+            events.listen(|_: Event<ProcessBackgroundEvent>| async {
+                let root = App::base_path("").unwrap();
+                let mode = Context::get("event-mode").unwrap().unwrap();
+                std::fs::write(root.join("entered"), b"entered").unwrap();
+                wait_background_marker(&root, "release").await;
+                std::fs::write(root.join("finished"), mode.as_str().unwrap()).unwrap();
+            });
+        })
+        .with_routing(
+            Routing::default()
+                .web(|| {
+                    Route::get("/background-event", || async {
+                        Context::add("event-mode", json!("http"))?;
+                        ProcessBackgroundEvent.dispatch_background()?;
+                        Ok::<_, openrust::Error>(openrust::http::Response::json(
+                            openrust::http::StatusCode::OK,
+                            json!(true),
+                        )?)
+                    })?;
+                    Ok(())
+                })
+                .commands(|| {
+                    Artisan::command("event:background", |_| {
+                        Context::add("event-mode", json!("artisan")).unwrap();
+                        ProcessBackgroundEvent.dispatch_background().unwrap();
+                    })?;
+                    Ok(())
+                }),
+        )
+        .create()
+        .unwrap();
+    if mode == "http" {
+        app.start().await.unwrap();
+    } else {
+        assert_eq!(
+            app.handle_command(&["event:background".into()])
+                .await
+                .unwrap(),
+            0
+        );
+    }
+}
+
 #[openrust::event::listener]
 async fn discovered_immediate_listener(
     _: openrust::event::Event<ImmediateEvent>,
