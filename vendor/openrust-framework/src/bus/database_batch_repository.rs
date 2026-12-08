@@ -395,11 +395,17 @@ impl DatabaseBatchRepository {
         if (canceled || finished)
             && let Some(raw) = batch.options.remove(BatchContinuation::OPTION)
         {
-            let next: BatchContinuation = serde_json::from_value(raw).map_err(|_| invalid())?;
+            let mut next: BatchContinuation = serde_json::from_value(raw).map_err(|_| invalid())?;
             if canceled {
-                chain_catches = next.catches;
-            } else if !batch.cancelled() {
+                chain_catches = std::mem::take(&mut next.catches);
+            }
+            if finished && (next.parent.is_some() || !batch.cancelled()) {
                 continuation = Some(next);
+            } else if next.parent.is_some() {
+                batch.options.insert(
+                    BatchContinuation::OPTION.into(),
+                    serde_json::to_value(next).map_err(|_| invalid())?,
+                );
             }
         }
         transaction

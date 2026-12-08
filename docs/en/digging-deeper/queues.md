@@ -18,6 +18,8 @@ A typed batch may contain independent jobs and chains. Use `queue::batch((first,
 
 A batch can also be a step in a chain. Use `queue::chain(first).then(queue::batch([second, third])).then(last)`. The chain continues after the batch completes. A chain that starts with a batch returns `ChainDispatched::Batch(id)` and rejects an initial delay.
 
+A batch nested as a step of a chain within a parent batch counts as one member of the parent. Its member remains pending until the nested batch finishes.
+
 A failed member cancels its batch and stops the outer chain unless the batch allows failures. The outer chain failure callback receives the original job error. A manually cancelled batch stops the remaining chain when its members settle.
 
 From a running job, use `Attempt::batch_id` to read its batch ID and `Attempt::add_to_batch` to add typed jobs or chains on successful completion. Additions from a released attempt are discarded. `Attempt::cancel_batch` requests cancellation when the attempt ends, including a released attempt.

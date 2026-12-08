@@ -617,6 +617,10 @@ impl Payload {
         self.is_unattached() && self.chained_batch.is_none()
     }
 
+    pub(crate) fn set_chained_batch_id(&mut self, id: BatchId) {
+        self.uuid = id.to_string();
+    }
+
     pub(crate) fn is_unattached(&self) -> bool {
         self.chain.is_none() && self.batch_id.is_none() && self.chain_route.is_none()
     }

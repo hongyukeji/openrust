@@ -1087,7 +1087,14 @@ impl Worker {
             if discard {
                 job.delete().await?;
             }
-            if let Some(batch) = batch {
+            if let Some(batch) = batch
+                && (discard
+                    || !job
+                        .payload()
+                        .chained_batch
+                        .as_ref()
+                        .is_some_and(|batch| batch.id.is_some()))
+            {
                 batch
                     .record(&self.app, job.payload(), None, edit.as_ref(), None, discard)
                     .await?;
@@ -1402,12 +1409,42 @@ impl BatchCompletion {
                 }
             }
             if let Some(continuation) = transition.continuation {
-                self.queue.dispatch_batch_continuation(continuation).await;
+                Box::pin(self.queue.dispatch_batch_continuation(
+                    continuation,
+                    transition.batch.cancelled(),
+                    cause,
+                ))
+                .await;
             }
         })
         .await;
         Ok(())
     }
+}
+
+pub(super) async fn record_nested_batch(
+    app: &Arc<Container>,
+    parent: &Payload,
+    cancelled: bool,
+    cause: Option<&QueueError>,
+) -> QueueResult<()> {
+    let queue = app.make::<QueueManager>()?;
+    let id = parent
+        .batch_id()
+        .ok_or(QueueError::InvalidPayload)?
+        .to_owned();
+    let completion = BatchCompletion {
+        repository: queue.batch_repository()?,
+        queue,
+        id,
+        job: parent.uuid().to_owned(),
+    };
+    let fallback = QueueError::ChainedBatchFailed("子批次已取消".into());
+    let error = cancelled.then(|| cause.unwrap_or(&fallback));
+    let failure = error.map(attempt_exception_message);
+    completion
+        .record(app, parent, failure.as_deref(), None, error, false)
+        .await
 }
 
 fn exceeds_attempts(job: &dyn Job, tries: u32, including_current: bool) -> bool {

@@ -94,7 +94,11 @@ impl JobContext<'_> {
         let mut inserted = prepend.iter_mut().chain(&mut append);
         if let Some(batch_id) = job.batch_id() {
             for step in &mut inserted {
-                if step.chained_batch.is_some() {
+                if step
+                    .chained_batch
+                    .as_ref()
+                    .is_some_and(|batch| batch.id.is_none())
+                {
                     return Err(QueueError::InvalidPayload);
                 }
                 step.batch_id = Some(batch_id.to_owned());

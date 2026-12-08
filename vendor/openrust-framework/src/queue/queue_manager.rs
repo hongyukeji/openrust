@@ -1106,6 +1106,7 @@ impl QueueManager {
             queue: queue.to_owned(),
             next,
             catches: payload.chain_catches().to_vec(),
+            parent: payload.batch_id().map(|_| Box::new(payload.clone())),
         };
         self.dispatch_batch_definition(
             spec.pending.name.clone(),
@@ -1208,7 +1209,7 @@ impl QueueManager {
             self.run_batch_callbacks(&batch, &[BatchPhase::Then, BatchPhase::Finally], None, None)
                 .await;
             if let Some(continuation) = continuation {
-                Box::pin(self.dispatch_batch_continuation(continuation.clone())).await;
+                Box::pin(self.dispatch_batch_continuation(continuation.clone(), false, None)).await;
             }
         }
         Ok(batch)
@@ -1378,7 +1379,29 @@ impl QueueManager {
         Ok(())
     }
 
-    pub(super) async fn dispatch_batch_continuation(&self, continuation: BatchContinuation) {
+    pub(super) async fn dispatch_batch_continuation(
+        &self,
+        continuation: BatchContinuation,
+        cancelled: bool,
+        cause: Option<&QueueError>,
+    ) {
+        if let Some(parent) = &continuation.parent {
+            if let Some(owner) = self.owner.upgrade() {
+                let result = Box::pin(super::worker::record_nested_batch(
+                    &owner, parent, cancelled, cause,
+                ))
+                .await;
+                if let Err(error) = result {
+                    tracing::error!(%error, "嵌套批次成员结算失败");
+                    return;
+                }
+            } else {
+                return;
+            }
+        }
+        if cancelled {
+            return;
+        }
         if let Some(next) = continuation.next {
             let options = next.chain_options(&continuation.connection, &continuation.queue);
             let result = async {
@@ -1705,11 +1728,19 @@ fn prepare_batch_jobs(jobs: &mut [BatchJob], renew: bool) -> QueueResult<u32> {
             return Err(QueueError::InvalidPayload);
         }
         for job in members {
-            if !job.is_chain_member() {
+            if !job.is_chain_member()
+                && !(job.is_unattached()
+                    && job
+                        .chained_batch
+                        .as_ref()
+                        .is_some_and(|batch| batch.id.is_some()))
+            {
                 return Err(QueueError::InvalidPayload);
             }
             if renew {
-                job.uuid = new_id()?;
+                if job.chained_batch.is_none() {
+                    job.uuid = new_id()?;
+                }
                 job.delivery_id = None;
                 job.retry_of = None;
                 job.redis_metadata = None;

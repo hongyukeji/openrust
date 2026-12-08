@@ -24,6 +24,7 @@ impl ChainedBatch {
         pending: PendingBatch,
     ) -> QueueResult<Payload> {
         let mut payload = Self::payload(pending)?;
+        payload.set_chained_batch_id(id);
         payload.chained_batch.as_mut().expect("batch payload").id = Some(id);
         Ok(payload)
     }
@@ -48,6 +49,8 @@ pub(crate) struct BatchContinuation {
     pub(crate) queue: String,
     pub(crate) next: Option<Payload>,
     pub(crate) catches: Vec<crate::queue::ChainCatchEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) parent: Option<Box<Payload>>,
 }
 
 impl BatchContinuation {
