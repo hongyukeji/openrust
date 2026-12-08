@@ -1,5 +1,18 @@
 # 簡訊
 
+透過原生 `openrust::sms` 模組使用應用的預設或具名簡訊設定傳送訊息。收件號碼須帶 `+` 和國家代碼，傳送時會移除空格、連字號、點和括號。
+
+```rust
+use openrust::sms::{self, Message};
+
+let result = sms::to("+1 (555) 555-0123")
+    .sender("log")
+    .send(Message::new("Your order shipped."))
+    .await?;
+```
+
+`SentSms::id()` 回傳可用的供應商訊息 ID。`Message::from` 可為 Twilio、Vonage 及支援此功能的自訂驅動程式設定單則訊息的傳送方。日誌驅動程式在本機記錄投遞，要求設定層級傳送方的供應商會拒絕逐則覆寫。
+
 統一簡訊 API 使用與[檔案儲存](filesystem.md)相同的具名驅動程式設計。`Storage::disk` 依名稱選擇由已註冊驅動程式支援的磁碟，`Sms::driver` 同樣依名稱選擇由已註冊供應商驅動程式支援的簡訊設定。多個設定可共用同一個驅動程式，並各自指定參數。
 
 應用在 `config/sms.rs` 中提供預設的 `log` 設定。自訂設定載入器替換簡訊設定時，必須提供 `default` 及 `drivers` 下對應的具名設定；缺少設定會回傳錯誤。

@@ -1,0 +1,190 @@
+//! 原生短信发送入口。
+
+use std::{fmt, future::IntoFuture};
+
+use futures_util::future::BoxFuture;
+
+use crate::{
+    Result, fail,
+    notifications::sms::{Sms as SmsFacade, SmsMessage},
+};
+
+/// 字符串形式的电话号码，发送时校验并规范化为 E.164。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PhoneNumber(String);
+
+impl PhoneNumber {
+    pub fn new(number: impl Into<String>) -> Self {
+        Self(number.into())
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    fn normalized(&self) -> Result<Self> {
+        let number: String = self
+            .0
+            .chars()
+            .filter(|character| !matches!(character, ' ' | '-' | '.' | '(' | ')'))
+            .collect();
+        let digits = number.strip_prefix('+').unwrap_or_default();
+        if !(7..=15).contains(&digits.len())
+            || digits.starts_with('0')
+            || !digits.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return Err(fail("短信号码必须为带国家代码的 E.164 格式"));
+        }
+        Ok(Self(number))
+    }
+}
+
+impl fmt::Display for PhoneNumber {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+impl From<String> for PhoneNumber {
+    fn from(number: String) -> Self {
+        Self::new(number)
+    }
+}
+
+impl From<&str> for PhoneNumber {
+    fn from(number: &str) -> Self {
+        Self::new(number)
+    }
+}
+
+impl From<&String> for PhoneNumber {
+    fn from(number: &String) -> Self {
+        Self::new(number)
+    }
+}
+
+impl From<&Self> for PhoneNumber {
+    fn from(number: &Self) -> Self {
+        number.clone()
+    }
+}
+
+impl PartialEq<str> for PhoneNumber {
+    fn eq(&self, other: &str) -> bool {
+        self.as_str() == other
+    }
+}
+
+impl PartialEq<&str> for PhoneNumber {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+/// 发送前的短信正文及可选发送方。
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct Message {
+    text: String,
+    from: Option<String>,
+}
+
+impl Message {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            from: None,
+        }
+    }
+
+    pub fn from(mut self, from: impl Into<String>) -> Self {
+        self.from = Some(from.into());
+        self
+    }
+
+    fn render(self, to: &PhoneNumber) -> Result<SmsMessage> {
+        let to = to.normalized()?;
+        Ok(SmsMessage::new(to.0, self.text)?.with_from(self.from)?)
+    }
+}
+
+impl From<&str> for Message {
+    fn from(text: &str) -> Self {
+        Self::new(text)
+    }
+}
+
+impl From<String> for Message {
+    fn from(text: String) -> Self {
+        Self::new(text)
+    }
+}
+
+/// 指定短信收件人。
+pub fn to(number: impl Into<PhoneNumber>) -> PendingSms {
+    PendingSms {
+        to: number.into(),
+        sender: None,
+    }
+}
+
+#[derive(Debug)]
+#[must_use]
+pub struct PendingSms {
+    to: PhoneNumber,
+    sender: Option<String>,
+}
+
+impl PendingSms {
+    pub fn sender(mut self, sender: impl Into<String>) -> Self {
+        self.sender = Some(sender.into());
+        self
+    }
+
+    pub fn send(self, message: impl Into<Message>) -> PendingSend {
+        PendingSend {
+            sms: self,
+            message: message.into(),
+        }
+    }
+}
+
+#[derive(Debug)]
+#[must_use]
+pub struct PendingSend {
+    sms: PendingSms,
+    message: Message,
+}
+
+impl IntoFuture for PendingSend {
+    type Output = Result<SentSms>;
+    type IntoFuture = BoxFuture<'static, Self::Output>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(async move {
+            let message = self.message.render(&self.sms.to)?;
+            let sender = match self.sms.sender {
+                Some(name) => SmsFacade::driver(&name)?,
+                None => SmsFacade::default_driver()?,
+            };
+            let submission = sender.submit(message).await?;
+            Ok(SentSms {
+                id: submission.message_ids.into_iter().next(),
+            })
+        })
+    }
+}
+
+/// 供应商确认受理时返回的消息标识。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SentSms {
+    id: Option<String>,
+}
+
+impl SentSms {
+    #[must_use]
+    pub fn id(&self) -> Option<&str> {
+        self.id.as_deref()
+    }
+}

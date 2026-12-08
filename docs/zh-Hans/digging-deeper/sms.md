@@ -1,5 +1,18 @@
 # 短信
 
+通过原生 `openrust::sms` 模块使用应用的默认或具名短信配置发送消息。收件号码须带 `+` 和国家代码，发送时会移除空格、连字符、点和括号。
+
+```rust
+use openrust::sms::{self, Message};
+
+let result = sms::to("+1 (555) 555-0123")
+    .sender("log")
+    .send(Message::new("Your order shipped."))
+    .await?;
+```
+
+`SentSms::id()` 返回可用的供应商消息 ID。`Message::from` 可为 Twilio、Vonage 及支持此功能的自定义驱动指定单条消息的发送方。日志驱动在本地记录投递，要求配置级发送方的供应商会拒绝逐条覆盖。
+
 统一短信 API 使用与[文件存储](filesystem.md)相同的具名驱动设计。`Storage::disk` 按名称选择由已注册驱动支持的磁盘，`Sms::driver` 同样按名称选择由已注册供应商驱动支持的短信配置。多个配置可以复用同一驱动，并分别设置参数。
 
 应用在 `config/sms.rs` 中提供默认的 `log` 配置。自定义配置加载器替换短信设置时，必须提供 `default` 及 `drivers` 下对应的具名配置；缺失设置会返回错误。

@@ -61,7 +61,7 @@ impl Vonage {
         let to = international_number(message.to())?;
         let form = SmsForm {
             to,
-            from: &self.from,
+            from: message.from().unwrap_or(&self.from),
             text: message.content().trim(),
             encoding: if !message.content().chars().all(is_gsm_character) {
                 "unicode"

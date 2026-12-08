@@ -10,6 +10,8 @@ pub struct SmsMessage {
     pub(super) to: String,
     content: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) template: Option<SmsTemplate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) template_name: Option<String>,
@@ -50,6 +52,7 @@ impl SmsMessage {
         let message = Self {
             to: to.into(),
             content: content.into(),
+            from: None,
             template: None,
             template_name: None,
         };
@@ -61,6 +64,7 @@ impl SmsMessage {
         let message = Self {
             to: to.into(),
             content: String::new(),
+            from: None,
             template: Some(template),
             template_name: None,
         };
@@ -98,12 +102,30 @@ impl SmsMessage {
         &self.content
     }
 
+    /// 本次短信指定的发送方。
+    pub fn from(&self) -> Option<&str> {
+        self.from.as_deref()
+    }
+
+    pub(crate) fn with_from(mut self, from: Option<String>) -> NotificationResult<Self> {
+        self.from = from;
+        self.validate()?;
+        Ok(self)
+    }
+
     pub fn approved_template(&self) -> Option<&SmsTemplate> {
         self.template.as_ref()
     }
 
     pub(in crate::notifications) fn validate(&self) -> NotificationResult<()> {
         international_number(&self.to)?;
+        if self
+            .from
+            .as_ref()
+            .is_some_and(|from| from.is_empty() || from.chars().any(char::is_control))
+        {
+            return Err(delivery("短信发送方必须为有效号码或发送方标识。"));
+        }
         if let Some(name) = &self.template_name
             && (name.trim().is_empty() || self.template.is_none())
         {

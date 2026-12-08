@@ -48,7 +48,7 @@ impl SmsDriver for Twilio {
             message.validate()?;
             let to = format!("+{}", self.market.number(message.to())?);
             let mut fields = vec![("To", to.as_str())];
-            if let Some(from) = &self.from {
+            if let Some(from) = message.from().or(self.from.as_deref()) {
                 fields.push(("From", from));
             }
             if let Some(service) = &self.service {

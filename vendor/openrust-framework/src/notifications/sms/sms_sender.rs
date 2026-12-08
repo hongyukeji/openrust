@@ -17,6 +17,14 @@ pub struct SmsSender {
 impl SmsSender {
     pub async fn send(&self, mut message: SmsMessage) -> NotificationResult<Value> {
         message.validate()?;
+        if message.from().is_some()
+            && matches!(
+                self.profile["driver"].as_str(),
+                Some("aliyun" | "tencent" | "smsbao" | "yunpian")
+            )
+        {
+            return Err(delivery("当前短信驱动不支持逐条指定发送方。"));
+        }
         if let Some(name) = message.template_name.take()
             && self.profile["driver"] != "log"
         {

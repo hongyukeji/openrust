@@ -22,6 +22,62 @@ impl SmsDriver for Driver {
     }
 }
 
+#[tokio::test]
+async fn native_sms_validates_and_normalizes_before_using_the_named_sender() {
+    use openrust::sms::{self, Message, PhoneNumber};
+    use openrust::{foundation::configuration::Routing, support::facades::Route, testing::TestApp};
+
+    #[derive(Default)]
+    struct Recorded(std::sync::Mutex<Vec<(String, String, Option<String>)>>);
+    struct RecordingDriver(Arc<Recorded>);
+    impl SmsDriver for RecordingDriver {
+        fn send(&self, message: SmsMessage) -> NotificationFuture<'_, NotificationResult<Value>> {
+            Box::pin(async move {
+                self.0.0.lock().unwrap().push((
+                    message.to().into(),
+                    message.content().into(),
+                    message.from().map(str::to_owned),
+                ));
+                Ok(json!({"driver":"recording"}))
+            })
+        }
+    }
+    let mut app = TestApp::create(|builder| builder
+        .with_config(|_, _| Ok([
+            ("app".into(), json!({"locale":"en"})),
+            ("sms".into(), json!({"default":"log","drivers":{"log":{"driver":"log"},"alerts":{"driver":"recording"}}})),
+        ].into()))
+        .with_routing(Routing::default().web(|| {
+            Route::get("/", || async {
+                let number = PhoneNumber::new("+1 (555) 555-0123");
+                assert_eq!(number.as_str(), "+1 (555) 555-0123");
+                assert_eq!(number.to_string(), "+1 (555) 555-0123");
+                assert_eq!(sms::to(&number).send("logged").await.unwrap().id(), None);
+                assert_eq!(sms::to(&number).sender("alerts").send(Message::new("sent").from("Alerts")).await.unwrap().id(), None);
+                for invalid in ["555-0123", "+01234567", "+1\n5555550123", "+123456"] {
+                    assert!(sms::to(invalid).sender("alerts").send("bad").await.is_err());
+                }
+                assert!(sms::to(&number).sender("alerts").send("").await.is_err());
+                assert!(sms::to(&number).sender("alerts").send(Message::new("bad").from("\n")).await.is_err());
+                assert!(sms::to(&number).sender("absent").send("bad").await.is_err());
+                "ok"
+            })?;
+            Ok(())
+        }))).unwrap();
+    app.boot().await.unwrap();
+    let records = Arc::new(Recorded::default());
+    let manager = app.app().make::<SmsManager>().await.unwrap();
+    let captured = records.clone();
+    manager.extend("recording", move |_| {
+        Ok(Arc::new(RecordingDriver(captured.clone())))
+    });
+    app.get("/").await.unwrap().assert_ok();
+    assert_eq!(
+        *records.0.lock().unwrap(),
+        vec![("+15555550123".into(), "sent".into(), Some("Alerts".into()))]
+    );
+}
+
 async fn application() -> (
     tempfile::TempDir,
     Application,

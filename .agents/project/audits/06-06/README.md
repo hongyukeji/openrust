@@ -287,3 +287,9 @@ Rust 队列载荷显式保存邮件定义或通知渠道载荷及语言，Worker
 - 在隔离基线 `6738fc882`，以真实 HTTP 和本地 Slack 协议服务核对 Bot API 和 Webhook 的 JSON，覆盖嵌套值、空对象及预览字段。MySQL 8.4.13 独立 Worker 验证显式开启广播并在供应商拒绝后重试；Redis 8.10.3 Worker 验证清除后的字段省略。授权工作区仍需验证 Slack 端元数据分发、交互回调、会话显示和 OAuth。
 - `mail_notifications` 28 项通过、2 项专用夹具忽略，`filesystem_local` 9 项通过。Rust 1.94.0 全仓格式、严格 Clippy、`./artisan inspire`、三语同源示例编译执行、站点构建和双路径 18 项浏览器检查通过。核心账本维持 66/66。下一批按交付计划核对 06-07 的密码重置和邮箱验证差异。
 - 已回收本批隔离编译与文档产物，数据卷清单一致。清理前后项目卷可用空间净增 3.94 GB（3.67 GiB），清理后可用 89.50 GB（83.35 GiB）。提交前周额度剩余 29%，第二窗口无读数。日志保留于 `/private/tmp/openrust-slack-metadata.Y6wVddye`。
+
+## LR-04 原生短信直接发送
+
+- 从 `726d2cec359b7ad21654a5b4855eac629e3a0f22` 接续，核对固定上游 `crates/notifications/src/sms/{message,pending}.rs`，接入根级 `sms::to`、`PhoneNumber`、`Message`、`PendingSms`、`PendingSend` 和 `SentSms`。号码采用带加号的 E.164 规范化，沿用现有具名发送器、消息校验及提交结果。新增可选发送方字段，Twilio、Vonage 和自定义驱动可读取逐条配置，既有仅配置级发送方的驱动显式拒绝逐条覆盖。
+- Rust 1.95.0／WSL2，`--test sms_manager --test sms_providers --test sms_vonage` 9 项通过，覆盖实际 HTTP 的日志与自定义配置、号码和消息拒绝、具名配置失败，以及既有供应商协议夹具。三语文档构建及六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-native-sms-send/`。
+- 原生队列、已校验 Sms 类型、Fake、Telnyx、逐条发送方供应商协议专项、上下文外调用行为和最终平台复验继续接续。

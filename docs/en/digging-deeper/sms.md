@@ -1,5 +1,18 @@
 # SMS
 
+Use the native `openrust::sms` module to send a message through the application's default or named SMS profile. The recipient must include its `+` country calling code. Spaces, dashes, dots and parentheses are removed when sending.
+
+```rust
+use openrust::sms::{self, Message};
+
+let result = sms::to("+1 (555) 555-0123")
+    .sender("log")
+    .send(Message::new("Your order shipped."))
+    .await?;
+```
+
+`SentSms::id()` returns the provider message ID when available. `Message::from` selects a per-message sender for Twilio, Vonage and supporting custom drivers. The log driver records the delivery locally, and providers that require profile-level sender settings reject a per-message override.
+
 The unified SMS API uses the named-driver design described in [file storage](filesystem.md). Just as `Storage::disk` selects a named disk backed by a registered driver, `Sms::driver` selects a named SMS profile backed by a registered provider driver. Multiple profiles can use the same driver with different settings.
 
 The application supplies the default `log` profile in `config/sms.rs`. If a custom configuration loader replaces the SMS settings, it must provide both `default` and the selected entry under `drivers`; missing settings produce an error.

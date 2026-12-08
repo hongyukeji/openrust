@@ -84,6 +84,7 @@ pub mod sanctum;
 mod sanctum_service_provider;
 pub mod search;
 pub mod session;
+pub mod sms;
 pub mod str;
 pub mod stream;
 pub mod support;
