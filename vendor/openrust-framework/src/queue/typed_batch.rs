@@ -132,6 +132,7 @@ pub fn batch<Kind>(jobs: impl IntoBatchJobs<Kind>) -> PendingBatch {
             jobs,
             name: String::new(),
             options: Default::default(),
+            dispatched_callbacks: Default::default(),
         }),
     }
 }
@@ -168,7 +169,12 @@ impl PendingBatch {
 
     fn add_callback(mut self, phase: &str, callback: impl Callback) -> Self {
         self.spec = self.spec.and_then(|mut spec| {
-            let callback = serde_json::to_value(EncodedCallback::new(callback)?)?;
+            let callback = EncodedCallback::new(callback)?;
+            let encoded = serde_json::to_value(&callback)?;
+            spec.dispatched_callbacks
+                .entry(phase.to_owned())
+                .or_default()
+                .push(callback);
             let callbacks = spec
                 .options
                 .entry(phase.to_owned())
@@ -176,7 +182,7 @@ impl PendingBatch {
             callbacks
                 .as_array_mut()
                 .expect("callback array")
-                .push(callback);
+                .push(encoded);
             Ok(spec)
         });
         self

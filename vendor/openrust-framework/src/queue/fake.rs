@@ -9,7 +9,11 @@ use std::{
     time::Duration,
 };
 
-use super::{DispatchOptions, Job, JobId, Payload, QueueFacade, QueueResult};
+use super::{
+    Batch, BatchId, Callback, ChainCatchEntry, DispatchOptions, EncodedCallback, Job, JobId,
+    Payload, QueueFacade, QueueResult,
+};
+use crate::bus::{BatchJob, PendingBatch};
 
 #[derive(Default)]
 pub(super) struct Fakes(Mutex<Vec<Arc<Mutex<Recording>>>>);
@@ -19,6 +23,12 @@ struct Recording {
     only: Option<HashSet<&'static str>>,
     except: HashSet<&'static str>,
     jobs: Vec<Record>,
+    batches: Vec<RecordedBatch>,
+}
+
+struct RecordedBatch {
+    spec: PushedBatch,
+    snapshot: Batch,
 }
 
 #[derive(Clone)]
@@ -104,6 +114,17 @@ impl QueueFake {
                         .chain
                         .iter()
                         .flat_map(|chain| chain.remaining.iter().cloned())
+                        .collect(),
+                ),
+                catch: CallbackList(
+                    record
+                        .payload
+                        .chain_catches()
+                        .iter()
+                        .filter_map(|entry| match entry {
+                            ChainCatchEntry::Typed(callback) => Some(callback.clone()),
+                            ChainCatchEntry::Named(_) => None,
+                        })
                         .collect(),
                 ),
             })
@@ -200,6 +221,36 @@ impl QueueFake {
             .filter(|record| record.payload.name() == J::NAME)
             .count()
     }
+
+    pub fn batches(&self) -> Vec<PushedBatch> {
+        self.recording
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .batches
+            .iter()
+            .map(|batch| batch.spec.clone())
+            .collect()
+    }
+
+    #[track_caller]
+    pub fn assert_batched(&self, predicate: impl Fn(&PushedBatch) -> bool) -> &Self {
+        assert!(
+            self.batches().iter().any(predicate),
+            "没有符合条件的已派发批次"
+        );
+        self
+    }
+
+    #[track_caller]
+    pub fn assert_batch_count(&self, expected: usize) -> &Self {
+        assert_eq!(self.batches().len(), expected, "批次派发次数不符");
+        self
+    }
+
+    #[track_caller]
+    pub fn assert_nothing_batched(&self) -> &Self {
+        self.assert_batch_count(0)
+    }
 }
 
 impl fmt::Debug for QueueFake {
@@ -237,13 +288,123 @@ impl JobList {
         self.0.is_empty()
     }
     pub fn names(&self) -> Vec<&str> {
-        self.0.iter().map(Payload::name).collect()
+        self.0
+            .iter()
+            .map(|payload| {
+                if payload.chained_batch.is_some() {
+                    "batch"
+                } else {
+                    payload.name()
+                }
+            })
+            .collect()
     }
     pub fn get<J: Job>(&self, index: usize) -> Option<Arc<J>> {
         self.0
             .get(index)
             .filter(|payload| payload.name() == J::NAME)
             .map(decode)
+    }
+
+    pub fn batch(&self, index: usize) -> Option<PushedBatch> {
+        let spec = self.0.get(index)?.chained_batch.as_ref()?;
+        Some(PushedBatch {
+            id: spec.id?,
+            spec: spec.pending.clone(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CallbackList(Vec<EncodedCallback>);
+
+impl CallbackList {
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub fn names(&self) -> Vec<&str> {
+        self.0.iter().map(EncodedCallback::name).collect()
+    }
+    pub fn get<C: Callback>(&self, index: usize) -> Option<Arc<C>> {
+        self.0
+            .get(index)
+            .filter(|callback| callback.name() == C::NAME)
+            .map(EncodedCallback::decode_dispatched::<C>)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PushedBatch {
+    id: BatchId,
+    spec: PendingBatch,
+}
+
+impl PushedBatch {
+    pub const fn id(&self) -> BatchId {
+        self.id
+    }
+    pub fn name(&self) -> Option<&str> {
+        (!self.spec.name.is_empty()).then_some(self.spec.name.as_str())
+    }
+    pub fn jobs(&self) -> JobList {
+        JobList(
+            self.spec
+                .jobs
+                .iter()
+                .filter_map(|job| match job {
+                    BatchJob::Job(payload) => Some(payload.clone()),
+                    BatchJob::Chain(chain) => chain.front().cloned(),
+                    BatchJob::TypedChain(chain) => chain.jobs.front().cloned(),
+                })
+                .collect(),
+        )
+    }
+    pub fn chain(&self, index: usize) -> JobList {
+        JobList(match self.spec.jobs.get(index) {
+            Some(BatchJob::Chain(chain)) => chain.iter().skip(1).cloned().collect(),
+            Some(BatchJob::TypedChain(chain)) => chain.jobs.iter().skip(1).cloned().collect(),
+            _ => Vec::new(),
+        })
+    }
+    fn callbacks(&self, phase: &str) -> CallbackList {
+        CallbackList(
+            self.spec
+                .dispatched_callbacks
+                .get(phase)
+                .cloned()
+                .unwrap_or_default(),
+        )
+    }
+    pub fn then(&self) -> CallbackList {
+        self.callbacks("then")
+    }
+    pub fn catch(&self) -> CallbackList {
+        self.callbacks("catch")
+    }
+    pub fn finally(&self) -> CallbackList {
+        self.callbacks("finally")
+    }
+    pub fn allows_failures(&self) -> bool {
+        self.spec
+            .options
+            .get("allowFailures")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    }
+    pub fn connection(&self) -> Option<&str> {
+        self.spec
+            .options
+            .get("connection")
+            .and_then(serde_json::Value::as_str)
+    }
+    pub fn queue(&self) -> Option<&str> {
+        self.spec
+            .options
+            .get("queue")
+            .and_then(serde_json::Value::as_str)
     }
 }
 
@@ -255,6 +416,7 @@ pub struct Pushed<J> {
     queue: String,
     delay: Duration,
     chain: JobList,
+    catch: CallbackList,
 }
 
 impl<J> Clone for Pushed<J> {
@@ -266,6 +428,7 @@ impl<J> Clone for Pushed<J> {
             queue: self.queue.clone(),
             delay: self.delay,
             chain: self.chain.clone(),
+            catch: self.catch.clone(),
         }
     }
 }
@@ -296,6 +459,9 @@ impl<J> Pushed<J> {
     pub const fn chain(&self) -> &JobList {
         &self.chain
     }
+    pub const fn chain_catch(&self) -> &CallbackList {
+        &self.catch
+    }
 }
 
 pub trait JobTypes {
@@ -320,6 +486,82 @@ job_types!(A, B, C, D, E, F, G);
 job_types!(A, B, C, D, E, F, G, H);
 
 impl super::QueueManager {
+    pub(super) fn record_fake_batch(
+        &self,
+        id: BatchId,
+        spec: &PendingBatch,
+    ) -> QueueResult<Option<Batch>> {
+        let Some(recording) = self
+            .fakes
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .last()
+            .cloned()
+        else {
+            return Ok(None);
+        };
+        let count = spec
+            .jobs
+            .iter()
+            .map(|job| match job {
+                BatchJob::Job(_) => 1,
+                BatchJob::Chain(chain) => chain.len(),
+                BatchJob::TypedChain(chain) => chain.jobs.len(),
+            })
+            .sum::<usize>();
+        let mut snapshot = crate::bus::new_batch(
+            spec.name.clone(),
+            spec.options.clone(),
+            u32::try_from(count).map_err(|_| super::QueueError::InvalidPayload)?,
+        )?;
+        snapshot.id = id.to_string();
+        snapshot
+            .options
+            .insert("member_tracking".into(), true.into());
+        recording
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .batches
+            .push(RecordedBatch {
+                spec: PushedBatch {
+                    id,
+                    spec: spec.clone(),
+                },
+                snapshot: snapshot.clone(),
+            });
+        Ok(Some(snapshot))
+    }
+
+    pub(crate) fn find_fake_batch(&self, id: &str) -> Option<Batch> {
+        let stack = self.fakes.0.lock().unwrap_or_else(PoisonError::into_inner);
+        stack.iter().rev().find_map(|recording| {
+            recording
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .batches
+                .iter()
+                .find(|batch| batch.snapshot.id == id)
+                .map(|batch| batch.snapshot.clone())
+        })
+    }
+
+    pub(crate) fn cancel_fake_batch(&self, id: &str) -> Option<Batch> {
+        let stack = self.fakes.0.lock().unwrap_or_else(PoisonError::into_inner);
+        stack.iter().rev().find_map(|recording| {
+            let mut recording = recording.lock().unwrap_or_else(PoisonError::into_inner);
+            let batch = recording
+                .batches
+                .iter_mut()
+                .find(|batch| batch.snapshot.id == id)?;
+            batch
+                .snapshot
+                .cancelled_at
+                .get_or_insert_with(crate::time::clock_timestamp);
+            Some(batch.snapshot.clone())
+        })
+    }
+
     pub(super) fn record_fake(
         &self,
         payload: &Payload,

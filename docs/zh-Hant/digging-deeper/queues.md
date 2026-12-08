@@ -18,6 +18,8 @@
 
 使用 `queue::batch([first, second]).name("Import").then(callback).await?` 建立型別化批次。等待後傳回 `BatchId`，使用 `queue::find_batch(id).await?` 查詢持久化進度。批次支援型別化 `then`、`catch` 和 `finally` 回呼。資料庫交易內的派送須等待交易提交。
 
+`QueueFake` 獨立於工作型別選擇記錄批次。使用 `assert_batched`、`assert_batch_count` 和 `assert_nothing_batched` 檢查批次，`PushedBatch` 提供工作、鏈步驟、路由及回呼。`JobList::batch` 讀取巢狀批次，`Pushed::chain_catch` 讀取鏈失敗回呼，`CallbackList::get::<C>(index)` 使用派送時的模型快照恢復回呼。替身有效期間，`queue::find_batch` 和 `queue::cancel_batch` 支援已記錄的批次。
+
 型別化批次可包含獨立工作和工作鏈。使用 `queue::batch((first, queue::chain((second, third))))` 讓第一個工作獨立執行，另外兩個依序執行。批次中的工作鏈不能指定第一個工作的延遲。
 
 批次也可作為工作鏈的一個步驟。使用 `queue::chain(first).then(queue::batch([second, third])).then(last)`，批次完成後繼續工作鏈。以批次開始的工作鏈傳回 `ChainDispatched::Batch(id)`，且不能設定第一個步驟的延遲。

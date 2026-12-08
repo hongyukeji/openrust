@@ -168,14 +168,19 @@ impl Bus {
     }
 
     pub async fn find_batch(id: &str) -> QueueResult<Option<Batch>> {
-        Queue::manager()?.batch_repository()?.find(id).await
+        let manager = Queue::manager()?;
+        if let Some(batch) = manager.find_fake_batch(id) {
+            return Ok(Some(batch));
+        }
+        manager.batch_repository()?.find(id).await
     }
 
     pub async fn cancel_batch(id: &str) -> QueueResult<Option<Batch>> {
-        let (batch, changed) = Queue::manager()?
-            .batch_repository()?
-            .cancel_once(id)
-            .await?;
+        let manager = Queue::manager()?;
+        if let Some(batch) = manager.cancel_fake_batch(id) {
+            return Ok(Some(batch));
+        }
+        let (batch, changed) = manager.batch_repository()?.cancel_once(id).await?;
         if changed && let Some(batch) = &batch {
             events::emit(events::BatchCanceled {
                 batch: batch.clone(),

@@ -36,24 +36,41 @@ pub(crate) enum ChainCatchEntry {
     Typed(EncodedCallback),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EncodedCallback {
     callback: String,
     data: Value,
+    #[serde(skip)]
+    pub(super) dispatched_rows: Option<std::sync::Arc<super::__queueable::ModelRows>>,
+}
+
+impl PartialEq for EncodedCallback {
+    fn eq(&self, other: &Self) -> bool {
+        self.callback == other.callback && self.data == other.data
+    }
 }
 
 impl EncodedCallback {
     pub fn new<C: Callback>(callback: C) -> Result<Self> {
-        let data =
-            super::__queueable::store("callback", C::NAME, &callback, &mut Default::default())?;
+        let mut rows = super::__queueable::ModelRows::default();
+        let data = super::__queueable::store("callback", C::NAME, &callback, &mut rows)?;
         Ok(Self {
             callback: C::NAME.to_owned(),
             data,
+            dispatched_rows: Some(std::sync::Arc::new(rows)),
         })
     }
 
     pub(crate) fn name(&self) -> &str {
         &self.callback
+    }
+
+    pub(super) fn decode_dispatched<C: Callback>(&self) -> std::sync::Arc<C> {
+        let rows = self.dispatched_rows.as_ref().expect("回调缺少派发快照");
+        std::sync::Arc::new(
+            C::__assemble(self.data.clone(), rows)
+                .unwrap_or_else(|error| panic!("回调 {} 恢复失败：{error}", C::NAME)),
+        )
     }
 
     pub async fn run(&self, point: Point<'_>) -> Result<()> {

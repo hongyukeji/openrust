@@ -1107,6 +1107,11 @@ impl QueueManager {
             .chained_batch
             .as_deref()
             .ok_or(QueueError::InvalidPayload)?;
+        if let Some(id) = spec.id
+            && self.record_fake_batch(id, &spec.pending)?.is_some()
+        {
+            return Ok(());
+        }
         let options = spec.options(connection, queue);
         let next = payload.next_chain_job();
         let continuation = BatchContinuation {
@@ -1143,6 +1148,9 @@ impl QueueManager {
         id: super::BatchId,
         spec: crate::bus::PendingBatch,
     ) -> QueueResult<Batch> {
+        if let Some(batch) = self.record_fake_batch(id, &spec)? {
+            return Ok(batch);
+        }
         self.dispatch_batch_definition(spec.name, spec.options, spec.jobs, None, Some(id))
             .await
     }

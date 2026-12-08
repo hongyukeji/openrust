@@ -18,6 +18,8 @@
 
 使用 `queue::batch([first, second]).name("Import").then(callback).await?` 创建类型化批次。等待后返回 `BatchId`，使用 `queue::find_batch(id).await?` 查询持久化进度。批次支持类型化 `then`、`catch` 和 `finally` 回调。数据库事务内的派发等待事务提交。
 
+`QueueFake` 独立于任务类型选择记录批次。使用 `assert_batched`、`assert_batch_count` 和 `assert_nothing_batched` 检查批次，`PushedBatch` 提供任务、链步骤、路由及回调。`JobList::batch` 读取嵌套批次，`Pushed::chain_catch` 读取链失败回调，`CallbackList::get::<C>(index)` 使用派发时的模型快照恢复回调。替身有效期间，`queue::find_batch` 和 `queue::cancel_batch` 支持已记录的批次。
+
 类型化批次可包含独立任务和任务链。使用 `queue::batch((first, queue::chain((second, third))))` 使第一个任务独立运行，另外两个依次执行。批次中的任务链不能指定首任务延迟。
 
 批次也可作为任务链的一个步骤。使用 `queue::chain(first).then(queue::batch([second, third])).then(last)`，批次完成后继续任务链。以批次开始的任务链返回 `ChainDispatched::Batch(id)`，且不能设置首步骤延迟。

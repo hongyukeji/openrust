@@ -354,3 +354,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `9f20db0f3a0d28b7fac1174739e13a55756889f9` 接续，核对固定上游 `crates/queue/src/queue/fake.rs`，实现应用级替身、选择性记录、类型化任务及链断言、派发路由和延迟快照。派发在事务提交后记录，替身绕过防抖缓存及真实队列。
 - 实际 HTTP 测试验证外层和内层替身、只选和排除、链与无链断言、正常同步任务处理及释放后恢复。数据库消费者验证提交与回滚、模型删除后仍从派发快照还原及无真实任务入队。
 - Rust 1.95.0／WSL2、Redis 8.10.3 下完整 SQLite 类型化消费者 28 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项模型和事务专项通过，三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-queue-fake/`。PushedBatch、CallbackList、批次查询和取消替身、跨应用隔离与 Artisan 消费者仍待验收。
+## QueueFake 批次及回调记录
+
+- 从 `8c985eaeb4f52165916315f85c807515907c85e9` 接续，对照固定上游 `PushedBatch`、`CallbackList`、`JobList::batch`、`Pushed::chain_catch` 与批次查询及取消入口。类型化批次在替身有效时直接记录定义，包括以批次开头的链，任务类型选择不影响批次记录，回调保留派发时模型快照。
+- 真实应用消费者通过批次派发、嵌套链、批次取消、回调模型删除后还原、内外替身查找与释放，验证批次成员、选项、回调、无真实队列及无真实批次记录。
+- Rust 1.95.0／WSL2、Redis 8.10.3 下完整 SQLite 类型化消费者 29 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过，三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-queue-fake-batches/`。跨应用隔离、Artisan 消费者与剩余测试入口仍需验收。

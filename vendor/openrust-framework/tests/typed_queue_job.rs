@@ -278,6 +278,67 @@ struct RecordPerson {
 }
 
 #[tokio::test]
+async fn typed_queue_fake_records_batches_and_callback_snapshots() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app().scope(async {
+        let connection = Db::connection(None).unwrap();
+        connection.unprepared("CREATE TABLE typed_job_people (id BIGINT PRIMARY KEY, name VARCHAR(100) NOT NULL)").await.unwrap();
+        connection.unprepared("INSERT INTO typed_job_people (id,name) VALUES (1,'callback snapshot')").await.unwrap();
+        let fake = queue::fake().only::<RecordPerson>();
+        let id = queue::batch((ChainRecord("single".into()), queue::chain((ChainRecord("head".into()), ChainRecord("tail".into())))))
+            .name("import").on_connection("database").on_queue("people").allow_failures()
+            .then(BatchRecord("done".into())).catch(BatchRecord("failed".into())).finally(BatchRecord("finished".into())).await.unwrap();
+        fake.assert_batch_count(1).assert_batched(|batch| {
+            batch.id() == id && batch.name() == Some("import") && batch.connection() == Some("database") && batch.queue() == Some("people") && batch.allows_failures()
+            && batch.jobs().names() == [ChainRecord::NAME, ChainRecord::NAME] && batch.jobs().get::<ChainRecord>(0).unwrap().0 == "single"
+            && batch.chain(1).get::<ChainRecord>(0).unwrap().0 == "tail"
+            && batch.then().get::<BatchRecord>(0).unwrap().0 == "done" && batch.catch().get::<BatchRecord>(0).unwrap().0 == "failed"
+            && batch.finally().get::<BatchRecord>(0).unwrap().0 == "finished"
+        });
+        let snapshot = queue::find_batch(id).await.unwrap().unwrap();
+        assert_eq!((snapshot.total_jobs(), snapshot.pending_jobs()), (3,3));
+        queue::cancel_batch(id).await.unwrap();
+        assert!(queue::find_batch(id).await.unwrap().unwrap().is_cancelled());
+        let inner = queue::fake();
+        assert!(queue::find_batch(id).await.unwrap().unwrap().is_cancelled());
+        queue::chain(ChainRecord("root".into())).then(queue::batch(ChainRecord("nested".into())).name("nested"))
+            .catch(ChainFailureRecord {label: "captured".into(), person: Person::find_or_fail(1).await.unwrap()}).await.unwrap();
+        connection.unprepared("DELETE FROM typed_job_people WHERE id=1").await.unwrap();
+        inner.assert_nothing_batched().assert_pushed_where::<ChainRecord>(|job| {
+            job.chain().names() == ["batch"] && job.chain().batch(0).unwrap().name() == Some("nested")
+            && job.chain_catch().names() == [<ChainFailureRecord as queue::Callback>::NAME]
+            && job.chain_catch().get::<ChainFailureRecord>(0).unwrap().person.name == "callback snapshot"
+        });
+        let queued = queue::chain(queue::batch(ChainRecord("first".into())).name("first-batch")).then(ChainRecord("later".into())).await.unwrap();
+        assert!(matches!(queued, queue::ChainDispatched::Batch(_)));
+        inner.assert_batch_count(1).assert_batched(|batch| batch.name() == Some("first-batch"));
+        fake.assert_nothing_pushed().assert_batch_count(1);
+        assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+        assert_eq!(Db::table("job_batches").unwrap().count().await.unwrap(), 0);
+        drop(inner);
+        drop(fake);
+        assert!(queue::find_batch(id).await.unwrap().is_none());
+        connection.unprepared("DROP TABLE typed_job_people").await.unwrap();
+    }).await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn typed_queue_fake_preserves_models_and_transaction_boundary() {
     use openrust::database::migrations::MigrationEntry;
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(

@@ -81,6 +81,9 @@ pub struct PendingBatch {
     pub(crate) jobs: Vec<BatchJob>,
     pub(crate) name: String,
     pub(crate) options: Map<String, Value>,
+    #[serde(skip)]
+    pub(crate) dispatched_callbacks:
+        std::collections::BTreeMap<String, Vec<crate::queue::EncodedCallback>>,
 }
 
 impl PendingBatch {
@@ -89,6 +92,7 @@ impl PendingBatch {
             jobs: jobs.into_iter().map(BatchJob::Job).collect(),
             name: String::new(),
             options: Map::new(),
+            dispatched_callbacks: Default::default(),
         }
     }
 

@@ -18,6 +18,8 @@ Register terminal failure callbacks with `queue::chain(first).catch(callback).aw
 
 Create a typed batch with `queue::batch([first, second]).name("Import").then(callback).await?`. Awaiting returns a `BatchId`. Use `queue::find_batch(id).await?` to read its persisted progress. A batch supports typed `then`, `catch` and `finally` callbacks. Dispatch inside a database transaction waits until commit.
 
+`QueueFake` records batches independently of its job-type selection. Use `assert_batched`, `assert_batch_count`, and `assert_nothing_batched` to inspect them. `PushedBatch` exposes the jobs, chained steps, routing, and callbacks. `JobList::batch` inspects a nested batch and `Pushed::chain_catch` exposes the chain failure callbacks. `CallbackList::get::<C>(index)` decodes a recorded callback using its dispatch-time model snapshot. While the fake is active, `queue::find_batch` and `queue::cancel_batch` operate on its recorded batches.
+
 A typed batch may contain independent jobs and chains. Use `queue::batch((first, queue::chain((second, third))))` to run the first job independently while the other two run in sequence. A chain inside a batch has no initial delay.
 
 A batch can also be a step in a chain. Use `queue::chain(first).then(queue::batch([second, third])).then(last)`. The chain continues after the batch completes. A chain that starts with a batch returns `ChainDispatched::Batch(id)` and rejects an initial delay.

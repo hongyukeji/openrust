@@ -43,7 +43,7 @@ pub use typed_callback::{__CallbackRegistration, EncodedCallback, Point};
 pub use typed_callback::{Callback, Catch, ChainCatch, Finally, Then};
 mod fake;
 mod typed_job;
-pub use fake::{JobList, JobTypes, Pushed, QueueFake, fake};
+pub use fake::{CallbackList, JobList, JobTypes, Pushed, PushedBatch, QueueFake, fake};
 pub use typed_chain::{ChainDispatched, IntoJobs, PendingChain, chain};
 mod typed_middleware;
 #[doc(hidden)]
