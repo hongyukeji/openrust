@@ -429,3 +429,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `22c92df23cdcfcdc96a378c46624bb620cba037c` 接续，复用框架的 panic 捕获边界与应用异常报告逻辑，后台任务在报告完成后才结束，保留原始监听器错误、panic 消息及源码位置。
 - Rust 1.95.0／WSL2 的专项异常替身消费者通过，既有异常替身套件 21 项通过（外部驱动按现有配置），Redis 8.10.3 下完整 SQLite 类型化消费者 43 项通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-background-errors/`。共享关闭时限仍待收口。
+
+## HTTP 请求与后台事件共享关闭期限
+
+- 从 `0173a60817f8c62257e964edbb49e73051445520` 接续，按固定上游 HTTP 关闭等待与 cut-off 行为，从关闭信号起计算统一时限，覆盖请求、终止回调和后台事件等待。期限耗尽时取消活跃请求和后台任务，并按上游规则保留最后一秒资源释放窗口。
+- Rust 1.95.0／WSL2 的真实 HTTP 子进程使用一秒期限，验证在途请求返回 503、请求和后台载荷均释放并正常退出。原正常 HTTP 与 Artisan 等待消费者、完整 SQLite／Redis 类型化消费者 43 项及三语构建和六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-shutdown-deadline/`。维护预渲染 HTTP 入口及其他长连接边界需继续验收。

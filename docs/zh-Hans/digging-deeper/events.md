@@ -1,6 +1,6 @@
 # 事件
 
-使用 `event::dispatch_background(event)?` 或派生的 `.dispatch_background()?` 在当前进程中后台派发事件。任务继承调用方的应用作用域和 tracing span。存在活动事务时，所有监听器（包括 `at_dispatch`）均等待事务提交，回滚则丢弃事件。应用关闭时拒绝新的后台派发，已接收任务可在 `server.shutdown_timeout` 秒（默认 20 秒）内完成。
+使用 `event::dispatch_background(event)?` 或派生的 `.dispatch_background()?` 在当前进程中后台派发事件。任务继承调用方的应用作用域和 tracing span。存在活动事务时，所有监听器（包括 `at_dispatch`）均等待事务提交，回滚则丢弃事件。应用关闭时拒绝新的后台派发。HTTP 服务收到关闭信号后，在途请求和已接收的后台任务共用 `server.shutdown_timeout` 秒（默认 20 秒）的关闭期限。期限结束时取消剩余工作。
 
 使用 `Application::configure(base_path).with_events(|events, config| { ... })` 注册额外的类型化监听器。回调接收应用 Dispatcher 和最终配置。应用首先注册 Provider 监听器，然后发现 `app` 监听器，最后按声明顺序运行 Builder 回调。现有编译期 `DiscoverEvents` 清单使用 `with_event_manifest`。
 

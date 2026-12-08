@@ -542,7 +542,7 @@ async fn wait_background_marker(root: &std::path::Path, name: &str) {
 #[tokio::test]
 async fn typed_background_event_real_http_and_artisan_wait_on_shutdown() {
     use tokio::io::{AsyncBufReadExt, BufReader};
-    for mode in ["http", "artisan"] {
+    for mode in ["http", "artisan", "cutoff"] {
         let root = tempfile::tempdir().unwrap();
         let mut child = tokio::process::Command::new(std::env::current_exe().unwrap())
             .args([
@@ -559,7 +559,8 @@ async fn typed_background_event_real_http_and_artisan_wait_on_shutdown() {
             .spawn()
             .unwrap();
         let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-        if mode == "http" {
+        let mut pending_request = None;
+        if mode != "artisan" {
             let url = tokio::time::timeout(std::time::Duration::from_secs(10), async {
                 loop {
                     let line = lines
@@ -574,13 +575,21 @@ async fn typed_background_event_real_http_and_artisan_wait_on_shutdown() {
             })
             .await
             .unwrap();
-            let response = reqwest::get(format!("{url}/background-event"))
-                .await
-                .unwrap();
-            assert_eq!(response.status(), 200);
+            if mode == "cutoff" {
+                pending_request = Some(tokio::spawn(reqwest::get(format!(
+                    "{url}/background-cutoff"
+                ))));
+                wait_background_marker(root.path(), "request-entered").await;
+            } else {
+                let response = reqwest::get(format!("{url}/background-event"))
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), 200);
+            }
         }
         wait_background_marker(root.path(), "entered").await;
-        if mode == "http" {
+        let stopping = tokio::time::Instant::now();
+        if mode != "artisan" {
             let status = std::process::Command::new("kill")
                 .args(["-TERM", &child.id().unwrap().to_string()])
                 .status()
@@ -592,6 +601,25 @@ async fn typed_background_event_real_http_and_artisan_wait_on_shutdown() {
             child.try_wait().unwrap().is_none(),
             "{mode} 应等待在途后台事件"
         );
+        if mode == "cutoff" {
+            let response =
+                tokio::time::timeout(std::time::Duration::from_secs(4), pending_request.unwrap())
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .unwrap();
+            assert_eq!(response.status(), 503);
+            let status = tokio::time::timeout(std::time::Duration::from_secs(4), child.wait())
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(status.success());
+            assert!(stopping.elapsed() < std::time::Duration::from_secs(4));
+            assert!(root.path().join("background-dropped").exists());
+            assert!(root.path().join("request-dropped").exists());
+            assert!(!root.path().join("finished").exists());
+            continue;
+        }
         std::fs::write(root.path().join("release"), b"release").unwrap();
         let status = tokio::time::timeout(std::time::Duration::from_secs(10), child.wait())
             .await
@@ -616,6 +644,12 @@ async fn typed_background_process_fixture() {
     };
     let root = std::path::PathBuf::from(std::env::var_os("TYPED_BACKGROUND_ROOT").unwrap());
     let mode = std::env::var("TYPED_BACKGROUND_MODE").unwrap();
+    struct OnDrop(std::path::PathBuf);
+    impl Drop for OnDrop {
+        fn drop(&mut self) {
+            std::fs::write(&self.0, b"dropped").unwrap();
+        }
+    }
     let app = openrust::Application::configure(root.clone())
         .with_config(|_, _| {
             Ok([
@@ -623,13 +657,14 @@ async fn typed_background_process_fixture() {
                     "app".into(),
                     json!({"locale":"en", "host":"127.0.0.1", "port":0}),
                 ),
-                ("server".into(), json!({"shutdown_timeout":5})),
+                ("server".into(), json!({"shutdown_timeout": if std::env::var("TYPED_BACKGROUND_MODE").unwrap() == "cutoff" { 1 } else { 5 }})),
             ]
             .into())
         })
         .with_events(|events, _| {
             events.listen(|_: Event<ProcessBackgroundEvent>| async {
                 let root = App::base_path("").unwrap();
+                let _drop_marker = OnDrop(root.join("background-dropped"));
                 let mode = Context::get("event-mode").unwrap().unwrap();
                 std::fs::write(root.join("entered"), b"entered").unwrap();
                 wait_background_marker(&root, "release").await;
@@ -647,6 +682,15 @@ async fn typed_background_process_fixture() {
                             json!(true),
                         )?)
                     })?;
+                    Route::get("/background-cutoff", || async {
+                        let root = App::base_path("").unwrap();
+                        let _drop_marker = OnDrop(root.join("request-dropped"));
+                        Context::add("event-mode", json!("cutoff"))?;
+                        ProcessBackgroundEvent.dispatch_background()?;
+                        std::fs::write(root.join("request-entered"), b"entered").unwrap();
+                        std::future::pending::<()>().await;
+                        Ok::<_, openrust::Error>(openrust::http::Response::json(openrust::http::StatusCode::OK, json!(true))?)
+                    })?;
                     Ok(())
                 })
                 .commands(|| {
@@ -659,7 +703,7 @@ async fn typed_background_process_fixture() {
         )
         .create()
         .unwrap();
-    if mode == "http" {
+    if mode != "artisan" {
         app.start().await.unwrap();
     } else {
         assert_eq!(

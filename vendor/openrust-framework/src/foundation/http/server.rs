@@ -3,7 +3,7 @@ use std::{error::Error, io, sync::Arc};
 use axum::{
     extract::{Request as TransportRequest, State},
     handler::Handler as _,
-    response::Response as TransportResponse,
+    response::{IntoResponse as _, Response as TransportResponse},
 };
 use tokio::net::TcpListener;
 
@@ -110,9 +110,11 @@ async fn handle(
     request
         .extensions_mut()
         .insert(crate::http::RequestSecurity(false));
-    crate::http::request_context::SERVER_SHUTDOWN
-        .scope(shutdown, kernel.handle_transport(request))
-        .await
+    let tasks = kernel.application.background_tasks();
+    tokio::select! {
+        response = crate::http::request_context::SERVER_SHUTDOWN.scope(shutdown, kernel.handle_transport(request)) => response,
+        _ = tasks.cancelled() => http::StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    }
 }
 
 impl Kernel {
@@ -124,20 +126,36 @@ impl Kernel {
         let termination_tasks = self.termination_tasks.clone();
         let application = self.application.share();
         let shutdown_application = application.share();
+        let deadline = shutdown.clone();
         let service = handle
             .with_state((self, shutdown.clone()))
             .into_make_service_with_connect_info::<std::net::SocketAddr>();
-        let result = axum::serve(listener, service)
-            .with_graceful_shutdown(async move {
-                shutdown.cancelled_owned().await;
-                shutdown_application.begin_shutdown();
-            })
-            .await;
-        termination_tasks.close();
-        termination_tasks.wait().await;
-        application.finish_background().await;
-        result?;
-        Ok(())
+        let server = axum::serve(listener, service).with_graceful_shutdown(async move {
+            shutdown.cancelled_owned().await;
+            shutdown_application.begin_shutdown();
+        });
+        let drain = async {
+            let result = server.await;
+            termination_tasks.close();
+            termination_tasks.wait().await;
+            application.finish_background().await;
+            result.map_err(Into::into)
+        };
+        let mut drain = std::pin::pin!(drain);
+        tokio::select! {
+            result = drain.as_mut() => result,
+            _ = async {
+                deadline.cancelled().await;
+                tokio::time::sleep(application.shutdown_timeout()).await;
+            } => {
+                application.background_tasks().cut_off();
+                // 给收到取消信号的请求和后台任务留出最后的资源释放时间。
+                match tokio::time::timeout(std::time::Duration::from_secs(1), drain.as_mut()).await {
+                    Ok(result) => result,
+                    Err(_) => Ok(()),
+                }
+            }
+        }
     }
 
     pub(in crate::foundation) async fn serve_development(

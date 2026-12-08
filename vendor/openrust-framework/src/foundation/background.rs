@@ -36,6 +36,16 @@ impl BackgroundTasks {
         }
     }
 
+    pub(crate) fn cut_off(&self) {
+        *self.state.lock().expect("后台任务状态锁中毒") = Stage::Closed;
+        self.tasks.close();
+        self.cancellation.cancel();
+    }
+
+    pub(crate) async fn cancelled(&self) {
+        self.cancellation.cancelled().await;
+    }
+
     pub(crate) async fn finish(&self, timeout: Duration) {
         *self.state.lock().expect("后台任务状态锁中毒") = Stage::Closed;
         self.tasks.close();
@@ -43,7 +53,7 @@ impl BackgroundTasks {
             .await
             .is_err()
         {
-            self.cancellation.cancel();
+            self.cut_off();
             self.tasks.wait().await;
         }
     }

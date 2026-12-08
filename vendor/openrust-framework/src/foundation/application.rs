@@ -1004,15 +1004,19 @@ impl Application {
 
     /// 等待后台工作，超过配置的关闭时限后取消剩余工作。
     pub async fn finish_background(&self) {
-        let timeout = self
+        self.background_tasks()
+            .finish(self.shutdown_timeout())
+            .await;
+    }
+
+    pub(crate) fn shutdown_timeout(&self) -> std::time::Duration {
+        let seconds = self
             .configuration_repository()
             .ok()
             .and_then(|config| config.get("server.shutdown_timeout"))
             .and_then(|value| value.as_u64())
             .unwrap_or(20);
-        self.background_tasks()
-            .finish(std::time::Duration::from_secs(timeout))
-            .await;
+        std::time::Duration::from_secs(seconds)
     }
 
     /// 按 UTC 日历计算应用时间并冻结于计算结果。

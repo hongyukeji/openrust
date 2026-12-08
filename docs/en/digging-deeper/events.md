@@ -1,6 +1,6 @@
 # Events
 
-Call `event::dispatch_background(event)?` or the derived `.dispatch_background()?` method to start an in-process event task. It inherits the caller's application scope and tracing span. All listeners, including those marked `at_dispatch`, wait for the active transaction to commit. A rollback discards the event. Application shutdown rejects new background dispatches and allows admitted work to finish within `server.shutdown_timeout` seconds (20 by default).
+Call `event::dispatch_background(event)?` or the derived `.dispatch_background()?` method to start an in-process event task. It inherits the caller's application scope and tracing span. All listeners, including those marked `at_dispatch`, wait for the active transaction to commit. A rollback discards the event. Application shutdown rejects new background dispatches. On the HTTP server, in-flight requests and admitted background work share `server.shutdown_timeout` seconds (20 by default) from the shutdown signal. At the deadline, unfinished work is cancelled.
 
 Register additional typed listeners with `Application::configure(base_path).with_events(|events, config| { ... })`. The callback receives the application dispatcher and final configuration. Provider listeners register first, followed by the discovered `app` listeners and then the builder callbacks in declaration order. Existing compiled `DiscoverEvents` manifests use `with_event_manifest`.
 

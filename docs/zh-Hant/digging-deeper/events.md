@@ -1,6 +1,6 @@
 # 事件
 
-使用 `event::dispatch_background(event)?` 或派生的 `.dispatch_background()?` 在目前程序中背景派送事件。任務繼承呼叫端的應用程式作用域和 tracing span。存在活動交易時，所有監聽器（包括 `at_dispatch`）均等待交易提交，回滾則捨棄事件。應用程式關閉時拒絕新的背景派送，已接收任務可在 `server.shutdown_timeout` 秒（預設 20 秒）內完成。
+使用 `event::dispatch_background(event)?` 或派生的 `.dispatch_background()?` 在目前程序中背景派送事件。任務繼承呼叫端的應用程式作用域和 tracing span。存在活動交易時，所有監聽器（包括 `at_dispatch`）均等待交易提交，回滾則捨棄事件。應用程式關閉時拒絕新的背景派送。HTTP 服務收到關閉訊號後，進行中的請求與已接收的背景任務共用 `server.shutdown_timeout` 秒（預設 20 秒）的關閉期限。期限結束時取消剩餘工作。
 
 使用 `Application::configure(base_path).with_events(|events, config| { ... })` 註冊額外的型別化監聽器。回呼接收應用程式 Dispatcher 和最終設定。應用程式首先註冊 Provider 監聽器，接著探索 `app` 監聽器，最後依宣告順序執行 Builder 回呼。現有編譯期 `DiscoverEvents` 清單使用 `with_event_manifest`。
 
