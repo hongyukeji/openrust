@@ -408,3 +408,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `221a0cd1ef91ffb647823d11ac861bd63393a868` 接续，对照固定上游 `src/foundation/mod.rs` 的 `with_events` 与 `src/tests/event.rs`。将默认 `app` 发现移至 Provider 启动后、Builder 事件回调和路由装配前。`with_events` 接收类型化 Dispatcher 与最终配置，可连续声明。既有公开清单入口迁为 `with_event_manifest`，同步迁移仓内消费者、三语事件和 Artisan 文档。
 - Rust 1.95.0／WSL2 实际名为 `app` 的独立 HTTP 消费者验证两个应用、Provider 注册与启动、自动发现、重复发现及两个 Builder 回调的顺序。既有事件清单 8 项、Artisan 事件 3 项、Artisan 启动 2 项、队列 Worker 7 项测试通过（按各测试配置运行，部分外部驱动在未提供连接时跳过），Redis 8.10.3 下完整 SQLite 类型化消费者 39 项通过，三语构建和六项浏览器检查通过。迁移回归中补齐旧 HTTP 夹具要求的 `app.locale`，修复其 500 响应。
 - 日志见 `target/tmp/rel-v01-wsl/lr04-event-builder/`。根应用 `startup` 中的模板发布和重新生成的 Artisan 文档编译消费者仍待复测，本轮隔离 Linux 文件系统余量约 850 MiB，待构建空间恢复后执行。继续事件编译诊断与后台派发、测试替身。
+
+## 事件属性和派生宏编译诊断
+
+- 从 `b32557645921c03be42af47fee81e9f752a71bf2` 接续，核对固定上游 `macros/queue/src/listener.rs` 中无效签名和队列选项检查。补齐未知选项诊断和泛型即时事件限制，验证重复选项、队列和立即派发冲突、无效参数、钩子及去抖选项组合。
+- Rust 1.95.0／WSL2 下两个宏单元测试覆盖 32 组非法声明，公开 API 的五项实际编译失败消费者通过，Redis 8.10.3 下完整 SQLite 类型化消费者 39 项通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-diagnostics/`。三语用法未发生变化。接续后台派发、广播派生及测试替身。

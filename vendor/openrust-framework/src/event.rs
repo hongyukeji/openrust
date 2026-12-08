@@ -10,7 +10,41 @@ use crate::{
 
 #[doc(hidden)]
 pub use inventory as __inventory;
-pub use openrust_routing_macros::{Event, listener};
+/// 派生事件的实例派发入口。
+///
+/// ```compile_fail
+/// #[derive(openrust::event::Event)]
+/// #[event(at_dispatch)]
+/// struct GenericEvent<T>(T);
+/// ```
+pub use openrust_routing_macros::Event;
+
+/// 声明异步事件监听器，队列监听器可指定队列选项。
+///
+/// ```compile_fail
+/// #[openrust::event::listener(queued, at_dispatch)]
+/// async fn invalid(_: openrust::event::Event<String>) {}
+/// ```
+///
+/// ```compile_fail
+/// #[openrust::event::listener(queued)]
+/// async fn invalid(_: String) {}
+/// ```
+///
+/// ```compile_fail
+/// #[openrust::event::listener(queued)]
+/// async fn invalid(_: openrust::event::Event<String>, bad: i64) {}
+/// ```
+///
+/// ```compile_fail
+/// struct Invalid;
+/// #[openrust::event::listener(queued)]
+/// impl Invalid {
+///     async fn handle(_: openrust::event::Event<String>) {}
+///     fn debounce_id(_: &String) -> String { String::new() }
+/// }
+/// ```
+pub use openrust_routing_macros::listener;
 
 #[doc(hidden)]
 pub struct __Registration {

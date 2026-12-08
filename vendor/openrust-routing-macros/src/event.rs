@@ -30,10 +30,30 @@ pub(super) fn listener(args: TokenStream, item: Item) -> syn::Result<TokenStream
             Meta::NameValue(meta) if meta.path.is_ident("delay") => {
                 delay.replace(meta.value.clone()).is_some()
             }
-            _ => {
+            Meta::Path(path) if path.is_ident("fail_when_missing_models") => {
                 job_options.push(option.clone());
                 false
             }
+            Meta::NameValue(meta)
+                if meta.path.get_ident().is_some_and(|ident| {
+                    matches!(
+                        ident.to_string().as_str(),
+                        "name"
+                            | "queue"
+                            | "tries"
+                            | "max_errors"
+                            | "backoff"
+                            | "timeout"
+                            | "retry_for"
+                            | "debounce_for"
+                            | "max_wait"
+                    )
+                }) =>
+            {
+                job_options.push(option.clone());
+                false
+            }
+            _ => return Err(Error::new_spanned(option, "未知的事件监听器选项")),
         };
         if duplicate {
             return Err(Error::new_spanned(option, "重复的事件监听器选项"));
@@ -290,7 +310,7 @@ pub(super) fn derive(event: DeriveInput) -> syn::Result<TokenStream> {
             Ok(())
         })?;
     }
-    if at_dispatch && !event.generics.params.is_empty() {
+    if at_dispatch && (!event.generics.params.is_empty() || event.generics.where_clause.is_some()) {
         return Err(Error::new_spanned(
             &event.generics,
             "event(at_dispatch) 不接受泛型事件",
@@ -314,4 +334,145 @@ pub(super) fn derive(event: DeriveInput) -> syn::Result<TokenStream> {
         }
         #marker
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listener_rejects_invalid_signatures_and_options() {
+        for (args, input, message) in [
+            ("", "fn example() {}", "安全异步"),
+            ("", "async unsafe fn example(e: Event<E>) {}", "安全异步"),
+            ("", "async fn example<T>(e: Event<T>) {}", "安全异步"),
+            ("", "async fn example() {}", "Event<T>"),
+            ("queued", "async fn example(e: E) {}", "Event<T>"),
+            (
+                "queued",
+                "async fn example(e: Event<E>, id: i64) {}",
+                "Inject<T>",
+            ),
+            (
+                "queued",
+                "async fn example(e: Event<E>, a: &Attempt, b: &Attempt) {}",
+                "只能接收一个 &Attempt",
+            ),
+            (
+                "queued",
+                "async fn example(e: Event<E>, error: &Error) {}",
+                "Inject<T>",
+            ),
+            ("", "impl Example {}", "impl 需要 queued"),
+            ("queued", "impl Example {}", "async handle"),
+            (
+                "queued",
+                "impl Example { fn handle(e: Event<E>) {} }",
+                "异步函数",
+            ),
+            (
+                "queued",
+                "impl Example { async fn handle(self) {} }",
+                "Event<T>",
+            ),
+            (
+                "queued",
+                "impl<T> Example<T> { async fn handle(e: Event<E>) {} }",
+                "无泛型",
+            ),
+            (
+                "queued",
+                "impl Example { async fn handle(e: Event<E>) {} async fn should_queue(e: &E) -> bool { true } }",
+                "同步",
+            ),
+            (
+                "queued",
+                "impl Example { async fn handle(e: Event<E>) {} fn middleware(e: &E, f: &F) {} }",
+                "同步的事件引用参数",
+            ),
+            (
+                "queued",
+                "impl Example { async fn handle(e: Event<E>) {} async fn failed(e: Event<E>, a: &Error, b: &Error) {} }",
+                "只能接收一个 &Error",
+            ),
+            (
+                "queued",
+                "impl Example { async fn handle(e: Event<E>) {} fn debounce_id(e: &E) -> i64 { 1 } }",
+                "debounce_id 需要 debounce_for",
+            ),
+            (
+                "queued, max_wait = 2.minutes()",
+                "async fn example(e: Event<E>) {}",
+                "max_wait 需要 debounce_for",
+            ),
+            (
+                "tries = 3",
+                "async fn example(e: Event<E>) {}",
+                "需要 queued",
+            ),
+            (
+                "connection = \"redis\"",
+                "async fn example(e: Event<E>) {}",
+                "需要 queued",
+            ),
+            (
+                "queued, at_dispatch",
+                "async fn example(e: Event<E>) {}",
+                "不能同时使用",
+            ),
+            ("queued, queued", "async fn example(e: Event<E>) {}", "重复"),
+            (
+                "queued, delay = 1, delay = 2",
+                "async fn example(e: Event<E>) {}",
+                "重复",
+            ),
+            (
+                "queued, retries = 3",
+                "async fn example(e: Event<E>) {}",
+                "未知",
+            ),
+            ("after", "async fn example(e: Event<E>) {}", "未知"),
+            (
+                "at_dispatch = true",
+                "async fn example(e: Event<E>) {}",
+                "未知",
+            ),
+            (
+                "queued, connection = redis",
+                "async fn example(e: Event<E>) {}",
+                "需要字符串",
+            ),
+            (
+                "queued, tries = 0",
+                "async fn example(e: Event<E>) {}",
+                "大于零",
+            ),
+        ] {
+            let error =
+                listener(args.parse().unwrap(), syn::parse_str(input).unwrap()).unwrap_err();
+            assert!(
+                error.to_string().contains(message),
+                "{args} {input}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn event_derive_rejects_invalid_dispatch_attributes() {
+        for (input, message) in [
+            ("#[event(at_dispatch)] struct Example<T>(T);", "不接受泛型"),
+            (
+                "#[event(at_dispatch)] struct Example<'a>(&'a str);",
+                "不接受泛型",
+            ),
+            (
+                "#[event(at_dispatch, at_dispatch)] struct Example;",
+                "单个 at_dispatch",
+            ),
+            ("#[event(unknown)] struct Example;", "单个 at_dispatch"),
+        ] {
+            let error = derive(syn::parse_str(input).unwrap()).unwrap_err();
+            assert!(error.to_string().contains(message), "{input}: {error}");
+        }
+    }
 }
