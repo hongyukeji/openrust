@@ -23,6 +23,8 @@ assert_eq!(result.output(), b"test");
 
 ## 非同步執行 {#running-asynchronously}
 
+原生輸出串流和回呼在跨次讀取時保留完整的 UTF-8 字元，串流結束時交付剩餘的不完整位元組序列。最終結果保留原始位元組。
+
 原生程序建構器的 `quietly()` 不保留最終輸出，同時仍向輸出回呼或串流交付資料區塊。閒置時限繼續根據實際輸出計算。啟動失敗保留原始 I/O 錯誤，並附帶命令及工作目錄上下文。
 
 原生 `ProcessResult` 提供命令列、可選的結束碼、透過 `output()` 和 `error_output()` 讀取的文字，以及透過 `output_bytes()` 和 `error_output_bytes()` 讀取的原始位元組。程序被訊號終止時沒有結束碼。執行失敗時，`ensure_successful()` 傳回包含結果的 `ProcessFailed`。超過執行時限時，可將應用程式錯誤向下轉型為 `ProcessTimedOut`，讀取已擷取的結果、時限及是否為閒置逾時。Factory 和 Facade 消費者使用 `FactoryProcessResult`，保留命令及位元組輸出方法。

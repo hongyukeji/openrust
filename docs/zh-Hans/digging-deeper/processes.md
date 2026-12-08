@@ -23,6 +23,8 @@ assert_eq!(result.output(), b"test");
 
 ## 异步运行 {#running-asynchronously}
 
+原生输出流和回调在跨次读取时保留完整的 UTF-8 字符，流结束时交付剩余的不完整字节序列。最终结果保留原始字节。
+
 原生进程构建器的 `quietly()` 不保留最终输出，同时仍向输出回调或流交付数据块。空闲时限继续根据实际输出计算。启动失败保留原始 I/O 错误，并附带命令及工作目录上下文。
 
 原生 `ProcessResult` 提供命令行、可选的退出码、通过 `output()` 和 `error_output()` 读取的文本，以及通过 `output_bytes()` 和 `error_output_bytes()` 读取的原始字节。进程被信号终止时没有退出码。执行失败时，`ensure_successful()` 返回包含结果的 `ProcessFailed`。超过执行时限时，可将应用错误向下转换为 `ProcessTimedOut`，读取已捕获的结果、时限及是否为空闲超时。Factory 和门面消费者使用 `FactoryProcessResult`，保留命令及字节输出方法。

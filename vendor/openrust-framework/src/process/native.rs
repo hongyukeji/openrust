@@ -29,6 +29,55 @@ impl Output {
 
 type OnOutput = Box<dyn FnMut(&Output) + Send + 'static>;
 
+struct OutputChunks {
+    pending: [Vec<u8>; 2],
+    callback: Option<OnOutput>,
+    sender: tokio::sync::mpsc::UnboundedSender<Output>,
+}
+
+impl OutputChunks {
+    fn receive(&mut self, kind: OutputKind, bytes: &[u8]) {
+        let index = match kind {
+            OutputKind::Stdout => 0,
+            OutputKind::Stderr => 1,
+        };
+        let pending = &mut self.pending[index];
+        pending.extend_from_slice(bytes);
+        let complete = if bytes.is_empty() {
+            pending.len()
+        } else {
+            pending.len() - incomplete_character(pending)
+        };
+        if complete == 0 {
+            return;
+        }
+        let output = Output {
+            kind,
+            bytes: pending.drain(..complete).collect(),
+        };
+        if let Some(callback) = &mut self.callback {
+            callback(&output);
+        }
+        let _ = self.sender.send(output);
+    }
+}
+
+fn incomplete_character(bytes: &[u8]) -> usize {
+    for back in 1..=bytes.len().min(3) {
+        let byte = bytes[bytes.len() - back];
+        if byte & 0b1100_0000 != 0b1000_0000 {
+            let width = match byte {
+                0xC0..=0xDF => 2,
+                0xE0..=0xEF => 3,
+                0xF0..=0xF7 => 4,
+                _ => 1,
+            };
+            return if width > back { back } else { 0 };
+        }
+    }
+    0
+}
+
 /// 应用进程的字面参数和执行选项。
 #[must_use = "进程仅在 run 或 start 时执行"]
 pub struct Process {
@@ -128,17 +177,14 @@ impl Process {
         let invocation = pending.invocation();
         let limits = pending.limits();
         let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
-        let mut callback = self.callback;
+        let mut chunks = OutputChunks {
+            pending: Default::default(),
+            callback: self.callback,
+            sender,
+        };
         let process = pending
             .start_with_output(move |kind: OutputStream, bytes| {
-                let output = Output {
-                    kind,
-                    bytes: bytes.to_vec(),
-                };
-                if let Some(callback) = &mut callback {
-                    callback(&output);
-                }
-                let _ = sender.send(output);
+                chunks.receive(kind, bytes);
             })
             .map_err(|error| match error {
                 super::Error::Io(error) => {

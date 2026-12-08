@@ -3,6 +3,40 @@ use openrust::time::ToSpan;
 
 #[cfg(unix)]
 #[tokio::test]
+async fn native_process_output_preserves_utf8_across_reads_and_flushes_invalid_tail() {
+    use openrust::{
+        process::{OutputKind, Process},
+        stream::StreamExt,
+        testing::TestApp,
+    };
+    use std::sync::{Arc, Mutex};
+
+    let mut app = TestApp::create(|builder| builder).unwrap();
+    app.boot().await.unwrap();
+    app.app().scope(async {
+        let observed = Arc::new(Mutex::new(Vec::new()));
+        let callback = observed.clone();
+        let mut running = Process::shell(r"printf '\342'; sleep 0.1; printf '\202\254'; printf '\360\237' >&2; sleep 0.1; printf '\230\200' >&2; printf '\342'")
+            .on_output(move |output| callback.lock().unwrap().push(output.clone()))
+            .start().unwrap();
+        let mut stream = running.chunks();
+        let mut chunks = Vec::new();
+        while let Some(output) = stream.next().await {
+            chunks.push(output);
+        }
+        assert_eq!(*observed.lock().unwrap(), chunks);
+        let stdout = chunks.iter().filter(|chunk| chunk.kind() == OutputKind::Stdout).map(|chunk| chunk.text()).collect::<String>();
+        let stderr = chunks.iter().filter(|chunk| chunk.kind() == OutputKind::Stderr).map(|chunk| chunk.text()).collect::<String>();
+        assert_eq!(stdout, "€�");
+        assert_eq!(stderr, "😀");
+        let result = running.wait().await.unwrap();
+        assert_eq!(result.output_bytes(), &[0xe2, 0x82, 0xac, 0xe2]);
+        assert_eq!(result.error_output_bytes(), "😀".as_bytes());
+    }).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn native_quiet_process_observes_output_and_idle_timeout() {
     use openrust::{
         process::{self, Process, ProcessTimedOut},

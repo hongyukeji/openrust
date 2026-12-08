@@ -299,6 +299,7 @@ impl PendingProcess {
                 callback,
                 capture,
                 Some((timed_out, idle)),
+                self.native_api,
             ));
         }
         if let Some(result) = self.factory.resolve_fake(recorded)? {
@@ -308,6 +309,7 @@ impl PendingProcess {
                 callback,
                 capture,
                 None,
+                self.native_api,
             ));
         }
         if let Some(path) = &self.path {
@@ -384,6 +386,7 @@ impl PendingProcess {
                 idle_timeout: self.idle_timeout,
                 callback,
                 capture,
+                native_api: self.native_api,
                 #[cfg(windows)]
                 streamed_pipes,
             },

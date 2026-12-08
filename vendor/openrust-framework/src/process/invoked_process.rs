@@ -78,6 +78,7 @@ pub(super) struct Options {
     pub(super) idle_timeout: Option<Duration>,
     pub(super) callback: Option<OutputCallback>,
     pub(super) capture: bool,
+    pub(super) native_api: bool,
     #[cfg(windows)]
     pub(super) streamed_pipes: Option<(
         tokio::net::windows::named_pipe::NamedPipeServer,
@@ -128,6 +129,7 @@ impl InvokedProcess {
         mut callback: Option<OutputCallback>,
         capture: bool,
         native_timeout: Option<(bool, bool)>,
+        native_api: bool,
     ) -> Self {
         let output = Arc::new(LiveOutput::default());
         let fake = result.description.as_ref().map(|description| {
@@ -155,6 +157,9 @@ impl InvokedProcess {
                         stream,
                         &bytes,
                     );
+                }
+                if native_api {
+                    finish_output(&mut callback, stream);
                 }
             }
         }
@@ -199,6 +204,8 @@ impl InvokedProcess {
         if let Some(mut fake) = self.playback() {
             while self.publish_fake_chunk(&mut fake) {}
             fake.remaining_polls = 0;
+            finish_output(&mut fake.callback, OutputStream::Stdout);
+            finish_output(&mut fake.callback, OutputStream::Stderr);
             fake.callback = None;
         }
     }
@@ -534,14 +541,20 @@ async fn drive_with_pipes(
             }
             result = read(&mut stdout, &mut out_buffer), if stdout.is_some() => {
                 let count = result?;
-                if count == 0 { stdout = None; } else {
+                if count == 0 {
+                    stdout = None;
+                    if options.native_api { finish_output(&mut options.callback, OutputStream::Stdout); }
+                } else {
                     record(capture, &mut options.callback, OutputStream::Stdout, &out_buffer[..count]);
                     idle_deadline = deadline(options.idle_timeout)?;
                 }
             }
             result = read(&mut stderr, &mut err_buffer), if stderr.is_some() => {
                 let count = result?;
-                if count == 0 { stderr = None; } else {
+                if count == 0 {
+                    stderr = None;
+                    if options.native_api { finish_output(&mut options.callback, OutputStream::Stderr); }
+                } else {
                     record(capture, &mut options.callback, OutputStream::Stderr, &err_buffer[..count]);
                     idle_deadline = deadline(options.idle_timeout)?;
                 }
@@ -569,6 +582,10 @@ async fn drive_with_pipes(
             }
         }
     };
+    if options.native_api {
+        finish_output(&mut options.callback, OutputStream::Stdout);
+        finish_output(&mut options.callback, OutputStream::Stderr);
+    }
     let status = match status {
         Some(status) => status,
         None => {
@@ -617,6 +634,12 @@ async fn write_input(stdin: Option<tokio::process::ChildStdin>, input: Vec<u8>) 
         }
     }
     Ok(())
+}
+
+fn finish_output(callback: &mut Option<OutputCallback>, stream: OutputStream) {
+    if let Some(callback) = callback {
+        callback(stream, &[]);
+    }
 }
 
 fn record(
