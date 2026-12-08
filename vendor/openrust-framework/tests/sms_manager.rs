@@ -180,13 +180,142 @@ fn native_sms_config(
     if !path.exists() {
         std::fs::write(&path, []).unwrap();
     }
+    let mut sms = json!({"default":"log","drivers":{"log":{"driver":"log"}},"queue_connection":"database","queue":"native-sms"});
+    if let Ok(endpoint) = std::fs::read_to_string(root.join("telnyx-endpoint")) {
+        sms["drivers"]["tele"] = json!({"driver":"telnyx","key":"fixture-api-key","from":"+15555550199","endpoint":endpoint});
+    }
     Ok([
         ("app".into(), json!({"locale":"en", "key":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"})),
         ("database".into(), json!({"default":"test","connections":{"test":{"driver":"sqlite","database":path}}})),
         ("cache".into(), json!({"default":"file","stores":{"file":{"driver":"file","path":"delivery-cache"}}})),
         ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","retry_after":30}},"failed":{"driver":"database-uuids","database":"test","table":"failed_jobs"}})),
-        ("sms".into(), json!({"default":"log","drivers":{"log":{"driver":"log"}},"queue_connection":"database","queue":"native-sms"})),
+        ("sms".into(), sms),
     ].into())
+}
+
+#[tokio::test]
+async fn native_telnyx_worker_reuses_message_id_across_retry_and_skips_accepted_redelivery() {
+    use axum::{
+        Router,
+        extract::State,
+        http::{HeaderMap, StatusCode},
+        response::IntoResponse,
+    };
+    use openrust::{
+        database::{Db, Value as DbValue, migrations::MigrationEntry},
+        notifications::sms::QueuedSmsStatus,
+        sms,
+        testing::TestApp,
+    };
+    type Requests = Arc<std::sync::Mutex<Vec<String>>>;
+    async fn receive(
+        State(requests): State<Requests>,
+        headers: HeaderMap,
+        body: String,
+    ) -> impl IntoResponse {
+        assert_eq!(headers["authorization"], "Bearer fixture-api-key");
+        let value: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            value,
+            json!({"to":"+15555550123","text":"worker fixture","from":"+15555550199"})
+        );
+        let mut requests = requests.lock().unwrap();
+        requests.push(headers["idempotency-key"].to_str().unwrap().into());
+        if requests.len() == 1 {
+            (
+                StatusCode::CONFLICT,
+                axum::Json(json!({"errors":[{"code":"10036"}]})),
+            )
+        } else {
+            (
+                StatusCode::OK,
+                axum::Json(json!({"data":{"id":"worker-fixture-id"}})),
+            )
+        }
+    }
+    let requests = Requests::default();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let router = Router::new()
+        .route("/v2/messages", axum::routing::post(receive))
+        .with_state(requests.clone());
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &native_sms_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(native_sms_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    std::fs::write(app.root().join("telnyx-endpoint"), &endpoint).unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let config = app.app().get::<dyn Repository>("config").await.unwrap();
+    config.set("sms.drivers.tele", json!({"driver":"telnyx","key":"fixture-api-key","from":"+15555550199","endpoint":endpoint})).unwrap();
+    let (ticket, payload) = app
+        .app()
+        .scope(async {
+            sms::to("+15555550123")
+                .sender("tele")
+                .queue("worker fixture")
+                .await
+                .unwrap();
+            let rows = Db::connection(None)
+                .unwrap()
+                .select("SELECT payload FROM jobs", &[])
+                .await
+                .unwrap();
+            let Some(DbValue::Text(payload)) = rows[0].get("payload") else {
+                panic!("expected payload")
+            };
+            let value: Value = serde_json::from_str(payload).unwrap();
+            let ticket: uuid::Uuid =
+                serde_json::from_value(value["data"]["ticket"]["id"].clone()).unwrap();
+            (ticket, payload.clone())
+        })
+        .await;
+    for expected in [QueuedSmsStatus::Retryable, QueuedSmsStatus::Accepted] {
+        run_native_sms_worker(app.root()).await;
+        app.app()
+            .scope(async {
+                assert_eq!(Sms::queued_status(ticket).await.unwrap(), Some(expected));
+                assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+            })
+            .await;
+    }
+    app.app().scope(async {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        Db::connection(None).unwrap().statement("INSERT INTO jobs (queue, payload, attempts, reserved_at, available_at, created_at) VALUES (?, ?, 0, NULL, ?, ?)", &["native-sms".into(), payload.into(), now.into(), now.into()]).await.unwrap();
+    }).await;
+    run_native_sms_worker(app.root()).await;
+    app.app()
+        .scope(async {
+            assert_eq!(
+                Sms::queued_status(ticket).await.unwrap(),
+                Some(QueuedSmsStatus::Accepted)
+            );
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
+        })
+        .await;
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0], requests[1]);
+    assert_eq!(
+        uuid::Uuid::parse_str(&requests[0])
+            .unwrap()
+            .get_version_num(),
+        7
+    );
+    drop(requests);
+    server.abort();
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
 }
 
 #[tokio::test]
@@ -269,28 +398,7 @@ async fn native_sms_queue_encrypts_and_delivers_via_independent_worker() {
             ticket
         })
         .await;
-    let output = tokio::time::timeout(
-        std::time::Duration::from_secs(20),
-        tokio::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "native_sms_worker_fixture",
-                "--ignored",
-                "--nocapture",
-            ])
-            .env("NATIVE_SMS_WORKER_ROOT", app.root())
-            .kill_on_drop(true)
-            .output(),
-    )
-    .await
-    .unwrap()
-    .unwrap();
-    assert!(
-        output.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
+    run_native_sms_worker(app.root()).await;
     app.app()
         .scope(async {
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
@@ -304,6 +412,31 @@ async fn native_sms_queue_encrypts_and_delivers_via_independent_worker() {
     app.artisan(["migrate:rollback", "--force"])
         .await
         .assert_successful();
+}
+
+async fn run_native_sms_worker(root: &std::path::Path) {
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "native_sms_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("NATIVE_SMS_WORKER_ROOT", root)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
 }
 
 #[tokio::test]
@@ -320,6 +453,7 @@ async fn native_sms_worker_fixture() {
         "--queue=native-sms",
         "--once",
         "--sleep=0",
+        "--tries=3",
         "--force",
     ]
     .map(std::ffi::OsString::from);

@@ -311,3 +311,9 @@ Rust 队列载荷显式保存邮件定义或通知渠道载荷及语言，Worker
 - 从 `d37efec74d5cd6192baea4534cab8683400f7e84` 接续，核对固定上游 Telnyx 提交路径。新增具名 Telnyx 驱动、消息 ID 的 HTTP 幂等头及响应 ID，保留现有旧消息序列化形状，原生消息和新队列消息保存稳定 ID。配置支持密钥、发送方和消息配置 ID。
 - WSL2／Linux x86_64、Rust 1.95.0，`--test sms_manager --test sms_providers --test sms_vonage` 12 项通过。回环 HTTP 夹具覆盖认证头、消息 ID、规范化号码、发送方覆盖、确认、409 待处理及拒绝、无效确认和缺少密钥；既有独立 Worker 和协议回归通过。三语文档构建及六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-native-sms-telnyx/`。
 - 原生 Telnyx Worker 重投递时 ID 一致性、真实供应商账号投递、发送方默认值、上下文外行为及最终组合继续验收。
+
+## LR-04 Telnyx 原生 Worker 重投递
+
+- 从 `c3963378f12eb7db0560ddd4385c5c2a8efde022` 接续，使用 SQLite 队列、共享文件投递状态仓储和独立 Artisan Worker。回环供应商首次返回 409／10036，投递状态进入 Retryable，下一独立进程重投递使用原消息 ID 并确认 Accepted。再次处理同一已受理载荷时没有新的供应商请求。
+- WSL2／Linux x86_64、Rust 1.95.0，`--test sms_manager` 11 项通过，独立 Worker 夹具由消费者实际启动。回环供应商共收到两次请求并核对相同 UUIDv7，最终队列与失败表均为空。日志 `target/tmp/rel-v01-wsl/lr04-native-sms-retry/`。三语契约沿用上一批验收。
+- 真实供应商账号和其他平台复验仍待接续。
