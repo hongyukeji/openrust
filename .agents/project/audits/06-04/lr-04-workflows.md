@@ -279,3 +279,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `9071fce1c8e9dcd8e8466de54a6991c073582190` 接续，核对固定上游 Attempt 的批次接口。实现 `batch_id`、`add_to_batch`、`cancel_batch`，将尝试效果传递至 Worker，沿用既有批次追加事务及取消入口。
 - 实际 Worker 验证释放时舍弃新增成员、成功重投递时加入独立任务及顺序链并等待全部成员完成、释放尝试时取消批次并跳过待处理成员。
 - Rust 1.95.0／WSL2 下 SQLite 类型化消费者 13 项、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过。三语文档及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-dynamic/`。跨进程异常恢复及并发新增的结算顺序仍需专项验收。
+
+## 类型化链内批次
+
+- 从 `4394a8f4a00590371a89c9057bad1b91fb51e91d` 接续，核对固定上游 `queue/chain.rs` 的批次步骤，支持 `PendingBatch` 作为链步骤，并返回 `ChainDispatched::Batch`。
+- 实际 Artisan Worker 验证首批次直接持久化、批次完成后续链、中间批次、空批次连续推进，以及拒绝首批次的显式延迟。
+- Rust 1.95.0／WSL2 下 SQLite 类型化消费者 14 项、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过。三语文档及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-chain-batch/`。链内批次失败、嵌套批次结算及重复交付故障恢复继续登记。

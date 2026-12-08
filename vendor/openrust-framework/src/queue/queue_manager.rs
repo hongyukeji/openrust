@@ -580,6 +580,17 @@ impl QueueManager {
         Ok((configured.queue.get_connection_name(), queue.into()))
     }
 
+    pub(super) fn route_chain_step(
+        &self,
+        options: &DispatchOptions,
+    ) -> QueueResult<(String, String)> {
+        let configured = self.resolve(options.connection.as_deref())?;
+        Ok((
+            configured.queue.get_connection_name(),
+            configured.queue_name(options.queue.as_deref())?.to_owned(),
+        ))
+    }
+
     pub async fn dispatch(
         &self,
         payload: Payload,
@@ -1027,6 +1038,14 @@ impl QueueManager {
         options: &DispatchOptions,
     ) -> QueueResult<()> {
         for job in jobs {
+            if let Some(batch) = job
+                .chained_batch
+                .as_ref()
+                .filter(|batch| batch.id.is_some())
+            {
+                self.resolve_batch_destination(&batch.pending.options)?;
+                continue;
+            }
             let destination = job.first_chain_options(DispatchOptions {
                 connection: options.connection.clone(),
                 queue: options.queue.clone(),
@@ -1093,7 +1112,7 @@ impl QueueManager {
             options,
             spec.pending.jobs.clone(),
             Some(&continuation),
-            None,
+            spec.id,
         )
         .await?;
         Ok(())
@@ -1128,6 +1147,11 @@ impl QueueManager {
     ) -> QueueResult<Batch> {
         let count = prepare_batch_jobs(&mut jobs, false)?;
         let repository = self.batch_repository()?;
+        if let Some(id) = id
+            && let Some(existing) = repository.find(&id.to_string()).await?
+        {
+            return Ok(existing);
+        }
         let configured = self.resolve_batch_destination(&options)?;
         let mut batch = new_batch(name, options, 0)?;
         if let Some(id) = id {
@@ -1183,6 +1207,9 @@ impl QueueManager {
         if count == 0 && id.is_some() {
             self.run_batch_callbacks(&batch, &[BatchPhase::Then, BatchPhase::Finally], None, None)
                 .await;
+            if let Some(continuation) = continuation {
+                Box::pin(self.dispatch_batch_continuation(continuation.clone())).await;
+            }
         }
         Ok(batch)
     }
@@ -1360,7 +1387,18 @@ impl QueueManager {
                 Context::hooks()
                     .map_err(backend)?
                     .hydrate(&next.context, &context);
-                self.dispatch(next, options, None).await
+                if next
+                    .chained_batch
+                    .as_ref()
+                    .is_some_and(|batch| batch.id.is_some())
+                {
+                    let (connection, queue) = self.route_chain_step(&options)?;
+                    Box::pin(self.execute_chained_batch(&next, &connection, &queue)).await
+                } else if next.debounce_id.is_some() {
+                    super::debounce::dispatch(next, options).await.map(drop)
+                } else {
+                    self.dispatch(next, options, None).await.map(drop)
+                }
             }
             .await;
             if let Err(error) = result {

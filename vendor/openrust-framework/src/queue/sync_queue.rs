@@ -87,6 +87,16 @@ impl SyncQueue {
                 let Some(successor) = &next else {
                     return Ok(None);
                 };
+                if successor
+                    .chained_batch
+                    .as_ref()
+                    .is_some_and(|batch| batch.id.is_some())
+                {
+                    let options = successor.chain_options(&self.name, &context.queue);
+                    let (connection, queue) = manager.route_chain_step(&options)?;
+                    Box::pin(manager.execute_chained_batch(successor, &connection, &queue)).await?;
+                    return Ok(None);
+                }
                 if successor.chain_route.is_some() || successor.dispatch_options.is_some() {
                     let mut options = successor.chain_options(&self.name, &context.queue);
                     let connection = manager.connection(options.connection.as_deref())?;

@@ -24,6 +24,13 @@ impl<J: Job> IntoJobs for J {
     }
 }
 
+impl sealed::Sealed<()> for super::PendingBatch {}
+impl IntoJobs for super::PendingBatch {
+    fn into_jobs(self) -> Result<Vec<Payload>> {
+        Ok(vec![self.into_chain_payload()?])
+    }
+}
+
 #[doc(hidden)]
 pub enum Iterable {}
 
@@ -66,6 +73,7 @@ tuple_jobs!(A, B, C, D, E, F, G, H, I, J, K, L);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChainDispatched {
     Job(JobId),
+    Batch(super::BatchId),
 }
 
 /// 等待后派发首个任务，其余任务依次由 Worker 派发。
@@ -141,6 +149,30 @@ impl PendingChain {
             .with_chain_route(&self.options)
             .with_chain(jobs, self.catches?);
         let options = head.first_chain_options(self.options);
+        if let Some(id) = head.chained_batch.as_ref().and_then(|batch| batch.id) {
+            if options.delay.is_some() {
+                return Err(QueueError::InvalidPayload.into());
+            }
+            let (connection, queue) = manager.route_chain_step(&options)?;
+            let send = move || async move {
+                QueueFacade::manager()?
+                    .execute_chained_batch(&head, &connection, &queue)
+                    .await
+            };
+            if crate::database::Db::has_active_transaction()? {
+                crate::database::Db::after_commit(move || async move {
+                    send()
+                        .await
+                        .map_err(|source| crate::database::DatabaseError::AfterCommit {
+                            source: Box::new(source),
+                        })
+                })
+                .await?;
+            } else {
+                send().await?;
+            }
+            return Ok(ChainDispatched::Batch(id));
+        }
         typed_job::dispatch_payload(head, options, false)
             .await
             .map(ChainDispatched::Job)

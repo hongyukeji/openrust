@@ -137,6 +137,9 @@ pub fn batch<Kind>(jobs: impl IntoBatchJobs<Kind>) -> PendingBatch {
 }
 
 impl PendingBatch {
+    pub(super) fn into_chain_payload(self) -> Result<super::Payload> {
+        Ok(bus::ChainedBatch::typed_payload(self.id, self.spec?)?)
+    }
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.spec = self.spec.map(|spec| spec.name(name));
         self

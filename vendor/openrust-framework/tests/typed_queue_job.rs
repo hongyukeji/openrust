@@ -815,6 +815,108 @@ async fn typed_batch_runs_chains_and_standalone_jobs() {
 }
 
 #[tokio::test]
+async fn typed_chain_waits_for_chained_batches() {
+    use openrust::{database::migrations::MigrationEntry, time::ToSpan};
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let first_batch = app
+        .app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            assert!(
+                queue::chain(queue::batch(ChainRecord("invalid".into())))
+                    .delay(1.seconds())
+                    .await
+                    .is_err()
+            );
+            let queue::ChainDispatched::Batch(id) = queue::chain(
+                queue::batch([ChainRecord("first-a".into()), ChainRecord("first-b".into())])
+                    .finally(BatchRecord("first".into())),
+            )
+            .then(OrderedRecord {
+                name: "middle".into(),
+                before: 3,
+            })
+            .then(
+                queue::batch(ChainRecord("middle-batch".into()))
+                    .finally(BatchRecord("middle".into())),
+            )
+            .then(queue::batch(Vec::<ChainRecord>::new()).finally(BatchRecord("empty".into())))
+            .then(OrderedRecord {
+                name: "last".into(),
+                before: 7,
+            })
+            .await
+            .unwrap() else {
+                panic!("expected batch")
+            };
+            assert_eq!(
+                queue::find_batch(id).await.unwrap().unwrap().total_jobs(),
+                2
+            );
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 2);
+            id
+        })
+        .await;
+    for _ in 0..5 {
+        app.artisan([
+            "queue:work",
+            "database",
+            "--queue=people",
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    app.app()
+        .scope(async {
+            assert!(
+                queue::find_batch(first_batch)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .is_finished()
+            );
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("job_batches").unwrap().count().await.unwrap(), 3);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                8
+            );
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn typed_batch_tracks_skipped_and_failed_members() {
     use openrust::database::migrations::MigrationEntry;
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
@@ -1428,7 +1530,9 @@ async fn typed_chain_dispatches_each_debounced_step_at_its_turn() {
             })
             .then(ChainRecord("must-not-run".into()))
             .await
-            .unwrap();
+            .unwrap() else {
+                panic!("expected job")
+            };
             let queue::ChainDispatched::Job(second) = queue::chain((
                 ChainRecord("first-link".into()),
                 DebouncedRecord {
@@ -1441,7 +1545,9 @@ async fn typed_chain_dispatches_each_debounced_step_at_its_turn() {
                 ChainRecord("fourth-link".into()),
             ])
             .await
-            .unwrap();
+            .unwrap() else {
+                panic!("expected job")
+            };
             assert_ne!(first, second);
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 2);
             assert!(queue::chain(Vec::<ChainRecord>::new()).await.is_err());

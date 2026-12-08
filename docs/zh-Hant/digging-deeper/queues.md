@@ -16,6 +16,8 @@
 
 型別化批次可包含獨立工作和工作鏈。使用 `queue::batch((first, queue::chain((second, third))))` 讓第一個工作獨立執行，另外兩個依序執行。批次中的工作鏈不能指定第一個工作的延遲。
 
+批次也可作為工作鏈的一個步驟。使用 `queue::chain(first).then(queue::batch([second, third])).then(last)`，批次完成後繼續工作鏈。以批次開始的工作鏈傳回 `ChainDispatched::Batch(id)`，且不能設定第一個步驟的延遲。
+
 執行中的工作可使用 `Attempt::batch_id` 取得批次 ID，並透過 `Attempt::add_to_batch` 在成功完成時加入型別化工作或工作鏈。釋放本次嘗試時捨棄新增成員。`Attempt::cancel_batch` 在嘗試結束時請求取消批次，包括釋放的嘗試。
 
 定義同步 `middleware(&self)` 方法，根據恢復後的工作資料選擇中介層。可傳回 `Middleware`、元組、選用中介層或 `MiddlewareGroup`。首個中介層透過 `Next::run().await` 包裝後續中介層和處理方法。 在傳回 `openrust::Result<()>` 的非同步函式上使用 `#[openrust::queue::middleware]`。服務、設定區段與 `&Attempt` 位於 `Next` 前，擁有所有權的建構參數位於其後。

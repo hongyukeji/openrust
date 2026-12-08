@@ -8,17 +8,31 @@ use super::PendingBatch;
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct ChainedBatch {
     pub(crate) pending: PendingBatch,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) id: Option<crate::queue::BatchId>,
 }
 
 impl ChainedBatch {
     pub(crate) fn payload(pending: PendingBatch) -> QueueResult<Payload> {
         let mut payload = Payload::new("bus.chained-batch", ())?;
-        payload.chained_batch = Some(Box::new(Self { pending }));
+        payload.chained_batch = Some(Box::new(Self { pending, id: None }));
+        Ok(payload)
+    }
+
+    pub(crate) fn typed_payload(
+        id: crate::queue::BatchId,
+        pending: PendingBatch,
+    ) -> QueueResult<Payload> {
+        let mut payload = Self::payload(pending)?;
+        payload.chained_batch.as_mut().expect("batch payload").id = Some(id);
         Ok(payload)
     }
 
     pub(crate) fn options(&self, connection: &str, queue: &str) -> Map<String, Value> {
         let mut options = self.pending.options.clone();
+        if self.id.is_some() {
+            return options;
+        }
         options
             .entry("connection")
             .or_insert_with(|| connection.into());

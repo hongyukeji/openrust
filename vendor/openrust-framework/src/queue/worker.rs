@@ -1150,6 +1150,19 @@ impl Worker {
             }
             let manager = self.app.make::<QueueManager>()?;
             let mut options = next.chain_options(job.get_connection_name(), job.get_queue());
+            if next
+                .chained_batch
+                .as_ref()
+                .is_some_and(|batch| batch.id.is_some())
+            {
+                let (connection, queue) = manager.route_chain_step(&options)?;
+                isolated_scope(
+                    self.app.clone(),
+                    Box::pin(manager.execute_chained_batch(&next, &connection, &queue)),
+                )
+                .await?;
+                return job.delete().await;
+            }
             let target = manager.connection(options.connection.as_deref())?;
             if target.get_connection_name() == job.get_connection_name() {
                 let claim = application_scope(
