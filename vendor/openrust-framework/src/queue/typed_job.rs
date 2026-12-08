@@ -1,8 +1,8 @@
 //! 以 Queueable 为输入契约的原生任务。
 
 use super::{
-    DispatchOptions, JobContext, JobOptions, MissingModels, Payload, QueueError, QueueFacade,
-    QueueFuture, QueueManager, QueueResult, Queueable,
+    DispatchOptions, JobContext, JobOptions, MissingModels, Payload, QueueError, QueueFuture,
+    QueueManager, QueueResult, Queueable,
 };
 use crate::{
     Error, Result,
@@ -29,6 +29,10 @@ pub trait Job: Queueable {
 
     fn middleware(&self) -> super::MiddlewareGroup {
         super::MiddlewareGroup::new()
+    }
+
+    fn debounce_id(&self) -> String {
+        String::new()
     }
 
     fn handle(self, attempt: &Attempt) -> impl Future<Output = Result<()>> + Send;
@@ -285,6 +289,9 @@ impl<J: Job> PendingDispatch<J> {
         if !settings.fail_when_missing_models {
             payload = payload.delete_when_missing_models();
         }
+        if settings.debounce_for.is_some() && !immediate {
+            payload.debounce_id = Some(self.job.debounce_id());
+        }
         payload = payload.with_options(settings);
         if let Some(group) = self.group {
             payload = payload.on_group(group);
@@ -299,7 +306,7 @@ impl<J: Job> PendingDispatch<J> {
         let options = self.options;
         if !immediate && crate::database::Db::has_active_transaction()? {
             crate::database::Db::after_commit(move || async move {
-                QueueFacade::dispatch(payload, options, None)
+                super::debounce::dispatch(payload, options)
                     .await
                     .map(drop)
                     .map_err(|error| crate::database::DatabaseError::AfterCommit {
@@ -308,7 +315,7 @@ impl<J: Job> PendingDispatch<J> {
             })
             .await?;
         } else {
-            QueueFacade::dispatch(payload, options, None).await?;
+            super::debounce::dispatch(payload, options).await?;
         }
         Ok(id)
     }

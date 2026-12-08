@@ -252,6 +252,128 @@ mod queue_migration {
     openrust::queue::tables!();
 }
 
+#[derive(queue::Queueable)]
+struct DebouncedRecord {
+    key: String,
+    message: String,
+}
+
+#[queue::job(name = "test.typed.debounce", queue = "people", debounce_for = 2.seconds(), max_wait = 5.seconds())]
+impl DebouncedRecord {
+    fn debounce_id(&self) -> &str {
+        &self.key
+    }
+    async fn handle(self) -> openrust::Result<()> {
+        Db::connection(None)?
+            .statement(
+                "INSERT INTO typed_job_records (name) VALUES (?)",
+                &[self.message.into()],
+            )
+            .await?;
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn typed_job_debounce_keeps_latest_per_key() {
+    use openrust::{database::migrations::MigrationEntry, time::ToSpan};
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            for (key, message) in [("one", "old"), ("one", "latest"), ("two", "separate")] {
+                DebouncedRecord {
+                    key: key.into(),
+                    message: message.into(),
+                }
+                .dispatch()
+                .delay(0.seconds())
+                .await
+                .unwrap();
+            }
+        })
+        .await;
+    for _ in 0..3 {
+        let output = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            tokio::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "typed_worker_fixture",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env("TYPED_WORKER_ROOT", app.root())
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                2
+            );
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .r#where("name", "=", "latest")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .r#where("name", "=", "separate")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
 #[tokio::test]
 #[ignore = "由独立类型化 Worker 消费者启动"]
 async fn typed_worker_fixture() {

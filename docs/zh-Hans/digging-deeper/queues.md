@@ -4,6 +4,8 @@
 
 在派生 `Queueable` 的输入结构体的固有 impl 上使用 `#[openrust::queue::job]` 声明任务。等待 `dispatch()` 入队并取得 `JobId`，或者等待 `dispatch_sync()` 通过同步队列执行。异步处理方法可接收 `Inject<T>`、`Section<T>` 和 `&Attempt`。当前属性支持 `name`、`queue`、`tries`、`max_errors`、`backoff`、`timeout`、`retry_for` 及 `fail_when_missing_models`。
 
+使用 `debounce_for` 延迟派发，并按去抖 ID 保留最新任务。定义 `debounce_id(&self)` 区分记录，使用 `max_wait` 限制等待窗口。显式派发延迟优先，同步任务跳过去抖。
+
 定义同步 `middleware(&self)` 方法，根据恢复后的任务数据选择中间件。可返回 `Middleware`、元组、可选中间件或 `MiddlewareGroup`。首个中间件通过 `Next::run().await` 包装后续中间件和处理方法。 在返回 `openrust::Result<()>` 的异步函数上使用 `#[openrust::queue::middleware]`。服务、配置分区与 `&Attempt` 位于 `Next` 前，拥有所有权的构造参数位于其后。
 
 Artisan 在 `app/jobs` 下生成任务模块。队列任务携带可序列化数据并注册 Worker 所需的处理器。用 `--sync` 生成的任务在等待其 `dispatch` Future 时直接执行。`--test` 生成配套功能测试，`--force` 覆盖现有文件。

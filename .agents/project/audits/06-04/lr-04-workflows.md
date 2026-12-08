@@ -207,3 +207,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `e2e3ea14fc0e0948ca6f937b824e61f1faebd333` 接续，实现 `#[queue::middleware]` 异步函数声明、Next 前依赖解析及 Next 后构造参数存储。核对固定 Rust 上游的参数约束。
 - Rust 1.95.0／WSL2 的宏诊断专项通过 7 种非法声明，SQLite 类型化任务消费者 3 项通过。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-function-job-middleware/`。继续去抖、尝试状态和剩余队列公开契约。
+
+## 原生 Job 去抖派发
+
+- 从 `ff004d4157a1f07ecd1e46485f0d03a316599a75` 接续，按固定上游新增去抖选项、按任务名称及业务 ID 的缓存记录、提交后派发与 Worker 执行前判定。保留现有队列处理入口。
+- Rust 1.95.0／WSL2 的 SQLite 类型化消费者验证独立 Worker 仅执行同 ID 最新任务及不同 ID 的任务。类型化、队列及 Worker 合计 20 项回归通过。三语文档构建与六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-typed-job-debounce/`。最大等待窗口、缓存失败、事务、重试和任务链的去抖边界仍需专项消费者验收。

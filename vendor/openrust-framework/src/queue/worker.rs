@@ -818,6 +818,10 @@ impl Worker {
                     });
                     let execution = async {
                         let fire = async {
+                            if super::debounce::superseded(job.payload()).await {
+                                return Err(QueueError::Debounced);
+                            }
+                            super::debounce::running(job.payload()).await;
                             if job.payload().chained_batch.is_some() {
                                 // Keep the nested batch state out of the worker future's stack frame.
                                 Box::pin(manager.execute_chained_batch(
@@ -892,7 +896,8 @@ impl Worker {
             result
         };
         let missing_model = matches!(&result, Err(QueueError::MissingModel(_)));
-        let discard = missing_model && job.payload().delete_when_missing_models;
+        let discard = (missing_model && job.payload().delete_when_missing_models)
+            || matches!(&result, Err(QueueError::Debounced));
         let result = if result.is_ok() && !discard && context.release_after.is_none() {
             self.complete(
                 job,

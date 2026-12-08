@@ -22,6 +22,7 @@ pub(crate) mod sqs_queue;
 pub use chain_edit::ChainJob;
 pub(crate) use chain_edit::ChainUpdate;
 mod database_queue;
+mod debounce;
 pub mod events;
 mod facade;
 pub mod failed;
@@ -98,6 +99,7 @@ pub enum QueueError {
     },
     InvalidPayload,
     MissingModel(String),
+    Debounced,
     InvalidBatchConnection,
     Timeout,
     MaxAttempts,
@@ -156,6 +158,7 @@ impl std::fmt::Display for QueueError {
             }
             Self::InvalidPayload => f.write_str("invalid queue payload"),
             Self::MissingModel(table) => write!(f, "queued model in {table:?} was not found"),
+            Self::Debounced => f.write_str("任务已被后续派发取代"),
             Self::LostReservation => f.write_str("queue job reservation has expired or changed"),
             Self::Unavailable(_) => f.write_str("application queue manager is unavailable"),
             Self::Backend { .. } => f.write_str("queue storage operation failed"),
@@ -252,6 +255,10 @@ pub struct JobOptions {
     pub queue: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fail_when_missing_models: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debounce_for: Option<Duration>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_wait: Option<Duration>,
     pub max_tries: Option<u32>,
     /// Maximum number of unhandled job exceptions within the worker's counting window.
     #[serde(default)]
@@ -295,6 +302,16 @@ impl JobOptions {
 
     pub fn fail_when_missing_models(mut self) -> Self {
         self.fail_when_missing_models = true;
+        self
+    }
+
+    pub fn debounce_for(mut self, duration: impl Into<crate::time::ExactDuration>) -> Self {
+        self.debounce_for = Some(duration.into().into());
+        self
+    }
+
+    pub fn max_wait(mut self, duration: impl Into<crate::time::ExactDuration>) -> Self {
+        self.max_wait = Some(duration.into().into());
         self
     }
     /// 配置各次失败后的重试间隔。
@@ -359,6 +376,8 @@ pub struct Payload {
     dispatched_at: Option<SystemTime>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     delete_when_missing_models: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    debounce_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sqs_group: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -425,6 +444,7 @@ impl Payload {
             options: JobOptions::default(),
             dispatched_at: None,
             delete_when_missing_models: false,
+            debounce_id: None,
             sqs_group: None,
             sqs_deduplication: None,
             sqs_deduplicator: None,
