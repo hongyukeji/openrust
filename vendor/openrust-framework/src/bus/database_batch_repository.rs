@@ -181,6 +181,7 @@ impl DatabaseBatchRepository {
         skipped: bool,
         rest: Vec<String>,
         joined: Vec<String>,
+        failure: Option<String>,
     ) -> QueueResult<Option<BatchTransition>> {
         let added = edit.map_or(0, |edit| edit.added);
         let repository = self.clone();
@@ -192,6 +193,7 @@ impl DatabaseBatchRepository {
                     let (id, job) = (id.clone(), job.clone());
                     let rest = rest.clone();
                     let joined = joined.clone();
+                    let failure = failure.clone();
                     Box::pin(async move {
                         let Some(row) = transaction
                             .table(&repository.table)
@@ -213,6 +215,7 @@ impl DatabaseBatchRepository {
                                     skipped,
                                     &rest,
                                     &joined,
+                                    failure.as_deref(),
                                 )
                                 .await;
                         }
@@ -301,6 +304,7 @@ impl DatabaseBatchRepository {
         skipped: bool,
         rest: &[String],
         joined: &[String],
+        failure: Option<&str>,
     ) -> DatabaseResult<Option<BatchTransition>> {
         let first = batch.pending_jobs == batch.total_jobs && batch.failed_jobs == 0;
         let was_finished = batch.finished();
@@ -398,6 +402,7 @@ impl DatabaseBatchRepository {
             let mut next: BatchContinuation = serde_json::from_value(raw).map_err(|_| invalid())?;
             if canceled {
                 chain_catches = std::mem::take(&mut next.catches);
+                next.failure = failure.map(str::to_owned);
             }
             if finished && (next.parent.is_some() || !batch.cancelled()) {
                 continuation = Some(next);

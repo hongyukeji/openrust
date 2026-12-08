@@ -1107,6 +1107,7 @@ impl QueueManager {
             next,
             catches: payload.chain_catches().to_vec(),
             parent: payload.batch_id().map(|_| Box::new(payload.clone())),
+            failure: None,
         };
         self.dispatch_batch_definition(
             spec.pending.name.clone(),
@@ -1386,9 +1387,20 @@ impl QueueManager {
         cause: Option<&QueueError>,
     ) {
         if let Some(parent) = &continuation.parent {
+            let stored_error = continuation
+                .failure
+                .as_ref()
+                .map(|message| QueueError::Execution {
+                    source: Arc::from(Box::<dyn std::error::Error + Send + Sync>::from(
+                        crate::fail(message.clone()),
+                    )),
+                });
             if let Some(owner) = self.owner.upgrade() {
                 let result = Box::pin(super::worker::record_nested_batch(
-                    &owner, parent, cancelled, cause,
+                    &owner,
+                    parent,
+                    cancelled,
+                    stored_error.as_ref().or(cause),
                 ))
                 .await;
                 if let Err(error) = result {

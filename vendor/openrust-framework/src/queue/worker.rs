@@ -1371,6 +1371,9 @@ impl BatchCompletion {
                 skipped,
                 rest,
                 joined,
+                cause
+                    .map(|error| super::typed_job::job_error(error).to_string())
+                    .or_else(|| failure.map(str::to_owned)),
             )
             .await?
         else {

@@ -51,6 +51,8 @@ pub(crate) struct BatchContinuation {
     pub(crate) catches: Vec<crate::queue::ChainCatchEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) parent: Option<Box<Payload>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) failure: Option<String>,
 }
 
 impl BatchContinuation {
