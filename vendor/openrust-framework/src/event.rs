@@ -90,6 +90,13 @@ impl Dispatcher {
     pub fn listen_queued<L: QueuedListener>(&self) -> crate::events::EventResult<()> {
         self.0.listen_queued::<L>()
     }
+
+    #[doc(hidden)]
+    pub fn __listen_queued<L: QueuedListener>(&self) {
+        self.0
+            .register_queued_event::<L>()
+            .expect("类型化队列监听器注册失败");
+    }
 }
 
 /// 事件监听函数的依赖注入与返回值契约。
@@ -386,11 +393,15 @@ async fn push<L: QueuedListener>(event: Event<L::Event>) -> Result<()> {
 impl crate::events::Dispatcher {
     /// 注册类型化队列监听器，应用启动时注册以便独立 Worker 发现。
     pub fn listen_queued<L: QueuedListener>(&self) -> crate::events::EventResult<()> {
-        use crate::contracts::events::Dispatcher as _;
         let manager =
             crate::queue::QueueFacade::manager().map_err(crate::events::EventError::Queue)?;
         crate::queue::register_typed_listener::<Queued<L>>(&manager)
             .map_err(crate::events::EventError::Queue)?;
+        self.register_queued_event::<L>()
+    }
+
+    fn register_queued_event<L: QueuedListener>(&self) -> crate::events::EventResult<()> {
+        use crate::contracts::events::Dispatcher as _;
         self.listen(
             std::any::type_name::<L::Event>(),
             Arc::new(QueuedRegistration::<L>(PhantomData)),

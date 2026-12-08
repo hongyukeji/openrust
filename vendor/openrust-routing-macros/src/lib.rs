@@ -40,7 +40,7 @@ mod workflow;
 
 #[proc_macro_attribute]
 pub fn listener(args: TokenStream, input: TokenStream) -> TokenStream {
-    event::listener(args.into(), parse_macro_input!(input as syn::ItemFn))
+    event::listener(args.into(), parse_macro_input!(input as syn::Item))
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

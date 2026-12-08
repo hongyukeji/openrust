@@ -6,6 +6,8 @@
 
 使用 `#[derive(openrust::event::Event)]` 宣告型別化事件，透過 `.dispatch().await?` 派發事件值。事件型別上的 `#[event(at_dispatch)]` 使同步監聽器在派發時執行。使用 `#[event::listener]` 或 `#[event::listener(at_dispatch)]` 宣告非同步監聽函式。應用程式事件服務啟動時探索 `app` crate 內的監聽器。其他 crate 可透過應用程式 Dispatcher 的 `event::Dispatcher::discover("crate_name")` 入口註冊。每個應用程式僅探索同一 crate 一次。
 
+使用 `#[event::listener(queued, queue = "people", tries = 2)]` 宣告非同步函式或固有 `impl` 形式的佇列監聽器。事件型別須實作 `Queueable`。佇列監聽函式接收 `Event<T>`、選用的注入服務或設定區段和 `&Attempt`。`impl` 形式宣告 `async fn handle`，可自訂 `should_queue`、`failed`、`middleware` 和需設定 `debounce_for` 的 `debounce_id`。使用 `connection` 和 `delay` 設定派發選項。巨集獨立於事件探索註冊對應的佇列 Worker 處理器。
+
 ## 產生事件與監聽器 {#generating-events-and-listeners}
 
 使用 Artisan 產生事件和監聽器模組。`--event` 指定事件型別，`--queued` 透過佇列執行，`--test` 為監聽器產生配套功能測試。傳入 `--force` 可覆寫現有檔案。

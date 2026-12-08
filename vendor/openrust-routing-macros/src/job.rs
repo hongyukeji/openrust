@@ -6,7 +6,13 @@ use syn::{
     spanned::Spanned,
 };
 
-pub(super) fn expand(args: TokenStream, item: ItemImpl) -> syn::Result<TokenStream> {
+pub(super) struct Options {
+    pub name: Option<LitStr>,
+    pub setters: Vec<TokenStream>,
+    pub debounce: bool,
+}
+
+pub(super) fn options(args: TokenStream) -> syn::Result<Options> {
     let mut seen = HashSet::new();
     let mut name = None::<LitStr>;
     let mut setters = Vec::new();
@@ -52,11 +58,24 @@ pub(super) fn expand(args: TokenStream, item: ItemImpl) -> syn::Result<TokenStre
     })
     .parse2(args)?;
     if seen.contains("max_wait") && !seen.contains("debounce_for") {
-        return Err(Error::new_spanned(
-            &item.self_ty,
+        return Err(Error::new(
+            proc_macro2::Span::call_site(),
             "max_wait 需要 debounce_for",
         ));
     }
+    Ok(Options {
+        name,
+        setters,
+        debounce: seen.contains("debounce_for"),
+    })
+}
+
+pub(super) fn expand(args: TokenStream, item: ItemImpl) -> syn::Result<TokenStream> {
+    let Options {
+        name,
+        setters,
+        debounce,
+    } = options(args)?;
     if item.trait_.is_some()
         || !item.generics.params.is_empty()
         || item.generics.where_clause.is_some()
@@ -102,7 +121,7 @@ pub(super) fn expand(args: TokenStream, item: ItemImpl) -> syn::Result<TokenStre
         _ => None,
     }).map(|method| {
         let sig = &method.sig;
-        if !seen.contains("debounce_for") || sig.asyncness.is_some() || sig.unsafety.is_some() || sig.abi.is_some() || !sig.generics.params.is_empty() || sig.inputs.len() != 1 || !matches!(sig.inputs.first(), Some(FnArg::Receiver(receiver)) if receiver.reference.is_some() && receiver.mutability.is_none() && receiver.colon_token.is_none()) {
+        if !debounce || sig.asyncness.is_some() || sig.unsafety.is_some() || sig.abi.is_some() || !sig.generics.params.is_empty() || sig.inputs.len() != 1 || !matches!(sig.inputs.first(), Some(FnArg::Receiver(receiver)) if receiver.reference.is_some() && receiver.mutability.is_none() && receiver.colon_token.is_none()) {
             return Err(Error::new_spanned(sig, "debounce_id 需要 debounce_for，且须为同步 &self 方法"));
         }
         Ok(quote! {
@@ -165,10 +184,22 @@ fn method<'a>(item: &'a ItemImpl, name: &str) -> syn::Result<Option<&'a ImplItem
 }
 
 fn call(ty: &Type, method: &ImplItemFn, failed: bool) -> syn::Result<TokenStream> {
+    let (resolve, values) = arguments(method.sig.inputs.iter().skip(1), failed)?;
+    let name = &method.sig.ident;
+    Ok(quote! {
+        #(#resolve)*
+        ::openrust::queue::__JobResult::into_result(<#ty>::#name(self, #(#values),*).await)
+    })
+}
+
+pub(super) fn arguments<'a>(
+    arguments: impl Iterator<Item = &'a FnArg>,
+    failed: bool,
+) -> syn::Result<(Vec<TokenStream>, Vec<TokenStream>)> {
     let mut provided = HashSet::new();
     let mut resolve = Vec::new();
     let mut values = Vec::new();
-    for (index, argument) in method.sig.inputs.iter().skip(1).enumerate() {
+    for (index, argument) in arguments.enumerate() {
         let FnArg::Typed(argument) = argument else {
             return Err(Error::new_spanned(
                 argument,
@@ -210,9 +241,5 @@ fn call(ty: &Type, method: &ImplItemFn, failed: bool) -> syn::Result<TokenStream
             ));
         }
     }
-    let name = &method.sig.ident;
-    Ok(quote! {
-        #(#resolve)*
-        ::openrust::queue::__JobResult::into_result(<#ty>::#name(self, #(#values),*).await)
-    })
+    Ok((resolve, values))
 }

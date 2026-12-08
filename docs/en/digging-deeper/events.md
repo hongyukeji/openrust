@@ -6,6 +6,8 @@ Register asynchronous typed listener functions receiving `Event<T>` and optional
 
 Declare a typed event with `#[derive(openrust::event::Event)]` and dispatch its value with `.dispatch().await?`. Use `#[event(at_dispatch)]` on the event type for synchronous listeners to execute at dispatch time. Declare asynchronous listener functions with `#[event::listener]` or `#[event::listener(at_dispatch)]`. The application event service discovers listeners in the `app` crate on boot. For other crates, call `event::Dispatcher::discover("crate_name")` on the application dispatcher. Each crate is discovered once per application.
 
+Declare a queued listener as an async function or an inherent `impl` using `#[event::listener(queued, queue = "people", tries = 2)]`. The event type must implement `Queueable`. A queued function receives `Event<T>`, optional injected services or configuration sections, and an optional `&Attempt`. The `impl` form declares `async fn handle` and may customize `should_queue`, `failed`, `middleware`, and `debounce_id` (with `debounce_for`). Use `connection` and `delay` to select dispatch settings. The macro registers the corresponding queue worker handler independently of event discovery.
+
 ## Generating Events and Listeners {#generating-events-and-listeners}
 
 Generate event and listener modules with Artisan. Add `--event` to type the handler, `--queued` to dispatch through a queue, and `--test` to generate a matching feature test for a listener. Existing files are preserved unless you pass `--force`.

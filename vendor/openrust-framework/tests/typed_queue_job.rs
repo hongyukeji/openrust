@@ -347,6 +347,139 @@ async fn discovered_immediate_listener(
     records.0.lock().unwrap().push("marked:immediate".into());
 }
 
+#[derive(queue::Queueable, openrust::event::Event)]
+struct QueuedMacroEvent {
+    name: String,
+    enabled: bool,
+}
+
+#[openrust::event::listener(queued, queue = "people", tries = 2)]
+async fn record_queued_macro(
+    event: openrust::event::Event<QueuedMacroEvent>,
+    attempt: &Attempt,
+) -> openrust::Result<()> {
+    assert_eq!(attempt.queue(), "people");
+    ChainRecord(format!("function:{}", event.name))
+        .handle()
+        .await
+}
+
+struct QueuedMacroListener;
+
+#[openrust::event::listener(
+    queued,
+    connection = "database",
+    queue = "people",
+    tries = 2,
+    name = "test.queued-macro-listener"
+)]
+impl QueuedMacroListener {
+    fn should_queue(event: &QueuedMacroEvent) -> bool {
+        event.enabled
+    }
+
+    async fn handle(
+        event: openrust::event::Event<QueuedMacroEvent>,
+        attempt: &Attempt,
+    ) -> openrust::Result<()> {
+        assert_eq!(attempt.connection(), "database");
+        ChainRecord(format!("impl:{}", event.name)).handle().await
+    }
+}
+
+#[tokio::test]
+async fn typed_event_queued_macro_discovers_and_runs_in_independent_worker() {
+    use openrust::{database::migrations::MigrationEntry, event};
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            event::Dispatcher::current()
+                .unwrap()
+                .discover(env!("CARGO_CRATE_NAME"));
+            let fake = queue::fake();
+            QueuedMacroEvent {
+                name: "disabled".into(),
+                enabled: false,
+            }
+            .dispatch()
+            .await
+            .unwrap();
+            fake.assert_pushed_times::<event::Queued<record_queued_macro>>(1)
+                .assert_pushed_times::<event::Queued<QueuedMacroListener>>(0);
+            drop(fake);
+            QueuedMacroEvent {
+                name: "accepted".into(),
+                enabled: true,
+            }
+            .dispatch()
+            .await
+            .unwrap();
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 2);
+        })
+        .await;
+    for _ in 0..2 {
+        let output = tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", app.root())
+            .kill_on_drop(true)
+            .output()
+            .await
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                2
+            );
+            for name in ["function:accepted", "impl:accepted"] {
+                assert_eq!(
+                    Db::table("typed_job_records")
+                        .unwrap()
+                        .r#where("name", "=", name)
+                        .count()
+                        .await
+                        .unwrap(),
+                    1
+                );
+            }
+        })
+        .await;
+}
+
 #[tokio::test]
 async fn typed_event_macro_discovers_crate_once_and_derives_dispatch() {
     let mut app = TestApp::create(|builder| {

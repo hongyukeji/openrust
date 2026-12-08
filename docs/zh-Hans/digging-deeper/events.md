@@ -6,6 +6,8 @@
 
 使用 `#[derive(openrust::event::Event)]` 声明类型化事件，通过 `.dispatch().await?` 派发事件值。事件类型上的 `#[event(at_dispatch)]` 使同步监听器在派发时执行。使用 `#[event::listener]` 或 `#[event::listener(at_dispatch)]` 声明异步监听函数。应用事件服务启动时发现 `app` crate 内的监听器。其他 crate 可通过应用 Dispatcher 的 `event::Dispatcher::discover("crate_name")` 入口注册。每个应用仅发现同一 crate 一次。
 
+使用 `#[event::listener(queued, queue = "people", tries = 2)]` 声明异步函数或固有 `impl` 形式的队列监听器。事件类型须实现 `Queueable`。队列监听函数接收 `Event<T>`、可选的注入服务或配置分区和 `&Attempt`。`impl` 形式声明 `async fn handle`，可自定义 `should_queue`、`failed`、`middleware` 和需配置 `debounce_for` 的 `debounce_id`。使用 `connection` 和 `delay` 设置派发选项。宏独立于事件发现注册对应的队列 Worker 处理器。
+
 ## 生成事件与监听器 {#generating-events-and-listeners}
 
 用 Artisan 生成事件和监听器模块。`--event` 指定事件类型，`--queued` 通过队列执行，`--test` 为监听器生成配套功能测试。传入 `--force` 可覆盖现有文件。

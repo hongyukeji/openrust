@@ -391,3 +391,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `dd2abb37594f1ec04c935838d2edee911aef3baf` 接续，核对固定上游事件派生、同步监听器属性及 Dispatcher 发现入口。支持 `#[derive(event::Event)]` 的实例派发、事件和监听器的 `at_dispatch` 属性及指定 crate 的编译期注册发现。
 - 实际应用消费者验证重复调用发现入口、不同事务派发时机、回滚及依赖注入。Rust 1.95.0／WSL2 下 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过。Redis 8.10.3 下完整 SQLite 类型化消费者 37 项通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-discovery/`。
 - 默认 `app` crate 的启动自动发现、队列监听器宏、编译诊断、后台派发、广播派生、测试替身和应用 Builder 的事件配置仍需继续验收与对齐。
+
+## 队列监听器属性宏和独立 Worker 注册
+
+- 从 `924b2daa192b50365d33e44098183407fa6aef64` 接续，核对固定上游 `macros/queue/src/listener.rs`，支持队列函数和固有 impl 声明，复用 Job 属性选项、处理器依赖解析以及 `Queued<L>` 模型恢复。Worker 处理器通过编译期注册独立发现，事件监听器由应用 Dispatcher 发现。
+- 实际应用消费者验证条件入队、QueueFake 记录、连接和队列选项，两个独立 Artisan Worker 处理两种声明形式。Rust 1.95.0／WSL2 下 MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过，Redis 8.10.3 下完整 SQLite 类型化消费者 38 项通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-queued-macros/`。
+- 接续扩展钩子的失败、延迟、注入、中间件和去抖等消费者验收，以及默认 `app` 发现、编译诊断、后台派发、广播派生和事件测试替身。

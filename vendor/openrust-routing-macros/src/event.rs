@@ -1,19 +1,64 @@
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{DeriveInput, Error, Ident, ItemFn, Token, parse::Parser, punctuated::Punctuated};
+use syn::{
+    DeriveInput, Error, Expr, FnArg, GenericArgument, Ident, ImplItem, Item, ItemFn, ItemImpl,
+    LitStr, Meta, PathArguments, Signature, Token, Type, parse::Parser, punctuated::Punctuated,
+};
 
-pub(super) fn listener(args: TokenStream, function: ItemFn) -> syn::Result<TokenStream> {
-    let options = Punctuated::<Ident, Token![,]>::parse_terminated.parse2(args)?;
+pub(super) fn listener(args: TokenStream, item: Item) -> syn::Result<TokenStream> {
+    let options = Punctuated::<Meta, Token![,]>::parse_terminated.parse2(args)?;
     let mut at_dispatch = false;
+    let mut queued = false;
+    let mut connection = None::<LitStr>;
+    let mut delay = None::<Expr>;
+    let mut job_options = Vec::new();
     for option in options {
-        if option != "at_dispatch" || at_dispatch {
+        let duplicate = match &option {
+            Meta::Path(path) if path.is_ident("at_dispatch") => {
+                std::mem::replace(&mut at_dispatch, true)
+            }
+            Meta::Path(path) if path.is_ident("queued") => std::mem::replace(&mut queued, true),
+            Meta::NameValue(meta) if meta.path.is_ident("connection") => {
+                let Expr::Lit(value) = &meta.value else {
+                    return Err(Error::new_spanned(meta, "connection 需要字符串"));
+                };
+                let syn::Lit::Str(value) = &value.lit else {
+                    return Err(Error::new_spanned(meta, "connection 需要字符串"));
+                };
+                connection.replace(value.clone()).is_some()
+            }
+            Meta::NameValue(meta) if meta.path.is_ident("delay") => {
+                delay.replace(meta.value.clone()).is_some()
+            }
+            _ => {
+                job_options.push(option.clone());
+                false
+            }
+        };
+        if duplicate {
+            return Err(Error::new_spanned(option, "重复的事件监听器选项"));
+        }
+    }
+    if queued {
+        if at_dispatch {
             return Err(Error::new_spanned(
-                option,
-                "listener 支持单个 at_dispatch 选项",
+                item,
+                "queued 与 at_dispatch 不能同时使用",
             ));
         }
-        at_dispatch = true;
+        let options = super::job::options(quote!(#(#job_options),*))?;
+        return queued_listener(item, options, connection, delay);
     }
+    if connection.is_some() || delay.is_some() || !job_options.is_empty() {
+        return Err(Error::new_spanned(item, "队列监听器选项需要 queued"));
+    }
+    let Item::Fn(function) = item else {
+        return Err(Error::new_spanned(item, "监听器 impl 需要 queued"));
+    };
+    sync_listener(function, at_dispatch)
+}
+
+fn sync_listener(function: ItemFn, at_dispatch: bool) -> syn::Result<TokenStream> {
     if !super::plain_async_handler(&function.sig) || function.sig.inputs.is_empty() {
         return Err(Error::new_spanned(
             &function.sig,
@@ -41,6 +86,193 @@ pub(super) fn listener(args: TokenStream, function: ItemFn) -> syn::Result<Token
             }
         }
     })
+}
+
+fn event_type(signature: &Signature) -> syn::Result<&Type> {
+    if let Some(FnArg::Typed(argument)) = signature.inputs.first()
+        && let Type::Path(path) = &*argument.ty
+        && let Some(segment) = path.path.segments.last()
+        && segment.ident == "Event"
+        && let PathArguments::AngleBracketed(arguments) = &segment.arguments
+        && arguments.args.len() == 1
+        && let Some(GenericArgument::Type(event)) = arguments.args.first()
+    {
+        return Ok(event);
+    }
+    Err(Error::new_spanned(
+        signature,
+        "队列监听器需要 Event<T> 作为首个参数",
+    ))
+}
+
+fn queued_call(
+    signature: &Signature,
+    target: TokenStream,
+    failed: bool,
+) -> syn::Result<TokenStream> {
+    if !super::plain_async_handler(signature) {
+        return Err(Error::new_spanned(
+            signature,
+            "队列监听器需要安全的无泛型异步函数",
+        ));
+    }
+    event_type(signature)?;
+    let (resolve, values) = super::job::arguments(signature.inputs.iter().skip(1), failed)?;
+    Ok(quote! {
+        #(#resolve)*
+        ::openrust::queue::__JobResult::into_result(#target(__listener_event, #(#values),*).await)
+    })
+}
+
+fn queued_listener(
+    item: Item,
+    options: super::job::Options,
+    connection: Option<LitStr>,
+    delay: Option<Expr>,
+) -> syn::Result<TokenStream> {
+    let (declaration, ty, ident, event, methods, attributes) = match item {
+        Item::Fn(mut function) => {
+            let ident = function.sig.ident.clone();
+            let event = event_type(&function.sig)?.clone();
+            let call = queued_call(&function.sig, quote!(#ident), false)?;
+            let visibility = std::mem::replace(&mut function.vis, syn::Visibility::Inherited);
+            let attributes = function.attrs.clone();
+            let type_attributes = attributes.iter().filter(|attribute| {
+                attribute.path().is_ident("doc") || attribute.path().is_ident("cfg")
+            });
+            function.attrs.retain(|attr| !attr.path().is_ident("doc"));
+            let declaration = quote! {
+                #(#type_attributes)*
+                #[allow(non_camel_case_types)]
+                #[derive(Debug, Clone, Copy, Default)]
+                #visibility struct #ident;
+            };
+            let methods = quote! {
+                async fn handle(__listener_event: ::openrust::event::Event<Self::Event>, __job_attempt: &::openrust::queue::Attempt) -> ::openrust::Result<()> {
+                    #function
+                    #call
+                }
+            };
+            (
+                declaration,
+                syn::parse_quote!(#ident),
+                ident,
+                event,
+                methods,
+                attributes,
+            )
+        }
+        Item::Impl(implementation) => queued_impl(implementation, options.debounce)?,
+        item => return Err(Error::new_spanned(item, "queued 需要函数或固有 impl")),
+    };
+    let name = options.name.map_or_else(
+        || quote!(concat!(module_path!(), "::", stringify!(#ident))),
+        |name| quote!(#name),
+    );
+    let setters = options.setters;
+    let connection =
+        connection.map(|value| quote!(fn connection() -> Option<&'static str> { Some(#value) }));
+    let delay = delay.map(|value| quote!(fn delay() -> Option<::openrust::time::Moment> { #[allow(unused_imports)] use ::openrust::time::ToSpan as _; Some((#value).into()) }));
+    let cfg: Vec<_> = attributes
+        .iter()
+        .filter(|attr| attr.path().is_ident("cfg"))
+        .collect();
+    Ok(quote! {
+        #declaration
+        #(#cfg)*
+        impl ::openrust::event::QueuedListener for #ty {
+            type Event = #event;
+            const NAME: &'static str = #name;
+            fn options() -> ::openrust::queue::JobOptions {
+                #[allow(unused_imports)] use ::openrust::time::ToSpan as _;
+                ::openrust::queue::JobOptions::new() #(#setters)*
+            }
+            #connection
+            #delay
+            #methods
+        }
+        #(#cfg)*
+        ::openrust::queue::__inventory::submit! { ::openrust::queue::__Registration::new::<::openrust::event::Queued<#ty>>() }
+        #(#cfg)*
+        ::openrust::event::__inventory::submit! {
+            ::openrust::event::__Registration {
+                crate_name: ::core::env!("CARGO_CRATE_NAME"),
+                name: ::std::any::type_name::<#ty>,
+                register: |events| { events.__listen_queued::<#ty>(); },
+            }
+        }
+    })
+}
+
+type QueuedImpl = (
+    TokenStream,
+    Type,
+    Ident,
+    Type,
+    TokenStream,
+    Vec<syn::Attribute>,
+);
+
+fn queued_impl(implementation: ItemImpl, debounce: bool) -> syn::Result<QueuedImpl> {
+    if implementation.trait_.is_some()
+        || !implementation.generics.params.is_empty()
+        || implementation.generics.where_clause.is_some()
+    {
+        return Err(Error::new_spanned(
+            implementation,
+            "队列监听器需要无泛型的固有 impl",
+        ));
+    }
+    let ty = *implementation.self_ty.clone();
+    let Type::Path(path) = &ty else {
+        return Err(Error::new_spanned(ty, "队列监听器需要具名结构体"));
+    };
+    let ident = path.path.segments.last().unwrap().ident.clone();
+    let method = |name: &str| {
+        implementation.items.iter().find_map(|item| match item {
+            ImplItem::Fn(function) if function.sig.ident == name => Some(function),
+            _ => None,
+        })
+    };
+    let handle = method("handle")
+        .ok_or_else(|| Error::new_spanned(&ty, "队列监听器需要 async handle 方法"))?;
+    let event = event_type(&handle.sig)?.clone();
+    let call = queued_call(&handle.sig, quote!(<#ty>::handle), false)?;
+    let mut methods = quote! {
+        async fn handle(__listener_event: ::openrust::event::Event<Self::Event>, __job_attempt: &::openrust::queue::Attempt) -> ::openrust::Result<()> { #call }
+    };
+    if let Some(failed) = method("failed") {
+        let call = queued_call(&failed.sig, quote!(<#ty>::failed), true)?;
+        methods.extend(quote! {
+            async fn failed(__listener_event: ::openrust::event::Event<Self::Event>, __job_error: &::openrust::Error, __job_attempt: &::openrust::queue::Attempt) -> ::openrust::Result<()> { #call }
+        });
+    }
+    for name in ["should_queue", "middleware", "debounce_id"] {
+        let Some(function) = method(name) else {
+            continue;
+        };
+        let sig = &function.sig;
+        if !super::plain_function(sig) || sig.asyncness.is_some() || sig.inputs.len() != 1 {
+            return Err(Error::new_spanned(
+                sig,
+                "队列监听器选项方法需要同步的事件引用参数",
+            ));
+        }
+        methods.extend(match name {
+            "should_queue" => quote!(fn should_queue(event: &Self::Event) -> bool { <#ty>::should_queue(event) }),
+            "middleware" => quote!(fn middleware(event: &Self::Event) -> ::openrust::queue::MiddlewareGroup { ::openrust::queue::IntoMiddleware::into_group(<#ty>::middleware(event)) }),
+            _ if debounce => quote!(fn debounce_id(event: &Self::Event) -> String { ::std::string::ToString::to_string(&<#ty>::debounce_id(event)) }),
+            _ => return Err(Error::new_spanned(sig, "debounce_id 需要 debounce_for")),
+        });
+    }
+    Ok((
+        quote!(#implementation),
+        ty,
+        ident,
+        event,
+        methods,
+        implementation.attrs,
+    ))
 }
 
 pub(super) fn derive(event: DeriveInput) -> syn::Result<TokenStream> {
