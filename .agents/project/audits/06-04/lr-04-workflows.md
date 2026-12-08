@@ -467,3 +467,8 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `29abbb7235d2f310a3d9e678cb536b089db739a5` 接续，验证同应用 HTTP 同步／后台事件与 Artisan 派发共享记录、两个独立应用隔离、非顺序释放及谓词重入。失败断言补充实际记录类型与匹配数量，专项实际捕获失败诊断。
 - Rust 1.95.0／WSL2 专项一项及完整 SQLite／Redis 类型化消费者 45 项通过，两个独立进程 fixture 保持 ignored。三语文档构建、两种部署路径六项浏览器检查及改动 Rust 文件格式检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-fake-isolation/`。继续 BroadcastFake、并发及剩余失败路径。
+
+## 类型化广播测试替身
+
+- 从 `05a1f7ebbb754de6e3801ffc54c2c24ca085c666` 接续，核对固定上游 `crates/events/src/broadcast/fake.rs` 与 `tests/broadcast.rs`。实现类型化广播的 `broadcast::fake()`、`BroadcastFake`、`Broadcasted`、按类型及名称查询、断言与嵌套恢复。验证实际监听器继续运行、事务提交与回滚、广播和队列连接异常、事件替身优先拦截、广播负载及频道和 Socket ID 元数据。
+- Rust 1.95.0／WSL2 下关闭 Inertia feature 的广播消费者七项、完整 SQLite／Redis 类型化消费者 45 项、三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-broadcast-fake/`。匿名广播入口、独立应用、并发及启用 Inertia feature 的替身验证继续开放。

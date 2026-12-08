@@ -42,6 +42,33 @@ impl UniqueBroadcast {
 }
 
 impl BroadcastEvent {
+    pub(crate) fn recordings(
+        &self,
+        default: &str,
+        queued: bool,
+    ) -> Vec<crate::broadcast::Broadcasted> {
+        let make = |connection: &str| crate::broadcast::Broadcasted {
+            name: self.event.clone(),
+            channels: self
+                .channels
+                .iter()
+                .map(|channel| channel.wire_name().into_owned())
+                .collect(),
+            payload: serde_json::Value::Object(self.payload.clone()),
+            socket: self.socket.clone(),
+            connection: connection.to_owned(),
+            queued,
+        };
+        if self.connections.is_empty() {
+            vec![make(default)]
+        } else {
+            self.connections
+                .iter()
+                .map(|connection| make(connection))
+                .collect()
+        }
+    }
+
     #[cfg(feature = "inertia")]
     pub(crate) fn with_live_props(mut self, props: BroadcastPayload) -> BroadcastResult<Self> {
         self.payload = with_inertia_props(self.payload, props)?;

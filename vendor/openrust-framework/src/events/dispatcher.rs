@@ -94,6 +94,7 @@ pub struct Dispatcher {
     owner: Weak<Container>,
     pushed: Arc<PushedEvents>,
     pub(crate) typed_fakes: Arc<crate::event::fake::Fakes>,
+    pub(crate) broadcast_fakes: Arc<crate::broadcast::fake::Fakes>,
 }
 
 impl Dispatcher {
@@ -568,10 +569,45 @@ impl Dispatcher {
         &self,
         delivery: BroadcastEvent,
         immediately: bool,
+        event_type: TypeId,
         name: &'static str,
         connection: Option<String>,
         queue: Option<String>,
     ) -> EventResult<()> {
+        if let Some(recording) = self.broadcast_fakes.active() {
+            let owner = self.owner.upgrade().ok_or(EventError::QueueUnavailable)?;
+            let config = owner.config()?;
+            let default = match config.get("broadcasting.default") {
+                Some(serde_json::Value::String(name)) => name,
+                None => "null".into(),
+                Some(_) => {
+                    return Err(EventError::Broadcast(
+                        BroadcastException::InvalidConnection("default".into()),
+                    ));
+                }
+            };
+            let factory = owner.make::<dyn BroadcastFactory>()?;
+            let records = delivery.recordings(&default, !immediately);
+            for record in &records {
+                factory
+                    .connection(Some(&record.connection))
+                    .map_err(EventError::Broadcast)?;
+            }
+            if !immediately {
+                let connection = connection.or_else(|| {
+                    config
+                        .get("broadcasting.queue_connection")
+                        .and_then(|value| value.as_str().map(str::to_owned))
+                });
+                self.queue()?
+                    .connection(connection.as_deref())
+                    .map_err(EventError::Queue)?;
+            }
+            for record in records {
+                recording.record(Some(event_type), record);
+            }
+            return Ok(());
+        }
         if immediately {
             let owner = self.owner.upgrade().ok_or(EventError::QueueUnavailable)?;
             let factory = owner.make::<dyn BroadcastFactory>()?;

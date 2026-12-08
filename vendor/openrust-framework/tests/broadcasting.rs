@@ -917,6 +917,111 @@ async fn typed_event_fake_intercepts_broadcast_before_delivery() {
 }
 
 #[tokio::test]
+async fn typed_broadcast_fake_records_delivery_without_queueing_or_publishing() {
+    let recorder = Arc::new(Recorder::default());
+    let root = tempfile::tempdir().unwrap();
+    let mut app = application_at(recorder.clone(), root.path());
+    app.boot().await.unwrap();
+    let db = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    create_jobs(&db).await;
+    app.scope(async {
+        use openrust::broadcast;
+        let received = Arc::new(Mutex::new(Vec::new()));
+        openrust::event::Dispatcher::current().unwrap().listen({
+            let received = received.clone();
+            move |event: openrust::event::Event<TypedQueuedNotice>| {
+                let received = received.clone();
+                async move {
+                    received.lock().unwrap().push(event.id);
+                }
+            }
+        });
+        let fake = broadcast::fake();
+        broadcast::event(TypedBroadcastNotice {
+            id: 42,
+            internal: "hidden".into(),
+            private: "private".into(),
+        })
+        .except_socket("12.34")
+        .await
+        .unwrap();
+        fake.assert_broadcasted_where::<TypedBroadcastNotice>(|delivery| {
+            delivery.channels == ["news", "private-orders.42", "presence-rooms.42"]
+                && delivery.payload == json!({"order_id": 42})
+                && delivery.socket.as_deref() == Some("12.34")
+                && delivery.connection == "probe"
+                && !delivery.queued
+        });
+        assert_eq!(fake.broadcast_named("order.updated").len(), 1);
+        let mut rollback = Db::begin_transaction().await.unwrap();
+        rollback
+            .scope(|_| {
+                Box::pin(async {
+                    TypedQueuedNotice { id: 40 }.dispatch().await.unwrap();
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+        rollback.roll_back(None).await.unwrap();
+        fake.assert_not_broadcasted::<TypedQueuedNotice>();
+        let mut tx = Db::begin_transaction().await.unwrap();
+        tx.scope(|_| {
+            Box::pin(async {
+                TypedQueuedNotice { id: 43 }.dispatch().await.unwrap();
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        fake.assert_not_broadcasted::<TypedQueuedNotice>();
+        tx.commit().await.unwrap();
+        fake.assert_broadcasted::<TypedQueuedNotice>()
+            .assert_broadcasted_where::<TypedQueuedNotice>(|delivery| delivery.queued);
+        assert!(
+            broadcast::event(TypedQueuedNotice { id: 44 })
+                .via("missing")
+                .await
+                .is_err()
+        );
+        assert!(
+            broadcast::event(TypedQueuedNotice { id: 44 })
+                .on_connection("missing")
+                .await
+                .is_err()
+        );
+        fake.assert_broadcasted_times::<TypedQueuedNotice>(1);
+        let event_fake = openrust::event::fake();
+        TypedQueuedNotice { id: 45 }.dispatch().await.unwrap();
+        event_fake.assert_dispatched::<TypedQueuedNotice>();
+        fake.assert_broadcasted_times::<TypedQueuedNotice>(1);
+        drop(event_fake);
+        let nested = broadcast::fake();
+        TypedQueuedNotice { id: 46 }.dispatch().await.unwrap();
+        nested.assert_broadcasted_times::<TypedQueuedNotice>(1);
+        fake.assert_broadcasted_times::<TypedQueuedNotice>(1);
+        drop(nested);
+        TypedQueuedNotice { id: 47 }.dispatch().await.unwrap();
+        fake.assert_broadcasted_times::<TypedQueuedNotice>(2);
+        assert_eq!(*received.lock().unwrap(), [43, 46, 47]);
+        assert!(recorder.delivered.lock().unwrap().is_empty());
+    })
+    .await;
+    let queue = app
+        .make::<QueueManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    assert_eq!(queue.size(Some("default")).await.unwrap(), 0);
+}
+
+#[tokio::test]
 async fn broadcast_deliveries_respect_transaction_boundaries_and_queue_retry() {
     let recorder = Arc::new(Recorder::default());
     let mut app = application(recorder.clone());

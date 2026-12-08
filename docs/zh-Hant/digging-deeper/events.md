@@ -132,6 +132,8 @@ fn discover_events() -> DiscoverEvents {
 
 HTTP 請求、Artisan 命令和應用程式作用域共用同一個活動的型別化事件替身。不同的應用程式執行個體分別記錄各自的事件。
 
+使用 `broadcast::fake()` 記錄型別化廣播，同時保持事件監聽器執行。`BroadcastFake::broadcasted::<E>()` 和 `broadcast_named` 傳回廣播快照，包括廣播名稱、頻道、JSON 酬載、排除的 Socket ID、廣播連線和是否透過佇列投遞。使用 `assert_broadcasted`、`assert_broadcasted_where`、`assert_broadcasted_times`、`assert_not_broadcasted` 和 `assert_nothing_broadcasted` 檢查記錄。為相應事件型別安裝事件替身時，也會攔截廣播本身。
+
 `TestApp::fake_events` 在目前的測試應用程式記錄選定的事件派發。處於應用程式作用域時也可呼叫 `Event::fake`。傳入空切片以選取所有事件，傳入完整事件名稱限定範圍，或呼叫 `except` 讓指定事件繼續交給監聽器。
 
 ```rust

@@ -1,5 +1,8 @@
 //! 类型化广播事件。
 
+pub(crate) mod fake;
+pub use fake::{BroadcastFake, Broadcasted, fake};
+
 use std::{
     any::{Any, TypeId},
     future::Future,
@@ -282,6 +285,7 @@ impl __Registration {
                 .deliver_typed_broadcast(
                     delivery,
                     self.immediately,
+                    TypeId::of::<E>(),
                     std::any::type_name::<E>(),
                     options.queue_connection,
                     options.queue,

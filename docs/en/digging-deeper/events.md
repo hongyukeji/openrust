@@ -132,6 +132,8 @@ For typed events, install `event::fake()` inside the application scope and retai
 
 HTTP requests, Artisan commands and application scopes share the same active typed event fake. Separate application instances have independent recordings.
 
+Use `broadcast::fake()` to record typed broadcasts while allowing event listeners to run. `BroadcastFake::broadcasted::<E>()` and `broadcast_named` return snapshots containing the wire name, channels, JSON payload, excluded socket, connection and whether delivery would use the queue. Use the `assert_broadcasted`, `assert_broadcasted_where`, `assert_broadcasted_times`, `assert_not_broadcasted` and `assert_nothing_broadcasted` methods to check the records. The event fake also suppresses the broadcast itself when installed for that event type.
+
 `TestApp::fake_events` records selected dispatches in the fixture. Inside an active application scope you can also use `Event::fake`. Use an empty slice to select every event. Pass exact event names to limit the fake, or call `except` to let selected events reach their listeners.
 
 ```rust
