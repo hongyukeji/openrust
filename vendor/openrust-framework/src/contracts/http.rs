@@ -24,6 +24,11 @@ pub trait Middleware: Any + Send + Sync {
         Any::type_id(self)
     }
 
+    #[doc(hidden)]
+    fn matches_middleware_type(&self, id: std::any::TypeId) -> bool {
+        self.middleware_type_id() == id
+    }
+
     /// Returns the concrete middleware type for diagnostic output.
     fn middleware_type_name(&self) -> &'static str {
         std::any::type_name::<Self>()

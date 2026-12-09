@@ -119,6 +119,24 @@ Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 
 multipart 表单需要把 `_method` 放在首个文件字段前。没有声明长度或超过全局缓冲额度的 URL 编码表单，可通过请求头或查询参数指定覆写方法。应用需要自定义策略时，使用 `MethodOverride::new`。
 
+## Tower 层 {#tower-layers}
+
+用 `openrust::http::layer` 包装服务错误类型为 `Infallible` 的 Tower 层，可将它添加到单条路由、路由组或资源动作。Tower 层接收原生 HTTP 请求。请求继续向下传递时，处理器在当前应用和请求作用域内运行。可用 `without_middleware_type` 按实际层类型排除继承的层。
+
+```rust
+use openrust::{http::{Body, layer}, routing::{Router, RoutingError}};
+use tower::util::MapRequestLayer;
+
+fn routes(route: &mut Router) -> Result<(), RoutingError> {
+    let stamp = MapRequestLayer::new(|mut request: http::Request<Body>| {
+        request.headers_mut().insert("x-app", "notes".parse().unwrap());
+        request
+    });
+    route.get("/status", || async { "Up" })?.middleware(layer(stamp));
+    Ok(())
+}
+```
+
 ## 请求正文字节上限 {#request-body-limits}
 
 `LimitBody` 限制普通正文的字节数，以及 multipart 文本字段的总字节数。`LimitUploads` 限制整个 multipart 正文，包括文件和分隔边界。路由配置优先，其次是路由组和全局中间件。声明长度超限时，在执行路由中间件前返回 HTTP 413。没有声明长度的正文在读取时检查。

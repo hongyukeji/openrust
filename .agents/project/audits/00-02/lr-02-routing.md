@@ -174,6 +174,14 @@ WSL2／Rust 1.95.0 的 SQLite 路由套件通过 3 项。声明式直取的实�
 
 根应用与框架的 597 个测试目标通过编译检查。全工作区格式检查通过，定向 Clippy 沿用六类已有诊断例外。
 
+### Tower 路由中间件
+
+对照固定 Laravel Rust `crates/http/src/http/middleware/pipeline.rs` 的 `Layer`、`layer` 和 Tower 0.5.3 的 `Layer`、`Service` 契约。加入公开的 `http::layer`，复用锁定的 Tower 版本及 Axum `Route`，可用于路由、路由组、处理器资源和已有 `IntoMiddleware` 组合。层可修改原生请求、提前返回响应或包装下游响应。单次下游调用继续在原 OpenRust 请求任务中运行，保留已有绑定、会话和异常处理。按层类型或包装类型排除。已解析的 multipart 数据继续交给下游，普通正文可由层改写。传输层提前打开延迟文件并执行既有文件响应准备逻辑。全局入口及专用文件、流式层组合仍需独立验证。
+
+基于 `5f05b4683` 叠加本批源码，在 WSL2／Rust 1.95.0 运行 `controller_resource_registration`、`implicit_route_model`、`request_route_limits`，17 项通过。HTTP 验证请求和响应头、正文替换、层短路返回 403、按两种类型排除、双层请求中的会话续用及响应 Cookie。SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 的声明式模型消费者通过，含 Tower 层资源中的父子键作用域与跨父记录拒绝。三语站点构建、六项浏览器访问及三个提取示例编译通过。日志位于 `target/tmp/rel-v01-wsl/lr02-tower-layer/`。
+
+根应用与框架的 597 个测试目标通过编译检查。全工作区格式检查通过，定向 Clippy 沿用六类已有诊断例外。隔离 Linux 构建盘在持有 Cargo 锁后删除了四个已被替代的编译文件，空闲空间由 599 MiB 恢复到约 1.7 GiB。
+
 ## 路由处理器诊断
 
 对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。

@@ -335,6 +335,7 @@ async fn declared_models_resolve_through_the_previous_parameter() {
                 router.prefix("handlers").group(|route| {
                     route
                         .resource("sections.stories", Resource::new().show(story))
+                        .middleware(openrust::http::layer(tower::layer::util::Identity::new()))
                         .scope_bindings();
                     Ok(())
                 })?;

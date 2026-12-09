@@ -9,10 +9,14 @@ use std::{
 
 use axum::{Router as TransportRouter, extract::State};
 use openrust::{
-    contracts::http::{Kernel as _, Middleware},
+    contracts::{
+        http::{Kernel as _, Middleware},
+        session::Session as _,
+    },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{
-        HttpError, HttpFuture, MiddlewareGroup, Next, Request, Response, StatusCode,
+        Body, HttpError, HttpFuture, Layer, MiddlewareGroup, Next, Request, Response, StatusCode,
+        layer,
         middleware::{LimitBody, LimitUploads},
     },
     routing::{Action, Resource, Router, RoutingError},
@@ -22,6 +26,212 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 struct ReadInMiddleware(Arc<AtomicUsize>);
+
+#[derive(Clone)]
+struct InspectLayer;
+
+#[derive(Clone)]
+struct InspectService<S>(S);
+
+impl<S> tower::Layer<S> for InspectLayer {
+    type Service = InspectService<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        InspectService(inner)
+    }
+}
+
+impl<S> tower::Service<::http::Request<Body>> for InspectService<S>
+where
+    S: tower::Service<
+            ::http::Request<Body>,
+            Response = ::http::Response<Body>,
+            Error = std::convert::Infallible,
+        >,
+    S::Future: Send + 'static,
+{
+    type Response = ::http::Response<Body>;
+    type Error = std::convert::Infallible;
+    type Future = HttpFuture<'static, Result<Self::Response, Self::Error>>;
+
+    fn poll_ready(
+        &mut self,
+        context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
+        self.0.poll_ready(context)
+    }
+
+    fn call(&mut self, mut request: ::http::Request<Body>) -> Self::Future {
+        if request.headers().contains_key("x-short-circuit") {
+            return Box::pin(async {
+                let mut response = ::http::Response::new(Body::from("stopped by layer"));
+                *response.status_mut() = StatusCode::FORBIDDEN;
+                Ok(response)
+            });
+        }
+        if request.headers().contains_key("x-rewrite") {
+            request.headers_mut().insert("content-length", 3.into());
+            *request.body_mut() = Body::from("new");
+        }
+        request
+            .headers_mut()
+            .insert("x-tower-in", "visible".parse().unwrap());
+        let inner = self.0.call(request);
+        Box::pin(async move {
+            let mut response = inner.await?;
+            response
+                .headers_mut()
+                .insert("x-tower-out", "visible".parse().unwrap());
+            Ok(response)
+        })
+    }
+}
+
+fn layered_item(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let key = request.route("item").unwrap().to_owned();
+        let trace = request.header("x-tower-in")?.map(str::to_owned);
+        let payload = request.body_bytes().await?;
+        Response::json(
+            StatusCode::OK,
+            json!([key, trace, String::from_utf8_lossy(&payload)]),
+        )
+    })
+}
+
+#[tokio::test]
+async fn tower_layer_forwards_resources_and_can_be_excluded_by_type() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().routes(|route: &mut Router| {
+            route.middleware(layer(InspectLayer)).group(|route| {
+                route
+                    .resource(
+                        "items",
+                        Resource::new().update(layered_item).show(layered_item),
+                    )
+                    .middleware_for(Action::Update, LimitBody::bytes(8))
+                    .without_middleware_for::<Layer<InspectLayer>>(Action::Show)
+                    .register()?;
+                route
+                    .get("/excluded/{item}", layered_item)?
+                    .without_middleware_type::<InspectLayer>();
+                Ok(())
+            })
+        }))
+    })
+    .unwrap();
+
+    for (method, path, header, status, json) in [
+        (
+            "PUT",
+            "/items/42",
+            "x-rewrite",
+            200,
+            Some(json!(["42", "visible", "new"])),
+        ),
+        ("PUT", "/items/42", "x-short-circuit", 403, None),
+        (
+            "GET",
+            "/items/42",
+            "x-other",
+            200,
+            Some(json!(["42", null, "old"])),
+        ),
+        (
+            "GET",
+            "/excluded/42",
+            "x-other",
+            200,
+            Some(json!(["42", null, "old"])),
+        ),
+    ] {
+        let response = app
+            .call(
+                ::http::Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header(header, "1")
+                    .header("content-type", "text/plain")
+                    .body(Body::from("old"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        response.assert_status(status);
+        if let Some(json) = json {
+            response.assert_exact_json(json);
+        }
+        if header == "x-rewrite" {
+            response.assert_header("x-tower-out", "visible");
+        } else {
+            response.assert_header_missing("x-tower-out");
+        }
+    }
+}
+
+fn layered_session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let visits = request
+            .session()?
+            .get("visits")
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+            + 1;
+        request.session_mut()?.put("visits", json!(visits))?;
+        Ok(Response::json(StatusCode::OK, visits)?
+            .with_cookie(openrust::cookie::Cookie::new("layer-value", "kept")))
+    })
+}
+
+#[tokio::test]
+async fn tower_layer_preserves_web_session_and_response_cookie() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        json!({"env":"testing","locale":"en","key":"a".repeat(32)}),
+                    ),
+                    (
+                        "session".into(),
+                        json!({"driver":"array","cookie":"layer-session","lottery":[0,100]}),
+                    ),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|route: &mut Router| {
+                route
+                    .get("/layer-session", layered_session)?
+                    .middleware((layer(InspectLayer), layer(InspectLayer)));
+                Ok(())
+            }))
+    })
+    .unwrap();
+
+    let response = app.get("/layer-session").await.unwrap();
+    response
+        .assert_exact_json(1)
+        .assert_cookie("layer-value", Some("kept"))
+        .assert_session_has("visits", Some(&json!(1)));
+    let cookie = response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find(|value| value.starts_with("layer-session="))
+        .unwrap();
+    let cookie = cookie.split_once(';').unwrap().0;
+    app.call(
+        ::http::Request::get("/layer-session")
+            .header("cookie", cookie)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+    .unwrap()
+    .assert_exact_json(2);
+}
 
 struct BodyTrace(&'static str);
 

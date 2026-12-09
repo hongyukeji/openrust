@@ -201,6 +201,10 @@ impl Response {
         self.into()
     }
 
+    pub(super) fn into_tower_response(self) -> http::Response<Body> {
+        http::Response::from_parts(self.parts, self.body)
+    }
+
     pub(super) fn apply_response_tuple(
         self,
         apply: impl FnOnce(http::Response<Body>) -> http::Response<Body>,

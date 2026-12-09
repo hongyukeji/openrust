@@ -87,6 +87,41 @@ impl FromRequest for Request {
 }
 
 impl Request {
+    pub(in crate::http) fn for_tower_layer(&mut self) -> NativeRequest<Body> {
+        let body = match &self.raw_input {
+            RawBody::Ready(bytes) => Body::from(bytes.clone()),
+            _ => self.take_raw_body(),
+        };
+        NativeRequest::from_parts(self.parts.clone(), body)
+    }
+
+    pub(in crate::http) fn resume_after_tower_layer(&mut self, request: NativeRequest<Body>) {
+        use http_body::Body as _;
+
+        let (parts, body) = request.into_parts();
+        if self.parts.uri.query() != parts.uri.query() {
+            self.query_cache.take();
+            self.query_input = None;
+        }
+        if self.parts.headers != parts.headers {
+            self.invalidate_header_caches();
+        }
+        let multipart_parsed = self.payload_input.as_ref().is_some_and(Result::is_ok)
+            && self
+                .media_type()
+                .is_ok_and(|media| media == "multipart/form-data")
+            && self.parts.headers.get(http::header::CONTENT_TYPE)
+                == parts.headers.get(http::header::CONTENT_TYPE);
+        if !multipart_parsed || !body.is_end_stream() {
+            self.raw_input = RawBody::Unread;
+            self.payload_input = None;
+            self.form_input = None;
+            self.json_input = None;
+        }
+        self.parts = parts;
+        *self.body_mut() = body;
+    }
+
     /// 包装原生请求，恢复同一请求经 `into_http` 转交的输入缓存。
     pub fn from_http(request: NativeRequest<Body>) -> Self {
         let (mut parts, body) = request.into_parts();

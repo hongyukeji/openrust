@@ -128,6 +128,7 @@ tokio = { version = "1.54.1", features = ["fs", "io-util", "macros", "net", "pro
 tokio-stream = { version = "0.1", features = ["net"] }
 tiberius = { version = "=0.13.0", default-features = false, features = ["tds73", "time", "rustls"] }
 tokio-util = { version = "0.7.20", features = ["compat", "io", "rt"] }
+tower = { version = "0.5.3", features = ["util"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 
 tonic = { version = "~0.14.6", default-features = false, features = ["channel", "codegen", "router", "server", "tls-ring"] }

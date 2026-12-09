@@ -119,6 +119,24 @@ The global `SpoofMethods` middleware allows a POST form to select PUT, PATCH, or
 
 For multipart forms, place `_method` before the first file. For URL-encoded forms without a declared length or larger than the global buffered-body budget, use the header or query parameter. Use `MethodOverride::new` only when an application needs an explicit policy.
 
+## Tower layers {#tower-layers}
+
+Wrap an infallible Tower layer with `openrust::http::layer` to use it on a route, route group, or resource action. The layer receives the native HTTP request. If it forwards the request, the handler runs in the existing application and request scope. Use the underlying layer type with `without_middleware_type` to exclude an inherited layer.
+
+```rust
+use openrust::{http::{Body, layer}, routing::{Router, RoutingError}};
+use tower::util::MapRequestLayer;
+
+fn routes(route: &mut Router) -> Result<(), RoutingError> {
+    let stamp = MapRequestLayer::new(|mut request: http::Request<Body>| {
+        request.headers_mut().insert("x-app", "notes".parse().unwrap());
+        request
+    });
+    route.get("/status", || async { "Up" })?.middleware(layer(stamp));
+    Ok(())
+}
+```
+
 ## Request body limits {#request-body-limits}
 
 Use `LimitBody` for ordinary bodies and the combined bytes of multipart text fields. Use `LimitUploads` for the whole multipart body, including files and boundaries. Limits set on a route take precedence over its group and global middleware. A declared length over the effective limit produces HTTP 413 before route middleware runs. Bodies without a declared length are checked while being read.
