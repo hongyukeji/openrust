@@ -41,3 +41,6 @@
 - Rust 1.95.0／WSL2，`--test blade_facade` 7 项通过，覆盖实际 HTTP 渲染成功、结构体属性、序列化错误和非映射输入的 500、空值和独立渲染失败。三语文档构建及六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr01-serialized-view/`。
 - 从 `e413ca5cd2d581b448443cb46cd26b9e788176a1` 接续，核对固定上游 `crates/http/src/view/mod.rs` 的 data 宏。宏借用输入，支持原生值、非 Clone 的 Serialize 结构体、数组、嵌套数据和渲染阶段的错误。宏返回携带错误的 `ViewBindings`，既有 `ViewData` 映射仍可传入 `View::with_data`。固定上游双参数视图函数签名继续核对。
 - Rust 1.95.0／WSL2，`--test blade_facade` 7 项通过。HTTP 响应验证混合数据、数组、嵌套结构和失败 500，独立渲染验证序列化错误，原生非有限数仍为 Number。三语文档构建及根路径和子路径共六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-data-mixed/`。
+- 从 `49f4b1eecc62be4de486d7797884e5bb9fe14a1d` 接续，对齐固定上游 `view(name, data)` 公开函数。开发期已有单参数消费者统一迁移为 `view(name, ())`，同步应用骨架、Inertia、组件生成器、测试及三语示例。结构体、映射、data 宏或空值作为第二参数，保留原生 Blade 对象和非有限数的 `with_data` 入口，二者的底层 JSON 与原生值转换边界在 Prelude 文档声明。
+- Rust 1.95.0／WSL2，`--test blade_facade --test view_finder --test view_native_values` 共 18 项通过，覆盖 HTTP 序列化与失败响应、模板定位、并发请求隔离、原生值和 JSON 边界。三语站点构建及六项浏览器检查通过。脚本 `target/tmp/rel-v01-wsl/lr01-view-signature/`。
+- 默认应用 `-p openrust --no-default-features --test welcome` 38 项通过，覆盖首页渲染、真实 TCP 内的会话及 CSRF、多语言视图和错误路径。首轮因验收镜像内部仅余 431 MiB 而编译失败，确认构建退出后由 Cargo 回收框架编译产物 6.4 GiB，镜像内部可用 6.8 GiB，重新执行通过。应用、框架之外的全部验收组合仍随专项接续。

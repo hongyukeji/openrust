@@ -325,7 +325,7 @@ fn view_contracts_resolve_files_namespaces_and_engines() {
 }
 
 fn runtime_css_view() -> openrust::view::View {
-    openrust::view::view("runtime_css")
+    openrust::view::view("runtime_css", ())
         .with("caption", "<tag>")
         .with(
             "classes",
@@ -510,61 +510,63 @@ async fn layouts_and_composers_isolate_concurrent_http_requests() {
             }))].into())
             })
             .with_routing(Routing::default().web(|| {
-                Route::get("/page", || view("page").with("title", "route"))?;
-                Route::get("/plain", || view("layout"))?;
+                Route::get("/page", || view("page", ()).with("title", "route"))?;
+                Route::get("/plain", || view("layout", ()))?;
                 Route::get("/contract", contract_route)?;
-                Route::get("/missing-include", || view("missing_include"))?;
+                Route::get("/missing-include", || view("missing_include", ()))?;
                 Route::get("/loops", || {
-                    view("loops").with(
+                    view("loops", ()).with(
                         "groups",
                         serde_json::json!({"<first>": ["<&", "two"], "second": []}),
                     )
                 })?;
-                Route::get("/broken-loop", || view("broken_loop"))?;
+                Route::get("/broken-loop", || view("broken_loop", ()))?;
                 Route::get("/dynamic", || {
-                    view("dynamic")
+                    view("dynamic", ())
                         .with("componentName", "accordion")
                         .with("label", "<title>")
                 })?;
                 Route::get("/dynamic-invalid", || {
-                    view("dynamic").with("componentName", "../accordion")
+                    view("dynamic", ()).with("componentName", "../accordion")
                 })?;
                 Route::get("/dynamic-missing", || {
-                    view("dynamic").with("componentName", "missing")
+                    view("dynamic", ()).with("componentName", "missing")
                 })?;
-                Route::get("/props", || view("props").with("userValue", "\"<&"))?;
-                Route::get("/invalid-props", || view("invalid_props"))?;
+                Route::get("/props", || view("props", ()).with("userValue", "\"<&"))?;
+                Route::get("/invalid-props", || view("invalid_props", ()))?;
                 Route::get("/invalid-attributes", || {
-                    view("invalid_attributes").with("array", serde_json::json!([1, 2]))
+                    view("invalid_attributes", ()).with("array", serde_json::json!([1, 2]))
                 })?;
-                Route::get("/stacks", || view("stacks"))?;
-                Route::get("/empty-stack", || view("stack_layout"))?;
-                Route::get("/broken-stack", || view("broken_stack"))?;
-                Route::get("/fragment", || view("fragment_page").fragment("left"))?;
+                Route::get("/stacks", || view("stacks", ()))?;
+                Route::get("/empty-stack", || view("stack_layout", ()))?;
+                Route::get("/broken-stack", || view("broken_stack", ()))?;
+                Route::get("/fragment", || view("fragment_page", ()).fragment("left"))?;
                 Route::get("/fragments", || {
-                    view("fragment_page").fragments_if(true, ["right", "missing", "left"])
+                    view("fragment_page", ()).fragments_if(true, ["right", "missing", "left"])
                 })?;
                 Route::get("/full-fragments", || {
-                    view("fragment_page").fragment_if(false, "left")
+                    view("fragment_page", ()).fragment_if(false, "left")
                 })?;
-                Route::get("/all-fragments", || view("fragment_page").all_fragments())?;
+                Route::get("/all-fragments", || {
+                    view("fragment_page", ()).all_fragments()
+                })?;
                 Route::get("/fragment-composed", || {
-                    view("fragment_composed").fragments(["right", "missing", "left", "left"])
+                    view("fragment_composed", ()).fragments(["right", "missing", "left", "left"])
                 })?;
                 Route::get("/all-fragments-composed", || {
-                    view("fragment_composed").all_fragments()
+                    view("fragment_composed", ()).all_fragments()
                 })?;
                 Route::get("/empty-fragments", || {
-                    view("fragment_composed").fragments(Vec::<String>::new())
+                    view("fragment_composed", ()).fragments(Vec::<String>::new())
                 })?;
                 Route::get("/missing-fragment", || {
-                    view("fragment_page").fragment("missing")
+                    view("fragment_page", ()).fragment("missing")
                 })?;
                 Route::get("/broken-fragment", || {
-                    view("broken_fragment").fragment("left")
+                    view("broken_fragment", ()).fragment("left")
                 })?;
                 Route::get("/stream-loop", || {
-                    view("stream_loop")
+                    view("stream_loop", ())
                         .with_iterator("lazy", || {
                             let mut pulled = false;
                             std::iter::from_fn(move || {
@@ -582,25 +584,27 @@ async fn layouts_and_composers_isolate_concurrent_http_requests() {
                         .with_iterator("empty", std::iter::empty)
                 })?;
                 Route::get("/array-expressions", || {
-                    view("array_expressions")
+                    view("array_expressions", ())
                         .with("indexKey", "4")
                         .with("label", "<&")
                 })?;
                 Route::get("/expressions", || {
-                    view("expressions").with("ready", true).with("count", 2)
+                    view("expressions", ()).with("ready", true).with("count", 2)
                 })?;
                 Route::get("/runtime-css", runtime_css_view)?;
-                Route::get("/invalid-expression", || view("invalid_expression"))?;
-                Route::get("/directive", || view("custom_directive").with("text", "<&"))?;
-                Route::get("/broken-directive", || view("broken_directive"))?;
+                Route::get("/invalid-expression", || view("invalid_expression", ()))?;
+                Route::get("/directive", || {
+                    view("custom_directive", ()).with("text", "<&")
+                })?;
+                Route::get("/broken-directive", || view("broken_directive", ()))?;
                 Route::get("/includes", || {
-                    view("includes")
+                    view("includes", ())
                         .with("label", "outer")
                         .with("caller", "caller")
                         .with("values", serde_json::json!({"label":"<map>"}))
                 })?;
                 Route::get("/keyed-includes", || {
-                    view("keyed_includes").with("caller", "outer").with(
+                    view("keyed_includes", ()).with("caller", "outer").with(
                         "candidates",
                         serde_json::json!({
                             "include_row": "missing",
@@ -610,11 +614,11 @@ async fn layouts_and_composers_isolate_concurrent_http_requests() {
                     )
                 })?;
                 Route::get("/missing-keyed-includes", || {
-                    view("missing_keyed_includes")
+                    view("missing_keyed_includes", ())
                         .with("candidates", serde_json::json!({"include_row":"missing"}))
                 })?;
                 Route::get("/section-defaults", || {
-                    view("section_defaults").with("defaultText", "<&")
+                    view("section_defaults", ()).with("defaultText", "<&")
                 })?;
                 Route::get("/stream-each", || {
                     use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
@@ -623,7 +627,7 @@ async fn layouts_and_composers_isolate_concurrent_http_requests() {
                     let empty_runs = Arc::new(AtomicUsize::new(0));
                     let known_runs = Arc::new(AtomicUsize::new(0));
                     let known_pulls = Arc::new(AtomicUsize::new(0));
-                    view("stream_each")
+                    view("stream_each", ())
                         .with("caller", "private")
                         .with_iterator("lazy", {
                             let (runs, pulls) = (runs.clone(), pulls.clone());
@@ -669,46 +673,48 @@ async fn layouts_and_composers_isolate_concurrent_http_requests() {
                             std::iter::empty()
                         })
                 })?;
-                Route::get("/bad-includes", || view("bad_includes"))?;
-                Route::get("/each", || view("each").with("caller", "private"))?;
-                Route::get("/bad-each", || view("bad_each").with("items", false))?;
-                Route::get("/loop-control", || view("loop_control").with("limit", 4))?;
-                Route::get("/bad-loop-control", || view("bad_loop_control"))?;
-                Route::get("/loop-limit", || view("loop_limit"))?;
+                Route::get("/bad-includes", || view("bad_includes", ()))?;
+                Route::get("/each", || view("each", ()).with("caller", "private"))?;
+                Route::get("/bad-each", || view("bad_each", ()).with("items", false))?;
+                Route::get("/loop-control", || {
+                    view("loop_control", ()).with("limit", 4)
+                })?;
+                Route::get("/bad-loop-control", || view("bad_loop_control", ()))?;
+                Route::get("/loop-limit", || view("loop_limit", ()))?;
                 Route::get("/slot-attributes", || {
-                    view("slot_attributes")
+                    view("slot_attributes", ())
                         .with("title", "<Title>")
                         .with("id", "<&")
                         .with("namedSlot", "meta")
                 })?;
-                Route::get("/bad-component", || view("bad_component"))?;
-                Route::get("/bad-attributes", || view("bad_attributes"))?;
-                Route::get("/attribute-values", || view("attribute_values"))?;
-                Route::get("/unknown-filter", || view("unknown_filter"))?;
-                Route::get("/fonts", || view("fonts_all"))?;
+                Route::get("/bad-component", || view("bad_component", ()))?;
+                Route::get("/bad-attributes", || view("bad_attributes", ()))?;
+                Route::get("/attribute-values", || view("attribute_values", ()))?;
+                Route::get("/unknown-filter", || view("unknown_filter", ()))?;
+                Route::get("/fonts", || view("fonts_all", ()))?;
                 Route::get("/font-aliases", || {
-                    view("font_aliases").with("alias", "mono")
+                    view("font_aliases", ()).with("alias", "mono")
                 })?;
-                Route::get("/unknown-font", || view("unknown_font"))?;
+                Route::get("/unknown-font", || view("unknown_font", ()))?;
                 Route::get("/echo-formatters", || {
-                    view("echo_formatters")
+                    view("echo_formatters", ())
                         .with_stringable("price", &Price(42))
                         .unwrap()
                         .with("items", serde_json::json!(["<one>", "two"]))
                 })?;
-                Route::get("/custom-condition", || view("custom_condition"))?;
-                Route::get("/bad-condition", || view("bad_condition"))?;
-                Route::get("/switch", || view("switch_cases"))?;
-                Route::get("/bad-switch", || view("bad_switch"))?;
-                Route::get("/aware", || view("aware_page").with("color", "<blue>"))?;
+                Route::get("/custom-condition", || view("custom_condition", ()))?;
+                Route::get("/bad-condition", || view("bad_condition", ()))?;
+                Route::get("/switch", || view("switch_cases", ()))?;
+                Route::get("/bad-switch", || view("bad_switch", ()))?;
+                Route::get("/aware", || view("aware_page", ()).with("color", "<blue>"))?;
                 Route::get("/anonymous-mounts", || {
-                    view("anonymous_mounts").with("dynamic", "external::notice")
+                    view("anonymous_mounts", ()).with("dynamic", "external::notice")
                 })?;
-                Route::get("/anonymous-missing", || view("anonymous_missing"))?;
-                Route::get("/blade-auth/{state}", || view("blade_auth"))?;
-                Route::get("/blade-auth-failed", || view("blade_auth_failed"))?;
+                Route::get("/anonymous-missing", || view("anonymous_missing", ()))?;
+                Route::get("/blade-auth/{state}", || view("blade_auth", ()))?;
+                Route::get("/blade-auth-failed", || view("blade_auth_failed", ()))?;
                 Route::get("/blade-gate/{state}", || {
-                    view("blade_gate")
+                    view("blade_gate", ())
                         .with_gate_argument("subject", Price(42))
                         .with_gate_argument("target", PolicyTarget::of::<Price>())
                         .with("label", "retail")
@@ -717,27 +723,28 @@ async fn layouts_and_composers_isolate_concurrent_http_requests() {
                             serde_json::json!(["absent", "preview", "error"]),
                         )
                 })?;
-                Route::get("/bad-gate", || view("bad_gate"))?;
-                Route::get("/gate-error", || view("gate_error"))?;
+                Route::get("/bad-gate", || view("bad_gate", ()))?;
+                Route::get("/gate-error", || view("gate_error", ()))?;
                 Route::get("/layout-fallback", || {
-                    view("layout_fallback").with("site", "parent")
+                    view("layout_fallback", ()).with("site", "parent")
                 })?;
-                Route::get("/bad-push", || view("bad_push"))?;
-                Route::get("/view-injection", || view("view_injection"))?;
+                Route::get("/bad-push", || view("bad_push", ()))?;
+                Route::get("/view-injection", || view("view_injection", ()))?;
                 Route::get("/encoded", || {
-                    view("encoded").with("message", "<&amp; &copy; &#X27; &apos; &#x110000; &copy")
+                    view("encoded", ())
+                        .with("message", "<&amp; &copy; &#X27; &apos; &#x110000; &copy")
                 })?;
-                Route::get("/missing-view-service", || view("missing_view_service"))?;
+                Route::get("/missing-view-service", || view("missing_view_service", ()))?;
                 Route::get("/scoped-slot", || {
-                    view("scoped_slot").with("component", "outside")
+                    view("scoped_slot", ()).with("component", "outside")
                 })?;
                 Route::get("/javascript", || {
                     let text = "</script><b>'&\"\n\u{2028}";
-                    view("javascript")
+                    view("javascript", ())
                         .with("text", text)
                         .with("payload", serde_json::json!({"text": text}))
                 })?;
-                Route::get("/broken", || view("broken"))?;
+                Route::get("/broken", || view("broken", ()))?;
                 Ok(())
             }))
             .create()

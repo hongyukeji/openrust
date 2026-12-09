@@ -45,7 +45,7 @@ fn render(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             .get("x-name")
             .and_then(|v| v.to_str().ok())
             .unwrap_or("anonymous");
-        let result = view("http").with("name", name.to_owned());
+        let result = view("http", ()).with("name", name.to_owned());
         Response::view(
             openrust::http::StatusCode::OK,
             result,

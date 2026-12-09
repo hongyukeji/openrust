@@ -342,7 +342,7 @@ async fn failed_native_renderer_reports_view_and_keeps_the_original_exception() 
             .with_errors(move |errors, _| {
                 errors
                     .render(|_: &PrivateFailure, _, _| {
-                        Some(openrust::view::view("missing-renderer-view"))
+                        Some(openrust::view::view("missing-renderer-view", ()))
                     })
                     .report::<openrust::view::ViewError>(move |_| {
                         observed.fetch_add(1, Ordering::Relaxed);
@@ -389,7 +389,7 @@ async fn failed_native_responder_uses_default_response_without_reentering_the_ca
                     .respond(move |response, error, _| {
                         if error.is::<PrivateFailure>() {
                             responses.fetch_add(1, Ordering::Relaxed);
-                            openrust::view::view("missing-responder-view").into_response()
+                            openrust::view::view("missing-responder-view", ()).into_response()
                         } else {
                             response
                         }

@@ -8,7 +8,7 @@ use openrust::{
 };
 
 async fn feed() -> View {
-    view("feed")
+    view("feed", ())
         .with("label", "Q3 Sales")
         .with_status(202)
         .with_header("content-type", "text/xml")
@@ -24,13 +24,13 @@ async fn view_preserves_bindings_and_overrides_wire_status_and_headers() {
         builder.with_routing(Routing::default().api(|| {
             Route::get("/feed", feed)?;
             Route::get("/bad-header-name", || {
-                view("feed")
+                view("feed", ())
                     .with("label", "Fallback")
                     .with_header("invalid name", "value")
                     .with_header("content-type", "application/rss+xml")
             })?;
             Route::get("/bad-header-value", || {
-                view("feed")
+                view("feed", ())
                     .with("label", "Fallback")
                     .with_header("x-example", "bad\r\nvalue")
             })?;

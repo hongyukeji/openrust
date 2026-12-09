@@ -35,7 +35,7 @@ async fn test_app_route_cache_fixture() -> Result<(), Box<dyn Error + Send + Syn
 
     let mut fixture = TestApp::create(|builder| {
         builder.with_routing(Routing::default().web(|| {
-            Route::get("/probe", || view("welcome"))?;
+            Route::get("/probe", || view("welcome", ()))?;
             Ok(())
         }))
     })?;

@@ -220,7 +220,7 @@ struct Article {
 }
 
 fn article_page(article: Article) -> View {
-    view("articles.show")
+    view("articles.show", ())
         .with("title", article.title.clone())
         .with_gate_argument("policyArticle", article)
 }
@@ -328,7 +328,7 @@ Both `@foreach` and `@forelse` accept `$key => $item`. Arrays expose zero-based 
 use openrust::view::{View, view};
 
 fn activity() -> View {
-    view("activity").with_iterator("items", || {
+    view("activity", ()).with_iterator("items", || {
         ["first", "second"].into_iter().enumerate()
             .map(|(key, value)| (key.into(), value.into()))
     })
@@ -492,7 +492,7 @@ In `resources/views/layouts/app.blade.html`, use `@yield` to place a section. Th
 <main>{{ $site }}: @yield('content')</main>
 ```
 
-Place the child template in `resources/views/dashboard.blade.html` and return `view("dashboard")` from the route.
+Place the child template in `resources/views/dashboard.blade.html` and return `view("dashboard", ())` from the route.
 
 ```html
 @extends('layouts.app')
@@ -560,7 +560,7 @@ Use `@pushIf` with a condition and stack name. `@elsePushIf` can select another 
 
 ## Rendering Blade Fragments {#rendering-blade-fragments}
 
-Mark part of a template with `@fragment` and `@endfragment`. Return `view("dashboard").fragment("summary")` from the route to send that fragment.
+Mark part of a template with `@fragment` and `@endfragment`. Return `view("dashboard", ()).fragment("summary")` from the route to send that fragment.
 
 ```html
 @fragment('summary')
@@ -632,7 +632,7 @@ fn configure(compiler: &BladeCompiler) {
 }
 
 fn checkout() -> ViewResult<View> {
-    view("checkout").with_stringable("price", &Price(42))
+    view("checkout", ()).with_stringable("price", &Price(42))
 }
 ```
 

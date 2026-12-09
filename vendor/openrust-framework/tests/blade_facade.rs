@@ -29,16 +29,19 @@ async fn serialized_view_data_is_bound_and_errors_are_deferred_until_render() {
     let mut app = TestApp::create(|builder| {
         builder.with_routing(Routing::default().web(|| {
             Route::get("/good", || {
-                view("serialized").with_serialized_data(Page {
-                    title: "Members".into(),
-                    users: vec!["Ada".into()],
-                })
+                view(
+                    "serialized",
+                    Page {
+                        title: "Members".into(),
+                        users: vec!["Ada".into()],
+                    },
+                )
             })?;
             Route::get("/bad", || {
-                let page = view("serialized").with_serialized_data(Unserializable);
+                let page = view("serialized", Unserializable);
                 page
             })?;
-            Route::get("/shape", || view("serialized").with_serialized_data(42))?;
+            Route::get("/shape", || view("serialized", 42))?;
             Ok(())
         }))
     })
@@ -55,11 +58,11 @@ async fn serialized_view_data_is_bound_and_errors_are_deferred_until_render() {
     app.get("/shape").await.unwrap().assert_status(500);
     app.app()
         .scope(async {
-            let page = view("serialized")
+            let page = view("serialized", ())
                 .with("title", "Empty")
                 .with_serialized_data(());
             assert!(page.render().is_ok());
-            let page = view("serialized").with_serialized_data(Unserializable);
+            let page = view("serialized", ()).with_serialized_data(Unserializable);
             assert!(matches!(
                 page.render(),
                 Err(openrust::view::ViewError::RenderFailed(_))
@@ -90,9 +93,9 @@ async fn prelude_data_macro_binds_native_values_in_an_http_view() {
             assert_eq!(users.len(), 2);
             assert_eq!(profile.name, "Ada");
             assert!(data!{}.is_empty());
-            view("prelude").with("title", "Previous").with_data(bindings)
+            view("prelude", bindings)
         })?;
-        Route::get("/bad-data", || view("prelude").with_data(data! { nested => data! { invalid => Invalid } }))?;
+        Route::get("/bad-data", || view("prelude", data! { nested => data! { invalid => Invalid } }))?;
         Ok(())
     }))).unwrap();
     let views = app.root().join("resources/views");
@@ -117,7 +120,7 @@ async fn prelude_data_macro_binds_native_values_in_an_http_view() {
         .scope(async {
             let bindings = data! { number => ViewValue::from(f64::NAN) };
             assert!(matches!(bindings.get("number"), Some(ViewValue::Number(_))));
-            let page = view("prelude").with_data(data! { invalid => Invalid });
+            let page = view("prelude", ()).with_data(data! { invalid => Invalid });
             assert!(matches!(
                 page.render(),
                 Err(openrust::view::ViewError::RenderFailed(_))

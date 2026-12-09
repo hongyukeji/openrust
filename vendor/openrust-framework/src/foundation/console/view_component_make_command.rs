@@ -135,7 +135,10 @@ fn generate(
             )
         } else {
             (
-                format!("ComponentOutput::View(view({:?}))", view_parts.join(".")),
+                format!(
+                    "ComponentOutput::View(view({:?}, ()))",
+                    view_parts.join(".")
+                ),
                 ", view",
             )
         };

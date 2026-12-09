@@ -85,10 +85,10 @@ impl ServiceProvider for ProbeProvider {
 }
 
 fn routes() -> Result<(), RoutingError> {
-    Route::get("/package", || view("probe::welcome"))?;
-    Route::get("/package/fallback", || view("probe::fallback"))?;
+    Route::get("/package", || view("probe::welcome", ()))?;
+    Route::get("/package/fallback", || view("probe::fallback", ()))?;
     Route::get("/package/messages", messages)?;
-    Route::get("/package/components", || view("probe::components-demo"))?;
+    Route::get("/package/components", || view("probe::components-demo", ()))?;
     Ok(())
 }
 

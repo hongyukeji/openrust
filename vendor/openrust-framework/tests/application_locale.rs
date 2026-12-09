@@ -192,7 +192,7 @@ fn greeting(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         App::set_fallback_locale("en")?;
         Response::view(
             StatusCode::OK,
-            view("greeting").with("name", "ada"),
+            view("greeting", ()).with("name", "ada"),
             Default::default(),
             request,
         )

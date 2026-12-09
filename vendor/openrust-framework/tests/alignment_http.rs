@@ -389,10 +389,10 @@ async fn streaming_body_is_opt_in_bounded_and_skips_form_method_override() {
 
 fn scoped_view() -> openrust::view::View {
     openrust::support::facades::View::share("shared", "request").unwrap();
-    openrust::view::view("row")
+    openrust::view::view("row", ())
 }
 fn default_view() -> openrust::view::View {
-    openrust::view::view("row")
+    openrust::view::view("row", ())
 }
 #[tokio::test]
 async fn shared_view_data_reaches_blocking_renderer_and_does_not_leak_to_next_request() {

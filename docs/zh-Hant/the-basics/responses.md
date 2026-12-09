@@ -32,7 +32,7 @@ async fn show_heading() -> Html {
 }
 
 async fn show_report() -> View {
-    view("report")
+    view("report", ())
         .with("title", "Income & expenses")
         .with_html("content", Html::raw("<strong>Ready</strong>"))
 }
@@ -222,7 +222,7 @@ async fn queue_report() -> impl IntoResponse {
 use openrust::view::{View, view};
 
 async fn report_feed() -> View {
-    view("report-feed")
+    view("report-feed", ())
         .with("title", "Quarterly sales")
         .with_status(202)
         .with_header("content-type", "application/rss+xml")
@@ -243,7 +243,7 @@ use openrust::{
 async fn report_preview() -> Response {
     Response::new((
         StatusCode::ACCEPTED,
-        view("reports.preview").with("title", "Summary & review"),
+        view("reports.preview", ()).with("title", "Summary & review"),
     ))
     .with_header("cache-control", "no-store")
 }
@@ -811,7 +811,7 @@ async fn after_login() -> Redirect {
 
 ### 視圖回應 {#view-responses}
 
-用 `Response::view` 渲染已準備好的視圖，並指定狀態碼與回應標頭。可傳入 `view("name")`，也能用 `View::first` 門面選取第一個可用的範本。渲染保留目前請求的上下文。
+用 `Response::view` 渲染已準備好的視圖，並指定狀態碼與回應標頭。可傳入 `view("name", ())`，也能用 `View::first` 門面選取第一個可用的範本。渲染保留目前請求的上下文。
 
 ### JSON 回應 {#json-responses}
 
@@ -1024,7 +1024,7 @@ use openrust::{
 };
 
 async fn notice() -> EventStream {
-    let notice = view("notifications.notice")
+    let notice = view("notifications.notice", ())
         .with("title", "Ready & waiting")
         .fragment("message");
 

@@ -298,18 +298,24 @@ struct ViewBinding {
 /// Creates a named view from the current application's view directory.
 ///
 /// Dot-separated names map to directories.
-pub fn view(name: impl Into<Cow<'static, str>>) -> View {
+pub fn view(name: impl Into<String>, data: impl IntoViewData) -> View {
     use crate::support::facades::{Facade as _, View as ViewFacade};
 
+    let (data, creation_error) = match data.into_view_data() {
+        Ok(data) => (data, None),
+        Err(error) => (ViewData::new(), Some(Arc::new(error))),
+    };
     let mut view = View {
-        name: name.into(),
-        data: ViewData::new(),
+        name: Cow::Owned(name.into()),
+        data,
         binding: None,
         created: false,
-        creation_error: None,
+        creation_error,
         options: None,
     };
-    if let Ok(factory) = ViewFacade::get_facade_root() {
+    if view.creation_error.is_none()
+        && let Ok(factory) = ViewFacade::get_facade_root()
+    {
         view.creation_error = factory.call_creator(&mut view).err().map(Arc::new);
     }
     view

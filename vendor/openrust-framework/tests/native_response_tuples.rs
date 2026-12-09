@@ -42,7 +42,7 @@ async fn response_tuples_reuse_native_parts_and_original_response_state() {
                     .header("x-template", "yes")
                     .body(())
                     .unwrap();
-                (template, openrust::view::view("preview"))
+                (template, openrust::view::view("preview", ()))
             })?;
             Route::get("/file", || {
                 (

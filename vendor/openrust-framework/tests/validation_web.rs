@@ -38,7 +38,7 @@ fn web() -> Result<(), RoutingError> {
         Ok(())
     })?;
     Route::post("/named-route/{mode}", named_route)?;
-    Route::get("/display", || view("errors-probe"))?;
+    Route::get("/display", || view("errors-probe", ()))?;
     Route::post("/submit", submit)?;
     Route::post("/explicit", explicit)?;
     Route::post("/manual", manual)?;

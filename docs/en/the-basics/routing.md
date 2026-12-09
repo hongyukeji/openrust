@@ -1,6 +1,6 @@
 # Routing
 
-Declare web routes in `routes/web.rs`. The application registers those routes and the `/up` health check through `openrust::routing::Router` during startup. A handler that needs the request takes a mutable `Request` and returns an asynchronous HTTP result. The framework binds the application router while calling the Web route module’s `register()`. Declare a named view with `Route::get("/", || view("welcome"))`, using `openrust::support::facades::Route`.
+Declare web routes in `routes/web.rs`. The application registers those routes and the `/up` health check through `openrust::routing::Router` during startup. A handler that needs the request takes a mutable `Request` and returns an asynchronous HTTP result. The framework binds the application router while calling the Web route module’s `register()`. Declare a named view with `Route::get("/", || view("welcome", ()))`, using `openrust::support::facades::Route`.
 
 The default application already registers `routes/api.rs` and `config/api.rs`; plain API endpoints do not require Sanctum. Run `./artisan install:api` only when API authentication is needed. It installs Sanctum and adds the protected `/user` route to an unchanged empty API skeleton. Existing business routes are preserved unless `--force` is explicitly requested; add the protected route manually when retaining a custom routes file. Declare API routes in `routes/api.rs`. The application loads `api.prefix` from `config/api.rs` and applies the `api` middleware group. When `API_PREFIX` is unset, the prefix defaults to `/api`. Set `API_PREFIX=api/admin` in `.env` to mount routes under `/api/admin`, or set `API_PREFIX=` to omit the prefix. An explicit `Routing::api_prefix(...)` in `with_routing` takes precedence. Reinstalling preserves an existing `config/api.rs`, even with `--force`.
 
@@ -481,7 +481,7 @@ fn register() -> Result<(), RoutingError> {
         .name("admin.")
         .r#where("id", "[0-9]+")?
         .group(|| {
-            Route::get("/reports/{id?}", || view("welcome"))?
+            Route::get("/reports/{id?}", || view("welcome", ()))?
                 .name("reports.show")?
                 .defaults("id", "1")?;
             Ok(())

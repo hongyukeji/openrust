@@ -1958,7 +1958,7 @@ async fn public_mount_serves_files_after_application_routes() {
             })
             .web(|| {
                 Route::static_disk("public")?;
-                Route::get("/", || view("welcome"))?;
+                Route::get("/", || view("welcome", ()))?;
                 Route::static_disk("web")?;
                 Route::get("/protected.txt", not_found)?;
                 Route::get("/storage/protected.txt", not_found)?;

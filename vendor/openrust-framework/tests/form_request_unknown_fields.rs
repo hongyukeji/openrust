@@ -113,7 +113,7 @@ async fn start(reject: bool) -> (tempfile::TempDir, SocketAddr, tokio::task::Joi
             }
             r.post("/web/strict", validate)?.middleware_name("web");
             r.get("/errors", errors)?.middleware_name("web");
-            r.get("/error-page", || openrust::view::view("errors-probe"))?
+            r.get("/error-page", || openrust::view::view("errors-probe", ()))?
                 .middleware_name("web");
             r.post(
                 "/mixed",

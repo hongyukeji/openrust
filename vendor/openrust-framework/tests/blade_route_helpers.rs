@@ -8,7 +8,13 @@ use openrust::{
 };
 fn render(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        Response::view(StatusCode::OK, view("links"), Default::default(), request).await
+        Response::view(
+            StatusCode::OK,
+            view("links", ()),
+            Default::default(),
+            request,
+        )
+        .await
     })
 }
 fn routes() -> Result<(), RoutingError> {

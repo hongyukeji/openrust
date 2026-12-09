@@ -2,7 +2,7 @@
 
 ## Creating and Rendering Views
 
-Store views under `resources/views`. The `view` helper returns a named view from a route. For example, `view("admin.profile")` looks for `admin/profile.blade.html` and `admin/profile.html` in each directory configured in `view.paths`, in order.
+Store views under `resources/views`. The `view` helper returns a named view from a route. For example, `view("admin.profile", ())` looks for `admin/profile.blade.html` and `admin/profile.html` in each directory configured in `view.paths`, in order.
 
 ### Rendering a view as HTML {#rendering-a-view-as-html}
 
@@ -15,7 +15,7 @@ use openrust::{
 };
 
 async fn receipt_total() -> Result<Html, HttpError> {
-    let receipt = view("receipt")
+    let receipt = view("receipt", ())
         .with("title", "Income & expenses")
         .fragment("total");
 
@@ -31,7 +31,7 @@ Pass data with `with`. The [Blade template](./blade.md) can read this value as `
 use openrust::{routing::RoutingError, support::facades::Route, view::view};
 
 fn register() -> Result<(), RoutingError> {
-    Route::get("/hello", || view("greeting").with("name", "James"))
+    Route::get("/hello", || view("greeting", ()).with("name", "James"))
 }
 ```
 

@@ -348,7 +348,7 @@ fn facades_keep_concurrent_applications_isolated() {
                 || {
                     WEB.wait();
                     Route::get("/first", || {
-                        view("welcome")
+                        view("welcome", ())
                             .with("name", "first")
                             .with("version", "test")
                             .with("repository", Application::REPOSITORY)
@@ -371,7 +371,7 @@ fn facades_keep_concurrent_applications_isolated() {
                 || {
                     WEB.wait();
                     Route::get("/second", || {
-                        view("welcome")
+                        view("welcome", ())
                             .with("name", "second")
                             .with("version", "test")
                             .with("repository", Application::REPOSITORY)
@@ -427,7 +427,7 @@ fn check_facade_application(
                 assert_eq!(http.handle(&mut request).await.status(), status);
             }
             assert!(matches!(
-                Route::get("/outside", || view("welcome")),
+                Route::get("/outside", || view("welcome", ())),
                 Err(RoutingError::NoRegistrationScope)
             ));
 
@@ -457,7 +457,7 @@ async fn facade_registration_errors_reach_the_kernel() {
     let base = std::env::current_dir().unwrap();
     let app = Application::configure(base.clone())
         .with_routing(Routing::default().web(|| {
-            Route::get("/items/{id?}/{id?}", || view("welcome"))?;
+            Route::get("/items/{id?}/{id?}", || view("welcome", ()))?;
             Ok(())
         }))
         .create()
@@ -468,7 +468,7 @@ async fn facade_registration_errors_reach_the_kernel() {
         Err(BootstrapError::RoutingFailed { .. })
     ));
     assert!(matches!(
-        Route::get("/outside", || view("welcome")),
+        Route::get("/outside", || view("welcome", ())),
         Err(RoutingError::NoRegistrationScope)
     ));
 

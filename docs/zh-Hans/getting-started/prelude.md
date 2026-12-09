@@ -10,18 +10,18 @@ fn route(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 }
 ```
 
-`Route` 是装配作用域中的路由门面，`Router` 用于显式持有路由器。`Session` 是当前请求的会话门面。用 `view("welcome")` 返回命名视图。专用类型和 trait 从各自模块导入。
+`Route` 是装配作用域中的路由门面，`Router` 用于显式持有路由器。`Session` 是当前请求的会话门面。用 `view("welcome", ())` 返回命名视图。专用类型和 trait 从各自模块导入。
 
-使用 `data!` 通过变量或显式键构造视图数据，支持原生视图值和实现 `serde::Serialize` 的值，包括结构体、数组及嵌套的 `data!` 表达式。通过 `with_data` 绑定到视图，序列化失败会在渲染阶段返回。Prelude 还包含字符串方法和模型列表方法。
+使用 `data!` 通过变量或显式键构造视图数据，支持原生视图值和实现 `serde::Serialize` 的值，包括结构体、数组及嵌套的 `data!` 表达式。将其作为 `view` 的第二个参数。原生 Blade 对象和非有限数可通过 `with_data` 绑定，序列化失败会在渲染阶段返回。Prelude 还包含字符串方法和模型列表方法。
 
 ```rust
 use openrust::prelude::*;
 
 let users = vec!["Ada", "Grace"];
-let page = view("users.index").with_data(data! { users, title => "Members" });
+let page = view("users.index", data! { users, title => "Members" });
 ```
 
-对于实现 `serde::Serialize` 的结构体或映射，使用 `view("users.index").with_serialized_data(page_data)`。序列化失败会在渲染阶段返回，`()` 表示空数据。
+对于实现 `serde::Serialize` 的结构体或映射，使用 `view("users.index", page_data)`。序列化失败会在渲染阶段返回，`()` 表示空数据。
 
 ## 测试常用导入
 

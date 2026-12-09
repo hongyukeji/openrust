@@ -177,7 +177,7 @@ fn page() -> openrust::view::View {
         ("featured", card_record(7_i64, "Ada")),
         ("3", card_record(9_i64, "Grace")),
     ]);
-    openrust::view::view("card")
+    openrust::view::view("card", ())
         .with("user", json!({"name":"Ada","nil":null}))
         .with(
             "record",
@@ -1191,17 +1191,17 @@ async fn fragment_assertion_checks_the_actual_selected_block() {
             })
             .with_routing(Routing::default().api(|| {
                 Route::get("/panel", || {
-                    openrust::view::view("panel")
+                    openrust::view::view("panel", ())
                         .with("item", json!({"name":"Ada"}))
                         .fragment("left")
                 })?;
                 Route::get("/both", || {
-                    openrust::view::view("panel").fragments(["left", "right"])
+                    openrust::view::view("panel", ()).fragments(["left", "right"])
                 })?;
                 Route::get("/absent", || {
-                    openrust::view::view("panel").fragment("absent")
+                    openrust::view::view("panel", ()).fragment("absent")
                 })?;
-                Route::get("/whole", || openrust::view::view("panel"))?;
+                Route::get("/whole", || openrust::view::view("panel", ()))?;
                 Ok(())
             }))
     })

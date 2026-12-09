@@ -143,8 +143,8 @@ async fn event_stream_renders_view_data_lazily_and_skips_missing_views() {
             })
             .with_routing(Routing::default().api(|| {
                 Route::get("/event-views", || {
-                    let content = view("event").with("title", "A & B").fragment("value");
-                    let missing = view("missing");
+                    let content = view("event", ()).with("title", "A & B").fragment("value");
+                    let missing = view("missing", ());
                     EventStream::new(stream::iter([
                         Event::new("refresh", content),
                         Event::new("missing", missing),

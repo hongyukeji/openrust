@@ -220,7 +220,7 @@ struct Article {
 }
 
 fn article_page(article: Article) -> View {
-    view("articles.show")
+    view("articles.show", ())
         .with("title", article.title.clone())
         .with_gate_argument("policyArticle", article)
 }
@@ -328,7 +328,7 @@ fn article_page(article: Article) -> View {
 use openrust::view::{View, view};
 
 fn activity() -> View {
-    view("activity").with_iterator("items", || {
+    view("activity", ()).with_iterator("items", || {
         ["first", "second"].into_iter().enumerate()
             .map(|(key, value)| (key.into(), value.into()))
     })
@@ -492,7 +492,7 @@ fn configure_components(factory: &Factory, external: &Path) -> ViewResult<()> {
 <main>{{ $site }}: @yield('content')</main>
 ```
 
-將子範本放在 `resources/views/dashboard.blade.html`，從路由回傳 `view("dashboard")`。
+將子範本放在 `resources/views/dashboard.blade.html`，從路由回傳 `view("dashboard", ())`。
 
 ```html
 @extends('layouts.app')
@@ -560,7 +560,7 @@ POST 請求優先使用 `X-HTTP-Method-Override` 標頭，其次使用表單欄�
 
 ## 呈現 Blade 片段 {#rendering-blade-fragments}
 
-用 `@fragment` 和 `@endfragment` 標記範本片段。從路由回傳 `view("dashboard").fragment("summary")` 就能傳送該片段。
+用 `@fragment` 和 `@endfragment` 標記範本片段。從路由回傳 `view("dashboard", ()).fragment("summary")` 就能傳送該片段。
 
 ```html
 @fragment('summary')
@@ -632,7 +632,7 @@ fn configure(compiler: &BladeCompiler) {
 }
 
 fn checkout() -> ViewResult<View> {
-    view("checkout").with_stringable("price", &Price(42))
+    view("checkout", ()).with_stringable("price", &Price(42))
 }
 ```
 

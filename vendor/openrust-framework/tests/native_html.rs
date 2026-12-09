@@ -9,7 +9,7 @@ async fn html_responses_and_blade_only_emit_explicitly_trusted_markup() {
         builder.with_routing(Routing::default().api(|| {
             Route::get("/markup", || Html::raw("<strong>Sent</strong>"))?;
             Route::get("/view", || {
-                view("report")
+                view("report", ())
                     .with_html("safe", Html::raw("<strong>Ready</strong>"))
                     .with("plain", Html::raw("<em>Plain</em>"))
             })?;
@@ -45,7 +45,7 @@ async fn html_responses_and_blade_only_emit_explicitly_trusted_markup() {
 fn html_serializes_as_string_and_never_marks_deserialized_values_safe() {
     let html = Html::raw("<i>Ready</i>");
     assert_eq!(html.as_str(), html.to_string());
-    let view = view("report").with_html("content", html.clone());
+    let view = view("report", ()).with_html("content", html.clone());
     let wire = serde_json::to_value(view.data()).unwrap();
     assert_eq!(wire["content"], serde_json::to_value(html).unwrap());
     let restored: openrust::view::ViewData = serde_json::from_value(wire).unwrap();

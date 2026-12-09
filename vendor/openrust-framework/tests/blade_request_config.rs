@@ -54,7 +54,7 @@ fn render(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         if let Some(name) = request.header("x-config-locale")?.map(str::to_owned) {
             Config::set("app.locale", name.into())?;
         }
-        Response::view(StatusCode::OK, view("main"), HeaderMap::new(), request).await
+        Response::view(StatusCode::OK, view("main", ()), HeaderMap::new(), request).await
     })
 }
 async fn send(

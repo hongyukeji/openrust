@@ -297,15 +297,15 @@ fn http_routes(
 ) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut router = openrust::routing::Router::new();
     router.get("/spread", || {
-        openrust::view::view("spread").with("items", vec![f64::INFINITY, f64::NAN, -0.0])
+        openrust::view::view("spread", ()).with("items", vec![f64::INFINITY, f64::NAN, -0.0])
     })?;
     router.get("/invalid", || {
-        openrust::view::view("spread").with("items", false)
+        openrust::view::view("spread", ()).with("items", false)
     })?;
     router.get("/finite", || {
-        openrust::view::view("spread").with("items", vec![2])
+        openrust::view::view("spread", ()).with("items", vec![2])
     })?;
-    router.get("/php", || openrust::view::view("php"))?;
+    router.get("/php", || openrust::view::view("php", ()))?;
     Ok(router)
 }
 

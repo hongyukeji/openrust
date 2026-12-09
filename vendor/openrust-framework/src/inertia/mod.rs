@@ -423,7 +423,7 @@ impl RootPage<'_> {
     }
 
     pub fn view(&self, name: &str) -> View {
-        let mut view = view(name.to_owned());
+        let mut view = view(name, ());
         for (key, value) in self.0.data {
             view = view.with(key, value.clone());
         }

@@ -32,7 +32,7 @@ async fn show_heading() -> Html {
 }
 
 async fn show_report() -> View {
-    view("report")
+    view("report", ())
         .with("title", "Income & expenses")
         .with_html("content", Html::raw("<strong>Ready</strong>"))
 }
@@ -222,7 +222,7 @@ Set the HTTP status and headers directly on a `View` and return it from the hand
 use openrust::view::{View, view};
 
 async fn report_feed() -> View {
-    view("report-feed")
+    view("report-feed", ())
         .with("title", "Quarterly sales")
         .with_status(202)
         .with_header("content-type", "application/rss+xml")
@@ -243,7 +243,7 @@ use openrust::{
 async fn report_preview() -> Response {
     Response::new((
         StatusCode::ACCEPTED,
-        view("reports.preview").with("title", "Summary & review"),
+        view("reports.preview", ()).with("title", "Summary & review"),
     ))
     .with_header("cache-control", "no-store")
 }
@@ -811,7 +811,7 @@ Use `Redirect::intended(handler, parameters)` after signing in. It consumes the 
 
 ### View Responses {#view-responses}
 
-Use `Response::view` to render a prepared view with a status and headers. Pass a view from `view("name")` or select the first available template with the `View::first` facade. Rendering preserves the current request context.
+Use `Response::view` to render a prepared view with a status and headers. Pass a view from `view("name", ())` or select the first available template with the `View::first` facade. Rendering preserves the current request context.
 
 ### JSON Responses {#json-responses}
 
@@ -1024,7 +1024,7 @@ use openrust::{
 };
 
 async fn notice() -> EventStream {
-    let notice = view("notifications.notice")
+    let notice = view("notifications.notice", ())
         .with("title", "Ready & waiting")
         .fragment("message");
 

@@ -58,7 +58,7 @@ fn application_with_head() -> Application {
             router
                 .get("/article", || {
                     head::merge(Head::new().title("About"));
-                    view("head-demo")
+                    view("head-demo", ())
                 })?
                 .with_head(Head::new().description("About this application"));
             Ok(())
@@ -125,7 +125,7 @@ fn catalog_application() -> Application {
         })
         .with_routing(Routing::default().web(|| {
             Route::with_head(Head::new().meta("section", "Catalog")).group(|| {
-                Route::get("/catalog", || view("head-demo"))?
+                Route::get("/catalog", || view("head-demo", ()))?
                     .with_head(Head::new().exact_title("Catalog"))?;
                 Ok(())
             })

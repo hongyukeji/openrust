@@ -145,7 +145,7 @@ fn http_case(
         .parse()
         .unwrap();
     let case = &CORPUS["cases"][index];
-    let mut view = openrust::view::view(format!("case_{index}"));
+    let mut view = openrust::view::view(format!("case_{index}"), ());
     for (k, v) in data(case) {
         view = view.with(k, v);
     }

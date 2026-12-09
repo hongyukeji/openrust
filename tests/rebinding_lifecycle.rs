@@ -113,7 +113,7 @@ impl ServiceProvider for Provider {
     }
 }
 fn web() -> Result<(), RoutingError> {
-    Route::get("/", || view("welcome"))?;
+    Route::get("/", || view("welcome", ()))?;
     Route::static_disk("web")?;
     Route::static_disk("public")
 }

@@ -111,7 +111,7 @@ fn render(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         Lang::with_locale(&locale, async {
             let rendered = Response::view(
                 StatusCode::OK,
-                view("test")
+                view("test", ())
                     .with("name", "<Alice>")
                     .with("count", 3)
                     .with("key", "messages.hello"),

@@ -8,7 +8,7 @@ use openrust::{
 };
 
 async fn render_fragment() -> Result<Html, HttpError> {
-    let receipt = view("invoice")
+    let receipt = view("invoice", ())
         .with("title", "Income & expenses")
         .fragment("total");
     let markup = receipt.render()?;
@@ -25,7 +25,7 @@ async fn borrowed_view_renders_html_multiple_times_and_preserves_errors() {
             Route::get("/native-view", || {
                 Response::new((
                     StatusCode::ACCEPTED,
-                    view("invoice")
+                    view("invoice", ())
                         .with("title", "Team <finance>")
                         .fragment("total")
                         .with_header("x-view-header", "before")
@@ -33,9 +33,9 @@ async fn borrowed_view_renders_html_multiple_times_and_preserves_errors() {
                 ))
                 .with_header("x-view-header", "after")
             })?;
-            Route::get("/native-missing", || Response::new(view("missing")))?;
+            Route::get("/native-missing", || Response::new(view("missing", ())))?;
             Route::get("/missing", || async {
-                view("missing").render().map_err(HttpError::from)
+                view("missing", ()).render().map_err(HttpError::from)
             })?;
             Ok(())
         }))
@@ -74,7 +74,7 @@ async fn borrowed_view_renders_html_multiple_times_and_preserves_errors() {
 
     App::set_facade_application(Some(app.app()), async {
         let response = Response::new(
-            view("invoice")
+            view("invoice", ())
                 .with("title", "Summary")
                 .fragment("total")
                 .with_status(StatusCode::CREATED),
@@ -91,5 +91,5 @@ async fn borrowed_view_renders_html_multiple_times_and_preserves_errors() {
 #[test]
 #[should_panic(expected = "渲染视图需要应用作用域")]
 fn direct_view_render_requires_an_application_scope() {
-    let _ = view("invoice").render();
+    let _ = view("invoice", ()).render();
 }

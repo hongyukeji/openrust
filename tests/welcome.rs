@@ -169,14 +169,14 @@ impl Root {
                         web::register()?;
                         Route::get("/locale", default_locale)?;
                         Route::get("/escaped-repository", || {
-                            openrust::view::view("welcome")
+                            openrust::view::view("welcome", ())
                                 .with("name", "App")
                                 .with("version", "1.0.0")
                                 .with("language", "en")
                                 .with("repository", "https://example.test/a?x=1&y=\"two\"")
                         })?;
-                        Route::get("/other", || openrust::view::view("other"))?;
-                        Route::get("/form-token", || openrust::view::view("form-token"))?;
+                        Route::get("/other", || openrust::view::view("other", ()))?;
+                        Route::get("/form-token", || openrust::view::view("form-token", ()))?;
                         Route::get("/validation", validate)?;
                         Route::get("/metadata", || {
                             let mut response = Response::from("metadata");
@@ -245,7 +245,7 @@ fn switched_locale(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
         App::set_locale("zh-Hant").await.unwrap();
         Response::view(
             StatusCode::OK,
-            openrust::view::view("other"),
+            openrust::view::view("other", ()),
             Default::default(),
             request,
         )

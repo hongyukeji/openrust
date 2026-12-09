@@ -133,7 +133,7 @@ impl Drop for Root {
 }
 fn render(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        Response::view(StatusCode::OK, view("main"), HeaderMap::new(), request).await
+        Response::view(StatusCode::OK, view("main", ()), HeaderMap::new(), request).await
     })
 }
 async fn send(kernel: &Kernel) -> (StatusCode, String) {

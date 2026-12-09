@@ -16,7 +16,7 @@ struct Catalog;
 
 impl Catalog {
     fn page<'a>(&'a self, request: &'a mut Request) -> HttpFuture<'a, Result<Response, HttpError>> {
-        Response::view(StatusCode::OK, view("page"), HeaderMap::new(), request)
+        Response::view(StatusCode::OK, view("page", ()), HeaderMap::new(), request)
     }
 }
 
@@ -56,7 +56,8 @@ fn catalog_routes() -> Result<(), RoutingError> {
             Route::api_resource("cards", controller)?
                 .with_head(Head::new().description("Catalog resource"))
                 .register()?;
-            Route::get("/overview", || view("page"))?.with_head(Head::new().title("Overview"))?;
+            Route::get("/overview", || view("page", ()))?
+                .with_head(Head::new().title("Overview"))?;
             Ok(())
         })
 }
@@ -97,11 +98,11 @@ fn fixture(debug: bool) -> TestApp {
                 settings.defaults(Head::new().meta("publisher", "Example").canonical());
             })
             .with_routing(routing.routes(|router: &mut Router| {
-                router.get("/default", || view("page"))?;
+                router.get("/default", || view("page", ()))?;
                 router.get("/cursor-head", cursor_head)?;
                 router.get("/invalid", || {
                     head::merge(Head::new().schema(Thing::new("").set("name", "invalid")));
-                    view("page")
+                    view("page", ())
                 })?;
                 router
                     .with_head(Head::new().description("Outer group"))
@@ -120,7 +121,7 @@ fn fixture(debug: bool) -> TestApp {
                                                     Thing::new("Article").set("name", "</script>"),
                                                 ),
                                         );
-                                        view("page")
+                                        view("page", ())
                                     })?
                                     .with_head(Head::new().title("Route").description("Article"));
                                 Ok(())
@@ -137,7 +138,7 @@ fn fixture(debug: bool) -> TestApp {
                         Ok(Some(
                             Response::view(
                                 StatusCode::NOT_FOUND,
-                                view("page"),
+                                view("page", ()),
                                 HeaderMap::new(),
                                 request,
                             )
@@ -290,7 +291,7 @@ fn cursor_head(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
         )
         .unwrap();
         head::merge(Head::new().paginated(&page));
-        Response::view(StatusCode::OK, view("page"), HeaderMap::new(), request).await
+        Response::view(StatusCode::OK, view("page", ()), HeaderMap::new(), request).await
     })
 }
 

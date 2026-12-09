@@ -252,16 +252,16 @@ fn http_routes(
 ) -> Result<openrust::routing::Router, openrust::routing::RoutingError> {
     let mut router = openrust::routing::Router::new();
     router.get("/native", || {
-        openrust::view::view("response").with("number", f64::INFINITY)
+        openrust::view::view("response", ()).with("number", f64::INFINITY)
     })?;
     router.get("/nan", || {
-        openrust::view::view("response").with("number", f64::NAN)
+        openrust::view::view("response", ()).with("number", f64::NAN)
     })?;
     router.get("/json-fail", || {
-        openrust::view::view("json").with("items", vec![f64::NAN])
+        openrust::view::view("json", ()).with("items", vec![f64::NAN])
     })?;
     router.get("/finite", || {
-        openrust::view::view("response").with("number", 2.0_f64)
+        openrust::view::view("response", ()).with("number", 2.0_f64)
     })?;
     Ok(router)
 }

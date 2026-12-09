@@ -2,7 +2,7 @@
 
 ## 建立與呈現視圖
 
-將視圖放在 `resources/views`。路由透過 `view` 回傳具名視圖。例如 `view("admin.profile")` 依照 `view.paths` 的目錄順序，在每個目錄尋找 `admin/profile.blade.html` 和 `admin/profile.html`。
+將視圖放在 `resources/views`。路由透過 `view` 回傳具名視圖。例如 `view("admin.profile", ())` 依照 `view.paths` 的目錄順序，在每個目錄尋找 `admin/profile.blade.html` 和 `admin/profile.html`。
 
 ### 將檢視渲染為 HTML {#rendering-a-view-as-html}
 
@@ -15,7 +15,7 @@ use openrust::{
 };
 
 async fn receipt_total() -> Result<Html, HttpError> {
-    let receipt = view("receipt")
+    let receipt = view("receipt", ())
         .with("title", "Income & expenses")
         .fragment("total");
 
@@ -31,7 +31,7 @@ async fn receipt_total() -> Result<Html, HttpError> {
 use openrust::{routing::RoutingError, support::facades::Route, view::view};
 
 fn register() -> Result<(), RoutingError> {
-    Route::get("/hello", || view("greeting").with("name", "James"))
+    Route::get("/hello", || view("greeting", ()).with("name", "James"))
 }
 ```
 

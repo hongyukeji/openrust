@@ -6,7 +6,7 @@ use openrust::{
 #[test]
 fn route_metadata_reflects_nested_group_names_and_replaced_routes() {
     let mut router = Router::new();
-    router.get("/outside", || view("welcome")).unwrap();
+    router.get("/outside", || view("welcome", ())).unwrap();
     router
         .group_with(RouteGroup::new().prefix("admin").name("admin."), |router| {
             router.group_with(
@@ -15,8 +15,10 @@ fn route_metadata_reflects_nested_group_names_and_replaced_routes() {
                     .name("users.")
                     .middleware_name("auth"),
                 |router| {
-                    router.get("/{id?}", || view("welcome"))?.name("show");
-                    router.get("/{id?}", || view("welcome"))?.name("current");
+                    router.get("/{id?}", || view("welcome", ()))?.name("show");
+                    router
+                        .get("/{id?}", || view("welcome", ()))?
+                        .name("current");
                     Ok(())
                 },
             )

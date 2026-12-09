@@ -22,7 +22,7 @@ fn web() -> Result<(), RoutingError> {
     Route::get("/errors", || {
         Context::add("blade.notice", json!("<context>")).unwrap();
         Context::add_hidden("blade.hidden", json!("hidden probe")).unwrap();
-        view("errors-probe")
+        view("errors-probe", ())
             .with("value", "outer")
             .with("message", "outer-message")
     })?;

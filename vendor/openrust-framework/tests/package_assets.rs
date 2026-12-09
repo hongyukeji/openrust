@@ -75,7 +75,7 @@ async fn embedded_package_assets_follow_the_live_router_and_template_contract() 
                     "unknown": vendor_asset("unknown", "app.css")
                 }))
             })?;
-            router.get("/asset-page", || view("asset-page"))?;
+            router.get("/asset-page", || view("asset-page", ()))?;
             router.get("/vendor/explicit/css/site.css", || "application route")?;
             router.get("/vendor/theme/fallback.txt", || "application fallback")?;
             Ok(())

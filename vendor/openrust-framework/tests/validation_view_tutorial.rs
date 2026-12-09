@@ -9,11 +9,11 @@ use openrust::{
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 fn web() -> Result<(), openrust::routing::RoutingError> {
-    Route::get("/form", || view("form").with("message", "outside"))?;
-    Route::get("/read-bags", || view("read-bags"))?;
+    Route::get("/form", || view("form", ()).with("message", "outside"))?;
+    Route::get("/read-bags", || view("read-bags", ()))?;
     Route::get("/seed-bags", seed)?;
-    Route::get("/errors", || view("errors"))?;
-    Route::get("/old", || view("old"))?;
+    Route::get("/errors", || view("errors", ()))?;
+    Route::get("/old", || view("old", ()))?;
     Route::post("/save/{bag}", save)?;
     Ok(())
 }
@@ -274,7 +274,7 @@ fn doc(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         Response::view(
             StatusCode::OK,
-            view(format!("doc-{}", request.route("language").unwrap())),
+            view(format!("doc-{}", request.route("language").unwrap()), ()),
             Default::default(),
             request,
         )
