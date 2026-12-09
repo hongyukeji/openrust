@@ -687,3 +687,11 @@ macOS ARM64、Rust 1.95 默认 57 项、inertia＋sanctum 49 项、Request 门�
 Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p openrust-pulse --test provider request_recorders_attribute_named_livewire_updates_to_the_decoded_page -j 1`。实际 Artisan 迁移和应用 HTTP 请求验证动态读取后的 Livewire 路径归因及 SQLite 持久化。WSL 构建卷首次空间不足，持 Cargo 锁回收已完成批次的构建产物后重试通过。
 
 框架与 Pulse 的库和三组测试完成定向 Clippy，告警均来自候选基线的未改动文件。全工作区严格 Clippy 停在路由宏 `once.rs` 的既有告警，定向严格 Clippy 停在框架的 11 条既有告警。macOS 实测和最终发布组合留待平台验收。
+
+#### FromInput 和 DTO 诊断
+
+同步 JSON 方法使用 `FromInput`，支持有输入形状信息的标量、派生 DTO 和标准容器。DTO 声明的转换由现有输入派生在解码时执行。提交密码的字段、Serde 别名和直接确认字段在解码前登记，根数组可沿容器索引定位字段。仅有 Serde 的 DTO 可改用 `json_as` 或 `Json<T>`。依赖旧 `FromInput` 隐含 `Validate` 的通用 `parse` 调用可显式添加 `DeserializeOwned + Validate`。`QueryInput` 继续要求结构化验证约束。通过自定义 Serde 访问器动态发现密码、上游祖先确认路径和输入解码时密码字节限制仍待核对。
+
+基于 `ce2315681aa79f661f60b85d30d5242a216d78c7` 的候选快照，在 WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test typed_json -j 1` 和 `cargo test --locked --offline -p openrust-framework --test typed_query --test typed_input_transforms --test request_facade_full --no-fail-fast -j 1`，共通过 26 项。实际 Artisan 启动的 TCP 路由验证根数组的嵌套 DTO、转换、密码别名和确认字段，以及另一个字段解码失败时返回 422 且诊断仍遮蔽密码。格式、三语站点和两个挂载路径共 6 项页面访问通过。日志见 `target/tmp/rel-v01-wsl/lr02-json-dto/`。
+
+框架、路由宏及上述四组测试的定向 Clippy 完成，告警均在候选基线的未改动文件。全仓严格 Clippy 和平台验收仍开放。

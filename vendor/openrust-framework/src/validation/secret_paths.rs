@@ -102,7 +102,7 @@ impl SecretPaths {
         }
     }
 
-    pub(super) fn remember(self, request: &Request) {
+    pub(crate) fn remember(self, request: &Request) {
         if self.paths.is_empty() && self.rules.is_empty() {
             return;
         }

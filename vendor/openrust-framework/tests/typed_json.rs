@@ -9,6 +9,7 @@ use openrust::{
     numeric::Decimal,
     prelude::*,
     testing::TestApp,
+    validation::Validate,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -18,7 +19,7 @@ use tokio::{
     time::timeout,
 };
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, Validate)]
 #[serde(deny_unknown_fields)]
 struct Post {
     title: String,
@@ -35,7 +36,7 @@ async fn numbers(Json(input): Json<FloatPayload>) -> Json<FloatPayload> {
     Json(input)
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, Validate)]
 struct DecimalPayload {
     #[serde(alias = "charge")]
     amount: Decimal,
@@ -87,6 +88,29 @@ async fn buffered_decimal(request: Request) -> Result<Json<DecimalPayload>, Http
     request.json().map(Json)
 }
 
+#[openrust::input]
+struct Credential {
+    #[serde(alias = "passcode")]
+    secret: openrust::hash::Password,
+    #[transform(lowercase)]
+    label: String,
+}
+
+async fn buffered_credentials(request: Request) -> Result<Response, HttpError> {
+    let decoded = request.json::<Vec<Option<Box<Credential>>>>();
+    let snapshot = format!("{request:?}");
+    let (status, label) = match decoded {
+        Ok(entries) => {
+            let credential = entries.into_iter().next().flatten().unwrap();
+            assert!(!credential.secret.as_str().is_empty());
+            (StatusCode::OK, Some(credential.label))
+        }
+        Err(HttpError::Validation(_)) => (StatusCode::UNPROCESSABLE_ENTITY, None),
+        Err(error) => return Err(error),
+    };
+    Response::json(status, json!({"label": label, "snapshot": snapshot}))
+}
+
 fn after_load(request: &mut Request) -> HttpFuture<'_, Result<Json<Vec<Post>>, HttpError>> {
     Box::pin(async move {
         request.load_input().await?;
@@ -130,6 +154,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/buffered-batch", buffered_batch)?;
     router.post("/buffered-scalar", buffered_scalar)?;
     router.post("/buffered-decimal", buffered_decimal)?;
+    router.post("/buffered-credentials", buffered_credentials)?;
     router.post("/after-load", after_load)?;
     router.post("/without-load", without_load)?;
     router.post("/buffered-after-replace", buffered_after_replace)?;
@@ -337,6 +362,32 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
     )
     .await;
     assert_eq!(json_body(&reply), json!(17));
+    for (payload, status) in [
+        (
+            r#"[{"passcode":"inbound-secret","passcode_confirmation":"confirm-secret","label":"MiXeD"},null]"#,
+            200,
+        ),
+        (
+            r#"[{"passcode":"inbound-secret","passcode_confirmation":"confirm-secret","label":false}]"#,
+            422,
+        ),
+    ] {
+        let reply = post(
+            address,
+            "/api/buffered-credentials",
+            "application/json",
+            payload,
+            status,
+        )
+        .await;
+        let body = json_body(&reply);
+        let snapshot = body["snapshot"].as_str().unwrap();
+        assert!(!snapshot.contains("inbound-secret") && !snapshot.contains("confirm-secret"));
+        assert_eq!(snapshot.matches("[redacted]").count(), 2, "{snapshot}");
+        if status == 200 {
+            assert_eq!(body["label"], "mixed");
+        }
+    }
     post(address, "/api/buffered-batch", "application/json", "", 400).await;
     post(address, "/api/buffered-batch", "application/json", "[", 400).await;
     post(

@@ -110,6 +110,7 @@ pub mod __private {
     pub use super::super::decode_probe::{CheckField, DecodeField, InputProbe};
     pub use super::super::form_value::FormValue;
     pub use super::super::input_aliases::InputAliases;
+    pub use super::super::input_shape::InputShape;
     pub use super::super::nested_input::{
         FieldInput, InspectChildren, JsonProjection, NestedInput, ProjectJsonField, ScalarField,
         StructuredField, declared_bail, each_rule, nested_rule,

@@ -177,6 +177,8 @@ fn scalar_projection(input: DeriveInput, body: TokenStream) -> TokenStream {
     let name = input.ident;
     let (implementation, parameters, constraints) = input.generics.split_for_impl();
     quote! {
+        impl #implementation ::openrust::validation::__private::InputShape for #name #parameters #constraints {}
+
         impl #implementation ::openrust::validation::__private::NestedInput for #name #parameters #constraints {
             const HAS_CHILD_RULES: bool = false;
 

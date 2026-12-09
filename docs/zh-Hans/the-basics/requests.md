@@ -164,6 +164,8 @@ async fn store(Json(post): Json<Post>) -> Json<Post> {
 
 处理器按值接收 `Request` 时，可用 `request.json::<T>()?` 将已缓冲的原始正文解码为对象、数组或标量。HTTP 输入规范化作用于根对象。借用请求的中间件可以先调用 `load_input().await?`，也可以用 `json_as::<T>().await?` 在一次调用中读取并解码。按点路径查找字段时，使用 `json_field(Some("items.0.sku")).await?`。
 
+同步方法接收 `FromInput` 类型，包括内置标量、输入类型的集合，以及通过 `#[openrust::input]` 或 `#[derive(Deserialize, Validate)]` 声明的 DTO。解码时会执行 DTO 声明的字段转换。请求诊断会遮蔽已声明的密码及其确认字段，其他字段解码失败时同样适用。仅实现 Serde `Deserialize` 的 DTO 可使用 `json_as::<T>().await?`。
+
 #### JSON 十进制数字 {#decimal-json-numbers}
 
 `Decimal` 字段保留提交的数字原文，包括小数尾零和超出有限浮点范围的指数。`request.json_as::<T>()` 也支持这种解码。`f64` 字段仍要求有限数值。

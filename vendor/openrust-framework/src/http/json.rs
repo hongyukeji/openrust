@@ -1,6 +1,6 @@
 use std::ops::{Deref, DerefMut};
 
-use crate::validation::decode_exact_json;
+use crate::validation::{FromInput, decode_exact_json, secret_paths::SecretPaths};
 use serde::{Serialize, de::DeserializeOwned};
 
 use super::{Body, HeaderMap, HttpError, Request, Response, ResponseOutput, StatusCode, abort};
@@ -85,8 +85,11 @@ pub(crate) fn native_rejection(error: HttpError) -> axum::response::Response {
 
 impl Request {
     /// 解码已读取的 JSON 正文。借用请求的中间件可先调用 `load_input`。
-    pub fn json<T: DeserializeOwned>(&self) -> Result<T, HttpError> {
+    pub fn json<T: FromInput>(&self) -> Result<T, HttpError> {
         let input = self.buffered_json_decode_input()?;
+        let mut paths = SecretPaths::default();
+        T::inspect_secrets(Some(&input.value), &mut paths);
+        paths.remember(self);
         decode_exact_json(&input.value, input.original)
     }
 

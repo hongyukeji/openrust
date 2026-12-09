@@ -9,18 +9,9 @@ use crate::{
 
 use super::{Data, Validate, ValidationException, decode_probe::InputProbe, decoded_input};
 
-/// 可用于类型化请求读取的结构化输入。
-#[diagnostic::on_unimplemented(
-    message = "`{Self}` 未声明为类型化请求输入",
-    note = "使用 #[openrust::input]，或派生 Deserialize 和 Validate"
-)]
-pub trait FromInput: DeserializeOwned + Validate {}
-
-impl<T: DeserializeOwned + Validate> FromInput for T {}
-
 impl Request {
     /// 读取类型化请求输入，解码字段而不执行授权或验证规则。
-    pub async fn parse<T: FromInput>(&mut self) -> Result<T, HttpError> {
+    pub async fn parse<T: DeserializeOwned + Validate>(&mut self) -> Result<T, HttpError> {
         let multipart;
         let mut scalar;
         let json = self.has_json_content_type();

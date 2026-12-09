@@ -153,7 +153,7 @@ pub(super) fn expand_query(mut input: ItemStruct) -> syn::Result<TokenStream> {
     }
     let mut generics = input.generics.clone();
     generics.make_where_clause().predicates.push(parse_quote!(
-        Self: ::openrust::validation::FromInput
+        Self: ::openrust::validation::__private::serde::de::DeserializeOwned + ::openrust::validation::Validate
     ));
     let (implementation, application, constraints) = generics.split_for_impl();
     let cfg = input
@@ -1003,6 +1003,15 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 <Self as ::openrust::validation::Validate>::validation_data(self).ok()
             }
         }
+        impl #implementation ::openrust::validation::__private::InputShape for #name #application #constraints {
+            fn inspect_secrets(
+                value: Option<&::openrust::validation::Value>,
+                paths: &mut ::openrust::validation::__private::SecretPaths,
+            ) {
+                <Self as ::openrust::validation::__private::NestedInput>::inspect_secrets(value, paths);
+            }
+        }
+
         impl #implementation ::openrust::validation::__private::NestedInput for #name #application #constraints {
             fn collect_json_fields(&self, paths: &mut ::openrust::validation::__private::JsonProjectionPaths) {
                 use ::openrust::validation::__private::{ProjectJsonField as _, ScalarField as _, StructuredField as _};

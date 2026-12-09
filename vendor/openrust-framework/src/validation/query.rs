@@ -3,6 +3,7 @@ use std::{
     ops::{Deref, DerefMut},
 };
 
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::{
@@ -15,7 +16,7 @@ use crate::{
 };
 
 use super::{
-    Data, Factory, FromInput, RuleSet, ValidationError, ValidationException, ValidationFuture,
+    Data, Factory, RuleSet, Validate, ValidationError, ValidationException, ValidationFuture,
     decode_probe::InputProbe,
     decode_recovery,
     decoded_input::{DecodeFailure, decode_detailed},
@@ -28,7 +29,7 @@ use super::{
     message = "`{Self}` 未声明为类型化查询输入",
     note = "使用 #[openrust::query]，或在类型化输入上实现 QueryInput"
 )]
-pub trait QueryInput: FromInput {
+pub trait QueryInput: DeserializeOwned + Validate {
     #[doc(hidden)]
     fn lenient_fields() -> &'static [&'static str] {
         &[]

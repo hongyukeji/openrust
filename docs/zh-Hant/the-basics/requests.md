@@ -164,6 +164,8 @@ async fn store(Json(post): Json<Post>) -> Json<Post> {
 
 處理器按值接收 `Request` 時，可以用 `request.json::<T>()?` 將已緩衝的原始本文解碼為物件、陣列或純量。HTTP 輸入正規化作用於根物件。借用請求的中介軟體可以先呼叫 `load_input().await?`，也可以用 `json_as::<T>().await?` 一次讀取並解碼。依點路徑查找欄位時，使用 `json_field(Some("items.0.sku")).await?`。
 
+同步方法接受 `FromInput` 型別，包括內建純量、輸入型別的集合，以及透過 `#[openrust::input]` 或 `#[derive(Deserialize, Validate)]` 宣告的 DTO。解碼時會執行 DTO 宣告的欄位轉換。請求診斷會遮蔽已宣告的密碼及其確認欄位，其他欄位解碼失敗時同樣適用。僅實作 Serde `Deserialize` 的 DTO 可使用 `json_as::<T>().await?`。
+
 #### JSON 十進位數字 {#decimal-json-numbers}
 
 `Decimal` 欄位保留送出的數字原文，包括小數尾零和超出有限浮點範圍的指數。`request.json_as::<T>()` 也支援這種解碼。`f64` 欄位仍要求有限數值。

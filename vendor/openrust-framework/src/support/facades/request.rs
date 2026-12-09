@@ -385,7 +385,8 @@ impl Request {
         let request = root.borrow()?;
         request.query_as().await
     }
-    pub async fn parse<T: crate::validation::FromInput>() -> Result<T, HttpError> {
+    pub async fn parse<T: serde::de::DeserializeOwned + crate::validation::Validate>()
+    -> Result<T, HttpError> {
         let root = Self::instance()?;
         let mut request = root.borrow()?;
         request.parse().await
