@@ -63,8 +63,8 @@ impl FormRequest for CurrentForm {
         &self,
         request: &Request,
     ) -> openrust::validation::ValidationResult<RuleSet> {
-        if let Some(builder) = request.header("x-builder").unwrap() {
-            let guard = request.header("x-guard").unwrap().unwrap_or("web");
+        if let Some(builder) = request.try_header("x-builder").unwrap() {
+            let guard = request.try_header("x-guard").unwrap().unwrap_or("web");
             let rule = match builder {
                 "typed" => CurrentPassword::new().guard(guard).into(),
                 "trait" => Rule::current_password(None).guard(guard),
@@ -75,7 +75,7 @@ impl FormRequest for CurrentForm {
         RuleSet::parse([(
             "current_password",
             request
-                .header("x-rule")
+                .try_header("x-rule")
                 .unwrap()
                 .unwrap_or("current_password"),
         )])
@@ -86,12 +86,12 @@ impl FormRequest for CurrentForm {
 }
 fn submit(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let selected = request.header("x-default")?.unwrap_or("web").to_owned();
+        let selected = request.try_header("x-default")?.unwrap_or("web").to_owned();
         Auth::should_use(request, &selected)?;
-        if request.header("x-declared")? == Some("yes") {
+        if request.try_header("x-declared")? == Some("yes") {
             let form: TypedCurrentPassword = request.validate_input().await?;
             drop(form.current_password);
-        } else if request.header("x-resolver")? == Some("yes") {
+        } else if request.try_header("x-resolver")? == Some("yes") {
             let user = Auth::user(request).await?;
             let mut validator = Validator::make(
                 Data::from_request(request).await?,
@@ -161,7 +161,7 @@ async fn current_password_matches_php_with_real_named_guards_and_hasher() {
     }
     let manager = app.make::<AuthManager>().await.unwrap();
     manager.via_request("current-web", move |request| {
-        let hash = hashes[request.header("x-profile").unwrap().unwrap_or("normal")].clone();
+        let hash = hashes[request.try_header("x-profile").unwrap().unwrap_or("normal")].clone();
         Box::pin(async move { Ok(Some(Box::new(User(hash)) as Box<dyn Authenticatable>)) })
     });
     manager.via_request("current-admin", |_| Box::pin(async { Ok(None) }));

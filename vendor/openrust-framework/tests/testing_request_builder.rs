@@ -8,7 +8,7 @@ use serde_json::json;
 
 fn observe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let data = if request.header("content-type")? == Some("application/octet-stream") {
+        let data = if request.try_header("content-type")? == Some("application/octet-stream") {
             serde_json::Value::Null
         } else {
             request.get_payload().await?
@@ -20,13 +20,13 @@ fn observe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                 "method": request.method().as_str(),
                 "url": request.normalized_full_url()?,
                 "uri": request.get_request_uri(),
-                "host": request.header("host")?,
+                "host": request.try_header("host")?,
                 "ip": request.ip().map(|address| address.to_string()),
-                "origin": request.header("sec-fetch-site")?,
-                "referer": request.header("referer")?,
-                "token": request.bearer_token()?,
-                "media": request.header("content-type")?,
-                "accept": request.header("accept")?,
+                "origin": request.try_header("sec-fetch-site")?,
+                "referer": request.try_header("referer")?,
+                "token": request.try_bearer_token()?,
+                "media": request.try_header("content-type")?,
+                "accept": request.try_header("accept")?,
                 "data": data,
                 "bytes": body.as_ref(),
             }),

@@ -223,7 +223,7 @@ impl RequestGuard for MemberKey {
 
     async fn user(&self, request: &mut Request) -> AuthResult<Option<Member>> {
         Ok(request
-            .bearer_token()?
+            .try_bearer_token()?
             .filter(|token| *token == "other-account")
             .map(|_| Member {
                 id: "0008".into(),

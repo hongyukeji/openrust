@@ -2,7 +2,7 @@
 
 ## 請求標頭 {#request-headers}
 
-用 `request.header("X-Trace")?` 讀取首個文字值，請求標頭缺少時回傳 `None`。核心會將無效名稱或非 UTF-8 值產生的錯誤轉為 HTTP 400。用 `has_header` 檢查是否存在，`headers()` 讀取完整的請求標頭對應，`bearer_token()?` 從 Authorization 中擷取 Bearer 權杖。 只有不區分大小寫的 Bearer 方案加非空權杖才傳回 `Some`。
+用 `request.header("X-Trace")` 或傳入 `HeaderName` 讀取首個可見 ASCII 值。缺少請求標頭、名稱無效或首個值含非 ASCII 字元時會回傳 `None`。用 `has_header` 檢查是否存在，用 `headers()` 讀取完整對應。`bearer_token()` 從不區分大小寫的 Bearer 方案後擷取非空權杖。若要按 UTF-8 讀取並由核心將無效名稱或無效 UTF-8 轉為 HTTP 400，可用 `try_header` 或 `try_bearer_token`。
 
 用 `headers_mut()` 修改後續處理使用的請求標頭。它會重新讀取快取的媒體偏好、語言和原始 Cookie。應用程式繼續使用已解析的代理狀態和已解密的 Cookie。
 
@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 async fn request_info(mut request: Request) -> Result<Json<Value>, HttpError> {
     request.headers_mut().insert("x-source", HeaderValue::from_static("guide"));
     Ok(Json(json!({
-        "source": request.header("x-source")?,
+        "source": request.header("x-source"),
         "origin": request.origin(),
         "prefetch": request.prefetch(),
     })))

@@ -246,7 +246,7 @@ fn borrowed(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 R::set_user_resolver(UserResolver(Arc::new(|request, _| {
                     Box::pin(async move {
                         tokio::task::yield_now().await;
-                        assert!(request.header("content-type")?.is_some());
+                        assert!(request.try_header("content-type")?.is_some());
                         Ok(None)
                     })
                 })))?;
@@ -633,7 +633,7 @@ fn native_construction_preserves_explicit_transport_state() {
         .unwrap();
     let request = R::create_from(R::create_from_base(incoming));
     assert_eq!(request.method(), Method::PATCH);
-    assert_eq!(request.header("x-test").unwrap(), Some("explicit"));
+    assert_eq!(request.try_header("x-test").unwrap(), Some("explicit"));
     assert_eq!(request.query(Some("q")).unwrap(), Some(json!("1")));
 }
 

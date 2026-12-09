@@ -303,7 +303,7 @@ async fn database_rules_use_current_guard_and_share_real_route_binding() {
     app.boot().await.unwrap();
     let manager = app.make::<AuthManager>().await.unwrap();
     manager.via_request("exclusion-users", |request| {
-        let authenticated = request.header("x-example-user").unwrap() == Some("account");
+        let authenticated = request.try_header("x-example-user").unwrap() == Some("account");
         Box::pin(
             async move { Ok(authenticated.then(|| Box::new(Account) as Box<dyn Authenticatable>)) },
         )

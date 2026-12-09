@@ -89,7 +89,7 @@ fn app(with_notice: bool) -> TestApp {
         ].into()))
         .registered(|app| {
             app.container().make::<AuthManager>()?.via_request("fixture-verification", |request| {
-                let value = request.header("x-fixture-verification").map(|value|value.map(str::to_owned));
+                let value = request.try_header("x-fixture-verification").map(|value|value.map(str::to_owned));
                 Box::pin(async move {
                     let Some(value) = value? else {
                         return Ok(None);

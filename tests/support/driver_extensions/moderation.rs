@@ -700,24 +700,24 @@ fn video_route<'a>(
     profile: &'static str,
 ) -> HttpFuture<'a, Result<Response, HttpError>> {
     Box::pin(async move {
-        let tenant = request.header("x-fixture-tenant")?.unwrap_or("tenant");
-        let result = if let Some(id) = request.header("x-fixture-late-notices")? {
+        let tenant = request.try_header("x-fixture-tenant")?.unwrap_or("tenant");
+        let result = if let Some(id) = request.try_header("x-fixture-late-notices")? {
             late_notices("app", tenant, id).await
-        } else if let Some(id) = request.header("x-fixture-query-review")? {
+        } else if let Some(id) = request.try_header("x-fixture-query-review")? {
             query_review("app", tenant, id).await
-        } else if let Some(id) = request.header("x-fixture-submit-review")? {
+        } else if let Some(id) = request.try_header("x-fixture-submit-review")? {
             submit_review("app", tenant, id).await
-        } else if let Some(intent) = request.header("x-fixture-review-intent")? {
+        } else if let Some(intent) = request.try_header("x-fixture-review-intent")? {
             let version = request
-                .header("x-fixture-version")?
+                .try_header("x-fixture-version")?
                 .ok_or(HttpError::InvalidRequest)?;
             stage_review("app", tenant, intent, version).await
-        } else if let Some(query) = request.header("x-fixture-pinned-query")? {
+        } else if let Some(query) = request.try_header("x-fixture-pinned-query")? {
             let query = serde_json::from_str(query).map_err(|_| HttpError::InvalidRequest)?;
             query_pinned(&query).await
-        } else if let Some(id) = request.header("x-fixture-task")? {
+        } else if let Some(id) = request.try_header("x-fixture-task")? {
             match TaskId::new(id) {
-                Ok(id) if request.header("x-fixture-cancel")? == Some("1") => {
+                Ok(id) if request.try_header("x-fixture-cancel")? == Some("1") => {
                     cancel_video(profile, &id).await
                 }
                 Ok(id) => query_video(profile, &id).await,
@@ -725,9 +725,9 @@ fn video_route<'a>(
             }
         } else {
             let version = request
-                .header("x-fixture-version")?
+                .try_header("x-fixture-version")?
                 .ok_or(HttpError::InvalidRequest)?;
-            let disk = request.header("x-fixture-disk")?.unwrap_or("s3");
+            let disk = request.try_header("x-fixture-disk")?.unwrap_or("s3");
             submit_video(profile, version, disk).await
         };
         provider_response(result)
@@ -766,7 +766,7 @@ pub(super) fn aliyun_route(request: &mut Request) -> HttpFuture<'_, Result<Respo
     Box::pin(async move {
         let raw = request.body_bytes().await?;
         let text = std::str::from_utf8(&raw).map_err(|_| HttpError::InvalidRequest)?;
-        provider_response(aliyun(text, request.header("x-fixture-language")?).await)
+        provider_response(aliyun(text, request.try_header("x-fixture-language")?).await)
     })
 }
 
@@ -775,9 +775,9 @@ pub(super) fn aliyun_image_route(
 ) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let version = request
-            .header("x-fixture-version")?
+            .try_header("x-fixture-version")?
             .ok_or(HttpError::InvalidRequest)?;
-        let disk = request.header("x-fixture-disk")?.unwrap_or("s3");
+        let disk = request.try_header("x-fixture-disk")?.unwrap_or("s3");
         provider_response(aliyun_image(version, disk).await)
     })
 }
@@ -796,9 +796,9 @@ pub(super) fn tencent_route(request: &mut Request) -> HttpFuture<'_, Result<Resp
         let raw = request.body_bytes().await?;
         let text = std::str::from_utf8(&raw).map_err(|_| HttpError::InvalidRequest)?;
         let profile = request
-            .header("x-fixture-profile")?
+            .try_header("x-fixture-profile")?
             .unwrap_or("tencent-default");
-        provider_response(tencent(text, request.header("x-fixture-language")?, profile).await)
+        provider_response(tencent(text, request.try_header("x-fixture-language")?, profile).await)
     })
 }
 
@@ -846,8 +846,8 @@ fn image_route<'a>(
     profile: &'static str,
 ) -> HttpFuture<'a, Result<Response, HttpError>> {
     Box::pin(async move {
-        let input = if let Some(version) = request.header("x-fixture-version")? {
-            let disk = request.header("x-fixture-disk")?.unwrap_or("s3");
+        let input = if let Some(version) = request.try_header("x-fixture-version")? {
+            let disk = request.try_header("x-fixture-disk")?.unwrap_or("s3");
             StoredMedia::new(disk, "versions/image.png", version).map(ImageInput::stored)
         } else {
             ImageInput::inline(request.body_bytes().await?.to_vec())
@@ -879,10 +879,10 @@ pub(super) fn sightengine_route(
         let raw = request.body_bytes().await?;
         let text = std::str::from_utf8(&raw).map_err(|_| HttpError::InvalidRequest)?;
         let profile = request
-            .header("x-fixture-profile")?
+            .try_header("x-fixture-profile")?
             .unwrap_or("sightengine-rules");
         provider_response(
-            configured_text(text, request.header("x-fixture-language")?, profile).await,
+            configured_text(text, request.try_header("x-fixture-language")?, profile).await,
         )
     })
 }
@@ -891,9 +891,11 @@ pub(super) fn hive_route(request: &mut Request) -> HttpFuture<'_, Result<Respons
     Box::pin(async move {
         let raw = request.body_bytes().await?;
         let text = std::str::from_utf8(&raw).map_err(|_| HttpError::InvalidRequest)?;
-        let profile = request.header("x-fixture-profile")?.unwrap_or("hive-text");
+        let profile = request
+            .try_header("x-fixture-profile")?
+            .unwrap_or("hive-text");
         provider_response(
-            configured_text(text, request.header("x-fixture-language")?, profile).await,
+            configured_text(text, request.try_header("x-fixture-language")?, profile).await,
         )
     })
 }
@@ -925,29 +927,31 @@ fn review_store(application: &str, tenant: &str) -> ModerationResult<ModerationS
 
 pub(super) fn group_route(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let tenant = request.header("x-fixture-tenant")?.unwrap_or("tenant");
-        let result = if let Some(id) = request.header("x-fixture-group-id")? {
-            match request.header("x-fixture-operation")? {
+        let tenant = request.try_header("x-fixture-tenant")?.unwrap_or("tenant");
+        let result = if let Some(id) = request.try_header("x-fixture-group-id")? {
+            match request.try_header("x-fixture-operation")? {
                 Some("cancel") => cancel_group("app", tenant, id).await,
                 Some("withdraw") => {
                     let authorized = request
-                        .header("x-fixture-actor")?
+                        .try_header("x-fixture-actor")?
                         .is_some_and(|actor| actor == "moderator-withdraw");
                     if !authorized {
                         return provider_response(Err(ModerationError::Unauthorized));
                     }
-                    let content = request.header("x-fixture-content-id")?.unwrap_or("影片/1");
+                    let content = request
+                        .try_header("x-fixture-content-id")?
+                        .unwrap_or("影片/1");
                     let revision = request
-                        .header("x-fixture-content-revision")?
+                        .try_header("x-fixture-content-revision")?
                         .unwrap_or("content-v1");
                     withdraw_revision("app", tenant, content, revision).await
                 }
                 Some("purge") => {
-                    let actor = request.header("x-fixture-actor")?;
+                    let actor = request.try_header("x-fixture-actor")?;
                     if actor != Some("moderator-withdraw") {
                         return provider_response(Err(ModerationError::Unauthorized));
                     }
-                    let target = if request.header("x-fixture-review-unit")? == Some("single") {
+                    let target = if request.try_header("x-fixture-review-unit")? == Some("single") {
                         VideoReviewTarget::Single(id)
                     } else {
                         VideoReviewTarget::Group(id)
@@ -960,10 +964,10 @@ pub(super) fn group_route(request: &mut Request) -> HttpFuture<'_, Result<Respon
                 },
                 Some("publish") => {
                     let version = request
-                        .header("x-fixture-content-revision")?
+                        .try_header("x-fixture-content-revision")?
                         .ok_or(HttpError::InvalidRequest)?;
                     let expected = request
-                        .header("x-fixture-decision-revision")?
+                        .try_header("x-fixture-decision-revision")?
                         .and_then(|value| value.parse::<i64>().ok())
                         .ok_or(HttpError::InvalidRequest)?;
                     return publication_route(tenant, id, version, expected).await;
@@ -972,7 +976,7 @@ pub(super) fn group_route(request: &mut Request) -> HttpFuture<'_, Result<Respon
             }
         } else {
             let (intent, version, profiles) = {
-                let required = |name| request.header(name)?.ok_or(HttpError::InvalidRequest);
+                let required = |name| request.try_header(name)?.ok_or(HttpError::InvalidRequest);
                 (
                     required("x-fixture-review-intent")?,
                     required("x-fixture-version")?,
@@ -980,9 +984,9 @@ pub(super) fn group_route(request: &mut Request) -> HttpFuture<'_, Result<Respon
                 )
             };
             let content_revision = request
-                .header("x-fixture-content-revision")?
+                .try_header("x-fixture-content-revision")?
                 .unwrap_or("content-v1");
-            if request.header("x-fixture-segment-plan")? == Some("1") {
+            if request.try_header("x-fixture-segment-plan")? == Some("1") {
                 stage_segments("app", tenant, intent, version, content_revision, profiles).await
             } else {
                 stage_group("app", tenant, intent, version, content_revision, profiles).await
@@ -1026,7 +1030,7 @@ fn decision_operation<'a>(
 ) -> ModerationResult<HttpFuture<'a, ModerationResult<Value>>> {
     let header = |key| {
         request
-            .header(key)
+            .try_header(key)
             .map_err(|_| ModerationError::InvalidInput("fixture header"))
     };
     let target = if header("x-fixture-review-unit")? == Some("single") {
@@ -1299,9 +1303,9 @@ async fn query_review(application: &str, tenant: &str, id: &str) -> ModerationRe
 pub(super) fn cancel_route(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let id = request
-            .header("x-fixture-review-id")?
+            .try_header("x-fixture-review-id")?
             .ok_or(HttpError::InvalidRequest)?;
-        let tenant = request.header("x-fixture-tenant")?.unwrap_or("tenant");
+        let tenant = request.try_header("x-fixture-tenant")?.unwrap_or("tenant");
         provider_response(cancel_review("app", tenant, id).await)
     })
 }

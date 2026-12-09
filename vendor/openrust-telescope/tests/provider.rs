@@ -1757,7 +1757,7 @@ async fn dashboard_authorization_and_native_web_api_preserve_filters_and_mutatio
     );
     let telescope = app.app().make::<Telescope>().await.unwrap();
     telescope
-        .auth(|request| Box::pin(async move { Ok(request.header("x-allow")? == Some("yes")) }));
+        .auth(|request| Box::pin(async move { Ok(request.try_header("x-allow")? == Some("yes")) }));
     app.get("/telescope")
         .await
         .unwrap()

@@ -71,12 +71,12 @@ fn reset(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         assert!(Auth::resolved_user(None)?.is_some());
         let session_id = request.session()?.get_id().to_owned();
         let csrf = request.session()?.get("_token").cloned();
-        let cookie = request.header("cookie")?.map(str::to_owned);
+        let cookie = request.try_header("cookie")?.map(str::to_owned);
         Auth::forget_guards(request)?;
         assert!(!Auth::has_resolved_guards(request)?);
         assert_eq!(request.session()?.get_id(), session_id);
         assert_eq!(request.session()?.get("_token"), csrf.as_ref());
-        assert_eq!(request.header("cookie")?.map(str::to_owned), cookie);
+        assert_eq!(request.try_header("cookie")?.map(str::to_owned), cookie);
         assert!(Auth::resolved_user(None)?.is_none());
         assert_eq!(Auth::guard_name(request, None)?, "second");
         assert_eq!(
@@ -123,7 +123,7 @@ async fn application(counter: Arc<AtomicUsize>) -> TestApp {
         Box::pin(async move {
             counter.fetch_add(1, Ordering::SeqCst);
             Ok(request
-                .header("x-subject")?
+                .try_header("x-subject")?
                 .map(|value| Box::new(Identity(value.into())) as Box<dyn Authenticatable>))
         })
     });

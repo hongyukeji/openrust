@@ -1319,7 +1319,7 @@ impl Request {
     }
 
     pub(crate) fn media_type(&self) -> Result<String, HttpError> {
-        let content_type = self.header("content-type")?.unwrap_or_default();
+        let content_type = self.try_header("content-type")?.unwrap_or_default();
         Ok(content_type
             .split(';')
             .next()
@@ -1347,7 +1347,7 @@ impl Request {
             }
             "multipart/form-data" => {
                 let boundary =
-                    multer::parse_boundary(self.header("content-type")?.unwrap_or_default())
+                    multer::parse_boundary(self.try_header("content-type")?.unwrap_or_default())
                         .map_err(multipart_error)?;
                 self.read_multipart(&boundary).await
             }

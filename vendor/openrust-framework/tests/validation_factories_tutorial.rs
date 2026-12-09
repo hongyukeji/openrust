@@ -64,7 +64,7 @@ fn specification(name: &str) -> Rule {
 }
 fn submit(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let name = request.header("x-spec")?.unwrap().to_owned();
+        let name = request.try_header("x-spec")?.unwrap().to_owned();
         let rules = RuleSet::new().field("value", [specification(&name)])?;
         Response::json(StatusCode::OK, request.validate(rules).await?)
     })
@@ -170,7 +170,7 @@ async fn all_named_factories_run_the_original_rules_over_real_http() {
 }
 fn upload(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let spec = request.header("x-spec")?.unwrap_or("file").to_owned();
+        let spec = request.try_header("x-spec")?.unwrap_or("file").to_owned();
         let rule = match spec.as_str() {
             "image" => Rule::image_file(false).max(2).into(),
             "svg" => ImageFile::new(true)

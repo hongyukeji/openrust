@@ -316,8 +316,8 @@ fn api(request: &mut Request) -> HttpFuture<'_, std::result::Result<Response, Ht
         let write = request.method() != http::Method::GET;
         // A non-simple header forces browsers to enforce same-origin preflight for mutations.
         if write
-            && (request.header("x-horizon-request")? != Some("1")
-                || request.header("sec-fetch-site")? == Some("cross-site"))
+            && (request.try_header("x-horizon-request")? != Some("1")
+                || request.try_header("sec-fetch-site")? == Some("cross-site"))
         {
             return Ok(Response::empty(StatusCode::FORBIDDEN));
         }

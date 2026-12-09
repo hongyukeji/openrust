@@ -289,12 +289,18 @@ impl Request {
         Self::instance()?.with(|request| request.full_url_without_query(keys))?
     }
     pub fn header(key: &str) -> Result<Option<String>, HttpError> {
-        Self::instance()?
-            .with(|request| request.header(key).map(|value| value.map(str::to_owned)))?
+        Self::instance()?.with(|request| {
+            request
+                .try_header(key)
+                .map(|value| value.map(str::to_owned))
+        })?
     }
     pub fn bearer_token() -> Result<Option<String>, HttpError> {
-        Self::instance()?
-            .with(|request| request.bearer_token().map(|value| value.map(str::to_owned)))?
+        Self::instance()?.with(|request| {
+            request
+                .try_bearer_token()
+                .map(|value| value.map(str::to_owned))
+        })?
     }
     pub fn has_header(key: &str) -> Result<bool, HttpError> {
         Ok(Self::instance()?.with(|request| request.has_header(key))?)

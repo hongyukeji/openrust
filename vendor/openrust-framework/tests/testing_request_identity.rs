@@ -89,7 +89,7 @@ impl RequestGuard for NativeKey {
     type User = NativeAccount;
 
     async fn user(&self, request: &mut Request) -> AuthResult<Option<NativeAccount>> {
-        Ok((request.bearer_token()? == Some("fixture-key")).then_some(NativeAccount(71)))
+        Ok((request.try_bearer_token()? == Some("fixture-key")).then_some(NativeAccount(71)))
     }
 }
 

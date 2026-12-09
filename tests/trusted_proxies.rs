@@ -61,9 +61,9 @@ fn request_identity(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 "matches": request.full_url_is(&["https://edge.test:8443/portal/*"])?,
                 "with": request.full_url_with_query(&json!({"z":"changed","extra":"new value"}))?,
                 "without": request.full_url_without_query(&["z", "items.0"])?,
-                "header": request.header("X-Probe")?,
+                "header": request.header(axum::http::HeaderName::from_static("x-probe")),
                 "has": request.has_header("x-probe"),
-                "bearer": request.bearer_token()?,
+                "bearer": request.bearer_token(),
             }),
         )
     })

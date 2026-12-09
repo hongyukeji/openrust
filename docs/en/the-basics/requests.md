@@ -2,7 +2,7 @@
 
 ## Request Headers {#request-headers}
 
-Use `request.header("X-Trace")?` to read the first text value or `None` if the header is absent. Invalid names or non-UTF-8 values return HTTP 400 when the error is rendered by the kernel. Use `has_header` for presence, `headers()` for the complete header map and `bearer_token()?` to extract a bearer token from Authorization. Only a case-insensitive Bearer scheme followed by a nonempty token yields `Some`.
+Use `request.header("X-Trace")` or pass a `HeaderName` to read the first visible ASCII value. A missing header, an invalid name, or a non-ASCII value returns `None`. Use `has_header` to test presence and `headers()` to read the complete map. `bearer_token()` reads a nonempty token after a case-insensitive Bearer scheme. Use `try_header` or `try_bearer_token` for the UTF-8 contract, where invalid names or invalid UTF-8 become HTTP 400 when handled by the kernel.
 
 Use `headers_mut()` to change the headers for downstream consumers. It refreshes cached media preferences, languages and raw cookies. The application keeps its resolved proxy state and decrypted cookies.
 
@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 async fn request_info(mut request: Request) -> Result<Json<Value>, HttpError> {
     request.headers_mut().insert("x-source", HeaderValue::from_static("guide"));
     Ok(Json(json!({
-        "source": request.header("x-source")?,
+        "source": request.header("x-source"),
         "origin": request.origin(),
         "prefetch": request.prefetch(),
     })))

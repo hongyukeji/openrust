@@ -90,7 +90,7 @@ where
 fn layered_item(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let key = request.route("item").unwrap().to_owned();
-        let trace = request.header("x-tower-in")?.map(str::to_owned);
+        let trace = request.try_header("x-tower-in")?.map(str::to_owned);
         let payload = request.body_bytes().await?;
         Response::json(
             StatusCode::OK,

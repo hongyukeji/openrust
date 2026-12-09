@@ -341,7 +341,7 @@ where
     ) {
         return claim_session(request, user, fortify).await;
     }
-    let raw = match request.header("x-auth-confirmation")? {
+    let raw = match request.try_header("x-auth-confirmation")? {
         Some(value) => value.to_owned(),
         None => request
             .input("proof")

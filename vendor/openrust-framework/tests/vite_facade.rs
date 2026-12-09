@@ -281,7 +281,7 @@ fn page(
         assert!(Vite::csp_nonce()?.is_none());
         assert!(Vite::preloaded_assets()?.is_empty());
         let nonce = request
-            .header("x-nonce")?
+            .try_header("x-nonce")?
             .unwrap_or("request-nonce")
             .to_owned();
         Vite::use_csp_nonce(Some(&nonce))?;

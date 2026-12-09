@@ -154,7 +154,7 @@ impl RequestRead {
                     .map(Into::into)
                     .unwrap_or(default),
                 Self::Header(name, default) => request
-                    .header(&name)?
+                    .try_header(&name)?
                     .map(|value| value.to_owned().into())
                     .unwrap_or(default),
                 Self::Path => request.trimmed_path().into(),

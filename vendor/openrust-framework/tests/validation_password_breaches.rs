@@ -35,7 +35,7 @@ fn verify(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         let index: usize = request.route("index").unwrap().parse().unwrap();
         let fixtures = fixture();
         let case = &fixtures["cases"][index];
-        let endpoint = request.header("x-range-endpoint")?.unwrap().to_owned();
+        let endpoint = request.try_header("x-range-endpoint")?.unwrap().to_owned();
         let factory = Arc::new(openrust::http::client::Factory::new().unwrap());
         factory.global_request_middleware(move |request| {
             assert_eq!(request.url().host_str(), Some("api.pwnedpasswords.com"));

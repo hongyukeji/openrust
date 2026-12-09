@@ -51,7 +51,7 @@ impl TokenGuard {
                 tokens.0.remove(guard);
             }
             request.parts_mut().extensions.remove::<AccessToken>();
-            if request.bearer_token()?.is_none() {
+            if request.try_bearer_token()?.is_none() {
                 let container = openrust::container::Container::get_instance();
                 let passport = container.make::<crate::Passport>().map_err(backend)?;
                 if !request.has_cookie(&passport.cookie(None))? {

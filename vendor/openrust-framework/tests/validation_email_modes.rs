@@ -163,12 +163,12 @@ fn builder(mode: &str) -> Rule {
 }
 fn submit(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        if let Some(value) = request.header("x-fake")? {
+        if let Some(value) = request.try_header("x-fake")? {
             ValidatorFacade::fake_dns_lookups(value == "yes")?;
         }
         let mode: String =
-            serde_json::from_str(request.header("x-mode")?.unwrap_or("\"rfc\"")).unwrap();
-        let rule = match request.header("x-entry")?.unwrap_or("string") {
+            serde_json::from_str(request.try_header("x-mode")?.unwrap_or("\"rfc\"")).unwrap();
+        let rule = match request.try_header("x-entry")?.unwrap_or("string") {
             "typed" => fluent(&mode).into(),
             "builder" => builder(&mode),
             "custom" => Email::new()

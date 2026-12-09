@@ -43,11 +43,11 @@ struct Invoice {
 
 fn inspect_invoice(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
     Box::pin(async move {
-        if request.header("x-mutation")? != Some("wide") {
+        if request.try_header("x-mutation")? != Some("wide") {
             let raw = request.input("entries.0.charge").await?.unwrap();
             assert!(raw.is_number());
         }
-        match request.header("x-mutation")? {
+        match request.try_header("x-mutation")? {
             Some("unrelated") => {
                 request.merge(json!({"entries.0.note":"new"})).await?;
             }

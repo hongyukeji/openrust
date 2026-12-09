@@ -114,7 +114,7 @@ impl Middleware for AfterOwnedRequest {
         Box::pin(async move {
             let mut response = next.run(request).await;
             if response.status() == StatusCode::OK {
-                assert_eq!(request.header("x-project")?, Some("docs"));
+                assert_eq!(request.try_header("x-project")?, Some("docs"));
                 assert_eq!(request.input("message").await?, Some(json!("hello")));
                 response = response.header(
                     http::HeaderName::from_static("x-after-owned"),
@@ -175,12 +175,13 @@ fn normalizes_on_read(request: &mut Request) -> HttpFuture<'_, Result<Json<Value
         });
         let last = request.input(Some("note")).await?;
         let query_last = request.query("note")?;
-        let raw = if request.header("content-type")? == Some("application/x-www-form-urlencoded") {
-            request.raw_form_fields().await?["note"].clone()
-        } else {
-            let bytes = request.body_bytes().await?;
-            serde_json::from_slice::<Value>(&bytes).unwrap()["note"].clone()
-        };
+        let raw =
+            if request.try_header("content-type")? == Some("application/x-www-form-urlencoded") {
+                request.raw_form_fields().await?["note"].clone()
+            } else {
+                let bytes = request.body_bytes().await?;
+                serde_json::from_slice::<Value>(&bytes).unwrap()["note"].clone()
+            };
         Ok(Json(json!({
             "first": first, "again": again, "last": last, "query": query,
             "query_last": query_last, "raw": raw

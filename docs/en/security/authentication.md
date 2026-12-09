@@ -362,7 +362,7 @@ impl RequestGuard for ApiKeys {
     type User = ApiAccount;
 
     async fn user(&self, request: &mut Request) -> AuthResult<Option<ApiAccount>> {
-        let Some(key) = request.bearer_token()? else {
+        let Some(key) = request.bearer_token() else {
             return Ok(None);
         };
         self.keys.find(key).await

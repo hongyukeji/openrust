@@ -212,7 +212,7 @@ Accept-Language: zh-Hans
 ```rust
 .with_middleware(|middleware| {
     middleware.locale_using(|request| {
-        Ok(request.header("X-Locale")?.map(str::to_owned))
+        Ok(request.try_header("X-Locale")?.map(str::to_owned))
     });
 })
 ```

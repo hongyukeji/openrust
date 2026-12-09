@@ -198,7 +198,7 @@ impl ServiceProvider for Register {
             auth.via_request("header", |request| {
                 Box::pin(async move {
                     let user: Option<Box<dyn Authenticatable>> =
-                        match request.header("x-identity").ok().flatten() {
+                        match request.try_header("x-identity").ok().flatten() {
                             Some("42") => Some(Box::new(Identity)),
                             Some("verified") => Some(Box::new(VerifiedChannelMember {
                                 id: 73,
@@ -774,7 +774,7 @@ fn typed_channels(channels: &mut openrust::broadcast::Channels) {
     channels.private("request.{id}", |request: Request| async move {
         Ok(request.route_as::<u64>("id")? == 42
             && request.route("id") == Some("42")
-            && request.header("x-identity")? == Some("42"))
+            && request.try_header("x-identity")? == Some("42"))
     });
     channels.private(
         "body.{id}",

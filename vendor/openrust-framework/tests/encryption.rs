@@ -257,7 +257,7 @@ async fn seal_facade() -> Result<Response, HttpError> {
 }
 
 async fn open_request(request: Request) -> Result<Response, HttpError> {
-    let ciphertext = request.header("x-ciphertext")?.unwrap_or_default();
+    let ciphertext = request.try_header("x-ciphertext")?.unwrap_or_default();
     let result = request.encrypter()?.decrypt_string(ciphertext);
     Ok(match result {
         Ok(plaintext) => Response::new((StatusCode::OK, Body::from(plaintext))),

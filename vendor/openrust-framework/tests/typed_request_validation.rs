@@ -69,7 +69,7 @@ fn borrow_request(
     mut input: ValidRequest<'_, StorePost>,
 ) -> HttpFuture<'_, Result<BorrowedReply, HttpError>> {
     Box::pin(async move {
-        let marker = input.request().header("x-marker")?.map(str::to_owned);
+        let marker = input.request().try_header("x-marker")?.map(str::to_owned);
         input.request_mut().merge(json!({"marker": marker})).await?;
         input.title.push('!');
         let (post, request) = input.into_parts();
@@ -152,7 +152,7 @@ struct RenameTeam {
 
 impl ValidatesRequest for RenameTeam {
     async fn authorize(request: &mut Request) -> Result<bool, HttpError> {
-        Ok(request.header("x-admin")? == Some("yes"))
+        Ok(request.try_header("x-admin")? == Some("yes"))
     }
 
     async fn rules(&self, _: &mut Request, rules: RuleSet) -> Result<RuleSet, HttpError> {
@@ -555,7 +555,7 @@ async fn policy_annotations_run_before_input_validation_and_share_bound_models()
         .unwrap()
         .via_request("typed-test", |request| {
             Box::pin(async move {
-                Ok((request.bearer_token()? == Some("fixture"))
+                Ok((request.try_bearer_token()? == Some("fixture"))
                     .then(|| Box::new(SignedInUser) as Box<dyn Authenticatable>))
             })
         });
@@ -703,7 +703,7 @@ async fn typed_input_checks_authorization_rules_and_shape_over_real_tcp() {
         .unwrap()
         .via_request("typed-test", |request| {
             Box::pin(async move {
-                Ok((request.bearer_token()? == Some("fixture"))
+                Ok((request.try_bearer_token()? == Some("fixture"))
                     .then(|| Box::new(SignedInUser) as Box<dyn Authenticatable>))
             })
         });

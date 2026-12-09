@@ -383,8 +383,15 @@ impl Request {
         self.cookie_cache.take();
     }
 
-    /// Returns the first text value for a header.
-    pub fn header(&self, name: &str) -> Result<Option<&str>, super::HttpError> {
+    /// 读取请求头的首个可见 ASCII 值。
+    pub fn header(&self, name: impl ::http::header::AsHeaderName) -> Option<&str> {
+        self.headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+    }
+
+    /// 读取首个 UTF-8 值，无效名称或编码返回请求错误。
+    pub fn try_header(&self, name: &str) -> Result<Option<&str>, super::HttpError> {
         let name = ::http::HeaderName::from_bytes(name.as_bytes())
             .map_err(|_| super::HttpError::InvalidRequest)?;
         self.headers()
@@ -400,12 +407,15 @@ impl Request {
     }
 
     /// 读取由 Bearer 授权方案声明的非空令牌。
-    pub fn bearer_token(&self) -> Result<Option<&str>, super::HttpError> {
-        Ok(self.header("authorization")?.and_then(|header| {
-            let (scheme, token) = header.split_once(' ')?;
-            let token = token.trim_start();
-            (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then_some(token)
-        }))
+    pub fn bearer_token(&self) -> Option<&str> {
+        parse_bearer_token(self.header(::http::header::AUTHORIZATION)?)
+    }
+
+    /// 读取 UTF-8 Bearer 授权方案，无效编码返回请求错误。
+    pub fn try_bearer_token(&self) -> Result<Option<&str>, super::HttpError> {
+        Ok(self
+            .try_header("authorization")?
+            .and_then(parse_bearer_token))
     }
 
     /// Reads the cookie bag or an exact top-level cookie name.
@@ -777,6 +787,12 @@ impl Request {
         context::set_model(&self.attributes, &name, &model);
         self.route_models.insert(name, model);
     }
+}
+
+fn parse_bearer_token(value: &str) -> Option<&str> {
+    let (scheme, token) = value.split_once(' ')?;
+    let token = token.trim_start();
+    (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then_some(token)
 }
 
 pub(crate) fn matches_pattern(path: &str, pattern: &str) -> bool {

@@ -207,7 +207,7 @@ async fn explicit_exception_representation_is_respected_on_matched_and_missing_a
         if explicit {
             builder = builder.with_exceptions(|exceptions| {
                 exceptions.should_render_json_when(|request, _| {
-                    request.header("accept").ok().flatten() == Some("application/json")
+                    request.try_header("accept").ok().flatten() == Some("application/json")
                 });
             });
         }

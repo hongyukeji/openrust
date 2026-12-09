@@ -172,7 +172,7 @@ impl Request {
         self.get_base_url()
     }
     pub fn get_user_info(&self) -> Option<String> {
-        let encoded = self.header("authorization").ok()??;
+        let encoded = self.try_header("authorization").ok()??;
         let (scheme, data) = encoded.split_once(' ')?;
         if !scheme.eq_ignore_ascii_case("basic") {
             return None;
@@ -198,7 +198,7 @@ impl Request {
         format!("{:?}", self.version())
     }
     pub fn get_e_tags(&self) -> Vec<String> {
-        self.header("if-none-match")
+        self.try_header("if-none-match")
             .ok()
             .flatten()
             .map_or_else(Vec::new, |value| {
@@ -206,7 +206,7 @@ impl Request {
             })
     }
     pub fn is_no_cache(&self) -> bool {
-        self.header("cache-control")
+        self.try_header("cache-control")
             .ok()
             .flatten()
             .is_some_and(|value| {
@@ -218,7 +218,7 @@ impl Request {
                 })
             })
             || self
-                .header("pragma")
+                .try_header("pragma")
                 .ok()
                 .flatten()
                 .is_some_and(|value| value.eq_ignore_ascii_case("no-cache"))
@@ -229,7 +229,7 @@ impl Request {
     pub fn prefer_safe_content(&self) -> bool {
         self.secure()
             && self
-                .header("prefer")
+                .try_header("prefer")
                 .ok()
                 .flatten()
                 .is_some_and(|value| value.split(',').any(|item| item.trim() == "safe"))
@@ -352,7 +352,7 @@ impl Request {
             })
     }
     pub fn get_content_type_format(&self) -> Option<String> {
-        self.get_format(self.header("content-type").ok()??, false)
+        self.get_format(self.try_header("content-type").ok()??, false)
     }
     pub fn get_preferred_format(&self, default: Option<&str>) -> Option<String> {
         self.get_request_format(None)

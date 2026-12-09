@@ -66,7 +66,7 @@ struct Store {
 
 impl ValidatesRequest for Store {
     async fn authorize(request: &mut Request) -> Result<bool, HttpError> {
-        Ok(request.header("x-denied")?.is_none())
+        Ok(request.try_header("x-denied")?.is_none())
     }
 
     async fn fluent_rules(&self, request: &mut Request, rules: Rules) -> Result<Rules, HttpError> {

@@ -393,6 +393,12 @@ macOS ARM64 与 Rust 1.95 隔离实测。默认 66 项、inertia＋sanctum 组�
 
 `bearer_token` 仅接受位于 Authorization 开头的不区分大小写的 Bearer 方案及随后非空的令牌。保留已有 Rust 错误返回签名，头值编码异常仍可通过 HTTP 错误渲染。预取识别新增 `Sec-Purpose: prefetch;prerender`，其余预取标头仍按各自完整值比较。基线真实应用反例中预渲染未识别预取，修复后 WEB Session 保留原跳转地址及路由。裸 TCP 同时覆盖受信与不受信代理、默认 443 的显式保留、原始编码斜杠、请求头缓存刷新、有效与无效 Bearer 形式，以及正文和查询的继续读取。
 
+补齐实例签名后，`header(impl AsHeaderName)` 与 `bearer_token()` 返回 `Option<&str>`。`header` 读取首个可见 ASCII 值，原生名支持 `HeaderName`。原有 UTF-8 及无效输入错误语义由 `try_header` 和 `try_bearer_token` 接续。门面、内容类型解析及现有身份消费者迁到对应入口。 [固定版请求访问器](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/request.rs)
+
+基于 `07be387b2` 的候选快照在 WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test request_input --test native_request_guard --no-fail-fast -j 1`，通过 46 项。真实 TCP 覆盖首个重复值、非 ASCII 的 UTF-8 值、类型化头名、Bearer 方案、代理内外两种来源和请求头缓存刷新。无效名称通过构造的原生请求复验。根应用六个 feature 同时开启时，代理和驱动集成夹具通过编译检查。请求、认证及本地化三语站点的两个挂载路径共 18 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-request-headers/`。
+
+框架、Fortify、Horizon、Passport 和 Telescope 的测试目标通过 `cargo check --tests --locked --offline`，框架的既有彩票测试有一条未使用导入告警。全工作区格式通过。六扩展应用组合的运行期和原生平台验收继续归 REL-V01。本机 Docker Linux Engine 管道缺失，Webhook 和内容审核的共享后端复验继续沿各自账本跟踪。
+
 macOS ARM64／Rust 1.95 隔离验证。默认 69 项、inertia＋sanctum 58 项，三语文档消费者实际 Artisan 3 项通过。MySQL 8.4.13 的真实 Passport 资源守卫用例通过，含有效令牌、签名和声明拒绝、认证提供器及实际用户查找。全工作区格式、严格 Clippy、三语站点、浏览器 12 项及三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。通过数仅计最终退出 0 的运行。证据见 `target/tmp/lr02-request-metadata/`。
 
 ## 请求级加密器

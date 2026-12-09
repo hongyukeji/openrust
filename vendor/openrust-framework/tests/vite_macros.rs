@@ -192,7 +192,7 @@ async fn actual_http_uses_the_registered_macro_with_request_specific_nonce() {
     };
     fn page(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async move {
-            let nonce = request.header("x-nonce")?.unwrap_or("http").to_owned();
+            let nonce = request.try_header("x-nonce")?.unwrap_or("http").to_owned();
             let html = Vite::macro_call::<String, _>("scripts", nonce)?;
             openrust::support::facades::Response::make(
                 html,

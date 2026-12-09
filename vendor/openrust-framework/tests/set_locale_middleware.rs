@@ -438,7 +438,7 @@ async fn policy_and_locale_are_isolated_between_concurrent_requests_and_applicat
 }
 
 fn header_locale(request: &Request) -> Result<Option<String>, HttpError> {
-    Ok(request.header("x-locale")?.map(str::to_owned))
+    Ok(request.try_header("x-locale")?.map(str::to_owned))
 }
 
 async fn send_selected(
@@ -536,7 +536,7 @@ async fn callback_errors_keep_the_original_http_status_and_do_not_update_locale(
             "en",
             |middleware| {
                 middleware.locale_using(|request| {
-                    if request.header("x-locale")?.is_some() {
+                    if request.try_header("x-locale")?.is_some() {
                         Err(openrust::http::abort(
                             StatusCode::IM_A_TEAPOT,
                             "语言选择失败",

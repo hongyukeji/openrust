@@ -547,7 +547,7 @@ struct StoreOrder {
 
 impl ValidatesRequest for StoreOrder {
     async fn authorize(request: &mut Request) -> Result<bool, HttpError> {
-        Ok(request.header("x-deny")?.is_none())
+        Ok(request.try_header("x-deny")?.is_none())
     }
 
     async fn rules(&self, request: &mut Request, rules: RuleSet) -> Result<RuleSet, HttpError> {

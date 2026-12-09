@@ -709,7 +709,7 @@ fn show_status(
         }
         let id = request.route("operation").ok_or(HttpError::NotFound)?;
         let receipt = request
-            .header("x-operation-receipt")?
+            .try_header("x-operation-receipt")?
             .ok_or(HttpError::NotFound)?;
         let cleanup = App::make::<ResourceCleanup>().await?;
         let status = cleanup

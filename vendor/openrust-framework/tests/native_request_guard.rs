@@ -48,7 +48,7 @@ impl RequestGuard for ApiKeys {
 
     async fn user(&self, request: &mut Request) -> AuthResult<Option<ApiAccount>> {
         self.keys.calls.fetch_add(1, Ordering::AcqRel);
-        match request.bearer_token()? {
+        match request.try_bearer_token()? {
             Some(key) if key == self.keys.accepted => Ok(Some(ApiAccount {
                 id: "0007".into(),
                 password: None,

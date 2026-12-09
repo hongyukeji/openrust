@@ -327,7 +327,7 @@ fn native_input(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
                 "effective_host": request.host()?, "native_method": native.method().as_str(),
                 "transport_method": request.get_real_method().as_str(),
                 "version_matches": native.version() == request.version(),
-                "trace": trace, "original_trace": request.header("x-trace")?,
+                "trace": trace, "original_trace": request.try_header("x-trace")?,
                 "extension_matches": request.extensions().get::<ConnectInfo<SocketAddr>>().is_some_and(|info| info.0 == peer),
                 "body": std::str::from_utf8(native.body()).unwrap(), "input": request.input(Some("name")).await?,
             }),
@@ -2580,7 +2580,7 @@ fn request_metadata(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
             "languages": request.get_languages(),
             "cookie": request.cookie(Some("theme"))?,
         });
-        let recognized = request.bearer_token()? == Some("fixture");
+        let recognized = request.bearer_token() == Some("fixture");
         let headers = request.headers_mut();
         headers.insert("accept", HeaderValue::from_static("text/plain"));
         headers.insert("accept-language", HeaderValue::from_static("fr"));
@@ -2605,7 +2605,11 @@ fn request_metadata(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 "decoded": request.resembles("request-metadata/a/b"),
                 "prefetch": request.prefetch(),
                 "bearer": recognized,
-                "has_token": request.bearer_token()?.is_some(),
+                "token": request.bearer_token(),
+                "strict_token": request.try_bearer_token()?,
+                "header": request.header(http::HeaderName::from_static("x-probe")),
+                "strict_header": request.try_header("x-probe")?,
+                "has_header": request.has_header("x-probe"),
             }),
         )
     })
@@ -2626,10 +2630,17 @@ async fn real_http_request_metadata_uses_effective_origin_and_header_caches() {
             })
         })
         .await;
-        for (authorization, bearer) in [
-            ("bEaReR   fixture", true),
-            ("Basic Bearer fixture", false),
-            ("Bearer", false),
+        for (authorization, token, strict_token, probe, header) in [
+            (
+                "bEaReR   fixture",
+                Some("fixture"),
+                Some("fixture"),
+                "first",
+                Some("first"),
+            ),
+            ("Basic Bearer fixture", None, None, "first", Some("first")),
+            ("Bearer", None, None, "first", Some("first")),
+            ("Bearer café", None, Some("café"), "café", None),
         ] {
             let (_, response) = send_with_headers(
                 address,
@@ -2639,7 +2650,7 @@ async fn real_http_request_metadata_uses_effective_origin_and_header_caches() {
                 br#"{"name":"Ada"}"#,
                 200,
                 &format!(
-                    "X-Forwarded-Proto: https\r\nX-Forwarded-Host: edge.example.test:443\r\nX-Forwarded-Prefix: /edge\r\nAccept-Language: en\r\nCookie: theme=dark\r\nSec-Purpose: Prefetch;prerender\r\nAuthorization: {authorization}\r\n"
+                    "X-Forwarded-Proto: https\r\nX-Forwarded-Host: edge.example.test:443\r\nX-Forwarded-Prefix: /edge\r\nAccept-Language: en\r\nCookie: theme=dark\r\nSec-Purpose: Prefetch;prerender\r\nAuthorization: {authorization}\r\nX-Probe: {probe}\r\nX-Probe: second\r\n"
                 ),
             ).await;
             let value: Value = serde_json::from_str(&response).unwrap();
@@ -2660,7 +2671,9 @@ async fn real_http_request_metadata_uses_effective_origin_and_header_caches() {
                     "accept":["text/plain"], "languages":["fr"], "cookie":"light",
                     "input":"Ada", "query":"kept", "origin":origin, "root":root,
                     "secure":trusted, "encoded":true, "decoded":false,
-                    "prefetch":true, "bearer":bearer, "has_token":bearer,
+                    "prefetch":true, "bearer":token == Some("fixture"),
+                    "token":token, "strict_token":strict_token,
+                    "header":header, "strict_header":probe, "has_header":true,
                 })
             );
         }
@@ -2670,6 +2683,11 @@ async fn real_http_request_metadata_uses_effective_origin_and_header_caches() {
     let request = Request::from_http(http::Request::new(Body::empty()));
     assert_eq!(request.origin(), "http://localhost");
     assert!(request.resembles("/"));
+    assert_eq!(request.header("invalid name"), None);
+    assert!(matches!(
+        request.try_header("invalid name"),
+        Err(HttpError::InvalidRequest)
+    ));
 }
 
 #[tokio::test]
