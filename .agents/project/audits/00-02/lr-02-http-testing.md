@@ -593,6 +593,14 @@ macOS ARM64／Rust 1.95.0 默认 10 项、inertia＋sanctum 16 项通过，包�
 
 macOS ARM64／Rust 1.95.0 默认 25 项、inertia＋sanctum 14 项通过。MySQL 8.4.13 和 Redis 8.10.3 的实际 Worker 各 4 项通过。修复旧 HTTP 测试夹具缺少语言配置及日志上下文新增请求 ID 后的断言。三语教程实际编译，Artisan 退出 0，HTTP 200，两者均报告一次并继续。探活 200、SIGINT 0、两组严格全目标 Clippy、格式与三语站点含 12 项浏览器检查和三个锚点通过。证据 `target/tmp/lr02-root-report/`。
 
+### 响应断言的报告与渲染诊断
+
+固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `TestResponse::diagnose` 汇总捕获的报告、已渲染的错误和会话验证信息。OpenRust 的响应断言按捕获顺序显示全部报告及来源，补充尚未出现在报告中的已渲染异常，并保留验证消息。`assert_not_reported` 的失败消息包含实际匹配到的错误。报告断言继续基于实际捕获的报告。
+
+WSL2 Linux x86_64／Rust 1.95.0 基础框架三个套件实际通过 40 项，包含分别使用 MySQL 8.4.13 与 Redis 7.0.15 补跑的 8 项 Artisan Worker 测试。实际 HTTP 验证同一响应中的多条报告、来源链和验证消息，以及 404 已渲染但未报告的路径。三语站点构建与 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-report-diagnostics/`。
+
+启用 `inertia` 的错误响应和 JSON 断言套件通过 11 项。范围格式与 Git 差异检查通过。macOS 本机与 REL-V01 最终组合待平台验收。
+
 ### 原生错误的类型断言与限流顺序
 
 对照固定 `7837d40d8` 的 `tests/errors.rs` 和 `crates/core/src/context/mod.rs`。在上批已提交源码复现两项失败，配置为 404 的原生错误被测试 Fake 记录，配置为 503 的原生错误丢失响应报告断言。报告资格使用配置后的状态，记录和精确匹配保留实际错误对象。既有 `HttpError::Internal` 的根与来源区分保留。来自 `TestResponse::assert_error` 和 `assert_reported` 的消费者均通过。

@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+响应断言失败时按顺序显示捕获的异常报告及其来源，并带上已渲染的错误和验证消息。基础、Inertia、MySQL／Redis Artisan Worker 及三语验收通过。 [报告诊断验收](audits/00-02/lr-02-http-testing.md#响应断言的报告与渲染诊断)
+
 测试响应的 JSON、Head 等失败诊断已纳入原始流错误。原生测试请求保留部分正文的行为已复验，WSL2 基础、Inertia 组合及三语站点通过。 [响应流诊断验收](audits/00-02/lr-02-http-testing.md#响应流失败诊断)
 
 `TestResponse::assert_authenticated_as` 已按固定 Rust 基线比较原生 `auth_id()` 的 JSON 值。旧认证 trait 对象通过 `assert_authenticated_as_legacy` 调用。基础、MySQL、PostgreSQL、Inertia／Sanctum 和三语站点已在 WSL2 验收流程中通过。 [原生登录断言验收](audits/00-02/lr-02-http-testing.md#原生会话登录标识断言)

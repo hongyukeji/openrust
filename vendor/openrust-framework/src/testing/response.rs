@@ -618,7 +618,7 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_reported<E: Error + Send + Sync + 'static>(&self) -> &Self {
         assert!(
-            self.reported::<E>(),
+            self.reported::<E>().is_some(),
             "没有报告 {} 异常{}",
             std::any::type_name::<E>(),
             self.response_diagnostic()
@@ -628,12 +628,13 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_not_reported<E: Error + Send + Sync + 'static>(&self) -> &Self {
-        assert!(
-            !self.reported::<E>(),
-            "报告了 {} 异常{}",
-            std::any::type_name::<E>(),
-            self.response_diagnostic()
-        );
+        if let Some(error) = self.reported::<E>() {
+            panic!(
+                "报告了 {} 异常，{error}{}",
+                std::any::type_name::<E>(),
+                self.response_diagnostic()
+            );
+        }
         self
     }
 
@@ -647,10 +648,10 @@ impl TestResponse {
         self
     }
 
-    fn reported<E: Error + Send + Sync + 'static>(&self) -> bool {
+    fn reported<E: Error + Send + Sync + 'static>(&self) -> Option<&E> {
         self.exceptions
             .iter()
-            .any(|error| Exception::Error(error).downcast_chain_ref::<E>().is_some())
+            .find_map(|error| Exception::Error(error).downcast_chain_ref::<E>())
     }
 
     /// 读取响应的完整 JSON 值。正文无法解析时显示响应诊断并 panic。
@@ -863,35 +864,53 @@ impl TestResponse {
     }
 
     fn response_context_diagnostic(&self) -> String {
-        let Some(exception) = self.exceptions.last() else {
-            if self.status.is_redirection()
-                && self.headers.contains_key(::http::header::LOCATION)
-                && let Some(value) = self.session.get("errors")
-                && let Ok(bags) =
-                    serde_json::from_value::<crate::support::ViewErrorBag>(value.clone())
-                && bags.any()
-            {
-                return format!("响应的会话验证错误\n{}", bags.all(None).join("\n"));
+        use std::fmt::Write as _;
+
+        let mut diagnostic = String::new();
+        let mut append = |heading: &str, error: &dyn Error, mut source: Option<&dyn Error>| {
+            write!(diagnostic, "\n{heading}\n{error}").expect("写入字符串");
+            while let Some(error) = source {
+                write!(diagnostic, "\n原因 {error}").expect("写入字符串");
+                source = error.source();
             }
-            if self
-                .headers
-                .get(::http::header::CONTENT_TYPE)
-                .is_some_and(|value| value == "application/json")
-                && let Ok(document) = self.decode_response_json()
-                && document
-                    .get("errors")
-                    .is_some_and(|errors| !errors.is_null())
-            {
-                return format!("响应的 JSON 验证错误\n{document}");
-            }
-            return String::new();
         };
-        let mut diagnostic = format!("上次请求报告的异常\n{exception}");
-        let mut source = std::error::Error::source(exception).and_then(std::error::Error::source);
-        while let Some(error) = source {
-            use std::fmt::Write as _;
-            write!(diagnostic, "\n原因 {error}").expect("写入字符串");
-            source = error.source();
+        for exception in &self.exceptions {
+            append(
+                "请求报告的异常",
+                exception,
+                exception.source().and_then(Error::source),
+            );
+        }
+        if let Some(error) = self.error()
+            && !self.exceptions.iter().any(|reported| {
+                reported
+                    .source()
+                    .and_then(|source| source.downcast_ref::<HttpError>())
+                    .is_some_and(|reported| std::ptr::eq(reported, error))
+            })
+        {
+            append("响应处理的异常", error, error.source());
+        }
+        if self.status.is_redirection()
+            && self.headers.contains_key(::http::header::LOCATION)
+            && let Some(value) = self.session.get("errors")
+            && let Ok(bags) = serde_json::from_value::<crate::support::ViewErrorBag>(value.clone())
+            && bags.any()
+        {
+            write!(
+                diagnostic,
+                "\n响应的会话验证错误\n{}",
+                bags.all(None).join("\n")
+            )
+            .expect("写入字符串");
+        }
+        if self.header("content-type") == Some("application/json")
+            && let Ok(document) = self.decode_response_json()
+            && document
+                .get("errors")
+                .is_some_and(|errors| !errors.is_null())
+        {
+            write!(diagnostic, "\n响应的 JSON 验证错误\n{document}").expect("写入字符串");
         }
         diagnostic
     }

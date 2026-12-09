@@ -108,12 +108,50 @@ async fn app() -> TestApp {
             Route::get("/failure", fail)?;
             Route::get("/terminal-report", terminal_report)?;
             Route::get("/stream-report", stream_report)?;
+            Route::get("/multiple-reports", || async {
+                openrust::report(Wrapper(Failure(Arc::new(Mutex::new(81)))));
+                openrust::report(std::io::Error::other("second-request-report"));
+                Response::json(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    serde_json::json!({"errors":{"name":["validation-fixture"]}}),
+                )
+            })?;
+            Route::get("/unreported-error", || async {
+                Err::<Response, _>(HttpError::NotFound)
+            })?;
             Ok(())
         }))
     })
     .unwrap();
     app.boot().await.unwrap();
     app
+}
+
+#[tokio::test]
+async fn assertion_diagnostics_include_all_reports_and_rendered_context() {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    let mut app = app().await;
+    let response = app.get("/multiple-reports").await.unwrap();
+    response
+        .assert_reported::<Failure>()
+        .assert_reported::<std::io::Error>();
+    let failure = catch_unwind(AssertUnwindSafe(|| {
+        response.assert_not_reported::<Failure>()
+    }))
+    .unwrap_err();
+    let message = failure.downcast_ref::<String>().unwrap();
+    let first = message.find("请求报告的异常\nwrapper").unwrap();
+    let second = message.find("second-request-report").unwrap();
+    assert!(first < second, "{message}");
+    assert!(message.contains("原因 failure 81"), "{message}");
+    assert!(message.contains("validation-fixture"), "{message}");
+
+    let response = app.get("/unreported-error").await.unwrap();
+    response.assert_not_found().assert_nothing_reported();
+    let failure = catch_unwind(AssertUnwindSafe(|| response.assert_ok())).unwrap_err();
+    let message = failure.downcast_ref::<String>().unwrap();
+    assert!(message.contains("响应处理的异常"), "{message}");
 }
 
 fn terminal_report(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

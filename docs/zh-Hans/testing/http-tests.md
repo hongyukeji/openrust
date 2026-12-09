@@ -255,6 +255,8 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 按错误类型配置状态码后，HTTP 响应仍保留原始类型供 `assert_error` 使用。错误实际被报告时，也可以用原始类型调用 `assert_reported`。
 
+响应断言失败时，诊断按顺序列出捕获的报告，并显示已渲染的异常或验证消息。
+
 ```rust
 let response = app.get("/api/checkout").await?;
 response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)

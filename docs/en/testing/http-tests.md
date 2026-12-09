@@ -255,6 +255,8 @@ Use `error` to inspect the error the HTTP kernel rendered. `assert_error` checks
 
 Status registration can change an application error’s HTTP status. The response still retains the original type for `assert_error` and, when the error is reported, for `assert_reported`.
 
+A failed response assertion shows the captured reports in order, together with any rendered error or validation messages.
+
 ```rust
 let response = app.get("/api/checkout").await?;
 response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)
