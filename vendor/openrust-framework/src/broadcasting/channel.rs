@@ -87,6 +87,7 @@ use super::{
 pub struct ChannelRegistry {
     rules: Vec<Rule>,
     explicit: HashMap<String, Resolver>,
+    connection: Option<String>,
 }
 
 struct Rule {
@@ -119,6 +120,13 @@ impl ChannelModels {
 }
 
 impl ChannelRegistry {
+    pub(crate) fn set_connection(&mut self, connection: String) {
+        self.connection = Some(connection);
+    }
+
+    pub(crate) fn connection(&self) -> Option<&str> {
+        self.connection.as_deref()
+    }
     pub(crate) fn register(
         &mut self,
         name: &str,

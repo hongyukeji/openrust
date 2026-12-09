@@ -67,7 +67,9 @@ impl Handler for BroadcastController {
                 .ok_or(HttpError::AuthorizationDenied(
                     "Broadcast channel access denied.".into(),
                 ))?;
-            let broadcaster = factory.connection(None).map_err(http_error)?;
+            let broadcaster = factory
+                .connection(self.channels.connection())
+                .map_err(http_error)?;
             if let Ok(session) = request.session_mut() {
                 session.reflash();
             }

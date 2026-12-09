@@ -579,6 +579,7 @@ async fn transport(
 }
 
 fn typed_channels(channels: &mut openrust::broadcast::Channels) {
+    channels.via("probe");
     installed_channel_routes::register(channels);
     channels.presence(
         "typed-room.{id}",
@@ -615,6 +616,10 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         .create()
         .unwrap();
     app.boot().await.unwrap();
+    app.config()
+        .unwrap()
+        .set("broadcasting.default", json!("null"))
+        .unwrap();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

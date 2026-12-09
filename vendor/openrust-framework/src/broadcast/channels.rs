@@ -46,6 +46,12 @@ pub struct Channels {
 }
 
 impl Channels {
+    /// 指定频道授权响应使用的广播连接。
+    pub fn via(&mut self, connection: impl Into<String>) -> &mut Self {
+        self.registry.set_connection(connection.into());
+        self
+    }
+
     /// 注册私有频道的异步授权处理器。
     #[track_caller]
     pub fn private<H, T>(&mut self, pattern: &str, handler: H) -> &mut Self
