@@ -701,6 +701,10 @@ Windows／Node 24.15.0 对三语执行 `npm --prefix docs run build`，命令入
 
 补丁 `target/tmp/rel-v01-wsl/service-swap-candidate/service-swap.patch` 的 SHA-256 为 `a6c15a8a8395d192414c9360f4ce351bb8a3426a30d44928cae95278d049b320`，通过 `rustfmt --check` 和 `git apply --check --whitespace=error`。LR-02 在 macOS 复验并合入，同时接续独立的应用时钟与 UTC 日历位移；本轮只验证默认 feature 的定向消费者。
 
+以 `3a18631b14a74f6794054e4b488f51b46d3279b4` 为基线重制候选。旧消费者的 `assert_see` 已迁移为当前单参数签名。新增消费者验证 `TestApp::instance` 在 Provider 注册和启动后安装实例，HTTP 读取新实例与原有 Provider 快照。WSL2、Rust 1.95.0 下经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test testing_service_swap --test container_offsets --test app_facade_api --no-fail-fast`，分别通过 4、4、2 项。候选三语 VitePress 构建与六次浏览器页面访问通过。
+
+补丁与日志位于 `target/tmp/rel-v01-wsl/lr02-service-swap-current/`。补丁 `service-swap.patch` 的 SHA-256 为 `a17d167228743d62cded5f7fb9fbd2e257def6b66b4bbeb7465669e7470a3db5`，已通过影响文件格式检查和 `git apply --check --whitespace=error`。本机当前可运行 Windows 与 WSL2，macOS 本机复验及候选合入待完成。
+
 ### 应用时钟与 UTC 日历位移候选
 
 固定 Laravel Rust 的根 `now()` 在应用作用域读取 UTC 时间。`Application::travel` 按 UTC 进行 Jiff 日历运算，`travel_to` 接收时间戳或带时区的瞬间；`freeze_time`、`freeze_second` 和 `travel_back` 同步更新当前应用。固定实现允许 Unix 纪元起至无符号纳秒上限减一的瞬间，UTC 月末按有效日期收束。OpenRust 候选复用既有 `TestClock`，在构造时供应用、`TestApp` 与 `DateFactory` 共享。已有 `Wormhole` 和局部回调继续按配置时区与原有范围工作。`now()` 与签名校验使用应用时钟；Cookie 会话和密码确认共用现有应用时间读取。 [固定时钟](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/clock.rs) · [固定时间消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/time.rs)
@@ -714,6 +718,8 @@ WSL2 源码归档标记为 `067446a926a46b82d27bd0118beaae7c8628c241`，框架�
 三个 LR-02 候选已在同一基线解决 `Application` 方法插入位置的冲突，并将三库会话夹具改为调用 `Application::travel_to`。组合补丁 `target/tmp/rel-v01-wsl/lr02-testing-combination/lr02-testing-combination.patch` 的 SHA-256 为 `65d8eac7c18327eda4c1d97589d10674851ea0dbb88400eca8a5c2696a42ed0c`，已通过 `git apply --check --whitespace=error`。合并后的三语文档通过构建及两个主题在 `/` 与 `/docs/` 的 12 组 Chrome 检查，日志与组合补丁同目录。组合运行验收使用项目内脚本 `target/tmp/rel-v01-wsl/run-lr02-testing-combination.sh` 接续。
 
 2026-12-04，WSL2 Linux x86_64／Rust 1.95.0 用上述组合补丁和锁文件，经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test application_clock --test session_clock_contract --test testing_service_swap --test handler_urls --test time_travel --no-fail-fast -- --nocapture`。五组共 20 项通过。会话消费者通过 SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 的真实连接验证 HTTP 写入、等值读取以及 Artisan 清理。同一快照也验证文件和数组会话、服务替换的启动顺序与应用隔离、TCP 签名链接及原始 Cookie 的截止秒。日志为 `target/tmp/rel-v01-wsl/lr02-testing-combination.log`，隔离数据库进程已退出。该证据用于 macOS 本机复验及候选合入，REL-V01 的原生 Linux 最终组合仍开放。
+
+主线已包含 `661ecc44083979db0608e303870df613179ba442` 的原生应用时钟实现与三语说明。该提交的 `time_travel` 在 WSL2、Rust 1.95.0、`inertia` 下通过 7 项，包含 HTTP、Artisan 和模型消费者。应用时钟后续进入 macOS 本机及最终平台组合复验。会话清理边界继续按下节跟踪。 [应用原生时间位移验收](../07-01/README.md#应用原生时间位移)
 
 ### 会话读取与清理的过期边界
 

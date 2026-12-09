@@ -60,7 +60,7 @@ TestResponse 的 `assert_redirect_to_signed_route(handler, parameters)` 已通�
 
 TestResponse 的 `assert_redirect()` 采用固定上游的 3xx 与可读取 Location 契约。带目标的旧调用已迁移至 `assert_redirect_to(target)`。回访断言使用请求 Referer，单参数验证断言读取默认表单和 JSON，旧的显式错误位置与消息匹配通过 `assert_invalid_at` 和 `assert_valid_at` 调用。WSL2 实际 HTTP 消费者及三语站点通过。 [无参数重定向验收](audits/00-02/lr-02-http-testing.md#无参数重定向断言) [回访及验证验收](audits/00-02/lr-02-http-testing.md#重定向回访与验证字段)
 
-启动前服务替换、应用时钟及会话过期三个候选已在 WSL2 Linux x86_64／Rust 1.95.0 通过三库组合运行验收，20 项通过。覆盖 Provider、HTTP 和 Artisan、独立应用时钟、UTC 日历位移、已有 `Wormhole`、同一签名链接及 Cookie 的截止秒。三语教程的独立与合并版本均通过构建和浏览器检查。接通 macOS 后由 LR-02 本机复验和合入；缓存到期时钟接入 LR-04。 [时钟与组合验收](audits/00-02/lr-02-http-testing.md#应用时钟与-utc-日历位移候选)
+启动前服务替换候选已更新到 `3a18631b1`，在 WSL2／Rust 1.95.0 下通过 10 项消费者与容器回归，并验证 `TestApp::instance` 的启动顺序。候选三语站点通过浏览器检查，macOS 本机复验后合入。原生应用时钟已由 `661ecc440` 合入，后续复验留在平台待办。 [服务替换验收](audits/00-02/lr-02-http-testing.md#应用服务替换候选) · [应用时钟验收](audits/07-01/README.md#应用原生时间位移)
 
 会话时钟和过期边界的隔离候选已在 WSL2 Linux x86_64／Rust 1.95.0 通过 SQLite、MySQL、PostgreSQL 的 HTTP 和 Artisan 回归，并通过数组隔离和文件清理。接通 macOS 后由 LR-02 维护者复验并合入。并发失效后的会话保存按单独的固定上游契约接续。 [三库验收与补丁](audits/00-02/lr-02-http-testing.md#三库消费者复验) · [并发保存差异](audits/00-02/lr-02-http-testing.md#并发失效后的会话保存)
 
