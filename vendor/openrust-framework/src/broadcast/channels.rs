@@ -72,6 +72,7 @@ impl Channels {
         self.register(pattern, super::ChannelKind::Presence, handler)
     }
 
+    #[track_caller]
     fn register<H, T, D>(
         &mut self,
         pattern: &str,
@@ -83,11 +84,31 @@ impl Channels {
         T: Send + Sync + 'static,
         D: ChannelDecision + Send + Sync + 'static,
     {
-        let names = pattern
-            .split('.')
-            .filter_map(|part| part.strip_prefix('{')?.strip_suffix('}'))
-            .map(str::to_owned)
-            .collect();
+        let mut names = Vec::new();
+        for segment in pattern.split('.') {
+            if let Some(name) = segment
+                .strip_prefix('{')
+                .and_then(|name| name.strip_suffix('}'))
+            {
+                assert!(
+                    !name.is_empty()
+                        && name
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_'),
+                    "广播频道参数无效：`{name}`"
+                );
+                assert!(
+                    !names.iter().any(|previous| previous == name),
+                    "重复的广播频道参数：`{name}`"
+                );
+                names.push(name.to_owned());
+            } else {
+                assert!(
+                    super::Channel::public(segment).is_ok(),
+                    "广播频道模式无效：`{pattern}`"
+                );
+            }
+        }
         self.registry
             .register_typed(
                 pattern,

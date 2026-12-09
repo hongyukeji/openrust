@@ -20,6 +20,8 @@ Call `channels.via("reverb")` in the channel registration function to select the
 
 Private and presence channels can register the same pattern independently. Drivers use `authorize_request_for_kind` to select the corresponding authorization rules.
 
+Typed channel patterns use nonempty dot-separated segments. A parameter occupies an entire segment, such as `orders.{id}`. Invalid segments, duplicate parameter names, or duplicate patterns of the same channel kind fail registration.
+
 Rules such as `orders.{id}` receive the authenticated user and named parameters. Return `ChannelAuthorization::Allowed` for an authorized private subscription or `ChannelAuthorization::Presence(data)` to expose the specified member data. Use `channel_with_options` to select the guard lookup order. Run `artisan channel:list` to inspect the registered patterns.
 
 Use `channel_with_bindings` with `ChannelBindings::default().model::<Order>("order")` for `orders.{order}`. Implement `ChannelHandler::join_bound` and read the model with `models.get::<Order>("order")`. This uses the model’s route key, including a custom key such as a slug. A missing implicit model denies authorization with HTTP 403. Explicit router bindings registered with `Router::bind` or `Router::model` take precedence for the same parameter name. A missing explicit binding returns HTTP 404. Channel models are resolved independently of one another.

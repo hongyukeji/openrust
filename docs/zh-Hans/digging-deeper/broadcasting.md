@@ -20,6 +20,8 @@ Provider 可以解析 `BroadcastManager`，用 `extend` 注册驱动名和构造
 
 私有频道和在线频道可独立注册同名模式。驱动使用 `authorize_request_for_kind` 选择对应的授权规则。
 
+类型化频道模式由非空的点分隔段组成，参数占据完整的一段，例如 `orders.{id}`。无效段、重复参数名或同一频道类型的重复模式会导致注册失败。
+
 `orders.{id}` 等规则接收已认证用户和命名参数。允许私有订阅时返回 `ChannelAuthorization::Allowed`，公开在线成员资料时返回 `ChannelAuthorization::Presence(data)`。用 `channel_with_options` 指定守卫的查找顺序。运行 `artisan channel:list` 查看注册的规则。
 
 对于 `orders.{order}`，使用 `channel_with_bindings` 和 `ChannelBindings::default().model::<Order>("order")` 声明模型参数。实现 `ChannelHandler::join_bound`，通过 `models.get::<Order>("order")` 读取模型。查询使用模型的路由键，支持 slug 等自定义键。隐式模型缺失时返回 HTTP 403。同名的 `Router::bind` 或 `Router::model` 显式绑定优先，查找不到时返回 HTTP 404。各频道模型分别解析。

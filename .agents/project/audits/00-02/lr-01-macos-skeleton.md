@@ -19,6 +19,8 @@
 | 套件安装与发布 | 默认根骨架只注册 AppServiceProvider，扩展按 Cargo feature 或编译清单选择。保留显式 Provider 与编译发现两个入口。 | 根应用 `package:discover` 导出空清单。独立宿主启用及 `--no-default-features` 均通过，覆盖 HTTP、命令、发布保护、清单和 SQLite 回滚。 |
 | 默认运行与 Artisan | 继续使用 `./main`、`./artisan` 和 `main artisan`。固定上游裸命令和 Tokio／dotenv 初始化顺序差异保留 [P0 裁决](lr-01-health-routing.md#p0-macos-初装与实际进程入口)。 | P0 与应用惰性解析批验证源码和独立制品的退出码和停止信号；本批装载缓存的三个实际服务器均以 0 退出。 |
 
+从 `248e9f27795302362e4a68e021132a4a9661f767` 接续，类型化频道注册按照固定上游校验完整点分隔段、参数名称及同类型重复模式。参数匹配采用有序捕获并保留现有显式模型绑定与旧门面注册。Rust 1.95.0／WSL2 `broadcasting` 13 项通过，包括无效注册、数字名称参数、真实 HTTP 许可和拒绝。三语站点构建与六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-pattern/`。
+
 从 `1caf1ee236d3a879c7994825c0239ef57728e20c` 接续，类型化私有与在线频道按频道类型和模式分别注册，驱动根据实际频道类型解析授权规则。Rust 1.95.0／WSL2 框架 `broadcasting` 12 项和 Reverb `transport` 6 项通过，实际 HTTP 验证同名模式分别授权和拒绝，原有门面规则及真实 WebSocket 回归通过。三语构建和六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-kind/`。
 
 从 `7af193fceecc46c9b647a70e3c6e686f041cbd54` 接续，新增 `Channels::via` 连接选择并复用广播管理器。Rust 1.95.0／WSL2 的 `--test broadcasting` 12 项通过，真实 TCP 在默认连接为 null 时仍通过明确配置的 probe 连接执行授权，原有默认连接消费者一并通过。三语文档构建及六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-via/`。

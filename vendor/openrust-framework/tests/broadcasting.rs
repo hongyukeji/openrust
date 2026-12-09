@@ -588,6 +588,10 @@ async fn transport(
 fn typed_channels(channels: &mut openrust::broadcast::Channels) {
     channels.via("probe");
     channels.private(
+        "numeric.{1}",
+        |openrust::routing::Params(id): openrust::routing::Params<u64>| async move { id == 42 },
+    );
+    channels.private(
         "shared.{id}",
         |openrust::routing::Params(id): openrust::routing::Params<u64>| async move { id == 7 },
     );
@@ -628,6 +632,39 @@ fn typed_channels(channels: &mut openrust::broadcast::Channels) {
     });
 }
 
+#[test]
+fn typed_channel_registration_rejects_invalid_and_duplicate_patterns() {
+    use openrust::broadcast::Channels;
+    for pattern in [
+        "",
+        "room.",
+        ".room",
+        "room..other",
+        "room.{x}.{x}",
+        "room.{}",
+        "room.{a-b}",
+        "room.pre{id}",
+        "room.{id}suffix",
+        "room.bad space",
+    ] {
+        assert!(
+            std::panic::catch_unwind(|| {
+                Channels::default().private(pattern, || async { true });
+            })
+            .is_err(),
+            "{pattern}"
+        );
+    }
+    assert!(
+        std::panic::catch_unwind(|| {
+            Channels::default()
+                .private("room", || async { true })
+                .private("room", || async { false });
+        })
+        .is_err()
+    );
+}
+
 #[tokio::test]
 async fn typed_channel_routes_register_the_installed_example_and_ordered_parameters() {
     let root = tempfile::tempdir().unwrap();
@@ -656,6 +693,8 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
     for (channel, identity, expected) in [
         ("private-example-channel", "42", 200),
         ("private-example-channel", "anonymous", 403),
+        ("private-numeric.42", "42", 200),
+        ("private-numeric.7", "42", 403),
         ("private-shared.7", "42", 200),
         ("private-shared.42", "42", 403),
         ("presence-shared.42", "42", 200),

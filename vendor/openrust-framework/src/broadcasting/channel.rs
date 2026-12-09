@@ -95,6 +95,7 @@ struct Rule {
     name: String,
     kind: Option<ChannelKind>,
     pattern: Regex,
+    parameters: Vec<String>,
     handler: Box<dyn ChannelHandler>,
     options: ChannelOptions,
     bindings: ChannelBindings,
@@ -171,6 +172,7 @@ impl ChannelRegistry {
     ) -> BroadcastResult<()> {
         let mut expression = String::from(r"\A");
         let mut rest = name;
+        let mut parameters = Vec::new();
         while let Some((literal, parameter)) = rest.split_once('{') {
             if literal.contains('}') {
                 return Err(BroadcastException::InvalidChannel);
@@ -182,11 +184,14 @@ impl ChannelRegistry {
                 || !parameter
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+                || parameters.iter().any(|name| name == parameter)
+                || (kind.is_none() && parameter.as_bytes()[0].is_ascii_digit())
             {
                 return Err(BroadcastException::InvalidChannel);
             }
             expression.push_str(&regex::escape(literal));
-            expression.push_str(&format!("(?P<{parameter}>[^.]+)"));
+            expression.push_str("([^.]+)");
+            parameters.push(parameter.to_owned());
             rest = remainder;
         }
         if name.is_empty() || rest.contains('}') {
@@ -195,17 +200,14 @@ impl ChannelRegistry {
         expression.push_str(&regex::escape(rest));
         expression.push_str(r"\z");
         let pattern = Regex::new(&expression).map_err(|_| BroadcastException::InvalidChannel)?;
-        if bindings
-            .0
-            .keys()
-            .any(|key| !pattern.capture_names().flatten().any(|name| name == key))
-        {
+        if bindings.0.keys().any(|key| !parameters.contains(key)) {
             return Err(BroadcastException::InvalidChannel);
         }
         let rule = Rule {
             name: name.to_owned(),
             kind,
             pattern,
+            parameters,
             handler: Box::new(handler),
             options,
             bindings,
@@ -344,8 +346,9 @@ impl ChannelRegistry {
             };
             let mut parameters = ChannelParameters::new();
             let mut models = ChannelModels::default();
-            for name in rule.pattern.capture_names().flatten() {
-                let value = &captures[name];
+            for (index, name) in rule.parameters.iter().enumerate() {
+                let name = name.as_str();
+                let value = &captures[index + 1];
                 parameters.insert(name.into(), value.into());
                 let explicit = self.explicit.get(name);
                 let Some(resolve) = explicit.or_else(|| rule.bindings.0.get(name)) else {
