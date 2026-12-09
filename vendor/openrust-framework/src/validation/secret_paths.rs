@@ -4,12 +4,14 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use crate::http::Request;
+use crate::{http::Request, support::MessageBag};
 
 use super::{
-    Data, RuleSet, Validate, ValidationError, ValidationResult,
+    Data, FromInput, RuleSet, Validate, ValidationError, ValidationResult,
     path::{self, Segment},
     rule::Kind,
+    rules::password_bytes_failure,
+    validator,
 };
 
 /// 输入宏用于记录本次提交中的密码及确认字段。
@@ -18,6 +20,7 @@ use super::{
 pub struct SecretPaths {
     prefix: Vec<String>,
     paths: BTreeSet<Vec<String>>,
+    typed_passwords: Option<BTreeSet<Vec<String>>>,
     rules: Vec<RuleSecrets>,
 }
 
@@ -100,6 +103,66 @@ impl SecretPaths {
             confirmation.push(format!("{key}_confirmation"));
             self.paths.insert(confirmation);
         }
+    }
+
+    pub(super) fn mark_typed_password(&mut self) {
+        if let Some(paths) = &mut self.typed_passwords {
+            paths.insert(self.prefix.clone());
+        }
+        self.mark_password();
+    }
+
+    pub(crate) fn json_password_errors<T: FromInput>(
+        request: &Request,
+        input: &Value,
+    ) -> MessageBag {
+        let mut secrets = Self {
+            typed_passwords: Some(BTreeSet::new()),
+            ..Self::default()
+        };
+        T::inspect_secrets(Some(input), &mut secrets);
+        let mut errors = MessageBag::default();
+        for path in secrets.typed_passwords.take().into_iter().flatten() {
+            for (index, segment) in path.iter().take(path.len().saturating_sub(1)).enumerate() {
+                let Some(parent) = submitted_at(input, &path[..index]).and_then(Value::as_object)
+                else {
+                    break;
+                };
+                let name = format!("{segment}_confirmation");
+                if let Some(confirmation) = parent.get(&name) {
+                    let mut confirmed = path[..index].to_vec();
+                    confirmed.push(name);
+                    let tail = &path[index + 1..];
+                    if submitted_at(confirmation, tail).is_some() {
+                        confirmed.extend_from_slice(tail);
+                    }
+                    secrets.paths.insert(confirmed);
+                }
+            }
+            if let Some(mut failure) = password_bytes_failure(submitted_at(input, &path)) {
+                let field = if path.is_empty() {
+                    "body".to_owned()
+                } else {
+                    path.join(".")
+                };
+                failure
+                    .replacements
+                    .insert("attribute".into(), field.clone());
+                let message =
+                    crate::localization::Lang::get(&failure.message, &failure.replacements, None)
+                        .ok()
+                        .filter(|message| message != &failure.message)
+                        .unwrap_or_else(|| {
+                            validator::replace(
+                                validator::fallback("max_bytes"),
+                                &failure.replacements,
+                            )
+                        });
+                errors.add(field, message);
+            }
+        }
+        secrets.remember(request);
+        errors
     }
 
     pub(crate) fn remember(self, request: &Request) {
@@ -337,6 +400,14 @@ fn value_at<'a>(value: &'a mut Value, path: &[String]) -> Option<&'a mut Value> 
     path.iter().try_fold(value, |node, key| match node {
         Value::Object(fields) => fields.get_mut(key),
         Value::Array(items) => items.get_mut(key.parse::<usize>().ok()?),
+        _ => None,
+    })
+}
+
+fn submitted_at<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {
+    path.iter().try_fold(value, |node, key| match node {
+        Value::Object(fields) => fields.get(key),
+        Value::Array(items) => items.get(key.parse::<usize>().ok()?),
         _ => None,
     })
 }

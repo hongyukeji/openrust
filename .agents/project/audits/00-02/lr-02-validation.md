@@ -695,3 +695,11 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 基于 `ce2315681aa79f661f60b85d30d5242a216d78c7` 的候选快照，在 WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test typed_json -j 1` 和 `cargo test --locked --offline -p openrust-framework --test typed_query --test typed_input_transforms --test request_facade_full --no-fail-fast -j 1`，共通过 26 项。实际 Artisan 启动的 TCP 路由验证根数组的嵌套 DTO、转换、密码别名和确认字段，以及另一个字段解码失败时返回 422 且诊断仍遮蔽密码。格式、三语站点和两个挂载路径共 6 项页面访问通过。日志见 `target/tmp/rel-v01-wsl/lr02-json-dto/`。
 
 框架、路由宏及上述四组测试的定向 Clippy 完成，告警均在候选基线的未改动文件。全仓严格 Clippy 和平台验收仍开放。
+
+#### 已知密码类型的字节限制与容器确认
+
+固定版在同步 `Request::json` 解码时限制 `Password` 为 72 个 UTF-8 字节，并对根对象下嵌套容器的确认键展开密码诊断路径。同步读取复用现有密码规则的字节校验和错误文案，报告实际提交的键及索引。字节错误与同一正文其他解码错误合并。确认容器能定位对应字段时，只遮蔽该字段，无法定位时遮蔽整个确认值。此次以已知 `Password` 类型的路径为依据，自定义 Serde 访问器的动态发现仍待核对。 [固定版密码解码](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/validation/typed.rs)
+
+基于 `f473eaf06` 的候选快照在 WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test typed_json --test typed_credentials --no-fail-fast -j 1`，通过 3 项。经实际 Artisan 启动的 TCP 应用验收 72 和 74 字节的多字节值、根标量、数组密码别名与其他字段同时失败，以及同结构与异结构确认值的脱敏。保留正常请求正文的 128 字节测试上限，首次超限的确认夹具缩短后复验通过。三语站点与两个挂载路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-json-password-limit/`。
+
+全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。

@@ -99,16 +99,41 @@ struct Credential {
 async fn buffered_credentials(request: Request) -> Result<Response, HttpError> {
     let decoded = request.json::<Vec<Option<Box<Credential>>>>();
     let snapshot = format!("{request:?}");
-    let (status, label) = match decoded {
+    let (status, label, errors) = match decoded {
         Ok(entries) => {
             let credential = entries.into_iter().next().flatten().unwrap();
             assert!(!credential.secret.as_str().is_empty());
-            (StatusCode::OK, Some(credential.label))
+            (StatusCode::OK, Some(credential.label), None)
         }
-        Err(HttpError::Validation(_)) => (StatusCode::UNPROCESSABLE_ENTITY, None),
+        Err(HttpError::Validation(error)) => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            None,
+            Some(error.errors().messages().clone()),
+        ),
         Err(error) => return Err(error),
     };
-    Response::json(status, json!({"label": label, "snapshot": snapshot}))
+    Response::json(
+        status,
+        json!({"label": label, "snapshot": snapshot, "errors": errors}),
+    )
+}
+
+#[openrust::input]
+struct CredentialGroup {
+    entries: Vec<Credential>,
+}
+
+async fn buffered_credential_group(request: Request) -> Result<Json<Value>, HttpError> {
+    let group = request.json::<CredentialGroup>()?;
+    Ok(Json(json!({
+        "label": group.entries[0].label,
+        "snapshot": format!("{request:?}"),
+    })))
+}
+
+async fn buffered_password(request: Request) -> Result<Json<usize>, HttpError> {
+    let value = request.json::<openrust::hash::Password>()?;
+    Ok(Json(value.as_str().len()))
 }
 
 fn after_load(request: &mut Request) -> HttpFuture<'_, Result<Json<Vec<Post>>, HttpError>> {
@@ -155,6 +180,8 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/buffered-scalar", buffered_scalar)?;
     router.post("/buffered-decimal", buffered_decimal)?;
     router.post("/buffered-credentials", buffered_credentials)?;
+    router.post("/buffered-credential-group", buffered_credential_group)?;
+    router.post("/buffered-password", buffered_password)?;
     router.post("/after-load", after_load)?;
     router.post("/without-load", without_load)?;
     router.post("/buffered-after-replace", buffered_after_replace)?;
@@ -387,6 +414,76 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
         if status == 200 {
             assert_eq!(body["label"], "mixed");
         }
+    }
+    for (count, label, status) in [
+        (36, json!("MiXeD"), 200),
+        (37, json!("MiXeD"), 422),
+        (37, json!(false), 422),
+    ] {
+        let password = "é".repeat(count);
+        let payload = json!([{"passcode": password, "label": label}]).to_string();
+        let reply = post(
+            address,
+            "/api/buffered-credentials",
+            "application/json",
+            &payload,
+            status,
+        )
+        .await;
+        let body = json_body(&reply);
+        assert!(!body["snapshot"].as_str().unwrap().contains(&password));
+        if status == 422 {
+            assert!(
+                body["errors"]["0.passcode"][0]
+                    .as_str()
+                    .unwrap()
+                    .contains("72 bytes")
+            );
+            assert_eq!(body["errors"]["0.label"].is_array(), label == false);
+        }
+        let reply = post(
+            address,
+            "/api/buffered-password",
+            "application/json",
+            &json!(password).to_string(),
+            status,
+        )
+        .await;
+        let body = json_body(&reply);
+        if status == 422 {
+            assert!(
+                body["errors"]["body"][0]
+                    .as_str()
+                    .unwrap()
+                    .contains("72 bytes")
+            );
+        } else {
+            assert_eq!(body, json!(72));
+        }
+    }
+    for (confirmation, preserved) in [
+        (json!([{"passcode":"cf-secret","note":"visible"}]), true),
+        (json!("cf-secret"), false),
+    ] {
+        let payload = json!({
+            "entries":[{"passcode":"in-secret","label":"MiXeD"}],
+            "entries_confirmation":confirmation,
+        })
+        .to_string();
+        let reply = post(
+            address,
+            "/api/buffered-credential-group",
+            "application/json",
+            &payload,
+            200,
+        )
+        .await;
+        let body = json_body(&reply);
+        let snapshot = body["snapshot"].as_str().unwrap();
+        assert!(!snapshot.contains("in-secret") && !snapshot.contains("cf-secret"));
+        assert_eq!(snapshot.contains("visible"), preserved);
+        assert_eq!(snapshot.matches("[redacted]").count(), 2, "{snapshot}");
+        assert_eq!(body["label"], "mixed");
     }
     post(address, "/api/buffered-batch", "application/json", "", 400).await;
     post(address, "/api/buffered-batch", "application/json", "[", 400).await;

@@ -1,6 +1,8 @@
 use std::ops::{Deref, DerefMut};
 
-use crate::validation::{FromInput, decode_exact_json, secret_paths::SecretPaths};
+use crate::validation::{
+    FromInput, ValidationException, decode_exact_json, secret_paths::SecretPaths,
+};
 use serde::{Serialize, de::DeserializeOwned};
 
 use super::{Body, HeaderMap, HttpError, Request, Response, ResponseOutput, StatusCode, abort};
@@ -87,10 +89,26 @@ impl Request {
     /// 解码已读取的 JSON 正文。借用请求的中间件可先调用 `load_input`。
     pub fn json<T: FromInput>(&self) -> Result<T, HttpError> {
         let input = self.buffered_json_decode_input()?;
-        let mut paths = SecretPaths::default();
-        T::inspect_secrets(Some(&input.value), &mut paths);
-        paths.remember(self);
-        decode_exact_json(&input.value, input.original)
+        let password_errors = SecretPaths::json_password_errors::<T>(self, &input.value);
+        let decoded = decode_exact_json(&input.value, input.original);
+        if password_errors.is_empty() {
+            return decoded;
+        }
+        let mut errors = match decoded {
+            Ok(_) => Default::default(),
+            Err(HttpError::Validation(exception)) => exception.errors().clone(),
+            Err(error) => return Err(error),
+        };
+        for (field, messages) in password_errors.messages() {
+            if !errors.has(field.as_str()) {
+                for message in messages {
+                    errors.add(field, message);
+                }
+            }
+        }
+        Err(HttpError::Validation(Box::new(
+            ValidationException::new(errors).render_inline(),
+        )))
     }
 
     /// 从 JSON 正文反序列化一个值，不合并查询参数。

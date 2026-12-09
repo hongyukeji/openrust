@@ -166,6 +166,8 @@ async fn store(Json(post): Json<Post>) -> Json<Post> {
 
 同步方法接收 `FromInput` 类型，包括内置标量、输入类型的集合，以及通过 `#[openrust::input]` 或 `#[derive(Deserialize, Validate)]` 声明的 DTO。解码时会执行 DTO 声明的字段转换。请求诊断会遮蔽已声明的密码及其确认字段，其他字段解码失败时同样适用。仅实现 Serde `Deserialize` 的 DTO 可使用 `json_as::<T>().await?`。
 
+类型化 `Password` 最多接受 72 个 UTF-8 字节。超出上限时返回 422，按提交的字段路径报告错误，并可同时报告其他字段的解码错误。根对象包含嵌套容器的确认字段时，诊断会遮蔽确认值中对应的密码。如果确认值的结构无法定位密码，则遮蔽整个确认值。
+
 #### JSON 十进制数字 {#decimal-json-numbers}
 
 `Decimal` 字段保留提交的数字原文，包括小数尾零和超出有限浮点范围的指数。`request.json_as::<T>()` 也支持这种解码。`f64` 字段仍要求有限数值。

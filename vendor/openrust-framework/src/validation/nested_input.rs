@@ -414,7 +414,7 @@ impl NestedInput for crate::hash::Password {
     }
 
     fn inspect_secrets(_: Option<&Value>, paths: &mut SecretPaths) {
-        paths.mark_password();
+        paths.mark_typed_password();
     }
 
     fn nested_rules() -> ValidationResult<RuleSet> {
