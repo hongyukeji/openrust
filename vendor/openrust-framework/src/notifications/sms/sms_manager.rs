@@ -80,6 +80,25 @@ impl SmsManager {
         Ok(name)
     }
 
+    /// 原生消息在派发时确定发送方，便于替身和 Worker 共享相同的消息。
+    pub(crate) fn native_from(&self, name: &str) -> NotificationResult<Option<String>> {
+        let (profile, _) = self.configured_driver(name)?;
+        match profile["driver"].as_str() {
+            Some("aliyun" | "tencent" | "smsbao" | "yunpian") => return Ok(None),
+            _ => {}
+        }
+        let value = profile
+            .get("from")
+            .filter(|value| !value.is_null())
+            .cloned()
+            .or_else(|| self.config.get("sms.from"));
+        match value {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(from)) => Ok(Some(from)),
+            _ => Err(delivery("短信发送方配置必须为字符串。")),
+        }
+    }
+
     /// Resolves each named profile once until `forget_drivers` is called.
     /// Factories for different profiles can resolve independently.
     pub fn driver(&self, name: &str) -> NotificationResult<SmsSender> {

@@ -13,6 +13,8 @@ let result = sms::to("+1 (555) 555-0123")
 
 `SentSms::id()` 回傳可用的供應商訊息 ID。`Message::from` 可為 Telnyx、Twilio、Vonage 及支援此功能的自訂驅動程式設定單則訊息的傳送方。日誌驅動程式在本機記錄投遞，要求設定層級傳送方的供應商會拒絕逐則覆寫。
 
+原生傳送器支援逐則指定傳送方時，`Message::from` 優先於具名設定的 `from` 及全域 `SMS_FROM`。傳送方在實際傳送或佇列派發時確定，等待這兩個操作均需要應用上下文。
+
 透過 `queue` 將加密的文字簡訊派發給 Worker。使用 `SMS_QUEUE_CONNECTION` 與 `SMS_QUEUE` 設定簡訊預設佇列，也可在待派發簡訊上覆寫。目前資料庫交易提交後才派發簡訊。
 
 ```rust

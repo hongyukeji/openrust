@@ -13,6 +13,8 @@ let result = sms::to("+1 (555) 555-0123")
 
 `SentSms::id()` 返回可用的供应商消息 ID。`Message::from` 可为 Telnyx、Twilio、Vonage 及支持此功能的自定义驱动指定单条消息的发送方。日志驱动在本地记录投递，要求配置级发送方的供应商会拒绝逐条覆盖。
 
+原生发送器支持逐条指定发送方时，`Message::from` 优先于具名配置的 `from` 及全局 `SMS_FROM`。发送方在实际发送或队列派发时确定，等待这两个操作均需要应用上下文。
+
 通过 `queue` 将加密的文本短信派发给 Worker。使用 `SMS_QUEUE_CONNECTION` 与 `SMS_QUEUE` 配置短信默认队列，也可在待派发短信上覆盖。当前数据库事务提交后才派发短信。
 
 ```rust

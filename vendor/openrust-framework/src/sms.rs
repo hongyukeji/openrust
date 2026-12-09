@@ -4,7 +4,7 @@ mod fake;
 pub(crate) use fake::Fakes;
 pub use fake::{QueuedSms, SmsFake, fake};
 
-use std::{fmt, future::IntoFuture};
+use std::{fmt, future::IntoFuture, panic::Location};
 
 use futures_util::future::BoxFuture;
 
@@ -110,13 +110,13 @@ impl Message {
         self
     }
 
-    fn render(self, to: &PhoneNumber) -> Result<Sms> {
+    fn render(self, to: &PhoneNumber, default_from: Option<String>) -> Result<Sms> {
         let to = to.normalized()?;
         let message = Sms {
             id: crate::str::uuid7().to_string(),
             to,
             text: self.text,
-            from: self.from,
+            from: self.from.or(default_from),
         };
         message.transport()?;
         Ok(message)
@@ -186,18 +186,22 @@ impl PendingSms {
         self
     }
 
+    #[track_caller]
     pub fn send(self, message: impl Into<Message>) -> PendingSend {
         PendingSend {
             sms: self,
             message: message.into(),
+            caller: Location::caller(),
         }
     }
 
+    #[track_caller]
     pub fn queue(self, message: impl Into<Message>) -> PendingQueue {
         PendingQueue {
             sms: self,
             message: message.into(),
             options: DispatchOptions::default(),
+            caller: Location::caller(),
         }
     }
 }
@@ -208,6 +212,7 @@ pub struct PendingQueue {
     sms: PendingSms,
     message: Message,
     options: DispatchOptions,
+    caller: &'static Location<'static>,
 }
 
 impl PendingQueue {
@@ -233,8 +238,16 @@ impl IntoFuture for PendingQueue {
 
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
-            let message = self.message.render(&self.sms.to)?;
-            crate::notifications::sms::queue_native(self.sms.sender, message, self.options).await
+            require_context(self.caller);
+            let manager = SmsFacade::get_facade_root()?;
+            let name = manager.select_profile(self.sms.sender.as_deref())?;
+            let default_from = if self.message.from.is_none() {
+                manager.native_from(&name)?
+            } else {
+                None
+            };
+            let message = self.message.render(&self.sms.to, default_from)?;
+            crate::notifications::sms::queue_native(Some(name), message, self.options).await
         })
     }
 }
@@ -244,6 +257,7 @@ impl IntoFuture for PendingQueue {
 pub struct PendingSend {
     sms: PendingSms,
     message: Message,
+    caller: &'static Location<'static>,
 }
 
 impl IntoFuture for PendingSend {
@@ -252,9 +266,15 @@ impl IntoFuture for PendingSend {
 
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
-            let message = self.message.render(&self.sms.to)?;
+            require_context(self.caller);
             let manager = SmsFacade::get_facade_root()?;
             let name = manager.select_profile(self.sms.sender.as_deref())?;
+            let default_from = if self.message.from.is_none() {
+                manager.native_from(&name)?
+            } else {
+                None
+            };
+            let message = self.message.render(&self.sms.to, default_from)?;
             if let Some(recording) = manager.native_fakes.active() {
                 recording.sent(message);
                 return Ok(SentSms::default());
@@ -265,6 +285,13 @@ impl IntoFuture for PendingSend {
             })
         })
     }
+}
+
+fn require_context(caller: &'static Location<'static>) {
+    assert!(
+        crate::support::facades::current_container().is_some(),
+        "短信发送需要应用上下文（调用位置 {caller}）"
+    );
 }
 
 /// 供应商确认受理时返回的消息标识。

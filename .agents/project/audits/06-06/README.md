@@ -317,3 +317,9 @@ Rust 队列载荷显式保存邮件定义或通知渠道载荷及语言，Worker
 - 从 `c3963378f12eb7db0560ddd4385c5c2a8efde022` 接续，使用 SQLite 队列、共享文件投递状态仓储和独立 Artisan Worker。回环供应商首次返回 409／10036，投递状态进入 Retryable，下一独立进程重投递使用原消息 ID 并确认 Accepted。再次处理同一已受理载荷时没有新的供应商请求。
 - WSL2／Linux x86_64、Rust 1.95.0，`--test sms_manager` 11 项通过，独立 Worker 夹具由消费者实际启动。回环供应商共收到两次请求并核对相同 UUIDv7，最终队列与失败表均为空。日志 `target/tmp/rel-v01-wsl/lr04-native-sms-retry/`。三语契约沿用上一批验收。
 - 真实供应商账号和其他平台复验仍待接续。
+
+## LR-04 原生短信发送方默认值与应用上下文
+
+- 从 `8c14d380d91dc4f8eb8b91b5500a083434b5b1e6` 接续，核对固定上游 PendingSms 的发送方优先级和应用外调用。原生调用按消息、具名配置、SMS_FROM 的优先级生成已校验消息。发送及派发在等待时检查应用上下文，诊断保留调用位置。
+- WSL2／Linux x86_64、Rust 1.95.0，`--test sms_manager --test sms_providers --test sms_vonage` 14 项通过，覆盖应用外 panic、无效发送方、全局和具名默认值、逐条覆盖、Fake、真实独立 Worker 与供应商协议回归。三语文档构建及六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr04-native-sms-defaults/`。
+- 真实供应商投递与最终平台组合待验收。

@@ -172,6 +172,70 @@ async fn native_sms_fake_records_app_scoped_messages_and_committed_queues() {
     });
 }
 
+#[tokio::test]
+async fn native_sms_resolves_sender_defaults_before_recording_and_validates_context() {
+    use futures_util::FutureExt;
+    use openrust::{sms, testing::TestApp};
+    use std::panic::AssertUnwindSafe;
+
+    let mut app = TestApp::create(|builder| builder.with_config(native_sms_config)).unwrap();
+    app.boot().await.unwrap();
+    let config = app.app().get::<dyn Repository>("config").await.unwrap();
+    config.set("sms.from", json!("Global")).unwrap();
+    config
+        .set(
+            "sms.drivers.alerts",
+            json!({"driver":"log","from":"Profile"}),
+        )
+        .unwrap();
+    app.app()
+        .scope(async {
+            let fake = sms::fake();
+            sms::to("+15555550123").send("global").await.unwrap();
+            sms::to("+15555550123")
+                .sender("alerts")
+                .send("profile")
+                .await
+                .unwrap();
+            sms::to("+15555550123")
+                .sender("alerts")
+                .queue(sms::Message::new("explicit").from("Explicit"))
+                .await
+                .unwrap();
+            fake.assert_sent_times(2)
+                .assert_sent_where(|sms| sms.text() == "global" && sms.from() == Some("Global"))
+                .assert_sent_where(|sms| sms.text() == "profile" && sms.from() == Some("Profile"));
+            fake.assert_queued_where(|sms| {
+                sms.text() == "explicit" && sms.from() == Some("Explicit")
+            });
+            config.set("sms.drivers.alerts.from", json!("\n")).unwrap();
+            assert!(
+                sms::to("+15555550123")
+                    .sender("alerts")
+                    .send("invalid")
+                    .await
+                    .is_err()
+            );
+            fake.assert_sent_times(2);
+        })
+        .await;
+
+    let pending = sms::to("+15555550123").send("outside");
+    assert!(
+        AssertUnwindSafe(async { pending.await })
+            .catch_unwind()
+            .await
+            .is_err()
+    );
+    let pending = sms::to("+15555550123").queue("outside");
+    assert!(
+        AssertUnwindSafe(async { pending.await })
+            .catch_unwind()
+            .await
+            .is_err()
+    );
+}
+
 fn native_sms_config(
     root: &std::path::Path,
     _: &openrust::config::Environment,

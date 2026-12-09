@@ -13,6 +13,8 @@ let result = sms::to("+1 (555) 555-0123")
 
 `SentSms::id()` returns the provider message ID when available. `Message::from` selects a per-message sender for Telnyx, Twilio, Vonage and supporting custom drivers. The log driver records the delivery locally, and providers that require profile-level sender settings reject a per-message override.
 
+For native senders supporting per-message sender settings, `Message::from` takes precedence over the named profile's `from` and the global `SMS_FROM`. The sender is determined when the message is sent or queued. Awaiting either operation requires an application context.
+
 Use `queue` to dispatch an encrypted text message to a Worker. Set `SMS_QUEUE_CONNECTION` and `SMS_QUEUE` to select the default SMS queue, or override them on the pending message. The queue receives the message after the current database transaction commits.
 
 ```rust
