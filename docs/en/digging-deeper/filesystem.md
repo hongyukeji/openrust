@@ -118,9 +118,11 @@ Use `mime_type` to check content signatures, with a filename extension or `appli
 
 `write_stream` copies from an asynchronous reader. The local driver writes a sibling temporary file and publishes it by rename after the stream completes. A source failure or cancellation before publication preserves an existing file. A cancellation after the rename has been dispatched can still publish the completed write.
 
-### File Uploads
+### File Uploads {#file-uploads}
 
 Get an upload from a multipart request with `Request::file`. Use `store` and `store_as` on the uploaded file, or `put_file` and `put_file_as` on the disk. `store_publicly` and `store_publicly_as` request public visibility. Generated names use 40 random characters and a content-derived extension when recognized. The client filename and media type are metadata. Apply your application’s upload validation before saving.
+
+Use `disk.put_file(directory, &file)` for a generated name or `disk.put_file_as(directory, &file, name)` to choose the name. An empty directory writes to the disk root. Both return a normalized disk-relative path and surface write errors even when `throw` is disabled. To use the disk's error policy or override visibility, call the corresponding `_with_options` method.
 
 ```rust
 use openrust::{
@@ -128,14 +130,11 @@ use openrust::{
     support::facades::Storage,
 };
 
-pub async fn store_attachment(request: &mut Request) -> Result<Response, HttpError> {
+pub async fn store_attachment(request: &mut Request) -> openrust::Result<Response> {
     let attachment = request.file("attachment").await?.ok_or(HttpError::InvalidRequest)?;
     let disk = Storage::disk(Some("public"))?;
-    let path = attachment.store_publicly("attachments", Some("public")).await?
-        .ok_or_else(|| HttpError::Internal {
-            source: std::io::Error::other("Could not store attachment").into(),
-        })?;
-    Response::json(StatusCode::CREATED, disk.url(&path)?)
+    let path = disk.put_file("attachments", &attachment).await?;
+    Ok(Response::json(StatusCode::CREATED, disk.url(&path)?)?)
 }
 ```
 

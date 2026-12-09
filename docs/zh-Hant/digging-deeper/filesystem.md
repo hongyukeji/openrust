@@ -118,9 +118,11 @@ async fn report_metadata(disk: &FilesystemAdapter) -> FilesystemResult<(u64, Opt
 
 `write_stream` 從非同步讀取器複製資料。本機驅動程式先寫入同目錄暫存檔，串流完成後重新命名並發布。來源失敗或發布前取消會保留原檔。重新命名操作已經發出後，即使呼叫端取消，完整寫入仍可能發布。
 
-### 檔案上傳
+### 檔案上傳 {#file-uploads}
 
 透過 `Request::file` 取得 multipart 上傳。可呼叫上傳物件的 `store` 或 `store_as`，也可使用磁碟的 `put_file` 或 `put_file_as`。`store_publicly` 和 `store_publicly_as` 會要求公開可見性。自動檔名使用 40 個隨機字元，辨識出類型時附加由內容推斷的副檔名。用戶端檔名與媒體類型屬於中繼資料，儲存前應執行應用程式的上傳驗證。
+
+用 `disk.put_file(directory, &file)` 產生檔名，或用 `disk.put_file_as(directory, &file, name)` 指定檔名。目錄為空時寫入磁碟根目錄。兩個方法都傳回正規化的磁碟相對路徑，即使關閉 `throw` 也會傳回寫入錯誤。需要沿用磁碟的錯誤策略或覆寫可見性時，使用對應的 `_with_options` 方法。
 
 ```rust
 use openrust::{
@@ -128,14 +130,11 @@ use openrust::{
     support::facades::Storage,
 };
 
-pub async fn store_attachment(request: &mut Request) -> Result<Response, HttpError> {
+pub async fn store_attachment(request: &mut Request) -> openrust::Result<Response> {
     let attachment = request.file("attachment").await?.ok_or(HttpError::InvalidRequest)?;
     let disk = Storage::disk(Some("public"))?;
-    let path = attachment.store_publicly("attachments", Some("public")).await?
-        .ok_or_else(|| HttpError::Internal {
-            source: std::io::Error::other("Could not store attachment").into(),
-        })?;
-    Response::json(StatusCode::CREATED, disk.url(&path)?)
+    let path = disk.put_file("attachments", &attachment).await?;
+    Ok(Response::json(StatusCode::CREATED, disk.url(&path)?)?)
 }
 ```
 

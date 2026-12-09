@@ -1,5 +1,5 @@
 use std::sync::{Arc, RwLock};
-use std::{path::PathBuf, time::SystemTime};
+use std::{future::Future, io, path::PathBuf, time::SystemTime};
 
 use aws_sdk_s3::operation::{
     get_object::builders::GetObjectFluentBuilder, put_object::builders::PutObjectFluentBuilder,
@@ -598,17 +598,69 @@ impl FilesystemAdapter {
             .await
     }
 
-    pub async fn put_file(
+    /// 以随机名称保存上传文件，并返回磁盘相对路径。
+    #[track_caller]
+    pub fn put_file(
+        &self,
+        directory: &str,
+        file: &UploadedFile,
+    ) -> impl Future<Output = crate::Result<String>> + Send {
+        let caller = std::panic::Location::caller();
+        async move {
+            let name = file
+                .generated_store_name()
+                .map_err(|error| crate::Error::from(error).at(caller))?;
+            self.put_file_as(directory, file, &name)
+                .await
+                .map_err(|error| error.at(caller))
+        }
+    }
+
+    /// 以指定名称保存上传文件，并返回规范化后的磁盘相对路径。
+    #[track_caller]
+    pub fn put_file_as(
+        &self,
+        directory: &str,
+        file: &UploadedFile,
+        name: &str,
+    ) -> impl Future<Output = crate::Result<String>> + Send {
+        let caller = std::panic::Location::caller();
+        async move {
+            let result = async {
+                let directory = normalize_upload_path(directory, true)?;
+                let name = normalize_upload_path(name, false)?;
+                let path = if directory.is_empty() {
+                    name
+                } else {
+                    format!("{directory}/{name}")
+                };
+                let mut reader = open_upload(file).await?;
+                if !self
+                    .write_stream_to_disk(&path, &mut reader, WriteOptions::default())
+                    .await?
+                {
+                    return Err(io::Error::other("磁盘拒绝写入上传文件").into());
+                }
+                Ok(path)
+            }
+            .await;
+            result.map_err(|error: FilesystemError| crate::Error::from(error).at(caller))
+        }
+    }
+
+    /// 使用指定写入选项和磁盘错误策略保存上传文件。
+    pub async fn put_file_with_options(
         &self,
         directory: &str,
         file: &UploadedFile,
         options: WriteOptions,
     ) -> FilesystemResult<Option<String>> {
-        self.put_file_as(directory, file, file.hash_name()?, options)
+        self.put_file_as_with_options(directory, file, file.hash_name()?, options)
             .await
     }
 
-    pub async fn put_file_as(
+    /// 使用指定写入选项、文件名和磁盘错误策略保存上传文件。
+    pub async fn put_file_as_with_options(
         &self,
         directory: &str,
         file: &UploadedFile,
@@ -621,13 +673,10 @@ impl FilesystemAdapter {
         } else {
             format!("{directory}/{name}")
         };
-        let stored = if let Some(source) = file.staged_path() {
-            let mut reader = tokio::fs::File::open(source).await?;
-            self.write_stream_with_options(&path, &mut reader, options)
-                .await?
-        } else {
-            self.put_with_options(&path, file.get(), options).await?
-        };
+        let mut reader = open_upload(file).await?;
+        let stored = self
+            .write_stream_with_options(&path, &mut reader, options)
+            .await?;
         Ok(stored.then_some(path))
     }
 
@@ -647,18 +696,26 @@ impl FilesystemAdapter {
         options: WriteOptions,
     ) -> FilesystemResult<bool> {
         let normalized_path = normalize_path(path)?;
-        let path = normalized_path.as_ref();
-        if let Driver::Custom(disk) = &self.driver {
-            return self.or_default(
-                super::custom_filesystem::write(disk.as_ref(), path, reader, options).await,
-            );
-        }
+        let result = self
+            .write_stream_to_disk(normalized_path.as_ref(), reader, options)
+            .await;
+        self.or_default(result)
+    }
+
+    async fn write_stream_to_disk(
+        &self,
+        path: &str,
+        reader: &mut (impl AsyncRead + Unpin),
+        options: WriteOptions,
+    ) -> FilesystemResult<bool> {
         let result = match &self.driver {
-            Driver::Custom(_) => unreachable!("自定义驱动已处理"),
+            Driver::Custom(disk) => {
+                return super::custom_filesystem::write(disk.as_ref(), path, reader, options).await;
+            }
             Driver::Local(disk) => disk.write(path.into(), reader, options.visibility).await,
             Driver::S3(disk) => disk.write(path, reader, options.visibility).await,
         };
-        self.or_default(result.map(|()| true))
+        result.map(|()| true)
     }
 
     pub async fn exists(&self, path: &str) -> FilesystemResult<bool> {
@@ -811,6 +868,28 @@ impl FilesystemAdapter {
             result => result,
         }
     }
+}
+
+async fn open_upload(file: &UploadedFile) -> FilesystemResult<FilesystemReader> {
+    match file.staged_path() {
+        Some(path) => Ok(Box::new(tokio::fs::File::open(path).await?)),
+        None => Ok(Box::new(io::Cursor::new(file.get()))),
+    }
+}
+
+fn normalize_upload_path(path: &str, allow_empty: bool) -> FilesystemResult<String> {
+    if path.starts_with('/') {
+        return Err(FilesystemError::InvalidPath);
+    }
+    let normalized = path
+        .split('/')
+        .filter(|part| !matches!(*part, "" | "."))
+        .collect::<Vec<_>>()
+        .join("/");
+    if !allow_empty || !normalized.is_empty() {
+        validate_path(&normalized)?;
+    }
+    Ok(normalized)
 }
 
 // 重复的中间分隔符按磁盘相对路径归一化；其余路径保护仍由统一校验执行。

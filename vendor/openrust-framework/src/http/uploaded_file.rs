@@ -212,6 +212,15 @@ impl UploadedFile {
         Ok(self.metadata.hash_name.get_or_init(|| name))
     }
 
+    pub(crate) fn generated_store_name(&self) -> FilesystemResult<String> {
+        let mut name = random_name()?;
+        if let Some(extension) = self.extension() {
+            name.push('.');
+            name.push_str(extension);
+        }
+        Ok(name)
+    }
+
     /// 将上传保存到默认磁盘，返回生成的磁盘相对路径。
     #[track_caller]
     pub fn store(&self, directory: impl Into<String>) -> PendingStore<'_> {
@@ -253,7 +262,7 @@ impl UploadedFile {
         disk: Option<&str>,
     ) -> FilesystemResult<Option<String>> {
         Storage::disk(disk)?
-            .put_file_as(
+            .put_file_as_with_options(
                 directory,
                 self,
                 name,
@@ -292,24 +301,13 @@ impl<'a> IntoFuture for PendingStore<'a> {
         Box::pin(async move {
             let result = async {
                 let disk = Storage::disk(self.disk.as_deref())?;
-                let name = match self.name {
-                    Some(name) => name,
-                    None => {
-                        let mut name = random_name()?;
-                        if let Some(extension) = self.file.extension() {
-                            name.push('.');
-                            name.push_str(extension);
-                        }
-                        name
-                    }
-                };
-                let stored = disk
-                    .put_file_as(&self.directory, self.file, &name, WriteOptions::default())
-                    .await?;
-                stored.ok_or_else(|| FilesystemError::from(io::Error::other("磁盘未写入上传文件")))
+                match self.name {
+                    Some(name) => disk.put_file_as(&self.directory, self.file, &name).await,
+                    None => disk.put_file(&self.directory, self.file).await,
+                }
             }
             .await;
-            result.map_err(|error| crate::Error::from(error).at(self.caller))
+            result.map_err(|error| error.at(self.caller))
         })
     }
 }

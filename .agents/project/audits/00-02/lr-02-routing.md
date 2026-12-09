@@ -621,6 +621,12 @@ macOS ARM64／Rust 1.95 隔离验收。默认 23 项、inertia＋sanctum 17 项�
 
 以 `124be8d0d` 为父快照，WSL2／Linux x86_64、Rust 1.95.0 的本地存储 10 项、请求输入 45 项和类型化上传 5 项全部通过。实际 HTTP 核对默认和具名磁盘、等待前无目标文件、同一上传重复保存时得到不同名称、公开和私有路径读回、未知磁盘及暂存文件缺失。全工作区格式、三语站点构建、六次页面访问及三语示例独立编译通过。证据位于 `target/tmp/rel-v01-wsl/lr02-pending-upload/`。
 
+## 磁盘上传入口
+
+按固定 Laravel Rust `7837d40d8` 的 `crates/http/src/storage/disk.rs` 和 `crates/http/src/storage.rs` 核对磁盘方法及默认磁盘便捷入口。磁盘及 `Storage` 门面上的 `put_file(directory, &file)` 和 `put_file_as(directory, &file, name)` 返回 `openrust::Result<String>`。自动名称使用 40 个随机字母数字和可识别的内容扩展名。目录空值指向磁盘根目录。分段规范化后返回磁盘相对路径，绝对路径、父级路径、反斜杠、控制字符和暂存保留名前缀被拒绝。现有磁盘校验也禁止冒号，以兼顾 Windows 路径。方法传播实际写入错误。显式传写入选项的调用使用对应的 `_with_options` 方法，沿用磁盘 `throw` 策略。外部驱动的 `Filesystem` trait 承接写入选项。上传 Builder 与磁盘方法共享写入、命名和路径行为。
+
+以 `f1ea5cd5d` 为父快照，WSL2／Linux x86_64、Rust 1.95.0 下运行 `cargo test --locked --offline -p openrust-framework --test filesystem_local --test validation_typed_uploads` 及同选项的 `--test filesystem_custom`，分别通过 11、5 和 4 项。真实 TCP 验证默认磁盘门面与具名磁盘、规范化后读回、空目录、不同的随机名称、无效路径和暂存文件消失。自定义后端在 `throw=false` 时从直接入口返回原始驱动错误，通过带选项的 trait 返回 None。三语站点构建、六次页面访问及三语示例独立编译通过。全仓品牌检查报告了其他文件的既有条目，本批文件无命中。证据位于 `target/tmp/rel-v01-wsl/lr02-disk-uploads/`。真实 S3 与 macOS、Windows 原生验收仍待完成。
+
 ## 流式正文持有请求作用域
 
 固定 Laravel Rust `7837d40d8` 的 Streamed/SSE 消费者在应用上下文中运行。旧分支 `v0.x` 的 ScopeBody 和实机断开测试进一步证明了应用约定：正文轮询使用处理器使用过的同一请求级服务实例，正文释放后清理其资源。这批复用容器、门面、请求元数据和语言作用域。正文及通道生产者各自保留请求作用域，最后一个使用方负责释放。正文被丢弃时，在原作用域内析构底层流。已缓冲的普通响应保持原生命周期。请求正文及可变请求借用仍在处理器内结束。

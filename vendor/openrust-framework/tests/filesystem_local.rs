@@ -130,6 +130,30 @@ impl AsyncRead for Interrupted {
 }
 
 #[tokio::test]
+async fn strict_upload_writes_return_the_backend_error_on_a_quiet_disk() {
+    let root = Sandbox::new();
+    let disk = root.manager(false).disk(None).unwrap();
+    let file = openrust::http::UploadedFile::from_bytes(
+        "client.txt".into(),
+        Some("text/plain".into()),
+        axum::body::Bytes::from_static(b"upload"),
+    );
+    assert!(disk.put("occupied", b"original").await.unwrap());
+    let strict = disk.put_file_as("occupied", &file, "upload.txt").await;
+    assert!(matches!(
+        strict.unwrap_err().downcast_ref::<FilesystemError>(),
+        Some(FilesystemError::Backend { .. })
+    ));
+    assert_eq!(
+        disk.put_file_as_with_options("occupied", &file, "upload.txt", WriteOptions::default())
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(disk.get("occupied").await.unwrap().unwrap(), b"original");
+}
+
+#[tokio::test]
 async fn stream_failures_and_cancellation_leave_existing_file_intact() {
     let root = Sandbox::new();
     let disk = root.manager(true).disk(None).unwrap();
@@ -461,7 +485,7 @@ async fn application_scope_and_public_mount_work_over_http() {
             assert_eq!(pending.await?, "incoming/private.png");
             let disk = Storage::disk(Some("public"))?;
             let generated = file.store("generated").disk("public").await?;
-            let another = file.store("generated").disk("public").await?;
+            let another = disk.put_file("generated", &file).await?;
             assert_ne!(generated, another);
             for path in [generated, another] {
                 let filename = path.strip_prefix("generated/").unwrap();
@@ -475,11 +499,31 @@ async fn application_scope_and_public_mount_work_over_http() {
                 unknown_disk.downcast_ref::<FilesystemError>(),
                 Some(FilesystemError::UnknownDisk { name }) if name == "absent"
             ));
-            assert!(matches!(
-                disk.put_file_as("incoming", &file, "../escape.png", WriteOptions::default())
-                    .await,
-                Err(FilesystemError::InvalidPath)
-            ));
+            let normalized = disk
+                .put_file_as("incoming//./", &file, "nested//./copy.png/")
+                .await?;
+            assert_eq!(normalized, "incoming/nested/copy.png");
+            assert_eq!(disk.get(&normalized).await?, Some(file.get().to_vec()));
+            let root_copy = Storage::put_file_as("", &file, "root.png").await?;
+            assert_eq!(root_copy, "root.png");
+            assert_eq!(Storage::get(&root_copy).await?, Some(file.get().to_vec()));
+            let default_generated = Storage::put_file("default", &file).await?;
+            assert_eq!(
+                Storage::get(&default_generated).await?,
+                Some(file.get().to_vec())
+            );
+            for (directory, name) in [
+                ("/incoming", "copy.png"),
+                ("incoming", "/copy.png"),
+                ("incoming", "."),
+                ("incoming", "../escape.png"),
+            ] {
+                let error = disk.put_file_as(directory, &file, name).await.unwrap_err();
+                assert!(matches!(
+                    error.downcast_ref::<FilesystemError>(),
+                    Some(FilesystemError::InvalidPath)
+                ));
+            }
 
             tokio::fs::remove_file(file.path().await?).await?;
             assert_eq!(

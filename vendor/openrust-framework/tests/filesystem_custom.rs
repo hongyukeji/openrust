@@ -175,6 +175,9 @@ fn failed_factory_retry_replacement_cache_and_application_isolation() {
 
 #[tokio::test]
 async fn external_stream_failure_early_return_and_error_policy_do_not_publish_partial_data() {
+    use openrust::{
+        contracts::filesystem::Filesystem, filesystem::WriteOptions, http::UploadedFile,
+    };
     use std::{
         io,
         pin::Pin,
@@ -231,6 +234,44 @@ async fn external_stream_failure_early_return_and_error_policy_do_not_publish_pa
         quiet.put("../outside", b"x").await,
         Err(FilesystemError::InvalidPath)
     ));
+
+    let quiet_external = FilesystemAdapter::custom(
+        Arc::new(External {
+            disk: manager.disk(Some("base")).unwrap(),
+            writes: Arc::default(),
+        }),
+        false,
+        false,
+        None,
+    );
+    let mut file = UploadedFile::from_bytes("client.txt".into(), None, data.into());
+    let path = quiet_external
+        .put_file_as("new//./", &file, "upload.txt")
+        .await
+        .unwrap();
+    assert_eq!(path, "new/upload.txt");
+    assert_eq!(quiet_external.size(&path).await.unwrap(), file.size());
+    let error = quiet_external
+        .put_file_as("", &file, "early")
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error.downcast_ref::<FilesystemError>(),
+        Some(FilesystemError::UnsupportedOperation)
+    ));
+    assert_eq!(
+        Filesystem::put_file_as(
+            &quiet_external,
+            "",
+            &mut file,
+            "early",
+            &WriteOptions::default()
+        )
+        .await
+        .unwrap(),
+        None
+    );
+    assert!(!quiet_external.exists("early").await.unwrap());
 }
 
 #[test]

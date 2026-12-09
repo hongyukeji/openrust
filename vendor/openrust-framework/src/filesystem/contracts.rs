@@ -73,7 +73,7 @@ impl Filesystem for Adapter {
         file: &'a mut UploadedFile,
         options: &'a WriteOptions,
     ) -> Future<'a, Result<Option<String>>> {
-        Box::pin(Self::put_file(self, path, file, *options))
+        Box::pin(Self::put_file_with_options(self, path, file, *options))
     }
     fn put_file_as<'a>(
         &'a self,
@@ -82,7 +82,9 @@ impl Filesystem for Adapter {
         name: &'a str,
         options: &'a WriteOptions,
     ) -> Future<'a, Result<Option<String>>> {
-        Box::pin(Self::put_file_as(self, path, file, name, *options))
+        Box::pin(Self::put_file_as_with_options(
+            self, path, file, name, *options,
+        ))
     }
     fn write_stream<'a>(
         &'a self,

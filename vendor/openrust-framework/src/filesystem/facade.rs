@@ -97,22 +97,36 @@ impl Storage {
         Self::disk(None)?.put(path, contents).await
     }
 
-    pub async fn put_file(
-        directory: &str,
-        file: &UploadedFile,
-        options: WriteOptions,
-    ) -> FilesystemResult<Option<String>> {
-        Self::disk(None)?.put_file(directory, file, options).await
+    pub async fn put_file(directory: &str, file: &UploadedFile) -> crate::Result<String> {
+        Self::disk(None)?.put_file(directory, file).await
     }
 
     pub async fn put_file_as(
         directory: &str,
         file: &UploadedFile,
         name: &str,
+    ) -> crate::Result<String> {
+        Self::disk(None)?.put_file_as(directory, file, name).await
+    }
+
+    pub async fn put_file_with_options(
+        directory: &str,
+        file: &UploadedFile,
         options: WriteOptions,
     ) -> FilesystemResult<Option<String>> {
         Self::disk(None)?
-            .put_file_as(directory, file, name, options)
+            .put_file_with_options(directory, file, options)
+            .await
+    }
+
+    pub async fn put_file_as_with_options(
+        directory: &str,
+        file: &UploadedFile,
+        name: &str,
+        options: WriteOptions,
+    ) -> FilesystemResult<Option<String>> {
+        Self::disk(None)?
+            .put_file_as_with_options(directory, file, name, options)
             .await
     }
 
