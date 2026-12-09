@@ -184,10 +184,9 @@ async fn native_date_template_helpers_render_with_application_clock() -> TestRes
         .app()
         .travel_to("2026-10-05T03:00:00Z".parse::<Timestamp>()?);
     let response = fixture.get("/native-date-view").await?;
-    response.assert_ok().assert_see(
-        "October 5, 2026|2026-10-04 21:57|3 minutes ago|3m ago|today|1970-01-01|",
-        false,
-    );
+    response
+        .assert_ok()
+        .assert_see_html("October 5, 2026|2026-10-04 21:57|3 minutes ago|3m ago|today|1970-01-01|");
     fixture
         .app()
         .scope(async {

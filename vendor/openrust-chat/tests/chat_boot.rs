@@ -175,10 +175,10 @@ async fn chat_page_renders_every_bundled_locale() {
         let response = app.get("http://example.test/chat-template").await.unwrap();
         response
             .assert_ok()
-            .assert_see_html(format!("<html lang=\"{locale}\" dir=\"{direction}\">"))
-            .assert_see(expected["title"].as_str().unwrap(), true)
-            .assert_see(expected["expired"].as_str().unwrap(), true)
-            .assert_dont_see("chat::messages.", false);
+            .assert_see_html(&format!("<html lang=\"{locale}\" dir=\"{direction}\">"))
+            .assert_see_with_escape(expected["title"].as_str().unwrap(), true)
+            .assert_see_with_escape(expected["expired"].as_str().unwrap(), true)
+            .assert_dont_see_html("chat::messages.");
     }
     app.app()
         .scope(async {
@@ -260,14 +260,14 @@ async fn chat_routes_are_registered_only_when_enabled() {
                     .await
                     .unwrap()
                     .assert_ok()
-                    .assert_see_html([
+                    .assert_see_with_escape([
                         "src=\"http://example.test/chat/client.js\"",
                         "data-directory=\"http://example.test/chat/directory\"",
                         "data-message-history=\"http://example.test/chat/messages/__chat_kind__/__chat_id__\"",
                         "data-message-send=\"http://example.test/chat/messages/__chat_kind__/__chat_id__\"",
                         "data-broadcast-auth=\"http://example.test/chat/broadcasting/auth\"",
                         "data-create-room=\"http://example.test/chat/rooms\"",
-                    ].as_slice());
+                    ], false);
             } else {
                 assert_eq!(
                     page.status(),

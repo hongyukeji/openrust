@@ -34,7 +34,7 @@ async fn section_replacement_updates_http_routing_and_artisan_configuration() {
     app.get("/v2/probe")
         .await
         .unwrap()
-        .assert_see("replacement", false);
+        .assert_see_html("replacement");
     app.get("/original/probe")
         .await
         .unwrap()

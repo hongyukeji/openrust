@@ -124,6 +124,14 @@ WSL2 Linux x86_64／Rust 1.95.0 使用构建守卫运行 `cargo test --locked --
 
 `cargo test --locked --offline -p openrust-ai --test live native_responses_websocket_uses_the_named_connection -- --exact` 通过本地 HTTP 路由及回环 WebSocket 服务验收迁移后的 204 断言。范围格式与 Git 差异检查通过。macOS 本机与 REL-V01 最终组合待平台验收。
 
+### 正文原文、HTML 转义与顺序断言
+
+核对固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/response.rs`、`tests/testing.rs` 的 Blade 转义示例及 Testing 文档。旧版 `origin/v0.x` 的响应测试类型未提供对应入口。当前 `assert_see` 和 `assert_dont_see` 同时匹配原文与项目 HTML 转义器生成的文本，HTML 专用断言逐字匹配。顺序断言选取最早命中并越过完整匹配，因此重复文本需要独立命中，`0` 也参与比较。三个显式转义入口接续旧批量处理与 PHP 对照夹具，仓内调用和三语示例已迁移。
+
+WSL2 Linux x86_64／Rust 1.95.0 基础框架 15 个定向套件实际通过 130 项，另有 10 项 MySQL／Redis 用例在缺少测试连接时提前返回。实际响应覆盖原文、转义、严格 HTML、最早匹配、零字符和重复字符，并复验认证、错误报告和真实 Artisan 调用。Vite HTTP 夹具首轮缺少显式应用语言，补配后该套件 7 项通过。三语构建与两种挂载路径的 6 项浏览器检查通过。证据位于 `target/tmp/rel-v01-wsl/lr02-response-text/`。
+
+启用 `openrust-framework/inertia` 的根应用及 Chat、Horizon、Pennant、Pulse、Telescope 组合实际通过 93 项。覆盖根应用 HTTP 与 Artisan、Inertia 表单和错误响应、Chat 全部随包语言的页面、Horizon 页面、Pennant Blade 与 Telescope HTTP 客户端错误入口。Telescope 的 3 项外部数据库用例提前返回，Horizon 的 Redis 拓扑用例按夹具标记忽略。Horizon 的错误测试补配应用语言，Telescope 的调用归属夹具拆开调用与等待后通过。范围格式与 Git 差异检查通过，macOS 本机和 REL-V01 最终组合进入平台验收。
+
 ## Cookie 与下载名称断言
 
 对照固定 Laravel Rust v0.1.3 的 TestResponse Cookie 与下载断言。新增 `assert_cookie(name, &str)` 和 `assert_download(&str)` 调用形式。直接传字符串时，Cookie 必须由当前响应写入且有效，值经现有 Cookie 与加密读取机制取得。下载断言从实际附件响应解析名称，优先采用有效的 UTF-8 `filename*`，并识别引号中的分号和转义。原有 `Some(&str)` 和 `None` 调用延续各自的值校验与存在性语义，`assert_plain_cookie` 保持原入口。

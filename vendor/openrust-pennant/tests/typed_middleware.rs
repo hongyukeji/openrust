@@ -258,7 +258,7 @@ async fn invalid_named_activation_returns_422_and_keeps_the_stored_value() {
             .json(input)
             .await
             .assert_status(422)
-            .assert_see("global_banner", false);
+            .assert_see_html("global_banner");
         request(&app, Method::GET, "/api/banner", "")
             .await
             .assert_ok()
@@ -296,7 +296,7 @@ async fn require_feature_preserves_request_for_fallback_and_propagates_errors() 
     request(&app, Method::GET, "/api/member", "")
         .await
         .assert_status(400)
-        .assert_dont_see("member-preview", false);
+        .assert_dont_see_html("member-preview");
     request(&app, Method::POST, "/api/upgrade", "basic")
         .json(json!({"selection":2}))
         .await
@@ -355,13 +355,13 @@ async fn share_features_batches_scopes_and_reuses_values_in_a_blade_request() {
     request(&app, Method::GET, "/api/unshared", "member")
         .await
         .assert_ok()
-        .assert_see("需要当前路由启用 ShareFeatures", false);
+        .assert_see_html("需要当前路由启用 ShareFeatures");
     request(&app, Method::GET, "/api/unknown", "member")
         .await
         .assert_ok()
-        .assert_see("是否指 `global_banner`", false);
+        .assert_see_html("是否指 `global_banner`");
     request(&app, Method::GET, "/api/wrong-scope", "member")
         .await
         .assert_ok()
-        .assert_see("不属于当前用户或全局作用域", false);
+        .assert_see_html("不属于当前用户或全局作用域");
 }

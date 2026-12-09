@@ -443,7 +443,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         .await
         .unwrap()
         .assert_status(403)
-        .assert_see("email-link-mismatch", false);
+        .assert_see_html("email-link-mismatch");
     provider.mark_email_as_verified(&before).await.unwrap();
     assert!(
         !provider

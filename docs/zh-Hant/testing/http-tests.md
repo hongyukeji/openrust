@@ -175,15 +175,15 @@ download.assert_download("报告 7; \"final\".csv");
 
 `assert_successful`、`assert_client_error`、`assert_server_error` 檢查狀態範圍；`assert_created`、`assert_not_found`、`assert_unprocessable` 等具名斷言檢查準確狀態。`assert_no_content()` 要求狀態為 204 且本文為零位元組。檢查其他狀態的空本文時，可鏈式呼叫 `assert_status(status).assert_content("")`。`assert_successful_precognition` 還要求成功回應標頭。使用 `assert_header_present("x-probe")` 檢查回應是否帶有該標頭。
 
-`assert_see`、`assert_dont_see` 接受字串或字串清單，並明確指定是否 HTML 轉義。`assert_see_html`、`assert_dont_see_html` 搜尋原始 HTML；`assert_see_in_order`、`assert_see_html_in_order` 要求值按順序出現。`assert_see_text`、`assert_dont_see_text`、`assert_see_text_in_order` 移除標籤、解碼 HTML401 實體並正規化空白後比對。HTML 順序斷言也會解碼實體。文字及順序斷言要求正文為有效 UTF-8。
+`assert_see(text)` 和 `assert_dont_see(text)` 比對原文或其 HTML 跳脫形式。`assert_see_html(markup)` 和 `assert_dont_see_html(markup)` 逐字比對 HTML。`assert_see_in_order(&[...])` 在上次命中後繼續搜尋，每次選擇原文與跳脫形式中最早出現的位置。使用 `assert_see_with_escape`、`assert_dont_see_with_escape` 或 `assert_see_in_order_with_escape` 可指定跳脫規則。`assert_see_html_in_order` 解碼實體後比對。`assert_see_text`、`assert_dont_see_text` 和 `assert_see_text_in_order` 移除標籤、解碼 HTML 4.01 實體並正規化空白後比對。
 
 回應標頭斷言先查找原名稱，也接受底線與連字號互作別名。用 `headers()` 查看原始名稱。
 
 ```rust
 response.assert_successful().assert_header_missing("x-error");
-response.assert_see(["Ada", "Bob"], true);
+response.assert_see_in_order(&["Ada", "Bob"]);
 response.assert_see_html("<strong>Ada</strong>");
-response.assert_see_text_in_order(["Ada", "Bob"], false);
+response.assert_see_text_in_order(&["Ada", "Bob"], false);
 ```
 
 ## JSON 斷言

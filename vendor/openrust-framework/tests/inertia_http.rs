@@ -203,7 +203,7 @@ async fn cache_headers_tag_rendered_inertia_pages_and_revalidate_their_contents(
     let html = MakesHttpRequests::get(app, "/plans?plan=pro").await;
     html.assert_ok()
         .assert_header("cache-control", "no-store, private")
-        .assert_see("Plans", true)
+        .assert_see_with_escape("Plans", true)
         .assert_header_present("etag");
     assert_ne!(html.header("etag"), Some(tag.as_str()));
 }
@@ -217,7 +217,7 @@ async fn first_visit_partial_reload_and_version_mismatch_use_public_inertia_prot
         .assert_ok()
         .assert_head()
         .title("Visits & pages · Example");
-    response.assert_see("Example layout", true);
+    response.assert_see_with_escape("Example layout", true);
     response
         .assert_inertia()
         .component("Pages/Index")
@@ -374,7 +374,7 @@ async fn wrapped_pages_use_the_existing_protocol_layer() {
     first
         .assert_status(202)
         .assert_header("x-composed", "yes")
-        .assert_see("Composed layout", false)
+        .assert_see_html("Composed layout")
         .assert_inertia()
         .component("Pages/Composed")
         .equals("value", "ready");

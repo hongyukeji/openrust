@@ -1054,6 +1054,17 @@ fn escaped(value: &str, escape: bool) -> String {
     }
 }
 
+fn find_text(body: &str, text: &str) -> Option<(usize, usize)> {
+    let escaped = escaped(text, true);
+    [
+        body.find(&escaped).map(|offset| (offset, escaped.len())),
+        body.find(text).map(|offset| (offset, text.len())),
+    ]
+    .into_iter()
+    .flatten()
+    .min_by_key(|(offset, _)| *offset)
+}
+
 fn normalized_text(value: &str) -> String {
     use std::sync::LazyLock;
     static WHITESPACE: LazyLock<regex::Regex> =
@@ -1071,21 +1082,81 @@ fn normalized_text(value: &str) -> String {
 }
 
 impl TestResponse {
+    /// 断言正文包含原文或 HTML 转义后的文本。
     #[track_caller]
-    pub fn assert_see(&self, values: impl Into<ContentValues>, escape: bool) -> &Self {
+    pub fn assert_see(&self, text: &str) -> &Self {
+        assert!(
+            find_text(&self.text(), text).is_some(),
+            "响应正文应包含 {text:?}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 断言正文缺少原文和 HTML 转义后的文本。
+    #[track_caller]
+    pub fn assert_dont_see(&self, text: &str) -> &Self {
+        assert!(
+            find_text(&self.text(), text).is_none(),
+            "响应正文不应包含 {text:?}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 逐字检查响应正文中的 HTML。
+    #[track_caller]
+    pub fn assert_see_html(&self, markup: &str) -> &Self {
+        assert!(
+            self.text().contains(markup),
+            "响应正文应包含 HTML {markup:?}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 检查响应正文中不存在指定的原始 HTML。
+    #[track_caller]
+    pub fn assert_dont_see_html(&self, markup: &str) -> &Self {
+        assert!(
+            !self.text().contains(markup),
+            "响应正文不应包含 HTML {markup:?}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 按顺序匹配每段文本的原文或转义形式。
+    #[track_caller]
+    pub fn assert_see_in_order(&self, texts: &[&str]) -> &Self {
+        let body = self.text();
+        let mut remaining = body.as_str();
+        for text in texts {
+            let (offset, length) = find_text(remaining, text).unwrap_or_else(|| {
+                panic!(
+                    "响应正文未按顺序包含 {texts:?}，缺少 {text:?}{}",
+                    self.response_diagnostic()
+                )
+            });
+            remaining = &remaining[offset + length..];
+        }
+        self
+    }
+
+    /// 按显式转义规则检查每个值。
+    #[track_caller]
+    pub fn assert_see_with_escape(&self, values: impl Into<ContentValues>, escape: bool) -> &Self {
         self.check_raw(values.into(), escape, false)
     }
+
+    /// 按显式转义规则检查每个值是否缺失。
     #[track_caller]
-    pub fn assert_dont_see(&self, values: impl Into<ContentValues>, escape: bool) -> &Self {
+    pub fn assert_dont_see_with_escape(
+        &self,
+        values: impl Into<ContentValues>,
+        escape: bool,
+    ) -> &Self {
         self.check_raw(values.into(), escape, true)
-    }
-    #[track_caller]
-    pub fn assert_see_html(&self, values: impl Into<ContentValues>) -> &Self {
-        self.assert_see(values, false)
-    }
-    #[track_caller]
-    pub fn assert_dont_see_html(&self, values: impl Into<ContentValues>) -> &Self {
-        self.assert_dont_see(values, false)
     }
 
     #[track_caller]
@@ -1109,7 +1180,7 @@ impl TestResponse {
     }
 
     #[track_caller]
-    pub fn assert_see_in_order(&self, values: &[&str], escape: bool) -> &Self {
+    pub fn assert_see_in_order_with_escape(&self, values: &[&str], escape: bool) -> &Self {
         let content = std::str::from_utf8(&self.body).unwrap_or_else(|error| {
             panic!(
                 "顺序断言要求 UTF-8 响应正文，{error}{}",
@@ -1136,7 +1207,7 @@ impl TestResponse {
     }
     #[track_caller]
     pub fn assert_see_html_in_order(&self, values: &[&str]) -> &Self {
-        self.assert_see_in_order(values, false)
+        self.assert_see_in_order_with_escape(values, false)
     }
 
     #[track_caller]

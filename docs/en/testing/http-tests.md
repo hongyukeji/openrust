@@ -175,15 +175,15 @@ Existing optional arguments remain available. `assert_cookie(name, Some(text))` 
 
 Use `assert_successful`, `assert_client_error`, and `assert_server_error` for status ranges, or a named assertion such as `assert_created`, `assert_not_found`, and `assert_unprocessable` for an exact status. `assert_no_content()` requires status 204 and a zero-byte body. For a different status, chain `assert_status(status).assert_content("")`. `assert_successful_precognition` also requires the success header. Use `assert_header_present("x-probe")` to check whether the response carries the header.
 
-`assert_see` and `assert_dont_see` accept a string or string list and an explicit HTML escaping flag. `assert_see_html` and `assert_dont_see_html` search raw HTML. `assert_see_in_order` and `assert_see_html_in_order` require the values in order. The `assert_see_text`, `assert_dont_see_text`, and `assert_see_text_in_order` variants remove tags, decode HTML401 entities, and normalize whitespace before matching. Ordered HTML matching decodes entities. Text and ordered assertions require valid UTF-8.
+`assert_see(text)` and `assert_dont_see(text)` match the source text or its HTML-escaped form. `assert_see_html(markup)` and `assert_dont_see_html(markup)` match markup exactly. `assert_see_in_order(&[...])` starts each search after the previous match and takes the earliest match of either form. Use `assert_see_with_escape`, `assert_dont_see_with_escape`, or `assert_see_in_order_with_escape` to select an explicit escaping rule. `assert_see_html_in_order` decodes entities before matching. `assert_see_text`, `assert_dont_see_text`, and `assert_see_text_in_order` remove tags, decode HTML 4.01 entities, and normalize whitespace before matching.
 
 Header assertions try the original name first and accept underscores as aliases for hyphens. Use `headers()` to inspect the original header names.
 
 ```rust
 response.assert_successful().assert_header_missing("x-error");
-response.assert_see(["Ada", "Bob"], true);
+response.assert_see_in_order(&["Ada", "Bob"]);
 response.assert_see_html("<strong>Ada</strong>");
-response.assert_see_text_in_order(["Ada", "Bob"], false);
+response.assert_see_text_in_order(&["Ada", "Bob"], false);
 ```
 
 ## JSON assertions

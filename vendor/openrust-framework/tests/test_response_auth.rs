@@ -419,7 +419,7 @@ async fn typed_identity_uses_the_current_session_and_keeps_body_extraction() {
         )
         .await
         .unwrap();
-    profile.assert_ok().assert_see("private: 001", false);
+    profile.assert_ok().assert_see_html("private: 001");
 
     let token = profile.session("_token").unwrap().as_str().unwrap();
     for (body, status) in [(r#"{"message":"draft"}"#, 200), ("{}", 422), ("{", 400)] {
@@ -436,7 +436,7 @@ async fn typed_identity_uses_the_current_session_and_keeps_body_extraction() {
             .unwrap();
         result.assert_status(status);
         if status == 200 {
-            result.assert_see("001: draft", false);
+            result.assert_see_html("001: draft");
         }
     }
     app.get("/profile/private")

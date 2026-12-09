@@ -115,7 +115,7 @@ async fn reset_mail_opens_the_link(marked: bool, expected_path: &str, expected_p
         .await
         .unwrap()
         .assert_ok()
-        .assert_see(expected_page, false);
+        .assert_see_html(expected_page);
 }
 
 #[tokio::test]

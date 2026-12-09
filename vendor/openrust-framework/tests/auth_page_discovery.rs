@@ -67,7 +67,7 @@ async fn declared_pages_are_checked_without_registering_other_services() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_see("Sign in", false);
+        .assert_see_html("Sign in");
 }
 
 #[tokio::test]

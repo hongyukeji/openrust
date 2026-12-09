@@ -221,7 +221,7 @@ async fn actual_http_uses_the_registered_macro_with_request_specific_nonce() {
             .with_config(|_, _| {
                 Ok([(
                     "app".into(),
-                    json!({"env":"testing","url":"https://app.test"}),
+                    json!({"env":"testing","url":"https://app.test","locale":"en"}),
                 )]
                 .into())
             })
@@ -276,7 +276,7 @@ async fn actual_http_uses_the_registered_macro_with_request_specific_nonce() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_see_html(format!("nonce=\"{nonce}\""));
+        .assert_see_html(&format!("nonce=\"{nonce}\""));
     }
     app.call(
         http::Request::get("https://edge.test/macro-view")

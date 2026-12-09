@@ -334,11 +334,11 @@ async fn dashboard_uses_each_applications_configured_name_as_escaped_text() {
             .await
             .unwrap()
             .assert_ok()
-            .assert_see(format!("<title>Horizon{suffix}</title>"), false)
-            .assert_see(format!("<h1>Horizon{suffix}</h1>"), false)
-            .assert_see("/api/operations/api/stats", false)
-            .assert_see("/api/operations/api/jobs/retry/__parameter__", false)
-            .assert_dont_see("<script>alert(1)</script>", false);
+            .assert_see_html(&format!("<title>Horizon{suffix}</title>"))
+            .assert_see_html(&format!("<h1>Horizon{suffix}</h1>"))
+            .assert_see_html("/api/operations/api/stats")
+            .assert_see_html("/api/operations/api/jobs/retry/__parameter__")
+            .assert_dont_see_html("<script>alert(1)</script>");
     }
 }
 

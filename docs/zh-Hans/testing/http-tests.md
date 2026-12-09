@@ -175,15 +175,15 @@ download.assert_download("报告 7; \"final\".csv");
 
 `assert_successful`、`assert_client_error`、`assert_server_error` 检查状态范围；`assert_created`、`assert_not_found`、`assert_unprocessable` 等具名断言检查准确状态。`assert_no_content()` 要求状态为 204 且正文为零字节。检查其他状态的空正文时，可链式调用 `assert_status(status).assert_content("")`。`assert_successful_precognition` 还要求成功响应头。使用 `assert_header_present("x-probe")` 检查响应是否携带该头字段。
 
-`assert_see`、`assert_dont_see` 接受字符串或字符串列表，并显式指定是否 HTML 转义。`assert_see_html`、`assert_dont_see_html` 搜索原始 HTML；`assert_see_in_order`、`assert_see_html_in_order` 要求值按顺序出现。`assert_see_text`、`assert_dont_see_text`、`assert_see_text_in_order` 移除标签、解码 HTML401 实体并归一空白后匹配。HTML 顺序断言也会解码实体。文本及顺序断言要求正文为有效 UTF-8。
+`assert_see(text)` 和 `assert_dont_see(text)` 匹配原文或其 HTML 转义形式。`assert_see_html(markup)` 和 `assert_dont_see_html(markup)` 逐字匹配 HTML。`assert_see_in_order(&[...])` 在上次命中后继续搜索，每次选择原文与转义形式中最早出现的位置。使用 `assert_see_with_escape`、`assert_dont_see_with_escape` 或 `assert_see_in_order_with_escape` 可指定转义规则。`assert_see_html_in_order` 解码实体后匹配。`assert_see_text`、`assert_dont_see_text` 和 `assert_see_text_in_order` 移除标签、解码 HTML 4.01 实体并规范化空白后匹配。
 
 响应头断言先查找原名称，也接受下划线与连字符互作别名。用 `headers()` 查看原始名称。
 
 ```rust
 response.assert_successful().assert_header_missing("x-error");
-response.assert_see(["Ada", "Bob"], true);
+response.assert_see_in_order(&["Ada", "Bob"]);
 response.assert_see_html("<strong>Ada</strong>");
-response.assert_see_text_in_order(["Ada", "Bob"], false);
+response.assert_see_text_in_order(&["Ada", "Bob"], false);
 ```
 
 ## JSON 断言

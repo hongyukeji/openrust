@@ -173,8 +173,8 @@ async fn config_facade_question_mark_preserves_failure_type_reporting_and_redact
         } else {
             response.assert_status(StatusCode::INTERNAL_SERVER_ERROR);
             response
-                .assert_dont_see("private-token", false)
-                .assert_dont_see("locale_form_field", false);
+                .assert_dont_see_html("private-token")
+                .assert_dont_see_html("locale_form_field");
         }
     }
     assert_eq!(reported.load(std::sync::atomic::Ordering::SeqCst), 2);

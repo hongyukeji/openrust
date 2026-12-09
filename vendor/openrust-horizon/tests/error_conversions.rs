@@ -28,7 +28,13 @@ async fn public_consumer_reports_domain_and_returns_redacted_server_error() {
     let counter = reported.clone();
     let mut app = TestApp::create(move |builder| {
         builder
-            .with_config(|_, _| Ok([("app".into(), serde_json::json!({"debug":false}))].into()))
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    serde_json::json!({"debug":false,"locale":"en"}),
+                )]
+                .into())
+            })
             .with_exceptions(move |exceptions| {
                 exceptions.report::<openrust_horizon::Error>(move |_| {
                     counter.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -44,6 +50,6 @@ async fn public_consumer_reports_domain_and_returns_redacted_server_error() {
     let response = app.get("/failure").await.unwrap();
     response
         .assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)
-        .assert_dont_see("unavailable", false);
+        .assert_dont_see_html("unavailable");
     assert!(reported.load(std::sync::atomic::Ordering::SeqCst));
 }

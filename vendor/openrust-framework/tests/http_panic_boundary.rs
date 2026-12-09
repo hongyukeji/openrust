@@ -40,7 +40,7 @@ async fn handler_panic_is_rendered_and_the_application_remains_available() {
                 .is_some_and(|location| location.file.ends_with("tests/http_panic_boundary.rs"))
         })
         .assert_reported::<Panic>()
-        .assert_dont_see("internal panic fixture", false);
+        .assert_dont_see_html("internal panic fixture");
 
     MakesHttpRequests::get(app.app(), "/protected-ready")
         .await
@@ -151,8 +151,8 @@ async fn failing_renderer_is_not_reentered_and_uses_the_built_in_production_resp
         .await
         .assert_status(500)
         .assert_header_contains("content-type", "text/html")
-        .assert_see("Server Error", false)
-        .assert_dont_see("renderer fixture", false)
+        .assert_see_html("Server Error")
+        .assert_dont_see_html("renderer fixture")
         .assert_error::<Panic>()
         .assert_reported::<Panic>();
     MakesHttpRequests::get(fixture.app(), "/missing")

@@ -508,11 +508,8 @@ fn relationship_load_callers(_: &mut Request) -> HttpFuture<'_, Result<Response,
         let mut list = PageProbe::query_on(&connection).order_by_column("id", "asc");
         list.where_in("id", vec![Value::Integer(1), Value::Integer(2)]);
         let three = line!() + 1;
-        let mut list = list
-            .get_collection()
-            .await
-            .unwrap()
-            .with_relationship_autoloading();
+        let collection = list.get_collection();
+        let mut list = collection.await.unwrap().with_relationship_autoloading();
 
         let children = HasMany::<PageProbe, PageProbe>::new("id", "owner_id");
         let lazy = line!() + 1;
@@ -2401,5 +2398,5 @@ async fn client_watcher_propagates_unreadable_seekable_file_errors() {
     app.get("/api/client-error")
         .await
         .unwrap()
-        .assert_see("read error propagated", true);
+        .assert_see_with_escape("read error propagated", true);
 }

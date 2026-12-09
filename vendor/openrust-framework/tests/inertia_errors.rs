@@ -222,7 +222,7 @@ async fn boxed_application_errors_keep_status_source_and_headers() {
         .component("Pages/Error")
         .equals("error.status", 410)
         .equals("error.message", "Gone");
-    response.assert_dont_see("private report lookup", false);
+    response.assert_dont_see_html("private report lookup");
 
     MakesHttpRequests::get(fixture.app(), "/archived-prop")
         .header("accept", "application/json")
@@ -231,5 +231,5 @@ async fn boxed_application_errors_keep_status_source_and_headers() {
         .assert_header("x-report-state", "archived")
         .assert_json_path("message", &json!("The report is archived."))
         .assert_error::<std::io::Error>()
-        .assert_dont_see("private report lookup", false);
+        .assert_dont_see_html("private report lookup");
 }

@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+TestResponse 的正文、HTML 和顺序断言已对齐固定上游，仓内 HTTP 消费者已迁移。基础框架和启用 Inertia 的根应用及五个扩展组合在 WSL2 通过，三语站点已复验。 [正文断言验收](audits/00-02/lr-02-http-testing.md#正文原文html-转义与顺序断言)
+
 TestResponse 的 `assert_no_content()` 已对齐固定 Rust 的 204 与零字节正文契约。内核响应、直接捕获的非法正文和预验证成功标记已通过 WSL2 检查，三语文档已复验。 [空正文验收](audits/00-02/lr-02-http-testing.md#204-空正文断言)
 
 TestResponse 的响应头精确值、单文本子串、可读值缺失和字段存在性已按固定 Rust 契约实现。覆盖重复值、空值、不可读字节以及预验证状态和标记，三语开发者文档已复验。 [响应头验收](audits/00-02/lr-02-http-testing.md#响应头精确值与存在性)

@@ -161,8 +161,8 @@ async fn typed_registration_is_used_by_http_and_console_in_each_application() {
     let mut left = host("left");
     let mut right = host("right");
     let (one, two) = tokio::join!(left.get("/probe"), right.get("/probe"));
-    one.unwrap().assert_ok().assert_see("left", false);
-    two.unwrap().assert_ok().assert_see("right", false);
+    one.unwrap().assert_ok().assert_see_html("left");
+    two.unwrap().assert_ok().assert_see_html("right");
     let (one, two) = tokio::join!(
         left.artisan(["container:probe"]),
         right.artisan(["container:probe"])

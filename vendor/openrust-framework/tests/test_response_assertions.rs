@@ -312,6 +312,42 @@ fn fixture_response(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
 }
 
 #[tokio::test]
+async fn native_text_assertions_match_literal_or_escaped_text_in_response_order() {
+    let mut app = app();
+    let body = "<p>O&#039;Reilly &amp; Sons</p><p>Don't wait</p><p>O'Reilly</p>";
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(
+                    serde_json::json!({"body": body}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response
+        .assert_see("O'Reilly & Sons")
+        .assert_see("Don't wait")
+        .assert_see_in_order(&["O'Reilly", "Don't", "O'Reilly"])
+        .assert_see_html("<p>O&#039;Reilly")
+        .assert_dont_see("absent")
+        .assert_dont_see_html("O'Reilly & Sons");
+    fails(&response, |response| {
+        response.assert_see_html("O'Reilly & Sons");
+    });
+    fails(&response, |response| {
+        response.assert_dont_see("O'Reilly & Sons");
+    });
+    fails(&response, |response| {
+        response.assert_see_in_order(&["Don't", "0", "O'Reilly"]);
+    });
+    fails(&response, |response| {
+        response.assert_see_in_order(&["Don't", "O'Reilly", "O'Reilly"]);
+    });
+}
+
+#[tokio::test]
 async fn body_and_text_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();
@@ -334,13 +370,13 @@ async fn body_and_text_assertions_follow_real_fixed_test_response_and_phpunit() 
         let arguments = &case["arguments"];
         let passed = catch_unwind(AssertUnwindSafe(|| match method {
             "assertSee" => {
-                response.assert_see(
+                response.assert_see_with_escape(
                     arguments[0].as_str().unwrap(),
                     arguments[1].as_bool().unwrap(),
                 );
             }
             "assertDontSee" => {
-                response.assert_dont_see(
+                response.assert_dont_see_with_escape(
                     arguments[0].as_str().unwrap(),
                     arguments[1].as_bool().unwrap(),
                 );
@@ -366,7 +402,10 @@ async fn body_and_text_assertions_follow_real_fixed_test_response_and_phpunit() 
                     .collect();
                 match method {
                     "assertSeeInOrder" => {
-                        response.assert_see_in_order(&values, arguments[1].as_bool().unwrap());
+                        response.assert_see_in_order_with_escape(
+                            &values,
+                            arguments[1].as_bool().unwrap(),
+                        );
                     }
                     "assertSeeHtmlInOrder" => {
                         response.assert_see_html_in_order(&values);

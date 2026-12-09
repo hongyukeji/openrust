@@ -71,7 +71,7 @@ async fn typed_success_responses_and_status_tuples_use_the_http_pipeline() {
         .await
         .unwrap()
         .assert_status(StatusCode::ACCEPTED)
-        .assert_see("queued", false);
+        .assert_see_html("queued");
     app.get("/api/queued-json")
         .await
         .unwrap()
@@ -81,7 +81,7 @@ async fn typed_success_responses_and_status_tuples_use_the_http_pipeline() {
         .await
         .unwrap()
         .assert_status(StatusCode::SERVICE_UNAVAILABLE)
-        .assert_see("retry", false);
+        .assert_see_html("retry");
     app.get("/api/failed")
         .await
         .unwrap()

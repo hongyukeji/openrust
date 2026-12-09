@@ -218,16 +218,16 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
     app.get("/api/discovery")
         .await
         .unwrap()
-        .assert_see("override:0", false);
+        .assert_see_html("override:0");
     app.get("/api/trait")
         .await
         .unwrap()
-        .assert_see("override", false);
+        .assert_see_html("override");
     app.get("/api/scope").await.unwrap().assert_ok();
     app.get("/api/scope-lookup")
         .await
         .unwrap()
-        .assert_see("12", false);
+        .assert_see_html("12");
     let fake = app.fake_exceptions(&[]).await.unwrap();
     app.get("/api/missing")
         .await
@@ -254,7 +254,7 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
     app.get("/api/section")
         .await
         .unwrap()
-        .assert_see("draft:draft", false);
+        .assert_see_html("draft:draft");
     let repository = app.app().config().unwrap();
     repository
         .set("display", serde_json::json!({"prefix":3}))

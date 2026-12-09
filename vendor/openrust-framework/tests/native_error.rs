@@ -165,7 +165,7 @@ async fn native_error_uses_the_real_http_boundary() {
         .header("accept", "application/json")
         .await
         .assert_status(500)
-        .assert_dont_see("内部服务凭据查找失败", false);
+        .assert_dont_see_html("内部服务凭据查找失败");
     assert_eq!(reports.load(Ordering::Relaxed), 1);
     MakesHttpRequests::get(app, "/error/customized")
         .await
@@ -327,10 +327,10 @@ async fn native_debug_diagnostics_include_source_and_redacted_request_in_html() 
         .await;
     response
         .assert_status(500)
-        .assert_see("tests/native_error.rs:", false)
+        .assert_see_html("tests/native_error.rs:")
         .assert_see_html("&lt;visible-request-header&gt;")
-        .assert_dont_see("<visible-request-header>", false)
-        .assert_dont_see("hide-this-header", false);
+        .assert_dont_see_html("<visible-request-header>")
+        .assert_dont_see_html("hide-this-header");
 }
 
 #[tokio::test]

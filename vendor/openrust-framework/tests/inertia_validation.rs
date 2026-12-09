@@ -170,7 +170,7 @@ async fn root_blade_uses_real_request_queries_csrf_and_session_flash() {
     let initial = MakesHttpRequests::get(app, "/form?tab=signup").await;
     initial.assert_ok().assert_see_html("<b>signup</b>");
     let token = initial.session("_token").and_then(Value::as_str).unwrap();
-    initial.assert_see_html(format!("name=\"_token\" value=\"{token}\""));
+    initial.assert_see_html(&format!("name=\"_token\" value=\"{token}\""));
     let redirect = app
         .post("/form")
         .with_cookies_from(&initial)

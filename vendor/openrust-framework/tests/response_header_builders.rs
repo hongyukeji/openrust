@@ -80,7 +80,7 @@ async fn response_output_headers_use_the_native_builder_and_application_error_pa
         .await
         .unwrap()
         .assert_status(StatusCode::ACCEPTED)
-        .assert_see("Queued", false);
+        .assert_see_html("Queued");
 
     for path in [
         "/api/invalid-header",
