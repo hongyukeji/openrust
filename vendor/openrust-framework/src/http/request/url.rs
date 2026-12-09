@@ -16,8 +16,16 @@ impl Request {
     pub fn normalize_query_string(query: &str) -> Result<String, HttpError> {
         query::canonical(query)
     }
-    /// Returns the effective host, excluding the port.
-    pub fn host(&self) -> Result<String, HttpError> {
+    /// 返回有效主机，保留原始拼写并去掉端口。缺少有效来源时返回 `localhost`。
+    pub fn host(&self) -> String {
+        self.effective_authority().map_or_else(
+            |_| "localhost".to_owned(),
+            |authority| authority.host().to_owned(),
+        )
+    }
+
+    /// 返回去掉端口并规范化的应用主机。
+    pub fn get_host(&self) -> Result<String, HttpError> {
         Ok(host_name(&self.effective_authority()?))
     }
 

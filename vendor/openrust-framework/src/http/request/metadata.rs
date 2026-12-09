@@ -125,9 +125,6 @@ impl Request {
             .port_u16()
             .unwrap_or(if self.secure() { 443 } else { 80 }))
     }
-    pub fn get_host(&self) -> Result<String, HttpError> {
-        self.host()
-    }
     pub fn get_http_host(&self) -> Result<String, HttpError> {
         self.http_host()
     }

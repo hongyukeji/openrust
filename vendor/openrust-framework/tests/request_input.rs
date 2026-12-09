@@ -324,7 +324,7 @@ fn native_input(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
             StatusCode::OK,
             json!({
                 "native_uri": native.uri().to_string(), "original_uri": request.original_uri().to_string(),
-                "effective_host": request.host()?, "native_method": native.method().as_str(),
+                "effective_host": request.get_host()?, "native_method": native.method().as_str(),
                 "transport_method": request.get_real_method().as_str(),
                 "version_matches": native.version() == request.version(),
                 "trace": trace, "original_trace": request.try_header("x-trace")?,
@@ -2599,6 +2599,7 @@ fn request_metadata(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 "input": request.input(Some("name")).await?,
                 "query": request.query(Some("query"))?,
                 "origin": request.origin(),
+                "host": request.host(),
                 "root": request.root()?,
                 "secure": request.is_secure(),
                 "encoded": request.resembles("/request-metadata/a%2Fb/"),
@@ -2650,12 +2651,12 @@ async fn real_http_request_metadata_uses_effective_origin_and_header_caches() {
                 br#"{"name":"Ada"}"#,
                 200,
                 &format!(
-                    "X-Forwarded-Proto: https\r\nX-Forwarded-Host: edge.example.test:443\r\nX-Forwarded-Prefix: /edge\r\nAccept-Language: en\r\nCookie: theme=dark\r\nSec-Purpose: Prefetch;prerender\r\nAuthorization: {authorization}\r\nX-Probe: {probe}\r\nX-Probe: second\r\n"
+                    "X-Forwarded-Proto: https\r\nX-Forwarded-Host: EDGE.example.test.:443\r\nX-Forwarded-Prefix: /edge\r\nAccept-Language: en\r\nCookie: theme=dark\r\nSec-Purpose: Prefetch;prerender\r\nAuthorization: {authorization}\r\nX-Probe: {probe}\r\nX-Probe: second\r\n"
                 ),
             ).await;
             let value: Value = serde_json::from_str(&response).unwrap();
             let origin = if trusted {
-                "https://edge.example.test:443".to_owned()
+                "https://EDGE.example.test.:443".to_owned()
             } else {
                 format!("http://{address}")
             };
@@ -2670,6 +2671,7 @@ async fn real_http_request_metadata_uses_effective_origin_and_header_caches() {
                     "before":{"accept":["application/json"], "languages":["en"], "cookie":"dark"},
                     "accept":["text/plain"], "languages":["fr"], "cookie":"light",
                     "input":"Ada", "query":"kept", "origin":origin, "root":root,
+                    "host":if trusted { "EDGE.example.test." } else { "127.0.0.1" },
                     "secure":trusted, "encoded":true, "decoded":false,
                     "prefetch":true, "bearer":token == Some("fixture"),
                     "token":token, "strict_token":strict_token,
@@ -2682,6 +2684,8 @@ async fn real_http_request_metadata_uses_effective_origin_and_header_caches() {
 
     let request = Request::from_http(http::Request::new(Body::empty()));
     assert_eq!(request.origin(), "http://localhost");
+    assert_eq!(request.host(), "localhost");
+    assert!(matches!(request.get_host(), Err(HttpError::InvalidRequest)));
     assert!(request.resembles("/"));
     assert_eq!(request.header("invalid name"), None);
     assert!(matches!(

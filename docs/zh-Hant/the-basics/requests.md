@@ -16,6 +16,8 @@ async fn request_info(mut request: Request) -> Result<Json<Value>, HttpError> {
     Ok(Json(json!({
         "source": request.header("x-source"),
         "origin": request.origin(),
+
+`host()` 回傳生效的主機名稱，保留原始拼寫並去掉連接埠。IPv6 字面位址保留方括號。缺少有效主機資訊時回傳 `localhost`。需要小寫且去掉尾端點號的應用程式主機名稱時使用 `get_host()?`，需要包含非預設連接埠時使用 `http_host()?`。
         "prefetch": request.prefetch(),
     })))
 }

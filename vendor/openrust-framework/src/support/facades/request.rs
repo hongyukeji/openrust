@@ -256,7 +256,7 @@ impl Request {
         Self::instance()?.with(|request| request.normalized_full_url())?
     }
     pub fn host() -> Result<String, HttpError> {
-        Self::instance()?.with(|request| request.host())?
+        Self::instance()?.with(|request| request.get_host())?
     }
     pub fn http_host() -> Result<String, HttpError> {
         Self::instance()?.with(|request| request.http_host())?

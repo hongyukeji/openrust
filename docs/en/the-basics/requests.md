@@ -16,6 +16,8 @@ async fn request_info(mut request: Request) -> Result<Json<Value>, HttpError> {
     Ok(Json(json!({
         "source": request.header("x-source"),
         "origin": request.origin(),
+
+`host()` returns the effective hostname with its spelling preserved and its port removed. IPv6 literals keep their brackets. Requests without a valid authority use `localhost`. Use `get_host()?` for the lowercase application hostname without a trailing dot, or `http_host()?` to include a non-default port.
         "prefetch": request.prefetch(),
     })))
 }

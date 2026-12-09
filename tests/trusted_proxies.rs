@@ -52,7 +52,8 @@ fn request_identity(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 "segment": request.segment(2),
                 "get": request.is_method("get"),
                 "named": request.route_is(&["missing", "identity.*"]),
-                "host": request.host()?,
+                "host": request.get_host()?,
+                "native_host": request.host(),
                 "http_host": request.http_host()?,
                 "origin": request.scheme_and_http_host()?,
                 "root": request.root()?,
@@ -151,6 +152,7 @@ async fn request_identity_reads_named_paths_headers_and_trusted_origins() {
             "segments": ["identity", "café"], "segment": "café",
             "get": true, "named": true,
             "host": "edge.test", "http_host": "edge.test:8443",
+            "native_host": "EDGE.TEST",
             "origin": "https://edge.test:8443", "root": "https://edge.test:8443/portal",
             "url": "https://edge.test:8443/portal/identity/caf%C3%A9",
             "full": "https://edge.test:8443/portal/identity/caf%C3%A9?a.b=keep&b=hello%20world&items%5B0%5D=one&items%5B1%5D=two&z=old",
@@ -174,6 +176,7 @@ async fn request_identity_reads_named_paths_headers_and_trusted_origins() {
     assert_eq!(root["has"], false);
     assert!(root["bearer"].is_null());
     assert_eq!(root["http_host"], "[2001:db8::1]");
+    assert_eq!(root["native_host"], "[2001:db8::1]");
     assert_eq!(root["full"], "http://[2001:db8::1]/?a=keep&z=remove");
     assert_eq!(root["without"], "http://[2001:db8::1]/?a=keep");
     let nested = request(address, "/edge/identity/caf%c3%a9/?tag=%2b&tag=+", "", 200).await;

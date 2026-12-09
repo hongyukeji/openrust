@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+请求实例的 `host()` 保留有效主机拼写并去掉端口。应用规范化及可失败读取使用 `get_host()`。 [主机验收](audits/00-02/lr-02-routing.md#原生请求主机)
+
 请求实例的 `ip()` 返回 `IpAddr`，对端缺失时回退到 `0.0.0.0`。需要保留地址缺失的调用使用 `get_client_ip()`。 [客户端 IP 验收](audits/00-02/lr-02-routing.md#原生客户端-ip)
 
 请求实例的 `header` 和 `bearer_token` 已按固定版提供原生读取。需保留 UTF-8 和编码错误处理的契约已接到 `try_header` 和 `try_bearer_token`。 [请求头验收](audits/00-02/lr-02-routing.md#原生请求头可信来源与预取)

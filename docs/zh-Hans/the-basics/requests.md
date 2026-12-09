@@ -16,6 +16,8 @@ async fn request_info(mut request: Request) -> Result<Json<Value>, HttpError> {
     Ok(Json(json!({
         "source": request.header("x-source"),
         "origin": request.origin(),
+
+`host()` 返回生效的主机名，保留原始拼写并去掉端口。IPv6 字面地址保留方括号。没有有效主机信息时返回 `localhost`。需要小写且去掉末尾点号的应用主机名时使用 `get_host()?`，需要包含非默认端口时使用 `http_host()?`。
         "prefetch": request.prefetch(),
     })))
 }

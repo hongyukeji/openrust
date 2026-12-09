@@ -407,6 +407,12 @@ macOS ARM64 与 Rust 1.95 隔离实测。默认 66 项、inertia＋sanctum 组�
 
 Fortify 执行 `cargo test --locked --offline -p openrust-fortify --test starter_ui native_csrf_and_login_rate_limits_remain_enforced -j 1`，实际 TCP 应用通过 CSRF 与登录限流回归，应用使用本批同步修改的 Provider 模板。全工作区格式通过。全仓严格 Clippy 沿用前批已登记的基线告警，最终平台组合继续归 REL-V01。
 
+### 原生请求主机
+
+固定版的 `Request::host()` 返回 `String`，沿用有效请求来源，保留主机拼写和 IPv6 方括号，移除端口，无可用主机时返回 `localhost`。OpenRust 从内核已确定的有效来源读取。`get_host()` 和请求门面继续返回小写且去掉尾点的应用主机，保留错误处理。`http_host()` 继续提供带非默认端口的应用主机。 [固定版请求访问器](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/request.rs)
+
+基于 `91678e027` 的候选快照在 WSL2 Linux x86_64、Rust 1.95.0 执行框架 `request_input` 与 `request_facade_full`，通过 62 项。根应用 `trusted_proxies` 及 Webhook Client 的 `factories` 通过 24 项，覆盖真实 TCP、可信主机拒绝、大小写与尾点、IPv6、签名门面、挂载路径和 Webhook 验签。所有测试使用锁定依赖。全工作区格式、三语站点构建和 6 项浏览器检查通过。全仓严格 Clippy 的基线告警和平台发布矩阵仍待处理。日志见 `target/tmp/rel-v01-wsl/lr02-request-host/`。
+
 macOS ARM64／Rust 1.95 隔离验证。默认 69 项、inertia＋sanctum 58 项，三语文档消费者实际 Artisan 3 项通过。MySQL 8.4.13 的真实 Passport 资源守卫用例通过，含有效令牌、签名和声明拒绝、认证提供器及实际用户查找。全工作区格式、严格 Clippy、三语站点、浏览器 12 项及三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。通过数仅计最终退出 0 的运行。证据见 `target/tmp/lr02-request-metadata/`。
 
 ## 请求级加密器
