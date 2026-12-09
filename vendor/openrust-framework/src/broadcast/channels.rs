@@ -5,7 +5,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use crate::{
     broadcasting::{
         BroadcastException, BroadcastFuture, BroadcastResult, ChannelAuthorization,
-        ChannelBindings, ChannelOptions, ChannelParameters, ChannelRegistry,
+        ChannelParameters, ChannelRegistry,
     },
     contracts::{auth::Authenticatable, broadcasting::ChannelHandler},
     routing::Params,
@@ -59,7 +59,7 @@ impl Channels {
         H: TypedChannelHandler<T, bool>,
         T: Send + Sync + 'static,
     {
-        self.register(pattern, handler)
+        self.register(pattern, super::ChannelKind::Private, handler)
     }
 
     /// 注册在线频道的异步成员授权处理器。
@@ -69,34 +69,34 @@ impl Channels {
         H: TypedChannelHandler<T, Option<Member>>,
         T: Send + Sync + 'static,
     {
-        self.register(pattern, handler)
+        self.register(pattern, super::ChannelKind::Presence, handler)
     }
 
-    fn register<H, T, D>(&mut self, pattern: &str, handler: H) -> &mut Self
+    fn register<H, T, D>(
+        &mut self,
+        pattern: &str,
+        kind: super::ChannelKind,
+        handler: H,
+    ) -> &mut Self
     where
         H: TypedChannelHandler<T, D>,
         T: Send + Sync + 'static,
         D: ChannelDecision + Send + Sync + 'static,
     {
-        assert!(
-            !self.registry.patterns().any(|item| item == pattern),
-            "重复的广播频道模式 `{pattern}`"
-        );
         let names = pattern
             .split('.')
             .filter_map(|part| part.strip_prefix('{')?.strip_suffix('}'))
             .map(str::to_owned)
             .collect();
         self.registry
-            .register(
+            .register_typed(
                 pattern,
+                kind,
                 Handler::<H, T, D> {
                     handler,
                     names,
                     marker: std::marker::PhantomData,
                 },
-                ChannelOptions::default(),
-                ChannelBindings::default(),
             )
             .expect("广播频道模式无效");
         self

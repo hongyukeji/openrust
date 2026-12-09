@@ -201,10 +201,13 @@ impl ReverbBroadcaster {
     ) -> BroadcastResult<(String, String, Option<AuthIdentifier>, ChannelAuthorization)> {
         let channel = input(request, "channel_name").await?;
         let socket = input(request, "socket_id").await?;
-        let normalized = channel
-            .strip_prefix("private-")
-            .or_else(|| channel.strip_prefix("presence-"))
-            .ok_or(BroadcastException::AccessDenied)?;
+        let (normalized, kind) = if let Some(name) = channel.strip_prefix("private-") {
+            (name, openrust::broadcast::ChannelKind::Private)
+        } else if let Some(name) = channel.strip_prefix("presence-") {
+            (name, openrust::broadcast::ChannelKind::Presence)
+        } else {
+            return Err(BroadcastException::AccessDenied);
+        };
         if !crate::protocols::pusher::channels::valid_channel(&channel) {
             return Err(BroadcastException::InvalidChannel);
         }
@@ -219,7 +222,7 @@ impl ReverbBroadcaster {
             return Err(BroadcastException::InvalidChannel);
         }
         let (identity, result) = Broadcast::channel_registry()?
-            .authorize_request_with_identity(normalized, request)
+            .authorize_request_for_kind(normalized, kind, request)
             .await?;
         Ok((channel, socket, identity, result))
     }

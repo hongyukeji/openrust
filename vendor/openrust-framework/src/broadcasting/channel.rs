@@ -70,6 +70,7 @@ use regex::Regex;
 
 use crate::{
     auth::{Auth, AuthIdentifier},
+    broadcast::ChannelKind,
     contracts::{auth::Authenticatable, broadcasting::ChannelHandler, routing::UrlRoutable},
     http::{HttpError, Request, RequestParts},
     routing::{
@@ -92,6 +93,7 @@ pub struct ChannelRegistry {
 
 struct Rule {
     name: String,
+    kind: Option<ChannelKind>,
     pattern: Regex,
     handler: Box<dyn ChannelHandler>,
     options: ChannelOptions,
@@ -134,6 +136,39 @@ impl ChannelRegistry {
         options: ChannelOptions,
         bindings: ChannelBindings,
     ) -> BroadcastResult<()> {
+        self.register_rule(name, None, handler, options, bindings)
+    }
+
+    pub(crate) fn register_typed(
+        &mut self,
+        name: &str,
+        kind: ChannelKind,
+        handler: impl ChannelHandler + 'static,
+    ) -> BroadcastResult<()> {
+        if self
+            .rules
+            .iter()
+            .any(|rule| rule.name == name && rule.kind == Some(kind))
+        {
+            return Err(BroadcastException::InvalidChannel);
+        }
+        self.register_rule(
+            name,
+            Some(kind),
+            handler,
+            ChannelOptions::default(),
+            ChannelBindings::default(),
+        )
+    }
+
+    fn register_rule(
+        &mut self,
+        name: &str,
+        kind: Option<ChannelKind>,
+        handler: impl ChannelHandler + 'static,
+        options: ChannelOptions,
+        bindings: ChannelBindings,
+    ) -> BroadcastResult<()> {
         let mut expression = String::from(r"\A");
         let mut rest = name;
         while let Some((literal, parameter)) = rest.split_once('{') {
@@ -169,12 +204,17 @@ impl ChannelRegistry {
         }
         let rule = Rule {
             name: name.to_owned(),
+            kind,
             pattern,
             handler: Box::new(handler),
             options,
             bindings,
         };
-        if let Some(previous) = self.rules.iter_mut().find(|rule| rule.name == name) {
+        if let Some(previous) = self
+            .rules
+            .iter_mut()
+            .find(|rule| rule.name == name && rule.kind == kind)
+        {
             *previous = rule;
         } else {
             self.rules.push(rule);
@@ -196,7 +236,10 @@ impl ChannelRegistry {
         channel: &str,
         user: &dyn Authenticatable,
     ) -> BroadcastResult<ChannelAuthorization> {
-        self.authorize_matching(channel, user, None).await
+        let Ok(kind) = self.unambiguous_kind(channel) else {
+            return Ok(ChannelAuthorization::Denied);
+        };
+        self.authorize_matching(channel, kind, user, None).await
     }
 
     /// Resolves the matching rule's guards against the incoming request.
@@ -217,10 +260,50 @@ impl ChannelRegistry {
         channel: &str,
         request: &mut Request,
     ) -> BroadcastResult<(Option<AuthIdentifier>, ChannelAuthorization)> {
+        let Ok(kind) = self.unambiguous_kind(channel) else {
+            return Ok((None, ChannelAuthorization::Denied));
+        };
+        self.authorize_request_kind(channel, kind, request).await
+    }
+
+    /// 使用实际订阅类型匹配频道及认证规则。
+    pub async fn authorize_request_for_kind(
+        &self,
+        channel: &str,
+        kind: ChannelKind,
+        request: &mut Request,
+    ) -> BroadcastResult<(Option<AuthIdentifier>, ChannelAuthorization)> {
+        if kind == ChannelKind::Public {
+            return Ok((None, ChannelAuthorization::Denied));
+        }
+        self.authorize_request_kind(channel, Some(kind), request)
+            .await
+    }
+
+    fn unambiguous_kind(&self, channel: &str) -> Result<Option<ChannelKind>, ()> {
+        let mut kinds = self
+            .rules
+            .iter()
+            .filter(|rule| rule.pattern.is_match(channel))
+            .filter_map(|rule| rule.kind);
+        let first = kinds.next();
+        if kinds.any(|kind| Some(kind) != first) {
+            Err(())
+        } else {
+            Ok(first)
+        }
+    }
+
+    async fn authorize_request_kind(
+        &self,
+        channel: &str,
+        kind: Option<ChannelKind>,
+        request: &mut Request,
+    ) -> BroadcastResult<(Option<AuthIdentifier>, ChannelAuthorization)> {
         let Some(rule) = self
             .rules
             .iter()
-            .find(|rule| rule.pattern.is_match(channel))
+            .find(|rule| rule.matches_kind(kind) && rule.pattern.is_match(channel))
         else {
             return Ok((None, ChannelAuthorization::Denied));
         };
@@ -235,7 +318,9 @@ impl ChannelRegistry {
                 .await
                 .map_err(|error| BroadcastException::Backend(Box::new(error)))?
             {
-                let authorization = self.authorize_matching(channel, user, Some(&parts)).await?;
+                let authorization = self
+                    .authorize_matching(channel, kind, user, Some(&parts))
+                    .await?;
                 return Ok((Some(user.get_auth_identifier()), authorization));
             }
         }
@@ -249,10 +334,11 @@ impl ChannelRegistry {
     async fn authorize_matching(
         &self,
         channel: &str,
+        kind: Option<ChannelKind>,
         user: &dyn Authenticatable,
         request: Option<&RequestParts>,
     ) -> BroadcastResult<ChannelAuthorization> {
-        for rule in &self.rules {
+        for rule in self.rules.iter().filter(|rule| rule.matches_kind(kind)) {
             let Some(captures) = rule.pattern.captures(channel) else {
                 continue;
             };
@@ -292,5 +378,11 @@ impl ChannelRegistry {
             }
         }
         Ok(ChannelAuthorization::Denied)
+    }
+}
+
+impl Rule {
+    fn matches_kind(&self, kind: Option<ChannelKind>) -> bool {
+        self.kind.is_none() || self.kind == kind
     }
 }

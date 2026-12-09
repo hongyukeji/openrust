@@ -73,7 +73,14 @@ impl Broadcaster for Recorder {
                 return Err(BroadcastException::AccessDenied);
             };
             let registry = Broadcast::channel_registry()?;
-            let result = registry.authorize_request(channel, request).await?;
+            let kind = if presence {
+                openrust::broadcast::ChannelKind::Presence
+            } else {
+                openrust::broadcast::ChannelKind::Private
+            };
+            let (_, result) = registry
+                .authorize_request_for_kind(channel, kind, request)
+                .await?;
             match (&result, presence) {
                 (ChannelAuthorization::Allowed, false)
                 | (
@@ -580,6 +587,19 @@ async fn transport(
 
 fn typed_channels(channels: &mut openrust::broadcast::Channels) {
     channels.via("probe");
+    channels.private(
+        "shared.{id}",
+        |openrust::routing::Params(id): openrust::routing::Params<u64>| async move { id == 7 },
+    );
+    channels.presence(
+        "shared.{id}",
+        |openrust::routing::Params(id): openrust::routing::Params<u64>| async move {
+            Ok(Some(openrust::broadcast::Member::new(
+                id.to_string(),
+                json!({"name":"Member"}),
+            )?))
+        },
+    );
     installed_channel_routes::register(channels);
     channels.presence(
         "typed-room.{id}",
@@ -636,6 +656,10 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
     for (channel, identity, expected) in [
         ("private-example-channel", "42", 200),
         ("private-example-channel", "anonymous", 403),
+        ("private-shared.7", "42", 200),
+        ("private-shared.42", "42", 403),
+        ("presence-shared.42", "42", 200),
+        ("presence-shared.7", "42", 403),
         ("presence-typed-room.42", "42", 200),
         ("presence-typed-room.7", "42", 403),
         ("presence-typed-room.0", "42", 403),
