@@ -42,6 +42,9 @@ use openrust::{
 };
 use serde_json::{Value, json};
 
+#[path = "../src/foundation/console/stubs/broadcasting-routes.stub"]
+mod installed_channel_routes;
+
 type Delivery = (Vec<String>, String, BroadcastPayload, Option<String>);
 
 #[derive(Default)]
@@ -473,6 +476,7 @@ fn transaction_unique<const COMMIT: bool>(
 }
 
 fn channels() -> BroadcastResult<()> {
+    installed_channel_routes::register()?;
     let options = || ChannelOptions {
         guards: vec!["header".into()],
     };
@@ -544,7 +548,7 @@ fn application_at(recorder: Arc<Recorder>, root: &Path) -> Application {
             let database = if sqlite_file.is_file() { sqlite_file.to_string_lossy() } else { ":memory:".into() };
             Ok([
                 ("app".into(), json!({"key": "x".repeat(32), "locale": "en"})),
-                ("auth".into(), json!({"guards":{"header":{"driver":"header"},"empty":{"driver":"empty"}}})),
+                ("auth".into(), json!({"defaults":{"guard":"header"},"guards":{"header":{"driver":"header"},"empty":{"driver":"empty"}}})),
                 ("database".into(), json!({"default":"broadcast","connections":{"broadcast":{"driver":"sqlite","database":database}}})),
                 ("session".into(), json!({"driver":"array","lottery":[0,100]})),
                 ("broadcasting".into(), json!({"default":"probe","connections":{"probe":{"driver":"record"}}})),
@@ -624,6 +628,20 @@ async fn actual_channel_requests_use_guard_rules_and_presence_payloads() {
         ("POST", "private-orders.42", "anonymous", 403, Value::Null),
         ("GET", "orders.42", "42", 403, Value::Null),
         ("GET", "private-missing.42", "42", 403, Value::Null),
+        (
+            "GET",
+            "private-example-channel",
+            "42",
+            200,
+            json!({"authorized":true}),
+        ),
+        (
+            "GET",
+            "private-example-channel",
+            "anonymous",
+            403,
+            Value::Null,
+        ),
         ("PUT", "private-orders.42", "42", 405, Value::Null),
         (
             "POST",

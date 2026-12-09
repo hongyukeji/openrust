@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+可选广播安装器的 `example-channel` 已通过真实 HTTP 与 Artisan 验收，Channels 类型化注册入口继续核对。 [骨架验收](audits/00-02/lr-01-macos-skeleton.md)
+
 Inertia 中间件的只读 Request、原生 Html 根视图及可信正文和头部已通过 HTTP 消费者和三语验收。默认 Web/API 中间件组的 append/prepend/remove/replace 和配置期 contains/names 已通过真实请求。 [根视图验收](audits/00-02/lr-02-http-testing.md#inertia-根-blade-请求作用域)
 
 ### LR-01 骨架、容器与启动

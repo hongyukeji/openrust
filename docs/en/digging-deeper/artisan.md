@@ -344,6 +344,8 @@ Run these commands from a source checkout to generate the route files and update
 
 Use `./artisan install:api` to create and register API routes. It preserves existing routes by default. See [Sanctum installation](../packages/sanctum.md#installation) for the feature flag and migration options. Broadcasting registers `/broadcasting/auth` and requires a driver and channel rules. For gRPC, register Tonic services and set `GRPC_HOST` and `GRPC_PORT` to enable the listener.
 
+The installed `routes/channels.rs` includes the `example-channel` demonstration for authenticated private subscriptions. Use `./artisan channel:list` after rebuilding to inspect the registered example.
+
 ## Application initialization {#complete-installation}
 
 Run `./artisan init` in a source checkout (`artisan.bat init` on Windows). The wizard reads existing values, asks for application, database, cache, session and queue settings, hides password input and checks connections before saving. Noninteractive use reads the project environment. Current initialization supports SQLite, MySQL/MariaDB and PostgreSQL, local/database/Redis services, and log/SMTP mail plus the built-in SMS providers. API uses Sanctum; channels and gRPC registration are installed. The Reverb package is installed; REVERB_ENABLED controls whether its server starts with the application. Missing Reverb credentials are generated without overwriting existing values. The default initialization profile installs all supported extensions; the application skeleton itself remains lightweight.

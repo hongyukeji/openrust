@@ -2,8 +2,17 @@
  * 应用广播频道的授权规则。
  */
 
-use openrust::broadcasting::BroadcastResult;
+use openrust::{
+    broadcasting::{BroadcastResult, ChannelAuthorization, ChannelParameters},
+    contracts::auth::Authenticatable,
+    support::facades::Broadcast,
+};
 
 pub(crate) fn register() -> BroadcastResult<()> {
+    // 示例私有频道仅供已认证用户订阅。
+    Broadcast::channel(
+        "example-channel",
+        |_: &dyn Authenticatable, _: &ChannelParameters| Ok(ChannelAuthorization::Allowed),
+    )?;
     Ok(())
 }
