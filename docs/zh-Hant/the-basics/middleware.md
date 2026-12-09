@@ -57,6 +57,8 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
 
 ## 命名群組與優先順序
 
+在 `with_middleware` 中透過 `middleware.web` 或 `middleware.api` 設定預設群組。`append` 和 `prepend` 新增項目。`remove::<M>()` 移除型別為 `M` 的直接中介軟體項目，包括已註冊別名。`replace` 在同型別項目的第一個位置完成替換，目標不存在時群組維持原樣。操作依呼叫順序執行。
+
 在 `with_middleware` 中用 `group` 註冊命名群組，用 `alias` 註冊單一執行個體。群組成員可以是 `MiddlewareEntry::Instance`，也可以用 `MiddlewareEntry::named` 參照另一個群組或別名。透過 `middleware_name` 將群組名稱或別名附加到路由或路由群組。名稱不存在或參照形成循環時，應用程式會在開始監聽前啟動失敗。
 
 用 `priority` 傳入依執行順序排列的具體中介軟體型別 ID，例如 `TypeId::of::<Authenticate>()`。框架先展開群組，再將順序顛倒的高優先項目移到它前面遇到的低優先項目之前。未列入優先順序的項目保留彼此的相對順序。同一個執行個體經多次參照時只執行一次。優先順序作用於路由中介軟體鏈。全域中介軟體依設定順序在路由鏈外層執行。

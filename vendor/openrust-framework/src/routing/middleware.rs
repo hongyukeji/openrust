@@ -93,6 +93,15 @@ impl Clone for MiddlewareRegistry {
 }
 
 impl MiddlewareRegistry {
+    pub(crate) fn entry_type_id(&self, entry: &MiddlewareEntry) -> Option<TypeId> {
+        match entry {
+            MiddlewareEntry::Instance(middleware) => Some(middleware.middleware_type_id()),
+            MiddlewareEntry::Named(name) if !self.groups.contains_key(name) => self
+                .alias(name)
+                .map(|middleware| middleware.middleware_type_id()),
+            MiddlewareEntry::Named(_) => None,
+        }
+    }
     pub(crate) fn resolve_groups(&self) -> Result<HashMap<String, MiddlewareStack>, RoutingError> {
         let mut resolved = HashMap::new();
         let mut visiting = HashSet::new();

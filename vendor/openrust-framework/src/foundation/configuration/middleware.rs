@@ -17,27 +17,72 @@ use crate::{
     view::middleware::ShareErrorsFromSession,
 };
 
-/// 对默认路由中间件组追加或前置中间件。
+/// 调整默认路由中间件组，按配置顺序应用更改。
 #[derive(Clone, Default)]
 pub struct MiddlewareGroup {
-    before: Vec<MiddlewareEntry>,
-    after: Vec<MiddlewareEntry>,
+    edits: Vec<MiddlewareEdit>,
+}
+
+#[derive(Clone)]
+enum MiddlewareEdit {
+    Append(MiddlewareEntry),
+    Prepend(MiddlewareEntry),
+    Remove(TypeId),
+    Replace(MiddlewareEntry),
 }
 
 impl MiddlewareGroup {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with(mut self, middleware: impl Into<MiddlewareEntry>) -> Self {
+        self.append(middleware);
+        self
+    }
+
     pub fn append(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
-        self.after.push(middleware.into());
+        self.edits.push(MiddlewareEdit::Append(middleware.into()));
         self
     }
 
     pub fn prepend(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
-        self.before.insert(0, middleware.into());
+        self.edits.push(MiddlewareEdit::Prepend(middleware.into()));
         self
     }
 
-    fn apply(&self, entries: &mut Vec<MiddlewareEntry>) {
-        entries.splice(0..0, self.before.iter().cloned());
-        entries.extend(self.after.iter().cloned());
+    pub fn remove<M: 'static>(&mut self) -> &mut Self {
+        self.edits.push(MiddlewareEdit::Remove(TypeId::of::<M>()));
+        self
+    }
+
+    pub fn replace(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
+        self.edits.push(MiddlewareEdit::Replace(middleware.into()));
+        self
+    }
+
+    fn apply(&self, registry: &mut MiddlewareRegistry, name: &str) {
+        let mut entries = registry.groups.get(name).cloned().unwrap_or_default();
+        for edit in &self.edits {
+            match edit {
+                MiddlewareEdit::Append(entry) => entries.push(entry.clone()),
+                MiddlewareEdit::Prepend(entry) => entries.insert(0, entry.clone()),
+                MiddlewareEdit::Remove(id) => {
+                    entries.retain(|entry| registry.entry_type_id(entry) != Some(*id));
+                }
+                MiddlewareEdit::Replace(replacement) => {
+                    if let Some(id) = registry.entry_type_id(replacement) {
+                        let matches =
+                            |entry: &MiddlewareEntry| registry.entry_type_id(entry) == Some(id);
+                        if let Some(index) = entries.iter().position(matches) {
+                            entries.retain(|entry| !matches(entry));
+                            entries.insert(index, replacement.clone());
+                        }
+                    }
+                }
+            }
+        }
+        registry.groups.insert(name.to_owned(), entries);
     }
 }
 
@@ -324,11 +369,9 @@ impl Middleware {
         }
         #[cfg(feature = "sanctum")]
         self.configure_stateful_api(config)?;
-        self.api_group
-            .apply(self.registry.groups.entry("api".into()).or_default());
+        self.api_group.apply(&mut self.registry, "api");
         if !self.default_web || matches!(config.get("session.driver"), None | Some(Value::Null)) {
-            self.web_group
-                .apply(self.registry.groups.entry("web".into()).or_default());
+            self.web_group.apply(&mut self.registry, "web");
             return Ok(());
         }
         let name = config.get("session.cookie");
@@ -357,8 +400,7 @@ impl Middleware {
             "web".into(),
             stack.into_iter().map(MiddlewareEntry::Instance).collect(),
         );
-        self.web_group
-            .apply(self.registry.groups.entry("web".into()).or_default());
+        self.web_group.apply(&mut self.registry, "web");
         Ok(())
     }
 

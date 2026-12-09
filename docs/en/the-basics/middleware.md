@@ -57,6 +57,8 @@ The framework automatically installs `openrust::http::middleware::SetLocale`. It
 
 ## Named groups and priority
 
+Use `middleware.web` or `middleware.api` in `with_middleware` to configure the default group. `append` and `prepend` add entries. `remove::<M>()` removes direct middleware entries of the type `M`, including registered aliases. `replace` replaces all entries of the same type at their first position and leaves the group unchanged when the type is absent. The operations follow their call order.
+
 In `with_middleware`, register named groups with `group` and individual instances with `alias`. A group accepts `MiddlewareEntry::Instance` or `MiddlewareEntry::named`. The latter can refer to another group or an alias. Attach a name to a route or route group with `middleware_name`. A missing name or a cyclic reference fails application startup before the listener opens.
 
 Use `priority` with an ordered list of concrete `TypeId` values such as `TypeId::of::<Authenticate>()`. The framework expands groups first and moves an earlier-ranked middleware ahead of the preceding later-ranked middleware when their order conflicts. Unranked entries keep their relative order. The same instance reached through multiple references runs once. Priority applies to the route stack. Global middleware keeps its configured order and wraps the route stack.

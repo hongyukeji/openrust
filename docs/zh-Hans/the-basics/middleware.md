@@ -57,6 +57,8 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
 
 ## 命名组与优先级
 
+在 `with_middleware` 中通过 `middleware.web` 或 `middleware.api` 配置默认组。`append` 和 `prepend` 添加条目。`remove::<M>()` 移除类型为 `M` 的直接中间件条目，包括已注册别名。`replace` 在同类型条目的首个位置完成替换，目标不存在时保持该组原样。操作按调用顺序执行。
+
 在 `with_middleware` 中用 `group` 注册命名组，用 `alias` 注册单个实例。组成员可以是 `MiddlewareEntry::Instance`，也可以用 `MiddlewareEntry::named` 引用另一个组或别名。通过 `middleware_name` 将组名或别名附加到路由或路由组。名称缺失或引用成环会使应用在监听前启动失败。
 
 用 `priority` 传入按执行顺序排列的具体中间件类型 ID，例如 `TypeId::of::<Authenticate>()`。框架先展开组，再将顺序颠倒的高优先级项移到它前面遇到的低优先级项之前。未列入优先级的条目保留彼此的相对顺序。同一个实例经多次引用时只执行一次。优先级作用于路由中间件链。全局中间件按配置顺序在路由链外层运行。

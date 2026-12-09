@@ -220,6 +220,70 @@ async fn configured_groups_keep_the_default_stack_and_are_isolated() {
 }
 
 #[tokio::test]
+async fn configured_group_edits_follow_call_order_and_middleware_identity() {
+    let mut fixture = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        json!({"name":"Example","locale":"en","key":"a".repeat(32)}),
+                    ),
+                    ("session".into(), json!({"driver":"array"})),
+                ]
+                .into())
+            })
+            .with_middleware(|middleware| {
+                middleware.alias("marker", std::sync::Arc::new(GroupMarker("x-alias")));
+                middleware.web(|group| {
+                    group
+                        .prepend(GroupMarker("x-old-first"))
+                        .append(GroupMarker("x-old-last"))
+                        .replace(GroupMarker("x-replaced"));
+                });
+                middleware.api(|group| {
+                    group
+                        .append("marker")
+                        .append(GroupMarker("x-removed"))
+                        .remove::<GroupMarker>()
+                        .replace(GroupMarker("x-absent"))
+                        .append(GroupMarker("x-added"));
+                });
+            })
+            .with_routing(
+                Routing::default()
+                    .web(|router: &mut Router| {
+                        router.get("/probe", || "web")?;
+                        Ok(())
+                    })
+                    .api(|router: &mut Router| {
+                        router.get("/probe", || "api")?;
+                        Ok(())
+                    }),
+            )
+    })
+    .unwrap();
+
+    fixture
+        .get("/probe")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_header("x-replaced", "no-session")
+        .assert_header_missing("x-old-first")
+        .assert_header_missing("x-old-last");
+    fixture
+        .get("/api/probe")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_header("x-added", "no-session")
+        .assert_header_missing("x-alias")
+        .assert_header_missing("x-removed")
+        .assert_header_missing("x-absent");
+}
+
+#[tokio::test]
 async fn prop_modifiers_control_partial_data_and_protocol_metadata() {
     let fixture = fixture();
     let app = fixture.app();
