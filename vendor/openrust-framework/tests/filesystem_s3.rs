@@ -19,7 +19,7 @@ use openrust::{
         FilesystemError, FilesystemManager, S3DiskConfig, TemporaryUploadUrlOptions,
         TemporaryUrlOptions, Visibility, WriteOptions,
     },
-    http::HeaderMap,
+    http::{HeaderMap, UploadedFile},
 };
 use serde_json::json;
 use tokio::io::{AsyncRead, AsyncReadExt as _, ReadBuf};
@@ -151,6 +151,40 @@ impl AsyncRead for FailRead {
     ) -> Poll<io::Result<()>> {
         Poll::Ready(Err(io::Error::other("source interrupted")))
     }
+}
+
+#[tokio::test]
+async fn disk_upload_returns_the_path_of_an_object_written_over_s3() {
+    let Some(service) = Service::start("TEST_S3").await else {
+        assert!(
+            env::var_os("REQUIRE_S3_UPLOAD").is_none(),
+            "缺少 S3 测试服务"
+        );
+        return;
+    };
+    let manager = service.manager();
+    let disk = manager.disk(None).unwrap();
+    let body = axum::body::Bytes::from(vec![42; 9 * 1024 * 1024]);
+    let file = UploadedFile::from_bytes("client.bin".into(), None, body.clone());
+
+    let path = disk
+        .put_file_as("incoming//./", &file, "chunked.bin")
+        .await
+        .unwrap();
+    assert_eq!(path, "incoming/chunked.bin");
+    let object = service
+        .client
+        .get_object()
+        .bucket(&service.bucket)
+        .key("tenant-a/incoming/chunked.bin")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(object.body.collect().await.unwrap().into_bytes(), body);
+    let quiet = manager.disk(Some("isolated")).unwrap();
+    assert!(quiet.missing(&path).await.unwrap());
+    assert_eq!(service.uploads().await, 0);
+    service.clear().await;
 }
 
 #[tokio::test]

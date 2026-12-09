@@ -18,7 +18,7 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
-原生 multipart 表单按数据块写入临时文件并保留请求限额内的完整原文。上传 Builder、磁盘和门面共享存储行为。已通过真实 HTTP 和独立驱动验收路径规范化、直接入口错误传播、显式写入选项与 `throw` 策略。真实 S3 和本机平台复验待完成，最终交付组合归 REL-V01。 [multipart 分块验收](audits/00-02/lr-02-routing.md#multipart-分块解析与原始正文) · [上传暂存验收](audits/00-02/lr-02-routing.md#multipart-上传暂存) · [暂存读取与写入验收](audits/00-02/lr-02-routing.md#multipart-暂存文件读取与存储) · [上传存储 Builder 验收](audits/00-02/lr-02-routing.md#上传存储-builder) · [磁盘上传验收](audits/00-02/lr-02-routing.md#磁盘上传入口)
+原生 multipart 表单按数据块写入临时文件并保留请求限额内的完整原文。上传 Builder、磁盘和门面共享存储行为。已通过真实 HTTP 和独立驱动验收路径规范化、直接入口错误传播、显式写入选项与 `throw` 策略。本机 SeaweedFS 4.53 已实测 S3 大文件读回和磁盘路径隔离。托管对象存储及最终平台组合归 REL-V01。 [multipart 分块验收](audits/00-02/lr-02-routing.md#multipart-分块解析与原始正文) · [上传暂存验收](audits/00-02/lr-02-routing.md#multipart-上传暂存) · [暂存读取与写入验收](audits/00-02/lr-02-routing.md#multipart-暂存文件读取与存储) · [上传存储 Builder 验收](audits/00-02/lr-02-routing.md#上传存储-builder) · [磁盘上传验收](audits/00-02/lr-02-routing.md#磁盘上传入口)
 
 Axum 嵌套挂载时，Webhook 验签收到带挂载前缀的原始路径和查询串，并保留 HTTP 内核确定的来源。已通过真实 TCP 验收。 [原始请求目标验收](audits/00-02/lr-02-routing.md#axum-挂载前的原始请求目标)
 
