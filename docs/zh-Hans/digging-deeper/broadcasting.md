@@ -20,6 +20,8 @@ Provider 可以解析 `BroadcastManager`，用 `extend` 注册驱动名和构造
 
 使用 `Session` 读写当前会话，使用 `Authenticated<U>` 获取已认证的用户模型，使用 `Auth<U>` 执行类型化认证操作。实现 `FromRequestParts` 的自定义抽取器可读取请求元数据，`Query<T>` 可读取类型化查询输入。
 
+频道处理器还可接收 `EmailVerification<U>` 执行类型化邮箱验证操作。启用 Inertia feature 及对应中间件后，可接收 `Inertia`。
+
 频道参数指向记录时，可使用路由模型通过 `Bound<T>` 或 `request.model::<T>("room").await` 加载记录。二者共享当前授权的模型查找结果。自定义 `FromRequest` 抽取器也可放在末尾读取正文，参数总数与 HTTP 路由处理器一样最多为 16 个。
 
 私有频道处理器可返回 `bool` 或 `openrust::Result<bool>`。返回 `false` 会拒绝订阅，应用错误保留 HTTP 状态及异常处理。

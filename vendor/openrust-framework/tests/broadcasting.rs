@@ -168,6 +168,24 @@ impl Authenticatable for Identity {
     }
 }
 
+#[derive(Clone, openrust::auth::Authenticatable, openrust::auth::MustVerifyEmail)]
+struct VerifiedChannelMember {
+    id: u64,
+    email: String,
+    email_verified_at: bool,
+    password: Option<openrust::hash::PasswordHash>,
+    remember_token: Option<openrust::auth::RememberToken>,
+}
+
+impl From<&VerifiedChannelMember> for openrust::mail::Address {
+    fn from(member: &VerifiedChannelMember) -> Self {
+        Self {
+            address: member.email.clone(),
+            name: None,
+        }
+    }
+}
+
 struct Register(Arc<Recorder>);
 impl ServiceProvider for Register {
     fn boot<'a>(&'a mut self, app: &'a Application) -> BroadcastFuture<'a, ProviderResult> {
@@ -179,11 +197,19 @@ impl ServiceProvider for Register {
             let auth = app.make::<AuthManager>().await?;
             auth.via_request("header", |request| {
                 Box::pin(async move {
-                    Ok(request
-                        .headers()
-                        .get("x-identity")
-                        .is_some_and(|value| value == "42")
-                        .then(|| Box::new(Identity) as Box<dyn Authenticatable>))
+                    let user: Option<Box<dyn Authenticatable>> =
+                        match request.header("x-identity").ok().flatten() {
+                            Some("42") => Some(Box::new(Identity)),
+                            Some("verified") => Some(Box::new(VerifiedChannelMember {
+                                id: 73,
+                                email: "member@example.test".into(),
+                                email_verified_at: true,
+                                password: None,
+                                remember_token: None,
+                            })),
+                            _ => None,
+                        };
+                    Ok(user)
                 })
             });
             auth.via_request("empty", |_| Box::pin(async { Ok(None) }));
@@ -654,6 +680,21 @@ impl openrust::http::FromRequestParts for ChannelProof {
 fn typed_channels(channels: &mut openrust::broadcast::Channels) {
     channels.via("probe");
     channels.private(
+        "verified",
+        |member: openrust::auth::Authenticated<VerifiedChannelMember>,
+         verification: openrust::auth::EmailVerification<VerifiedChannelMember>| async move {
+            verification.send_link(&member).await?;
+            Ok(member.id == 73 && member.email_verified_at)
+        },
+    );
+    #[cfg(feature = "inertia")]
+    channels.private(
+        "inertia",
+        |inertia: openrust::inertia::Inertia, request: Request| async move {
+            inertia.config().current_version() == "channel-assets" && request.inertia().is_some()
+        },
+    );
+    channels.private(
         "model.{room}",
         |room: openrust::routing::Bound<ChannelRouteRoom>, request: Request| async move {
             let lookups = CHANNEL_MODEL_LOOKUPS.load(Ordering::SeqCst);
@@ -828,7 +869,20 @@ fn typed_channel_registration_rejects_invalid_and_duplicate_patterns() {
 #[tokio::test]
 async fn typed_channel_routes_register_the_installed_example_and_ordered_parameters() {
     let root = tempfile::tempdir().unwrap();
-    let mut app = application_builder(Arc::default(), root.path())
+    let builder = application_builder(Arc::default(), root.path());
+    #[cfg(feature = "inertia")]
+    let builder = builder.with_middleware(|middleware| {
+        struct ChannelPages;
+        impl openrust::inertia::Middleware for ChannelPages {
+            fn version(&self) -> Option<String> {
+                Some("channel-assets".into())
+            }
+        }
+        middleware.web(|web| {
+            web.append(openrust::inertia::middleware(ChannelPages));
+        });
+    });
+    let mut app = builder
         .with_routing(Routing::new(routes).channels(typed_channels))
         .create()
         .unwrap();
@@ -903,6 +957,12 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
     for (channel, identity, expected) in [
         ("private-example-channel", "42", 200),
         ("private-example-channel", "anonymous", 403),
+        ("private-verified", "verified", 200),
+        ("private-verified", "anonymous", 403),
+        #[cfg(feature = "inertia")]
+        ("private-inertia", "42", 200),
+        #[cfg(feature = "inertia")]
+        ("private-inertia", "anonymous", 403),
         ("private-numeric.42", "42", 200),
         ("private-numeric.7", "42", 403),
         ("private-injected.42", "42", 200),

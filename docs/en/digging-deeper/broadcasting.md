@@ -20,6 +20,8 @@ For HTTP authorization, a handler can also take `Request` to read headers and ch
 
 Use `Session` to read and write the current session, `Authenticated<U>` for the authenticated user model, and `Auth<U>` for typed authentication operations. Custom extractors implementing `FromRequestParts` can read the request metadata, and `Query<T>` reads typed query input.
 
+The same handler can receive `EmailVerification<U>` for typed verification operations. With the Inertia feature and its middleware enabled, it can also receive `Inertia`.
+
 For channel parameters that identify records, use `Bound<T>` or `request.model::<T>("room").await` with a route model. Both share the model lookup for the current authorization. Custom `FromRequest` extractors can also consume the body in the final argument position, within the same sixteen-argument limit as HTTP route handlers.
 
 Private channel handlers can return `bool` or `openrust::Result<bool>`. A returned `false` denies the subscription. Application errors retain their HTTP status and error handling.
