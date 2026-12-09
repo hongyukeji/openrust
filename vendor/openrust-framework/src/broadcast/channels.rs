@@ -7,6 +7,7 @@ use crate::{
         BroadcastException, BroadcastFuture, BroadcastResult, ChannelAuthorization,
         ChannelParameters, ChannelRegistry,
     },
+    container::Inject,
     contracts::{auth::Authenticatable, broadcasting::ChannelHandler},
     routing::Params,
 };
@@ -164,26 +165,57 @@ where
     }
 }
 
-impl<F, Fut, T, R, D> TypedChannelHandler<(Params<T>,), D> for F
+trait ChannelArgument: Send + Sized + 'static {
+    fn extract(
+        parameters: &[(String, String)],
+    ) -> impl Future<Output = BroadcastResult<Self>> + Send;
+}
+
+impl<T> ChannelArgument for Params<T>
 where
-    F: Fn(Params<T>) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = R> + Send + 'static,
-    R: ChannelResult<D>,
     T: DeserializeOwned + Send + Sync + 'static,
 {
-    fn call<'a>(
-        &'a self,
-        parameters: &'a [(String, String)],
-    ) -> BroadcastFuture<'a, BroadcastResult<D>> {
-        Box::pin(async move {
-            let parameters = crate::routing::params::parse(parameters, |error| {
-                format!("频道参数与 Params 声明不匹配：{error}")
-            })
-            .map_err(BroadcastException::Binding)?;
-            self(Params(parameters)).await.into_decision()
+    async fn extract(parameters: &[(String, String)]) -> BroadcastResult<Self> {
+        crate::routing::params::parse(parameters, |error| {
+            format!("频道参数与 Params 声明不匹配：{error}")
         })
+        .map(Params)
+        .map_err(BroadcastException::Binding)
     }
 }
+
+impl<T: ?Sized + Send + Sync + 'static> ChannelArgument for Inject<T> {
+    async fn extract(_: &[(String, String)]) -> BroadcastResult<Self> {
+        let container = crate::support::facades::current_container()
+            .ok_or(BroadcastException::NoRegistrationScope)?;
+        container
+            .resolve::<T>()
+            .await
+            .map(Inject::from)
+            .map_err(|error| BroadcastException::Binding(error.into()))
+    }
+}
+
+macro_rules! typed_channel_handler {
+    ($($argument:ident),+) => {
+        impl<F, Fut, R, D, $($argument),+> TypedChannelHandler<($($argument,)+), D> for F
+        where
+            F: Fn($($argument),+) -> Fut + Send + Sync + 'static,
+            Fut: Future<Output = R> + Send + 'static,
+            R: ChannelResult<D>,
+            $($argument: ChannelArgument,)+
+        {
+            fn call<'a>(&'a self, parameters: &'a [(String, String)]) -> BroadcastFuture<'a, BroadcastResult<D>> {
+                Box::pin(async move { self($($argument::extract(parameters).await?),+).await.into_decision() })
+            }
+        }
+    };
+}
+
+typed_channel_handler!(A);
+typed_channel_handler!(A, B);
+typed_channel_handler!(A, B, C);
+typed_channel_handler!(A, B, C, E);
 
 trait ChannelDecision {
     fn authorize(self, user: &dyn Authenticatable) -> ChannelAuthorization;

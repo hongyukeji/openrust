@@ -12,6 +12,8 @@ Provider 可以解析 `BroadcastManager`，用 `extend` 注册驱动名和构造
 
 类型化注册函数接收 `&mut Channels`，可注册 `channels.private("example-channel", || async { true })` 或接收 `Params<T>` 的异步处理器。仍使用默认认证守卫。
 
+频道处理器还可接收 `Inject<T>`，从当前应用容器解析服务，并可与 `Params<T>` 组合使用。
+
 私有频道处理器可返回 `bool` 或 `openrust::Result<bool>`。返回 `false` 会拒绝订阅，应用错误保留 HTTP 状态及异常处理。
 
 `Channels::presence` 接收返回 `Option<Member>` 或 `openrust::Result<Option<Member>>` 的异步处理器。使用 `Member::new(id, info)` 创建成员，标识使用当前认证身份，信息仅包含需要向其他订阅者公开的内容。返回 `None` 拒绝订阅。

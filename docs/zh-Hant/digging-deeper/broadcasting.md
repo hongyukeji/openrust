@@ -12,6 +12,8 @@ Provider 可以解析 `BroadcastManager`，用 `extend` 註冊驅動名稱及建
 
 型別化註冊函式接收 `&mut Channels`，可註冊 `channels.private("example-channel", || async { true })` 或接收 `Params<T>` 的非同步處理器。仍使用預設驗證守衛。
 
+頻道處理器也可接收 `Inject<T>`，從目前應用程式容器解析服務，並可與 `Params<T>` 搭配使用。
+
 私人頻道處理器可回傳 `bool` 或 `openrust::Result<bool>`。回傳 `false` 會拒絕訂閱，應用錯誤保留 HTTP 狀態及例外處理。
 
 `Channels::presence` 接收回傳 `Option<Member>` 或 `openrust::Result<Option<Member>>` 的非同步處理器。使用 `Member::new(id, info)` 建立成員，識別碼使用目前驗證身分，資訊僅包含需要向其他訂閱者公開的內容。回傳 `None` 拒絕訂閱。

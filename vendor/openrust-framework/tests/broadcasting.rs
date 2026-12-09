@@ -588,6 +588,19 @@ async fn transport(
 fn typed_channels(channels: &mut openrust::broadcast::Channels) {
     channels.via("probe");
     channels.private(
+        "injected.{id}",
+        |openrust::routing::Params(id): openrust::routing::Params<u64>,
+         manager: openrust::container::Inject<BroadcastManager>| async move {
+            id == 42 && manager.connection(Some("probe")).is_ok()
+        },
+    );
+    channels.private(
+        "injected-only",
+        |manager: openrust::container::Inject<BroadcastManager>| async move {
+            manager.connection(Some("probe")).is_ok()
+        },
+    );
+    channels.private(
         "numeric.{1}",
         |openrust::routing::Params(id): openrust::routing::Params<u64>| async move { id == 42 },
     );
@@ -695,6 +708,10 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         ("private-example-channel", "anonymous", 403),
         ("private-numeric.42", "42", 200),
         ("private-numeric.7", "42", 403),
+        ("private-injected.42", "42", 200),
+        ("private-injected.7", "42", 403),
+        ("private-injected.bad", "42", 404),
+        ("private-injected-only", "42", 200),
         ("private-shared.7", "42", 200),
         ("private-shared.42", "42", 403),
         ("presence-shared.42", "42", 200),
