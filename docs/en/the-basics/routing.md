@@ -546,7 +546,7 @@ fn register_report_routes(router: &mut Router) -> Result<(), RoutingError> {
 
 ## Accessing the Current Route
 
-Route middleware and handlers can read the matched URI pattern, domain, handler and ordered parameters through `request.current_route()`. Global middleware before routing and requests that match no route have no current route.
+Route middleware and handlers can read the matched URI pattern, domain, handler and ordered parameters through `request.current_route()`, which returns `Option<&CurrentRoute>`. Clone the value to keep a snapshot after the request borrow ends. Direct view and redirect routes report their target in `handler()`. Global middleware before routing and requests that match no route have no current route.
 
 ```rust
 if let Some(route) = request.current_route() {

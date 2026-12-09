@@ -546,7 +546,7 @@ fn register_report_routes(router: &mut Router) -> Result<(), RoutingError> {
 
 ## 讀取目前路由
 
-路由中介層與處理器可用 `request.current_route()` 讀取比對的 URI 樣板、網域、處理器及有序參數。全域中介層在比對前執行，此時沒有目前路由。未比對到路由時也沒有目前路由。
+路由中介層與處理器可用 `request.current_route()` 讀取比對的 URI 樣板、網域、處理器及有序參數。此方法傳回 `Option<&CurrentRoute>`，需要在請求借用結束後保留快照時可呼叫 `clone()`。直接檢視與重新導向路由的 `handler()` 會顯示目標。全域中介層在比對前執行，此時沒有目前路由。未比對到路由時也沒有目前路由。
 
 ```rust
 if let Some(route) = request.current_route() {

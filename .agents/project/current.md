@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+`Request::current_route()` 提供借用的实际匹配，支持克隆快照和直接视图及重定向目标描述。 [当前路由验收](audits/00-02/lr-02-routing.md#当前路由的借用和目标描述)
+
 成功加载的正文输入在原生往返后可复用，重复加载按当前限额核对。 [重复加载验收](audits/00-02/lr-02-routing.md#重复加载请求输入)
 
 已读取正文保存普通字节或 multipart 的分类，原生 HTTP 往返沿用读取状态。 [正文验收](audits/00-02/lr-02-routing.md#已读取正文的类型)

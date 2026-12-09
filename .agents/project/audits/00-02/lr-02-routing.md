@@ -76,6 +76,12 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 以 `fb9733ef9` 为父快照。真实 TCP 验证全局中间件看不到当前路由、路由中间件收到域名和顺序正确的参数、按真实处理器和旧名称模式识别，以及 Artisan 输出保持原有条目。处理器标识区分显示名相同的闭包。专项三项、命名路由三项、Request Facade 十七项通过。定向 Clippy、范围格式、三语内容、站点构建和浏览器检查通过。最终日志为 `target/tmp/lr02-current-route/{tests-v2,clippy-v2,docs}.log`。隔离站点生成目录已清理。
 
+### 当前路由的借用和目标描述
+
+固定 Laravel Rust `7837d40d8` 的 `Request::current_route()` 返回 `Option<&CurrentRoute>`。OpenRust 将实际匹配写入请求扩展，路由身份按路由共享，路径与域名参数按请求持有。调用方可以克隆 `CurrentRoute` 并在处理器执行后读取快照。直接视图和重定向的 `handler()` 提供目标描述，普通处理器继续按 Rust 类型识别。应用内核开始处理和路由替换时清除前次匹配。 [固定请求入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/request.rs)
+
+基于 `51aae7528` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test routing_params --test routing_shortcuts --test routing_named`，10 项通过。实际 TCP 验证借用地址稳定、克隆快照、域名与路径参数顺序、视图和重定向描述。真实 Artisan 路由与 Blade 缓存、命名分发和取消后的作用域也通过。全工作区格式、三语站点构建和 `/`、`/docs/` 的 6 项浏览器检查通过。全仓严格 Clippy、macOS 和 REL-V01 仍待复验。日志见 `target/tmp/rel-v01-wsl/lr02-current-route-borrow/`。
+
 ## 应用路由表
 
 对照固定 [`Application::routes`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/foundation/mod.rs#L276) 和 [`RouteTable`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L164)。应用在启动装配完成时发布借用只读表，未启动和仅控制台应用返回空表。提供 `iter`、`len`、`is_empty`、`handled_by`，使用同一个 Router 的活动方法索引，后备放末尾。保留现有 `RouteInfo` 字段和 Artisan JSON 格式。公开表使用未展开的路由中间件名称，已有 `route:list -vv` 提供展开结果。原有覆盖策略仍生效，按处理器生成 URL 及固定上游的字段形状继续核对。

@@ -59,6 +59,21 @@ impl Middleware for Stamp {
     }
 }
 
+struct InspectTarget(&'static str);
+
+impl Middleware for InspectTarget {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            assert_eq!(request.current_route().unwrap().handler(), self.0);
+            Ok(next.run(request).await)
+        })
+    }
+}
+
 fn router_routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
     router.group_with(
@@ -82,7 +97,12 @@ fn router_routes(_: &Application) -> Result<Router, RoutingError> {
             Ok(())
         },
     )?;
-    router.view("/router-view", "plain", Default::default())?;
+    router
+        .view("/router-view", "plain", Default::default())?
+        .middleware(InspectTarget("view plain"));
+    router
+        .redirect("/go-to-view", "/router-view")?
+        .middleware(InspectTarget("redirect 302 Found → /router-view"));
     router.view(
         "/custom",
         "welcome",
@@ -233,7 +253,10 @@ async fn public_shortcuts_preserve_matching_rendering_and_route_cache() {
     )
     .unwrap();
     std::fs::write(views.join("failure.blade.html"), "unreachable").unwrap();
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
     for cached in [false, true] {
         if cached {
             assert_eq!(
@@ -291,6 +314,13 @@ async fn public_shortcuts_preserve_matching_rendering_and_route_cache() {
             );
             assert_eq!(response.text().await.unwrap(), "Welcome");
         }
+        let response = client
+            .get(format!("{base}/go-to-view"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 302);
+        assert_eq!(response.headers()["location"], "/router-view");
         let futures = ["Ada", "Lin"].map(|name| {
             let client = &client;
             let base = &base;

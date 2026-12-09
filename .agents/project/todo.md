@@ -81,6 +81,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **原生请求路径及模式匹配**。挂载前路径、斜杠和原始编码已通过实际 HTTP 验收，门面和 Blade 已复验。 [路径验收](audits/00-02/lr-02-routing.md#原生请求路径与应用路径)
 - [x] **原始请求 URI 和完整 URL**。挂载路径、可信来源、原始查询字节、应用查询规范化及 Webhook 验签已通过受影响消费者。 [请求 URI 验收](audits/00-02/lr-02-routing.md#原始请求-uri-与完整-url)
 
+- [ ] **当前路由引用与直接目标描述**。WSL2 已通过真实 HTTP、命名分发、Artisan 路由缓存及三语文档验收。继续 macOS 本机和 REL-V01。 [当前路由验收](audits/00-02/lr-02-routing.md#当前路由的借用和目标描述)
+
 - [ ] **请求头与 Bearer 实例签名**。已接入原生 ASCII 读取和显式 UTF-8 读取，平台发布验收继续归 REL-V01。 [请求头验收](audits/00-02/lr-02-routing.md#原生请求头可信来源与预取)
 
 - [ ] **客户端 IP 实例签名**。已接入原生 `IpAddr`、缺失回退和映射地址规范化，平台发布验收归 REL-V01。 [客户端 IP 验收](audits/00-02/lr-02-routing.md#原生客户端-ip)

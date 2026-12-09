@@ -397,6 +397,9 @@ impl http::Kernel for Kernel {
                 request
                     .extensions_mut()
                     .remove::<crate::routing::RouteMetadata>();
+                request
+                    .extensions_mut()
+                    .remove::<crate::routing::CurrentRoute>();
                 let previous_api_prefix = request.api_prefix.replace(
                     self.application
                         .shared

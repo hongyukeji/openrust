@@ -8,7 +8,7 @@ use openrust::{
     },
     foundation::{configuration::Routing, http::Kernel},
     prelude::*,
-    routing::{HandlerId, RoutingError},
+    routing::{CurrentRoute, HandlerId, RoutingError},
     testing::TestApp,
 };
 use serde::Deserialize;
@@ -78,7 +78,9 @@ impl Middleware for InspectComment {
         next: openrust::http::Next<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
-            let route = request.current_route().expect("路由中间件可读取匹配结果");
+            let route: &CurrentRoute = request.current_route().expect("路由中间件可读取匹配结果");
+            assert!(std::ptr::eq(route, request.current_route().unwrap()));
+            let snapshot: CurrentRoute = route.clone();
             assert_eq!(route.uri(), "/posts/{post}/comments/{comment?}");
             assert_eq!(route.domain(), Some("{site}.example.test"));
             assert_eq!(route.param("post"), Some("13"));
@@ -88,7 +90,9 @@ impl Middleware for InspectComment {
             assert!(request.route_is(comment));
             assert!(!request.route_is(archive));
             assert!(request.route_is(&["posts.*"]));
-            Ok(next.run(request).await)
+            let response = next.run(request).await;
+            assert_eq!(snapshot.param("post"), Some("13"));
+            Ok(response)
         })
     }
 }

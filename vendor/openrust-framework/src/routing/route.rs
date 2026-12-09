@@ -1,4 +1,9 @@
-use std::{cmp::Ordering, collections::HashMap, panic::Location, sync::Arc};
+use std::{
+    cmp::Ordering,
+    collections::HashMap,
+    panic::Location,
+    sync::{Arc, OnceLock},
+};
 
 use crate::{
     contracts::routing::{Handler, UrlRoutable},
@@ -107,6 +112,8 @@ pub struct Route {
     pub(super) streaming_body_limit: Option<usize>,
     pub(super) action: std::borrow::Cow<'static, str>,
     pub(super) handler_id: Option<super::HandlerId>,
+    pub(super) current_identity: OnceLock<Arc<super::current_route::RouteIdentity>>,
+    pub(super) target_description: Option<String>,
     pub(super) controller_action: Option<String>,
     pub(super) definition: &'static Location<'static>,
     host_pattern: Option<RoutePattern>,
@@ -166,6 +173,8 @@ impl Route {
             streaming_body_limit: None,
             action: "Closure".into(),
             handler_id: None,
+            current_identity: OnceLock::new(),
+            target_description: None,
             controller_action: handler.controller_action().map(str::to_owned),
             definition: Location::caller(),
             host_pattern,
@@ -279,6 +288,7 @@ impl Route {
             return Err(RoutingError::InvalidAction);
         }
         self.controller_action = Some(action.to_owned());
+        self.current_identity.take();
         Ok(self)
     }
 

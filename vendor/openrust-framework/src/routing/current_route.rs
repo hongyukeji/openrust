@@ -1,8 +1,11 @@
-use std::any::{TypeId, type_name};
+use std::{
+    any::{TypeId, type_name},
+    sync::Arc,
+};
 
 use crate::http::{Request, matches_pattern};
 
-use super::RouteMetadata;
+use super::Route;
 
 /// 注册处理器的 Rust 类型标识。函数项有各自的类型，函数指针类型不会区分指针指向。
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -59,41 +62,69 @@ route_handlers!(
     (A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P),
 );
 
-/// 当前请求匹配的路由，借用请求已经持有的元数据和参数。
-#[derive(Clone, Copy, Debug)]
-pub struct CurrentRoute<'a> {
-    pub(crate) metadata: &'a RouteMetadata,
-    pub(crate) parameters: &'a [(String, String)],
-    pub(crate) handler_id: Option<HandlerId>,
+/// 当前请求匹配的路由及其有序参数。
+#[derive(Clone, Debug)]
+pub struct CurrentRoute {
+    route: Arc<RouteIdentity>,
+    parameters: Arc<[(String, String)]>,
 }
 
-impl<'a> CurrentRoute<'a> {
-    pub fn handler(&self) -> &'a str {
-        self.handler_id
-            .map_or(self.metadata.action.as_str(), |handler| handler.name)
+#[derive(Debug)]
+pub(super) struct RouteIdentity {
+    handler_id: Option<HandlerId>,
+    handler: String,
+    uri: String,
+    domain: Option<String>,
+}
+
+impl CurrentRoute {
+    pub(super) fn new(route: &Route, parameters: Arc<[(String, String)]>) -> Self {
+        let identity = route.current_identity.get_or_init(|| {
+            let handler = route
+                .target_description
+                .as_deref()
+                .or_else(|| route.handler_id.map(|handler| handler.name));
+            Arc::new(RouteIdentity {
+                handler_id: route.handler_id,
+                handler: handler
+                    .or(route.controller_action.as_deref())
+                    .unwrap_or(&route.action)
+                    .to_owned(),
+                uri: route.uri.clone(),
+                domain: route.domain.clone(),
+            })
+        });
+        Self {
+            route: Arc::clone(identity),
+            parameters,
+        }
+    }
+
+    pub fn handler(&self) -> &str {
+        &self.route.handler
     }
 
     pub fn is<H: RouteHandler<Arguments>, Arguments>(&self, handler: H) -> bool {
-        self.handler_id == Some(HandlerId::of(handler))
+        self.route.handler_id == Some(HandlerId::of(handler))
     }
 
-    pub fn uri(&self) -> &'a str {
-        &self.metadata.uri
+    pub fn uri(&self) -> &str {
+        &self.route.uri
     }
 
-    pub fn domain(&self) -> Option<&'a str> {
-        self.metadata.domain.as_deref()
+    pub fn domain(&self) -> Option<&str> {
+        self.route.domain.as_deref()
     }
 
-    pub fn param(&self, name: &str) -> Option<&'a str> {
+    pub fn param(&self, name: &str) -> Option<&str> {
         self.parameters
             .iter()
             .find(|(key, _)| key == name)
             .map(|(_, value)| value.as_str())
     }
 
-    pub fn params(&self) -> &'a [(String, String)] {
-        self.parameters
+    pub fn params(&self) -> &[(String, String)] {
+        &self.parameters
     }
 }
 

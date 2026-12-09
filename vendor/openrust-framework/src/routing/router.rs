@@ -538,7 +538,9 @@ impl Router {
         view: &str,
         options: super::ViewRouteOptions,
     ) -> Result<&mut Route, RoutingError> {
-        self.get(uri, super::ViewController::new(view, options))
+        let route = self.get(uri, super::ViewController::new(view, options))?;
+        route.target_description = Some(format!("view {view}"));
+        Ok(route)
     }
 
     /// 注册仅接收共享属性的 Inertia 页面，接受 GET 和 HEAD。
@@ -630,8 +632,9 @@ impl Router {
         };
         let template = super::redirect_target::RedirectTarget::parse(target).map_err(invalid)?;
         let handler = Arc::new(super::redirector::RedirectRoute::new(template, status));
-        let route = self.prepare_route(uri, handler.clone())?;
+        let mut route = self.prepare_route(uri, handler.clone())?;
         handler.check_target(&route).map_err(invalid)?;
+        route.target_description = Some(format!("redirect {status} → {target}"));
         Ok(self.insert_route(&Self::all_methods(), route))
     }
 
@@ -1174,14 +1177,17 @@ impl Router {
         request.session_block = route.session_block;
         let plan = route.binding_plan(&self.bindings, &parameters);
         request.set_route_parameters(Some(parameters));
-        if let Some(parameters) = request
-            .extensions()
-            .get::<super::params::MatchedParameters>()
-            && !parameters.0.is_empty()
-        {
+        let parameters = request
+            .extension::<super::params::MatchedParameters>()
+            .expect("匹配路由已写入参数")
+            .clone();
+        if !parameters.0.is_empty() {
             let lookup = route.model_lookup(parameters.clone());
             request.extensions_mut().insert(lookup);
         }
+        request
+            .extensions_mut()
+            .insert(super::CurrentRoute::new(route, parameters.0));
         if let Some(handler) = route.handler_id {
             request.extensions_mut().insert(handler);
         }
