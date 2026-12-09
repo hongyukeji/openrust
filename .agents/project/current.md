@@ -8,7 +8,7 @@
 
 Inertia 中间件的只读 Request、原生 Html 根视图及可信正文和头部已通过 HTTP 消费者和三语验收。默认 Web/API 中间件组的 append/prepend/remove/replace 和配置期 contains/names 已通过真实请求。 [根视图验收](audits/00-02/lr-02-http-testing.md#inertia-根-blade-请求作用域)
 
-应用骨架已接入锁定的 React/Vite 入口与 Web Inertia 中间件。设置 `INERTIA_HOME=true` 并启用 `inertia` 可切换首页，缺省首页为 Blade。浏览器三语渲染和实际协议 JSON 已验。开发热更新、SSR 与平台交付继续核对。
+应用骨架已接入锁定的 React/Vite 入口与 Web Inertia 中间件。设置 `INERTIA_HOME=true` 并启用 `inertia` 可切换首页，缺省首页为 Blade。浏览器三语渲染和实际协议 JSON 已验。WSL2 已实测开发 SSR、CSS 热更新及生产 SSR 进程停止后的回退。平台交付继续核对。
 
 ### LR-01 骨架、容器与启动
 

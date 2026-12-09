@@ -298,7 +298,7 @@ pub async fn assert_delivery(page: &openrust::inertia::AssertablePage) {
 
 ## Server-side rendering {#server-side-rendering}
 
-Set `INERTIA_SSR=true` to enable server-side rendering. When the Vite hot file exists, the adapter uses the development server’s `/__inertia_ssr` endpoint. For deployment, build the server bundle at `bootstrap/ssr/app.js` and run it with `node bootstrap/ssr/app.js` alongside the application. The default production renderer listens at `127.0.0.1:13714`. A missing bundle, unreachable renderer or failed render falls back to the normal browser-rendered page.
+Set `INERTIA_SSR=true` to enable server-side rendering. During `npm run dev`, the adapter uses the development server’s `/__inertia_ssr` endpoint while the Vite hot file exists. If WSL misses file changes on a mounted Windows drive, run `CHOKIDAR_USEPOLLING=1 npm run dev` from the WSL shell. For deployment, run `npm run build:ssr` to generate both `public/build` and `bootstrap/ssr/app.js`, then run `npm run ssr` alongside the application. The default production renderer listens at `127.0.0.1:13714`. A missing bundle, unreachable renderer or failed render falls back to the normal browser-rendered page.
 
 ## Scope {#scope}
 

@@ -298,7 +298,7 @@ pub async fn assert_delivery(page: &openrust::inertia::AssertablePage) {
 
 ## 服务端渲染 {#server-side-rendering}
 
-设置 `INERTIA_SSR=true` 启用服务端渲染。存在 Vite 热文件时，适配器请求开发服务器的 `/__inertia_ssr`。部署时将服务端产物构建到 `bootstrap/ssr/app.js`，在应用旁运行 `node bootstrap/ssr/app.js`。默认生产渲染端监听 `127.0.0.1:13714`。缺少产物、渲染端不可达或渲染失败时，自动回退到浏览器渲染页面。
+设置 `INERTIA_SSR=true` 启用服务端渲染。运行 `npm run dev` 后，只要 Vite 热文件存在，适配器就会请求开发服务器的 `/__inertia_ssr`。若 WSL 漏掉挂载的 Windows 盘上的文件变动，在 WSL 终端运行 `CHOKIDAR_USEPOLLING=1 npm run dev`。部署时运行 `npm run build:ssr` 生成 `public/build` 和 `bootstrap/ssr/app.js`，再与应用一起运行 `npm run ssr`。默认生产渲染端监听 `127.0.0.1:13714`。缺少产物、渲染端不可达或渲染失败时，自动回退到浏览器渲染页面。
 
 ## 范围 {#scope}
 

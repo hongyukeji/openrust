@@ -24,6 +24,7 @@ Thumbs.db
 
 # Compiled application package catalog
 /bootstrap/cache/packages.json
+/bootstrap/ssr/
 
 # Local-only upstream PHP reference scripts
 *.php
