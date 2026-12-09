@@ -5,6 +5,7 @@ use std::{
     future::{Future, IntoFuture},
     io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
+    panic::Location,
     pin::Pin,
 };
 
@@ -92,6 +93,7 @@ pub struct TestRequest {
     attachments: Vec<(String, Attachment)>,
     extensions: http::Extensions,
     follow_redirects: bool,
+    location: &'static Location<'static>,
 }
 
 impl Clone for TestRequest {
@@ -109,6 +111,7 @@ impl Clone for TestRequest {
             attachments: self.attachments.clone(),
             extensions: self.extensions.clone(),
             follow_redirects: self.follow_redirects,
+            location: self.location,
         }
     }
 }
@@ -151,6 +154,7 @@ impl TestRequest {
             attachments: Vec::new(),
             extensions: http::Extensions::new(),
             follow_redirects: false,
+            location: Location::caller(),
         }
     }
 
@@ -256,7 +260,12 @@ impl TestRequest {
             && let Some(target) = redirect_target(&response)
         {
             if followed == MAX_REDIRECTS {
-                return Err(io::Error::other("测试请求已跟随十次重定向，可能存在循环").into());
+                return Err(io::Error::other(format!(
+                    "测试请求已跟随十次重定向，可能存在循环\nHTTP {}{}",
+                    response.status(),
+                    response.response_diagnostic()
+                ))
+                .into());
             }
             followed += 1;
             if !matches!(response.status.as_u16(), 307 | 308) {
@@ -416,10 +425,11 @@ impl IntoFuture for TestRequest {
     type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send>>;
 
     fn into_future(self) -> Self::IntoFuture {
+        let location = self.location;
         Box::pin(async move {
             self.send()
                 .await
-                .unwrap_or_else(|error| panic!("测试请求失败：{error}"))
+                .unwrap_or_else(|error| panic!("测试请求失败，{error}\n请求构造位置 {location}"))
         })
     }
 }

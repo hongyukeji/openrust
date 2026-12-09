@@ -124,6 +124,8 @@ async fn probes_the_same_application_twice(app: Application) {
 }
 ```
 
+直接等待 `TestRequest` 時，分派失敗會在 panic 訊息中顯示請求的建立位置，複製的請求也會保留這個位置。需要在測試中處理錯誤時，使用 `send().await`。
+
 ## 檢查回應
 
 `TestResponse` 提供狀態、回應標頭與內容。使用 `assert_status`、`assert_header`、`assert_content` 或 `assert_exact_json` 斷言。內容擷取限制為 1 MiB，逾時為五秒。驗證連線中繼資料等傳輸行為時，啟動監聽器並使用 HTTP 用戶端。

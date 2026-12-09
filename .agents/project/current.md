@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+直接等待 `TestRequest` 失败时显示请求构造位置，克隆保留原位置。循环重定向报告末次响应状态。WSL2 基础、Inertia 导航回归及三语站点通过。 [测试请求诊断验收](audits/00-02/lr-02-http-testing.md#测试请求的失败位置)
+
 响应断言失败时按顺序显示捕获的异常报告及其来源，并带上已渲染的错误和验证消息。基础、Inertia、MySQL／Redis Artisan Worker 及三语验收通过。 [报告诊断验收](audits/00-02/lr-02-http-testing.md#响应断言的报告与渲染诊断)
 
 测试响应的 JSON、Head 等失败诊断已纳入原始流错误。原生测试请求保留部分正文的行为已复验，WSL2 基础、Inertia 组合及三语站点通过。 [响应流诊断验收](audits/00-02/lr-02-http-testing.md#响应流失败诊断)

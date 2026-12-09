@@ -124,6 +124,8 @@ async fn probes_the_same_application_twice(app: Application) {
 }
 ```
 
+If dispatch fails while awaiting a `TestRequest`, the panic shows where the request was created, even after cloning it. Use `send().await` to handle the error in the test.
+
 ## Inspecting responses
 
 The returned `TestResponse` exposes status, headers, and body. Chain `assert_status`, `assert_header`, `assert_content`, or `assert_exact_json` to check them. Body capture has a 1 MiB limit and a five-second timeout. Use a running listener and an HTTP client to test transport behavior such as connection metadata.

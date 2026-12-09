@@ -28,6 +28,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
+- [x] **测试请求的失败位置**。实际 HTTP 回归验证克隆前的构造行、重定向上限和末次状态。基础、Inertia 与三语验收通过。 [诊断验收](audits/00-02/lr-02-http-testing.md#测试请求的失败位置)
+
 - [x] **响应断言的报告诊断**。实际 HTTP 验证多条报告及来源、验证消息和已渲染的 404。基础、Inertia、MySQL／Redis Artisan Worker 及三语验收通过。 [报告诊断验收](audits/00-02/lr-02-http-testing.md#响应断言的报告与渲染诊断)
 
 - [x] **响应流失败诊断**。共用响应诊断带上原始流错误，JSON 与 Head 实际 HTTP 验收及基础、Inertia、三语检查通过。 [响应流验收](audits/00-02/lr-02-http-testing.md#响应流失败诊断)

@@ -233,6 +233,25 @@ async fn redirect_following_keeps_cookies_and_methods_and_stops_at_another_origi
         panic!("循环重定向应受限");
     };
     assert!(error.to_string().contains("十次重定向"));
+    assert!(error.to_string().contains("HTTP 302"));
+
+    use futures_util::FutureExt as _;
+    use std::panic::AssertUnwindSafe;
+
+    let line = line!() + 1;
+    let request = MakesHttpRequests::get(app, "/cookies/loop");
+    let panic = AssertUnwindSafe(request.clone().follow_redirects().into_future())
+        .catch_unwind()
+        .await;
+    let Err(failure) = panic else {
+        panic!("循环重定向应使直接等待的测试请求失败");
+    };
+    let message = failure.downcast_ref::<String>().unwrap();
+    assert!(
+        message.contains(&format!("{}:{line}:", file!())),
+        "{message}"
+    );
+    assert!(message.contains("HTTP 302"), "{message}");
 }
 
 #[tokio::test]

@@ -124,6 +124,8 @@ async fn probes_the_same_application_twice(app: Application) {
 }
 ```
 
+直接等待 `TestRequest` 时，分发失败会在 panic 消息中显示请求的构造位置，克隆的请求也会保留这个位置。需要在测试中处理错误时，使用 `send().await`。
+
 ## 检查响应
 
 `TestResponse` 提供状态、响应头和正文。用 `assert_status`、`assert_header`、`assert_content` 或 `assert_exact_json` 断言。正文捕获限制为 1 MiB，超时为五秒。验证连接元数据等传输行为时，启动监听器并使用 HTTP 客户端。
