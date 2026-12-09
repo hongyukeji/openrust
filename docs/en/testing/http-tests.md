@@ -298,7 +298,7 @@ response.assert_json_matches(|json| {
 
 Pass a Rust value implementing `Serialize` to `assert_json`, `assert_exact_json`, or `assert_similar_json`. A subset allows extra object keys and trailing list items. Exact matching preserves list order. Similar matching ignores list order recursively and preserves duplicate counts. All three preserve JSON types and accept scalar roots.
 
-Use `assert_view_equals` to compare the rendered view’s own bindings by dot path. The key must exist even when the expected value is `null`. These names let the existing PHP-style assertion signatures keep their comparison and view-model identity rules.
+Use `assert_view_has(key, expected)` to compare the rendered view’s own data as JSON. The key must exist even when the expected value is `null`. Use `assert_view_missing(key)` to check that the view’s own data lacks the key. An explicit `null` counts as present.
 
 ```rust
 use openrust::testing::TestResponse;
@@ -307,8 +307,8 @@ use serde_json::json;
 fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResponse) {
     users.assert_json(json!({"data": [{"id": 1}]}));
     numbers.assert_exact_json([1, 2]).assert_similar_json([2, 1]);
-    card.assert_view_equals("user.name", "Ada")
-        .assert_view_equals("user.nil", Option::<String>::None);
+    card.assert_view_has("user.name", "Ada")
+        .assert_view_has("user.nil", Option::<String>::None);
 }
 ```
 
@@ -395,15 +395,15 @@ These are capture limits for the in-process test tool. Use a running listener an
 
 `assert_cookie_expired`, `assert_cookie_not_expired` and `assert_cookie_missing` inspect response cookies. Expiration uses the current test clock. Max-Age starts at response creation. An explicit Expires date already reached at response creation takes precedence over a nonpositive Max-Age. A session cookie has no expiration.
 
-`assert_view_is`, `assert_view_has`, `assert_view_has_all`, `assert_view_missing` and `view_data` inspect the original view data after creators and composers, including shared data. Use `assert_view_has_where` for a typed predicate on a view field, including a dotted path. The predicate receives `ViewValue::Null` for missing fields and explicit null values. Use `assert_view_missing` to check that the field is absent.
+`assert_view_is`, `assert_view_has_php`, `assert_view_has_all`, `assert_view_missing_php` and `view_data(Some(key))` inspect the original view data after creators and composers, including shared data. Use `assert_view_has_where` for a typed predicate on a view field, including a dotted path. The predicate receives `ViewValue::Null` for missing fields and explicit null values. Use `assert_view_missing_php` to check that the field is absent.
 
 `assert_view_has_all(&bindings)` accepts field selectors and named expectations in the same batch. A selector can itself be a list or a map of bindings. Integer selectors use their decimal field names.
 Use `assert_view_has_all_with` with `openrust::testing::ViewExpectation` to mix field presence, equality, and predicates in one batch. Assertions run in the order given.
 
 `offset_get("user.name")` reads a literal top-level view or JSON key. `ResponseOffset` distinguishes a view value, a JSON value, and a byte. An explicit null is returned as a value, and a missing key returns `None`. `offset_exists` returns false for both. For a JSON string, numeric offsets return a byte and negative offsets count from the end.
 Use `assert_view_missing_any` to check whether at least one listed field is absent. An empty list passes, and a field set to null counts as present.
-Bind an Eloquent model with `ViewValue::from_model(&model)?`, then use `assert_view_has_model("record", &expected)` to compare its primary key, table, and connection. The template reads the model's serialized attributes from the read-only snapshot. An expected snapshot passed to `assert_view_has` uses the same identity comparison.
-Bind an Eloquent collection with `ViewValue::from_model_collection(&records)?`. The template can iterate over the snapshot in collection order. `assert_view_has_model_collection("records", &expected)` checks the collection size and compares model identities at the same keys, regardless of insertion order. The same comparison applies when you pass an expected collection snapshot to `assert_view_has`.
+Bind an Eloquent model with `ViewValue::from_model(&model)?`, then use `assert_view_has_model("record", &expected)` to compare its primary key, table, and connection. The template reads the model's serialized attributes from the read-only snapshot. An expected snapshot passed to `assert_view_has_php` uses the same identity comparison.
+Bind an Eloquent collection with `ViewValue::from_model_collection(&records)?`. The template can iterate over the snapshot in collection order. `assert_view_has_model_collection("records", &expected)` checks the collection size and compares model identities at the same keys, regardless of insertion order. The same comparison applies when you pass an expected collection snapshot to `assert_view_has_php`.
 
 `get_cookie(name, decrypt)` returns the first matching response cookie with its parsed attributes. Pass `true` for framework-encrypted cookies. A missing cookie returns `Ok(None)`, and invalid values return an error.
 

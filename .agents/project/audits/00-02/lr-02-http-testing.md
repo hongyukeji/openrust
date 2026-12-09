@@ -47,6 +47,14 @@
 
 ## 视图值与片段断言
 
+### 视图字段相等与缺失的公开契约
+
+固定 Laravel Rust `7837d40d8` 的 `TestResponse::assert_view_has` 通过 Serde 比较视图自身的 JSON 值，`assert_view_missing` 使用相同的视图数据快照。已接入这两个公开入口，显式 `null` 算作字段存在。PHP 风格的共享数据、宽松比较和模型身份可以通过 `assert_view_has_php`、`assert_view_missing_php` 及模型专用断言检查。`assert_view_equals` 仍可调用同一严格比较逻辑。
+
+以 `8e903bfc2` 为父快照，在 WSL2／Rust 1.95.0 运行 `cargo test --locked --offline -p openrust-framework --test test_response_metadata --test blade_facade`。通过 14 项响应元数据及 7 项 Blade 消费者测试。实际路由覆盖普通响应、嵌套字段、显式空值、创建器与组合器、共享数据、模型和集合身份。全工作区格式、三语站点构建、六次浏览器访问及三语示例编译通过。证据位于 `target/tmp/rel-v01-wsl/lr02-view-assertions/`。
+
+### 视图快照与片段的初始验收
+
 对照固定 Laravel Rust v0.1.3 Testing「View assertions」与 `TestResponse::{assert_view_present, assert_view_where, assert_fragment_is}`。新断言读取实际渲染视图的局部绑定，含创建器、组合器和显式 null。类型谓词通过 Serde 解码。片段名称仅在恰好选中且实际输出一个具名 Blade 片段时记录，缺块依旧输出完整页面。现有 `view_data(Option<&str>)` 和视图共享数据断言保持兼容，固定上游 `view_data(&str)` 和同名 `assert_view_has` 的签名差异继续单列。
 
 27 项回归通过，覆盖实际 Blade、HTTP 视图元数据、片段遗漏回退、组合片段、整页、共享键拒绝、值转换失败及三语文档提取示例。早期验证发现旧 Blade HTTP 夹具缺少 locale，显式配置后恢复通过。实际 Artisan 路由列表 6 条，隔离根二进制 GET 与 HEAD `/up` 返回 200，SIGINT 退出 0。范围格式、目标 Clippy（沿用既有基线例外）、三语站点、3 个页面锚点与 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-views/`。
@@ -93,7 +101,7 @@ WSL2 Linux x86_64／Rust 1.95.0 基础框架六组套件通过 19 项。真实 H
 
 实测发现视图绑定的模型原生对象绑定到所属应用作用域，渲染后无法重新序列化。最终从测试任务向阻塞渲染传入捕获标识，在模型和服务投影原有授权范围内创建局部 JSON 快照。生产渲染不执行这项测试序列化；原生视图对象的作用域限制仍生效。类型断言和视图读取共用该快照。
 
-61 项回归通过，覆盖创建器、组合器、模型和集合只读投影、共享键、显式 null、非视图、旧快照与三语实际教程。实际 Artisan 路由列表、根二进制 GET/HEAD `/up` 和 SIGINT 退出 0、目标 Clippy（沿用既有例外）、范围格式、三语站点锚点与 12 项浏览器检查通过。证据位于 `target/tmp/lr02-view-data/`。同名 `assert_view_has` 的强类型与旧模型身份比较、Head／Inertia 仍按实际契约接续核对。
+61 项回归通过，覆盖创建器、组合器、模型和集合只读投影、共享键、显式 null、非视图、旧快照与三语实际教程。实际 Artisan 路由列表、根二进制 GET/HEAD `/up` 和 SIGINT 退出 0、目标 Clippy（沿用既有例外）、范围格式、三语站点锚点与 12 项浏览器检查通过。证据位于 `target/tmp/lr02-view-data/`。同名 `assert_view_has` 的后续迁移见[视图字段相等与缺失的公开契约](#视图字段相等与缺失的公开契约)。Head／Inertia 按各自契约继续核对。
 
 ## 按处理器断言重定向
 

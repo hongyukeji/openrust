@@ -298,7 +298,7 @@ response.assert_json_matches(|json| {
 
 向 `assert_json`、`assert_exact_json` 或 `assert_similar_json` 传入实现 `Serialize` 的 Rust 值。子集允许额外对象键和末尾数组项，完整匹配保留数组顺序，相似匹配递归忽略数组顺序并保留重复项数量。三种断言都保留 JSON 类型，支持标量根值。
 
-使用 `assert_view_equals` 可按点路径比较当前渲染视图自身的绑定。即使预期值是 `null`，键也必须存在。这些入口保留了已有 PHP 风格断言的签名、比较规则和视图模型身份判断。
+用 `assert_view_has(key, expected)` 按 JSON 比较渲染视图自身的绑定。即使预期值为 `null`，键也必须存在。用 `assert_view_missing(key)` 检查视图自身的绑定中是否缺少该键。显式 `null` 仍算作存在。
 
 ```rust
 use openrust::testing::TestResponse;
@@ -307,8 +307,8 @@ use serde_json::json;
 fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResponse) {
     users.assert_json(json!({"data": [{"id": 1}]}));
     numbers.assert_exact_json([1, 2]).assert_similar_json([2, 1]);
-    card.assert_view_equals("user.name", "Ada")
-        .assert_view_equals("user.nil", Option::<String>::None);
+    card.assert_view_has("user.name", "Ada")
+        .assert_view_has("user.nil", Option::<String>::None);
 }
 ```
 
@@ -395,15 +395,15 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_cookie_expired`、`assert_cookie_not_expired`、`assert_cookie_missing` 检查响应 Cookie。过期判断使用当前测试时钟，Max-Age 从响应创建时计起。如果响应创建时已达到显式 Expires 时间，该时间优先于非正数 Max-Age。会话 Cookie 没有过期时间。
 
-`assert_view_is`、`assert_view_has`、`assert_view_has_all`、`assert_view_missing`、`view_data` 读取 creator 和 composer 执行后的原始视图数据，包括共享数据。使用 `assert_view_has_where` 对视图字段传入类型化条件，支持点号路径。缺失字段和显式空值都向条件传入 `ViewValue::Null`。用 `assert_view_missing` 检查字段缺失。
+`assert_view_is`、`assert_view_has_php`、`assert_view_has_all`、`assert_view_missing_php`、`view_data(Some(key))` 读取 creator 和 composer 执行后的原始视图数据，包括共享数据。使用 `assert_view_has_where` 对视图字段传入类型化条件，支持点号路径。缺失字段和显式空值都向条件传入 `ViewValue::Null`。用 `assert_view_missing_php` 检查字段缺失。
 
 `offset_get("user.name")` 按字面键读取视图或 JSON 的顶层值。`ResponseOffset` 区分视图值、JSON 值和字节。显式空值仍作为值返回，缺失键返回 `None`，两种情况的 `offset_exists` 均返回 false。对 JSON 字符串使用数字下标时返回一个字节，负下标从末尾计数。
 
 `assert_view_has_all(&bindings)` 支持在同一批中混用字段选择器和具名预期值。选择器本身也可以是列表或绑定对象。整数选择器按十进制字段名查找。
 使用 `assert_view_has_all_with` 和 `openrust::testing::ViewExpectation` 在同一批中检查字段存在、值相等和谓词条件。断言按传入顺序执行。
 使用 `assert_view_missing_any` 检查列表中是否至少缺少一个字段。空列表通过，显式空值视为字段存在。
-用 `ViewValue::from_model(&model)?` 绑定 Eloquent 模型，再用 `assert_view_has_model("record", &expected)` 比较主键、表名和连接。模板从只读快照读取模型的序列化属性。把模型快照作为预期值传入 `assert_view_has` 时，也使用同样的身份比较。
-用 `ViewValue::from_model_collection(&records)?` 绑定 Eloquent 集合，模板可按原集合顺序遍历快照。`assert_view_has_model_collection("records", &expected)` 核对集合大小，并按相同的集合键比较模型身份。将集合快照作为预期值传入 `assert_view_has` 时也按集合键比较。
+用 `ViewValue::from_model(&model)?` 绑定 Eloquent 模型，再用 `assert_view_has_model("record", &expected)` 比较主键、表名和连接。模板从只读快照读取模型的序列化属性。把模型快照作为预期值传入 `assert_view_has_php` 时，也使用同样的身份比较。
+用 `ViewValue::from_model_collection(&records)?` 绑定 Eloquent 集合，模板可按原集合顺序遍历快照。`assert_view_has_model_collection("records", &expected)` 核对集合大小，并按相同的集合键比较模型身份。将集合快照作为预期值传入 `assert_view_has_php` 时也按集合键比较。
 
 `get_cookie(name, decrypt)` 返回第一个同名响应 Cookie 及解析后的属性。读取框架加密的 Cookie 时传入 `true`。Cookie 缺失时返回 `Ok(None)`，值无效时返回错误。
 

@@ -580,7 +580,7 @@ impl TestResponse {
 
     /// 严格比较视图自身绑定的 JSON 值。显式 null 与缺少键是不同的。
     #[track_caller]
-    pub fn assert_view_equals(&self, key: &str, expected: impl Serialize) -> &Self {
+    pub fn assert_view_has(&self, key: &str, expected: impl Serialize) -> &Self {
         let actual = self
             .view_data(key)
             .unwrap_or_else(|| panic!("视图缺少字段 {key}{}", self.response_diagnostic()));
@@ -592,6 +592,12 @@ impl TestResponse {
             self.response_diagnostic()
         );
         self
+    }
+
+    /// 严格比较视图自身绑定的 JSON 值。
+    #[track_caller]
+    pub fn assert_view_equals(&self, key: &str, expected: impl Serialize) -> &Self {
+        self.assert_view_has(key, expected)
     }
 
     /// 将视图自身的绑定反序列化为闭包要求的类型。
@@ -630,8 +636,9 @@ impl TestResponse {
         self
     }
 
+    /// 按 PHP 风格检查原始视图数据，包括共享数据和模型身份。
     #[track_caller]
-    pub fn assert_view_has(&self, key: &str, expected: Option<&ViewValue>) -> &Self {
+    pub fn assert_view_has_php(&self, key: &str, expected: Option<&ViewValue>) -> &Self {
         if let Some(identity) = expected.and_then(view_model_identity) {
             return self.assert_view_model_identity(key, identity);
         }
@@ -773,7 +780,7 @@ impl TestResponse {
                     if crate::support::data_integer_key(key) {
                         self.assert_view_selector(value);
                     } else {
-                        self.assert_view_has(key, Some(value));
+                        self.assert_view_has_php(key, Some(value));
                     }
                 }
             }
@@ -789,7 +796,7 @@ impl TestResponse {
                 self.assert_view_has_all(selector);
             }
             _ => {
-                self.assert_view_has(&self.view_key(selector), None);
+                self.assert_view_has_php(&self.view_key(selector), None);
             }
         }
     }
@@ -802,8 +809,10 @@ impl TestResponse {
     ) -> &Self {
         for expectation in expectations {
             match expectation {
-                ViewExpectation::Present(key) => self.assert_view_has(key, None),
-                ViewExpectation::Equals(key, expected) => self.assert_view_has(key, Some(expected)),
+                ViewExpectation::Present(key) => self.assert_view_has_php(key, None),
+                ViewExpectation::Equals(key, expected) => {
+                    self.assert_view_has_php(key, Some(expected))
+                }
                 ViewExpectation::Matches(key, predicate) => {
                     self.assert_view_has_where(key, predicate)
                 }
@@ -825,6 +834,17 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_view_missing(&self, key: &str) -> &Self {
+        assert!(
+            self.view_data(key).is_none(),
+            "视图包含字段 {key}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 检查原始视图数据中的缺失字段，包括共享数据。
+    #[track_caller]
+    pub fn assert_view_missing_php(&self, key: &str) -> &Self {
         assert!(
             view_path(&self.view().data, key).is_none(),
             "视图包含字段 {key}{}",

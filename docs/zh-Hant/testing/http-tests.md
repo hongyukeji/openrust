@@ -298,7 +298,7 @@ response.assert_json_matches(|json| {
 
 向 `assert_json`、`assert_exact_json` 或 `assert_similar_json` 傳入實作 `Serialize` 的 Rust 值。子集允許額外物件鍵和末尾陣列項目，完整比對保留陣列順序，相似比對遞迴忽略陣列順序並保留重複項目數量。三種斷言都保留 JSON 型別，支援純量根值。
 
-使用 `assert_view_equals` 可按點路徑比較目前渲染檢視自身的繫結。即使預期值是 `null`，鍵也必須存在。這些入口保留了既有 PHP 風格斷言的簽章、比較規則和檢視模型身分判斷。
+用 `assert_view_has(key, expected)` 按 JSON 比對渲染檢視自身的繫結。即使預期值為 `null`，鍵也必須存在。用 `assert_view_missing(key)` 檢查檢視自身的繫結中是否缺少該鍵。明確的 `null` 仍算存在。
 
 ```rust
 use openrust::testing::TestResponse;
@@ -307,8 +307,8 @@ use serde_json::json;
 fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResponse) {
     users.assert_json(json!({"data": [{"id": 1}]}));
     numbers.assert_exact_json([1, 2]).assert_similar_json([2, 1]);
-    card.assert_view_equals("user.name", "Ada")
-        .assert_view_equals("user.nil", Option::<String>::None);
+    card.assert_view_has("user.name", "Ada")
+        .assert_view_has("user.nil", Option::<String>::None);
 }
 ```
 
@@ -395,15 +395,15 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_cookie_expired`、`assert_cookie_not_expired`、`assert_cookie_missing` 檢查回應 Cookie。到期判斷使用目前測試時鐘，Max-Age 從回應建立時開始計算。如果回應建立時已達明確的 Expires 時間，該時間優先於非正數 Max-Age。工作階段 Cookie 沒有到期時間。
 
-`assert_view_is`、`assert_view_has`、`assert_view_has_all`、`assert_view_missing`、`view_data` 讀取 creator 與 composer 執行後的原始檢視資料，包括共用資料。使用 `assert_view_has_where` 對檢視欄位傳入型別化條件，支援點號路徑。缺少欄位或明確空值時，條件會收到 `ViewValue::Null`。用 `assert_view_missing` 檢查欄位是否缺少。
+`assert_view_is`、`assert_view_has_php`、`assert_view_has_all`、`assert_view_missing_php`、`view_data(Some(key))` 讀取 creator 與 composer 執行後的原始檢視資料，包括共用資料。使用 `assert_view_has_where` 對檢視欄位傳入型別化條件，支援點號路徑。缺少欄位或明確空值時，條件會收到 `ViewValue::Null`。用 `assert_view_missing_php` 檢查欄位是否缺少。
 
 `offset_get("user.name")` 按字面鍵讀取檢視或 JSON 的頂層值。`ResponseOffset` 區分檢視值、JSON 值和位元組。明確空值仍作為值傳回，缺少的鍵傳回 `None`，兩種情況的 `offset_exists` 都傳回 false。對 JSON 字串使用數字索引時傳回一個位元組，負索引從尾端計數。
 
 `assert_view_has_all(&bindings)` 支援在同一批中混用欄位選擇器和具名預期值。選擇器本身也可以是清單或繫結物件。整數選擇器按十進位欄位名稱查找。
 使用 `assert_view_has_all_with` 和 `openrust::testing::ViewExpectation` 在同一批中檢查欄位存在、值相等和述詞條件。斷言按傳入順序執行。
 使用 `assert_view_missing_any` 檢查清單中是否至少缺少一個欄位。空清單通過，明確空值視為欄位存在。
-用 `ViewValue::from_model(&model)?` 綁定 Eloquent 模型，再用 `assert_view_has_model("record", &expected)` 比較主鍵、資料表名稱和連線。範本從唯讀快照讀取模型的序列化屬性。把模型快照作為預期值傳入 `assert_view_has` 時，也使用相同的身分比較。
-用 `ViewValue::from_model_collection(&records)?` 綁定 Eloquent 集合，範本可依原集合順序逐項讀取快照。`assert_view_has_model_collection("records", &expected)` 核對集合大小，並依相同的集合鍵比較模型身分。將集合快照作為預期值傳入 `assert_view_has` 時也依集合鍵比較。
+用 `ViewValue::from_model(&model)?` 綁定 Eloquent 模型，再用 `assert_view_has_model("record", &expected)` 比較主鍵、資料表名稱和連線。範本從唯讀快照讀取模型的序列化屬性。把模型快照作為預期值傳入 `assert_view_has_php` 時，也使用相同的身分比較。
+用 `ViewValue::from_model_collection(&records)?` 綁定 Eloquent 集合，範本可依原集合順序逐項讀取快照。`assert_view_has_model_collection("records", &expected)` 核對集合大小，並依相同的集合鍵比較模型身分。將集合快照作為預期值傳入 `assert_view_has_php` 時也依集合鍵比較。
 
 `get_cookie(name, decrypt)` 回傳第一個同名的回應 Cookie 與解析後的屬性。讀取框架加密的 Cookie 時傳入 `true`。缺少 Cookie 時回傳 `Ok(None)`，值無效時回傳錯誤。
 

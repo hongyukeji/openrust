@@ -664,22 +664,23 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
         .assert_ok()
         .assert_view_is("card")
         .assert_content("Ada creator composer shared Ada featured=Ada;3=Grace; Ada;Grace;")
-        .assert_view_has("user.name", Some(&ViewValue::from("Ada")))
-        .assert_view_has("user.nil", None)
-        .assert_view_has("created", Some(&"creator".into()))
-        .assert_view_has("composed", Some(&"composer".into()))
-        .assert_view_has("shared", Some(&"shared".into()))
-        .assert_view_has("number", Some(&f64::INFINITY.into()))
+        .assert_view_has("user.name", "Ada")
+        .assert_view_has("user.nil", serde_json::Value::Null)
+        .assert_view_has("created", "creator")
+        .assert_view_has("composed", "composer")
+        .assert_view_has_php("shared", Some(&"shared".into()))
+        .assert_view_has_php("number", Some(&f64::INFINITY.into()))
         .assert_view_has_where("user.name", |value| value.as_str() == Some("Ada"))
         .assert_view_has_where("user.nil", ViewValue::is_null)
         .assert_view_has_where("user.other", ViewValue::is_null)
         .assert_view_missing("user.other")
+        .assert_view_missing("shared")
         .assert_view_present("user.nil")
         .assert_view_present("created")
         .assert_view_present("composed")
-        .assert_view_equals("user", json!({"name":"Ada", "nil":null}))
-        .assert_view_equals("user.nil", Option::<u64>::None)
-        .assert_view_equals("record.name", "Ada")
+        .assert_view_has("user", json!({"name":"Ada", "nil":null}))
+        .assert_view_has("user.nil", Option::<u64>::None)
+        .assert_view_has("record.name", "Ada")
         .assert_view_where("user.name", |name: String| name == "Ada")
         .assert_view_where("user.nil", |value: Option<String>| value.is_none());
     fails(&response, |response| {
@@ -689,13 +690,16 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
         response.assert_view_present("user.other");
     });
     fails(&response, |response| {
-        response.assert_view_equals("shared", "shared");
+        response.assert_view_has("shared", "shared");
     });
     fails(&response, |response| {
-        response.assert_view_equals("user.other", Option::<u64>::None);
+        response.assert_view_has("user.other", Option::<u64>::None);
     });
     fails(&response, |response| {
-        response.assert_view_equals("user.name", 0);
+        response.assert_view_has("user.name", 0);
+    });
+    fails(&response, |response| {
+        response.assert_view_missing_php("shared");
     });
     fails(&response, |response| {
         response.assert_view_where("user.name", |_: u64| true);
@@ -725,7 +729,7 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     let same_row = card_record(7_i64, "Updated");
     response
         .assert_view_has_model("record", &same_row)
-        .assert_view_has("record", Some(&ViewValue::from_model(&same_row).unwrap()));
+        .assert_view_has_php("record", Some(&ViewValue::from_model(&same_row).unwrap()));
     let mut other_table = card_record(7_i64, "Ada");
     other_table.set_table("other_cards");
     let database = openrust::database::DatabaseManager::new(
@@ -784,7 +788,7 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     );
     response
         .assert_view_has_model_collection("records", &reordered)
-        .assert_view_has(
+        .assert_view_has_php(
             "records",
             Some(&ViewValue::from_model_collection(&reordered).unwrap()),
         )
@@ -820,7 +824,7 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
             response.assert_view_is("unexpected");
         },
         |response| {
-            response.assert_view_has("user.name", Some(&"unexpected".into()));
+            response.assert_view_has("user.name", "unexpected");
         },
         |response| {
             response.assert_view_missing("user.name");
@@ -884,7 +888,7 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
         response.assert_view_is("other");
     });
     fails(&response, |response| {
-        response.assert_view_has("user.name", Some(&"Bob".into()));
+        response.assert_view_has("user.name", "Bob");
     });
     fails(&response, |response| {
         response.assert_view_missing("user.nil");
@@ -900,6 +904,10 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
         response.assert_view_has_where("user.name", ViewValue::is_null);
     });
     let plain = app.get("/api/target/1").await.unwrap();
+    plain.assert_view_missing("user.name");
+    fails(&plain, |response| {
+        response.assert_view_has("user.name", serde_json::Value::Null);
+    });
     fails(&plain, |response| {
         response.assert_view_missing_any(&[]);
     });
