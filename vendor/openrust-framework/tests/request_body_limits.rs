@@ -140,6 +140,68 @@ async fn streaming_routes_render_upstream_body_limit_as_payload_too_large() {
         .assert_status(StatusCode::PAYLOAD_TOO_LARGE);
 }
 
+#[tokio::test]
+async fn multipart_checks_text_before_waiting_for_the_rest_of_the_stream() {
+    use openrust::{
+        foundation::configuration::Routing, http::StatusCode, routing::Router, testing::TestApp,
+    };
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().api(|router: &mut Router| {
+            router
+                .put("/upload", |mut request: Request| async move {
+                    request.input("label").await.map(openrust::http::Json)
+                })?
+                .middleware(openrust::http::middleware::LimitBody::bytes(4));
+            Ok(())
+        }))
+    })
+    .unwrap();
+
+    let mut first = b"--test\r\nContent-Disposition: form-data; name=\"label\"\r\n\r\n".to_vec();
+    first.extend(std::iter::repeat_n(b'x', 1024));
+    let body = Body::from_stream(
+        stream::iter([Ok::<_, std::io::Error>(first)]).chain(stream::once(std::future::pending())),
+    );
+    let response = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        app.call(
+            http::Request::put("/api/upload")
+                .header("content-type", "multipart/form-data; boundary=test")
+                .body(body)
+                .unwrap(),
+        ),
+    )
+    .await
+    .expect("字段超限应在流结束前返回")
+    .unwrap();
+    response.assert_status(StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn multipart_keeps_the_entire_original_body_after_parsing() {
+    const FORM: &[u8] =
+        b"--test\r\nContent-Disposition: form-data; name=\"label\"\r\n\r\nvalue\r\n--test--\r\n";
+    const EPILOGUE: &[u8] = b"extra text";
+    let chunks = stream::iter([Ok::<_, std::io::Error>(FORM), Ok(EPILOGUE)]);
+    let native = http::Request::post("/")
+        .header("content-type", "multipart/form-data; boundary=test")
+        .body(Body::from_stream(chunks))
+        .unwrap();
+    let mut request = Request::from_http(native);
+    request.load_input().await.unwrap();
+    assert_eq!(
+        request.input("label").await.unwrap(),
+        Some(serde_json::json!("value"))
+    );
+    let expected = [FORM, EPILOGUE].concat();
+    assert_eq!(request.body_bytes().await.unwrap().as_ref(), expected);
+    assert!(matches!(
+        request.body_bytes_with_limit(expected.len() - 1).await,
+        Err(HttpError::PayloadTooLarge)
+    ));
+}
+
 use futures_util::StreamExt as _;
 
 #[tokio::test]

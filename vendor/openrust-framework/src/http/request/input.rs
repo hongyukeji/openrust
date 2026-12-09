@@ -910,8 +910,12 @@ impl Request {
     }
 
     async fn load_body_input(&mut self, allow_typed_decimal: bool) -> Result<Bytes, HttpError> {
-        let bytes = self.body_bytes().await?;
         let media = self.media_type()?;
+        if media == "multipart/form-data" {
+            self.form_values().await?;
+            return self.body_bytes().await;
+        }
+        let bytes = self.body_bytes().await?;
         if is_json_media(&media) {
             match self.json_document().await {
                 Ok(_) => {}
@@ -920,10 +924,7 @@ impl Request {
                     if allow_typed_decimal && crate::validation::has_wide_json_numbers(&bytes) => {}
                 Err(error) => return Err(error),
             }
-        } else if matches!(
-            media.as_str(),
-            "application/x-www-form-urlencoded" | "multipart/form-data"
-        ) {
+        } else if media == "application/x-www-form-urlencoded" {
             self.form_values().await?;
         }
         Ok(bytes)
@@ -1304,19 +1305,50 @@ impl Request {
                 Ok(Payload::fields(fields, count))
             }
             "multipart/form-data" => {
-                let bytes = self.body_bytes().await?;
                 let boundary =
                     multer::parse_boundary(self.header("content-type")?.unwrap_or_default())
                         .map_err(multipart_error)?;
-                parse_multipart(
-                    bytes,
-                    &boundary,
-                    self.form_limits,
-                    self.multipart_text_limit(),
-                )
-                .await
+                self.read_multipart(&boundary).await
             }
             _ => Ok(Payload::fields(empty(), 0)),
+        }
+    }
+
+    async fn read_multipart(&mut self, boundary: &str) -> Result<Payload, InputFailure> {
+        let limit = self.buffer_limit();
+        let limits = self.form_limits;
+        let text_limit = self.multipart_text_limit();
+        if let Some(bytes) = self.prepare_body_read(limit)? {
+            let stream = stream::once(async move { Ok::<_, axum::Error>(bytes) });
+            return parse_multipart(stream, boundary, limits, text_limit).await;
+        }
+
+        let body = Body::new(http_body_util::Limited::new(self.take_raw_body(), limit));
+        let mut buffer = BodyBuffer::default();
+        let mut chunks = body.into_data_stream().map(|chunk| {
+            if let Ok(bytes) = &chunk {
+                buffer.push(bytes.clone());
+            }
+            chunk
+        });
+        let result = async {
+            let payload = parse_multipart(&mut chunks, boundary, limits, text_limit).await?;
+            // 末尾边界后的字节也属于原始正文和总字节预算。
+            while let Some(chunk) = chunks.next().await {
+                chunk?;
+            }
+            Ok(payload)
+        }
+        .await;
+        match result {
+            Ok(payload) => {
+                self.finish_body_read(Ok(buffer.finish()))?;
+                Ok(payload)
+            }
+            Err(error) => {
+                self.raw_input = RawBody::Failed(error);
+                Err(error)
+            }
         }
     }
 }
@@ -1343,23 +1375,41 @@ fn is_json_media(media: &str) -> bool {
 
 async fn collect(body: Body, limit: usize) -> Result<Bytes, InputFailure> {
     let mut stream = body.into_data_stream();
-    let mut first = Bytes::new();
-    let mut combined = None;
+    let mut buffer = BodyBuffer::default();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(InputFailure::from)?;
-        let current = combined.as_ref().map_or(first.len(), Vec::len);
-        if chunk.len() > limit.saturating_sub(current) {
+        if chunk.len() > limit.saturating_sub(buffer.len()) {
             return Err(InputFailure::Limit);
         }
-        if first.is_empty() && combined.is_none() {
-            first = chunk;
+        buffer.push(chunk);
+    }
+    Ok(buffer.finish())
+}
+
+#[derive(Default)]
+struct BodyBuffer {
+    first: Bytes,
+    combined: Option<Vec<u8>>,
+}
+
+impl BodyBuffer {
+    fn len(&self) -> usize {
+        self.combined.as_ref().map_or(self.first.len(), Vec::len)
+    }
+
+    fn push(&mut self, chunk: Bytes) {
+        if self.first.is_empty() && self.combined.is_none() {
+            self.first = chunk;
         } else {
-            combined
-                .get_or_insert_with(|| first.to_vec())
+            self.combined
+                .get_or_insert_with(|| self.first.to_vec())
                 .extend_from_slice(&chunk);
         }
     }
-    Ok(combined.map_or(first, Bytes::from))
+
+    fn finish(self) -> Bytes {
+        self.combined.map_or(self.first, Bytes::from)
+    }
 }
 
 fn parse_json(raw: &[u8]) -> Result<JsonDocument, InputFailure> {
@@ -1372,19 +1422,18 @@ fn parse_json(raw: &[u8]) -> Result<JsonDocument, InputFailure> {
 }
 
 async fn parse_multipart(
-    bytes: Bytes,
+    stream: impl futures_util::Stream<Item = Result<Bytes, axum::Error>> + Send,
     boundary: &str,
     limits: FormLimits,
     text_limit: Option<usize>,
 ) -> Result<Payload, InputFailure> {
-    let stream = stream::once(async move { Ok::<_, std::io::Error>(bytes) });
     let mut multipart = multer::Multipart::new(stream, boundary);
     let mut fields = VariableBag::default();
     let mut file_indices = VariableBag::default();
     let mut files = Vec::new();
     let mut has_empty_upload = false;
     let mut counts = FormCounts::default();
-    while let Some(field) = multipart.next_field().await.map_err(multipart_error)? {
+    while let Some(mut field) = multipart.next_field().await.map_err(multipart_error)? {
         if counts.parts == limits.parts {
             return Err(InputFailure::Limit);
         }
@@ -1398,8 +1447,11 @@ async fn parse_multipart(
             counts.fields += 1;
         }
         let media = field.content_type().map(ToString::to_string);
-        let bytes = field.bytes().await.map_err(multipart_error)?;
         if let Some(filename) = filename {
+            if !filename.is_empty() && files.len() >= limits.files {
+                return Err(InputFailure::Limit);
+            }
+            let bytes = field.bytes().await.map_err(multipart_error)?;
             if filename.is_empty() && bytes.is_empty() {
                 has_empty_upload = true;
                 file_indices.insert(&name, String::new())?;
@@ -1411,15 +1463,18 @@ async fn parse_multipart(
                 files.push(UploadedFile::from_bytes(filename, media, bytes));
             }
         } else {
-            if bytes.len() > limits.text_bytes_per_part {
-                return Err(InputFailure::Limit);
+            let mut bytes = Vec::new();
+            while let Some(chunk) = field.chunk().await.map_err(multipart_error)? {
+                counts.text_bytes += chunk.len();
+                if chunk.len() > limits.text_bytes_per_part.saturating_sub(bytes.len())
+                    || text_limit.is_some_and(|limit| counts.text_bytes > limit)
+                {
+                    return Err(InputFailure::Limit);
+                }
+                bytes.extend_from_slice(&chunk);
             }
             counts.largest_text_part = counts.largest_text_part.max(bytes.len());
-            counts.text_bytes += bytes.len();
-            if text_limit.is_some_and(|limit| counts.text_bytes > limit) {
-                return Err(InputFailure::Limit);
-            }
-            let value = String::from_utf8(bytes.to_vec()).map_err(|_| InputFailure::Invalid)?;
+            let value = String::from_utf8(bytes).map_err(|_| InputFailure::Invalid)?;
             fields.insert(&name, value)?;
         }
     }
@@ -1440,6 +1495,9 @@ async fn parse_multipart(
 fn multipart_error(error: multer::Error) -> InputFailure {
     match error {
         multer::Error::FieldSizeExceeded { .. } | multer::Error::StreamSizeExceeded { .. } => {
+            InputFailure::Limit
+        }
+        multer::Error::StreamReadFailed(source) if is_length_limit_error(&*source) => {
             InputFailure::Limit
         }
         _ => InputFailure::Invalid,

@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+原生 multipart 表单按数据块检查文本限额，解析成功后可继续读取完整原文。实际请求输入与 Webhook 回归已通过，流式落盘待对齐。 [multipart 分块验收](audits/00-02/lr-02-routing.md#multipart-分块解析与原始正文)
+
 Axum 嵌套挂载时，Webhook 验签收到带挂载前缀的原始路径和查询串，并保留 HTTP 内核确定的来源。已通过真实 TCP 验收。 [原始请求目标验收](audits/00-02/lr-02-routing.md#axum-挂载前的原始请求目标)
 
 缓冲及流式请求读取保留传输包装器的正文超限错误，并经已注册的 Webhook 接收路由复验。 [正文超限验收](audits/00-02/lr-02-routing.md#传输包装器正文超限)

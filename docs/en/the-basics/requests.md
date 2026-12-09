@@ -441,6 +441,8 @@ Use this path for reading while an upload object owns it. To keep the contents a
 
 Each multipart request can upload up to 20 files by default. Set `SERVER_MAX_FILE_UPLOADS` to configure `server.max_file_uploads`. The kernel returns HTTP 413 when the request exceeds this count, even when the body stays within its byte limit. Use `0` to disallow file uploads.
 
+The multipart parser checks text field limits as it receives chunks and checks the file count before reading each named file. A successful parse retains the original body within the upload limit so callers of `body_bytes()` can read the same bytes.
+
 ```sh
 SERVER_MAX_FILE_UPLOADS=10 ./artisan config:show server.max_file_uploads
 ```

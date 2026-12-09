@@ -441,6 +441,8 @@ async fn count_lines(file: &UploadedFile) -> std::io::Result<usize> {
 
 每個 multipart 請求預設最多上傳 20 個檔案。用 `SERVER_MAX_FILE_UPLOADS` 設定 `server.max_file_uploads`。檔案數超過上限時，即使本文大小仍在位元組限制內，HTTP 核心也會傳回 413。設定為 `0` 可禁止上傳檔案。
 
+multipart 解析器會在接收資料區塊時檢查文字欄位限額，在讀取每個具名檔案前檢查檔案數量。解析成功後，框架會在上傳限額內保留原始本文，`body_bytes()` 可讀取相同的位元組。
+
 ```sh
 SERVER_MAX_FILE_UPLOADS=10 ./artisan config:show server.max_file_uploads
 ```
