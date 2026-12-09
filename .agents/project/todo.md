@@ -81,7 +81,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 - [x] **Axum 挂载前的回调目标**。Webhook 验签保留原始路径、查询编码和重复参数，经实际 TCP 与三语文档验证。 [原始请求目标验收](audits/00-02/lr-02-routing.md#axum-挂载前的原始请求目标)
 
-- [ ] **multipart 流式上传**。按数据块检查文本限额及写入上传文件，成功后保留完整原文。真实 HTTP 已覆盖从暂存文件异步读取和流式存储、源文件缺失及无目标文件。继续核对固定上游的 `PendingStore::disk` 与现有公开方法签名的迁移，以及最终组合的交付平台复验。 [multipart 分块验收](audits/00-02/lr-02-routing.md#multipart-分块解析与原始正文) · [上传暂存验收](audits/00-02/lr-02-routing.md#multipart-上传暂存) · [暂存读取与写入验收](audits/00-02/lr-02-routing.md#multipart-暂存文件读取与存储)
+- [ ] **multipart 流式上传**。按数据块检查文本限额及写入上传文件，成功后保留完整原文。真实 HTTP 已覆盖从暂存文件异步读取和流式存储、源文件缺失及无目标文件。已迁移至固定上游的 `PendingStore::disk`，通过 HTTP 与三语示例验收。继续核对磁盘层 `put_file` 和 `put_file_as` 的独立签名、路径规范化与错误策略，并在 REL-V01 复验最终交付组合。 [multipart 分块验收](audits/00-02/lr-02-routing.md#multipart-分块解析与原始正文) · [上传暂存验收](audits/00-02/lr-02-routing.md#multipart-上传暂存) · [暂存读取与写入验收](audits/00-02/lr-02-routing.md#multipart-暂存文件读取与存储) · [上传存储 Builder 验收](audits/00-02/lr-02-routing.md#上传存储-builder)
 
 ### 3. LR-03 数据库、模型、Redis 与搜索
 

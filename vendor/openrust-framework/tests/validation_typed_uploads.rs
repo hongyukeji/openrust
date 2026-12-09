@@ -36,7 +36,8 @@ fn document(input: &Profile) -> Value {
 async fn save(Valid(input): Valid<Profile>) -> Result<Response, HttpError> {
     input
         .avatar
-        .store_as("validated", "avatar.bin", Some("local"))
+        .store_as("validated", "avatar.bin")
+        .disk("local")
         .await?;
     Response::json(StatusCode::CREATED, document(&input))
 }

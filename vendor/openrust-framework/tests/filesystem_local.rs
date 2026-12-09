@@ -455,10 +455,26 @@ async fn application_scope_and_public_mount_work_over_http() {
                 .await?
                 .unwrap();
             assert_eq!(path, format!("incoming/{name}"));
-            file.store_as("incoming", "private.png", None)
-                .await?
-                .unwrap();
+            let pending: openrust::http::PendingStore<'_> =
+                file.store_as("incoming", "private.png");
+            assert!(!Storage::disk(None)?.exists("incoming/private.png").await?);
+            assert_eq!(pending.await?, "incoming/private.png");
             let disk = Storage::disk(Some("public"))?;
+            let generated = file.store("generated").disk("public").await?;
+            let another = file.store("generated").disk("public").await?;
+            assert_ne!(generated, another);
+            for path in [generated, another] {
+                let filename = path.strip_prefix("generated/").unwrap();
+                let stem = filename.strip_suffix(".png").unwrap();
+                assert_eq!(stem.len(), 40);
+                assert!(stem.bytes().all(|byte| byte.is_ascii_alphanumeric()));
+                assert!(disk.exists(&path).await?);
+            }
+            let unknown_disk = file.store("generated").disk("absent").await.unwrap_err();
+            assert!(matches!(
+                unknown_disk.downcast_ref::<FilesystemError>(),
+                Some(FilesystemError::UnknownDisk { name }) if name == "absent"
+            ));
             assert!(matches!(
                 disk.put_file_as("incoming", &file, "../escape.png", WriteOptions::default())
                     .await,
@@ -471,9 +487,10 @@ async fn application_scope_and_public_mount_work_over_http() {
                 io::ErrorKind::NotFound
             );
             assert!(matches!(
-                file.store_as("incoming", "missing.png", Some("public"))
+                file.store_as("incoming", "missing.png")
+                    .disk("public")
                     .await,
-                Err(FilesystemError::NotFound)
+                Err(error) if matches!(error.downcast_ref::<FilesystemError>(), Some(FilesystemError::NotFound))
             ));
             assert!(!disk.exists("incoming/missing.png").await?);
             assert_eq!(file.get().as_ref(), b"\x89PNG\r\n\x1a\nfixture");

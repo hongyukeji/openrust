@@ -439,6 +439,20 @@ async fn count_lines(file: &UploadedFile) -> std::io::Result<usize> {
 
 讀取路徑時保留一個擁有它的上傳物件。需要在請求結束後保留內容時，將上傳儲存到已設定的磁碟。
 
+### 保留上傳檔案 {#keeping-uploaded-files}
+
+等待 `store` 儲存上傳檔案並產生檔名，或用 `store_as` 指定檔名。兩個方法都傳回相對於磁碟根目錄的路徑。使用 `.disk(name)` 可選擇具名磁碟，省略時使用預設磁碟。
+
+```rust
+use openrust::http::UploadedFile;
+
+async fn save_avatar(avatar: &UploadedFile) -> openrust::Result<(String, String)> {
+    let preview = avatar.store("avatars").disk("public").await?;
+    let original = avatar.store_as("avatars", "original.png").await?;
+    Ok((preview, original))
+}
+```
+
 ### 上傳檔案數量限制 {#upload-count-limit}
 
 每個 multipart 請求預設最多上傳 20 個檔案。用 `SERVER_MAX_FILE_UPLOADS` 設定 `server.max_file_uploads`。檔案數超過上限時，即使本文大小仍在位元組限制內，HTTP 核心也會傳回 413。設定為 `0` 可禁止上傳檔案。

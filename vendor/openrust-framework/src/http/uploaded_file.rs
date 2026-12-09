@@ -1,7 +1,9 @@
 use std::{
     fmt,
+    future::{Future, IntoFuture},
     io::{self, Write as _},
     path::Path,
+    pin::Pin,
     sync::{Arc, OnceLock},
 };
 
@@ -210,23 +212,29 @@ impl UploadedFile {
         Ok(self.metadata.hash_name.get_or_init(|| name))
     }
 
-    pub async fn store(
-        &self,
-        directory: &str,
-        disk: Option<&str>,
-    ) -> FilesystemResult<Option<String>> {
-        self.store_as(directory, self.hash_name()?, disk).await
+    /// 将上传保存到默认磁盘，返回生成的磁盘相对路径。
+    #[track_caller]
+    pub fn store(&self, directory: impl Into<String>) -> PendingStore<'_> {
+        PendingStore {
+            file: self,
+            directory: directory.into(),
+            name: None,
+            disk: None,
+            caller: std::panic::Location::caller(),
+        }
     }
 
-    pub async fn store_as(
+    /// 将上传保存到默认磁盘，使用指定的文件名。
+    #[track_caller]
+    pub fn store_as(
         &self,
-        directory: &str,
-        name: &str,
-        disk: Option<&str>,
-    ) -> FilesystemResult<Option<String>> {
-        Storage::disk(disk)?
-            .put_file_as(directory, self, name, WriteOptions::default())
-            .await
+        directory: impl Into<String>,
+        name: impl Into<String>,
+    ) -> PendingStore<'_> {
+        PendingStore {
+            name: Some(name.into()),
+            ..self.store(directory)
+        }
     }
 
     pub async fn store_publicly(
@@ -254,6 +262,55 @@ impl UploadedFile {
                 },
             )
             .await
+    }
+}
+
+/// 等待写入磁盘的上传文件。在等待结果时才会写入。
+#[derive(Debug)]
+#[must_use = "等待存储结果后才会写入上传文件"]
+pub struct PendingStore<'a> {
+    file: &'a UploadedFile,
+    directory: String,
+    name: Option<String>,
+    disk: Option<String>,
+    caller: &'static std::panic::Location<'static>,
+}
+
+impl PendingStore<'_> {
+    /// 选择具名磁盘。
+    pub fn disk(mut self, name: impl Into<String>) -> Self {
+        self.disk = Some(name.into());
+        self
+    }
+}
+
+impl<'a> IntoFuture for PendingStore<'a> {
+    type Output = crate::Result<String>;
+    type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send + 'a>>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        Box::pin(async move {
+            let result = async {
+                let disk = Storage::disk(self.disk.as_deref())?;
+                let name = match self.name {
+                    Some(name) => name,
+                    None => {
+                        let mut name = random_name()?;
+                        if let Some(extension) = self.file.extension() {
+                            name.push('.');
+                            name.push_str(extension);
+                        }
+                        name
+                    }
+                };
+                let stored = disk
+                    .put_file_as(&self.directory, self.file, &name, WriteOptions::default())
+                    .await?;
+                stored.ok_or_else(|| FilesystemError::from(io::Error::other("磁盘未写入上传文件")))
+            }
+            .await;
+            result.map_err(|error| crate::Error::from(error).at(self.caller))
+        })
     }
 }
 

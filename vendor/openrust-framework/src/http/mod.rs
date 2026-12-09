@@ -91,8 +91,8 @@ pub use streamed_response::{JsonStream, StreamedEvent, StreamedJson};
 pub use success::{Created, NoContent};
 pub use tower_layer::{Layer, layer};
 pub(crate) use trusted_hosts::TrustedHosts;
+pub use uploaded_file::{PendingStore, UploadedFile, UploadedFileValue};
 pub(crate) use uploaded_file::{UPLOAD_NEWTYPE, with_decoding_file};
-pub use uploaded_file::{UploadedFile, UploadedFileValue};
 
 pub use crate::contracts::http::Middleware;
 pub use crate::foundation::configuration::{Middleware as MiddlewareConfig, MiddlewareGroup};

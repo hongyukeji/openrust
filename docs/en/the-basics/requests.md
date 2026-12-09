@@ -439,6 +439,20 @@ async fn count_lines(file: &UploadedFile) -> std::io::Result<usize> {
 
 Use this path for reading while an upload object owns it. To keep the contents after the request, store the upload on a configured disk.
 
+### Keeping uploaded files {#keeping-uploaded-files}
+
+Await `store` to save the upload with a generated name. Use `store_as` to supply a name. Both return the path relative to the disk and use the default disk unless you call `.disk(name)`.
+
+```rust
+use openrust::http::UploadedFile;
+
+async fn save_avatar(avatar: &UploadedFile) -> openrust::Result<(String, String)> {
+    let preview = avatar.store("avatars").disk("public").await?;
+    let original = avatar.store_as("avatars", "original.png").await?;
+    Ok((preview, original))
+}
+```
+
 ### Upload count limit {#upload-count-limit}
 
 Each multipart request can upload up to 20 files by default. Set `SERVER_MAX_FILE_UPLOADS` to configure `server.max_file_uploads`. The kernel returns HTTP 413 when the request exceeds this count, even when the body stays within its byte limit. Use `0` to disallow file uploads.

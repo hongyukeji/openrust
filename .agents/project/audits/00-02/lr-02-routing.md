@@ -615,6 +615,12 @@ macOS ARM64／Rust 1.95 隔离验收。默认 23 项、inertia＋sanctum 17 项�
 
 以 `6ffc86beb` 为父快照，WSL2／Linux x86_64、Rust 1.95.0 下运行 `cargo test --locked --offline -p openrust-framework --test filesystem_local --test request_input --test validation_typed_uploads`，分别通过 10、45 和 5 项。真实 TCP 验证公开及私有磁盘写入、暂存文件缺失后的读取及存储错误和无目标文件，类型化上传完成存储与读回。全工作区格式、三语站点构建及六次浏览器访问通过。证据位于 `target/tmp/rel-v01-wsl/lr02-upload-storage/`。最终平台组合另待 REL-V01。
 
+## 上传存储 Builder
+
+对照固定 Laravel Rust `7837d40d8` 的 `crates/http/src/http/upload.rs`、`crates/http/src/storage/upload.rs` 与 `docs/requests.md#keeping-uploaded-files`。开发期公开签名从 `store(directory, disk)` 和 `store_as(directory, name, disk)` 迁移到 `store(directory)` 和 `store_as(directory, name)`，具名磁盘通过 `.disk(name)` 选择。公开 `http::PendingStore` 实现 `IntoFuture<Output = Result<String>>`，等待时解析当前应用的磁盘并写入。每次自动命名由 40 个随机字母数字和可识别的内容扩展名组成。文件系统明确拒绝时通过统一错误返回并关联入口位置。禁用磁盘错误传播时，Builder 把失败结果转换为错误。磁盘层公开 `put_file`、`put_file_as` 的独立签名、路径规范化与错误策略继续按存储契约核对。
+
+以 `124be8d0d` 为父快照，WSL2／Linux x86_64、Rust 1.95.0 的本地存储 10 项、请求输入 45 项和类型化上传 5 项全部通过。实际 HTTP 核对默认和具名磁盘、等待前无目标文件、同一上传重复保存时得到不同名称、公开和私有路径读回、未知磁盘及暂存文件缺失。全工作区格式、三语站点构建、六次页面访问及三语示例独立编译通过。证据位于 `target/tmp/rel-v01-wsl/lr02-pending-upload/`。
+
 ## 流式正文持有请求作用域
 
 固定 Laravel Rust `7837d40d8` 的 Streamed/SSE 消费者在应用上下文中运行。旧分支 `v0.x` 的 ScopeBody 和实机断开测试进一步证明了应用约定：正文轮询使用处理器使用过的同一请求级服务实例，正文释放后清理其资源。这批复用容器、门面、请求元数据和语言作用域。正文及通道生产者各自保留请求作用域，最后一个使用方负责释放。正文被丢弃时，在原作用域内析构底层流。已缓冲的普通响应保持原生命周期。请求正文及可变请求借用仍在处理器内结束。
