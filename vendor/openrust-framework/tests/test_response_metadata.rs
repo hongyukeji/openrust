@@ -382,18 +382,13 @@ async fn redirect_assertions_use_actual_route_action_parameters_and_signatures()
         let response = app.get(&format!("/api/redirect/{mode}")).await.unwrap();
         response
             .assert_redirect_contains("/api/target/")
-            .assert_redirect_contains(["", "/API/target/", "/api/target/"])
+            .assert_redirect_contains("")
             .assert_redirect_to_route("target", &params)
             .assert_redirect_to_action("TargetController@show", &params)
             .assert_location("http://example.test/api/target/a%20b");
-        for uri in ["", "/API/target/", "wrong"] {
+        for uri in ["/API/target/", "wrong"] {
             fails(&response, |response| {
                 response.assert_redirect_contains(uri);
-            });
-        }
-        for candidates in [&[][..], &["", "/API/target/", "wrong"][..]] {
-            fails(&response, |response| {
-                response.assert_redirect_contains(candidates);
             });
         }
         fails(&response, |response| {
@@ -1132,7 +1127,7 @@ async fn redirect_back_uses_request_referer_and_rejects_wrong_destinations() {
             .assert_redirect_back()
             .assert_redirect_back_without_errors();
         fails(&response, |response| {
-            response.assert_redirect_back_with_errors(&json!(["email"]), None, "default");
+            response.assert_redirect_back_with_errors(&["email"]);
         });
         let wrong = app
             .call(
@@ -1147,11 +1142,25 @@ async fn redirect_back_uses_request_referer_and_rejects_wrong_destinations() {
             response.assert_redirect_back();
         });
     }
-    app.get("/api/redirect/back")
+    let missing = app.get("/api/redirect/back").await.unwrap();
+    missing.assert_redirect_to("http://example.test");
+    fails(&missing, |response| {
+        response.assert_redirect_back();
+    });
+
+    let cross_origin = app
+        .call(
+            http::Request::get("/api/redirect/back")
+                .header("referer", "https://elsewhere.example/form")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
-        .unwrap()
-        .assert_redirect_back()
-        .assert_location("http://example.test");
+        .unwrap();
+    cross_origin.assert_redirect_to("http://example.test");
+    fails(&cross_origin, |response| {
+        response.assert_redirect_back();
+    });
 }
 
 #[tokio::test]

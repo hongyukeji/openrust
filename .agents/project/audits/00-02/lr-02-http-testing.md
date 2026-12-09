@@ -94,6 +94,16 @@ WSL2 Linux x86_64、Rust 1.95.0，使用构建守卫执行 `cargo test --locked 
 
 重跑 `cargo test --locked --offline -p openrust-framework --no-default-features --features inertia --test inertia_errors --test inertia_validation` 后实际通过 7 项，覆盖表单错误、会话错误包、资源版本复载和异常重定向。macOS 本机与 REL-V01 最终组合待平台验收。
 
+### 重定向回访与验证字段
+
+核对固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/response.rs`、`src/testing/request.rs`、`tests/testing.rs` 以及 Testing 的回访示例。旧版 `origin/v0.x` 的 `vendor/openrust/framework/src/testing/response.rs` 提供状态和响应头检查。当前实现从测试分发记录实际发送的 Referer，缺少 Referer 时给出 `TestRequest::from` 用法，回访目标按原请求地址比较。生产重定向仍通过现有前页解析。子串断言采用 `&str`、区分大小写，允许空子串匹配已验证的 Location。
+
+`assert_redirect_back_with_errors(&[...])` 和 `assert_redirect_back_without_errors()` 共用单参数 `assert_invalid(fields)` 与 `assert_valid(fields)`。这些方法合并默认表单和 JSON 正文的字段集合，点号保留字段名语义。空字段切片分别要求至少一项、以及没有任何错误。旧错误位置与消息匹配迁至 `assert_invalid_at` 和 `assert_valid_at`，具名回访错误使用 `assert_redirect_back().assert_session_has_errors(...)`。仓内调用与三语示例同步迁移。
+
+WSL2 Linux x86_64／Rust 1.95.0 通过构建守卫运行 `cargo test --locked --offline -p openrust-framework --no-default-features --test test_response_assertions --test test_response_metadata --test testing_request_builder`，52 项通过。实际 HTTP 覆盖 `.from()`、手工 Referer、来源缺失、异源与错误跳转、默认和具名错误包、非 JSON Content-Type 的可解码正文、字面点号及子串空值。三语站点构建、两种挂载路径的 6 项浏览器检查与差异检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-redirect-back/`。停线恢复使用守卫持锁清理，Windows 项目盘实际释放 7,566,458,880 字节，WSL 验收卷实际释放 11,329,773,568 字节。
+
+同一源码启用 `inertia` 后运行 `cargo test --locked --offline -p openrust-framework --no-default-features --features inertia --test inertia_errors --test inertia_validation`，7 项通过，覆盖表单错误、会话错误包和异常重定向。macOS 本机与 REL-V01 最终组合留待平台验收。
+
 ## Cookie 与下载名称断言
 
 对照固定 Laravel Rust v0.1.3 的 TestResponse Cookie 与下载断言。新增 `assert_cookie(name, &str)` 和 `assert_download(&str)` 调用形式。直接传字符串时，Cookie 必须由当前响应写入且有效，值经现有 Cookie 与加密读取机制取得。下载断言从实际附件响应解析名称，优先采用有效的 UTF-8 `filename*`，并识别引号中的分号和转义。原有 `Some(&str)` 和 `None` 调用延续各自的值校验与存在性语义，`assert_plain_cookie` 保持原入口。

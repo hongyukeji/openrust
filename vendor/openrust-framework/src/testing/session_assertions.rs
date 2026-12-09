@@ -1,4 +1,4 @@
-use std::borrow::Cow;
+use std::{borrow::Cow, collections::BTreeSet};
 
 use super::TestResponse;
 use crate::support::{Arr, MessageLookup, ViewErrorBag};
@@ -480,8 +480,67 @@ impl TestResponse {
         self
     }
 
+    /// 断言默认表单或响应 JSON 中没有指定字段的验证错误。
+    /// 传入空切片时，要求两处均无验证错误。
     #[track_caller]
-    pub fn assert_valid(
+    pub fn assert_valid(&self, fields: &[&str]) -> &Self {
+        let errors = self.validation_error_fields(&self.error_bags());
+        let failed = if fields.is_empty() {
+            errors.first().map(String::as_str)
+        } else {
+            fields.iter().copied().find(|field| errors.contains(*field))
+        };
+        if let Some(field) = failed {
+            panic!("字段 {field} 有验证错误{}", self.response_diagnostic());
+        }
+        self
+    }
+
+    /// 断言默认表单或响应 JSON 中存在验证错误，并覆盖所有指定字段。
+    #[track_caller]
+    pub fn assert_invalid(&self, fields: &[&str]) -> &Self {
+        let bags = self.error_bags();
+        let errors = self.validation_error_fields(&bags);
+        if errors.is_empty() {
+            let hint = bags
+                .get_bags()
+                .iter()
+                .find(|(form, bag)| form.as_str() != "default" && !bag.get_messages().is_empty())
+                .map(|(form, _)| format!("。检查具名表单 {form} 时使用 assert_invalid_in"))
+                .unwrap_or_default();
+            panic!("响应缺少验证错误{hint}{}", self.response_diagnostic());
+        }
+        for field in fields {
+            assert!(
+                errors.contains(*field),
+                "字段 {field} 缺少验证错误{}",
+                self.response_diagnostic()
+            );
+        }
+        self
+    }
+
+    fn validation_error_fields(&self, bags: &ViewErrorBag) -> BTreeSet<String> {
+        let mut fields = bags
+            .get_bag("default")
+            .get_messages()
+            .keys()
+            .cloned()
+            .collect::<BTreeSet<_>>();
+        if let Some(json_errors) = self
+            .decode_response_json()
+            .ok()
+            .and_then(|body| body.get("errors"))
+            .and_then(Value::as_object)
+        {
+            fields.extend(json_errors.keys().cloned());
+        }
+        fields
+    }
+
+    /// 按显式错误包或 JSON 路径检查指定字段。
+    #[track_caller]
+    pub fn assert_valid_at(
         &self,
         keys: Option<&[&str]>,
         error_bag: &str,
@@ -514,8 +573,9 @@ impl TestResponse {
         self
     }
 
+    /// 按显式错误包或 JSON 路径检查字段和消息。
     #[track_caller]
-    pub fn assert_invalid(
+    pub fn assert_invalid_at(
         &self,
         errors: Option<&Value>,
         error_bag: &str,

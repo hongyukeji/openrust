@@ -78,6 +78,11 @@ pub(super) async fn dispatch(
             .insert(header::REFERER, HeaderValue::from_str(address.as_str())?);
     }
     let test_request_uri = options.use_host_header.then(|| parts.uri.clone());
+    let referer = parts
+        .headers
+        .get(header::REFERER)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
     let mut request = Request::from_http(::http::Request::from_parts(parts, body));
     let (response, exceptions) =
         super::exception_handler_fake::collect_response_exceptions(async {
@@ -130,7 +135,7 @@ pub(super) async fn dispatch(
             let (body, body_failure) = captured?;
             let mut response = TestResponse::from_parts(parts, body, response_time)
                 .with_body_failure(body_failure)
-                .with_request_context(urls, clock.clone())
+                .with_request_context(urls, clock.clone(), referer)
                 .with_session(session, session_login_key)
                 .with_encrypter(encrypter);
             response.test_request_uri = test_request_uri;

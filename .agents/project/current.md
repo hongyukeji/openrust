@@ -20,7 +20,7 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 TestResponse 的 `assert_redirect_to_signed_route(handler, parameters)` 已通过真实请求回归。旧三参数调用迁移至 `assert_redirect_to_named_signed_route`。目录相对跳转、查询参数顺序与重复键、签名过期，以及 HTTP／Artisan 链路均已在 WSL2 Linux x86_64 验证，三语文档已复验。 [签名重定向验收](audits/00-02/lr-02-http-testing.md#处理器签名重定向契约)
 
-TestResponse 的 `assert_redirect()` 采用固定上游的 3xx 与可读取 Location 契约。带目标的旧调用已迁移至 `assert_redirect_to(target)`。基础 HTTP、Inertia 错误与表单消费者及三语站点已复验，继续核对回访、会话错误和子串断言。 [无参数重定向验收](audits/00-02/lr-02-http-testing.md#无参数重定向断言)
+TestResponse 的 `assert_redirect()` 采用固定上游的 3xx 与可读取 Location 契约。带目标的旧调用已迁移至 `assert_redirect_to(target)`。回访断言使用请求 Referer，单参数验证断言读取默认表单和 JSON，旧的显式错误位置与消息匹配通过 `assert_invalid_at` 和 `assert_valid_at` 调用。WSL2 实际 HTTP 消费者及三语站点通过。 [无参数重定向验收](audits/00-02/lr-02-http-testing.md#无参数重定向断言) [回访及验证验收](audits/00-02/lr-02-http-testing.md#重定向回访与验证字段)
 
 启动前服务替换、应用时钟及会话过期三个候选已在 WSL2 Linux x86_64／Rust 1.95.0 通过三库组合运行验收，20 项通过。覆盖 Provider、HTTP 和 Artisan、独立应用时钟、UTC 日历位移、已有 `Wormhole`、同一签名链接及 Cookie 的截止秒。三语教程的独立与合并版本均通过构建和浏览器检查。接通 macOS 后由 LR-02 本机复验和合入；缓存到期时钟接入 LR-04。 [时钟与组合验收](audits/00-02/lr-02-http-testing.md#应用时钟与-utc-日历位移候选)
 

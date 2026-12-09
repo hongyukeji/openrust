@@ -30,6 +30,7 @@ pub struct TestResponse {
     pub(super) urls: Option<crate::routing::UrlGenerator>,
     pub(super) response_time: std::time::SystemTime,
     pub(super) test_request_uri: Option<http::Uri>,
+    pub(super) referer: Option<String>,
     #[cfg(feature = "inertia")]
     pub(super) inertia_client: Option<Box<super::TestRequest>>,
     #[cfg(feature = "inertia")]
@@ -91,6 +92,7 @@ impl TestResponse {
             urls: None,
             response_time,
             test_request_uri: None,
+            referer: None,
             #[cfg(feature = "inertia")]
             inertia_client: None,
             #[cfg(feature = "inertia")]
@@ -105,9 +107,11 @@ impl TestResponse {
         mut self,
         urls: crate::routing::UrlGenerator,
         clock: std::sync::Arc<crate::support::TestClock>,
+        referer: Option<String>,
     ) -> Self {
         self.urls = Some(urls);
         self.clock = clock;
+        self.referer = referer;
         self
     }
 

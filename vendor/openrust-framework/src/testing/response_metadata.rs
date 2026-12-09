@@ -1,4 +1,4 @@
-use super::{ContentValues, TestResponse};
+use super::TestResponse;
 use crate::{
     contracts::routing::UrlGenerator as _,
     cookie::{Cookie, CookieError, CookieOptions, CookieValuePrefix, SameSite},
@@ -141,32 +141,40 @@ impl TestResponse {
         self
     }
 
+    /// 检查可读取的重定向地址是否包含指定文本，区分大小写。
     #[track_caller]
-    pub fn assert_redirect_contains(&self, values: impl Into<ContentValues>) -> &Self {
-        self.assert_redirect()
-            .assert_header_contains("location", values)
+    pub fn assert_redirect_contains(&self, text: &str) -> &Self {
+        let location = self.assert_redirect_location();
+        assert!(
+            location.contains(text),
+            "重定向地址 {location} 缺少子串 {text:?}{}",
+            self.response_diagnostic()
+        );
+        self
     }
 
+    /// 检查响应是否跳回请求的 Referer。
     #[track_caller]
     pub fn assert_redirect_back(&self) -> &Self {
-        let previous = self.redirect_url(self.urls().previous(None), "无法生成上一个请求地址");
-        self.assert_redirect().assert_location(&previous)
+        let referer = self.referer.as_deref().unwrap_or_else(|| {
+            panic!(
+                "请求缺少 Referer，请使用 TestRequest::from 指定来源页{}",
+                self.response_diagnostic()
+            )
+        });
+        self.assert_redirect_to(referer)
     }
 
+    /// 检查回访地址及指定字段的默认验证错误。
     #[track_caller]
-    pub fn assert_redirect_back_with_errors(
-        &self,
-        keys: &Value,
-        format: Option<&str>,
-        error_bag: &str,
-    ) -> &Self {
-        self.assert_redirect_back()
-            .assert_session_has_errors(keys, format, error_bag)
+    pub fn assert_redirect_back_with_errors(&self, fields: &[&str]) -> &Self {
+        self.assert_redirect_back().assert_invalid(fields)
     }
 
+    /// 检查回访地址，并断言默认表单和响应 JSON 均无验证错误。
     #[track_caller]
     pub fn assert_redirect_back_without_errors(&self) -> &Self {
-        self.assert_redirect_back().assert_session_has_no_errors()
+        self.assert_redirect_back().assert_valid(&[])
     }
 
     #[track_caller]

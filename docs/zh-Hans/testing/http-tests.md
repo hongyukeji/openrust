@@ -228,7 +228,7 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 精确比较消息时，数字和数字字符串是不同的值。`assert_session_has_errors` 会先将布尔预期值转为字符串 `"1"` 或 `""`。`assert_session_doesnt_have_errors` 使用原值。 为通配字段绑定精确消息时，传入某个匹配字段完整且有序的消息列表。
 
-`assert_valid(keys, error_bag, response_key)` 的 `keys=None` 拒绝所有错误，`Some(&["email"])` 只拒绝指定字段的错误。`assert_invalid(errors, error_bag, response_key)` 检查指定字段及消息子串；`assert_only_invalid` 拒绝额外错误字段。这些方法在 Content-Type 恰为 `application/json` 时检查 JSON，否则检查会话。常用参数为 `"default"` 和 `"errors"`。
+`assert_valid(&["email"])` 检查指定字段没有错误，`assert_valid(&[])` 检查所有字段。`assert_invalid(&["email"])` 要求列出的字段都有错误，`assert_invalid(&[])` 要求至少有一项错误。这些断言合并默认会话错误包与 JSON 的 `errors` 对象。需要指定错误包或 JSON 路径时，使用 `assert_valid_at`、`assert_invalid_at` 或 `assert_only_invalid`。这些显式方法在 Content-Type 恰为 `application/json` 时检查 JSON，否则检查会话。
 
 `assert_json_validation_errors(&["email"])` 检查标准 JSON 错误字段。消息预期或其他错误路径使用 `assert_json_validation_errors_at(&errors, response_key)`；单字段使用 `assert_json_validation_error_for`；排他字段集合使用 `assert_only_json_validation_errors`；无错误检查使用 `assert_json_missing_validation_errors`。断言读取已捕获的会话快照，不消耗闪存值。不接受动态 PHP 闭包和 PHP 序列化对象。
 
@@ -381,7 +381,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 ## 重定向、流、Cookie 与视图断言
 
-`assert_location(uri)` 通过应用 URL 生成器规范化双方地址。`assert_redirect_contains(values)` 匹配任一非空候选子串，区分大小写；`assert_redirect_back` 检查上一页地址。使用 `assert_redirect_back_with_errors(&keys, format, error_bag)` 或 `assert_redirect_back_without_errors` 同时检查会话错误。`assert_redirect_to_route`、`assert_redirect_to_action` 接受显式路由参数。`assert_redirect_to_named_signed_route(name, parameters, absolute)` 检查真实签名和过期时间；`name=None` 时不比较具名路由。
+`assert_location(uri)` 通过应用 URL 生成器规范化双方地址。`assert_redirect_contains(text)` 匹配区分大小写的子串。发送请求时用 `.from("/form")` 设置 `Referer`，再用 `assert_redirect_back()` 检查目标。`assert_redirect_back_with_errors(&["email"])` 也检查指定字段的验证错误，`assert_redirect_back_without_errors()` 检查默认错误包和 JSON 均无验证错误。需要检查具名会话错误包时，可链式调用 `assert_session_has_errors`。 `assert_redirect_to_route`、`assert_redirect_to_action` 接受显式路由参数。`assert_redirect_to_named_signed_route(name, parameters, absolute)` 检查真实签名和过期时间；`name=None` 时不比较具名路由。
 
 `assert_header(name, value)` 比较值时忽略 ASCII 字母大小写。`assert_header_contains(name, value)` 接受一个子串或一组候选值。只要首个同名响应头包含任意一个非空候选值，断言就通过，匹配区分大小写。
 

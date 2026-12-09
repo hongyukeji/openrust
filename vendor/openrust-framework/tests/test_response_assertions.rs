@@ -957,7 +957,7 @@ async fn validation_assertions_compare_scalar_message_fragments() {
                 .assert_json_validation_errors_at(&serde_json::json!({"code":fragment}), "errors");
         });
     }
-    response.assert_invalid(Some(&serde_json::json!({"code":123})), "default", "errors");
+    response.assert_invalid_at(Some(&serde_json::json!({"code":123})), "default", "errors");
 }
 
 #[tokio::test]
@@ -1579,10 +1579,10 @@ async fn session_and_validation_assertions_follow_real_fixed_store_and_phpunit()
                 }
                 "assertValid" => {
                     let keys = keys(0);
-                    response.assert_valid(keys.as_deref(), bag(1), response_key(2));
+                    response.assert_valid_at(keys.as_deref(), bag(1), response_key(2));
                 }
                 "assertInvalid" => {
-                    response.assert_invalid(args.first(), bag(1), response_key(2));
+                    response.assert_invalid_at(args.first(), bag(1), response_key(2));
                 }
                 "assertOnlyInvalid" => {
                     response.assert_only_invalid(args.first(), bag(1), response_key(2));
@@ -1708,12 +1708,12 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         .assert_session_has_errors(&serde_json::json!(["email", 0]), None, "login")
         .assert_session_has_errors_in("login", &serde_json::json!([0]), None)
         .assert_session_doesnt_have_errors(&serde_json::json!([1]), None, "login")
-        .assert_invalid(
+        .assert_invalid_at(
             Some(&serde_json::json!({"email":"Invalid"})),
             "login",
             "errors",
         )
-        .assert_valid(None, "default", "errors");
+        .assert_valid_at(None, "default", "errors");
     let first = first.with_exceptions([openrust::contracts::debug::SharedException::new(
         std::io::Error::other("session-diagnostic"),
     )]);
@@ -1867,24 +1867,24 @@ async fn validation_assertions_distinguish_missing_and_non_collection_json_error
             )
             .await
             .unwrap();
-        response.assert_valid(Some(&["email"]), "default", "validation.errors");
+        response.assert_valid_at(Some(&["email"]), "default", "validation.errors");
         if body["validation"]["errors"] == "é" {
             for key in ["0", "00", " +1 ", "-2"] {
                 fails(&response, |response| {
-                    response.assert_valid(Some(&[key]), "default", "validation.errors");
+                    response.assert_valid_at(Some(&[key]), "default", "validation.errors");
                 });
             }
-            response.assert_valid(
+            response.assert_valid_at(
                 Some(&["2", "-3", "1.0", "1e0"]),
                 "default",
                 "validation.errors",
             );
         }
         if valid {
-            response.assert_valid(None, "default", "validation.errors");
+            response.assert_valid_at(None, "default", "validation.errors");
         } else {
             fails(&response, |response| {
-                response.assert_valid(None, "default", "validation.errors");
+                response.assert_valid_at(None, "default", "validation.errors");
             });
         }
     }
@@ -1897,7 +1897,7 @@ async fn validation_assertions_handle_empty_responses_and_report_actual_errors()
     empty
         .assert_no_content(None)
         .assert_json_missing_validation_errors(Some(&["email"]), "errors")
-        .assert_valid(None, "default", "errors");
+        .assert_valid_at(None, "default", "errors");
     fails(&empty, |response| {
         response.assert_json_validation_error_for("email", "errors");
     });
@@ -1974,30 +1974,33 @@ async fn redirect_back_with_errors_uses_real_session_and_named_bags() {
         assert!(error.downcast::<String>().unwrap().contains("邮箱无效"));
     }
     for bag in ["default", "login"] {
-        let response = app
-            .call(
-                http::Request::get(format!("/redirect-errors/{bag}"))
-                    .header("referer", "http://localhost/from?step=2")
-                    .body(axum::body::Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        response.assert_redirect_back_with_errors(
+        let response =
+            openrust::testing::MakesHttpRequests::get(app.app(), format!("/redirect-errors/{bag}"))
+                .from("/from?step=2")
+                .await;
+        response.assert_redirect_back().assert_session_has_errors(
             &serde_json::json!({"email":"邮箱无效"}),
             None,
             bag,
         );
-        fails(&response, |r| {
-            r.assert_redirect_back_with_errors(&serde_json::json!(["missing"]), None, bag);
-        });
-        fails(&response, |r| {
-            r.assert_redirect_back_with_errors(&serde_json::json!(["email"]), None, "other");
-        });
-        fails(&response, |r| {
-            r.assert_redirect_back_without_errors();
-        });
-        response.assert_session_has_errors(&serde_json::json!(["email"]), None, bag);
+        if bag == "default" {
+            response
+                .assert_redirect_back_with_errors(&["email"])
+                .assert_redirect_back_with_errors(&[]);
+            fails(&response, |r| {
+                r.assert_redirect_back_with_errors(&["missing"]);
+            });
+            fails(&response, |r| {
+                r.assert_redirect_back_without_errors();
+            });
+        } else {
+            response
+                .assert_redirect_back_without_errors()
+                .assert_invalid_in(bag, &["email"]);
+            fails(&response, |r| {
+                r.assert_redirect_back_with_errors(&["email"]);
+            });
+        }
     }
 }
 
@@ -2048,8 +2051,8 @@ async fn native_session_and_errors_read_real_response_snapshots() {
     });
 
     let fixture = json!({
-        "body":json!({"errors":{"email":["from JSON"]}}).to_string(),
-        "content_type":"application/json",
+        "body":json!({"errors":{"email":["from JSON"],"account.name":["required"]}}).to_string(),
+        "content_type":"text/plain",
         "session":{"errors":{"default":{"email":["from session"],"name":["name is required"]}}},
     });
     let merged = app
@@ -2061,7 +2064,16 @@ async fn native_session_and_errors_read_real_response_snapshots() {
         )
         .await
         .unwrap();
-    merged.assert_invalid_messages(&[("email", "from JSON"), ("name", "required")]);
+    merged
+        .assert_invalid(&["email", "name", "account.name"])
+        .assert_valid(&["unused"])
+        .assert_invalid_messages(&[("email", "from JSON"), ("name", "required")]);
+    fails(&merged, |response| {
+        response.assert_valid(&[]);
+    });
+    fails(&merged, |response| {
+        response.assert_invalid(&["account"]);
+    });
     fails(&merged, |response| {
         response.assert_invalid_messages(&[("email", "from session")]);
     });

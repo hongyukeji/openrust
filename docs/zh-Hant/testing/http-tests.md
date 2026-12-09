@@ -228,7 +228,7 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 精確比較訊息時，數字和數字字串是不同的值。`assert_session_has_errors` 會先將布林預期值轉為字串 `"1"` 或 `""`。`assert_session_doesnt_have_errors` 使用原值。 為萬用字元欄位繫結精確訊息時，傳入某個符合欄位完整且有序的訊息清單。
 
-`assert_valid(keys, error_bag, response_key)` 的 `keys=None` 拒絕所有錯誤，`Some(&["email"])` 只拒絕指定欄位的錯誤。`assert_invalid(errors, error_bag, response_key)` 檢查指定欄位及訊息子字串；`assert_only_invalid` 拒絕額外錯誤欄位。這些方法在 Content-Type 恰為 `application/json` 時檢查 JSON，否則檢查工作階段。常用參數為 `"default"` 和 `"errors"`。
+`assert_valid(&["email"])` 檢查指定欄位沒有錯誤，`assert_valid(&[])` 檢查所有欄位。`assert_invalid(&["email"])` 要求列出的欄位都有錯誤，`assert_invalid(&[])` 要求至少有一項錯誤。這些斷言合併預設工作階段錯誤包與 JSON 的 `errors` 物件。需要指定錯誤包或 JSON 路徑時，使用 `assert_valid_at`、`assert_invalid_at` 或 `assert_only_invalid`。這些明確指定位置的方法在 Content-Type 恰為 `application/json` 時檢查 JSON，否則檢查工作階段。
 
 `assert_json_validation_errors(&["email"])` 檢查標準 JSON 錯誤欄位。訊息預期或其他錯誤路徑使用 `assert_json_validation_errors_at(&errors, response_key)`；單欄位使用 `assert_json_validation_error_for`；排他欄位集合使用 `assert_only_json_validation_errors`；無錯誤檢查使用 `assert_json_missing_validation_errors`。斷言讀取已擷取的工作階段快照，不消耗快閃值。不接受動態 PHP 閉包和 PHP 序列化物件。
 
@@ -381,7 +381,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 ## 重新導向、串流、Cookie 與檢視斷言
 
-`assert_location(uri)` 透過應用程式 URL 產生器正規化雙方位址。`assert_redirect_contains(values)` 比對任一非空候選子字串，區分大小寫；`assert_redirect_back` 檢查上一頁位址。使用 `assert_redirect_back_with_errors(&keys, format, error_bag)` 或 `assert_redirect_back_without_errors` 同時檢查工作階段錯誤。`assert_redirect_to_route`、`assert_redirect_to_action` 接受明確的路由參數。`assert_redirect_to_named_signed_route(name, parameters, absolute)` 檢查真實簽章及到期時間；`name=None` 時不比較具名路由。
+`assert_location(uri)` 透過應用程式 URL 產生器正規化雙方位址。`assert_redirect_contains(text)` 比對區分大小寫的子字串。送出請求時用 `.from("/form")` 設定 `Referer`，再用 `assert_redirect_back()` 檢查目標。`assert_redirect_back_with_errors(&["email"])` 也檢查指定欄位的驗證錯誤，`assert_redirect_back_without_errors()` 檢查預設錯誤包和 JSON 均無驗證錯誤。需要檢查具名工作階段錯誤包時，可鏈式呼叫 `assert_session_has_errors`。 `assert_redirect_to_route`、`assert_redirect_to_action` 接受明確的路由參數。`assert_redirect_to_named_signed_route(name, parameters, absolute)` 檢查真實簽章及到期時間；`name=None` 時不比較具名路由。
 
 `assert_header(name, value)` 比較值時忽略 ASCII 字母大小寫。`assert_header_contains(name, value)` 接受一個子字串或一組候選值。只要第一個同名回應標頭包含任一非空候選值，斷言就會通過，比對區分大小寫。
 
