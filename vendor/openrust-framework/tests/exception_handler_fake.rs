@@ -336,7 +336,7 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
         |response| response.assert_json_path("absent", &serde_json::json!(true)),
         |response| response.assert_json_fragment(&serde_json::json!({"absent": true})),
         |response| response.assert_json_structure(&serde_json::json!({"absent": ["child"]})),
-        |response| response.assert_json_count(3, Some("absent")),
+        |response| response.assert_json_count_at("absent", 3),
     ];
     for check in json_checks {
         let failure =

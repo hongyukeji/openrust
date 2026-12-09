@@ -144,8 +144,7 @@ async fn facade_resets_all_request_guards_preserving_selection_and_other_request
             .await
             .unwrap();
         response.assert_ok().assert_json(
-            &json!({"before":subject,"after":format!("{subject}-fresh"),"guard":"second"}),
-            true,
+            json!({"before":subject,"after":format!("{subject}-fresh"),"guard":"second"}),
         );
     }
     assert_eq!(calls.load(Ordering::SeqCst), 8);

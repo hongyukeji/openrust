@@ -132,6 +132,16 @@ WSL2 Linux x86_64／Rust 1.95.0 基础框架 15 个定向套件实际通过 130 
 
 启用 `openrust-framework/inertia` 的根应用及 Chat、Horizon、Pennant、Pulse、Telescope 组合实际通过 93 项。覆盖根应用 HTTP 与 Artisan、Inertia 表单和错误响应、Chat 全部随包语言的页面、Horizon 页面、Pennant Blade 与 Telescope HTTP 客户端错误入口。Telescope 的 3 项外部数据库用例提前返回，Horizon 的 Redis 拓扑用例按夹具标记忽略。Horizon 的错误测试补配应用语言，Telescope 的调用归属夹具拆开调用与等待后通过。范围格式与 Git 差异检查通过，macOS 本机和 REL-V01 最终组合进入平台验收。
 
+### 严格 JSON 比较与根计数
+
+核对固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/response.rs`、`src/testing/json.rs` 以及 Testing 的 JSON 章节。旧版 `origin/v0.x` 提供完整 JSON 比较。上游方法名现复用仓内已验证的严格实现。`assert_json` 递归比较子集并按位置匹配数组前缀。`assert_exact_json` 保留数组顺序。`assert_similar_json` 递归忽略数组顺序并保留重复项。三者接受可序列化值，区分标量、对象和数组。`assert_json_count(count)` 检查根集合，字段使用 `assert_json_count_at(path, count)`。
+
+PHP 对照夹具的宽松比较、完整比较、相似比较和通配路径计数迁至四个带 `_php` 后缀的入口。已有严格入口继续委托统一实现。认证缓存重置与 Chat 调用迁移到固定上游的子集和路径计数入口，三语示例同步迁移。响应 JSON 读取签名、片段、缺失和结构断言继续按所属批次核对。
+
+WSL2 Linux x86_64／Rust 1.95.0 的基础框架 7 个定向套件实际通过 79 项。另有 8 项 Worker 因缺少 MySQL／Redis 测试连接提前返回。覆盖实际 HTTP 的数组前缀、类型、数字键、根标量、null、false、重复项、无效 JSON、序列化失败及根和字段计数，保留 PHP 夹具回归。三语站点构建与两种挂载路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-json-comparison/`。
+
+启用 `openrust-framework/inertia` 的框架与 Chat 组合通过 9 项，覆盖 Chat 归档消息计数与随包语言页面、API 模型与集合，以及 Inertia 会话闪存和导航。范围格式与 Git 差异检查通过。macOS 本机和 REL-V01 最终组合进入平台验收。
+
 ## Cookie 与下载名称断言
 
 对照固定 Laravel Rust v0.1.3 的 TestResponse Cookie 与下载断言。新增 `assert_cookie(name, &str)` 和 `assert_download(&str)` 调用形式。直接传字符串时，Cookie 必须由当前响应写入且有效，值经现有 Cookie 与加密读取机制取得。下载断言从实际附件响应解析名称，优先采用有效的 UTF-8 `filename*`，并识别引号中的分号和转义。原有 `Some(&str)` 和 `None` 调用延续各自的值校验与存在性语义，`assert_plain_cookie` 保持原入口。

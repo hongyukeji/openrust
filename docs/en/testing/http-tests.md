@@ -188,7 +188,7 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 
 ## JSON assertions
 
-`assert_json(&expected, false)` checks a recursive subset with loose scalar comparison; pass `true` for strict types. Array subset positions remain significant. `assert_exact_json` compares the complete document while ignoring associative key order; `assert_similar_json` also sorts lists recursively. `assert_json_count(count, key)` counts the whole document with `None` or a dot path with `Some("data")`. Use `assert_json_count_at_segments(2, &["data", "a.b"])` when a field name contains a literal dot.
+`assert_json(expected)` checks a typed recursive subset. `assert_exact_json(expected)` compares the entire document, ignoring object key order. `assert_similar_json(expected)` also ignores list order recursively. `assert_json_count(count)` counts the root array or object, and `assert_json_count_at("data", count)` counts a collection at a dot path. Use `assert_json_count_at_segments(2, &["data", "a.b"])` for a field name with a literal dot. For PHP comparison and path rules, use `assert_json_php`, `assert_exact_json_php`, `assert_similar_json_php`, or `assert_json_count_php`.
 
 Use `json_at_segments` to read a field whose name contains a dot. Pass the same path segments to `assert_json_path_at_segments` for strict comparison or `assert_json_path_at_segments_where` for a predicate. Use `assert_json_path_canonicalizing_at_segments` when the comparison should also ignore list order.
 
@@ -290,7 +290,7 @@ response.assert_json_matches(|json| {
 
 ### Comparing serialized values {#serialized-assertions}
 
-Pass a Rust value implementing `Serialize` to `assert_json_contains`, `assert_json_exact`, or `assert_json_similar`. A subset allows extra object keys and trailing list items. Exact matching preserves list order. Similar matching ignores list order recursively and preserves duplicate counts. All three preserve JSON types and accept scalar roots.
+Pass a Rust value implementing `Serialize` to `assert_json`, `assert_exact_json`, or `assert_similar_json`. A subset allows extra object keys and trailing list items. Exact matching preserves list order. Similar matching ignores list order recursively and preserves duplicate counts. All three preserve JSON types and accept scalar roots.
 
 Use `assert_view_equals` to compare the rendered view’s own bindings by dot path. The key must exist even when the expected value is `null`. These names let the existing PHP-style assertion signatures keep their comparison and view-model identity rules.
 
@@ -299,8 +299,8 @@ use openrust::testing::TestResponse;
 use serde_json::json;
 
 fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResponse) {
-    users.assert_json_contains(json!({"data": [{"id": 1}]}));
-    numbers.assert_json_exact([1, 2]).assert_json_similar([2, 1]);
+    users.assert_json(json!({"data": [{"id": 1}]}));
+    numbers.assert_exact_json([1, 2]).assert_similar_json([2, 1]);
     card.assert_view_equals("user.name", "Ada")
         .assert_view_equals("user.nil", Option::<String>::None);
 }

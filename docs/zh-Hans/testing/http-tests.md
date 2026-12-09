@@ -188,7 +188,7 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 
 ## JSON 断言
 
-`assert_json(&expected, false)` 按递归子集及宽松标量比较检查 JSON；传入 `true` 要求严格类型。数组子集仍按位置匹配。`assert_exact_json` 检查完整内容，忽略关联键顺序；`assert_similar_json` 还会递归排序列表。`assert_json_count(count, key)` 在 `key=None` 时检查整个文档的项目数，`Some("data")` 检查对应点路径。 字段名本身含点号时，使用 `assert_json_count_at_segments(2, &["data", "a.b"])`。
+`assert_json(expected)` 按类型检查递归子集。`assert_exact_json(expected)` 比较完整文档，忽略对象键顺序。`assert_similar_json(expected)` 还会递归忽略列表顺序。`assert_json_count(count)` 检查根数组或对象的项数，`assert_json_count_at("data", count)` 检查点路径定位的集合。字段名本身含点号时，使用 `assert_json_count_at_segments(2, &["data", "a.b"])`。需要 PHP 比较或路径规则时，使用 `assert_json_php`、`assert_exact_json_php`、`assert_similar_json_php` 或 `assert_json_count_php`。
 
 字段名含点号时，可通过 `json_at_segments` 读取。同样的路径段可传给 `assert_json_path_at_segments` 做严格比较，或传给 `assert_json_path_at_segments_where` 做谓词检查。 需要忽略列表顺序时，使用 `assert_json_path_canonicalizing_at_segments`。
 
@@ -290,7 +290,7 @@ response.assert_json_matches(|json| {
 
 ### 比较序列化值 {#serialized-assertions}
 
-向 `assert_json_contains`、`assert_json_exact` 或 `assert_json_similar` 传入实现 `Serialize` 的 Rust 值。子集允许额外对象键和末尾数组项，完整匹配保留数组顺序，相似匹配递归忽略数组顺序并保留重复项数量。三种断言都保留 JSON 类型，支持标量根值。
+向 `assert_json`、`assert_exact_json` 或 `assert_similar_json` 传入实现 `Serialize` 的 Rust 值。子集允许额外对象键和末尾数组项，完整匹配保留数组顺序，相似匹配递归忽略数组顺序并保留重复项数量。三种断言都保留 JSON 类型，支持标量根值。
 
 使用 `assert_view_equals` 可按点路径比较当前渲染视图自身的绑定。即使预期值是 `null`，键也必须存在。这些入口保留了已有 PHP 风格断言的签名、比较规则和视图模型身份判断。
 
@@ -299,8 +299,8 @@ use openrust::testing::TestResponse;
 use serde_json::json;
 
 fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResponse) {
-    users.assert_json_contains(json!({"data": [{"id": 1}]}));
-    numbers.assert_json_exact([1, 2]).assert_json_similar([2, 1]);
+    users.assert_json(json!({"data": [{"id": 1}]}));
+    numbers.assert_exact_json([1, 2]).assert_similar_json([2, 1]);
     card.assert_view_equals("user.name", "Ada")
         .assert_view_equals("user.nil", Option::<String>::None);
 }

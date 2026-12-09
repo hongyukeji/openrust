@@ -537,22 +537,29 @@ async fn json_assertions_preserve_scalar_root_values() {
         .unwrap();
     response
         .assert_ok()
-        .assert_exact_json(&serde_json::json!([42]))
-        .assert_exact_json(&serde_json::json!(42))
-        .assert_similar_json(&serde_json::json!([42]))
-        .assert_similar_json(&serde_json::json!(42))
+        .assert_json(42)
+        .assert_exact_json(42)
+        .assert_similar_json(42)
+        .assert_exact_json_php(&serde_json::json!([42]))
+        .assert_similar_json_php(&serde_json::json!([42]))
         .assert_json_fragment(&serde_json::json!([42]))
         .assert_json_missing(&serde_json::json!([43]), false)
         .assert_json_missing_exact(&serde_json::json!([43]))
         .assert_json_missing_path("*.missing");
     fails(&response, |response| {
-        response.assert_exact_json(&serde_json::json!([]));
+        response.assert_exact_json([42]);
     });
     fails(&response, |response| {
         response.assert_exact_json(&serde_json::json!(43));
     });
     fails(&response, |response| {
-        response.assert_similar_json(&serde_json::json!([]));
+        response.assert_similar_json([42]);
+    });
+    fails(&response, |response| {
+        response.assert_json("42");
+    });
+    fails(&response, |response| {
+        response.assert_json_count(1);
     });
     fails(&response, |response| {
         response.assert_json_missing(&serde_json::json!([42]), false);
@@ -826,12 +833,12 @@ async fn exact_json_sorts_numeric_dot_paths_like_php() {
             .await
             .unwrap();
         response.assert_ok();
-        let expected = serde_json::from_str(expected).unwrap();
+        let expected = serde_json::from_str::<serde_json::Value>(expected).unwrap();
         if passes {
-            response.assert_exact_json(&expected);
+            response.assert_exact_json_php(&expected);
         } else {
             fails(&response, |response| {
-                response.assert_exact_json(&expected);
+                response.assert_exact_json_php(&expected);
             });
         }
     }
@@ -853,11 +860,13 @@ async fn json_similar_and_fragment_assertions_preserve_php_sort_ties() {
         .unwrap();
     response
         .assert_ok()
-        .assert_similar_json(&serde_json::json!({"values":[true,2],"keys":{"01":"text","1":"int"}}))
+        .assert_similar_json_php(
+            &serde_json::json!({"values":[true,2],"keys":{"01":"text","1":"int"}}),
+        )
         .assert_json_fragment(&serde_json::json!({"values":[true,2]}))
         .assert_json_missing_exact(&serde_json::json!({"values":[2,true]}));
     fails(&response, |response| {
-        response.assert_similar_json(
+        response.assert_similar_json_php(
             &serde_json::json!({"values":[true,2],"keys":{"1":"int","01":"text"}}),
         );
     });
@@ -1112,7 +1121,8 @@ async fn json_read_and_assertions_accept_explicit_path_segments() {
         .await
         .unwrap();
     response
-        .assert_json_count(1, Some("data.a.b"))
+        .assert_json_count(2)
+        .assert_json_count_at("data.a.b", 1)
         .assert_json_count_at_segments(2, &["data", "a.b"])
         .assert_json_count_at_segments(2, &["rows", "*", "a.b"])
         .assert_json_count_at_segments(2, &[])
@@ -1493,7 +1503,7 @@ async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
         let passed = catch_unwind(AssertUnwindSafe(|| {
             match case["method"].as_str().unwrap() {
                 "assertJson" => {
-                    response.assert_json(&arguments[0], arguments[1].as_bool().unwrap());
+                    response.assert_json_php(&arguments[0], arguments[1].as_bool().unwrap());
                 }
                 "assertJsonPath" => {
                     response.assert_json_path(arguments[0].as_str().unwrap(), &arguments[1]);
@@ -1517,7 +1527,7 @@ async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
                     response.assert_json_missing_path(arguments[0].as_str().unwrap());
                 }
                 "assertJsonCount" => {
-                    response.assert_json_count(
+                    response.assert_json_count_php(
                         arguments[0].as_u64().unwrap().try_into().unwrap(),
                         arguments.get(1).and_then(serde_json::Value::as_str),
                     );
@@ -1529,10 +1539,10 @@ async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
                     response.assert_exact_json_structure(&arguments[0]);
                 }
                 "assertSimilarJson" => {
-                    response.assert_similar_json(&arguments[0]);
+                    response.assert_similar_json_php(&arguments[0]);
                 }
                 "assertExactJson" => {
-                    response.assert_exact_json(&arguments[0]);
+                    response.assert_exact_json_php(&arguments[0]);
                 }
                 "assertJsonPaths" => {
                     response.assert_json_paths(arguments[0].as_object().unwrap());

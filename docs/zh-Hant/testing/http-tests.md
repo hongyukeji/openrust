@@ -188,7 +188,7 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 
 ## JSON 斷言
 
-`assert_json(&expected, false)` 按遞迴子集及寬鬆純量比較檢查 JSON；傳入 `true` 要求嚴格型別。陣列子集仍按位置比對。`assert_exact_json` 檢查完整內容，忽略關聯鍵順序；`assert_similar_json` 還會遞迴排序清單。`assert_json_count(count, key)` 在 `key=None` 時檢查整個文件的項目數，`Some("data")` 檢查對應點路徑。 欄位名稱本身含點號時，使用 `assert_json_count_at_segments(2, &["data", "a.b"])`。
+`assert_json(expected)` 按型別檢查遞迴子集。`assert_exact_json(expected)` 比對完整文件，忽略物件鍵順序。`assert_similar_json(expected)` 還會遞迴忽略清單順序。`assert_json_count(count)` 檢查根陣列或物件的項目數，`assert_json_count_at("data", count)` 檢查點路徑定位的集合。欄位名稱本身含點號時，使用 `assert_json_count_at_segments(2, &["data", "a.b"])`。需要 PHP 比對或路徑規則時，使用 `assert_json_php`、`assert_exact_json_php`、`assert_similar_json_php` 或 `assert_json_count_php`。
 
 欄位名稱含點號時，可透過 `json_at_segments` 讀取。相同的路徑段可傳給 `assert_json_path_at_segments` 做嚴格比較，或傳給 `assert_json_path_at_segments_where` 做述詞檢查。 需要忽略清單順序時，使用 `assert_json_path_canonicalizing_at_segments`。
 
@@ -290,7 +290,7 @@ response.assert_json_matches(|json| {
 
 ### 比較序列化值 {#serialized-assertions}
 
-向 `assert_json_contains`、`assert_json_exact` 或 `assert_json_similar` 傳入實作 `Serialize` 的 Rust 值。子集允許額外物件鍵和末尾陣列項目，完整比對保留陣列順序，相似比對遞迴忽略陣列順序並保留重複項目數量。三種斷言都保留 JSON 型別，支援純量根值。
+向 `assert_json`、`assert_exact_json` 或 `assert_similar_json` 傳入實作 `Serialize` 的 Rust 值。子集允許額外物件鍵和末尾陣列項目，完整比對保留陣列順序，相似比對遞迴忽略陣列順序並保留重複項目數量。三種斷言都保留 JSON 型別，支援純量根值。
 
 使用 `assert_view_equals` 可按點路徑比較目前渲染檢視自身的繫結。即使預期值是 `null`，鍵也必須存在。這些入口保留了既有 PHP 風格斷言的簽章、比較規則和檢視模型身分判斷。
 
@@ -299,8 +299,8 @@ use openrust::testing::TestResponse;
 use serde_json::json;
 
 fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResponse) {
-    users.assert_json_contains(json!({"data": [{"id": 1}]}));
-    numbers.assert_json_exact([1, 2]).assert_json_similar([2, 1]);
+    users.assert_json(json!({"data": [{"id": 1}]}));
+    numbers.assert_exact_json([1, 2]).assert_similar_json([2, 1]);
     card.assert_view_equals("user.name", "Ada")
         .assert_view_equals("user.nil", Option::<String>::None);
 }

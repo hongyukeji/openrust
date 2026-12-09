@@ -27,7 +27,7 @@ pub(super) fn value_at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Valu
 impl TestResponse {
     /// 严格比较 JSON 子集。额外字段和末尾项目允许存在，数组按位置检查。
     #[track_caller]
-    pub fn assert_json_contains(&self, expected: impl Serialize) -> &Self {
+    pub fn assert_json(&self, expected: impl Serialize) -> &Self {
         let actual = self.assertion_json_document();
         let expected = self.serialize_expectation(expected);
         assert!(
@@ -38,9 +38,14 @@ impl TestResponse {
         self
     }
 
+    #[track_caller]
+    pub fn assert_json_contains(&self, expected: impl Serialize) -> &Self {
+        self.assert_json(expected)
+    }
+
     /// 严格比较完整 JSON，保留数组顺序及数组与对象的区别。
     #[track_caller]
-    pub fn assert_json_exact(&self, expected: impl Serialize) -> &Self {
+    pub fn assert_exact_json(&self, expected: impl Serialize) -> &Self {
         let actual = self.assertion_json_document();
         let expected = self.serialize_expectation(expected);
         assert_eq!(
@@ -52,9 +57,14 @@ impl TestResponse {
         self
     }
 
+    #[track_caller]
+    pub fn assert_json_exact(&self, expected: impl Serialize) -> &Self {
+        self.assert_exact_json(expected)
+    }
+
     /// 严格比较完整 JSON，递归忽略数组顺序。
     #[track_caller]
-    pub fn assert_json_similar(&self, expected: impl Serialize) -> &Self {
+    pub fn assert_similar_json(&self, expected: impl Serialize) -> &Self {
         let actual = sort_json(self.assertion_json_document());
         let expected = sort_json(&self.serialize_expectation(expected));
         assert_eq!(
@@ -64,6 +74,11 @@ impl TestResponse {
             self.response_diagnostic()
         );
         self
+    }
+
+    #[track_caller]
+    pub fn assert_json_similar(&self, expected: impl Serialize) -> &Self {
+        self.assert_similar_json(expected)
     }
 
     #[track_caller]
@@ -94,8 +109,9 @@ impl TestResponse {
         })
     }
 
+    /// 按 PHP 数组与标量比较规则检查 JSON 子集。
     #[track_caller]
-    pub fn assert_json(&self, expected: &Value, strict: bool) -> &Self {
+    pub fn assert_json_php(&self, expected: &Value, strict: bool) -> &Self {
         let actual = self.json_value();
         assert!(
             actual.is_array() || actual.is_object(),
@@ -120,8 +136,15 @@ impl TestResponse {
         self
     }
 
+    /// 检查响应根数组或对象的项目数。
     #[track_caller]
-    pub fn assert_json_count(&self, count: usize, key: Option<&str>) -> &Self {
+    pub fn assert_json_count(&self, count: usize) -> &Self {
+        self.assert_json_count_at("", count)
+    }
+
+    /// 通过支持通配符的 PHP 点路径选择并计数 JSON 集合。
+    #[track_caller]
+    pub fn assert_json_count_php(&self, count: usize, key: Option<&str>) -> &Self {
         let value = data_get(self.json_value(), key);
         self.check_json_count(count, value.as_ref(), key)
     }
@@ -129,7 +152,11 @@ impl TestResponse {
     /// 对点号路径指向的 JSON 数组或对象计数，空路径表示响应根。
     #[track_caller]
     pub fn assert_json_count_at(&self, path: &str, count: usize) -> &Self {
-        self.check_json_count(count, value_at_path(self.json_value(), path), path)
+        self.check_json_count(
+            count,
+            value_at_path(self.assertion_json_document(), path),
+            path,
+        )
     }
 
     /// 按显式路径段计数，段内的点号按字段名处理。
@@ -347,8 +374,9 @@ impl TestResponse {
         self
     }
 
+    /// 递归排序并按 PHP 序列化规则比较 JSON。
     #[track_caller]
-    pub fn assert_similar_json(&self, expected: &Value) -> &Self {
+    pub fn assert_similar_json_php(&self, expected: &Value) -> &Self {
         assert_eq!(
             encode(&sorted(&json_root_array(self.json_value()))),
             encode(&sorted(&json_root_array(expected))),

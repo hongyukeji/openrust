@@ -934,8 +934,9 @@ impl TestResponse {
         self
     }
 
+    /// 按 PHP 序列化规则比较完整 JSON。
     #[track_caller]
-    pub fn assert_exact_json(&self, expected: &serde_json::Value) -> &Self {
+    pub fn assert_exact_json_php(&self, expected: &serde_json::Value) -> &Self {
         let actual = self.json_value();
         assert!(
             super::json_assertions::exact_json(actual, expected),
