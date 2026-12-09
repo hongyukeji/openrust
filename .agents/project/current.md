@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+缓冲及流式请求读取保留传输包装器的正文超限错误，并经已注册的 Webhook 接收路由复验。 [正文超限验收](audits/00-02/lr-02-routing.md#传输包装器正文超限)
+
 声明式模型的直接参数提取、主键、`route_key`、单路由字段与嵌套关系绑定已通过 SQLite、MySQL 和 PostgreSQL 的实际 HTTP 验收。模型值和引用生成的普通及签名链接可按目标字段绑定回原记录，重定向与无效字段失败路径也已验收。 [声明式路由绑定验收](audits/00-02/lr-02-routing.md#声明式模型嵌套路由绑定) · [模型 URL 验收](audits/00-02/lr-02-routing.md#声明式模型生成-url)
 
 控制器资源级模型作用域已通过三库 HTTP 和 SQLite／MySQL 的 Artisan 缓存启动验收。`resource!` 的模块动作发现、显式动作与直接处理器资源注册已通过 HTTP、Artisan 和三语示例。路由和资源的中间件元组、组、按类型排除、逐动作限额及 Tower `layer` 已通过 HTTP。全局 Tower 注册、文件范围和流式断连已实测。应用全局、Web 和 API 组的移除与替换已通过 HTTP 和 Artisan。Tower 顺序重试与取消已实现，并行下游调用的会话和请求作用域仍待对齐。 [资源作用域验收](audits/00-02/lr-02-routing.md#资源级模型绑定作用域) · [资源处理器验收](audits/00-02/lr-02-routing.md#资源处理器注册) · [中间件组合验收](audits/00-02/lr-02-routing.md#资源与路由的中间件组合) · [Tower 层验收](audits/00-02/lr-02-routing.md#tower-全局注册与响应兼容) · [应用与路由组编辑验收](audits/00-02/lr-02-routing.md#应用和路由组中间件编辑) · [Tower 重试与取消](audits/00-02/lr-02-routing.md#tower-下游重试与取消)

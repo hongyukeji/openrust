@@ -89,6 +89,57 @@ async fn zero_budget_accepts_only_an_empty_body() {
         Err(HttpError::PayloadTooLarge)
     ));
 }
+
+#[tokio::test]
+async fn wrapped_transport_body_errors_keep_their_status_and_remain_cached() {
+    let limited = Body::new(http_body_util::Limited::new(Body::from("payload"), 4));
+    let mut limited = request(Body::new(limited), None);
+    assert!(matches!(
+        limited.body_bytes_with_limit(8).await,
+        Err(HttpError::PayloadTooLarge)
+    ));
+    assert!(matches!(
+        limited.body_bytes().await,
+        Err(HttpError::PayloadTooLarge)
+    ));
+
+    let malformed = Body::from_stream(stream::once(async {
+        Err::<Vec<u8>, _>(std::io::Error::other("incomplete stream"))
+    }));
+    let mut malformed = request(malformed, None);
+    assert!(matches!(
+        malformed.body_bytes().await,
+        Err(HttpError::InvalidRequest)
+    ));
+}
+
+#[tokio::test]
+async fn streaming_routes_render_upstream_body_limit_as_payload_too_large() {
+    use openrust::{
+        foundation::configuration::Routing, http::StatusCode, routing::Router, testing::TestApp,
+    };
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().api(|router: &mut Router| {
+            router
+                .post("/stream", |mut request: Request| async move {
+                    let chunks = request.take_streaming_body()?;
+                    futures_util::TryStreamExt::try_collect::<Vec<_>>(chunks).await?;
+                    Ok::<_, HttpError>(StatusCode::NO_CONTENT)
+                })?
+                .streaming_body(8);
+            Ok(())
+        }))
+    })
+    .unwrap();
+
+    let limited = Body::new(http_body_util::Limited::new(Body::from("payload"), 4));
+    app.call(http::Request::post("/api/stream").body(limited).unwrap())
+        .await
+        .unwrap()
+        .assert_status(StatusCode::PAYLOAD_TOO_LARGE);
+}
+
 use futures_util::StreamExt as _;
 
 #[tokio::test]

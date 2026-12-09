@@ -8,7 +8,8 @@ use futures_util::{StreamExt as _, stream};
 use serde_json::{Map, Value};
 
 use crate::http::{
-    Body, HttpError, Method, Request, UploadedFile, UploadedFileValue, middleware::BodyLimits,
+    Body, HttpError, Method, Request, UploadedFile, UploadedFileValue, is_length_limit_error,
+    middleware::BodyLimits,
 };
 use crate::support::{
     Arr, ArrayKey, BackedEnum, Collection, EnumBacking as _, Fluent, InputDate, Stringable,
@@ -34,6 +35,16 @@ struct InputTransforms(Vec<Arc<InputTransform>>);
 pub(super) enum InputFailure {
     Invalid,
     Limit,
+}
+
+impl From<axum::Error> for InputFailure {
+    fn from(error: axum::Error) -> Self {
+        if is_length_limit_error(&error) {
+            Self::Limit
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 impl From<InputFailure> for HttpError {
@@ -1129,7 +1140,7 @@ impl Request {
         Ok(async_stream::try_stream! {
             let mut remaining = limit;
             while let Some(chunk) = futures_util::StreamExt::next(&mut body).await {
-                let chunk = chunk.map_err(|_| HttpError::InvalidRequest)?;
+                let chunk = chunk.map_err(InputFailure::from)?;
                 remaining = remaining.checked_sub(chunk.len()).ok_or(HttpError::PayloadTooLarge)?;
                 yield chunk;
             }
@@ -1335,7 +1346,7 @@ async fn collect(body: Body, limit: usize) -> Result<Bytes, InputFailure> {
     let mut first = Bytes::new();
     let mut combined = None;
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|_| InputFailure::Invalid)?;
+        let chunk = chunk.map_err(InputFailure::from)?;
         let current = combined.as_ref().map_or(first.len(), Vec::len);
         if chunk.len() > limit.saturating_sub(current) {
             return Err(InputFailure::Limit);

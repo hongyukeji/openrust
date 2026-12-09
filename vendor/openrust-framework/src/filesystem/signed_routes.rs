@@ -135,10 +135,7 @@ impl Handler for SignedFile {
                 let path = path.to_owned();
                 let mut oversized = false;
                 let stream = request.take_body().into_data_stream().map_err(|error| {
-                    let cause: &dyn std::error::Error = &error;
-                    oversized = std::iter::successors(Some(cause), |source| source.source())
-                        .take(32)
-                        .any(|source| source.is::<http_body_util::LengthLimitError>());
+                    oversized = crate::http::is_length_limit_error(&error);
                     std::io::Error::other(error)
                 });
                 let mut body = StreamReader::new(stream);

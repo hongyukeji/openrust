@@ -6885,6 +6885,7 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "http",
+ "http-body-util",
  "openrust-framework",
  "serde",
  "serde_json",

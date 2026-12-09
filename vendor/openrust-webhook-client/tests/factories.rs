@@ -730,7 +730,17 @@ async fn callback_routes_keep_their_raw_payload_budget_above_the_general_default
             .unwrap();
         app.call(request).await.unwrap().assert_status(expected);
     }
+    let body = Body::new(http_body_util::Limited::new(Body::from("payload"), 4));
+    let request = http::Request::post("/api/callback")
+        .header("content-type", "text/plain")
+        .body(body)
+        .unwrap();
+    app.call(request)
+        .await
+        .unwrap()
+        .assert_status(StatusCode::PAYLOAD_TOO_LARGE);
     let seen = trace.lock().unwrap();
+    assert_eq!(seen.iter().filter(|entry| **entry == "validate").count(), 1);
     assert_eq!(seen.iter().filter(|entry| **entry == "store").count(), 1);
     assert_eq!(seen.iter().filter(|entry| **entry == "dispatch").count(), 1);
 }
