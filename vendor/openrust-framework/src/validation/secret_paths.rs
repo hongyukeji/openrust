@@ -115,12 +115,18 @@ impl SecretPaths {
     pub(crate) fn json_password_errors<T: FromInput>(
         request: &Request,
         input: &Value,
+        discovered: BTreeSet<Vec<String>>,
     ) -> MessageBag {
         let mut secrets = Self {
             typed_passwords: Some(BTreeSet::new()),
             ..Self::default()
         };
         T::inspect_secrets(Some(input), &mut secrets);
+        for path in discovered {
+            secrets.prefix = path;
+            secrets.mark_typed_password();
+        }
+        secrets.prefix.clear();
         let mut errors = MessageBag::default();
         for path in secrets.typed_passwords.take().into_iter().flatten() {
             for (index, segment) in path.iter().take(path.len().saturating_sub(1)).enumerate() {

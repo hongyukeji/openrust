@@ -63,7 +63,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 - [x] **回访、重定向子串及验证字段断言**。原请求来源、字面字段、默认与具名表单、可解码 JSON 和旧显式入口完成 WSL2 Linux HTTP 与三语验收。macOS 与最终组合进入平台验收。 [回访及验证验收](audits/00-02/lr-02-http-testing.md#重定向回访与验证字段)
 
-- [ ] **已缓冲正文的原生 JSON 读取**。已接入 `Request::json<T>()` 及 `FromInput` 的 DTO 声明转换和密码字段登记。已实现已知 `Password` 类型的字节限制与容器确认字段脱敏。旧实例动态读取迁到 `json_field`。继续核对自定义 Serde 密码发现和平台验收。 [JSON 验收](audits/00-02/lr-02-validation.md#已缓冲正文的原生-json-读取)
+- [ ] **已缓冲正文的原生 JSON 读取**。已接入 `Request::json<T>()` 及 `FromInput` 的 DTO 声明转换和密码字段登记。已实现 `Password` 的字节限制、容器确认字段脱敏和自定义 Serde 字段的实际键登记。旧实例动态读取迁到 `json_field`。继续核对 Serde 独立中间值和平台验收。 [JSON 验收](audits/00-02/lr-02-validation.md#已缓冲正文的原生-json-读取)
 
 - [ ] **依赖与范围**。先用 LR-01 已验的路由装配、内核和服务解析。核对路由处理器及参数绑定、URL 与重定向、中间件、请求／响应、Cookie、Session、CSRF、认证与授权、Validation、`TestResponse`；旧验证及断言余项按固定 Rust 源码和测试重新裁决。
 - **验收标准**。以应用 HTTP 和公开测试消费者覆盖成功、验证失败、未登录与无权、会话隔离，以及 JSON、Cookie、路由重定向及其参数断言。共享 Session／Cookie 或路由装配有改动时，回归认证入门套件与既有控制器。

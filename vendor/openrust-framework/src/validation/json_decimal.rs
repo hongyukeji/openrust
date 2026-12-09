@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     ops::{Bound, Range},
     sync::Arc,
 };
@@ -9,7 +9,7 @@ use serde_json::{Number, Value};
 
 use crate::http::{HttpError, Request};
 
-use super::{Validate, decoded_input};
+use super::{Validate, decoded_input, json_password_trace::PasswordPaths};
 
 struct DecimalField<'body> {
     number: Number,
@@ -81,14 +81,35 @@ pub(crate) fn decode_exact_json<T: DeserializeOwned>(
     value: &Value,
     original: Option<(&[u8], &[Vec<String>])>,
 ) -> Result<T, HttpError> {
+    decode_json_body(value, original, None)
+}
+
+pub(crate) fn decode_json_with_passwords<T: DeserializeOwned>(
+    value: &Value,
+    original: Option<(&[u8], &[Vec<String>])>,
+) -> (Result<T, HttpError>, BTreeSet<Vec<String>>) {
+    let paths = PasswordPaths::default();
+    let result = decode_json_body(value, original, Some(&paths));
+    (result, paths.into_inner())
+}
+
+fn decode_json_body<T: DeserializeOwned>(
+    value: &Value,
+    original: Option<(&[u8], &[Vec<String>])>,
+    passwords: Option<&PasswordPaths>,
+) -> Result<T, HttpError> {
     let Some((raw, updated)) = original else {
-        return decoded_input::decode_json(value);
+        return decoded_input::decode_json(value, passwords);
     };
     let numbers = exact_numbers(value, raw, updated);
     if numbers.is_empty() {
-        return decoded_input::decode_json(value);
+        return decoded_input::decode_json(value, passwords);
     }
-    decoded_input::decode_json_losslessly(value, |candidate| encode_exact(candidate, &numbers))
+    decoded_input::decode_json_losslessly(
+        value,
+        |candidate| encode_exact(candidate, &numbers),
+        passwords,
+    )
 }
 
 fn exact_numbers<'a>(

@@ -1,10 +1,11 @@
 use std::fmt;
 
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, de::Visitor};
 use zeroize::Zeroizing;
 
 /// 类型化密码输入支持的最大 UTF-8 字节数。
 pub const MAX_PASSWORD_BYTES: usize = 72;
+pub(crate) const PASSWORD_NEWTYPE: &str = "__request_input_password";
 
 /// 用于输入和哈希的密码。其调试输出已脱敏，释放时清零缓冲区。
 #[derive(Clone)]
@@ -70,6 +71,31 @@ impl From<&Password> for Password {
 
 impl<'de> Deserialize<'de> for Password {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        String::deserialize(deserializer).map(Self::from)
+        struct PasswordVisitor;
+
+        impl<'de> Visitor<'de> for PasswordVisitor {
+            type Value = Password;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a string")
+            }
+
+            fn visit_newtype_struct<D: Deserializer<'de>>(
+                self,
+                inner: D,
+            ) -> Result<Password, D::Error> {
+                String::deserialize(inner).map(Password::from)
+            }
+
+            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Password, E> {
+                Ok(value.into())
+            }
+
+            fn visit_string<E: serde::de::Error>(self, value: String) -> Result<Password, E> {
+                Ok(value.into())
+            }
+        }
+
+        deserializer.deserialize_newtype_struct(PASSWORD_NEWTYPE, PasswordVisitor)
     }
 }

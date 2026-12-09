@@ -21,6 +21,7 @@ pub use driver::{ArgonConfig, BcryptConfig, ExecutionLimits};
 pub use facade::Hash;
 pub use hash_manager::HashManager;
 pub use hashing_service_provider::HashingServiceProvider;
+pub(crate) use password::PASSWORD_NEWTYPE;
 pub use password::{MAX_PASSWORD_BYTES, Password};
 pub use password_hash::PasswordHash;
 

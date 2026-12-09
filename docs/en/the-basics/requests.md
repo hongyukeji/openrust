@@ -166,7 +166,7 @@ In a handler that takes `Request` by value, use `request.json::<T>()?` to decode
 
 The synchronous method accepts `FromInput` types, including built-in scalars, collections of input types, and DTOs declared with `#[openrust::input]` or `#[derive(Deserialize, Validate)]`. Declared DTO transforms run during decoding. Declared password fields and their confirmations are redacted in request diagnostics, including when another field fails to decode. For a DTO that implements only Serde `Deserialize`, use `json_as::<T>().await?`.
 
-A typed `Password` accepts up to 72 UTF-8 bytes. Longer values produce a 422 error at the submitted field path, alongside other field decoding errors. When a root object carries a confirmation for a nested container, diagnostics redact the matching password inside that confirmation. A differently shaped confirmation is redacted as a whole.
+A typed `Password` accepts up to 72 UTF-8 bytes. Longer values produce a 422 error at the submitted field path, alongside other field decoding errors. When a root object carries a confirmation for a nested container, diagnostics redact the matching password inside that confirmation. A differently shaped confirmation is redacted as a whole. When a custom Serde field deserializer reads a `Password`, the request records the submitted JSON key for error reporting and redaction, even if the DTO stores the result as another type.
 
 #### Decimal JSON numbers {#decimal-json-numbers}
 

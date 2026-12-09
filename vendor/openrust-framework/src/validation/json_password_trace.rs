@@ -1,0 +1,357 @@
+use std::{cell::RefCell, collections::BTreeSet, fmt};
+
+use serde::de::{self, DeserializeSeed, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor};
+use serde_json::Value;
+
+/// 在 Serde 请求读取过程中记录密码类型实际消费的 JSON 路径。
+pub(super) type PasswordPaths = RefCell<BTreeSet<Vec<String>>>;
+
+#[derive(Clone, Copy)]
+struct Location<'a> {
+    value: Option<&'a Value>,
+    path: &'a [String],
+    passwords: &'a PasswordPaths,
+}
+
+impl<'a> Location<'a> {
+    fn child<'b>(&self, path: &'b [String], value: Option<&'b Value>) -> Location<'b>
+    where
+        'a: 'b,
+    {
+        Location {
+            path,
+            value,
+            passwords: self.passwords,
+        }
+    }
+
+    fn extend(self, key: &str) -> Vec<String> {
+        let mut path = self.path.to_vec();
+        path.push(key.to_owned());
+        path
+    }
+}
+
+pub(super) fn decoder<'a, D>(
+    inner: D,
+    value: &'a Value,
+    passwords: &'a PasswordPaths,
+) -> Trace<'a, D> {
+    Trace {
+        inner,
+        location: Location {
+            value: Some(value),
+            path: &[],
+            passwords,
+        },
+    }
+}
+
+pub(super) struct Trace<'a, T> {
+    inner: T,
+    location: Location<'a>,
+}
+
+macro_rules! decode {
+    ($($method:ident $(($($argument:ident: $ty:ty),+))?),+ $(,)?) => {$(
+        fn $method<V: Visitor<'de>>(
+            self, $($($argument: $ty,)+)? visitor: V,
+        ) -> Result<V::Value, Self::Error> {
+            self.inner.$method($($($argument,)+)? Trace {
+                inner: visitor,
+                location: self.location,
+            })
+        }
+    )+};
+}
+
+impl<'de, D: de::Deserializer<'de>> de::Deserializer<'de> for Trace<'_, D> {
+    type Error = D::Error;
+
+    decode!(
+        deserialize_any, deserialize_bool,
+        deserialize_i8, deserialize_i16, deserialize_i32, deserialize_i64, deserialize_i128,
+        deserialize_u8, deserialize_u16, deserialize_u32, deserialize_u64, deserialize_u128,
+        deserialize_f32, deserialize_f64, deserialize_char, deserialize_str, deserialize_string,
+        deserialize_bytes, deserialize_byte_buf, deserialize_option, deserialize_unit,
+        deserialize_unit_struct(name: &'static str), deserialize_seq, deserialize_tuple(len: usize),
+        deserialize_tuple_struct(name: &'static str, len: usize), deserialize_map,
+        deserialize_struct(name: &'static str, fields: &'static [&'static str]),
+        deserialize_enum(name: &'static str, variants: &'static [&'static str]),
+        deserialize_identifier, deserialize_ignored_any,
+    );
+
+    fn deserialize_newtype_struct<V: Visitor<'de>>(
+        self,
+        name: &'static str,
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        if name == crate::hash::PASSWORD_NEWTYPE {
+            self.location
+                .passwords
+                .borrow_mut()
+                .insert(self.location.path.to_vec());
+        }
+        self.inner.deserialize_newtype_struct(
+            name,
+            Trace {
+                inner: visitor,
+                location: self.location,
+            },
+        )
+    }
+
+    fn is_human_readable(&self) -> bool {
+        self.inner.is_human_readable()
+    }
+}
+
+macro_rules! visit_leaf {
+    ($($method:ident $(($ty:ty))?),+ $(,)?) => {$(
+        fn $method<E: de::Error>(self, $(value: $ty)?) -> Result<Self::Value, E> {
+            self.inner.$method($( { let value: $ty = value; value } )?)
+        }
+    )+};
+}
+
+impl<'de, V: Visitor<'de>> Visitor<'de> for Trace<'_, V> {
+    type Value = V::Value;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.inner.expecting(formatter)
+    }
+
+    visit_leaf!(
+        visit_bool(bool),
+        visit_i8(i8),
+        visit_i16(i16),
+        visit_i32(i32),
+        visit_i64(i64),
+        visit_i128(i128),
+        visit_u8(u8),
+        visit_u16(u16),
+        visit_u32(u32),
+        visit_u64(u64),
+        visit_u128(u128),
+        visit_f32(f32),
+        visit_f64(f64),
+        visit_char(char),
+        visit_str(&str),
+        visit_borrowed_str(&'de str),
+        visit_string(String),
+        visit_bytes(&[u8]),
+        visit_borrowed_bytes(&'de [u8]),
+        visit_byte_buf(Vec<u8>),
+        visit_none,
+        visit_unit,
+    );
+
+    fn visit_some<D: de::Deserializer<'de>>(self, inner: D) -> Result<V::Value, D::Error> {
+        self.inner.visit_some(Trace {
+            inner,
+            location: self.location,
+        })
+    }
+
+    fn visit_newtype_struct<D: de::Deserializer<'de>>(
+        self,
+        inner: D,
+    ) -> Result<V::Value, D::Error> {
+        self.inner.visit_newtype_struct(Trace {
+            inner,
+            location: self.location,
+        })
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, inner: A) -> Result<V::Value, A::Error> {
+        self.inner.visit_seq(Sequence {
+            trace: Trace {
+                inner,
+                location: self.location,
+            },
+            next: 0,
+        })
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, inner: A) -> Result<V::Value, A::Error> {
+        self.inner.visit_map(Mapping {
+            trace: Trace {
+                inner,
+                location: self.location,
+            },
+            entries: self
+                .location
+                .value
+                .and_then(Value::as_object)
+                .map(|fields| fields.iter()),
+            current: None,
+        })
+    }
+
+    fn visit_enum<A: EnumAccess<'de>>(self, inner: A) -> Result<V::Value, A::Error> {
+        self.inner.visit_enum(Trace {
+            inner,
+            location: self.location,
+        })
+    }
+}
+
+impl<'de, S: DeserializeSeed<'de>> DeserializeSeed<'de> for Trace<'_, S> {
+    type Value = S::Value;
+
+    fn deserialize<D: de::Deserializer<'de>>(self, inner: D) -> Result<S::Value, D::Error> {
+        self.inner.deserialize(Trace {
+            inner,
+            location: self.location,
+        })
+    }
+}
+
+struct Sequence<'a, A> {
+    trace: Trace<'a, A>,
+    next: usize,
+}
+
+impl<'de, A: SeqAccess<'de>> SeqAccess<'de> for Sequence<'_, A> {
+    type Error = A::Error;
+
+    fn next_element_seed<S: DeserializeSeed<'de>>(
+        &mut self,
+        inner: S,
+    ) -> Result<Option<S::Value>, A::Error> {
+        let path = self.trace.location.extend(&self.next.to_string());
+        let value = self
+            .trace
+            .location
+            .value
+            .and_then(|array| array.get(self.next));
+        let item = self.trace.inner.next_element_seed(Trace {
+            inner,
+            location: self.trace.location.child(&path, value),
+        })?;
+        self.next += 1;
+        Ok(item)
+    }
+
+    fn size_hint(&self) -> Option<usize> {
+        self.trace.inner.size_hint()
+    }
+}
+
+struct Mapping<'a, A> {
+    trace: Trace<'a, A>,
+    entries: Option<serde_json::map::Iter<'a>>,
+    current: Option<(&'a String, &'a Value)>,
+}
+
+impl<'de, A: MapAccess<'de>> MapAccess<'de> for Mapping<'_, A> {
+    type Error = A::Error;
+
+    fn next_key_seed<S: DeserializeSeed<'de>>(
+        &mut self,
+        seed: S,
+    ) -> Result<Option<S::Value>, A::Error> {
+        self.current = self.entries.as_mut().and_then(Iterator::next);
+        self.trace.inner.next_key_seed(seed)
+    }
+
+    fn next_value_seed<S: DeserializeSeed<'de>>(&mut self, inner: S) -> Result<S::Value, A::Error> {
+        let Some((key, value)) = self.current.take() else {
+            return self.trace.inner.next_value_seed(inner);
+        };
+        let path = self.trace.location.extend(key);
+        self.trace.inner.next_value_seed(Trace {
+            inner,
+            location: self.trace.location.child(&path, Some(value)),
+        })
+    }
+
+    fn size_hint(&self) -> Option<usize> {
+        self.trace.inner.size_hint()
+    }
+}
+
+impl<'a, 'de, A: EnumAccess<'de>> EnumAccess<'de> for Trace<'a, A> {
+    type Error = A::Error;
+    type Variant = Trace<'a, A::Variant>;
+
+    fn variant_seed<S: DeserializeSeed<'de>>(
+        self,
+        seed: S,
+    ) -> Result<(S::Value, Self::Variant), A::Error> {
+        let (tag, variant) = self.inner.variant_seed(seed)?;
+        Ok((
+            tag,
+            Trace {
+                inner: variant,
+                location: self.location,
+            },
+        ))
+    }
+}
+
+impl<'de, A: VariantAccess<'de>> VariantAccess<'de> for Trace<'_, A> {
+    type Error = A::Error;
+
+    fn unit_variant(self) -> Result<(), A::Error> {
+        self.inner.unit_variant()
+    }
+
+    fn newtype_variant_seed<S: DeserializeSeed<'de>>(self, inner: S) -> Result<S::Value, A::Error> {
+        let Some((key, value)) = self
+            .location
+            .value
+            .and_then(Value::as_object)
+            .and_then(|fields| fields.iter().next())
+        else {
+            return self.inner.newtype_variant_seed(inner);
+        };
+        let path = self.location.extend(key);
+        self.inner.newtype_variant_seed(Trace {
+            inner,
+            location: self.location.child(&path, Some(value)),
+        })
+    }
+
+    fn tuple_variant<V: Visitor<'de>>(self, len: usize, inner: V) -> Result<V::Value, A::Error> {
+        let Some((key, value)) = self
+            .location
+            .value
+            .and_then(Value::as_object)
+            .and_then(|fields| fields.iter().next())
+        else {
+            return self.inner.tuple_variant(len, inner);
+        };
+        let path = self.location.extend(key);
+        self.inner.tuple_variant(
+            len,
+            Trace {
+                inner,
+                location: self.location.child(&path, Some(value)),
+            },
+        )
+    }
+
+    fn struct_variant<V: Visitor<'de>>(
+        self,
+        fields: &'static [&'static str],
+        inner: V,
+    ) -> Result<V::Value, A::Error> {
+        let Some((key, value)) = self
+            .location
+            .value
+            .and_then(Value::as_object)
+            .and_then(|fields| fields.iter().next())
+        else {
+            return self.inner.struct_variant(fields, inner);
+        };
+        let path = self.location.extend(key);
+        self.inner.struct_variant(
+            fields,
+            Trace {
+                inner,
+                location: self.location.child(&path, Some(value)),
+            },
+        )
+    }
+}

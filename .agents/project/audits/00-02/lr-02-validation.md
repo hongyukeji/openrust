@@ -703,3 +703,11 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 基于 `f473eaf06` 的候选快照在 WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test typed_json --test typed_credentials --no-fail-fast -j 1`，通过 3 项。经实际 Artisan 启动的 TCP 应用验收 72 和 74 字节的多字节值、根标量、数组密码别名与其他字段同时失败，以及同结构与异结构确认值的脱敏。保留正常请求正文的 128 字节测试上限，首次超限的确认夹具缩短后复验通过。三语站点与两个挂载路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-json-password-limit/`。
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
+
+#### 自定义 Serde 字段的密码识别
+
+同步 JSON 的 Serde 适配器观察 `Password` 读取标记，沿实际提交的映射键、数组索引和外部枚举标签登记路径。普通 JSON 解码、保留 Decimal 字面量的解码和错误恢复共用此过程。解码器可将读取结果存为另一种 Rust 类型，脱敏和字节上限仍按实际键处理。同值的其他输入保持可见。Serde 把数据完全缓冲到独立中间值后再进行的读取继续核对，声明式路径仍由 DTO 元数据登记。
+
+基于 `e2cf5fc5b` 的候选快照在 WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test typed_json --test typed_credentials --no-fail-fast -j 1`，通过 3 项。经 Artisan 启动的 TCP 应用验收自定义解码器将密码存为字符串、Serde 别名、转义文本、同值普通字段、精确 Decimal，以及先遇到另一个字段错误时仍定位密码并合并 422。三语站点与两个挂载路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-json-dynamic-password/`。
+
+全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。

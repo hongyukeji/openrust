@@ -1,7 +1,8 @@
 use std::ops::{Deref, DerefMut};
 
 use crate::validation::{
-    FromInput, ValidationException, decode_exact_json, secret_paths::SecretPaths,
+    FromInput, ValidationException, decode_exact_json, decode_json_with_passwords,
+    secret_paths::SecretPaths,
 };
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -89,8 +90,8 @@ impl Request {
     /// 解码已读取的 JSON 正文。借用请求的中间件可先调用 `load_input`。
     pub fn json<T: FromInput>(&self) -> Result<T, HttpError> {
         let input = self.buffered_json_decode_input()?;
-        let password_errors = SecretPaths::json_password_errors::<T>(self, &input.value);
-        let decoded = decode_exact_json(&input.value, input.original);
+        let (decoded, passwords) = decode_json_with_passwords(&input.value, input.original);
+        let password_errors = SecretPaths::json_password_errors::<T>(self, &input.value, passwords);
         if password_errors.is_empty() {
             return decoded;
         }

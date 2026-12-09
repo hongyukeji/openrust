@@ -9,7 +9,12 @@ use crate::{
     support::MessageBag,
 };
 
-use super::{Validate, form_value::FormValue, path, validator};
+use super::{
+    Validate,
+    form_value::FormValue,
+    json_password_trace::{self, PasswordPaths},
+    path, validator,
+};
 
 pub(super) fn decode_input<T: DeserializeOwned + Validate>(
     input: &Value,
@@ -29,24 +34,40 @@ pub(super) fn decode_input<T: DeserializeOwned + Validate>(
     result.map_err(DecodeFailure::with_presentation::<T>)
 }
 
-pub(super) fn decode_json<T: DeserializeOwned>(source: &Value) -> Result<T, HttpError> {
-    let first = match decode_detailed::<T, _>(source) {
+pub(super) fn decode_json<T: DeserializeOwned>(
+    source: &Value,
+    passwords: Option<&PasswordPaths>,
+) -> Result<T, HttpError> {
+    let decode = |candidate: &Value| match passwords {
+        Some(paths) => {
+            decode_detailed::<T, _>(json_password_trace::decoder(candidate, candidate, paths))
+        }
+        None => decode_detailed::<T, _>(candidate),
+    };
+    let first = match decode(source) {
         Ok(value) => return Ok(value),
         Err(failure) => failure,
     };
-    Err(json_decode_error(source, first, |candidate| {
-        decode_detailed::<T, _>(candidate)
-    }))
+    Err(json_decode_error(source, first, decode))
 }
 
 pub(super) fn decode_json_losslessly<T: DeserializeOwned>(
     source: &Value,
     encode: impl Fn(&Value) -> String,
+    passwords: Option<&PasswordPaths>,
 ) -> Result<T, HttpError> {
     let decode = |candidate: &Value| {
         let json = encode(candidate);
         let mut decoder = serde_json::Deserializer::from_str(&json);
-        serde_path_to_error::deserialize(&mut decoder).map_err(|error| {
+        let decoded = match passwords {
+            Some(paths) => serde_path_to_error::deserialize(json_password_trace::decoder(
+                &mut decoder,
+                candidate,
+                paths,
+            )),
+            None => serde_path_to_error::deserialize(&mut decoder),
+        };
+        decoded.map_err(|error| {
             let inner = error.inner();
             let message = inner.to_string();
             let suffix = format!(" at line {} column {}", inner.line(), inner.column());

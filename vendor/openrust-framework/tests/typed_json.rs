@@ -136,6 +136,38 @@ async fn buffered_password(request: Request) -> Result<Json<usize>, HttpError> {
     Ok(Json(value.as_str().len()))
 }
 
+fn decode_proof<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<String, D::Error> {
+    let proof = openrust::hash::Password::deserialize(decoder)?;
+    Ok(proof.as_str().to_owned())
+}
+
+#[openrust::input]
+struct DynamicCredential {
+    #[serde(alias = "wire", deserialize_with = "decode_proof")]
+    proof: String,
+    amount: Decimal,
+    label: String,
+}
+
+async fn buffered_dynamic_credentials(request: Request) -> Result<Response, HttpError> {
+    let decoded = request.json::<DynamicCredential>();
+    let snapshot = format!("{request:?}");
+    match decoded {
+        Ok(credential) => {
+            assert_eq!(credential.proof, credential.label);
+            Response::json(
+                StatusCode::OK,
+                json!({"amount": credential.amount, "snapshot": snapshot}),
+            )
+        }
+        Err(HttpError::Validation(error)) => Response::json(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"snapshot": snapshot, "errors": error.errors().messages()}),
+        ),
+        Err(error) => Err(error),
+    }
+}
+
 fn after_load(request: &mut Request) -> HttpFuture<'_, Result<Json<Vec<Post>>, HttpError>> {
     Box::pin(async move {
         request.load_input().await?;
@@ -182,6 +214,10 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/buffered-credentials", buffered_credentials)?;
     router.post("/buffered-credential-group", buffered_credential_group)?;
     router.post("/buffered-password", buffered_password)?;
+    router.post(
+        "/buffered-dynamic-credentials",
+        buffered_dynamic_credentials,
+    )?;
     router.post("/after-load", after_load)?;
     router.post("/without-load", without_load)?;
     router.post("/buffered-after-replace", buffered_after_replace)?;
@@ -485,6 +521,39 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
         assert_eq!(snapshot.matches("[redacted]").count(), 2, "{snapshot}");
         assert_eq!(body["label"], "mixed");
     }
+    let reply = post(
+        address,
+        "/api/buffered-dynamic-credentials",
+        "application/json",
+        r#"{"wire":"mat\u0063h","amount":9007199254740993.250,"label":"match"}"#,
+        200,
+    )
+    .await;
+    let body = json_body(&reply);
+    assert_eq!(body["amount"], "9007199254740993.250");
+    let snapshot = body["snapshot"].as_str().unwrap();
+    assert_eq!(snapshot.matches("[redacted]").count(), 1, "{snapshot}");
+    assert_eq!(snapshot.matches("\"match\"").count(), 1, "{snapshot}");
+    let password = "é".repeat(37);
+    let reply = post(
+        address,
+        "/api/buffered-dynamic-credentials",
+        "application/json",
+        &format!(r#"{{"amount":0,"label":false,"wire":"{password}"}}"#),
+        422,
+    )
+    .await;
+    let body = json_body(&reply);
+    let snapshot = body["snapshot"].as_str().unwrap();
+    assert!(!snapshot.contains(&password));
+    assert_eq!(snapshot.matches("[redacted]").count(), 1, "{snapshot}");
+    assert!(body["errors"]["label"].is_array());
+    assert!(
+        body["errors"]["wire"][0]
+            .as_str()
+            .unwrap()
+            .contains("72 bytes")
+    );
     post(address, "/api/buffered-batch", "application/json", "", 400).await;
     post(address, "/api/buffered-batch", "application/json", "[", 400).await;
     post(
