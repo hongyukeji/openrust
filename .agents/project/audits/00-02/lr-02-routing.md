@@ -182,6 +182,16 @@ WSL2／Rust 1.95.0 的 SQLite 路由套件通过 3 项。声明式直取的实�
 
 根应用与框架的 597 个测试目标通过编译检查。全工作区格式检查通过，定向 Clippy 沿用六类已有诊断例外。隔离 Linux 构建盘在持有 Cargo 锁后删除了四个已被替代的编译文件，空闲空间由 599 MiB 恢复到约 1.7 GiB。
 
+### Tower 全局注册与响应兼容
+
+核对固定 Laravel Rust `MiddlewareConfig::{append, prepend}`、应用装配的 `global.apply_to_router` 与内核的健康探测分流。`with_middleware` 的全局注册接收 `IntoMiddleware`，包括 Tower 层、原生实例、元组和组。OpenRust 已有的命名别名与组在 HTTP 启动时展开，未知名称导致启动错误。默认中间件位于前置和追加项之间，应用的正文限额和超时从已装配的栈读取。健康探测保留独立入口。
+
+Tower 层收到已经准备的文件和字节范围响应。延迟文件打开失败时，保留原有的非文件响应头，并交由应用的异常处理。流式正文继续逐块发送，断连时在原请求作用域释放。配置级全局、Web 和 API 联动的 `remove`／`replace`，以及可重复调用内层的 Tower 服务语义仍待核对。
+
+基于 `d28886914` 叠加本批源码，在 WSL2／Rust 1.95.0 通过 `request_route_limits`、`native_file_response`、`stream_response_scope`、`health_routing` 和 `middleware_lifecycle` 共 22 项。覆盖全局前置与追加顺序、404 和短路响应、未知别名启动错误、413、文件 Range／HEAD、发送后文件清理，以及真实 TCP 断连清理。优雅退出夹具修正了单线程 libtest 在同一行输出用例名和监听地址时的地址读取，复验通过。全工作区格式、三语示例编译、站点构建及六项浏览器访问通过。日志位于 `target/tmp/rel-v01-wsl/lr02-global-tower/`。
+
+五组定向 Clippy 通过并沿用六类已有诊断例外。根应用与框架启用 `inertia,sanctum,fortify` 时，600 个测试目标通过锁定依赖的编译检查。为隔离 Linux 编译盘腾出空间，持 Cargo 锁回收了两个上一批测试二进制，共 424,214,360 字节。
+
 ## 路由处理器诊断
 
 对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。

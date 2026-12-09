@@ -166,7 +166,7 @@ impl MiddlewareGroup {
 /// Configures global and route middleware during application assembly.
 #[derive(Clone)]
 pub struct Middleware {
-    pub(crate) global: Vec<Arc<dyn HttpMiddleware>>,
+    pub(crate) global: Vec<MiddlewareEntry>,
     pub(crate) prepended: usize,
     pub(crate) maintenance_exceptions: Vec<String>,
     pub(crate) registry: MiddlewareRegistry,
@@ -365,14 +365,18 @@ impl Middleware {
         self
     }
 
-    pub fn append(&mut self, middleware: Arc<dyn HttpMiddleware>) -> &mut Self {
-        self.global.push(middleware);
+    /// 将中间件加到应用的全局栈末尾，按声明顺序执行。
+    pub fn append(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
+        self.global
+            .extend(middleware.into_group().into_route_entries());
         self
     }
 
-    pub fn prepend(&mut self, middleware: Arc<dyn HttpMiddleware>) -> &mut Self {
-        self.global.insert(0, middleware);
-        self.prepended += 1;
+    /// 将中间件加到应用的全局栈开头，按声明顺序执行。
+    pub fn prepend(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
+        let entries = middleware.into_group().into_route_entries();
+        self.prepended += entries.len();
+        self.global.splice(0..0, entries);
         self
     }
 

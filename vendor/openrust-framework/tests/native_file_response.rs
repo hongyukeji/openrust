@@ -213,3 +213,67 @@ async fn native_response_can_compose_a_file_before_the_http_boundary_opens_it() 
         .assert_status(StatusCode::NOT_FOUND)
         .assert_header("x-file-middleware", "seen");
 }
+
+#[tokio::test]
+async fn tower_layers_receive_prepared_files_and_rendered_file_errors() {
+    use openrust::http::{Response, layer};
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().api(|| {
+            let stamp = axum::middleware::from_fn(
+                |request: axum::extract::Request, next: axum::middleware::Next| async move {
+                    let mut response = next.run(request).await;
+                    let status = http::HeaderValue::from(response.status().as_u16());
+                    response.headers_mut().insert("x-layer-status", status);
+                    response
+                },
+            );
+            Route::get("/report", || File::download("report.txt"))?
+                .middleware(layer(stamp.clone()))?;
+            Route::get("/missing", || {
+                Response::new(File::new("missing.txt")).with_header("x-file", "kept")
+            })?
+            .middleware(layer(stamp.clone()))?;
+            Route::get("/disposable", || {
+                File::download("disposable.txt").delete_after_send()
+            })?
+            .middleware(layer(stamp))?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let base = app.app().base_path().to_owned();
+    std::fs::write(base.join("report.txt"), "0123456789").unwrap();
+    let disposable = base.join("disposable.txt");
+    std::fs::write(&disposable, "disposable").unwrap();
+
+    app.get("/api/report")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_download("report.txt")
+        .assert_header("x-layer-status", "200")
+        .assert_content("0123456789");
+    for (method, content) in [("GET", "234"), ("HEAD", "")] {
+        app.call(request(method, "/api/report", "range", "bytes=2-4"))
+            .await
+            .unwrap()
+            .assert_status(StatusCode::PARTIAL_CONTENT)
+            .assert_header("x-layer-status", "206")
+            .assert_header("content-range", "bytes 2-4/10")
+            .assert_header("content-length", "3")
+            .assert_content(content);
+    }
+    app.get("/api/missing")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::NOT_FOUND)
+        .assert_header("x-layer-status", "404")
+        .assert_header("x-file", "kept");
+    app.get("/api/disposable")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("disposable");
+    assert!(!disposable.exists());
+}

@@ -121,19 +121,33 @@ multipart 表單須把 `_method` 放在第一個檔案欄位前。未宣告長�
 
 ## Tower 層 {#tower-layers}
 
-用 `openrust::http::layer` 包裝服務錯誤型別為 `Infallible` 的 Tower 層，可將它加入單一路由、路由群組或資源動作。Tower 層接收原生 HTTP 請求。請求繼續向下傳遞時，處理器在目前應用和請求作用域內執行。可用 `without_middleware_type` 按實際層型別排除繼承的層。
+用 `openrust::http::layer` 包裝服務錯誤型別為 `Infallible` 的 Tower 層，可套用至單一路由、路由群組、資源動作或全域中介層堆疊。在 `with_middleware` 中透過 `prepend` 或 `append` 註冊全域層。全域層也處理路由錯誤回應，GET 和 HEAD 健康探測會略過全域堆疊。Tower 層傳遞原生 HTTP 請求時，處理器會在目前應用和請求作用域內執行。可用 `without_middleware_type` 按層型別排除繼承的路由層。
+
+檔案回應交給 Tower 層前已準備好位元組範圍等回應標頭，檔案無法使用時交給層的是已轉譯的錯誤回應。串流回應仍會分塊提供本文。
 
 ```rust
-use openrust::{http::{Body, layer}, routing::{Router, RoutingError}};
+use openrust::{
+    foundation::configuration::ApplicationBuilder,
+    http::{Body, layer},
+    routing::{Router, RoutingError},
+};
 use tower::util::MapRequestLayer;
 
+fn stamp(mut request: http::Request<Body>) -> http::Request<Body> {
+    request.headers_mut().insert("x-app", "notes".parse().unwrap());
+    request
+}
+
 fn routes(route: &mut Router) -> Result<(), RoutingError> {
-    let stamp = MapRequestLayer::new(|mut request: http::Request<Body>| {
-        request.headers_mut().insert("x-app", "notes".parse().unwrap());
-        request
-    });
-    route.get("/status", || async { "Up" })?.middleware(layer(stamp));
+    route.get("/status", || async { "Up" })?
+        .middleware(layer(MapRequestLayer::new(stamp)));
     Ok(())
+}
+
+fn configure_global(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder.with_middleware(|middleware| {
+        middleware.prepend(layer(MapRequestLayer::new(stamp)));
+    })
 }
 ```
 

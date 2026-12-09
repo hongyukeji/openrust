@@ -94,7 +94,7 @@ async fn streaming_body_reuses_the_handler_scope_and_releases_it_on_completion()
 }
 
 #[tokio::test]
-async fn real_http_disconnect_drops_the_body_inside_its_original_scope() {
+async fn real_http_disconnect_drops_the_tower_layered_body_inside_its_original_scope() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     struct BodyObserver(Arc<ScopedResource>, Arc<AtomicUsize>);
@@ -135,7 +135,16 @@ async fn real_http_disconnect_drops_the_body_inside_its_original_scope() {
                         );
                         Streamed::new(body)
                     }
-                })?;
+                })?
+                .middleware(openrust::http::layer(axum::middleware::from_fn(
+                    |request: axum::extract::Request, next: axum::middleware::Next| async move {
+                        let mut response = next.run(request).await;
+                        response
+                            .headers_mut()
+                            .insert("x-tower-stream", http::HeaderValue::from_static("ready"));
+                        response
+                    },
+                )))?;
                 Ok(())
             }))
     })
@@ -166,6 +175,7 @@ async fn real_http_disconnect_drops_the_body_inside_its_original_scope() {
             received.extend_from_slice(&buffer[..count]);
         }
         assert!(received.starts_with(b"HTTP/1.1 200"));
+        assert!(String::from_utf8_lossy(&received).contains("x-tower-stream: ready\r\n"));
         assert_eq!(bodies.load(Ordering::Relaxed), 0);
         assert_eq!(resources.load(Ordering::Relaxed), 0);
         drop(client);

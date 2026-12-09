@@ -251,7 +251,7 @@ impl MiddlewareRegistry {
         Some(middleware)
     }
 
-    fn expand<'a>(
+    pub(crate) fn expand<'a>(
         &self,
         entries: impl IntoIterator<Item = &'a MiddlewareEntry>,
         groups: &HashMap<String, MiddlewareStack>,

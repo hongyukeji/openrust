@@ -169,6 +169,103 @@ async fn tower_layer_forwards_resources_and_can_be_excluded_by_type() {
     }
 }
 
+#[tokio::test]
+async fn global_tower_layers_wrap_routes_and_routing_errors_in_declaration_order() {
+    use axum::{extract::Request as TowerRequest, middleware::Next as TowerNext};
+
+    let trace = |label: &'static str| {
+        layer(axum::middleware::from_fn(
+            move |mut request: TowerRequest, next: TowerNext| async move {
+                let label = ::http::HeaderValue::from_static(label);
+                request.headers_mut().append("x-layer-order", label.clone());
+                let mut response = next.run(request).await;
+                response.headers_mut().append("x-layer-order", label);
+                response
+            },
+        ))
+    };
+    let first = trace("first");
+    let last = trace("last");
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_middleware(move |middleware| {
+                middleware
+                    .prepend((first, layer(InspectLayer)))
+                    .append(MiddlewareGroup::new().with(("global-limit", last)))
+                    .alias("global-limit", Arc::new(LimitBody::bytes(8)));
+            })
+            .with_routing(
+                Routing::default()
+                    .health("/ready")
+                    .routes(|router: &mut Router| {
+                        router.post("/items/{item}", layered_item)?;
+                        Ok(())
+                    }),
+            )
+    })
+    .unwrap();
+
+    for (method, path, header, status, order) in [
+        ("POST", "/items/42", "x-rewrite", 200, vec!["last", "first"]),
+        ("GET", "/missing", "x-other", 404, vec!["last", "first"]),
+        ("POST", "/items/42", "x-short-circuit", 403, vec!["first"]),
+        ("GET", "/ready", "x-short-circuit", 200, vec![]),
+    ] {
+        let response = app
+            .call(
+                ::http::Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header(header, "1")
+                    .body(Body::from("old"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        response.assert_status(status);
+        assert_eq!(
+            response
+                .headers()
+                .get_all("x-layer-order")
+                .iter()
+                .map(|value| value.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            order,
+        );
+        if header == "x-rewrite" {
+            response.assert_exact_json(json!(["42", "visible", "new"]));
+        }
+    }
+
+    app.call(
+        ::http::Request::post("/items/42")
+            .header("content-length", "9")
+            .body(Body::from("too large"))
+            .unwrap(),
+    )
+    .await
+    .unwrap()
+    .assert_status(StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn unknown_global_middleware_alias_fails_http_bootstrap() {
+    use openrust::foundation::BootstrapError;
+
+    let app = TestApp::create(|builder| {
+        builder.with_middleware(|middleware| {
+            middleware.append("unknown-global");
+        })
+    })
+    .unwrap();
+    assert!(matches!(
+        app.http_kernel().bootstrap().await,
+        Err(BootstrapError::RoutingFailed {
+            source: RoutingError::UnknownMiddleware { name },
+        }) if name == "unknown-global",
+    ));
+}
+
 fn layered_session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let visits = request

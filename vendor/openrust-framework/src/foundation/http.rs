@@ -35,7 +35,8 @@ use super::{Application, BootstrapError, configuration::Middleware};
 use crate::{
     concurrency::DeferredCallbacks,
     contracts::{
-        container::Container as _, foundation::Application as _, http, routing::Handler as _,
+        container::Container as _, foundation::Application as _, http,
+        http::Middleware as HttpMiddleware, routing::Handler as _,
     },
     http::{
         HttpFuture, Method, Next, Request, RequestParts, Response, ResponseParts, StatusCode,
@@ -49,6 +50,7 @@ use crate::{
 pub struct Kernel {
     application: Application,
     middleware: Middleware,
+    global: Vec<Arc<dyn HttpMiddleware>>,
     views: Option<Arc<Factory>>,
     browser_logs: Option<Arc<crate::log::browser::Control>>,
     timeout: Timeout,
@@ -78,8 +80,9 @@ impl Kernel {
             views: None,
             browser_logs: None,
             application,
-            timeout: Timeout::closest(&middleware.global).unwrap_or(Timeout::DEFAULT),
-            body_limits: BodyLimits::closest(&middleware.global),
+            timeout: Timeout::DEFAULT,
+            body_limits: BodyLimits::default(),
+            global: Vec::new(),
             middleware,
             ready: false,
             termination_tasks: TaskTracker::new(),
@@ -256,6 +259,11 @@ impl Kernel {
                     }
                 }
                 self.middleware.configure_web(config.as_ref())?;
+                let (prepended, appended) =
+                    self.middleware.global.split_at(self.middleware.prepended);
+                let groups = self.middleware.registry.resolve_groups()?;
+                let mut global = self.middleware.registry.expand(prepended, &groups)?;
+                let appended = self.middleware.registry.expand(appended, &groups)?;
                 let cors = crate::http::middleware::HandleCors::from_config(
                     config.get("cors"),
                     &self.middleware.cors_skip_callbacks,
@@ -299,41 +307,32 @@ impl Kernel {
                     "router",
                     crate::container::ServiceKey::typed::<crate::routing::Router>(),
                 )?;
-                let maintenance_index = self.middleware.prepended + usize::from(cors.is_some());
-                if let Some(cors) = cors {
-                    self.middleware
-                        .global
-                        .insert(self.middleware.prepended, Arc::new(cors));
-                }
-                self.middleware.global.insert(
-                    maintenance_index,
-                    Arc::new(
-                        middleware::PreventRequestsDuringMaintenance::for_application(
-                            Arc::downgrade(&self.application.container_handle()),
-                            std::mem::take(&mut self.middleware.maintenance_exceptions),
-                        ),
-                    ),
-                );
-                self.middleware
-                    .global
-                    .insert(maintenance_index + 1, Arc::new(SpoofMethods));
-                self.middleware.global.insert(
-                    maintenance_index + 2,
-                    Arc::new(std::mem::take(&mut self.middleware.trim_strings)),
-                );
-                self.middleware.global.insert(
-                    maintenance_index + 3,
-                    Arc::new(std::mem::take(&mut self.middleware.empty_strings_to_null)),
-                );
                 if self
                     .application
                     .shared
                     .prefer_json
                     .load(std::sync::atomic::Ordering::Acquire)
                 {
-                    self.middleware
-                        .prepend(Arc::new(crate::http::middleware::PrefersJsonResponses));
+                    global.insert(0, Arc::new(crate::http::middleware::PrefersJsonResponses));
                 }
+                if let Some(cors) = cors {
+                    global.push(Arc::new(cors));
+                }
+                global.push(Arc::new(
+                    middleware::PreventRequestsDuringMaintenance::for_application(
+                        Arc::downgrade(&self.application.container_handle()),
+                        std::mem::take(&mut self.middleware.maintenance_exceptions),
+                    ),
+                ));
+                global.push(Arc::new(SpoofMethods));
+                global.push(Arc::new(std::mem::take(&mut self.middleware.trim_strings)));
+                global.push(Arc::new(std::mem::take(
+                    &mut self.middleware.empty_strings_to_null,
+                )));
+                global.extend(appended);
+                self.timeout = Timeout::closest(&global).unwrap_or(Timeout::DEFAULT);
+                self.body_limits = BodyLimits::closest(&global);
+                self.global = global;
                 self.ready = true;
             }
             Ok(())
@@ -510,7 +509,7 @@ impl http::Kernel for Kernel {
                                     }
                                     Ok(()) => {
                                         Next::new(
-                                            &self.middleware.global,
+                                            &self.global,
                                             self.routes
                                                 .as_deref()
                                                 .expect("ready kernel has routes"),
@@ -551,8 +550,7 @@ impl http::Kernel for Kernel {
                 let mut middleware = std::mem::take(&mut request.route_terminators);
                 if !health {
                     middleware.extend(
-                        self.middleware
-                            .global
+                        self.global
                             .iter()
                             .filter(|middleware| middleware.terminable().is_some())
                             .cloned(),

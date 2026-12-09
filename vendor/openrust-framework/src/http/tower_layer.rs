@@ -18,7 +18,7 @@ use crate::{
     routing::MiddlewareEntry,
 };
 
-/// 将 Tower 层注册到路由的中间件栈。
+/// 将 Tower 层注册到路由或应用的全局中间件栈。
 #[derive(Clone, Debug)]
 pub struct Layer<L>(L);
 
@@ -116,7 +116,12 @@ impl Middleware for RouteLayer {
                 let downstream = async {
                     let mut response = next.run(request).await;
                     if let Err(error) = response.resolve_pending_file().await {
-                        response = Next::render_error(request, error).await;
+                        let mut rendered = Next::render_error(request, error).await;
+                        rendered.preserve_non_file_headers(&response);
+                        if let Err(error) = rendered.resolve_pending_file().await {
+                            rendered = error.bare_response();
+                        }
+                        response = rendered;
                     }
                     response.prepare_binary_file(request.method(), request.headers());
                     let _ = respond.send(response.into_tower_response());

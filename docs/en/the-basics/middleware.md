@@ -121,19 +121,33 @@ For multipart forms, place `_method` before the first file. For URL-encoded form
 
 ## Tower layers {#tower-layers}
 
-Wrap an infallible Tower layer with `openrust::http::layer` to use it on a route, route group, or resource action. The layer receives the native HTTP request. If it forwards the request, the handler runs in the existing application and request scope. Use the underlying layer type with `without_middleware_type` to exclude an inherited layer.
+Wrap an infallible Tower layer with `openrust::http::layer` to apply it to a route, route group, resource action, or the application's global stack. Register global layers in `with_middleware` with `prepend` or `append`. They also wrap routing error responses. GET and HEAD health probes bypass the global stack. When a layer forwards the native HTTP request, the handler runs in the existing application and request scope. Use the layer type with `without_middleware_type` to exclude an inherited route layer.
+
+A layer receives the prepared file response, including byte-range headers, or the rendered error when the file is unavailable. A streaming response still supplies its body in chunks.
 
 ```rust
-use openrust::{http::{Body, layer}, routing::{Router, RoutingError}};
+use openrust::{
+    foundation::configuration::ApplicationBuilder,
+    http::{Body, layer},
+    routing::{Router, RoutingError},
+};
 use tower::util::MapRequestLayer;
 
+fn stamp(mut request: http::Request<Body>) -> http::Request<Body> {
+    request.headers_mut().insert("x-app", "notes".parse().unwrap());
+    request
+}
+
 fn routes(route: &mut Router) -> Result<(), RoutingError> {
-    let stamp = MapRequestLayer::new(|mut request: http::Request<Body>| {
-        request.headers_mut().insert("x-app", "notes".parse().unwrap());
-        request
-    });
-    route.get("/status", || async { "Up" })?.middleware(layer(stamp));
+    route.get("/status", || async { "Up" })?
+        .middleware(layer(MapRequestLayer::new(stamp)));
     Ok(())
+}
+
+fn configure_global(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder.with_middleware(|middleware| {
+        middleware.prepend(layer(MapRequestLayer::new(stamp)));
+    })
 }
 ```
 
