@@ -75,6 +75,40 @@ async fn typed_batch(Json(posts): Json<Vec<Post>>) -> Json<Vec<Post>> {
     Json(posts)
 }
 
+async fn buffered_batch(request: Request) -> Result<Json<Vec<Post>>, HttpError> {
+    request.json().map(Json)
+}
+
+async fn buffered_scalar(request: Request) -> Result<Json<u32>, HttpError> {
+    request.json().map(Json)
+}
+
+async fn buffered_decimal(request: Request) -> Result<Json<DecimalPayload>, HttpError> {
+    request.json().map(Json)
+}
+
+fn after_load(request: &mut Request) -> HttpFuture<'_, Result<Json<Vec<Post>>, HttpError>> {
+    Box::pin(async move {
+        request.load_input().await?;
+        request.json().map(Json)
+    })
+}
+
+fn without_load(request: &mut Request) -> HttpFuture<'_, Result<Json<Vec<Post>>, HttpError>> {
+    Box::pin(async move { request.json().map(Json) })
+}
+
+fn buffered_after_replace(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Json<DecimalPayload>, HttpError>> {
+    Box::pin(async move {
+        request
+            .replace(json!({ "charge": "1", "label": "changed" }))
+            .await?;
+        request.json().map(Json)
+    })
+}
+
 async fn scalar(Json(value): Json<Option<String>>) -> Json<Option<String>> {
     Json(value)
 }
@@ -83,7 +117,7 @@ fn direct(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError
     Box::pin(async move {
         let typed: u32 = request.json_as().await?;
         assert!(matches!(
-            request.json(None).await,
+            request.json_field(None).await,
             Err(HttpError::InvalidRequest)
         ));
         Ok(Json(json!({ "number": typed })))
@@ -93,6 +127,12 @@ fn direct(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/posts/{id}", typed)?;
     router.post("/batch", typed_batch)?;
+    router.post("/buffered-batch", buffered_batch)?;
+    router.post("/buffered-scalar", buffered_scalar)?;
+    router.post("/buffered-decimal", buffered_decimal)?;
+    router.post("/after-load", after_load)?;
+    router.post("/without-load", without_load)?;
+    router.post("/buffered-after-replace", buffered_after_replace)?;
     router.post("/scalar", scalar)?;
     router.post("/numbers", numbers)?;
     router.post("/decimals", decimal)?;
@@ -231,7 +271,11 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
     )
     .await;
     assert_eq!(json_body(&reply), json!({"number": 17}));
-    for path in ["/api/decimals", "/api/direct-decimals"] {
+    for path in [
+        "/api/decimals",
+        "/api/direct-decimals",
+        "/api/buffered-decimal",
+    ] {
         for number in ["9007199254740993.250", "1.25e400"] {
             let payload = format!(r#"{{"charge":{number},"label":"  fee  "}}"#);
             let reply = post(address, path, "application/json", &payload, 200).await;
@@ -243,6 +287,66 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
             );
         }
     }
+    let reply = post(
+        address,
+        "/api/buffered-after-replace",
+        "application/json",
+        r#"{"charge":9007199254740993.250,"label":"  fee  "}"#,
+        200,
+    )
+    .await;
+    assert_eq!(
+        json_body(&reply),
+        json!({"amount":"9007199254740993.250","label":"fee"})
+    );
+    for path in ["/api/buffered-batch", "/api/after-load"] {
+        let reply = post(
+            address,
+            path,
+            "application/json",
+            r#"[{"title":"  One  "}]"#,
+            200,
+        )
+        .await;
+        assert_eq!(json_body(&reply), json!([{"title": "  One  "}]));
+        let reply = post(
+            address,
+            path,
+            "application/json",
+            r#"[{},{"title":false}]"#,
+            422,
+        )
+        .await;
+        let errors = &json_body(&reply)["errors"];
+        assert!(errors["0.title"].is_array() && errors["1.title"].is_array());
+    }
+    post(
+        address,
+        "/api/without-load",
+        "application/json",
+        r#"[{"title":"One"}]"#,
+        500,
+    )
+    .await;
+    let reply = post(
+        address,
+        "/api/buffered-scalar?number=99",
+        "application/json",
+        "17",
+        200,
+    )
+    .await;
+    assert_eq!(json_body(&reply), json!(17));
+    post(address, "/api/buffered-batch", "application/json", "", 400).await;
+    post(address, "/api/buffered-batch", "application/json", "[", 400).await;
+    post(
+        address,
+        "/api/buffered-batch",
+        "multipart/form-data; boundary=x",
+        "--x\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nOne\r\n--x--\r\n",
+        400,
+    )
+    .await;
     let replaced = post(
         address,
         "/api/replaced-decimals",

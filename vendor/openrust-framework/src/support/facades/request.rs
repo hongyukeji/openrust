@@ -373,7 +373,7 @@ impl Request {
     pub async fn json(key: Option<&str>) -> Result<Option<Value>, HttpError> {
         let root = Self::instance()?;
         let mut request = root.borrow()?;
-        request.json(key).await
+        request.json_field(key).await
     }
     pub async fn json_as<T: serde::de::DeserializeOwned>() -> Result<T, HttpError> {
         let root = Self::instance()?;

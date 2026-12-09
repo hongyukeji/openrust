@@ -84,6 +84,12 @@ pub(crate) fn native_rejection(error: HttpError) -> axum::response::Response {
 }
 
 impl Request {
+    /// 解码已读取的 JSON 正文。借用请求的中间件可先调用 `load_input`。
+    pub fn json<T: DeserializeOwned>(&self) -> Result<T, HttpError> {
+        let input = self.buffered_json_decode_input()?;
+        decode_exact_json(&input.value, input.original)
+    }
+
     /// 从 JSON 正文反序列化一个值，不合并查询参数。
     pub async fn json_as<T: DeserializeOwned>(&mut self) -> Result<T, HttpError> {
         let input = self.json_decode_input().await?;

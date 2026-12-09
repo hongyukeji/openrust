@@ -1258,7 +1258,7 @@ fn mutate_input(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
         request.merge(json!({"profile.age": 42})).await?;
         let merged = request.input(None).await?;
         let merged_json = if request.is_json() {
-            request.json(None).await?
+            request.json_field(None).await?
         } else {
             None
         };
@@ -1269,7 +1269,7 @@ fn mutate_input(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
         assert_eq!(request.input(None).await?, merged);
         request.replace(json!({"only":true})).await?;
         let replaced_json = if request.is_json() {
-            request.json(None).await?
+            request.json_field(None).await?
         } else {
             None
         };

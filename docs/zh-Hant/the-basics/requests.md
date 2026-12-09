@@ -160,7 +160,9 @@ async fn store(Json(post): Json<Post>) -> Json<Post> {
 }
 ```
 
-`Json<T>` 接受 `application/json` 和以 `+json` 結尾的媒體型別。JSON 本文缺少或語法無效會回傳 400，大小超出上限會回傳 413，媒體型別不支援會回傳 415。本文與 `T` 不相符時會回傳 422，並依欄位路徑回報可定位的解碼錯誤。例如送出 `{"title":false}` 時，會回報 `title` 型別錯誤及缺少 `published` 欄位。已有請求物件時，可用 `request.json_as::<T>().await?` 直接讀取 JSON 本文。兩個入口都支援物件、陣列和純量值，且讀取時不合併查詢參數。
+`Json<T>` 接受 `application/json` 和以 `+json` 結尾的媒體型別。JSON 本文缺少或語法無效會回傳 400，大小超出上限會回傳 413，媒體型別不支援會回傳 415。本文與 `T` 不相符時會回傳 422，並依欄位路徑回報可定位的解碼錯誤。例如送出 `{"title":false}` 時，會回報 `title` 型別錯誤及缺少 `published` 欄位。
+
+處理器按值接收 `Request` 時，可以用 `request.json::<T>()?` 將已緩衝的原始本文解碼為物件、陣列或純量。HTTP 輸入正規化作用於根物件。借用請求的中介軟體可以先呼叫 `load_input().await?`，也可以用 `json_as::<T>().await?` 一次讀取並解碼。依點路徑查找欄位時，使用 `json_field(Some("items.0.sku")).await?`。
 
 #### JSON 十進位數字 {#decimal-json-numbers}
 

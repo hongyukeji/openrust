@@ -752,8 +752,8 @@ impl Request {
         Arr::except(&input, keys).map_err(|_| HttpError::InvalidRequest)
     }
 
-    /// Reads the JSON body independently of query parameters.
-    pub async fn json(&mut self, key: Option<&str>) -> Result<Option<Value>, HttpError> {
+    /// 按点路径读取 JSON 输入字段，传入 `None` 时返回整个输入对象或数组。
+    pub async fn json_field(&mut self, key: Option<&str>) -> Result<Option<Value>, HttpError> {
         let value = self.json_values().await?;
         Ok(match key {
             Some(key) => lookup(value, &key.split('.').collect::<Vec<_>>()),
@@ -827,6 +827,33 @@ impl Request {
             }
             Err(error) => Err(error),
         }
+    }
+
+    pub(crate) fn buffered_json_decode_input(&self) -> Result<JsonDecodeInput<'_>, HttpError> {
+        let raw = match &self.raw_input {
+            RawBody::Ready(raw) => raw,
+            RawBody::Failed(error) => return Err(error.clone().into()),
+            RawBody::Unread => {
+                return Err(crate::error::fail("读取 JSON 前请先调用 load_input").into());
+            }
+        };
+        if self.media_type()? == "multipart/form-data" {
+            return Err(HttpError::InvalidRequest);
+        }
+        let mut value = match parse_json(raw) {
+            Ok(JsonDocument::Value(value, _)) => value,
+            Ok(JsonDocument::Empty) => return Err(HttpError::InvalidRequest),
+            Err(InputFailure::Invalid) => crate::validation::project_wide_json_numbers(raw)
+                .ok_or(HttpError::InvalidRequest)?,
+            Err(error) => return Err(error.into()),
+        };
+        if value.is_object() {
+            self.apply_input_transforms(&mut value)?;
+        }
+        Ok(JsonDecodeInput {
+            value: Cow::Owned(value),
+            original: Some((raw, &[])),
+        })
     }
 
     /// 已缓存的原始 JSON 与被应用显式改写的路径。

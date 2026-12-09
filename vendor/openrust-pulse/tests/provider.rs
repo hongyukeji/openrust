@@ -77,7 +77,7 @@ fn livewire_routes() -> Result<(), openrust::routing::RoutingError> {
 fn decoded_request(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         openrust::support::facades::Auth::user(request).await?;
-        request.json(None).await?;
+        request.json_field(None).await?;
         Ok(Response::from("ok"))
     })
 }

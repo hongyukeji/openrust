@@ -677,3 +677,13 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 基线真实 HTTP 将 `9007199254740993.250` 舍入成 `9007199254740994`。修复后，无需要求 DTO 实现额外验证 Trait，`Json<T>`、`Request::json_as` 和原生 Axum 抽取器都能接收精确有限值和 `1.25e400`。实测保留标签规范化、明确合并覆盖、重复键和字段路径。保留 JSON 正文对象中普通的 serde 私有标记键，避免将带转义标记的客户端对象解释成 Decimal；编码前的实测反例会把该对象解释为 `123`，修复后返回 422。本批证据限定在原生 HTTP 读取与 Decimal 解码，数据库写入精度和外部自定义 Serde 实现继续按所属契约核对。
 
 macOS ARM64、Rust 1.95 默认 57 项、inertia＋sanctum 49 项、Request 门面回归 17 项、实际 Artisan 三语通用 Json 教程 3 项通过。严格 Clippy、全工作区格式、三语站点构建、12 项浏览器检查和三语锚点均通过。构建守卫 2 次触及磁盘停线，清理后重跑，通过数只计最终退出 0 的运行。证据见 `target/tmp/lr02-generic-json-decimal/`。
+
+### 已缓冲正文的原生 JSON 读取
+
+固定 Laravel Rust `7837d40d8` 的 `Request::json<T>(&self)` 从已缓冲的原始正文解码对象、数组及标量。请求级输入转换作用于根对象，保留根数组和标量的原值。按值接收请求的处理器可直接调用，借用请求的中间件应先读取输入。正文缺失或语法无效以及 multipart 返回 400，正文未读返回 500，目标类型解码失败返回带字段路径的 422。实例上的旧动态读取迁到 `json_field`，兼容门面 `RequestFacade::json(key)` 委托此入口。新方法沿用通用 JSON 解码器的 `DeserializeOwned` 契约和精确 Decimal。固定版 `FromInput` 的类型声明转换与密码字段登记仍属待核对项。 [固定版请求解码](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/validation/request.rs)
+
+基于 `98ac36103654879651d0b5ca14202a60d1a4689d` 的候选快照在 WSL2 Linux x86_64、Rust 1.95.0 上用 `cargo test --locked --offline -p openrust-framework --test typed_json --test request_input --no-fail-fast -j 1` 通过 47 项。实际 Artisan 启动的 TCP 路由覆盖按值请求、借用请求预读、根数组、标量、输入替换后的原始正文、精确 Decimal、无效及空正文、multipart、未预读时的 500 和含逐项路径的 422。格式与三语站点构建通过，Chrome 在 `/` 及 `/docs/` 实际访问 6 个页面并确认公开方法。日志见 `target/tmp/rel-v01-wsl/lr02-buffered-json/`。
+
+Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p openrust-pulse --test provider request_recorders_attribute_named_livewire_updates_to_the_decoded_page -j 1`。实际 Artisan 迁移和应用 HTTP 请求验证动态读取后的 Livewire 路径归因及 SQLite 持久化。WSL 构建卷首次空间不足，持 Cargo 锁回收已完成批次的构建产物后重试通过。
+
+框架与 Pulse 的库和三组测试完成定向 Clippy，告警均来自候选基线的未改动文件。全工作区严格 Clippy 停在路由宏 `once.rs` 的既有告警，定向严格 Clippy 停在框架的 11 条既有告警。macOS 实测和最终发布组合留待平台验收。

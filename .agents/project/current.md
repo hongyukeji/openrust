@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+原生 `Request::json<T>()` 已接入缓冲正文解码。旧实例动态读取迁到 `json_field`。固定版 DTO 声明转换和密码登记继续核对。 [JSON 验收](audits/00-02/lr-02-validation.md#已缓冲正文的原生-json-读取)
+
 原生 `uri`、`url` 和 `full_url` 使用原始请求目标，应用路由、规范化 URL 和 Webhook 来源使用对应入口。可信代理、嵌套 TCP 和签名消费者已复验。 [请求 URI 验收](audits/00-02/lr-02-routing.md#原始请求-uri-与完整-url)
 
 原生请求路径保留 Axum 挂载前缀、斜杠和编码。旧应用路径调用迁至 `trimmed_path`，真实 TCP、门面和 Blade 消费者已复验。 [路径验收](audits/00-02/lr-02-routing.md#原生请求路径与应用路径)

@@ -160,7 +160,9 @@ async fn store(Json(post): Json<Post>) -> Json<Post> {
 }
 ```
 
-`Json<T>` 接受 `application/json` 和以 `+json` 结尾的媒体类型。JSON 正文缺失或语法无效返回 400，大小超限返回 413，媒体类型不支持返回 415。正文与 `T` 不匹配时返回 422，并按字段路径报告可定位的解码错误。例如提交 `{"title":false}` 时，会报告 `title` 类型错误以及缺少 `published` 字段。已有请求对象时，可用 `request.json_as::<T>().await?` 直接读取 JSON 正文。两个入口均支持对象、数组和标量值，且读取时不合并查询参数。
+`Json<T>` 接受 `application/json` 和以 `+json` 结尾的媒体类型。JSON 正文缺失或语法无效返回 400，大小超限返回 413，媒体类型不支持返回 415。正文与 `T` 不匹配时返回 422，并按字段路径报告可定位的解码错误。例如提交 `{"title":false}` 时，会报告 `title` 类型错误以及缺少 `published` 字段。
+
+处理器按值接收 `Request` 时，可用 `request.json::<T>()?` 将已缓冲的原始正文解码为对象、数组或标量。HTTP 输入规范化作用于根对象。借用请求的中间件可以先调用 `load_input().await?`，也可以用 `json_as::<T>().await?` 在一次调用中读取并解码。按点路径查找字段时，使用 `json_field(Some("items.0.sku")).await?`。
 
 #### JSON 十进制数字 {#decimal-json-numbers}
 
