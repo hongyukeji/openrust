@@ -187,6 +187,7 @@ impl Routing {
         #[cfg(feature = "sanctum")]
         crate::sanctum::register_routes(app, &mut router)?;
         if let Some(register) = self.channels {
+            let typed = matches!(&register, ChannelRoutes::Typed(_));
             let channels = match register {
                 ChannelRoutes::Legacy(register) => {
                     crate::support::facades::Broadcast::register(register)
@@ -198,7 +199,7 @@ impl Routing {
                     channels.into_registry()
                 }
             };
-            BroadcastController::register(app, &mut router, channels)?;
+            BroadcastController::register(app, &mut router, channels, typed)?;
         }
         Ok(router)
     }

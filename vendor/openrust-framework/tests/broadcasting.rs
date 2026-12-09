@@ -952,6 +952,25 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
             .unwrap();
         assert_eq!(response.status().as_u16(), expected, "{channel}");
     }
+    let get = client
+        .get(format!(
+            "http://{address}/broadcasting/auth?channel_name=private-example-channel"
+        ))
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(get.status().as_u16(), 405);
+    let denied = client
+        .post(format!(
+            "http://{address}/broadcasting/auth?channel_name=private-example-channel"
+        ))
+        .header("Accept", "application/json")
+        .header("x-identity", "42")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(denied.status().as_u16(), 419);
     let (custom, default) = tokio::join!(
         client
             .post(format!(
@@ -962,18 +981,22 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
             .header("x-csrf-token", &token)
             .send(),
         client
-            .get(format!(
+            .post(format!(
                 "http://{address}/broadcasting/auth?channel_name=private-example-channel"
             ))
+            .header("x-csrf-token", &token)
+            .header("Cookie", &custom_cookies)
             .header("x-identity", "42")
             .send(),
     );
     assert_eq!(custom.unwrap().status().as_u16(), 403);
     assert_eq!(default.unwrap().status().as_u16(), 200);
     let response = client
-        .get(format!(
+        .post(format!(
             "http://{address}/broadcasting/auth?channel_name=private-session.42"
         ))
+        .header("x-csrf-token", &token)
+        .header("Cookie", &custom_cookies)
         .header("Accept", "application/json")
         .header("x-identity", "42")
         .header("x-channel-proof", "accepted")
@@ -983,9 +1006,11 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
     assert_eq!(response.status().as_u16(), 200);
     for (proof, expected) in [("accepted", 200), ("other", 403)] {
         let response = client
-            .get(format!(
+            .post(format!(
                 "http://{address}/broadcasting/auth?channel_name=private-many.42"
             ))
+            .header("x-csrf-token", &token)
+            .header("Cookie", &custom_cookies)
             .header("Accept", "application/json")
             .header("x-identity", "42")
             .header("x-channel-proof", proof)
@@ -1002,15 +1027,29 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         .collect::<Vec<_>>()
         .join("; ");
     assert!(!cookies.is_empty());
-    for (cookie, proof, expected) in [
-        (&cookies[..], "trusted", 200),
-        ("", "trusted", 403),
-        (&cookies[..], "other", 403),
+    let fresh = client
+        .get(format!("http://{address}/custom-channel/token"))
+        .send()
+        .await
+        .unwrap();
+    let fresh_cookies = fresh
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok()?.split(';').next())
+        .collect::<Vec<_>>()
+        .join("; ");
+    let fresh_token = fresh.text().await.unwrap();
+    for (cookie, csrf, proof, expected) in [
+        (&cookies[..], &token[..], "trusted", 200),
+        (&fresh_cookies[..], &fresh_token[..], "trusted", 403),
+        (&cookies[..], &token[..], "other", 403),
     ] {
         let response = client
             .post(format!(
                 "http://{address}/broadcasting/auth?channel_name=private-session-read"
             ))
+            .header("x-csrf-token", csrf)
             .header("Accept", "application/json")
             .header("x-identity", "42")
             .header("Cookie", cookie)
@@ -1066,15 +1105,21 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         ("private-failure", "42", 500),
     ] {
         let response = client
-            .get(format!(
+            .post(format!(
                 "http://{address}/broadcasting/auth?channel_name={channel}"
             ))
+            .header("x-csrf-token", &token)
+            .header("Cookie", &custom_cookies)
             .header("Accept", "application/json")
             .header("x-identity", identity)
             .send()
             .await
             .unwrap();
         assert_eq!(response.status().as_u16(), expected, "{channel} {identity}");
+        assert_eq!(
+            response.headers().get("cache-control").unwrap(),
+            "no-store, private"
+        );
     }
     for (channel, proof, expected) in [
         ("private-body.42", "trusted", 200),
@@ -1088,6 +1133,8 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
             .post(format!(
                 "http://{address}/broadcasting/auth?channel_name={channel}"
             ))
+            .header("x-csrf-token", &token)
+            .header("Cookie", &custom_cookies)
             .header("Accept", "application/json")
             .header("x-identity", "42")
             .json(&json!({"proof": proof}))
@@ -1100,6 +1147,8 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         .post(format!(
             "http://{address}/broadcasting/auth?channel_name=private-body.42"
         ))
+        .header("x-csrf-token", &token)
+        .header("Cookie", &custom_cookies)
         .header("Accept", "application/json")
         .header("x-identity", "42")
         .body("proof=trusted")

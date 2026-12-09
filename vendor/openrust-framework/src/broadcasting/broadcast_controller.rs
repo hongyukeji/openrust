@@ -20,6 +20,7 @@ use super::{BroadcastException, ChannelRegistry};
 pub struct BroadcastController {
     channels: Arc<ChannelRegistry>,
     factory: Option<Arc<dyn Factory>>,
+    typed: bool,
 }
 
 impl BroadcastController {
@@ -27,6 +28,7 @@ impl BroadcastController {
         Self {
             channels: Arc::new(channels),
             factory: None,
+            typed: true,
         }
     }
 
@@ -34,6 +36,7 @@ impl BroadcastController {
         app: &Application,
         router: &mut Router,
         mut channels: ChannelRegistry,
+        typed: bool,
     ) -> Result<(), RoutingError> {
         channels.use_route_bindings(router.parameter_bindings());
         let channels = Arc::new(channels);
@@ -49,15 +52,53 @@ impl BroadcastController {
             None
         };
         router.group_with(RouteGroup::new().middleware_name("web"), |router| {
-            router
-                .add_route(
-                    &[Method::GET, Method::POST],
-                    "/broadcasting/auth",
-                    Arc::new(Self { channels, factory }),
-                )?
-                .without_middleware("framework.prevent_request_forgery");
+            let methods = if typed {
+                &[Method::POST][..]
+            } else {
+                &[Method::GET, Method::POST][..]
+            };
+            let route = router.add_route(
+                methods,
+                "/broadcasting/auth",
+                Arc::new(Self {
+                    channels,
+                    factory,
+                    typed,
+                }),
+            )?;
+            if typed {
+                route.scope_bindings();
+            } else {
+                route.without_middleware("framework.prevent_request_forgery");
+            }
             Ok(())
         })
+    }
+
+    async fn authorize(&self, request: &mut Request) -> Result<Response, HttpError> {
+        let container = crate::support::facades::current_container()
+            .ok_or_else(|| http_error(BroadcastException::NoRegistrationScope))?;
+        if self.channels.is_empty() || (self.factory.is_none() && !container.bound::<dyn Factory>())
+        {
+            return Err(http_error(BroadcastException::AccessDenied));
+        }
+        let factory = match &self.factory {
+            Some(factory) => factory.clone(),
+            None => container.make::<dyn Factory>()?,
+        };
+        let broadcaster = factory
+            .connection(self.channels.connection())
+            .map_err(http_error)?;
+        if let Ok(session) = request.session_mut() {
+            session.reflash();
+        }
+        Broadcast::with_channel_registry(
+            container,
+            self.channels.clone(),
+            broadcaster.auth(request),
+        )
+        .await
+        .map_err(http_error)
     }
 }
 
@@ -67,30 +108,18 @@ impl Handler for BroadcastController {
         request: &'a mut Request,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
-            let container = crate::support::facades::current_container()
-                .ok_or_else(|| http_error(BroadcastException::NoRegistrationScope))?;
-            if self.channels.is_empty()
-                || (self.factory.is_none() && !container.bound::<dyn Factory>())
-            {
-                return Err(http_error(BroadcastException::AccessDenied));
+            let result = self.authorize(request).await;
+            if !self.typed {
+                return result;
             }
-            let factory = match &self.factory {
-                Some(factory) => factory.clone(),
-                None => container.make::<dyn Factory>()?,
+            let response = match result {
+                Ok(response) => response,
+                Err(error) => crate::http::Next::render_error(request, error).await,
             };
-            let broadcaster = factory
-                .connection(self.channels.connection())
-                .map_err(http_error)?;
-            if let Ok(session) = request.session_mut() {
-                session.reflash();
-            }
-            Broadcast::with_channel_registry(
-                container,
-                self.channels.clone(),
-                broadcaster.auth(request),
-            )
-            .await
-            .map_err(http_error)
+            Ok(response.header(
+                http::header::CACHE_CONTROL,
+                http::HeaderValue::from_static("no-store, private"),
+            ))
         })
     }
 }

@@ -8,7 +8,7 @@ Provider 可以解析 `BroadcastManager`，用 `extend` 註冊驅動名稱及建
 
 ## 頻道授權
 
-透過 `Routing::channels` 註冊型別化私人頻道處理器，或將 `Broadcast::channel` 與 `with_broadcasting` 搭配使用。框架在 Web 中介層群組啟用 GET 和 POST `/broadcasting/auth`。該路由排除防止請求偽造的中介層，訂閱仍須通過驅動程式的授權檢查。
+透過 `Routing::channels` 註冊型別化私人頻道處理器。框架在 Web 中介層群組註冊 POST `/broadcasting/auth`，啟用防止請求偽造及作用域模型繫結。授權回應使用 `Cache-Control: no-store, private`。現有使用 `Broadcast::channel` 與 `with_broadcasting` 的應用程式保留 GET 和 POST 授權路由。
 
 型別化註冊函式接收 `&mut Channels`，可註冊 `channels.private("example-channel", || async { true })` 或接收 `Params<T>` 的非同步處理器。仍使用預設驗證守衛。
 

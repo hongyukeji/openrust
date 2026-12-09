@@ -8,7 +8,7 @@ Provider 可以解析 `BroadcastManager`，用 `extend` 注册驱动名和构造
 
 ## 频道授权
 
-通过 `Routing::channels` 注册类型化私有频道处理器，或将 `Broadcast::channel` 与 `with_broadcasting` 组合使用。框架在 Web 中间件组启用 GET 和 POST `/broadcasting/auth`。该路由排除请求伪造防护中间件，订阅仍需通过驱动的授权检查。
+通过 `Routing::channels` 注册类型化私有频道处理器。框架在 Web 中间件组注册 POST `/broadcasting/auth`，启用请求伪造防护和作用域模型绑定。授权响应使用 `Cache-Control: no-store, private`。现有使用 `Broadcast::channel` 与 `with_broadcasting` 的应用保留 GET 和 POST 授权路由。
 
 类型化注册函数接收 `&mut Channels`，可注册 `channels.private("example-channel", || async { true })` 或接收 `Params<T>` 的异步处理器。仍使用默认认证守卫。
 

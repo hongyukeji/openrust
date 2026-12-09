@@ -8,7 +8,7 @@ A provider can resolve `BroadcastManager` and call `extend` with a driver name a
 
 ## Authorizing channels
 
-Register typed private channel handlers with `Routing::channels`, or use `Broadcast::channel` with `with_broadcasting`. This enables GET and POST `/broadcasting/auth` in the web middleware group. The route excludes request forgery middleware and still requires the driver's authorization checks.
+Register typed private channel handlers with `Routing::channels`. This registers POST `/broadcasting/auth` in the web middleware group with request forgery protection and scoped model bindings. Authorization responses use `Cache-Control: no-store, private`. Existing applications using `Broadcast::channel` with `with_broadcasting` retain their GET and POST authorization routes.
 
 A typed registration function takes `&mut Channels` and can register `channels.private("example-channel", || async { true })` or an asynchronous handler that receives `Params<T>`. The default authentication guard still applies.
 
