@@ -176,6 +176,26 @@ struct Person {
     name: String,
 }
 
+mod prelude_consumer {
+    use super::{ContextProbe, Person, database_config};
+    use openrust::{database::Db, testing::prelude::*};
+
+    #[tokio::test]
+    async fn testing_prelude_supplies_model_list_and_job_methods() {
+        let mut app = TestApp::create(|builder| builder.with_config(database_config)).unwrap();
+        app.boot().await.unwrap();
+        app.app().scope(async {
+            let connection = Db::connection(None).unwrap();
+            connection.unprepared("CREATE TABLE typed_job_people (id BIGINT PRIMARY KEY, name VARCHAR(100) NOT NULL)").await.unwrap();
+            connection.unprepared("INSERT INTO typed_job_people (id, name) VALUES (1, 'Ada'), (2, 'Grace')").await.unwrap();
+            let models = Person::query().order_by("id").get().await.unwrap();
+            assert_eq!(models.keys(), vec![1_i64.into(), 2_i64.into()]);
+            ContextProbe.dispatch_sync().await.unwrap();
+            connection.unprepared("DROP TABLE typed_job_people").await.unwrap();
+        }).await;
+    }
+}
+
 #[tokio::test]
 async fn typed_queue_fake_records_http_dispatch_and_restores_nested_selection() {
     use openrust::time::ToSpan;
