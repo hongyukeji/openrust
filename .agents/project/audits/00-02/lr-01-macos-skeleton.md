@@ -19,6 +19,8 @@
 | 套件安装与发布 | 默认根骨架只注册 AppServiceProvider，扩展按 Cargo feature 或编译清单选择。保留显式 Provider 与编译发现两个入口。 | 根应用 `package:discover` 导出空清单。独立宿主启用及 `--no-default-features` 均通过，覆盖 HTTP、命令、发布保护、清单和 SQLite 回滚。 |
 | 默认运行与 Artisan | 继续使用 `./main`、`./artisan` 和 `main artisan`。固定上游裸命令和 Tokio／dotenv 初始化顺序差异保留 [P0 裁决](lr-01-health-routing.md#p0-macos-初装与实际进程入口)。 | P0 与应用惰性解析批验证源码和独立制品的退出码和停止信号；本批装载缓存的三个实际服务器均以 0 退出。 |
 
+从 `0aaaef54ac48258502d66b33ba8bd6b8653367bb` 接续，类型化频道处理器支持 `Section<T>` 配置抽取，复用应用容器依赖解析，与 `Params<T>` 和 `Inject<T>` 组合。Rust 1.95.0／WSL2 `cargo test --locked --offline -p openrust-framework --no-default-features --test broadcasting` 13 项通过，实际 HTTP 验证配置与服务组合的授权 200 和拒绝 403。三语站点构建和根路径、子路径全部六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-section/`。其余请求抽取器及失败路径仍待核对。
+
 从 `eb604e731b02ddd8c1dfc3208cbea62500de57f0` 接续，类型化频道处理器支持从当前应用容器异步解析 `Inject<T>`，并支持与 `Params<T>` 等参数组合。Rust 1.95.0／WSL2 `broadcasting` 13 项通过，真实 HTTP 覆盖独立服务注入、组合参数的许可与拒绝及无效路径参数。三语站点构建和六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-inject/`。其他请求抽取器及其失败路径继续核对。
 
 从 `248e9f27795302362e4a68e021132a4a9661f767` 接续，类型化频道注册按照固定上游校验完整点分隔段、参数名称及同类型重复模式。参数匹配采用有序捕获并保留现有显式模型绑定与旧门面注册。Rust 1.95.0／WSL2 `broadcasting` 13 项通过，包括无效注册、数字名称参数、真实 HTTP 许可和拒绝。三语站点构建与六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-pattern/`。

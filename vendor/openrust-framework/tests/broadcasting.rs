@@ -585,8 +585,25 @@ async fn transport(
     kernel.handle_transport(request).await
 }
 
+#[derive(serde::Deserialize)]
+struct ChannelSettings {
+    locale: String,
+}
+
+impl openrust::config::ConfigSection for ChannelSettings {
+    const KEY: &'static str = "app";
+}
+
 fn typed_channels(channels: &mut openrust::broadcast::Channels) {
     channels.via("probe");
+    channels.private(
+        "configured.{id}",
+        |openrust::routing::Params(id): openrust::routing::Params<u64>,
+         manager: openrust::container::Inject<BroadcastManager>,
+         config: openrust::config::Section<ChannelSettings>| async move {
+            id == 42 && config.locale == "en" && manager.connection(Some("probe")).is_ok()
+        },
+    );
     channels.private(
         "injected.{id}",
         |openrust::routing::Params(id): openrust::routing::Params<u64>,
@@ -712,6 +729,8 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         ("private-injected.7", "42", 403),
         ("private-injected.bad", "42", 404),
         ("private-injected-only", "42", 200),
+        ("private-configured.42", "42", 200),
+        ("private-configured.7", "42", 403),
         ("private-shared.7", "42", 200),
         ("private-shared.42", "42", 403),
         ("presence-shared.42", "42", 200),

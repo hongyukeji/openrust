@@ -14,6 +14,8 @@ A typed registration function takes `&mut Channels` and can register `channels.p
 
 Channel handlers may also receive `Inject<T>` to resolve a service from the active application container, including alongside `Params<T>`.
 
+Use `Section<T>` to read a typed configuration section in the same handler. It can be combined with `Params<T>` and `Inject<T>`.
+
 Private channel handlers can return `bool` or `openrust::Result<bool>`. A returned `false` denies the subscription. Application errors retain their HTTP status and error handling.
 
 `Channels::presence` accepts an asynchronous handler returning `Option<Member>` or `openrust::Result<Option<Member>>`. Create the member with `Member::new(id, info)`. Use the authenticated identity as the ID and pass only information intended for other subscribers. Returning `None` denies the subscription.

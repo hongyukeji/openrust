@@ -7,7 +7,8 @@ use crate::{
         BroadcastException, BroadcastFuture, BroadcastResult, ChannelAuthorization,
         ChannelParameters, ChannelRegistry,
     },
-    container::Inject,
+    config::{ConfigSection, Section},
+    container::{__ServiceDependency, Inject},
     contracts::{auth::Authenticatable, broadcasting::ChannelHandler},
     routing::Params,
 };
@@ -186,14 +187,22 @@ where
 
 impl<T: ?Sized + Send + Sync + 'static> ChannelArgument for Inject<T> {
     async fn extract(_: &[(String, String)]) -> BroadcastResult<Self> {
-        let container = crate::support::facades::current_container()
-            .ok_or(BroadcastException::NoRegistrationScope)?;
-        container
-            .resolve::<T>()
-            .await
-            .map(Inject::from)
-            .map_err(|error| BroadcastException::Binding(error.into()))
+        resolve_channel_dependency::<Self>().await
     }
+}
+
+impl<T: ConfigSection> ChannelArgument for Section<T> {
+    async fn extract(_: &[(String, String)]) -> BroadcastResult<Self> {
+        resolve_channel_dependency::<Self>().await
+    }
+}
+
+async fn resolve_channel_dependency<T: __ServiceDependency>() -> BroadcastResult<T> {
+    let container = crate::support::facades::current_container()
+        .ok_or(BroadcastException::NoRegistrationScope)?;
+    T::resolve(&container)
+        .await
+        .map_err(|error| BroadcastException::Binding(error.into()))
 }
 
 macro_rules! typed_channel_handler {
