@@ -553,7 +553,7 @@ impl Route {
         view: &str,
         options: crate::routing::ViewRouteOptions,
     ) -> Result<RegisteredRoute, RoutingError> {
-        Self::get(uri, crate::routing::ViewController::new(view, options))
+        Self::register_view(uri, view, options, |_| Ok(()))
     }
 
     #[track_caller]
@@ -563,11 +563,26 @@ impl Route {
         options: crate::routing::ViewRouteOptions,
         configure: impl FnOnce(&mut crate::routing::Route) -> Result<(), RoutingError>,
     ) -> Result<(), RoutingError> {
-        Self::get_with(
-            uri,
-            crate::routing::ViewController::new(view, options),
-            configure,
-        )
+        Self::register_view(uri, view, options, configure)?;
+        Ok(())
+    }
+
+    #[track_caller]
+    fn register_view(
+        uri: &str,
+        view: &str,
+        options: crate::routing::ViewRouteOptions,
+        configure: impl FnOnce(&mut crate::routing::Route) -> Result<(), RoutingError>,
+    ) -> Result<RegisteredRoute, RoutingError> {
+        let definition = std::panic::Location::caller();
+        ROUTER
+            .try_with(|scope| {
+                let mut router = scope.borrow_router()?;
+                let index = router.next_route_index();
+                configure(router.register_view(uri, view, options, definition)?)?;
+                Ok(RegisteredRoute::new(scope, index))
+            })
+            .map_err(|_| RoutingError::NoRegistrationScope)?
     }
 
     /// Configures a GET/HEAD route while its registration scope is active.

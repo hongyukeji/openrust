@@ -94,6 +94,12 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 基于 `f6dbba40b` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 使用锁定依赖。默认组合的 `routing_groups`、`routing_shortcuts`、`controller_resource_registration` 通过 14 项。`inertia,sanctum` 组合的根应用 `route_catalog_lifecycle`、框架 `inertia_props` 和 `auth_page_discovery` 通过 12 项。覆盖实际 HTTP、缓存装配、Artisan JSON、Inertia 目标和登录页发现。全工作区格式与三语站点构建通过，`/` 与 `/docs/` 的 6 项浏览器检查通过。全仓严格 Clippy、macOS 与 REL-V01 平台组合仍待复验。日志见 `target/tmp/rel-v01-wsl/lr02-route-info/`。
 
+### 应用表的中间件执行顺序
+
+应用路由表和 HTTP 路由使用同一段默认语言中间件插入逻辑。在 Web 路由中，语言选择安排在 Cookie 解密和队列装配后。有状态 API 在状态中间件后选择语言。公开表提供路由中间件的实际类型和顺序。
+
+真实 TCP 复验发现路由门面的视图入口缺少目标描述。路由器和门面现使用同一个视图注册入口，保留各自的调用位置。基于 `835b10a11` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test routing_shortcuts --test inertia_props`，8 项通过。直接视图、Web 门面视图和重定向的实际执行顺序与应用表一致，已覆盖普通启动和 Artisan 路由缓存。工作区格式、三语站点构建和 `/`、`/docs/` 的 6 项浏览器检查通过。本批默认 feature、全仓严格 Clippy、macOS 与 REL-V01 仍待复验。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/`。
+
 ## 按处理器生成 URL
 
 固定 [URL 生成文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/urls.md)及 [`url::route`、`RouteParam` 与 `RouteParams`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/url.rs)。`route!`、`url::route`、`route_to` 通过活动方法地址按处理器身份查找，允许同域同路径有多个方法，遇到不同目标返回歧义错误。实现域名标签、具名查询、位置参数、显式空值、模型路由键、占位符指定字段和分段编码。旧按名链接保留应用的参数默认值与既有行为。两类链接共用已有 URL 服务和可信 HTTP 来源。生成器仍遵守项目显式 APP_URL 优先设置。跨段通配符、按处理器签名和重定向入口继续核对。既有单段动态路由对编码斜杠返回 404，单独保留在路径匹配对账。

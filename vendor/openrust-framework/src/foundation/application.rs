@@ -1597,7 +1597,7 @@ impl Application {
             .configure_web(config.as_ref())
             .map_err(configuration_failed)?;
         let route_table = routes
-            .route_table(&middleware.registry)
+            .route_table(&middleware.registry, &middleware.set_locale)
             .map_err(routing_failed)?;
         let auth_crates = if self.shared.container.bound::<AuthPageCrates>() {
             self.shared.container.make::<AuthPageCrates>()?

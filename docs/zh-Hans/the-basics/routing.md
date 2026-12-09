@@ -172,7 +172,7 @@ curl -i -H 'Accept: application/json' http://localhost:8000/up
 ./artisan route:list --domain=example.test --action=PostController --json
 ```
 
-应用启动后，可通过 `app.routes()` 查看组装好的路由。`iter()` 遍历路由表，`handled_by(handler)` 查找仍会发给指定函数的路由。每条记录提供实际分发的 `methods`、带前导斜杠的 URI 模板、`handler` 或直接目标描述，以及路由中间件的类型名。后备路由列在末尾。Artisan 清单字段可从 `./artisan route:list` 或 `Router::get_routes()` 读取。
+应用启动后，可通过 `app.routes()` 查看组装好的路由。`iter()` 遍历路由表，`handled_by(handler)` 查找仍会发给指定函数的路由。每条记录提供实际分发的 `methods`、带前导斜杠的 URI 模板、`handler` 或直接目标描述，以及按执行顺序排列的路由中间件类型名。后备路由列在末尾。Artisan 清单字段可从 `./artisan route:list` 或 `Router::get_routes()` 读取。
 
 ```rust
 for route in app.routes().handled_by(show_report) {

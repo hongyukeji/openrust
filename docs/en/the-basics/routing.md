@@ -172,7 +172,7 @@ The route list preserves binding fields such as `{post:slug}`, optional markers 
 ./artisan route:list --domain=example.test --action=PostController --json
 ```
 
-After bootstrap, inspect the application’s registered routes with `app.routes()`. Use `iter()` for the full table and `handled_by(handler)` to find the active routes for a function. Each entry exposes the active `methods`, the URI template with its leading slash, the `handler` or direct target description, and resolved route middleware type names. Fallback routes appear last. Use `./artisan route:list` or `Router::get_routes()` for the Artisan list fields.
+After bootstrap, inspect the application’s registered routes with `app.routes()`. Use `iter()` for the full table and `handled_by(handler)` to find the active routes for a function. Each entry exposes the active `methods`, the URI template with its leading slash, the `handler` or direct target description, and resolved route middleware type names in execution order. Fallback routes appear last. Use `./artisan route:list` or `Router::get_routes()` for the Artisan list fields.
 
 ```rust
 for route in app.routes().handled_by(show_report) {

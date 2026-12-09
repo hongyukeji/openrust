@@ -69,7 +69,11 @@ impl Middleware for InspectTarget {
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             assert_eq!(request.current_route().unwrap().handler(), self.0);
-            Ok(next.run(request).await)
+            let stack = request.route_metadata().unwrap().middleware.join(",");
+            Ok(next.run(request).await.header(
+                "x-route-middleware".parse().unwrap(),
+                HeaderValue::from_str(&stack).unwrap(),
+            ))
         })
     }
 }
@@ -140,7 +144,10 @@ fn facade_routes() -> Result<(), RoutingError> {
         route.name("root");
         Ok(())
     })?;
-    Route::view("/welcome", "plain", Default::default())?;
+    Route::view_with("/welcome", "plain", Default::default(), |route| {
+        route.middleware(InspectTarget("view plain"));
+        Ok(())
+    })?;
     Route::view_with(
         "/welcome/{name}",
         "welcome",
@@ -271,6 +278,16 @@ async fn public_shortcuts_preserve_matching_rendering_and_route_cache() {
         kernel.bootstrap().await.unwrap();
         assert_eq!(kernel.get_application().routes_are_cached(), cached);
         let routes = kernel.get_application().routes();
+        let stack_for = |path: &str| {
+            routes
+                .iter()
+                .find(|route| route.uri == path)
+                .unwrap()
+                .middleware
+                .join(",")
+        };
+        let view_stacks = ["/welcome", "/router-view"].map(stack_for);
+        let redirect_stack = stack_for("/go-to-view");
         let view = routes
             .iter()
             .find(|route| route.uri == "/router-view")
@@ -324,12 +341,13 @@ async fn public_shortcuts_preserve_matching_rendering_and_route_cache() {
                 assert!(response.bytes().await.unwrap().is_empty());
             }
         }
-        for path in ["/welcome", "/router-view"] {
+        for (path, stack) in ["/welcome", "/router-view"].into_iter().zip(view_stacks) {
             let response = client.get(format!("{base}{path}")).send().await.unwrap();
             assert_eq!(
                 response.status(),
                 golden["view"]["defaults"]["status"].as_u64().unwrap() as u16
             );
+            assert_eq!(response.headers()["x-route-middleware"], stack);
             assert_eq!(response.text().await.unwrap(), "Welcome");
         }
         let response = client
@@ -339,6 +357,7 @@ async fn public_shortcuts_preserve_matching_rendering_and_route_cache() {
             .unwrap();
         assert_eq!(response.status(), 302);
         assert_eq!(response.headers()["location"], "/router-view");
+        assert_eq!(response.headers()["x-route-middleware"], redirect_stack);
         let futures = ["Ada", "Lin"].map(|name| {
             let client = &client;
             let base = &base;

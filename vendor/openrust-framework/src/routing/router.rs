@@ -22,7 +22,7 @@ use super::{
     RoutingError,
     binding::{self, Resolver},
     events::RouteMatched,
-    middleware::MiddlewareRegistry,
+    middleware::{MiddlewareRegistry, MiddlewareStack},
     request_path::RequestPath,
     route::RouteShape,
     route_pattern::constraint,
@@ -288,6 +288,7 @@ impl Router {
     pub(crate) fn route_table(
         &self,
         registry: &MiddlewareRegistry,
+        locale: &crate::http::middleware::SetLocale,
     ) -> Result<super::RouteTable, RoutingError> {
         let registry = self.middleware_registry(registry);
         let groups = registry.resolve_groups()?;
@@ -306,12 +307,13 @@ impl Router {
                 });
                 methods.into_iter().map(str::to_owned).collect()
             };
-            let stack = registry.resolve_stack(
+            let mut stack = registry.resolve_stack(
                 route.middleware_entries(),
                 &route.excluded_middleware,
                 &route.excluded_middleware_types,
                 &groups,
             )?;
+            Self::insert_route_locale(&mut stack, locale);
             let info = super::RouteInfo {
                 methods,
                 uri: route.uri.clone(),
@@ -573,7 +575,22 @@ impl Router {
         view: &str,
         options: super::ViewRouteOptions,
     ) -> Result<&mut Route, RoutingError> {
-        let route = self.get(uri, super::ViewController::new(view, options))?;
+        self.register_view(uri, view, options, Location::caller())
+    }
+
+    pub(crate) fn register_view(
+        &mut self,
+        uri: &str,
+        view: &str,
+        options: super::ViewRouteOptions,
+        definition: &'static Location<'static>,
+    ) -> Result<&mut Route, RoutingError> {
+        let route = self.register_with(
+            &[Method::GET],
+            uri,
+            super::ViewController::new(view, options),
+            definition,
+        )?;
         route.target_description = Some(format!("view {view}"));
         Ok(route)
     }
@@ -807,21 +824,36 @@ impl Router {
                 &route.excluded_middleware_types,
                 &groups,
             )?;
-            // 同一默认实例在路由管线选择一次语言，Web 必须先完成 Cookie 解密与队列装配。
-            let position = stack.iter().rposition(|item| {
-                #[cfg(feature = "sanctum")]
-                if item.middleware_type_id() == std::any::TypeId::of::<crate::sanctum::EnsureFrontendRequestsAreStateful>() {
-                    return true;
-                }
-                item.middleware_type_id() == std::any::TypeId::of::<crate::cookie::middleware::AddQueuedCookiesToResponse>()
-                || item.middleware_type_id() == std::any::TypeId::of::<crate::cookie::middleware::EncryptCookies>()
-            }).map_or(0, |index| index + 1);
-            stack.insert(position, Arc::new(locale.clone()));
+            Self::insert_route_locale(&mut stack, locale);
             route.resolved_timeout = Timeout::closest(&stack);
             route.resolved_body_limits = BodyLimits::closest(&stack);
             route.resolved_middleware = Some(stack);
         }
         Ok(())
+    }
+
+    fn insert_route_locale(
+        stack: &mut MiddlewareStack,
+        locale: &crate::http::middleware::SetLocale,
+    ) {
+        use std::any::TypeId;
+
+        use crate::cookie::middleware::{AddQueuedCookiesToResponse, EncryptCookies};
+
+        // Web 先完成 Cookie 解密和队列装配，再根据请求选择语言。
+        let position = stack
+            .iter()
+            .rposition(|middleware| {
+                let kind = middleware.middleware_type_id();
+                #[cfg(feature = "sanctum")]
+                if kind == TypeId::of::<crate::sanctum::EnsureFrontendRequestsAreStateful>() {
+                    return true;
+                }
+                kind == TypeId::of::<AddQueuedCookiesToResponse>()
+                    || kind == TypeId::of::<EncryptCookies>()
+            })
+            .map_or(0, |index| index + 1);
+        stack.insert(position, Arc::new(locale.clone()));
     }
 
     pub(crate) fn storage_route(
