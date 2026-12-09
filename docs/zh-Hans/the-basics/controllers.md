@@ -193,10 +193,12 @@ Route::resource("photos", controller)?;
 
 ### 限定嵌套资源的模型绑定 {#scoping-nested-resources}
 
-用 `scoped(&[])` 确保嵌套模型属于已绑定的父模型。空列表保留模型各自的默认路由键。为每个参数注册对应的模型类型。
+用 `scope_bindings()` 确保嵌套模型属于已绑定的父模型，使用默认路由键时也受约束。`scoped(&[])` 同样启用作用域，并清空资源的字段覆盖。为每个参数注册对应的模型类型。
 
 ```rust
-Route::resource("accounts.posts", controller.scoped(&[]))?;
+Route::resource("accounts.posts", controller)?
+    .scope_bindings()
+    .register()?;
 ```
 
 ### 限定资源路由的模型绑定 {#restful-scoping-resource-routes}
@@ -206,6 +208,8 @@ Route::resource("accounts.posts", controller.scoped(&[]))?;
 ```rust
 Route::resource("accounts.posts.notes", controller.scoped(&[("post", "slug")]))?;
 ```
+
+`without_scoped_bindings()` 关闭该资源所有动作的父子约束，并保留 `{post:slug}` 等已配置字段。资源上最后一次启用或关闭作用域的设置覆盖路由组设置。单个动作可在 `configure` 中单独设置。
 
 在父模型的 `NamedRelations` 中注册类型化关系，例如用 `nested` 注册 `HasMany`，或用 `morph_to` 注册 `MorphTo`。启用作用域绑定时，OpenRust 将子参数名转为小驼峰并取复数。例如 `{post:slug}` 使用父模型的 `posts` 关系，并按 `slug` 查找子模型。自定义解析可在子模型实现 `resolve_child_route_binding`。在 `configure` 中调用 `without_scoped_bindings()` 可关闭一条路由的父子作用域。
 

@@ -678,7 +678,7 @@ fn resource_routes() -> Result<(), RoutingError> {
 }
 
 fn nested_resources() -> Result<(), RoutingError> {
-    use ResourceAction::Show;
+    use ResourceAction::{Edit, Show};
 
     let pair = || {
         ResourceController::new()
@@ -720,6 +720,34 @@ fn nested_resources() -> Result<(), RoutingError> {
             Ok(())
         }),
     )?;
+    Route::group(openrust::routing::RouteGroup::new(), |router| {
+        router
+            .without_scoped_bindings()
+            .prefix("required")
+            .group(|router| router.resource("accounts.posts", pair().scope_bindings()))?;
+        router
+            .scope_bindings()
+            .prefix("independent")
+            .group(|router| {
+                router.resource(
+                    "accounts.posts",
+                    pair()
+                        .action(Edit, PostResource::nested)
+                        .only(&[Show, Edit])
+                        .scoped(&[("post", "slug")])
+                        .without_scoped_bindings(),
+                )
+            })
+    })?;
+    Route::resource("restore/accounts.posts", pair())?
+        .scoped(&[("post", "slug")])
+        .without_scoped_bindings()
+        .scope_bindings()
+        .register()?;
+    Route::resource("facade-independent/accounts.posts", pair())?
+        .scoped(&[("post", "slug")])
+        .without_scoped_bindings()
+        .register()?;
     Ok(())
 }
 
@@ -948,6 +976,19 @@ async fn verify(config: Value) {
     for row in scopes.as_array().unwrap() {
         let path = row["uri"].as_str().unwrap();
         let status = u16::try_from(row["status"].as_u64().unwrap()).unwrap();
+        request(address, path, status).await;
+    }
+    for (path, status) in [
+        ("/required/accounts/1/posts/first", 200),
+        ("/required/accounts/1/posts/second", 404),
+        ("/independent/accounts/1/posts/second", 200),
+        ("/independent/accounts/1/posts/second/edit", 200),
+        ("/independent/accounts/1/posts/unknown", 404),
+        ("/independent/accounts/1/posts/2", 404),
+        ("/restore/accounts/1/posts/first", 200),
+        ("/restore/accounts/1/posts/second", 404),
+        ("/facade-independent/accounts/1/posts/second", 200),
+    ] {
         request(address, path, status).await;
     }
     let generated: Value =

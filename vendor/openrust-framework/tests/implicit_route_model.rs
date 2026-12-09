@@ -1,5 +1,8 @@
 use std::{
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 
@@ -10,7 +13,7 @@ use openrust::{
         http::Kernel,
     },
     prelude::*,
-    routing::__Parameter,
+    routing::{__Parameter, ResourceAction, ResourceController},
     testing::TestApp,
     validation::{Rule, RuleSet},
 };
@@ -67,6 +70,18 @@ struct Story {
     slug: String,
     #[has_many(foreign_key = "story_id")]
     chapters: openrust::model::HasMany<Chapter>,
+}
+
+struct StoryResource;
+
+impl StoryResource {
+    fn show<'a>(&self, request: &'a mut Request) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let section = request.model::<Section>("section").await?;
+            let story = request.model::<Story>("story").await?;
+            Response::json(StatusCode::OK, json!([section.id, story.id]))
+        })
+    }
 }
 
 #[openrust::model::model(table = "route_chapters")]
@@ -315,7 +330,15 @@ async fn declared_models_resolve_through_the_previous_parameter() {
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(route_model_config)
+            .with_bindings(|_| Ok(Arc::new(StoryResource)))
             .with_routing(Routing::default().api(|router: &mut Router| {
+                router.resource(
+                    "resource/sections.stories",
+                    ResourceController::new()
+                        .only(&[ResourceAction::Show])
+                        .action(ResourceAction::Show, StoryResource::show)
+                        .scope_bindings(),
+                )?;
                 router.get("/sections/{section}/stories/{story:slug}", story)?;
                 router
                     .get("/primary/{section}/{story}", story)?
@@ -380,6 +403,7 @@ async fn declared_models_resolve_through_the_previous_parameter() {
     }
 
     for (route, expected) in [
+        ("resource/sections/1/stories/10", json!([1, 10])),
         ("sections/1/stories/story-one", json!([1, 10])),
         ("primary/1/10", json!([1, 10])),
         ("default/1/20", json!([1, 20])),
@@ -395,6 +419,7 @@ async fn declared_models_resolve_through_the_previous_parameter() {
             .assert_exact_json(expected);
     }
     for route in [
+        "resource/sections/1/stories/20",
         "sections/1/stories/story-two",
         "sections/999/stories/story-one",
         "primary/1/20",

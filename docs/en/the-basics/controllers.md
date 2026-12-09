@@ -193,10 +193,12 @@ Route::resource("photos", controller)?;
 
 ### Scoping Nested Resources {#scoping-nested-resources}
 
-Use `scoped(&[])` to require each nested model to belong to its bound parent. The empty list keeps the models’ default route keys. Register each model type on its parameter.
+Use `scope_bindings()` to require each nested model to belong to its bound parent, including when a model binds by its default key. `scoped(&[])` also enables scoping and clears any resource field overrides. Register each model type on its parameter.
 
 ```rust
-Route::resource("accounts.posts", controller.scoped(&[]))?;
+Route::resource("accounts.posts", controller)?
+    .scope_bindings()
+    .register()?;
 ```
 
 ### Scoping Resource Routes {#restful-scoping-resource-routes}
@@ -206,6 +208,8 @@ Supply key overrides as parameter and field pairs. Nested models without an over
 ```rust
 Route::resource("accounts.posts.notes", controller.scoped(&[("post", "slug")]))?;
 ```
+
+`without_scoped_bindings()` disables scoping for every action while keeping configured fields such as `{post:slug}`. The last resource-level scope setting overrides the group's setting. Use `configure` when a single action needs its own setting.
 
 Register a typed relation on the parent’s `NamedRelations`, for example `HasMany` with `nested` or `MorphTo` with `morph_to`. When a route scopes the binding, OpenRust converts the child parameter to camel case and pluralizes it. For example, `{post:slug}` uses the parent’s `posts` relation and looks up the child by `slug`. For a custom resolver, implement `resolve_child_route_binding` on the child model. Use `without_scoped_bindings()` in `configure` to opt out for an individual route.
 

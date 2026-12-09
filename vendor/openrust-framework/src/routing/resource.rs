@@ -144,6 +144,7 @@ pub struct ResourceController<C> {
     names: HashMap<ResourceAction, String>,
     parameters: HashMap<String, String>,
     bindings: Option<HashMap<String, String>>,
+    scoped_bindings: Option<bool>,
     shallow: bool,
     trashed: Vec<ResourceAction>,
     missing: Option<Arc<dyn Handler>>,
@@ -164,6 +165,7 @@ impl<C> Default for ResourceController<C> {
             names: HashMap::new(),
             parameters: HashMap::new(),
             bindings: None,
+            scoped_bindings: None,
             shallow: false,
             trashed: Vec::new(),
             missing: None,
@@ -279,6 +281,18 @@ impl<C> ResourceController<C> {
                 .map(|(parameter, field)| ((*parameter).to_owned(), (*field).to_owned()))
                 .collect(),
         );
+        self.scope_bindings()
+    }
+
+    /// 要求资源的嵌套模型属于前一个路由参数绑定的模型。
+    pub fn scope_bindings(mut self) -> Self {
+        self.scoped_bindings = Some(true);
+        self
+    }
+
+    /// 为资源的所有动作关闭父子模型作用域，保留占位符指定的查找字段。
+    pub fn without_scoped_bindings(mut self) -> Self {
+        self.scoped_bindings = Some(false);
         self
     }
 
@@ -666,8 +680,14 @@ impl Router {
                     route.set_missing_handler(Arc::clone(missing));
                 }
             }
-            if controller.bindings.is_some() {
-                route.scope_bindings();
+            match controller.scoped_bindings {
+                Some(true) => {
+                    route.scope_bindings();
+                }
+                Some(false) => {
+                    route.without_scoped_bindings();
+                }
+                None => {}
             }
             controller.middleware.apply(action, &mut route);
             if let Some(configure) = &controller.configure {

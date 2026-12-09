@@ -178,6 +178,8 @@ resource_options! {
     parameters(parameters: &[(&str, &str)]);
     parameter(resource: impl Into<String>, parameter: impl Into<String>);
     scoped(bindings: &[(&str, &str)]);
+    scope_bindings();
+    without_scoped_bindings();
     shallow();
     missing(handler: impl Handler + 'static);
     with_head(head: crate::head::Head);

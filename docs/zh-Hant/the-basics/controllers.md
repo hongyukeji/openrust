@@ -193,10 +193,12 @@ Route::resource("photos", controller)?;
 
 ### 限制巢狀資源的模型繫結 {#scoping-nested-resources}
 
-用 `scoped(&[])` 確保巢狀模型隸屬於已繫結的父模型。空清單保留模型各自的預設路由鍵。請為每個參數註冊對應的模型型別。
+用 `scope_bindings()` 確保巢狀模型隸屬於已繫結的父模型，使用預設路由鍵時也受約束。`scoped(&[])` 同樣啟用作用範圍，並清除資源的欄位覆寫。請為每個參數註冊對應的模型型別。
 
 ```rust
-Route::resource("accounts.posts", controller.scoped(&[]))?;
+Route::resource("accounts.posts", controller)?
+    .scope_bindings()
+    .register()?;
 ```
 
 ### 限制資源路由的模型繫結 {#restful-scoping-resource-routes}
@@ -206,6 +208,8 @@ Route::resource("accounts.posts", controller.scoped(&[]))?;
 ```rust
 Route::resource("accounts.posts.notes", controller.scoped(&[("post", "slug")]))?;
 ```
+
+`without_scoped_bindings()` 關閉該資源所有動作的父子約束，並保留 `{post:slug}` 等已設定欄位。資源上最後一次啟用或關閉作用範圍的設定會覆寫路由群組設定。單一動作可在 `configure` 中個別設定。
 
 在父模型的 `NamedRelations` 中註冊型別化關聯，例如用 `nested` 註冊 `HasMany`，或用 `morph_to` 註冊 `MorphTo`。啟用範圍繫結時，OpenRust 將子參數名稱轉為小駝峰並取複數。例如 `{post:slug}` 使用父模型的 `posts` 關聯，並依 `slug` 查詢子模型。自訂解析可在子模型實作 `resolve_child_route_binding`。在 `configure` 中呼叫 `without_scoped_bindings()` 可關閉單一路由的父子範圍。
 

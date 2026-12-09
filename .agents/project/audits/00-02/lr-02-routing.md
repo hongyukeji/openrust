@@ -148,6 +148,14 @@ WSL2／Rust 1.95.0 的 SQLite 路由套件通过 3 项。声明式直取的实�
 
 三语路由示例从 Markdown 提取后逐份以 Rust 1.95.0 编译通过。旧式 Eloquent 路由绑定及缓存命令另在 SQLite 和 MySQL 回归通过。首轮全量编译发现枚举主键模型需要保留声明和使用数据库的能力。修正后，模型照常编译，不支持的默认键在生成 URL 时返回字段错误。最终快照通过 `cargo check --locked --offline --keep-going -p openrust -p openrust-framework --tests` 和三库消费者复验。全工作区格式检查通过，定向 Clippy 沿用前一批的六类既有诊断例外。
 
+### 资源级模型绑定作用域
+
+对照固定 Laravel Rust `crates/http/src/routing/resource.rs` 的 `ResourceRoutes::scope_bindings` 和 `without_scoped_bindings`。OpenRust 的显式 `Router` 控制器与 `Route` 门面链式入口共用资源登记。资源的最后一次作用域设置应用到各个动作并覆盖所在组，单个动作的 `configure` 可以再覆盖。既有 `scoped` 继续设置字段并开启作用域，随后调用 `without_scoped_bindings` 仍使用设置的键。旧版 `origin/v0.x` 的 `vendor/openrust/framework/src/routing/resource.rs` 只提供资源动作筛选。固定上游的 `resource!` 模块动作发现及 `Resource`／`ResourceRoutes` 的其余公开入口继续核对。
+
+以 `9c1a1bda6` 叠加本批改动，在 WSL2／Rust 1.95.0 运行框架的 `controller_resource_middleware`、`controller_resource_registration`、`eloquent_route_binding` 和 `implicit_route_model`。SQLite 实际验证声明式主键的归属检查、跨父记录 404、显式反向覆盖路由组，以及关闭作用域后查看和编辑仍依 `slug` 查找。MySQL 8.4.13 通过声明式消费者和 Eloquent 的同一组 TCP 请求。SQLite 与 MySQL 的 Eloquent 夹具先执行 Artisan `route:cache`，再启动新的 HTTP 应用。PostgreSQL 18.7 通过声明式消费者。另由控制器回归验证 Artisan 路由清单。三语站点构建、六项浏览器检查及三份提取示例的 Rust 编译通过。日志位于 `target/tmp/rel-v01-wsl/lr02-resource-scope/`。macOS 本机与最终平台组合待验收。
+
+全工作区格式检查通过，定向 Clippy 沿用前一批的六类既有诊断例外。
+
 ## 路由处理器诊断
 
 对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。
