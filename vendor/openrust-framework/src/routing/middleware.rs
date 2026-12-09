@@ -129,24 +129,10 @@ impl Clone for MiddlewareRegistry {
 }
 
 impl MiddlewareRegistry {
-    pub(crate) fn entry_type_id(&self, entry: &MiddlewareEntry) -> Option<TypeId> {
-        self.entry_identity(entry).map(|(id, _)| id)
-    }
-
-    pub(crate) fn entry_identity(&self, entry: &MiddlewareEntry) -> Option<(TypeId, &'static str)> {
+    pub(crate) fn entry_middleware(&self, entry: &MiddlewareEntry) -> Option<Arc<dyn Middleware>> {
         match entry {
-            MiddlewareEntry::Instance(middleware) => Some((
-                middleware.middleware_type_id(),
-                middleware.middleware_type_name(),
-            )),
-            MiddlewareEntry::Named(name) if !self.groups.contains_key(name) => {
-                self.alias(name).map(|middleware| {
-                    (
-                        middleware.middleware_type_id(),
-                        middleware.middleware_type_name(),
-                    )
-                })
-            }
+            MiddlewareEntry::Instance(middleware) => Some(middleware.clone()),
+            MiddlewareEntry::Named(name) if !self.groups.contains_key(name) => self.alias(name),
             MiddlewareEntry::Named(_) => None,
         }
     }

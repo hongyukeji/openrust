@@ -266,6 +266,145 @@ async fn unknown_global_middleware_alias_fails_http_bootstrap() {
     ));
 }
 
+#[derive(Clone, Copy)]
+struct Stamp(&'static str);
+
+impl Middleware for Stamp {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move { Ok(next.run(request).await.with_header(self.0, "seen")) })
+    }
+}
+
+#[tokio::test]
+async fn middleware_configuration_replaces_and_removes_across_stacks() {
+    use openrust::{
+        foundation::http::middleware::{ConvertEmptyStringsToNull, TrimStrings},
+        http::MiddlewareConfig,
+    };
+
+    fn configure(config: &mut MiddlewareConfig) {
+        let mut trim = TrimStrings::default();
+        trim.except(["keep"]);
+        config
+            .append((Stamp("x-old-global"), layer(InspectLayer)))
+            .web(|group| {
+                group.append((Stamp("x-old-web"), layer(InspectLayer)));
+            })
+            .api(|group| {
+                group.prepend((Stamp("x-old-api"), layer(InspectLayer)));
+            })
+            .replace((Stamp("x-new"), layer(InspectLayer)))
+            .remove::<Layer<InspectLayer>>()
+            .replace(trim)
+            .remove::<ConvertEmptyStringsToNull>();
+        config.web(|group| {
+            assert!(group.contains::<Stamp>());
+            assert!(!group.contains::<InspectLayer>());
+            assert!(!group.contains::<Layer<InspectLayer>>());
+        });
+    }
+
+    fn query(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let keep = request.input("keep").await?;
+            let trim = request.input("trim").await?;
+            let blank = request.input("blank").await?;
+            Response::json(StatusCode::OK, json!([keep, trim, blank]))
+        })
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_middleware(configure).with_routing(
+            Routing::default()
+                .routes(|route: &mut Router| {
+                    route.get("/plain", query)?;
+                    Ok(())
+                })
+                .web(|route: &mut Router| {
+                    route.get("/web", query)?;
+                    Ok(())
+                })
+                .api(|route: &mut Router| {
+                    route.get("/sample", query)?;
+                    Ok(())
+                }),
+        )
+    })
+    .unwrap();
+    let listed = app.artisan(["route:list", "--json", "-vv"]).await;
+    listed.assert_successful();
+    let rows: Vec<Value> = serde_json::from_str(&listed.stdout).unwrap();
+    for uri in ["web", "api/sample"] {
+        let row = rows.iter().find(|row| row["uri"] == uri).unwrap();
+        let middleware = row["middleware"].as_array().unwrap();
+        assert!(
+            middleware
+                .iter()
+                .any(|name| name == std::any::type_name::<Stamp>())
+        );
+        assert!(
+            !middleware
+                .iter()
+                .any(|name| name == std::any::type_name::<InspectLayer>())
+        );
+    }
+    for path in ["/plain", "/web", "/api/sample"] {
+        app.get(&format!("{path}?keep=+keep+&trim=+trim+&blank="))
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_exact_json(json!([" keep ", "trim", ""]))
+            .assert_header("x-new", "seen")
+            .assert_header_missing("x-old-global")
+            .assert_header_missing("x-old-web")
+            .assert_header_missing("x-old-api")
+            .assert_header_missing("x-tower-out");
+    }
+}
+
+#[tokio::test]
+async fn middleware_group_replacement_keeps_first_slot_and_matches_both_layer_types() {
+    let mut group = MiddlewareGroup::new().with((
+        Stamp("x-old-first"),
+        LimitBody::bytes(8),
+        layer(InspectLayer),
+        Stamp("x-old-last"),
+    ));
+    assert!(group.contains::<InspectLayer>());
+    assert!(group.contains::<Layer<InspectLayer>>());
+    group.remove::<InspectLayer>();
+    assert!(!group.contains::<Layer<InspectLayer>>());
+    group.replace((Stamp("x-new"), layer(InspectLayer)));
+    assert_eq!(
+        group.names().collect::<Vec<_>>(),
+        [
+            std::any::type_name::<Stamp>(),
+            std::any::type_name::<InspectLayer>(),
+            std::any::type_name::<LimitBody>(),
+        ],
+    );
+
+    let mut app = TestApp::create(move |builder| {
+        builder.with_routing(Routing::default().routes(move |route: &mut Router| {
+            route.get("/probe", || "ok")?.middleware(group.clone());
+            Ok(())
+        }))
+    })
+    .unwrap();
+    app.get("/probe")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_header("x-new", "seen")
+        .assert_header("x-tower-out", "visible")
+        .assert_header_missing("x-old-first")
+        .assert_header_missing("x-old-last");
+}
+
 fn layered_session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let visits = request

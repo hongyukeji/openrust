@@ -107,6 +107,23 @@ use openrust::{routing::MiddlewareEntry, support::facades::Route};
 Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 ```
 
+## 修改应用中间件栈 {#edit-application-middleware}
+
+在 `with_middleware` 中调用 `MiddlewareConfig::remove::<M>()` 或 `replace(...)`，可修改全局、Web 和 API 栈中的匹配项。在 `web` 或 `api` 回调中调用同名方法即可单独修改一组。替换项插入每个栈的第一个匹配位置，其余匹配项会被移除。`contains` 和 `remove` 均可通过 Tower 层类型或 `Layer<L>` 匹配。要更改自定义命名组的内容，请修改它的注册。
+
+```rust
+use openrust::{
+    foundation::http::middleware::{ConvertEmptyStringsToNull, TrimStrings},
+    http::MiddlewareConfig,
+};
+
+fn configure(middleware: &mut MiddlewareConfig) {
+    let mut trim = TrimStrings::default();
+    trim.except(["reference"]);
+    middleware.replace(trim).remove::<ConvertEmptyStringsToNull>();
+}
+```
+
 ## HTTP 方法覆写 {#spoof-methods}
 
 全局 `SpoofMethods` 中间件允许 POST 表单在路由匹配前选择 PUT、PATCH 或 DELETE。表单可使用隐藏字段 `_method`，客户端也可发送 `X-HTTP-Method-Override`。该请求头包含文本值时优先使用它，原始传输方法仍可通过 `get_real_method()` 读取。

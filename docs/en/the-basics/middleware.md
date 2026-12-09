@@ -107,6 +107,23 @@ use openrust::{routing::MiddlewareEntry, support::facades::Route};
 Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 ```
 
+## Edit the application middleware stacks {#edit-application-middleware}
+
+Use `MiddlewareConfig::remove::<M>()` or `replace(...)` inside `with_middleware` to edit matching entries in the global, Web, and API stacks. Use the same methods inside `web` or `api` to edit just that group. A replacement uses the first matching position in each stack and removes the other matches. For `contains` and `remove`, you can name a Tower layer by its type or by `Layer<L>`. To edit the contents of a custom named group, edit its registration.
+
+```rust
+use openrust::{
+    foundation::http::middleware::{ConvertEmptyStringsToNull, TrimStrings},
+    http::MiddlewareConfig,
+};
+
+fn configure(middleware: &mut MiddlewareConfig) {
+    let mut trim = TrimStrings::default();
+    trim.except(["reference"]);
+    middleware.replace(trim).remove::<ConvertEmptyStringsToNull>();
+}
+```
+
 ## Method spoofing {#spoof-methods}
 
 The global `SpoofMethods` middleware allows a POST form to select PUT, PATCH, or DELETE before routing. Use a hidden `_method` field or set `X-HTTP-Method-Override` in a client. A text header takes precedence. The original transport method remains available through `get_real_method()`.

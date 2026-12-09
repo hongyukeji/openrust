@@ -107,6 +107,23 @@ use openrust::{routing::MiddlewareEntry, support::facades::Route};
 Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 ```
 
+## 修改應用中介層堆疊 {#edit-application-middleware}
+
+在 `with_middleware` 中呼叫 `MiddlewareConfig::remove::<M>()` 或 `replace(...)`，可修改全域、Web 和 API 堆疊中的相符項目。在 `web` 或 `api` 回呼中呼叫同名方法即可單獨修改一組。替換項目會插入每個堆疊的第一個相符位置，其餘相符項目會被移除。`contains` 和 `remove` 都可透過 Tower 層型別或 `Layer<L>` 比對。若要變更自訂命名群組的內容，請修改其註冊。
+
+```rust
+use openrust::{
+    foundation::http::middleware::{ConvertEmptyStringsToNull, TrimStrings},
+    http::MiddlewareConfig,
+};
+
+fn configure(middleware: &mut MiddlewareConfig) {
+    let mut trim = TrimStrings::default();
+    trim.except(["reference"]);
+    middleware.replace(trim).remove::<ConvertEmptyStringsToNull>();
+}
+```
+
 ## HTTP 方法覆寫 {#spoof-methods}
 
 全域 `SpoofMethods` 中介層允許 POST 表單在路由比對前選擇 PUT、PATCH 或 DELETE。表單可使用隱藏欄位 `_method`，用戶端也可傳送 `X-HTTP-Method-Override`。該標頭含有文字值時優先使用，原始傳輸方法仍可透過 `get_real_method()` 讀取。

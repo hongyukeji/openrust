@@ -94,7 +94,7 @@ pub(crate) use uploaded_file::{UPLOAD_NEWTYPE, with_decoding_file};
 pub use uploaded_file::{UploadedFile, UploadedFileValue};
 
 pub use crate::contracts::http::Middleware;
-pub use crate::foundation::configuration::MiddlewareGroup;
+pub use crate::foundation::configuration::{Middleware as MiddlewareConfig, MiddlewareGroup};
 pub use crate::routing::IntoMiddleware;
 #[doc(hidden)]
 pub use crate::routing::RouteDependency as __MiddlewareDependency;

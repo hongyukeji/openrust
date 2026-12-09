@@ -21,7 +21,7 @@ use crate::{
 #[derive(Clone, Default)]
 pub struct MiddlewareGroup {
     edits: Vec<MiddlewareEdit>,
-    members: Vec<(TypeId, &'static str)>,
+    members: Vec<MiddlewareMember>,
     registry: MiddlewareRegistry,
 }
 
@@ -30,7 +30,55 @@ enum MiddlewareEdit {
     Append(MiddlewareEntry),
     Prepend(MiddlewareEntry),
     Remove(TypeId),
-    Replace(MiddlewareEntry),
+    Replace(Vec<MiddlewareEntry>),
+}
+
+#[derive(Clone)]
+enum MiddlewareMember {
+    Instance(Arc<dyn HttpMiddleware>),
+    #[cfg(feature = "sanctum")]
+    StatefulApi,
+}
+
+impl MiddlewareMember {
+    fn type_id(&self) -> TypeId {
+        match self {
+            Self::Instance(instance) => instance.middleware_type_id(),
+            #[cfg(feature = "sanctum")]
+            Self::StatefulApi => TypeId::of::<crate::sanctum::EnsureFrontendRequestsAreStateful>(),
+        }
+    }
+
+    fn matches(&self, id: TypeId) -> bool {
+        match self {
+            Self::Instance(instance) => instance.matches_middleware_type(id),
+            #[cfg(feature = "sanctum")]
+            Self::StatefulApi => self.type_id() == id,
+        }
+    }
+
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Instance(instance) => instance.middleware_type_name(),
+            #[cfg(feature = "sanctum")]
+            Self::StatefulApi => {
+                std::any::type_name::<crate::sanctum::EnsureFrontendRequestsAreStateful>()
+            }
+        }
+    }
+}
+
+fn replace_matching<T>(
+    entries: &mut Vec<T>,
+    replacement: Vec<T>,
+    type_id: impl Fn(&T) -> Option<TypeId>,
+) {
+    let replacement_ids: Vec<_> = replacement.iter().filter_map(&type_id).collect();
+    let matches = |item: &T| type_id(item).is_some_and(|id| replacement_ids.contains(&id));
+    if let Some(index) = entries.iter().position(matches) {
+        entries.retain(|item| !matches(item));
+        entries.splice(index..index, replacement);
+    }
 }
 
 impl MiddlewareGroup {
@@ -73,17 +121,21 @@ impl MiddlewareGroup {
         self
     }
 
-    pub fn replace(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
-        self.record(MiddlewareEdit::Replace(middleware.into()));
+    pub fn replace(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
+        self.record(MiddlewareEdit::Replace(
+            middleware.into_group().into_route_entries(),
+        ));
         self
     }
 
     pub fn contains<M: 'static>(&self) -> bool {
-        self.members.iter().any(|(id, _)| *id == TypeId::of::<M>())
+        self.members
+            .iter()
+            .any(|member| member.matches(TypeId::of::<M>()))
     }
 
     pub fn names(&self) -> impl ExactSizeIterator<Item = &'static str> + '_ {
-        self.members.iter().map(|(_, name)| *name)
+        self.members.iter().map(MiddlewareMember::name)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -95,7 +147,7 @@ impl MiddlewareGroup {
         self.edits.push(edit);
     }
 
-    fn prepare(&mut self, registry: &MiddlewareRegistry, mut members: Vec<(TypeId, &'static str)>) {
+    fn prepare(&mut self, registry: &MiddlewareRegistry, mut members: Vec<MiddlewareMember>) {
         for edit in &self.edits {
             Self::inspect(&mut members, registry, edit);
         }
@@ -104,23 +156,25 @@ impl MiddlewareGroup {
     }
 
     fn inspect(
-        members: &mut Vec<(TypeId, &'static str)>,
+        members: &mut Vec<MiddlewareMember>,
         registry: &MiddlewareRegistry,
         edit: &MiddlewareEdit,
     ) {
+        let member = |entry| {
+            registry
+                .entry_middleware(entry)
+                .map(MiddlewareMember::Instance)
+        };
         match edit {
-            MiddlewareEdit::Append(entry) => members.extend(registry.entry_identity(entry)),
-            MiddlewareEdit::Prepend(entry) => members
-                .splice(0..0, registry.entry_identity(entry))
-                .for_each(drop),
-            MiddlewareEdit::Remove(id) => members.retain(|(member, _)| member != id),
-            MiddlewareEdit::Replace(entry) => {
-                if let Some(identity) = registry.entry_identity(entry)
-                    && let Some(index) = members.iter().position(|(id, _)| *id == identity.0)
-                {
-                    members.retain(|(id, _)| *id != identity.0);
-                    members.insert(index, identity);
-                }
+            MiddlewareEdit::Append(entry) => members.extend(member(entry)),
+            MiddlewareEdit::Prepend(entry) => members.splice(0..0, member(entry)).for_each(drop),
+            MiddlewareEdit::Remove(id) => members.retain(|member| !member.matches(*id)),
+            MiddlewareEdit::Replace(entries) => {
+                replace_matching(
+                    members,
+                    entries.iter().filter_map(member).collect(),
+                    |member| Some(member.type_id()),
+                );
             }
         }
     }
@@ -145,17 +199,18 @@ impl MiddlewareGroup {
                 MiddlewareEdit::Append(entry) => entries.push(entry.clone()),
                 MiddlewareEdit::Prepend(entry) => entries.insert(0, entry.clone()),
                 MiddlewareEdit::Remove(id) => {
-                    entries.retain(|entry| registry.entry_type_id(entry) != Some(*id));
+                    entries.retain(|entry| {
+                        !registry
+                            .entry_middleware(entry)
+                            .is_some_and(|item| item.matches_middleware_type(*id))
+                    });
                 }
                 MiddlewareEdit::Replace(replacement) => {
-                    if let Some(id) = registry.entry_type_id(replacement) {
-                        let matches =
-                            |entry: &MiddlewareEntry| registry.entry_type_id(entry) == Some(id);
-                        if let Some(index) = entries.iter().position(matches) {
-                            entries.retain(|entry| !matches(entry));
-                            entries.insert(index, replacement.clone());
-                        }
-                    }
+                    replace_matching(&mut entries, replacement.clone(), |entry| {
+                        registry
+                            .entry_middleware(entry)
+                            .map(|item| item.middleware_type_id())
+                    });
                 }
             }
         }
@@ -166,8 +221,7 @@ impl MiddlewareGroup {
 /// Configures global and route middleware during application assembly.
 #[derive(Clone)]
 pub struct Middleware {
-    pub(crate) global: Vec<MiddlewareEntry>,
-    pub(crate) prepended: usize,
+    global: MiddlewareGroup,
     pub(crate) maintenance_exceptions: Vec<String>,
     pub(crate) registry: MiddlewareRegistry,
     pub(crate) method_override: crate::http::MethodOverride,
@@ -193,8 +247,7 @@ pub struct Middleware {
 impl Default for Middleware {
     fn default() -> Self {
         let mut middleware = Self {
-            global: Vec::new(),
-            prepended: 0,
+            global: MiddlewareGroup::new(),
             maintenance_exceptions: Vec::new(),
             registry: MiddlewareRegistry::default(),
             trusted_proxies: None,
@@ -367,17 +420,40 @@ impl Middleware {
 
     /// 将中间件加到应用的全局栈末尾，按声明顺序执行。
     pub fn append(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
-        self.global
-            .extend(middleware.into_group().into_route_entries());
+        self.global.append(middleware);
         self
     }
 
     /// 将中间件加到应用的全局栈开头，按声明顺序执行。
     pub fn prepend(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
-        let entries = middleware.into_group().into_route_entries();
-        self.prepended += entries.len();
-        self.global.splice(0..0, entries);
+        self.global.prepend(middleware);
         self
+    }
+
+    /// 从全局、Web 和 API 栈移除匹配类型的直接注册项。
+    pub fn remove<M: 'static>(&mut self) -> &mut Self {
+        for group in [&mut self.global, &mut self.web_group, &mut self.api_group] {
+            group.remove::<M>();
+        }
+        self
+    }
+
+    /// 替换全局、Web 和 API 栈中的同类型项，在每个栈的第一个匹配位置插入。
+    pub fn replace(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
+        let replacement = middleware.into_group().into_route_entries();
+        for group in [&mut self.global, &mut self.web_group, &mut self.api_group] {
+            group.record(MiddlewareEdit::Replace(replacement.clone()));
+        }
+        self
+    }
+
+    pub(crate) fn global_stack(
+        &self,
+        defaults: Vec<MiddlewareEntry>,
+    ) -> Result<Vec<Arc<dyn HttpMiddleware>>, crate::routing::RoutingError> {
+        let entries = self.global.apply_edits(&self.registry, defaults);
+        let groups = self.registry.resolve_groups()?;
+        self.registry.expand(&entries, &groups)
     }
 
     pub fn append_terminable<M: crate::contracts::http::TerminableMiddleware>(
@@ -622,8 +698,8 @@ impl Middleware {
     pub fn web(&mut self, configure: impl FnOnce(&mut MiddlewareGroup)) -> &mut Self {
         let members = if self.default_web {
             self.web_stack()
-                .iter()
-                .map(|entry| (entry.middleware_type_id(), entry.middleware_type_name()))
+                .into_iter()
+                .map(MiddlewareMember::Instance)
                 .collect()
         } else {
             self.group_members("web")
@@ -638,7 +714,8 @@ impl Middleware {
         let members = if self.default_api {
             self.api_stack()
                 .iter()
-                .filter_map(|entry| self.registry.entry_identity(entry))
+                .filter_map(|entry| self.registry.entry_middleware(entry))
+                .map(MiddlewareMember::Instance)
                 .collect()
         } else {
             self.group_members("api")
@@ -647,26 +724,21 @@ impl Middleware {
         let mut members = members;
         #[cfg(feature = "sanctum")]
         if self.stateful_api {
-            members.insert(
-                0,
-                (
-                    TypeId::of::<crate::sanctum::EnsureFrontendRequestsAreStateful>(),
-                    std::any::type_name::<crate::sanctum::EnsureFrontendRequestsAreStateful>(),
-                ),
-            );
+            members.insert(0, MiddlewareMember::StatefulApi);
         }
         self.api_group.prepare(&self.registry, members);
         configure(&mut self.api_group);
         self
     }
 
-    fn group_members(&self, name: &str) -> Vec<(TypeId, &'static str)> {
+    fn group_members(&self, name: &str) -> Vec<MiddlewareMember> {
         self.registry
             .groups
             .get(name)
             .into_iter()
             .flatten()
-            .filter_map(|entry| self.registry.entry_identity(entry))
+            .filter_map(|entry| self.registry.entry_middleware(entry))
+            .map(MiddlewareMember::Instance)
             .collect()
     }
 

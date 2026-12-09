@@ -192,6 +192,14 @@ Tower 层收到已经准备的文件和字节范围响应。延迟文件打开�
 
 五组定向 Clippy 通过并沿用六类已有诊断例外。根应用与框架启用 `inertia,sanctum,fortify` 时，600 个测试目标通过锁定依赖的编译检查。为隔离 Linux 编译盘腾出空间，持 Cargo 锁回收了两个上一批测试二进制，共 424,214,360 字节。
 
+### 应用和路由组中间件编辑
+
+核对固定 Laravel Rust 的 `MiddlewareConfig::{remove, replace}` 和 `MiddlewareGroup::{remove, replace, contains, names}`，参见 `crates/http/src/http/middleware/pipeline.rs` 及其中的测试。应用配置入口向全局、Web、API 三个栈按配置调用顺序应用编辑。替换接收 `IntoMiddleware`，在第一个匹配位置插入整组替换项并移除其它同类型项。移除和查询均识别 Tower 层本身和 `Layer<L>`。命名别名按注册类型匹配，独立命名组经自身的注册配置调整。应用装配时补齐全局默认项后再应用编辑，随后计算限额和超时。
+
+基于 `cc772b1e8` 叠加本批源码，WSL2／Rust 1.95.0 的 `request_route_limits` 与 `middleware_lifecycle` 共 13 项通过。覆盖默认字符串转换的实际变化、三个栈中同类型项的顺序与移除、Tower 两种类型写法和 `route:list --json -vv` 的展开结果。工作区格式、三语原例编译、站点构建及六项浏览器访问通过。日志位于 `target/tmp/rel-v01-wsl/lr02-middleware-edits/`。
+
+启用 `inertia,sanctum` 后，框架 515 个测试目标通过锁定依赖的编译检查。该功能组合的运行验收随交付平台验证。
+
 ## 路由处理器诊断
 
 对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。

@@ -43,6 +43,7 @@ use crate::{
         middleware::{BodyLimits, MethodOverrideApplied, SpoofMethods, Timeout},
         request_id::{self, RequestId},
     },
+    routing::MiddlewareEntry,
     view::Factory,
 };
 
@@ -259,15 +260,24 @@ impl Kernel {
                     }
                 }
                 self.middleware.configure_web(config.as_ref())?;
-                let (prepended, appended) =
-                    self.middleware.global.split_at(self.middleware.prepended);
-                let groups = self.middleware.registry.resolve_groups()?;
-                let mut global = self.middleware.registry.expand(prepended, &groups)?;
-                let appended = self.middleware.registry.expand(appended, &groups)?;
                 let cors = crate::http::middleware::HandleCors::from_config(
                     config.get("cors"),
                     &self.middleware.cors_skip_callbacks,
                 )?;
+                let mut defaults = Vec::new();
+                defaults.extend(cors.map(MiddlewareEntry::from));
+                defaults.push(MiddlewareEntry::from(
+                    middleware::PreventRequestsDuringMaintenance::for_application(
+                        Arc::downgrade(&self.application.container_handle()),
+                        self.middleware.maintenance_exceptions.clone(),
+                    ),
+                ));
+                defaults.push(MiddlewareEntry::from(SpoofMethods));
+                defaults.push(MiddlewareEntry::from(self.middleware.trim_strings.clone()));
+                defaults.push(MiddlewareEntry::from(
+                    self.middleware.empty_strings_to_null.clone(),
+                ));
+                let mut global = self.middleware.global_stack(defaults)?;
                 let browser_logs = self
                     .application
                     .container()
@@ -315,21 +325,6 @@ impl Kernel {
                 {
                     global.insert(0, Arc::new(crate::http::middleware::PrefersJsonResponses));
                 }
-                if let Some(cors) = cors {
-                    global.push(Arc::new(cors));
-                }
-                global.push(Arc::new(
-                    middleware::PreventRequestsDuringMaintenance::for_application(
-                        Arc::downgrade(&self.application.container_handle()),
-                        std::mem::take(&mut self.middleware.maintenance_exceptions),
-                    ),
-                ));
-                global.push(Arc::new(SpoofMethods));
-                global.push(Arc::new(std::mem::take(&mut self.middleware.trim_strings)));
-                global.push(Arc::new(std::mem::take(
-                    &mut self.middleware.empty_strings_to_null,
-                )));
-                global.extend(appended);
                 self.timeout = Timeout::closest(&global).unwrap_or(Timeout::DEFAULT);
                 self.body_limits = BodyLimits::closest(&global);
                 self.global = global;

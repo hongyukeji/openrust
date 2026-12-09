@@ -20,7 +20,7 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 声明式模型的直接参数提取、主键、`route_key`、单路由字段与嵌套关系绑定已通过 SQLite、MySQL 和 PostgreSQL 的实际 HTTP 验收。模型值和引用生成的普通及签名链接可按目标字段绑定回原记录，重定向与无效字段失败路径也已验收。 [声明式路由绑定验收](audits/00-02/lr-02-routing.md#声明式模型嵌套路由绑定) · [模型 URL 验收](audits/00-02/lr-02-routing.md#声明式模型生成-url)
 
-控制器资源级模型作用域已通过三库 HTTP 和 SQLite／MySQL 的 Artisan 缓存启动验收。`resource!` 的模块动作发现、显式动作与直接处理器资源注册已通过 HTTP、Artisan 和三语示例。路由和资源的中间件元组、组、按类型排除、逐动作限额及 Tower `layer` 已通过 HTTP。全局 Tower 注册、文件范围和流式断连已实测。接续核对配置级全局、Web 和 API 组的移除、替换，以及 Tower 重复下游调用契约。 [资源作用域验收](audits/00-02/lr-02-routing.md#资源级模型绑定作用域) · [资源处理器验收](audits/00-02/lr-02-routing.md#资源处理器注册) · [中间件组合验收](audits/00-02/lr-02-routing.md#资源与路由的中间件组合) · [Tower 层验收](audits/00-02/lr-02-routing.md#tower-全局注册与响应兼容)
+控制器资源级模型作用域已通过三库 HTTP 和 SQLite／MySQL 的 Artisan 缓存启动验收。`resource!` 的模块动作发现、显式动作与直接处理器资源注册已通过 HTTP、Artisan 和三语示例。路由和资源的中间件元组、组、按类型排除、逐动作限额及 Tower `layer` 已通过 HTTP。全局 Tower 注册、文件范围和流式断连已实测。应用全局、Web 和 API 组的移除与替换已通过 HTTP 和 Artisan。接续核对 Tower 重复下游调用契约。 [资源作用域验收](audits/00-02/lr-02-routing.md#资源级模型绑定作用域) · [资源处理器验收](audits/00-02/lr-02-routing.md#资源处理器注册) · [中间件组合验收](audits/00-02/lr-02-routing.md#资源与路由的中间件组合) · [Tower 层验收](audits/00-02/lr-02-routing.md#tower-全局注册与响应兼容) · [应用与路由组编辑验收](audits/00-02/lr-02-routing.md#应用和路由组中间件编辑)
 
 直接等待 `TestRequest` 失败时显示请求构造位置，克隆保留原位置。循环重定向报告末次响应状态。WSL2 基础、Inertia 导航回归及三语站点通过。 [测试请求诊断验收](audits/00-02/lr-02-http-testing.md#测试请求的失败位置)
 
