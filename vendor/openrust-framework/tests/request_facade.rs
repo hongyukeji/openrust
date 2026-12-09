@@ -14,7 +14,10 @@ fn inspect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         tokio::task::yield_now().await;
         let ip = RequestFacade::ip()?;
         let ips = RequestFacade::ips()?;
-        assert_eq!(ip, request.ip());
+        assert_eq!(
+            request.ip(),
+            ip.unwrap_or(std::net::Ipv4Addr::UNSPECIFIED.into())
+        );
         assert_eq!(ips, request.ips());
         assert_eq!(ip, RequestFacade::get_client_ip()?);
         assert_eq!(ips, RequestFacade::get_client_ips()?);
@@ -50,7 +53,7 @@ async fn kernel(trusted: &'static [&'static str], headers: u8) -> (tempfile::Tem
         .with_exceptions(|exceptions| {
             exceptions.render::<HttpError>(|_, request| {
                 let ip = RequestFacade::ip().expect("异常渲染仍在请求作用域内");
-                assert_eq!(ip, request.ip());
+                assert_eq!(ip, request.get_client_ip());
                 Response::json(StatusCode::BAD_REQUEST, json!({"error_ip":ip})).ok()
             });
         })
@@ -106,6 +109,8 @@ async fn direct_ipv4_ipv6_and_mapped_addresses_match_the_request() {
         ("[2001:db8::2]:1200", "2001:db8::2"),
         ("[::ffff:192.0.2.3]:1200", "192.0.2.3"),
     ] {
+        let request = incoming(Some(peer), &[], "/");
+        assert_eq!(request.ip().to_string(), ip);
         assert_eq!(
             call(&kernel, Some(peer), &[]).await,
             json!({"ip":ip,"ips":[ip]})

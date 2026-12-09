@@ -23,7 +23,10 @@ impl LoginRateLimiter {
         Ok(Str::transliterate(&format!(
             "{}|{}",
             Str::lower(&username),
-            request.ip().map(|v| v.to_string()).unwrap_or_default()
+            request
+                .get_client_ip()
+                .map(|v| v.to_string())
+                .unwrap_or_default()
         )))
     }
     pub async fn attempts(&self, request: &mut Request) -> Result<u64, HttpError> {

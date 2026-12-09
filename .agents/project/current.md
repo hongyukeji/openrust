@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+请求实例的 `ip()` 返回 `IpAddr`，对端缺失时回退到 `0.0.0.0`。需要保留地址缺失的调用使用 `get_client_ip()`。 [客户端 IP 验收](audits/00-02/lr-02-routing.md#原生客户端-ip)
+
 请求实例的 `header` 和 `bearer_token` 已按固定版提供原生读取。需保留 UTF-8 和编码错误处理的契约已接到 `try_header` 和 `try_bearer_token`。 [请求头验收](audits/00-02/lr-02-routing.md#原生请求头可信来源与预取)
 
 原生 `Request::json<T>()` 已接入缓冲正文解码、FromInput、DTO 声明转换和密码字段登记。已实现 `Password` 的 72 字节限制、容器确认字段脱敏与自定义 Serde 字段的实际键登记。旧实例动态读取迁到 `json_field`。继续核对 Serde 独立中间值及平台验收。 [JSON 验收](audits/00-02/lr-02-validation.md#已缓冲正文的原生-json-读取)

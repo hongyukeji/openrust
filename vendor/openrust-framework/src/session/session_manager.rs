@@ -353,7 +353,9 @@ impl SessionManager {
                     )?;
                     handler.set_metadata(DatabaseSessionMetadata {
                         user_id: None,
-                        ip_address: Some(request.ip().map(|address| address.to_string())),
+                        ip_address: Some(
+                            request.get_client_ip().map(|address| address.to_string()),
+                        ),
                         user_agent: Some(
                             request
                                 .headers()

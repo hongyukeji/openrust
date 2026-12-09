@@ -231,7 +231,7 @@ async fn numeric_limit(parameters: &str, request: &mut Request) -> Result<Limit,
                 .get::<super::MatchedRouteDomain>()
                 .map_or("", |domain| domain.0.as_str());
             let ip = request
-                .ip()
+                .get_client_ip()
                 .map_or_else(|| "unknown".into(), |address| address.to_string());
             format!("{prefix}:guest:{domain}:{ip}")
         }

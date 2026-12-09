@@ -588,7 +588,7 @@ impl<M: openrust::sanctum::HasApiTokens + Clone> openrust::contracts::http::Midd
                         .map_err(crate::resolver::internal)?
                         .get_id()
                         .to_owned(),
-                    ip_address: request.ip().map(|ip| ip.to_string()),
+                    ip_address: request.get_client_ip().map(|ip| ip.to_string()),
                     user_agent: request.user_agent().map(str::to_owned),
                 };
                 let origin = origins.remove(&name);

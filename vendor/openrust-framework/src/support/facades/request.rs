@@ -18,7 +18,7 @@ impl Request {
     /// 无传输层地址时返回 None；不在 HTTP 请求作用域时返回错误。
     pub fn ip() -> Result<Option<IpAddr>, BindingResolutionError> {
         if request_context::current_request().is_some() {
-            return Self::get_facade_root()?.with(|request| request.ip());
+            return Self::get_facade_root()?.with(|request| request.get_client_ip());
         }
         request_context::with_client_ips(|ips| ips.first().copied())
             .ok_or(BindingResolutionError::FacadeNotSet)

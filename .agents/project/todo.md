@@ -82,6 +82,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **原始请求 URI 和完整 URL**。挂载路径、可信来源、原始查询字节、应用查询规范化及 Webhook 验签已通过受影响消费者。 [请求 URI 验收](audits/00-02/lr-02-routing.md#原始请求-uri-与完整-url)
 
 - [ ] **请求头与 Bearer 实例签名**。已接入原生 ASCII 读取和显式 UTF-8 读取，平台发布验收继续归 REL-V01。 [请求头验收](audits/00-02/lr-02-routing.md#原生请求头可信来源与预取)
+
+- [ ] **客户端 IP 实例签名**。已接入原生 `IpAddr`、缺失回退和映射地址规范化，平台发布验收归 REL-V01。 [客户端 IP 验收](audits/00-02/lr-02-routing.md#原生客户端-ip)
 - [ ] **启动前服务替换**。已按 `3a18631b1` 更新隔离候选。WSL2 通过具体类型及 trait、Provider、HTTP、Artisan、跨应用、失败路径和 `TestApp::instance` 启动顺序回归。macOS 本机复验后合入。 [候选及验证命令](audits/00-02/lr-02-http-testing.md#应用服务替换候选)
 - [ ] **应用时钟与 UTC 日历位移**。原生应用 API 已由 `661ecc440` 合入主线，并通过 WSL2 的 HTTP、Artisan、模型和三语验收。继续 macOS 本机与 REL-V01 复验。会话清理边界和缓存 TTL 按各自事项跟踪。 [组合验收](audits/00-02/lr-02-http-testing.md#应用时钟与-utc-日历位移候选) · [主线验收](audits/07-01/README.md#应用原生时间位移)
 - [ ] **会话读取与清理的过期边界**。隔离候选已按 `f4711446f` 更新，WSL2 通过三库、数组和文件的 HTTP／Artisan 时钟回归及主线会话条件保存回归。macOS 本机复验后合入。 [三库验收与补丁](audits/00-02/lr-02-http-testing.md#三库消费者复验)

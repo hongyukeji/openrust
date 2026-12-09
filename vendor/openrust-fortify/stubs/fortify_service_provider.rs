@@ -73,7 +73,10 @@ impl ServiceProvider for FortifyServiceProvider {
                     Ok(Limit::per_minute(10)
                         .by(format!(
                             "{key}|{}",
-                            request.ip().map(|ip| ip.to_string()).unwrap_or_default()
+                            request
+                                .get_client_ip()
+                                .map(|ip| ip.to_string())
+                                .unwrap_or_default()
                         ))
                         .into())
                 })

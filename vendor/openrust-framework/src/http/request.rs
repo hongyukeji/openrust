@@ -347,7 +347,9 @@ impl Request {
             } else {
                 route.uri.trim_matches('/').to_owned()
             },
-            self.ip().map(|ip| ip.to_string()).unwrap_or_default(),
+            self.get_client_ip()
+                .map(|ip| ip.to_string())
+                .unwrap_or_default(),
         ]);
         let hash = aws_lc_rs::digest::digest(
             &aws_lc_rs::digest::SHA1_FOR_LEGACY_USE_ONLY,
@@ -521,12 +523,14 @@ impl Request {
             .unwrap_or_else(|| self.effective_uri().scheme_str() == Some("https"))
     }
 
-    pub fn ip(&self) -> Option<std::net::IpAddr> {
-        self.ips().first().copied()
+    /// 返回可信代理解析出的客户端地址或直连对端地址。缺少地址时返回 `0.0.0.0`。
+    pub fn ip(&self) -> std::net::IpAddr {
+        self.get_client_ip()
+            .unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
     }
 
     pub fn get_client_ip(&self) -> Option<std::net::IpAddr> {
-        self.ip()
+        self.ips().first().copied()
     }
 
     pub fn get_client_ips(&self) -> &[std::net::IpAddr] {
@@ -538,7 +542,7 @@ impl Request {
             self.parts
                 .extensions
                 .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-                .map(|info| self.proxy.peer.get_or_init(|| info.0.ip()))
+                .map(|info| self.proxy.peer.get_or_init(|| info.0.ip().to_canonical()))
                 .map_or(&[], std::slice::from_ref)
         })
     }

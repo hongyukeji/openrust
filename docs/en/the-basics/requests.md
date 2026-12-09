@@ -268,7 +268,7 @@ For a multipart form, put the hidden `_method` field before the first file input
 
 ## Client IP addresses {#request-ip-address}
 
-Use `request.ip()` for the first resolved client address and `request.ips()` for the address chain. A direct connection uses the transport peer, when available. With trusted proxies, the chain omits trusted hops and starts with the nearest untrusted address. If every hop is trusted, it contains the first trusted address instead. See [trusted proxy configuration](#configuring-trusted-proxies).
+`request.ip()` returns an `IpAddr` for the first resolved client address and uses `0.0.0.0` if the transport did not provide a peer. IPv4-mapped IPv6 addresses are reported as IPv4. Use `request.get_client_ip()` when a missing peer needs to remain `None`, or `request.ips()` for the address chain. With trusted proxies, the chain omits trusted hops and starts with the nearest untrusted address. If every hop is trusted, it contains the first trusted address. See [trusted proxy configuration](#configuring-trusted-proxies).
 
 The IP facade is also available in controllers and services running inside the current HTTP request:
 

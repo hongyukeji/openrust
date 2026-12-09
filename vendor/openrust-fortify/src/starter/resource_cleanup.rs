@@ -658,7 +658,7 @@ pub(super) fn configure<M: Model>(
     {
         limiter.r#for("user-resource-status", |request| {
             openrust::cache::rate_limiting::Limit::per_minute(60).by(request
-                .ip()
+                .get_client_ip()
                 .map(|ip| ip.to_string())
                 .unwrap_or_else(|| "unknown".into()))
         });

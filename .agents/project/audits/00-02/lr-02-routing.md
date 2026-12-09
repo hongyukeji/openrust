@@ -399,6 +399,14 @@ macOS ARM64 与 Rust 1.95 隔离实测。默认 66 项、inertia＋sanctum 组�
 
 框架、Fortify、Horizon、Passport 和 Telescope 的测试目标通过 `cargo check --tests --locked --offline`，框架的既有彩票测试有一条未使用导入告警。全工作区格式通过。六扩展应用组合的运行期和原生平台验收继续归 REL-V01。本机 Docker Linux Engine 管道缺失，Webhook 和内容审核的共享后端复验继续沿各自账本跟踪。
 
+### 原生客户端 IP
+
+固定版的 `Request::ip()` 返回 `IpAddr`，先取可信代理确定的客户端地址，再取直连对端，缺地址时为 `0.0.0.0`。IPv4 映射的 IPv6 对端返回 IPv4。需要保留缺失状态的会话、限流、请求事件、Fortify 设备和门面使用 `get_client_ip()`。三语请求文档分别说明实例与门面的用法。 [固定版请求访问器](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/request.rs)
+
+基于 `2cf4bb2eb` 的候选快照在 WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test request_facade --test testing_request_builder --no-fail-fast -j 1`，通过 14 项。真实 TCP 覆盖可信和非可信代理，构造及内核请求覆盖直连 IPv4、IPv6、映射地址、缺少地址和错误作用域。三语请求页在两个挂载路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-client-ip/`。
+
+Fortify 执行 `cargo test --locked --offline -p openrust-fortify --test starter_ui native_csrf_and_login_rate_limits_remain_enforced -j 1`，实际 TCP 应用通过 CSRF 与登录限流回归，应用使用本批同步修改的 Provider 模板。全工作区格式通过。全仓严格 Clippy 沿用前批已登记的基线告警，最终平台组合继续归 REL-V01。
+
 macOS ARM64／Rust 1.95 隔离验证。默认 69 项、inertia＋sanctum 58 项，三语文档消费者实际 Artisan 3 项通过。MySQL 8.4.13 的真实 Passport 资源守卫用例通过，含有效令牌、签名和声明拒绝、认证提供器及实际用户查找。全工作区格式、严格 Clippy、三语站点、浏览器 12 项及三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。通过数仅计最终退出 0 的运行。证据见 `target/tmp/lr02-request-metadata/`。
 
 ## 请求级加密器

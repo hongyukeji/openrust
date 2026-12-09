@@ -21,7 +21,8 @@ fn observe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                 "url": request.normalized_full_url()?,
                 "uri": request.get_request_uri(),
                 "host": request.try_header("host")?,
-                "ip": request.ip().map(|address| address.to_string()),
+                "ip": request.ip().to_string(),
+                "client_ip": request.get_client_ip(),
                 "origin": request.try_header("sec-fetch-site")?,
                 "referer": request.try_header("referer")?,
                 "token": request.try_bearer_token()?,
@@ -147,7 +148,8 @@ async fn request_builder_uses_the_app_origin_and_preserves_explicit_transport_va
         .get("/request-info")
         .await
         .unwrap()
-        .assert_json_path("ip", &json!(null));
+        .assert_json_path("ip", &json!("0.0.0.0"))
+        .assert_json_path("client_ip", &json!(null));
 }
 
 #[tokio::test]

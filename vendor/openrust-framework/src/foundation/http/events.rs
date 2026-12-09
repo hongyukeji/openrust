@@ -67,7 +67,7 @@ impl RequestHandled {
             redirect_target: response.redirect_target().map(str::to_owned),
             attributes: request.attributes().snapshot(),
             route_name: request.route_name.clone(),
-            ip_address: request.ip(),
+            ip_address: request.get_client_ip(),
             session: request
                 .session()
                 .ok()
