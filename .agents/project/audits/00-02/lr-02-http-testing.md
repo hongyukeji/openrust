@@ -24,7 +24,16 @@
 
 ## 会话与验证错误断言
 
-对照固定 Laravel Rust v0.1.3 Testing「Cookies and sessions」「Validation assertions」及 `TestResponse`。新增 `session`、`assert_session_present`、`assert_session_where`、`assert_invalid_in` 和 `assert_invalid_messages`。点路径读取实际捕获的快照，区分缺失和 null。类型谓词只对能够解码的值执行。命名错误包需要至少一项实际错误。片段检查使用默认错误包及 JSON 同名字段优先顺序。现有宽松 Session 比较和旧验证断言的签名保持。
+### 会话值和旧输入的严格断言
+
+对照固定 Laravel Rust `7837d40d8` 的 `src/testing/response.rs`，`assert_session_has` 与 `assert_session_has_input` 对 Serde 预期值进行 JSON 比较，区分缺失字段与显式 `null`。单参数 `assert_session_missing` 接受缺失或值为 `null` 的会话字段，`assert_session_missing_input` 要求字段缺失。原生断言在没有会话快照时失败，继续使用请求响应诊断。PHP 比较与可选预期值迁移至对应的 `*_php` 入口，批量断言继续沿用 PHP 比较。
+
+以 `5a045395c` 为父快照，WSL2／Rust 1.95.0 下运行 `cargo test --locked --offline -p openrust-framework --test alignment_http --test test_response_assertions`，通过 8 项 HTTP 对齐及 36 项响应断言。真实 Web 路由验证数值与字符串分开比较、显式空值、缺失键和闪存数组的路径访问。PHP 固定夹具的宽松比较和验证错误回归通过。三语站点构建及六次浏览器访问、全工作区格式检查通过，日志位于 `target/tmp/rel-v01-wsl/lr02-session-assertions/`。
+运行 `cargo test --locked --offline -p openrust-reverb --test user_auth_contract` 通过 1 项，覆盖请求认证及会话再闪存。夹具显式设置应用语言，并先断言种子请求成功，再读取响应 Cookie。其他迁移的调用点保留在后续套件复验范围。
+
+### 会话快照与验证错误的初始验收
+
+对照固定 Laravel Rust v0.1.3 Testing「Cookies and sessions」「Validation assertions」及 `TestResponse`。新增 `session`、`assert_session_present`、`assert_session_where`、`assert_invalid_in` 和 `assert_invalid_messages`。点路径读取实际捕获的快照，区分缺失和 null。类型谓词只对能够解码的值执行。命名错误包需要至少一项实际错误。片段检查使用默认错误包及 JSON 同名字段优先顺序。该批保留了当时的宽松 Session 比较和旧验证断言签名。
 
 真实 HTTP 内核覆盖实际 Web Session、闪存、嵌套路径、空值、命名错误包、JSON 及错误字段覆盖。61 项测试通过，含编译执行的三语教程 3 项。Web 验证四项最初因旧夹具缺少 locale 返回 500，为夹具显式配置英语后通过。四项另在实际 MySQL 8.4.13 会话驱动串行复验并回收容器。隔离根二进制 GET 和 HEAD `/up` 返回 200，SIGINT 退出 0。实际 Artisan、范围格式、目标 Clippy（沿用既有基线例外）、三语正文、站点锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-session/`。
 

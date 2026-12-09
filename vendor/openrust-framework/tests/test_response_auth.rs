@@ -516,7 +516,7 @@ async fn annotated_pages_redirect_and_preserve_only_the_browser_get_target() {
     guest
         .assert_status(302)
         .assert_header("location", "http://example.test/sign-in")
-        .assert_session_has("url.intended", Some(&json!(protected)));
+        .assert_session_has("url.intended", json!(protected));
     let middleware = app.get("/dashboard").await.unwrap();
     middleware
         .assert_status(302)

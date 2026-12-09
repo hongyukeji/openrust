@@ -551,7 +551,7 @@ async fn owned_request_returns_the_web_session_before_response_storage() {
     response
         .assert_ok()
         .assert_json_exact(json!({"visits":1}))
-        .assert_session_has("visits", Some(&json!(1)));
+        .assert_session_has("visits", json!(1));
     let cookie = response
         .headers()
         .get_all("set-cookie")
@@ -572,12 +572,12 @@ async fn owned_request_returns_the_web_session_before_response_storage() {
     response
         .assert_ok()
         .assert_json_exact(json!({"visits":2}))
-        .assert_session_has("visits", Some(&json!(2)));
+        .assert_session_has("visits", json!(2));
     app.get("/owned-error")
         .await
         .unwrap()
         .assert_status(StatusCode::FORBIDDEN)
-        .assert_session_has("owned_error", Some(&json!(true)));
+        .assert_session_has("owned_error", json!(true));
 }
 
 #[tokio::test]

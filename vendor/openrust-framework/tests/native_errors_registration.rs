@@ -198,9 +198,9 @@ async fn native_flash_exclusions_apply_to_an_explicit_redirect() {
         .assert_redirect_to("/previous")
         .assert_session_has(
             "_old_input",
-            Some(&json!({
+            json!({
                 "profile":{"name":"visible"}, "note":"visible"
-            })),
+            }),
         );
 }
 

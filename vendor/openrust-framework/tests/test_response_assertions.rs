@@ -962,12 +962,12 @@ async fn session_assertions_use_phpunit_comparison_for_mixed_scalars() {
     let padded = serde_json::json!("01");
     response
         .assert_ok()
-        .assert_session_has("number", Some(&padded))
-        .assert_session_has_input("number", Some(&padded))
+        .assert_session_has_php("number", Some(&padded))
+        .assert_session_has_input_php("number", Some(&padded))
         .assert_session_has_all(&serde_json::json!({"nested":{"count":"01"}}))
-        .assert_session_missing("text", Some(&padded));
+        .assert_session_missing_php("text", Some(&padded));
     fails(&response, |response| {
-        response.assert_session_has("text", Some(&padded));
+        response.assert_session_has_php("text", Some(&padded));
     });
     fails(&response, |response| {
         response.assert_session_has_all(&serde_json::json!({"nested":{"total":"01"}}));
@@ -1649,16 +1649,16 @@ async fn session_and_validation_assertions_follow_real_fixed_store_and_phpunit()
         let passed = catch_unwind(AssertUnwindSafe(|| {
             match case["method"].as_str().unwrap() {
                 "assertSessionHas" => {
-                    response.assert_session_has(args[0].as_str().unwrap(), args.get(1));
+                    response.assert_session_has_php(args[0].as_str().unwrap(), args.get(1));
                 }
                 "assertSessionMissing" => {
-                    response.assert_session_missing(args[0].as_str().unwrap(), args.get(1));
+                    response.assert_session_missing_php(args[0].as_str().unwrap(), args.get(1));
                 }
                 "assertSessionHasInput" => {
-                    response.assert_session_has_input(args[0].as_str().unwrap(), args.get(1));
+                    response.assert_session_has_input_php(args[0].as_str().unwrap(), args.get(1));
                 }
                 "assertSessionMissingInput" => {
-                    response.assert_session_missing_input(args[0].as_str().unwrap());
+                    response.assert_session_missing_input_php(args[0].as_str().unwrap());
                 }
                 "assertSessionHasAll" => {
                     response.assert_session_has_all(&args[0]);
@@ -1784,8 +1784,8 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
     ]);
     first
         .assert_ok()
-        .assert_session_has_input("email", Some(&serde_json::json!("ada@example.test")))
-        .assert_session_has_input("email", None)
+        .assert_session_has_input("email", "ada@example.test")
+        .assert_session_has_input_php("email", None)
         .assert_session_has_inputs(&serde_json::json!(["email", "profile.name"]))
         .assert_session_has_inputs(&serde_json::json!({
             "0":"email","profile.name":"Ada"
@@ -1797,7 +1797,7 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         .assert_session_has_where("missing", serde_json::Value::is_null)
         .assert_session_missing_where("errors", serde_json::Value::is_null)
         .assert_session_missing_where("missing", serde_json::Value::is_object)
-        .assert_session_missing_input("nullable")
+        .assert_session_missing_input_php("nullable")
         .assert_session_missing_inputs(&["nullable", "missing"])
         .assert_session_missing_keys(&["_old_input.nullable", "missing"])
         .assert_session_has_errors(&serde_json::json!(["email", 0]), None, "login")
@@ -1813,9 +1813,11 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         std::io::Error::other("session-diagnostic"),
     )]);
     let checks: [fn(&TestResponse) -> &TestResponse; 9] = [
-        |response| response.assert_session_has("absent", None),
+        |response| response.assert_session_has_php("absent", None),
         |response| response.assert_session_missing_keys(&["_old_input.email"]),
-        |response| response.assert_session_has_input("email", Some(&serde_json::json!("wrong"))),
+        |response| {
+            response.assert_session_has_input_php("email", Some(&serde_json::json!("wrong")))
+        },
         |response| response.assert_session_has_inputs(&serde_json::json!(["email", "missing"])),
         |response| response.assert_session_has_inputs(&serde_json::json!({"profile.name":"wrong"})),
         |response| response.assert_session_has_inputs(&serde_json::json!({"nullable":null})),

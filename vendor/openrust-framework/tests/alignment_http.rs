@@ -11,7 +11,10 @@ use serde_json::{Value, json};
 fn inspect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let data = json!({"ajax":request.ajax(),"pjax":request.pjax(),"prefetch":request.prefetch(),"agent":request.user_agent(),"fingerprint":request.fingerprint()?,"json":request.expects_json()});
-        request.session_mut()?.put("cart.total", json!(7))?;
+        let session = request.session_mut()?;
+        session.put("cart.total", json!(7))?;
+        session.put("optional", Value::Null)?;
+        session.flash_input(json!({"optional": null, "items": [7]}))?;
         Response::json(StatusCode::OK, data)?.cookie(
             &Cookie::make("token", "中文 + value", 0, &CookieOptions::default())?,
             request,
@@ -47,7 +50,13 @@ async fn request_fingerprint_preserves_registration_order_root_uri_and_automatic
         .assert_json_path("pjax", &json!(true))
         .assert_json_path("prefetch", &json!(true))
         .assert_json_path("agent", &json!("Alignment/1"))
-        .assert_session_has("cart.total", Some(&json!(7)))
+        .assert_session_has("cart.total", 7)
+        .assert_session_has("optional", Value::Null)
+        .assert_session_missing("optional")
+        .assert_session_missing("absent")
+        .assert_session_has_input("optional", Value::Null)
+        .assert_session_has_input("items.0", 7)
+        .assert_session_missing_input("absent")
         .assert_cookie("token", Some("中文 + value"));
     let data: Value = response.try_json().unwrap();
     let expected = aws_lc_rs::digest::digest(
@@ -82,7 +91,16 @@ async fn request_fingerprint_preserves_registration_order_root_uri_and_automatic
             response.assert_cookie("token", Some("wrong"));
         })),
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            response.assert_session_has("missing", None);
+            response.assert_session_present("missing");
+        })),
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            response.assert_session_has("cart.total", "7");
+        })),
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            response.assert_session_has("missing", Value::Null);
+        })),
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            response.assert_session_missing_input("optional");
         })),
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             response.assert_json_structure(&json!(["missing"]));
@@ -153,15 +171,15 @@ async fn prefetch_filters_previous_url_and_route_including_prerender() {
             .assert_json_path("prefetch", &json!(prefetch))
             .assert_session_has(
                 "_previous.url",
-                Some(&json!(if prefetch {
+                json!(if prefetch {
                     "http://seed.test/old"
                 } else {
                     "http://example.test/check"
-                })),
+                }),
             )
             .assert_session_has(
                 "_previous.route",
-                Some(&json!(if prefetch { "old" } else { "check" })),
+                json!(if prefetch { "old" } else { "check" }),
             );
     }
 }

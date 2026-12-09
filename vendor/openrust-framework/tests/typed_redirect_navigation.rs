@@ -82,7 +82,7 @@ async fn back_uses_a_same_origin_referer_then_the_session_then_the_root() {
         .await
         .assert_status(303)
         .assert_header("location", "http://localhost/previous?saved=yes#receipt")
-        .assert_session_has("notice", Some(&json!("saved")));
+        .assert_session_has("notice", json!("saved"));
 
     MakesHttpRequests::get(app, "/back")
         .await

@@ -277,7 +277,7 @@ impl TestResponse {
     }
 
     #[track_caller]
-    pub fn assert_session_has(&self, key: &str, expected: Option<&serde_json::Value>) -> &Self {
+    pub fn assert_session_has_php(&self, key: &str, expected: Option<&serde_json::Value>) -> &Self {
         let actual =
             crate::support::Arr::get(&self.session, key).unwrap_or(&serde_json::Value::Null);
         if let Some(expected) = expected.filter(|value| !value.is_null()) {

@@ -25,7 +25,7 @@ fn peek(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 #[tokio::test]
 async fn user_routes_use_named_connections_request_identity_signatures_and_session_reflash() {
     let mut app = TestApp::create(|builder| builder.with_config(|_,_|Ok([
-        ("app".into(),json!({"env":"testing","key":"12345678901234567890123456789012"})),
+        ("app".into(),json!({"env":"testing","locale":"en","key":"12345678901234567890123456789012"})),
         ("session".into(),json!({"driver":"array","cookie":"user-auth-session"})),
         ("broadcasting".into(),json!({"default":"one","connections":{
             "one":{"driver":"pusher","key":"one-key","secret":"one-secret","app_id":"one","options":{"host":"127.0.0.1","scheme":"http","port":6001}},
@@ -66,6 +66,7 @@ async fn user_routes_use_named_connections_request_identity_signatures_and_sessi
         .await
         .unwrap();
     let seeded = app.get("http://example.test/seed").await.unwrap();
+    seeded.assert_ok();
     let cookie = seeded
         .headers()
         .get_all("set-cookie")
@@ -88,8 +89,7 @@ async fn user_routes_use_named_connections_request_identity_signatures_and_sessi
         )
         .await
         .unwrap();
-    auth.assert_ok()
-        .assert_session_has("notice", Some(&json!("keep")));
+    auth.assert_ok().assert_session_has("notice", json!("keep"));
     let data: Value = auth.try_json().unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(data["user_data"].as_str().unwrap()).unwrap(),

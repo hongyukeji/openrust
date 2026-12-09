@@ -2,6 +2,7 @@ use std::{borrow::Cow, collections::BTreeSet};
 
 use super::TestResponse;
 use crate::support::{Arr, MessageLookup, ViewErrorBag};
+use serde::Serialize;
 use serde_json::Value;
 
 /// 批量会话或闪存输入断言中的字段预期。
@@ -22,7 +23,42 @@ impl TestResponse {
     }
 
     #[track_caller]
+    fn expect_session(&self) {
+        assert!(
+            self.session.is_object(),
+            "响应没有会话{}",
+            self.response_diagnostic()
+        );
+    }
+
+    /// 严格比较请求结束时的会话值。
+    #[track_caller]
+    pub fn assert_session_has(&self, key: &str, expected: impl Serialize) -> &Self {
+        self.assert_saved_value("会话", key, self.session(key), expected)
+    }
+
+    #[track_caller]
+    fn assert_saved_value(
+        &self,
+        subject: &str,
+        key: &str,
+        actual: Option<&Value>,
+        expected: impl Serialize,
+    ) -> &Self {
+        self.expect_session();
+        let expected = self.serialize_expectation(expected);
+        assert!(
+            actual == Some(&expected),
+            "{subject}字段 {key} 不匹配，实际 {}，预期 {expected}{}",
+            actual.map_or_else(|| "缺失".into(), ToString::to_string),
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    #[track_caller]
     pub fn assert_session_present(&self, key: &str) -> &Self {
+        self.expect_session();
         assert!(
             self.session(key).is_some_and(|value| !value.is_null()),
             "Session 缺少 {key}{}",
@@ -37,6 +73,7 @@ impl TestResponse {
         key: &str,
         check: impl FnOnce(T) -> bool,
     ) -> &Self {
+        self.expect_session();
         let value = self
             .session(key)
             .unwrap_or_else(|| panic!("Session 缺少 {key}{}", self.response_diagnostic()));
@@ -121,7 +158,7 @@ impl TestResponse {
             if let Some(key) = key {
                 self.assert_session_value(&key, &value);
             } else {
-                self.assert_session_has(&field_name(&value), None);
+                self.assert_session_has_php(&field_name(&value), None);
             }
         }
         self
@@ -150,7 +187,7 @@ impl TestResponse {
         for expectation in expectations {
             match expectation {
                 SessionExpectation::Present(key) => {
-                    self.assert_session_has(key, None);
+                    self.assert_session_has_php(key, None);
                 }
                 SessionExpectation::Equals(key, expected) => values.push((key, expected)),
                 SessionExpectation::Matches(key, predicate) => {
@@ -175,7 +212,7 @@ impl TestResponse {
     }
 
     #[track_caller]
-    pub fn assert_session_missing(&self, key: &str, unexpected: Option<&Value>) -> &Self {
+    pub fn assert_session_missing_php(&self, key: &str, unexpected: Option<&Value>) -> &Self {
         let actual = Arr::get(&self.session, key).unwrap_or(&Value::Null);
         if let Some(unexpected) = unexpected.filter(|value| !value.is_null()) {
             assert!(
@@ -193,10 +230,22 @@ impl TestResponse {
         self
     }
 
+    /// 断言会话键缺失或值为 null。
+    #[track_caller]
+    pub fn assert_session_missing(&self, key: &str) -> &Self {
+        self.expect_session();
+        assert!(
+            self.session(key).is_none_or(Value::is_null),
+            "会话包含字段 {key}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
     #[track_caller]
     pub fn assert_session_missing_keys(&self, keys: &[&str]) -> &Self {
         for key in keys {
-            self.assert_session_missing(key, None);
+            self.assert_session_missing_php(key, None);
         }
         self
     }
@@ -218,7 +267,7 @@ impl TestResponse {
     }
 
     #[track_caller]
-    pub fn assert_session_has_input(&self, key: &str, expected: Option<&Value>) -> &Self {
+    pub fn assert_session_has_input_php(&self, key: &str, expected: Option<&Value>) -> &Self {
         let input = Arr::get(&self.session, "_old_input").unwrap_or(&Value::Null);
         let actual = Arr::get(input, key).unwrap_or(&Value::Null);
         if let Some(expected) = expected.filter(|value| !value.is_null()) {
@@ -237,14 +286,21 @@ impl TestResponse {
         self
     }
 
+    /// 严格比较为下次请求保留的输入值。
+    #[track_caller]
+    pub fn assert_session_has_input(&self, key: &str, expected: impl Serialize) -> &Self {
+        let actual = self.session(&format!("_old_input.{key}"));
+        self.assert_saved_value("闪存输入", key, actual, expected)
+    }
+
     /// 断言多项闪存输入。列表检查字段是否存在，对象检查各字段的值。
     #[track_caller]
     pub fn assert_session_has_inputs(&self, bindings: &Value) -> &Self {
         for (key, value) in selection(bindings) {
             if let Some(key) = key {
-                self.assert_session_has_input(&key, Some(&value));
+                self.assert_session_has_input_php(&key, Some(&value));
             } else {
-                self.assert_session_has_input(&field_name(&value), None);
+                self.assert_session_has_input_php(&field_name(&value), None);
             }
         }
         self
@@ -258,9 +314,9 @@ impl TestResponse {
     ) -> &Self {
         for expectation in expectations {
             match expectation {
-                SessionExpectation::Present(key) => self.assert_session_has_input(key, None),
+                SessionExpectation::Present(key) => self.assert_session_has_input_php(key, None),
                 SessionExpectation::Equals(key, expected) => {
-                    self.assert_session_has_input(key, Some(expected))
+                    self.assert_session_has_input_php(key, Some(expected))
                 }
                 SessionExpectation::Matches(key, predicate) => {
                     self.assert_session_has_input_where(key, predicate)
@@ -288,6 +344,17 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_session_missing_input(&self, key: &str) -> &Self {
+        self.expect_session();
+        assert!(
+            self.session(&format!("_old_input.{key}")).is_none(),
+            "会话包含闪存输入 {key}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    #[track_caller]
+    pub fn assert_session_missing_input_php(&self, key: &str) -> &Self {
         let input = Arr::get(&self.session, "_old_input").unwrap_or(&Value::Null);
         assert!(
             Arr::get(input, key).is_none_or(Value::is_null),
@@ -300,7 +367,7 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_session_missing_inputs(&self, keys: &[&str]) -> &Self {
         for key in keys {
-            self.assert_session_missing_input(key);
+            self.assert_session_missing_input_php(key);
         }
         self
     }
@@ -312,7 +379,7 @@ impl TestResponse {
         format: Option<&str>,
         error_bag: &str,
     ) -> &Self {
-        self.assert_session_has("errors", None);
+        self.assert_session_has_php("errors", None);
         let bags = self.error_bags();
         let bag = bags.get_bag(error_bag);
         for (key, value) in selection(keys) {
@@ -383,7 +450,7 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_session_has_no_errors(&self) -> &Self {
-        self.assert_session_missing("errors", None)
+        self.assert_session_missing_php("errors", None)
     }
 
     fn json_errors(&self, response_key: &str) -> Value {
@@ -589,7 +656,7 @@ impl TestResponse {
             return self
                 .assert_json_validation_errors_at(errors.unwrap_or(&Value::Null), response_key);
         }
-        self.assert_session_has("errors", None);
+        self.assert_session_has_php("errors", None);
         let bags = self.error_bags();
         let messages = bags.get_bag(error_bag).get_messages();
         for (key, value) in selection(errors.unwrap_or(&Value::Null)) {
@@ -629,7 +696,7 @@ impl TestResponse {
             return self
                 .assert_only_json_validation_errors(errors.unwrap_or(&Value::Null), response_key);
         }
-        self.assert_session_has("errors", None);
+        self.assert_session_has_php("errors", None);
         let bags = self.error_bags();
         let messages =
             serde_json::to_value(bags.get_bag(error_bag).get_messages()).expect("错误消息可序列化");

@@ -226,7 +226,7 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 
 用 `assert_session_has_where` 和 `assert_session_has_input_where` 對工作階段與快閃輸入傳入型別化條件。缺少鍵或明確空值時，條件會收到 `Value::Null`。 需要斷言工作階段值不符合條件時，使用 `assert_session_missing_where`。 使用 `assert_session_has_all_where` 可依序用各自的條件檢查多個工作階段欄位。 使用 `assert_session_has_all_with` 和 `SessionExpectation` 可在一次斷言中組合欄位存在、值比對和自訂條件。 用 `assert_session_has_inputs_with` 組合檢查快閃輸入。快閃輸入的空值比對會檢查欄位是否存在且值非空。
 
-`assert_session_has(key, expected)` 在 `expected=None` 時檢查非 null 值，傳入具體值時使用寬鬆純量比較。`assert_session_has_all(&bindings)` 接受欄位清單或預期值物件；`assert_session_missing(key, unexpected)` 檢查不存在或值不同。`assert_session_has_input`、`assert_session_missing_input` 檢查快閃輸入。
+`assert_session_has(key, expected)` 和 `assert_session_has_input(key, expected)` 將預期值序列化為 JSON 後嚴格比對。預期 `null` 時，會符合明確儲存的 `null`。`assert_session_missing(key)` 接受缺少的鍵或值為 `null` 的工作階段鍵。`assert_session_missing_input(key)` 要求快閃輸入鍵不存在。用 `assert_session_present(key)` 檢查非空的工作階段值。PHP 風格的比對可透過 `*_php` 方法和現有的批次斷言呼叫。
 
 `assert_session_has_errors(&keys, format, error_bag)` 接受欄位清單或精確訊息物件。預設訊息格式傳 `None`，預設包傳 `"default"`。`assert_session_has_errors_in(error_bag, &keys, format)` 先指定包。`assert_session_doesnt_have_errors` 拒絕指定錯誤；選擇為空時要求整個 errors 項不存在。`assert_session_has_no_errors` 同樣檢查該項不存在。
 

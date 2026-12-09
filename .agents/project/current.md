@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+TestResponse 的会话值和闪存输入按原生 JSON 契约严格比较，显式空值与缺失可区分。兼容 PHP 的宽松断言使用 `*_php`。已通过真实 HTTP、固定 PHP 夹具和三语文档验收。 [断言验收](audits/00-02/lr-02-http-testing.md#会话值和旧输入的严格断言)
+
 数据库、数组、文件和 Redis 会话已接入条件保存。WSL2 通过三个数据库的存储契约，以及加密数组、文件和 Redis 的真实 HTTP 验收。 [会话条件写入验收](audits/00-02/lr-02-http-testing.md#并发失效后的会话保存)
 
 原生 multipart 表单按数据块写入临时文件并保留请求限额内的完整原文。上传 Builder、磁盘和门面共享存储行为。已通过真实 HTTP 和独立驱动验收路径规范化、直接入口错误传播、显式写入选项与 `throw` 策略。本机 SeaweedFS 4.53 已实测 S3 大文件读回和磁盘路径隔离。托管对象存储及最终平台组合归 REL-V01。 [multipart 分块验收](audits/00-02/lr-02-routing.md#multipart-分块解析与原始正文) · [上传暂存验收](audits/00-02/lr-02-routing.md#multipart-上传暂存) · [暂存读取与写入验收](audits/00-02/lr-02-routing.md#multipart-暂存文件读取与存储) · [上传存储 Builder 验收](audits/00-02/lr-02-routing.md#上传存储-builder) · [磁盘上传验收](audits/00-02/lr-02-routing.md#磁盘上传入口)
