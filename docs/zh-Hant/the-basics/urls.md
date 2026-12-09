@@ -50,20 +50,22 @@ let temporary = url::temporary_signed_route(secured, Duration::from_secs(60), 9)
 
 ### 在請求上驗證簽名 {#validating-signed-route-requests}
 
-可以直接在請求實例上驗證簽名連結。絕對簽名明確傳入 `true`；相對簽名用 `has_valid_relative_signature()`。Rust 要求明確傳入絕對模式參數。
+使用 `request.has_valid_signature()` 驗證依處理器產生的絕對簽章連結。為路由掛載 `openrust::http::middleware::ValidateSignature` 可統一驗證簽章。依路由忽略參數可使用 `ValidateSignature::ignore(["utm_source"])`，應用程式層級忽略參數透過逗號分隔的 `APP_SIGNED_URL_IGNORE` 設定，也適用於請求實例方法。中介軟體會回傳 HTTP 403，例外處理器可辨識 `openrust::url::InvalidSignature::Incorrect` 或 `Expired`。
 
 ```rust
 use openrust::http::{HttpError, HttpFuture, Request, Response, StatusCode};
 
 fn unsubscribe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        if !request.has_valid_signature(true)? {
-            return Ok(Response::empty(StatusCode::UNAUTHORIZED));
+        if !request.has_valid_signature() {
+            return Ok(Response::empty(StatusCode::FORBIDDEN));
         }
         Response::json(StatusCode::OK, request.query("email")?)
     })
 }
 ```
+
+驗證具名路由連結時可使用 `try_has_valid_signature(true)` 或 `has_valid_relative_signature()`。
 
 用 `has_valid_signature_while_ignoring(&["page", "order"], true)` 或 `has_valid_relative_signature_while_ignoring(&["page", "order"])` 允許指定查詢鍵變更。被忽略的值不受簽名保護。簽名只涵蓋 URL，不涵蓋 JSON 或表單本文：即使是 GET 請求，也應透過 `request.query(...)` 讀取已簽名值；`input(...)` 可能讀到本文中未簽名的覆寫值。
 

@@ -29,6 +29,7 @@ mod route_url_generator;
 pub(crate) use route_url_generator::append_segment as append_url_segment;
 mod assets;
 mod router;
+pub mod signed;
 mod static_mount;
 mod url_generator;
 mod view_controller;

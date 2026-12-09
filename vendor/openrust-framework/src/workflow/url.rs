@@ -163,7 +163,7 @@ impl<T: DeserializeOwned + Send + 'static> FromRequest for Resume<T> {
                 allowed: vec![Method::GET, Method::POST],
             });
         }
-        if !request.has_valid_signature(true)? {
+        if !request.try_has_valid_signature(true)? {
             return Err(HttpError::InvalidSignature);
         }
         let query: Vec<(String, String)> =

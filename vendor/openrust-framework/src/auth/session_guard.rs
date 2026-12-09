@@ -876,7 +876,7 @@ impl<'a> SessionGuard<'a> {
         let user = state.user.clone().ok_or(HttpError::Unauthenticated)?;
         self.ensure_request_identity::<U>(user.as_ref())?;
         let typed = super::authenticated::typed_user::<U>(user.as_ref())?;
-        if !self.request.has_valid_signature(true)? {
+        if !self.request.try_has_valid_signature(true)? {
             return Err(HttpError::InvalidSignature);
         }
         let id = user.get_auth_identifier();

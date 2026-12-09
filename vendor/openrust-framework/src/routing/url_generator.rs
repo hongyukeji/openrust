@@ -363,7 +363,7 @@ impl UrlGenerator {
         parameters: &[RouteParameter],
         expiration: Option<SystemTime>,
     ) -> UrlResult<String> {
-        self.sign_route_url(parameters, expiration, |parameters| {
+        self.sign_route_url(parameters, expiration, true, |parameters| {
             self.route_handler(handler, parameters)
         })
     }
@@ -381,7 +381,7 @@ impl UrlGenerator {
         {
             return Err(UrlError::ReservedSignatureParameter);
         }
-        self.sign_route_url(parameters, expiration, |parameters| {
+        self.sign_route_url(parameters, expiration, false, |parameters| {
             let query = query_string(parameters, true)?;
             let separator = if target.contains('?') { "&" } else { "?" };
             Ok(format!("{target}{separator}{query}"))
@@ -396,6 +396,7 @@ impl UrlGenerator {
         &self,
         parameters: &[RouteParameter],
         expiration: Option<SystemTime>,
+        native: bool,
         route_url: impl FnOnce(&mut [RouteParameter<'_>]) -> UrlResult<String>,
     ) -> UrlResult<String> {
         if parameters
@@ -413,7 +414,18 @@ impl UrlGenerator {
         }
         let key = self.signing_key()?;
         let mut target = route_url(&mut parameters)?;
-        let signature = signature(&target, &key);
+        let signature = if native {
+            let uri: Uri = target.parse().map_err(|_| UrlError::InvalidOrigin)?;
+            let scheme = uri.scheme_str().ok_or(UrlError::InvalidOrigin)?;
+            let authority = uri.authority().ok_or(UrlError::InvalidOrigin)?;
+            let origin = format!("{scheme}://{authority}");
+            signature(
+                &super::signed::payload(&origin, uri.path(), uri.query()),
+                &key,
+            )
+        } else {
+            signature(&target, &key)
+        };
         target.push_str(if target.contains('?') {
             "&signature="
         } else {
@@ -627,6 +639,32 @@ impl UrlGenerator {
             Some(Value::Array(keys)) => keys,
             _ => Vec::new(),
         }
+    }
+
+    pub(super) fn validate_absolute_signature(
+        &self,
+        request: &Request,
+        ignore: &[String],
+    ) -> Result<(), super::signed::InvalidSignature> {
+        let keys = self
+            .config
+            .get("app.key")
+            .into_iter()
+            .chain(self.previous_keys());
+        let configured = self.config.get("app.signed_url_ignore");
+        let configured = configured.as_ref().and_then(Value::as_array);
+        super::signed::verify(
+            keys,
+            &request.origin(),
+            request.path(),
+            request.uri().query(),
+            |name| {
+                ignore.iter().any(|ignored| ignored == name)
+                    || configured
+                        .is_some_and(|names| names.iter().any(|item| item.as_str() == Some(name)))
+            },
+            self.current_time(),
+        )
     }
 
     pub(crate) fn valid_signature_at(
@@ -931,7 +969,7 @@ impl Contract for UrlGenerator {
         expiration: Option<SystemTime>,
         mode: SignatureMode,
     ) -> UrlResult<String> {
-        self.sign_route_url(parameters, expiration, |parameters| {
+        self.sign_route_url(parameters, expiration, false, |parameters| {
             parameters.sort_by(|left, right| left.name().cmp(&right.name()));
             self.route(name, parameters, mode == SignatureMode::Absolute)
         })
@@ -1005,7 +1043,7 @@ fn unix_seconds(time: SystemTime) -> UrlResult<u64> {
         .map_err(|_| UrlError::InvalidParameter)
 }
 
-fn signature(target: &str, key: &str) -> String {
+pub(super) fn signature(target: &str, key: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let key = hmac::Key::new(hmac::HMAC_SHA256, key.as_bytes());
     let digest = hmac::sign(&key, target.as_bytes());

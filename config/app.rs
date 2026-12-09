@@ -124,6 +124,7 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         "cipher": get(env, "APP_CIPHER", "AES-256-CBC")?,
         "key": get(env, "APP_KEY", Value::Null)?,
         "previous_keys": list(env.get_utf8("APP_PREVIOUS_KEYS")?.unwrap_or_default()),
+        "signed_url_ignore": list(env.get_utf8("APP_SIGNED_URL_IGNORE")?.unwrap_or_default()),
 
         /*
         |--------------------------------------------------------------------------

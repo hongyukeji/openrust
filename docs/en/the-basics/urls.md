@@ -50,20 +50,22 @@ let temporary = url::temporary_signed_route(secured, Duration::from_secs(60), 9)
 
 ### Verifying signatures on the request {#validating-signed-route-requests}
 
-Verify a signed link directly on the request instance. Pass `true` for an absolute signature, or use `has_valid_relative_signature()` for a relative signature. Rust requires the absolute flag explicitly.
+Use `request.has_valid_signature()` to verify an absolute link generated for a handler. To enforce this on a route, attach `openrust::http::middleware::ValidateSignature`. Use `ValidateSignature::ignore(["utm_source"])` for a route-specific exception, or set `APP_SIGNED_URL_IGNORE` to a comma-separated list that also applies to the request method. The middleware returns HTTP 403, with `openrust::url::InvalidSignature::Incorrect` or `Expired` available to exception renderers.
 
 ```rust
 use openrust::http::{HttpError, HttpFuture, Request, Response, StatusCode};
 
 fn unsubscribe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        if !request.has_valid_signature(true)? {
-            return Ok(Response::empty(StatusCode::UNAUTHORIZED));
+        if !request.has_valid_signature() {
+            return Ok(Response::empty(StatusCode::FORBIDDEN));
         }
         Response::json(StatusCode::OK, request.query("email")?)
     })
 }
 ```
+
+Use `try_has_valid_signature(true)` or `has_valid_relative_signature()` when verifying links through the named-route API.
 
 Use `has_valid_signature_while_ignoring(&["page", "order"], true)` or `has_valid_relative_signature_while_ignoring(&["page", "order"])` to permit changes to selected query keys. Ignored values are not protected. A signature covers the URL, not JSON or form input: read signed values with `request.query(...)`, even for GET requests. `input(...)` may return an unsigned body value instead.
 

@@ -423,6 +423,14 @@ macOS ARM64／Rust 1.95 隔离验证。默认 69 项、inertia＋sanctum 58 项�
 
 使用锁定依赖构建 Passport 的 `authorization_code` 测试程序，在 MySQL 8.4.13 和 `REQUIRE_MYSQL=1` 下运行 `default_grants::mysql_cookie`，实际 HTTP 通过 3 项，覆盖有效 Cookie、CSRF 失败、Bearer 优先级、过期、注销和应用隔离。构建首次耗尽 WSL 验收卷，持有 Cargo 锁回收约 974 MiB 的已验产物后重跑通过，验收卷最终可用 722,616 KiB。全仓严格 Clippy 与平台组合仍待复验。
 
+### 原生请求签名验证
+
+对照固定 Laravel Rust `7837d40d8` 的 `routing/request.rs`、`routing/signed.rs` 和 `routing/middleware.rs`。原生 `Request::has_valid_signature()` 返回布尔值，`validate_signature` 与 HTTP `ValidateSignature` 共享原始请求目标、属主应用密钥和时钟。验签保留签名覆盖字段的原始编码和顺序，按解码后的名称匹配应用级和路由级忽略项。重复的签名或期限字段、无效签名及有效签名下的非法期限归为 `InvalidSignature::Incorrect`，通过签名校验的过期链接归为 `Expired`。期限不能被忽略。处理器链接按相同规则规范化来源和尾部斜杠。 [固定版验签实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/signed.rs)
+
+原先接收模式布尔值的请求方法迁到 `try_has_valid_signature(absolute)`，工作流回调和邮件验证继续调用该入口。具名路由、相对签名和 `signed` 路由别名保留其应用契约。
+
+基于 `fa30a1a41` 的候选在 WSL2 Linux x86_64／Rust 1.95.0 使用锁定依赖。框架 `request_signature_tutorial`、`handler_urls` 和 `urls` 通过 16 项，覆盖真实 TCP、Artisan 生成链接、原始查询串、忽略项合并、重复字段、类型化错误、自定义渲染与原有具名链接。真实 HTTP 的 `email_verification_identity` 通过 2 项，`workflow_store` 的 `workflow_signed_resume_link_delivers_to_waiting_run` 通过。全工作区格式、三语站点构建和两个路径的 6 项浏览器检查通过。macOS、本批全仓严格 Clippy 及 REL-V01 平台组合仍待复验。日志见 `target/tmp/rel-v01-wsl/lr02-native-signature/`。
+
 ## 请求级加密器
 
 对照固定 Laravel Rust `7837d40d8` 的 `crates/http/src/http/request.rs` 中 `Request::encrypter` 和 `crates/core/src/crypt/mod.rs` 中 `of_request`。HTTP 内核在代理校验之前把当前应用的加密器访问入口写入请求扩展。应用已注册的加密器由其容器按需解析，请求保留同一单例的共享引用，而不是按请求复制密钥。请求公开 `encrypter() -> Result<&Encrypter, HttpError>`；门面返回 `Arc<Encrypter>`，供无请求参数的处理器使用。独立请求没有应用绑定，未配置密钥的普通无加密路由仍可启动并处理请求。

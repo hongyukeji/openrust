@@ -9,6 +9,7 @@ pub(crate) use set_locale::PrivateLocaleResponse;
 mod timeout;
 mod validate_path_encoding;
 mod validate_post_size;
+mod validate_signature;
 
 pub(crate) use body_limits::BodyLimits;
 pub use body_limits::{LimitBody, LimitUploads};
@@ -24,6 +25,7 @@ pub use spoof_methods::SpoofMethods;
 pub use timeout::{TimedOut, Timeout};
 pub use validate_path_encoding::ValidatePathEncoding;
 pub use validate_post_size::ValidatePostSize;
+pub use validate_signature::{ValidateSignature, ValidateSignatureIgnoring};
 
 mod prefers_json_responses;
 pub use prefers_json_responses::PrefersJsonResponses;

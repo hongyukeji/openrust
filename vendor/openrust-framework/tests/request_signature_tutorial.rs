@@ -2,9 +2,10 @@ use axum::{extract::State, handler::Handler as _};
 use openrust::{
     contracts::http::Kernel as _,
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{HttpError, HttpFuture, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, Request, Response, StatusCode, middleware::ValidateSignature},
     routing::{RouteParameter, Router, SignatureMode, SignatureQueryFilter},
     support::facades::Url,
+    url::InvalidSignature,
     validation::RuleSet,
 };
 use serde_json::{Value, json};
@@ -34,13 +35,23 @@ fn links(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
                 "expired":Url::temporary_signed_route("unsubscribe",SystemTime::now()-Duration::from_secs(60),&params,SignatureMode::Absolute)?,
                 "custom":Url::temporary_signed_route("custom",SystemTime::now()-Duration::from_secs(60),&params,SignatureMode::Absolute)?,
                 "guarded":Url::signed_route("guarded",&params,None,SignatureMode::Absolute)?,
+                "native":openrust::url::signed_route(native_inspect, [("tag", "a b"), ("tag", "second")])?,
+                "native_guarded":Url::signed_route("native-guarded",&[],None,SignatureMode::Absolute)?,
+                "native_expired":Url::temporary_signed_route("native-guarded",SystemTime::now()-Duration::from_secs(60),&[],SignatureMode::Absolute)?,
+                "native_default":Url::signed_route("native-default",&[],None,SignatureMode::Absolute)?,
             }),
         )
     })
 }
+async fn native_inspect(request: Request) -> Result<Response, HttpError> {
+    let valid = request.has_valid_signature();
+    request.validate_signature(&["manual".to_owned()])?;
+    Response::json(StatusCode::OK, json!({ "valid": valid }))
+}
+
 fn inspect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let absolute = request.has_valid_signature(true)?;
+        let absolute = request.try_has_valid_signature(true)?;
         let relative = request.has_valid_relative_signature()?;
         let ignored = request.has_valid_signature_while_ignoring(&["page", "order"], true)?;
         let ignored_relative =
@@ -115,15 +126,22 @@ async fn start(
     std::fs::write(root.path().join("app.json"), serde_json::to_vec(&json!({"env":"testing","url":"http://localhost","prefer_app_url":false,"key":key,"previous_keys":old.into_iter().collect::<Vec<_>>(),"locale":"en","supported_locales":[]})).unwrap()).unwrap();
     let app = Application::configure(root.path().to_owned())
         .with_config(|base, _| {
+            let mut app: Value =
+                serde_json::from_slice(&std::fs::read(base.join("app.json")).unwrap()).unwrap();
+            app["signed_url_ignore"] = json!(["tracking"]);
             Ok(BTreeMap::from([
-                (
-                    "app".into(),
-                    serde_json::from_slice(&std::fs::read(base.join("app.json")).unwrap()).unwrap(),
-                ),
+                ("app".into(), app),
                 ("session".into(), json!({"driver":"array"})),
             ]))
         })
         .with_exceptions(|exceptions| {
+            exceptions.render::<InvalidSignature>(|error, _| {
+                let kind = match error {
+                    InvalidSignature::Expired => "expired",
+                    _ => "incorrect",
+                };
+                Some(Response::json(StatusCode::FORBIDDEN, json!({ "signature": kind })).unwrap())
+            });
             exceptions.render::<HttpError>(|error, request| {
                 (matches!(error, HttpError::InvalidSignature) && request.is("custom/*")).then(
                     || {
@@ -141,6 +159,19 @@ async fn start(
             router.get("/links", links)?;
             router.get("/", url_details)?;
             router.get("/chapter/", url_details)?;
+            router.get("/native", native_inspect)?;
+            router
+                .get("/native-guarded", || {
+                    Response::json(StatusCode::OK, json!("ok"))
+                })?
+                .name("native-guarded")
+                .middleware(ValidateSignature::ignore(["campaign"]).ignore(["source", "expires"]));
+            router
+                .get("/native-default", || {
+                    Response::json(StatusCode::OK, json!("ok"))
+                })?
+                .name("native-default")
+                .middleware(ValidateSignature);
             router
                 .get("/custom/{user}", inspect)?
                 .name("custom")
@@ -193,6 +224,51 @@ async fn send(
         let value=if data.is_empty(){Value::Null}else{serde_json::from_str(data).unwrap()};(status,value,response)
     }).await.unwrap()
 }
+#[tokio::test]
+async fn native_signatures_share_wire_query_rules_and_typed_failures_over_http() {
+    let (_root, address, server) = start("first-signing-key", None).await;
+    let (_, links, _) = send(address, "GET", "/links", "", "").await;
+    let native = links["native"].as_str().unwrap();
+    let guarded = links["native_guarded"].as_str().unwrap();
+    let default = links["native_default"].as_str().unwrap();
+
+    let (status, data, _) =
+        send(address, "GET", &format!("{native}&%74racking=mail"), "", "").await;
+    assert_eq!((status, data["valid"].as_bool()), (200, Some(true)));
+    let (status, data, _) = send(address, "GET", &format!("{native}&manual=mail"), "", "").await;
+    assert_eq!((status, data["valid"].as_bool()), (200, Some(false)));
+    assert!(native.contains("a%20b"));
+    for target in [
+        native.replace("a%20b", "a+b"),
+        format!("{native}&signature=duplicate"),
+        format!("{guarded}&expires=123"),
+        format!("{default}&campaign=mail"),
+    ] {
+        let (status, data, _) = send(address, "GET", &target, "", "").await;
+        assert_eq!(
+            (status, &data["signature"]),
+            (403, &json!("incorrect")),
+            "{target}"
+        );
+    }
+    let (status, data, _) = send(
+        address,
+        "GET",
+        links["native_expired"].as_str().unwrap(),
+        "",
+        "",
+    )
+    .await;
+    assert_eq!((status, &data["signature"]), (403, &json!("expired")));
+    for target in [
+        format!("{guarded}&campaign=email&source=qa"),
+        format!("{default}&tracking=mail"),
+    ] {
+        assert_eq!(send(address, "GET", &target, "", "").await.0, 200);
+    }
+    server.abort();
+}
+
 #[tokio::test]
 async fn official_signed_link_recipe_uses_request_instance_and_preserves_unsigned_body_boundary() {
     let (_root, address, server) = start("first-signing-key", None).await;

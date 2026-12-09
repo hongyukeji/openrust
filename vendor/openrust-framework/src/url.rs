@@ -2,6 +2,8 @@
 
 use std::time::{Duration, SystemTime};
 
+pub use crate::routing::signed::InvalidSignature;
+
 use crate::{
     contracts::routing::UrlRoutable,
     routing::{HandlerId, RouteHandler, RouteParameter, UrlError, UrlResult, UrlValue},

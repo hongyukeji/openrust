@@ -370,6 +370,11 @@ impl http::Kernel for Kernel {
                     .insert(crate::encryption::RequestEncrypter::new(
                         &self.application.container_handle(),
                     ));
+                request
+                    .extensions_mut()
+                    .insert(crate::routing::signed::SigningApplication(Arc::downgrade(
+                        &self.application.container_handle(),
+                    )));
                 crate::http::middleware::ProtectSensitiveData::clear(request);
                 if let Some(router) = &self.routes {
                     router.protect_sensitive_request(request);

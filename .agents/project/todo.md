@@ -88,6 +88,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [ ] **请求主机实例签名**。已接入保留拼写的无端口主机及缺失回退，应用规范化继续用 `get_host()`。平台发布验收归 REL-V01。 [主机验收](audits/00-02/lr-02-routing.md#原生请求主机)
 
 - [ ] **请求 Cookie 实例签名**。已接入字面名称读取、Web 解密值和应用 Cookie 集合入口。WSL2 真实 HTTP、MySQL Passport 和三语文档已验。macOS 本机及 REL-V01 平台组合继续复验。 [Cookie 验收](audits/00-02/lr-02-routing.md#原生请求-cookie)
+- [ ] **原生绝对链接验签**。请求实例、类型化中间件及查询忽略规则已通过 WSL2 真实 HTTP、Artisan 和三语验收，邮件验证和工作流消费者已复验。继续 macOS 本机和 REL-V01。 [请求验签](audits/00-02/lr-02-routing.md#原生请求签名验证)
 - [ ] **启动前服务替换**。已按 `3a18631b1` 更新隔离候选。WSL2 通过具体类型及 trait、Provider、HTTP、Artisan、跨应用、失败路径和 `TestApp::instance` 启动顺序回归。macOS 本机复验后合入。 [候选及验证命令](audits/00-02/lr-02-http-testing.md#应用服务替换候选)
 - [ ] **应用时钟与 UTC 日历位移**。原生应用 API 已由 `661ecc440` 合入主线，并通过 WSL2 的 HTTP、Artisan、模型和三语验收。继续 macOS 本机与 REL-V01 复验。会话清理边界和缓存 TTL 按各自事项跟踪。 [组合验收](audits/00-02/lr-02-http-testing.md#应用时钟与-utc-日历位移候选) · [主线验收](audits/07-01/README.md#应用原生时间位移)
 - [ ] **会话读取与清理的过期边界**。隔离候选已按 `f4711446f` 更新，WSL2 通过三库、数组和文件的 HTTP／Artisan 时钟回归及主线会话条件保存回归。macOS 本机复验后合入。 [三库验收与补丁](audits/00-02/lr-02-http-testing.md#三库消费者复验)
