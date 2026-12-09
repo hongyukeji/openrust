@@ -14,7 +14,7 @@ use crate::{
     support::facades::Broadcast,
 };
 
-use super::{BroadcastException, BroadcastResult, ChannelRegistry};
+use super::{BroadcastException, ChannelRegistry};
 
 /// Handles broadcast channel authentication.
 pub struct BroadcastController {
@@ -26,10 +26,8 @@ impl BroadcastController {
     pub(crate) fn register(
         app: &Application,
         router: &mut Router,
-        register: fn() -> BroadcastResult<()>,
+        mut channels: ChannelRegistry,
     ) -> Result<(), RoutingError> {
-        let mut channels = Broadcast::register(register)
-            .map_err(|source| RoutingError::BroadcastRegistration { source })?;
         channels.use_route_bindings(router.parameter_bindings());
         let channels = Arc::new(channels);
         let container = app.container();

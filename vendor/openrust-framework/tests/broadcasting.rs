@@ -476,7 +476,6 @@ fn transaction_unique<const COMMIT: bool>(
 }
 
 fn channels() -> BroadcastResult<()> {
-    installed_channel_routes::register()?;
     let options = || ChannelOptions {
         guards: vec!["header".into()],
     };
@@ -542,6 +541,17 @@ fn application(recorder: Arc<Recorder>) -> Application {
 }
 
 fn application_at(recorder: Arc<Recorder>, root: &Path) -> Application {
+    application_builder(recorder, root)
+        .with_routing(Routing::new(routes))
+        .with_broadcasting(channels)
+        .create()
+        .unwrap()
+}
+
+fn application_builder(
+    recorder: Arc<Recorder>,
+    root: &Path,
+) -> openrust::foundation::configuration::ApplicationBuilder {
     Application::configure(root.to_path_buf())
         .with_config(|root, _| {
             let sqlite_file = root.join("broadcast-probe.sqlite");
@@ -556,10 +566,7 @@ fn application_at(recorder: Arc<Recorder>, root: &Path) -> Application {
                 ("queue".into(), json!({"default":"db","connections":{"db":{"driver":"database","queue":"default","table":"jobs","retry_after":30}}})),
             ].into())
         })
-        .with_routing(Routing::new(routes))
-        .with_broadcasting(channels)
         .with_providers(vec![Box::new(Register(recorder))])
-        .create().unwrap()
 }
 
 async fn transport(
@@ -567,6 +574,61 @@ async fn transport(
     request: axum::extract::Request,
 ) -> axum::response::Response {
     kernel.handle_transport(request).await
+}
+
+fn typed_channels(channels: &mut openrust::broadcast::Channels) {
+    installed_channel_routes::register(channels);
+    channels.private("typed.{z}.{a}", |openrust::routing::Params((first, second)): openrust::routing::Params<(u64, u64)>| async move { first == 42 && second == 7 });
+}
+
+#[tokio::test]
+async fn typed_channel_routes_register_the_installed_example_and_ordered_parameters() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = application_builder(Arc::default(), root.path())
+        .with_routing(Routing::new(routes).channels(typed_channels))
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let service = axum::Router::new()
+        .fallback(transport)
+        .with_state(Arc::new(kernel));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+    for (channel, identity, expected) in [
+        ("private-example-channel", "42", 200),
+        ("private-example-channel", "anonymous", 403),
+        ("private-typed.42.7", "42", 200),
+        ("private-typed.7.42", "42", 403),
+        ("private-typed.bad.7", "42", 404),
+    ] {
+        let response = client
+            .get(format!(
+                "http://{address}/broadcasting/auth?channel_name={channel}"
+            ))
+            .header("Accept", "application/json")
+            .header("x-identity", identity)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), expected, "{channel} {identity}");
+    }
+    server.abort();
+    let app = application_builder(Arc::default(), root.path())
+        .with_routing(Routing::new(routes).channels(typed_channels))
+        .create()
+        .unwrap();
+    assert_eq!(
+        app.handle_command(&["channel:list".into()]).await.unwrap(),
+        0
+    );
 }
 
 #[tokio::test]
@@ -628,20 +690,6 @@ async fn actual_channel_requests_use_guard_rules_and_presence_payloads() {
         ("POST", "private-orders.42", "anonymous", 403, Value::Null),
         ("GET", "orders.42", "42", 403, Value::Null),
         ("GET", "private-missing.42", "42", 403, Value::Null),
-        (
-            "GET",
-            "private-example-channel",
-            "42",
-            200,
-            json!({"authorized":true}),
-        ),
-        (
-            "GET",
-            "private-example-channel",
-            "anonymous",
-            403,
-            Value::Null,
-        ),
         ("PUT", "private-orders.42", "42", 405, Value::Null),
         (
             "POST",

@@ -441,8 +441,11 @@ impl ApplicationBuilder {
     }
 
     /// Enables broadcast authentication and loads the application's channel rules.
-    pub fn with_broadcasting(mut self, register: ChannelRoutes) -> Self {
-        self.channels = Some(register);
+    pub fn with_broadcasting(
+        mut self,
+        register: fn() -> crate::broadcasting::BroadcastResult<()>,
+    ) -> Self {
+        self.channels = Some(ChannelRoutes::Legacy(register));
         self
     }
 
@@ -538,13 +541,13 @@ impl ApplicationBuilder {
             Box::new(move |config: &dyn crate::contracts::config::Repository| {
                 let routing = configure(config);
                 match channels {
-                    Some(register) => routing.channels(register),
+                    Some(register) => routing.channel_routes(register),
                     None => routing,
                 }
             }) as RoutingConfigurator
         });
         let routing = match self.channels.filter(|_| configurator.is_none()) {
-            Some(register) => Some(self.routing.unwrap_or_default().channels(register)),
+            Some(register) => Some(self.routing.unwrap_or_default().channel_routes(register)),
             None => self.routing,
         };
         if let Some(path) = routing.as_ref().and_then(Routing::health_path) {

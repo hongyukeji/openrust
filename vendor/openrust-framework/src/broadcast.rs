@@ -3,7 +3,9 @@
 pub(crate) mod fake;
 pub use fake::{BroadcastFake, Broadcasted, fake};
 mod anonymous;
+mod channels;
 pub use anonymous::{PendingChannel, PendingSend, presence, private, public};
+pub use channels::{Channels, PrivateChannelHandler};
 
 use std::{
     any::{Any, TypeId},

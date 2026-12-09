@@ -19,6 +19,8 @@
 | 套件安装与发布 | 默认根骨架只注册 AppServiceProvider，扩展按 Cargo feature 或编译清单选择。保留显式 Provider 与编译发现两个入口。 | 根应用 `package:discover` 导出空清单。独立宿主启用及 `--no-default-features` 均通过，覆盖 HTTP、命令、发布保护、清单和 SQLite 回滚。 |
 | 默认运行与 Artisan | 继续使用 `./main`、`./artisan` 和 `main artisan`。固定上游裸命令和 Tokio／dotenv 初始化顺序差异保留 [P0 裁决](lr-01-health-routing.md#p0-macos-初装与实际进程入口)。 | P0 与应用惰性解析批验证源码和独立制品的退出码和停止信号；本批装载缓存的三个实际服务器均以 0 退出。 |
 
+从 `76217157b90c65a9613b87995cd4700ff52c2cb4` 接续，固定上游 `Channels::private` 的异步无参和 `Params<T>` 入口已接入 `Routing::channels`，安装模板迁移到显式 `&mut Channels` 注册。旧门面注册使用 `with_broadcasting`。Rust 1.95.0／WSL2 的 `--test broadcasting` 共 12 项通过，真实 TCP 验证示例授权、访客拒绝、参数按模式顺序解析、拒绝 403 和无效类型 404，真实 Artisan 列出新注册模式。三语文档构建及六项浏览器检查通过。后续核对 Result 返回、其他请求抽取、presence 及连接选择。脚本 `target/tmp/rel-v01-wsl/lr01-typed-channels/`。
+
 从 `2fb98142b38bb61785b55891cc4ef3c31e317ccb` 接续，核对固定骨架 `src/routes/channels.rs` 的私有频道 `example-channel`。在项目现有可选频道安装器生成模板中加入同名示例，使用当前 Broadcast 注册和默认认证守卫。Rust 1.95.0／WSL2 复制实际模板作为测试应用模块，`--test broadcasting` 共 11 项通过，实际 HTTP 验证已认证订阅 200、访客 403，真实 Artisan `channel:list` 列出该名称。三语站点构建及六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-example/`。固定上游 Channels 类型化注册入口仍待核对。
 
 上游 Prelude 同时导入 `Json`、`Query`、`Params`、`Valid`、`Authenticated`、路由／重定向／视图宏、模型／日期／字符串等 trait 与派生。这些仍随 HTTP、验证、模型和视图各章节核对。此批只承诺文档列出的 Rust 导入，未把本地同名类型当作其余上游契约。参考 [固定骨架装配](https://github.com/laravel/rust/blob/d72b9cec3a1ee5917950983e35148fff3f471321/src/app.rs)、[固定 Prelude 指南](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/prelude.md) 和 [固定 Prelude 声明](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/prelude.rs)。

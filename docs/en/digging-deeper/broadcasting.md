@@ -8,7 +8,9 @@ A provider can resolve `BroadcastManager` and call `extend` with a driver name a
 
 ## Authorizing channels
 
-Register channel rules with `Broadcast::channel` and load them through `Routing::channels` or `with_broadcasting`. This enables GET and POST `/broadcasting/auth` in the web middleware group. The route excludes request forgery middleware and still requires the driver's authorization checks.
+Register typed private channel handlers with `Routing::channels`, or use `Broadcast::channel` with `with_broadcasting`. This enables GET and POST `/broadcasting/auth` in the web middleware group. The route excludes request forgery middleware and still requires the driver's authorization checks.
+
+A typed registration function takes `&mut Channels` and can register `channels.private("example-channel", || async { true })` or an asynchronous handler that receives `Params<T>`. The default authentication guard still applies.
 
 Rules such as `orders.{id}` receive the authenticated user and named parameters. Return `ChannelAuthorization::Allowed` for an authorized private subscription or `ChannelAuthorization::Presence(data)` to expose the specified member data. Use `channel_with_options` to select the guard lookup order. Run `artisan channel:list` to inspect the registered patterns.
 

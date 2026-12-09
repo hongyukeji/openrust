@@ -15,7 +15,11 @@ type CustomRoutes = fn(&Application) -> Result<Router, RoutingError>;
 type RouteRegistration =
     Box<dyn FnOnce(&mut Router, &Application) -> Result<(), RoutingError> + Send>;
 pub(in crate::foundation) type CommandRoutes = fn() -> Result<(), ConsoleError>;
-pub(super) type ChannelRoutes = fn() -> BroadcastResult<()>;
+#[derive(Clone, Copy)]
+pub(super) enum ChannelRoutes {
+    Legacy(fn() -> BroadcastResult<()>),
+    Typed(fn(&mut crate::broadcast::Channels)),
+}
 pub(in crate::foundation) type RoutingConfigurator =
     Box<dyn FnOnce(&dyn Repository) -> Routing + Send>;
 
@@ -110,7 +114,11 @@ impl Routing {
     }
 
     /// Enables broadcast authentication and loads the application's channel rules.
-    pub fn channels(mut self, register: ChannelRoutes) -> Self {
+    pub fn channels(self, register: fn(&mut crate::broadcast::Channels)) -> Self {
+        self.channel_routes(ChannelRoutes::Typed(register))
+    }
+
+    pub(super) fn channel_routes(mut self, register: ChannelRoutes) -> Self {
         self.channels = Some(register);
         self
     }
@@ -179,7 +187,18 @@ impl Routing {
         #[cfg(feature = "sanctum")]
         crate::sanctum::register_routes(app, &mut router)?;
         if let Some(register) = self.channels {
-            BroadcastController::register(app, &mut router, register)?;
+            let channels = match register {
+                ChannelRoutes::Legacy(register) => {
+                    crate::support::facades::Broadcast::register(register)
+                        .map_err(|source| RoutingError::BroadcastRegistration { source })?
+                }
+                ChannelRoutes::Typed(register) => {
+                    let mut channels = crate::broadcast::Channels::default();
+                    register(&mut channels);
+                    channels.into_registry()
+                }
+            };
+            BroadcastController::register(app, &mut router, channels)?;
         }
         Ok(router)
     }
