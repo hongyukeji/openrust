@@ -16,6 +16,8 @@
 
 P0、P1、P2 的定向验收已归档。[LR-01 验收入口](audits/completed-todo.md#lr-01-macos-骨架容器与运行入口)
 
+嵌入式 Schema 的编译、装配和加载契约已通过三库独立产物及最新源码复验，最终组合归入 REL-V01。 [嵌入 Schema 验收](audits/02-06/README.md#编译嵌入数据库-schema)
+
 LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统 Registrar 访问器与聚合发现随对应领域继续核对。后续主线按计划进入 LR-02，Linux 64 位生产验收与 Windows 发布验收归 REL-V01。
 
 - [ ] **Prelude**。原生 `data!`、`View::with_data` 已通过 HTTP 及三语验收，ModelList 和 Job 导入专项通过 SQLite 与同步任务验收。任意 Serialize 的整组视图数据、data 宏混合输入及渲染期错误通过 HTTP，固定上游双参数视图函数已迁移并通过框架消费者。DatabaseRules 导入及构造器迁移已通过 HTTP，其他剩余契约继续核对。Unique::ignore 单参数及数据库规则公开类型已通过 HTTP 验收。数据库验证 filter 接收 IntoCondition，已通过 HTTP。 [Prelude 验收](audits/00-02/lr-01-macos-skeleton.md#lr-01-prelude-原生视图数据) [验证验收](audits/00-02/lr-02-validation.md#类型化模型列的数据库规则)
