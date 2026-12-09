@@ -1,6 +1,7 @@
+use serde::Serialize;
 use serde_json::Value;
 
-use crate::contracts::auth::Authenticatable;
+use crate::{auth::Authenticatable, contracts::auth::Authenticatable as LegacyUser};
 
 use super::TestResponse;
 
@@ -25,11 +26,22 @@ impl TestResponse {
         self
     }
 
-    /// 按原有的标识符类型检查会话中的登录身份。
+    /// 按原生认证用户的 `auth_id` 检查会话中的登录身份。
     #[track_caller]
-    pub fn assert_authenticated_as(&self, user: &(impl Authenticatable + ?Sized)) -> &Self {
+    pub fn assert_authenticated_as<U: Authenticatable>(&self, user: &U) -> &Self {
+        self.assert_session_user_id(user.auth_id())
+    }
+
+    /// 用旧认证接口的用户对象检查会话中的登录身份。
+    #[track_caller]
+    pub fn assert_authenticated_as_legacy(&self, user: &(impl LegacyUser + ?Sized)) -> &Self {
+        self.assert_session_user_id(user.get_auth_identifier())
+    }
+
+    #[track_caller]
+    fn assert_session_user_id(&self, expected: impl Serialize) -> &Self {
         let actual = self.logged_in_id();
-        let expected = serde_json::to_value(user.get_auth_identifier()).expect("身份标识可序列化");
+        let expected = serde_json::to_value(expected).expect("身份标识可序列化");
         assert_eq!(
             actual,
             Some(&expected),

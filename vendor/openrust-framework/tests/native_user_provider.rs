@@ -383,6 +383,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
     let provider: std::sync::Arc<dyn Provider<Member>> =
         app.app().container().make_async::<Members>().await.unwrap();
     let before = provider.find_for_login("member").await.unwrap().unwrap();
+    signed_in.assert_authenticated_as(&before);
     let mailer = app
         .app()
         .container()

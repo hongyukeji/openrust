@@ -314,10 +314,37 @@ fn session_cookie(response: &TestResponse) -> &str {
         .unwrap()
 }
 
+#[derive(Clone)]
+struct NativeIdentity<I>(I);
+
+impl<I> openrust::auth::Authenticatable for NativeIdentity<I>
+where
+    I: Clone + serde::Serialize + serde::de::DeserializeOwned + PartialEq + Send + Sync + 'static,
+{
+    type Id = I;
+
+    fn auth_id(&self) -> I {
+        self.0.clone()
+    }
+
+    fn auth_password(&self) -> Option<&openrust::hash::PasswordHash> {
+        None
+    }
+
+    fn remember_token(&self) -> Option<&str> {
+        None
+    }
+}
+
 #[tokio::test]
 async fn login_logout_and_selected_guard_use_the_session_written_by_the_kernel() {
     let (mut app, user, wrong) = setup(false).await;
-    app.get("/account").await.unwrap().assert_guest();
+    let native = NativeIdentity("001".to_owned());
+    let guest = app.get("/account").await.unwrap();
+    guest.assert_guest();
+    assert_panics(|| {
+        guest.assert_authenticated_as(&native);
+    });
     app.call(
         http::Request::post("/login/001")
             .body(Body::empty())
@@ -337,12 +364,16 @@ async fn login_logout_and_selected_guard_use_the_session_written_by_the_kernel()
     response
         .assert_status(204)
         .assert_authenticated()
-        .assert_authenticated_as(user.as_ref());
+        .assert_authenticated_as(&native)
+        .assert_authenticated_as_legacy(user.as_ref());
     assert_panics(|| {
         response.assert_guest();
     });
     assert_panics(|| {
-        response.assert_authenticated_as(wrong.as_ref());
+        response.assert_authenticated_as_legacy(wrong.as_ref());
+    });
+    assert_panics(|| {
+        response.assert_authenticated_as(&NativeIdentity(1_u64));
     });
     assert_eq!(response.session("login_dashboard"), Some(&json!("001")));
 
@@ -355,7 +386,7 @@ async fn login_logout_and_selected_guard_use_the_session_written_by_the_kernel()
     )
     .await
     .unwrap()
-    .assert_authenticated_as(user.as_ref());
+    .assert_authenticated_as(&native);
     post(&mut app, "/logout", Some(cookie))
         .await
         .unwrap()
@@ -365,7 +396,7 @@ async fn login_logout_and_selected_guard_use_the_session_written_by_the_kernel()
     post(&mut app, "/staff/login/001", None)
         .await
         .unwrap()
-        .assert_authenticated_as(user.as_ref())
+        .assert_authenticated_as(&native)
         .assert_session_present("login_staff");
     let response = app.get("/api/public").await.unwrap();
     assert_panics(|| {
@@ -375,7 +406,7 @@ async fn login_logout_and_selected_guard_use_the_session_written_by_the_kernel()
         response.assert_authenticated();
     });
     assert_panics(|| {
-        response.assert_authenticated_as(user.as_ref());
+        response.assert_authenticated_as(&native);
     });
 }
 
@@ -693,7 +724,7 @@ async fn typed_auth_uses_real_session_validation_login_remember_and_logout() {
     .unwrap();
     login
         .assert_ok()
-        .assert_authenticated_as(user.as_ref())
+        .assert_authenticated_as_legacy(user.as_ref())
         .assert_cookie_present("remember_dashboard");
     assert_eq!(login.try_json::<String>().unwrap(), "001");
     assert_ne!(
@@ -757,6 +788,6 @@ async fn typed_auth_uses_real_session_validation_login_remember_and_logout() {
     .unwrap();
     login
         .assert_status(204)
-        .assert_authenticated_as(user.as_ref())
+        .assert_authenticated_as_legacy(user.as_ref())
         .assert_cookie_missing("remember_dashboard");
 }

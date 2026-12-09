@@ -310,11 +310,11 @@ fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResp
 
 ### 工作階段驗證與狀態碼 {#native-auth-assertions}
 
-對啟用工作階段的路由回應使用 `assert_authenticated`、`assert_guest` 和 `assert_authenticated_as`。斷言讀取該請求選定的工作階段守衛，缺省時讀取應用程式設定的預設守衛。`assert_authenticated_as` 保留識別碼的 JSON 型別進行比較。`assert_status` 接受整數或 `StatusCode`。
+對啟用工作階段的路由回應使用 `assert_authenticated`、`assert_guest` 和 `assert_authenticated_as`。斷言讀取該請求選定的工作階段守衛，缺省時讀取應用程式設定的預設守衛。`assert_authenticated_as(&user)` 比較 `openrust::auth::Authenticatable::auth_id()` 的 JSON 值。透過 `openrust::contracts::auth::Authenticatable` 取得的使用者可用 `assert_authenticated_as_legacy`。`assert_status` 接受整數或 `StatusCode`。
 
 ```rust
 let response = post(&mut app, "/login/001", None).await?;
-response.assert_status(204).assert_authenticated_as(user.as_ref());
+response.assert_status(204).assert_authenticated_as(&user);
 ```
 
 ### 斷言回應串流失敗 {#native-body-failure}

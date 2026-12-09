@@ -310,11 +310,11 @@ fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResp
 
 ### Session authentication and status codes {#native-auth-assertions}
 
-Use `assert_authenticated`, `assert_guest`, and `assert_authenticated_as` on responses from routes with a session. The assertions read the session guard selected for the request or the configured default guard. `assert_authenticated_as` compares the user's identifier with its original JSON type. `assert_status` accepts an integer or a `StatusCode`.
+Use `assert_authenticated`, `assert_guest`, and `assert_authenticated_as` on responses from routes with a session. The assertions read the session guard selected for the request or the configured default guard. `assert_authenticated_as(&user)` compares the JSON value of `openrust::auth::Authenticatable::auth_id()`. Use `assert_authenticated_as_legacy` for users exposed through `openrust::contracts::auth::Authenticatable`. `assert_status` accepts an integer or a `StatusCode`.
 
 ```rust
 let response = post(&mut app, "/login/001", None).await?;
-response.assert_status(204).assert_authenticated_as(user.as_ref());
+response.assert_status(204).assert_authenticated_as(&user);
 ```
 
 ### Asserting a failed response stream {#native-body-failure}

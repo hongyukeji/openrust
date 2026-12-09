@@ -310,11 +310,11 @@ fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResp
 
 ### 会话认证与状态码 {#native-auth-assertions}
 
-对启用会话的路由响应使用 `assert_authenticated`、`assert_guest` 和 `assert_authenticated_as`。断言读取该请求选定的会话守卫，缺省时读取应用配置的默认守卫。`assert_authenticated_as` 保留标识符的 JSON 类型进行比较。`assert_status` 接受整数或 `StatusCode`。
+对启用会话的路由响应使用 `assert_authenticated`、`assert_guest` 和 `assert_authenticated_as`。断言读取该请求选定的会话守卫，缺省时读取应用配置的默认守卫。`assert_authenticated_as(&user)` 比较 `openrust::auth::Authenticatable::auth_id()` 的 JSON 值。通过 `openrust::contracts::auth::Authenticatable` 获取的用户可用 `assert_authenticated_as_legacy`。`assert_status` 接受整数或 `StatusCode`。
 
 ```rust
 let response = post(&mut app, "/login/001", None).await?;
-response.assert_status(204).assert_authenticated_as(user.as_ref());
+response.assert_status(204).assert_authenticated_as(&user);
 ```
 
 ### 断言响应流失败 {#native-body-failure}

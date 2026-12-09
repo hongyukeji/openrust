@@ -28,7 +28,9 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
-- [x] **原生测试身份**。对齐 `acting_as` 和请求守卫的用户约束，验收类型化处理器、会话隔离、MySQL、PostgreSQL、Inertia／Sanctum 组合及三语文档。会话登录断言的原生标识符签名继续核对。 [身份验收](audits/00-02/lr-02-http-testing.md#原生测试身份的类型约束)
+- [x] **原生会话登录断言**。对齐 `assert_authenticated_as` 的原生标识符签名和严格 JSON 比较，完成基础、两种独立数据库、Inertia／Sanctum 与三语验收。 [登录断言验收](audits/00-02/lr-02-http-testing.md#原生会话登录标识断言)
+
+- [x] **原生测试身份**。对齐 `acting_as` 和请求守卫的用户约束，验收类型化处理器、会话隔离、MySQL、PostgreSQL、Inertia／Sanctum 组合及三语文档。 [身份验收](audits/00-02/lr-02-http-testing.md#原生测试身份的类型约束)
 
 - [x] **JSON 正文读取**。对齐完整 JSON 值和无效正文诊断，迁移类型化错误返回。基础、Inertia 与三语验收通过，根应用和扩展的测试目标已通过编译检查。 [JSON 读取验收](audits/00-02/lr-02-http-testing.md#读取完整-json-响应)
 
