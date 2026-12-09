@@ -542,10 +542,10 @@ async fn json_assertions_preserve_scalar_root_values() {
         .assert_similar_json(42)
         .assert_exact_json_php(&serde_json::json!([42]))
         .assert_similar_json_php(&serde_json::json!([42]))
-        .assert_json_fragment(&serde_json::json!([42]))
-        .assert_json_missing(&serde_json::json!([43]), false)
+        .assert_json_fragment_php(&serde_json::json!([42]))
+        .assert_json_missing_php(&serde_json::json!([43]), false)
         .assert_json_missing_exact(&serde_json::json!([43]))
-        .assert_json_missing_path("*.missing");
+        .assert_json_missing_path_php("*.missing");
     fails(&response, |response| {
         response.assert_exact_json([42]);
     });
@@ -562,13 +562,13 @@ async fn json_assertions_preserve_scalar_root_values() {
         response.assert_json_count(1);
     });
     fails(&response, |response| {
-        response.assert_json_missing(&serde_json::json!([42]), false);
+        response.assert_json_missing_php(&serde_json::json!([42]), false);
     });
     fails(&response, |response| {
         response.assert_json_missing_exact(&serde_json::json!([42]));
     });
     fails(&response, |response| {
-        response.assert_json_missing_path("*");
+        response.assert_json_missing_path_php("*");
     });
 }
 
@@ -598,12 +598,12 @@ async fn json_missing_wildcard_path_matches_before_one_final_line_feed() {
         response.assert_ok();
         if matches {
             fails(&response, |response| {
-                response.assert_json_missing_path("items.*.name");
+                response.assert_json_missing_path_php("items.*.name");
             });
         } else {
-            response.assert_json_missing_path("items.*.name");
+            response.assert_json_missing_path_php("items.*.name");
         }
-        response.assert_json_missing_path("items.*.na*e");
+        response.assert_json_missing_path_php("items.*.na*e");
     }
 }
 
@@ -863,7 +863,7 @@ async fn json_similar_and_fragment_assertions_preserve_php_sort_ties() {
         .assert_similar_json_php(
             &serde_json::json!({"values":[true,2],"keys":{"01":"text","1":"int"}}),
         )
-        .assert_json_fragment(&serde_json::json!({"values":[true,2]}))
+        .assert_json_fragment_php(&serde_json::json!({"values":[true,2]}))
         .assert_json_missing_exact(&serde_json::json!({"values":[2,true]}));
     fails(&response, |response| {
         response.assert_similar_json_php(
@@ -871,7 +871,7 @@ async fn json_similar_and_fragment_assertions_preserve_php_sort_ties() {
         );
     });
     fails(&response, |response| {
-        response.assert_json_fragment(&serde_json::json!({"values":[2,true]}));
+        response.assert_json_fragment_php(&serde_json::json!({"values":[2,true]}));
     });
 }
 
@@ -890,7 +890,7 @@ async fn json_assertions_reject_invalid_roots_before_checking_paths() {
             serde_json::from_str::<serde_json::Value>(body).unwrap()
         );
         if valid_for_assertions {
-            response.assert_json_missing_path("absent");
+            response.assert_json_missing_path_php("absent");
             response.assert_json_path_where("absent", serde_json::Value::is_null);
             assert!(response.json_at(Some("absent")).unwrap().is_null());
             assert_eq!(response.collect(None).unwrap().count(), 1);
@@ -909,7 +909,7 @@ async fn json_assertions_reject_invalid_roots_before_checking_paths() {
             response.dump_to(&mut output, None).unwrap();
             assert_eq!(output, format!("{body}\n").as_bytes());
             fails(&response, |response| {
-                response.assert_json_missing_path("absent");
+                response.assert_json_missing_path_php("absent");
             });
             let called = std::cell::Cell::new(false);
             fails(&response, |response| {
@@ -1515,16 +1515,17 @@ async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
                     );
                 }
                 "assertJsonFragment" => {
-                    response.assert_json_fragment(&arguments[0]);
+                    response.assert_json_fragment_php(&arguments[0]);
                 }
                 "assertJsonMissing" => {
-                    response.assert_json_missing(&arguments[0], arguments[1].as_bool().unwrap());
+                    response
+                        .assert_json_missing_php(&arguments[0], arguments[1].as_bool().unwrap());
                 }
                 "assertJsonMissingExact" => {
                     response.assert_json_missing_exact(&arguments[0]);
                 }
                 "assertJsonMissingPath" => {
-                    response.assert_json_missing_path(arguments[0].as_str().unwrap());
+                    response.assert_json_missing_path_php(arguments[0].as_str().unwrap());
                 }
                 "assertJsonCount" => {
                     response.assert_json_count_php(
@@ -1551,7 +1552,9 @@ async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
                     response.assert_json_paths_canonicalizing(arguments[0].as_object().unwrap());
                 }
                 "assertJsonFragments" => {
-                    response.assert_json_fragments(arguments[0].as_array().unwrap());
+                    for fragment in arguments[0].as_array().unwrap() {
+                        response.assert_json_fragment_php(fragment);
+                    }
                 }
                 "assertJsonMissingPaths" => {
                     let paths: Vec<_> = arguments[0]
@@ -1560,7 +1563,9 @@ async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
                         .iter()
                         .map(|path| path.as_str().unwrap())
                         .collect();
-                    response.assert_json_missing_paths(&paths);
+                    for path in paths {
+                        response.assert_json_missing_path_php(path);
+                    }
                 }
                 "assertJsonIsArray" => {
                     response.assert_json_is_array(optional_key());

@@ -127,6 +127,48 @@ fn fails(
 }
 
 #[tokio::test]
+async fn fragments_and_missing_paths_use_the_same_json_tree() {
+    #[derive(Serialize)]
+    struct UserId {
+        id: u64,
+    }
+
+    let mut app = app();
+    let users = app.get("/api/users").await.unwrap();
+    users
+        .assert_json_fragment(UserId { id: 2 })
+        .assert_json_fragment([UserId { id: 1 }])
+        .assert_json_fragments(&[json!({"name":"Ada"}), json!(null)])
+        .assert_json_missing(json!({"id":1,"name":"Grace"}))
+        .assert_json_missing(json!({"id":"1"}))
+        .assert_json_missing([UserId { id: 2 }])
+        .assert_json_missing_paths(&["data.0.password", "data.2", "data.*.name"]);
+    fails(&users, "data.1", |r| {
+        r.assert_json_missing(UserId { id: 2 })
+    });
+    fails(&users, "data.0.name", |r| r.assert_json_missing("Ada"));
+    fails(&users, "meta.cursor", |r| {
+        r.assert_json_missing_path("meta.cursor")
+    });
+    fails(&users, "缺少片段", |r| {
+        r.assert_json_fragment(json!({"id":1,"name":"Grace"}))
+    });
+    let scalar = app.get("/api/scalar").await.unwrap();
+    scalar
+        .assert_json_fragment(json!(null))
+        .assert_json_missing_path("missing");
+    fails(&scalar, "响应根", |r| r.assert_json_missing(json!(null)));
+    fails(&scalar, "值为 null", |r| r.assert_json_missing_path(""));
+    let invalid = app.get("/api/bad").await.unwrap();
+    fails(&invalid, "不是有效 JSON", |r| {
+        r.assert_json_missing(false)
+    });
+    fails(&invalid, "不是有效 JSON", |r| {
+        r.assert_json_missing_path("missing")
+    });
+}
+
+#[tokio::test]
 async fn serialized_assertions_keep_json_document_types_and_array_positions() {
     #[derive(Serialize)]
     struct User<'a> {

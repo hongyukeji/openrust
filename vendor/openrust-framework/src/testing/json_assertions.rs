@@ -243,8 +243,22 @@ impl TestResponse {
         self
     }
 
+    /// 在任意单个 JSON 节点中查找严格匹配的子集。
     #[track_caller]
-    pub fn assert_json_fragment(&self, expected: &Value) -> &Self {
+    pub fn assert_json_fragment(&self, expected: impl Serialize) -> &Self {
+        let actual = self.assertion_json_document();
+        let expected = self.serialize_expectation(expected);
+        assert!(
+            find_json_fragment(actual, &expected, "").is_some(),
+            "JSON 缺少片段 {expected}，实际为 {actual}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 按 PHP 规则逐键搜索片段，键值对可以分布在不同节点。
+    #[track_caller]
+    pub fn assert_json_fragment_php(&self, expected: &Value) -> &Self {
         let found = self.fragment_matches(expected);
         assert!(
             found.iter().all(|found| *found),
@@ -262,8 +276,24 @@ impl TestResponse {
         self
     }
 
+    /// 检查整份 JSON 中没有节点包含指定片段。
     #[track_caller]
-    pub fn assert_json_missing(&self, unexpected: &Value, exact: bool) -> &Self {
+    pub fn assert_json_missing(&self, unexpected: impl Serialize) -> &Self {
+        let actual = self.assertion_json_document();
+        let unexpected = self.serialize_expectation(unexpected);
+        if let Some(path) = find_json_fragment(actual, &unexpected, "") {
+            let location = if path.is_empty() { "响应根" } else { &path };
+            panic!(
+                "JSON 的 {location} 包含不应出现的片段 {unexpected}，实际为 {actual}{}",
+                self.response_diagnostic()
+            );
+        }
+        self
+    }
+
+    /// 按 PHP 的逐键片段比较规则检查缺失。
+    #[track_caller]
+    pub fn assert_json_missing_php(&self, unexpected: &Value, exact: bool) -> &Self {
         let found = self.fragment_matches(unexpected);
         assert!(
             if exact {
@@ -279,7 +309,7 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_json_missing_exact(&self, unexpected: &Value) -> &Self {
-        self.assert_json_missing(unexpected, true)
+        self.assert_json_missing_php(unexpected, true)
     }
 
     fn fragment_matches(&self, expected: &Value) -> Vec<bool> {
@@ -303,8 +333,22 @@ impl TestResponse {
             .collect()
     }
 
+    /// 按具体点路径检查缺失，显式 null 仍属于已存在的值。
     #[track_caller]
     pub fn assert_json_missing_path(&self, path: &str) -> &Self {
+        let actual = self.assertion_json_document();
+        if let Some(value) = value_at_path(actual, path) {
+            panic!(
+                "JSON 包含不应出现的路径 {path:?}，值为 {value}{}",
+                self.response_diagnostic()
+            );
+        }
+        self
+    }
+
+    /// 按 PHP 点路径规则检查缺失，支持通配符。
+    #[track_caller]
+    pub fn assert_json_missing_path_php(&self, path: &str) -> &Self {
         let actual = self.json_value();
         let exists = if path.contains('*') {
             let segments: Vec<_> = path.split('.').collect();
@@ -448,6 +492,28 @@ fn contains_json(actual: &Value, expected: &Value) -> bool {
                     .all(|(a, e)| contains_json(a, e))
         }
         _ => actual == expected,
+    }
+}
+
+fn find_json_fragment(actual: &Value, expected: &Value, path: &str) -> Option<String> {
+    if contains_json(actual, expected) {
+        return Some(path.to_owned());
+    }
+    let descend = |segment: &str, value| {
+        let path = if path.is_empty() {
+            segment.to_owned()
+        } else {
+            format!("{path}.{segment}")
+        };
+        find_json_fragment(value, expected, &path)
+    };
+    match actual {
+        Value::Object(fields) => fields.iter().find_map(|(key, value)| descend(key, value)),
+        Value::Array(items) => items
+            .iter()
+            .enumerate()
+            .find_map(|(index, value)| descend(&index.to_string(), value)),
+        _ => None,
     }
 }
 

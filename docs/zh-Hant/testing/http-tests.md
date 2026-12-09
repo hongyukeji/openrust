@@ -192,9 +192,9 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 
 欄位名稱含點號時，可透過 `json_at_segments` 讀取。相同的路徑段可傳給 `assert_json_path_at_segments` 做嚴格比較，或傳給 `assert_json_path_at_segments_where` 做述詞檢查。 需要忽略清單順序時，使用 `assert_json_path_canonicalizing_at_segments`。
 
-`assert_json_fragment` 在文件任意位置搜尋各鍵值片段，`assert_json_fragments` 檢查多個片段。`assert_json_missing(&fragment, false)` 要求給出的每個鍵值對均不存在；`assert_json_missing_exact` 在至少一個鍵值對不存在時通過。
+`assert_json_fragment(fragment)` 搜尋一個包含完整片段的 JSON 值。陣列按位置比對，純量按型別和值比對。`assert_json_missing(fragment)` 檢查片段在整份文件中缺失。`assert_json_fragments` 獨立檢查多個片段。需要按 PHP 規則逐鍵比對時，使用 `assert_json_fragment_php`、`assert_json_missing_php` 或 `assert_json_missing_exact`。
 
-`assert_json_path`、`assert_json_paths` 按點路徑嚴格比較值和型別，缺失路徑解析為 null。需要忽略清單順序時使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批次路徑預期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path`、`assert_json_missing_paths` 檢查路徑不存在，支援萬用字元。`assert_json_structure` 檢查必要欄位；`assert_exact_json_structure` 還拒絕宣告層級中的額外欄位。清單項目結構可寫為 `{"data":{"*":["id"]}}`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 區分解碼後的清單與關聯結構；空物件按空清單處理。 欄位名稱含點號時，使用 `assert_json_is_array_at_segments` 或 `assert_json_is_object_at_segments`。
+`assert_json_path`、`assert_json_paths` 按點路徑嚴格比較值和型別，缺失路徑解析為 null。需要忽略清單順序時使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批次路徑預期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path` 和 `assert_json_missing_paths` 檢查具體點路徑是否缺失。明確的 `null` 算作存在。萬用字元路徑使用 `assert_json_missing_path_php`。`assert_json_structure` 檢查必要欄位；`assert_exact_json_structure` 還拒絕宣告層級中的額外欄位。清單項目結構可寫為 `{"data":{"*":["id"]}}`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 區分解碼後的清單與關聯結構；空物件按空清單處理。 欄位名稱含點號時，使用 `assert_json_is_array_at_segments` 或 `assert_json_is_object_at_segments`。
 
 用 `assert_json_with` 在型別化閉包中鏈式檢查欄位。用 `has_scope` 進入巢狀物件或清單，再用 `first` 或 `each` 檢查清單項目。根物件和巢狀層需要檢查所有欄位，也可以呼叫 `etc()` 允許目前層級有額外欄位。
 

@@ -142,6 +142,16 @@ WSL2 Linux x86_64／Rust 1.95.0 的基础框架 7 个定向套件实际通过 79
 
 启用 `openrust-framework/inertia` 的框架与 Chat 组合通过 9 项，覆盖 Chat 归档消息计数与随包语言页面、API 模型与集合，以及 Inertia 会话闪存和导航。范围格式与 Git 差异检查通过。macOS 本机和 REL-V01 最终组合进入平台验收。
 
+### JSON 片段与路径缺失
+
+核对固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/response.rs`、`src/testing/json.rs`、`tests/testing.rs` 和 Testing 的 JSON 片段说明。旧版 `origin/v0.x` 只有完整 JSON 比较。当前原生片段与缺失断言在同一个 JSON 节点上使用严格子集比较，按数组位置和标量类型匹配。缺失断言报告命中的路径。路径缺失按具体字段与索引查找，显式 null 算作存在。
+
+原 PHP 逐键片段、缺失参数和通配符路径保留为显式 PHP 入口，固定 PHP 对照夹具同步迁移。原生批量片段与批量路径交给同一套严格规则，三语文档已更新。
+
+WSL2 Linux x86_64／Rust 1.95.0 的基础框架实际通过 61 项。另 8 项依赖 MySQL 或 Redis 的 Worker 用例因缺少测试连接提前返回。应用 HTTP 回归验证同节点匹配、跨节点拒绝、数组前缀、可序列化结构、标量、错误路径、空路径、显式 null 和无效 JSON。三语站点构建和两种挂载路径的 6 项浏览器检查通过。验收日志在 `target/tmp/rel-v01-wsl/lr02-json-fragments/`。
+
+启用 `inertia` 后，JSON 断言和 Inertia 导航套件通过 8 项，覆盖会话闪存及导航响应。范围格式与 Git 差异检查通过。macOS 本机和 REL-V01 最终组合待平台验收。
+
 ## Cookie 与下载名称断言
 
 对照固定 Laravel Rust v0.1.3 的 TestResponse Cookie 与下载断言。新增 `assert_cookie(name, &str)` 和 `assert_download(&str)` 调用形式。直接传字符串时，Cookie 必须由当前响应写入且有效，值经现有 Cookie 与加密读取机制取得。下载断言从实际附件响应解析名称，优先采用有效的 UTF-8 `filename*`，并识别引号中的分号和转义。原有 `Some(&str)` 和 `None` 调用延续各自的值校验与存在性语义，`assert_plain_cookie` 保持原入口。

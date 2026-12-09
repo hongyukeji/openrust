@@ -28,6 +28,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
+- [x] **JSON 片段与路径缺失**。完成同节点的严格片段查找及路径缺失检查，PHP 夹具与三语文档同步迁移，基础和 Inertia 消费者已验。 [JSON 片段验收](audits/00-02/lr-02-http-testing.md#json-片段与路径缺失)
+
 - [x] **严格 JSON 比较与根计数**。完成固定签名、PHP 补充入口迁移、基础与 Inertia／Chat 消费者及三语验收。读取、片段和结构断言按后续批次继续。 [JSON 比较验收](audits/00-02/lr-02-http-testing.md#严格-json-比较与根计数)
 
 - [x] **正文与顺序断言**。对齐原文或转义匹配、精确 HTML 与顺序消费，迁移根应用和扩展测试。完成 WSL2 基础、Inertia 组合与三语验收，macOS 与最终组合进入平台验收。 [正文断言验收](audits/00-02/lr-02-http-testing.md#正文原文html-转义与顺序断言)
