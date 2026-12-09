@@ -117,6 +117,8 @@ Validators, profiles and responses are constructed before processing. Stores are
 
 The controller uses native `Request::body_bytes_with_limit`: raw bytes are retained, including when middleware has already parsed JSON/form input, and cached bytes must still satisfy the endpoint limit. Registered webhook routes use an 8 MiB raw-body limit, or the configured application request-body limit when explicitly set. Each endpoint's lower limit still applies. An earlier middleware read may already have consumed data up to its own limit; the smaller endpoint limit does not retroactively reduce that memory use.
 
+When Axum mounts the application under a prefix, `WebhookRequest::uri()` retains the original callback path and query, including percent encoding and repeated parameters. The scheme and authority follow the framework's trusted-proxy configuration.
+
 ## Custom implementations and snapshots {#customization}
 
 A factory can use `signature_validator_name()`, `webhook_profile_name()`, `webhook_response_name()`, `webhook_model_name()`, and `process_webhook_job_name()` to read the configured registrations. Runtime resolution uses the same names. An omitted response selects `default`.

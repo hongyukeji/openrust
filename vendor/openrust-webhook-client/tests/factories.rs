@@ -744,3 +744,91 @@ async fn callback_routes_keep_their_raw_payload_budget_above_the_general_default
     assert_eq!(seen.iter().filter(|entry| **entry == "store").count(), 1);
     assert_eq!(seen.iter().filter(|entry| **entry == "dispatch").count(), 1);
 }
+
+#[tokio::test]
+async fn nested_axum_callback_preserves_the_wire_path_and_query_for_validation() {
+    use openrust::{
+        contracts::http::Kernel as _, foundation::configuration::Routing, testing::TestApp,
+    };
+    use openrust_webhook_client::{
+        WebhookClientServiceProvider, WebhookRouteOptions, WebhookRoutes,
+    };
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    struct TargetValidator;
+    impl SignatureValidator for TargetValidator {
+        fn is_valid(&self, request: &WebhookRequest, _: &WebhookConfig) -> Result<bool> {
+            assert_eq!(
+                request.uri(),
+                "http://callback.test/edge/api/callback?x=%2f&x=%2B"
+            );
+            assert_eq!(request.body(), b"raw");
+            Ok(true)
+        }
+    }
+
+    let trace = Trace::default();
+    let seen = trace.clone();
+    let app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en"})),
+                    (
+                        "webhook-client".into(),
+                        json!({"configs":[{
+                            "name":"one","signing_secret":null,"signature_validator":"target",
+                            "webhook_profile":"vendor","webhook_response":"vendor",
+                            "webhook_model":"vendor","process_webhook_job":"vendor",
+                        }]}),
+                    ),
+                ]
+                .into())
+            })
+            .with_providers(vec![Box::new(WebhookClientServiceProvider)])
+            .registered(move |app| {
+                register(app, &seen, true, true, false);
+                WebhookRuntime::register_signature_validator(app.container(), "target", |_, _| {
+                    Ok(Arc::new(TargetValidator))
+                })?;
+                Ok(())
+            })
+            .with_routing(Routing::default().api(|| {
+                openrust::support::facades::Route::webhooks(
+                    "/callback",
+                    WebhookRouteOptions::default().name("one"),
+                )
+            }))
+    })
+    .unwrap();
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await.unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new().fallback(move |mut request: axum::extract::Request| {
+        request
+            .extensions_mut()
+            .insert(openrust::http::RequestSecurity(false));
+        kernel.clone().handle_transport(request)
+    });
+    let router = axum::Router::new().nest("/edge", service);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let response = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
+        socket
+            .write_all(b"POST /edge/api/callback?x=%2f&x=%2B HTTP/1.1\r\nHost: callback.test\r\nContent-Type: text/plain\r\nContent-Length: 3\r\nConnection: close\r\n\r\nraw")
+            .await
+            .unwrap();
+        let mut response = String::new();
+        socket.read_to_string(&mut response).await.unwrap();
+        response
+    })
+    .await
+    .unwrap();
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+    assert!(response.starts_with("HTTP/1.1 202 "), "{response}");
+    assert!(response.ends_with("accepted"), "{response}");
+    assert!(trace.lock().unwrap().contains(&"dispatch"));
+}

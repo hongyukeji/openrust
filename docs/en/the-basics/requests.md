@@ -305,6 +305,8 @@ The HTTP server passes each owned transport request to `Kernel::handle_transport
 
 Use `Request::from_http(native)` and `request.into_http()` to move the same request between framework and native HTTP middleware. The round trip preserves parsed input, uploaded files and extensions. `load_input().await?` reads input up to the configured body limit. `content()` exposes the original bytes after reading and returns `None` for multipart requests. An already-parsed multipart body travels as input and file handles in the request extensions. Use this round trip with the same body and request target. Route bindings, session leases and other application lifecycle state remain in the framework request that owns them.
 
+When an Axum router mounts the application under a prefix, `original_uri()` returns the target before Axum strips the prefix, including the original query string. `uri()` provides the application URI with any trusted-proxy origin applied.
+
 ```rust
 use openrust::http::{Body, HttpError, Request};
 

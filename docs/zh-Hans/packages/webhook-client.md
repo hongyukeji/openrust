@@ -117,6 +117,8 @@ pub async fn process_named(
 
 控制器复用原生 `Request::body_bytes_with_limit`，保留原文，即使中间件已解析 JSON／form，也会检查已缓存正文是否超过端点上限；已注册的 Webhook 路由默认允许读取最多 8 MiB。应用显式配置正文上限时沿用该配置，各端点仍可规定更小的上限。前置中间件可能已经按自己的上限读取正文，较小端点限制不能倒退减少此前的内存使用。
 
+应用挂载在 Axum 路由前缀下时，`WebhookRequest::uri()` 保留原始回调路径和查询串，包括百分号编码及重复参数。协议和主机信息沿用框架的可信代理配置。
+
 ## 自定义实现与快照 {#customization}
 
 工厂可通过 `signature_validator_name()`、`webhook_profile_name()`、`webhook_response_name()`、`webhook_model_name()` 和 `process_webhook_job_name()` 读取具名注册。运行时使用相同的名称解析工厂。省略响应时选择 `default`。

@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use axum::body::Bytes;
+use axum::{body::Bytes, extract::OriginalUri};
 use http::{Extensions, Method, Request as NativeRequest, Uri, Version};
 use serde_json::Value;
 
@@ -228,9 +228,10 @@ impl Request {
         &self.parts.extensions
     }
 
-    /// Returns the transport URI before trusted-proxy rewriting.
+    /// 返回进入 Axum 时的 URI，保留路由器嵌套前的路径和查询串。
     pub fn original_uri(&self) -> &Uri {
-        &self.parts.uri
+        self.extension::<OriginalUri>()
+            .map_or(&self.parts.uri, |original| &original.0)
     }
 
     /// Builds an independent native request with the transport URI and effective method.

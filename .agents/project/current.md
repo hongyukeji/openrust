@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+Axum 嵌套挂载时，Webhook 验签收到带挂载前缀的原始路径和查询串，并保留 HTTP 内核确定的来源。已通过真实 TCP 验收。 [原始请求目标验收](audits/00-02/lr-02-routing.md#axum-挂载前的原始请求目标)
+
 缓冲及流式请求读取保留传输包装器的正文超限错误，并经已注册的 Webhook 接收路由复验。 [正文超限验收](audits/00-02/lr-02-routing.md#传输包装器正文超限)
 
 声明式模型的直接参数提取、主键、`route_key`、单路由字段与嵌套关系绑定已通过 SQLite、MySQL 和 PostgreSQL 的实际 HTTP 验收。模型值和引用生成的普通及签名链接可按目标字段绑定回原记录，重定向与无效字段失败路径也已验收。 [声明式路由绑定验收](audits/00-02/lr-02-routing.md#声明式模型嵌套路由绑定) · [模型 URL 验收](audits/00-02/lr-02-routing.md#声明式模型生成-url)

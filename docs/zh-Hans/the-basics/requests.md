@@ -305,6 +305,8 @@ HTTP 服务将原生请求交给 `Kernel::handle_transport`，由它调用 `Requ
 
 用 `Request::from_http(native)` 和 `request.into_http()` 在框架与原生 HTTP 中间件之间移交同一个请求。往返转换保留已解析的输入、上传文件和请求扩展。`load_input().await?` 在配置的正文限额内读取输入。`content()` 读取已缓存的原始字节，multipart 请求返回 `None`。已解析的 multipart 数据和上传文件句柄通过请求扩展移交。 往返转换适用于正文和请求目标保持原样的请求。路由绑定、会话借用等应用生命周期状态由原框架请求持有。
 
+应用挂载在 Axum 路由器的某个前缀下时，`original_uri()` 返回 Axum 剥离前缀前的请求目标，并保留原始查询串。`uri()` 返回应用 URI，并应用可信代理确定的来源。
+
 ```rust
 use openrust::http::{Body, HttpError, Request};
 

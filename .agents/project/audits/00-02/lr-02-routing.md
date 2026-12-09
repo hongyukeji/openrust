@@ -585,6 +585,12 @@ SQLite 分页的真实 HTTP 消费者已迁移到类型化正文，并复验分�
 
 macOS ARM64／Rust 1.95 隔离验收。默认 23 项、inertia＋sanctum 17 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。继续复用经磁盘停线调整的隔离构建，关闭增量并复用 opt-level=1 的同一 Rust 1.95 配置。仓库配置和停线均不变。证据见 `target/tmp/lr02-view-render/`。
 
+## Axum 挂载前的原始请求目标
+
+固定 Laravel Rust `7837d40d8` 的 `crates/http/src/http/request.rs::uri` 优先读取 Axum 的 `OriginalUri`。OpenRust 的 `original_uri()` 复用该扩展，普通请求回退到传输 URI。应用路由按挂载后的路径匹配。Webhook 接收控制器取挂载前的原始路径及查询串，沿用 HTTP 内核按可信代理策略处理后的协议和主机。这使验签消费者可以读取完整回调目标，并保持已存回调 URL 的来源格式。
+
+以 `5f0c25425` 为父快照，在 WSL2／Rust 1.95.0 使用锁定依赖验收。Webhook 工厂与注册路由 18 项、框架原生请求响应 7 项通过。实际 TCP 请求经过 Axum 的 `/edge` 挂载进入 Webhook 控制器，验签读取完整路径、保留大小写的百分号编码、重复查询项和原始正文字节，随后返回 202 并派发。三语站点构建及 12 次实际页面访问通过。证据位于 `target/tmp/rel-v01-wsl/lr02-original-callback-uri/`。
+
 ## 传输包装器正文超限
 
 固定 Laravel Rust `7837d40d8` 的 `crates/http/src/http/request.rs::is_over_limit` 通过错误来源链识别 `http_body_util::LengthLimitError`。OpenRust 将签名文件上传已有的判断移到公共 HTTP 模块内部，保留原来的来源链深度上限。缓冲读取和流式路由遇到此错误时返回 413，其他底层读取错误返回 400。缓冲失败仍保存在原请求上，重复读取返回原失败类别。

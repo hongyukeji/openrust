@@ -18,12 +18,22 @@ impl WebhookController {
         let bytes = request
             .body_bytes_with_limit(config.max_body_bytes())
             .await?;
+        // 原始路径和查询串用于回调验证，来源仍沿用 HTTP 内核的代理策略。
+        let effective = request.uri();
+        let original = request.original_uri();
+        let uri = if effective.path_and_query() == original.path_and_query() {
+            effective.clone()
+        } else {
+            let mut parts = effective.clone().into_parts();
+            parts.path_and_query = original.path_and_query().cloned();
+            http::Uri::from_parts(parts).map_err(|_| HttpError::InvalidRequest)?
+        };
         let snapshot = WebhookRequest::new(
             request.method().clone(),
             request.headers().clone(),
             bytes.to_vec(),
         )?
-        .with_uri(request.uri().clone());
+        .with_uri(uri);
         // 工厂、处理流程共用同一次原生请求借用，允许合法的请求依赖在流程内使用。
         request
             .with_container(async {
