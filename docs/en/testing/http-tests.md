@@ -319,7 +319,7 @@ response.assert_status(204).assert_authenticated_as(&user);
 
 ### Asserting a failed response stream {#native-body-failure}
 
-Use `with_body_failure_capture(true)` when testing a route whose response stream is expected to fail. The response keeps the bytes received before the failure. Call `assert_body_failed` to acknowledge the stream error. Dropping an unacknowledged response fails the test. Size and timeout limits still return request errors. The default capture mode returns stream errors from the request call.
+Requests built with `MakesHttpRequests` preserve the bytes received before a stream failure. An assertion that fails on that response includes the stream error in its diagnostic. Call `assert_body_failed` to acknowledge an expected stream error. Dropping an unacknowledged response fails the test. Size and timeout limits return request errors. For direct `TestApp::get` and `TestApp::call` requests, enable `with_body_failure_capture(true)` to keep the partial response.
 
 ```rust
 app.with_body_failure_capture(true);

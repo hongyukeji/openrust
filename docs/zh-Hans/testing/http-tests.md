@@ -319,7 +319,7 @@ response.assert_status(204).assert_authenticated_as(&user);
 
 ### 断言响应流失败 {#native-body-failure}
 
-测试会中途失败的响应流时，开启 `with_body_failure_capture(true)`。响应会保留失败前已经收到的字节。用 `assert_body_failed` 确认预期的流错误。释放未经确认的响应会使测试失败。超限和超时仍在请求调用中返回错误，默认捕获模式也从请求调用直接返回流错误。
+通过 `MakesHttpRequests` 构建的请求会保留响应流失败前收到的字节。对此响应的断言失败时，诊断会显示流错误。用 `assert_body_failed` 确认预期的流错误。释放未经确认的响应会使测试失败。超限和超时在请求调用中返回错误。直接调用 `TestApp::get` 或 `TestApp::call` 时，启用 `with_body_failure_capture(true)` 可保留部分响应。
 
 ```rust
 app.with_body_failure_capture(true);

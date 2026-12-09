@@ -70,6 +70,14 @@ WSL2 Linux x86_64／Rust 1.95.0 基础框架三组套件通过 12 项。实际 H
 
 首轮触及 32 GB 停线并退出 75，未计为验收。持锁清理释放 58,617,827,328 字节后从同一隔离快照复验，23 项通过。覆盖原默认模式、实际应用流的部分正文、应答及未应答错误、已有 panic、后续请求、隔离和上限。三语示例直接编译运行，实际 Artisan 路由列表、根 HTTP 的 GET/HEAD `/up` 及 SIGINT 退出 0、目标 Clippy（沿用既有例外）、范围格式、站点锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-body-failures/`。
 
+### 响应流失败诊断
+
+固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的测试请求 `read_body` 在默认请求入口保留已收到的正文，`TestResponse::diagnose` 在断言失败时带上流错误。OpenRust 的 `MakesHttpRequests` 已默认保留部分正文，本批把捕获的流错误接入共用响应诊断。开发者文档同时说明直接 `TestApp::get`、`TestApp::call` 的捕获配置和 `assert_body_failed` 的确认方式。
+
+WSL2 Linux x86_64／Rust 1.95.0 基础框架六组套件通过 19 项。真实 HTTP 验证原生请求的 JSON 读取失败同时报告已收到的正文和原始流错误，Head 断言在确认流错误后仍报告中断原因。部分正文、超限、超时和重试请求回归通过。三语站点构建和 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-stream-diagnostics/`。
+
+启用 `inertia` 后，异常响应、Head 及原生测试请求三组套件通过 9 项。范围格式与 Git 差异检查通过。macOS 本机与 REL-V01 最终组合待平台验收。
+
 ## 借用视图的 JSON 数据
 
 对照固定 Laravel Rust v0.1.3 的 `TestResponse::view_data(&str) -> Option<&Value>`。同一入口接受字符串点路径，返回视图自身的 JSON 数据引用。现有 `Some(key)` 与 `None` 调用继续返回原生 `ViewValue` 快照。Rust 用类型化键分派同时支持两种返回类型。非视图、缺失键及无法序列化的投影返回 `None`；显式 null 仍是已提交值。

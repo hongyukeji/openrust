@@ -102,5 +102,9 @@ async fn rejects_duplicate_titles_non_html_and_incomplete_responses() {
     assert!(catch_unwind(AssertUnwindSafe(|| json.assert_head())).is_err());
     let partial = MakesHttpRequests::get(fixture.app(), "/broken").await;
     partial.assert_body_failed();
-    assert!(catch_unwind(AssertUnwindSafe(|| partial.assert_head())).is_err());
+    let Err(failure) = catch_unwind(AssertUnwindSafe(|| partial.assert_head())) else {
+        panic!("不完整正文应使 Head 断言失败");
+    };
+    let message = failure.downcast_ref::<String>().unwrap();
+    assert!(message.contains("测试传输中断"), "{message}");
 }

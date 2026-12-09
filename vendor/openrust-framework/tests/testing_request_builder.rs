@@ -193,9 +193,15 @@ async fn verbs_inputs_and_same_origin_behavior_pass_the_real_web_middleware() {
 #[tokio::test]
 async fn native_requests_capture_body_errors_without_changing_legacy_calls() {
     let mut fixture = app();
-    MakesHttpRequests::get(fixture.app(), "/broken")
-        .await
-        .assert_body_failed()
-        .assert_content("partial");
+    let response = MakesHttpRequests::get(fixture.app(), "/broken").await;
+    let failure =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| response.json())).unwrap_err();
+    let message = failure.downcast_ref::<String>().unwrap();
+    assert!(message.contains("partial"), "{message}");
+    assert!(
+        message.contains("响应正文流中途失败，测试正文传输失败"),
+        "{message}"
+    );
+    response.assert_body_failed().assert_content("partial");
     assert!(fixture.get("/broken").await.is_err());
 }

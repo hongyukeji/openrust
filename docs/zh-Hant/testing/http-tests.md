@@ -319,7 +319,7 @@ response.assert_status(204).assert_authenticated_as(&user);
 
 ### 斷言回應串流失敗 {#native-body-failure}
 
-測試會中途失敗的回應串流時，開啟 `with_body_failure_capture(true)`。回應會保留失敗前已收到的位元組。用 `assert_body_failed` 確認預期的串流錯誤。釋放未經確認的回應會使測試失敗。超限和逾時仍在請求呼叫中回傳錯誤，預設擷取模式也從請求呼叫直接回傳串流錯誤。
+透過 `MakesHttpRequests` 建立的請求會保留回應串流失敗前收到的位元組。對此回應的斷言失敗時，診斷會顯示串流錯誤。用 `assert_body_failed` 確認預期的串流錯誤。釋放未經確認的回應會使測試失敗。超限和逾時會在請求呼叫中回傳錯誤。直接呼叫 `TestApp::get` 或 `TestApp::call` 時，啟用 `with_body_failure_capture(true)` 可保留部分回應。
 
 ```rust
 app.with_body_failure_capture(true);

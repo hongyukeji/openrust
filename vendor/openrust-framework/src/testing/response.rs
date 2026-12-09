@@ -850,6 +850,19 @@ impl TestResponse {
     }
 
     pub(super) fn response_diagnostic(&self) -> String {
+        let context = self.response_context_diagnostic();
+        let Some(failure) = &self.body_failure else {
+            return context;
+        };
+        let mut diagnostic = format!("\n响应正文流中途失败，{}", failure.error);
+        if !context.is_empty() {
+            diagnostic.push('\n');
+            diagnostic.push_str(&context);
+        }
+        diagnostic
+    }
+
+    fn response_context_diagnostic(&self) -> String {
         let Some(exception) = self.exceptions.last() else {
             if self.status.is_redirection()
                 && self.headers.contains_key(::http::header::LOCATION)

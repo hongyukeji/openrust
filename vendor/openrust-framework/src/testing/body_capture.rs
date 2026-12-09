@@ -14,7 +14,7 @@ use crate::http::Body;
 use super::{ResponseCaptureOptions, TestResponse};
 
 pub(super) struct BodyFailure {
-    error: axum::Error,
+    pub(super) error: axum::Error,
     asserted: AtomicBool,
 }
 
