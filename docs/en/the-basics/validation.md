@@ -715,6 +715,8 @@ fn category_rules() -> Rules {
 
 Use `.message(...)` on either builder to override the lookup failure. Input type errors keep their own messages.
 
+Use `.filter(col("active").eq(1))` to restrict the lookup to rows matching a query condition. Multiple filters must all match. An optional condition can be omitted with `None::<Conditions>`.
+
 #### Ignore the row being updated {#unique-ignore-row}
 
 Use `ignore = user` to let a signed-in user keep their current email address. The validator reads the current authentication guard. For a guest it checks all rows. Use `user("external_key")` to compare the same authenticated identifier against another column. The write action still needs its own authorization.

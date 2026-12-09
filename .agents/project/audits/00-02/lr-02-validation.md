@@ -424,6 +424,8 @@ Rust 1.95.0／WSL2 的 `validation_database_exclusion`、`typed_database_rules` 
 
 ## 数据库规则按路由模型过滤
 
+从 `631091e845bf2c52f6a2c5f5a0857ed091bab3c2` 接续，对齐固定上游 `Exists::filter` 和 `Unique::filter` 的 `IntoCondition` 输入，复用现有查询条件转换。新增条件转换、可选空条件和多次过滤的实际消费者。Rust 1.95.0／WSL2 运行 `typed_database_rules`、`validation_database_exclusion`、`validation_http` 共 28 项通过，真实 HTTP 验证失效行被排除、活跃行仍参与唯一性检查、查询条件缺省及组合。三语站点构建及六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr02-rule-conditions/`。
+
 对照固定 Laravel Rust v0.1.3 的 Filtering rows、验证宏和数据库测试。`filter` 表达式支持 `route::<Model>("name")`，通过同请求的模型绑定取得实际主键，再将其作为绑定参数构造已有查询条件。支持类型化列的 `eq`、可空列的 `is_null`、字面表的 `col`，以及条件的与、或和取反。程序化规则可用 `filter_with_request`。查找继续遵循路由绑定和既有错误渲染。当前规则所需的列条件已落地，完整模型查询构造器和列生成仍在 LR-03 范围。
 
 真实 TCP 验证列表的每个标签、团队数据隔离、归档和布尔组合、命名表、程序化唯一性及真实 404。处理器和多次规则执行共享一次模型查询。缺少模型类型的声明反例在编译期拒绝。默认验收 66 项通过，含 SQLite 3.54.1、三语实例和既有查询条件回归。MySQL 8.4.13 与 PostgreSQL 18.7 各 3 项独占验收通过，临时容器已移除。框架目标 Clippy（既有例外）、宏包全目标严格 Clippy、范围格式、根应用 Artisan、GET/HEAD /up、SIGINT 退出 0、三语锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-database-route-filters/`。

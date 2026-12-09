@@ -10,7 +10,7 @@ use openrust::{
     database::{
         DatabaseManager,
         eloquent::{Column, Model, ModelMetadata, ModelState},
-        query::Conditions,
+        query::{Conditions, IntoCondition, col},
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
@@ -22,6 +22,14 @@ use tokio::net::TcpListener;
 
 fn active() -> Conditions {
     Conditions::default().r#where("active", "=", 1)
+}
+
+struct ActiveRows;
+
+impl IntoCondition for ActiveRows {
+    fn into_condition(self) -> Option<Conditions> {
+        Some(col("active").eq(1))
+    }
 }
 
 #[openrust::input]
@@ -139,6 +147,20 @@ fn model_builders(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
             .field(
                 "unique",
                 [Rule::unique(Category::LABEL).message(":Attribute is already used here.")],
+            )
+            .field(
+                "active_model",
+                [Rule::exists(Category::UNSIGNED_ID)
+                    .filter(ActiveRows)
+                    .filter(None::<Conditions>)
+                    .message("No active model matches.")],
+            )
+            .field(
+                "active_unique",
+                [Rule::unique(Category::LABEL)
+                    .filter(Some(col("active").eq(1)))
+                    .filter(col("id").gt(0))
+                    .message("Active label is already used.")],
             )
             .field(
                 "format",
@@ -274,6 +296,11 @@ async fn typed_model_columns_bind_values_on_the_models_named_connection() {
             .await
             .unwrap(),
         post("builders")
+            .json(&json!({"active_model":1,"active_unique":"archived"}))
+            .send()
+            .await
+            .unwrap(),
+        post("builders")
             .json(&json!({"unique":"not\0a PostgreSQL text binding"}))
             .send()
             .await
@@ -311,6 +338,16 @@ async fn typed_model_columns_bind_values_on_the_models_named_connection() {
             json!({"unique":"taken"}),
             "unique",
             "Unique is already used here.",
+        ),
+        (
+            json!({"active_model":2}),
+            "active_model",
+            "No active model matches.",
+        ),
+        (
+            json!({"active_unique":"taken"}),
+            "active_unique",
+            "Active label is already used.",
         ),
     ] {
         let response = post("builders").json(&payload).send().await.unwrap();

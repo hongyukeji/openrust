@@ -715,6 +715,8 @@ fn category_rules() -> Rules {
 
 两个构造器都支持 `.message(...)` 覆盖查询无匹配或重复时的提示。输入类型错误沿用自身的提示。
 
+使用 `.filter(col("active").eq(1))` 将查询限定为符合条件的记录。多个过滤条件必须同时匹配，可用 `None::<Conditions>` 省略可选条件。
+
 #### 排除正在更新的那一行 {#unique-ignore-row}
 
 用 `ignore = user` 允许已登录用户保留当前邮箱。验证器使用当前认证守卫，访客会检查所有行。用 `user("external_key")` 可将同一个认证标识与另一列比较。写入操作仍需单独授权。

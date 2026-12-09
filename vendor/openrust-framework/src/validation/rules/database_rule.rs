@@ -341,8 +341,11 @@ macro_rules! database_conditions {
         }
 
         /// 追加查询构造器生成的过滤条件。
-        pub fn filter(self, conditions: Conditions) -> Self {
-            self.using(move |_| conditions.clone())
+        pub fn filter(self, condition: impl crate::database::query::IntoCondition) -> Self {
+            match condition.into_condition() {
+                Some(conditions) => self.using(move |_| conditions.clone()),
+                None => self,
+            }
         }
 
         /// 覆盖数据库未找到或已占用的提示。字段的类型错误使用自身的提示。
