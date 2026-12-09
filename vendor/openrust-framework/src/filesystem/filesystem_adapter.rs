@@ -621,7 +621,13 @@ impl FilesystemAdapter {
         } else {
             format!("{directory}/{name}")
         };
-        let stored = self.put_with_options(&path, file.get(), options).await?;
+        let stored = if let Some(source) = file.staged_path() {
+            let mut reader = tokio::fs::File::open(source).await?;
+            self.write_stream_with_options(&path, &mut reader, options)
+                .await?
+        } else {
+            self.put_with_options(&path, file.get(), options).await?
+        };
         Ok(stored.then_some(path))
     }
 

@@ -609,6 +609,12 @@ macOS ARM64／Rust 1.95 隔离验收。默认 23 项、inertia＋sanctum 17 项�
 
 以 `b68e39400` 为父快照，WSL2／Rust 1.95.0 的正文限额 14 项、请求输入 44 项和 Webhook 工厂 18 项通过。隔离子进程在暂存文件出现字节前暂缓发送末尾边界，验证文件提前写入、内容完整及最后一个所有者释放后的清理。真实 HTTP 上传、临时路径和 Webhook 注册路由复验通过。全工作区格式、三语站点构建及六次实际页面访问通过。证据位于 `target/tmp/rel-v01-wsl/lr02-multipart-staging/`。
 
+## multipart 暂存文件读取与存储
+
+固定 Laravel Rust `7837d40d8` 的 `http/upload.rs::bytes` 从暂存文件异步读取，`storage/disk.rs::put_file_as` 打开源文件后流式写入目标。原生 multipart 两个入口沿用这一行为，源文件缺失分别返回 I/O `NotFound` 和存储 `NotFound`。同步 `get()` 及原始正文继续使用请求限额内的字节。显式 `from_bytes` 构造的上传保留内存读取与存储，即使曾为文件处理库生成路径。现有上传存储方法的公开签名沿用，固定上游 `PendingStore::disk` 语法仍待迁移核对。
+
+以 `6ffc86beb` 为父快照，WSL2／Linux x86_64、Rust 1.95.0 下运行 `cargo test --locked --offline -p openrust-framework --test filesystem_local --test request_input --test validation_typed_uploads`，分别通过 10、45 和 5 项。真实 TCP 验证公开及私有磁盘写入、暂存文件缺失后的读取及存储错误和无目标文件，类型化上传完成存储与读回。全工作区格式、三语站点构建及六次浏览器访问通过。证据位于 `target/tmp/rel-v01-wsl/lr02-upload-storage/`。最终平台组合另待 REL-V01。
+
 ## 流式正文持有请求作用域
 
 固定 Laravel Rust `7837d40d8` 的 Streamed/SSE 消费者在应用上下文中运行。旧分支 `v0.x` 的 ScopeBody 和实机断开测试进一步证明了应用约定：正文轮询使用处理器使用过的同一请求级服务实例，正文释放后清理其资源。这批复用容器、门面、请求元数据和语言作用域。正文及通道生产者各自保留请求作用域，最后一个使用方负责释放。正文被丢弃时，在原作用域内析构底层流。已缓冲的普通响应保持原生命周期。请求正文及可变请求借用仍在处理器内结束。

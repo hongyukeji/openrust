@@ -449,6 +449,7 @@ async fn application_scope_and_public_mount_work_over_http() {
             let name = file.hash_name()?;
             assert_eq!(file.clone().hash_name()?, name);
             assert_eq!(file.extension(), Some("png"));
+            assert_eq!(file.bytes().await?, b"\x89PNG\r\n\x1a\nfixture");
             let path = file
                 .store_publicly("incoming", Some("public"))
                 .await?
@@ -463,6 +464,19 @@ async fn application_scope_and_public_mount_work_over_http() {
                     .await,
                 Err(FilesystemError::InvalidPath)
             ));
+
+            tokio::fs::remove_file(file.path().await?).await?;
+            assert_eq!(
+                file.bytes().await.unwrap_err().kind(),
+                io::ErrorKind::NotFound
+            );
+            assert!(matches!(
+                file.store_as("incoming", "missing.png", Some("public"))
+                    .await,
+                Err(FilesystemError::NotFound)
+            ));
+            assert!(!disk.exists("incoming/missing.png").await?);
+            assert_eq!(file.get().as_ref(), b"\x89PNG\r\n\x1a\nfixture");
             Response::json(StatusCode::CREATED, json!({"url": disk.url(&path)?}))
         })
     }

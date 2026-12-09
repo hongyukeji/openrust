@@ -425,6 +425,8 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
 
 multipart 上傳會依收到的資料區塊寫入受管暫存檔案，用 `path().await?` 取得檔案路徑。透過 `UploadedFile::from_bytes` 建立的上傳物件會在首次呼叫時建立暫存檔案。上傳物件的複本共用該檔案，最後一個上傳物件釋放後刪除。框架同時保留限額內的位元組供 `get()` 和 `body_bytes()` 讀取。
 
+對於 multipart 上傳，`bytes().await?` 從暫存檔案讀取，`store` 系列方法從該檔案串流寫入設定的磁碟。暫存檔案遺失時，這些方法會傳回錯誤。請將此路徑視為唯讀。透過 `UploadedFile::from_bytes` 建立的上傳物件使用傳入的位元組讀取和儲存。
+
 ```rust
 use openrust::http::UploadedFile;
 

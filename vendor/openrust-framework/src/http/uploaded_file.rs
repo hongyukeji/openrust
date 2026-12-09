@@ -32,7 +32,18 @@ struct UploadMetadata {
     detected_type: OnceLock<Option<(&'static str, &'static str)>>,
     signature: OnceLock<Option<(&'static str, &'static str)>>,
     hash_name: OnceLock<String>,
-    temporary: tokio::sync::OnceCell<tempfile::TempPath>,
+    temporary: UploadTemporary,
+}
+
+enum UploadTemporary {
+    Lazy(tokio::sync::OnceCell<tempfile::TempPath>),
+    Staged(tempfile::TempPath),
+}
+
+impl Default for UploadTemporary {
+    fn default() -> Self {
+        Self::Lazy(tokio::sync::OnceCell::new())
+    }
 }
 
 impl fmt::Debug for UploadedFile {
@@ -72,7 +83,7 @@ impl UploadedFile {
             media_type,
             content,
             metadata: Arc::new(UploadMetadata {
-                temporary: tokio::sync::OnceCell::new_with(Some(temporary)),
+                temporary: UploadTemporary::Staged(temporary),
                 ..Default::default()
             }),
         }
@@ -113,9 +124,19 @@ impl UploadedFile {
         self.content.len() as u64
     }
 
-    /// 读取本次上传的完整字节。
+    /// 读取本次上传的完整字节。multipart 上传从暂存文件读取并返回读取错误。
     pub async fn bytes(&self) -> io::Result<Vec<u8>> {
-        Ok(self.content.to_vec())
+        match self.staged_path() {
+            Some(path) => tokio::fs::read(path).await,
+            None => Ok(self.content.to_vec()),
+        }
+    }
+
+    pub(crate) fn staged_path(&self) -> Option<&Path> {
+        match &self.metadata.temporary {
+            UploadTemporary::Staged(path) => Some(path.as_ref()),
+            UploadTemporary::Lazy(_) => None,
+        }
     }
 
     /// 为需要路径的文件处理库准备受管暂存文件。
@@ -123,20 +144,23 @@ impl UploadedFile {
     /// 克隆复用同一文件，最后一个上传对象释放后删除暂存文件。
     /// 路径仅供读取，不应移动暂存文件。
     pub async fn path(&self) -> io::Result<&Path> {
-        let path = self
-            .metadata
-            .temporary
-            .get_or_try_init(|| async {
-                let content = self.content.clone();
-                tokio::task::spawn_blocking(move || -> io::Result<tempfile::TempPath> {
-                    let mut file = tempfile::NamedTempFile::new()?;
-                    file.write_all(&content)?;
-                    Ok(file.into_temp_path())
-                })
-                .await
-                .map_err(io::Error::other)?
-            })
-            .await?;
+        let path = match &self.metadata.temporary {
+            UploadTemporary::Staged(path) => path,
+            UploadTemporary::Lazy(temporary) => {
+                temporary
+                    .get_or_try_init(|| async {
+                        let content = self.content.clone();
+                        tokio::task::spawn_blocking(move || -> io::Result<tempfile::TempPath> {
+                            let mut file = tempfile::NamedTempFile::new()?;
+                            file.write_all(&content)?;
+                            Ok(file.into_temp_path())
+                        })
+                        .await
+                        .map_err(io::Error::other)?
+                    })
+                    .await?
+            }
+        };
         Ok(path.as_ref())
     }
 

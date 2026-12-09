@@ -425,6 +425,8 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
 
 multipart 上传按接收到的数据块写入受管临时文件，用 `path().await?` 获取文件路径。通过 `UploadedFile::from_bytes` 构造的上传对象在首次调用时创建临时文件。上传对象的克隆共享该文件，最后一个上传对象释放后删除。框架同时保留限额以内的字节供 `get()` 和 `body_bytes()` 读取。
 
+对于 multipart 上传，`bytes().await?` 从临时文件读取，`store` 系列方法从该文件流式写入配置的磁盘。临时文件缺失时，这些方法会返回错误。请将此路径视为只读。通过 `UploadedFile::from_bytes` 构造的上传对象使用传入的字节读取和存储。
+
 ```rust
 use openrust::http::UploadedFile;
 

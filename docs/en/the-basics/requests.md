@@ -425,6 +425,8 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
 
 Multipart uploads are written to managed temporary files as their chunks arrive. Use `path().await?` to get the file's path. For uploads created with `UploadedFile::from_bytes`, the first call creates the file. Clones share the file, which is removed after the last upload object is dropped. The framework also retains the bounded bytes for `get()` and `body_bytes()` consumers.
 
+For multipart uploads, `bytes().await?` reads the temporary file and the `store` methods stream from it to the configured disk. These methods return an error if the temporary file is missing. Treat the path as read-only. For uploads created with `UploadedFile::from_bytes`, reads and storage use the supplied bytes.
+
 ```rust
 use openrust::http::UploadedFile;
 

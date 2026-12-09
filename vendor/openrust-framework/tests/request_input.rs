@@ -2118,6 +2118,19 @@ async fn upload_clones_keep_one_temporary_path_until_the_last_owner_drops() {
     assert!(!path.exists(), "{path:?}");
 }
 
+#[tokio::test]
+async fn upload_from_bytes_can_still_be_read_if_its_lazy_path_disappears() {
+    let file = openrust::http::UploadedFile::from_bytes(
+        "fields.csv".to_owned(),
+        None,
+        axum::body::Bytes::from_static(b"first,last\n"),
+    );
+    tokio::fs::remove_file(file.path().await.unwrap())
+        .await
+        .unwrap();
+    assert_eq!(file.bytes().await.unwrap(), b"first,last\n");
+}
+
 async fn upload_count(mut request: Request) -> Result<openrust::http::Json<usize>, HttpError> {
     let count = match request.file_value("files").await? {
         Some(UploadedFileValue::Files(files)) => files.len(),
