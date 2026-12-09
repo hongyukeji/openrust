@@ -12,6 +12,8 @@ Provider 可以解析 `BroadcastManager`，用 `extend` 注册驱动名和构造
 
 类型化注册函数接收 `&mut Channels`，可注册 `channels.private("example-channel", || async { true })` 或接收 `Params<T>` 的异步处理器。仍使用默认认证守卫。
 
+需要自定义授权地址时，创建 `Channels` 并注册处理器，直接传给 `router.post("/channels/auth", channels)?.scope_bindings()`。将路由放在适用的中间件组中，其频道注册表仅作用于该路由的授权请求。
+
 频道处理器还可接收 `Inject<T>`，从当前应用容器解析服务，并可与 `Params<T>` 组合使用。
 
 使用 `Section<T>` 在频道处理器中读取类型化配置段，可与 `Params<T>` 和 `Inject<T>` 组合。

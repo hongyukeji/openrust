@@ -134,6 +134,14 @@ impl Channels {
     }
 }
 
+impl crate::routing::IntoRouteHandler<(Channels,)> for Channels {
+    fn into_route_handler(self) -> std::sync::Arc<dyn crate::contracts::routing::Handler> {
+        std::sync::Arc::new(crate::broadcasting::BroadcastController::custom(
+            self.into_registry(),
+        ))
+    }
+}
+
 #[doc(hidden)]
 pub trait TypedChannelHandler<T, D>: Send + Sync + 'static {
     fn call<'a>(

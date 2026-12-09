@@ -23,6 +23,13 @@ pub struct BroadcastController {
 }
 
 impl BroadcastController {
+    pub(crate) fn custom(channels: ChannelRegistry) -> Self {
+        Self {
+            channels: Arc::new(channels),
+            factory: None,
+        }
+    }
+
     pub(crate) fn register(
         app: &Application,
         router: &mut Router,
@@ -60,20 +67,30 @@ impl Handler for BroadcastController {
         request: &'a mut Request,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
-            let factory = self
-                .factory
-                .as_ref()
-                .filter(|_| !self.channels.is_empty())
-                .ok_or(HttpError::AuthorizationDenied(
-                    "Broadcast channel access denied.".into(),
-                ))?;
+            let container = crate::support::facades::current_container()
+                .ok_or_else(|| http_error(BroadcastException::NoRegistrationScope))?;
+            if self.channels.is_empty()
+                || (self.factory.is_none() && !container.bound::<dyn Factory>())
+            {
+                return Err(http_error(BroadcastException::AccessDenied));
+            }
+            let factory = match &self.factory {
+                Some(factory) => factory.clone(),
+                None => container.make::<dyn Factory>()?,
+            };
             let broadcaster = factory
                 .connection(self.channels.connection())
                 .map_err(http_error)?;
             if let Ok(session) = request.session_mut() {
                 session.reflash();
             }
-            broadcaster.auth(request).await.map_err(http_error)
+            Broadcast::with_channel_registry(
+                container,
+                self.channels.clone(),
+                broadcaster.auth(request),
+            )
+            .await
+            .map_err(http_error)
         })
     }
 }

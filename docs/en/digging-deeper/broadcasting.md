@@ -12,6 +12,8 @@ Register typed private channel handlers with `Routing::channels`, or use `Broadc
 
 A typed registration function takes `&mut Channels` and can register `channels.private("example-channel", || async { true })` or an asynchronous handler that receives `Params<T>`. The default authentication guard still applies.
 
+For a custom authorization URL, create a `Channels` value, register its handlers, and pass it directly to `router.post("/channels/auth", channels)?.scope_bindings()`. Put the route in the appropriate middleware group. Its channel registry is scoped to that route's authorization request.
+
 Channel handlers may also receive `Inject<T>` to resolve a service from the active application container, including alongside `Params<T>`.
 
 Use `Section<T>` to read a typed configuration section in the same handler. It can be combined with `Params<T>` and `Inject<T>`.

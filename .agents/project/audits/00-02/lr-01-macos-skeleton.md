@@ -19,6 +19,8 @@
 | 套件安装与发布 | 默认根骨架只注册 AppServiceProvider，扩展按 Cargo feature 或编译清单选择。保留显式 Provider 与编译发现两个入口。 | 根应用 `package:discover` 导出空清单。独立宿主启用及 `--no-default-features` 均通过，覆盖 HTTP、命令、发布保护、清单和 SQLite 回滚。 |
 | 默认运行与 Artisan | 继续使用 `./main`、`./artisan` 和 `main artisan`。固定上游裸命令和 Tokio／dotenv 初始化顺序差异保留 [P0 裁决](lr-01-health-routing.md#p0-macos-初装与实际进程入口)。 | P0 与应用惰性解析批验证源码和独立制品的退出码和停止信号；本批装载缓存的三个实际服务器均以 0 退出。 |
 
+从 `81d52a9f97e3388e9249f50bc6fea20443ca7863` 接续，`Channels` 可直接注册为 HTTP 路由处理器，复用现有驱动连接及应用中间件。独立授权请求采用应用和任务作用域的频道注册表，保持与默认注册入口隔离。Rust 1.95.0／WSL2 `broadcasting` 关闭可选特性 14 项、启用 Inertia 16 项及 Reverb `transport` 6 项通过，真实 TCP 验证自定义 Web POST 匹配、拒绝、有效 CSRF 会话及默认路由并发隔离，独立应用无默认频道注册时亦通过。三语站点构建和六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-route/`。默认授权路由的 HTTP 方法、CSRF 和缓存头差异待按固定基线裁决。
+
 从 `f384b40141ee4aa6e92e1a0a361a085e3d2a44b6` 接续，补齐 `EmailVerification<U>` 与 `Inertia` 的频道消费者。Rust 1.95.0／WSL2 关闭可选特性 `broadcasting` 13 项、启用 Inertia 15 项通过，真实 TCP 使用认证守卫派生用户及已验证邮箱发送入口，并验证实际 Inertia 中间件的版本与请求句柄。访客均拒绝。三语站点构建及六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-special/`。继续核对 `Channels` 直接注册到自定义 HTTP 路由的固定 Rust 契约。
 
 从 `8c94d2b99478caec7de5d90eed74fcc5f120218f` 接续，频道授权借用原生路由参数及模型查找作用域，支持 `Bound<T>`、`Request::model` 共享查询结果、任意原生 `FromRequest` 正文抽取器及最多 16 参数，并在授权成功或失败后恢复外层路由状态。Rust 1.95.0／WSL2 框架 `broadcasting` 关闭可选特性 13 项、启用 Inertia 15 项及 Reverb `transport` 6 项通过。实际 TCP 验证模型键、记录缺失、正文抽取、16 参数、共享模型查找和外层路由恢复。三语站点构建及六项浏览器检查通过。Inertia 组合首轮因项目内 ext4 验收镜像空间耗尽失败，持 Cargo 锁清理闲置框架编译产物 5.9 GiB 后复验通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-model/`。EmailVerification 与 Inertia 专用抽取器已接入普通路由解析，尚缺频道专项消费者。

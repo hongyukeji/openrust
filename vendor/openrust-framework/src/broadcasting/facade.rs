@@ -16,6 +16,7 @@ use super::{
 
 tokio::task_local! {
     static CHANNELS: RefCell<ChannelRegistry>;
+    static AUTHORIZATION_CHANNELS: (Arc<crate::container::Container>, Arc<ChannelRegistry>);
 }
 
 /// Selects broadcast connections and registers channel authorization rules.
@@ -95,10 +96,26 @@ impl Broadcast {
 
     /// Resolves the current application's channel authorization registry.
     pub fn channel_registry() -> BroadcastResult<Arc<ChannelRegistry>> {
-        crate::support::facades::current_container()
-            .ok_or(BroadcastException::NoRegistrationScope)?
+        let container = crate::support::facades::current_container()
+            .ok_or(BroadcastException::NoRegistrationScope)?;
+        if let Ok(Some(registry)) = AUTHORIZATION_CHANNELS
+            .try_with(|(owner, registry)| Arc::ptr_eq(owner, &container).then(|| registry.clone()))
+        {
+            return Ok(registry);
+        }
+        container
             .make::<ChannelRegistry>()
             .map_err(|error| BroadcastException::Backend(Box::new(error)))
+    }
+
+    pub(crate) async fn with_channel_registry<T>(
+        container: Arc<crate::container::Container>,
+        registry: Arc<ChannelRegistry>,
+        future: impl std::future::Future<Output = T>,
+    ) -> T {
+        AUTHORIZATION_CHANNELS
+            .scope((container, registry), future)
+            .await
     }
 
     pub fn channel(pattern: &str, handler: impl ChannelHandler + 'static) -> BroadcastResult<()> {

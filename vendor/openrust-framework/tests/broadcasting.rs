@@ -429,6 +429,22 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     Ok(router)
 }
 
+fn custom_channel_routes(app: &Application) -> Result<Router, RoutingError> {
+    let mut router = routes(app)?;
+    router.group_with(openrust::routing::RouteGroup::new().middleware_name("web"), |router| {
+        router.get("/custom-channel/token", |session: openrust::session::Session| async move {
+            session.token()
+        })?;
+        let mut channels = openrust::broadcast::Channels::default();
+        channels.via("probe");
+        channels.private("custom.{id}", |openrust::routing::Params(id): openrust::routing::Params<u64>| async move { id == 42 });
+        channels.private("example-channel", || async { false });
+        router.post("/custom-channel/auth", channels)?.scope_bindings();
+        Ok(())
+    })?;
+    Ok(router)
+}
+
 fn channel_message_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         openrust::broadcast::private("exports.42")
@@ -883,7 +899,7 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         });
     });
     let mut app = builder
-        .with_routing(Routing::new(routes).channels(typed_channels))
+        .with_routing(Routing::new(custom_channel_routes).channels(typed_channels))
         .create()
         .unwrap();
     app.boot().await.unwrap();
@@ -904,6 +920,56 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         .timeout(Duration::from_secs(5))
         .build()
         .unwrap();
+    let token_response = client
+        .get(format!("http://{address}/custom-channel/token"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(token_response.status().as_u16(), 200);
+    let custom_cookies = token_response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok()?.split(';').next())
+        .collect::<Vec<_>>()
+        .join("; ");
+    let token = token_response.text().await.unwrap();
+    for (channel, expected) in [
+        ("private-custom.42", 200),
+        ("private-custom.7", 403),
+        ("private-example-channel", 403),
+    ] {
+        let response = client
+            .post(format!(
+                "http://{address}/custom-channel/auth?channel_name={channel}"
+            ))
+            .header("Accept", "application/json")
+            .header("x-identity", "42")
+            .header("Cookie", &custom_cookies)
+            .header("x-csrf-token", &token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), expected, "{channel}");
+    }
+    let (custom, default) = tokio::join!(
+        client
+            .post(format!(
+                "http://{address}/custom-channel/auth?channel_name=private-example-channel"
+            ))
+            .header("x-identity", "42")
+            .header("Cookie", &custom_cookies)
+            .header("x-csrf-token", &token)
+            .send(),
+        client
+            .get(format!(
+                "http://{address}/broadcasting/auth?channel_name=private-example-channel"
+            ))
+            .header("x-identity", "42")
+            .send(),
+    );
+    assert_eq!(custom.unwrap().status().as_u16(), 403);
+    assert_eq!(default.unwrap().status().as_u16(), 200);
     let response = client
         .get(format!(
             "http://{address}/broadcasting/auth?channel_name=private-session.42"
@@ -957,6 +1023,7 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
     for (channel, identity, expected) in [
         ("private-example-channel", "42", 200),
         ("private-example-channel", "anonymous", 403),
+        ("private-custom.42", "42", 403),
         ("private-verified", "verified", 200),
         ("private-verified", "anonymous", 403),
         #[cfg(feature = "inertia")]
@@ -1049,6 +1116,37 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         app.handle_command(&["channel:list".into()]).await.unwrap(),
         0
     );
+}
+
+#[tokio::test]
+async fn custom_channel_route_uses_its_registry_without_a_default_registration() {
+    use openrust::testing::{MakesHttpRequests, TestApp};
+
+    let root = tempfile::tempdir().unwrap();
+    let app = TestApp::create(|_| {
+        application_builder(Arc::default(), root.path())
+            .with_routing(Routing::new(custom_channel_routes))
+    })
+    .unwrap();
+    let app = app.app();
+    let response = MakesHttpRequests::get(app, "/custom-channel/token")
+        .send()
+        .await
+        .unwrap();
+    let token = response.text();
+    app.post("/custom-channel/auth?channel_name=private-custom.42")
+        .with_cookies_from(&response)
+        .header("x-csrf-token", &token)
+        .header("x-identity", "42")
+        .send()
+        .await
+        .unwrap()
+        .assert_ok();
+    MakesHttpRequests::get(app, "/broadcasting/auth?channel_name=private-custom.42")
+        .send()
+        .await
+        .unwrap()
+        .assert_status(StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

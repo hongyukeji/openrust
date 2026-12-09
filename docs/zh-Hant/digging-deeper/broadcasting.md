@@ -12,6 +12,8 @@ Provider 可以解析 `BroadcastManager`，用 `extend` 註冊驅動名稱及建
 
 型別化註冊函式接收 `&mut Channels`，可註冊 `channels.private("example-channel", || async { true })` 或接收 `Params<T>` 的非同步處理器。仍使用預設驗證守衛。
 
+需要自訂授權網址時，建立 `Channels` 並註冊處理器，直接傳給 `router.post("/channels/auth", channels)?.scope_bindings()`。將路由放入適用的中介層群組，其頻道註冊表僅作用於該路由的授權請求。
+
 頻道處理器也可接收 `Inject<T>`，從目前應用程式容器解析服務，並可與 `Params<T>` 搭配使用。
 
 使用 `Section<T>` 在頻道處理器中讀取型別化設定區段，可與 `Params<T>` 和 `Inject<T>` 搭配。
