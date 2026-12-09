@@ -207,6 +207,55 @@ async fn field_assertions_distinguish_absence_null_and_deserialization_failure()
 }
 
 #[tokio::test]
+async fn structure_assertions_apply_exactness_to_objects_selected_by_wildcards() {
+    let mut app = app();
+    let users = app.get("/api/users").await.unwrap();
+    users
+        .assert_json_structure(["data", "meta"])
+        .assert_json_structure(json!([{"data":{"*":["id"]}}, "meta"]))
+        .assert_exact_json_structure(json!({
+            "data":{"*":["id", "name"]},
+            "meta":["total", "cursor"],
+        }))
+        .assert_exact_json_structure(json!({"*":null}));
+    fails(&users, "额外字段 data.0.name", |r| {
+        r.assert_exact_json_structure(json!({"data":{"*":["id"]}, "meta":null}))
+    });
+    fails(&users, "额外字段 data", |r| {
+        r.assert_exact_json_structure(json!({}))
+    });
+    fails(&users, "JSON 缺少字段 meta.absent", |r| {
+        r.assert_json_structure(json!({"meta":{"absent":null}}))
+    });
+    fails(&users, "meta.cursor.id 要求对象", |r| {
+        r.assert_json_structure(json!({"meta":{"cursor":["id"]}}))
+    });
+    fails(&users, "meta.cursor 要求数组或对象", |r| {
+        r.assert_json_structure(json!({"meta":{"cursor":["*"]}}))
+    });
+    fails(
+        &users,
+        "结构列表只接受字段名或嵌套对象",
+        |r| r.assert_json_structure([false]),
+    );
+    let array = app.get("/api/array").await.unwrap();
+    array.assert_exact_json_structure(["*"]);
+    fails(&array, "0 要求对象", |r| r.assert_json_structure(["0"]));
+    app.get("/api/empty")
+        .await
+        .unwrap()
+        .assert_exact_json_structure(json!({"data":{"*":["id"]}}));
+    app.get("/api/scalar")
+        .await
+        .unwrap()
+        .assert_exact_json_structure(json!(null));
+    let invalid = app.get("/api/bad").await.unwrap();
+    fails(&invalid, "不是有效 JSON", |r| {
+        r.assert_json_structure(json!(null))
+    });
+}
+
+#[tokio::test]
 async fn serialized_assertions_keep_json_document_types_and_array_positions() {
     #[derive(Serialize)]
     struct User<'a> {

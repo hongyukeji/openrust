@@ -162,6 +162,16 @@ WSL2 Linux x86_64／Rust 1.95.0 的基础框架 11 个定向套件实际通过 9
 
 启用 `inertia` 后，JSON 断言与 Inertia 错误响应套件通过 9 项。范围格式与 Git 差异检查通过。macOS 本机和 REL-V01 最终组合待平台验收。
 
+### JSON 结构断言
+
+核对固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/response.rs`、`src/testing/json.rs`、`tests/testing.rs` 和 Testing 的结构断言示例。`assert_json_structure` 和 `assert_exact_json_structure` 接收可序列化的规则。命名字段要求对象键存在，`*` 对数组元素或对象值递归，`null` 规则接受当前位置的任意值。精确模式检查未声明通配符层级的额外对象键，并继续检查通过通配符到达的子对象。
+
+PHP 键类型转换、嵌套 JSON 字符串解码及显式数据覆盖继续由 `assert_json_structure_with_data` 和 `assert_exact_json_structure_with_data` 提供。固定 PHP 对照夹具迁移至这两个入口，三语开发者文档说明迁移方法。
+
+WSL2 Linux x86_64／Rust 1.95.0 基础框架的四个定向套件通过 71 项，含用 MySQL 8.4.13 和 Redis 7.0.15 单独补跑的 8 项真实 Artisan Worker 测试。实际 HTTP 覆盖嵌套规则、对象与数组通配、数字键、显式 null、无效 JSON、缺少字段及额外字段路径。三语站点构建和两种挂载路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-json-structure/`。
+
+启用 `inertia` 的 JSON 断言及错误响应套件通过 10 项。范围格式与 Git 差异检查通过。macOS 本机和 REL-V01 最终组合待平台验收。
+
 ## Cookie 与下载名称断言
 
 对照固定 Laravel Rust v0.1.3 的 TestResponse Cookie 与下载断言。新增 `assert_cookie(name, &str)` 和 `assert_download(&str)` 调用形式。直接传字符串时，Cookie 必须由当前响应写入且有效，值经现有 Cookie 与加密读取机制取得。下载断言从实际附件响应解析名称，优先采用有效的 UTF-8 `filename*`，并识别引号中的分号和转义。原有 `Some(&str)` 和 `None` 调用延续各自的值校验与存在性语义，`assert_plain_cookie` 保持原入口。

@@ -485,7 +485,7 @@ async fn response_collection_preserves_order_and_path_shapes() {
     response
         .assert_json_structure_with_data(&shape, &nested)
         .assert_exact_json_structure_with_data(&shape, &nested)
-        .assert_json_structure(&serde_json::Value::Null)
+        .assert_json_structure_with_data(&serde_json::Value::Null, &serde_json::Value::Null)
         .assert_exact_json_structure_with_data(&serde_json::Value::Null, &serde_json::json!(3));
     assert!(
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -709,13 +709,22 @@ async fn json_structure_wildcard_null_children_use_current_data() {
     let shape = serde_json::json!({ "*": [0] });
     response
         .assert_ok()
-        .assert_json_structure(&serde_json::json!({ "items": shape }))
+        .assert_json_structure_with_data(
+            &serde_json::json!({ "items": shape }),
+            &serde_json::Value::Null,
+        )
         .assert_exact_json_structure_with_data(&shape, &serde_json::json!([null]));
     fails(&response, |response| {
-        response.assert_json_structure(&serde_json::json!({ "items": { "*": [1] } }));
+        response.assert_json_structure_with_data(
+            &serde_json::json!({ "items": { "*": [1] } }),
+            &serde_json::Value::Null,
+        );
     });
     fails(&response, |response| {
-        response.assert_json_structure(&serde_json::json!({ "scalar_items": shape }));
+        response.assert_json_structure_with_data(
+            &serde_json::json!({ "scalar_items": shape }),
+            &serde_json::Value::Null,
+        );
     });
 }
 
@@ -746,7 +755,7 @@ async fn json_structure_uses_php_field_key_types() {
         let shape = serde_json::Value::Array(vec![key]);
         assert_eq!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                response.assert_json_structure(&shape);
+                response.assert_json_structure_with_data(&shape, &serde_json::Value::Null);
             }))
             .is_ok(),
             ordinary,
@@ -754,7 +763,7 @@ async fn json_structure_uses_php_field_key_types() {
         );
         assert_eq!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                response.assert_exact_json_structure(&shape);
+                response.assert_exact_json_structure_with_data(&shape, &serde_json::Value::Null);
             }))
             .is_ok(),
             exact,
@@ -786,7 +795,7 @@ async fn json_structure_decodes_string_children() {
     let named_shape = serde_json::json!({ "named": ["id"] });
     response
         .assert_ok()
-        .assert_json_structure(&named_shape)
+        .assert_json_structure_with_data(&named_shape, &serde_json::Value::Null)
         .assert_exact_json_structure_with_data(
             &serde_json::json!({ "items": { "*": ["id"] } }),
             &serde_json::json!({ "items": body["items"] }),
@@ -797,9 +806,15 @@ async fn json_structure_decodes_string_children() {
             &serde_json::json!({ "named": body["named"] }),
         );
     });
+    fails(&response, |response| {
+        response.assert_json_structure(&named_shape);
+    });
     for field in ["invalid", "encoded_null"] {
         fails(&response, |response| {
-            response.assert_json_structure(&serde_json::json!({ (field): ["id"] }));
+            response.assert_json_structure_with_data(
+                &serde_json::json!({ (field): ["id"] }),
+                &serde_json::Value::Null,
+            );
         });
     }
 }
@@ -1534,10 +1549,14 @@ async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
                     );
                 }
                 "assertJsonStructure" => {
-                    response.assert_json_structure(&arguments[0]);
+                    response
+                        .assert_json_structure_with_data(&arguments[0], &serde_json::Value::Null);
                 }
                 "assertExactJsonStructure" => {
-                    response.assert_exact_json_structure(&arguments[0]);
+                    response.assert_exact_json_structure_with_data(
+                        &arguments[0],
+                        &serde_json::Value::Null,
+                    );
                 }
                 "assertSimilarJson" => {
                     response.assert_similar_json_php(&arguments[0]);

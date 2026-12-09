@@ -381,8 +381,8 @@ impl TestResponse {
     }
 
     #[track_caller]
-    pub fn assert_json_structure(&self, structure: &Value) -> &Self {
-        self.assert_json_structure_with_data(structure, &Value::Null)
+    pub fn assert_json_structure(&self, structure: impl Serialize) -> &Self {
+        self.assert_native_json_structure(structure, false)
     }
 
     /// 使用显式 JSON 数据核对结构。空数据值选用响应正文。
@@ -392,14 +392,24 @@ impl TestResponse {
     }
 
     #[track_caller]
-    pub fn assert_exact_json_structure(&self, structure: &Value) -> &Self {
-        self.assert_exact_json_structure_with_data(structure, &Value::Null)
+    pub fn assert_exact_json_structure(&self, structure: impl Serialize) -> &Self {
+        self.assert_native_json_structure(structure, true)
     }
 
     /// 使用显式 JSON 数据核对结构和全部字段。空数据值选用响应正文。
     #[track_caller]
     pub fn assert_exact_json_structure_with_data(&self, structure: &Value, data: &Value) -> &Self {
         self.check_json_structure(structure, data, true)
+    }
+
+    #[track_caller]
+    fn assert_native_json_structure(&self, structure: impl Serialize, exact: bool) -> &Self {
+        let actual = self.assertion_json_document();
+        let structure = self.serialize_expectation(structure);
+        if let Some(difference) = json_structure_difference(actual, &structure, "", exact) {
+            panic!("{difference}{}", self.response_diagnostic());
+        }
+        self
     }
 
     #[track_caller]
@@ -683,6 +693,74 @@ pub(super) fn encode(value: &Value) -> String {
             .replace('\u{2028}', "\\u2028")
             .replace('\u{2029}', "\\u2029"),
     }
+}
+
+#[track_caller]
+fn json_structure_difference(
+    actual: &Value,
+    structure: &Value,
+    path: &str,
+    exact: bool,
+) -> Option<String> {
+    let mut fields: Vec<(&str, &Value)> = Vec::new();
+    match structure {
+        Value::Null => return None,
+        Value::Array(items) => {
+            for item in items {
+                match item {
+                    Value::String(key) => fields.push((key, &Value::Null)),
+                    Value::Object(keys) => {
+                        fields.extend(keys.iter().map(|(key, nested)| (key.as_str(), nested)));
+                    }
+                    other => panic!("JSON 结构列表只接受字段名或嵌套对象，收到 {other}"),
+                }
+            }
+        }
+        Value::Object(keys) => {
+            fields.extend(keys.iter().map(|(key, nested)| (key.as_str(), nested)));
+        }
+        other => panic!("JSON 结构应为 null、列表或对象，收到 {other}"),
+    }
+
+    let at = |key: &str| match (path.is_empty(), key.is_empty()) {
+        (true, _) => key.to_owned(),
+        (_, true) => path.to_owned(),
+        _ => format!("{path}.{key}"),
+    };
+    let subject = if path.is_empty() { "响应根" } else { path };
+    for &(key, nested) in &fields {
+        let difference = if key == "*" {
+            match actual {
+                Value::Array(items) => items.iter().enumerate().find_map(|(index, item)| {
+                    json_structure_difference(item, nested, &at(&index.to_string()), exact)
+                }),
+                Value::Object(items) => items.iter().find_map(|(key, item)| {
+                    json_structure_difference(item, nested, &at(key), exact)
+                }),
+                _ => return Some(format!("JSON 路径 {subject} 要求数组或对象，收到 {actual}")),
+            }
+        } else {
+            let Some(object) = actual.as_object() else {
+                return Some(format!("JSON 路径 {} 要求对象，收到 {actual}", at(key)));
+            };
+            let Some(value) = object.get(key) else {
+                return Some(format!("JSON 缺少字段 {}", at(key)));
+            };
+            json_structure_difference(value, nested, &at(key), exact)
+        };
+        if difference.is_some() {
+            return difference;
+        }
+    }
+
+    let object = actual.as_object()?;
+    if !exact || fields.iter().any(|(key, _)| *key == "*") {
+        return None;
+    }
+    let extra = object
+        .keys()
+        .find(|key| fields.iter().all(|(field, _)| field != key))?;
+    Some(format!("JSON 包含额外字段 {}", at(extra)))
 }
 
 #[track_caller]
