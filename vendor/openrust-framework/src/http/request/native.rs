@@ -41,52 +41,76 @@ impl From<Request> for NativeRequest<Body> {
 impl FromRequest for Request {
     async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
         let (body, raw_input) = request.body_for_owned_handler().await?;
+        let session = request.session.lend()?;
         // 中间件在处理器返回后仍使用原请求。保留路由和会话作用域，并让按值参数拥有传输数据。
-        Ok(Self {
-            parts: request.parts.clone(),
-            proxy: request.proxy.clone(),
-            real_method: request.real_method.clone(),
-            body: body.into(),
-            received_at: request.received_at,
-            query_cache: request.query_cache.clone(),
-            query_input: request.query_input.clone(),
-            acceptable_content_types: request.acceptable_content_types.clone(),
-            languages: request.languages.clone(),
-            cookie_cache: request.cookie_cache.clone(),
-            decrypted_cookies: request.decrypted_cookies.clone(),
-            cookie_encryption: request.cookie_encryption.clone(),
-            session: request.session.lend()?,
-            raw_input,
-            body_limit: request.body_limit,
-            global_body_limits: request.global_body_limits,
-            route_body_limits: request.route_body_limits,
-            storage_upload: request.storage_upload,
-            form_limits: request.form_limits,
-            streaming_body_limit: request.streaming_body_limit,
-            payload_input: request.payload_input.clone(),
-            form_input: request.form_input.clone(),
-            json_input: request.json_input.clone(),
-            validation_secrets: request
-                .validation_secrets
-                .get_or_init(Default::default)
-                .clone()
-                .into(),
-            attributes: request.attributes.clone(),
-            route_parameters: request.route_parameters.clone(),
-            route_models: request.route_models.clone(),
-            binding_plan: request.binding_plan.clone(),
-            exceptions: request.exceptions.clone(),
-            api_prefix: request.api_prefix.clone(),
-            api_route: request.api_route,
-            matched_route: request.matched_route,
-            route_name: request.route_name.clone(),
-            session_block: request.session_block,
-            route_terminators: Vec::new(),
-        })
+        let mut owned = request.copy_metadata(body, raw_input, session);
+        owned.route_terminators.clear();
+        Ok(owned)
     }
 }
 
 impl Request {
+    fn copy_metadata(
+        &self,
+        body: Body,
+        raw_input: RawBody,
+        session: super::session_lease::SessionLease,
+    ) -> Self {
+        Self {
+            parts: self.parts.clone(),
+            proxy: self.proxy.clone(),
+            real_method: self.real_method.clone(),
+            body: body.into(),
+            received_at: self.received_at,
+            query_cache: self.query_cache.clone(),
+            query_input: self.query_input.clone(),
+            acceptable_content_types: self.acceptable_content_types.clone(),
+            languages: self.languages.clone(),
+            cookie_cache: self.cookie_cache.clone(),
+            decrypted_cookies: self.decrypted_cookies.clone(),
+            cookie_encryption: self.cookie_encryption.clone(),
+            session,
+            raw_input,
+            body_limit: self.body_limit,
+            global_body_limits: self.global_body_limits,
+            route_body_limits: self.route_body_limits,
+            storage_upload: self.storage_upload,
+            form_limits: self.form_limits,
+            streaming_body_limit: self.streaming_body_limit,
+            payload_input: self.payload_input.clone(),
+            form_input: self.form_input.clone(),
+            json_input: self.json_input.clone(),
+            validation_secrets: self
+                .validation_secrets
+                .get_or_init(Default::default)
+                .clone()
+                .into(),
+            attributes: self.attributes.clone(),
+            route_parameters: self.route_parameters.clone(),
+            route_models: self.route_models.clone(),
+            binding_plan: self.binding_plan.clone(),
+            exceptions: self.exceptions.clone(),
+            api_prefix: self.api_prefix.clone(),
+            api_route: self.api_route,
+            matched_route: self.matched_route,
+            route_name: self.route_name.clone(),
+            session_block: self.session_block,
+            route_terminators: self.route_terminators.clone(),
+        }
+    }
+
+    pub(in crate::http) fn snapshot_for_tower_layer(&self) -> Self {
+        self.copy_metadata(Body::empty(), self.raw_input.clone(), Default::default())
+    }
+
+    pub(in crate::http) fn restore_for_tower_layer(&mut self, snapshot: &Self) {
+        *self = snapshot.copy_metadata(
+            Body::empty(),
+            snapshot.raw_input.clone(),
+            std::mem::take(&mut self.session),
+        );
+    }
+
     pub(in crate::http) fn for_tower_layer(&mut self) -> NativeRequest<Body> {
         let body = match &self.raw_input {
             RawBody::Ready(bytes) => Body::from(bytes.clone()),

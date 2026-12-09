@@ -200,6 +200,14 @@ Tower 层收到已经准备的文件和字节范围响应。延迟文件打开�
 
 启用 `inertia,sanctum` 后，框架 515 个测试目标通过锁定依赖的编译检查。该功能组合的运行验收随交付平台验证。
 
+### Tower 下游重试与取消
+
+固定 Laravel Rust 将 Tower 层直接装在 Axum 的路由或路由器上，每次调用都有自己的原生请求。OpenRust 的适配器现在可接收多次下游调用，每次采用层提供的传输请求并从进入层时的元数据恢复，保留当前应用作用域和外层已经打开的会话。单次调用的取消会释放当前下游 future，后续调用仍可继续。框架不缓冲或复制请求正文，是否重放及如何提供正文由层的策略决定。 [Tower 0.5.3 Policy](https://docs.rs/tower/0.5.3/tower/retry/trait.Policy.html)
+
+同层下游仍依次运行。固定上游支持拥有各自请求的并发调用。OpenRust 的会话存储由请求独占，并发分支如何隔离请求作用域以及选择返回给外层的会话状态仍需核对。
+
+基于 `fa4ad32ba` 叠加本批源码，WSL2／Rust 1.95.0 的 `request_route_limits` 和 `stream_response_scope` 共 13 项通过。Tower 原生 `RetryLayer` 实测全局和 Web 路由从 503 到 200，覆盖新正文、查询和路由参数、会话及响应 Cookie。全局重试按重放请求重新进入会话中间件，路由重试续用外层会话。另验证取消挂起调用后继续执行和真实 TCP 断连清理。全工作区格式、三语文档站构建和六项浏览器访问通过。日志位于 `target/tmp/rel-v01-wsl/lr02-tower-retry/`。
+
 ## 路由处理器诊断
 
 对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。

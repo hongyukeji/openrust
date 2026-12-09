@@ -140,6 +140,8 @@ For multipart forms, place `_method` before the first file. For URL-encoded form
 
 Wrap an infallible Tower layer with `openrust::http::layer` to apply it to a route, route group, resource action, or the application's global stack. Register global layers in `with_middleware` with `prepend` or `append`. They also wrap routing error responses. GET and HEAD health probes bypass the global stack. When a layer forwards the native HTTP request, the handler runs in the existing application and request scope. Use the layer type with `without_middleware_type` to exclude an inherited route layer.
 
+A layer can call its inner service again after a response, for example with Tower’s `RetryLayer`. The retry policy supplies a fresh body for each replay. Calls through the same layer run in sequence in the original application request scope. A route layer keeps any session opened by its outer middleware across attempts.
+
 A layer receives the prepared file response, including byte-range headers, or the rendered error when the file is unavailable. A streaming response still supplies its body in chunks.
 
 ```rust

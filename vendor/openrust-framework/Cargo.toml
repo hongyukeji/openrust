@@ -154,5 +154,8 @@ name = "concurrency_defer"
 path = "tests/concurrency_defer.rs"
 harness = false
 
+[dev-dependencies]
+tower = { version = "0.5.3", features = ["retry"] }
+
 [lints]
 workspace = true

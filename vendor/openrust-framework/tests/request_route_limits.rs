@@ -266,6 +266,167 @@ async fn unknown_global_middleware_alias_fails_http_bootstrap() {
     ));
 }
 
+#[derive(Clone)]
+struct RetryUnavailable(bool);
+
+impl tower::retry::Policy<::http::Request<Body>, ::http::Response<Body>, std::convert::Infallible>
+    for RetryUnavailable
+{
+    type Future = std::future::Ready<()>;
+
+    fn retry(
+        &mut self,
+        request: &mut ::http::Request<Body>,
+        result: &mut Result<::http::Response<Body>, std::convert::Infallible>,
+    ) -> Option<Self::Future> {
+        if self.0 || result.as_ref().unwrap().status() != StatusCode::SERVICE_UNAVAILABLE {
+            return None;
+        }
+        self.0 = true;
+        let mut uri = request.uri().clone().into_parts();
+        uri.path_and_query = Some(
+            format!("{}?attempt=2", request.uri().path())
+                .parse()
+                .unwrap(),
+        );
+        *request.uri_mut() = ::http::Uri::from_parts(uri).unwrap();
+        Some(std::future::ready(()))
+    }
+
+    fn clone_request(&mut self, request: &::http::Request<Body>) -> Option<::http::Request<Body>> {
+        let mut replay = ::http::Request::new(Body::from("replayed"));
+        *replay.method_mut() = request.method().clone();
+        *replay.uri_mut() = request.uri().clone();
+        *replay.version_mut() = request.version();
+        *replay.headers_mut() = request.headers().clone();
+        replay.headers_mut().insert("content-length", 8.into());
+        *replay.extensions_mut() = request.extensions().clone();
+        Some(replay)
+    }
+}
+
+fn retry_probe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let body = request.body_bytes().await?;
+        let mut visits = None;
+        if let Ok(session) = request.session_mut() {
+            visits = Some(session.get("attempts").and_then(Value::as_u64).unwrap_or(0) + 1);
+            session.put("attempts", json!(visits))?;
+        }
+        if request.query(Some("attempt"))? == Some(json!("1")) {
+            assert_eq!(body.as_ref(), b"initial");
+            return Ok(Response::empty(StatusCode::SERVICE_UNAVAILABLE));
+        }
+        assert_eq!(body.as_ref(), b"replayed");
+        Response::json(
+            StatusCode::OK,
+            json!([
+                request.route("item"),
+                request.query(Some("attempt"))?,
+                visits
+            ]),
+        )
+    })
+}
+
+#[tokio::test]
+async fn tower_retry_replays_supplied_bodies_in_global_and_web_stacks() {
+    use tower::retry::RetryLayer;
+
+    for global in [false, true] {
+        let mut app = TestApp::create(move |builder| {
+            builder
+                .with_config(|_, _| {
+                    Ok([
+                        (
+                            "app".into(),
+                            json!({"name":"Example","locale":"en","key":"a".repeat(32)}),
+                        ),
+                        ("session".into(), json!({"driver":"array"})),
+                    ]
+                    .into())
+                })
+                .with_middleware(move |middleware| {
+                    if global {
+                        middleware.append(layer(RetryLayer::new(RetryUnavailable(false))));
+                    }
+                })
+                .with_routing(Routing::default().web(move |router: &mut Router| {
+                    let route = router.get("/retry/{item}", retry_probe)?;
+                    if !global {
+                        route.middleware(layer(RetryLayer::new(RetryUnavailable(false))));
+                    }
+                    Ok(())
+                }))
+        })
+        .unwrap();
+
+        let response = app
+            .call(
+                ::http::Request::get("/retry/42?attempt=1")
+                    .body(Body::from("initial"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        response
+            .assert_ok()
+            .assert_exact_json(json!(["42", "2", if global { 1 } else { 2 }]));
+        assert!(response.headers().contains_key(::http::header::SET_COOKIE));
+    }
+}
+
+#[tokio::test]
+async fn tower_can_cancel_one_downstream_call_and_continue_with_another() {
+    use axum::{extract::Request as TowerRequest, middleware::Next as TowerNext};
+
+    fn probe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let signal = request.extension::<Arc<tokio::sync::Notify>>().unwrap();
+            if request.headers().contains_key("x-live") {
+                return Ok(Response::new("second call"));
+            }
+            signal.notify_one();
+            std::future::pending().await
+        })
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().routes(|router: &mut Router| {
+            let layer = axum::middleware::from_fn(
+                |mut request: TowerRequest, next: TowerNext| async move {
+                    let dropped = Arc::new(tokio::sync::Notify::new());
+                    let mut abandoned = TowerRequest::new(Body::empty());
+                    *abandoned.uri_mut() = request.uri().clone();
+                    abandoned.extensions_mut().insert(dropped.clone());
+                    {
+                        let call = next.clone().run(abandoned);
+                        tokio::pin!(call);
+                        tokio::select! {
+                            () = dropped.notified() => {}
+                            _ = &mut call => panic!("abandoned call must still be running"),
+                        }
+                    }
+                    request.extensions_mut().insert(dropped);
+                    request.headers_mut().insert("x-live", "1".parse().unwrap());
+                    next.run(request).await
+                },
+            );
+            router
+                .get("/probe", probe)?
+                .middleware(openrust::http::layer(layer));
+            Ok(())
+        }))
+    })
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), app.get("/probe"))
+        .await
+        .unwrap()
+        .unwrap()
+        .assert_ok()
+        .assert_content("second call");
+}
+
 #[derive(Clone, Copy)]
 struct Stamp(&'static str);
 

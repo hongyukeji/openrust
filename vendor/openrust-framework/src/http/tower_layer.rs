@@ -1,7 +1,6 @@
 use std::{
     any::{TypeId, type_name},
     convert::Infallible,
-    sync::{Arc, Mutex},
 };
 
 use axum::{
@@ -9,7 +8,7 @@ use axum::{
     response::{IntoResponse, Response as TransportResponse},
     routing::Route,
 };
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use tower::{Service, ServiceExt};
 
 use crate::{
@@ -54,7 +53,7 @@ struct RouteLayer {
 type Forward = (TransportRequest, oneshot::Sender<TransportResponse>);
 
 #[derive(Clone)]
-struct RouteContinuation(Arc<Mutex<Option<oneshot::Sender<Forward>>>>);
+struct RouteContinuation(mpsc::Sender<Forward>);
 
 tokio::task_local! {
     static CONTINUATION: RouteContinuation;
@@ -66,14 +65,8 @@ async fn forward(mut request: TransportRequest) -> TransportResponse {
     else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
-    let sender = continuation
-        .0
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .take();
     let (respond, response) = oneshot::channel();
-    if let Some(sender) = sender
-        && sender.send((request, respond)).is_ok()
+    if continuation.0.send((request, respond)).await.is_ok()
         && let Ok(response) = response.await
     {
         return response;
@@ -100,38 +93,55 @@ impl Middleware for RouteLayer {
         next: Next<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
-            let (sender, receiver) = oneshot::channel();
-            let continuation = RouteContinuation(Arc::new(Mutex::new(Some(sender))));
+            let (sender, mut receiver) = mpsc::channel(1);
+            let continuation = RouteContinuation(sender);
+            let has_outer_session = request.has_session();
+            let snapshot = request.snapshot_for_tower_layer();
             let mut transport = request.for_tower_layer();
             transport.extensions_mut().insert(continuation.clone());
             let service = CONTINUATION.scope(continuation, self.service.clone().oneshot(transport));
             tokio::pin!(service);
-            // 在原请求任务中执行下游，让请求作用域与路由绑定保持有效。
-            let forwarded = tokio::select! {
-                result = &mut service => return Ok(Response::from_http(result.unwrap())),
-                forwarded = receiver => forwarded,
-            };
-            if let Ok((transport, respond)) = forwarded {
-                request.resume_after_tower_layer(transport);
-                let downstream = async {
-                    let mut response = next.run(request).await;
-                    if let Err(error) = response.resolve_pending_file().await {
-                        let mut rendered = Next::render_error(request, error).await;
-                        rendered.preserve_non_file_headers(&response);
-                        if let Err(error) = rendered.resolve_pending_file().await {
-                            rendered = error.bare_response();
-                        }
-                        response = rendered;
-                    }
-                    response.prepare_binary_file(request.method(), request.headers());
-                    let _ = respond.send(response.into_tower_response());
-                };
-                tokio::select! {
+            let mut forwarded = false;
+            // 在当前请求任务中依次执行，以保留请求作用域和独占会话。
+            loop {
+                let (transport, mut respond) = tokio::select! {
                     result = &mut service => return Ok(Response::from_http(result.unwrap())),
-                    () = downstream => {}
+                    Some(item) = receiver.recv() => item,
+                };
+                if respond.is_closed() {
+                    continue;
                 }
+                if forwarded {
+                    if !has_outer_session {
+                        // 下游要按本次请求的 Cookie 重新启动会话。
+                        request.take_session();
+                    }
+                    request.restore_for_tower_layer(&snapshot);
+                }
+                forwarded = true;
+                request.resume_after_tower_layer(transport);
+                super::request_context::refresh_metadata(request);
+                let response = tokio::select! {
+                    result = &mut service => return Ok(Response::from_http(result.unwrap())),
+                    () = respond.closed() => continue,
+                    response = run_downstream(&next, request) => response,
+                };
+                let _ = respond.send(response);
             }
-            Ok(Response::from_http(service.await.unwrap()))
         })
     }
+}
+
+async fn run_downstream(next: &Next<'_>, request: &mut Request) -> TransportResponse {
+    let mut response = next.run_borrowed(request).await;
+    if let Err(error) = response.resolve_pending_file().await {
+        let mut rendered = Next::render_error(request, error).await;
+        rendered.preserve_non_file_headers(&response);
+        if let Err(error) = rendered.resolve_pending_file().await {
+            rendered = error.bare_response();
+        }
+        response = rendered;
+    }
+    response.prepare_binary_file(request.method(), request.headers());
+    response.into_tower_response()
 }

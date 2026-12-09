@@ -28,6 +28,10 @@ impl<'a> Next<'a> {
     }
 
     pub async fn run(self, request: &mut Request) -> Response {
+        self.run_borrowed(request).await
+    }
+
+    pub(super) async fn run_borrowed(&self, request: &mut Request) -> Response {
         let result = match self.middleware.split_first() {
             Some((middleware, rest)) => {
                 middleware
