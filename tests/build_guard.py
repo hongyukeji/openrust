@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -24,6 +25,25 @@ else:
 
 
 STOP_BYTES = 31_250_000 * 1024
+
+
+def target_entries(root, names):
+    pending = [root]
+    while pending:
+        parent = pending.pop()
+        with os.scandir(parent) as entries:
+            for entry in entries:
+                if entry.is_symlink():
+                    continue
+                if os.name == 'nt':
+                    attributes = entry.stat(follow_symlinks=False).st_file_attributes
+                    if attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                        continue
+                path = parent / entry.name
+                if entry.name in names:
+                    yield path
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(path)
 
 
 class Project:
@@ -82,9 +102,10 @@ class Project:
                 raise RuntimeError(f'仍有项目构建进程，等待其安全退出后重试：{active}')
             # 旧产物仍需参与锁定和清理。
             profile_names = {'debug', 'release', 'vanity-release', 'evm-wallet-vanity-release'}
+            entries = tuple(target_entries(self.root / 'target', {'.cargo-lock', '.vitepress'}))
             profiles = sorted({
-                path.parent for path in (self.root / 'target').rglob('.cargo-lock')
-                if path.parent.name in profile_names
+                path.parent for path in entries
+                if path.name == '.cargo-lock' and path.is_file() and path.parent.name in profile_names
             })
             handles = []
             inodes = {}
@@ -113,7 +134,7 @@ class Project:
                         if path.is_file():
                             path.unlink()
                 docs = []
-                for base in [self.root / 'docs' / '.vitepress', *(self.root / 'target').rglob('.vitepress')]:
+                for base in [self.root / 'docs' / '.vitepress', *(path for path in entries if path.name == '.vitepress' and path.is_dir())]:
                     for name in ['dist', 'cache']:
                         path = base / name
                         if path.is_dir():

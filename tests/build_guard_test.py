@@ -64,6 +64,27 @@ class BuildGuardTest(unittest.TestCase):
                 self.project.cleanup()
             self.assertTrue(self.artifact.exists())
 
+    def test_cleanup_does_not_follow_linked_target_directories(self):
+        outside = self.root / 'other-project'
+        outside_profile = outside / 'debug'
+        outside_profile.mkdir(parents=True)
+        (outside_profile / '.cargo-lock').touch()
+        external_artifact = outside_profile / 'keep.o'
+        external_artifact.write_bytes(b'outside this target')
+        link = self.profile.parent / 'linked'
+        if os.name == 'nt':
+            import _winapi
+            _winapi.CreateJunction(str(outside), str(link))
+        else:
+            link.symlink_to(outside, target_is_directory=True)
+
+        event = self.project.cleanup()
+
+        self.assertTrue(link.is_dir())
+        self.assertTrue(external_artifact.is_file())
+        self.assertFalse(self.artifact.exists())
+        self.assertEqual(event['profiles'], [str(self.profile.relative_to(self.root))])
+
     def test_active_collaborator_blocks_cleanup(self):
         self.project.active = lambda: [123]
         with self.assertRaises(RuntimeError):
