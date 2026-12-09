@@ -18,6 +18,8 @@ Use `Section<T>` to read a typed configuration section in the same handler. It c
 
 For HTTP authorization, a handler can also take `Request` to read headers and channel parameters through `route` and `route_as`, or `Json<T>` to decode the subscription request body. Place the body extractor last, after the other arguments.
 
+Use `Session` to read and write the current session, `Authenticated<U>` for the authenticated user model, and `Auth<U>` for typed authentication operations. Custom extractors implementing `FromRequestParts` can read the request metadata, and `Query<T>` reads typed query input.
+
 Private channel handlers can return `bool` or `openrust::Result<bool>`. A returned `false` denies the subscription. Application errors retain their HTTP status and error handling.
 
 `Channels::presence` accepts an asynchronous handler returning `Option<Member>` or `openrust::Result<Option<Member>>`. Create the member with `Member::new(id, info)`. Use the authenticated identity as the ID and pass only information intended for other subscribers. Returning `None` denies the subscription.

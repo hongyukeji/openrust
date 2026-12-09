@@ -138,6 +138,7 @@ impl Broadcaster for Recorder {
     }
 }
 
+#[derive(Clone)]
 struct Identity;
 impl Authenticatable for Identity {
     fn get_auth_identifier_name(&self) -> &str {
@@ -594,8 +595,55 @@ impl openrust::config::ConfigSection for ChannelSettings {
     const KEY: &'static str = "app";
 }
 
+struct ChannelProof(bool);
+
+#[openrust::query]
+struct ChannelQuery {
+    proof: String,
+}
+
+impl openrust::http::FromRequestParts for ChannelProof {
+    async fn from_request_parts(
+        parts: &mut openrust::http::RequestParts,
+    ) -> Result<Self, HttpError> {
+        Ok(Self(
+            parts
+                .headers
+                .get("x-channel-proof")
+                .is_some_and(|value| value == "accepted"),
+        ))
+    }
+}
+
 fn typed_channels(channels: &mut openrust::broadcast::Channels) {
     channels.via("probe");
+    channels.private(
+        "query",
+        |query: openrust::validation::Query<ChannelQuery>| async move { query.proof == "trusted" },
+    );
+    channels.private(
+        "session.{id}",
+        |openrust::routing::Params(id): openrust::routing::Params<u64>,
+         session: openrust::session::Session,
+         identity: openrust::auth::Authenticated<Identity>,
+         proof: ChannelProof| async move {
+            if id != 42 || identity.get_auth_identifier().to_string() != "42" || !proof.0 {
+                return Ok(false);
+            }
+            session.put("authorized_channel", id)?;
+            Ok(session.get::<u64>("authorized_channel")? == Some(id))
+        },
+    );
+    channels.private(
+        "session-read",
+        |session: openrust::session::Session,
+         auth: openrust::auth::guard::Auth<Identity>,
+         openrust::http::Json(body): openrust::http::Json<Value>| async move {
+            Ok(auth.id().await?.is_some_and(|id| id.to_string() == "42")
+                && session.get::<u64>("authorized_channel")? == Some(42)
+                && body["proof"] == "trusted")
+        },
+    );
     channels.private("request.{id}", |request: Request| async move {
         Ok(request.route_as::<u64>("id")? == 42
             && request.route("id") == Some("42")
@@ -732,6 +780,43 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         .timeout(Duration::from_secs(5))
         .build()
         .unwrap();
+    let response = client
+        .get(format!(
+            "http://{address}/broadcasting/auth?channel_name=private-session.42"
+        ))
+        .header("Accept", "application/json")
+        .header("x-identity", "42")
+        .header("x-channel-proof", "accepted")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 200);
+    let cookies = response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok()?.split(';').next())
+        .collect::<Vec<_>>()
+        .join("; ");
+    assert!(!cookies.is_empty());
+    for (cookie, proof, expected) in [
+        (&cookies[..], "trusted", 200),
+        ("", "trusted", 403),
+        (&cookies[..], "other", 403),
+    ] {
+        let response = client
+            .post(format!(
+                "http://{address}/broadcasting/auth?channel_name=private-session-read"
+            ))
+            .header("Accept", "application/json")
+            .header("x-identity", "42")
+            .header("Cookie", cookie)
+            .json(&json!({"proof": proof}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), expected);
+    }
     for (channel, identity, expected) in [
         ("private-example-channel", "42", 200),
         ("private-example-channel", "anonymous", 403),
@@ -747,6 +832,10 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         ("private-request.7", "42", 403),
         ("private-request.bad", "42", 404),
         ("private-request.42", "anonymous", 403),
+        ("private-session.42", "42", 403),
+        ("private-session.42", "anonymous", 403),
+        ("private-query&proof=trusted", "42", 200),
+        ("private-query&proof=other", "42", 403),
         ("private-shared.7", "42", 200),
         ("private-shared.42", "42", 403),
         ("presence-shared.42", "42", 200),

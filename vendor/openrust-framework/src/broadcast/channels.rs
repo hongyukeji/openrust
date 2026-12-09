@@ -3,6 +3,7 @@ use std::future::Future;
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{
+    auth::{Authenticated, guard::Auth},
     broadcasting::{
         BroadcastException, BroadcastFuture, BroadcastResult, ChannelAuthorization, ChannelModels,
         ChannelParameters, ChannelRegistry,
@@ -10,8 +11,10 @@ use crate::{
     config::{ConfigSection, Section},
     container::{__ServiceDependency, Inject},
     contracts::{auth::Authenticatable, broadcasting::ChannelHandler},
-    http::{FromRequest, Json, Request},
-    routing::Params,
+    http::{FromRequest, FromRequestParts, Json, Request},
+    routing::{Params, RouteDependency},
+    session::Session,
+    validation::{Query, QueryInput},
 };
 
 /// 在线频道中的成员身份及共享信息。
@@ -178,8 +181,17 @@ where
 
 trait ChannelArgument: Send + Sized + 'static {
     fn extract(
+        _parameters: &[(String, String)],
+    ) -> impl Future<Output = BroadcastResult<Self>> + Send {
+        async { Err(BroadcastException::AccessDenied) }
+    }
+
+    fn extract_request(
         parameters: &[(String, String)],
-    ) -> impl Future<Output = BroadcastResult<Self>> + Send;
+        _request: &mut Request,
+    ) -> impl Future<Output = BroadcastResult<Self>> + Send {
+        Self::extract(parameters)
+    }
 }
 
 impl<T> ChannelArgument for Params<T>
@@ -199,12 +211,77 @@ impl<T: ?Sized + Send + Sync + 'static> ChannelArgument for Inject<T> {
     async fn extract(_: &[(String, String)]) -> BroadcastResult<Self> {
         resolve_channel_dependency::<Self>().await
     }
+
+    async fn extract_request(
+        _: &[(String, String)],
+        request: &mut Request,
+    ) -> BroadcastResult<Self> {
+        resolve_route_dependency(request).await
+    }
 }
 
 impl<T: ConfigSection> ChannelArgument for Section<T> {
     async fn extract(_: &[(String, String)]) -> BroadcastResult<Self> {
         resolve_channel_dependency::<Self>().await
     }
+
+    async fn extract_request(
+        _: &[(String, String)],
+        request: &mut Request,
+    ) -> BroadcastResult<Self> {
+        resolve_route_dependency(request).await
+    }
+}
+
+impl<T: FromRequestParts> ChannelArgument for T {
+    async fn extract_request(
+        _: &[(String, String)],
+        request: &mut Request,
+    ) -> BroadcastResult<Self> {
+        resolve_route_dependency(request).await
+    }
+}
+
+impl ChannelArgument for Session {
+    async fn extract_request(
+        _: &[(String, String)],
+        request: &mut Request,
+    ) -> BroadcastResult<Self> {
+        resolve_route_dependency(request).await
+    }
+}
+
+impl<U: Authenticatable + Clone> ChannelArgument for Authenticated<U> {
+    async fn extract_request(
+        _: &[(String, String)],
+        request: &mut Request,
+    ) -> BroadcastResult<Self> {
+        resolve_route_dependency(request).await
+    }
+}
+
+impl<U: Authenticatable + Clone> ChannelArgument for Auth<U> {
+    async fn extract_request(
+        _: &[(String, String)],
+        request: &mut Request,
+    ) -> BroadcastResult<Self> {
+        resolve_route_dependency(request).await
+    }
+}
+
+impl<T: QueryInput + Send + 'static> ChannelArgument for Query<T> {
+    async fn extract_request(
+        _: &[(String, String)],
+        request: &mut Request,
+    ) -> BroadcastResult<Self> {
+        resolve_route_dependency(request).await
+    }
+}
+
+async fn resolve_route_dependency<T: RouteDependency>(request: &mut Request) -> BroadcastResult<T> {
+    T::resolve(request)
+        .await
+        .map_err(BroadcastException::Binding)
 }
 
 async fn resolve_channel_dependency<T: __ServiceDependency>() -> BroadcastResult<T> {
@@ -216,7 +293,7 @@ async fn resolve_channel_dependency<T: __ServiceDependency>() -> BroadcastResult
 }
 
 macro_rules! typed_channel_handler {
-    ($($argument:ident),+) => {
+    ($($argument:ident : $value:ident),+) => {
         impl<F, Fut, R, D, $($argument),+> TypedChannelHandler<($($argument,)+), D> for F
         where
             F: Fn($($argument),+) -> Fut + Send + Sync + 'static,
@@ -227,14 +304,26 @@ macro_rules! typed_channel_handler {
             fn call<'a>(&'a self, parameters: &'a [(String, String)]) -> BroadcastFuture<'a, BroadcastResult<D>> {
                 Box::pin(async move { self($($argument::extract(parameters).await?),+).await.into_decision() })
             }
+
+            fn call_request<'a>(
+                &'a self,
+                parameters: &'a [(String, String)],
+                _: &'a ChannelModels,
+                request: &'a mut Request,
+            ) -> BroadcastFuture<'a, BroadcastResult<D>> {
+                Box::pin(async move {
+                    $(let $value = $argument::extract_request(parameters, request).await?;)+
+                    request.with_container(async { self($($value),+).await.into_decision() }).await
+                })
+            }
         }
     };
 }
 
-typed_channel_handler!(A);
-typed_channel_handler!(A, B);
-typed_channel_handler!(A, B, C);
-typed_channel_handler!(A, B, C, E);
+typed_channel_handler!(A: a);
+typed_channel_handler!(A: a, B: b);
+typed_channel_handler!(A: a, B: b, C: c);
+typed_channel_handler!(A: a, B: b, C: c, E: e);
 
 #[doc(hidden)]
 pub struct ChannelBodyArguments<T>(std::marker::PhantomData<fn() -> T>);
@@ -279,7 +368,7 @@ impl<T: DeserializeOwned + Send + 'static> ChannelBodyArgument for Json<T> {
 }
 
 macro_rules! typed_channel_body_handler {
-    ($($argument:ident),*) => {
+    ($($argument:ident : $value:ident),*) => {
         impl<F, Fut, R, D, Body, $($argument,)*> TypedChannelHandler<ChannelBodyArguments<($($argument,)* Body,)>, D> for F
         where
             F: Fn($($argument,)* Body) -> Fut + Send + Sync + 'static,
@@ -299,7 +388,9 @@ macro_rules! typed_channel_body_handler {
                 request: &'a mut Request,
             ) -> BroadcastFuture<'a, BroadcastResult<D>> {
                 Box::pin(async move {
-                    self($($argument::extract(parameters).await?,)* Body::extract(request, parameters, models).await?).await.into_decision()
+                    $(let $value = $argument::extract_request(parameters, request).await?;)*
+                    let body = Body::extract(request, parameters, models).await?;
+                    request.with_container(async { self($($value,)* body).await.into_decision() }).await
                 })
             }
         }
@@ -307,10 +398,10 @@ macro_rules! typed_channel_body_handler {
 }
 
 typed_channel_body_handler!();
-typed_channel_body_handler!(A);
-typed_channel_body_handler!(A, B);
-typed_channel_body_handler!(A, B, C);
-typed_channel_body_handler!(A, B, C, E);
+typed_channel_body_handler!(A: a);
+typed_channel_body_handler!(A: a, B: b);
+typed_channel_body_handler!(A: a, B: b, C: c);
+typed_channel_body_handler!(A: a, B: b, C: c, E: e);
 
 trait ChannelDecision {
     fn authorize(self, user: &dyn Authenticatable) -> ChannelAuthorization;

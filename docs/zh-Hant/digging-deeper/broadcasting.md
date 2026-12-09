@@ -18,6 +18,8 @@ Provider 可以解析 `BroadcastManager`，用 `extend` 註冊驅動名稱及建
 
 透過 HTTP 授權時，處理器也可接收 `Request` 讀取標頭以及透過 `route`、`route_as` 讀取頻道參數，或接收 `Json<T>` 解碼訂閱請求本文。本文擷取器須放在其他參數之後。
 
+使用 `Session` 讀寫目前會話，使用 `Authenticated<U>` 取得已驗證的使用者模型，使用 `Auth<U>` 執行型別化驗證操作。實作 `FromRequestParts` 的自訂擷取器可讀取請求中繼資料，`Query<T>` 可讀取型別化查詢輸入。
+
 私人頻道處理器可回傳 `bool` 或 `openrust::Result<bool>`。回傳 `false` 會拒絕訂閱，應用錯誤保留 HTTP 狀態及例外處理。
 
 `Channels::presence` 接收回傳 `Option<Member>` 或 `openrust::Result<Option<Member>>` 的非同步處理器。使用 `Member::new(id, info)` 建立成員，識別碼使用目前驗證身分，資訊僅包含需要向其他訂閱者公開的內容。回傳 `None` 拒絕訂閱。
