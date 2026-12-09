@@ -29,11 +29,8 @@ pub use ::inertia::{
 
 use crate::{
     contracts::{http::Middleware as HttpMiddleware, session::Session as _},
-    http::{Body, HttpError, HttpFuture, IntoResponse, Next, Request, Response, StatusCode},
-    support::{
-        HtmlString,
-        facades::{App, Config as ConfigFacade, Facade as _, View as ViewFacade, Vite},
-    },
+    http::{Body, Html, HttpError, HttpFuture, IntoResponse, Next, Request, Response, StatusCode},
+    support::facades::{App, Config as ConfigFacade, Facade as _, Vite},
     view::{View, view},
 };
 
@@ -57,20 +54,15 @@ fn current() -> Result<ProtocolInertia, HttpError> {
 
 /// 自定义页面根视图、共享数据及协议配置。
 pub trait Middleware: Send + Sync + 'static {
-    fn root_view(&self, page: &RootPage<'_>) -> Result<HtmlString, HttpError> {
-        Ok(HtmlString::new(
-            ViewFacade::get_facade_root()?.render_view(page.view("app"))?,
-        ))
+    fn root_view(&self, page: &RootPage<'_>) -> Result<Html, HttpError> {
+        Ok(page.view("app").render()?)
     }
 
     fn version(&self) -> Option<String> {
         None
     }
 
-    fn share(
-        &self,
-        request: &mut Request,
-    ) -> impl Future<Output = Result<Props, HttpError>> + Send {
+    fn share(&self, request: &Request) -> impl Future<Output = Result<Props, HttpError>> + Send {
         let _ = request;
         async { Ok(Props::new()) }
     }
@@ -203,7 +195,7 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                             if request.extensions().get::<ErrorPage>().is_some()
                                 && let Some(Inertia(inertia)) = request.inertia()
                             {
-                                match adapter.share(&mut request).await {
+                                match adapter.share(&request).await {
                                     Ok(shared) => {
                                         for (key, prop) in shared {
                                             inertia.share(key, prop.rescue());
@@ -414,12 +406,12 @@ impl RootPage<'_> {
         self.0.data
     }
 
-    pub fn body(&self) -> HtmlString {
-        HtmlString::new(self.0.body)
+    pub fn body(&self) -> Html {
+        Html::raw(self.0.body)
     }
 
-    pub fn head(&self) -> HtmlString {
-        HtmlString::new(self.1)
+    pub fn head(&self) -> Html {
+        Html::raw(self.1)
     }
 
     pub fn view(&self, name: &str) -> View {
@@ -431,8 +423,8 @@ impl RootPage<'_> {
             "page",
             serde_json::to_value(self.0.page).expect("Inertia 页面必须是 JSON 数据"),
         )
-        .with("inertia", self.0.body)
-        .with("inertia_head", self.head().to_string())
+        .with_html("inertia", self.body())
+        .with_html("inertia_head", self.head())
     }
 }
 

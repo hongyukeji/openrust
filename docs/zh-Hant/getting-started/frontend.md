@@ -37,6 +37,8 @@ pub fn register() -> Result<(), RoutingError> {
 
 建立 `resources/views/app.blade.html`，在 `<head>` 插入 `{!! $inertia_head !!}`，在正文插入 `{!! $inertia !!}`。首次造訪時配接器會渲染根視圖，後續 Inertia 請求會回傳頁面 JSON。預設資源版本使用 Vite 清單雜湊。測試中可使用 `response.assert_inertia().component("Pages/Index").equals("name", "Ada")` 檢查兩種回應。
 
+實作 `Middleware::share` 時使用 `&Request` 讀取共享屬性。自訂 `Middleware::root_view` 回傳 `Result<Html, HttpError>`，可使用 `RootPage::body`、`RootPage::head` 和 `RootPage::view`。正文和頁首為可信的 `Html` 值，也可透過一般 Blade 輸出標籤呈現。
+
 根 Blade 版面可以讀取目前 Web 請求的查詢參數及暫存輸入。版面含一般 HTML 表單時，使用 `@csrf` 產生權杖欄位。
 
 ## 直接頁面和屬性修飾器 {#page-props}

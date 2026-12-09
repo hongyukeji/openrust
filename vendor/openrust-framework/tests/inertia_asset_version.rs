@@ -8,13 +8,9 @@ use std::{
 
 use openrust::{
     foundation::configuration::Routing,
-    http::HttpError,
+    http::{Html, HttpError},
     inertia::{self, Page, RootPage},
     routing::Router,
-    support::{
-        HtmlString,
-        facades::{Facade as _, View},
-    },
     testing::{MakesHttpRequests, TestApp},
 };
 use serde_json::json;
@@ -24,17 +20,15 @@ impl inertia::Middleware for Pages {}
 
 struct Alternate;
 impl inertia::Middleware for Alternate {
-    fn root_view(&self, root: &RootPage<'_>) -> Result<HtmlString, HttpError> {
+    fn root_view(&self, root: &RootPage<'_>) -> Result<Html, HttpError> {
         assert_eq!(root.page().component, "Pages/Alternate");
         assert!(!root.ssr());
         assert_eq!(root.view_data()["theme"], "contrast");
-        Ok(HtmlString::new(
-            View::get_facade_root()?.render_view(
-                root.view("layouts.alternate")
-                    .with("mount", root.body().to_string())
-                    .with("header", root.head().to_string()),
-            )?,
-        ))
+        Ok(root
+            .view("layouts.alternate")
+            .with_html("mount", root.body())
+            .with_html("header", root.head())
+            .render()?)
     }
 }
 
@@ -79,7 +73,7 @@ fn fixture<const DEBUG: bool>() -> TestApp {
     fs::create_dir_all(&layouts).unwrap();
     fs::write(
         layouts.join("alternate.blade.html"),
-        "<html><head>{!! $header !!}</head><body><main>{{ $theme }}</main>{!! $mount !!}</body></html>",
+        "<html><head>{{ $header }}</head><body><main>{{ $theme }}</main>{{ $mount }}</body></html>",
     )
     .unwrap();
     fixture

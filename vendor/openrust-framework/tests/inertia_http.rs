@@ -22,7 +22,7 @@ impl Middleware for Pages {
         Some("assets-1".into())
     }
 
-    async fn share(&self, _: &mut openrust::http::Request) -> Result<Props, HttpError> {
+    async fn share(&self, _: &openrust::http::Request) -> Result<Props, HttpError> {
         Ok(props! { shared => "site" })
     }
 }

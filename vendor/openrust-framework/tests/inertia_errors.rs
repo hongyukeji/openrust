@@ -22,7 +22,7 @@ impl Middleware for Pages {
         Some("Pages/Error")
     }
 
-    async fn share(&self, request: &mut Request) -> Result<Props, HttpError> {
+    async fn share(&self, request: &Request) -> Result<Props, HttpError> {
         let mut props = props! { message => "Shared message" };
         if request.path() == "broken-prop" {
             props.insert(

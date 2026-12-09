@@ -19,7 +19,7 @@ impl Middleware for Pages {
         Some("current".into())
     }
 
-    async fn share(&self, _: &mut Request) -> Result<Props, HttpError> {
+    async fn share(&self, _: &Request) -> Result<Props, HttpError> {
         Ok(props! { language => "en" })
     }
 }

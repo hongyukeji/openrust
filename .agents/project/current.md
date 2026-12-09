@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+Inertia 中间件的只读 Request、原生 Html 根视图及可信正文和头部已通过 HTTP 消费者和三语验收。 [根视图验收](audits/00-02/lr-02-http-testing.md#inertia-根-blade-请求作用域)
+
 ### LR-01 骨架、容器与启动
 
 P0、P1、P2 的 macOS 定向验收可复用。组合复验发现 Prelude 改动影响用户套件安装，修复 `adb706d4a` 后已重跑完整 `init:full` 首装与幂等流程。嵌入式 Schema 已完成三库 macOS Artisan 与 HTTP 验收，当前源码复验通过。后续继续按所属批次核对显式 Artisan 与上游直接命令、Tokio／dotenv 时序、现有作用域签名、跨子系统 Registrar 与编译期发现、完整 Prelude、频道范例和 Inertia。最终组合与关停排空进入 REL-V01。 [启动与组合验收](audits/00-02/lr-01-health-routing.md#组合复验与用户套件安装修复) · [容器验收](audits/00-02/lr-01-macos-container.md) · [默认骨架验收](audits/00-02/lr-01-macos-skeleton.md) · [嵌入 Schema 验收](audits/02-06/README.md#编译嵌入数据库-schema)

@@ -266,6 +266,8 @@ macOS ARM64、Rust 1.95.0。异常页与验证内核 5 项、Inertia 和 Sanctum
 
 ## Inertia 根 Blade 请求作用域
 
+从 `7d20a5120c003d7825232cb92a1c73c8c13afc2a` 接续，对齐固定上游 `Middleware::share(&Request)`、`Middleware::root_view` 及 `RootPage::body/head` 原生 Html 契约。根视图使用 View::render，页面正文和头部使用可信 Html 绑定，保留请求作用域和错误管线。Rust 1.95.0／WSL2 启用 inertia 运行 `inertia_asset_version`、`inertia_http`、`inertia_errors`、`inertia_props`、`inertia_navigation` 共 22 项通过，实际 HTTP 覆盖普通 Blade 输出、历史 raw 输出、错误页、部分刷新、会话和资源版本。三语文档构建及六项浏览器检查通过。证据脚本 `target/tmp/rel-v01-wsl/lr01-inertia-middleware/`。
+
 以真实 HTTP 在根 Blade 的 `@csrf` 复现 500，定位为初版 Inertia 根模板经同步视图工厂直接渲染，未携带 HTTP 请求数据。保持 `Middleware::root_view` 的同步应用接口，协议包添加默认兼容的异步根视图接线。首次页面将已有页面数据按所有权传给原生 Blade 工作者，无需重新克隆页面属性或请求正文。普通 Blade 和 Inertia 根模板共用已存在的请求查询通道和上下文快照。实际验证 `@csrf` 使用真实会话令牌，查询和旧输入来自对应请求。JSON 页仍走协议 JSON，SSR 和异常根页复用同一渲染。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。Inertia 组合 12 项、Sanctum 组合 12 项、默认 Blade 与 Head 回归 12 项均通过。三语实例经实际 Artisan 3 项。真实 TCP 使用根模板生成的令牌及真实 Cookie 通过表单 POST、302、版本冲突、错误读取与闪存老化，额外验证普通和协议 404、JSON 协商及 SIGINT 退出 0。范围格式、定向 Clippy（既有三类基线排除）、三语三个锚点及 12 项浏览器验收通过。正式源码没有首轮派生包的文档缺失警告。证据位于 `target/tmp/lr02-inertia-root-view/`，临时应用文件及站点产物已清理。
