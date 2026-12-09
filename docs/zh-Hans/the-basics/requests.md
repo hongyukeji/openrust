@@ -311,7 +311,7 @@ async fn guide(request: Request) -> Response {
 
 HTTP 服务将原生请求交给 `Kernel::handle_transport`，由它调用 `Request::from_http` 建立框架请求。可信代理处理和方法覆盖在本次请求的生命周期内执行。
 
-用 `Request::from_http(native)` 和 `request.into_http()` 在框架与原生 HTTP 中间件之间移交同一个请求。往返转换保留已解析的输入、上传文件和请求扩展。`load_input().await?` 在配置的正文限额内读取输入。`content()` 读取已缓存的原始字节，multipart 请求返回 `None`。已解析的 multipart 数据和上传文件句柄通过请求扩展移交。 往返转换适用于正文和请求目标保持原样的请求。路由绑定、会话借用等应用生命周期状态由原框架请求持有。
+用 `Request::from_http(native)` 和 `request.into_http()` 在框架与原生 HTTP 中间件之间移交同一个请求。往返转换保留已解析的输入、上传文件和请求扩展。`load_input().await?` 在配置的正文限额内读取输入。`content()` 读取已缓存的原始字节，multipart 请求返回 `None`。中间件改写 `Content-Type` 后，已读取正文的分类保持稳定。已解析的 multipart 数据和上传文件句柄通过请求扩展移交。 往返转换适用于正文和请求目标保持原样的请求。路由绑定、会话借用等应用生命周期状态由原框架请求持有。
 
 `uri()` 和 `original_uri()` 返回原始请求目标，保留 Axum 挂载前缀和原始查询串。`effective_uri()` 返回用于应用路由的 URI，其来源由可信代理策略确定。
 

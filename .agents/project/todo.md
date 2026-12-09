@@ -95,6 +95,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [ ] **并发失效后的会话保存**。数据库、数组、文件和 Redis 已接入条件更新，加密包装转交写入模式。WSL2 已通过三个数据库的存储契约、加密数组／文件／Redis 的真实 HTTP 及三语文档验收。继续 macOS 本机及 REL-V01 平台组合验收。 [会话条件写入验收](audits/00-02/lr-02-http-testing.md#并发失效后的会话保存)
 
 - [x] **传输包装器正文超限**。缓冲和流式路由保留 413 与普通读取失败的 400 分类，覆盖实际 Webhook 注册路由及三语文档。 [正文超限验收](audits/00-02/lr-02-routing.md#传输包装器正文超限)
+- [ ] **已读取正文的类型**。原生 `content()` 和传输往返已通过 WSL2 真实 HTTP、Webhook 注册路由及三语文档验收。继续 macOS 本机与 REL-V01 复验。 [正文验收](audits/00-02/lr-02-routing.md#已读取正文的类型)
 
 - [x] **Axum 挂载前的回调目标**。Webhook 验签保留原始路径、查询编码和重复参数，经实际 TCP 与三语文档验证。 [原始请求目标验收](audits/00-02/lr-02-routing.md#axum-挂载前的原始请求目标)
 

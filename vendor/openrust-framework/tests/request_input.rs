@@ -1,7 +1,7 @@
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
 use axum::{extract::State, handler::Handler as _};
-use http::Response as NativeResponse;
+use http::{HeaderValue, Response as NativeResponse};
 use openrust::{
     contracts::{container::Container as _, foundation::Application as _, http::Kernel as _},
     foundation::{
@@ -2496,16 +2496,37 @@ async fn native_input_round_trip(mut request: Request) -> Result<Response, HttpE
     request.merge(json!({"added": true})).await?;
     request.extensions_mut().insert(43_u32);
 
-    let mut native = request.into_http();
-    let multipart = native.headers()["content-type"]
+    let content_type = request.headers()["content-type"].clone();
+    let multipart = content_type
         .to_str()
         .unwrap()
         .starts_with("multipart/form-data");
+    let original = request.body_bytes().await?;
+    let replacement = if multipart {
+        "application/json"
+    } else {
+        "multipart/form-data; boundary=forwarded"
+    };
+    request
+        .headers_mut()
+        .insert("content-type", HeaderValue::from_static(replacement));
+    assert_eq!(request.content(), (!multipart).then_some(&original));
+
+    let mut native = request.into_http();
+    assert_eq!(native.headers()["content-type"], replacement);
     if multipart {
         let body = std::mem::take(native.body_mut());
         assert!(axum::body::to_bytes(body, 0).await.unwrap().is_empty());
+    } else {
+        let body = std::mem::take(native.body_mut());
+        let replayed = axum::body::to_bytes(body, original.len()).await.unwrap();
+        assert_eq!(replayed, original);
+        *native.body_mut() = Body::from(replayed);
     }
     let mut request = Request::from_http(native);
+    assert_eq!(request.content(), (!multipart).then_some(&original));
+    assert_eq!(request.body_bytes().await?, original);
+    request.headers_mut().insert("content-type", content_type);
     request.load_input().await?;
     let contents = request
         .content()

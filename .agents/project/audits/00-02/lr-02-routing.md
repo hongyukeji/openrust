@@ -379,6 +379,12 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧版通过实际 TCP 复现混合�
 
 macOS ARM64、Rust 1.95 隔离验收：默认 48 项，可选 inertia＋sanctum 45 项，均无失败。HTTP 实测包含 JSON、URL 编码表单和真实 multipart 的往返、扩展、原始字节和缓存转换只执行一次；覆盖未读正文、大小限制与按值/借用处理器。TestApp 请求消费者回归 23 项通过、1 项由父测试安排的子进程入口标记忽略。实际 `main artisan test` 编译并执行三语文档原例 3 项通过。全工作区 fmt 与严格 all-targets Clippy、站点构建、12 项浏览器检查及三语锚点通过。可选组合和严格 Clippy 的首次运行分别触发磁盘守卫，释放 19,237,965,824 与 18,659,733,504 字节后重跑通过，中断运行未计入结果。Artisan 首次运行的三项消费者通过后因验收脚本被编辑导致外层退出失败，冻结脚本后重跑并以退出 0 的记录为准。证据见 `target/tmp/lr02-native-request-roundtrip/`。
 
+### 已读取正文的类型
+
+固定 Laravel Rust `7837d40d8` 的 `Request::content()` 根据已载入的正文状态返回字节，`into_http` 按相同状态决定是否转交原生正文。OpenRust 将字节读取时的 multipart 分类保存在有界缓存中，转换时以实际解析结果判定 multipart 文件和表单的移交。中间件在阅读后改写 `Content-Type` 时，`content()` 和原生传输继续使用已读取的状态。Webhook 控制器使用有界 `body_bytes_with_limit`，保留回调收到的原始字节。 [固定请求实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/request.rs)
+
+基于 `62693bac5` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 使用锁定依赖验收。框架 `request_input` 和 `request_body_limits` 通过 59 项，验证改写媒体类型后的 JSON、表单和 multipart 实际 TCP 往返，原生正文、上传句柄、字节限额与失败缓存均通过。Webhook Client `factories` 通过 18 项，覆盖已注册路由的原始目标、回调限额和无效签名短路。全工作区格式、三语站点构建和 `/`、`/docs/` 的 6 项浏览器检查通过。本次未重跑内容审核供应商联调、全仓严格 Clippy 或平台组合。日志见 `target/tmp/rel-v01-wsl/lr02-buffered-content/`。
+
 ## 原生 Accept 内容协商
 
 对照 Laravel Rust `7837d40d8` 的 `docs/requests.md#content-negotiation` 与 `crates/http/src/http/request.rs` 中 `acceptable_types`、`accepts`、`prefers`、`wants_json`。由所有 Accept 字段按质量值排序，稳定保留同权重顺序，排除零权重并支持常用文件扩展名、通配符和结构化媒体后缀。复用已有符合引号边界的标头分割，避免把引号中的逗号或分号当成媒体类型或参数分隔符。固定版使用普通分割，本批用带引号的复合参数真实请求验证了语言适配。框架 Request 和门面公开 `acceptable_types`；原 PHP 风格的 `get_acceptable_content_types`、`format` 与 `matches_type` 保留独立兼容行为。

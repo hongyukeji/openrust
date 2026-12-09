@@ -82,6 +82,7 @@ pub(super) enum RawBody {
     #[default]
     Unread,
     Ready(Bytes),
+    Multipart(Bytes),
     Failed(InputFailure),
 }
 
@@ -144,6 +145,7 @@ pub(super) struct Payload {
     file_indices: Value,
     files: Vec<UploadedFile>,
     counts: FormCounts,
+    pub(super) multipart: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -164,6 +166,7 @@ impl Payload {
                 parts: count,
                 ..FormCounts::default()
             },
+            multipart: false,
         }
     }
 
@@ -246,7 +249,7 @@ impl Request {
             .and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.to_ascii_lowercase().starts_with("text/plain"));
         if plain_text {
-            let RawBody::Ready(bytes) = &self.raw_input else {
+            let (RawBody::Ready(bytes) | RawBody::Multipart(bytes)) = &self.raw_input else {
                 return None;
             };
             return std::str::from_utf8(bytes)
@@ -368,7 +371,7 @@ impl Request {
         }
 
         let inspectable = !native
-            || matches!(self.raw_input, RawBody::Ready(_))
+            || matches!(self.raw_input, RawBody::Ready(_) | RawBody::Multipart(_))
             || self.declared_content_length().is_some()
             || self.buffer_limit() == usize::MAX;
         let form = multipart || media.eq_ignore_ascii_case("application/x-www-form-urlencoded");
@@ -817,7 +820,7 @@ impl Request {
                 let mut value = crate::validation::project_wide_json_numbers(&bytes)
                     .ok_or(HttpError::InvalidRequest)?;
                 self.apply_input_transforms(&mut value)?;
-                let RawBody::Ready(raw) = &self.raw_input else {
+                let (RawBody::Ready(raw) | RawBody::Multipart(raw)) = &self.raw_input else {
                     unreachable!("已读取原始正文");
                 };
                 Ok(JsonDecodeInput {
@@ -831,7 +834,7 @@ impl Request {
 
     pub(crate) fn buffered_json_decode_input(&self) -> Result<JsonDecodeInput<'_>, HttpError> {
         let raw = match &self.raw_input {
-            RawBody::Ready(raw) => raw,
+            RawBody::Ready(raw) | RawBody::Multipart(raw) => raw,
             RawBody::Failed(error) => return Err(error.clone().into()),
             RawBody::Unread => {
                 return Err(crate::error::fail("读取 JSON 前请先调用 load_input").into());
@@ -861,7 +864,7 @@ impl Request {
         let Some(Ok(JsonDocument::Value(_, Some(updated)))) = &self.json_input else {
             return None;
         };
-        let RawBody::Ready(raw) = &self.raw_input else {
+        let (RawBody::Ready(raw) | RawBody::Multipart(raw)) = &self.raw_input else {
             return None;
         };
         Some((raw.as_ref(), updated.as_slice()))
@@ -978,7 +981,7 @@ impl Request {
             return Ok(bytes);
         }
         let result = collect(self.take_raw_body(), limit).await;
-        self.finish_body_read(result)
+        self.finish_body_read(result, self.is_multipart_content_type())
     }
 
     /// 有界读取原始正文并复用缓存；较小限制同样适用于已读取的正文。
@@ -989,13 +992,13 @@ impl Request {
             return Ok(bytes);
         }
         let result = collect(self.take_raw_body(), limit).await;
-        self.finish_body_read(result)
+        self.finish_body_read(result, self.is_multipart_content_type())
     }
 
     // 共享同步检查及写回，保留两个 async 入口而不增加 Future 嵌套或装箱。
     fn prepare_body_read(&mut self, limit: usize) -> Result<Option<Bytes>, HttpError> {
         match &self.raw_input {
-            RawBody::Ready(bytes) => {
+            RawBody::Ready(bytes) | RawBody::Multipart(bytes) => {
                 return if bytes.len() <= limit {
                     Ok(Some(bytes.clone()))
                 } else {
@@ -1016,11 +1019,16 @@ impl Request {
     fn finish_body_read(
         &mut self,
         result: Result<Bytes, InputFailure>,
+        multipart: bool,
     ) -> Result<Bytes, HttpError> {
         match result {
             Ok(bytes) => {
                 *self.body_mut() = Body::from(bytes.clone());
-                self.raw_input = RawBody::Ready(bytes.clone());
+                self.raw_input = if multipart {
+                    RawBody::Multipart(bytes.clone())
+                } else {
+                    RawBody::Ready(bytes.clone())
+                };
                 Ok(bytes)
             }
             Err(error) => {
@@ -1067,7 +1075,7 @@ impl Request {
             .zip(text_limit)
             .is_some_and(|(input, limit)| input.counts.text_bytes > limit);
         if self.declared_body_exceeds(bytes)
-            || matches!(&self.raw_input, RawBody::Ready(body) if body.len() > bytes)
+            || matches!(&self.raw_input, RawBody::Ready(body) | RawBody::Multipart(body) if body.len() > bytes)
             || text_exceeds
         {
             return Err(crate::http::abort(
@@ -1328,6 +1336,14 @@ impl Request {
             .to_ascii_lowercase())
     }
 
+    fn is_multipart_content_type(&self) -> bool {
+        self.try_header("content-type")
+            .ok()
+            .flatten()
+            .and_then(|value| value.split(';').next())
+            .is_some_and(|media| media.trim().eq_ignore_ascii_case("multipart/form-data"))
+    }
+
     async fn parse_payload(&mut self) -> Result<Payload, InputFailure> {
         let media = self.media_type()?;
         if is_json_media(&media) {
@@ -1360,8 +1376,11 @@ impl Request {
         let limits = self.form_limits;
         let text_limit = self.multipart_text_limit();
         if let Some(bytes) = self.prepare_body_read(limit)? {
+            let raw = bytes.clone();
             let stream = stream::once(async move { Ok::<_, axum::Error>(bytes) });
-            return parse_multipart(stream, boundary, limits, text_limit).await;
+            let payload = parse_multipart(stream, boundary, limits, text_limit).await?;
+            self.raw_input = RawBody::Multipart(raw);
+            return Ok(payload);
         }
 
         let body = Body::new(http_body_util::Limited::new(self.take_raw_body(), limit));
@@ -1383,7 +1402,7 @@ impl Request {
         .await;
         match result {
             Ok(payload) => {
-                self.finish_body_read(Ok(buffer.finish()))?;
+                self.finish_body_read(Ok(buffer.finish()), true)?;
                 Ok(payload)
             }
             Err(error) => {
@@ -1530,6 +1549,7 @@ async fn parse_multipart(
         file_indices,
         files,
         counts,
+        multipart: true,
     })
 }
 

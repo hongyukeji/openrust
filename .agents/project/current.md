@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+已读取正文保存普通字节或 multipart 的分类，原生 HTTP 往返沿用读取状态。 [正文验收](audits/00-02/lr-02-routing.md#已读取正文的类型)
+
 请求实例已接入无参数的绝对验签，原生 HTTP 中间件提供路由级忽略项及类型化 403。原本显式选择签名模式的请求方法迁到 `try_has_valid_signature`。 [请求验签](audits/00-02/lr-02-routing.md#原生请求签名验证)
 
 请求实例的 `cookie(name)` 按字面名称读取字符串，Web 路由可读取解密值。需要应用 Cookie 集合时使用 `cookie_input`。 [Cookie 验收](audits/00-02/lr-02-routing.md#原生请求-cookie)

@@ -113,7 +113,7 @@ impl Request {
 
     pub(in crate::http) fn for_tower_layer(&mut self) -> NativeRequest<Body> {
         let body = match &self.raw_input {
-            RawBody::Ready(bytes) => Body::from(bytes.clone()),
+            RawBody::Ready(bytes) | RawBody::Multipart(bytes) => Body::from(bytes.clone()),
             _ => self.take_raw_body(),
         };
         NativeRequest::from_parts(self.parts.clone(), body)
@@ -130,10 +130,7 @@ impl Request {
         if self.parts.headers != parts.headers {
             self.invalidate_header_caches();
         }
-        let multipart_parsed = self.payload_input.as_ref().is_some_and(Result::is_ok)
-            && self
-                .media_type()
-                .is_ok_and(|media| media == "multipart/form-data")
+        let multipart_parsed = self.has_parsed_multipart()
             && self.parts.headers.get(http::header::CONTENT_TYPE)
                 == parts.headers.get(http::header::CONTENT_TYPE);
         if !multipart_parsed || !body.is_end_stream() {
@@ -171,13 +168,9 @@ impl Request {
 
     /// 移交原生请求及其输入缓存。已解析的 multipart 文件随扩展转交。
     pub fn into_http(mut self) -> NativeRequest<Body> {
-        let multipart = self.payload_input.as_ref().is_some_and(Result::is_ok)
-            && self
-                .media_type()
-                .is_ok_and(|media| media == "multipart/form-data");
-        if multipart {
+        if self.has_parsed_multipart() {
             *self.body_mut() = Body::empty();
-        } else if let RawBody::Ready(bytes) = &self.raw_input {
+        } else if let RawBody::Ready(bytes) | RawBody::Multipart(bytes) = &self.raw_input {
             let body = Body::from(bytes.clone());
             *self.body_mut() = body;
         }
@@ -208,14 +201,18 @@ impl Request {
     }
 
     /// 返回已经读取的原始正文。尚未读取或 multipart 请求返回 `None`。
-    pub fn content(&self) -> Option<&Bytes> {
-        let RawBody::Ready(bytes) = &self.raw_input else {
-            return None;
-        };
-        (!self
-            .media_type()
-            .is_ok_and(|media| media == "multipart/form-data"))
-        .then_some(bytes)
+    pub const fn content(&self) -> Option<&Bytes> {
+        match &self.raw_input {
+            RawBody::Ready(bytes) => Some(bytes),
+            _ => None,
+        }
+    }
+
+    fn has_parsed_multipart(&self) -> bool {
+        self.payload_input
+            .as_ref()
+            .and_then(|payload| payload.as_ref().ok())
+            .is_some_and(|payload| payload.multipart)
     }
 
     /// Returns the transport protocol version.
