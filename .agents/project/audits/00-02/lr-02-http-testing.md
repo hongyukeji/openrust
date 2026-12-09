@@ -765,6 +765,10 @@ WSL2 Linux x86_64／Rust 1.95.0，经构建守卫运行 `cargo test --locked --o
 
 最终夹具使用 Schema Builder 创建与骨架迁移一致的 `last_activity` 整数列和索引。重新在上述三库运行 `cargo test --locked --offline -p openrust-framework --test session_clock_contract -- --nocapture`，5 项全部通过。接续使用 `target/tmp/rel-v01-wsl/session-candidate/session-clock-three-db-schema.patch`，SHA-256 为 `388d034739cfb6115d7197ca29f15d11af8cf7cb06a712b7c45dc684357ae487`，通过 `rustfmt --check` 和 `git apply --check --whitespace=error`。日志 `target/tmp/rel-v01-wsl/session-clock-three-db-schema.log`。macOS 本机验收、正式合入和 REL-V01 保持开放。
 
+2026-12-10，以 `f4711446fc519bd220d238c46c3cd28df50b9670` 重制候选，合并时保留当前主线的会话条件写入和应用时钟。三库夹具使用 `Application::travel_to` 控制所属应用时钟，通过 `first_row` 读取实际存储行。WSL2、Rust 1.95.0 下运行 `cargo test --locked --offline -p openrust-framework --test session_clock_contract --test session_http`，通过 5 项截止值消费者与 19 项 HTTP 回归。SQLite、PostgreSQL 18.7、MySQL 8.4.13 均在截止秒保留旧会话，超过一秒后无法读取旧载荷且 Artisan 清理过期记录。数组应用隔离、文件实际修改时间与 Redis 8.10.3 条件写入回归也通过。
+
+候选三语站点构建、六次浏览器访问和影响文件格式检查通过。补丁与日志位于 `target/tmp/rel-v01-wsl/lr02-session-clock-current/`。`session-clock.patch` 的 SHA-256 为 `8ebde7b2f48224db65e11191c7182eb1dfe533cbab227daae405ec2b695267e0`，通过 `git apply --check --whitespace=error`。macOS 本机复验、候选合入及 REL-V01 仍开放。
+
 #### 并发失效后的会话保存
 
 固定 Laravel Rust 的会话中间件依据首次读取是否取得载荷，向 `SessionStore::write` 传递 `Write::Existing` 或 `Write::New`。数据库仅对前者执行按 ID 更新，Redis 使用 `SET XX`。上游 `tests/session_database.rs` 用两个并行 HTTP 请求断言，先开始的请求在退出完成后返回时，原会话 ID 仍无持久记录。 [固定存储契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/session/store.rs) · [固定数据库消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/session_database.rs)

@@ -62,7 +62,7 @@ TestResponse 的 `assert_redirect()` 采用固定上游的 3xx 与可读取 Loca
 
 启动前服务替换候选已更新到 `3a18631b1`，在 WSL2／Rust 1.95.0 下通过 10 项消费者与容器回归，并验证 `TestApp::instance` 的启动顺序。候选三语站点通过浏览器检查，macOS 本机复验后合入。原生应用时钟已由 `661ecc440` 合入，后续复验留在平台待办。 [服务替换验收](audits/00-02/lr-02-http-testing.md#应用服务替换候选) · [应用时钟验收](audits/07-01/README.md#应用原生时间位移)
 
-会话时钟和过期边界的隔离候选已在 WSL2 Linux x86_64／Rust 1.95.0 通过 SQLite、MySQL、PostgreSQL 的 HTTP 和 Artisan 回归，并通过数组隔离和文件清理。接通 macOS 后由 LR-02 维护者复验并合入。并发失效后的会话保存按单独的固定上游契约接续。 [三库验收与补丁](audits/00-02/lr-02-http-testing.md#三库消费者复验) · [并发保存差异](audits/00-02/lr-02-http-testing.md#并发失效后的会话保存)
+会话时钟和过期边界的候选已更新到 `f4711446f`，保留主线的条件保存。WSL2 验证三库 HTTP 读取和 Artisan 清理使用相同截止值，数组、文件及会话并发回归共通过 24 项。macOS 本机复验后合入。 [三库验收与补丁](audits/00-02/lr-02-http-testing.md#三库消费者复验) · [并发保存验收](audits/00-02/lr-02-http-testing.md#并发失效后的会话保存)
 
 | 工作项 | 接手点与证据 |
 | --- | --- |
