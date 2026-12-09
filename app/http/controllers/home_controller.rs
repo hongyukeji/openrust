@@ -62,13 +62,13 @@ impl HomeController {
             let heading = Lang::get("welcome.heading", &Default::default(), None)?;
             let description = Lang::get(
                 "welcome.description",
-                &[("name".to_owned(), name.clone())].into(),
+                &[("name".to_owned(), name)].into(),
                 None,
             )?;
             let documentation = Lang::get("welcome.documentation", &Default::default(), None)?;
             let docs_locale = Lang::get("welcome.documentation_locale", &Default::default(), None)?;
             let page = inertia::render("Welcome", inertia::props! {
-                name, locale => locale.clone(), heading, description, documentation,
+                locale => locale.clone(), heading, description, documentation,
                 documentationUrl => format!("{}/blob/master/docs/{docs_locale}/README.md", openrust::foundation::Application::REPOSITORY),
             }).with_view_data("locale", &locale);
             return Ok(page.to_response(request).await?.with_headers(headers));

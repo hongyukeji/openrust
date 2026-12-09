@@ -15,6 +15,52 @@ fn database(app: &Application) -> Connection {
         .unwrap()
 }
 
+#[cfg(feature = "inertia")]
+#[tokio::test]
+async fn starter_inertia_pages_share_the_application_name_and_session_status() {
+    use serde_json::{Value, json};
+
+    let public = std::env::temp_dir().join(openrust::support::Str::random(20));
+    let app = app::testing::configure()
+        .with_envs([
+            ("APP_NAME", "Inertia starter"),
+            ("APP_PUBLIC_PATH", public.to_str().unwrap()),
+            ("INERTIA_HOME", "true"),
+        ])
+        .create()
+        .unwrap();
+
+    for (path, code, component, session, status) in [
+        (
+            "/",
+            200,
+            "Welcome",
+            json!({"status": "Saved"}),
+            json!("Saved"),
+        ),
+        (
+            "/missing-page",
+            404,
+            "Error",
+            json!({"status": "Notice"}),
+            json!("Notice"),
+        ),
+        ("/", 200, "Welcome", json!({"status": 123}), Value::Null),
+        ("/", 200, "Welcome", json!({}), Value::Null),
+    ] {
+        let response = MakesHttpRequests::get(&app, path)
+            .header("x-inertia", "true")
+            .header("accept", "text/html")
+            .with_session(session)
+            .await;
+        response.assert_status(code);
+        let page = response.json::<Value>().unwrap();
+        assert_eq!(page["component"], component);
+        assert_eq!(page["props"]["name"], "Inertia starter");
+        assert_eq!(page["props"]["status"], status);
+    }
+}
+
 #[openrust::test]
 async fn starter_factory_shares_the_http_and_artisan_application(app: Application) {
     assert_eq!(Config::string("app.env").unwrap(), "testing");

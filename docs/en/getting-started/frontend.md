@@ -8,6 +8,8 @@ The application skeleton includes a React and Vite entry at `resources/js/app.ts
 
 With `INERTIA_HOME=true`, the skeleton also uses `resources/js/pages/Error.tsx` for Web errors, including unmatched pages. The response preserves the HTTP error status. API errors continue to use JSON.
 
+The application’s Inertia middleware shares `name` from `APP_NAME` and `status` from the current session with Web pages. Flash a string under the `status` key to pass a one-request message to the next page. Pages receive `null` when there is no string status.
+
 ## Available entry points {#available-entry-points}
 
 See [Views](../the-basics/views.md) for Blade and [Asset Bundling / Vite](../the-basics/vite.md) for asset manifests and development-server integration.

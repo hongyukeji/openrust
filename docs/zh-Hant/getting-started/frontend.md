@@ -8,6 +8,8 @@
 
 設定 `INERTIA_HOME=true` 後，骨架也使用 `resources/js/pages/Error.tsx` 呈現 Web 錯誤，包括未配對的頁面。回應保留 HTTP 錯誤狀態碼，API 錯誤繼續使用 JSON。
 
+應用程式的 Inertia 中介層為 Web 頁面共用 `name` 和 `status`，分別讀取 `APP_NAME` 和目前會話。可將字串閃存到 `status` 鍵，供下一次請求的頁面讀取。會話沒有字串狀態時，頁面會收到 `null`。
+
 ## 可用入口 {#available-entry-points}
 
 Blade 用法見[視圖](../the-basics/views.md)，資源清單與開發伺服器整合見[資源建置 / Vite](../the-basics/vite.md)。

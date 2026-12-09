@@ -8,6 +8,8 @@
 
 设置 `INERTIA_HOME=true` 后，骨架也使用 `resources/js/pages/Error.tsx` 呈现 Web 错误，包括未匹配的页面。响应保留 HTTP 错误状态码，API 错误继续使用 JSON。
 
+应用的 Inertia 中间件为 Web 页面共享 `name` 和 `status`，分别读取 `APP_NAME` 和当前会话。可将字符串闪存到 `status` 键，供下一次请求的页面读取。会话没有字符串状态时，页面会收到 `null`。
+
 ## 可用入口 {#available-entry-points}
 
 Blade 用法见[视图](../the-basics/views.md)，资源清单和开发服务器接入见[资源构建 / Vite](../the-basics/vite.md)。
