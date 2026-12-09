@@ -68,11 +68,13 @@ fn fixture() -> TestApp {
                 ("app".into(), json!({"name":"Example","locale":"en","fallback_locale":"en","key":"a".repeat(32)})),
                 ("session".into(), json!({"driver":"array"})),
             ].into()))
+            .with_middleware(|middleware| {
+                middleware.web(|web| { web.append(inertia::middleware(Pages)); });
+            })
             .with_routing(Routing::default().web(|router: &mut Router| {
-                let middleware = inertia::middleware(Pages);
-                router.inertia("/about", "Pages/About")?.middleware(middleware.clone());
-                router.get("/dashboard", dashboard)?.middleware(middleware.clone());
-                router.get("/delivery", delivery)?.middleware(middleware);
+                router.inertia("/about", "Pages/About")?;
+                router.get("/dashboard", dashboard)?;
+                router.get("/delivery", delivery)?;
                 Ok(())
             }))
     }).unwrap();
@@ -149,6 +151,72 @@ async fn direct_page_routes_keep_method_and_named_action_metadata() {
         .expect("direct page registered");
     assert_eq!(route.action, "inertia Pages/About");
     assert_eq!(route.method, "GET|HEAD");
+}
+
+struct GroupMarker(&'static str);
+
+impl openrust::contracts::http::Middleware for GroupMarker {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: openrust::http::Next<'a>,
+    ) -> openrust::http::HttpFuture<'a, Result<openrust::http::Response, HttpError>> {
+        Box::pin(async move {
+            let session = request.session().is_ok();
+            Ok(next.run(request).await.header(
+                self.0.parse().unwrap(),
+                if session { "session" } else { "no-session" }
+                    .parse()
+                    .unwrap(),
+            ))
+        })
+    }
+}
+
+#[tokio::test]
+async fn configured_groups_keep_the_default_stack_and_are_isolated() {
+    let mut fixture = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        json!({"name":"Example","locale":"en","key":"a".repeat(32)}),
+                    ),
+                    ("session".into(), json!({"driver":"array"})),
+                ]
+                .into())
+            })
+            .with_middleware(|middleware| {
+                middleware.web(|web| {
+                    web.prepend(GroupMarker("x-web-before"))
+                        .append(GroupMarker("x-web-after"));
+                });
+                middleware.api(|api| {
+                    api.append(GroupMarker("x-api"));
+                });
+            })
+            .with_routing(
+                Routing::default()
+                    .web(|router: &mut Router| {
+                        router.get("/probe", || "web")?;
+                        Ok(())
+                    })
+                    .api(|router: &mut Router| {
+                        router.get("/probe", || "api")?;
+                        Ok(())
+                    }),
+            )
+    })
+    .unwrap();
+    let web = fixture.get("/probe").await.unwrap();
+    web.assert_ok()
+        .assert_header("x-web-before", "no-session")
+        .assert_header("x-web-after", "session");
+    let api = fixture.get("/api/probe").await.unwrap();
+    api.assert_ok()
+        .assert_header("x-api", "no-session")
+        .assert_header_missing("x-web-after");
 }
 
 #[tokio::test]

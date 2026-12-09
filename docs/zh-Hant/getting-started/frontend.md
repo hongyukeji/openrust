@@ -41,6 +41,8 @@ pub fn register() -> Result<(), RoutingError> {
 
 根 Blade 版面可以讀取目前 Web 請求的查詢參數及暫存輸入。版面含一般 HTML 表單時，使用 `@csrf` 產生權杖欄位。
 
+可在 `bootstrap/app.rs` 中透過 `middleware.web(|web| { web.append(inertia::middleware(Pages)); });` 一次設定 Web 中介軟體群組，保留預設工作階段和 CSRF 中介軟體。同一設定入口也提供 `middleware.api`，支援 `prepend`。
+
 ## 直接頁面和屬性修飾器 {#page-props}
 
 只需要共用屬性的頁面可以用 `Router::inertia` 註冊 GET 和 HEAD。用 `always` 讓屬性出現在每次回應，用 `once` 讓用戶端重用屬性，用 `deep_merge` 在局部重新載入時合併巢狀值。需要傳遞明確的空值時使用 `null`。

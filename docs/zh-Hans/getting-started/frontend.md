@@ -41,6 +41,8 @@ pub fn register() -> Result<(), RoutingError> {
 
 根 Blade 布局可以读取当前 Web 请求的查询参数和闪存输入。布局包含普通 HTML 表单时，使用 `@csrf` 生成令牌字段。
 
+可在 `bootstrap/app.rs` 中通过 `middleware.web(|web| { web.append(inertia::middleware(Pages)); });` 一次配置 Web 中间件组，保留默认会话和 CSRF 中间件。同一配置入口也提供 `middleware.api`，支持 `prepend`。
+
 ## 直接页面和属性修饰器 {#page-props}
 
 只需要共享属性的页面可以用 `Router::inertia` 注册 GET 和 HEAD。用 `always` 让属性出现在每次响应中，用 `once` 让客户端复用属性，用 `deep_merge` 在局部重载时合并嵌套值。需要传递显式空值时使用 `null`。

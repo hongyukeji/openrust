@@ -41,6 +41,8 @@ The root Blade layout uses the active Web request, including query parameters an
 
 Implement `Middleware::share` with `&Request` for shared props. A custom `Middleware::root_view` returns `Result<Html, HttpError>` and can use `RootPage::body`, `RootPage::head` and `RootPage::view`. The body and head are trusted `Html` values and also render through ordinary Blade echo tags.
 
+Configure the Web middleware group once in `bootstrap/app.rs` with `middleware.web(|web| { web.append(inertia::middleware(Pages)); });`. The default session and CSRF middleware remain in the group. The same configuration API provides `middleware.api` and supports `prepend`.
+
 ## Direct pages and prop modifiers {#page-props}
 
 Use `Router::inertia` for GET and HEAD pages that need only shared props. To control how props are included, use `always` for every response, `once` for a value the client can reuse, and `deep_merge` for a nested value that should merge on partial reloads. Use `null` to send an explicit null.

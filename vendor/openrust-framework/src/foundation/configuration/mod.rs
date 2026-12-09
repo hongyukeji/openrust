@@ -7,6 +7,6 @@ mod routing;
 
 pub use application_builder::{ApplicationBuilder, BootCallbackResult};
 pub use exceptions::{Exceptions, ReportDecision, ReportThrottle};
-pub use middleware::Middleware;
+pub use middleware::{Middleware, MiddlewareGroup};
 pub(super) use routing::{CommandRoutes, RoutingConfigurator};
 pub use routing::{RouteFileRegistration, Routing};

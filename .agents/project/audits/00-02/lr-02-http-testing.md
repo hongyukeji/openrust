@@ -266,6 +266,8 @@ macOS ARM64、Rust 1.95.0。异常页与验证内核 5 项、Inertia 和 Sanctum
 
 ## Inertia 根 Blade 请求作用域
 
+从 `e60d054f14b53296f86261e742189fd9dd905d68` 接续，核对固定骨架 `src/app.rs` 通过 `middleware.web` 注册 Inertia，以及框架的 MiddlewareGroup。新增 `Middleware::web/api` 和默认组的 `append/prepend`，在配置生成 Cookie、Session、CSRF、API 限流和绑定中间件后应用调整，保留显式 `group` 的整体替换优先级。组级 `remove/replace` 与完整前端装配继续接续。Rust 1.95.0／WSL2 开启 inertia，`inertia_props` 4 项和 `inertia_navigation` 4 项通过，实际 HTTP 验证共享属性、Web 会话前后执行顺序、API 组隔离和页面协议。三语构建和六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-inertia-web-group/`。
+
 从 `7d20a5120c003d7825232cb92a1c73c8c13afc2a` 接续，对齐固定上游 `Middleware::share(&Request)`、`Middleware::root_view` 及 `RootPage::body/head` 原生 Html 契约。根视图使用 View::render，页面正文和头部使用可信 Html 绑定，保留请求作用域和错误管线。Rust 1.95.0／WSL2 启用 inertia 运行 `inertia_asset_version`、`inertia_http`、`inertia_errors`、`inertia_props`、`inertia_navigation` 共 22 项通过，实际 HTTP 覆盖普通 Blade 输出、历史 raw 输出、错误页、部分刷新、会话和资源版本。三语文档构建及六项浏览器检查通过。证据脚本 `target/tmp/rel-v01-wsl/lr01-inertia-middleware/`。
 
 以真实 HTTP 在根 Blade 的 `@csrf` 复现 500，定位为初版 Inertia 根模板经同步视图工厂直接渲染，未携带 HTTP 请求数据。保持 `Middleware::root_view` 的同步应用接口，协议包添加默认兼容的异步根视图接线。首次页面将已有页面数据按所有权传给原生 Blade 工作者，无需重新克隆页面属性或请求正文。普通 Blade 和 Inertia 根模板共用已存在的请求查询通道和上下文快照。实际验证 `@csrf` 使用真实会话令牌，查询和旧输入来自对应请求。JSON 页仍走协议 JSON，SSR 和异常根页复用同一渲染。

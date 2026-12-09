@@ -17,6 +17,30 @@ use crate::{
     view::middleware::ShareErrorsFromSession,
 };
 
+/// 对默认路由中间件组追加或前置中间件。
+#[derive(Clone, Default)]
+pub struct MiddlewareGroup {
+    before: Vec<MiddlewareEntry>,
+    after: Vec<MiddlewareEntry>,
+}
+
+impl MiddlewareGroup {
+    pub fn append(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
+        self.after.push(middleware.into());
+        self
+    }
+
+    pub fn prepend(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
+        self.before.insert(0, middleware.into());
+        self
+    }
+
+    fn apply(&self, entries: &mut Vec<MiddlewareEntry>) {
+        entries.splice(0..0, self.before.iter().cloned());
+        entries.extend(self.after.iter().cloned());
+    }
+}
+
 /// Configures global and route middleware during application assembly.
 #[derive(Clone)]
 pub struct Middleware {
@@ -35,6 +59,8 @@ pub struct Middleware {
     append_priority: Vec<(Vec<TypeId>, TypeId)>,
     default_web: bool,
     default_api: bool,
+    web_group: MiddlewareGroup,
+    api_group: MiddlewareGroup,
     api_limiter: Option<String>,
     #[cfg(feature = "sanctum")]
     stateful_api: bool,
@@ -60,6 +86,8 @@ impl Default for Middleware {
             append_priority: Vec::new(),
             default_web: true,
             default_api: true,
+            web_group: MiddlewareGroup::default(),
+            api_group: MiddlewareGroup::default(),
             api_limiter: None,
             #[cfg(feature = "sanctum")]
             stateful_api: false,
@@ -296,7 +324,11 @@ impl Middleware {
         }
         #[cfg(feature = "sanctum")]
         self.configure_stateful_api(config)?;
+        self.api_group
+            .apply(self.registry.groups.entry("api".into()).or_default());
         if !self.default_web || matches!(config.get("session.driver"), None | Some(Value::Null)) {
+            self.web_group
+                .apply(self.registry.groups.entry("web".into()).or_default());
             return Ok(());
         }
         let name = config.get("session.cookie");
@@ -325,6 +357,8 @@ impl Middleware {
             "web".into(),
             stack.into_iter().map(MiddlewareEntry::Instance).collect(),
         );
+        self.web_group
+            .apply(self.registry.groups.entry("web".into()).or_default());
         Ok(())
     }
 
@@ -442,13 +476,27 @@ impl Middleware {
         let name = name.into();
         if name == "web" {
             self.default_web = false;
+            self.web_group = MiddlewareGroup::default();
         }
         if name == "api" {
             self.default_api = false;
+            self.api_group = MiddlewareGroup::default();
         }
         self.registry
             .groups
             .insert(name, entries.into_iter().collect());
+        self
+    }
+
+    /// 调整默认 Web 中间件组，保留应用配置生成的会话和 CSRF 中间件。
+    pub fn web(&mut self, configure: impl FnOnce(&mut MiddlewareGroup)) -> &mut Self {
+        configure(&mut self.web_group);
+        self
+    }
+
+    /// 调整默认 API 中间件组。
+    pub fn api(&mut self, configure: impl FnOnce(&mut MiddlewareGroup)) -> &mut Self {
+        configure(&mut self.api_group);
         self
     }
 
