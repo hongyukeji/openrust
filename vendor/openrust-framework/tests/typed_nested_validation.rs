@@ -65,7 +65,7 @@ struct Order {
 #[validate(anyone)]
 struct Assignment {
     #[validate(
-        each(integer, rule(Rule::exists("tags", Some("id"))).message("Unknown tag at :position.")).label("tag"),
+        each(integer, rule(Rule::exists_named("tags", Some("id"))).message("Unknown tag at :position.")).label("tag"),
         bail,
         min_items(1),
         max_items(2).message("Choose at most :max :attribute."),

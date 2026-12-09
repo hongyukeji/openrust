@@ -695,7 +695,7 @@ async fn live_error_bags_control_bail_presence_skipping_and_error_recovery() {
                             parent: None,
                             clear: false,
                         }),
-                        Rule::exists("no_presence_connection", None).into(),
+                        Rule::exists_named("no_presence_connection", None).into(),
                     ],
                 )
                 .unwrap(),
@@ -722,7 +722,7 @@ async fn live_error_bags_control_bail_presence_skipping_and_error_recovery() {
                             parent: None,
                             clear: true,
                         }),
-                        Rule::exists("no_presence_connection", None).into(),
+                        Rule::exists_named("no_presence_connection", None).into(),
                     ],
                 )
                 .unwrap(),

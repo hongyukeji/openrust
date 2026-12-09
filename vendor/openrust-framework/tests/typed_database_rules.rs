@@ -124,35 +124,32 @@ async fn model_lookup(Valid(input): Valid<ModelLookup>) -> Json<Value> {
 
 fn model_builders(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let rules =
-            Rules::new()
-                .field(
-                    "model",
-                    [Rule::exists_column(Category::UNSIGNED_ID)
-                        .message("No model matches :attribute.")],
-                )
-                .field(
-                    "default",
-                    [Rule::exists_in::<u32>(
-                        String::from("typed_default_categories"),
-                        String::from("id"),
-                    )],
-                )
-                .field(
-                    "unique",
-                    [Rule::unique_column(Category::LABEL)
-                        .message(":Attribute is already used here.")],
-                )
-                .field(
-                    "format",
-                    [Rule::exists_in::<i64>("typed_table_does_not_exist", "id")
-                        .message("This only applies to lookup failures.")],
-                )
-                .field(
-                    "unique_format",
-                    [Rule::unique_in::<i64>("typed_table_does_not_exist", "id")
-                        .message("This only applies to duplicate rows.")],
-                );
+        let rules = Rules::new()
+            .field(
+                "model",
+                [Rule::exists(Category::UNSIGNED_ID).message("No model matches :attribute.")],
+            )
+            .field(
+                "default",
+                [Rule::exists_in::<u32>(
+                    String::from("typed_default_categories"),
+                    String::from("id"),
+                )],
+            )
+            .field(
+                "unique",
+                [Rule::unique(Category::LABEL).message(":Attribute is already used here.")],
+            )
+            .field(
+                "format",
+                [Rule::exists_in::<i64>("typed_table_does_not_exist", "id")
+                    .message("This only applies to lookup failures.")],
+            )
+            .field(
+                "unique_format",
+                [Rule::unique_in::<i64>("typed_table_does_not_exist", "id")
+                    .message("This only applies to duplicate rows.")],
+            );
         request.validate(RuleSet::try_from(rules)?).await?;
         Response::json(StatusCode::OK, json!({"verified":true}))
     })

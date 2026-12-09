@@ -33,7 +33,7 @@ fn fallback_country() -> String {
 #[validate(anyone)]
 struct Registration {
     #[transform(lowercase)]
-    #[validate(required, email, rule(Rule::unique("accounts", Some("email"))))]
+    #[validate(required, email, rule(Rule::unique_named("accounts", Some("email"))))]
     email: String,
     #[transform(uppercase)]
     #[serde(default = "fallback_country")]

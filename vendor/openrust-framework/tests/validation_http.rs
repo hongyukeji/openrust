@@ -117,7 +117,7 @@ fn presence(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             mode if mode.starts_with("where-") || mode.starts_with("unique-") => {
                 use openrust::{database::Value as Binding, validation::rules::DatabaseWhere};
                 if mode.starts_with("unique-") {
-                    let rule = Rule::unique("directory.accounts", Some("email"));
+                    let rule = Rule::unique_named("directory.accounts", Some("email"));
                     let rule = if mode == "unique-array" {
                         rule.r#where("tenant", [7, 8])
                     } else {
@@ -130,7 +130,7 @@ fn presence(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                     };
                     RuleSet::new().field("email", [rule.where_null("deleted_at").into()])?
                 } else {
-                    let rule = Rule::exists("directory.accounts", Some("account_id"));
+                    let rule = Rule::exists_named("directory.accounts", Some("account_id"));
                     let rule = match mode {
                         "where-scalar" => rule.r#where("tenant", 7),
                         "where-array" => rule.r#where("tenant", [7, 8]),
@@ -155,7 +155,7 @@ fn presence(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             "fluent" => RuleSet::new()
                 .field(
                     "ids",
-                    [Rule::exists("directory.accounts", Some("account_id"))
+                    [Rule::exists_named("directory.accounts", Some("account_id"))
                         .where_in("tenant", vec![7.into(), 8.into()])
                         .without_trashed(None)
                         .using(|query| query.r#where("account_id", ">", 0))
@@ -163,7 +163,7 @@ fn presence(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 )?
                 .field(
                     "email",
-                    [Rule::unique("directory.accounts", Some("email"))
+                    [Rule::unique_named("directory.accounts", Some("email"))
                         .ignore(1, Some("account_id"))
                         .r#where("tenant", 7)
                         .without_trashed(None)

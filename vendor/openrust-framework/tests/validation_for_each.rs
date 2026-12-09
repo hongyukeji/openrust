@@ -207,7 +207,7 @@ fn database(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             [Rule::for_each(|_, _| {
                 Ok(vec![
                     Rule::required(),
-                    Rule::exists("companies", None).into(),
+                    Rule::exists_named("companies", None).into(),
                 ])
             })
             .into()],

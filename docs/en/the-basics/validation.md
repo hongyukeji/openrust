@@ -455,7 +455,7 @@ use openrust::validation::Rule;
 #[openrust::input]
 #[validate(anyone)]
 struct Assignment {
-    #[validate(bail, min_items(1), max_items(20), list, each(rule(Rule::exists("tags", Some("id")))))]
+    #[validate(bail, min_items(1), max_items(20), list, each(rule(Rule::exists_named("tags", Some("id")))))]
     tags: Vec<u64>,
     #[validate(allowed_keys("en", "fr"), required_keys("en"), each(nullable, max_length(120)))]
     titles: BTreeMap<String, Option<String>>,
@@ -700,15 +700,15 @@ struct ModelLookup {
 }
 ```
 
-Use `Rule::exists_column` and `Rule::unique_column` with a model column. Use `Rule::exists_in::<T>` and `Rule::unique_in::<T>` for a typed scalar on a named table on the default connection. The existing two-argument `Rule::unique(table, column)` and `Rule::exists(table, column)` remain available for dynamic rules.
+Use `Rule::exists` and `Rule::unique` with a model column. Use `Rule::exists_in::<T>` and `Rule::unique_in::<T>` for a typed scalar on a named table on the default connection. The existing two-argument `Rule::unique_named(table, column)` and `Rule::exists_named(table, column)` remain available for dynamic rules.
 
 ```rust
-use openrust::validation::{Rule, Rules};
+use openrust::validation::{DatabaseRules, Rule, Rules};
 
 fn category_rules() -> Rules {
     Rules::new()
-        .field("model", [Rule::exists_column(Category::ID).message("No model matches :attribute.")])
-        .field("unique", [Rule::unique_column(Category::LABEL).message(":Attribute is already used here.")])
+        .field("model", [Rule::exists(Category::ID).message("No model matches :attribute.")])
+        .field("unique", [Rule::unique(Category::LABEL).message(":Attribute is already used here.")])
         .field("default", [Rule::exists_in::<u32>("typed_default_categories", "id")])
 }
 ```
@@ -769,7 +769,7 @@ A missing team returns HTTP 404. The validation rule and handler share the same 
 use openrust::{
     database::query::col,
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
-    validation::{Rule, RuleSet, Rules},
+    validation::{DatabaseRules, Rule, RuleSet, Rules},
 };
 
 fn unique_label_name(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -777,7 +777,7 @@ fn unique_label_name(request: &mut Request) -> HttpFuture<'_, Result<Response, H
         let rules = Rules::new().field(
             "name",
             [
-                Rule::unique_column(Label::NAME).filter_with_request(|request| {
+                Rule::unique(Label::NAME).filter_with_request(|request| {
                     let team = request.model::<Team>("team");
                     Box::pin(async move {
                         let team = team.await?;
@@ -997,7 +997,7 @@ fn account_rules() -> ValidationResult<RuleSet> {
         ("ref", r#"exists:directory.references,reference,namespace,"team,west""#),
     ])?
         .field("email", [
-            Rule::unique("directory.accounts", Some("email"))
+            Rule::unique_named("directory.accounts", Some("email"))
                 .without_trashed(None)
                 .into(),
         ])
@@ -1012,10 +1012,10 @@ Fluent rules support query constraints and soft-deleted rows. When updating a ro
 use openrust::{database::Value, validation::{Rule, RuleSet, ValidationResult, rules::DatabaseWhere}};
 fn directory_rules() -> ValidationResult<RuleSet> {
     RuleSet::new()
-        .field("id", [Rule::exists("directory.accounts", Some("account_id"))
+        .field("id", [Rule::exists_named("directory.accounts", Some("account_id"))
             .r#where(DatabaseWhere::callback(|query| query.r#where("tenant", "=", 7).or_where("tenant", "=", 8)), Value::Null)
             .where_null("deleted_at").into()])?
-        .field("email", [Rule::unique("directory.accounts", Some("email"))
+        .field("email", [Rule::unique_named("directory.accounts", Some("email"))
             .r#where("tenant", [7, 8]).where_null("deleted_at").into()])
 }
 ```

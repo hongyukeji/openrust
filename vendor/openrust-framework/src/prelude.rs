@@ -16,7 +16,7 @@ pub use crate::str::Str;
 pub use crate::support::facades::Route;
 pub use crate::time::{Dates, ToSpan};
 pub use crate::validation::{
-    Query, Sometimes, Valid, ValidRequest, Validate, ValidatesRequest, invalid,
+    DatabaseRules, Query, Sometimes, Valid, ValidRequest, Validate, ValidatesRequest, invalid,
 };
 pub use crate::view::{View, data, view};
 pub use crate::{Enum, ErrorContext, Newtype, OrAbort, redirect, route};

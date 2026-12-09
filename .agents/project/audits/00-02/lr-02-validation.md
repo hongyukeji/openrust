@@ -408,6 +408,10 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 
 真实 TCP 验证默认连接的诱饵表不会影响命名连接、列表成员、别名、可选字段、普通过滤和 PHP 风格声明兼容。错误的输入类型在查询前拒绝，固定测试确认两个规则均如此。PostgreSQL 不可绑定的无符号边界和 NUL 文本、SQLite 整数边界也通过。默认验收 40 项通过，含 SQLite 3.54.1、三语教程消费者和既有规则。MySQL 8.4.13 与 PostgreSQL 18.7 各 2 项独占验收通过，临时容器均已移除。字段与模型列类型不匹配的反例确认编译失败。框架目标 Clippy（既有例外）、宏包全目标严格 Clippy、范围格式、根应用 Artisan、GET/HEAD /up、SIGINT 退出 0、三语锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-typed-model-columns/`。
 
+从 `e97df50a5364eda068aca4c4b6f31f9286298057` 接续，对齐固定上游 `src/validation/database.rs` 的 `DatabaseRules` trait 及 Prelude 导入。将类型化构造器迁移为 `Rule::exists(column)`、`Rule::unique(column)`、`Rule::exists_in::<T>` 和 `Rule::unique_in::<T>`。动态双参数构造器更名为 `exists_named`、`unique_named`。现有输入正规化依赖 `DeserializeOwned + Serialize`，与上游数据库值转换约束的差异继续随原生数据库值契约核对。此轮采用现有数据库规则实现。
+
+Rust 1.95.0／WSL2 的八个测试目标共 56 项通过，覆盖模型命名连接、默认连接、当前用户及路由过滤、动态规则、类型错误和真实 HTTP。三语验证与 Prelude 文档、站点构建及六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr02-db-rules-trait/`。
+
 ## 唯一性规则排除请求对应的行
 
 对照固定 Laravel Rust v0.1.3 的 Ignoring a row、`Unique` 和数据库教程用例。实现 `ignore = user`、`user("column")`、模型列上的 `route("name")`、字面表上的 `route::<Model>("name")`，以及程序化 `ignore_user`、`ignore_route`、`ignore_column`。当前用户沿用 Request 的认证守卫，访客不排除行。路由继续用 `Request::model` 解析，包括 slug，和处理器的 Bound 共用缓存，按已加载模型主键排除。模型缺失仍返回 HTTP 404。显式 ID 继续使用两参数 `ignore(id, column)`。认证标识按已转义列的文本值比较，查询使用绑定参数；新排除路径保持空值安全，主键以外的列为 NULL 时仍参与唯一性检查。

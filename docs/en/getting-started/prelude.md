@@ -23,6 +23,8 @@ let page = view("users.index", data! { users, title => "Members" });
 
 For a structure or map implementing `serde::Serialize`, call `view("users.index", page_data)`. Serialization failures are returned during rendering. `()` represents empty data.
 
+The prelude also imports `DatabaseRules`. Import `Rule` from `openrust::validation` to call `Rule::exists(Category::ID)` or `Rule::unique_in::<String>("users", "email")`.
+
 ## Testing Prelude
 
 Import `openrust::testing::prelude::*` in integration tests. It includes the application prelude, `TestApp`, `TestResponse`, `TestCommand`, and `json!`. Use `app.get("/hello").await?` to dispatch a request through a configured `TestApp`, and `app.artisan(["route:list"]).await` to run its Artisan entry.

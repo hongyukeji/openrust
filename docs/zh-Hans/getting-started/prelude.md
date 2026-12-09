@@ -23,6 +23,8 @@ let page = view("users.index", data! { users, title => "Members" });
 
 对于实现 `serde::Serialize` 的结构体或映射，使用 `view("users.index", page_data)`。序列化失败会在渲染阶段返回，`()` 表示空数据。
 
+Prelude 也导入 `DatabaseRules`。从 `openrust::validation` 导入 `Rule`，即可调用 `Rule::exists(Category::ID)` 或 `Rule::unique_in::<String>("users", "email")`。
+
 ## 测试常用导入
 
 集成测试使用 `openrust::testing::prelude::*`，它包含应用常用导入，以及 `TestApp`、`TestResponse`、`TestCommand` 和 `json!`。对已配置的 `TestApp`，用 `app.get("/hello").await?` 发送请求，用 `app.artisan(["route:list"]).await` 调用 Artisan。

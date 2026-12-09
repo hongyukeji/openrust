@@ -71,7 +71,7 @@ pub use nested_rules::{NestedRuleContext, NestedRuleSet, NestedRules};
 pub use openrust_routing_macros::Validate;
 pub use parsed::FromInput;
 pub use query::{Query, QueryInput};
-pub use rule::Rule;
+pub use rule::{DatabaseRules, Rule};
 pub use rule_set::RuleSet;
 pub use rule_value::RuleValue;
 pub use rules::PasswordRule;

@@ -173,7 +173,7 @@ fn database(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         let rules = RuleSet::new().field(
             "value",
             [Rule::any_of([
-                vec![Rule::exists("choices", Some("id")).into()],
+                vec![Rule::exists_named("choices", Some("id")).into()],
                 vec![Rule::parse("in:manual")?],
             ])
             .into()],

@@ -19,7 +19,7 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{Bound, RouteModel, Router},
-    validation::{Rule, RuleSet, Rules, Valid},
+    validation::{DatabaseRules, Rule, RuleSet, Rules, Valid},
 };
 use serde_json::{Value, json};
 
@@ -199,16 +199,14 @@ fn unique_label_name(request: &mut Request) -> HttpFuture<'_, Result<Response, H
     Box::pin(async move {
         let rules = Rules::new().field(
             "name",
-            [
-                Rule::unique_column(Label::NAME).filter_with_request(|request| {
-                    let team = request.model::<Team>("team");
-                    Box::pin(async move {
-                        let team = team.await?;
-                        let id = team.get_key().cloned().ok_or(HttpError::NotFound)?;
-                        Ok(col("team_id").eq(id))
-                    })
-                }),
-            ],
+            [Rule::unique(Label::NAME).filter_with_request(|request| {
+                let team = request.model::<Team>("team");
+                Box::pin(async move {
+                    let team = team.await?;
+                    let id = team.get_key().cloned().ok_or(HttpError::NotFound)?;
+                    Ok(col("team_id").eq(id))
+                })
+            })],
         );
         request.validate(RuleSet::try_from(rules)?).await?;
         Response::json(StatusCode::OK, json!({"verified":true}))
