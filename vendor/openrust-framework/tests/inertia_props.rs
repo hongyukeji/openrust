@@ -236,18 +236,31 @@ async fn configured_group_edits_follow_call_order_and_middleware_identity() {
             .with_middleware(|middleware| {
                 middleware.alias("marker", std::sync::Arc::new(GroupMarker("x-alias")));
                 middleware.web(|group| {
+                    assert!(group.contains::<openrust::routing::middleware::SubstituteBindings>());
+                    assert!(!group.contains::<GroupMarker>());
                     group
                         .prepend(GroupMarker("x-old-first"))
                         .append(GroupMarker("x-old-last"))
                         .replace(GroupMarker("x-replaced"));
+                    assert!(group.contains::<GroupMarker>());
+                    assert_eq!(
+                        group.names().next(),
+                        Some(std::any::type_name::<GroupMarker>())
+                    );
                 });
                 middleware.api(|group| {
                     group
                         .append("marker")
                         .append(GroupMarker("x-removed"))
-                        .remove::<GroupMarker>()
+                        .remove::<GroupMarker>();
+                    assert!(!group.contains::<GroupMarker>());
+                    group
                         .replace(GroupMarker("x-absent"))
                         .append(GroupMarker("x-added"));
+                    assert_eq!(
+                        group.names().last(),
+                        Some(std::any::type_name::<GroupMarker>())
+                    );
                 });
             })
             .with_routing(

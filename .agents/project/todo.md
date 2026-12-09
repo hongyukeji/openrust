@@ -18,7 +18,7 @@ P0、P1、P2 的定向验收已归档。[LR-01 验收入口](audits/completed-to
 
 嵌入式 Schema 的编译、装配和加载契约已通过三库独立产物及最新源码复验，最终组合归入 REL-V01。 [嵌入 Schema 验收](audits/02-06/README.md#编译嵌入数据库-schema)
 
-Inertia 中间件公开签名和原生 Html 根视图、默认 Web/API 中间件组 append/prepend/remove/replace 已通过 HTTP，组级 contains/names、默认骨架前端装配和发布组合继续核对。 [根视图验收](audits/00-02/lr-02-http-testing.md#inertia-根-blade-请求作用域)
+Inertia 中间件公开签名和原生 Html 根视图、默认 Web/API 中间件组 append/prepend/remove/replace 及配置期 contains/names 已通过 HTTP，默认骨架前端装配和发布组合继续核对。 [根视图验收](audits/00-02/lr-02-http-testing.md#inertia-根-blade-请求作用域)
 
 LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统 Registrar 访问器与聚合发现随对应领域继续核对。后续主线按计划进入 LR-02，Linux 64 位生产验收与 Windows 发布验收归 REL-V01。
 

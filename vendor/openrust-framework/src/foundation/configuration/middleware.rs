@@ -21,6 +21,8 @@ use crate::{
 #[derive(Clone, Default)]
 pub struct MiddlewareGroup {
     edits: Vec<MiddlewareEdit>,
+    members: Vec<(TypeId, &'static str)>,
+    registry: MiddlewareRegistry,
 }
 
 #[derive(Clone)]
@@ -42,23 +44,70 @@ impl MiddlewareGroup {
     }
 
     pub fn append(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
-        self.edits.push(MiddlewareEdit::Append(middleware.into()));
+        self.record(MiddlewareEdit::Append(middleware.into()));
         self
     }
 
     pub fn prepend(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
-        self.edits.push(MiddlewareEdit::Prepend(middleware.into()));
+        self.record(MiddlewareEdit::Prepend(middleware.into()));
         self
     }
 
     pub fn remove<M: 'static>(&mut self) -> &mut Self {
-        self.edits.push(MiddlewareEdit::Remove(TypeId::of::<M>()));
+        self.record(MiddlewareEdit::Remove(TypeId::of::<M>()));
         self
     }
 
     pub fn replace(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
-        self.edits.push(MiddlewareEdit::Replace(middleware.into()));
+        self.record(MiddlewareEdit::Replace(middleware.into()));
         self
+    }
+
+    pub fn contains<M: 'static>(&self) -> bool {
+        self.members.iter().any(|(id, _)| *id == TypeId::of::<M>())
+    }
+
+    pub fn names(&self) -> impl ExactSizeIterator<Item = &'static str> + '_ {
+        self.members.iter().map(|(_, name)| *name)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.members.is_empty()
+    }
+
+    fn record(&mut self, edit: MiddlewareEdit) {
+        Self::inspect(&mut self.members, &self.registry, &edit);
+        self.edits.push(edit);
+    }
+
+    fn prepare(&mut self, registry: &MiddlewareRegistry, mut members: Vec<(TypeId, &'static str)>) {
+        for edit in &self.edits {
+            Self::inspect(&mut members, registry, edit);
+        }
+        self.members = members;
+        self.registry = registry.clone();
+    }
+
+    fn inspect(
+        members: &mut Vec<(TypeId, &'static str)>,
+        registry: &MiddlewareRegistry,
+        edit: &MiddlewareEdit,
+    ) {
+        match edit {
+            MiddlewareEdit::Append(entry) => members.extend(registry.entry_identity(entry)),
+            MiddlewareEdit::Prepend(entry) => members
+                .splice(0..0, registry.entry_identity(entry))
+                .for_each(drop),
+            MiddlewareEdit::Remove(id) => members.retain(|(member, _)| member != id),
+            MiddlewareEdit::Replace(entry) => {
+                if let Some(identity) = registry.entry_identity(entry)
+                    && let Some(index) = members.iter().position(|(id, _)| *id == identity.0)
+                {
+                    members.retain(|(id, _)| *id != identity.0);
+                    members.insert(index, identity);
+                }
+            }
+        }
     }
 
     fn apply(&self, registry: &mut MiddlewareRegistry, name: &str) {
@@ -357,15 +406,7 @@ impl Middleware {
     pub(crate) fn configure_web(&mut self, config: &dyn Repository) -> Result<(), ConfigError> {
         self.configure_priority();
         if self.default_api {
-            let mut stack = Vec::new();
-            if let Some(limiter) = &self.api_limiter
-                && !limiter.is_empty()
-                && limiter != "0"
-            {
-                stack.push(MiddlewareEntry::named(format!("throttle:{limiter}")));
-            }
-            stack.push(MiddlewareEntry::Instance(Arc::new(SubstituteBindings)));
-            self.registry.groups.insert("api".into(), stack);
+            self.registry.groups.insert("api".into(), self.api_stack());
         }
         #[cfg(feature = "sanctum")]
         self.configure_stateful_api(config)?;
@@ -382,26 +423,41 @@ impl Middleware {
                 expected: "encrypted session and XSRF cookies in the web middleware group",
             });
         }
-        let csrf: Arc<dyn HttpMiddleware> = Arc::new(self.csrf.clone());
+        let stack = self.web_stack();
         self.registry
             .aliases
-            .insert("framework.prevent_request_forgery".into(), csrf.clone());
-        let stack: [Arc<dyn HttpMiddleware>; _] = [
-            Arc::new(EncryptCookies::for_application(
-                self.cookie_exceptions.clone(),
-            )),
-            Arc::new(AddQueuedCookiesToResponse),
-            Arc::new(StartSession),
-            Arc::new(ShareErrorsFromSession),
-            csrf,
-            Arc::new(SubstituteBindings),
-        ];
+            .insert("framework.prevent_request_forgery".into(), stack[4].clone());
         self.registry.groups.insert(
             "web".into(),
             stack.into_iter().map(MiddlewareEntry::Instance).collect(),
         );
         self.web_group.apply(&mut self.registry, "web");
         Ok(())
+    }
+
+    fn web_stack(&self) -> [Arc<dyn HttpMiddleware>; 6] {
+        [
+            Arc::new(EncryptCookies::for_application(
+                self.cookie_exceptions.clone(),
+            )),
+            Arc::new(AddQueuedCookiesToResponse),
+            Arc::new(StartSession),
+            Arc::new(ShareErrorsFromSession),
+            Arc::new(self.csrf.clone()),
+            Arc::new(SubstituteBindings),
+        ]
+    }
+
+    fn api_stack(&self) -> Vec<MiddlewareEntry> {
+        let mut stack = Vec::new();
+        if let Some(limiter) = &self.api_limiter
+            && !limiter.is_empty()
+            && limiter != "0"
+        {
+            stack.push(MiddlewareEntry::named(format!("throttle:{limiter}")));
+        }
+        stack.push(MiddlewareEntry::Instance(Arc::new(SubstituteBindings)));
+        stack
     }
 
     /// Enables first-party session authentication on the API middleware group.
@@ -532,14 +588,54 @@ impl Middleware {
 
     /// 调整默认 Web 中间件组，保留应用配置生成的会话和 CSRF 中间件。
     pub fn web(&mut self, configure: impl FnOnce(&mut MiddlewareGroup)) -> &mut Self {
+        let members = if self.default_web {
+            self.web_stack()
+                .iter()
+                .map(|entry| (entry.middleware_type_id(), entry.middleware_type_name()))
+                .collect()
+        } else {
+            self.group_members("web")
+        };
+        self.web_group.prepare(&self.registry, members);
         configure(&mut self.web_group);
         self
     }
 
     /// 调整默认 API 中间件组。
     pub fn api(&mut self, configure: impl FnOnce(&mut MiddlewareGroup)) -> &mut Self {
+        let members = if self.default_api {
+            self.api_stack()
+                .iter()
+                .filter_map(|entry| self.registry.entry_identity(entry))
+                .collect()
+        } else {
+            self.group_members("api")
+        };
+        #[cfg(feature = "sanctum")]
+        let mut members = members;
+        #[cfg(feature = "sanctum")]
+        if self.stateful_api {
+            members.insert(
+                0,
+                (
+                    TypeId::of::<crate::sanctum::EnsureFrontendRequestsAreStateful>(),
+                    std::any::type_name::<crate::sanctum::EnsureFrontendRequestsAreStateful>(),
+                ),
+            );
+        }
+        self.api_group.prepare(&self.registry, members);
         configure(&mut self.api_group);
         self
+    }
+
+    fn group_members(&self, name: &str) -> Vec<(TypeId, &'static str)> {
+        self.registry
+            .groups
+            .get(name)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| self.registry.entry_identity(entry))
+            .collect()
     }
 
     pub fn alias(
