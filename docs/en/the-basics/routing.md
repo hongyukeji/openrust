@@ -629,6 +629,30 @@ router.scope_bindings().prefix("/group-models").group(|router| {
 })?;
 ```
 
+### Declared models as handler parameters {#declared-route-model}
+
+A model declared with `#[model]` can be a handler parameter. Its snake_case type name identifies the route placeholder. The model uses its primary key by default. Set `route_key = "slug"` to use a different declared field, or specify a field for one route with `{article:slug}`. Custom key types must support deserialization. Use explicit bindings for nested routes that require relationship scoping.
+
+```rust
+use openrust::{model::model, routing::Router};
+
+#[model(route_key = "slug")]
+struct Article {
+    id: i64,
+    slug: String,
+    title: String,
+}
+
+async fn show(article: Article) -> String {
+    article.title
+}
+
+# fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+router.get("/articles/{article}", show)?;
+# Ok(())
+# }
+```
+
 ### Looking up a record from a handler {#looking-up-a-record}
 
 Implement `RouteModel` on an application record with a typed key. `Bound<T>` uses the parameter declared by `T::PARAMETER`. Use `request.model::<T>("name").await?` when the parameter name is supplied by the caller. Both share completed lookups within the request, including records already bound explicitly. An invalid key or a missing record returns 404. A missing parameter in the route declaration is a configuration error.

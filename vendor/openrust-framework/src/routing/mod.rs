@@ -32,7 +32,10 @@ mod view_controller;
 
 pub use binding::BindingContext;
 #[doc(hidden)]
-pub use bound::__Parameter;
+pub use bound::{
+    __Parameter, __RouteColumn, __RouteColumnCondition, __extract_route_model,
+    __find_declared_route_model, __unknown_route_field,
+};
 pub use bound::{Bound, RouteModel};
 pub use controller_dispatcher::{
     ControllerDependencies, ControllerDispatcher, InvokableController,

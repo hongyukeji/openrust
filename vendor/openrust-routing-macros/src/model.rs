@@ -939,10 +939,26 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             columns
                 .iter()
                 .find(|column| column.field.unraw() == name.value())
-                .map(|column| &column.column)
                 .ok_or_else(|| Error::new_spanned(name, "找不到路由键字段"))
         })
         .transpose()?;
+    let route_key = route.unwrap_or(key);
+    let route_ty = &route_key.ty;
+    let route_field = &route_key.field;
+    let route_conditions = columns.iter().map(|column| {
+        let field = &column.field;
+        let name = column.field.unraw().to_string();
+        let sql = &column.column;
+        let pattern = if name == sql.value() {
+            quote!(#sql)
+        } else {
+            quote!(#name | #sql)
+        };
+        quote! {
+            ::core::option::Option::Some(#pattern) =>
+                (&&::openrust::routing::__RouteColumn(Self::#field)).condition(parameter),
+        }
+    });
     let serde_skip = serde.then(|| quote!(#[serde(skip)]));
     fields.named.push(Field::parse_named.parse2(
         quote!(#serde_skip __eloquent_state: ::openrust::database::eloquent::ModelState),
@@ -1356,7 +1372,10 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let connection = options
         .literal("connection")?
         .map(|connection| quote!(.connection(#connection)));
-    let route = route.map(|route| quote!(fn get_route_key_name() -> &'static str { #route }));
+    let route = route.map(|route| {
+        let column = &route.column;
+        quote!(fn get_route_key_name() -> &'static str { #column })
+    });
     let inverse_lookup = (!inverse_relations.is_empty()).then(|| quote! {
         fn __inverse_belongs_to(parent: ::core::any::TypeId, foreign: &str) -> Option<&'static str> {
             #(#inverse_relations)*
@@ -1640,6 +1659,41 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         #default_hooks
 
         #search_declaration
+
+        impl ::openrust::routing::RouteModel for #name {
+            const PARAMETER: &'static str = #snake;
+            type Key = #route_ty;
+
+            async fn find(key: Self::Key) -> ::core::result::Result<
+                ::core::option::Option<Self>, ::openrust::http::HttpError,
+            > {
+                ::openrust::routing::__find_declared_route_model(Ok(Self::#route_field.eq(key)), &[]).await
+            }
+
+            async fn __find_in_route<'a>(
+                parameter: &'a ::openrust::routing::__Parameter,
+                parents: &'a [::openrust::routing::__Parameter],
+            ) -> ::core::result::Result<::core::option::Option<Self>, ::openrust::http::HttpError> {
+                use ::openrust::routing::__RouteColumnCondition as _;
+
+                let condition = match parameter.field.as_deref() {
+                    ::core::option::Option::None =>
+                        (&&::openrust::routing::__RouteColumn(Self::#route_field)).condition(parameter),
+                    #(#route_conditions)*
+                    ::core::option::Option::Some(field) =>
+                        ::core::result::Result::Err(::openrust::routing::__unknown_route_field::<Self>(field)),
+                };
+                ::openrust::routing::__find_declared_route_model(condition, parents).await
+            }
+        }
+
+        impl ::openrust::http::FromRequestParts for #name {
+            async fn from_request_parts(parts: &mut ::openrust::http::RequestParts)
+                -> ::core::result::Result<Self, ::openrust::http::HttpError>
+            {
+                ::openrust::routing::__extract_route_model(parts).await
+            }
+        }
 
         impl ::openrust::model::Model for #name {
             type Key = #key_ty;

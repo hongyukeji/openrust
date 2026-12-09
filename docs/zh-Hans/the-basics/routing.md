@@ -629,6 +629,30 @@ router.scope_bindings().prefix("/group-models").group(|router| {
 })?;
 ```
 
+### 声明式模型作为处理器参数 {#declared-route-model}
+
+使用 `#[model]` 声明的模型可直接用作处理器参数。路由占位符使用模型类型的 snake_case 名称。默认使用主键，可用 `route_key = "slug"` 选择另一声明字段，也可用 `{article:slug}` 为单条路由指定字段。自定义键类型需要支持反序列化。需要关联作用域的嵌套路由使用显式绑定。
+
+```rust
+use openrust::{model::model, routing::Router};
+
+#[model(route_key = "slug")]
+struct Article {
+    id: i64,
+    slug: String,
+    title: String,
+}
+
+async fn show(article: Article) -> String {
+    article.title
+}
+
+# fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+router.get("/articles/{article}", show)?;
+# Ok(())
+# }
+```
+
 ### 在处理器中查找记录 {#looking-up-a-record}
 
 应用记录可实现 `RouteModel` 并声明键的类型。`Bound<T>` 使用 `T::PARAMETER` 声明的参数名。调用方指定参数名时，可用 `request.model::<T>("name").await?`。两个入口在同一请求中共享已完成的查找，也可以复用显式绑定的记录。键不合法或记录不存在时返回 404。路由声明没有对应参数会返回配置错误。

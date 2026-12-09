@@ -12,7 +12,12 @@ use tokio::sync::OnceCell;
 
 use crate::{
     container::ParameterValue,
+    database::{
+        eloquent::{Column, IntoColumnValue, Model},
+        query::Conditions,
+    },
     http::{HttpError, Request, RequestParts},
+    url::RouteParam,
 };
 
 use super::params::{MatchedParameters, parameter_error, parse};
@@ -53,6 +58,62 @@ pub struct __Parameter {
     pub name: String,
     pub value: String,
     pub field: Option<String>,
+}
+
+#[doc(hidden)]
+pub async fn __extract_route_model<T: RouteModel>(parts: &RequestParts) -> Result<T, HttpError> {
+    find(parts, T::PARAMETER).await
+}
+
+#[doc(hidden)]
+pub async fn __find_declared_route_model<M: Model>(
+    condition: Result<Conditions, HttpError>,
+    parents: &[__Parameter],
+) -> Result<Option<M>, HttpError> {
+    let condition = condition?;
+    if !parents.is_empty() {
+        return Err(parameter_error("嵌套路由模型需要显式的作用域绑定"));
+    }
+    Ok(M::query()?.filter(condition).first().await?)
+}
+
+#[doc(hidden)]
+pub struct __RouteColumn<M, T>(pub Column<M, T>);
+
+#[doc(hidden)]
+pub trait __RouteColumnCondition {
+    fn condition(self, parameter: &__Parameter) -> Result<Conditions, HttpError>;
+}
+
+impl<M, T> __RouteColumnCondition for &&__RouteColumn<M, T>
+where
+    T: DeserializeOwned + RouteParam + IntoColumnValue<T>,
+{
+    fn condition(self, parameter: &__Parameter) -> Result<Conditions, HttpError> {
+        let value: T = parse(
+            &[(parameter.name.clone(), parameter.value.clone())],
+            |error| format!("路由参数 `{}` 与模型字段不匹配，{error}", parameter.name),
+        )?;
+        Ok(self.0.eq(value))
+    }
+}
+
+impl<M, T> __RouteColumnCondition for &__RouteColumn<M, T> {
+    fn condition(self, parameter: &__Parameter) -> Result<Conditions, HttpError> {
+        Err(parameter_error(format!(
+            "模型字段 `{}` 无法从路由参数 `{}` 读取",
+            self.0.name(),
+            parameter.name
+        )))
+    }
+}
+
+#[doc(hidden)]
+pub fn __unknown_route_field<M: Model>(field: &str) -> HttpError {
+    parameter_error(format!(
+        "路由模型 `{}` 没有字段 `{field}`",
+        type_name::<M>()
+    ))
 }
 
 /// 已从路由加载的记录。非法键或记录缺失返回 404。

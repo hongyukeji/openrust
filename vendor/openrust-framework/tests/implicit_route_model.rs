@@ -4,7 +4,7 @@ use std::{
 };
 
 use openrust::{
-    contracts::http::Kernel as _,
+    contracts::{container::Container as _, foundation::Application as _, http::Kernel as _},
     foundation::{
         configuration::{ApplicationBuilder, Routing},
         http::Kernel,
@@ -16,6 +16,108 @@ use openrust::{
 };
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
+
+#[openrust::model::model(table = "route_articles", route_key = "slug")]
+struct Article {
+    id: i64,
+    #[column("public_slug")]
+    slug: String,
+    title: String,
+}
+
+#[openrust::model::model(table = "route_articles")]
+struct ArticleById {
+    id: i64,
+    title: String,
+}
+
+async fn declared_article(article: Article, Bound(bound): Bound<Article>) -> Json<Value> {
+    assert_eq!(article.id, bound.id);
+    Json(json!({"id":article.id,"slug":article.slug,"title":article.title}))
+}
+
+async fn article_by_id(article: ArticleById) -> Json<String> {
+    Json(article.title)
+}
+
+#[tokio::test]
+async fn declared_models_resolve_directly_from_their_route_parameters() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                let database = std::env::var("TEST_ROUTE_MODEL_DATABASE_URL").map_or_else(
+                    |_| json!({"driver":"sqlite","database":":memory:"}),
+                    |url| json!({"url":url}),
+                );
+                Ok([
+                    ("app".to_owned(), json!({"locale":"en"})),
+                    (
+                        "database".to_owned(),
+                        json!({"default":"test","connections":{"test":database}}),
+                    ),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().api(|router: &mut Router| {
+                router.get("/articles/{article}", declared_article)?;
+                router.get("/article-by-column/{article:public_slug}", declared_article)?;
+                router.get("/article-by-key/{article:id}", declared_article)?;
+                router.get("/article-by-primary/{article_by_id}", article_by_id)?;
+                router.get("/unknown/{article:missing}", declared_article)?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let connection = app
+        .app()
+        .container()
+        .make::<openrust::database::DatabaseManager>()
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    connection
+        .statement("CREATE TABLE route_articles (id BIGINT PRIMARY KEY, public_slug VARCHAR(80) NOT NULL, title VARCHAR(80) NOT NULL)", &[])
+        .await
+        .unwrap();
+    connection
+        .statement(
+            "INSERT INTO route_articles VALUES (17, 'launch-note', 'Release notes')",
+            &[],
+        )
+        .await
+        .unwrap();
+    for route in [
+        "articles/launch-note",
+        "article-by-column/launch-note",
+        "article-by-key/17",
+    ] {
+        app.get(&format!("/api/{route}"))
+            .await
+            .unwrap()
+            .assert_exact_json(json!({
+                "id":17,"slug":"launch-note","title":"Release notes"
+            }));
+    }
+    app.get("/api/article-by-primary/17")
+        .await
+        .unwrap()
+        .assert_exact_json("Release notes");
+    for route in [
+        "articles/missing",
+        "article-by-key/bad",
+        "article-by-primary/18",
+    ] {
+        app.get(&format!("/api/{route}"))
+            .await
+            .unwrap()
+            .assert_not_found();
+    }
+    app.get("/api/unknown/launch-note")
+        .await
+        .unwrap()
+        .assert_status(500);
+}
 
 #[derive(Default)]
 struct Catalog(AtomicUsize);

@@ -4112,7 +4112,9 @@ mod replica_consumer {
         label: String,
     }
 
-    #[derive(Clone, Debug, Default, PartialEq, openrust::Newtype, serde::Serialize)]
+    #[derive(
+        Clone, Debug, Default, PartialEq, openrust::Newtype, serde::Serialize, serde::Deserialize,
+    )]
     #[serde(transparent)]
     struct EntryId(Ulid);
 

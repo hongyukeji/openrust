@@ -122,6 +122,14 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 成功和缺记录结果缓存至本次路由匹配，查询错误保持原始 `HttpError` 并允许下一次查找重试。固定上游由 `#[model]` 实现的自动关系查询和直接模型参数仍待 LR-03 模型契约。已有 Eloquent、软删除、关联和 `missing` 回调继续使用原有显式绑定入口。证据保存在 `target/tmp/lr02-bound-route-model/`。
 
+### 声明式模型直接提取
+
+对照固定 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `#[model]`、`RouteModel`、参数提取及 Models 指引。声明式模型按类型的 snake_case 参数名提取，支持默认主键、`route_key` 和单条路由字段覆盖。`Bound<T>`、直接模型参数和 `Request::model` 共用按需查找。自定义路由键沿用上游的反序列化要求，已迁移仓内 ULID 包装类型。嵌套路由的自动关系范围推导仍待实现，当前使用显式作用域绑定。
+
+WSL2／Rust 1.95.0 的 SQLite 路由套件通过 3 项。声明式直取的实际 HTTP 回归另在 MySQL 8.4.13 和 PostgreSQL 18.7 各通过 1 项，覆盖主键、别名列、缺记录、非法键和未声明字段。三语站点构建及两种挂载路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-declared-route-model/`。
+
+根应用与框架的 600 个测试目标通过 `cargo check --locked --offline --keep-going -p openrust -p openrust-framework --tests`。改动范围格式与 Git 差异检查通过。macOS 本机与最终交付组合待平台验收。
+
 ## 路由处理器诊断
 
 对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。

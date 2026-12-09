@@ -629,6 +629,30 @@ router.scope_bindings().prefix("/group-models").group(|router| {
 })?;
 ```
 
+### 宣告式模型作為處理器參數 {#declared-route-model}
+
+使用 `#[model]` 宣告的模型可直接用作處理器參數。路由預留位置使用模型型別的 snake_case 名稱。預設使用主鍵，可用 `route_key = "slug"` 選擇另一宣告欄位，也可用 `{article:slug}` 為單條路由指定欄位。自訂鍵型別需要支援反序列化。需要關聯範圍的巢狀路由使用明確繫結。
+
+```rust
+use openrust::{model::model, routing::Router};
+
+#[model(route_key = "slug")]
+struct Article {
+    id: i64,
+    slug: String,
+    title: String,
+}
+
+async fn show(article: Article) -> String {
+    article.title
+}
+
+# fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+router.get("/articles/{article}", show)?;
+# Ok(())
+# }
+```
+
 ### 在處理器中查找記錄 {#looking-up-a-record}
 
 應用記錄可實作 `RouteModel` 並宣告鍵的型別。`Bound<T>` 使用 `T::PARAMETER` 宣告的參數名稱。呼叫端指定參數名稱時，可用 `request.model::<T>("name").await?`。兩個入口在同一請求中共享已完成的查找，也可以重用明確繫結的記錄。鍵不合法或記錄不存在時回傳 404。路由宣告沒有對應參數會回傳設定錯誤。
