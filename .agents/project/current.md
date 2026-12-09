@@ -1,6 +1,6 @@
 # 当前交接
 
-更新于 2026-12-07。接手先读 [AGENTS.md](../../AGENTS.md)、[项目指引](README.md)、[开发规范](conventions.md)与[项目待办](todo.md)，核对 Git 和当前测试进程。应用、框架和三语文档以[固定 Laravel Rust 基线](plans/laravel-rebuild-baseline.md)为主，Laravel PHP 补充 Rust 上游未定义的行为。主线按[对齐方案](plans/laravel-rust-alignment.md)推进，macOS 用于当前开发验收，Linux 64 位用于生产验收，Windows 原生复验安排在发布阶段。
+更新于 2026-12-09。接手先读 [AGENTS.md](../../AGENTS.md)、[项目指引](README.md)、[开发规范](conventions.md)与[项目待办](todo.md)，核对 Git 和当前测试进程。应用、框架和三语文档以[固定 Laravel Rust 基线](plans/laravel-rebuild-baseline.md)为主，Laravel PHP 补充 Rust 上游未定义的行为。主线按[对齐方案](plans/laravel-rust-alignment.md)推进，macOS 用于当前开发验收，Linux 64 位用于生产验收，Windows 原生复验安排在发布阶段。
 
 ## 主线接手点
 
@@ -18,7 +18,7 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
-声明式模型已通过真实 HTTP 的直接参数提取、主键、`route_key` 与单路由字段绑定验收，覆盖 SQLite、MySQL 和 PostgreSQL。根应用及框架测试目标通过编译检查，嵌套关系范围推导继续核对。 [声明式路由绑定验收](audits/00-02/lr-02-routing.md#声明式模型直接提取)
+声明式模型的直接参数提取、主键、`route_key`、单路由字段与嵌套关系绑定已通过 SQLite、MySQL 和 PostgreSQL 的实际 HTTP 验收。覆盖关系优先级、跨父记录 404、独立祖先、关系歧义和请求级查询复用。 [声明式路由绑定验收](audits/00-02/lr-02-routing.md#声明式模型嵌套路由绑定)
 
 直接等待 `TestRequest` 失败时显示请求构造位置，克隆保留原位置。循环重定向报告末次响应状态。WSL2 基础、Inertia 导航回归及三语站点通过。 [测试请求诊断验收](audits/00-02/lr-02-http-testing.md#测试请求的失败位置)
 

@@ -631,7 +631,9 @@ router.scope_bindings().prefix("/group-models").group(|router| {
 
 ### 宣告式模型作為處理器參數 {#declared-route-model}
 
-使用 `#[model]` 宣告的模型可直接用作處理器參數。路由預留位置使用模型型別的 snake_case 名稱。預設使用主鍵，可用 `route_key = "slug"` 選擇另一宣告欄位，也可用 `{article:slug}` 為單條路由指定欄位。自訂鍵型別需要支援反序列化。需要關聯範圍的巢狀路由使用明確繫結。
+使用 `#[model]` 宣告的模型可直接用作處理器參數。路由預留位置使用模型型別的 snake_case 名稱。預設使用主鍵，可用 `route_key = "slug"` 選擇另一宣告欄位，也可用 `{article:slug}` 為單條路由指定欄位。自訂鍵型別需要支援反序列化。
+
+對於 `/sections/{section}/articles/{article:slug}`，路由可透過 `Section::articles` 在指定欄目下查找文章。路由依序嘗試父模型上按子預留位置複數命名的關聯、子模型上與父預留位置同名的關聯、父模型上唯一的關聯、子模型上唯一的關聯。同一側有多個關聯時，唯一未篩選的關聯優先於帶篩選的關聯。父記錄不存在或子記錄不符合所選關聯時回傳 404。關聯有歧義時回傳設定錯誤。如果兩個預留位置之間沒有可辨識的關聯，子模型使用自己的查詢。可用 `scope_bindings()` 為主鍵啟用作用範圍，或用 `without_scoped_bindings()` 關閉該路由的作用範圍。
 
 ```rust
 use openrust::{model::model, routing::Router};

@@ -11,6 +11,7 @@ pub mod events;
 mod form_request_handler;
 pub mod middleware;
 mod model_response;
+mod model_scope;
 pub(crate) mod params;
 mod params_de;
 mod redirector;
@@ -34,7 +35,7 @@ pub use binding::BindingContext;
 #[doc(hidden)]
 pub use bound::{
     __Parameter, __RouteColumn, __RouteColumnCondition, __extract_route_model,
-    __find_declared_route_model, __unknown_route_field,
+    __unknown_route_field, RouteModelLookup as __RouteModelLookup,
 };
 pub use bound::{Bound, RouteModel};
 pub use controller_dispatcher::{
@@ -43,9 +44,16 @@ pub use controller_dispatcher::{
 pub use controller_middleware::{ControllerMiddleware, HasMiddleware};
 pub use current_route::{CurrentRoute, HandlerId, RouteHandler, RouteMatcher};
 pub use error::RoutingError;
+#[doc(hidden)]
+pub use inventory as __inventory;
 pub use middleware::MiddlewareEntry;
 #[doc(hidden)]
 pub use model_response::ModelResponse;
+#[doc(hidden)]
+pub use model_scope::{
+    __RouteParent, __RouteParentLookup, __RouteScope, __RouteScopeFuture, __RouteScopeSide,
+    __find_declared_route_model, __scope_belongs_to,
+};
 pub use openrust_routing_macros::{controller, debug_handler};
 pub use params::Params;
 pub(crate) use resource::ResourceKind;

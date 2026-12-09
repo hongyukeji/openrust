@@ -604,6 +604,72 @@ fn related_name(ty: &Type) -> Result<String> {
 }
 
 impl Relation {
+    fn route_scope(&self, model: &Ident, factory: &Ident) -> Option<(TokenStream, TokenStream)> {
+        if self.kind == Kind::MorphTo || self.selection.is_some() {
+            return None;
+        }
+
+        let field = &self.field;
+        let field_name = field.unraw().to_string();
+        let name = format!("{model}::{field_name}");
+        let related = &self.related;
+        let method = format_ident!("__route_scope_{field_name}");
+        let routing = quote!(::openrust::routing);
+        let filtered = self.options.0.contains_key("filter");
+        let (child, parent, parent_parameter, side, find) = if self.kind == Kind::BelongsTo {
+            (
+                quote!(#model),
+                quote!(#related),
+                quote!(|| {
+                    use #routing::__RouteParentLookup as _;
+                    (&&#routing::__RouteParent::<#related>::PROBE).parameter()
+                }),
+                quote!(Child),
+                quote! {
+                    use #routing::__RouteParentLookup as _;
+                    let owner = (&&#routing::__RouteParent::<#related>::PROBE).load(lookup, parent).await?;
+                    #routing::__scope_belongs_to(Self::#factory(), owner, condition, #filtered).await
+                },
+            )
+        } else {
+            (
+                quote!(#related),
+                quote!(#model),
+                quote!(|| ::core::option::Option::Some(<#model as #routing::RouteModel>::PARAMETER)),
+                quote!(Parent),
+                quote! {
+                    let owner = lookup.find::<Self>(parent).await?;
+                    let record = owner.#field().query().filter(condition).first().await?;
+                    ::core::result::Result::Ok(record.map(::openrust::container::ParameterValue::new))
+                },
+            )
+        };
+        let method_tokens = quote! {
+            fn #method<'a>(
+                lookup: &'a #routing::__RouteModelLookup,
+                parent: &'a str,
+                condition: ::openrust::database::query::Conditions,
+            ) -> #routing::__RouteScopeFuture<'a> {
+                ::std::boxed::Box::pin(async move { #find })
+            }
+        };
+        let registration = quote! {
+            #routing::__inventory::submit! {
+                #routing::__RouteScope {
+                    child: ::core::any::TypeId::of::<#child>,
+                    parent: ::core::any::TypeId::of::<#parent>,
+                    parent_parameter: #parent_parameter,
+                    side: #routing::__RouteScopeSide::#side,
+                    field: #field_name,
+                    name: #name,
+                    filtered: #filtered,
+                    find: #model::#method,
+                }
+            }
+        };
+        Some((method_tokens, registration))
+    }
+
     fn is_through_hop(&self) -> bool {
         matches!(
             self.kind,
@@ -1069,12 +1135,17 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let mut writable_relations = Vec::new();
     let mut morph_updates = Vec::new();
     let mut inverse_relations = Vec::new();
+    let mut route_scopes = Vec::new();
     for relation in &relations {
         let field = &relation.field;
         let relation_name = field.unraw().to_string();
         loaded_relations.push(quote!(self.#field.is_loaded().then_some(#relation_name)));
         let (factory, descriptor, constructor) =
             relation.factory(&snake, &columns, key, &relations)?;
+        if let Some((method, registration)) = relation.route_scope(name, &factory) {
+            methods.push(method);
+            route_scopes.push(registration);
+        }
         let write = match relation.kind {
             Kind::HasManyThrough | Kind::HasOneThrough => None,
             Kind::BelongsTo => {
@@ -1659,6 +1730,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         #default_hooks
 
         #search_declaration
+        #(#route_scopes)*
 
         impl ::openrust::routing::RouteModel for #name {
             const PARAMETER: &'static str = #snake;
@@ -1667,12 +1739,17 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             async fn find(key: Self::Key) -> ::core::result::Result<
                 ::core::option::Option<Self>, ::openrust::http::HttpError,
             > {
-                ::openrust::routing::__find_declared_route_model(Ok(Self::#route_field.eq(key)), &[]).await
+                let record = <Self as ::openrust::model::Model>::query()?
+                    .filter(Self::#route_field.eq(key))
+                    .first()
+                    .await?;
+                ::core::result::Result::Ok(record)
             }
 
-            async fn __find_in_route<'a>(
+            async fn __find_with_lookup<'a>(
                 parameter: &'a ::openrust::routing::__Parameter,
                 parents: &'a [::openrust::routing::__Parameter],
+                lookup: &'a ::openrust::routing::__RouteModelLookup,
             ) -> ::core::result::Result<::core::option::Option<Self>, ::openrust::http::HttpError> {
                 use ::openrust::routing::__RouteColumnCondition as _;
 
@@ -1683,7 +1760,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                     ::core::option::Option::Some(field) =>
                         ::core::result::Result::Err(::openrust::routing::__unknown_route_field::<Self>(field)),
                 };
-                ::openrust::routing::__find_declared_route_model(condition, parents).await
+                ::openrust::routing::__find_declared_route_model(condition?, parameter, parents, lookup).await
             }
         }
 

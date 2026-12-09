@@ -124,11 +124,19 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 ### 声明式模型直接提取
 
-对照固定 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `#[model]`、`RouteModel`、参数提取及 Models 指引。声明式模型按类型的 snake_case 参数名提取，支持默认主键、`route_key` 和单条路由字段覆盖。`Bound<T>`、直接模型参数和 `Request::model` 共用按需查找。自定义路由键沿用上游的反序列化要求，已迁移仓内 ULID 包装类型。嵌套路由的自动关系范围推导仍待实现，当前使用显式作用域绑定。
+对照固定 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `#[model]`、`RouteModel`、参数提取及 Models 指引。声明式模型按类型的 snake_case 参数名提取，支持默认主键、`route_key` 和单条路由字段覆盖。`Bound<T>`、直接模型参数和 `Request::model` 共用按需查找。自定义路由键沿用上游的反序列化要求，已迁移仓内 ULID 包装类型。
 
 WSL2／Rust 1.95.0 的 SQLite 路由套件通过 3 项。声明式直取的实际 HTTP 回归另在 MySQL 8.4.13 和 PostgreSQL 18.7 各通过 1 项，覆盖主键、别名列、缺记录、非法键和未声明字段。三语站点构建及两种挂载路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-declared-route-model/`。
 
 根应用与框架的 600 个测试目标通过 `cargo check --locked --offline --keep-going -p openrust -p openrust-framework --tests`。改动范围格式与 Git 差异检查通过。macOS 本机与最终交付组合待平台验收。
+
+### 声明式模型嵌套路由绑定
+
+按固定版本 `src/model/route.rs`、`macros/model/src/relation.rs`、`crates/http/src/routing/model.rs` 和 `tests/routing.rs` 的作用域规则，用现有关系查询加载子模型。优先按父模型上的子参数复数关系名匹配，随后按子模型上的同名反向关系匹配，再查找父侧或子侧唯一的关系。同侧多条候选中，唯一未筛选关系可作为唯一候选。选行关系不参与推导。不存在可识别的关系时按子模型自己查询，存在歧义则返回配置错误。自定义字段默认启用作用域，主键可由路由或组显式启用。祖先链在最近独立绑定的参数截断。嵌套递归复用同一请求的模型缓存及显式绑定结果。
+
+基于 `e15238965` 叠加本批源码，在 WSL2／Rust 1.95.0 运行 `cargo test --locked --offline -p openrust-framework --test implicit_route_model`。SQLite 通过 4 项，MySQL 8.4.13 和 PostgreSQL 18.7 分别通过 2 项声明式绑定测试。实际 HTTP 覆盖主键和自定义键的作用域、跨父记录 404、独立祖先、带筛选的反向关系及自定义所属键、多对多、无关系回退和歧义错误。分别在三库用查询日志确认同一请求只查询每个模型一次。三语站点构建通过，根路径与 `/docs/` 下合计 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-scoped-route-model/`。macOS 本机与最终平台组合仍待验收。
+
+根应用和框架的测试目标在首轮快照通过 `cargo check --locked --offline --keep-going -p openrust -p openrust-framework --tests`。调整歧义错误文案和内部常量后，重新通过三库消费者及定向 Clippy。Clippy 严格运行在既有代码中报告六类 lint，定向复验仅豁免这六类，详情见 `clippy.log`、`clippy-baseline.log` 和 `clippy-final.log`。WSL2 全工作区格式检查通过。
 
 ## 路由处理器诊断
 

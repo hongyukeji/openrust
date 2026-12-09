@@ -631,7 +631,9 @@ router.scope_bindings().prefix("/group-models").group(|router| {
 
 ### 声明式模型作为处理器参数 {#declared-route-model}
 
-使用 `#[model]` 声明的模型可直接用作处理器参数。路由占位符使用模型类型的 snake_case 名称。默认使用主键，可用 `route_key = "slug"` 选择另一声明字段，也可用 `{article:slug}` 为单条路由指定字段。自定义键类型需要支持反序列化。需要关联作用域的嵌套路由使用显式绑定。
+使用 `#[model]` 声明的模型可直接用作处理器参数。路由占位符使用模型类型的 snake_case 名称。默认使用主键，可用 `route_key = "slug"` 选择另一声明字段，也可用 `{article:slug}` 为单条路由指定字段。自定义键类型需要支持反序列化。
+
+对于 `/sections/{section}/articles/{article:slug}`，路由可通过 `Section::articles` 在指定栏目下查找文章。路由依次尝试父模型上按子占位符复数命名的关系、子模型上与父占位符同名的关系、父模型上唯一的关系、子模型上唯一的关系。同一侧有多条关系时，唯一未筛选的关系优先于带筛选的关系。父记录不存在或子记录不符合所选关系时返回 404。关系存在歧义时返回配置错误。如果两个占位符之间没有可识别的关系，子模型使用自己的查询。可用 `scope_bindings()` 为主键启用作用域，或用 `without_scoped_bindings()` 关闭该路由的作用域。
 
 ```rust
 use openrust::{model::model, routing::Router};

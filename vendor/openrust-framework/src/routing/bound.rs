@@ -50,6 +50,15 @@ pub trait RouteModel: Clone + Send + Sync + 'static {
             Self::find(key).await
         }
     }
+
+    #[doc(hidden)]
+    fn __find_with_lookup<'a>(
+        parameter: &'a __Parameter,
+        parents: &'a [__Parameter],
+        _lookup: &'a RouteModelLookup,
+    ) -> impl Future<Output = Result<Option<Self>, HttpError>> + Send + 'a {
+        Self::__find_in_route(parameter, parents)
+    }
 }
 
 #[doc(hidden)]
@@ -63,18 +72,6 @@ pub struct __Parameter {
 #[doc(hidden)]
 pub async fn __extract_route_model<T: RouteModel>(parts: &RequestParts) -> Result<T, HttpError> {
     find(parts, T::PARAMETER).await
-}
-
-#[doc(hidden)]
-pub async fn __find_declared_route_model<M: Model>(
-    condition: Result<Conditions, HttpError>,
-    parents: &[__Parameter],
-) -> Result<Option<M>, HttpError> {
-    let condition = condition?;
-    if !parents.is_empty() {
-        return Err(parameter_error("嵌套路由模型需要显式的作用域绑定"));
-    }
-    Ok(M::query()?.filter(condition).first().await?)
 }
 
 #[doc(hidden)]
@@ -176,7 +173,8 @@ async fn find<T: RouteModel>(parts: &RequestParts, name: &str) -> Result<T, Http
 }
 
 #[derive(Clone)]
-pub(crate) struct RouteModelLookup(Arc<MatchedModels>);
+#[doc(hidden)]
+pub struct RouteModelLookup(Arc<MatchedModels>);
 
 struct MatchedModels {
     parameters: MatchedParameters,
@@ -228,7 +226,8 @@ impl RouteModelLookup {
         self.loaded().bound.insert(name.to_owned(), model.clone());
     }
 
-    pub(super) async fn find<T: RouteModel>(&self, name: &str) -> Result<T, HttpError> {
+    #[doc(hidden)]
+    pub async fn find<T: RouteModel>(&self, name: &str) -> Result<T, HttpError> {
         Ok((*self.record::<T>(name).await?.downcast::<T>()?).clone())
     }
 
@@ -279,7 +278,7 @@ impl RouteModelLookup {
         };
         let model = entry
             .get_or_try_init(|| async {
-                T::__find_in_route(parameter, parents)
+                T::__find_with_lookup(parameter, parents, self)
                     .await
                     .map(|record| record.map(ParameterValue::new))
             })

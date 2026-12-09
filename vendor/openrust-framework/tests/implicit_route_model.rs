@@ -31,6 +31,85 @@ struct ArticleById {
     title: String,
 }
 
+#[openrust::model::model(table = "route_sections")]
+struct Section {
+    id: i64,
+    code: String,
+    active: bool,
+    #[has_many(foreign_key = "section_id")]
+    stories: openrust::model::HasMany<Story>,
+    #[has_many(foreign_key = "backup_id")]
+    backup_stories: openrust::model::HasMany<Story>,
+    #[has_many(foreign_key = "section_id")]
+    current_notices: openrust::model::HasMany<Notice>,
+    #[has_many(foreign_key = "backup_id")]
+    archived_notices: openrust::model::HasMany<Notice>,
+    #[belongs_to_many(
+        table = "route_section_labels",
+        foreign_join_key = "section_id",
+        related_join_key = "label_id"
+    )]
+    labels: openrust::model::BelongsToMany<Label>,
+}
+
+#[openrust::model::model(table = "route_stories")]
+struct Story {
+    id: i64,
+    section_id: i64,
+    backup_id: i64,
+    slug: String,
+    #[has_many(foreign_key = "story_id")]
+    chapters: openrust::model::HasMany<Chapter>,
+}
+
+#[openrust::model::model(table = "route_chapters")]
+struct Chapter {
+    id: i64,
+    story_id: i64,
+    slug: String,
+}
+
+#[openrust::model::model(table = "route_editions")]
+struct Edition {
+    id: i64,
+    publisher_code: String,
+    slug: String,
+    #[belongs_to(foreign_key = "publisher_code", owner_key = "code", filter = Section::active.eq(true))]
+    publisher: openrust::model::BelongsTo<Option<Section>>,
+}
+
+#[openrust::model::model(table = "route_notices")]
+struct Notice {
+    id: i64,
+    section_id: i64,
+    backup_id: i64,
+    slug: String,
+}
+
+#[openrust::model::model(table = "route_labels")]
+struct Label {
+    id: i64,
+    slug: String,
+}
+
+fn route_model_config(
+    _: &std::path::Path,
+    _: &openrust::config::Environment,
+) -> Result<std::collections::BTreeMap<String, Value>, openrust::config::ConfigError> {
+    let database = std::env::var("TEST_ROUTE_MODEL_DATABASE_URL").map_or_else(
+        |_| json!({"driver":"sqlite","database":":memory:"}),
+        |url| json!({"url":url}),
+    );
+    Ok([
+        ("app".to_owned(), json!({"locale":"en"})),
+        (
+            "database".to_owned(),
+            json!({"default":"test","connections":{"test":database}}),
+        ),
+    ]
+    .into())
+}
+
 async fn declared_article(article: Article, Bound(bound): Bound<Article>) -> Json<Value> {
     assert_eq!(article.id, bound.id);
     Json(json!({"id":article.id,"slug":article.slug,"title":article.title}))
@@ -44,20 +123,7 @@ async fn article_by_id(article: ArticleById) -> Json<String> {
 async fn declared_models_resolve_directly_from_their_route_parameters() {
     let mut app = TestApp::create(|builder| {
         builder
-            .with_config(|_, _| {
-                let database = std::env::var("TEST_ROUTE_MODEL_DATABASE_URL").map_or_else(
-                    |_| json!({"driver":"sqlite","database":":memory:"}),
-                    |url| json!({"url":url}),
-                );
-                Ok([
-                    ("app".to_owned(), json!({"locale":"en"})),
-                    (
-                        "database".to_owned(),
-                        json!({"default":"test","connections":{"test":database}}),
-                    ),
-                ]
-                .into())
-            })
+            .with_config(route_model_config)
             .with_routing(Routing::default().api(|router: &mut Router| {
                 router.get("/articles/{article}", declared_article)?;
                 router.get("/article-by-column/{article:public_slug}", declared_article)?;
@@ -117,6 +183,133 @@ async fn declared_models_resolve_directly_from_their_route_parameters() {
         .await
         .unwrap()
         .assert_status(500);
+}
+
+#[tokio::test]
+async fn declared_models_resolve_through_the_previous_parameter() {
+    async fn story(story: Story, Bound(section): Bound<Section>) -> Json<[i64; 2]> {
+        Json([section.id, story.id])
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(route_model_config)
+            .with_routing(Routing::default().api(|router: &mut Router| {
+                router.get("/sections/{section}/stories/{story:slug}", story)?;
+                router
+                    .get("/primary/{section}/{story}", story)?
+                    .scope_bindings();
+                router.get("/default/{section}/{story}", story)?;
+                router
+                    .get("/unscoped/{section}/{story:slug}", story)?
+                    .without_scoped_bindings();
+                router.get(
+                    "/nested/{section}/{story:slug}/{chapter:slug}",
+                    |chapter: Chapter| async move { Json(chapter.id) },
+                )?;
+                router.get(
+                    "/independent/{section}/{story}/{chapter:slug}",
+                    |chapter: Chapter, section: Section, Bound(story): Bound<Story>| async move {
+                        Json([section.id, story.id, chapter.id])
+                    },
+                )?;
+                router.get(
+                    "/publishers/{publisher:code}/editions/{edition:slug}",
+                    |edition: Edition| async move { Json(edition.id) },
+                )?;
+                router.get(
+                    "/ambiguous/{section}/{notice:slug}",
+                    |notice: Notice| async move { Json(notice.id) },
+                )?;
+                router.get(
+                    "/labels/{section}/{label:slug}",
+                    |label: Label| async move { Json(label.id) },
+                )?;
+                router.get(
+                    "/unrelated/{chapter}/{label:slug}",
+                    |label: Label| async move { Json(label.id) },
+                )?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let connection = app
+        .app()
+        .container()
+        .make::<openrust::database::DatabaseManager>()
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    for sql in [
+        "CREATE TABLE route_sections (id BIGINT PRIMARY KEY, code VARCHAR(40) UNIQUE NOT NULL, active BOOLEAN NOT NULL)",
+        "CREATE TABLE route_stories (id BIGINT PRIMARY KEY, section_id BIGINT NOT NULL, backup_id BIGINT NOT NULL, slug VARCHAR(40) NOT NULL)",
+        "CREATE TABLE route_chapters (id BIGINT PRIMARY KEY, story_id BIGINT NOT NULL, slug VARCHAR(40) NOT NULL)",
+        "CREATE TABLE route_editions (id BIGINT PRIMARY KEY, publisher_code VARCHAR(40) NOT NULL, slug VARCHAR(40) NOT NULL)",
+        "CREATE TABLE route_labels (id BIGINT PRIMARY KEY, slug VARCHAR(40) NOT NULL)",
+        "CREATE TABLE route_section_labels (section_id BIGINT NOT NULL, label_id BIGINT NOT NULL)",
+        "INSERT INTO route_sections VALUES (1, 'news', TRUE), (2, 'closed', FALSE)",
+        "INSERT INTO route_stories VALUES (10, 1, 2, 'story-one'), (20, 2, 1, 'story-two')",
+        "INSERT INTO route_chapters VALUES (100, 10, 'start'), (200, 20, 'end')",
+        "INSERT INTO route_editions VALUES (12, 'news', 'spring'), (22, 'closed', 'autumn')",
+        "INSERT INTO route_labels VALUES (51, 'featured'), (52, 'foreign-label')",
+        "INSERT INTO route_section_labels VALUES (1, 51), (2, 52)",
+    ] {
+        connection.statement(sql, &[]).await.unwrap();
+    }
+
+    for (route, expected) in [
+        ("sections/1/stories/story-one", json!([1, 10])),
+        ("primary/1/10", json!([1, 10])),
+        ("default/1/20", json!([1, 20])),
+        ("unscoped/1/story-two", json!([1, 20])),
+        ("nested/1/story-one/start", json!(100)),
+        ("publishers/news/editions/spring", json!(12)),
+        ("labels/1/featured", json!(51)),
+        ("unrelated/999/featured", json!(51)),
+    ] {
+        app.get(&format!("/api/{route}"))
+            .await
+            .unwrap()
+            .assert_exact_json(expected);
+    }
+    for route in [
+        "sections/1/stories/story-two",
+        "sections/999/stories/story-one",
+        "primary/1/20",
+        "nested/1/story-one/end",
+        "nested/2/story-one/start",
+        "independent/1/20/start",
+        "publishers/news/editions/autumn",
+        "publishers/closed/editions/autumn",
+        "labels/1/foreign-label",
+    ] {
+        app.get(&format!("/api/{route}"))
+            .await
+            .unwrap()
+            .assert_not_found();
+    }
+    app.get("/api/ambiguous/1/anything")
+        .await
+        .unwrap()
+        .assert_status(500);
+
+    connection.enable_query_log();
+    app.get("/api/independent/1/20/end")
+        .await
+        .unwrap()
+        .assert_exact_json(json!([1, 20, 200]));
+    let queries = connection.get_query_log();
+    for table in ["route_sections", "route_stories", "route_chapters"] {
+        assert_eq!(
+            queries
+                .iter()
+                .filter(|query| query.query.contains(table))
+                .count(),
+            1,
+            "{table}"
+        );
+    }
 }
 
 #[derive(Default)]

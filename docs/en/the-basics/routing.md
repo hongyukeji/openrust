@@ -631,7 +631,9 @@ router.scope_bindings().prefix("/group-models").group(|router| {
 
 ### Declared models as handler parameters {#declared-route-model}
 
-A model declared with `#[model]` can be a handler parameter. Its snake_case type name identifies the route placeholder. The model uses its primary key by default. Set `route_key = "slug"` to use a different declared field, or specify a field for one route with `{article:slug}`. Custom key types must support deserialization. Use explicit bindings for nested routes that require relationship scoping.
+A model declared with `#[model]` can be a handler parameter. Its snake_case type name identifies the route placeholder. The model uses its primary key by default. Set `route_key = "slug"` to use a different declared field, or specify a field for one route with `{article:slug}`. Custom key types must support deserialization.
+
+In `/sections/{section}/articles/{article:slug}`, the router can use `Section::articles` to find the article under its section. The router tries the parent's plural relationship name, the child's relationship named after the parent placeholder, then the only relationship on the parent or child side, in that order. A single unfiltered relationship takes precedence over filtered alternatives on the same side. A parent or child outside the selected relationship returns 404. Ambiguous relationships return a configuration error. When no relationship connects the placeholders, the child uses its own query. Use `scope_bindings()` to also scope primary keys or `without_scoped_bindings()` to disable scoping for the route.
 
 ```rust
 use openrust::{model::model, routing::Router};
