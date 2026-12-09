@@ -734,7 +734,7 @@ fn sparse_item_response() -> Result<Response, HttpError> {
 
 `Redirect::refresh` 重新導向至移除查詢字串的目前路徑。`Redirect::secure` 從應用程式路徑產生 HTTPS 目的地。`Redirect::away` 將明確的 HTTP(S) URL 或相對參照寫入 `Location`，呼叫時請傳入可信任的目的地。`Redirect::signed_route` 和 `Redirect::temporary_signed_route` 重新導向至絕對簽章 URL。`Redirect::back` 依序使用同源 Referer、上一個工作階段 URL 和備用位址。`Redirect::get_intended_url` 讀取目前的預期位址，`Redirect::set_intended_url` 明確寫入預期位址。兩個方法都接收目前的請求。
 
-路由層級的重新導向可使用 `Router::redirect` 或 `Router::permanent_redirect`，將來源參數代入目的地路徑。目的地的選用區段（例如 `/articles/{slug?}`）若無對應值就會省略。`destination` 和 `status` 是保留的來源參數名稱。
+路由層級的重新導向使用[路由註冊方法](./routing.md#redirect-routes)。在處理器中傳回重新導向時使用 `Redirect`。
 
 ### 重新導向至處理器 {#redirecting-to-routes}
 

@@ -682,6 +682,13 @@ async fn show(Bound(product): Bound<Product>) -> String {
 }
 ```
 
-## 重新導向路由
+## 重新導向路由 {#redirect-routes}
 
-使用 `Route::redirect` 註冊重新導向並指定 HTTP 狀態。`Route::permanent_redirect` 傳回 301。`/articles/{id}` 這類目的地可以沿用符合的路由參數。
+使用 `router.redirect(from, to)` 傳回 302，`router.permanent_redirect(from, to)` 傳回 301，或透過 `router.redirect_with_status(from, to, status)` 選擇其他支援的狀態。
+
+```rust
+router.redirect("/old/{id}", "/articles/{id}?from=archive")?;
+router.permanent_redirect("/legacy/{*page}", "/guides/{*page}")?;
+```
+
+目的地的路徑、查詢及片段可以引用來源參數。缺少 `{name?}` 時，獨佔的選用路徑區段會省略，區段內、查詢及片段中的預留位置會變成空值。字面大括號寫成 <code v-pre>{{</code> 和 <code v-pre>}}</code>。目的地範本有誤時，路由註冊傳回錯誤。

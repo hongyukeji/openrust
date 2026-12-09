@@ -322,17 +322,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/request-links/{locale?}", request_links)?;
     router.get("/redirect-variant/{variant}", redirect_variant)?;
     router.get("/redirect-origin/{mode}", redirect_same_origin)?;
-    router.redirect("/optional-old/{id?}", "/new/{id?}", StatusCode::FOUND)?;
-    assert!(
-        router
-            .redirect("/reserved/{status?}", "/next", StatusCode::FOUND)
-            .is_err()
-    );
-    assert!(
-        router
-            .redirect("/reserved/{destination}", "/next", StatusCode::FOUND)
-            .is_err()
-    );
+    router.redirect("/optional-old/{id?}", "/new/{id?}")?;
     router.permanent_redirect("/old/{id}", "/new/{id}")?;
     Ok(())
 }

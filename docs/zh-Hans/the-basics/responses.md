@@ -734,7 +734,7 @@ fn sparse_item_response() -> Result<Response, HttpError> {
 
 `Redirect::refresh` 重定向到不带查询串的当前路径。`Redirect::secure` 从应用路径生成 HTTPS 目标。`Redirect::away` 将显式 HTTP(S) URL 或相对引用写入 `Location`，调用时请传入可信目标。`Redirect::signed_route` 和 `Redirect::temporary_signed_route` 重定向到绝对签名 URL。`Redirect::back` 依次使用同源 Referer、上一会话 URL 和回退地址。`Redirect::get_intended_url` 读取当前预期地址，`Redirect::set_intended_url` 显式写入预期地址。两个方法都接收当前请求。
 
-路由级重定向可使用 `Router::redirect` 或 `Router::permanent_redirect`，把来源参数代入目标路径。目标中的可选段（如 `/articles/{slug?}`）没有对应值时会省略。`destination` 和 `status` 是保留的来源参数名。
+路由级重定向使用[路由注册方法](./routing.md#redirect-routes)。在处理器中返回重定向时使用 `Redirect`。
 
 ### 重定向到处理器 {#redirecting-to-routes}
 

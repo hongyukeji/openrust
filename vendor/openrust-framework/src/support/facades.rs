@@ -591,7 +591,7 @@ impl Route {
             .try_with(|scope| {
                 let mut router = scope.borrow_router()?;
                 let index = router.next_route_index();
-                router.redirect(uri, target, status)?;
+                router.redirect_with_status(uri, target, status)?;
                 Ok(RegisteredRoute::new(scope, index))
             })
             .map_err(|_| RoutingError::NoRegistrationScope)?

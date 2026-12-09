@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+路由级重定向已对齐默认 302、永久 301 和目标模板的注册期检查。实际 Artisan 路由缓存及重启后的 HTTP 消费者已验。 [重定向路由验收](audits/00-02/lr-02-routing.md#注册路由级重定向)
+
 TestResponse 的 Cookie 删除断言使用响应接收时间，Cookie 回传使用当前测试时钟。已通过实际 HTTP、SQLite 会话认证及三语文档验收。 [Cookie 断言验收](audits/00-02/lr-02-http-testing.md#cookie-删除断言与回传时间)
 
 TestResponse 的 `assert_view_has` 和 `assert_view_missing` 已使用视图自身的 JSON 快照，并通过 Blade 消费者和三语示例验收。 [视图断言验收](audits/00-02/lr-02-http-testing.md#视图字段相等与缺失的公开契约)

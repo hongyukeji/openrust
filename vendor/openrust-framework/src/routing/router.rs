@@ -609,32 +609,30 @@ impl Router {
         Ok(route)
     }
 
+    /// 注册默认返回 302 的重定向路由。
     #[track_caller]
-    pub fn redirect(
+    pub fn redirect(&mut self, uri: &str, target: &str) -> Result<&mut Route, RoutingError> {
+        self.redirect_with_status(uri, target, crate::http::StatusCode::FOUND)
+    }
+
+    /// 注册返回指定状态的重定向路由。
+    #[track_caller]
+    pub fn redirect_with_status(
         &mut self,
         uri: &str,
         target: &str,
         status: crate::http::StatusCode,
     ) -> Result<&mut Route, RoutingError> {
-        if uri.split('{').skip(1).any(|tail| {
-            tail.trim_start_matches('*')
-                .split(['}', ':', '?'])
-                .next()
-                .is_some_and(|name| matches!(name, "destination" | "status"))
-        }) {
-            return Err(RoutingError::InvalidUri {
-                uri: uri.to_owned(),
-            });
-        }
-        let methods = VERBS
-            .iter()
-            .map(|verb| Method::from_bytes(verb.as_bytes()).expect("valid HTTP method"))
-            .collect::<Vec<_>>();
-        self.add_route(
-            &methods,
-            uri,
-            Arc::new(super::redirector::RedirectRoute::new(target, status)),
-        )
+        let invalid = |reason| RoutingError::InvalidRedirectTarget {
+            uri: uri.to_owned(),
+            target: target.to_owned(),
+            reason,
+        };
+        let template = super::redirect_target::RedirectTarget::parse(target).map_err(invalid)?;
+        let handler = Arc::new(super::redirector::RedirectRoute::new(template, status));
+        let route = self.prepare_route(uri, handler.clone())?;
+        handler.check_target(&route).map_err(invalid)?;
+        Ok(self.insert_route(&Self::all_methods(), route))
     }
 
     #[track_caller]
@@ -643,7 +641,7 @@ impl Router {
         uri: &str,
         target: &str,
     ) -> Result<&mut Route, RoutingError> {
-        self.redirect(uri, target, crate::http::StatusCode::MOVED_PERMANENTLY)
+        self.redirect_with_status(uri, target, crate::http::StatusCode::MOVED_PERMANENTLY)
     }
 
     pub fn prefix(&mut self, prefix: &str) -> RouterGroup<'_> {

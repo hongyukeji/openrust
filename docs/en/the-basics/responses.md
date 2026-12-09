@@ -734,7 +734,7 @@ Use `Redirect::action` for a [registered controller action](./urls.md#urls-for-c
 
 Use `Redirect::refresh` to redirect to the current path without its query, and `Redirect::secure` to generate an HTTPS destination from an application path. `Redirect::away` writes an explicit HTTP(S) URL or relative reference to `Location`. Supply a trusted destination. Use `Redirect::signed_route` and `Redirect::temporary_signed_route` to issue a redirect to an absolute signed URL. `Redirect::back` prefers a same-origin Referer, then the previous session URL, then the supplied fallback. `Redirect::get_intended_url` reads the current intended URL and `Redirect::set_intended_url` sets it explicitly. Both take the current request.
 
-For a route-level redirect, `Router::redirect` and `Router::permanent_redirect` can substitute source parameters in the destination. A missing optional destination segment such as `/articles/{slug?}` is omitted. The source parameter names `destination` and `status` are reserved.
+For route-level redirects, use the [router registration methods](./routing.md#redirect-routes). To return a redirect from a handler, use `Redirect`.
 
 ### Redirecting to a handler {#redirecting-to-routes}
 

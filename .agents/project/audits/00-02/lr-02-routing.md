@@ -94,6 +94,14 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 以 `9a7737f25` 为父快照。真实 TCP 验证永久与临时链接访问成功，修改查询或更换实际 Host 后 403，推进应用时钟后临时链接 403，永久链接仍可用。直接传入绝对时刻与相同应用时钟的 60 秒时长结果一致。既有 URL 七项及新消费者一项全部通过，覆盖 Artisan 命令、旧签名、上一个密钥、重定向和 Storage 签名回归。定向 Clippy、三语内容、站点和浏览器检查通过。原始证据为 `target/tmp/lr02-handler-signatures/{final-tests,final-clippy,docs}.log`，隔离站点生成目录已清理。
 
+## 注册路由级重定向
+
+以 OpenRust `b2101d8aaecb8d570c8f2f2f243f3994df834b9f` 为父快照，核对固定 Laravel Rust `7837d40d8` 的 `Router::redirect`、`Router::permanent_redirect`、目标模板解析与路由测试。`Router::redirect(from, to)` 默认 302，`permanent_redirect` 返回 301。Router 原三参数入口迁至 `redirect_with_status`。PHP 风格 `Route` Facade 的显式状态签名接入同一注册逻辑。本地 Router 延续 `Result<&mut Route, RoutingError>` 和现有注册方法集合。
+
+模板在加入路由表前编译和核对，可引用路由组域名、前缀及路径参数。目标支持完整可选段、带文字的可选参数、字面花括号、绝对地址和查询及片段中的参数。动态协议或主机、未知参数、可选参数标记及段顺序不合法时返回 `InvalidRedirectTarget`。固定源码提供解析依据，编码及 HTTP 响应沿用现有路由组件。
+
+WSL2 Linux x86_64 和 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test wildcard_routes --test urls --test optional_route_conflicts`，14 项通过。实际 Artisan 生成路由清单与缓存，重启读取缓存后通过 TCP 核对 301、302、303 和 Location。错误模板测试核对注册错误及路由表状态。旧优先级夹具改用独立字面路径，重复注册继续由独立冲突套件覆盖。三语示例编译、站点构建、6 项浏览器检查及格式检查通过。证据在 `target/tmp/rel-v01-wsl/lr02-redirect-routes/`。macOS 本机和 REL-V01 待平台验收。
+
 ## 按处理器重定向
 
 对照固定 [响应文档的路由重定向和闪存](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/responses.md#redirecting-to-routes)。增加 Prelude 的 `redirect!` 和 `http::Redirect::route`，复用按处理器生成 URL，并用现有 `RedirectResponse` 与请求响应转换生成状态、Location、响应头和闪存。查询用锁中已存在的 `serde_urlencoded`，增加直接依赖边。状态沿用现有 `StatusCode` 和重定向状态校验。保持旧 Facade／`RedirectResponse` 的立即构造入口。新类型的其他非路由入口与通用响应契约后续核对。

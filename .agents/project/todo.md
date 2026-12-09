@@ -75,6 +75,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **会话值和旧输入严格断言**。原生比较支持 Serde，区分显式空值和缺失，PHP 比较使用 `*_php`。真实 Web 路由、PHP 固定夹具及三语文档已验。 [断言验收](audits/00-02/lr-02-http-testing.md#会话值和旧输入的严格断言)
 - [x] **视图值严格断言**。`assert_view_has` 和 `assert_view_missing` 使用当前视图自身的 JSON 快照，PHP 快照和模型身份入口已各自通过实际 Blade 路由与三语示例验收。 [视图断言验收](audits/00-02/lr-02-http-testing.md#视图字段相等与缺失的公开契约)
 - [x] **Cookie 删除与回传时间**。`assert_cookie_expired` 以响应到达时间判断，回传按当前测试时钟过滤。到期边界、删除回传、SQLite 会话认证及三语文档已验。 [Cookie 断言验收](audits/00-02/lr-02-http-testing.md#cookie-删除断言与回传时间)
+- [x] **路由级重定向注册**。默认 302、永久 301、显式状态和目标模板预检通过实际 HTTP、Artisan 路由缓存与三语文档验收。 [重定向路由验收](audits/00-02/lr-02-routing.md#注册路由级重定向)
 - [ ] **启动前服务替换**。已按 `3a18631b1` 更新隔离候选。WSL2 通过具体类型及 trait、Provider、HTTP、Artisan、跨应用、失败路径和 `TestApp::instance` 启动顺序回归。macOS 本机复验后合入。 [候选及验证命令](audits/00-02/lr-02-http-testing.md#应用服务替换候选)
 - [ ] **应用时钟与 UTC 日历位移**。原生应用 API 已由 `661ecc440` 合入主线，并通过 WSL2 的 HTTP、Artisan、模型和三语验收。继续 macOS 本机与 REL-V01 复验。会话清理边界和缓存 TTL 按各自事项跟踪。 [组合验收](audits/00-02/lr-02-http-testing.md#应用时钟与-utc-日历位移候选) · [主线验收](audits/07-01/README.md#应用原生时间位移)
 - [ ] **会话读取与清理的过期边界**。隔离候选已按 `f4711446f` 更新，WSL2 通过三库、数组和文件的 HTTP／Artisan 时钟回归及主线会话条件保存回归。macOS 本机复验后合入。 [三库验收与补丁](audits/00-02/lr-02-http-testing.md#三库消费者复验)

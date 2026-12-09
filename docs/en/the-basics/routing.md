@@ -682,6 +682,13 @@ async fn show(Bound(product): Bound<Product>) -> String {
 }
 ```
 
-## Redirect routes
+## Redirect routes {#redirect-routes}
 
-Use `Route::redirect` to register a redirect with an explicit HTTP status. `Route::permanent_redirect` sends 301. A redirect destination such as `/articles/{id}` can reuse a parameter from the matched route.
+Call `router.redirect(from, to)` for a 302, `router.permanent_redirect(from, to)` for a 301, or `router.redirect_with_status(from, to, status)` for another supported status.
+
+```rust
+router.redirect("/old/{id}", "/articles/{id}?from=archive")?;
+router.permanent_redirect("/legacy/{*page}", "/guides/{*page}")?;
+```
+
+Use source parameters in the path, query, or fragment. An absent `{name?}` drops an entire optional path segment and becomes empty within a segment, query, or fragment. Write <code v-pre>{{</code> and <code v-pre>}}</code> for literal braces. An invalid target template fails during route registration.

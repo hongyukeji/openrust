@@ -15,6 +15,7 @@ mod model_response;
 mod model_scope;
 pub(crate) mod params;
 mod params_de;
+mod redirect_target;
 mod redirector;
 mod request_path;
 mod resource;

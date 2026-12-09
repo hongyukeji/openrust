@@ -682,6 +682,13 @@ async fn show(Bound(product): Bound<Product>) -> String {
 }
 ```
 
-## 重定向路由
+## 重定向路由 {#redirect-routes}
 
-使用 `Route::redirect` 注册重定向并指定 HTTP 状态。`Route::permanent_redirect` 返回 301。`/articles/{id}` 这样的目标可以复用匹配路由的参数。
+使用 `router.redirect(from, to)` 返回 302，`router.permanent_redirect(from, to)` 返回 301，或通过 `router.redirect_with_status(from, to, status)` 选择其他支持的状态。
+
+```rust
+router.redirect("/old/{id}", "/articles/{id}?from=archive")?;
+router.permanent_redirect("/legacy/{*page}", "/guides/{*page}")?;
+```
+
+目标的路径、查询和片段可以引用来源参数。缺少 `{name?}` 时，独占的可选路径段会省略，段内、查询和片段中的占位符会变为空。字面花括号写成 <code v-pre>{{</code> 和 <code v-pre>}}</code>。目标模板有误时，路由注册返回错误。

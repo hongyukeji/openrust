@@ -35,11 +35,28 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/files/manifest", || "manifest")?;
     router.get("/files/id/{id}", || "ordinary")?;
     router.permanent_redirect("/manual/{*path}", "/{*path}")?;
+    router.redirect("/lookup/{*path}", "/search?target={*path}#top")?;
     router.redirect(
-        "/lookup/{*path}",
-        "/search?target={*path}#top",
-        StatusCode::FOUND,
+        "/old/{year}/{month?}",
+        "/archive/{year}/month-{month?}?from={month?}#month-{month?}",
     )?;
+    router.redirect(
+        "/target/{destination}/{status}",
+        "/next/{destination}-{status}",
+    )?;
+    router.redirect_with_status(
+        "/download/{*file}",
+        "https://files.example.test/{*file}.zip",
+        StatusCode::SEE_OTHER,
+    )?;
+    router.redirect("/literal", "https://files.example.test/{{archive}}")?;
+    router
+        .domain("{account}.test")
+        .prefix("/{edition}")
+        .group(|router| {
+            router.redirect("/issue/{page}", "/{account}/{edition}/issue-{page}")?;
+            Ok(())
+        })?;
     router.get("/link", download_link)?;
     Ok(())
 }
@@ -63,6 +80,32 @@ fn invalid_wildcards_fail_registration() {
         );
     }
     assert!(router.get_routes().is_empty());
+}
+
+#[test]
+fn invalid_redirect_targets_fail_registration_without_adding_a_route() {
+    let mut router = Router::new();
+    for (source, target, expected) in [
+        ("/old", "/next/{unknown}", "没有参数 `unknown`"),
+        ("/old/{page?}", "/next/{page}", "可选参数请写成 `{page?}`"),
+        ("/old/{post}/{page?}", "/next/{page?}/{post}", "可选段"),
+        ("/old/{post}", "/next/{post", "缺少参数的右花括号"),
+        ("/old/{post}", "/next?label={other}", "没有参数 `other`"),
+        ("/old/{post}", "https://{post}.example.test", "协议和主机"),
+    ] {
+        let Err(RoutingError::InvalidRedirectTarget {
+            uri,
+            target: destination,
+            reason,
+        }) = router.redirect(source, target)
+        else {
+            panic!("无效目标应在注册时报错");
+        };
+        assert_eq!(uri, source);
+        assert_eq!(destination, target);
+        assert!(reason.contains(expected), "{reason}");
+        assert!(router.get_routes().is_empty());
+    }
 }
 
 async fn send(address: std::net::SocketAddr, path: &str, status: u16) -> (String, String) {
@@ -147,6 +190,28 @@ async fn wildcard_parameters_links_and_redirects_round_trip_with_route_cache() {
     assert!(headers.contains("\r\nlocation: /chapter/one"));
     let (headers, _) = send(address, "/lookup/chapter/one", 302).await;
     assert!(headers.contains("\r\nlocation: /search?target=chapter%2Fone#top"));
+    for (request, status, location) in [
+        ("/old/2026", 302, "/archive/2026/month-?from=#month-"),
+        (
+            "/old/2026/10",
+            302,
+            "/archive/2026/month-10?from=10#month-10",
+        ),
+        ("/target/help/live", 302, "/next/help-live"),
+        (
+            "/download/a/b%20c",
+            303,
+            "https://files.example.test/a/b%20c.zip",
+        ),
+        ("/literal", 302, "https://files.example.test/{archive}"),
+        ("/spring/issue/4", 302, "/example/spring/issue-4"),
+    ] {
+        let (headers, _) = send(address, request, status).await;
+        assert!(
+            headers.contains(&format!("\r\nlocation: {location}\r\n")),
+            "{headers}"
+        );
+    }
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }
@@ -163,7 +228,7 @@ fn specific_routes(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/ids/{name}", || "name")?;
     router.get("/ids/{id}", || "id")?.where_number("id")?;
     router.get("/archive/{year?}", || "archive optional")?;
-    router.get("/archive", || "archive index")?;
+    router.get("/archive/index", || "archive index")?;
     router.get("/tenant/fixed", || "generic fixed")?;
     router.domain("{account}.test").group(|router| {
         router.get("/tenant/{path}", || "pattern host")?;
@@ -207,7 +272,8 @@ async fn real_http_selects_route_specificity_before_registration_order() {
             ("/files/post-7", "prefixed parameter"),
             ("/ids/joe", "name"),
             ("/ids/7", "name"),
-            ("/archive", "archive index"),
+            ("/archive", "archive optional"),
+            ("/archive/index", "archive index"),
             ("/archive/2026", "archive optional"),
             ("/tenant/fixed", "pattern host fixed"),
             ("/elsewhere", "catch-all"),

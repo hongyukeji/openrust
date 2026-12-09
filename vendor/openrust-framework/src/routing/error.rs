@@ -20,6 +20,11 @@ pub enum RoutingError {
     InvalidUri {
         uri: String,
     },
+    InvalidRedirectTarget {
+        uri: String,
+        target: String,
+        reason: String,
+    },
     EmptyStaticDirectory,
     ConflictingStorageRoute {
         uri: String,
@@ -100,6 +105,13 @@ impl fmt::Display for RoutingError {
                 write!(f, "broadcast channel registration failed: {source}")
             }
             Self::InvalidUri { uri } => write!(f, "invalid route URI {uri:?}"),
+            Self::InvalidRedirectTarget {
+                uri,
+                target,
+                reason,
+            } => {
+                write!(f, "路由 `{uri}` 重定向到 `{target}` 失败：{reason}")
+            }
             Self::ConflictingStorageRoute { uri } => {
                 write!(f, "multiple served disks share {uri:?}")
             }
