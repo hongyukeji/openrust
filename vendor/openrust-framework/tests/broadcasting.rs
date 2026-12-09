@@ -78,9 +78,15 @@ impl Broadcaster for Recorder {
             } else {
                 openrust::broadcast::ChannelKind::Private
             };
-            let (_, result) = registry
+            let previous_parameters = request.resolved_route().map(|route| route.parameters);
+            let result = registry
                 .authorize_request_for_kind(channel, kind, request)
-                .await?;
+                .await;
+            assert_eq!(
+                request.resolved_route().map(|route| route.parameters),
+                previous_parameters
+            );
+            let (_, result) = result?;
             match (&result, presence) {
                 (ChannelAuthorization::Allowed, false)
                 | (
@@ -597,6 +603,36 @@ impl openrust::config::ConfigSection for ChannelSettings {
 
 struct ChannelProof(bool);
 
+#[derive(Clone)]
+struct ChannelRouteRoom(u64);
+
+static CHANNEL_MODEL_LOOKUPS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+impl openrust::routing::RouteModel for ChannelRouteRoom {
+    const PARAMETER: &'static str = "room";
+    type Key = u64;
+
+    async fn find(key: Self::Key) -> Result<Option<Self>, HttpError> {
+        CHANNEL_MODEL_LOOKUPS.fetch_add(1, Ordering::SeqCst);
+        Ok((key == 42).then_some(Self(key)))
+    }
+}
+
+struct ChannelBodyProof {
+    room: u64,
+    proof: String,
+}
+
+impl openrust::http::FromRequest for ChannelBodyProof {
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        let room = request.route_as::<u64>("room")?;
+        let body = request.json_as::<Value>().await?;
+        let proof = body["proof"].as_str().unwrap_or_default().to_owned();
+        Ok(Self { room, proof })
+    }
+}
+
 #[openrust::query]
 struct ChannelQuery {
     proof: String,
@@ -617,6 +653,40 @@ impl openrust::http::FromRequestParts for ChannelProof {
 
 fn typed_channels(channels: &mut openrust::broadcast::Channels) {
     channels.via("probe");
+    channels.private(
+        "model.{room}",
+        |room: openrust::routing::Bound<ChannelRouteRoom>, request: Request| async move {
+            let lookups = CHANNEL_MODEL_LOOKUPS.load(Ordering::SeqCst);
+            let resolved = request.model::<ChannelRouteRoom>("room").await?;
+            assert_eq!(CHANNEL_MODEL_LOOKUPS.load(Ordering::SeqCst), lookups);
+            Ok(room.0.0 == 42 && resolved.0 == room.0.0 && request.route("room") == Some("42"))
+        },
+    );
+    channels.private(
+        "many.{id}",
+        |first: ChannelProof,
+         _: ChannelProof,
+         _: ChannelProof,
+         _: ChannelProof,
+         _: ChannelProof,
+         _: ChannelProof,
+         _: ChannelProof,
+         _: ChannelProof,
+         _: ChannelProof,
+         _: ChannelProof,
+         _: ChannelProof,
+         _: ChannelProof,
+         _: ChannelProof,
+         _: ChannelProof,
+         last: ChannelProof,
+         request: Request| async move { first.0 && last.0 && request.route("id") == Some("42") },
+    );
+    channels.private(
+        "custom-body.{room}",
+        |room: openrust::routing::Bound<ChannelRouteRoom>, body: ChannelBodyProof| async move {
+            body.room == room.0.0 && body.proof == "trusted"
+        },
+    );
     channels.private(
         "query",
         |query: openrust::validation::Query<ChannelQuery>| async move { query.proof == "trusted" },
@@ -791,6 +861,19 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         .await
         .unwrap();
     assert_eq!(response.status().as_u16(), 200);
+    for (proof, expected) in [("accepted", 200), ("other", 403)] {
+        let response = client
+            .get(format!(
+                "http://{address}/broadcasting/auth?channel_name=private-many.42"
+            ))
+            .header("Accept", "application/json")
+            .header("x-identity", "42")
+            .header("x-channel-proof", proof)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), expected);
+    }
     let cookies = response
         .headers()
         .get_all("set-cookie")
@@ -832,6 +915,9 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         ("private-request.7", "42", 403),
         ("private-request.bad", "42", 404),
         ("private-request.42", "anonymous", 403),
+        ("private-model.42", "42", 200),
+        ("private-model.7", "42", 404),
+        ("private-model.bad", "42", 404),
         ("private-session.42", "42", 403),
         ("private-session.42", "anonymous", 403),
         ("private-query&proof=trusted", "42", 200),
@@ -867,6 +953,9 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         ("private-body.42", "trusted", 200),
         ("private-body.7", "trusted", 403),
         ("private-body.42", "unknown", 403),
+        ("private-custom-body.42", "trusted", 200),
+        ("private-custom-body.42", "unknown", 403),
+        ("private-custom-body.7", "trusted", 404),
     ] {
         let response = client
             .post(format!(

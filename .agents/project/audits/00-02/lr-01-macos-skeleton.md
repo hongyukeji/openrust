@@ -19,6 +19,8 @@
 | 套件安装与发布 | 默认根骨架只注册 AppServiceProvider，扩展按 Cargo feature 或编译清单选择。保留显式 Provider 与编译发现两个入口。 | 根应用 `package:discover` 导出空清单。独立宿主启用及 `--no-default-features` 均通过，覆盖 HTTP、命令、发布保护、清单和 SQLite 回滚。 |
 | 默认运行与 Artisan | 继续使用 `./main`、`./artisan` 和 `main artisan`。固定上游裸命令和 Tokio／dotenv 初始化顺序差异保留 [P0 裁决](lr-01-health-routing.md#p0-macos-初装与实际进程入口)。 | P0 与应用惰性解析批验证源码和独立制品的退出码和停止信号；本批装载缓存的三个实际服务器均以 0 退出。 |
 
+从 `8c94d2b99478caec7de5d90eed74fcc5f120218f` 接续，频道授权借用原生路由参数及模型查找作用域，支持 `Bound<T>`、`Request::model` 共享查询结果、任意原生 `FromRequest` 正文抽取器及最多 16 参数，并在授权成功或失败后恢复外层路由状态。Rust 1.95.0／WSL2 框架 `broadcasting` 关闭可选特性 13 项、启用 Inertia 15 项及 Reverb `transport` 6 项通过。实际 TCP 验证模型键、记录缺失、正文抽取、16 参数、共享模型查找和外层路由恢复。三语站点构建及六项浏览器检查通过。Inertia 组合首轮因项目内 ext4 验收镜像空间耗尽失败，持 Cargo 锁清理闲置框架编译产物 5.9 GiB 后复验通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-model/`。EmailVerification 与 Inertia 专用抽取器已接入普通路由解析，尚缺频道专项消费者。
+
 从 `2659da6449d8c223b195c65c0be85defb742706c` 接续，类型化频道处理器复用原生路由依赖抽取及请求容器作用域，新增 `Session`、`Authenticated<U>`、`Auth<U>`、`Query<T>` 和应用自定义 `FromRequestParts` 抽取。Rust 1.95.0／WSL2 `broadcasting` 13 项和 Reverb `transport` 6 项通过，实际 HTTP 覆盖 Cookie 跨请求会话保存与读取、有无会话、已认证身份、访客拒绝、请求标头及查询与 JSON 正文组合。三语站点构建及六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-context/`。原生自定义正文抽取器、模型查找和组合上限仍待核对。
 
 从 `04aafe5356cb70452de7d2e4afd01bd33717d5c3` 接续，类型化频道处理器支持末尾 `Request` 或 `Json<T>` 正文抽取器。请求保留标头及频道参数和已解析模型，沿用原有守卫和原生正文解析。首轮 HTTP 无效频道参数返回 500，修正应用 `Error` 对嵌入 HTTP 异常的状态码读取后复验通过。Rust 1.95.0／WSL2 `broadcasting` 13 项、`native_errors_registration` 4 项、Reverb `transport` 6 项通过，真实 TCP 覆盖 200、403、404、415，真实 WebSocket 及 Artisan 原有验收通过；三语文档构建和六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-request/`。其余请求抽取器和型别化的任意原生抽取器组合仍待核对。

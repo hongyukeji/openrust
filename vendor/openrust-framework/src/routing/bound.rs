@@ -134,7 +134,7 @@ struct LoadedModels {
 type ModelResult = OnceCell<Option<ParameterValue>>;
 
 impl RouteModelLookup {
-    pub(super) fn new(
+    pub(crate) fn new(
         parameters: MatchedParameters,
         fields: Arc<[(String, Option<String>)]>,
         scope_bindings: Option<bool>,

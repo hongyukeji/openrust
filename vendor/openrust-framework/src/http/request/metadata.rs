@@ -2,7 +2,11 @@ use base64::Engine as _;
 use http::{Method, header};
 
 use super::{Request, content_types};
-use crate::{contracts::session::Session as _, http::HttpError};
+use crate::{
+    contracts::session::Session as _,
+    http::HttpError,
+    routing::{bound::RouteModelLookup, params::MatchedParameters},
+};
 
 #[derive(Clone, Default)]
 struct Metadata {
@@ -17,7 +21,68 @@ struct ResolvedRoutes {
     values: std::sync::OnceLock<super::ResolvedRoute>,
 }
 
+/// 频道授权期间借用 HTTP 请求，并在处理结束后恢复原路由抽取状态。
+pub(crate) struct ChannelRouteScope<'a> {
+    request: &'a mut Request,
+    route: Option<std::sync::Arc<ResolvedRoutes>>,
+    parameters: Option<MatchedParameters>,
+    models: Option<RouteModelLookup>,
+}
+
+impl ChannelRouteScope<'_> {
+    pub(crate) fn request(&mut self) -> &mut Request {
+        self.request
+    }
+}
+
+impl Drop for ChannelRouteScope<'_> {
+    fn drop(&mut self) {
+        fn restore<T: Clone + Send + Sync + 'static>(
+            extensions: &mut http::Extensions,
+            value: Option<T>,
+        ) {
+            if let Some(value) = value {
+                extensions.insert(value);
+            } else {
+                extensions.remove::<T>();
+            }
+        }
+        let extensions = self.request.extensions_mut();
+        restore(extensions, self.route.take());
+        restore(extensions, self.parameters.take());
+        restore(extensions, self.models.take());
+    }
+}
+
 impl Request {
+    pub(crate) fn channel_route(
+        &mut self,
+        parameters: &[(String, String)],
+        models: std::collections::BTreeMap<String, crate::container::ParameterValue>,
+    ) -> ChannelRouteScope<'_> {
+        let mut route = self.resolved_route().unwrap_or_default();
+        route.parameters = parameters.iter().cloned().collect();
+        route.models = models;
+        let parameters = MatchedParameters(std::sync::Arc::from(parameters));
+        let lookup = RouteModelLookup::new(parameters.clone(), Default::default(), Some(true));
+        for (name, model) in &route.models {
+            lookup.set_bound(name, model);
+        }
+        let extensions = self.extensions_mut();
+        let previous_route = extensions.remove::<std::sync::Arc<ResolvedRoutes>>();
+        let previous_parameters = extensions.insert(parameters);
+        let previous_models = extensions.insert(lookup);
+        self.set_route_resolver(super::RouteResolver(std::sync::Arc::new(move || {
+            route.clone()
+        })));
+        ChannelRouteScope {
+            request: self,
+            route: previous_route,
+            parameters: previous_parameters,
+            models: previous_models,
+        }
+    }
+
     fn metadata(&self) -> Metadata {
         self.extensions()
             .get::<Metadata>()

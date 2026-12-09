@@ -3,7 +3,7 @@ use std::future::Future;
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{
-    auth::{Authenticated, guard::Auth},
+    auth::{Authenticated, EmailVerification, MustVerifyEmail, guard::Auth},
     broadcasting::{
         BroadcastException, BroadcastFuture, BroadcastResult, ChannelAuthorization, ChannelModels,
         ChannelParameters, ChannelRegistry,
@@ -11,8 +11,8 @@ use crate::{
     config::{ConfigSection, Section},
     container::{__ServiceDependency, Inject},
     contracts::{auth::Authenticatable, broadcasting::ChannelHandler},
-    http::{FromRequest, FromRequestParts, Json, Request},
-    routing::{Params, RouteDependency},
+    http::{FromRequest, FromRequestParts, Request},
+    routing::{Bound, Params, RouteDependency, RouteModel},
     session::Session,
     validation::{Query, QueryInput},
 };
@@ -63,7 +63,7 @@ impl Channels {
     pub fn private<H, T>(&mut self, pattern: &str, handler: H) -> &mut Self
     where
         H: TypedChannelHandler<T, bool>,
-        T: Send + Sync + 'static,
+        T: 'static,
     {
         self.register(pattern, super::ChannelKind::Private, handler)
     }
@@ -73,7 +73,7 @@ impl Channels {
     pub fn presence<H, T>(&mut self, pattern: &str, handler: H) -> &mut Self
     where
         H: TypedChannelHandler<T, Option<Member>>,
-        T: Send + Sync + 'static,
+        T: 'static,
     {
         self.register(pattern, super::ChannelKind::Presence, handler)
     }
@@ -87,7 +87,7 @@ impl Channels {
     ) -> &mut Self
     where
         H: TypedChannelHandler<T, D>,
-        T: Send + Sync + 'static,
+        T: 'static,
         D: ChannelDecision + Send + Sync + 'static,
     {
         let mut names = Vec::new();
@@ -177,6 +177,19 @@ where
     fn call<'a>(&'a self, _: &'a [(String, String)]) -> BroadcastFuture<'a, BroadcastResult<D>> {
         Box::pin(async move { self().await.into_decision() })
     }
+
+    fn call_request<'a>(
+        &'a self,
+        _: &'a [(String, String)],
+        _: &'a ChannelModels,
+        request: &'a mut Request,
+    ) -> BroadcastFuture<'a, BroadcastResult<D>> {
+        Box::pin(async move {
+            request
+                .with_container(async { self().await.into_decision() })
+                .await
+        })
+    }
 }
 
 trait ChannelArgument: Send + Sized + 'static {
@@ -196,7 +209,7 @@ trait ChannelArgument: Send + Sized + 'static {
 
 impl<T> ChannelArgument for Params<T>
 where
-    T: DeserializeOwned + Send + Sync + 'static,
+    T: DeserializeOwned + Send + 'static,
 {
     async fn extract(parameters: &[(String, String)]) -> BroadcastResult<Self> {
         crate::routing::params::parse(parameters, |error| {
@@ -278,6 +291,34 @@ impl<T: QueryInput + Send + 'static> ChannelArgument for Query<T> {
     }
 }
 
+impl<T: RouteModel> ChannelArgument for Bound<T> {
+    async fn extract_request(
+        _: &[(String, String)],
+        request: &mut Request,
+    ) -> BroadcastResult<Self> {
+        resolve_route_dependency(request).await
+    }
+}
+
+impl<U: MustVerifyEmail + Authenticatable> ChannelArgument for EmailVerification<U> {
+    async fn extract_request(
+        _: &[(String, String)],
+        request: &mut Request,
+    ) -> BroadcastResult<Self> {
+        resolve_route_dependency(request).await
+    }
+}
+
+#[cfg(feature = "inertia")]
+impl ChannelArgument for crate::inertia::Inertia {
+    async fn extract_request(
+        _: &[(String, String)],
+        request: &mut Request,
+    ) -> BroadcastResult<Self> {
+        resolve_route_dependency(request).await
+    }
+}
+
 async fn resolve_route_dependency<T: RouteDependency>(request: &mut Request) -> BroadcastResult<T> {
     T::resolve(request)
         .await
@@ -320,52 +361,8 @@ macro_rules! typed_channel_handler {
     };
 }
 
-typed_channel_handler!(A: a);
-typed_channel_handler!(A: a, B: b);
-typed_channel_handler!(A: a, B: b, C: c);
-typed_channel_handler!(A: a, B: b, C: c, E: e);
-
 #[doc(hidden)]
 pub struct ChannelBodyArguments<T>(std::marker::PhantomData<fn() -> T>);
-
-trait ChannelBodyArgument: Send + Sized + 'static {
-    fn extract(
-        request: &mut Request,
-        parameters: &[(String, String)],
-        models: &ChannelModels,
-    ) -> impl Future<Output = BroadcastResult<Self>> + Send;
-}
-
-impl ChannelBodyArgument for Request {
-    async fn extract(
-        request: &mut Request,
-        parameters: &[(String, String)],
-        models: &ChannelModels,
-    ) -> BroadcastResult<Self> {
-        let mut owned = Self::from_request(request)
-            .await
-            .map_err(BroadcastException::Binding)?;
-        let mut route = request.resolved_route().unwrap_or_default();
-        route.parameters = parameters.iter().cloned().collect();
-        route.models = models.route_values();
-        owned.set_route_resolver(crate::http::RouteResolver(std::sync::Arc::new(move || {
-            route.clone()
-        })));
-        Ok(owned)
-    }
-}
-
-impl<T: DeserializeOwned + Send + 'static> ChannelBodyArgument for Json<T> {
-    async fn extract(
-        request: &mut Request,
-        _: &[(String, String)],
-        _: &ChannelModels,
-    ) -> BroadcastResult<Self> {
-        Self::from_request(request)
-            .await
-            .map_err(BroadcastException::Binding)
-    }
-}
 
 macro_rules! typed_channel_body_handler {
     ($($argument:ident : $value:ident),*) => {
@@ -375,7 +372,7 @@ macro_rules! typed_channel_body_handler {
             Fut: Future<Output = R> + Send + 'static,
             R: ChannelResult<D>,
             $($argument: ChannelArgument,)*
-            Body: ChannelBodyArgument,
+            Body: FromRequest,
         {
             fn call<'a>(&'a self, _: &'a [(String, String)]) -> BroadcastFuture<'a, BroadcastResult<D>> {
                 Box::pin(async { Err(BroadcastException::AccessDenied) })
@@ -383,13 +380,13 @@ macro_rules! typed_channel_body_handler {
 
             fn call_request<'a>(
                 &'a self,
-                parameters: &'a [(String, String)],
-                models: &'a ChannelModels,
+                _parameters: &'a [(String, String)],
+                _: &'a ChannelModels,
                 request: &'a mut Request,
             ) -> BroadcastFuture<'a, BroadcastResult<D>> {
                 Box::pin(async move {
-                    $(let $value = $argument::extract_request(parameters, request).await?;)*
-                    let body = Body::extract(request, parameters, models).await?;
+                    $(let $value = $argument::extract_request(_parameters, request).await?;)*
+                    let body = Body::from_request(request).await.map_err(BroadcastException::Binding)?;
                     request.with_container(async { self($($value,)* body).await.into_decision() }).await
                 })
             }
@@ -397,11 +394,20 @@ macro_rules! typed_channel_body_handler {
     };
 }
 
-typed_channel_body_handler!();
-typed_channel_body_handler!(A: a);
-typed_channel_body_handler!(A: a, B: b);
-typed_channel_body_handler!(A: a, B: b, C: c);
-typed_channel_body_handler!(A: a, B: b, C: c, E: e);
+// 与 HTTP 路由处理器保持相同的 16 个参数上限。
+macro_rules! channel_handlers {
+    ([$($argument:ident : $value:ident),*]; $next:ident : $next_value:ident, $($remaining:ident : $remaining_value:ident),+) => {
+        typed_channel_body_handler!($($argument: $value),*);
+        typed_channel_handler!($($argument: $value,)* $next: $next_value);
+        channel_handlers!([$($argument: $value,)* $next: $next_value]; $($remaining: $remaining_value),+);
+    };
+    ([$($argument:ident : $value:ident),*]; $next:ident : $next_value:ident) => {
+        typed_channel_body_handler!($($argument: $value),*);
+        typed_channel_handler!($($argument: $value,)* $next: $next_value);
+    };
+}
+
+channel_handlers!([]; A: a, B: b, C: c, E: e, F1: f, G: g, H: h, I: i, J: j, K: k, L: l, M: m, N: n, O: o, P: p, Q: q);
 
 trait ChannelDecision {
     fn authorize(self, user: &dyn Authenticatable) -> ChannelAuthorization;
@@ -430,7 +436,7 @@ impl ChannelDecision for Option<Member> {
 struct Handler<H, T, D> {
     handler: H,
     names: Vec<String>,
-    marker: std::marker::PhantomData<(T, D)>,
+    marker: std::marker::PhantomData<fn() -> (T, D)>,
 }
 
 impl<H, T, D> Handler<H, T, D> {
@@ -449,7 +455,7 @@ impl<H, T, D> Handler<H, T, D> {
 impl<H, T, D> ChannelHandler for Handler<H, T, D>
 where
     H: TypedChannelHandler<T, D>,
-    T: Send + Sync + 'static,
+    T: 'static,
     D: ChannelDecision + Send + Sync + 'static,
 {
     fn join<'a>(
@@ -472,9 +478,10 @@ where
     ) -> BroadcastFuture<'a, BroadcastResult<ChannelAuthorization>> {
         Box::pin(async move {
             let parameters = self.ordered_parameters(parameters);
+            let mut route = request.channel_route(&parameters, models.route_values());
             Ok(self
                 .handler
-                .call_request(&parameters, models, request)
+                .call_request(&parameters, models, route.request())
                 .await?
                 .authorize(user))
         })
