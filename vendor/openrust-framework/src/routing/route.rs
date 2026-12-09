@@ -302,6 +302,12 @@ impl Route {
         self.set_fallback(true)
     }
 
+    /// 查找已挂载的公开资源，找不到时再执行后备路由。
+    pub fn serve_public_files_first(&mut self) -> &mut Self {
+        self.public_files_first = true;
+        self
+    }
+
     pub fn set_fallback(&mut self, is_fallback: bool) -> &mut Self {
         self.is_fallback = is_fallback;
         self

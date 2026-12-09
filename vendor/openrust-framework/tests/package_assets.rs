@@ -78,6 +78,9 @@ async fn embedded_package_assets_follow_the_live_router_and_template_contract() 
             router.get("/asset-page", || view("asset-page", ()))?;
             router.get("/vendor/explicit/css/site.css", || "application route")?;
             router.get("/vendor/theme/fallback.txt", || "application fallback")?;
+            router
+                .fallback(|| async { openrust::abort(404) })?
+                .serve_public_files_first();
             Ok(())
         });
     let (client, base, server) = start(root.path(), routing).await;

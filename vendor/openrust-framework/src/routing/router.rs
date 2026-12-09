@@ -1016,6 +1016,13 @@ impl Router {
                 {
                     return Ok(self.localize_response(request, response).await);
                 }
+                if route.is_fallback
+                    && route.public_files_first
+                    && let Some(assets) = &self.package_assets
+                    && let Some(response) = assets.respond(request).await
+                {
+                    return Ok(self.localize_response(request, response).await);
+                }
                 let parameters = route.parameters(host, &path);
                 return self.run_route(request, route, parameters).await;
             }

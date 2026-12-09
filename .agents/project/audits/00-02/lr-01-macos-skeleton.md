@@ -19,6 +19,8 @@
 | 套件安装与发布 | 默认根骨架只注册 AppServiceProvider，扩展按 Cargo feature 或编译清单选择。保留显式 Provider 与编译发现两个入口。 | 根应用 `package:discover` 导出空清单。独立宿主启用及 `--no-default-features` 均通过，覆盖 HTTP、命令、发布保护、清单和 SQLite 回滚。 |
 | 默认运行与 Artisan | 继续使用 `./main`、`./artisan` 和 `main artisan`。固定上游裸命令和 Tokio／dotenv 初始化顺序差异保留 [P0 裁决](lr-01-health-routing.md#p0-macos-初装与实际进程入口)。 | P0 与应用惰性解析批验证源码和独立制品的退出码和停止信号；本批装载缓存的三个实际服务器均以 0 退出。 |
 
+从 `25f6bf3b2637785fec7922f6f1e4f91fbbc0dc80` 接续，按固定骨架接入可选的 Inertia `Error` 组件和 Web 后备路由。后备路由先查找公开资源，已有业务路由继续优先匹配。Rust 1.95.0／WSL2 启用及关闭 `inertia` 的 `welcome` 和 `route_catalog_lifecycle` 各 42 项通过，框架 `package_assets` 2 项通过。路由目录测试首轮漏计已有工作流恢复路由，修正后复验。实际浏览器和协议请求验证 404 状态、本地语言、前端资源加载、API JSON 和已有路由的 405，独立 Node 渲染进程返回含 404 标题的 HTML。TypeScript 检查、客户端及 SSR 构建、三语文档构建和六项浏览器检查通过。验收脚本位于 `target/tmp/rel-v01-wsl/lr01-inertia-error/`。
+
 从 `1014e3ec74ff5f7767956ca670a1df4c185c1f9b` 接续，补齐固定骨架的 `npm run build:ssr` 和 `npm run ssr`。Node 24.15.0 下 TypeScript 检查及客户端与 SSR 构建通过，Inertia 插件报告 SSR sourcemap 警告。WSL2 实际 `main` 与独立 Node 渲染进程验证首屏 HTML 和停止渲染进程后的客户端回退。Vite 开发服务器提供 `/__inertia_ssr`，浏览器验证 CSS 热更新且页面状态保留。文件监听忽略路径限于当前项目，WSL2 挂载盘测试使用 `CHOKIDAR_USEPOLLING=1`。三语站点构建和六项浏览器检查通过。脚本位于 `target/tmp/rel-v01-wsl/lr01-inertia-skeleton/`，原生 macOS 和 REL-V01 最终组合待验。
 
 从 `f576c256acb6b8707b1a72e74cfcaba7db0f39c1` 接续，参考固定骨架 v0.1.2 的 React、Vite、Inertia 中间件与根视图装配。采用显式 `INERTIA_HOME=true` 和 Cargo `inertia` feature 激活新首页，保留 Blade 为默认应用契约。锁定依赖 `npm ci`、TypeScript 检查及 Vite 构建通过。Rust 1.95.0／WSL2 `cargo test --locked --offline -p openrust --no-default-features --features inertia --test welcome` 38 项通过。实际进程运行已构建资源并在浏览器呈现三语首页，验证 `X-Inertia-Version` 请求返回协议 JSON，关闭首页开关实测返回 Blade。三语文档站点构建及双前缀六项浏览器检查通过。脚本位于 `target/tmp/rel-v01-wsl/lr01-inertia-skeleton/`。

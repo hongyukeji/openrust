@@ -219,7 +219,16 @@ async fn application_exposes_the_same_active_routes_by_handler_identity() {
     assert!(app.app().routes().is_empty());
     app.boot().await.unwrap();
     let table = app.app().routes();
-    assert_eq!(table.len(), 4 + usize::from(cfg!(feature = "sanctum")));
+    assert_eq!(
+        table.len(),
+        5 + usize::from(cfg!(feature = "sanctum")),
+        "{:?}",
+        table
+            .iter()
+            .map(|route| (&route.method, &route.uri))
+            .collect::<Vec<_>>()
+    );
+    assert!(table.iter().any(|route| route.uri == "_workflow/resume"));
     assert_eq!(table.iter().last().unwrap().uri, "{fallbackPlaceholder}");
     assert_eq!(
         table

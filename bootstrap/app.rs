@@ -24,12 +24,17 @@ pub(crate) fn configure(base_path: PathBuf) -> ApplicationBuilder {
         .with_schema(openrust::database::schema!("database/schema"))
         .with_seeders(database::seeders::entries())
         .with_commands(commands::register)
-        .with_routing_config(|_| {
-            Routing::default()
+        .with_routing_config(|#[allow(unused_variables)] config| {
+            let routing = Routing::default()
                 .api(routes::api::register)
                 .web(routes::web::register)
                 .commands(routes::console::register)
-                .health("/up")
+                .health("/up");
+            #[cfg(feature = "inertia")]
+            if config.get("inertia.home").and_then(|value| value.as_bool()) == Some(true) {
+                return routing.web(routes::web::register_inertia_fallback);
+            }
+            routing
         })
         .with_middleware(|#[allow(unused_variables)] middleware| {
             #[cfg(feature = "inertia")]

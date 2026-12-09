@@ -6,6 +6,8 @@
 
 應用程式骨架提供 `resources/js/app.tsx` React 與 Vite 入口。在專案根執行 `npm ci`、`npm run types:check` 與 `npm run build`，產生 `public/build`。開發時在另一個終端執行 `npm run dev`。在 `.env` 中設定 `INERTIA_HOME=true` 並使用 Cargo 的 `inertia` feature 啟動應用程式，即可在 `/` 使用內建的 `Welcome` 頁面。首頁預設使用 Blade。
 
+設定 `INERTIA_HOME=true` 後，骨架也使用 `resources/js/pages/Error.tsx` 呈現 Web 錯誤，包括未配對的頁面。回應保留 HTTP 錯誤狀態碼，API 錯誤繼續使用 JSON。
+
 ## 可用入口 {#available-entry-points}
 
 Blade 用法見[視圖](../the-basics/views.md)，資源清單與開發伺服器整合見[資源建置 / Vite](../the-basics/vite.md)。
