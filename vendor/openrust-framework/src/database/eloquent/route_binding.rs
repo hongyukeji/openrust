@@ -22,6 +22,10 @@ impl<M: Model> UrlRoutable for M {
         url_value(self.get_attribute_value(field))
     }
 
+    fn __route_parameter(&self, field: Option<&str>) -> UrlResult<Option<UrlValue<'static>>> {
+        M::__route_parameter(self, field)
+    }
+
     fn resolve_route_binding(
         binding: BindingContext<'_>,
     ) -> HttpFuture<'_, Result<Option<Self>, HttpError>> {
@@ -47,7 +51,9 @@ impl<M: Model> UrlRoutable for M {
     }
 }
 
-fn url_value(value: DatabaseResult<Option<Value>>) -> UrlResult<Option<UrlValue<'static>>> {
+pub(super) fn url_value(
+    value: DatabaseResult<Option<Value>>,
+) -> UrlResult<Option<UrlValue<'static>>> {
     match value.map_err(UrlError::ModelAttribute)? {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Integer(value)) => Ok(Some(UrlValue::Number(value.into()))),

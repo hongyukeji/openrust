@@ -302,10 +302,9 @@ impl RouteUrlGenerator {
             } else {
                 None
             };
-            let value = match (value, field) {
-                (Some(UrlValue::Model(model)), Some(field)) => model.route_url_attribute(field)?,
-                (Some(UrlValue::Model(model)), None) => model.get_route_key()?,
-                (value, _) => value,
+            let value = match value {
+                Some(value) => value.for_placeholder(field, mode == Parameters::Handler)?,
+                None => None,
             };
             if let Some(value) = value.filter(|value| !value.empty()) {
                 let value = value.scalar()?.ok_or(UrlError::InvalidParameter)?;

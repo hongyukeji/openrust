@@ -636,7 +636,7 @@ router.scope_bindings().prefix("/group-models").group(|router| {
 对于 `/sections/{section}/articles/{article:slug}`，路由可通过 `Section::articles` 在指定栏目下查找文章。路由依次尝试父模型上按子占位符复数命名的关系、子模型上与父占位符同名的关系、父模型上唯一的关系、子模型上唯一的关系。同一侧有多条关系时，唯一未筛选的关系优先于带筛选的关系。父记录不存在或子记录不符合所选关系时返回 404。关系存在歧义时返回配置错误。如果两个占位符之间没有可识别的关系，子模型使用自己的查询。可用 `scope_bindings()` 为主键启用作用域，或用 `without_scoped_bindings()` 关闭该路由的作用域。
 
 ```rust
-use openrust::{model::model, routing::Router};
+use openrust::{model::model, route, routing::{Router, UrlResult}};
 
 #[model(route_key = "slug")]
 struct Article {
@@ -649,11 +649,24 @@ async fn show(article: Article) -> String {
     article.title
 }
 
+async fn show_by_id(article: Article) -> String {
+    article.title
+}
+
 # fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
 router.get("/articles/{article}", show)?;
+router.get("/admin/articles/{article:id}", show_by_id)?;
 # Ok(())
 # }
+
+# fn links(article: &Article) -> UrlResult<(String, String)> {
+let public = route!(show, article)?;
+let admin = route!(show_by_id, article)?;
+# Ok((public, admin))
+# }
 ```
+
+可将模型值或引用直接传给 `route!`、`redirect!` 和签名 URL 函数。目标路由决定使用哪个值。像 `{article}` 这样的占位符使用模型的默认路由键，`{article:id}` 使用声明的 `id` 字段，也可使用 `#[column]` 指定的列别名。占位符指定未知字段或字段类型不支持路由参数时，生成 URL 会返回错误。
 
 ### 在处理器中查找记录 {#looking-up-a-record}
 

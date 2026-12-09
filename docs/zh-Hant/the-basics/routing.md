@@ -636,7 +636,7 @@ router.scope_bindings().prefix("/group-models").group(|router| {
 對於 `/sections/{section}/articles/{article:slug}`，路由可透過 `Section::articles` 在指定欄目下查找文章。路由依序嘗試父模型上按子預留位置複數命名的關聯、子模型上與父預留位置同名的關聯、父模型上唯一的關聯、子模型上唯一的關聯。同一側有多個關聯時，唯一未篩選的關聯優先於帶篩選的關聯。父記錄不存在或子記錄不符合所選關聯時回傳 404。關聯有歧義時回傳設定錯誤。如果兩個預留位置之間沒有可辨識的關聯，子模型使用自己的查詢。可用 `scope_bindings()` 為主鍵啟用作用範圍，或用 `without_scoped_bindings()` 關閉該路由的作用範圍。
 
 ```rust
-use openrust::{model::model, routing::Router};
+use openrust::{model::model, route, routing::{Router, UrlResult}};
 
 #[model(route_key = "slug")]
 struct Article {
@@ -649,11 +649,24 @@ async fn show(article: Article) -> String {
     article.title
 }
 
+async fn show_by_id(article: Article) -> String {
+    article.title
+}
+
 # fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
 router.get("/articles/{article}", show)?;
+router.get("/admin/articles/{article:id}", show_by_id)?;
 # Ok(())
 # }
+
+# fn links(article: &Article) -> UrlResult<(String, String)> {
+let public = route!(show, article)?;
+let admin = route!(show_by_id, article)?;
+# Ok((public, admin))
+# }
 ```
+
+可將模型值或參照直接傳給 `route!`、`redirect!` 和簽章 URL 函式。目標路由決定使用哪個值。像 `{article}` 這樣的預留位置使用模型的預設路由鍵，`{article:id}` 使用宣告的 `id` 欄位，也可使用 `#[column]` 指定的欄位別名。預留位置指定未知欄位或欄位型別不支援路由參數時，產生 URL 會回傳錯誤。
 
 ### 在處理器中查找記錄 {#looking-up-a-record}
 

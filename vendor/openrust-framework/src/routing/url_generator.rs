@@ -72,6 +72,8 @@ pub enum UrlValue<'a> {
     Array(RouteParameters<'a>),
     #[doc(hidden)]
     Model(&'a dyn UrlRoutable),
+    #[doc(hidden)]
+    OwnedModel(Arc<dyn UrlRoutable>),
 }
 
 impl PartialEq for UrlValue<'_> {
@@ -83,6 +85,7 @@ impl PartialEq for UrlValue<'_> {
             (Self::String(left), Self::String(right)) => left == right,
             (Self::Array(left), Self::Array(right)) => left == right,
             (Self::Model(left), Self::Model(right)) => std::ptr::eq(*left, *right),
+            (Self::OwnedModel(left), Self::OwnedModel(right)) => Arc::ptr_eq(left, right),
             _ => false,
         }
     }
@@ -96,7 +99,9 @@ impl fmt::Debug for UrlValue<'_> {
             Self::Number(value) => formatter.debug_tuple("Number").field(value).finish(),
             Self::String(value) => formatter.debug_tuple("String").field(value).finish(),
             Self::Array(value) => formatter.debug_tuple("Array").field(value).finish(),
-            Self::Model(_) => formatter.debug_struct("Model").finish_non_exhaustive(),
+            Self::Model(_) | Self::OwnedModel(_) => {
+                formatter.debug_struct("Model").finish_non_exhaustive()
+            }
         }
     }
 }
@@ -144,6 +149,7 @@ pub enum UrlError {
     InvalidParameter,
     InvalidOrigin,
     ModelAttribute(crate::database::DatabaseError),
+    ModelRouteField(String),
     MissingSigningKey,
     ReservedSignatureParameter,
     InvalidRedirect,
@@ -161,6 +167,7 @@ impl fmt::Display for UrlError {
             Self::MissingParameter => "Required route parameter is missing.",
             Self::InvalidParameter => "Invalid URL parameter.",
             Self::ModelAttribute(_) => "Could not read the URL model attribute.",
+            Self::ModelRouteField(message) => message,
             Self::InvalidOrigin => "Invalid HTTP URL origin.",
             Self::MissingSigningKey => "URL signing key is missing.",
             Self::ReservedSignatureParameter => "URL parameter is reserved for signing.",
@@ -224,6 +231,11 @@ impl UrlValue<'_> {
             Self::Model(model) => {
                 return model.get_route_key()?.map_or(Ok(None), |key| key.scalar());
             }
+            Self::OwnedModel(model) => {
+                return model
+                    .__route_parameter(None)?
+                    .map_or(Ok(None), |key| key.scalar());
+            }
             Self::Bool(value) => Some(u8::from(*value).to_string()),
             Self::Number(value) => Some(value.to_string()),
             Self::String(value) => Some(value.clone()),
@@ -232,6 +244,22 @@ impl UrlValue<'_> {
 
     pub(super) fn empty(&self) -> bool {
         matches!(self, Self::Null) || matches!(self, Self::String(value) if value.is_empty())
+    }
+
+    pub(super) fn for_placeholder(
+        self,
+        field: Option<&str>,
+        handler: bool,
+    ) -> UrlResult<Option<Self>> {
+        match self {
+            Self::OwnedModel(model) => model.__route_parameter(field),
+            Self::Model(model) if handler => model.__route_parameter(field),
+            Self::Model(model) => match field {
+                Some(field) => model.route_url_attribute(field),
+                None => model.get_route_key(),
+            },
+            _ => Ok(Some(self)),
+        }
     }
 }
 

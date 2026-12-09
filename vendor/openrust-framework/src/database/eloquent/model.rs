@@ -1395,6 +1395,17 @@ pub trait Model: Sized + Send + Sync + 'static {
         self.get_attribute_value(Self::get_route_key_name())
     }
 
+    #[doc(hidden)]
+    fn __route_parameter(
+        &self,
+        field: Option<&str>,
+    ) -> crate::routing::UrlResult<Option<crate::routing::UrlValue<'static>>> {
+        super::route_binding::url_value(match field {
+            Some(field) => self.get_attribute_value(field),
+            None => self.get_route_key(),
+        })
+    }
+
     fn route_binding_value(field: &str, value: &str) -> Option<Value> {
         if Self::unique_ids().contains(&field) && !Self::is_valid_unique_id(value) {
             return None;

@@ -35,7 +35,7 @@ pub use binding::BindingContext;
 #[doc(hidden)]
 pub use bound::{
     __Parameter, __RouteColumn, __RouteColumnCondition, __extract_route_model,
-    __unknown_route_field, RouteModelLookup as __RouteModelLookup,
+    __unknown_model_field, __unknown_route_field, RouteModelLookup as __RouteModelLookup,
 };
 pub use bound::{Bound, RouteModel};
 pub use controller_dispatcher::{

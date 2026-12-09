@@ -142,6 +142,17 @@ pub trait UrlRoutable: Send + Sync + 'static {
         Ok(None)
     }
 
+    #[doc(hidden)]
+    fn __route_parameter(
+        &self,
+        field: Option<&str>,
+    ) -> crate::routing::UrlResult<Option<crate::routing::UrlValue<'static>>> {
+        match field {
+            Some(field) => self.route_url_attribute(field),
+            None => self.get_route_key(),
+        }
+    }
+
     fn resolve_route_binding(
         binding: BindingContext<'_>,
     ) -> HttpFuture<'_, Result<Option<Self>, HttpError>>

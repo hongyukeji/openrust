@@ -138,6 +138,16 @@ WSL2／Rust 1.95.0 的 SQLite 路由套件通过 3 项。声明式直取的实�
 
 根应用和框架的测试目标在首轮快照通过 `cargo check --locked --offline --keep-going -p openrust -p openrust-framework --tests`。调整歧义错误文案和内部常量后，重新通过三库消费者及定向 Clippy。Clippy 严格运行在既有代码中报告六类 lint，定向复验仅豁免这六类，详情见 `clippy.log`、`clippy-baseline.log` 和 `clippy-final.log`。WSL2 全工作区格式检查通过。
 
+### 声明式模型生成 URL
+
+对照固定版本 `docs/models.md` 的路由键示例、`macros/model/src/model.rs` 的 `RouteParam` 及 `crates/http/src/routing/table.rs` 的占位符转换。以处理器生成链接时，声明式模型值和引用都按目标占位符选择键。显式字段和绑定共用同一套 Rust 字段名与 SQL 列别名映射，冲突时优先 Rust 字段名。未知字段或不满足绑定约束的类型返回可定位字段的 `UrlError::ModelRouteField`。旧按路由名的 URL 入口继续使用现有属性读取。
+
+迁移影响。新增的隐藏变体 `UrlValue::OwnedModel` 持有模型，直到路由确认目标字段。仓内的穷尽匹配已更新。外部代码若穷尽匹配 `UrlValue`，需要处理这个变体。手动 `UrlRoutable` 继续通过原有方法生成路由参数。固定上游对任意 `&T` 转发 `RouteParam` 提供 blanket impl，当前保留 `&M: RouteParam where M: UrlRoutable` 以兼容已有手动模型，该引用泛型差异仍需单独核对。
+
+以 `9ed98684b` 叠加本批源码。WSL2／Rust 1.95.0 中，实际 HTTP 验证默认键、主键覆盖、Rust 字段名和数据库列别名、编码斜杠、拥有值和引用、签名链接回访及重定向。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的声明式路由回归通过，未知及不可用字段触发预期错误。处理器 URL 的真实 TCP 和 Artisan 验证通过。三语站点构建及两种挂载路径下的 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-model-urls/`。macOS 本机与最终平台组合仍待验收。
+
+三语路由示例从 Markdown 提取后逐份以 Rust 1.95.0 编译通过。旧式 Eloquent 路由绑定及缓存命令另在 SQLite 和 MySQL 回归通过。首轮全量编译发现枚举主键模型需要保留声明和使用数据库的能力。修正后，模型照常编译，不支持的默认键在生成 URL 时返回字段错误。最终快照通过 `cargo check --locked --offline --keep-going -p openrust -p openrust-framework --tests` 和三库消费者复验。全工作区格式检查通过，定向 Clippy 沿用前一批的六类既有诊断例外。
+
 ## 路由处理器诊断
 
 对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。

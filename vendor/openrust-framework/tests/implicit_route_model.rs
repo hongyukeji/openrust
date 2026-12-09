@@ -23,12 +23,19 @@ struct Article {
     #[column("public_slug")]
     slug: String,
     title: String,
+    visible: bool,
 }
 
 #[openrust::model::model(table = "route_articles")]
 struct ArticleById {
     id: i64,
     title: String,
+}
+
+#[openrust::model::model(table = "route_articles", route_key = "visible")]
+struct ArticleByFlag {
+    id: i64,
+    visible: bool,
 }
 
 #[openrust::model::model(table = "route_sections")]
@@ -101,7 +108,10 @@ fn route_model_config(
         |url| json!({"url":url}),
     );
     Ok([
-        ("app".to_owned(), json!({"locale":"en"})),
+        (
+            "app".to_owned(),
+            json!({"locale":"en","key":"a".repeat(32)}),
+        ),
         (
             "database".to_owned(),
             json!({"default":"test","connections":{"test":database}}),
@@ -119,6 +129,61 @@ async fn article_by_id(article: ArticleById) -> Json<String> {
     Json(article.title)
 }
 
+async fn article_by_slug(article: Article) -> Json<i64> {
+    Json(article.id)
+}
+
+async fn signed_article(article: Article) -> Json<i64> {
+    Json(article.id)
+}
+
+async fn invalid_article_field(article: Article) -> Json<i64> {
+    Json(article.id)
+}
+
+async fn unsupported_article_field(article: Article) -> Json<i64> {
+    Json(article.id)
+}
+
+async fn article_by_flag(article_by_flag: ArticleByFlag) -> Json<i64> {
+    Json(article_by_flag.id)
+}
+
+async fn article_redirect(article: Article) -> Redirect {
+    redirect!(article_by_slug, article)
+}
+
+async fn article_links(article: Article) -> Result<Json<Value>, HttpError> {
+    use openrust::{routing::UrlError, url};
+
+    let error = |result: Result<String, UrlError>| match result {
+        Err(UrlError::ModelRouteField(message)) => message,
+        result => panic!("应返回模型路由字段错误：{result:?}"),
+    };
+    let article_flag = ArticleByFlag::find(article.id)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    Ok(Json(json!({
+        "default": route!(declared_article, &article)?,
+        "slug": route!(article_by_slug, article = article.clone())?,
+        "column": route!(article_by_column, &article)?,
+        "key": url::route(article_by_primary_key, &article)?,
+        "signed": url::signed_route(signed_article, &article)?,
+        "direct": url::RouteParam::to_route_param(&article),
+        "unknown": error(route!(invalid_article_field, &article)),
+        "unsupported": error(route!(unsupported_article_field, &article)),
+        "unsupported_default": error(route!(article_by_flag, article_flag)),
+    })))
+}
+
+async fn article_by_column(article: Article) -> Json<Value> {
+    declared_article(article.clone(), Bound(article)).await
+}
+
+async fn article_by_primary_key(article: Article) -> Json<Value> {
+    declared_article(article.clone(), Bound(article)).await
+}
+
 #[tokio::test]
 async fn declared_models_resolve_directly_from_their_route_parameters() {
     let mut app = TestApp::create(|builder| {
@@ -126,10 +191,21 @@ async fn declared_models_resolve_directly_from_their_route_parameters() {
             .with_config(route_model_config)
             .with_routing(Routing::default().api(|router: &mut Router| {
                 router.get("/articles/{article}", declared_article)?;
-                router.get("/article-by-column/{article:public_slug}", declared_article)?;
-                router.get("/article-by-key/{article:id}", declared_article)?;
+                router.get(
+                    "/article-by-column/{article:public_slug}",
+                    article_by_column,
+                )?;
+                router.get("/article-by-key/{article:id}", article_by_primary_key)?;
                 router.get("/article-by-primary/{article_by_id}", article_by_id)?;
-                router.get("/unknown/{article:missing}", declared_article)?;
+                router.get("/unknown/{article:missing}", invalid_article_field)?;
+                router.get("/unsupported/{article:visible}", unsupported_article_field)?;
+                router.get("/article-by-flag/{article_by_flag}", article_by_flag)?;
+                router.get("/article-by-slug/{article:slug}", article_by_slug)?;
+                router.get("/article-links/{article}", article_links)?;
+                router.get("/article-redirect/{article}", article_redirect)?;
+                router
+                    .get("/signed-article/{article:slug}", signed_article)?
+                    .middleware_name("signed");
                 Ok(())
             }))
     })
@@ -143,12 +219,12 @@ async fn declared_models_resolve_directly_from_their_route_parameters() {
         .connection(None)
         .unwrap();
     connection
-        .statement("CREATE TABLE route_articles (id BIGINT PRIMARY KEY, public_slug VARCHAR(80) NOT NULL, title VARCHAR(80) NOT NULL)", &[])
+        .statement("CREATE TABLE route_articles (id BIGINT PRIMARY KEY, public_slug VARCHAR(80) NOT NULL, title VARCHAR(80) NOT NULL, visible BOOLEAN NOT NULL)", &[])
         .await
         .unwrap();
     connection
         .statement(
-            "INSERT INTO route_articles VALUES (17, 'launch-note', 'Release notes')",
+            "INSERT INTO route_articles VALUES (17, 'launch-note', 'Release notes', TRUE), (19, 'feature/notes', 'Feature notes', TRUE)",
             &[],
         )
         .await
@@ -183,6 +259,51 @@ async fn declared_models_resolve_directly_from_their_route_parameters() {
         .await
         .unwrap()
         .assert_status(500);
+
+    let response = app.get("/api/article-links/feature%2Fnotes").await.unwrap();
+    response.assert_ok();
+    let links = response.json();
+    assert_eq!(links["direct"], "feature/notes");
+    assert!(links["unknown"].as_str().unwrap().contains("`missing`"));
+    assert!(links["unsupported"].as_str().unwrap().contains("`visible`"));
+    assert!(
+        links["unsupported_default"]
+            .as_str()
+            .unwrap()
+            .contains("`visible`")
+    );
+    for (name, expected, payload) in [
+        (
+            "default",
+            "/api/articles/feature%2Fnotes",
+            json!({"id":19,"slug":"feature/notes","title":"Feature notes"}),
+        ),
+        ("slug", "/api/article-by-slug/feature%2Fnotes", json!(19)),
+        (
+            "column",
+            "/api/article-by-column/feature%2Fnotes",
+            json!({"id":19,"slug":"feature/notes","title":"Feature notes"}),
+        ),
+        (
+            "key",
+            "/api/article-by-key/19",
+            json!({"id":19,"slug":"feature/notes","title":"Feature notes"}),
+        ),
+        ("signed", "/api/signed-article/feature%2Fnotes", json!(19)),
+    ] {
+        let link = ::url::Url::parse(links[name].as_str().unwrap()).unwrap();
+        assert_eq!(link.path(), expected);
+        let target = if let Some(query) = link.query() {
+            format!("{}?{query}", link.path())
+        } else {
+            link.path().to_owned()
+        };
+        app.get(&target).await.unwrap().assert_exact_json(payload);
+    }
+    app.get("/api/article-redirect/feature%2Fnotes")
+        .await
+        .unwrap()
+        .assert_redirect_to(links["slug"].as_str().unwrap());
 }
 
 #[tokio::test]

@@ -20,7 +20,10 @@ use crate::{
     url::RouteParam,
 };
 
-use super::params::{MatchedParameters, parameter_error, parse};
+use super::{
+    UrlError, UrlResult, UrlValue,
+    params::{MatchedParameters, parameter_error, parse},
+};
 
 /// 通过路由参数读取记录。处理器可使用 `Bound<T>`，也可从请求按名称读取。
 pub trait RouteModel: Clone + Send + Sync + 'static {
@@ -78,11 +81,13 @@ pub async fn __extract_route_model<T: RouteModel>(parts: &RequestParts) -> Resul
 pub struct __RouteColumn<M, T>(pub Column<M, T>);
 
 #[doc(hidden)]
-pub trait __RouteColumnCondition {
+pub trait __RouteColumnCondition<T> {
     fn condition(self, parameter: &__Parameter) -> Result<Conditions, HttpError>;
+
+    fn parameter(self, field: &str, value: &T) -> UrlResult<Option<UrlValue<'static>>>;
 }
 
-impl<M, T> __RouteColumnCondition for &&__RouteColumn<M, T>
+impl<M, T> __RouteColumnCondition<T> for &&__RouteColumn<M, T>
 where
     T: DeserializeOwned + RouteParam + IntoColumnValue<T>,
 {
@@ -93,9 +98,13 @@ where
         )?;
         Ok(self.0.eq(value))
     }
+
+    fn parameter(self, _: &str, value: &T) -> UrlResult<Option<UrlValue<'static>>> {
+        Ok(Some(UrlValue::String(value.to_route_param())))
+    }
 }
 
-impl<M, T> __RouteColumnCondition for &__RouteColumn<M, T> {
+impl<M, T> __RouteColumnCondition<T> for &__RouteColumn<M, T> {
     fn condition(self, parameter: &__Parameter) -> Result<Conditions, HttpError> {
         Err(parameter_error(format!(
             "模型字段 `{}` 无法从路由参数 `{}` 读取",
@@ -103,14 +112,23 @@ impl<M, T> __RouteColumnCondition for &__RouteColumn<M, T> {
             parameter.name
         )))
     }
+
+    fn parameter(self, field: &str, _: &T) -> UrlResult<Option<UrlValue<'static>>> {
+        Err(UrlError::ModelRouteField(format!(
+            "路由模型 `{}` 的字段 `{field}` 无法生成 URL 参数",
+            type_name::<M>()
+        )))
+    }
 }
 
 #[doc(hidden)]
 pub fn __unknown_route_field<M: Model>(field: &str) -> HttpError {
-    parameter_error(format!(
-        "路由模型 `{}` 没有字段 `{field}`",
-        type_name::<M>()
-    ))
+    parameter_error(__unknown_model_field::<M>(field))
+}
+
+#[doc(hidden)]
+pub fn __unknown_model_field<M: Model>(field: &str) -> String {
+    format!("路由模型 `{}` 没有字段 `{field}`", type_name::<M>())
 }
 
 /// 已从路由加载的记录。非法键或记录缺失返回 404。

@@ -636,7 +636,7 @@ A model declared with `#[model]` can be a handler parameter. Its snake_case type
 In `/sections/{section}/articles/{article:slug}`, the router can use `Section::articles` to find the article under its section. The router tries the parent's plural relationship name, the child's relationship named after the parent placeholder, then the only relationship on the parent or child side, in that order. A single unfiltered relationship takes precedence over filtered alternatives on the same side. A parent or child outside the selected relationship returns 404. Ambiguous relationships return a configuration error. When no relationship connects the placeholders, the child uses its own query. Use `scope_bindings()` to also scope primary keys or `without_scoped_bindings()` to disable scoping for the route.
 
 ```rust
-use openrust::{model::model, routing::Router};
+use openrust::{model::model, route, routing::{Router, UrlResult}};
 
 #[model(route_key = "slug")]
 struct Article {
@@ -649,11 +649,24 @@ async fn show(article: Article) -> String {
     article.title
 }
 
+async fn show_by_id(article: Article) -> String {
+    article.title
+}
+
 # fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
 router.get("/articles/{article}", show)?;
+router.get("/admin/articles/{article:id}", show_by_id)?;
 # Ok(())
 # }
+
+# fn links(article: &Article) -> UrlResult<(String, String)> {
+let public = route!(show, article)?;
+let admin = route!(show_by_id, article)?;
+# Ok((public, admin))
+# }
 ```
+
+Pass the model itself or a reference to it to `route!`, `redirect!`, or the signed URL helpers. The destination determines which value to use. A placeholder such as `{article}` uses the model's default route key, and `{article:id}` uses the declared `id` field. A field alias from `#[column]` also works. A placeholder that selects an unknown field or a field whose type cannot fill a route parameter returns an error during URL generation.
 
 ### Looking up a record from a handler {#looking-up-a-record}
 

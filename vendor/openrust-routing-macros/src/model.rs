@@ -1011,18 +1011,34 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
     let route_key = route.unwrap_or(key);
     let route_ty = &route_key.ty;
     let route_field = &route_key.field;
-    let route_conditions = columns.iter().map(|column| {
-        let field = &column.field;
-        let name = column.field.unraw().to_string();
-        let sql = &column.column;
-        let pattern = if name == sql.value() {
-            quote!(#sql)
-        } else {
-            quote!(#name | #sql)
-        };
+    let route_field_name = route_field.unraw().to_string();
+    let route_patterns: Vec<_> = columns
+        .iter()
+        .map(|column| {
+            let field = &column.field;
+            let name = field.unraw().to_string();
+            let sql = &column.column;
+            let pattern = if columns
+                .iter()
+                .any(|column| column.field.unraw() == sql.value())
+            {
+                quote!(#name)
+            } else {
+                quote!(#name | #sql)
+            };
+            (field, pattern)
+        })
+        .collect();
+    let route_conditions = route_patterns.iter().map(|(field, pattern)| {
         quote! {
             ::core::option::Option::Some(#pattern) =>
                 (&&::openrust::routing::__RouteColumn(Self::#field)).condition(parameter),
+        }
+    });
+    let route_parameters = route_patterns.iter().map(|(field, pattern)| {
+        quote! {
+            ::core::option::Option::Some(field @ (#pattern)) =>
+                (&&::openrust::routing::__RouteColumn(Self::#field)).parameter(field, &self.#field),
         }
     });
     let serde_skip = serde.then(|| quote!(#[serde(skip)]));
@@ -1732,6 +1748,23 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         #search_declaration
         #(#route_scopes)*
 
+        impl ::openrust::url::RouteParam for #name {
+            fn to_route_param(&self) -> ::std::string::String {
+                <&Self as ::openrust::url::RouteParam>::to_route_param(&self)
+            }
+
+            fn as_url_value(&self) -> ::openrust::routing::UrlValue<'_> {
+                ::openrust::routing::UrlValue::Model(self)
+            }
+
+            fn into_url_value<'a>(self) -> ::openrust::routing::UrlValue<'a>
+            where
+                Self: 'a,
+            {
+                ::openrust::routing::UrlValue::OwnedModel(::std::sync::Arc::new(self))
+            }
+        }
+
         impl ::openrust::routing::RouteModel for #name {
             const PARAMETER: &'static str = #snake;
             type Key = #route_ty;
@@ -1783,6 +1816,20 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                     .primary_key(#primary).incrementing(#integer_key).timestamps(#created_at, #updated_at)
                     .fillable(&[#(#fillable),*]).hidden(&[#(#hidden),*]) #search_fields #connection;
                 &META
+            }
+            fn __route_parameter(
+                &self, field: ::core::option::Option<&str>,
+            ) -> ::openrust::routing::UrlResult<::core::option::Option<::openrust::routing::UrlValue<'static>>> {
+                use ::openrust::routing::__RouteColumnCondition as _;
+                match field {
+                    #(#route_parameters)*
+                    ::core::option::Option::None =>
+                        (&&::openrust::routing::__RouteColumn(Self::#route_field))
+                            .parameter(#route_field_name, &self.#route_field),
+                    ::core::option::Option::Some(field) => ::core::result::Result::Err(
+                        ::openrust::routing::UrlError::ModelRouteField(::openrust::routing::__unknown_model_field::<Self>(field))
+                    ),
+                }
             }
             #casts
             #route

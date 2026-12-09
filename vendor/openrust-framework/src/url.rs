@@ -221,7 +221,7 @@ impl<T: RouteParam> RouteParam for Option<T> {
 
 impl<M: UrlRoutable> RouteParam for &M {
     fn to_route_param(&self) -> String {
-        self.get_route_key()
+        self.__route_parameter(None)
             .ok()
             .flatten()
             .and_then(|key| key.scalar().ok().flatten())
