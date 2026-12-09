@@ -17,6 +17,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+pub(super) fn resolve_url(base: Option<&str>, target: &str) -> Option<url::Url> {
+    match base {
+        Some(base) => url::Url::parse(base).and_then(|url| url.join(target)).ok(),
+        None => url::Url::parse(target).ok(),
+    }
+}
+
 /// `assert_view_has_all_with` 批量检查的单项视图预期。
 pub enum ViewExpectation<'a> {
     Present(&'a str),
@@ -128,16 +135,9 @@ impl TestResponse {
             .as_ref()
             .and_then(|urls| urls.to("/", &[], None).ok());
         let current = self.urls.as_ref().and_then(|urls| urls.current().ok());
-        let resolve = |base: Option<&str>, target: &str| {
-            if let Some(base) = base {
-                url::Url::parse(base).and_then(|url| url.join(target)).ok()
-            } else {
-                url::Url::parse(target).ok()
-            }
-        };
-        let expected_url = resolve(root.as_deref(), expected);
+        let expected_url = resolve_url(root.as_deref(), expected);
         assert!(
-            expected_url.is_some() && resolve(current.as_deref(), actual) == expected_url,
+            expected_url.is_some() && resolve_url(current.as_deref(), actual) == expected_url,
             "重定向目标应为 {expected}，实际为 {actual}{}",
             self.response_diagnostic()
         );
@@ -185,8 +185,9 @@ impl TestResponse {
         self.assert_redirect(Some(&target))
     }
 
+    /// 核对具名路由的签名与到期时间，可显式选择相对签名或省略目标比较。
     #[track_caller]
-    pub fn assert_redirect_to_signed_route(
+    pub fn assert_redirect_to_named_signed_route(
         &self,
         name: Option<&str>,
         parameters: &[RouteParameter<'_>],
@@ -197,7 +198,11 @@ impl TestResponse {
         } else {
             SignatureMode::Relative
         };
-        let location = self.assert_signed_location(mode);
+        self.assert_redirect(None);
+        let location = self
+            .header("location")
+            .unwrap_or_else(|| panic!("响应缺少有效的重定向地址\n{}", self.response_diagnostic()));
+        self.assert_signed_location(location, mode);
         if let Some(name) = name {
             let expected = self
                 .urls()
@@ -214,13 +219,7 @@ impl TestResponse {
     }
 
     #[track_caller]
-    pub(super) fn assert_signed_location(&self, mode: SignatureMode) -> &str {
-        self.assert_redirect(None);
-        let location = self
-            .headers
-            .get("location")
-            .and_then(|header| header.to_str().ok())
-            .unwrap_or_else(|| panic!("响应缺少有效的重定向地址\n{}", self.response_diagnostic()));
+    pub(super) fn assert_signed_location(&self, location: &str, mode: SignatureMode) {
         let (parts, _) = ::http::Request::get(location)
             .body(())
             .unwrap_or_else(|error| {
@@ -248,11 +247,10 @@ impl TestResponse {
             "重定向签名无效或已过期\n{}",
             self.response_diagnostic()
         );
-        location
     }
 
     #[track_caller]
-    pub(super) fn assert_signed_target(&self, location: &str, expected: &str) {
+    fn assert_signed_target(&self, location: &str, expected: &str) {
         let (base, query) = location.split_once('?').unwrap_or((location, ""));
         let parameters: Vec<_> = url::form_urlencoded::parse(query.as_bytes())
             .filter(|(key, _)| key != "signature" && key != "expires")

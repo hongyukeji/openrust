@@ -57,6 +57,14 @@ fn redirect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             "handler" => openrust::url::route(handler_target, "a b")?,
             "handler-relative" => "../handler-target/a%20b".into(),
             "handler-signed" => openrust::url::signed_route(handler_target, "a b")?,
+            "handler-signed-relative" => {
+                let signed = openrust::url::signed_route(
+                    handler_target,
+                    [("id", "a b"), ("filter", "a+b"), ("filter", "c d")],
+                )?;
+                let signed = url::Url::parse(&signed).unwrap();
+                format!("../handler-target/a%20b?{}", signed.query().unwrap())
+            }
             "handler-temporary" => openrust::url::temporary_signed_route(
                 handler_target,
                 std::time::Duration::from_secs(60),
@@ -362,11 +370,11 @@ async fn redirect_assertions_use_actual_route_action_parameters_and_signatures()
     app.get("/api/redirect/signed")
         .await
         .unwrap()
-        .assert_redirect_to_signed_route(Some("target"), &params, true);
+        .assert_redirect_to_named_signed_route(Some("target"), &params, true);
     app.get("/api/redirect/relative")
         .await
         .unwrap()
-        .assert_redirect_to_signed_route(Some("target"), &params, false);
+        .assert_redirect_to_named_signed_route(Some("target"), &params, false);
     for (mode, name, parameters, expected) in [
         ("invalid-location", None, &[][..], "签名重定向地址无效"),
         (
@@ -391,7 +399,7 @@ async fn redirect_assertions_use_actual_route_action_parameters_and_signatures()
                 std::io::Error::other("signed-redirect-diagnostic"),
             )]);
         let failure = catch_unwind(AssertUnwindSafe(|| {
-            response.assert_redirect_to_signed_route(name, parameters, true)
+            response.assert_redirect_to_named_signed_route(name, parameters, true)
         }))
         .unwrap_err()
         .downcast::<String>()
@@ -1266,14 +1274,28 @@ async fn redirect_assertions_accept_registered_handlers_and_verify_signed_target
     app.get("/api/redirect/handler-signed")
         .await
         .unwrap()
-        .assert_redirect_to_signed_handler(handler_target, "a b");
+        .assert_redirect_to_signed_route(handler_target, "a b");
+    let relative = app
+        .get("/api/redirect/handler-signed-relative")
+        .await
+        .unwrap();
+    relative.assert_redirect_to_signed_route(
+        handler_target,
+        [("id", "a b"), ("filter", "a+b"), ("filter", "c d")],
+    );
+    fails(&relative, |response| {
+        response.assert_redirect_to_signed_route(
+            handler_target,
+            [("id", "a b"), ("filter", "c d"), ("filter", "a+b")],
+        );
+    });
     let temporary = app.get("/api/redirect/handler-temporary").await.unwrap();
-    temporary.assert_redirect_to_signed_handler(handler_target, [("id", "a b")]);
+    temporary.assert_redirect_to_signed_route(handler_target, [("id", "a b")]);
     fails(&temporary, |response| {
-        response.assert_redirect_to_signed_handler(handler_target, "wrong");
+        response.assert_redirect_to_signed_route(handler_target, "wrong");
     });
     app.travel(61).seconds().await.unwrap();
     fails(&temporary, |response| {
-        response.assert_redirect_to_signed_handler(handler_target, "a b");
+        response.assert_redirect_to_signed_route(handler_target, "a b");
     });
 }

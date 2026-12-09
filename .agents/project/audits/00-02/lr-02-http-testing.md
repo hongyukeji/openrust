@@ -76,6 +76,12 @@
 
 59 项回归通过，覆盖绝对与相对 Location、处理器缺失和重复注册、路由参数不符、签名有效及到期、原有名称和动作断言、签名回访、现有重定向和三语示例。真实 TCP 的处理器 URL 测试覆盖签名链接与 Artisan 命令。独立根应用的 Artisan、GET/HEAD `/up` 与 SIGINT 退出 0、目标 Clippy（沿用既有例外）、范围格式、三语锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-redirect-handler/`。
 
+### 处理器签名重定向契约
+
+复核固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/response.rs`。在 `924f91aa4772b73545177be7e42467ea03982ee5` 上，将两参数处理器入口迁移到 `assert_redirect_to_signed_route(handler, parameters)`，将原三参数调用迁移到 `assert_redirect_to_named_signed_route(name, parameters, absolute)`。具名入口继续支持绝对和相对模式，也可传入 `None` 仅检查签名。两处用途的仓内调用与三语示例一并迁移。处理器入口按产生该响应的请求 URL 解析 Location，用应用时钟验证绝对签名，再移除原始查询中的 `expires` 和 `signature` 字段后比较完整目标，保留其他字段的编码、顺序和重复键。
+
+WSL2 Linux x86_64、Rust 1.95.0，使用构建守卫执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test test_response_metadata --test handler_urls`，16 项通过。覆盖实际内核的目录相对 Location、重复查询键的保留和顺序不匹配、签名过期、具名签名和现有重定向断言。TCP 与 Artisan 消费者覆盖生产签名链接生成及回访。三语站点构建、两种挂载路径的 6 项浏览器检查、作用域格式及 Git 差异检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-signed-route-assertion/`。macOS 本机及最终特性组合留待对应平台验收。
+
 ## Cookie 与下载名称断言
 
 对照固定 Laravel Rust v0.1.3 的 TestResponse Cookie 与下载断言。新增 `assert_cookie(name, &str)` 和 `assert_download(&str)` 调用形式。直接传字符串时，Cookie 必须由当前响应写入且有效，值经现有 Cookie 与加密读取机制取得。下载断言从实际附件响应解析名称，优先采用有效的 UTF-8 `filename*`，并识别引号中的分号和转义。原有 `Some(&str)` 和 `None` 调用延续各自的值校验与存在性语义，`assert_plain_cookie` 保持原入口。

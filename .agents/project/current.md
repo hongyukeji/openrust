@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+TestResponse 的 `assert_redirect_to_signed_route(handler, parameters)` 已通过真实请求回归。旧三参数调用迁移至 `assert_redirect_to_named_signed_route`。目录相对跳转、查询参数顺序与重复键、签名过期，以及 HTTP／Artisan 链路均已在 WSL2 Linux x86_64 验证，三语文档已复验。 [签名重定向验收](audits/00-02/lr-02-http-testing.md#处理器签名重定向契约)
+
 启动前服务替换、应用时钟及会话过期三个候选已在 WSL2 Linux x86_64／Rust 1.95.0 通过三库组合运行验收，20 项通过。覆盖 Provider、HTTP 和 Artisan、独立应用时钟、UTC 日历位移、已有 `Wormhole`、同一签名链接及 Cookie 的截止秒。三语教程的独立与合并版本均通过构建和浏览器检查。接通 macOS 后由 LR-02 本机复验和合入；缓存到期时钟接入 LR-04。 [时钟与组合验收](audits/00-02/lr-02-http-testing.md#应用时钟与-utc-日历位移候选)
 
 会话时钟和过期边界的隔离候选已在 WSL2 Linux x86_64／Rust 1.95.0 通过 SQLite、MySQL、PostgreSQL 的 HTTP 和 Artisan 回归，并通过数组隔离和文件清理。接通 macOS 后由 LR-02 维护者复验并合入。并发失效后的会话保存按单独的固定上游契约接续。 [三库验收与补丁](audits/00-02/lr-02-http-testing.md#三库消费者复验) · [并发保存差异](audits/00-02/lr-02-http-testing.md#并发失效后的会话保存)

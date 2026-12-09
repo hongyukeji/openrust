@@ -6,7 +6,7 @@ use crate::{
     url::{RouteParams, route_from},
 };
 
-use super::TestResponse;
+use super::{TestResponse, response_metadata::resolve_url};
 
 /// 已命名路由的参数类型标记，由断言入口推断。
 #[doc(hidden)]
@@ -67,7 +67,7 @@ impl TestResponse {
 
     /// 核对处理器签名路由的地址、参数、绝对签名与到期时间。
     #[track_caller]
-    pub fn assert_redirect_to_signed_handler<H, Arguments>(
+    pub fn assert_redirect_to_signed_route<H, Arguments>(
         &self,
         handler: H,
         parameters: impl RouteParams,
@@ -75,17 +75,42 @@ impl TestResponse {
     where
         H: RouteHandler<Arguments>,
     {
-        assert!(
-            self.status().is_redirection(),
-            "响应状态不是重定向{}",
-            self.response_diagnostic()
+        let location = self
+            .header("location")
+            .filter(|_| self.status().is_redirection())
+            .unwrap_or_else(|| panic!("响应没有有效的重定向目标{}", self.response_diagnostic()));
+        let current = self.urls().current().ok();
+        let mut location = resolve_url(current.as_deref(), location)
+            .unwrap_or_else(|| panic!("签名重定向地址无效{}", self.response_diagnostic()));
+        self.assert_signed_location(
+            &location[..url::Position::AfterQuery],
+            SignatureMode::Absolute,
         );
-        let location = self.assert_signed_location(SignatureMode::Absolute);
         let expected = self.redirect_url(
             route_from(self.urls(), HandlerId::of(handler), parameters),
             "无法生成预期签名处理器路由",
         );
-        self.assert_signed_target(location, &expected);
+        let expected_url = url::Url::parse(&expected).unwrap_or_else(|error| {
+            panic!(
+                "预期签名处理器路由无效，{error}{}",
+                self.response_diagnostic()
+            )
+        });
+        let query = location
+            .query()
+            .unwrap_or_default()
+            .split('&')
+            .filter(|part| {
+                !part.is_empty() && !matches!(part.split('=').next(), Some("expires" | "signature"))
+            })
+            .collect::<Vec<_>>()
+            .join("&");
+        location.set_query((!query.is_empty()).then_some(query.as_str()));
+        assert!(
+            location == expected_url,
+            "签名重定向目标应为 {expected_url}，实际为 {location}{}",
+            self.response_diagnostic()
+        );
         self
     }
 }

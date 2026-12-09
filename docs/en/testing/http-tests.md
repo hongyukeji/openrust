@@ -328,14 +328,14 @@ assert_eq!(response.text(), "id,name\n");
 
 ### Redirecting to a registered handler {#native-handler-redirect-assertions}
 
-Pass the registered function and route parameters to `assert_redirect_to_route`. For a signed URL, `assert_redirect_to_signed_handler` checks the route, parameters, signature, and expiry against the application's clock. Existing route-name assertions and explicit relative signatures remain available.
+Pass the registered function and route parameters to `assert_redirect_to_route`. For a signed URL, `assert_redirect_to_signed_route` checks the route, parameters, signature, and expiry against the application's clock. Relative `Location` values resolve against the URL of the request that produced the response. Use `assert_redirect_to_named_signed_route` to check a named route or an explicit relative signature.
 
 ```rust
 let response = app.get("/api/redirect/handler").await?;
 response.assert_redirect_to_route(handler_target, "a b");
 
 let signed = app.get("/api/redirect/handler-signed").await?;
-signed.assert_redirect_to_signed_handler(handler_target, "a b");
+signed.assert_redirect_to_signed_route(handler_target, "a b");
 ```
 
 ### Inertia reloads {#inertia-reloads}
@@ -381,7 +381,7 @@ These are capture limits for the in-process test tool. Use a running listener an
 
 ## Redirect, stream, cookie and view assertions
 
-`assert_location(uri)` normalizes both addresses through the application URL generator. `assert_redirect_contains(values)` matches any nonempty, case-sensitive candidate; `assert_redirect_back` checks the previous address. Use `assert_redirect_back_with_errors(&keys, format, error_bag)` or `assert_redirect_back_without_errors` for session errors. `assert_redirect_to_route` and `assert_redirect_to_action` accept explicit route parameters. `assert_redirect_to_signed_route(name, parameters, absolute)` checks the actual signature and expiration; pass `None` to omit the named-route comparison.
+`assert_location(uri)` normalizes both addresses through the application URL generator. `assert_redirect_contains(values)` matches any nonempty, case-sensitive candidate; `assert_redirect_back` checks the previous address. Use `assert_redirect_back_with_errors(&keys, format, error_bag)` or `assert_redirect_back_without_errors` for session errors. `assert_redirect_to_route` and `assert_redirect_to_action` accept explicit route parameters. `assert_redirect_to_named_signed_route(name, parameters, absolute)` checks the actual signature and expiration; pass `None` to omit the named-route comparison.
 
 `assert_header(name, value)` ignores ASCII letter case in the value. `assert_header_contains(name, value)` accepts one substring or a list of candidates. It passes when any nonempty candidate occurs in the first header value. The match is case-sensitive.
 
