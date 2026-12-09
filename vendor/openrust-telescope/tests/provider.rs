@@ -977,22 +977,24 @@ async fn native_mail_preserves_queued_identity_and_sandboxes_preview_and_downloa
             full.tags,
             ["bcc@example.org", "cc@example.org", "to@example.org"]
         );
-        let preview = app
-            .get(&format!(
-                "/telescope/telescope-api/mail/{}/preview",
-                entry.id
-            ))
-            .await
-            .unwrap();
-        preview.assert_ok();
-        assert_eq!(
-            preview.headers()["content-security-policy"],
-            "sandbox allow-popups allow-popups-to-escape-sandbox"
-        );
-        assert_eq!(
-            preview.body(),
-            entry.content["html"].as_str().unwrap().as_bytes()
-        );
+        for suffix in ["preview", "preview/"] {
+            let preview = app
+                .get(&format!(
+                    "/telescope/telescope-api/mail/{}/{suffix}",
+                    entry.id
+                ))
+                .await
+                .unwrap();
+            preview.assert_ok();
+            assert_eq!(
+                preview.headers()["content-security-policy"],
+                "sandbox allow-popups allow-popups-to-escape-sandbox"
+            );
+            assert_eq!(
+                preview.body(),
+                entry.content["html"].as_str().unwrap().as_bytes()
+            );
+        }
         let download = app
             .get(&format!(
                 "/telescope/telescope-api/mail/{}/download",

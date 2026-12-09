@@ -243,7 +243,7 @@ async fn start_with_store(
     configure: impl FnOnce(&Application),
 ) -> Server {
     let mut app=Application::configure(std::env::temp_dir()).with_config(|_,_|Ok([
-  ("app".into(),json!({"key":"a".repeat(32),"timezone":"UTC","url":"http://localhost"})),
+  ("app".into(),json!({"key":"a".repeat(32),"timezone":"UTC","url":"http://localhost","locale":"en"})),
   ("session".into(),json!({"driver":"array","cookie":"fortify_session","lottery":[0,100]})),
   ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
   ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
@@ -828,9 +828,9 @@ async fn view_callbacks_and_container_response_replacements_are_application_owne
     let server = start(json!({"features":[],"views":true,"guard":null}), |app| {
         let fortify = app.container().make::<Fortify>().unwrap();
         fortify.login_view(SimpleViewResponse::callback(Arc::new(|request| {
-            Box::pin(
-                async move { Response::json(StatusCode::OK, json!({"login_view":request.path()})) },
-            )
+            Box::pin(async move {
+                Response::json(StatusCode::OK, json!({"login_view":request.trimmed_path()}))
+            })
         })));
         fortify.confirm_password_view(SimpleViewResponse::callback(Arc::new(|_| {
             Box::pin(async { Response::json(StatusCode::OK, json!({"confirm_view":true})) })

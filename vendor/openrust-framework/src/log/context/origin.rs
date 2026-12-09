@@ -117,7 +117,7 @@ impl Origin {
     pub(crate) fn http(request: &Request, default_guard: String) -> Self {
         Self::Http(Http {
             method: request.method().to_string(),
-            path: request.path().into(),
+            path: request.trimmed_path().into(),
             attributes: request.attributes().clone(),
             default_guard,
         })

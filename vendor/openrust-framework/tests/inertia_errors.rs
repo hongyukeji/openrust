@@ -24,7 +24,7 @@ impl Middleware for Pages {
 
     async fn share(&self, request: &Request) -> Result<Props, HttpError> {
         let mut props = props! { message => "Shared message" };
-        if request.path() == "broken-prop" {
+        if request.trimmed_path() == "broken-prop" {
             props.insert(
                 "broken",
                 inertia::try_lazy(|| async {
@@ -79,7 +79,7 @@ fn fixture<const DEBUG: bool>() -> TestApp {
         })
         .with_exceptions(|configuration| {
             configuration.render_async::<HttpError>(|_, request| Box::pin(async move {
-                if request.path() != "special" {
+                if request.trimmed_path() != "special" {
                     return Ok(None);
                 }
                 let page = request.inertia().expect("异常渲染器可读取活动句柄")

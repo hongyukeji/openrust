@@ -157,7 +157,7 @@ impl RequestRead {
                     .header(&name)?
                     .map(|value| value.to_owned().into())
                     .unwrap_or(default),
-                Self::Path => request.path().into(),
+                Self::Path => request.trimmed_path().into(),
                 Self::PathInfo => request.get_path_info().into(),
                 Self::BaseUrl => request.get_base_url().into(),
                 Self::Url => request.url()?.into(),

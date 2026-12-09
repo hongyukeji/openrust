@@ -50,7 +50,7 @@ async fn handler_panic_is_rendered_and_the_application_remains_available() {
 
 #[middleware]
 async fn global_panic(request: &mut Request, next: Next<'_>) -> Response {
-    if request.path() == "global-panic" {
+    if request.trimmed_path() == "global-panic" {
         tokio::task::yield_now().await;
         panic!("global middleware fixture");
     }
@@ -59,7 +59,7 @@ async fn global_panic(request: &mut Request, next: Next<'_>) -> Response {
 
 #[middleware]
 async fn group_panic(request: &mut Request, next: Next<'_>) -> Response {
-    if request.path() == "group-panic" {
+    if request.trimmed_path() == "group-panic" {
         panic!("group middleware fixture");
     }
     next.run(request).await

@@ -36,7 +36,7 @@ These methods always read standard `Accept-Language`, independently of `app.loca
 
 ## Request Path, Host and URL {#request-path-host-and-method}
 
-`path()` strips surrounding slashes. `decoded_path()` also percent-decodes the path. Use `segments()` or the one-based `segment(index)` to read its components. `is(pattern)` checks the decoded path, `route_is(&["reports.*"])` checks the matched route name, and `is_method("GET")` checks the effective HTTP method. `resembles(pattern)` matches the raw path, ignoring surrounding slashes on the path and pattern.
+`path()` returns the original encoded path, including its slashes and any router mount prefix. Use `trimmed_path()` for the application path without surrounding slashes, or `decoded_path()` to also percent-decode it. `segments()` and the one-based `segment(index)` read the components of the decoded application path. `is(pattern)` matches that decoded path. `resembles(pattern)` matches the original encoded path and ignores surrounding slashes. `route_is(&["reports.*"])` checks the matched route name, and `is_method("GET")` checks the effective HTTP method.
 
 `host()?`, `http_host()?` and `scheme_and_http_host()?` use the effective connection and trusted proxy settings. The HTTP host includes a non-default port. `root()?` also includes the trusted proxy base path. `url()?` returns the current URL without a query string. `full_url()?` and `full_url_is(patterns)?` use a normalized query string. Signature verification uses the original request target. `origin()` returns the effective scheme and authority with any explicit port. `is_secure()` checks the effective HTTPS connection.
 

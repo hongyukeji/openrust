@@ -36,7 +36,7 @@ let preferred = request.get_preferred_language(Some(&["en", "fr-FR"]))?;
 
 ## 請求路徑、主機和 URL {#request-path-host-and-method}
 
-`path()` 移除路徑兩端的斜線，`decoded_path()` 再進行百分號解碼。用 `segments()` 或從 1 開始的 `segment(index)` 讀取路徑區段。`is(pattern)` 比對解碼後的路徑，`route_is(&["reports.*"])` 比對目前的路由名稱，`is_method("GET")` 檢查生效的 HTTP 方法。 `resembles(pattern)` 比對原始路徑，忽略路徑和模式兩端的斜線。
+`path()` 傳回保留斜線與路由掛載前綴的原始編碼路徑。用 `trimmed_path()` 讀取移除兩端斜線的應用程式路徑，或用 `decoded_path()` 進一步進行百分號解碼。`segments()` 和從 1 開始的 `segment(index)` 讀取解碼後的應用程式路徑區段。`is(pattern)` 比對解碼後的應用程式路徑，`resembles(pattern)` 比對原始編碼路徑並忽略兩端斜線。`route_is(&["reports.*"])` 比對目前的路由名稱，`is_method("GET")` 檢查生效的 HTTP 方法。
 
 `host()?`、`http_host()?` 和 `scheme_and_http_host()?` 使用生效的連線資訊和可信代理設定。HTTP 主機包含非預設連接埠。`root()?` 也包含可信代理基底路徑。`url()?` 回傳去掉查詢字串的目前 URL。`full_url()?` 和 `full_url_is(patterns)?` 使用正規化查詢字串。簽名驗證使用原始請求目標。 `origin()` 傳回生效的通訊協定和主機，並保留明確指定的連接埠。`is_secure()` 檢查生效連線是否使用 HTTPS。
 

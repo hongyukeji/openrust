@@ -536,15 +536,20 @@ impl Request {
         self.uri().path()
     }
 
-    /// Returns the raw URL path without surrounding slashes, or `/` for the root.
+    /// 返回客户端发送的原始路径，保留挂载前缀、斜杠和百分号编码。
     pub fn path(&self) -> &str {
-        let path = self.uri().path().trim_matches('/');
+        self.original_uri().path()
+    }
+
+    /// 返回移除两端斜杠的应用路径，根路径返回 `/`。
+    pub fn trimmed_path(&self) -> &str {
+        let path = self.get_path_info().trim_matches('/');
         if path.is_empty() { "/" } else { path }
     }
 
     /// Percent-decodes the request path.
     pub fn decoded_path(&self) -> Cow<'_, str> {
-        percent_decode_str(self.path()).decode_utf8_lossy()
+        percent_decode_str(self.trimmed_path()).decode_utf8_lossy()
     }
 
     /// Returns the nonempty segments of the decoded path.
@@ -603,10 +608,7 @@ impl Request {
 
     /// 按原始路径匹配通配符，路径和模式两端的斜杠不影响结果。
     pub fn resembles(&self, pattern: &str) -> bool {
-        matches_pattern(
-            self.uri().path().trim_matches('/'),
-            pattern.trim_matches('/'),
-        )
+        matches_pattern(self.path().trim_matches('/'), pattern.trim_matches('/'))
     }
 
     /// 检查请求是否匹配 API 路由，或命中应用配置的非空 API 前缀。

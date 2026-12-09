@@ -20,7 +20,7 @@ async fn record_visits(visits: Inject<Visits>, request: &mut Request, next: Next
         .0
         .lock()
         .unwrap()
-        .push(format!("before {}", request.path()));
+        .push(format!("before {}", request.trimmed_path()));
     let response = next.run(request).await;
     (*visits)
         .0

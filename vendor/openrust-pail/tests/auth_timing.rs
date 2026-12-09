@@ -175,7 +175,7 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigEr
     Ok(BTreeMap::from([
         (
             "app".into(),
-            json!({"env":"testing","host":"127.0.0.1","port":0,"key":"a".repeat(32)}),
+            json!({"env":"testing","host":"127.0.0.1","port":0,"key":"a".repeat(32),"locale":"en"}),
         ),
         (
             "session".into(),

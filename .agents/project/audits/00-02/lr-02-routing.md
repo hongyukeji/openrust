@@ -599,6 +599,14 @@ macOS ARM64／Rust 1.95 隔离验收。默认 23 项、inertia＋sanctum 17 项�
 
 以 `5f0c25425` 为父快照，在 WSL2／Rust 1.95.0 使用锁定依赖验收。Webhook 工厂与注册路由 18 项、框架原生请求响应 7 项通过。实际 TCP 请求经过 Axum 的 `/edge` 挂载进入 Webhook 控制器，验签读取完整路径、保留大小写的百分号编码、重复查询项和原始正文字节，随后返回 202 并派发。三语站点构建及 12 次实际页面访问通过。证据位于 `target/tmp/rel-v01-wsl/lr02-original-callback-uri/`。
 
+## 原生请求路径与应用路径
+
+以 OpenRust `7464d403b5323d8da9a2b1a3c2db10d42e5e1c33` 为父快照，核对固定 Laravel Rust `7837d40d8` 的 `Request::path` 和 `Request::resembles`。两个入口读取 Axum 挂载前的 URI，保留百分号编码。旧版的应用路径裁剪迁到 `trimmed_path`，PHP 风格门面、Blade、解码、日志及 Pail 沿用该应用路径。请求 URI 和 URL 的公开契约继续核对。
+
+WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework -p openrust --test trusted_proxies --test request_facade_full --test blade_request_config`，通过 32 项。实际 TCP 经嵌套路由验证原始挂载前缀、尾部斜杠、百分号编码大小写、原始路径匹配和应用路由命中。可信来源、门面及 Blade 消费者同时通过。代理夹具显式配置应用语言，并使用单个有效的 Bearer 值。三语文档构建和 6 项浏览器检查通过。日志在 `target/tmp/rel-v01-wsl/lr02-request-path/`。
+
+Fortify 的 HTTP 认证用例实际执行 13 项，MySQL 条件用例未连接数据库。Pail 的日志身份测试通过 1 项。Telescope 实际 HTTP 邮件预览测试通过 1 项，覆盖带尾部斜杠的预览和下载。组合测试构建曾因 WSL 镜像空间不足中断，取得 Cargo 锁回收旧产物后完成。Telescope 从同次构建的测试二进制执行具名用例。其他扩展套件及 macOS 本机留待组合复验。
+
 ## 传输包装器正文超限
 
 固定 Laravel Rust `7837d40d8` 的 `crates/http/src/http/request.rs::is_over_limit` 通过错误来源链识别 `http_body_util::LengthLimitError`。OpenRust 将签名文件上传已有的判断移到公共 HTTP 模块内部，保留原来的来源链深度上限。缓冲读取和流式路由遇到此错误时返回 413，其他底层读取错误返回 400。缓冲失败仍保存在原请求上，重复读取返回原失败类别。

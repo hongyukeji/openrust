@@ -142,7 +142,7 @@ async fn native_error_uses_the_real_http_boundary() {
             }))
             .with_exceptions(move |exceptions| {
                 exceptions.render(|_: &Outdated, request| {
-                    (request.path() == "error/customized").then(|| {
+                    (request.trimmed_path() == "error/customized").then(|| {
                         "overridden"
                             .with_status(418)
                             .with_header("x-exception", "from-renderer")
@@ -430,7 +430,7 @@ async fn exception_files_keep_the_original_error_and_use_the_served_body_headers
             .with_errors(move |errors, _| {
                 errors
                     .render(|_: &PrivateFailure, request, status| {
-                        let file = match request.path() {
+                        let file = match request.trimmed_path() {
                             "error/renderer-file" => "exception.html",
                             "error/renderer-missing-file" => "missing-exception.html",
                             _ => return None,
@@ -439,7 +439,7 @@ async fn exception_files_keep_the_original_error_and_use_the_served_body_headers
                     })
                     .respond(move |response, _, request| {
                         calls.fetch_add(1, Ordering::Relaxed);
-                        let response = match request.path() {
+                        let response = match request.trimmed_path() {
                             "error/responder-file" => {
                                 Response::new((response.status(), File::new("exception.html")))
                             }

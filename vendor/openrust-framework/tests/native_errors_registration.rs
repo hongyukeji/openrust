@@ -83,7 +83,7 @@ async fn application_errors_see_final_configuration_and_follow_package_registrat
                 errors
                     .status::<PaymentFailed>(402)
                     .render(move |_: &PaymentFailed, request, status| {
-                        (request.path() == "checkout").then(|| (status, label.clone()))
+                        (request.trimmed_path() == "checkout").then(|| (status, label.clone()))
                     })
                     .respond(|response, error, _| {
                         assert_eq!(error.status(), StatusCode::PAYMENT_REQUIRED);
@@ -247,7 +247,7 @@ async fn deferred_provider_cannot_override_the_application_error_rules() {
                 errors
                     .status::<PaymentFailed>(402)
                     .render(|_: &PaymentFailed, request, status| {
-                        (request.path() != "error-after-fallback")
+                        (request.trimmed_path() != "error-after-fallback")
                             .then_some((status, "application renderer"))
                     })
                     .respond(|response, _, _| {

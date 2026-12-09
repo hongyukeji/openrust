@@ -366,7 +366,7 @@ async fn server(label: &'static str) -> (SocketAddr, tokio::task::JoinHandle<()>
     if label == "custom" {
         auth.resolve_users_using(openrust::http::UserResolver(Arc::new(|request, guard| {
             Box::pin(async move {
-                let path = request.path();
+                let path = request.trimmed_path();
                 Ok(Some(Arc::new(Identity(format!(
                     "resolved-{}-{}",
                     guard.unwrap_or("default"),

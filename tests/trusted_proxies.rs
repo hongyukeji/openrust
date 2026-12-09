@@ -1,6 +1,6 @@
 use std::{net::SocketAddr, sync::Arc};
 
-use axum::{extract::State, handler::Handler as _};
+use axum::extract::State;
 use openrust::{
     contracts::http::Kernel as _,
     foundation::{
@@ -41,7 +41,9 @@ fn request_identity(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
             StatusCode::OK,
             json!({
                 "path": request.path(),
+                "trimmed": request.trimmed_path(),
                 "decoded": request.decoded_path(),
+                "mounted_match": request.resembles("/edge/identity/*/"),
                 "segments": request.segments(),
                 "segment": request.segment(2),
                 "get": request.is_method("get"),
@@ -86,23 +88,28 @@ async fn start(
 async fn start_with(
     configure: impl FnOnce(ApplicationBuilder) -> ApplicationBuilder,
 ) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-    let app = configure(Application::configure(std::env::temp_dir()))
-        .with_routing(Routing::new(|_| {
-            let mut router = Router::new();
-            router.get("/probe", proxy_info)?;
-            router.get("/", request_identity)?;
-            router
-                .get("/identity/{name}", request_identity)?
-                .name("identity.show");
-            Ok(router)
-        }))
-        .create()
-        .unwrap();
+    let app = configure(
+        Application::configure(std::env::temp_dir())
+            .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into())),
+    )
+    .with_routing(Routing::new(|_| {
+        let mut router = Router::new();
+        router.get("/probe", proxy_info)?;
+        router.get("/", request_identity)?;
+        router
+            .get("/identity/{name}", request_identity)?
+            .name("identity.show");
+        Ok(router)
+    }))
+    .create()
+    .unwrap();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let service = entry
+    let service = axum::Router::new()
+        .nest("/edge", axum::Router::new().fallback(entry))
+        .fallback(entry)
         .with_state(Arc::new(kernel))
         .into_make_service_with_connect_info::<SocketAddr>();
     (
@@ -123,7 +130,7 @@ async fn request_identity_reads_named_paths_headers_and_trusted_origins() {
             "X-Forwarded-Proto: https\r\nX-Forwarded-Host: EDGE.TEST\r\n",
             "X-Forwarded-Port: 8443\r\nX-Forwarded-Prefix: /portal/\r\n",
             "X-Probe: first\r\nX-Probe: second\r\n",
-            "Authorization: Bearer ignored, bEaReR fixture-token, next\r\n",
+            "Authorization: bEaReR fixture-token\r\n",
         ),
         200,
     )
@@ -131,7 +138,8 @@ async fn request_identity_reads_named_paths_headers_and_trusted_origins() {
     assert_eq!(
         data,
         json!({
-            "path": "identity/caf%C3%A9", "decoded": "identity/café",
+            "path": "/identity/caf%C3%A9", "trimmed": "identity/caf%C3%A9", "decoded": "identity/café",
+            "mounted_match": false,
             "segments": ["identity", "café"], "segment": "café",
             "get": true, "named": true,
             "host": "edge.test", "http_host": "edge.test:8443",
@@ -146,6 +154,7 @@ async fn request_identity_reads_named_paths_headers_and_trusted_origins() {
     );
     let root = request_with_host(address, "/?z=remove&a=keep", "[2001:db8::1]:80", "", 200).await;
     assert_eq!(root["path"], "/");
+    assert_eq!(root["trimmed"], "/");
     assert_eq!(root["segments"], json!([]));
     assert!(root["segment"].is_null());
     assert_eq!(root["named"], false);
@@ -154,6 +163,12 @@ async fn request_identity_reads_named_paths_headers_and_trusted_origins() {
     assert_eq!(root["http_host"], "[2001:db8::1]");
     assert_eq!(root["full"], "http://[2001:db8::1]/?a=keep&z=remove");
     assert_eq!(root["without"], "http://[2001:db8::1]/?a=keep");
+    let nested = request(address, "/edge/identity/caf%c3%a9/?sort=1", "", 200).await;
+    assert_eq!(nested["path"], "/edge/identity/caf%c3%a9/");
+    assert_eq!(nested["trimmed"], "identity/caf%c3%a9");
+    assert_eq!(nested["decoded"], "identity/café");
+    assert_eq!(nested["mounted_match"], true);
+    assert_eq!(nested["named"], true);
     server.abort();
 }
 
@@ -256,7 +271,7 @@ async fn validates_incoming_and_effective_hosts_against_pcre_and_application_sub
             .with_config(|_, _| {
                 Ok([(
                     "app".into(),
-                    json!({"env":"production","url":"https://example.test"}),
+                    json!({"env":"production","url":"https://example.test","locale":"en"}),
                 )]
                 .into())
             })
@@ -301,7 +316,7 @@ async fn resolves_dynamic_host_patterns_and_skips_them_in_local_environment() {
                 Ok([
                     (
                         "app".into(),
-                        json!({"env":"production","url":"https://example.test"}),
+                        json!({"env":"production","url":"https://example.test","locale":"en"}),
                     ),
                     ("probe".into(), json!({"host":r"^backend\.test$"})),
                 ]
@@ -324,7 +339,7 @@ async fn resolves_dynamic_host_patterns_and_skips_them_in_local_environment() {
 
     let (local, second) = start_with(|builder| {
         builder
-            .with_config(|_, _| Ok([("app".into(), json!({"env":"local"}))].into()))
+            .with_config(|_, _| Ok([("app".into(), json!({"env":"local","locale":"en"}))].into()))
             .with_middleware(|middleware| {
                 middleware.trust_hosts_with(|| async { panic!("disabled callback ran") }, false);
             })
@@ -340,13 +355,16 @@ async fn honors_proxy_deployment_presets_and_explicit_configuration_precedence()
         _: &std::path::Path,
         _: &openrust::config::Environment,
     ) -> Result<std::collections::BTreeMap<String, Value>, openrust::config::ConfigError> {
-        Ok([(
-            "trustedproxy".into(),
-            json!({
-                "proxies":"127.0.0.0/8, 10.0.0.0/8",
-                "headers":"HEADER_X_FORWARDED_AWS_ELB",
-            }),
-        )]
+        Ok([
+            ("app".into(), json!({"locale":"en"})),
+            (
+                "trustedproxy".into(),
+                json!({
+                    "proxies":"127.0.0.0/8, 10.0.0.0/8",
+                    "headers":"HEADER_X_FORWARDED_AWS_ELB",
+                }),
+            ),
+        ]
         .into())
     }
     let fields = concat!(

@@ -36,7 +36,7 @@ let preferred = request.get_preferred_language(Some(&["en", "fr-FR"]))?;
 
 ## 请求路径、主机和 URL {#request-path-host-and-method}
 
-`path()` 移除路径两端的斜杠，`decoded_path()` 再进行百分号解码。用 `segments()` 或从 1 开始的 `segment(index)` 读取路径段。`is(pattern)` 匹配解码后的路径，`route_is(&["reports.*"])` 匹配当前路由名称，`is_method("GET")` 检查生效的 HTTP 方法。 `resembles(pattern)` 匹配原始路径，忽略路径和模式两端的斜杠。
+`path()` 返回保留斜杠与路由挂载前缀的原始编码路径。用 `trimmed_path()` 读取去掉两端斜杠的应用路径，或用 `decoded_path()` 进一步进行百分号解码。`segments()` 和从 1 开始的 `segment(index)` 读取解码后的应用路径段。`is(pattern)` 匹配解码后的应用路径，`resembles(pattern)` 匹配原始编码路径并忽略两端斜杠。`route_is(&["reports.*"])` 匹配当前路由名称，`is_method("GET")` 检查生效的 HTTP 方法。
 
 `host()?`、`http_host()?` 和 `scheme_and_http_host()?` 使用生效的连接信息和可信代理设置。HTTP 主机包含非默认端口。`root()?` 还包含可信代理基础路径。`url()?` 返回去掉查询串的当前 URL。`full_url()?` 和 `full_url_is(patterns)?` 使用规范化查询串。签名验证使用原始请求目标。 `origin()` 返回生效的协议和主机，并保留显式端口。`is_secure()` 检查生效连接是否使用 HTTPS。
 

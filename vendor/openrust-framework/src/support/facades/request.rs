@@ -159,7 +159,7 @@ impl Request {
         crate::support::Uri::of(&Self::full_url()?).map_err(|_| HttpError::InvalidRequest)
     }
     pub fn path() -> Result<String, HttpError> {
-        Ok(Self::instance()?.with(|request| request.path().to_owned())?)
+        Ok(Self::instance()?.with(|request| request.trimmed_path().to_owned())?)
     }
     pub fn decoded_path() -> Result<String, HttpError> {
         Ok(Self::instance()?.with(|request| request.decoded_path().into_owned())?)

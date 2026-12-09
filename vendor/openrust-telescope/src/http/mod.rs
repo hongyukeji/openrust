@@ -160,7 +160,7 @@ fn mail(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         if entry.r#type != EntryType::Mail {
             return Err(HttpError::NotFound);
         }
-        let preview = request.path().ends_with("/preview");
+        let preview = request.trimmed_path().ends_with("/preview");
         let content = entry
             .content
             .get(if preview { "html" } else { "raw" })

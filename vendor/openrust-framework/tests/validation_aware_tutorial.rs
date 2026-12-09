@@ -275,7 +275,7 @@ async fn setter_order_mutation_and_skip_semantics_match_the_fixed_rule_wrapper()
 }
 fn trace(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let mode = if request.path() == "mutation" {
+        let mode = if request.trimmed_path() == "mutation" {
             "mutation"
         } else {
             "trace"
@@ -784,7 +784,7 @@ impl ValidationRule for RewritePhoto {
 }
 fn rewrite_upload(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let field = if request.path() == "upload-literal" {
+        let field = if request.trimmed_path() == "upload-literal" {
             r"literal.photo\.name"
         } else {
             "photo"

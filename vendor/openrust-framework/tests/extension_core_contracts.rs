@@ -180,7 +180,7 @@ fn cached_identity(
         assert!(Auth::resolved_user(Some("first")).unwrap().is_none());
         // No log listeners are installed. Reading cached identities must still work.
         assert!(openrust::log::context::Origin::current().is_none());
-        if request.path() == "guest" {
+        if request.trimmed_path() == "guest" {
             return Ok(openrust::http::Response::from("guest"));
         }
         auth.guard(request, Some("first"))
@@ -212,7 +212,7 @@ fn cached_identity(
                 .await
                 .unwrap()
         );
-        if request.path() == "cancel" {
+        if request.trimmed_path() == "cancel" {
             std::future::pending::<()>().await;
         }
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;

@@ -2134,7 +2134,7 @@ fn response_handler(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
     Box::pin(async move {
         use http::{HeaderName, HeaderValue};
         use openrust::http::{Body, StatusCode};
-        match request.path() {
+        match request.trimmed_path() {
             "api/json" => Response::json(
                 StatusCode::OK,
                 json!({"secret":"hidden","nested":{"password":"hidden"},"actual":true,"meta":{"cleanup":{"receipt":"private-cleanup-receipt","id":"public-operation"}}}),

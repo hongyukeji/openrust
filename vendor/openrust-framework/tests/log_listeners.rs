@@ -437,7 +437,7 @@ async fn request_observers_await_after_writes_and_preserve_filtering_order_and_s
                 let owner = owner.clone();
                 Box::pin(async move {
                     assert!(fs::read_to_string(path).unwrap().contains(&event.message));
-                    assert_eq!(request.path(), "observed");
+                    assert_eq!(request.path(), "/observed");
                     tokio::task::yield_now().await;
                     seen.lock().unwrap().push("awaited");
                     let newly_seen = seen.clone();

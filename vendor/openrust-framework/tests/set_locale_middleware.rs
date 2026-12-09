@@ -1516,7 +1516,7 @@ async fn custom_header_rereads_changed_request_without_standard_cache_contaminat
 // 在真实 Kernel 下同时消费标准偏好、应用语言与译器，覆盖协商后首次读取标准头。
 fn language_boundary(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        if request.path() == "boundary-switch" {
+        if request.trimmed_path() == "boundary-switch" {
             App::set_locale("fr").await.unwrap();
         }
         tokio::task::yield_now().await;

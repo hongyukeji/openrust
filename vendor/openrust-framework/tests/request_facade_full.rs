@@ -264,10 +264,17 @@ fn borrowed(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 Ok::<_, HttpError>(R::get_facade_root()?)
             })
             .await?;
-        assert!(saved.with(|request| request.path().to_owned()).is_err());
+        assert!(
+            saved
+                .with(|request| request.trimmed_path().to_owned())
+                .is_err()
+        );
         request
             .with_container(async {
-                assert_eq!(saved.with(|request| request.path().to_owned())?, R::path()?);
+                assert_eq!(
+                    saved.with(|request| request.trimmed_path().to_owned())?,
+                    R::path()?
+                );
                 Ok::<_, HttpError>(())
             })
             .await?;
@@ -310,7 +317,7 @@ fn cancellation(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
                 .unwrap()
                 .as_ref()
                 .unwrap()
-                .with(|request| request.path().to_owned())
+                .with(|request| request.trimmed_path().to_owned())
                 .is_err()
         );
         Response::json(
@@ -364,7 +371,8 @@ impl FacadeController {
     fn index(&self) -> HttpFuture<'_, Result<Value, HttpError>> {
         Box::pin(async {
             assert_eq!(
-                self.request.with(|request| request.path().to_owned())?,
+                self.request
+                    .with(|request| request.trimmed_path().to_owned())?,
                 R::path()?
             );
             Ok(json!({"path":R::path()?,"query":R::query(Some("name"))?}))
@@ -882,7 +890,10 @@ fn reinitialize(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
         }
         let url = openrust::support::facades::Url::current().unwrap();
         assert_eq!(url, "http://fresh.test/fresh");
-        Response::json(StatusCode::OK, json!({"url":url,"path":request.path()}))
+        Response::json(
+            StatusCode::OK,
+            json!({"url":url,"path":request.trimmed_path()}),
+        )
     })
 }
 

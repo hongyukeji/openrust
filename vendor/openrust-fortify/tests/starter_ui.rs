@@ -3694,7 +3694,7 @@ impl openrust::http::resources::json::JsonResource for CustomResource {
         if request.parts().uri.query() == Some("resource_fail=1") {
             return Err(openrust::http::HttpError::InvalidSignature);
         }
-        Ok(json!({"identity":self.0.get_auth_identifier(),"endpoint":request.path()}))
+        Ok(json!({"identity":self.0.get_auth_identifier(),"endpoint":request.trimmed_path()}))
     }
 }
 #[cfg(feature = "sanctum")]

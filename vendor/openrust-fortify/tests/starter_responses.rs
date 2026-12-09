@@ -88,7 +88,7 @@ endpoint!(verified, VerifyEmailResponse);
 fn password_result(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         use openrust::auth::passwords::PasswordResetStatus;
-        if request.path().ends_with("invalid") {
+        if request.trimmed_path().ends_with("invalid") {
             let response = App::make::<dyn contracts::FailedPasswordResetResponse>()
                 .await
                 .map_err(|source| HttpError::Internal {
@@ -416,7 +416,7 @@ impl openrust::http::resources::json::JsonResource for PublicIdentity {
             return Ok(Json::Null);
         }
         Ok(
-            json!({"identity":self.user.get_auth_identifier(),"label":"张三", "path":request.path(),
+            json!({"identity":self.user.get_auth_identifier(),"label":"张三", "path":request.trimmed_path(),
             "locale":openrust::support::facades::Lang::get_locale()?}),
         )
     }
