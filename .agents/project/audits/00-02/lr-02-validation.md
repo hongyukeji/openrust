@@ -414,6 +414,10 @@ Rust 1.95.0／WSL2 的八个测试目标共 56 项通过，覆盖模型命名连
 
 ## 唯一性规则排除请求对应的行
 
+从 `0492bcf94159ae731643ff47930a6e23c933edfa` 接续，按固定上游 `Unique::ignore(id)` 与 `ignore_column` 公开签名迁移。`ignore` 默认匹配 `id`，列可在调用前后显式设置。空标识不排除记录，字符串 `NULL` 仍作为实际标识，输入转换失败通过正常验证异常管线返回。原生数据库值使用现有 `TryInto<Value>`，字符串声明继续使用既有解析规则。`Exists` 和 `Unique` 同时从 `validation` 公开导出。
+
+Rust 1.95.0／WSL2 的 `validation_database_exclusion`、`typed_database_rules` 和 `validation_http` 共 28 项通过，实际 HTTP 覆盖两种链式顺序、空值、文本标识及转换失败 500。三语文档构建及六项浏览器检查通过，验收脚本 `target/tmp/rel-v01-wsl/lr02-unique-ignore/`。其他数据库及平台组合随最终验收复验。
+
 对照固定 Laravel Rust v0.1.3 的 Ignoring a row、`Unique` 和数据库教程用例。实现 `ignore = user`、`user("column")`、模型列上的 `route("name")`、字面表上的 `route::<Model>("name")`，以及程序化 `ignore_user`、`ignore_route`、`ignore_column`。当前用户沿用 Request 的认证守卫，访客不排除行。路由继续用 `Request::model` 解析，包括 slug，和处理器的 Bound 共用缓存，按已加载模型主键排除。模型缺失仍返回 HTTP 404。显式 ID 继续使用两参数 `ignore(id, column)`。认证标识按已转义列的文本值比较，查询使用绑定参数；新排除路径保持空值安全，主键以外的列为 NULL 时仍参与唯一性检查。
 
 真实 TCP 验证当前认证用户能保留自己的值、访客和其他行冲突、请求提交的任意 ID 不改变已认证身份、自定义列、含空键的重复行、slug 和同请求单次查找、未预绑定模型时的 404。默认验收 35 项通过，含 SQLite 3.54.1、三语示例、既有声明／认证／类型化绑定。MySQL 8.4.13 与 PostgreSQL 18.7 各 3 项独占验收通过，临时容器已移除。框架目标 Clippy（既有例外）、宏包全目标严格 Clippy、范围格式、根应用 Artisan、GET/HEAD /up、SIGINT 退出 0、三语锚点及 12 项浏览器检查通过。请求相关数据库过滤单独接续。证据位于 `target/tmp/lr02-database-exclusions/`。

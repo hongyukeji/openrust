@@ -19,11 +19,21 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{Bound, RouteModel, Router},
-    validation::{DatabaseRules, Rule, RuleSet, Rules, Valid},
+    validation::{DatabaseRules, Rule, RuleSet, Rules, Unique, Valid},
 };
 use serde_json::{Value, json};
 
 struct Account;
+
+struct InvalidId;
+
+impl TryFrom<InvalidId> for openrust::database::Value {
+    type Error = openrust::database::DatabaseError;
+
+    fn try_from(_: InvalidId) -> Result<Self, Self::Error> {
+        Err(Self::Error::InvalidQuery("invalid fixture identifier"))
+    }
+}
 
 impl Authenticatable for Account {
     fn get_auth_identifier_name(&self) -> &str {
@@ -215,14 +225,15 @@ fn unique_label_name(request: &mut Request) -> HttpFuture<'_, Result<Response, H
 
 fn unique_with_builder(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let rules = Rules::new().field(
-            "email",
-            [
-                Rule::unique_in::<String>("validation_exclusion_users", "email")
-                    .ignore(17_i64, None)
-                    .ignore_column("external_id"),
-            ],
-        );
+        let rule: Unique = Rule::unique_in::<String>("validation_exclusion_users", "email");
+        let rule = match request.route("mode") {
+            Some("column-first") => rule.ignore_column("external_id").ignore(17_i64),
+            Some("null") => rule.ignore(None::<i64>),
+            Some("text") => rule.ignore("NULL").ignore_column("external_key"),
+            Some("invalid") => rule.ignore(InvalidId),
+            _ => rule.ignore(17_i64).ignore_column("external_id"),
+        };
+        let rules = Rules::new().field("email", [rule]);
         request.validate(RuleSet::try_from(rules)?).await?;
         Response::json(StatusCode::OK, json!({"verified":true}))
     })
@@ -265,7 +276,7 @@ async fn database_rules_use_current_guard_and_share_real_route_binding() {
     .unwrap();
     for statement in [
         "CREATE TABLE validation_exclusion_users (id BIGINT PRIMARY KEY, external_key VARCHAR(20), external_id BIGINT, email VARCHAR(80) NOT NULL)",
-        "INSERT INTO validation_exclusion_users VALUES (17,'17',17,'mine'),(18,'18',18,'theirs'),(19,NULL,NULL,'duplicate'),(20,'17',17,'duplicate')",
+        "INSERT INTO validation_exclusion_users VALUES (17,'17',17,'mine'),(18,'18',18,'theirs'),(19,NULL,NULL,'duplicate'),(20,'17',17,'duplicate'),(21,'NULL',21,'literal-null')",
         "CREATE TABLE validation_exclusion_teams (id BIGINT PRIMARY KEY, slug VARCHAR(80) NOT NULL, label VARCHAR(80) NOT NULL)",
         "INSERT INTO validation_exclusion_teams VALUES (14,'red-team','Red'),(19,'blue-team','Blue')",
         "CREATE TABLE validation_route_labels (id BIGINT PRIMARY KEY, team_id BIGINT NOT NULL, name VARCHAR(80), archived_at VARCHAR(20), active BOOLEAN NOT NULL, hidden BOOLEAN NOT NULL)",
@@ -281,6 +292,7 @@ async fn database_rules_use_current_guard_and_share_real_route_binding() {
             router.post("/teams/{team}", team_and_form)?;
             router.post("/tables/{team}", team_by_table)?;
             router.post("/builder", unique_with_builder)?;
+            router.post("/builder/{mode}", unique_with_builder)?;
             router.post("/teams/{team}/labels", assign_labels)?;
             router.post("/tables/{team}/labels", label_by_table)?;
             router.post("/teams/{team}/unique", unique_label_name)?;
@@ -324,6 +336,11 @@ async fn database_rules_use_current_guard_and_share_real_route_binding() {
         ("other-key", true, "duplicate", 422),
         ("builder", false, "mine", 200),
         ("builder", false, "duplicate", 422),
+        ("builder/column-first", false, "mine", 200),
+        ("builder/null", false, "mine", 422),
+        ("builder/null", false, "available", 200),
+        ("builder/text", false, "literal-null", 200),
+        ("builder/invalid", false, "available", 500),
     ] {
         let request = post(route).json(&json!({"email":email,"id":18}));
         let request = if signed_in {

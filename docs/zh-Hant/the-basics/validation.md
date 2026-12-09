@@ -739,7 +739,7 @@ struct TeamEdit {
 }
 ```
 
-程式化規則提供 `ignore_user()`、`ignore_route::<Team>("team")` 和 `ignore_column("external_key")`。已知明確識別碼時可使用現有的 `ignore(id, None)`。
+程式化規則提供 `ignore_user()`、`ignore_route::<Team>("team")` 和 `ignore_column("external_key")`。已知明確識別碼時使用 `ignore(id)`，預設欄位為 `id`。可透過 `ignore_column` 指定其他欄位，傳入 `None::<i64>` 代表不排除任何記錄。
 
 #### 按綁定的路由模型篩選 {#database-route-filters}
 

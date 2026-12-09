@@ -1,8 +1,10 @@
+use std::sync::Arc;
+
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{
     database::{
-        Value,
+        DatabaseError, Value,
         eloquent::{Column, Model, ModelState},
         query::Conditions,
     },
@@ -25,12 +27,12 @@ pub struct Unique {
     pub(in crate::validation) target: DatabaseRule,
     pub(in crate::validation) exclusion: Option<Exclusion>,
     pub(in crate::validation) exclusion_column: Option<String>,
-    key_column: String,
 }
 
 #[derive(Clone)]
 pub(in crate::validation) enum Exclusion {
     Value(String, Value),
+    Invalid(Arc<DatabaseError>),
     Input(String, String),
     User,
     Route(String, RouteKey),
@@ -47,7 +49,6 @@ impl Unique {
             target: DatabaseRule::new(table, column),
             exclusion: None,
             exclusion_column: None,
-            key_column: "id".into(),
         }
     }
 
@@ -57,7 +58,6 @@ impl Unique {
             target: DatabaseRule::literal_table(table, column),
             exclusion: None,
             exclusion_column: None,
-            key_column: "id".into(),
         }
     }
 
@@ -66,7 +66,6 @@ impl Unique {
             target: DatabaseRule::model(model, column),
             exclusion: None,
             exclusion_column: None,
-            key_column: model.get_key_name().into(),
         }
     }
 
@@ -96,28 +95,23 @@ impl Unique {
         rule
     }
 
-    pub fn ignore(mut self, id: impl Into<Value>, column: Option<&str>) -> Self {
-        let id = id.into();
-        self.exclusion = (!matches!(id, Value::Null)
-            && !matches!(&id, Value::Text(text) if text == "NULL"))
-        .then(|| {
-            Exclusion::Value(
-                column
-                    .filter(|value| !value.is_empty())
-                    .unwrap_or(&self.key_column)
-                    .to_owned(),
-                id,
-            )
-        });
+    /// 使用指定标识排除一行，空值表示不排除任何行。
+    pub fn ignore<T: TryInto<Value>>(mut self, id: T) -> Self
+    where
+        T::Error: Into<DatabaseError>,
+    {
+        self.exclusion = match id.try_into() {
+            Ok(Value::Null) => None,
+            Ok(id) => Some(Exclusion::Value("id".into(), id)),
+            Err(error) => Some(Exclusion::Invalid(Arc::new(error.into()))),
+        };
         self
     }
 
     pub fn ignore_model(self, model: &impl Model, column: Option<&str>) -> Self {
         let column = column.unwrap_or_else(|| model.get_key_name());
-        self.ignore(
-            model.get_attribute(column).cloned().unwrap_or(Value::Null),
-            Some(column),
-        )
+        self.ignore(model.get_attribute(column).cloned().unwrap_or(Value::Null))
+            .ignore_column(column)
     }
 
     /// 用当前请求的认证标识排除一行。访客照常检查所有行。
@@ -141,7 +135,7 @@ impl Unique {
         self.ignore_route::<M>(parameter)
     }
 
-    /// 指定排除行时使用的列，保留请求或模型提供的标识值。
+    /// 指定排除行时使用的列，保留标识值。
     pub fn ignore_column(mut self, column: impl Into<String>) -> Self {
         self.exclusion_column = Some(column.into());
         self
@@ -204,7 +198,7 @@ impl Unique {
                 }
                 rule.exclusion = Some(Exclusion::Input(column.to_owned(), attribute.to_owned()));
             } else if let Some(id) = prepare_id(id) {
-                rule = rule.ignore(id, Some(column));
+                rule = rule.ignore(id).ignore_column(column);
             }
         }
         rule.target

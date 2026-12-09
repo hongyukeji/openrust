@@ -164,7 +164,8 @@ fn presence(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 .field(
                     "email",
                     [Rule::unique_named("directory.accounts", Some("email"))
-                        .ignore(1, Some("account_id"))
+                        .ignore(1)
+                        .ignore_column("account_id")
                         .r#where("tenant", 7)
                         .without_trashed(None)
                         .into()],

@@ -117,6 +117,11 @@ impl DatabasePresenceVerifier {
         }
         let excluded = match &rule.exclusion {
             Some(Exclusion::Value(column, id)) => Some((column, id.clone())),
+            Some(Exclusion::Invalid(error)) => {
+                return Err(ValidationError::Execution {
+                    source: Box::new(error.clone()),
+                });
+            }
             Some(Exclusion::Input(column, path)) => data
                 .attributes(path)?
                 .into_iter()

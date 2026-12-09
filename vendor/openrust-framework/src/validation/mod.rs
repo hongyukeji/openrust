@@ -74,7 +74,7 @@ pub use query::{Query, QueryInput};
 pub use rule::{DatabaseRules, Rule};
 pub use rule_set::RuleSet;
 pub use rule_value::RuleValue;
-pub use rules::PasswordRule;
+pub use rules::{Exists, PasswordRule, Unique};
 pub use sometimes::Sometimes;
 pub use text_transform::{TextTransform, TransformText};
 pub use valid::{Valid, ValidRequest, ValidatesRequest};

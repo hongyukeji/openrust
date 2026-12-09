@@ -739,7 +739,7 @@ struct TeamEdit {
 }
 ```
 
-Programmatic rules offer `ignore_user()`, `ignore_route::<Team>("team")` and `ignore_column("external_key")`. Use the existing `ignore(id, None)` for an explicit identifier.
+Programmatic rules offer `ignore_user()`, `ignore_route::<Team>("team")` and `ignore_column("external_key")`. Use `ignore(id)` for an explicit identifier. The default column is `id`. Call `ignore_column` to select another column, and pass `None::<i64>` to skip excluding a row.
 
 #### Filter by a bound route model {#database-route-filters}
 
