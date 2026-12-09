@@ -154,7 +154,7 @@ async fn inspect_health_response() -> Result<(), Box<dyn std::error::Error + Sen
 }
 ```
 
-`assert_redirect_to` resolves a relative Location against the original request. A target such as `"/account"` checks the request origin as well as the path. Use `cookie(name)` to read a cookie value, including the decrypted value when applicable. `assert_cookie_present` checks that the response set an active cookie when it was received. A removal directive fails the assertion.
+`assert_redirect()` checks for a `3xx` status and a readable `Location` header. Use `assert_redirect_to("/account")` to also check the target origin and path. A relative `Location` resolves against the original request. A `201 Created` response can be checked with `assert_created()` and a separate `assert_location(...)` assertion. Use `cookie(name)` to read a cookie value, including the decrypted value when applicable. `assert_cookie_present` checks that the response set an active cookie when it was received. A removal directive fails the assertion.
 
 ## Response Assertions
 

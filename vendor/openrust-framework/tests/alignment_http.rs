@@ -191,7 +191,7 @@ async fn response_assertions_check_real_redirect_download_and_validation_respons
     })
     .unwrap();
     let redirect = app.get("/api/redirect").await.unwrap();
-    redirect.assert_redirect(Some("/destination"));
+    redirect.assert_redirect_to("/destination");
     let download = app.get("/api/download").await.unwrap();
     download.assert_download(Some("report.txt"));
     let errors = app.get("/api/errors").await.unwrap();
@@ -201,7 +201,7 @@ async fn response_assertions_check_real_redirect_download_and_validation_respons
         .assert_json_path("rows.1.id", &json!(2));
     for result in [
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            redirect.assert_redirect(Some("/wrong"));
+            redirect.assert_redirect_to("/wrong");
         })),
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             download.assert_download(Some("wrong.txt"));

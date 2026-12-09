@@ -197,7 +197,7 @@ async fn typed_handle_preserves_response_options_and_redirected_error_bags() {
         .from("/form")
         .header("x-inertia", "true")
         .await;
-    redirect.assert_redirect(Some("/form"));
+    redirect.assert_redirect_to("/form");
     MakesHttpRequests::get(app, "/form")
         .with_cookies_from(&redirect)
         .await

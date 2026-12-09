@@ -154,7 +154,7 @@ async fn inspect_health_response() -> Result<(), Box<dyn std::error::Error + Sen
 }
 ```
 
-`assert_redirect_to` 按原请求解析相对 Location。`"/account"` 同时核对同源和路径。用 `cookie(name)` 读取 Cookie 值，可解密时返回明文。`assert_cookie_present` 检查响应发出时设置了有效 Cookie，删除指令会使断言失败。
+`assert_redirect()` 检查状态为 `3xx` 且有可读取的 `Location` 头。使用 `assert_redirect_to("/account")` 可同时核对目标同源和路径。相对 `Location` 以原请求为基准。`201 Created` 响应可用 `assert_created()` 检查状态，并用 `assert_location(...)` 单独检查地址。用 `cookie(name)` 读取 Cookie 值，可解密时返回明文。`assert_cookie_present` 检查响应发出时设置了有效 Cookie，删除指令会使断言失败。
 
 ## 响应断言
 

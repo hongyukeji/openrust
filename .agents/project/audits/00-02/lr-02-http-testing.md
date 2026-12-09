@@ -82,6 +82,18 @@
 
 WSL2 Linux x86_64、Rust 1.95.0，使用构建守卫执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test test_response_metadata --test handler_urls`，16 项通过。覆盖实际内核的目录相对 Location、重复查询键的保留和顺序不匹配、签名过期、具名签名和现有重定向断言。TCP 与 Artisan 消费者覆盖生产签名链接生成及回访。三语站点构建、两种挂载路径的 6 项浏览器检查、作用域格式及 Git 差异检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-signed-route-assertion/`。macOS 本机及最终特性组合留待对应平台验收。
 
+### 无参数重定向断言
+
+固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/response.rs` 和 Testing 文档将 `assert_redirect()` 定义为 3xx 且含可读取的 Location，并在认证、上传和模型应用测试直接调用。旧版 `origin/v0.x` 的 `vendor/openrust/framework/src/testing/response.rs` 提供状态和响应头检查。当前框架复用 `status.is_redirection()`、`header("location")` 及响应摘要，让通用断言、目标断言和签名断言共用状态与头字段门禁。
+
+将仓内断言目标的 `assert_redirect(Some(target))` 调用迁移到 `assert_redirect_to(target)`，验证地址头但允许 201 状态的用法可分别调用 `assert_created()` 和 `assert_location(target)`。`assert_redirect(None)` 迁移到无参数入口。后续继续核对重定向回访、会话错误与子串断言的上游参数契约。
+
+在 WSL2 Linux x86_64／Rust 1.95.0 使用构建守卫运行 `cargo test --locked --offline -p openrust-framework --no-default-features --test test_response_metadata --test handler_urls --test alignment_http --test exception_handler_fake --test native_errors_registration`。42 项实际运行通过，另 8 项 MySQL／Redis Worker 用例因连接变量未配置而提前返回。实际 HTTP 覆盖 300 携带 Location、201 携带 Location、302 缺 Location、不可读的 Location，以及既有认证异常、签名和回访入口。签名链接的真实 TCP 和 Artisan 消费者通过。三语构建、两种挂载路径的 6 项浏览器检查与差异检查通过。证据见 `target/tmp/rel-v01-wsl/lr02-redirect-status/`。
+
+首次启用 Inertia 的编译因隔离 ext4 验收卷空间不足退出。对独占目录中的 `openrust-framework` 编译产物先执行 Cargo 清理预览，确认范围后清理并复核 Cargo 锁 inode。验收卷可用空间由 518,279,168 字节增至 5,283,495,936 字节，日志与源码快照保留。
+
+重跑 `cargo test --locked --offline -p openrust-framework --no-default-features --features inertia --test inertia_errors --test inertia_validation` 后实际通过 7 项，覆盖表单错误、会话错误包、资源版本复载和异常重定向。macOS 本机与 REL-V01 最终组合待平台验收。
+
 ## Cookie 与下载名称断言
 
 对照固定 Laravel Rust v0.1.3 的 TestResponse Cookie 与下载断言。新增 `assert_cookie(name, &str)` 和 `assert_download(&str)` 调用形式。直接传字符串时，Cookie 必须由当前响应写入且有效，值经现有 Cookie 与加密读取机制取得。下载断言从实际附件响应解析名称，优先采用有效的 UTF-8 `filename*`，并识别引号中的分号和转义。原有 `Some(&str)` 和 `None` 调用延续各自的值校验与存在性语义，`assert_plain_cookie` 保持原入口。

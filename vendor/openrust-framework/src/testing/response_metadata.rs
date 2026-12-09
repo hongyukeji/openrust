@@ -126,10 +126,7 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_redirect_to(&self, expected: impl AsRef<str>) -> &Self {
         let expected = expected.as_ref();
-        let actual = self
-            .header("location")
-            .filter(|_| self.status.is_redirection())
-            .unwrap_or_else(|| panic!("响应没有有效的重定向目标{}", self.response_diagnostic()));
+        let actual = self.assert_redirect_location();
         let root = self
             .urls
             .as_ref()
@@ -146,14 +143,14 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_redirect_contains(&self, values: impl Into<ContentValues>) -> &Self {
-        self.assert_redirect(None)
+        self.assert_redirect()
             .assert_header_contains("location", values)
     }
 
     #[track_caller]
     pub fn assert_redirect_back(&self) -> &Self {
         let previous = self.redirect_url(self.urls().previous(None), "无法生成上一个请求地址");
-        self.assert_redirect(Some(&previous))
+        self.assert_redirect().assert_location(&previous)
     }
 
     #[track_caller]
@@ -182,7 +179,7 @@ impl TestResponse {
             self.urls().action(action, parameters, true),
             "无法生成预期动作地址",
         );
-        self.assert_redirect(Some(&target))
+        self.assert_redirect().assert_location(&target)
     }
 
     /// 核对具名路由的签名与到期时间，可显式选择相对签名或省略目标比较。
@@ -198,10 +195,7 @@ impl TestResponse {
         } else {
             SignatureMode::Relative
         };
-        self.assert_redirect(None);
-        let location = self
-            .header("location")
-            .unwrap_or_else(|| panic!("响应缺少有效的重定向地址\n{}", self.response_diagnostic()));
+        let location = self.assert_redirect_location();
         self.assert_signed_location(location, mode);
         if let Some(name) = name {
             let expected = self

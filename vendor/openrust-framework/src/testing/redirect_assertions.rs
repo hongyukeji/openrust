@@ -35,7 +35,7 @@ where
                 .route(self.as_ref(), parameters.as_ref(), true),
             "无法生成预期路由",
         );
-        response.assert_redirect(Some(&target))
+        response.assert_redirect().assert_location(&target)
     }
 }
 
@@ -75,10 +75,7 @@ impl TestResponse {
     where
         H: RouteHandler<Arguments>,
     {
-        let location = self
-            .header("location")
-            .filter(|_| self.status().is_redirection())
-            .unwrap_or_else(|| panic!("响应没有有效的重定向目标{}", self.response_diagnostic()));
+        let location = self.assert_redirect_location();
         let current = self.urls().current().ok();
         let mut location = resolve_url(current.as_deref(), location)
             .unwrap_or_else(|| panic!("签名重定向地址无效{}", self.response_diagnostic()));

@@ -367,7 +367,7 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
         );
     }
     let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        second_response.assert_redirect(None);
+        second_response.assert_redirect();
     }));
     let detail = failure.unwrap_err().downcast::<String>().unwrap();
     assert!(detail.contains("500"));

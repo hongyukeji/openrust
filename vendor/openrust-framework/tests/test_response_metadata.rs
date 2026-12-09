@@ -47,6 +47,11 @@ fn redirect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         if mode == "missing-location" {
             return Ok(Response::new((StatusCode::FOUND, Body::empty())));
         }
+        let status = match mode {
+            "multiple-choices" => StatusCode::MULTIPLE_CHOICES,
+            "created" => StatusCode::CREATED,
+            _ => StatusCode::FOUND,
+        };
         let params = [RouteParameter::named("id", "a b")];
         let location = match mode {
             "back" => Url::previous(request, None)?,
@@ -79,7 +84,7 @@ fn redirect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             ),
             _ => "/api/target/other".into(),
         };
-        Ok(Response::new((StatusCode::FOUND, Body::empty()))
+        Ok(Response::new((status, Body::empty()))
             .header(http::header::LOCATION, location.parse().unwrap()))
     })
 }
@@ -305,21 +310,49 @@ fn fails(response: &TestResponse, assertion: impl FnOnce(&TestResponse)) {
 }
 
 #[tokio::test]
-async fn redirect_assertions_use_actual_route_action_parameters_and_signatures() {
+async fn redirect_assertions_require_redirection_status_and_readable_location() {
     let mut app = app();
+    app.get("/api/redirect/multiple-choices")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::MULTIPLE_CHOICES)
+        .assert_redirect()
+        .assert_redirect_to("/api/target/other");
+    let created = app.get("/api/redirect/created").await.unwrap();
+    created
+        .assert_status(StatusCode::CREATED)
+        .assert_location("/api/target/other");
+    fails(&created, |response| {
+        response.assert_redirect();
+    });
+    fails(&created, |response| {
+        response.assert_redirect_to("/api/target/other");
+    });
+    let missing = app.get("/api/redirect/missing-location").await.unwrap();
+    missing.assert_status(StatusCode::FOUND);
+    fails(&missing, |response| {
+        response.assert_redirect();
+    });
+    fails(&missing, |response| {
+        response.assert_redirect_to("http://example.test");
+    });
     let opaque = app.get("/api/redirect/opaque-location").await.unwrap();
     fails(&opaque, |response| {
-        response.assert_redirect(Some("http://example.test"));
+        response.assert_redirect();
     });
     let utf8 = app.get("/api/redirect/utf8-location").await.unwrap();
-    utf8.assert_redirect(Some("http://example.test/api/target/中文"));
+    utf8.assert_location("http://example.test/api/target/中文");
+    fails(&utf8, |response| {
+        response.assert_redirect();
+    });
     fails(&utf8, |response| {
         response.assert_location("/api/target/其他");
     });
-    app.get("/api/redirect/missing-location")
-        .await
-        .unwrap()
-        .assert_redirect(Some("http://example.test"));
+}
+
+#[tokio::test]
+async fn redirect_assertions_use_actual_route_action_parameters_and_signatures() {
+    let mut app = app();
     let params = [RouteParameter::named("id", "a b")];
     let response = app
         .get("/api/redirect/route")

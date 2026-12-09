@@ -208,19 +208,26 @@ impl TestResponse {
     pub fn assert_json_validation_errors(&self, keys: &[&str]) -> &Self {
         self.assert_json_validation_errors_at(&serde_json::json!(keys), "errors")
     }
+    /// 断言响应状态为 3xx 且带有可读取的 Location 头。
     #[track_caller]
-    pub fn assert_redirect(&self, target: Option<&str>) -> &Self {
-        assert!(
-            matches!(self.status.as_u16(), 201 | 301 | 302 | 303 | 307 | 308),
-            "响应状态 {} 不在重定向状态 201、301、302、303、307、308 中\n{}",
-            self.status,
-            self.response_diagnostic()
-        );
-        if let Some(target) = target {
-            self.assert_location(target);
-        }
+    pub fn assert_redirect(&self) -> &Self {
+        self.assert_redirect_location();
         self
     }
+
+    #[track_caller]
+    pub(super) fn assert_redirect_location(&self) -> &str {
+        self.header("location")
+            .filter(|_| self.status.is_redirection())
+            .unwrap_or_else(|| {
+                panic!(
+                    "响应缺少有效的重定向地址，状态为 {}\n{}",
+                    self.status,
+                    self.response_diagnostic()
+                )
+            })
+    }
+
     #[track_caller]
     pub fn assert_session_has(&self, key: &str, expected: Option<&serde_json::Value>) -> &Self {
         let actual =

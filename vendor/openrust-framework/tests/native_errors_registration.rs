@@ -195,7 +195,7 @@ async fn native_flash_exclusions_apply_to_an_explicit_redirect() {
 
     MakesHttpRequests::get(app.app(), "/submit")
         .await
-        .assert_redirect(Some("/previous"))
+        .assert_redirect_to("/previous")
         .assert_session_has(
             "_old_input",
             Some(&json!({

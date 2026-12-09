@@ -178,7 +178,7 @@ async fn root_blade_uses_real_request_queries_csrf_and_session_flash() {
         .form(json!({"_token":token,"email":"invalid email"}))
         .header("x-inertia", "true")
         .await;
-    redirect.assert_redirect(Some("/form?tab=signup"));
+    redirect.assert_redirect_to("/form?tab=signup");
     let page = MakesHttpRequests::get(app, "/form?tab=signup")
         .with_cookies_from(&redirect)
         .await;
