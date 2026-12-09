@@ -98,7 +98,7 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 应用路由表和 HTTP 路由使用同一段默认语言中间件插入逻辑。在 Web 路由中，语言选择安排在 Cookie 解密和队列装配后。有状态 API 在状态中间件后选择语言。公开表提供路由中间件的实际类型和顺序。
 
-真实 TCP 复验发现路由门面的视图入口缺少目标描述。路由器和门面现使用同一个视图注册入口，保留各自的调用位置。基于 `835b10a11` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test routing_shortcuts --test inertia_props`，8 项通过。直接视图、Web 门面视图和重定向的实际执行顺序与应用表一致，已覆盖普通启动和 Artisan 路由缓存。工作区格式、三语站点构建和 `/`、`/docs/` 的 6 项浏览器检查通过。本批默认 feature、全仓严格 Clippy、macOS 与 REL-V01 仍待复验。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/`。
+真实 TCP 复验发现路由门面的视图入口缺少目标描述。路由器和门面现使用同一个视图注册入口，保留各自的调用位置。基于 `835b10a11` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test routing_shortcuts --test inertia_props`，8 项通过。直接视图、Web 门面视图和重定向的实际执行顺序与应用表一致，已覆盖普通启动和 Artisan 路由缓存。工作区格式、三语站点构建和 `/`、`/docs/` 的 6 项浏览器检查通过。随后在相同工具链用 `60c967431` 的源码和锁文件执行默认组合 `cargo test --locked --offline -p openrust-framework --test routing_shortcuts --test routing_groups --test routing_named`，通过 8 项，其中包含实际 TCP、Artisan 缓存的生成和清除、缓存失效回退和命名路由分派。全仓严格 Clippy、macOS 与 REL-V01 仍待复验。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/` 的 `combination.log` 和 `default.log`。
 
 ## 按处理器生成 URL
 
