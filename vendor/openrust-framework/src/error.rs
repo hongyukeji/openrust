@@ -95,6 +95,7 @@ impl Error {
         self.0
             .status
             .or_else(|| self.derived_status().map(|(status, _)| status))
+            .or_else(|| self.downcast_ref::<HttpError>().map(HttpError::status))
             .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
     }
 

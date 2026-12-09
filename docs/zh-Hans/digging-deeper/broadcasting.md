@@ -16,6 +16,8 @@ Provider 可以解析 `BroadcastManager`，用 `extend` 注册驱动名和构造
 
 使用 `Section<T>` 在频道处理器中读取类型化配置段，可与 `Params<T>` 和 `Inject<T>` 组合。
 
+通过 HTTP 授权时，处理器还可接收 `Request` 读取标头以及通过 `route`、`route_as` 读取频道参数，或接收 `Json<T>` 解码订阅请求正文。正文抽取器须放在其他参数之后。
+
 私有频道处理器可返回 `bool` 或 `openrust::Result<bool>`。返回 `false` 会拒绝订阅，应用错误保留 HTTP 状态及异常处理。
 
 `Channels::presence` 接收返回 `Option<Member>` 或 `openrust::Result<Option<Member>>` 的异步处理器。使用 `Member::new(id, info)` 创建成员，标识使用当前认证身份，信息仅包含需要向其他订阅者公开的内容。返回 `None` 拒绝订阅。

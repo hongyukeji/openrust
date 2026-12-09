@@ -72,7 +72,7 @@ use crate::{
     auth::{Auth, AuthIdentifier},
     broadcast::ChannelKind,
     contracts::{auth::Authenticatable, broadcasting::ChannelHandler, routing::UrlRoutable},
-    http::{HttpError, Request, RequestParts},
+    http::{HttpError, Request},
     routing::{
         BindingContext,
         binding::{self, Resolver, RouteModels},
@@ -119,6 +119,15 @@ pub struct ChannelModels(RouteModels);
 impl ChannelModels {
     pub fn get<T: Any>(&self, name: &str) -> Option<&T> {
         self.0.get(name)?.downcast_ref()
+    }
+
+    pub(crate) fn route_values(
+        &self,
+    ) -> std::collections::BTreeMap<String, crate::container::ParameterValue> {
+        self.0
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect()
     }
 }
 
@@ -309,19 +318,17 @@ impl ChannelRegistry {
         else {
             return Ok((None, ChannelAuthorization::Denied));
         };
-        let parts = request.parts().clone();
         let guards = rule.options.guards.iter().map(|guard| Some(guard.as_str()));
         let default = rule.options.guards.is_empty().then_some(None);
+        let auth = Auth::manager().map_err(|error| BroadcastException::Backend(Box::new(error)))?;
         for name in default.into_iter().chain(guards) {
-            let mut guard = Auth::guard(request, name)
-                .map_err(|error| BroadcastException::Backend(Box::new(error)))?;
-            if let Some(user) = guard
-                .user()
+            if let Some(user) = auth
+                .user_for_guard(request, name)
                 .await
                 .map_err(|error| BroadcastException::Backend(Box::new(error)))?
             {
                 let authorization = self
-                    .authorize_matching(channel, kind, user, Some(&parts))
+                    .authorize_matching(channel, kind, user.as_ref(), Some(request))
                     .await?;
                 return Ok((Some(user.get_auth_identifier()), authorization));
             }
@@ -338,7 +345,7 @@ impl ChannelRegistry {
         channel: &str,
         kind: Option<ChannelKind>,
         user: &dyn Authenticatable,
-        request: Option<&RequestParts>,
+        mut request: Option<&mut Request>,
     ) -> BroadcastResult<ChannelAuthorization> {
         for rule in self.rules.iter().filter(|rule| rule.matches_kind(kind)) {
             let Some(captures) = rule.pattern.captures(channel) else {
@@ -354,12 +361,12 @@ impl ChannelRegistry {
                 let Some(resolve) = explicit.or_else(|| rule.bindings.0.get(name)) else {
                     continue;
                 };
-                let request = request.ok_or(BroadcastException::AccessDenied)?;
+                let request = request.as_deref().ok_or(BroadcastException::AccessDenied)?;
                 let model = resolve
                     .resolve(BindingContext {
                         name,
                         parent_resolver: None,
-                        request,
+                        request: request.parts(),
                         value,
                         field: None,
                         parent: None,
@@ -375,7 +382,13 @@ impl ChannelRegistry {
                 })?;
                 models.0.insert(name.into(), model);
             }
-            let decision = rule.handler.join_bound(user, &parameters, &models).await?;
+            let decision = if let Some(request) = request.as_deref_mut() {
+                rule.handler
+                    .join_request(user, &parameters, &models, request)
+                    .await?
+            } else {
+                rule.handler.join_bound(user, &parameters, &models).await?
+            };
             if !matches!(decision, ChannelAuthorization::Abstain) {
                 return Ok(decision);
             }

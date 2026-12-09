@@ -4,12 +4,13 @@ use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{
     broadcasting::{
-        BroadcastException, BroadcastFuture, BroadcastResult, ChannelAuthorization,
+        BroadcastException, BroadcastFuture, BroadcastResult, ChannelAuthorization, ChannelModels,
         ChannelParameters, ChannelRegistry,
     },
     config::{ConfigSection, Section},
     container::{__ServiceDependency, Inject},
     contracts::{auth::Authenticatable, broadcasting::ChannelHandler},
+    http::{FromRequest, Json, Request},
     routing::Params,
 };
 
@@ -136,6 +137,15 @@ pub trait TypedChannelHandler<T, D>: Send + Sync + 'static {
         &'a self,
         parameters: &'a [(String, String)],
     ) -> BroadcastFuture<'a, BroadcastResult<D>>;
+
+    fn call_request<'a>(
+        &'a self,
+        parameters: &'a [(String, String)],
+        _models: &'a ChannelModels,
+        _request: &'a mut Request,
+    ) -> BroadcastFuture<'a, BroadcastResult<D>> {
+        self.call(parameters)
+    }
 }
 
 #[doc(hidden)]
@@ -226,6 +236,82 @@ typed_channel_handler!(A, B);
 typed_channel_handler!(A, B, C);
 typed_channel_handler!(A, B, C, E);
 
+#[doc(hidden)]
+pub struct ChannelBodyArguments<T>(std::marker::PhantomData<fn() -> T>);
+
+trait ChannelBodyArgument: Send + Sized + 'static {
+    fn extract(
+        request: &mut Request,
+        parameters: &[(String, String)],
+        models: &ChannelModels,
+    ) -> impl Future<Output = BroadcastResult<Self>> + Send;
+}
+
+impl ChannelBodyArgument for Request {
+    async fn extract(
+        request: &mut Request,
+        parameters: &[(String, String)],
+        models: &ChannelModels,
+    ) -> BroadcastResult<Self> {
+        let mut owned = Self::from_request(request)
+            .await
+            .map_err(BroadcastException::Binding)?;
+        let mut route = request.resolved_route().unwrap_or_default();
+        route.parameters = parameters.iter().cloned().collect();
+        route.models = models.route_values();
+        owned.set_route_resolver(crate::http::RouteResolver(std::sync::Arc::new(move || {
+            route.clone()
+        })));
+        Ok(owned)
+    }
+}
+
+impl<T: DeserializeOwned + Send + 'static> ChannelBodyArgument for Json<T> {
+    async fn extract(
+        request: &mut Request,
+        _: &[(String, String)],
+        _: &ChannelModels,
+    ) -> BroadcastResult<Self> {
+        Self::from_request(request)
+            .await
+            .map_err(BroadcastException::Binding)
+    }
+}
+
+macro_rules! typed_channel_body_handler {
+    ($($argument:ident),*) => {
+        impl<F, Fut, R, D, Body, $($argument,)*> TypedChannelHandler<ChannelBodyArguments<($($argument,)* Body,)>, D> for F
+        where
+            F: Fn($($argument,)* Body) -> Fut + Send + Sync + 'static,
+            Fut: Future<Output = R> + Send + 'static,
+            R: ChannelResult<D>,
+            $($argument: ChannelArgument,)*
+            Body: ChannelBodyArgument,
+        {
+            fn call<'a>(&'a self, _: &'a [(String, String)]) -> BroadcastFuture<'a, BroadcastResult<D>> {
+                Box::pin(async { Err(BroadcastException::AccessDenied) })
+            }
+
+            fn call_request<'a>(
+                &'a self,
+                parameters: &'a [(String, String)],
+                models: &'a ChannelModels,
+                request: &'a mut Request,
+            ) -> BroadcastFuture<'a, BroadcastResult<D>> {
+                Box::pin(async move {
+                    self($($argument::extract(parameters).await?,)* Body::extract(request, parameters, models).await?).await.into_decision()
+                })
+            }
+        }
+    };
+}
+
+typed_channel_body_handler!();
+typed_channel_body_handler!(A);
+typed_channel_body_handler!(A, B);
+typed_channel_body_handler!(A, B, C);
+typed_channel_body_handler!(A, B, C, E);
+
 trait ChannelDecision {
     fn authorize(self, user: &dyn Authenticatable) -> ChannelAuthorization;
 }
@@ -256,6 +342,19 @@ struct Handler<H, T, D> {
     marker: std::marker::PhantomData<(T, D)>,
 }
 
+impl<H, T, D> Handler<H, T, D> {
+    fn ordered_parameters(&self, parameters: &ChannelParameters) -> Vec<(String, String)> {
+        self.names
+            .iter()
+            .filter_map(|name| {
+                parameters
+                    .get(name)
+                    .map(|value| (name.clone(), value.clone()))
+            })
+            .collect()
+    }
+}
+
 impl<H, T, D> ChannelHandler for Handler<H, T, D>
 where
     H: TypedChannelHandler<T, D>,
@@ -268,16 +367,25 @@ where
         parameters: &'a ChannelParameters,
     ) -> BroadcastFuture<'a, BroadcastResult<ChannelAuthorization>> {
         Box::pin(async move {
-            let parameters = self
-                .names
-                .iter()
-                .filter_map(|name| {
-                    parameters
-                        .get(name)
-                        .map(|value| (name.clone(), value.clone()))
-                })
-                .collect::<Vec<_>>();
+            let parameters = self.ordered_parameters(parameters);
             Ok(self.handler.call(&parameters).await?.authorize(user))
+        })
+    }
+
+    fn join_request<'a>(
+        &'a self,
+        user: &'a dyn Authenticatable,
+        parameters: &'a ChannelParameters,
+        models: &'a ChannelModels,
+        request: &'a mut Request,
+    ) -> BroadcastFuture<'a, BroadcastResult<ChannelAuthorization>> {
+        Box::pin(async move {
+            let parameters = self.ordered_parameters(parameters);
+            Ok(self
+                .handler
+                .call_request(&parameters, models, request)
+                .await?
+                .authorize(user))
         })
     }
 }

@@ -69,6 +69,17 @@ pub trait ChannelHandler: Send + Sync {
     ) -> BroadcastFuture<'a, BroadcastResult<ChannelAuthorization>> {
         self.join(user, parameters)
     }
+
+    /// 授权真实 HTTP 请求时，允许处理器抽取原始请求数据。
+    fn join_request<'a>(
+        &'a self,
+        user: &'a dyn Authenticatable,
+        parameters: &'a ChannelParameters,
+        models: &'a ChannelModels,
+        _request: &'a mut Request,
+    ) -> BroadcastFuture<'a, BroadcastResult<ChannelAuthorization>> {
+        self.join_bound(user, parameters, models)
+    }
 }
 
 impl<F> ChannelHandler for F

@@ -596,6 +596,18 @@ impl openrust::config::ConfigSection for ChannelSettings {
 
 fn typed_channels(channels: &mut openrust::broadcast::Channels) {
     channels.via("probe");
+    channels.private("request.{id}", |request: Request| async move {
+        Ok(request.route_as::<u64>("id")? == 42
+            && request.route("id") == Some("42")
+            && request.header("x-identity")? == Some("42"))
+    });
+    channels.private(
+        "body.{id}",
+        |openrust::routing::Params(id): openrust::routing::Params<u64>,
+         openrust::http::Json(body): openrust::http::Json<Value>| async move {
+            id == 42 && body["proof"] == "trusted"
+        },
+    );
     channels.private(
         "configured.{id}",
         |openrust::routing::Params(id): openrust::routing::Params<u64>,
@@ -731,6 +743,10 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         ("private-injected-only", "42", 200),
         ("private-configured.42", "42", 200),
         ("private-configured.7", "42", 403),
+        ("private-request.42", "42", 200),
+        ("private-request.7", "42", 403),
+        ("private-request.bad", "42", 404),
+        ("private-request.42", "anonymous", 403),
         ("private-shared.7", "42", 200),
         ("private-shared.42", "42", 403),
         ("presence-shared.42", "42", 200),
@@ -758,6 +774,34 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
             .unwrap();
         assert_eq!(response.status().as_u16(), expected, "{channel} {identity}");
     }
+    for (channel, proof, expected) in [
+        ("private-body.42", "trusted", 200),
+        ("private-body.7", "trusted", 403),
+        ("private-body.42", "unknown", 403),
+    ] {
+        let response = client
+            .post(format!(
+                "http://{address}/broadcasting/auth?channel_name={channel}"
+            ))
+            .header("Accept", "application/json")
+            .header("x-identity", "42")
+            .json(&json!({"proof": proof}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), expected, "{channel} {proof}");
+    }
+    let response = client
+        .post(format!(
+            "http://{address}/broadcasting/auth?channel_name=private-body.42"
+        ))
+        .header("Accept", "application/json")
+        .header("x-identity", "42")
+        .body("proof=trusted")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 415);
     server.abort();
     let app = application_builder(Arc::default(), root.path())
         .with_routing(Routing::new(routes).channels(typed_channels))
