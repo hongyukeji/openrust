@@ -62,20 +62,39 @@ pub trait PrivateChannelHandler<T>: Send + Sync + 'static {
     ) -> BroadcastFuture<'a, BroadcastResult<bool>>;
 }
 
-impl<F, Fut> PrivateChannelHandler<()> for F
-where
-    F: Fn() -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = bool> + Send + 'static,
-{
-    fn call<'a>(&'a self, _: &'a [(String, String)]) -> BroadcastFuture<'a, BroadcastResult<bool>> {
-        Box::pin(async move { Ok(self().await) })
+#[doc(hidden)]
+pub trait PrivateChannelDecision {
+    fn into_decision(self) -> BroadcastResult<bool>;
+}
+
+impl PrivateChannelDecision for bool {
+    fn into_decision(self) -> BroadcastResult<bool> {
+        Ok(self)
     }
 }
 
-impl<F, Fut, T> PrivateChannelHandler<(Params<T>,)> for F
+impl PrivateChannelDecision for crate::Result<bool> {
+    fn into_decision(self) -> BroadcastResult<bool> {
+        self.map_err(|error| BroadcastException::Binding(error.into()))
+    }
+}
+
+impl<F, Fut, R> PrivateChannelHandler<()> for F
+where
+    F: Fn() -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = R> + Send + 'static,
+    R: PrivateChannelDecision,
+{
+    fn call<'a>(&'a self, _: &'a [(String, String)]) -> BroadcastFuture<'a, BroadcastResult<bool>> {
+        Box::pin(async move { self().await.into_decision() })
+    }
+}
+
+impl<F, Fut, T, R> PrivateChannelHandler<(Params<T>,)> for F
 where
     F: Fn(Params<T>) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = bool> + Send + 'static,
+    Fut: Future<Output = R> + Send + 'static,
+    R: PrivateChannelDecision,
     T: DeserializeOwned + Send + Sync + 'static,
 {
     fn call<'a>(
@@ -87,7 +106,7 @@ where
                 format!("频道参数与 Params 声明不匹配：{error}")
             })
             .map_err(BroadcastException::Binding)?;
-            Ok(self(Params(parameters)).await)
+            self(Params(parameters)).await.into_decision()
         })
     }
 }

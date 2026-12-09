@@ -579,6 +579,18 @@ async fn transport(
 fn typed_channels(channels: &mut openrust::broadcast::Channels) {
     installed_channel_routes::register(channels);
     channels.private("typed.{z}.{a}", |openrust::routing::Params((first, second)): openrust::routing::Params<(u64, u64)>| async move { first == 42 && second == 7 });
+    channels.private(
+        "result.{id}",
+        |openrust::routing::Params(id): openrust::routing::Params<u64>| async move {
+            if id == 0 {
+                return Err(openrust::abort(422));
+            }
+            Ok(id == 42)
+        },
+    );
+    channels.private("failure", || async {
+        Err(openrust::fail("频道授权失败"))
+    });
 }
 
 #[tokio::test]
@@ -608,6 +620,10 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         ("private-typed.42.7", "42", 200),
         ("private-typed.7.42", "42", 403),
         ("private-typed.bad.7", "42", 404),
+        ("private-result.42", "42", 200),
+        ("private-result.7", "42", 403),
+        ("private-result.0", "42", 422),
+        ("private-failure", "42", 500),
     ] {
         let response = client
             .get(format!(

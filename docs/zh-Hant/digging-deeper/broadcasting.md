@@ -12,6 +12,8 @@ Provider 可以解析 `BroadcastManager`，用 `extend` 註冊驅動名稱及建
 
 型別化註冊函式接收 `&mut Channels`，可註冊 `channels.private("example-channel", || async { true })` 或接收 `Params<T>` 的非同步處理器。仍使用預設驗證守衛。
 
+私人頻道處理器可回傳 `bool` 或 `openrust::Result<bool>`。回傳 `false` 會拒絕訂閱，應用錯誤保留 HTTP 狀態及例外處理。
+
 `orders.{id}` 等規則接收已驗證的使用者及命名參數。允許私人訂閱時回傳 `ChannelAuthorization::Allowed`，公開在線成員資料時回傳 `ChannelAuthorization::Presence(data)`。用 `channel_with_options` 指定守衛的查找順序。執行 `artisan channel:list` 查看已註冊的規則。
 
 對於 `orders.{order}`，使用 `channel_with_bindings` 和 `ChannelBindings::default().model::<Order>("order")` 宣告模型參數。實作 `ChannelHandler::join_bound`，透過 `models.get::<Order>("order")` 取得模型。查詢使用模型的路由鍵，支援 slug 等自訂鍵。隱式模型缺失時回傳 HTTP 403。同名的 `Router::bind` 或 `Router::model` 顯式綁定優先，找不到時回傳 HTTP 404。各頻道模型分別解析。

@@ -16,7 +16,7 @@
 
 P0、P1、P2 的定向验收已归档。[LR-01 验收入口](audits/completed-todo.md#lr-01-macos-骨架容器与运行入口)
 
-可选频道安装器的 `example-channel` 和 Channels 私有频道无参、Params 类型化注册已通过 HTTP、Artisan 和三语验收，Result、其他请求抽取、presence、连接选择及最终组合继续核对。
+可选频道安装器的 `example-channel` 和 Channels 私有频道无参、Params 类型化注册及 Result 返回已通过 HTTP、Artisan 和三语验收，其他请求抽取、presence、连接选择及最终组合继续核对。
 
 嵌入式 Schema 的编译、装配和加载契约已通过三库独立产物及最新源码复验，最终组合归入 REL-V01。 [嵌入 Schema 验收](audits/02-06/README.md#编译嵌入数据库-schema)
 
