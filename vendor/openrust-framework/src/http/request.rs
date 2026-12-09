@@ -76,6 +76,7 @@ pub struct Request {
     pub(crate) cookie_encryption: Option<crate::cookie::CookieEncryption>,
     session: session_lease::SessionLease,
     raw_input: input::RawBody,
+    loaded_body_input: Option<input::LoadedBodyInput>,
     body_limit: Option<usize>,
     global_body_limits: super::middleware::BodyLimits,
     route_body_limits: super::middleware::BodyLimits,
@@ -163,6 +164,7 @@ impl Request {
             cookie_encryption: None,
             session: session_lease::SessionLease::default(),
             raw_input: input::RawBody::Unread,
+            loaded_body_input: None,
             body_limit: None,
             global_body_limits: Default::default(),
             route_body_limits: Default::default(),
@@ -192,7 +194,9 @@ impl Request {
     pub fn parts_mut(&mut self) -> &mut RequestParts {
         self.query_cache.take();
         self.invalidate_header_caches();
-        self.payload_input.take();
+        if self.loaded_body_input.is_none() {
+            self.payload_input.take();
+        }
         &mut self.parts
     }
     /// 仅变更请求扩展时保留已解析的请求数据。

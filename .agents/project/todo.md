@@ -96,6 +96,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 - [x] **传输包装器正文超限**。缓冲和流式路由保留 413 与普通读取失败的 400 分类，覆盖实际 Webhook 注册路由及三语文档。 [正文超限验收](audits/00-02/lr-02-routing.md#传输包装器正文超限)
 - [ ] **已读取正文的类型**。原生 `content()` 和传输往返已通过 WSL2 真实 HTTP、Webhook 注册路由及三语文档验收。继续 macOS 本机与 REL-V01 复验。 [正文验收](audits/00-02/lr-02-routing.md#已读取正文的类型)
+- [ ] **原生请求输入重复加载**。解析结果复用、原生往返及接收限额重查已通过 WSL2 实际 HTTP、Webhook 和三语文档验收。继续 macOS 本机和 REL-V01。 [重复加载验收](audits/00-02/lr-02-routing.md#重复加载请求输入)
 
 - [x] **Axum 挂载前的回调目标**。Webhook 验签保留原始路径、查询编码和重复参数，经实际 TCP 与三语文档验证。 [原始请求目标验收](audits/00-02/lr-02-routing.md#axum-挂载前的原始请求目标)
 

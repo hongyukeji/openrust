@@ -6,11 +6,12 @@ use serde_json::Value;
 
 use crate::http::{Body, FromRequest, HttpError, Request};
 
-use super::input::{FormLimits, InputFailure, JsonDocument, Payload, RawBody};
+use super::input::{FormLimits, InputFailure, JsonDocument, LoadedBodyInput, Payload, RawBody};
 
 #[derive(Clone)]
 struct TransportInput {
     raw_input: RawBody,
+    loaded_body_input: Option<LoadedBodyInput>,
     query_cache: OnceLock<Result<Value, InputFailure>>,
     query_input: Option<Value>,
     payload_input: Option<Result<Payload, InputFailure>>,
@@ -71,6 +72,7 @@ impl Request {
             cookie_encryption: self.cookie_encryption.clone(),
             session,
             raw_input,
+            loaded_body_input: self.loaded_body_input,
             body_limit: self.body_limit,
             global_body_limits: self.global_body_limits,
             route_body_limits: self.route_body_limits,
@@ -135,6 +137,7 @@ impl Request {
                 == parts.headers.get(http::header::CONTENT_TYPE);
         if !multipart_parsed || !body.is_end_stream() {
             self.raw_input = RawBody::Unread;
+            self.loaded_body_input = None;
             self.payload_input = None;
             self.form_input = None;
             self.json_input = None;
@@ -150,6 +153,7 @@ impl Request {
         let mut request = Self::from_parts(parts, body);
         if let Some(input) = input {
             request.raw_input = input.raw_input;
+            request.loaded_body_input = input.loaded_body_input;
             request.query_cache = input.query_cache;
             request.query_input = input.query_input;
             request.payload_input = input.payload_input;
@@ -176,6 +180,7 @@ impl Request {
         }
         let input = TransportInput {
             raw_input: std::mem::take(&mut self.raw_input),
+            loaded_body_input: self.loaded_body_input,
             query_cache: std::mem::take(&mut self.query_cache),
             query_input: self.query_input.take(),
             payload_input: self.payload_input.take(),

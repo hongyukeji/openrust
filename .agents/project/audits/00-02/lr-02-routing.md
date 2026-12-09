@@ -385,6 +385,12 @@ macOS ARM64、Rust 1.95 隔离验收：默认 48 项，可选 inertia＋sanctum 
 
 基于 `62693bac5` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 使用锁定依赖验收。框架 `request_input` 和 `request_body_limits` 通过 59 项，验证改写媒体类型后的 JSON、表单和 multipart 实际 TCP 往返，原生正文、上传句柄、字节限额与失败缓存均通过。Webhook Client `factories` 通过 18 项，覆盖已注册路由的原始目标、回调限额和无效签名短路。全工作区格式、三语站点构建和 `/`、`/docs/` 的 6 项浏览器检查通过。本次未重跑内容审核供应商联调、全仓严格 Clippy 或平台组合。日志见 `target/tmp/rel-v01-wsl/lr02-buffered-content/`。
 
+### 重复加载请求输入
+
+固定 Laravel Rust `7837d40d8` 的 `Request::load_input()` 在正文成功解析后复用结果，每次调用都按当时生效的正文限额检查。OpenRust 在请求内记录成功加载的输入类型，并随原生往返和按值处理器传递。已解析的表单继续执行接收应用的字段及文件限制。宽精度 JSON 的类型化 Decimal 回退仍由声明类型决定，普通加载失败继续传播。 [固定请求实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/request.rs)
+
+基于 `4a534621e` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 使用锁定依赖。框架 `request_input`、`request_body_limits` 和 `decimal_validation` 通过 63 项。真实 TCP 覆盖改写媒体类型后的重复加载、原生往返、上传文件及宽精度 JSON。接收应用的文件数量上限仍返回 413。Webhook Client `factories` 通过 18 项。全工作区格式、三语站点构建以及 `/` 和 `/docs/` 的 6 项浏览器检查通过。全仓严格 Clippy、macOS 本机与 REL-V01 平台组合仍待验收。日志见 `target/tmp/rel-v01-wsl/lr02-load-input/`。
+
 ## 原生 Accept 内容协商
 
 对照 Laravel Rust `7837d40d8` 的 `docs/requests.md#content-negotiation` 与 `crates/http/src/http/request.rs` 中 `acceptable_types`、`accepts`、`prefers`、`wants_json`。由所有 Accept 字段按质量值排序，稳定保留同权重顺序，排除零权重并支持常用文件扩展名、通配符和结构化媒体后缀。复用已有符合引号边界的标头分割，避免把引号中的逗号或分号当成媒体类型或参数分隔符。固定版使用普通分割，本批用带引号的复合参数真实请求验证了语言适配。框架 Request 和门面公开 `acceptable_types`；原 PHP 风格的 `get_acceptable_content_types`、`format` 与 `matches_type` 保留独立兼容行为。

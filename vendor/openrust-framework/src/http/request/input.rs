@@ -86,6 +86,12 @@ pub(super) enum RawBody {
     Failed(InputFailure),
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum LoadedBodyInput {
+    Bytes,
+    Form,
+}
+
 #[derive(Clone)]
 pub(super) enum JsonDocument {
     Empty,
@@ -954,10 +960,22 @@ impl Request {
     }
 
     async fn load_body_input(&mut self, allow_typed_decimal: bool) -> Result<Bytes, HttpError> {
-        let media = self.media_type()?;
-        if media == "multipart/form-data" {
-            self.form_values().await?;
+        if let Some(loaded) = self.loaded_body_input {
+            if matches!(loaded, LoadedBodyInput::Form) {
+                self.form_values().await?;
+            }
             return self.body_bytes().await;
+        }
+
+        let media = self.media_type()?;
+        if matches!(
+            media.as_str(),
+            "multipart/form-data" | "application/x-www-form-urlencoded"
+        ) {
+            self.form_values().await?;
+            let bytes = self.body_bytes().await?;
+            self.loaded_body_input = Some(LoadedBodyInput::Form);
+            return Ok(bytes);
         }
         let bytes = self.body_bytes().await?;
         if is_json_media(&media) {
@@ -965,12 +983,14 @@ impl Request {
                 Ok(_) => {}
                 // 仍由 Request::parse 按 DTO 的字段类型决定哪些数字可以解码。
                 Err(HttpError::InvalidRequest)
-                    if allow_typed_decimal && crate::validation::has_wide_json_numbers(&bytes) => {}
+                    if allow_typed_decimal && crate::validation::has_wide_json_numbers(&bytes) =>
+                {
+                    return Ok(bytes);
+                }
                 Err(error) => return Err(error),
             }
-        } else if media == "application/x-www-form-urlencoded" {
-            self.form_values().await?;
         }
+        self.loaded_body_input = Some(LoadedBodyInput::Bytes);
         Ok(bytes)
     }
 

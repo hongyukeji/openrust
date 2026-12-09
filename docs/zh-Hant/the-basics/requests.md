@@ -311,7 +311,7 @@ async fn guide(request: Request) -> Response {
 
 HTTP 服務將原生請求交給 `Kernel::handle_transport`，由它呼叫 `Request::from_http` 建立框架請求。信任代理處理和方法覆寫在這次請求的生命週期內執行。
 
-使用 `Request::from_http(native)` 和 `request.into_http()` 在框架與原生 HTTP 中介軟體之間移交同一個請求。往返轉換保留已解析的輸入、上傳檔案和請求擴充。`load_input().await?` 在設定的本文限制內讀取輸入。`content()` 讀取已快取的原始位元組，multipart 請求傳回 `None`。中介軟體改寫 `Content-Type` 後，已讀取本文的分類保持穩定。已解析的 multipart 資料和上傳檔案控制代碼透過請求擴充移交。 往返轉換適用於本文和請求目標維持原樣的請求。路由綁定、工作階段借用等應用程式生命週期狀態由原框架請求持有。
+使用 `Request::from_http(native)` 和 `request.into_http()` 在框架與原生 HTTP 中介軟體之間移交同一個請求。往返轉換保留已解析的輸入、上傳檔案和請求擴充。`load_input().await?` 在設定的本文限制內讀取輸入。重複呼叫和原生 HTTP 往返後的讀取會沿用解析結果，並繼續檢查目前的本文限制。`content()` 讀取已快取的原始位元組，multipart 請求傳回 `None`。中介軟體改寫 `Content-Type` 後，已讀取本文的分類保持穩定。已解析的 multipart 資料和上傳檔案控制代碼透過請求擴充移交。 往返轉換適用於本文和請求目標維持原樣的請求。路由綁定、工作階段借用等應用程式生命週期狀態由原框架請求持有。
 
 `uri()` 和 `original_uri()` 傳回原始請求目標，保留 Axum 掛載前綴和原始查詢字串。`effective_uri()` 傳回用於應用程式路由的 URI，其來源由可信代理策略決定。
 

@@ -2510,6 +2510,7 @@ async fn native_input_round_trip(mut request: Request) -> Result<Response, HttpE
     request
         .headers_mut()
         .insert("content-type", HeaderValue::from_static(replacement));
+    request.load_input().await?;
     assert_eq!(request.content(), (!multipart).then_some(&original));
 
     let mut native = request.into_http();
@@ -2524,6 +2525,7 @@ async fn native_input_round_trip(mut request: Request) -> Result<Response, HttpE
         *native.body_mut() = Body::from(replayed);
     }
     let mut request = Request::from_http(native);
+    request.load_input().await?;
     assert_eq!(request.content(), (!multipart).then_some(&original));
     assert_eq!(request.body_bytes().await?, original);
     request.headers_mut().insert("content-type", content_type);
