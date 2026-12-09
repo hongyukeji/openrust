@@ -76,9 +76,10 @@ impl Broadcaster for Recorder {
             let result = registry.authorize_request(channel, request).await?;
             match (&result, presence) {
                 (ChannelAuthorization::Allowed, false)
-                | (ChannelAuthorization::Presence(_), true) => {
-                    self.valid_authentication_response(request, result).await
-                }
+                | (
+                    ChannelAuthorization::Presence(_) | ChannelAuthorization::PresenceMember(_),
+                    true,
+                ) => self.valid_authentication_response(request, result).await,
                 _ => Err(BroadcastException::AccessDenied),
             }
         })
@@ -92,6 +93,7 @@ impl Broadcaster for Recorder {
         Box::pin(async move {
             let response = match result {
                 ChannelAuthorization::Presence(data) => json!({"member": data}),
+                ChannelAuthorization::PresenceMember(member) => json!({"member": member.info()}),
                 ChannelAuthorization::Allowed => json!({"authorized": true}),
                 ChannelAuthorization::Denied | ChannelAuthorization::Abstain => {
                     return Err(BroadcastException::AccessDenied);
@@ -578,6 +580,18 @@ async fn transport(
 
 fn typed_channels(channels: &mut openrust::broadcast::Channels) {
     installed_channel_routes::register(channels);
+    channels.presence(
+        "typed-room.{id}",
+        |openrust::routing::Params(id): openrust::routing::Params<u64>| async move {
+            if id == 0 {
+                return Ok(None);
+            }
+            Ok(Some(openrust::broadcast::Member::new(
+                id.to_string(),
+                json!({"name":"Member"}),
+            )?))
+        },
+    );
     channels.private("typed.{z}.{a}", |openrust::routing::Params((first, second)): openrust::routing::Params<(u64, u64)>| async move { first == 42 && second == 7 });
     channels.private(
         "result.{id}",
@@ -617,6 +631,10 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
     for (channel, identity, expected) in [
         ("private-example-channel", "42", 200),
         ("private-example-channel", "anonymous", 403),
+        ("presence-typed-room.42", "42", 200),
+        ("presence-typed-room.7", "42", 403),
+        ("presence-typed-room.0", "42", 403),
+        ("presence-typed-room.42", "anonymous", 403),
         ("private-typed.42.7", "42", 200),
         ("private-typed.7.42", "42", 403),
         ("private-typed.bad.7", "42", 404),

@@ -169,6 +169,11 @@ impl ReverbBroadcaster {
     ) -> BroadcastResult<Response> {
         let data = match (authorization, identity) {
             (ChannelAuthorization::Allowed, _) if channel.starts_with("private-") => None,
+            (ChannelAuthorization::PresenceMember(member), Some(identity))
+                if channel.starts_with("presence-") && member.id() == identity.to_string() =>
+            {
+                Some(json!({"user_id":member.id(),"user_info":member.info()}).to_string())
+            }
             (ChannelAuthorization::Presence(user_info), Some(identity))
                 if channel.starts_with("presence-") =>
             {

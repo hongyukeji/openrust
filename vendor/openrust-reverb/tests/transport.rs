@@ -485,15 +485,13 @@ fn room_channel() -> openrust::broadcasting::BroadcastResult<()> {
     )?;
     Broadcast::channel_with_options(
         "room.{id}",
-        |_: &dyn Authenticatable, parameters: &ChannelParameters| {
-            Ok(ChannelAuthorization::Presence(
-                [
-                    ("name".into(), json!("member")),
-                    ("room".into(), json!(parameters["id"])),
-                ]
-                .into_iter()
-                .collect(),
-            ))
+        |user: &dyn Authenticatable, parameters: &ChannelParameters| {
+            let member = openrust::broadcast::Member::new(
+                user.get_auth_identifier().to_string(),
+                json!({"name":"member","room":parameters["id"]}),
+            )
+            .map_err(|error| openrust::broadcasting::BroadcastException::Binding(error.into()))?;
+            Ok(ChannelAuthorization::PresenceMember(member))
         },
         ChannelOptions {
             guards: vec!["test".into()],
@@ -591,10 +589,13 @@ async fn framework_application(
     use openrust::{contracts::foundation::Application as _, foundation::Application};
     let mut app = Application::configure(root.to_path_buf())
         .with_config(|_, _| {
-            Ok([(
-                "auth".into(),
-                json!({"guards":{"test":{"driver":"reverb-test"}}}),
-            )]
+            Ok([
+                (
+                    "auth".into(),
+                    json!({"guards":{"test":{"driver":"reverb-test"}}}),
+                ),
+                ("app".into(), json!({"locale":"en"})),
+            ]
             .into())
         })
         .with_broadcasting(room_channel)
@@ -792,7 +793,8 @@ async fn verify_framework_broadcast(driver: &'static str) {
                 "socket_id={id}&channel_name=presence-room.9&user_id=forged"
             ))
     };
-    assert_eq!(authorization("other").send().await.unwrap().status(), 403);
+    let denial = authorization("other").send().await.unwrap();
+    assert_eq!(denial.status(), 403, "{}", denial.text().await.unwrap());
     let authorization = authorization("0042")
         .send()
         .await

@@ -14,6 +14,8 @@ Provider 可以解析 `BroadcastManager`，用 `extend` 注册驱动名和构造
 
 私有频道处理器可返回 `bool` 或 `openrust::Result<bool>`。返回 `false` 会拒绝订阅，应用错误保留 HTTP 状态及异常处理。
 
+`Channels::presence` 接收返回 `Option<Member>` 或 `openrust::Result<Option<Member>>` 的异步处理器。使用 `Member::new(id, info)` 创建成员，标识使用当前认证身份，信息仅包含需要向其他订阅者公开的内容。返回 `None` 拒绝订阅。
+
 `orders.{id}` 等规则接收已认证用户和命名参数。允许私有订阅时返回 `ChannelAuthorization::Allowed`，公开在线成员资料时返回 `ChannelAuthorization::Presence(data)`。用 `channel_with_options` 指定守卫的查找顺序。运行 `artisan channel:list` 查看注册的规则。
 
 对于 `orders.{order}`，使用 `channel_with_bindings` 和 `ChannelBindings::default().model::<Order>("order")` 声明模型参数。实现 `ChannelHandler::join_bound`，通过 `models.get::<Order>("order")` 读取模型。查询使用模型的路由键，支持 slug 等自定义键。隐式模型缺失时返回 HTTP 403。同名的 `Router::bind` 或 `Router::model` 显式绑定优先，查找不到时返回 HTTP 404。各频道模型分别解析。

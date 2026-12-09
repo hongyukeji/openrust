@@ -14,6 +14,8 @@ A typed registration function takes `&mut Channels` and can register `channels.p
 
 Private channel handlers can return `bool` or `openrust::Result<bool>`. A returned `false` denies the subscription. Application errors retain their HTTP status and error handling.
 
+`Channels::presence` accepts an asynchronous handler returning `Option<Member>` or `openrust::Result<Option<Member>>`. Create the member with `Member::new(id, info)`. Use the authenticated identity as the ID and pass only information intended for other subscribers. Returning `None` denies the subscription.
+
 Rules such as `orders.{id}` receive the authenticated user and named parameters. Return `ChannelAuthorization::Allowed` for an authorized private subscription or `ChannelAuthorization::Presence(data)` to expose the specified member data. Use `channel_with_options` to select the guard lookup order. Run `artisan channel:list` to inspect the registered patterns.
 
 Use `channel_with_bindings` with `ChannelBindings::default().model::<Order>("order")` for `orders.{order}`. Implement `ChannelHandler::join_bound` and read the model with `models.get::<Order>("order")`. This uses the model’s route key, including a custom key such as a slug. A missing implicit model denies authorization with HTTP 403. Explicit router bindings registered with `Router::bind` or `Router::model` take precedence for the same parameter name. A missing explicit binding returns HTTP 404. Channel models are resolved independently of one another.

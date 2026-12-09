@@ -98,6 +98,7 @@ pub enum ChannelAuthorization {
     Denied,
     Allowed,
     Presence(BroadcastPayload),
+    PresenceMember(crate::broadcast::Member),
 }
 
 pub(crate) fn request_socket(request: &crate::http::Request) -> Option<String> {

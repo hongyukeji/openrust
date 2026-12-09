@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use serde::de::DeserializeOwned;
+use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{
     broadcasting::{
@@ -11,7 +11,35 @@ use crate::{
     routing::Params,
 };
 
-/// 应用的私有频道注册表。
+/// 在线频道中的成员身份及共享信息。
+#[derive(Clone, Debug)]
+pub struct Member {
+    id: String,
+    info: serde_json::Value,
+}
+
+impl Member {
+    pub fn new(id: impl Into<String>, info: impl Serialize) -> crate::Result<Self> {
+        let id = id.into();
+        if id.is_empty() {
+            return Err(crate::fail("在线频道成员标识不能为空"));
+        }
+        Ok(Self {
+            id,
+            info: serde_json::to_value(info)?,
+        })
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn info(&self) -> &serde_json::Value {
+        &self.info
+    }
+}
+
+/// 应用的频道注册表。
 #[derive(Default)]
 pub struct Channels {
     registry: ChannelRegistry,
@@ -22,8 +50,27 @@ impl Channels {
     #[track_caller]
     pub fn private<H, T>(&mut self, pattern: &str, handler: H) -> &mut Self
     where
-        H: PrivateChannelHandler<T>,
+        H: TypedChannelHandler<T, bool>,
         T: Send + Sync + 'static,
+    {
+        self.register(pattern, handler)
+    }
+
+    /// 注册在线频道的异步成员授权处理器。
+    #[track_caller]
+    pub fn presence<H, T>(&mut self, pattern: &str, handler: H) -> &mut Self
+    where
+        H: TypedChannelHandler<T, Option<Member>>,
+        T: Send + Sync + 'static,
+    {
+        self.register(pattern, handler)
+    }
+
+    fn register<H, T, D>(&mut self, pattern: &str, handler: H) -> &mut Self
+    where
+        H: TypedChannelHandler<T, D>,
+        T: Send + Sync + 'static,
+        D: ChannelDecision + Send + Sync + 'static,
     {
         assert!(
             !self.registry.patterns().any(|item| item == pattern),
@@ -37,7 +84,7 @@ impl Channels {
         self.registry
             .register(
                 pattern,
-                Handler::<H, T> {
+                Handler::<H, T, D> {
                     handler,
                     names,
                     marker: std::marker::PhantomData,
@@ -55,52 +102,52 @@ impl Channels {
 }
 
 #[doc(hidden)]
-pub trait PrivateChannelHandler<T>: Send + Sync + 'static {
+pub trait TypedChannelHandler<T, D>: Send + Sync + 'static {
     fn call<'a>(
         &'a self,
         parameters: &'a [(String, String)],
-    ) -> BroadcastFuture<'a, BroadcastResult<bool>>;
+    ) -> BroadcastFuture<'a, BroadcastResult<D>>;
 }
 
 #[doc(hidden)]
-pub trait PrivateChannelDecision {
-    fn into_decision(self) -> BroadcastResult<bool>;
+pub trait ChannelResult<D> {
+    fn into_decision(self) -> BroadcastResult<D>;
 }
 
-impl PrivateChannelDecision for bool {
-    fn into_decision(self) -> BroadcastResult<bool> {
+impl<D> ChannelResult<D> for D {
+    fn into_decision(self) -> BroadcastResult<D> {
         Ok(self)
     }
 }
 
-impl PrivateChannelDecision for crate::Result<bool> {
-    fn into_decision(self) -> BroadcastResult<bool> {
+impl<D> ChannelResult<D> for crate::Result<D> {
+    fn into_decision(self) -> BroadcastResult<D> {
         self.map_err(|error| BroadcastException::Binding(error.into()))
     }
 }
 
-impl<F, Fut, R> PrivateChannelHandler<()> for F
+impl<F, Fut, R, D> TypedChannelHandler<(), D> for F
 where
     F: Fn() -> Fut + Send + Sync + 'static,
     Fut: Future<Output = R> + Send + 'static,
-    R: PrivateChannelDecision,
+    R: ChannelResult<D>,
 {
-    fn call<'a>(&'a self, _: &'a [(String, String)]) -> BroadcastFuture<'a, BroadcastResult<bool>> {
+    fn call<'a>(&'a self, _: &'a [(String, String)]) -> BroadcastFuture<'a, BroadcastResult<D>> {
         Box::pin(async move { self().await.into_decision() })
     }
 }
 
-impl<F, Fut, T, R> PrivateChannelHandler<(Params<T>,)> for F
+impl<F, Fut, T, R, D> TypedChannelHandler<(Params<T>,), D> for F
 where
     F: Fn(Params<T>) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = R> + Send + 'static,
-    R: PrivateChannelDecision,
+    R: ChannelResult<D>,
     T: DeserializeOwned + Send + Sync + 'static,
 {
     fn call<'a>(
         &'a self,
         parameters: &'a [(String, String)],
-    ) -> BroadcastFuture<'a, BroadcastResult<bool>> {
+    ) -> BroadcastFuture<'a, BroadcastResult<D>> {
         Box::pin(async move {
             let parameters = crate::routing::params::parse(parameters, |error| {
                 format!("频道参数与 Params 声明不匹配：{error}")
@@ -111,20 +158,45 @@ where
     }
 }
 
-struct Handler<H, T> {
-    handler: H,
-    names: Vec<String>,
-    marker: std::marker::PhantomData<T>,
+trait ChannelDecision {
+    fn authorize(self, user: &dyn Authenticatable) -> ChannelAuthorization;
 }
 
-impl<H, T> ChannelHandler for Handler<H, T>
+impl ChannelDecision for bool {
+    fn authorize(self, _: &dyn Authenticatable) -> ChannelAuthorization {
+        if self {
+            ChannelAuthorization::Allowed
+        } else {
+            ChannelAuthorization::Denied
+        }
+    }
+}
+
+impl ChannelDecision for Option<Member> {
+    fn authorize(self, user: &dyn Authenticatable) -> ChannelAuthorization {
+        self.filter(|member| member.id() == user.get_auth_identifier().to_string())
+            .map_or(
+                ChannelAuthorization::Denied,
+                ChannelAuthorization::PresenceMember,
+            )
+    }
+}
+
+struct Handler<H, T, D> {
+    handler: H,
+    names: Vec<String>,
+    marker: std::marker::PhantomData<(T, D)>,
+}
+
+impl<H, T, D> ChannelHandler for Handler<H, T, D>
 where
-    H: PrivateChannelHandler<T>,
+    H: TypedChannelHandler<T, D>,
     T: Send + Sync + 'static,
+    D: ChannelDecision + Send + Sync + 'static,
 {
     fn join<'a>(
         &'a self,
-        _: &'a dyn Authenticatable,
+        user: &'a dyn Authenticatable,
         parameters: &'a ChannelParameters,
     ) -> BroadcastFuture<'a, BroadcastResult<ChannelAuthorization>> {
         Box::pin(async move {
@@ -137,11 +209,7 @@ where
                         .map(|value| (name.clone(), value.clone()))
                 })
                 .collect::<Vec<_>>();
-            Ok(if self.handler.call(&parameters).await? {
-                ChannelAuthorization::Allowed
-            } else {
-                ChannelAuthorization::Denied
-            })
+            Ok(self.handler.call(&parameters).await?.authorize(user))
         })
     }
 }
