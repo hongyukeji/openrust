@@ -32,7 +32,12 @@ pub(crate) fn configure(base_path: PathBuf) -> ApplicationBuilder {
                 .health("/up")
         })
         .with_middleware(|#[allow(unused_variables)] middleware| {
-            //
+            #[cfg(feature = "inertia")]
+            middleware.web(|web| {
+                web.append(openrust::inertia::middleware(
+                    crate::app::http::middleware::HandleInertiaRequests,
+                ));
+            });
         })
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|request, _| {

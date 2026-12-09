@@ -19,6 +19,8 @@
 | 套件安装与发布 | 默认根骨架只注册 AppServiceProvider，扩展按 Cargo feature 或编译清单选择。保留显式 Provider 与编译发现两个入口。 | 根应用 `package:discover` 导出空清单。独立宿主启用及 `--no-default-features` 均通过，覆盖 HTTP、命令、发布保护、清单和 SQLite 回滚。 |
 | 默认运行与 Artisan | 继续使用 `./main`、`./artisan` 和 `main artisan`。固定上游裸命令和 Tokio／dotenv 初始化顺序差异保留 [P0 裁决](lr-01-health-routing.md#p0-macos-初装与实际进程入口)。 | P0 与应用惰性解析批验证源码和独立制品的退出码和停止信号；本批装载缓存的三个实际服务器均以 0 退出。 |
 
+从 `f576c256acb6b8707b1a72e74cfcaba7db0f39c1` 接续，参考固定骨架 v0.1.2 的 React、Vite、Inertia 中间件与根视图装配。采用显式 `INERTIA_HOME=true` 和 Cargo `inertia` feature 激活新首页，保留 Blade 为默认应用契约。锁定依赖 `npm ci`、TypeScript 检查及 Vite 构建通过。Rust 1.95.0／WSL2 `cargo test --locked --offline -p openrust --no-default-features --features inertia --test welcome` 38 项通过。实际进程运行已构建资源并在浏览器呈现三语首页，验证 `X-Inertia-Version` 请求返回协议 JSON，关闭首页开关实测返回 Blade。三语文档站点构建及双前缀六项浏览器检查通过。脚本位于 `target/tmp/rel-v01-wsl/lr01-inertia-skeleton/`。热更新、SSR、原生 macOS 与最终组合待验。
+
 从 `1d114058661189cf398a1666659ea98b72b5d8cd` 接续，按固定 Rust 基线将 `Routing::channels` 的默认授权路由注册为 Web POST，启用请求伪造防护、作用域模型绑定及授权响应 `Cache-Control: no-store, private`，保留既有 `with_broadcasting` 公开消费者的 GET／POST 契约。Rust 1.95.0／WSL2 框架 `broadcasting` 关闭可选特性 14 项、启用 Inertia 16 项及 Reverb `transport` 6 项通过，真实 TCP 回归方法拒绝、CSRF 拒绝、有效会话、授权响应缓存头与失败状态，三语站点构建和六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-web/`。
 
 从 `81d52a9f97e3388e9249f50bc6fea20443ca7863` 接续，`Channels` 可直接注册为 HTTP 路由处理器，复用现有驱动连接及应用中间件。独立授权请求采用应用和任务作用域的频道注册表，保持与默认注册入口隔离。Rust 1.95.0／WSL2 `broadcasting` 关闭可选特性 14 项、启用 Inertia 16 项及 Reverb `transport` 6 项通过，真实 TCP 验证自定义 Web POST 匹配、拒绝、有效 CSRF 会话及默认路由并发隔离，独立应用无默认频道注册时亦通过。三语站点构建和六项浏览器检查通过。验收脚本 `target/tmp/rel-v01-wsl/lr01-channel-route/`。默认授权路由的 HTTP 方法、CSRF 和缓存头差异待按固定基线裁决。

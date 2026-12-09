@@ -53,9 +53,27 @@ impl HomeController {
 
     async fn welcome(request: &mut Request) -> Result<Response, HttpError> {
         let locale = App::current_locale()?;
-        let page = view("welcome", ());
         let mut headers = HeaderMap::new();
         headers.insert("content-language", locale.parse()?);
+        #[cfg(feature = "inertia")]
+        if Config::get("inertia.home")?.and_then(|value| value.as_bool()) == Some(true) {
+            use openrust::{contracts::support::Responsable, inertia, support::facades::Lang};
+            let name = Config::string_or("app.name", "OpenRust");
+            let heading = Lang::get("welcome.heading", &Default::default(), None)?;
+            let description = Lang::get(
+                "welcome.description",
+                &[("name".to_owned(), name.clone())].into(),
+                None,
+            )?;
+            let documentation = Lang::get("welcome.documentation", &Default::default(), None)?;
+            let docs_locale = Lang::get("welcome.documentation_locale", &Default::default(), None)?;
+            let page = inertia::render("Welcome", inertia::props! {
+                name, locale => locale.clone(), heading, description, documentation,
+                documentationUrl => format!("{}/blob/master/docs/{docs_locale}/README.md", openrust::foundation::Application::REPOSITORY),
+            }).with_view_data("locale", &locale);
+            return Ok(page.to_response(request).await?.with_headers(headers));
+        }
+        let page = view("welcome", ());
         Response::view(StatusCode::OK, page, headers, request).await
     }
 }

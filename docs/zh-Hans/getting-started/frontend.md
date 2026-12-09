@@ -4,6 +4,8 @@
 
 默认支持 Blade、公共文件和 JSON 响应。启用可选的 `inertia` feature 后，Web 路由可以返回 Inertia 页面。
 
+应用骨架提供 `resources/js/app.tsx` React 和 Vite 入口。在项目根运行 `npm ci`、`npm run types:check` 和 `npm run build`，生成 `public/build`。开发时在另一个终端运行 `npm run dev`。在 `.env` 中设置 `INERTIA_HOME=true` 并使用 Cargo 的 `inertia` feature 启动应用，即可在 `/` 使用内置的 `Welcome` 页面。首页默认使用 Blade。
+
 ## 可用入口 {#available-entry-points}
 
 Blade 用法见[视图](../the-basics/views.md)，资源清单和开发服务器接入见[资源构建 / Vite](../the-basics/vite.md)。

@@ -4,6 +4,8 @@
 
 Blade, public files, and JSON responses are available by default. Enable the optional `inertia` feature to return Inertia pages from Web routes.
 
+The application skeleton includes a React and Vite entry at `resources/js/app.tsx`. Run `npm ci`, `npm run types:check`, and `npm run build` from the project root to generate `public/build`. For development, run `npm run dev` in a separate terminal. Set `INERTIA_HOME=true` in `.env` and start the application with the `inertia` Cargo feature to use the included `Welcome` page at `/`. The homepage defaults to Blade.
+
 ## Available entry points {#available-entry-points}
 
 See [Views](../the-basics/views.md) for Blade and [Asset Bundling / Vite](../the-basics/vite.md) for asset manifests and development-server integration.
