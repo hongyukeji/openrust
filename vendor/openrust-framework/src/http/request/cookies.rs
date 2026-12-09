@@ -7,6 +7,15 @@ use super::{
     variables::VariableBag,
 };
 
+pub(crate) fn parse_native(headers: &HeaderMap) -> impl Iterator<Item = cookie_wire::Cookie<'_>> {
+    headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|value| std::str::from_utf8(value.as_bytes()).ok())
+        .flat_map(cookie_wire::Cookie::split_parse_encoded)
+        .filter_map(Result::ok)
+}
+
 pub(super) fn parse(headers: &HeaderMap) -> Result<Value, HttpError> {
     let mut bag = VariableBag::default();
     let mut bytes = 0usize;

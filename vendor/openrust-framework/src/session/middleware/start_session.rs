@@ -27,7 +27,7 @@ impl Middleware for StartSession {
             if !request.cookie_is_protected(manager.cookie_name()) {
                 return Err(SessionError::UnprotectedCookie.into());
             }
-            let id = request.cookie(Some(manager.cookie_name()))?;
+            let id = request.cookie_input(Some(manager.cookie_name()))?;
             let id = id.as_ref().and_then(serde_json::Value::as_str);
             let Some(mut session) = manager.build(request, id)? else {
                 return Ok(next.run(request).await);

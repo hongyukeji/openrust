@@ -1,6 +1,6 @@
 # 当前交接
 
-更新于 2026-12-09。接手先读 [AGENTS.md](../../AGENTS.md)、[项目指引](README.md)、[开发规范](conventions.md)与[项目待办](todo.md)，核对 Git 和当前测试进程。应用、框架和三语文档以[固定 Laravel Rust 基线](plans/laravel-rebuild-baseline.md)为主，Laravel PHP 补充 Rust 上游未定义的行为。主线按[对齐方案](plans/laravel-rust-alignment.md)推进，macOS 用于当前开发验收，Linux 64 位用于生产验收，Windows 原生复验安排在发布阶段。
+更新于 2026-12-10。接手先读 [AGENTS.md](../../AGENTS.md)、[项目指引](README.md)、[开发规范](conventions.md)与[项目待办](todo.md)，核对 Git 和当前测试进程。应用、框架和三语文档以[固定 Laravel Rust 基线](plans/laravel-rebuild-baseline.md)为主，Laravel PHP 补充 Rust 上游未定义的行为。主线按[对齐方案](plans/laravel-rust-alignment.md)推进，macOS 用于当前开发验收，Linux 64 位用于生产验收，Windows 原生复验安排在发布阶段。
 
 ## 主线接手点
 
@@ -17,6 +17,8 @@ P0、P1、P2 的 macOS 定向验收可复用。组合复验发现 Prelude 改动
 LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三语验收。ModelList、Job 导入已通过 SQLite 与同步任务消费者验收，任意 Serialize 的整组视图数据、data 宏混合输入及渲染期失败通过 HTTP，双参数视图函数已迁移并通过框架消费者验收。DatabaseRules 导入和类型化构造器已通过 HTTP 验收。Unique::ignore 单参数及数据库规则公开类型已通过 HTTP 验收。数据库验证 filter 接收 IntoCondition，已通过 HTTP。 [Prelude 验收](audits/00-02/lr-01-macos-skeleton.md#lr-01-prelude-原生视图数据) [验证验收](audits/00-02/lr-02-validation.md#类型化模型列的数据库规则)
 
 ### LR-02 HTTP、认证、验证与测试
+
+请求实例的 `cookie(name)` 按字面名称读取字符串，Web 路由可读取解密值。需要应用 Cookie 集合时使用 `cookie_input`。 [Cookie 验收](audits/00-02/lr-02-routing.md#原生请求-cookie)
 
 请求实例的 `host()` 保留有效主机拼写并去掉端口。应用规范化及可失败读取使用 `get_host()`。 [主机验收](audits/00-02/lr-02-routing.md#原生请求主机)
 

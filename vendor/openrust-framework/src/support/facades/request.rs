@@ -321,7 +321,7 @@ impl Request {
     }
 
     pub fn cookie(key: Option<&str>) -> Result<Option<Value>, HttpError> {
-        Self::instance()?.with(|request| request.cookie(key))?
+        Self::instance()?.with(|request| request.cookie_input(key))?
     }
     pub fn old(key: Option<&str>) -> Result<Option<Value>, HttpError> {
         Ok(Self::instance()?.with(|request| request.old(key).cloned())?)

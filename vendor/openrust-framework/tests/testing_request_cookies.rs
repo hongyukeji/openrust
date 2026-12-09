@@ -14,9 +14,9 @@ fn observe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         Ok(Response::json(
             StatusCode::OK,
             json!({
-                "theme":request.cookie(Some("theme"))?,
-                "brief":request.cookie(Some("brief"))?,
-                "late":request.cookie(Some("late"))?,
+                "theme":request.cookie_input(Some("theme"))?,
+                "brief":request.cookie_input(Some("brief"))?,
+                "late":request.cookie_input(Some("late"))?,
                 "method":method,
                 "bytes":bytes.as_ref(),
             }),
@@ -52,7 +52,7 @@ fn start_redirect(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 
 fn stage(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        assert_eq!(request.cookie(Some("theme"))?, Some(json!("first")));
+        assert_eq!(request.cookie_input(Some("theme"))?, Some(json!("first")));
         Cookie::queue(Cookie::make("late", "second", 0, &Default::default())?)?;
         Ok(Response::empty(StatusCode::TEMPORARY_REDIRECT)
             .header(http::header::LOCATION, "/cookies/current".parse().unwrap()))

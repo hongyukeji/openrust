@@ -415,6 +415,14 @@ Fortify 执行 `cargo test --locked --offline -p openrust-fortify --test starter
 
 macOS ARM64／Rust 1.95 隔离验证。默认 69 项、inertia＋sanctum 58 项，三语文档消费者实际 Artisan 3 项通过。MySQL 8.4.13 的真实 Passport 资源守卫用例通过，含有效令牌、签名和声明拒绝、认证提供器及实际用户查找。全工作区格式、严格 Clippy、三语站点、浏览器 12 项及三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。通过数仅计最终退出 0 的运行。证据见 `target/tmp/lr02-request-metadata/`。
 
+### 原生请求 Cookie
+
+固定版的 `Request::cookie(&str)` 返回首个可用的 `Option<String>`，保留解析后的字面名称及空值。加密中间件按实际名称验证保护前缀，无效值从原生查找中略过。应用解析入口迁到 `cookie_input`，供请求门面、维护旁路、会话、登录记住状态和 Passport 使用。 [固定版请求访问器](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/request.rs)
+
+基于 `c146d0cfd` 的隔离候选在 WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test cookies --test testing_request_cookies`，通过 10 项。真实 TCP 覆盖字面点号、空值、重复值、加密 Cookie 原样回传和篡改值略过。全工作区格式、三语站点构建及 `/` 和 `/docs/` 的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-native-cookie/`。
+
+使用锁定依赖构建 Passport 的 `authorization_code` 测试程序，在 MySQL 8.4.13 和 `REQUIRE_MYSQL=1` 下运行 `default_grants::mysql_cookie`，实际 HTTP 通过 3 项，覆盖有效 Cookie、CSRF 失败、Bearer 优先级、过期、注销和应用隔离。构建首次耗尽 WSL 验收卷，持有 Cargo 锁回收约 974 MiB 的已验产物后重跑通过，验收卷最终可用 722,616 KiB。全仓严格 Clippy 与平台组合仍待复验。
+
 ## 请求级加密器
 
 对照固定 Laravel Rust `7837d40d8` 的 `crates/http/src/http/request.rs` 中 `Request::encrypter` 和 `crates/core/src/crypt/mod.rs` 中 `of_request`。HTTP 内核在代理校验之前把当前应用的加密器访问入口写入请求扩展。应用已注册的加密器由其容器按需解析，请求保留同一单例的共享引用，而不是按请求复制密钥。请求公开 `encrypter() -> Result<&Encrypter, HttpError>`；门面返回 `Arc<Encrypter>`，供无请求参数的处理器使用。独立请求没有应用绑定，未配置密钥的普通无加密路由仍可启动并处理请求。

@@ -39,4 +39,39 @@ pub(crate) struct ResponseCookies(pub(crate) Vec<(::http::HeaderValue, Cookie)>)
 pub(crate) struct CookieEncryption {
     pub(crate) encrypter: std::sync::Arc<dyn crate::contracts::encryption::Encrypter>,
     pub(crate) exceptions: std::sync::Arc<std::collections::HashSet<String>>,
+    pub(crate) request_headers: std::sync::Arc<::http::HeaderMap>,
+    pub(crate) plaintext: Option<crate::testing::PlaintextRequestCookies>,
+}
+
+impl CookieEncryption {
+    pub(crate) fn decrypt_request_value(
+        encrypter: &dyn crate::contracts::encryption::Encrypter,
+        name: &str,
+        ciphertext: &str,
+    ) -> Result<Option<String>, ()> {
+        let clear = zeroize::Zeroizing::new(encrypter.decrypt_string(ciphertext).map_err(|_| ())?);
+        Ok(
+            CookieValuePrefix::validate(name, &clear, encrypter.get_all_keys())
+                .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                .map(str::to_owned),
+        )
+    }
+
+    pub(crate) fn request_cookie(&self, name: &str) -> Option<String> {
+        crate::http::parse_native_cookies(&self.request_headers)
+            .filter(|cookie| cookie.name() == name)
+            .find_map(|cookie| {
+                if self.exceptions.contains(name)
+                    || self
+                        .plaintext
+                        .as_ref()
+                        .is_some_and(|cookies| cookies.0.contains(name))
+                {
+                    return Some(cookie.value().to_owned());
+                }
+                Self::decrypt_request_value(self.encrypter.as_ref(), name, cookie.value())
+                    .ok()
+                    .flatten()
+            })
+    }
 }

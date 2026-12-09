@@ -496,7 +496,7 @@ impl<'a> SessionGuard<'a> {
         if !self.request.has_session() {
             return Ok(None);
         }
-        let Some(value) = self.request.cookie(Some(&self.recaller))? else {
+        let Some(value) = self.request.cookie_input(Some(&self.recaller))? else {
             return Ok(None);
         };
         if !self.request.cookie_is_protected(&self.recaller) {
@@ -808,7 +808,7 @@ impl<'a> SessionGuard<'a> {
         }
         let previous = fingerprint(user.as_ref()).ok_or(AuthError::InvalidIdentity)?;
         let refresh_cookie = self.request.cookie_is_protected(&self.recaller)
-            && (self.request.cookie(Some(&self.recaller))?.is_some()
+            && (self.request.cookie_input(Some(&self.recaller))?.is_some()
                 || Cookie::has_queued(&self.recaller, None)?);
         self.provider
             .rehash_password_if_required(user.as_mut(), &credentials, true)
@@ -931,7 +931,7 @@ impl<'a> SessionGuard<'a> {
             .sign_for_guard(user.as_ref(), &self.name)?;
         let remembered = state.via_remember;
         let refresh_cookie = self.request.cookie_is_protected(&self.recaller)
-            && (self.request.cookie(Some(&self.recaller))?.is_some()
+            && (self.request.cookie_input(Some(&self.recaller))?.is_some()
                 || Cookie::has_queued(&self.recaller, None)?);
         let hash = hash::make(password).await.map_err(HttpError::from)?;
         if user.get_auth_password() == Some(hash.as_str()) {

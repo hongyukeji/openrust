@@ -26,6 +26,7 @@ mod proxy;
 mod redirect;
 mod redirect_response;
 mod request;
+pub(crate) use request::cookies::parse_native as parse_native_cookies;
 pub mod request_id;
 mod request_macros;
 pub use request_id::RequestId;

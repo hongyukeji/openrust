@@ -358,7 +358,7 @@ Use `request.flush()?` to replace the old input with an empty bag. The other ses
 
 ## Cookies {#cookies}
 
-Use `request.cookie(Some("theme"))?` to retrieve a cookie or `request.cookie(None)?` to retrieve the cookie bag. `request.has_cookie("theme")?` checks presence, including an empty string.
+Use `request.cookie("theme")` to read the first usable value by its literal name. The result is an `Option<String>`, and an empty cookie is `Some(String::new())`. On routes using `EncryptCookies`, protected cookies are decrypted and invalid values are skipped. Use `request.cookie_input(None)?` for the application cookie bag, `request.cookie_input(Some("theme"))?` for a keyed value, and `request.has_cookie("theme")?` to check presence in that bag.
 
 With `EncryptCookies`, protected cookies are decrypted and validated before the handler runs. A failed validation leaves a null entry in the bag. A lookup by that name returns `None`, so callers can supply a default with `Option`.
 

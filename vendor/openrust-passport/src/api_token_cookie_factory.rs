@@ -70,7 +70,7 @@ pub(crate) fn authenticate(
     encrypter: &Encrypter,
 ) -> Result<Option<AuthIdentifier>, OauthError> {
     let Some(Value::String(value)) = request
-        .cookie(Some(&passport.cookie(None)))
+        .cookie_input(Some(&passport.cookie(None)))
         .map_err(internal)?
     else {
         return Ok(None);

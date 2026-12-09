@@ -312,7 +312,7 @@ impl Middleware for SetLocale {
                 .is_some_and(|name| request.cookie_is_protected(name));
             let preference = if cookie_active {
                 request
-                    .cookie(cookie.as_deref())?
+                    .cookie_input(cookie.as_deref())?
                     .and_then(|value| {
                         value
                             .as_str()

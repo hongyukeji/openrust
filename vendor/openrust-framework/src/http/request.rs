@@ -17,7 +17,7 @@ use super::{Body, HeaderMap, HttpError, Method, RequestParts, Uri};
 
 mod content_types;
 pub(crate) mod context;
-mod cookies;
+pub(super) mod cookies;
 mod flash_data;
 mod input;
 mod input_value;
@@ -420,8 +420,21 @@ impl Request {
             .and_then(parse_bearer_token))
     }
 
-    /// Reads the cookie bag or an exact top-level cookie name.
-    pub fn cookie(&self, key: Option<&str>) -> Result<Option<serde_json::Value>, super::HttpError> {
+    /// 按原始名称读取首个 Cookie。Web 中间件提供解密值。
+    pub fn cookie(&self, name: &str) -> Option<String> {
+        if let Some(encryption) = &self.cookie_encryption {
+            return encryption.request_cookie(name);
+        }
+        cookies::parse_native(self.headers())
+            .find(|cookie| cookie.name() == name)
+            .map(|cookie| cookie.value().to_owned())
+    }
+
+    /// 读取应用 Cookie 集合或指定顶层键。
+    pub fn cookie_input(
+        &self,
+        key: Option<&str>,
+    ) -> Result<Option<serde_json::Value>, super::HttpError> {
         Ok(self.cookie_value(key)?.cloned())
     }
 

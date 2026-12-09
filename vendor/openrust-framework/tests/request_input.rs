@@ -2578,7 +2578,7 @@ fn request_metadata(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
         let before = json!({
             "accept": request.get_acceptable_content_types(),
             "languages": request.get_languages(),
-            "cookie": request.cookie(Some("theme"))?,
+            "cookie": request.cookie_input(Some("theme"))?,
         });
         let recognized = request.bearer_token() == Some("fixture");
         let headers = request.headers_mut();
@@ -2595,7 +2595,7 @@ fn request_metadata(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 "before": before,
                 "accept": request.get_acceptable_content_types(),
                 "languages": request.get_languages(),
-                "cookie": request.cookie(Some("theme"))?,
+                "cookie": request.cookie_input(Some("theme"))?,
                 "input": request.input(Some("name")).await?,
                 "query": request.query(Some("query"))?,
                 "origin": request.origin(),

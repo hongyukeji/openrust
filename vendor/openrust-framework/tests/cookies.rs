@@ -49,7 +49,7 @@ fn set(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 }
 
 fn read(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(async move { Response::json(StatusCode::OK, request.cookie(None)?) })
+    Box::pin(async move { Response::json(StatusCode::OK, request.cookie_input(None)?) })
 }
 
 fn presence(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -60,8 +60,23 @@ fn presence(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 "empty": request.has_cookie("plain")?,
                 "missing": request.has_cookie("missing")?,
                 "invalid": request.has_cookie("queued")?,
-                "invalid_uses_default": request.cookie(Some("queued"))?.unwrap_or(json!("fallback")),
-                "bag": request.cookie(None)?,
+                "invalid_uses_default": request.cookie_input(Some("queued"))?.unwrap_or(json!("fallback")),
+                "bag": request.cookie_input(None)?,
+            }),
+        )
+    })
+}
+
+fn read_native(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        Response::json(
+            StatusCode::OK,
+            json!({
+                "literal": request.cookie("literal.name"),
+                "normalized": request.cookie("literal_name"),
+                "encrypted": request.cookie("wire.name"),
+                "queued": request.cookie("queued"),
+                "plain": request.cookie("plain"),
             }),
         )
     })
@@ -117,6 +132,10 @@ fn redirect_cookies(request: &mut Request) -> HttpFuture<'_, Result<RedirectResp
 fn register() -> Result<(), RoutingError> {
     Route::get("/set/{value}", set)?;
     Route::get("/read", read)?;
+    Route::get("/read-native", read_native)?;
+    Route::get("/issue-native", || {
+        Response::new("ok").with_cookie(("wire.name", "round;trip"))
+    })?;
     Route::get("/native-cookies", || {
         Response::new("ok")
             .with_cookie(("native", "value"))
@@ -177,7 +196,12 @@ async fn start(key: u8, previous: Option<u8>) -> (SocketAddr, tokio::task::JoinH
                 ],
             );
         })
-        .with_routing(Routing::default().web(register))
+        .with_routing(Routing::default().web(register).api(
+            |router: &mut openrust::routing::Router| {
+                router.get("/read-native", read_native)?;
+                Ok(())
+            },
+        ))
         .create()
         .unwrap();
     let mut kernel = Kernel::new(app);
@@ -273,6 +297,41 @@ async fn cookies_round_trip_and_reject_tampering_across_real_http_requests() {
     for server in [first_server, rotated_server, unrelated_server] {
         server.abort();
     }
+}
+
+#[tokio::test]
+async fn native_request_cookies_keep_names_and_read_the_first_usable_value() {
+    let (address, server) = start(b'a', None).await;
+    let response = send(
+        address,
+        "/api/read-native",
+        "literal%2Ename=a%2Bb; literal.name=second; plain=",
+    )
+    .await;
+    assert_eq!(
+        json_body(&response),
+        json!({
+            "literal":"a+b", "normalized":null, "encrypted":null, "queued":null, "plain":"",
+        })
+    );
+
+    let dotted = cookie_header(&send(address, "/issue-native", "").await, "wire.name");
+    let queued = cookie_header(&send(address, "/set/first", "").await, "queued");
+    let wire = format!(
+        "{}; queued=tampered; {}; plain=",
+        pair(&dotted),
+        pair(&queued)
+    );
+    let response = send(address, "/read-native", &wire).await;
+    assert_eq!(
+        json_body(&response),
+        json!({
+            "literal":null, "normalized":null, "encrypted":"round;trip", "queued":"first", "plain":"",
+        })
+    );
+    let response = send(address, "/read-native", "wire.name=tampered").await;
+    assert!(json_body(&response)["encrypted"].is_null());
+    server.abort();
 }
 
 #[tokio::test]

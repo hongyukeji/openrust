@@ -54,7 +54,7 @@ impl CookieSessionHandler {
         if let Some(id) = id.filter(|id| valid_id(id)) {
             handler.validate(id)?;
             let cookie = request
-                .cookie(Some(id))
+                .cookie_input(Some(id))
                 .map_err(|_| SessionError::Encoding)?;
             handler.incoming = cookie
                 .as_ref()

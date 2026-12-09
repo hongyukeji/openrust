@@ -1,6 +1,9 @@
 use std::{collections::HashSet, sync::Arc};
 
-use ::http::{HeaderValue, header::SET_COOKIE};
+use ::http::{
+    HeaderMap, HeaderValue,
+    header::{COOKIE, SET_COOKIE},
+};
 use percent_encoding::{percent_decode_str, utf8_percent_encode};
 use serde_json::Value;
 use zeroize::Zeroizing;
@@ -53,10 +56,8 @@ impl EncryptCookies {
     fn decrypt_value(encrypter: &dyn Encrypter, name: &str, value: &mut Value) -> Result<(), ()> {
         match value {
             Value::String(ciphertext) => {
-                let clear = Zeroizing::new(encrypter.decrypt_string(ciphertext).map_err(|_| ())?);
-                *value = CookieValuePrefix::validate(name, &clear, encrypter.get_all_keys())
-                    .and_then(|bytes| std::str::from_utf8(bytes).ok())
-                    .map_or(Value::Null, |text| Value::String(text.to_owned()));
+                *value = CookieEncryption::decrypt_request_value(encrypter, name, ciphertext)?
+                    .map_or(Value::Null, Value::String);
             }
             Value::Array(items) => {
                 for (index, value) in items.iter_mut().enumerate() {
@@ -194,15 +195,22 @@ impl Middleware for EncryptCookies {
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let encrypter = self.resolve_encrypter()?;
-            let mut cookies = request.cookie(None)?.unwrap_or_default();
+            let mut cookies = request.cookie_input(None)?.unwrap_or_default();
             let plaintext = request
                 .extensions()
                 .get::<crate::testing::PlaintextRequestCookies>();
             self.decrypt(encrypter.as_ref(), &mut cookies, plaintext);
+            let plaintext = plaintext.cloned();
+            let mut request_headers = HeaderMap::new();
+            for value in request.headers().get_all(COOKIE) {
+                request_headers.append(COOKIE, value.clone());
+            }
             let previous = request.replace_cookies(Some(cookies));
             let previous_encryption = request.cookie_encryption.replace(CookieEncryption {
                 encrypter: encrypter.clone(),
                 exceptions: self.except.clone(),
+                request_headers: Arc::new(request_headers),
+                plaintext,
             });
             let mut response = next.run(request).await;
             request.cookie_encryption = previous_encryption;

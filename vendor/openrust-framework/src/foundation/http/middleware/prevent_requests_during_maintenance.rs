@@ -254,7 +254,7 @@ fn signature(secret: &str, expires_at: u64) -> String {
 
 fn valid_bypass(request: &Request, secret: &str) -> bool {
     request
-        .cookie(Some(BYPASS_COOKIE))
+        .cookie_input(Some(BYPASS_COOKIE))
         .ok()
         .flatten()
         .and_then(|value| STANDARD.decode(value.as_str()?).ok())

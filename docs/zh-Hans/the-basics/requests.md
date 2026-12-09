@@ -358,7 +358,7 @@ JSON 请求更新 JSON 输入。非 JSON 的 GET 或 HEAD 更新查询数据。�
 
 ## Cookie {#cookies}
 
-用 `request.cookie(Some("theme"))?` 读取指定 Cookie，用 `request.cookie(None)?` 读取整个 Cookie 集合。`request.has_cookie("theme")?` 检查 Cookie 是否存在，空字符串也算存在。
+用 `request.cookie("theme")` 按字面名称读取首个可用值，返回 `Option<String>`，空 Cookie 返回 `Some(String::new())`。使用 `EncryptCookies` 的路由会解密受保护的 Cookie 并跳过无效值。需要应用 Cookie 集合时使用 `request.cookie_input(None)?`，按键读取用 `request.cookie_input(Some("theme"))?`，检查集合中是否存在该键用 `request.has_cookie("theme")?`。
 
 启用 `EncryptCookies` 后，受保护的 Cookie 会在进入处理器前解密并校验。校验失败时，整个集合仍保留该键，其值为 null。按名称读取会返回 `None`，调用方可用 `Option` 提供默认值。
 
