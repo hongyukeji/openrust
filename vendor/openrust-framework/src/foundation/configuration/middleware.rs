@@ -10,7 +10,7 @@ use crate::{
         middleware::{CorsSkipCallback, SetLocale},
     },
     routing::{
-        MiddlewareEntry,
+        IntoMiddleware, MiddlewareEntry,
         middleware::{MiddlewareRegistry, SubstituteBindings},
     },
     session::middleware::StartSession,
@@ -38,18 +38,33 @@ impl MiddlewareGroup {
         Self::default()
     }
 
-    pub fn with(mut self, middleware: impl Into<MiddlewareEntry>) -> Self {
+    pub(crate) fn from_entry(entry: MiddlewareEntry) -> Self {
+        let mut group = Self::new();
+        group.record(MiddlewareEdit::Append(entry));
+        group
+    }
+
+    pub fn with(mut self, middleware: impl IntoMiddleware) -> Self {
         self.append(middleware);
         self
     }
 
-    pub fn append(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
-        self.record(MiddlewareEdit::Append(middleware.into()));
+    pub fn append(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
+        for entry in middleware.into_group().into_route_entries() {
+            self.record(MiddlewareEdit::Append(entry));
+        }
         self
     }
 
-    pub fn prepend(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
-        self.record(MiddlewareEdit::Prepend(middleware.into()));
+    pub fn prepend(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
+        for entry in middleware
+            .into_group()
+            .into_route_entries()
+            .into_iter()
+            .rev()
+        {
+            self.record(MiddlewareEdit::Prepend(entry));
+        }
         self
     }
 
@@ -111,7 +126,20 @@ impl MiddlewareGroup {
     }
 
     fn apply(&self, registry: &mut MiddlewareRegistry, name: &str) {
-        let mut entries = registry.groups.get(name).cloned().unwrap_or_default();
+        let entries = registry.groups.get(name).cloned().unwrap_or_default();
+        let entries = self.apply_edits(registry, entries);
+        registry.groups.insert(name.to_owned(), entries);
+    }
+
+    pub(crate) fn into_route_entries(self) -> Vec<MiddlewareEntry> {
+        self.apply_edits(&self.registry, Vec::new())
+    }
+
+    fn apply_edits(
+        &self,
+        registry: &MiddlewareRegistry,
+        mut entries: Vec<MiddlewareEntry>,
+    ) -> Vec<MiddlewareEntry> {
         for edit in &self.edits {
             match edit {
                 MiddlewareEdit::Append(entry) => entries.push(entry.clone()),
@@ -131,7 +159,7 @@ impl MiddlewareGroup {
                 }
             }
         }
-        registry.groups.insert(name.to_owned(), entries);
+        entries
     }
 }
 

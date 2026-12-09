@@ -1,7 +1,7 @@
 use std::{any::type_name_of_val, fmt, panic::Location};
 
 use super::{
-    Action, IntoRouteHandler, MiddlewareEntry, ResourceController, ResourceKind, Route, Router,
+    Action, IntoMiddleware, IntoRouteHandler, ResourceController, ResourceKind, Route, Router,
     RoutingError,
 };
 
@@ -177,8 +177,8 @@ pub struct ResourceRoutes<'a> {
 }
 
 impl ResourceRoutes<'_> {
-    pub fn middleware(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
-        let middleware = middleware.into();
+    pub fn middleware(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
+        let middleware = middleware.into_group();
         self.configure.push(Box::new(move |_, route| {
             route.middleware(middleware.clone());
         }));
@@ -188,10 +188,10 @@ impl ResourceRoutes<'_> {
     pub fn middleware_for(
         &mut self,
         actions: impl Actions,
-        middleware: impl Into<MiddlewareEntry>,
+        middleware: impl IntoMiddleware,
     ) -> &mut Self {
         let actions = actions.into_actions();
-        let middleware = middleware.into();
+        let middleware = middleware.into_group();
         self.configure.push(Box::new(move |action, route| {
             if actions.contains(&action) {
                 route.middleware(middleware.clone());

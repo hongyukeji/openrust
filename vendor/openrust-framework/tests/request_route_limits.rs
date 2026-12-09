@@ -12,15 +12,94 @@ use openrust::{
     contracts::http::{Kernel as _, Middleware},
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{
-        HttpError, HttpFuture, Next, Request, Response, StatusCode,
+        HttpError, HttpFuture, MiddlewareGroup, Next, Request, Response, StatusCode,
         middleware::{LimitBody, LimitUploads},
     },
-    routing::{Router, RoutingError},
+    routing::{Action, Resource, Router, RoutingError},
+    testing::TestApp,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 struct ReadInMiddleware(Arc<AtomicUsize>);
+
+struct BodyTrace(&'static str);
+
+impl Middleware for BodyTrace {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let mut response = next.run(request).await;
+            response
+                .parts_mut()
+                .headers
+                .append("x-trace", self.0.parse().unwrap());
+            Ok(response)
+        })
+    }
+}
+
+#[tokio::test]
+async fn resource_middlewares_compose_with_group_edits_and_action_limits() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().routes(|route: &mut Router| {
+            let mut common =
+                MiddlewareGroup::new().with((BodyTrace("unused"), LimitBody::bytes(4)));
+            common.remove::<BodyTrace>();
+            common.prepend((BodyTrace("first"), BodyTrace("second")));
+            route.middleware(BodyTrace("outer")).group(move |route| {
+                route
+                    .resource(
+                        "items",
+                        Resource::new().store(body_size).update(raw_body_size),
+                    )
+                    .middleware(common)
+                    .middleware_for(Action::Update, (LimitBody::bytes(8), BodyTrace("action")))
+                    .register()?;
+                route
+                    .resource("open", Resource::new().store(body_size))
+                    .middleware((LimitBody::bytes(4), BodyTrace("unused")))
+                    .without_middleware_for::<LimitBody>(Action::Store)
+                    .without_middleware::<BodyTrace>();
+                Ok(())
+            })?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+
+    for (method, path, bytes, status) in [
+        ("POST", "/items", "12345", 413),
+        ("POST", "/items", "1234", 200),
+        ("PUT", "/items/1", "123456789", 413),
+        ("PUT", "/items/1", "12345678", 200),
+        ("POST", "/open", "12345", 200),
+    ] {
+        let request = ::http::Request::builder()
+            .method(method)
+            .uri(path)
+            .header("content-type", "text/plain")
+            .header("content-length", bytes.len())
+            .body(openrust::http::Body::from(bytes))
+            .unwrap();
+        let response = app.call(request).await.unwrap();
+        response.assert_status(status);
+        let headers: Vec<_> = response
+            .headers()
+            .get_all("x-trace")
+            .iter()
+            .map(|header| header.to_str().unwrap())
+            .collect();
+        match (method, path, status) {
+            ("POST", "/items", 200) => assert_eq!(headers, ["second", "first", "outer"]),
+            ("PUT", _, 200) => assert_eq!(headers, ["action", "second", "first", "outer"]),
+            _ => assert!(headers.is_empty()),
+        }
+    }
+}
 
 impl Middleware for ReadInMiddleware {
     fn handle<'a>(

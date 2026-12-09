@@ -615,7 +615,7 @@ impl Route {
     }
 
     pub fn middleware(
-        middleware: impl Into<crate::routing::MiddlewareEntry>,
+        middleware: impl crate::routing::IntoMiddleware,
     ) -> crate::routing::RouteGroup {
         crate::routing::RouteGroup::new().middleware(middleware)
     }

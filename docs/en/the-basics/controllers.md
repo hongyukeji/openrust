@@ -341,6 +341,23 @@ Route::resource(
 ```
 
 Use `without_middleware_for` to remove middleware from particular actions. Use `without_middleware` to remove it from every action. These methods apply to ordinary, API and singleton resources. Global middleware still runs.
+
+Use `MiddlewareGroup::new().with(...)` or a tuple to attach several middleware to a handler resource. The same values work on individual routes and route groups. `middleware_for` can add a limit for one action, and `without_middleware_for::<T>` removes a middleware type from the selected actions, including inherited route middleware.
+
+```rust
+use openrust::{
+    http::{MiddlewareGroup, middleware::LimitBody},
+    routing::{Action, Resource, Router, RoutingError},
+};
+
+fn routes(route: &mut Router, articles: Resource) -> Result<(), RoutingError> {
+    route.resource("articles", articles)
+        .middleware(MiddlewareGroup::new().with(("auth", LimitBody::megabytes(1))))
+        .middleware_for(Action::Update, LimitBody::megabytes(2))
+        .register()
+}
+```
+
 ## Dependency Injection and Controllers {#dependency-injection-and-controllers}
 
 ### Constructor Injection {#constructor-injection}

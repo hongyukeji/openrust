@@ -6,7 +6,7 @@ use crate::{
 };
 
 use super::{
-    MiddlewareEntry, RoutingError,
+    IntoMiddleware, MiddlewareEntry, RoutingError,
     binding::{self, Binding, BindingPlan, Resolver},
     middleware::MiddlewareStack,
     request_path::RequestPath,
@@ -344,8 +344,9 @@ impl Route {
             .chain(self.handler.controller_middleware())
     }
 
-    pub fn middleware(&mut self, middleware: impl Into<MiddlewareEntry>) -> &mut Self {
-        self.middleware.push(middleware.into());
+    pub fn middleware(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
+        self.middleware
+            .extend(middleware.into_group().into_route_entries());
         self.resolved_middleware = None;
         self
     }

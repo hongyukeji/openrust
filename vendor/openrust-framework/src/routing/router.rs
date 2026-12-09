@@ -18,7 +18,8 @@ use crate::{
 };
 
 use super::{
-    BindingContext, HandlerId, MiddlewareEntry, Route, RouteGroup, RouterGroup, RoutingError,
+    BindingContext, HandlerId, IntoMiddleware, MiddlewareEntry, Route, RouteGroup, RouterGroup,
+    RoutingError,
     binding::{self, Resolver},
     events::RouteMatched,
     middleware::MiddlewareRegistry,
@@ -653,7 +654,7 @@ impl Router {
         RouterGroup::new(self).domain(domain)
     }
 
-    pub fn middleware(&mut self, middleware: impl Into<MiddlewareEntry>) -> RouterGroup<'_> {
+    pub fn middleware(&mut self, middleware: impl IntoMiddleware) -> RouterGroup<'_> {
         RouterGroup::new(self).middleware(middleware)
     }
 

@@ -341,6 +341,23 @@ Route::resource(
 ```
 
 用 `without_middleware_for` 從指定動作移除中介層，用 `without_middleware` 從所有動作移除中介層。一般、API 和單例資源均可使用這些方法，全域中介層仍會執行。
+
+為處理器資源加入多個中介層時，可傳入元組或 `MiddlewareGroup::new().with(...)`。單一路由和路由群組也接受這兩種寫法。用 `middleware_for` 設定單一動作的限制，用 `without_middleware_for::<T>` 從指定動作排除該型別，包括繼承的路由中介層。
+
+```rust
+use openrust::{
+    http::{MiddlewareGroup, middleware::LimitBody},
+    routing::{Action, Resource, Router, RoutingError},
+};
+
+fn routes(route: &mut Router, articles: Resource) -> Result<(), RoutingError> {
+    route.resource("articles", articles)
+        .middleware(MiddlewareGroup::new().with(("auth", LimitBody::megabytes(1))))
+        .middleware_for(Action::Update, LimitBody::megabytes(2))
+        .register()
+}
+```
+
 ## 控制器依賴注入 {#dependency-injection-and-controllers}
 
 ### 建構函式注入 {#constructor-injection}

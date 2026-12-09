@@ -341,6 +341,23 @@ Route::resource(
 ```
 
 用 `without_middleware_for` 从指定动作移除中间件，用 `without_middleware` 从所有动作移除中间件。普通、API 和单例资源均可使用这些方法，全局中间件仍会执行。
+
+为处理器资源添加多个中间件时，可传入元组或 `MiddlewareGroup::new().with(...)`。单条路由和路由组也接受这两种写法。用 `middleware_for` 设置单个动作的限制，用 `without_middleware_for::<T>` 从指定动作排除该类型，包括继承的路由中间件。
+
+```rust
+use openrust::{
+    http::{MiddlewareGroup, middleware::LimitBody},
+    routing::{Action, Resource, Router, RoutingError},
+};
+
+fn routes(route: &mut Router, articles: Resource) -> Result<(), RoutingError> {
+    route.resource("articles", articles)
+        .middleware(MiddlewareGroup::new().with(("auth", LimitBody::megabytes(1))))
+        .middleware_for(Action::Update, LimitBody::megabytes(2))
+        .register()
+}
+```
+
 ## 控制器依赖注入 {#dependency-injection-and-controllers}
 
 ### 构造函数注入 {#constructor-injection}

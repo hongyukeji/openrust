@@ -53,7 +53,7 @@ pub use handler_resource::{
 pub use handler_resource::{Actions, Resource, ResourceRoutes};
 #[doc(hidden)]
 pub use inventory as __inventory;
-pub use middleware::MiddlewareEntry;
+pub use middleware::{IntoMiddleware, MiddlewareEntry};
 #[doc(hidden)]
 pub use model_response::ModelResponse;
 #[doc(hidden)]

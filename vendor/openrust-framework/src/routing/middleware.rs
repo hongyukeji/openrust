@@ -15,6 +15,7 @@ use std::{
 };
 
 use crate::contracts::http::Middleware;
+use crate::foundation::configuration::MiddlewareGroup;
 
 use super::RoutingError;
 
@@ -65,6 +66,41 @@ impl From<Arc<dyn Middleware>> for MiddlewareEntry {
         Self::Instance(middleware)
     }
 }
+
+/// 可按顺序附加到路由的中间件值。
+pub trait IntoMiddleware {
+    fn into_group(self) -> MiddlewareGroup;
+}
+
+impl<T: Into<MiddlewareEntry>> IntoMiddleware for T {
+    fn into_group(self) -> MiddlewareGroup {
+        MiddlewareGroup::from_entry(self.into())
+    }
+}
+
+impl IntoMiddleware for MiddlewareGroup {
+    fn into_group(self) -> MiddlewareGroup {
+        self
+    }
+}
+
+macro_rules! tuple_middleware {
+    ($($kind:ident: $value:ident),+ $(,)?) => {
+        impl<$($kind: IntoMiddleware),+> IntoMiddleware for ($($kind,)+) {
+            fn into_group(self) -> MiddlewareGroup {
+                let ($($value,)+) = self;
+                MiddlewareGroup::new()$(.with($value))+
+            }
+        }
+    };
+}
+
+tuple_middleware!(A: first);
+tuple_middleware!(A: first, B: second);
+tuple_middleware!(A: first, B: second, C: third);
+tuple_middleware!(A: first, B: second, C: third, D: fourth);
+tuple_middleware!(A: first, B: second, C: third, D: fourth, E: fifth);
+tuple_middleware!(A: first, B: second, C: third, D: fourth, E: fifth, F: sixth);
 
 pub(crate) type MiddlewareStack = Vec<Arc<dyn Middleware>>;
 

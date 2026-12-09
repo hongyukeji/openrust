@@ -166,6 +166,14 @@ WSL2／Rust 1.95.0 的 SQLite 路由套件通过 3 项。声明式直取的实�
 
 根应用与框架的 597 个测试目标通过编译检查。全工作区格式检查通过，定向 Clippy 沿用六类已有诊断例外。
 
+### 资源与路由的中间件组合
+
+对照固定 Laravel Rust `crates/http/src/http/middleware/pipeline.rs` 的 `IntoMiddleware` 与 `crates/http/src/routing/resource.rs` 的 `middleware`、`middleware_for`。在资源动作、单条路由、路由组和门面登记中接受单项、最多六项的元组及 `MiddlewareGroup`。组合按声明顺序展开并进入现有路由栈，按类型排除和正文限制沿用已登记的类型。已有可转换为 `MiddlewareEntry` 的单项继续可用。Tower `layer` 的传输层适配仍待补齐。
+
+以 `5314798fc` 叠加本批源码，在 WSL2／Rust 1.95.0 运行 `request_route_limits`、`controller_resource_registration`、`controller_resource_middleware`、`middleware_functions`，共 14 项通过。实际 HTTP 验证组合顺序、组的插入和移除操作、更新动作覆盖正文限额、413 抢先于中间件，以及按类型排除继承的路由中间件。三语站点构建、六项浏览器访问和三份提取示例编译通过。日志位于 `target/tmp/rel-v01-wsl/lr02-middleware-composition/`。
+
+根应用与框架的 597 个测试目标通过编译检查。全工作区格式检查通过，定向 Clippy 沿用六类已有诊断例外。
+
 ## 路由处理器诊断
 
 对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。

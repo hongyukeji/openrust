@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::{MiddlewareEntry, Router, RoutingError, route_pattern::constraint};
+use super::{IntoMiddleware, MiddlewareEntry, Router, RoutingError, route_pattern::constraint};
 
 /// 通过 Router 配置一组路由，调用 group 时登记。
 #[must_use = "调用 group 才会登记路由"]
@@ -33,7 +33,7 @@ impl<'a> RouterGroup<'a> {
         self
     }
 
-    pub fn middleware(mut self, middleware: impl Into<MiddlewareEntry>) -> Self {
+    pub fn middleware(mut self, middleware: impl IntoMiddleware) -> Self {
         self.settings = self.settings.middleware(middleware);
         self
     }
@@ -125,8 +125,9 @@ impl RouteGroup {
         Ok(self)
     }
 
-    pub fn middleware(mut self, middleware: impl Into<MiddlewareEntry>) -> Self {
-        self.middleware.push(middleware.into());
+    pub fn middleware(mut self, middleware: impl IntoMiddleware) -> Self {
+        self.middleware
+            .extend(middleware.into_group().into_route_entries());
         self
     }
 

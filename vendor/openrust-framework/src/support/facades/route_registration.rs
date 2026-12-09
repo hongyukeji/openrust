@@ -6,7 +6,7 @@ use std::{
 use crate::{
     contracts::routing::{Handler, UrlRoutable},
     routing::{
-        MiddlewareEntry, ResourceAction, ResourceController, ResourceKind, Route, RouteGroup,
+        IntoMiddleware, ResourceAction, ResourceController, ResourceKind, Route, RouteGroup,
         RoutingError,
     },
 };
@@ -90,12 +90,9 @@ route_options! {
 }
 
 impl RegisteredRoute {
-    pub fn middleware(self, middleware: impl Into<MiddlewareEntry>) -> Result<Self, RoutingError> {
+    pub fn middleware(self, middleware: impl IntoMiddleware) -> Result<Self, RoutingError> {
         self.configure(|route| {
-            match middleware.into() {
-                MiddlewareEntry::Named(name) => route.middleware_name(name),
-                MiddlewareEntry::Instance(middleware) => route.middleware(middleware),
-            };
+            route.middleware(middleware);
             Ok(())
         })
     }
