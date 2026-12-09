@@ -56,19 +56,33 @@ impl Request {
         ))
     }
 
-    /// Returns the current request URL without its query or trailing slashes.
-    pub fn url(&self) -> Result<String, HttpError> {
+    /// 返回有效来源及原始编码路径。
+    pub fn url(&self) -> String {
+        format!("{}{}", self.origin(), self.path())
+    }
+
+    /// 返回有效来源及原始请求目标，保留查询串的编码和顺序。
+    pub fn full_url(&self) -> String {
+        let target = self
+            .uri()
+            .path_and_query()
+            .map_or("/", |target| target.as_str());
+        format!("{}{target}", self.origin())
+    }
+
+    /// 返回代理基础路径与应用路径组成的 URL，移除尾部斜杠。
+    pub fn normalized_url(&self) -> Result<String, HttpError> {
         Ok(format!(
             "{}{}",
             self.root()?,
-            self.uri().path().trim_end_matches('/')
+            self.get_path_info().trim_end_matches('/')
         ))
     }
 
-    /// Returns the current request URL with its normalized query.
-    pub fn full_url(&self) -> Result<String, HttpError> {
-        let url = self.url()?;
-        let query = query::canonical(self.uri().query().unwrap_or_default())?;
+    /// 返回应用 URL 及规范化后的查询串。
+    pub fn normalized_full_url(&self) -> Result<String, HttpError> {
+        let url = self.normalized_url()?;
+        let query = query::canonical(self.effective_uri().query().unwrap_or_default())?;
         Ok(if query.is_empty() {
             url
         } else {
@@ -78,7 +92,7 @@ impl Request {
 
     /// Checks the full request URL against any supplied wildcard pattern.
     pub fn full_url_is(&self, patterns: &[&str]) -> Result<bool, HttpError> {
-        let url = self.full_url()?;
+        let url = self.normalized_full_url()?;
         Ok(patterns
             .iter()
             .any(|pattern| matches_pattern(&url, pattern)))
@@ -98,12 +112,12 @@ impl Request {
         }
         let current = self.query(None)?.unwrap_or_default();
         let (url, query) = if empty_query(&current) {
-            (self.full_url()?, additional.clone())
+            (self.normalized_full_url()?, additional.clone())
         } else {
             let query = Collection::from_value(current)
                 .merge(Collection::from_value(additional.clone()))
                 .to_array()?;
-            (self.url()?, query)
+            (self.normalized_url()?, query)
         };
         let query = query::encode(&query)?;
         Ok(format!("{url}{}{query}", self.query_separator()))
@@ -122,7 +136,7 @@ impl Request {
         for key in keys {
             Arr::forget(&mut current, key).map_err(|_| HttpError::InvalidRequest)?;
         }
-        let url = self.url()?;
+        let url = self.normalized_url()?;
         Ok(if empty_query(&current) {
             url
         } else {
@@ -142,12 +156,7 @@ impl Request {
     }
 
     fn full_url_with_pairs(&self, pairs: &[(String, String)]) -> String {
-        let root = format!(
-            "{}{}{}",
-            self.origin(),
-            self.get_base_url(),
-            self.uri().path()
-        );
+        let root = self.url();
         if pairs.is_empty() {
             return root;
         }
@@ -158,7 +167,7 @@ impl Request {
     }
 
     fn query_separator(&self) -> &'static str {
-        if self.get_base_url().is_empty() && self.uri().path() == "/" {
+        if self.get_base_url().is_empty() && self.get_path_info() == "/" {
             "/?"
         } else {
             "?"
@@ -167,7 +176,7 @@ impl Request {
 
     fn effective_authority(&self) -> Result<Authority, HttpError> {
         let authority = self
-            .uri()
+            .effective_uri()
             .authority()
             .map(Authority::as_str)
             .or_else(|| self.headers().get(HOST)?.to_str().ok())

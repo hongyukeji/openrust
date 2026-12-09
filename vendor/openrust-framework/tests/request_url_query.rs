@@ -99,10 +99,7 @@ async fn route_builds_query_urls_from_ordered_pairs_and_preserves_existing_facad
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path(
-            "removed",
-            &json!("https://example.test:8443/portal/api/users"),
-        );
+        .assert_json_path("removed", &json!("https://example.test:8443/api/users"));
 }
 
 #[test]

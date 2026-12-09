@@ -187,7 +187,7 @@ pub(super) fn remember_and_redirect(
     let redirect = Redirector::new(urls);
     let response = redirect.to(&target, Default::default())?;
     if request.method() == Method::GET && request.has_session() {
-        let intended = request.full_url()?;
+        let intended = request.normalized_full_url()?;
         redirect.set_intended_url(request, &intended)?;
     }
     Ok(response.into())

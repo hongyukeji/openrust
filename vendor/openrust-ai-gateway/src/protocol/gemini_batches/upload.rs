@@ -81,7 +81,7 @@ async fn start(request: &mut Request, store: &UsageStore, key: &Key) -> HttpResu
     else {
         return invalid("批文件长度无效或超出上限");
     };
-    let url = request.url()?;
+    let url = request.normalized_url()?;
     let meta = match request.body_bytes_with_limit(4096).await {
         Ok(body) => match serde_json::from_slice::<Value>(&body) {
             Ok(meta) if meta["file"].is_object() => meta,

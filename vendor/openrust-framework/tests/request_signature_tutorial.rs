@@ -299,7 +299,7 @@ async fn controller_request_validation_and_named_bag_follow_the_http_lifecycle()
 
 fn url_details(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let full = request.full_url()?;
+        let full = request.normalized_full_url()?;
         let generated = request.with_container(async {
             Ok::<_, HttpError>(json!({"current":Url::current()?,"full":Url::full()?,"root":Url::to("/", &[], None)?}))
         }).await?;

@@ -607,6 +607,16 @@ WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrus
 
 Fortify 的 HTTP 认证用例实际执行 13 项，MySQL 条件用例未连接数据库。Pail 的日志身份测试通过 1 项。Telescope 实际 HTTP 邮件预览测试通过 1 项，覆盖带尾部斜杠的预览和下载。组合测试构建曾因 WSL 镜像空间不足中断，取得 Cargo 锁回收旧产物后完成。Telescope 从同次构建的测试二进制执行具名用例。其他扩展套件及 macOS 本机留待组合复验。
 
+## 原始请求 URI 与完整 URL
+
+以 OpenRust `c36f8eb2143961c0563279f73822a998e7c189bf` 为父快照，核对固定 Laravel Rust `7837d40d8` 的 `uri`、`url`、`full_url` 及有序查询参数入口。`uri` 读取原始请求目标。`url` 和 `full_url` 使用有效来源和原始路径，后者保留原始查询字节及顺序。有序查询参数入口基于同一原始路径。可信代理处理后的路由 URI 由 `effective_uri` 提供。应用主机匹配、签名、会话和 Webhook 来源消费者继续使用相应的应用侧入口。
+
+原先返回 `Result` 的 URL 读取迁移至 `normalized_url` 和 `normalized_full_url`，沿用应用路径、代理基础路径和查询规范化的契约。请求门面、Blade 和 JSON 查询参数的调用形式继续使用规范化入口。
+
+WSL2 Linux x86_64、Rust 1.95.0 与锁定依赖通过 34 项。实际 TCP 验证嵌套挂载、IPv6 显式端口、可信代理、重复查询参数及原始编码。框架的查询和签名教程回归通过，Webhook Client 的实际挂载路由仍按原始目标验签。三语站点构建、6 项浏览器检查及格式检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-request-uri/`。
+
+模型网关的 Gemini 批上传调用迁至规范化 URL，`cargo check --locked --offline -p openrust-ai-gateway` 通过。网关运行时与最终平台组合继续按专项验收。
+
 ## 传输包装器正文超限
 
 固定 Laravel Rust `7837d40d8` 的 `crates/http/src/http/request.rs::is_over_limit` 通过错误来源链识别 `http_body_util::LengthLimitError`。OpenRust 将签名文件上传已有的判断移到公共 HTTP 模块内部，保留原来的来源链深度上限。缓冲读取和流式路由遇到此错误时返回 413，其他底层读取错误返回 400。缓冲失败仍保存在原请求上，重复读取返回原失败类别。

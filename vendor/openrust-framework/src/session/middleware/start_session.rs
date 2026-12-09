@@ -86,7 +86,7 @@ async fn handle_session(
         && !request.ajax()
         && !request.prefetch()
         && !request.is_precognitive()
-        && let Some(path) = request.uri().path_and_query()
+        && let Some(path) = request.effective_uri().path_and_query()
         && path.as_str().starts_with('/')
         && !path.as_str().starts_with("//")
     {

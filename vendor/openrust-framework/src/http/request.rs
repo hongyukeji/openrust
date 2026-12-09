@@ -111,7 +111,7 @@ impl fmt::Debug for Request {
         output
             .debug_struct("Request")
             .field("method", self.method())
-            .field("path", &self.uri().path())
+            .field("path", &self.effective_uri().path())
             .field("headers", &DiagnosticHeaders(self.headers()))
             .field("input", &input)
             .finish_non_exhaustive()
@@ -236,7 +236,13 @@ impl Request {
         self.real_method.as_ref().unwrap_or(&self.parts.method)
     }
 
+    /// 返回客户端发送的原始请求目标，保留 Axum 挂载前缀和原始查询串。
     pub fn uri(&self) -> &Uri {
+        self.original_uri()
+    }
+
+    /// 返回供应用路由使用的 URI，包含可信代理确定的来源。
+    pub fn effective_uri(&self) -> &Uri {
         self.proxy.uri.as_ref().unwrap_or(&self.parts.uri)
     }
     /// Returns the query bag or an exact top-level key, independently of the body.
@@ -278,7 +284,7 @@ impl Request {
         self.query_cache
             .get_or_init(|| {
                 let mut parsed = query::parse_with_limit(
-                    self.uri().query().unwrap_or_default(),
+                    self.effective_uri().query().unwrap_or_default(),
                     self.form_limits.parts,
                 )?;
                 self.apply_parameter_transforms(&mut parsed)?;
@@ -502,7 +508,7 @@ impl Request {
     pub fn secure(&self) -> bool {
         self.proxy
             .secure
-            .unwrap_or_else(|| self.uri().scheme_str() == Some("https"))
+            .unwrap_or_else(|| self.effective_uri().scheme_str() == Some("https"))
     }
 
     pub fn ip(&self) -> Option<std::net::IpAddr> {
@@ -533,12 +539,12 @@ impl Request {
 
     /// 返回应用路径，保留开头斜杠及已有编码，不包含可信代理的部署前缀。
     pub fn get_path_info(&self) -> &str {
-        self.uri().path()
+        self.effective_uri().path()
     }
 
     /// 返回客户端发送的原始路径，保留挂载前缀、斜杠和百分号编码。
     pub fn path(&self) -> &str {
-        self.original_uri().path()
+        self.uri().path()
     }
 
     /// 返回移除两端斜杠的应用路径，根路径返回 `/`。
@@ -647,14 +653,14 @@ impl Request {
             return true;
         }
         let authority = self
-            .uri()
+            .effective_uri()
             .authority()
             .map(|value| value.as_str())
             .or_else(|| self.headers().get(::http::header::HOST)?.to_str().ok());
         authority.is_some_and(|authority| {
-            let scheme = self.uri().scheme_str().unwrap_or("http");
+            let scheme = self.effective_uri().scheme_str().unwrap_or("http");
             let target = self
-                .uri()
+                .effective_uri()
                 .path_and_query()
                 .map_or("/", ::http::uri::PathAndQuery::as_str);
             matches_pattern(

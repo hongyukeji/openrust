@@ -19,7 +19,7 @@ impl WebhookController {
             .body_bytes_with_limit(config.max_body_bytes())
             .await?;
         // 原始路径和查询串用于回调验证，来源仍沿用 HTTP 内核的代理策略。
-        let effective = request.uri();
+        let effective = request.effective_uri();
         let original = request.original_uri();
         let uri = if effective.path_and_query() == original.path_and_query() {
             effective.clone()

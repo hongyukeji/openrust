@@ -30,7 +30,7 @@ impl HomeController {
             match Redirect::to(&target, RedirectOptions::default()) {
                 Ok(redirect) => {
                     let response: Response = redirect.into();
-                    let current_url = request.url()?;
+                    let current_url = request.normalized_url()?;
                     let same_page = response.headers()["location"]
                         .to_str()
                         .ok()

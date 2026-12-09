@@ -636,7 +636,7 @@ impl UrlGenerator {
         ignore: SignatureQueryFilter<'_>,
         now: SystemTime,
     ) -> UrlResult<bool> {
-        let query = request.uri().query().unwrap_or_default();
+        let query = request.effective_uri().query().unwrap_or_default();
         let mut supplied = None;
         let mut expires = None;
         for (key, value) in ::url::form_urlencoded::parse(query.as_bytes()) {
@@ -657,14 +657,14 @@ impl UrlGenerator {
             let root = urls
                 .request_root()
                 .unwrap_or_else(|| urls.configured_root())?;
-            let path = request.uri().path().trim_end_matches('/');
+            let path = request.effective_uri().path().trim_end_matches('/');
             format!(
                 "{}{base}{path}",
                 root.origin().ascii_serialization(),
                 base = request.get_base_url()
             )
         } else {
-            format!("/{}", request.uri().path().trim_matches('/'))
+            format!("/{}", request.effective_uri().path().trim_matches('/'))
         };
         let raw = query
             .split('&')
@@ -958,7 +958,10 @@ impl Contract for UrlGenerator {
 }
 
 fn request_uri(request: &Request) -> Uri {
-    url_uri(request.uri(), request.headers().get(::http::header::HOST))
+    url_uri(
+        request.effective_uri(),
+        request.headers().get(::http::header::HOST),
+    )
 }
 
 pub(crate) fn url_uri(uri: &Uri, host: Option<&::http::HeaderValue>) -> Uri {

@@ -94,7 +94,7 @@ impl PackageAssets {
             return None;
         }
         let (namespace, raw_path) = request
-            .uri()
+            .effective_uri()
             .path()
             .strip_prefix("/vendor/")?
             .split_once('/')?;
@@ -122,7 +122,7 @@ impl PackageAssets {
 impl Asset<'_> {
     fn respond(self, request: &Request, path: &str) -> Response {
         let etag = format!("\"{}\"", self.hash);
-        let versioned = request.uri().query().is_some_and(|query| {
+        let versioned = request.effective_uri().query().is_some_and(|query| {
             query
                 .split('&')
                 .any(|pair| pair.strip_prefix("id=") == Some(self.hash.as_ref()))

@@ -97,7 +97,7 @@ impl Middleware for PreventRequestsDuringMaintenance {
                     });
                 }
             };
-            let path = request.uri().path().trim_matches('/');
+            let path = request.effective_uri().path().trim_matches('/');
             let path = if path.is_empty() { "/" } else { path };
             if let Some(secret) = data.get("secret").and_then(Value::as_str) {
                 if bool::from(secret.as_bytes().ct_eq(path.as_bytes())) {
@@ -168,7 +168,7 @@ pub(in crate::foundation::http) fn prerender(
     {
         return None;
     }
-    let uri = request.uri();
+    let uri = request.effective_uri();
     let target = uri
         .path_and_query()
         .map_or(uri.path(), ::http::uri::PathAndQuery::as_str);

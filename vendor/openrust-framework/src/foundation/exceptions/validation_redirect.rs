@@ -106,11 +106,11 @@ fn previous_location(request: &Request, target: &str) -> Option<HeaderValue> {
         return None;
     }
     let authority = request
-        .uri()
+        .effective_uri()
         .authority()
         .map(|value| value.as_str())
         .or_else(|| request.headers().get(HOST)?.to_str().ok())?;
-    let scheme = request.uri().scheme_str().unwrap_or("http");
+    let scheme = request.effective_uri().scheme_str().unwrap_or("http");
     let base = url::Url::parse(&format!("{scheme}://{authority}/")).ok()?;
     if base.origin() != url.origin() {
         return None;

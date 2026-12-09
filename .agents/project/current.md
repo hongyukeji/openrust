@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+原生 `uri`、`url` 和 `full_url` 使用原始请求目标，应用路由、规范化 URL 和 Webhook 来源使用对应入口。可信代理、嵌套 TCP 和签名消费者已复验。 [请求 URI 验收](audits/00-02/lr-02-routing.md#原始请求-uri-与完整-url)
+
 原生请求路径保留 Axum 挂载前缀、斜杠和编码。旧应用路径调用迁至 `trimmed_path`，真实 TCP、门面和 Blade 消费者已复验。 [路径验收](audits/00-02/lr-02-routing.md#原生请求路径与应用路径)
 
 路由级重定向已对齐默认 302、永久 301 和目标模板的注册期检查。实际 Artisan 路由缓存及重启后的 HTTP 消费者已验。 [重定向路由验收](audits/00-02/lr-02-routing.md#注册路由级重定向)

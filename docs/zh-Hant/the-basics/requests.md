@@ -38,7 +38,7 @@ let preferred = request.get_preferred_language(Some(&["en", "fr-FR"]))?;
 
 `path()` 傳回保留斜線與路由掛載前綴的原始編碼路徑。用 `trimmed_path()` 讀取移除兩端斜線的應用程式路徑，或用 `decoded_path()` 進一步進行百分號解碼。`segments()` 和從 1 開始的 `segment(index)` 讀取解碼後的應用程式路徑區段。`is(pattern)` 比對解碼後的應用程式路徑，`resembles(pattern)` 比對原始編碼路徑並忽略兩端斜線。`route_is(&["reports.*"])` 比對目前的路由名稱，`is_method("GET")` 檢查生效的 HTTP 方法。
 
-`host()?`、`http_host()?` 和 `scheme_and_http_host()?` 使用生效的連線資訊和可信代理設定。HTTP 主機包含非預設連接埠。`root()?` 也包含可信代理基底路徑。`url()?` 回傳去掉查詢字串的目前 URL。`full_url()?` 和 `full_url_is(patterns)?` 使用正規化查詢字串。簽名驗證使用原始請求目標。 `origin()` 傳回生效的通訊協定和主機，並保留明確指定的連接埠。`is_secure()` 檢查生效連線是否使用 HTTPS。
+`origin()` 傳回生效的通訊協定和主機，並保留明確指定的連接埠。`url()` 加上原始編碼路徑，`full_url()` 也保留原始查詢字串的順序和編碼，兩者皆傳回 `String`。需要包含可信代理基底路徑及正規化查詢的應用程式 URL 時，使用 `normalized_url()?` 和 `normalized_full_url()?`。請求門面、Blade 請求輔助函式與 `full_url_is(patterns)?` 使用這種應用程式 URL。簽名驗證使用原始請求目標。
 
 ### 建構查詢 URL {#building-query-urls}
 
@@ -305,7 +305,7 @@ HTTP 服務將原生請求交給 `Kernel::handle_transport`，由它呼叫 `Requ
 
 使用 `Request::from_http(native)` 和 `request.into_http()` 在框架與原生 HTTP 中介軟體之間移交同一個請求。往返轉換保留已解析的輸入、上傳檔案和請求擴充。`load_input().await?` 在設定的本文限制內讀取輸入。`content()` 讀取已快取的原始位元組，multipart 請求傳回 `None`。已解析的 multipart 資料和上傳檔案控制代碼透過請求擴充移交。 往返轉換適用於本文和請求目標維持原樣的請求。路由綁定、工作階段借用等應用程式生命週期狀態由原框架請求持有。
 
-應用程式掛載在 Axum 路由器的某個前綴下時，`original_uri()` 會傳回 Axum 移除前綴前的請求目標，並保留原始查詢字串。`uri()` 傳回應用程式 URI，並套用受信任代理所決定的來源。
+`uri()` 和 `original_uri()` 傳回原始請求目標，保留 Axum 掛載前綴和原始查詢字串。`effective_uri()` 傳回用於應用程式路由的 URI，其來源由可信代理策略決定。
 
 ```rust
 use openrust::http::{Body, HttpError, Request};
@@ -322,7 +322,7 @@ async fn hand_off(
 
 使用 `extension::<T>()` 和 `extensions_mut()` 讀取和附加型別化中繼資料，`id()` 讀取 HTTP 核心指派的請求識別碼。在路由中可用 `request.to_http_request().await?` 建立獨立的原生副本，框架請求仍可讀取本文。一般傳輸轉換仍可使用 `From` 和 `Into`。
 
-原生請求攜帶 `original_uri()` 傳回的傳輸 URI，以及 `method()` 傳回的生效方法，包含方法覆寫後的結果。用 `uri()` 讀取可信代理處理後的框架 URI，用 `get_real_method()` 讀取原始方法。`version()` 和 `extensions()` 讀取對應的傳輸中繼資料。
+轉換後的請求攜帶傳輸 URI 和 `method()` 傳回的生效方法，包含方法覆寫後的結果。用 `get_real_method()` 讀取原始方法。`version()` 和 `extensions()` 讀取對應的傳輸中繼資料。
 
 傳回原生型別的寫法見[原生 HTTP 回應](./responses.md#native-http-responses)。
 

@@ -982,18 +982,18 @@ impl Router {
         {
             request.apply_method_override().await?;
         }
-        let raw = request.uri().path();
+        let raw = request.effective_uri().path();
         let (path, path_error) = match RequestPath::new(raw) {
             Ok(path) => (path, None),
             Err(error) => (RequestPath::for_method_lookup(raw), Some(error)),
         };
-        let authority = (self.has_domains && request.uri().host().is_none())
+        let authority = (self.has_domains && request.effective_uri().host().is_none())
             .then(|| request.headers().get(::http::header::HOST))
             .flatten()
             .and_then(|header| header.to_str().ok())
             .and_then(|host| host.parse::<::http::uri::Authority>().ok());
         let host = request
-            .uri()
+            .effective_uri()
             .host()
             .or_else(|| authority.as_ref().map(::http::uri::Authority::host))
             .unwrap_or_default();
@@ -1005,7 +1005,7 @@ impl Router {
             (_, Some(error)) => return Err(error),
             (RouteResolution::Matched(route), None) => {
                 if route.public_files_first
-                    && request.uri().query().is_none_or(|query| {
+                    && request.effective_uri().query().is_none_or(|query| {
                         !query.split('&').any(|part| part.starts_with("signature="))
                     })
                     && let Some(response) = self
@@ -1013,7 +1013,7 @@ impl Router {
                             path.decoded(),
                             request.method(),
                             request.headers(),
-                            request.uri().path().ends_with('/'),
+                            request.effective_uri().path().ends_with('/'),
                         )
                         .await
                 {
@@ -1058,14 +1058,14 @@ impl Router {
         }) {
             return None;
         }
-        let path = RequestPath::new(request.uri().path()).ok()?;
-        let authority = (self.has_domains && request.uri().host().is_none())
+        let path = RequestPath::new(request.effective_uri().path()).ok()?;
+        let authority = (self.has_domains && request.effective_uri().host().is_none())
             .then(|| request.headers().get(::http::header::HOST))
             .flatten()
             .and_then(|header| header.to_str().ok())
             .and_then(|host| host.parse::<::http::uri::Authority>().ok());
         let host = request
-            .uri()
+            .effective_uri()
             .host()
             .or_else(|| authority.as_ref().map(::http::uri::Authority::host))
             .unwrap_or_default();
@@ -1096,9 +1096,9 @@ impl Router {
             .ok_or_else(|| HttpError::Internal {
                 source: std::io::Error::other(format!("命名路由 {name:?} 不存在")).into(),
             })?;
-        let path = RequestPath::new(request.uri().path())?;
+        let path = RequestPath::new(request.effective_uri().path())?;
         let host = request
-            .uri()
+            .effective_uri()
             .host()
             .map(str::to_owned)
             .or_else(|| {
@@ -1116,7 +1116,7 @@ impl Router {
 
     // 在全局中间件和 RequestReceived 之前识别保护路由；覆盖方法覆写及 405。
     pub(crate) fn protect_sensitive_request(&self, request: &Request) {
-        let Ok(path) = RequestPath::new(request.uri().path()) else {
+        let Ok(path) = RequestPath::new(request.effective_uri().path()) else {
             return;
         };
         let authority = request
@@ -1125,7 +1125,7 @@ impl Router {
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.parse::<::http::uri::Authority>().ok());
         let host = request
-            .uri()
+            .effective_uri()
             .host()
             .or_else(|| authority.as_ref().map(::http::uri::Authority::host))
             .unwrap_or_default();
@@ -1225,7 +1225,7 @@ impl Router {
             let events = container.make::<crate::events::Dispatcher>()?;
             if events.observes(RouteMatched::NAME) {
                 let mut parts = request.parts().clone();
-                parts.uri = request.uri().clone();
+                parts.uri = request.effective_uri().clone();
                 let route = parts
                     .extensions
                     .get::<super::RouteMetadata>()
@@ -1276,14 +1276,14 @@ impl Router {
         if let Some((allowed, api_route)) = mismatch {
             return method_not_allowed(request, allowed.to_vec(), api_route);
         }
-        let path = RequestPath::new(request.uri().path())?;
+        let path = RequestPath::new(request.effective_uri().path())?;
         let authority = request
             .headers()
             .get(::http::header::HOST)
             .and_then(|header| header.to_str().ok())
             .and_then(|host| host.parse::<::http::uri::Authority>().ok());
         let host = request
-            .uri()
+            .effective_uri()
             .host()
             .or_else(|| authority.as_ref().map(::http::uri::Authority::host))
             .unwrap_or_default();
@@ -1304,7 +1304,7 @@ impl Router {
                     path.decoded(),
                     request.method(),
                     request.headers(),
-                    request.uri().path().ends_with('/'),
+                    request.effective_uri().path().ends_with('/'),
                 )
                 .await
             {

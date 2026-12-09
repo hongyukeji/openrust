@@ -135,13 +135,13 @@ impl Request {
         self.scheme_and_http_host()
     }
     pub fn get_request_uri(&self) -> String {
-        self.uri()
+        self.effective_uri()
             .path_and_query()
             .map_or("/", |value| value.as_str())
             .to_owned()
     }
     pub fn get_uri(&self) -> Result<String, HttpError> {
-        self.full_url()
+        self.normalized_full_url()
     }
     pub fn get_uri_for_path(&self, path: &str) -> Result<String, HttpError> {
         if !path.starts_with('/') {
@@ -153,14 +153,15 @@ impl Request {
         if !path.starts_with('/') {
             return Ok(path.to_owned());
         }
-        let source = url::Url::parse(&self.full_url()?).map_err(|_| HttpError::InvalidRequest)?;
+        let source =
+            url::Url::parse(&self.normalized_full_url()?).map_err(|_| HttpError::InvalidRequest)?;
         let target = source.join(path).map_err(|_| HttpError::InvalidRequest)?;
         source
             .make_relative(&target)
             .ok_or(HttpError::InvalidRequest)
     }
     pub fn get_query_string(&self) -> Result<Option<String>, HttpError> {
-        let query = Self::normalize_query_string(self.uri().query().unwrap_or_default())?;
+        let query = Self::normalize_query_string(self.effective_uri().query().unwrap_or_default())?;
         Ok((!query.is_empty()).then_some(query))
     }
     // 原生 HTTP 服务没有 CGI 脚本入口，基础路径来自可信代理前缀。

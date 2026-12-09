@@ -55,7 +55,7 @@ impl RequestHandled {
         duration: Duration,
     ) -> Self {
         let mut parts = request.parts().clone();
-        parts.uri = request.uri().clone();
+        parts.uri = request.effective_uri().clone();
         let payload = request.observed_input_snapshot().map(|mut input| {
             request.redact_diagnostic_input(&mut input);
             input
@@ -94,7 +94,7 @@ impl RequestReceived {
     pub const NAME: &'static str = r"OpenRust\Foundation\Http\Events\RequestReceived";
     pub(super) fn new(request: &Request) -> Self {
         let mut parts = request.parts().clone();
-        parts.uri = request.uri().clone();
+        parts.uri = request.effective_uri().clone();
         Self { request: parts }
     }
 }

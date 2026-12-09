@@ -403,7 +403,7 @@ impl http::Kernel for Kernel {
                 if let Err(error) = self.prepare_request_origin(request).await {
                     return crate::http::request_context::scope(
                         self.application.container_handle(),
-                        request.uri().clone(),
+                        request.effective_uri().clone(),
                         request.headers().get(::http::header::HOST).cloned(),
                         request.headers().get("x-socket-id").cloned(),
                         request.get_base_url().to_owned(),
@@ -478,7 +478,7 @@ impl http::Kernel for Kernel {
                 });
                 let request_lifecycle = Box::pin(crate::http::request_context::scope(
                     self.application.container_handle(),
-                    request.uri().clone(),
+                    request.effective_uri().clone(),
                     request.headers().get(::http::header::HOST).cloned(),
                     request.headers().get("x-socket-id").cloned(),
                     request.get_base_url().to_owned(),

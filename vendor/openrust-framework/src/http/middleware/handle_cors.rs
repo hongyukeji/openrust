@@ -60,7 +60,7 @@ impl Default for Paths {
 impl Paths {
     fn matches(&self, request: &Request) -> bool {
         let authority = request
-            .uri()
+            .effective_uri()
             .authority()
             .cloned()
             .or_else(|| request.headers().get(HOST)?.to_str().ok()?.parse().ok());
@@ -72,12 +72,12 @@ impl Paths {
             };
             request.is(pattern)
                 || authority.as_ref().is_some_and(|authority| {
-                    let scheme = request.uri().scheme_str().unwrap_or("http");
+                    let scheme = request.effective_uri().scheme_str().unwrap_or("http");
                     let url = format!(
                         "{scheme}://{authority}{}{}",
                         request.get_base_url(),
                         request
-                            .uri()
+                            .effective_uri()
                             .path_and_query()
                             .map_or("/", ::http::uri::PathAndQuery::as_str)
                     );

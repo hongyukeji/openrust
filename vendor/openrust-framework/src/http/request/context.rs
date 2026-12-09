@@ -284,7 +284,7 @@ impl StreamRequestScope {
 
 pub(crate) fn with_uri<T>(get: impl FnOnce(&crate::http::Uri) -> T) -> Option<T> {
     if let Some(request) = current_request().and_then(|request| request.try_lock_owned().ok()) {
-        return Some(get(request.uri()));
+        return Some(get(request.effective_uri()));
     }
     with_metadata(|metadata| get(&metadata.uri))
 }
@@ -311,7 +311,10 @@ impl ViewRenderSnapshot {
     pub(crate) fn capture(request: &Request) -> Option<Self> {
         Some(Self {
             owner: Arc::downgrade(&current_container()?),
-            uri: crate::routing::url_uri(request.uri(), request.headers().get(http::header::HOST)),
+            uri: crate::routing::url_uri(
+                request.effective_uri(),
+                request.headers().get(http::header::HOST),
+            ),
             base_url: request.get_base_url().to_owned(),
             head: active_page_head(),
         })
@@ -337,7 +340,7 @@ impl ViewRenderSnapshot {
 pub(crate) fn with_url_uri() -> Option<crate::http::Uri> {
     if let Some(request) = current_request().and_then(|request| request.try_lock_owned().ok()) {
         return Some(crate::routing::url_uri(
-            request.uri(),
+            request.effective_uri(),
             request.headers().get(http::header::HOST),
         ));
     }
@@ -370,7 +373,7 @@ pub(crate) fn refresh_metadata(request: &Request) {
         let previous = std::mem::replace(
             &mut *context.metadata.lock().expect("请求元数据锁已损坏"),
             Metadata {
-                uri: request.uri().clone(),
+                uri: request.effective_uri().clone(),
                 host: request.headers().get(http::header::HOST).cloned(),
                 broadcast_socket: request.headers().get("x-socket-id").cloned(),
                 base_url: request.get_base_url().to_owned(),

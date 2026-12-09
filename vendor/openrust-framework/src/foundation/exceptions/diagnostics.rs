@@ -137,7 +137,9 @@ fn append_request(page: &mut String, request: &Request) {
     page.push_str("<h2>请求</h2><dl>");
     entry(page, "方法", request.method().as_str());
     let protected = ProtectSensitiveData::path(request.attributes());
-    let path = protected.as_deref().unwrap_or_else(|| request.uri().path());
+    let path = protected
+        .as_deref()
+        .unwrap_or_else(|| request.effective_uri().path());
     entry(page, "路径", &limit(path, 2048));
     page.push_str("</dl>");
 

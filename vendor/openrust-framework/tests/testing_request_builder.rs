@@ -18,7 +18,7 @@ fn observe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             StatusCode::OK,
             json!({
                 "method": request.method().as_str(),
-                "url": request.full_url()?,
+                "url": request.normalized_full_url()?,
                 "uri": request.get_request_uri(),
                 "host": request.header("host")?,
                 "ip": request.ip().map(|address| address.to_string()),

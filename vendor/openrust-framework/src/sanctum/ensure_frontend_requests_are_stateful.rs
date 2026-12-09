@@ -90,7 +90,7 @@ impl EnsureFrontendRequestsAreStateful {
         };
         self.patterns.iter().any(|pattern| {
             if pattern.strip_suffix("/*") == Some(super::settings::CURRENT_REQUEST_HOST) {
-                let authority = request.uri().authority().cloned().or_else(|| {
+                let authority = request.effective_uri().authority().cloned().or_else(|| {
                     request
                         .headers()
                         .get(http::header::HOST)?

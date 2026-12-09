@@ -38,7 +38,7 @@ These methods always read standard `Accept-Language`, independently of `app.loca
 
 `path()` returns the original encoded path, including its slashes and any router mount prefix. Use `trimmed_path()` for the application path without surrounding slashes, or `decoded_path()` to also percent-decode it. `segments()` and the one-based `segment(index)` read the components of the decoded application path. `is(pattern)` matches that decoded path. `resembles(pattern)` matches the original encoded path and ignores surrounding slashes. `route_is(&["reports.*"])` checks the matched route name, and `is_method("GET")` checks the effective HTTP method.
 
-`host()?`, `http_host()?` and `scheme_and_http_host()?` use the effective connection and trusted proxy settings. The HTTP host includes a non-default port. `root()?` also includes the trusted proxy base path. `url()?` returns the current URL without a query string. `full_url()?` and `full_url_is(patterns)?` use a normalized query string. Signature verification uses the original request target. `origin()` returns the effective scheme and authority with any explicit port. `is_secure()` checks the effective HTTPS connection.
+`origin()` returns the effective scheme and authority with any explicit port. `url()` appends the original encoded path, and `full_url()` also preserves the original query order and encoding. Both return `String`. Use `normalized_url()?` and `normalized_full_url()?` for the application URL with its trusted proxy base path and normalized query. The request facade, Blade request helpers and `full_url_is(patterns)?` use this application URL. Signature verification uses the original request target.
 
 ### Building Query URLs {#building-query-urls}
 
@@ -305,7 +305,7 @@ The HTTP server passes each owned transport request to `Kernel::handle_transport
 
 Use `Request::from_http(native)` and `request.into_http()` to move the same request between framework and native HTTP middleware. The round trip preserves parsed input, uploaded files and extensions. `load_input().await?` reads input up to the configured body limit. `content()` exposes the original bytes after reading and returns `None` for multipart requests. An already-parsed multipart body travels as input and file handles in the request extensions. Use this round trip with the same body and request target. Route bindings, session leases and other application lifecycle state remain in the framework request that owns them.
 
-When an Axum router mounts the application under a prefix, `original_uri()` returns the target before Axum strips the prefix, including the original query string. `uri()` provides the application URI with any trusted-proxy origin applied.
+`uri()` and `original_uri()` return the original request target, including any Axum mount prefix and the original query string. `effective_uri()` returns the URI used for application routing, with the origin supplied by the trusted proxy policy.
 
 ```rust
 use openrust::http::{Body, HttpError, Request};
@@ -322,7 +322,7 @@ async fn hand_off(
 
 Use `extension::<T>()` and `extensions_mut()` to read and attach typed metadata. `id()` reads the request ID assigned by the HTTP kernel. To create an independent native copy inside a route, use `request.to_http_request().await?`, which keeps the original request available. Plain `From` and `Into` conversions remain available for transport interoperability.
 
-The native request uses the transport URI from `original_uri()` and the effective method from `method()`, including any method override. Use `uri()` for the framework URI after trusted-proxy processing and `get_real_method()` for the original method. `version()` and `extensions()` read the corresponding transport metadata.
+The converted request uses the transport URI and the effective method from `method()`, including any method override. Use `get_real_method()` for the original method. `version()` and `extensions()` read the corresponding transport metadata.
 
 See [Native HTTP responses](./responses.md#native-http-responses) for returning a native response.
 

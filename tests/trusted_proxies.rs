@@ -26,7 +26,7 @@ fn proxy_info(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
                 "secure": request.secure(),
                 "ips": request.ips(),
                 "url": current,
-                "path": request.uri().path(),
+                "path": request.effective_uri().path(),
                 "base": request.get_base_url(),
                 "original_host": request.headers().get("host").and_then(|value| value.to_str().ok()),
             }),
@@ -36,11 +36,15 @@ fn proxy_info(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
 
 fn request_identity(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let full = request.full_url()?;
+        let full = request.normalized_full_url()?;
         Response::json(
             StatusCode::OK,
             json!({
                 "path": request.path(),
+                "uri": request.uri().to_string(),
+                "effective_uri": request.effective_uri().to_string(),
+                "native_url": request.url(),
+                "native_full": request.full_url(),
                 "trimmed": request.trimmed_path(),
                 "decoded": request.decoded_path(),
                 "mounted_match": request.resembles("/edge/identity/*/"),
@@ -52,7 +56,7 @@ fn request_identity(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
                 "http_host": request.http_host()?,
                 "origin": request.scheme_and_http_host()?,
                 "root": request.root()?,
-                "url": request.url()?,
+                "url": request.normalized_url()?,
                 "full": full,
                 "matches": request.full_url_is(&["https://edge.test:8443/portal/*"])?,
                 "with": request.full_url_with_query(&json!({"z":"changed","extra":"new value"}))?,
@@ -139,6 +143,10 @@ async fn request_identity_reads_named_paths_headers_and_trusted_origins() {
         data,
         json!({
             "path": "/identity/caf%C3%A9", "trimmed": "identity/caf%C3%A9", "decoded": "identity/café",
+            "uri": "/identity/caf%C3%A9?z=old&items[]=one&items[]=two&b=hello+world&a.b=keep",
+            "effective_uri": "https://EDGE.TEST:8443/identity/caf%C3%A9?z=old&items[]=one&items[]=two&b=hello+world&a.b=keep",
+            "native_url": "https://EDGE.TEST:8443/identity/caf%C3%A9",
+            "native_full": "https://EDGE.TEST:8443/identity/caf%C3%A9?z=old&items[]=one&items[]=two&b=hello+world&a.b=keep",
             "mounted_match": false,
             "segments": ["identity", "café"], "segment": "café",
             "get": true, "named": true,
@@ -154,6 +162,11 @@ async fn request_identity_reads_named_paths_headers_and_trusted_origins() {
     );
     let root = request_with_host(address, "/?z=remove&a=keep", "[2001:db8::1]:80", "", 200).await;
     assert_eq!(root["path"], "/");
+    assert_eq!(root["native_url"], "http://[2001:db8::1]:80/");
+    assert_eq!(
+        root["native_full"],
+        "http://[2001:db8::1]:80/?z=remove&a=keep"
+    );
     assert_eq!(root["trimmed"], "/");
     assert_eq!(root["segments"], json!([]));
     assert!(root["segment"].is_null());
@@ -163,8 +176,17 @@ async fn request_identity_reads_named_paths_headers_and_trusted_origins() {
     assert_eq!(root["http_host"], "[2001:db8::1]");
     assert_eq!(root["full"], "http://[2001:db8::1]/?a=keep&z=remove");
     assert_eq!(root["without"], "http://[2001:db8::1]/?a=keep");
-    let nested = request(address, "/edge/identity/caf%c3%a9/?sort=1", "", 200).await;
+    let nested = request(address, "/edge/identity/caf%c3%a9/?tag=%2b&tag=+", "", 200).await;
     assert_eq!(nested["path"], "/edge/identity/caf%c3%a9/");
+    assert_eq!(nested["uri"], "/edge/identity/caf%c3%a9/?tag=%2b&tag=+");
+    assert_eq!(
+        nested["native_url"],
+        "http://backend.test/edge/identity/caf%c3%a9/"
+    );
+    assert_eq!(
+        nested["native_full"],
+        "http://backend.test/edge/identity/caf%c3%a9/?tag=%2b&tag=+"
+    );
     assert_eq!(nested["trimmed"], "identity/caf%c3%a9");
     assert_eq!(nested["decoded"], "identity/café");
     assert_eq!(nested["mounted_match"], true);

@@ -49,8 +49,8 @@ impl WithoutExceptionHandling {
             SharedException::new(RequestNotFound {
                 method: request.method().clone(),
                 url: request
-                    .url()
-                    .unwrap_or_else(|_| request.uri().path().to_owned()),
+                    .normalized_url()
+                    .unwrap_or_else(|_| request.effective_uri().path().to_owned()),
                 previous: error,
             })
         } else {

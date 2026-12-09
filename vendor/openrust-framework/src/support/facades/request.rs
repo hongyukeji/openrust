@@ -250,10 +250,10 @@ impl Request {
         Self::instance()?.with(|request| request.root())?
     }
     pub fn url() -> Result<String, HttpError> {
-        Self::instance()?.with(|request| request.url())?
+        Self::instance()?.with(|request| request.normalized_url())?
     }
     pub fn full_url() -> Result<String, HttpError> {
-        Self::instance()?.with(|request| request.full_url())?
+        Self::instance()?.with(|request| request.normalized_full_url())?
     }
     pub fn host() -> Result<String, HttpError> {
         Self::instance()?.with(|request| request.host())?

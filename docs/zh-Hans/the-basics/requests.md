@@ -38,7 +38,7 @@ let preferred = request.get_preferred_language(Some(&["en", "fr-FR"]))?;
 
 `path()` 返回保留斜杠与路由挂载前缀的原始编码路径。用 `trimmed_path()` 读取去掉两端斜杠的应用路径，或用 `decoded_path()` 进一步进行百分号解码。`segments()` 和从 1 开始的 `segment(index)` 读取解码后的应用路径段。`is(pattern)` 匹配解码后的应用路径，`resembles(pattern)` 匹配原始编码路径并忽略两端斜杠。`route_is(&["reports.*"])` 匹配当前路由名称，`is_method("GET")` 检查生效的 HTTP 方法。
 
-`host()?`、`http_host()?` 和 `scheme_and_http_host()?` 使用生效的连接信息和可信代理设置。HTTP 主机包含非默认端口。`root()?` 还包含可信代理基础路径。`url()?` 返回去掉查询串的当前 URL。`full_url()?` 和 `full_url_is(patterns)?` 使用规范化查询串。签名验证使用原始请求目标。 `origin()` 返回生效的协议和主机，并保留显式端口。`is_secure()` 检查生效连接是否使用 HTTPS。
+`origin()` 返回生效的协议和主机，并保留显式端口。`url()` 加上原始编码路径，`full_url()` 还保留原始查询串的顺序和编码，均返回 `String`。需要包含可信代理基础路径及规范化查询的应用 URL 时，使用 `normalized_url()?` 和 `normalized_full_url()?`。请求门面、Blade 请求助手及 `full_url_is(patterns)?` 使用这种应用 URL。签名验证使用原始请求目标。
 
 ### 构建查询 URL {#building-query-urls}
 
@@ -305,7 +305,7 @@ HTTP 服务将原生请求交给 `Kernel::handle_transport`，由它调用 `Requ
 
 用 `Request::from_http(native)` 和 `request.into_http()` 在框架与原生 HTTP 中间件之间移交同一个请求。往返转换保留已解析的输入、上传文件和请求扩展。`load_input().await?` 在配置的正文限额内读取输入。`content()` 读取已缓存的原始字节，multipart 请求返回 `None`。已解析的 multipart 数据和上传文件句柄通过请求扩展移交。 往返转换适用于正文和请求目标保持原样的请求。路由绑定、会话借用等应用生命周期状态由原框架请求持有。
 
-应用挂载在 Axum 路由器的某个前缀下时，`original_uri()` 返回 Axum 剥离前缀前的请求目标，并保留原始查询串。`uri()` 返回应用 URI，并应用可信代理确定的来源。
+`uri()` 和 `original_uri()` 返回原始请求目标，保留 Axum 挂载前缀和原始查询串。`effective_uri()` 返回用于应用路由的 URI，其来源由可信代理策略确定。
 
 ```rust
 use openrust::http::{Body, HttpError, Request};
@@ -322,7 +322,7 @@ async fn hand_off(
 
 用 `extension::<T>()` 和 `extensions_mut()` 读取和附加类型化元数据，`id()` 读取 HTTP 内核分配的请求标识。在路由里可用 `request.to_http_request().await?` 创建独立原生副本，框架请求仍可读取正文。普通传输转换仍可使用 `From` 和 `Into`。
 
-原生请求携带 `original_uri()` 返回的传输 URI，以及 `method()` 返回的生效方法，包括方法覆盖后的结果。用 `uri()` 读取可信代理处理后的框架 URI，用 `get_real_method()` 读取原始方法。`version()` 和 `extensions()` 读取对应的传输元数据。
+转换后的请求携带传输 URI 和 `method()` 返回的生效方法，包括方法覆盖后的结果。用 `get_real_method()` 读取原始方法。`version()` 和 `extensions()` 读取对应的传输元数据。
 
 返回原生类型的写法见[原生 HTTP 响应](./responses.md#native-http-responses)。
 
