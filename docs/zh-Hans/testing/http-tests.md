@@ -173,7 +173,7 @@ download.assert_download("报告 7; \"final\".csv");
 
 ## 状态与正文断言
 
-`assert_successful`、`assert_client_error`、`assert_server_error` 检查状态范围；`assert_created`、`assert_not_found`、`assert_unprocessable` 等具名断言检查准确状态。`assert_no_content(None)` 检查 204 及空正文；传入 `Some(StatusCode::OK)` 可指定其他状态。`assert_successful_precognition` 还要求成功响应头。`assert_header("x-probe", None)` 只检查头存在，`assert_header_missing` 检查不存在。
+`assert_successful`、`assert_client_error`、`assert_server_error` 检查状态范围；`assert_created`、`assert_not_found`、`assert_unprocessable` 等具名断言检查准确状态。`assert_no_content(None)` 检查 204 及空正文；传入 `Some(StatusCode::OK)` 可指定其他状态。`assert_successful_precognition` 还要求成功响应头。使用 `assert_header_present("x-probe")` 检查响应是否携带该头字段。
 
 `assert_see`、`assert_dont_see` 接受字符串或字符串列表，并显式指定是否 HTML 转义。`assert_see_html`、`assert_dont_see_html` 搜索原始 HTML；`assert_see_in_order`、`assert_see_html_in_order` 要求值按顺序出现。`assert_see_text`、`assert_dont_see_text`、`assert_see_text_in_order` 移除标签、解码 HTML401 实体并归一空白后匹配。HTML 顺序断言也会解码实体。文本及顺序断言要求正文为有效 UTF-8。
 
@@ -383,7 +383,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_location(uri)` 通过应用 URL 生成器规范化双方地址。`assert_redirect_contains(text)` 匹配区分大小写的子串。发送请求时用 `.from("/form")` 设置 `Referer`，再用 `assert_redirect_back()` 检查目标。`assert_redirect_back_with_errors(&["email"])` 也检查指定字段的验证错误，`assert_redirect_back_without_errors()` 检查默认错误包和 JSON 均无验证错误。需要检查具名会话错误包时，可链式调用 `assert_session_has_errors`。 `assert_redirect_to_route`、`assert_redirect_to_action` 接受显式路由参数。`assert_redirect_to_named_signed_route(name, parameters, absolute)` 检查真实签名和过期时间；`name=None` 时不比较具名路由。
 
-`assert_header(name, value)` 比较值时忽略 ASCII 字母大小写。`assert_header_contains(name, value)` 接受一个子串或一组候选值。只要首个同名响应头包含任意一个非空候选值，断言就通过，匹配区分大小写。
+`assert_header(name, value)` 精确比较第一个头字段值。`assert_header_contains(name, text)` 匹配区分大小写的子串，允许传入空字符串。两种断言都要求头值可以读作 ASCII 文本。头名称不区分大小写，`x-probe` 和 `x_probe` 是不同字段。`assert_header_missing(name)` 检查是否缺少可读值。`assert_header_present(name)` 检查字段是否存在，含空值和不可读值。
 
 `assert_streamed`、`assert_not_streamed` 检查响应类型。`streamed_content`、`assert_streamed_content` 同时支持文件响应。`assert_streamed_json_content` 比较编码字节，包括 Unicode 与斜线转义，不比较解码后的 JSON。替换响应正文会清除原流或视图元数据。
 

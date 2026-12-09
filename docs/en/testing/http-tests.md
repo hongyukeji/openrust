@@ -173,7 +173,7 @@ Existing optional arguments remain available. `assert_cookie(name, Some(text))` 
 
 ## Status and body assertions
 
-Use `assert_successful`, `assert_client_error`, and `assert_server_error` for status ranges, or a named assertion such as `assert_created`, `assert_not_found`, and `assert_unprocessable` for an exact status. `assert_no_content(None)` checks status 204 and an empty body; pass `Some(StatusCode::OK)` to select another status. `assert_successful_precognition` also requires the success header. `assert_header("x-probe", None)` checks presence; `assert_header_missing` checks absence.
+Use `assert_successful`, `assert_client_error`, and `assert_server_error` for status ranges, or a named assertion such as `assert_created`, `assert_not_found`, and `assert_unprocessable` for an exact status. `assert_no_content(None)` checks status 204 and an empty body; pass `Some(StatusCode::OK)` to select another status. `assert_successful_precognition` also requires the success header. Use `assert_header_present("x-probe")` to check whether the response carries the header.
 
 `assert_see` and `assert_dont_see` accept a string or string list and an explicit HTML escaping flag. `assert_see_html` and `assert_dont_see_html` search raw HTML. `assert_see_in_order` and `assert_see_html_in_order` require the values in order. The `assert_see_text`, `assert_dont_see_text`, and `assert_see_text_in_order` variants remove tags, decode HTML401 entities, and normalize whitespace before matching. Ordered HTML matching decodes entities. Text and ordered assertions require valid UTF-8.
 
@@ -383,7 +383,7 @@ These are capture limits for the in-process test tool. Use a running listener an
 
 `assert_location(uri)` normalizes both addresses through the application URL generator. `assert_redirect_contains(text)` matches a case-sensitive substring. Send the request with `.from("/form")` to set its `Referer`, then use `assert_redirect_back()` to check the destination. `assert_redirect_back_with_errors(&["email"])` also checks validation errors, and `assert_redirect_back_without_errors()` checks that the default error bag and JSON contain no validation errors. Chain `assert_session_has_errors` for a specific session error bag. `assert_redirect_to_route` and `assert_redirect_to_action` accept explicit route parameters. `assert_redirect_to_named_signed_route(name, parameters, absolute)` checks the actual signature and expiration; pass `None` to omit the named-route comparison.
 
-`assert_header(name, value)` ignores ASCII letter case in the value. `assert_header_contains(name, value)` accepts one substring or a list of candidates. It passes when any nonempty candidate occurs in the first header value. The match is case-sensitive.
+`assert_header(name, value)` compares the first value exactly. `assert_header_contains(name, text)` matches a case-sensitive substring, including empty text. Both require a readable ASCII header value. Header names are case-insensitive, and `x-probe` and `x_probe` name separate fields. `assert_header_missing(name)` checks for the absence of a readable value. `assert_header_present(name)` checks whether the field exists, including when its value is empty or unreadable.
 
 `assert_streamed` and `assert_not_streamed` check the response type. `streamed_content` and `assert_streamed_content` also accept file responses. `assert_streamed_json_content` compares encoded bytes, including Unicode and slash escaping; it does not compare decoded JSON. Replacing response content clears the original stream or view metadata.
 

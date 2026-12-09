@@ -837,81 +837,39 @@ impl TestResponse {
         self.assert_status(StatusCode::OK)
     }
 
+    /// 精确比较首个可读取的响应头值。
     #[track_caller]
-    pub fn assert_header<'a>(
-        &self,
-        name: &str,
-        expected: impl Into<HeaderExpectation<'a>>,
-    ) -> &Self {
-        let actual = self.assertion_header(name);
-        if let Some(expected) = expected.into().0 {
-            assert!(
-                std::str::from_utf8(actual.as_bytes()).is_ok_and(|actual| {
-                    actual.eq_ignore_ascii_case(expected)
-                        || actual.to_lowercase() == expected.to_lowercase()
-                }),
-                "响应头 {name} 不匹配，实际 {actual:?}，预期 {expected:?}\n{}",
-                self.response_diagnostic()
-            );
-        }
-        self
-    }
-
-    #[track_caller]
-    pub fn assert_header_contains(&self, name: &str, values: impl Into<ContentValues>) -> &Self {
-        let actual = self.assertion_header(name);
-        let values = values.into().0;
+    pub fn assert_header(&self, name: &str, expected: &str) -> &Self {
         assert!(
-            values
-                .iter()
-                .filter(|value| !value.is_empty())
-                .any(|value| {
-                    actual
-                        .as_bytes()
-                        .windows(value.len())
-                        .any(|part| part == value.as_bytes())
-                }),
-            "响应头 {name} 不包含候选值 {values:?} 中的任何一项\n{}",
+            self.header(name) == Some(expected),
+            "响应头 {name} 不匹配，实际 {:?}，预期 {expected:?}\n{}",
+            self.headers.get(name),
             self.response_diagnostic()
         );
         self
     }
 
+    /// 检查首个可读取的响应头值是否包含指定文本。
+    #[track_caller]
+    pub fn assert_header_contains(&self, name: &str, text: &str) -> &Self {
+        assert!(
+            self.header(name)
+                .is_some_and(|actual| actual.contains(text)),
+            "响应头 {name} 的可读值不包含 {text:?}\n{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 检查响应缺少指定头字段的可读取值。
     #[track_caller]
     pub fn assert_header_missing(&self, name: &str) -> &Self {
         assert!(
-            self.header_for_assertion(name).is_none(),
-            "响应包含不应出现的头 {name}\n{}",
+            self.header(name).is_none(),
+            "响应包含不应出现的可读头 {name}\n{}",
             self.response_diagnostic()
         );
         self
-    }
-
-    #[track_caller]
-    fn assertion_header(&self, name: &str) -> &http::HeaderValue {
-        self.header_for_assertion(name)
-            .unwrap_or_else(|| panic!("响应缺少头 {name}\n{}", self.response_diagnostic()))
-    }
-
-    fn header_for_assertion(&self, name: &str) -> Option<&http::HeaderValue> {
-        self.headers.get(name).or_else(|| {
-            let normalize = |byte: u8| {
-                if byte == b'_' {
-                    b'-'
-                } else {
-                    byte.to_ascii_lowercase()
-                }
-            };
-            self.headers
-                .keys()
-                .find(|key| {
-                    key.as_str()
-                        .bytes()
-                        .map(normalize)
-                        .eq(name.bytes().map(normalize))
-                })
-                .and_then(|key| self.headers.get(key))
-        })
     }
 
     #[track_caller]
@@ -961,16 +919,8 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_successful_precognition(&self) -> &Self {
-        self.assert_no_content(None);
-        self.assert_header("precognition-success", None);
-        let actual = &self.headers["precognition-success"];
-        assert_eq!(
-            actual,
-            "true",
-            "预验证成功标记的值必须为 true\n{}",
-            self.response_diagnostic()
-        );
-        self
+        self.assert_no_content(None)
+            .assert_header("precognition-success", "true")
     }
 
     #[track_caller]
@@ -1310,23 +1260,4 @@ fn attachment_filename(disposition: &str) -> Option<String> {
         name.push(if ch == '\\' { chars.next()? } else { ch });
     }
     Some(name)
-}
-
-/// 响应头的预期文本；None 仅检查响应头存在。
-pub struct HeaderExpectation<'a>(Option<&'a str>);
-
-impl<'a> From<&'a str> for HeaderExpectation<'a> {
-    fn from(value: &'a str) -> Self {
-        Self(Some(value))
-    }
-}
-impl<'a> From<&'a String> for HeaderExpectation<'a> {
-    fn from(value: &'a String) -> Self {
-        Self(Some(value.as_str()))
-    }
-}
-impl<'a> From<Option<&'a str>> for HeaderExpectation<'a> {
-    fn from(value: Option<&'a str>) -> Self {
-        Self(value)
-    }
 }

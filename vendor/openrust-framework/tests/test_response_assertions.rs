@@ -25,6 +25,7 @@ fn response(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         headers.insert("x_legacy", "legacy".parse().unwrap());
         headers.insert("x-dual", "dashed".parse().unwrap());
         headers.insert("x_dual", "underscored".parse().unwrap());
+        headers.insert("x-empty", http::HeaderValue::from_static(""));
         headers.insert(
             "x-display",
             http::HeaderValue::from_bytes("CAFÉ".as_bytes()).unwrap(),
@@ -162,54 +163,57 @@ async fn status_groups_preserve_boundaries_and_header_assertions_reject_missing_
         );
     }
     let response = app.get("/200").await.unwrap();
+    let assert_header: for<'a> fn(&'a TestResponse, &str, &str) -> &'a TestResponse =
+        TestResponse::assert_header;
+    let assert_header_contains: for<'a> fn(&'a TestResponse, &str, &str) -> &'a TestResponse =
+        TestResponse::assert_header_contains;
+    assert_header(&response, "X-Probe", "present");
+    assert_header_contains(&response, "X-Probe", "rese");
     response
-        .assert_header("X-Probe", "present")
-        .assert_header("X-Probe", "PRESENT")
-        .assert_header_contains("X-Probe", "rese")
-        .assert_header_contains("X-Probe", ["", "PRESENT", "rese"])
-        .assert_header("x-display", "café")
-        .assert_header_contains("x-display", "FÉ")
-        .assert_header_contains("x-opaque", "suffix")
-        .assert_header("x-probe", &String::from("present"))
-        .assert_header("x-probe", None)
-        .assert_header("X_Probe", "present")
-        .assert_header_contains("x_probe", "rese")
-        .assert_header("X-Legacy", "legacy")
+        .assert_header_contains("x-probe", "")
+        .assert_header("x-empty", "")
+        .assert_header_contains("x-empty", "")
+        .assert_header_present("x-probe")
+        .assert_header_present("x-empty")
+        .assert_header_present("x-display")
+        .assert_header_present("x-opaque")
+        .assert_header_missing("x-display")
+        .assert_header_missing("x-opaque")
+        .assert_header_missing("x_probe")
+        .assert_header_missing("x-legacy")
+        .assert_header("X_Legacy", "legacy")
         .assert_header("x-dual", "dashed")
         .assert_header("x_dual", "underscored")
         .assert_header_missing("x-missing");
-    assert!(response.headers().get("x-legacy").is_none());
     fails(&response, |response| {
-        response.assert_header("missing", None);
+        response.assert_header_present("x-missing");
     });
-    fails(&response, |response| {
-        response.assert_header("x-probe", "wrong");
-    });
-    fails(&response, |response| {
-        response.assert_header("x-probe", "second");
-    });
-    for value in ["", "PRESENT", "absent", "second"] {
+    for value in ["PRESENT", "absent", "second"] {
+        fails(&response, |response| {
+            response.assert_header("x-probe", value);
+        });
         fails(&response, |response| {
             response.assert_header_contains("x-probe", value);
         });
     }
-    for values in [&[][..], ["", "second", "PRESENT"].as_slice()] {
+    for (name, text) in [
+        ("x-display", "CAFÉ"),
+        ("x-opaque", "suffix"),
+        ("x_probe", "present"),
+        ("x-missing", ""),
+    ] {
         fails(&response, |response| {
-            response.assert_header_contains("x-probe", values);
+            response.assert_header(name, text);
+        });
+        fails(&response, |response| {
+            response.assert_header_contains(name, text);
         });
     }
-    fails(&response, |response| {
-        response.assert_header_contains("x-missing", ["rese"]);
-    });
-    fails(&response, |response| {
-        response.assert_header_missing("X-Probe");
-    });
-    fails(&response, |response| {
-        response.assert_header_missing("X-Legacy");
-    });
-    fails(&response, |response| {
-        response.assert_header_contains("x_probe", "second");
-    });
+    for name in ["X-Probe", "x-empty", "X_Legacy"] {
+        fails(&response, |response| {
+            response.assert_header_missing(name);
+        });
+    }
 }
 
 #[tokio::test]

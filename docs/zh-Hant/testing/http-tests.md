@@ -173,7 +173,7 @@ download.assert_download("报告 7; \"final\".csv");
 
 ## 狀態與正文斷言
 
-`assert_successful`、`assert_client_error`、`assert_server_error` 檢查狀態範圍；`assert_created`、`assert_not_found`、`assert_unprocessable` 等具名斷言檢查準確狀態。`assert_no_content(None)` 檢查 204 及空正文；傳入 `Some(StatusCode::OK)` 可指定其他狀態。`assert_successful_precognition` 還要求成功回應標頭。`assert_header("x-probe", None)` 只檢查標頭存在，`assert_header_missing` 檢查不存在。
+`assert_successful`、`assert_client_error`、`assert_server_error` 檢查狀態範圍；`assert_created`、`assert_not_found`、`assert_unprocessable` 等具名斷言檢查準確狀態。`assert_no_content(None)` 檢查 204 及空正文；傳入 `Some(StatusCode::OK)` 可指定其他狀態。`assert_successful_precognition` 還要求成功回應標頭。使用 `assert_header_present("x-probe")` 檢查回應是否帶有該標頭。
 
 `assert_see`、`assert_dont_see` 接受字串或字串清單，並明確指定是否 HTML 轉義。`assert_see_html`、`assert_dont_see_html` 搜尋原始 HTML；`assert_see_in_order`、`assert_see_html_in_order` 要求值按順序出現。`assert_see_text`、`assert_dont_see_text`、`assert_see_text_in_order` 移除標籤、解碼 HTML401 實體並正規化空白後比對。HTML 順序斷言也會解碼實體。文字及順序斷言要求正文為有效 UTF-8。
 
@@ -383,7 +383,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_location(uri)` 透過應用程式 URL 產生器正規化雙方位址。`assert_redirect_contains(text)` 比對區分大小寫的子字串。送出請求時用 `.from("/form")` 設定 `Referer`，再用 `assert_redirect_back()` 檢查目標。`assert_redirect_back_with_errors(&["email"])` 也檢查指定欄位的驗證錯誤，`assert_redirect_back_without_errors()` 檢查預設錯誤包和 JSON 均無驗證錯誤。需要檢查具名工作階段錯誤包時，可鏈式呼叫 `assert_session_has_errors`。 `assert_redirect_to_route`、`assert_redirect_to_action` 接受明確的路由參數。`assert_redirect_to_named_signed_route(name, parameters, absolute)` 檢查真實簽章及到期時間；`name=None` 時不比較具名路由。
 
-`assert_header(name, value)` 比較值時忽略 ASCII 字母大小寫。`assert_header_contains(name, value)` 接受一個子字串或一組候選值。只要第一個同名回應標頭包含任一非空候選值，斷言就會通過，比對區分大小寫。
+`assert_header(name, value)` 精確比對第一個標頭值。`assert_header_contains(name, text)` 比對區分大小寫的子字串，允許傳入空字串。兩種斷言都要求標頭值可以讀作 ASCII 文字。標頭名稱不區分大小寫，`x-probe` 和 `x_probe` 是不同欄位。`assert_header_missing(name)` 檢查是否缺少可讀值。`assert_header_present(name)` 檢查欄位是否存在，包含空值和不可讀值。
 
 `assert_streamed`、`assert_not_streamed` 檢查回應類型。`streamed_content`、`assert_streamed_content` 同時支援檔案回應。`assert_streamed_json_content` 比較編碼位元組，包括 Unicode 與斜線跳脫，不比較解碼後的 JSON。替換回應本文會清除原串流或檢視中繼資料。
 

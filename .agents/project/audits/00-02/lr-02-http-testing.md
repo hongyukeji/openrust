@@ -104,6 +104,16 @@ WSL2 Linux x86_64／Rust 1.95.0 通过构建守卫运行 `cargo test --locked --
 
 同一源码启用 `inertia` 后运行 `cargo test --locked --offline -p openrust-framework --no-default-features --features inertia --test inertia_errors --test inertia_validation`，7 项通过，覆盖表单错误、会话错误包和异常重定向。macOS 本机与 REL-V01 最终组合留待平台验收。
 
+### 响应头精确值与存在性
+
+核对固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/response.rs`、`tests/testing.rs` 与 Testing 的响应头章节。旧版 `origin/v0.x` 的 `vendor/openrust/framework/src/testing/response.rs` 同样以 `HeaderValue::to_str` 检查精确文本。当前 `assert_header(name, value)` 和 `assert_header_contains(name, text)` 接收字符串切片，使用 `header` 读首个头值。头名称按 HTTP 规则忽略大小写，下划线和连字符分别寻址，值保留大小写。可读取的头支持空子串。存在断言读 HeaderMap，缺失断言检查可读取值，非 ASCII 头可通过两项检查。
+
+将 `assert_header(name, None)` 迁移到 `assert_header_present(name)`。精确文本入口替换 `HeaderExpectation`，多候选头断言可根据需要用 `header` 自行检查，原始字节可从 `headers()` 读取。预验证成功断言复用精确值比较，继续要求标记为 `true`。
+
+WSL2 Linux x86_64／Rust 1.95.0 使用构建守卫运行 `cargo test --locked --offline -p openrust-framework --no-default-features --test test_response_assertions --test test_response_metadata --test exception_handler_fake --test response_header_builders`。64 项实际通过，另 8 项 Worker 用例因缺少 MySQL／Redis 连接配置提前返回。实际 HTTP 覆盖带有空值、UTF-8、不可读字节、不同分隔符、重复值的响应头，同时验证响应构建器、预验证、断言诊断及真实 Artisan 异常回归。三语站点构建及两种挂载路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-response-headers/`。
+
+启用 `inertia` 运行 `cargo test --locked --offline -p openrust-framework --no-default-features --features inertia --test inertia_http --test inertia_errors --test inertia_validation`，15 项通过，覆盖缓存和 ETag、局部重载、表单与错误响应头。范围内的格式和 Git 差异检查通过。macOS 本机与 REL-V01 最终组合待平台验收。
+
 ## Cookie 与下载名称断言
 
 对照固定 Laravel Rust v0.1.3 的 TestResponse Cookie 与下载断言。新增 `assert_cookie(name, &str)` 和 `assert_download(&str)` 调用形式。直接传字符串时，Cookie 必须由当前响应写入且有效，值经现有 Cookie 与加密读取机制取得。下载断言从实际附件响应解析名称，优先采用有效的 UTF-8 `filename*`，并识别引号中的分号和转义。原有 `Some(&str)` 和 `None` 调用延续各自的值校验与存在性语义，`assert_plain_cookie` 保持原入口。

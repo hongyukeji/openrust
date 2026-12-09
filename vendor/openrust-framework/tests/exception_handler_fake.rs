@@ -275,7 +275,7 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     assert!(detail.contains("fake-http"));
     for check in [
         (|response: &openrust::testing::TestResponse| {
-            response.assert_header("x-missing", None);
+            response.assert_header_present("x-missing");
         }) as fn(&openrust::testing::TestResponse),
         |response| {
             response.assert_header("content-type", "text/fixture");
