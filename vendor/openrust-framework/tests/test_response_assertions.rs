@@ -2,7 +2,7 @@ use openrust::{
     foundation::configuration::Routing,
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     support::facades::Route,
-    testing::{SessionExpectation, TestApp, TestResponse},
+    testing::{ResponseCaptureOptions, SessionExpectation, TestApp, TestResponse},
 };
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -222,30 +222,46 @@ async fn no_content_and_precognition_require_status_body_and_success_header() {
     app.get("/204")
         .await
         .unwrap()
-        .assert_no_content(None)
+        .assert_no_content()
         .assert_successful_precognition();
-    app.get("/200/0")
-        .await
-        .unwrap()
-        .assert_no_content(Some(StatusCode::OK));
     for path in [
         "/204/no-header",
         "/204/wrong-header",
         "/204/uppercase-header",
     ] {
         let response = app.get(path).await.unwrap();
-        response.assert_no_content(None);
+        response.assert_no_content();
         fails(&response, |response| {
             response.assert_successful_precognition();
         });
     }
-    let text = app.get("/200/text").await.unwrap();
-    fails(&text, |response| {
-        response.assert_no_content(Some(StatusCode::OK));
-    });
+    app.get("/204/text").await.unwrap().assert_no_content();
+    for body in ["text", "0", " "] {
+        let response = TestResponse::from_base_response(
+            Response::from(body)
+                .with_status(StatusCode::NO_CONTENT)
+                .header(
+                    http::HeaderName::from_static("precognition-success"),
+                    http::HeaderValue::from_static("true"),
+                ),
+            ResponseCaptureOptions::default(),
+        )
+        .await
+        .unwrap();
+        response
+            .assert_status(StatusCode::NO_CONTENT)
+            .assert_content(body);
+        fails(&response, |response| {
+            response.assert_no_content();
+        });
+        fails(&response, |response| {
+            response.assert_successful_precognition();
+        });
+    }
     let wrong_status = app.get("/200").await.unwrap();
+    wrong_status.assert_ok().assert_content("");
     fails(&wrong_status, |response| {
-        response.assert_no_content(None);
+        response.assert_no_content();
     });
     fails(&wrong_status, |response| {
         response.assert_successful_precognition();
@@ -1899,7 +1915,7 @@ async fn validation_assertions_handle_empty_responses_and_report_actual_errors()
     let mut app = app();
     let empty = app.get("/empty-json").await.unwrap();
     empty
-        .assert_no_content(None)
+        .assert_no_content()
         .assert_json_missing_validation_errors(Some(&["email"]), "errors")
         .assert_valid_at(None, "default", "errors");
     fails(&empty, |response| {

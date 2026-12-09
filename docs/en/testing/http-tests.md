@@ -173,7 +173,7 @@ Existing optional arguments remain available. `assert_cookie(name, Some(text))` 
 
 ## Status and body assertions
 
-Use `assert_successful`, `assert_client_error`, and `assert_server_error` for status ranges, or a named assertion such as `assert_created`, `assert_not_found`, and `assert_unprocessable` for an exact status. `assert_no_content(None)` checks status 204 and an empty body; pass `Some(StatusCode::OK)` to select another status. `assert_successful_precognition` also requires the success header. Use `assert_header_present("x-probe")` to check whether the response carries the header.
+Use `assert_successful`, `assert_client_error`, and `assert_server_error` for status ranges, or a named assertion such as `assert_created`, `assert_not_found`, and `assert_unprocessable` for an exact status. `assert_no_content()` requires status 204 and a zero-byte body. For a different status, chain `assert_status(status).assert_content("")`. `assert_successful_precognition` also requires the success header. Use `assert_header_present("x-probe")` to check whether the response carries the header.
 
 `assert_see` and `assert_dont_see` accept a string or string list and an explicit HTML escaping flag. `assert_see_html` and `assert_dont_see_html` search raw HTML. `assert_see_in_order` and `assert_see_html_in_order` require the values in order. The `assert_see_text`, `assert_dont_see_text`, and `assert_see_text_in_order` variants remove tags, decode HTML401 entities, and normalize whitespace before matching. Ordered HTML matching decodes entities. Text and ordered assertions require valid UTF-8.
 

@@ -28,6 +28,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
+- [x] **204 空正文与状态断言**。对齐无参数入口并复核具名和状态范围断言。完成 WSL2 HTTP、直接响应捕获及三语验收，macOS 与最终组合进入平台验收。 [空正文验收](audits/00-02/lr-02-http-testing.md#204-空正文断言)
+
 - [x] **响应头断言**。精确值和子串使用首个可读值，存在性检查覆盖不可读和空值。完成 WSL2 Linux HTTP 及三语验收，macOS 与最终组合进入平台验收。 [响应头验收](audits/00-02/lr-02-http-testing.md#响应头精确值与存在性)
 
 - [x] **处理器签名重定向断言**。对齐上游两参数入口，迁移三参数具名调用，完成 WSL2 Linux 实际 HTTP、Artisan 和三语文档验收。macOS 与最终组合进入平台验收。 [签名重定向验收](audits/00-02/lr-02-http-testing.md#处理器签名重定向契约)

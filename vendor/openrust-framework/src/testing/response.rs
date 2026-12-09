@@ -905,12 +905,12 @@ impl TestResponse {
         self
     }
 
+    /// 断言响应状态为 204，且正文没有任何字节。
     #[track_caller]
-    pub fn assert_no_content(&self, status: Option<StatusCode>) -> &Self {
-        self.assert_status(status.unwrap_or(StatusCode::NO_CONTENT));
-        // PHPUnit 对字符串采用 PHP empty 语义，字符串 0 同样为空。
+    pub fn assert_no_content(&self) -> &Self {
+        self.assert_status(StatusCode::NO_CONTENT);
         assert!(
-            self.body.is_empty() || self.body.as_ref() == b"0",
+            self.body.is_empty(),
             "响应正文不为空{}",
             self.response_diagnostic()
         );
@@ -919,7 +919,7 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_successful_precognition(&self) -> &Self {
-        self.assert_no_content(None)
+        self.assert_no_content()
             .assert_header("precognition-success", "true")
     }
 

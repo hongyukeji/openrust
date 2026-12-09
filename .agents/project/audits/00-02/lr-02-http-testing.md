@@ -114,6 +114,16 @@ WSL2 Linux x86_64／Rust 1.95.0 使用构建守卫运行 `cargo test --locked --
 
 启用 `inertia` 运行 `cargo test --locked --offline -p openrust-framework --no-default-features --features inertia --test inertia_http --test inertia_errors --test inertia_validation`，15 项通过，覆盖缓存和 ETag、局部重载、表单与错误响应头。范围内的格式和 Git 差异检查通过。macOS 本机与 REL-V01 最终组合待平台验收。
 
+### 204 空正文断言
+
+固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/response.rs`、`tests/testing.rs` 和 Testing 状态章节规定 `assert_no_content()` 要求 204 和零字节正文。旧版 `origin/v0.x` 提供通用状态断言。复查固定框架的 `IntoStatusCode` 入口、24 个具名状态断言及 2xx、4xx、5xx 边界，本地入口已由状态消费者覆盖。
+
+迁移旧可选状态参数。需要对其他状态检查空正文时使用 `assert_status(status).assert_content("")`。`assert_successful_precognition` 使用同一 204 空正文条件后检查成功标记。框架的闪存响应与 AI 扩展的本地 HTTP 消费者同步迁移。
+
+首轮用路由夹具发送带正文的 204 时，HTTP 内核按状态清除了正文。保留这条实际 HTTP 验收，并用公开的 `TestResponse::from_base_response` 捕获未经内核清理的响应，逐一拒绝普通文本、空格和 `0`。空正文的 200 也会拒绝。WSL2 Linux x86_64／Rust 1.95.0 通过构建守卫运行 `cargo test --locked --offline -p openrust-framework --no-default-features --test test_response_assertions --test native_response_flash --test exception_handler_fake`，49 项实际通过，另 8 项 Worker 因 MySQL／Redis 连接配置缺失提前返回。三语站点构建和两种挂载路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-no-content/`。
+
+`cargo test --locked --offline -p openrust-ai --test live native_responses_websocket_uses_the_named_connection -- --exact` 通过本地 HTTP 路由及回环 WebSocket 服务验收迁移后的 204 断言。范围格式与 Git 差异检查通过。macOS 本机与 REL-V01 最终组合待平台验收。
+
 ## Cookie 与下载名称断言
 
 对照固定 Laravel Rust v0.1.3 的 TestResponse Cookie 与下载断言。新增 `assert_cookie(name, &str)` 和 `assert_download(&str)` 调用形式。直接传字符串时，Cookie 必须由当前响应写入且有效，值经现有 Cookie 与加密读取机制取得。下载断言从实际附件响应解析名称，优先采用有效的 UTF-8 `filename*`，并识别引号中的分号和转义。原有 `Some(&str)` 和 `None` 调用延续各自的值校验与存在性语义，`assert_plain_cookie` 保持原入口。

@@ -119,9 +119,7 @@ async fn native_responses_websocket_uses_the_named_connection()
         app.root().join(".env.testing"),
         format!("RESPONSES_FIXTURE_ADDRESS={address}\nLIVE_FIXTURE_KEY=fixture-key\n"),
     )?;
-    app.get("/responses-socket-test")
-        .await?
-        .assert_no_content(None);
+    app.get("/responses-socket-test").await?.assert_no_content();
     fixture.await?;
     Ok(())
 }

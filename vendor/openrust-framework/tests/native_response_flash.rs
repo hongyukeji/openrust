@@ -109,7 +109,7 @@ async fn response_flash_crosses_exactly_one_request_in_the_same_web_session() {
         )
         .await
         .unwrap();
-    rejected_flash.assert_no_content(None);
+    rejected_flash.assert_no_content();
     assert!(!rejected_flash.headers().contains_key("set-cookie"));
     app.call(cookie_read())
         .await

@@ -173,7 +173,7 @@ download.assert_download("报告 7; \"final\".csv");
 
 ## 状态与正文断言
 
-`assert_successful`、`assert_client_error`、`assert_server_error` 检查状态范围；`assert_created`、`assert_not_found`、`assert_unprocessable` 等具名断言检查准确状态。`assert_no_content(None)` 检查 204 及空正文；传入 `Some(StatusCode::OK)` 可指定其他状态。`assert_successful_precognition` 还要求成功响应头。使用 `assert_header_present("x-probe")` 检查响应是否携带该头字段。
+`assert_successful`、`assert_client_error`、`assert_server_error` 检查状态范围；`assert_created`、`assert_not_found`、`assert_unprocessable` 等具名断言检查准确状态。`assert_no_content()` 要求状态为 204 且正文为零字节。检查其他状态的空正文时，可链式调用 `assert_status(status).assert_content("")`。`assert_successful_precognition` 还要求成功响应头。使用 `assert_header_present("x-probe")` 检查响应是否携带该头字段。
 
 `assert_see`、`assert_dont_see` 接受字符串或字符串列表，并显式指定是否 HTML 转义。`assert_see_html`、`assert_dont_see_html` 搜索原始 HTML；`assert_see_in_order`、`assert_see_html_in_order` 要求值按顺序出现。`assert_see_text`、`assert_dont_see_text`、`assert_see_text_in_order` 移除标签、解码 HTML401 实体并归一空白后匹配。HTML 顺序断言也会解码实体。文本及顺序断言要求正文为有效 UTF-8。
 

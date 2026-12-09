@@ -350,7 +350,7 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
         |response| response.assert_view_is("unexpected"),
         openrust::testing::TestResponse::assert_client_error,
         openrust::testing::TestResponse::assert_streamed,
-        |response| response.assert_no_content(Some(StatusCode::INTERNAL_SERVER_ERROR)),
+        openrust::testing::TestResponse::assert_no_content,
         |response| response.assert_content("unexpected body"),
         |response| response.assert_exact_json(&serde_json::json!({"unexpected": true})),
     ];
