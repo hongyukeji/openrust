@@ -891,7 +891,7 @@ async fn json_assertions_reject_invalid_roots_before_checking_paths() {
         );
         if valid_for_assertions {
             response.assert_json_missing_path_php("absent");
-            response.assert_json_path_where("absent", serde_json::Value::is_null);
+            response.assert_json_path_where_php("absent", serde_json::Value::is_null);
             assert!(response.json_at(Some("absent")).unwrap().is_null());
             assert_eq!(response.collect(None).unwrap().count(), 1);
         } else {
@@ -913,7 +913,7 @@ async fn json_assertions_reject_invalid_roots_before_checking_paths() {
             });
             let called = std::cell::Cell::new(false);
             fails(&response, |response| {
-                response.assert_json_path_where("absent", |_| {
+                response.assert_json_path_where_php("absent", |_| {
                     called.set(true);
                     true
                 });
@@ -1506,7 +1506,7 @@ async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
                     response.assert_json_php(&arguments[0], arguments[1].as_bool().unwrap());
                 }
                 "assertJsonPath" => {
-                    response.assert_json_path(arguments[0].as_str().unwrap(), &arguments[1]);
+                    response.assert_json_path_php(arguments[0].as_str().unwrap(), &arguments[1]);
                 }
                 "assertJsonPathCanonicalizing" => {
                     response.assert_json_path_canonicalizing(
@@ -1546,7 +1546,9 @@ async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
                     response.assert_exact_json_php(&arguments[0]);
                 }
                 "assertJsonPaths" => {
-                    response.assert_json_paths(arguments[0].as_object().unwrap());
+                    for (path, expected) in arguments[0].as_object().unwrap() {
+                        response.assert_json_path_php(path, expected);
+                    }
                 }
                 "assertJsonPathsCanonicalizing" => {
                     response.assert_json_paths_canonicalizing(arguments[0].as_object().unwrap());
@@ -1884,17 +1886,17 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         .unwrap()
         .assert_ok()
         .assert_json_path("email", &serde_json::json!("ada@example.test"))
-        .assert_json_path_where("email", |value| value.as_str() == Some("ada@example.test"))
-        .assert_json_path_where("absent", serde_json::Value::is_null)
+        .assert_json_path_where("email", |email: String| email == "ada@example.test")
+        .assert_json_missing_path("absent")
         .assert_session_missing_input("email")
         .assert_session_has_no_errors();
     let response = app.call(request()).await.unwrap();
     response
         .assert_json_path("email", &serde_json::Value::Null)
-        .assert_json_path_where("email", serde_json::Value::is_null)
+        .assert_json_path_where("email", |email: Option<String>| email.is_none())
         .assert_session_missing_input("email");
     fails(&response, |response| {
-        response.assert_json_path_where("email", serde_json::Value::is_string);
+        response.assert_json_path_where("email", |_: String| true);
     });
 }
 

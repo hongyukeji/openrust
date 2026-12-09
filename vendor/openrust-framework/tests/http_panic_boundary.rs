@@ -101,17 +101,11 @@ async fn debug_panics_in_global_and_group_middleware_have_the_actual_origin() {
             .await;
         response
             .assert_status(500)
-            .assert_json_path_where("message", |value| {
-                value
-                    .as_str()
-                    .is_some_and(|message_text| message_text.ends_with(message))
+            .assert_json_path_where("message", |value: String| value.ends_with(message))
+            .assert_json_path_where("file", |file: String| {
+                file.ends_with("tests/http_panic_boundary.rs")
             })
-            .assert_json_path_where("file", |value| {
-                value
-                    .as_str()
-                    .is_some_and(|file| file.ends_with("tests/http_panic_boundary.rs"))
-            })
-            .assert_json_path_where("line", |value| value.as_u64().is_some_and(|line| line > 0))
+            .assert_json_path_where("line", |line: u64| line > 0)
             .assert_json_path("error", &json!(std::any::type_name::<Panic>()))
             .assert_json_path("causes", &json!([]))
             .assert_reported::<Panic>();
@@ -194,12 +188,10 @@ async fn debug_responder_panic_returns_minimal_json_even_for_html_requests() {
     response
         .assert_status(500)
         .assert_header("content-type", "application/json")
-        .assert_json_path_where("message", |message| {
-            message.as_str().is_some_and(|message| {
-                message.starts_with("panic at ")
-                    && message.contains("tests/http_panic_boundary.rs:")
-                    && message.ends_with(": async responder fixture")
-            })
+        .assert_json_path_where("message", |message: String| {
+            message.starts_with("panic at ")
+                && message.contains("tests/http_panic_boundary.rs:")
+                && message.ends_with(": async responder fixture")
         })
         .assert_error::<Panic>()
         .assert_reported::<Panic>();

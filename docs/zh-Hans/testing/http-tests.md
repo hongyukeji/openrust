@@ -194,7 +194,7 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 
 `assert_json_fragment(fragment)` 搜索一个包含完整片段的 JSON 值。数组按位置匹配，标量按类型和值匹配。`assert_json_missing(fragment)` 检查片段在整份文档中缺失。`assert_json_fragments` 独立检查多个片段。需要按 PHP 规则逐键比较时，使用 `assert_json_fragment_php`、`assert_json_missing_php` 或 `assert_json_missing_exact`。
 
-`assert_json_path`、`assert_json_paths` 按点路径严格比较值和类型，缺失路径解析为 null。需要忽略列表顺序时使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批量路径预期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path` 和 `assert_json_missing_paths` 检查具体点路径是否缺失。显式 `null` 算作存在。通配符路径使用 `assert_json_missing_path_php`。`assert_json_structure` 检查必需字段；`assert_exact_json_structure` 还拒绝声明层级中的额外字段。列表项目结构可写为 `{"data":{"*":["id"]}}`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 区分解码后的列表与关联结构；空对象按空列表处理。 字段名含点号时，使用 `assert_json_is_array_at_segments` 或 `assert_json_is_object_at_segments`。
+`assert_json_path(path, expected)` 序列化预期值，并按具体点路径比较 JSON 的类型和值。`assert_json_paths` 对多个路径执行相同的比较。需要把缺失值按 null 处理时，使用 `assert_json_path_php`。需要忽略列表顺序时使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批量路径预期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path` 和 `assert_json_missing_paths` 检查具体点路径是否缺失。显式 `null` 算作存在。通配符路径使用 `assert_json_missing_path_php`。`assert_json_structure` 检查必需字段；`assert_exact_json_structure` 还拒绝声明层级中的额外字段。列表项目结构可写为 `{"data":{"*":["id"]}}`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 区分解码后的列表与关联结构；空对象按空列表处理。 字段名含点号时，使用 `assert_json_is_array_at_segments` 或 `assert_json_is_object_at_segments`。
 
 用 `assert_json_with` 在类型化闭包中链式检查字段。用 `has_scope` 进入嵌套对象或列表，再用 `first` 或 `each` 检查列表项。根对象和嵌套层需要检查所有字段，也可以调用 `etc()` 允许当前层有额外字段。
 
@@ -214,7 +214,7 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 
 用 `when` 或 `unless` 按条件执行断言，用 `when_else` 或 `unless_else` 提供另一个分支。闭包沿用当前断言层。
 
-使用 `assert_json_path_where` 对 JSON 路径的值执行类型化条件断言。缺失路径和显式空值均向条件传入 `Value::Null`。
+使用 `assert_json_path_where("meta.total", |total: u64| total > 0)` 先反序列化字段，再检查条件。路径缺失或类型无法反序列化时立即失败。显式 `null` 可在 `Option<T>` 条件中读取为 `None`。
 
 `json_at(Some("data.items"))` 从解码后的响应读取指定路径。用 `collect(None)` 将整个响应转换为保留键的集合，或用 `collect(Some("data.items"))` 转换指定路径。JSON 格式无效或根值为 `null` 或 `false` 时，两种方法都会返回错误。有效响应中的缺失或空值路径转换为空集合。 字段名含点号时，使用 `collect_at_segments(&["data", "a.b"])`。
 

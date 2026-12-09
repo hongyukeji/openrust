@@ -300,12 +300,10 @@ async fn native_debug_diagnostics_include_type_and_origin_in_json() {
         .await
         .assert_status(500)
         .assert_json_path("error", &json!(std::any::type_name::<PrivateFailure>()))
-        .assert_json_path_where("file", |value| {
-            value
-                .as_str()
-                .is_some_and(|file| file.ends_with("tests/native_error.rs"))
+        .assert_json_path_where("file", |file: String| {
+            file.ends_with("tests/native_error.rs")
         })
-        .assert_json_path_where("line", |value| value.as_u64().is_some_and(|line| line > 0))
+        .assert_json_path_where("line", |line: u64| line > 0)
         .assert_json_path("causes.0", &json!("内部服务凭据查找失败"));
 
     MakesHttpRequests::get(fixture.app(), "/api/diagnostics")

@@ -169,6 +169,44 @@ async fn fragments_and_missing_paths_use_the_same_json_tree() {
 }
 
 #[tokio::test]
+async fn field_assertions_distinguish_absence_null_and_deserialization_failure() {
+    let mut app = app();
+    let users = app.get("/api/users").await.unwrap();
+    users
+        .assert_json_path("data.0.id", 1)
+        .assert_json_path("meta.cursor", Option::<String>::None)
+        .assert_json_path_where("meta.total", |count: u64| count == 2)
+        .assert_json_path_where("meta.cursor", |cursor: Option<String>| cursor.is_none());
+    fails(&users, "缺少路径", |r| {
+        r.assert_json_path("meta.absent", json!(null))
+    });
+    fails(&users, "缺少路径", |r| {
+        r.assert_json_path("data.*.id", [1, 2])
+    });
+    fails(&users, "不匹配", |r| {
+        r.assert_json_path("data.0.id", "1")
+    });
+    fails(&users, "未满足断言条件", |r| {
+        r.assert_json_path_where("meta.total", |count: u64| count == 3)
+    });
+    for (path, message) in [("meta.total", "无法反序列化"), ("meta.absent", "缺少路径")] {
+        fails(&users, message, |r| {
+            r.assert_json_path_where(path, |_: Option<String>| {
+                panic!("路径查找或反序列化失败时不应执行谓词")
+            })
+        });
+    }
+    let scalar = app.get("/api/false").await.unwrap();
+    scalar
+        .assert_json_path("", false)
+        .assert_json_path_where("", |value: bool| !value);
+    let invalid = app.get("/api/bad").await.unwrap();
+    fails(&invalid, "不是有效 JSON", |r| {
+        r.assert_json_path("", false)
+    });
+}
+
+#[tokio::test]
 async fn serialized_assertions_keep_json_document_types_and_array_positions() {
     #[derive(Serialize)]
     struct User<'a> {

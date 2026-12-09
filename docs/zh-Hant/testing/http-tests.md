@@ -194,7 +194,7 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 
 `assert_json_fragment(fragment)` 搜尋一個包含完整片段的 JSON 值。陣列按位置比對，純量按型別和值比對。`assert_json_missing(fragment)` 檢查片段在整份文件中缺失。`assert_json_fragments` 獨立檢查多個片段。需要按 PHP 規則逐鍵比對時，使用 `assert_json_fragment_php`、`assert_json_missing_php` 或 `assert_json_missing_exact`。
 
-`assert_json_path`、`assert_json_paths` 按點路徑嚴格比較值和型別，缺失路徑解析為 null。需要忽略清單順序時使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批次路徑預期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path` 和 `assert_json_missing_paths` 檢查具體點路徑是否缺失。明確的 `null` 算作存在。萬用字元路徑使用 `assert_json_missing_path_php`。`assert_json_structure` 檢查必要欄位；`assert_exact_json_structure` 還拒絕宣告層級中的額外欄位。清單項目結構可寫為 `{"data":{"*":["id"]}}`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 區分解碼後的清單與關聯結構；空物件按空清單處理。 欄位名稱含點號時，使用 `assert_json_is_array_at_segments` 或 `assert_json_is_object_at_segments`。
+`assert_json_path(path, expected)` 序列化預期值，並按具體點路徑比對 JSON 的型別和值。`assert_json_paths` 對多個路徑執行相同比對。需要把缺少的值當作 null 處理時，使用 `assert_json_path_php`。需要忽略清單順序時使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批次路徑預期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path` 和 `assert_json_missing_paths` 檢查具體點路徑是否缺失。明確的 `null` 算作存在。萬用字元路徑使用 `assert_json_missing_path_php`。`assert_json_structure` 檢查必要欄位；`assert_exact_json_structure` 還拒絕宣告層級中的額外欄位。清單項目結構可寫為 `{"data":{"*":["id"]}}`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 區分解碼後的清單與關聯結構；空物件按空清單處理。 欄位名稱含點號時，使用 `assert_json_is_array_at_segments` 或 `assert_json_is_object_at_segments`。
 
 用 `assert_json_with` 在型別化閉包中鏈式檢查欄位。用 `has_scope` 進入巢狀物件或清單，再用 `first` 或 `each` 檢查清單項目。根物件和巢狀層需要檢查所有欄位，也可以呼叫 `etc()` 允許目前層級有額外欄位。
 
@@ -214,7 +214,7 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 
 用 `when` 或 `unless` 依條件執行斷言，用 `when_else` 或 `unless_else` 提供另一個分支。閉包沿用目前的斷言層級。
 
-使用 `assert_json_path_where` 對 JSON 路徑的值執行型別化條件斷言。缺少路徑或明確空值時，條件會收到 `Value::Null`。
+使用 `assert_json_path_where("meta.total", |total: u64| total > 0)` 先反序列化欄位，再檢查條件。路徑缺失或型別無法反序列化時立即失敗。明確的 `null` 可在 `Option<T>` 條件中讀取為 `None`。
 
 `json_at(Some("data.items"))` 從解碼後的回應讀取指定路徑。用 `collect(None)` 將整份回應轉為保留鍵的集合，或用 `collect(Some("data.items"))` 轉換指定路徑。JSON 格式無效或根值為 `null` 或 `false` 時，兩種方法都會回傳錯誤。有效回應中的缺少或空值路徑轉換為空集合。 欄位名稱含點號時，使用 `collect_at_segments(&["data", "a.b"])`。
 

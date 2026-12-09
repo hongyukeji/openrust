@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+TestResponse 的 JSON 字段值与类型化谓词已按固定 Rust 基线验证，覆盖缺失、显式 null、字段类型和条件失败。基础、Inertia 错误响应和三语文档均通过 WSL2 验收。 [JSON 字段验收](audits/00-02/lr-02-http-testing.md#json-字段值与类型化谓词)
+
 TestResponse 的 JSON 片段与路径缺失断言已按固定 Rust 基线验证。片段在同一 JSON 节点内比较，显式 null 算作路径存在。基础框架、Inertia 导航和三语文档均通过 WSL2 验收。 [JSON 片段验收](audits/00-02/lr-02-http-testing.md#json-片段与路径缺失)
 
 TestResponse 的严格 JSON 子集、完整比较、相似比较与根计数已按固定上游入口验证。基础、Inertia 与 Chat 消费者和三语文档已通过 WSL2 验收。 [JSON 比较验收](audits/00-02/lr-02-http-testing.md#严格-json-比较与根计数)

@@ -138,8 +138,23 @@ impl TestResponse {
         self
     }
 
+    /// 严格比较具体点路径上的 JSON 值，缺失路径与显式 null 不同。
     #[track_caller]
-    pub fn assert_json_path(&self, path: &str, expected: &serde_json::Value) -> &Self {
+    pub fn assert_json_path(&self, path: &str, expected: impl serde::Serialize) -> &Self {
+        let actual = self.assertion_value_at_path(path);
+        let expected = self.serialize_expectation(expected);
+        assert_eq!(
+            actual,
+            &expected,
+            "JSON 路径 {path:?} 不匹配{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 按 PHP 点路径规则比较，缺失路径按 null 处理。
+    #[track_caller]
+    pub fn assert_json_path_php(&self, path: &str, expected: &serde_json::Value) -> &Self {
         let actual = crate::support::data_get(self.json_value(), Some(path))
             .unwrap_or(serde_json::Value::Null);
         self.check_json_path(path, &actual, expected)
@@ -171,8 +186,37 @@ impl TestResponse {
         self
     }
 
+    /// 将路径上的值反序列化为指定类型，再执行谓词。
     #[track_caller]
-    pub fn assert_json_path_where(
+    pub fn assert_json_path_where<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+        predicate: impl FnOnce(T) -> bool,
+    ) -> &Self {
+        let actual = self.assertion_value_at_path(path);
+        let value = serde_json::from_value(actual.clone()).unwrap_or_else(|error| {
+            panic!(
+                "JSON 路径 {path:?} 无法反序列化，{error}{}",
+                self.response_diagnostic()
+            )
+        });
+        assert!(
+            predicate(value),
+            "JSON 路径 {path:?} 未满足断言条件{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    #[track_caller]
+    fn assertion_value_at_path(&self, path: &str) -> &serde_json::Value {
+        super::json_assertions::value_at_path(self.assertion_json_document(), path)
+            .unwrap_or_else(|| panic!("JSON 缺少路径 {path:?}{}", self.response_diagnostic()))
+    }
+
+    /// 按 PHP 点路径规则读取值，再把 JSON 引用传给谓词。
+    #[track_caller]
+    pub fn assert_json_path_where_php(
         &self,
         path: &str,
         predicate: impl FnOnce(&serde_json::Value) -> bool,
