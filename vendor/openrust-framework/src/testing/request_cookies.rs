@@ -80,7 +80,7 @@ impl RequestCookies {
             {
                 continue;
             }
-            if received.removed || received.expires.is_some_and(|expires| expires <= now) {
+            if received.removed || received.expires.is_some_and(|expires| expires < now) {
                 self.0.remove(&received.name);
                 continue;
             }
@@ -103,7 +103,7 @@ impl RequestCookies {
         let mut values = Vec::new();
         let mut plaintext = HashSet::new();
         for (name, cookie) in &self.0 {
-            if cookie.expires.is_some_and(|expires| expires <= now) {
+            if cookie.expires.is_some_and(|expires| expires < now) {
                 continue;
             }
             values.push(cookie.wire.as_str());

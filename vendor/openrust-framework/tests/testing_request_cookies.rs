@@ -326,6 +326,20 @@ async fn native_cookie_replay_distinguishes_empty_values_from_removals() {
     );
     let zero = MakesHttpRequests::get(app, "/cookies/native/zero").await;
     zero.assert_cookie_expired("theme");
+    fixture.travel_to(time("1969-11-24T12:30:00Z"));
+    let at_expiry = MakesHttpRequests::get(app, "/cookies/native/past").await;
+    at_expiry.assert_cookie("theme", "old");
+    for (instant, value) in [
+        ("1969-11-24T12:30:00Z", json!("old")),
+        ("1969-11-24T12:30:01Z", json!(null)),
+    ] {
+        fixture.travel_to(time(instant));
+        MakesHttpRequests::get(app, "/cookies/current")
+            .with_cookies_from(&at_expiry)
+            .await
+            .assert_json_path("theme", &value);
+    }
+    fixture.travel_to(time("2026-01-31T18:12:00Z"));
     let redirect = MakesHttpRequests::get(app, "/cookies/native/redirect-delete")
         .with_cookies_from(&empty)
         .follow_redirects()

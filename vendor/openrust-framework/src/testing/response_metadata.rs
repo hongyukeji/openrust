@@ -346,13 +346,8 @@ impl TestResponse {
         let (expires, max_age) = Self::cookie_lifetime(cookie);
         let expires = self.cookie_expiration(expires, max_age);
         let removed = max_age.is_some_and(|age| age <= 0)
-            || expires.is_some_and(|time| time <= self.response_time);
+            || expires.is_some_and(|time| time < self.response_time);
         (expires, removed)
-    }
-
-    fn cookie_is_expired(&self, cookie: &str) -> bool {
-        let (expires, removed) = self.cookie_expiration_at_receipt(cookie);
-        removed || expires.is_some_and(|time| time <= self.assertion_time())
     }
 
     pub(super) fn decode_cookie_value(header: &str) -> Result<Cow<'_, str>, CookieError> {
@@ -439,26 +434,29 @@ impl TestResponse {
         self
     }
 
+    /// 检查响应在接收时发出了删除 Cookie 的指令。
     #[track_caller]
     pub fn assert_cookie_expired(&self, name: &str) -> &Self {
         let cookie = self
             .raw_cookie(name)
             .unwrap_or_else(|| panic!("响应缺少 Cookie {name}{}", self.response_diagnostic()));
         assert!(
-            self.cookie_is_expired(cookie),
-            "Cookie {name} 尚未过期{}",
+            self.cookie_expiration_at_receipt(cookie).1,
+            "响应没有删除 Cookie {name}{}",
             self.response_diagnostic()
         );
         self
     }
 
+    /// 检查响应 Cookie 在当前测试时钟下仍可使用。
     #[track_caller]
     pub fn assert_cookie_not_expired(&self, name: &str) -> &Self {
         let cookie = self
             .raw_cookie(name)
             .unwrap_or_else(|| panic!("响应缺少 Cookie {name}{}", self.response_diagnostic()));
+        let (expires, removed) = self.cookie_expiration_at_receipt(cookie);
         assert!(
-            !self.cookie_is_expired(cookie),
+            !removed && expires.is_none_or(|time| time >= self.assertion_time()),
             "Cookie {name} 已过期{}",
             self.response_diagnostic()
         );

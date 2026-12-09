@@ -124,8 +124,9 @@ fn cookie_response(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             "session=x; Path=/",
             "short=x; Max-Age=120; Path=/",
             "gone=x; Max-Age=-10; Path=/",
+            "at-receipt=x; Expires=Sun, 22 Nov 2026 01:00:00 GMT; Path=/",
             "deleted=x; Max-Age=0; Expires=Sat, 01 Jan 2000 00:00:00 GMT; Path=/",
-            "overridden=x; Expires=Fri, 01 Jan 2100 00:00:00 GMT; Max-Age=-10; Path=/",
+            "overridden=x; Expires=Fri, 01 Jan 2100 00:00:00 GMT; Max-Age=0; Path=/",
             "renewed=x; Max-Age=120; Expires=Sat, 01 Jan 2000 00:00:00 GMT; Path=/",
             "quoted=x; Expires = \"Sat, 01 Jan 2000 00:00:00 GMT\"; Path=/",
             "spaced=x; Max-Age = 120; Path=/",
@@ -1066,7 +1067,7 @@ async fn json_response_encoding_matches_actual_fixed_json_and_streamed_json_resp
 }
 
 #[tokio::test]
-async fn cookie_max_age_is_anchored_to_response_time_and_assertions_follow_the_live_test_clock() {
+async fn cookie_removal_is_anchored_to_receipt_and_current_expiration_uses_the_test_clock() {
     let mut app = app();
     let instant = |text: &str| {
         openrust::support::Date::from_utc(
@@ -1076,11 +1077,14 @@ async fn cookie_max_age_is_anchored_to_response_time_and_assertions_follow_the_l
     };
     app.travel_to(instant("2026-11-22T01:00:00Z"));
     let response = app.get("/api/cookies").await.unwrap();
-    response.assert_cookie_not_expired("short");
     response
+        .assert_cookie_not_expired("short")
+        .assert_cookie("at-receipt", "x")
+        .assert_cookie_not_expired("at-receipt")
         .assert_cookie_expired("quoted")
         .assert_cookie_expired("deleted")
         .assert_cookie_expired("overridden")
+        .assert_cookie_expired("gone")
         .assert_cookie_not_expired("renewed")
         .assert_cookie_not_expired("spaced");
     for (name, same_expiry_as) in [("deleted", "old"), ("renewed", "short")] {
@@ -1105,17 +1109,32 @@ async fn cookie_max_age_is_anchored_to_response_time_and_assertions_follow_the_l
             .unwrap()
             .get_expires()
     );
-    app.travel_to(instant("2026-11-22T01:03:00Z"));
-    response.assert_cookie_present("short");
-    response
-        .assert_cookie_expired("short")
-        .assert_cookie_expired("spaced");
+    app.travel_to(instant("2026-11-22T01:02:00Z"));
+    response.assert_cookie_not_expired("short");
+    app.travel_to(instant("2026-11-22T01:02:01Z"));
+    for name in ["at-receipt", "short", "spaced", "renewed"] {
+        response
+            .assert_cookie_present(name)
+            .assert_cookie(name, "x");
+        fails(&response, |response| {
+            response.assert_cookie_expired(name);
+        });
+        fails(&response, |response| {
+            response.assert_cookie_not_expired(name);
+        });
+    }
     app.travel_to(instant("2099-12-31T23:59:00Z"));
     response.assert_cookie_not_expired("future");
     app.travel_to(instant("2100-01-01T00:01:00Z"));
     response
-        .assert_cookie_expired("future")
+        .assert_cookie_present("future")
         .assert_cookie_not_expired("session");
+    fails(&response, |response| {
+        response.assert_cookie_expired("future");
+    });
+    fails(&response, |response| {
+        response.assert_cookie_not_expired("future");
+    });
 }
 
 #[tokio::test]

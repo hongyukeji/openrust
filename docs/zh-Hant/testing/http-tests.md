@@ -173,6 +173,10 @@ download.assert_download("报告 7; \"final\".csv");
 
 現有可選參數仍可使用。`assert_cookie(name, Some(text))` 明確校驗解密結果，`assert_download(Some(text))` 檢查第一個檔名參數。`None` 用於只檢查是否存在。可選參數中的 `String` 值用 `Some(text.as_str())` 傳入。
 
+`assert_cookie_expired(name)` 檢查回應到達時是否刪除了 Cookie。`assert_cookie_not_expired(name)` 檢查 Cookie 在目前測試時鐘下是否仍可用。`assert_cookie_missing(name)` 檢查回應是否缺少同名 Set-Cookie 標頭，刪除指令也算作同名標頭。
+
+判斷斷言和回傳時，Max-Age 優先於 Expires。Max-Age 為零或負數時立即刪除，為正數時從回應到達時計起。只有 Expires 的 Cookie 在測試時鐘超過該時間後到期。剛好到期時 Cookie 仍有效，工作階段 Cookie 沒有到期時間。
+
 ## 狀態與正文斷言
 
 `assert_successful`、`assert_client_error`、`assert_server_error` 檢查狀態範圍；`assert_created`、`assert_not_found`、`assert_unprocessable` 等具名斷言檢查準確狀態。`assert_no_content()` 要求狀態為 204 且本文為零位元組。檢查其他狀態的空本文時，可鏈式呼叫 `assert_status(status).assert_content("")`。`assert_successful_precognition` 還要求成功回應標頭。使用 `assert_header_present("x-probe")` 檢查回應是否帶有該標頭。
@@ -393,7 +397,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_streamed`、`assert_not_streamed` 檢查回應類型。`streamed_content`、`assert_streamed_content` 同時支援檔案回應。`assert_streamed_json_content` 比較編碼位元組，包括 Unicode 與斜線跳脫，不比較解碼後的 JSON。替換回應本文會清除原串流或檢視中繼資料。
 
-`assert_cookie_expired`、`assert_cookie_not_expired`、`assert_cookie_missing` 檢查回應 Cookie。到期判斷使用目前測試時鐘，Max-Age 從回應建立時開始計算。如果回應建立時已達明確的 Expires 時間，該時間優先於非正數 Max-Age。工作階段 Cookie 沒有到期時間。
+[Cookie 斷言](#cookies-and-downloads)涵蓋回應刪除指令、有效期限和回應標頭是否存在。
 
 `assert_view_is`、`assert_view_has_php`、`assert_view_has_all`、`assert_view_missing_php`、`view_data(Some(key))` 讀取 creator 與 composer 執行後的原始檢視資料，包括共用資料。使用 `assert_view_has_where` 對檢視欄位傳入型別化條件，支援點號路徑。缺少欄位或明確空值時，條件會收到 `ViewValue::Null`。用 `assert_view_missing_php` 檢查欄位是否缺少。
 

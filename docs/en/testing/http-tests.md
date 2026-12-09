@@ -173,6 +173,10 @@ download.assert_download("报告 7; \"final\".csv");
 
 Existing optional arguments remain available. `assert_cookie(name, Some(text))` explicitly checks decryption, and `assert_download(Some(text))` checks the first filename parameter. Use `None` for presence-only checks. For an owned string in the optional form, pass `Some(text.as_str())`.
 
+`assert_cookie_expired(name)` checks whether the response removed the cookie when it arrived. `assert_cookie_not_expired(name)` checks whether the cookie is still usable at the current test time. `assert_cookie_missing(name)` checks that the response has no matching Set-Cookie header, including a removal header.
+
+Max-Age takes precedence over Expires for these checks and when replaying cookies. Zero or negative Max-Age removes the cookie immediately. Positive Max-Age starts at response receipt. Other timed cookies expire once the test clock passes their Expires date. A cookie is still valid at the exact expiry time, and a session cookie has no expiry time.
+
 ## Status and body assertions
 
 Use `assert_successful`, `assert_client_error`, and `assert_server_error` for status ranges, or a named assertion such as `assert_created`, `assert_not_found`, and `assert_unprocessable` for an exact status. `assert_no_content()` requires status 204 and a zero-byte body. For a different status, chain `assert_status(status).assert_content("")`. `assert_successful_precognition` also requires the success header. Use `assert_header_present("x-probe")` to check whether the response carries the header.
@@ -393,7 +397,7 @@ These are capture limits for the in-process test tool. Use a running listener an
 
 `assert_streamed` and `assert_not_streamed` check the response type. `streamed_content` and `assert_streamed_content` also accept file responses. `assert_streamed_json_content` compares encoded bytes, including Unicode and slash escaping; it does not compare decoded JSON. Replacing response content clears the original stream or view metadata.
 
-`assert_cookie_expired`, `assert_cookie_not_expired` and `assert_cookie_missing` inspect response cookies. Expiration uses the current test clock. Max-Age starts at response creation. An explicit Expires date already reached at response creation takes precedence over a nonpositive Max-Age. A session cookie has no expiration.
+[Cookie assertions](#cookies-and-downloads) cover response removal, lifetime and header presence.
 
 `assert_view_is`, `assert_view_has_php`, `assert_view_has_all`, `assert_view_missing_php` and `view_data(Some(key))` inspect the original view data after creators and composers, including shared data. Use `assert_view_has_where` for a typed predicate on a view field, including a dotted path. The predicate receives `ViewValue::Null` for missing fields and explicit null values. Use `assert_view_missing_php` to check that the field is absent.
 
