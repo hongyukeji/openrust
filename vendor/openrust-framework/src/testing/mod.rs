@@ -131,5 +131,6 @@ pub mod prelude {
         MakesHttpRequests, RunsJobs, RunsWorkflows, TestApp, TestCommand, TestRequest, TestResponse,
     };
     pub use crate::prelude::*;
+    pub use crate::queue::Job as _;
     pub use serde_json::json;
 }

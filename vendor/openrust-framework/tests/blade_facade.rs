@@ -9,6 +9,34 @@ use openrust::{
 };
 use std::{fs, sync::Arc};
 
+#[tokio::test]
+async fn prelude_data_macro_binds_native_values_in_an_http_view() {
+    use openrust::{foundation::configuration::Routing, prelude::*};
+    let mut app = TestApp::create(|builder| builder.with_routing(Routing::default().web(|| {
+        Route::get("/", || {
+            let users = vec!["Ada".to_owned(), "Grace".to_owned()];
+            let r#type = "profile";
+            let bindings = data! { users, r#type, title => "Members", "page-title" => "Page", nested => data!{ count => 2 }, };
+            assert_eq!(users.len(), 2);
+            assert!(data!{}.is_empty());
+            view("prelude").with("title", "Previous").with_data(bindings)
+        })?;
+        Ok(())
+    }))).unwrap();
+    let views = app.root().join("resources/views");
+    fs::create_dir_all(&views).unwrap();
+    fs::write(
+        views.join("prelude.blade.html"),
+        "{{ $title }} {{ $type }} {{ $nested['count'] }}",
+    )
+    .unwrap();
+    let response = app.get("/").await.unwrap();
+    response.assert_ok().assert_content("Members profile 2");
+    response
+        .assert_view_equals("page-title", "Page")
+        .assert_view_equals("users", ["Ada", "Grace"]);
+}
+
 async fn fixture() -> TestApp {
     let mut app = TestApp::create(|builder| builder).unwrap();
     app.boot().await.unwrap();

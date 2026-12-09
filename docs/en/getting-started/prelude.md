@@ -12,6 +12,15 @@ fn route(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 Use `Route` for the scoped routing facade or `Router` for an explicit router. `Session` is the current request's session facade. Named views use `view("welcome")`. Import domain-specific types and traits from their own modules.
 
+Use `data!` to build native view data from variables or explicit keys. Pass it to `with_data` on a view. The prelude also includes the string methods and model-list methods.
+
+```rust
+use openrust::prelude::*;
+
+let users = vec!["Ada", "Grace"];
+let page = view("users.index").with_data(data! { users, title => "Members" });
+```
+
 ## Testing Prelude
 
 Import `openrust::testing::prelude::*` in integration tests. It includes the application prelude, `TestApp`, `TestResponse`, `TestCommand`, and `json!`. Use `app.get("/hello").await?` to dispatch a request through a configured `TestApp`, and `app.artisan(["route:list"]).await` to run its Artisan entry.

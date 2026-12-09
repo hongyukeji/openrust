@@ -45,6 +45,32 @@ pub use view_service_provider::ViewServiceProvider;
 
 pub use value::{ViewIndex, ViewNumber, ViewValue};
 pub type ViewData = indexmap::IndexMap<String, ViewValue>;
+
+/// 构造一组视图数据，支持变量简写、标识符键和字符串键。
+#[macro_export]
+macro_rules! data {
+    (@insert $data:ident;) => {};
+    (@insert $data:ident; $name:ident => $value:expr $(, $($rest:tt)*)?) => {
+        $data.insert(stringify!($name).trim_start_matches("r#").to_owned(), ::core::convert::Into::into($value));
+        $crate::data!(@insert $data; $($($rest)*)?);
+    };
+    (@insert $data:ident; $name:literal => $value:expr $(, $($rest:tt)*)?) => {
+        $data.insert(::std::string::String::from($name), ::core::convert::Into::into($value));
+        $crate::data!(@insert $data; $($($rest)*)?);
+    };
+    (@insert $data:ident; $name:ident $(, $($rest:tt)*)?) => {
+        $data.insert(stringify!($name).trim_start_matches("r#").to_owned(), ::core::convert::Into::into($name.clone()));
+        $crate::data!(@insert $data; $($($rest)*)?);
+    };
+    () => { $crate::view::ViewData::new() };
+    ($($tokens:tt)*) => {{
+        let mut data = $crate::view::ViewData::new();
+        $crate::data!(@insert data; $($tokens)*);
+        data
+    }};
+}
+
+pub use crate::data;
 pub type ViewFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub type ViewResult<T> = Result<T, ViewError>;
 
@@ -200,6 +226,12 @@ impl View {
 
     pub fn with(mut self, key: impl Into<String>, value: impl Into<ViewValue>) -> Self {
         self.data.insert(key.into(), value.into());
+        self
+    }
+
+    /// 批量绑定视图数据，重复的键采用新的值。
+    pub fn with_data(mut self, data: ViewData) -> Self {
+        self.data.extend(data);
         self
     }
 

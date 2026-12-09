@@ -8,6 +8,8 @@
 
 P0、P1、P2 的 macOS 定向验收可复用。组合复验发现 Prelude 改动影响用户套件安装，修复 `adb706d4a` 后已重跑完整 `init:full` 首装与幂等流程。后续继续按所属批次核对显式 Artisan 与上游直接命令、Tokio／dotenv 时序、现有作用域签名、跨子系统 Registrar 与编译期发现、完整 Prelude、频道范例、嵌入式 Schema 和 Inertia。最终组合与关停排空进入 REL-V01。 [启动与组合验收](audits/00-02/lr-01-health-routing.md#组合复验与用户套件安装修复) · [容器验收](audits/00-02/lr-01-macos-container.md) · [默认骨架验收](audits/00-02/lr-01-macos-skeleton.md)
 
+LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三语验收。ModelList、Job 导入的专项消费者与完整 Serialize 视图数据契约仍待核对。 [Prelude 验收](audits/00-02/lr-01-macos-skeleton.md#lr-01-prelude-原生视图数据)
+
 ### LR-02 HTTP、认证、验证与测试
 
 启动前服务替换、应用时钟及会话过期三个候选已在 WSL2 Linux x86_64／Rust 1.95.0 通过三库组合运行验收，20 项通过。覆盖 Provider、HTTP 和 Artisan、独立应用时钟、UTC 日历位移、已有 `Wormhole`、同一签名链接及 Cookie 的截止秒。三语教程的独立与合并版本均通过构建和浏览器检查。接通 macOS 后由 LR-02 本机复验和合入；缓存到期时钟接入 LR-04。 [时钟与组合验收](audits/00-02/lr-02-http-testing.md#应用时钟与-utc-日历位移候选)

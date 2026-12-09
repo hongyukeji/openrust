@@ -24,3 +24,8 @@
 实际独立制品使用隔离根目录、环回端口、有效的测试应用密钥、内存会话与同步队列。首轮未提供测试密钥，探活与 API 返回 200、加密 Web 路由返回 500。补齐安装后的必要配置后，用新的 SQLite 文件完成全部正例。原始失败及最终日志均保留。套件独立宿主以 `911071d86` 归档构建，没有装载生产数据或访问外部数据库。
 
 验收证据位于 `target/tmp/lr01-p2-skeleton/`。应用测试为 `application-v3.log` 和 `prelude-final.log`，制品为 `skeleton-runtime-final.log`，包开关为 `package.log`，三语构建与浏览器为 `docs-v2.log`。定向 Clippy 沿用已复现的三个基线 lint 排除，没有新增源码豁免。Linux 64 位生产与 Windows 发布矩阵留待 REL-V01。
+
+## LR-01 Prelude 原生视图数据
+
+- 从 `d39f183a530234a1e5a3f89f5f79e0dc0419cc7a` 接续，核对固定上游 Prelude 与视图 data 宏，新增 `data!`、`View::with_data`，使用现有 ViewValue 的原生转换，支持简写、字符串键、嵌套和缺省空数据。沿用现有单参数 view 公开入口；上游任意 Serialize 输入和延迟序列化错误仍待对齐。补充 Prelude 的 ModelList 与测试 Prelude 的 Job 导入，其专项消费者继续接续。
+- WSL2／Linux x86_64、Rust 1.95.0，`--test blade_facade` 6 项通过，实际 HTTP 视图覆盖组合数据、重复键覆盖、原始标识符及视图断言。三语文档构建和六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr01-prelude-data/`。

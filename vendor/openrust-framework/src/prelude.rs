@@ -8,6 +8,7 @@ pub use crate::http::{
     Body, HttpError, HttpFuture, IntoResponse, Json, Redirect, RedirectResponse, Request, Response,
     StatusCode,
 };
+pub use crate::model::ModelList as _;
 pub use crate::model::{MorphRelation, Relation};
 pub use crate::routing::{Bound, Params, RouteModel, Router};
 pub use crate::session::Session;
@@ -17,5 +18,5 @@ pub use crate::time::{Dates, ToSpan};
 pub use crate::validation::{
     Query, Sometimes, Valid, ValidRequest, Validate, ValidatesRequest, invalid,
 };
-pub use crate::view::{View, view};
+pub use crate::view::{View, data, view};
 pub use crate::{Enum, ErrorContext, Newtype, OrAbort, redirect, route};

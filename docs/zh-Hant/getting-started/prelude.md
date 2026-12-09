@@ -12,6 +12,15 @@ fn route(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 `Route` 是組裝作用域中的路由門面，`Router` 用於明確持有路由器。`Session` 是目前請求的工作階段門面。用 `view("welcome")` 傳回具名檢視。專用型別和 trait 從各自模組匯入。
 
+使用 `data!` 透過變數或明確鍵建立原生檢視資料，透過 `with_data` 綁定到檢視。Prelude 還包含字串方法和模型列表方法。
+
+```rust
+use openrust::prelude::*;
+
+let users = vec!["Ada", "Grace"];
+let page = view("users.index").with_data(data! { users, title => "Members" });
+```
+
 ## 測試常用匯入
 
 整合測試使用 `openrust::testing::prelude::*`，它包含應用程式常用匯入，以及 `TestApp`、`TestResponse`、`TestCommand` 和 `json!`。對已設定的 `TestApp`，用 `app.get("/hello").await?` 傳送請求，用 `app.artisan(["route:list"]).await` 呼叫 Artisan。
