@@ -34,3 +34,9 @@
 
 - 从 `538f907a8e7c2dfc2de46e71ebf71966eb3b3c1a` 接续。独立测试模块仅导入 testing::prelude，实际 SQLite 查询模型并调用 ModelList::keys，再通过 Job::dispatch_sync 执行已注册的任务。
 - Rust 1.95.0／WSL2，`--test typed_queue_job prelude_consumer::testing_prelude_supplies_model_list_and_job_methods` 1 项通过。日志 `target/tmp/rel-v01-wsl/lr01-prelude-consumers/`。沿用上一批三语文档契约。
+
+## LR-01 序列化视图数据
+
+- 从 `468b65420bbced4cb5845db85e0e9b4c2266f171` 接续，核对固定上游 IntoViewData。新增序列化结构体／映射及空值转换和 View::with_serialized_data，保留已有原生 ViewData 直接绑定入口，序列化或者顶层形状失败沿既有创建错误机制在渲染阶段返回。
+- Rust 1.95.0／WSL2，`--test blade_facade` 7 项通过，覆盖实际 HTTP 渲染成功、结构体属性、序列化错误和非映射输入的 500、空值和独立渲染失败。三语文档构建及六项浏览器检查通过。日志 `target/tmp/rel-v01-wsl/lr01-serialized-view/`。
+- data 宏中任意 Serialize 的混合输入及固定上游视图函数签名仍待继续核对。

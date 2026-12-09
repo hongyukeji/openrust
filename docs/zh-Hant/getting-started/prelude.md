@@ -21,6 +21,8 @@ let users = vec!["Ada", "Grace"];
 let page = view("users.index").with_data(data! { users, title => "Members" });
 ```
 
+對於實作 `serde::Serialize` 的結構體或映射，使用 `view("users.index").with_serialized_data(page_data)`。序列化失敗會在渲染階段回傳，`()` 表示空資料。
+
 ## 測試常用匯入
 
 整合測試使用 `openrust::testing::prelude::*`，它包含應用程式常用匯入，以及 `TestApp`、`TestResponse`、`TestCommand` 和 `json!`。對已設定的 `TestApp`，用 `app.get("/hello").await?` 傳送請求，用 `app.artisan(["route:list"]).await` 呼叫 Artisan。

@@ -10,6 +10,65 @@ use openrust::{
 use std::{fs, sync::Arc};
 
 #[tokio::test]
+async fn serialized_view_data_is_bound_and_errors_are_deferred_until_render() {
+    use openrust::{foundation::configuration::Routing, prelude::*};
+    use serde::{Serialize, Serializer};
+
+    #[derive(Serialize)]
+    struct Page {
+        title: String,
+        users: Vec<String>,
+    }
+    struct Unserializable;
+    impl Serialize for Unserializable {
+        fn serialize<S: Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("fixture serialization failure"))
+        }
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().web(|| {
+            Route::get("/good", || {
+                view("serialized").with_serialized_data(Page {
+                    title: "Members".into(),
+                    users: vec!["Ada".into()],
+                })
+            })?;
+            Route::get("/bad", || {
+                let page = view("serialized").with_serialized_data(Unserializable);
+                page
+            })?;
+            Route::get("/shape", || view("serialized").with_serialized_data(42))?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let views = app.root().join("resources/views");
+    fs::create_dir_all(&views).unwrap();
+    fs::write(views.join("serialized.blade.html"), "{{ $title }}").unwrap();
+    let response = app.get("/good").await.unwrap();
+    response
+        .assert_ok()
+        .assert_content("Members")
+        .assert_view_equals("users", ["Ada"]);
+    app.get("/bad").await.unwrap().assert_status(500);
+    app.get("/shape").await.unwrap().assert_status(500);
+    app.app()
+        .scope(async {
+            let page = view("serialized")
+                .with("title", "Empty")
+                .with_serialized_data(());
+            assert!(page.render().is_ok());
+            let page = view("serialized").with_serialized_data(Unserializable);
+            assert!(matches!(
+                page.render(),
+                Err(openrust::view::ViewError::RenderFailed(_))
+            ));
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn prelude_data_macro_binds_native_values_in_an_http_view() {
     use openrust::{foundation::configuration::Routing, prelude::*};
     let mut app = TestApp::create(|builder| builder.with_routing(Routing::default().web(|| {

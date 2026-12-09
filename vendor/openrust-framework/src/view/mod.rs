@@ -46,6 +46,27 @@ pub use view_service_provider::ViewServiceProvider;
 pub use value::{ViewIndex, ViewNumber, ViewValue};
 pub type ViewData = indexmap::IndexMap<String, ViewValue>;
 
+/// 将可序列化的结构体或映射转换为视图数据。
+pub trait IntoViewData {
+    fn into_view_data(self) -> ViewResult<ViewData>;
+}
+
+impl<T: serde::Serialize> IntoViewData for T {
+    fn into_view_data(self) -> ViewResult<ViewData> {
+        match serde_json::to_value(self) {
+            Ok(serde_json::Value::Object(values)) => Ok(values
+                .into_iter()
+                .map(|(name, value)| (name, ViewValue::from(value)))
+                .collect()),
+            Ok(serde_json::Value::Null) => Ok(ViewData::new()),
+            Ok(_) => Err(ViewError::RenderFailed(
+                io::Error::other("视图数据必须为结构体或映射").into(),
+            )),
+            Err(error) => Err(ViewError::RenderFailed(Box::new(error))),
+        }
+    }
+}
+
 /// 构造一组视图数据，支持变量简写、标识符键和字符串键。
 #[macro_export]
 macro_rules! data {
@@ -232,6 +253,17 @@ impl View {
     /// 批量绑定视图数据，重复的键采用新的值。
     pub fn with_data(mut self, data: ViewData) -> Self {
         self.data.extend(data);
+        self
+    }
+
+    /// 批量绑定可序列化数据，转换失败时在渲染阶段返回错误。
+    pub fn with_serialized_data(mut self, data: impl IntoViewData) -> Self {
+        match data.into_view_data() {
+            Ok(data) => self.data.extend(data),
+            Err(error) => {
+                self.creation_error.get_or_insert_with(|| Arc::new(error));
+            }
+        }
         self
     }
 
