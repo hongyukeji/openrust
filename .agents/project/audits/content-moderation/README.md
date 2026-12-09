@@ -245,6 +245,12 @@ WSL2 Linux x86_64 和 Rust 1.95.0 下使用 `cargo test --locked --offline -p op
 
 未配置自动唤醒的 SQLite 夹具通过按接收 ID 手动唤醒回归。SQLite 通过新增迁移的 Artisan 应用、定向回滚与重新应用，实际核对列及索引。三语教程在 `/` 和 `/docs/` 下共六组浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/moderation-callback-wake/`。当前自动唤醒要求接收记录和审核共用数据库连接。公开 HTTPS 真实供应商、独立物理节点和发布组合继续在对应门禁验收。
 
+### 腾讯云和阿里云回调的数据库与队列复验
+
+在固定源码 `c523774777f94fe866454f39852c9c455847faab` 上，用 WSL2 Linux x86_64、Rust 1.95.0 和锁定依赖构建 `cargo test --locked --offline -p openrust --features content-moderation,webhook-client --test driver_extensions_app --no-run`。对腾讯云和阿里云各执行 `tests/moderation_callback_association_acceptance.py --auto-wake`，覆盖 MySQL 8.4.13 和 PostgreSQL 18.7 的数据库队列，以及 SQLite 配独立 Redis 8.10.3 的 `--redis-recovery`，共通过六组。
+
+每组使用真实 HTTP、Artisan、独立 Worker 和协议供应商夹具。数据库队列验证签名接收、早到延期、提交后自动唤醒、跨账号同号隔离以及按原任务查单。Redis 组分别在回调入库及延期唤醒时断开队列，确认派发意图保留，恢复后沿原连接补派。日志位于 `target/tmp/rel-v01-wsl/lr05-moderation-callback-matrix/`。首轮编译遇到 WSL 镜像空间耗尽，取得 Cargo 锁并回收旧构建产物后通过。CM-V07 和 WH-V14 获得上述本地证据，供应商账号上的公开 HTTPS 及跨主机验收继续开放。
+
 ## CM-03L Hive V2 点播提交 {#hive-video-submission}
 
 标准 Hive Enterprise 视频项目使用 `api.thehive.ai/api/v2/task/async`、独立项目 Token、`url` 和配置中固定的 HTTPS `callback_url`。取回执核对项目，校验供应商任务 UUID，若服务回显回调地址则核对实际地址。保留只读挂载的 `video_token` 和显式变量引用。对象必须来自已配置私有盘的原版本，正文、临时签名和 Token 沿用 HTTP Client 的出站脱敏。超时、含糊回执、项目错配或服务端故障归为 Unknown，明确拒绝与限流保留独立分类。 [Hive V2 建立任务](https://docs.thehive.ai/reference/submitting-via-task-api) · [视频输入](https://docs.thehive.ai/reference/video)
