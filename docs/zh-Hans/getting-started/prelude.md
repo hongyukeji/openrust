@@ -12,7 +12,7 @@ fn route(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 `Route` 是装配作用域中的路由门面，`Router` 用于显式持有路由器。`Session` 是当前请求的会话门面。用 `view("welcome")` 返回命名视图。专用类型和 trait 从各自模块导入。
 
-使用 `data!` 通过变量或显式键构造原生视图数据，通过 `with_data` 绑定到视图。Prelude 还包含字符串方法和模型列表方法。
+使用 `data!` 通过变量或显式键构造视图数据，支持原生视图值和实现 `serde::Serialize` 的值，包括结构体、数组及嵌套的 `data!` 表达式。通过 `with_data` 绑定到视图，序列化失败会在渲染阶段返回。Prelude 还包含字符串方法和模型列表方法。
 
 ```rust
 use openrust::prelude::*;

@@ -71,15 +71,28 @@ async fn serialized_view_data_is_bound_and_errors_are_deferred_until_render() {
 #[tokio::test]
 async fn prelude_data_macro_binds_native_values_in_an_http_view() {
     use openrust::{foundation::configuration::Routing, prelude::*};
+    #[derive(serde::Serialize)]
+    struct Profile {
+        name: String,
+    }
+    struct Invalid;
+    impl serde::Serialize for Invalid {
+        fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("invalid fixture"))
+        }
+    }
     let mut app = TestApp::create(|builder| builder.with_routing(Routing::default().web(|| {
         Route::get("/", || {
             let users = vec!["Ada".to_owned(), "Grace".to_owned()];
             let r#type = "profile";
-            let bindings = data! { users, r#type, title => "Members", "page-title" => "Page", nested => data!{ count => 2 }, };
+            let profile = Profile { name: "Ada".into() };
+            let bindings = data! { users, r#type, title => "Members", "page-title" => "Page", nested => data!{ count => 2, profile => profile }, profiles => [Profile { name: "Grace".into() }], };
             assert_eq!(users.len(), 2);
+            assert_eq!(profile.name, "Ada");
             assert!(data!{}.is_empty());
             view("prelude").with("title", "Previous").with_data(bindings)
         })?;
+        Route::get("/bad-data", || view("prelude").with_data(data! { nested => data! { invalid => Invalid } }))?;
         Ok(())
     }))).unwrap();
     let views = app.root().join("resources/views");
@@ -93,7 +106,24 @@ async fn prelude_data_macro_binds_native_values_in_an_http_view() {
     response.assert_ok().assert_content("Members profile 2");
     response
         .assert_view_equals("page-title", "Page")
-        .assert_view_equals("users", ["Ada", "Grace"]);
+        .assert_view_equals("users", ["Ada", "Grace"])
+        .assert_view_equals(
+            "nested",
+            serde_json::json!({"count": 2, "profile": {"name": "Ada"}}),
+        )
+        .assert_view_equals("profiles", serde_json::json!([{"name": "Grace"}]));
+    app.get("/bad-data").await.unwrap().assert_status(500);
+    app.app()
+        .scope(async {
+            let bindings = data! { number => ViewValue::from(f64::NAN) };
+            assert!(matches!(bindings.get("number"), Some(ViewValue::Number(_))));
+            let page = view("prelude").with_data(data! { invalid => Invalid });
+            assert!(matches!(
+                page.render(),
+                Err(openrust::view::ViewError::RenderFailed(_))
+            ));
+        })
+        .await;
 }
 
 async fn fixture() -> TestApp {

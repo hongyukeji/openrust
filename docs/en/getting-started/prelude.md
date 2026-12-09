@@ -12,7 +12,7 @@ fn route(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 Use `Route` for the scoped routing facade or `Router` for an explicit router. `Session` is the current request's session facade. Named views use `view("welcome")`. Import domain-specific types and traits from their own modules.
 
-Use `data!` to build native view data from variables or explicit keys. Pass it to `with_data` on a view. The prelude also includes the string methods and model-list methods.
+Use `data!` to build view data from variables or explicit keys. It accepts native view values and values implementing `serde::Serialize`, including structures, arrays and nested `data!` expressions. Pass it to `with_data` on a view. Serialization errors are returned during rendering. The prelude also includes the string methods and model-list methods.
 
 ```rust
 use openrust::prelude::*;

@@ -67,25 +67,108 @@ impl<T: serde::Serialize> IntoViewData for T {
     }
 }
 
-/// 构造一组视图数据，支持变量简写、标识符键和字符串键。
+/// `data!` 构建的视图数据及其延迟转换错误。
+#[derive(Debug, Clone, Default)]
+pub struct ViewBindings {
+    values: ViewData,
+    error: Option<Arc<ViewError>>,
+}
+
+impl From<ViewData> for ViewBindings {
+    fn from(values: ViewData) -> Self {
+        Self {
+            values,
+            error: None,
+        }
+    }
+}
+
+impl std::ops::Deref for ViewBindings {
+    type Target = ViewData;
+
+    fn deref(&self) -> &ViewData {
+        &self.values
+    }
+}
+
+impl serde::Serialize for ViewBindings {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(error) = &self.error {
+            return Err(serde::ser::Error::custom(error));
+        }
+        serde::Serialize::serialize(&self.values, serializer)
+    }
+}
+
+impl ViewBindings {
+    #[doc(hidden)]
+    pub fn insert_result(&mut self, name: String, result: ViewResult<ViewValue>) {
+        match result {
+            Ok(value) => {
+                self.values.insert(name, value);
+            }
+            Err(error) => {
+                self.error.get_or_insert_with(|| Arc::new(error));
+            }
+        }
+    }
+}
+
+#[doc(hidden)]
+pub struct BindingValue<'a, T: ?Sized>(pub &'a T);
+
+#[doc(hidden)]
+pub trait ConvertBindingValue {
+    fn convert_binding(self) -> ViewResult<ViewValue>;
+}
+
+// 宏调用处通过自动解引用优先保留原生视图值，再回退到 Serde。
+impl<T: Clone + Into<ViewValue>> ConvertBindingValue for &&BindingValue<'_, T> {
+    fn convert_binding(self) -> ViewResult<ViewValue> {
+        Ok(self.0.clone().into())
+    }
+}
+
+impl<T: serde::Serialize + ?Sized> ConvertBindingValue for &BindingValue<'_, T> {
+    fn convert_binding(self) -> ViewResult<ViewValue> {
+        serde_json::to_value(self.0)
+            .map(ViewValue::from)
+            .map_err(|error| ViewError::RenderFailed(Box::new(error)))
+    }
+}
+
+impl ConvertBindingValue for &&&BindingValue<'_, ViewBindings> {
+    fn convert_binding(self) -> ViewResult<ViewValue> {
+        match &self.0.error {
+            Some(error) => Err(ViewError::RenderFailed(Box::new(error.clone()))),
+            None => Ok(self.0.values.clone().into()),
+        }
+    }
+}
+
+/// 构造一组原生或可序列化的视图数据，支持变量简写、标识符键和字符串键。
 #[macro_export]
 macro_rules! data {
+    (@value $value:expr) => {{
+        use $crate::view::ConvertBindingValue as _;
+        (&&&$crate::view::BindingValue(&$value)).convert_binding()
+    }};
     (@insert $data:ident;) => {};
     (@insert $data:ident; $name:ident => $value:expr $(, $($rest:tt)*)?) => {
-        $data.insert(stringify!($name).trim_start_matches("r#").to_owned(), ::core::convert::Into::into($value));
+        $data.insert_result(stringify!($name).trim_start_matches("r#").to_owned(), $crate::data!(@value $value));
         $crate::data!(@insert $data; $($($rest)*)?);
     };
     (@insert $data:ident; $name:literal => $value:expr $(, $($rest:tt)*)?) => {
-        $data.insert(::std::string::String::from($name), ::core::convert::Into::into($value));
+        $data.insert_result(::std::string::String::from($name), $crate::data!(@value $value));
         $crate::data!(@insert $data; $($($rest)*)?);
     };
     (@insert $data:ident; $name:ident $(, $($rest:tt)*)?) => {
-        $data.insert(stringify!($name).trim_start_matches("r#").to_owned(), ::core::convert::Into::into($name.clone()));
+        $data.insert_result(stringify!($name).trim_start_matches("r#").to_owned(), $crate::data!(@value $name));
         $crate::data!(@insert $data; $($($rest)*)?);
     };
-    () => { $crate::view::ViewData::new() };
+    () => { $crate::view::ViewBindings::default() };
     ($($tokens:tt)*) => {{
-        let mut data = $crate::view::ViewData::new();
+        let mut data = $crate::view::ViewBindings::default();
         $crate::data!(@insert data; $($tokens)*);
         data
     }};
@@ -251,8 +334,12 @@ impl View {
     }
 
     /// 批量绑定视图数据，重复的键采用新的值。
-    pub fn with_data(mut self, data: ViewData) -> Self {
-        self.data.extend(data);
+    pub fn with_data(mut self, data: impl Into<ViewBindings>) -> Self {
+        let data = data.into();
+        self.data.extend(data.values);
+        if self.creation_error.is_none() {
+            self.creation_error = data.error;
+        }
         self
     }
 
