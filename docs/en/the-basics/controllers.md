@@ -125,6 +125,29 @@ Route::resources([
 ])?;
 ```
 
+### Registering resource handlers {#handler-resources}
+
+Use `resource!(blog_posts)` to register the conventional actions defined in a handler module. Use `resource!(blog_posts::{index, show})` to select actions and keep their listed order. Declare the router parameter as `route`. Nested module names produce nested routes, and underscores in module names become dashes in the URL.
+
+```rust
+use openrust::routing::{Resource, Router, RoutingError, resource};
+
+mod blog_posts {
+    pub async fn index() -> &'static str { "Blog posts" }
+    pub async fn show() -> &'static str { "Blog post" }
+}
+
+async fn archived() -> &'static str { "Archived posts" }
+
+fn routes(route: &mut Router) -> Result<(), RoutingError> {
+    resource!(blog_posts::{index, show});
+    route.resource("archive", Resource::new().index(archived)).register()?;
+    Ok(())
+}
+```
+
+For handlers with different names, build a `Resource` and pass it to `route.resource()`. The returned `ResourceRoutes` supports `except`, `single`, `shallow`, `parameters`, and resource-level binding and middleware options. Routes register when the returned value goes out of scope. Call `register()` to handle a configuration error immediately.
+
 ### Partial Resource Routes {#restful-partial-resource-routes}
 
 Select the actions with `only`, or remove specific actions with `except`. Provide handlers for the actions that remain.

@@ -152,6 +152,7 @@ impl<H: Handler + 'static> IntoRouteHandler<(Request,)> for H {
 #[derive(Default)]
 pub struct Router {
     routes: Vec<Route>,
+    pub(super) resource_registration_error: Option<RoutingError>,
     by_method: HashMap<Method, Vec<usize>>,
     groups: Vec<RouteGroup>,
     patterns: HashMap<String, String>,
@@ -298,7 +299,10 @@ impl Router {
     }
 
     /// 在应用装配阶段拒绝重复方法和参数名称不同的同形普通路由。
-    pub(crate) fn validate_unique_routes(&self) -> Result<(), RoutingError> {
+    pub(crate) fn validate_unique_routes(&mut self) -> Result<(), RoutingError> {
+        if let Some(error) = self.resource_registration_error.take() {
+            return Err(error);
+        }
         let mut registered = HashMap::with_capacity(self.routes.len());
         let mut shapes = HashMap::new();
         let mut methods = HashSet::new();

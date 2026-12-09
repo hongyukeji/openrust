@@ -9,6 +9,7 @@ mod current_route;
 mod error;
 pub mod events;
 mod form_request_handler;
+mod handler_resource;
 pub mod middleware;
 mod model_response;
 mod model_scope;
@@ -45,6 +46,12 @@ pub use controller_middleware::{ControllerMiddleware, HasMiddleware};
 pub use current_route::{CurrentRoute, HandlerId, RouteHandler, RouteMatcher};
 pub use error::RoutingError;
 #[doc(hidden)]
+pub use handler_resource::{
+    __AddResourceAction, __MissingResourceAction, __ResourceAction, __SkipResourceAction,
+    ResourceDefinition,
+};
+pub use handler_resource::{Actions, Resource, ResourceRoutes};
+#[doc(hidden)]
 pub use inventory as __inventory;
 pub use middleware::MiddlewareEntry;
 #[doc(hidden)]
@@ -54,8 +61,9 @@ pub use model_scope::{
     __RouteParent, __RouteParentLookup, __RouteScope, __RouteScopeFuture, __RouteScopeSide,
     __find_declared_route_model, __scope_belongs_to,
 };
-pub use openrust_routing_macros::{controller, debug_handler};
+pub use openrust_routing_macros::{controller, debug_handler, resource};
 pub use params::Params;
+pub use resource::ResourceAction as Action;
 pub(crate) use resource::ResourceKind;
 pub use resource::{ResourceAction, ResourceController, ResourceRegistration};
 #[doc(hidden)]

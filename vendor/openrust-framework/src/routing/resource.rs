@@ -8,8 +8,8 @@ use crate::{
 };
 
 use super::{
-    ControllerDependencies, ControllerDispatcher, ControllerMiddleware, HasMiddleware, Route,
-    Router, RoutingError,
+    ControllerDependencies, ControllerDispatcher, ControllerMiddleware, HandlerId, HasMiddleware,
+    Route, Router, RoutingError,
     controller_dispatcher::{Action, DependenciesAction, FormAction},
     controller_middleware::for_action,
 };
@@ -138,6 +138,7 @@ impl ResourceKind {
 /// Typed controller actions and options for registering a named resource.
 pub struct ResourceController<C> {
     actions: HashMap<ResourceAction, Arc<dyn Handler>>,
+    handler_routes: HashMap<ResourceAction, (Option<HandlerId>, &'static str)>,
     controller: std::marker::PhantomData<fn() -> C>,
     only: Option<Vec<ResourceAction>>,
     except: Vec<ResourceAction>,
@@ -159,6 +160,7 @@ impl<C> Default for ResourceController<C> {
     fn default() -> Self {
         Self {
             actions: HashMap::new(),
+            handler_routes: HashMap::new(),
             controller: std::marker::PhantomData,
             only: None,
             except: Vec::new(),
@@ -181,6 +183,17 @@ impl<C> Default for ResourceController<C> {
 impl<C> ResourceController<C> {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub(super) fn insert_handler(
+        &mut self,
+        action: ResourceAction,
+        handler: Arc<dyn Handler>,
+        identity: Option<HandlerId>,
+        name: &'static str,
+    ) {
+        self.actions.insert(action, handler);
+        self.handler_routes.insert(action, (identity, name));
     }
 
     /// 将页面头部元数据合并到资源的每个已注册动作。
@@ -547,12 +560,12 @@ impl Router {
     }
 
     #[track_caller]
-    pub fn resource<C: Send + Sync + 'static>(
+    pub fn resource<D: super::handler_resource::ResourceDefinition>(
         &mut self,
         name: &str,
-        controller: ResourceController<C>,
-    ) -> Result<(), RoutingError> {
-        self.register_resource(name, controller, ResourceKind::Resource, Location::caller())
+        definition: D,
+    ) -> D::Registration<'_> {
+        definition.register_on(self, name, Location::caller())
     }
 
     #[track_caller]
@@ -604,6 +617,18 @@ impl Router {
         kind: ResourceKind,
         definition: &'static Location<'static>,
     ) -> Result<(), RoutingError> {
+        let actions = kind.actions(controller.singleton_lifecycle);
+        self.register_resource_actions(name, controller, kind, definition, actions)
+    }
+
+    pub(super) fn register_resource_actions<C: Send + Sync + 'static>(
+        &mut self,
+        name: &str,
+        controller: ResourceController<C>,
+        kind: ResourceKind,
+        definition: &'static Location<'static>,
+        actions: &[ResourceAction],
+    ) -> Result<(), RoutingError> {
         let (prefix, name) = name.rsplit_once('/').unwrap_or(("", name));
         let mut segments: Vec<_> = name.split('.').collect();
         if segments.iter().any(|segment| {
@@ -629,7 +654,7 @@ impl Router {
         let default_api_filter =
             matches!(kind, ResourceKind::ApiResource | ResourceKind::ApiSingleton)
                 && controller.only.is_none();
-        for &action in kind.actions(controller.singleton_lifecycle) {
+        for &action in actions {
             if (default_api_filter
                 && matches!(action, ResourceAction::Create | ResourceAction::Edit))
                 || controller
@@ -669,7 +694,14 @@ impl Router {
             });
             route.definition = definition;
             route.name(&route_name);
-            route.set_action(&format!("{}@{}", type_name::<C>(), action.name()))?;
+            if let Some(&(identity, handler)) = controller.handler_routes.get(&action) {
+                route.handler_id = identity;
+                if !handler.contains("{{closure}}") {
+                    route.action = handler.into();
+                }
+            } else {
+                route.set_action(&format!("{}@{}", type_name::<C>(), action.name()))?;
+            }
             if !kind.singleton() {
                 if controller.trashed.contains(&action) {
                     route.with_trashed();

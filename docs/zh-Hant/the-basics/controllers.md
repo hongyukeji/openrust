@@ -125,6 +125,29 @@ Route::resources([
 ])?;
 ```
 
+### 註冊資源處理器 {#handler-resources}
+
+用 `resource!(blog_posts)` 註冊處理器模組已定義的常規動作。用 `resource!(blog_posts::{index, show})` 指定動作並保留列出的順序。路由回呼的 Router 參數命名為 `route`。巢狀模組產生巢狀路徑，模組名稱中的底線在 URL 中轉換為連字號。
+
+```rust
+use openrust::routing::{Resource, Router, RoutingError, resource};
+
+mod blog_posts {
+    pub async fn index() -> &'static str { "Blog posts" }
+    pub async fn show() -> &'static str { "Blog post" }
+}
+
+async fn archived() -> &'static str { "Archived posts" }
+
+fn routes(route: &mut Router) -> Result<(), RoutingError> {
+    resource!(blog_posts::{index, show});
+    route.resource("archive", Resource::new().index(archived)).register()?;
+    Ok(())
+}
+```
+
+處理器名稱不採用動作慣例時，可建構 `Resource` 並傳給 `route.resource()`。回傳的 `ResourceRoutes` 支援 `except`、`single`、`shallow`、`parameters`、資源層級模型繫結和中介軟體。回傳值離開作用域時登記路由。需要立即處理設定錯誤時，呼叫 `register()`。
+
 ### 部分資源路由 {#restful-partial-resource-routes}
 
 用 `only` 選取動作，或用 `except` 排除指定動作。請為最後保留的動作提供處理器。

@@ -52,6 +52,13 @@ pub enum RoutingError {
         resource: String,
         action: &'static str,
     },
+    SingletonResourceIndex {
+        resource: String,
+    },
+    UnknownResourceSegment {
+        resource: String,
+        segment: String,
+    },
     InvalidAction,
     UnknownRouteParameter {
         name: String,
@@ -152,6 +159,12 @@ impl fmt::Display for RoutingError {
             Self::MissingMethods => f.write_str("a route requires at least one HTTP method"),
             Self::MissingResourceAction { resource, action } => {
                 write!(f, "resource {resource:?} has no {action} action")
+            }
+            Self::SingletonResourceIndex { resource } => {
+                write!(f, "单例资源 {resource:?} 不能登记 index 动作")
+            }
+            Self::UnknownResourceSegment { resource, segment } => {
+                write!(f, "资源 {resource:?} 没有路径段 {segment:?}")
             }
             Self::UnknownMiddleware { name } => write!(f, "unknown middleware {name:?}"),
             Self::MiddlewareGroupCycle { name } => write!(f, "middleware group cycle at {name:?}"),

@@ -24,6 +24,11 @@ use openrust::{
         facades::{Request as RequestFacade, Route},
     },
 };
+use openrust::{
+    http::Json,
+    routing::{Action, Params, Resource, resource},
+    testing::TestApp,
+};
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
@@ -33,6 +38,169 @@ use tokio::{
 
 struct Photos;
 struct Posts;
+
+mod handlers {
+    pub mod library_books {
+        pub async fn index() -> &'static str {
+            "library"
+        }
+
+        pub mod reviews {
+            pub async fn index() -> &'static str {
+                "reviews"
+            }
+
+            pub async fn show() -> &'static str {
+                "review"
+            }
+
+            pub async fn update() -> &'static str {
+                "updated"
+            }
+        }
+    }
+
+    pub mod member {
+        pub async fn index() -> &'static str {
+            "members"
+        }
+
+        pub async fn show() -> &'static str {
+            "profile"
+        }
+    }
+}
+
+struct ResourceTrace;
+
+impl openrust::contracts::http::Middleware for ResourceTrace {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: openrust::http::Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move { Ok(next.run(request).await.with_header("x-resource", "traced")) })
+    }
+}
+
+async fn resource_item(Params((id,)): Params<(i64,)>) -> Json<i64> {
+    Json(id)
+}
+
+async fn superseded_item() -> &'static str {
+    "superseded"
+}
+
+async fn resource_link() -> Json<String> {
+    Json(openrust::url::route(resource_item, 42).unwrap())
+}
+
+fn handler_resources(route: &mut Router) -> Result<(), RoutingError> {
+    resource!(self::handlers::library_books);
+    resource!(self::handlers::library_books::reviews::{update, index, show})
+        .shallow()
+        .middleware(ResourceTrace)
+        .without_middleware_for::<ResourceTrace>(Action::Show);
+    resource!(self::handlers::member)
+        .except(Action::Index)
+        .single();
+    route
+        .resource(
+            "entries",
+            Resource::new().show(superseded_item).show(resource_item),
+        )
+        .name("records")
+        .parameters([("records", "id")])
+        .middleware_for(Action::Show, ResourceTrace)
+        .register()?;
+    route.get("/resource-link", resource_link)?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn handler_resources_keep_action_order_identity_and_group_options() {
+    let mut router = Router::new();
+    handler_resources(&mut router).unwrap();
+    let entries = router.get_routes();
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| entry.uri.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "library-books",
+            "reviews/{review}",
+            "library-books/{library_book}/reviews",
+            "reviews/{review}",
+            "member",
+            "records/{id}",
+            "resource-link"
+        ]
+    );
+    assert_eq!(entries[1].method, "PUT|PATCH");
+    assert!(entries[5].action.ends_with("::resource_item"));
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().routes(handler_resources))
+    })
+    .unwrap();
+    app.artisan(["route:list", "--json"])
+        .await
+        .assert_successful();
+    app.get("/library-books")
+        .await
+        .unwrap()
+        .assert_see("library");
+    app.get("/library-books/7/reviews")
+        .await
+        .unwrap()
+        .assert_header("x-resource", "traced");
+    app.get("/reviews/9")
+        .await
+        .unwrap()
+        .assert_see("review")
+        .assert_header_missing("x-resource");
+    app.get("/library-books/7/reviews/9")
+        .await
+        .unwrap()
+        .assert_not_found();
+    app.get("/member").await.unwrap().assert_see("profile");
+    app.get("/member/profile").await.unwrap().assert_not_found();
+    app.get("/records/42").await.unwrap().assert_exact_json(42);
+    app.get("/records/42")
+        .await
+        .unwrap()
+        .assert_header("x-resource", "traced");
+    let link = app.get("/resource-link").await.unwrap().json();
+    let path = ::url::Url::parse(link.as_str().unwrap()).unwrap();
+    assert_eq!(path.path(), "/records/42");
+}
+
+#[tokio::test]
+async fn deferred_resource_configuration_errors_stop_application_boot() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().routes(|route: &mut Router| {
+            resource!(self::handlers::member).single();
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let error = app.boot().await.unwrap_err();
+    assert!(
+        format!("{error:?}").contains("SingletonResourceIndex"),
+        "{error:?}"
+    );
+
+    let mut router = Router::new();
+    assert!(matches!(
+        router
+            .resource("members", Resource::new().show(superseded_item))
+            .parameters([("unrelated", "user")])
+            .register(),
+        Err(RoutingError::UnknownResourceSegment { .. })
+    ));
+    assert!(router.get_routes().is_empty());
+}
 
 impl Photos {
     fn handle<'a>(&'a self, _: &'a mut Request) -> HttpFuture<'a, Result<Response, HttpError>> {

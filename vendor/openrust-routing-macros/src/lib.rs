@@ -29,6 +29,7 @@ mod once;
 mod policy;
 mod queue_callback;
 mod queueable;
+mod resource;
 mod schema;
 mod section;
 mod seeder;
@@ -38,6 +39,14 @@ mod status;
 mod testing;
 mod validation;
 mod workflow;
+
+/// 从模块登记常规资源处理器，可显式列出动作。
+#[proc_macro]
+pub fn resource(input: TokenStream) -> TokenStream {
+    resource::expand(&parse_macro_input!(input as syn::UseTree))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 /// 将异步函数的结果按其参数记忆化到当前应用执行作用域。
 #[proc_macro_attribute]

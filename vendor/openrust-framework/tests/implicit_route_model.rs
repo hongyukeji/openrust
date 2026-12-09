@@ -13,7 +13,7 @@ use openrust::{
         http::Kernel,
     },
     prelude::*,
-    routing::{__Parameter, ResourceAction, ResourceController},
+    routing::{__Parameter, Resource, ResourceAction, ResourceController},
     testing::TestApp,
     validation::{Rule, RuleSet},
 };
@@ -332,6 +332,21 @@ async fn declared_models_resolve_through_the_previous_parameter() {
             .with_config(route_model_config)
             .with_bindings(|_| Ok(Arc::new(StoryResource)))
             .with_routing(Routing::default().api(|router: &mut Router| {
+                router.prefix("handlers").group(|route| {
+                    route
+                        .resource("sections.stories", Resource::new().show(story))
+                        .scope_bindings();
+                    Ok(())
+                })?;
+                router
+                    .scope_bindings()
+                    .prefix("handlers-independent")
+                    .group(|route| {
+                        route
+                            .resource("sections.stories", Resource::new().show(story))
+                            .without_scoped_bindings();
+                        Ok(())
+                    })?;
                 router.resource(
                     "resource/sections.stories",
                     ResourceController::new()
@@ -403,6 +418,8 @@ async fn declared_models_resolve_through_the_previous_parameter() {
     }
 
     for (route, expected) in [
+        ("handlers/sections/1/stories/10", json!([1, 10])),
+        ("handlers-independent/sections/1/stories/20", json!([1, 20])),
         ("resource/sections/1/stories/10", json!([1, 10])),
         ("sections/1/stories/story-one", json!([1, 10])),
         ("primary/1/10", json!([1, 10])),
@@ -419,6 +436,7 @@ async fn declared_models_resolve_through_the_previous_parameter() {
             .assert_exact_json(expected);
     }
     for route in [
+        "handlers/sections/1/stories/20",
         "resource/sections/1/stories/20",
         "sections/1/stories/story-two",
         "sections/999/stories/story-one",

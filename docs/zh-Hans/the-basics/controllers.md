@@ -125,6 +125,29 @@ Route::resources([
 ])?;
 ```
 
+### 注册资源处理器 {#handler-resources}
+
+用 `resource!(blog_posts)` 注册处理器模块已定义的常规动作。用 `resource!(blog_posts::{index, show})` 指定动作并保留列出的顺序。路由回调的 Router 参数命名为 `route`。嵌套模块生成嵌套路径，模块名里的下划线在 URL 中转换为连字符。
+
+```rust
+use openrust::routing::{Resource, Router, RoutingError, resource};
+
+mod blog_posts {
+    pub async fn index() -> &'static str { "Blog posts" }
+    pub async fn show() -> &'static str { "Blog post" }
+}
+
+async fn archived() -> &'static str { "Archived posts" }
+
+fn routes(route: &mut Router) -> Result<(), RoutingError> {
+    resource!(blog_posts::{index, show});
+    route.resource("archive", Resource::new().index(archived)).register()?;
+    Ok(())
+}
+```
+
+处理器名称不采用动作约定时，可构建 `Resource` 并传给 `route.resource()`。返回的 `ResourceRoutes` 支持 `except`、`single`、`shallow`、`parameters`、资源级模型绑定和中间件。返回值离开作用域时登记路由。需要立即处理配置错误时，调用 `register()`。
+
 ### 部分资源路由 {#restful-partial-resource-routes}
 
 用 `only` 选择动作，或用 `except` 排除指定动作。为最终保留的动作提供处理器。

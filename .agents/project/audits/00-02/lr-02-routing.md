@@ -156,6 +156,16 @@ WSL2／Rust 1.95.0 的 SQLite 路由套件通过 3 项。声明式直取的实�
 
 全工作区格式检查通过，定向 Clippy 沿用前一批的六类既有诊断例外。
 
+### 资源处理器注册
+
+对照固定 Laravel Rust 的 `docs/routing.md#resource-routes`、`macros/http/src/resource.rs` 与 `crates/http/src/routing/resource.rs`。新增 `resource!` 的模块动作发现及显式动作列表。直接 `Resource` 与控制器描述共用 `Router::resource` 及路径装配。显式列表保留顺序，同一动作的后一次设置生效。资源支持改名、参数别名、单例、浅层嵌套、排除动作、按动作配置中间件、页面头部和模型作用域。直接处理器保留路由身份，可按处理器生成 URL。资源配置在作用域结束时注册，应用启动会报告配置错误，也可通过 `register()` 立即取得错误。
+
+原控制器描述及其 `Result` 调用沿用原有入口。显式 turbofish 现在填写资源描述类型，例如 `resource::<ResourceController<MyController>>`，普通推导调用无需迁移。原版 `origin/v0.x` 的资源动作表模型只覆盖五种动作，当前沿用本仓支持七种动作的路径装配。资源中间件沿用 `MiddlewareEntry`，固定上游 `IntoMiddleware` 的元组、Tower 层与限制组合继续随 HTTP 中间件契约核对。
+
+以 `7becafe9c` 叠加本批源码。WSL2／Rust 1.95.0 的 `controller_resource_registration`、`controller_resource_middleware`、`implicit_route_model` 与 `eloquent_route_binding` 回归通过。HTTP 覆盖动作发现、显式顺序、浅层路径、单例、参数别名、按动作中间件、处理器 URL 和非法配置。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证资源内的声明式模型绑定、父子拒绝和作用域覆盖。Artisan 实际验证路由清单，旧式 SQLite 和 MySQL Eloquent 保留路由缓存回归。三语站点构建、六项浏览器检查、三份提取示例编译及三个宏负例通过。日志位于 `target/tmp/rel-v01-wsl/lr02-handler-resources/`。macOS 本机和最终平台组合待验收。
+
+根应用与框架的 597 个测试目标通过编译检查。全工作区格式检查通过，定向 Clippy 沿用六类已有诊断例外。
+
 ## 路由处理器诊断
 
 对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。
