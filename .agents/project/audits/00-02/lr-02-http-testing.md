@@ -210,6 +210,14 @@ WSL2 Linux x86_64／Rust 1.95.0 下，根应用、框架及 AI、AI 网关、Hor
 
 默认数组会话、实际 MySQL 8.4.13 和 PostgreSQL 18.7 均通过身份隔离、同请求两种消费者、次请求访客、会话预设合并、重定向仅应用一次、并发双用户以及数据库会话用户列为空。三语教程示例已直接编译并运行。真实 Artisan 路由清单及根二进制实际 HTTP 验证 Web 写入和加密会话 Cookie 回访、独立访客及伪造测试身份请求头 401、GET／HEAD `/up` 与 SIGINT 退出 0。
 
+### 原生测试身份的类型约束
+
+核对固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `TestRequest::acting_as`、请求身份存储、`Authenticate::via` 和类型化处理器。原生 `Authenticatable` 用户可以用于 `acting_as` 和 `RequestGuard`，并可由 `Authenticated<U>` 或 `Request::user_as` 读取。会话守卫在已注册的用户类型匹配时恢复原有会话认证调用所需的接口，保留现有会话调用方和测试身份隔离。
+
+WSL2 Linux x86_64／Rust 1.95.0 基础认证与 HTTP 套件通过 13 项。真实 HTTP 验证原生守卫成功、无身份拒绝、模拟身份优先于守卫结果、后续访客请求及 Web 会话拒绝其他类型。使用 MySQL 8.4.13 和 PostgreSQL 18.7 各复验测试请求身份和会话用户提供器，共通过 10 项。三语站点构建以及两种挂载路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-native-test-identity/`。
+
+启用 `inertia,sanctum` 的三组测试实际通过 14 项，包括分别使用 MySQL 与 PostgreSQL 补跑的两项 Sanctum HTTP 与 Artisan 验收。范围格式与 Git 差异检查通过。macOS 本机和 REL-V01 最终组合待平台验收。
+
 默认组合 12 项、Sanctum 组合 18 项通过，保留原 PostgreSQL SPA 专项忽略；已有条件式驱动用例不计作本批实际会话证据。两个数据库隔离批次各复验 2 项，临时容器已移除。目标 Clippy（沿用既有例外）、范围格式、三语站点和 12 项浏览器检查通过。隔离源码中的探针和文档消费者已还原、站点产物已移除。证据位于 `target/tmp/lr02-test-request-session/`。
 
 ## 测试请求的 multipart 附件

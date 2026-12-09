@@ -73,7 +73,7 @@ pub async fn check_cookie_round_trip(app: &Application) {
 
 `with_session` seeds the Web session with an object. Use dot-notation keys for nested values. Multiple calls merge the seeds, and only the first request in a redirect chain applies them.
 
-`acting_as` supplies a typed user for the test request. The identity is available to typed handlers and their authentication middleware. It accompanies redirects followed by the test client. It does not write a login record to the session.
+`acting_as` accepts a user implementing `openrust::auth::Authenticatable`. A matching `Authenticated<U>` handler or `Authenticate::via` middleware uses that identity. A configured `web` session guard can also read a test user of its registered user type. The test client carries the identity across redirects without writing a login record.
 
 ```rust
 use openrust::{Application, testing::MakesHttpRequests};

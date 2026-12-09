@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     auth::{Authenticatable, insert_test_actor},
-    contracts::{auth::Authenticatable as LegacyUser, foundation::Application as _},
+    contracts::foundation::Application as _,
     foundation::{Application, http::Kernel},
     http::{
         Body,
@@ -221,7 +221,7 @@ impl TestRequest {
     }
 
     /// 在当前测试请求中使用指定身份，不建立用户的持久登录会话。
-    pub fn acting_as<U: Authenticatable + LegacyUser>(mut self, user: &U) -> Self {
+    pub fn acting_as<U: Authenticatable>(mut self, user: &U) -> Self {
         insert_test_actor(&mut self.extensions, user);
         self
     }

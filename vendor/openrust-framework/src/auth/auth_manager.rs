@@ -486,7 +486,7 @@ impl AuthManager {
             return Ok(None);
         }
         let configured = owner.make::<SessionConfigured>()?;
-        Ok(actors.0.get(&configured.user_type).cloned())
+        Ok((configured.test_user)(actors))
     }
 
     pub(crate) async fn resolve_user(

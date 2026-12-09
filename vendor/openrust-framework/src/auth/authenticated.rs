@@ -20,7 +20,7 @@ impl<U> Deref for Authenticated<U> {
     }
 }
 
-impl<U: Authenticatable + Clone> Authenticated<U> {
+impl<U: Clone + Send + Sync + 'static> Authenticated<U> {
     pub(crate) async fn resolve() -> Result<Self, HttpError> {
         RequestHandle::for_current_request()?
             .with_async(|request| {
@@ -38,7 +38,7 @@ impl<U: Authenticatable + Clone> Authenticated<U> {
 
 impl Request {
     /// 以具体模型类型读取当前守卫的身份。仅访客返回 `None`。
-    pub async fn user_as<U: Authenticatable + Clone>(
+    pub async fn user_as<U: Clone + Send + Sync + 'static>(
         &mut self,
         guard: Option<&str>,
     ) -> AuthResult<Option<U>> {
@@ -54,7 +54,7 @@ impl Request {
     }
 }
 
-pub(super) fn typed_user<U: Authenticatable>(user: &dyn Authenticatable) -> AuthResult<&U> {
+pub(super) fn typed_user<U: Any>(user: &dyn Authenticatable) -> AuthResult<&U> {
     let erased: &dyn Any = user;
     erased.downcast_ref::<U>().ok_or_else(|| {
         AuthError::backend(std::io::Error::other(format!(

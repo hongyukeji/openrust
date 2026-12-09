@@ -73,7 +73,7 @@ pub async fn check_cookie_round_trip(app: &Application) {
 
 `with_session` 接收物件作為 Web 工作階段的初始資料，支援點路徑。多次呼叫會合併資料，跟隨重新導向時只在第一個請求套用預設。
 
-`acting_as` 為測試請求指定型別化使用者。處理器和認證中介層都可讀取該身分，測試用戶端跟隨重新導向時會帶上該身分。工作階段不會寫入持久登入紀錄。
+`acting_as` 接受實作 `openrust::auth::Authenticatable` 的使用者。相符的 `Authenticated<U>` 處理器與 `Authenticate::via` 中介層會讀取該身分。已設定的 `web` 工作階段守衛也可以讀取與其註冊型別相符的測試使用者。測試用戶端跟隨重新導向時保留該身分，工作階段中不會寫入登入紀錄。
 
 ```rust
 use openrust::{Application, testing::MakesHttpRequests};

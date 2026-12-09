@@ -73,7 +73,7 @@ pub async fn check_cookie_round_trip(app: &Application) {
 
 `with_session` 接收对象作为 Web 会话的初始数据，支持点路径。多次调用会合并数据，跟随重定向时只在首个请求应用预设。
 
-`acting_as` 为测试请求指定类型化用户。处理器和认证中间件都可读取该身份，测试客户端跟随重定向时会带上该身份。会话不会写入持久登录记录。
+`acting_as` 接受实现 `openrust::auth::Authenticatable` 的用户。匹配的 `Authenticated<U>` 处理器与 `Authenticate::via` 中间件会读取该身份。已配置的 `web` 会话守卫也可以读取与其注册类型匹配的测试用户。测试客户端跟随重定向时保留该身份，会话中不会写入登录记录。
 
 ```rust
 use openrust::{Application, testing::MakesHttpRequests};

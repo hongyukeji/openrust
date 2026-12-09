@@ -64,6 +64,39 @@ impl RequestGuard for ApiKey {
     }
 }
 
+#[derive(Clone)]
+struct NativeAccount(u64);
+
+impl Authenticatable for NativeAccount {
+    type Id = u64;
+
+    fn auth_id(&self) -> u64 {
+        self.0
+    }
+
+    fn auth_password(&self) -> Option<&PasswordHash> {
+        None
+    }
+
+    fn remember_token(&self) -> Option<&str> {
+        None
+    }
+}
+
+struct NativeKey;
+
+impl RequestGuard for NativeKey {
+    type User = NativeAccount;
+
+    async fn user(&self, request: &mut Request) -> AuthResult<Option<NativeAccount>> {
+        Ok((request.bearer_token()? == Some("fixture-key")).then_some(NativeAccount(71)))
+    }
+}
+
+async fn native_account(Authenticated(user): Authenticated<NativeAccount>) -> Json<u64> {
+    Json(user.auth_id())
+}
+
 fn web_user(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let user = request
@@ -116,6 +149,9 @@ fn fixture_connection(app: &TestApp) -> Option<Connection> {
 async fn fixture() -> TestApp {
     let mut fixture = TestApp::create(|builder| {
         builder
+            .with_services(|services| {
+                services.instance(NativeKey);
+            })
             .with_config(|_, _| {
                 let external = std::env::var("TEST_MYSQL_URL")
                     .or_else(|_| std::env::var("TEST_POSTGRES_URL"))
@@ -159,6 +195,9 @@ async fn fixture() -> TestApp {
                         router
                             .get("/identity/api", api_user)?
                             .middleware(std::sync::Arc::new(Authenticate::via::<ApiKey>()));
+                        router
+                            .get("/identity/native", native_account)?
+                            .middleware(std::sync::Arc::new(Authenticate::via::<NativeKey>()));
                         Ok(())
                     }),
             )
@@ -209,6 +248,26 @@ async fn synthetic_identity_reaches_typed_and_legacy_consumers_without_login() {
     let (left, right) = tokio::join!(left.send(), right.send());
     left.unwrap().assert_exact_json(&json!(17));
     right.unwrap().assert_exact_json(&json!(99));
+}
+
+#[tokio::test]
+async fn native_only_test_actor_is_scoped_to_its_user_type() {
+    let fixture = fixture().await;
+    let app = fixture.app();
+    let native = || MakesHttpRequests::get(app, "/api/identity/native");
+    native().await.assert_status(401);
+    native().token("fixture-key").await.assert_exact_json(71);
+    native()
+        .token("fixture-key")
+        .acting_as(&NativeAccount(42))
+        .await
+        .assert_exact_json(42);
+    native().await.assert_status(401);
+    MakesHttpRequests::get(app, "/identity/web")
+        .acting_as(&NativeAccount(42))
+        .header("accept", "application/json")
+        .await
+        .assert_status(401);
 }
 
 #[tokio::test]

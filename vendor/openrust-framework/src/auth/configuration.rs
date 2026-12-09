@@ -16,6 +16,7 @@ use crate::{
 use super::{
     AuthError, AuthManager, AuthResult, EloquentUserProvider, UserProvider,
     native_email_verification::verifies_email, native_provider::NativeProvider,
+    native_request_guard::TestActors,
 };
 
 /// 声明会话守卫使用的用户提供器。
@@ -85,6 +86,7 @@ pub(super) struct SessionConfigured {
     pub(super) user_type: TypeId,
     pub(super) verifies_email: bool,
     pub(super) legacy_pages: bool,
+    pub(super) test_user: fn(&TestActors) -> Option<Arc<dyn Authenticatable>>,
 }
 
 #[derive(Default)]
@@ -107,6 +109,7 @@ impl AuthConfig {
                 user_type: TypeId::of::<P::User>(),
                 verifies_email: verifies_email::<P::User>(),
                 legacy_pages: P::LEGACY_PAGES,
+                test_user: TestActors::session_user::<P::User>,
             },
         ));
         self

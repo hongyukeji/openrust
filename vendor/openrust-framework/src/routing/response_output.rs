@@ -163,7 +163,7 @@ impl<T: QueryInput + Send + 'static> RouteDependency for Query<T> {
     }
 }
 
-impl<U: Authenticatable + Clone> RouteDependency for Authenticated<U> {
+impl<U: Clone + Send + Sync + 'static> RouteDependency for Authenticated<U> {
     async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
         request.with_container(Self::resolve()).await
     }

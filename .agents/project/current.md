@@ -18,6 +18,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 ### LR-02 HTTP、认证、验证与测试
 
+`TestRequest::acting_as` 与 `Authenticate::via` 已接受仅实现原生 `Authenticatable` 的用户。实际 HTTP 验证类型隔离和会话守卫回归，WSL2 的 MySQL、PostgreSQL、Inertia／Sanctum 组合及三语站点均通过。 [原生测试身份验收](audits/00-02/lr-02-http-testing.md#原生测试身份的类型约束)
+
 `TestResponse::json()` 已按固定 Rust 基线返回完整 JSON 值，原类型化错误返回通过 `try_json` 提供。基础、Inertia、三语文档及根应用和扩展的测试目标编译检查已通过。 [JSON 读取验收](audits/00-02/lr-02-http-testing.md#读取完整-json-响应)
 
 TestResponse 的 JSON 结构断言已按固定 Rust 基线验收，覆盖对象键、数组与对象通配、精确规则、缺失与额外字段路径。PHP 结构比较继续使用 `*_with_data`。WSL2 基础框架、Inertia、真实 MySQL／Redis Worker 及三语文档已通过。 [JSON 结构验收](audits/00-02/lr-02-http-testing.md#json-结构断言)

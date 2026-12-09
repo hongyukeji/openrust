@@ -1,4 +1,9 @@
-use std::{any::TypeId, collections::HashMap, marker::PhantomData, sync::Arc};
+use std::{
+    any::{Any, TypeId},
+    collections::HashMap,
+    marker::PhantomData,
+    sync::Arc,
+};
 
 use crate::{
     contracts::{auth::Authenticatable as LegacyUser, container::Container as _, http::Middleware},
@@ -10,7 +15,7 @@ use super::{AuthError, AuthResult, Authenticatable};
 
 /// 通过容器服务验证当前请求，由路由的 `Authenticate::via` 启用。
 pub trait RequestGuard: Send + Sync + 'static {
-    type User: Authenticatable + LegacyUser;
+    type User: Authenticatable;
 
     fn user(
         &self,
@@ -40,12 +45,21 @@ impl<G> std::fmt::Debug for AuthenticateVia<G> {
 struct RequestUser<U>(Arc<U>);
 
 #[derive(Clone, Default)]
-pub(super) struct TestActors(pub(super) HashMap<TypeId, Arc<dyn LegacyUser>>);
+pub(super) struct TestActors(HashMap<TypeId, Arc<dyn Any + Send + Sync>>);
 
-pub(crate) fn insert_test_actor<U: Authenticatable + LegacyUser>(
-    extensions: &mut http::Extensions,
-    user: &U,
-) {
+impl TestActors {
+    pub(super) fn session_user<U: LegacyUser>(&self) -> Option<Arc<dyn LegacyUser>> {
+        let user = self
+            .0
+            .get(&TypeId::of::<U>())?
+            .clone()
+            .downcast::<U>()
+            .ok()?;
+        Some(user)
+    }
+}
+
+pub(crate) fn insert_test_actor<U: Authenticatable>(extensions: &mut http::Extensions, user: &U) {
     let user = Arc::new(user.clone());
     extensions.insert(RequestUser(user.clone()));
     extensions
@@ -55,7 +69,7 @@ pub(crate) fn insert_test_actor<U: Authenticatable + LegacyUser>(
 }
 
 impl Request {
-    pub(super) fn request_guard_user<U: LegacyUser + Clone>(&self) -> Option<&U> {
+    pub(super) fn request_guard_user<U: Clone + Send + Sync + 'static>(&self) -> Option<&U> {
         self.extensions()
             .get::<RequestUser<U>>()
             .map(|user| user.0.as_ref())
