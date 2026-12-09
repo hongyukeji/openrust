@@ -72,8 +72,8 @@ pub use resource::{ResourceAction, ResourceController, ResourceRegistration};
 pub use response_output::RouteDependency;
 pub use route::{Route, RouteMetadata};
 pub use route_group::{RouteGroup, RouterGroup};
-pub use route_table::RouteTable;
-pub use router::{IntoRouteHandler, RouteInfo, Router};
+pub use route_table::{RouteInfo, RouteTable};
+pub use router::{IntoRouteHandler, RouteListEntry, Router};
 pub use view_controller::{ViewController, ViewRouteOptions};
 
 pub use route_url_generator::RouteUrlGenerator;

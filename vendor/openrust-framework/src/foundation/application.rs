@@ -412,7 +412,7 @@ impl Application {
     pub(crate) fn route_info(
         &self,
         expanded_middleware: bool,
-    ) -> Result<Vec<crate::routing::RouteInfo>, BootstrapError> {
+    ) -> Result<Vec<crate::routing::RouteListEntry>, BootstrapError> {
         let middleware = if expanded_middleware {
             let mut middleware = self.configured_middleware().clone();
             let config = self.configuration_repository()?;
@@ -1592,7 +1592,13 @@ impl Application {
         self.shared
             .container
             .alias("url", ServiceKey::typed::<crate::routing::UrlGenerator>())?;
-        let route_table = routes.route_table();
+        let mut middleware = self.configured_middleware().clone();
+        middleware
+            .configure_web(config.as_ref())
+            .map_err(configuration_failed)?;
+        let route_table = routes
+            .route_table(&middleware.registry)
+            .map_err(routing_failed)?;
         let auth_crates = if self.shared.container.bound::<AuthPageCrates>() {
             self.shared.container.make::<AuthPageCrates>()?
         } else {

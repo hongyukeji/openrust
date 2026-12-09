@@ -147,10 +147,10 @@ async fn direct_page_routes_keep_method_and_named_action_metadata() {
     let route = app
         .routes()
         .iter()
-        .find(|route| route.uri == "about")
+        .find(|route| route.uri == "/about")
         .expect("direct page registered");
-    assert_eq!(route.action, "inertia Pages/About");
-    assert_eq!(route.method, "GET|HEAD");
+    assert_eq!(route.handler, "inertia Pages/About");
+    assert_eq!(route.methods, ["GET", "HEAD"]);
 }
 
 struct GroupMarker(&'static str);

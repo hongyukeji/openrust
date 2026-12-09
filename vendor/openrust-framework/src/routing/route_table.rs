@@ -1,6 +1,19 @@
 use std::collections::HashMap;
 
-use super::{HandlerId, RouteHandler, RouteInfo};
+use serde::Serialize;
+
+use super::{HandlerId, RouteHandler};
+
+/// 已装配路由的 HTTP 方法、URI 模板、处理器与中间件。
+#[derive(Debug, Clone, Serialize)]
+#[non_exhaustive]
+pub struct RouteInfo {
+    pub methods: Vec<String>,
+    pub uri: String,
+    pub domain: Option<String>,
+    pub handler: String,
+    pub middleware: Vec<String>,
+}
 
 /// 应用已装配的路由快照。按登记顺序列出普通路由，后备路由排在末尾。
 #[derive(Debug, Default)]

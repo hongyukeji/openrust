@@ -225,17 +225,20 @@ async fn application_exposes_the_same_active_routes_by_handler_identity() {
         "{:?}",
         table
             .iter()
-            .map(|route| (&route.method, &route.uri))
+            .map(|route| (&route.methods, &route.uri))
             .collect::<Vec<_>>()
     );
-    assert!(table.iter().any(|route| route.uri == "_workflow/resume"));
-    assert_eq!(table.iter().last().unwrap().uri, "{fallbackPlaceholder}");
+    assert!(table.iter().any(|route| route.uri == "/_workflow/resume"));
+    assert_eq!(table.iter().last().unwrap().uri, "/{fallbackPlaceholder}");
     assert_eq!(
         table
             .handled_by(shared_handler)
-            .map(|info| (info.uri.as_str(), info.method.as_str()))
+            .map(|info| (info.uri.as_str(), info.methods.join("|")))
             .collect::<Vec<_>>(),
-        [("overlap", "POST"), ("second", "GET|HEAD")]
+        [
+            ("/overlap", "POST".to_owned()),
+            ("/second", "GET|HEAD".to_owned())
+        ]
     );
     assert_eq!(table.handled_by(replacement_handler).count(), 1);
 

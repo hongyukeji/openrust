@@ -8,7 +8,7 @@ use crate::{
         Output,
     },
     foundation::Application,
-    routing::RouteInfo,
+    routing::RouteListEntry,
 };
 
 struct RouteListCommand(CommandDefinition);
@@ -101,7 +101,7 @@ impl Command for RouteListCommand {
     }
 }
 
-fn compare(column: &str, left: &RouteInfo, right: &RouteInfo) -> std::cmp::Ordering {
+fn compare(column: &str, left: &RouteListEntry, right: &RouteListEntry) -> std::cmp::Ordering {
     match column {
         "domain" => left.domain.cmp(&right.domain),
         "method" => left.method.cmp(&right.method),

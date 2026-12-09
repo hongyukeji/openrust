@@ -270,6 +270,24 @@ async fn public_shortcuts_preserve_matching_rendering_and_route_cache() {
         let mut kernel = Kernel::new(application(root.path()));
         kernel.bootstrap().await.unwrap();
         assert_eq!(kernel.get_application().routes_are_cached(), cached);
+        let routes = kernel.get_application().routes();
+        let view = routes
+            .iter()
+            .find(|route| route.uri == "/router-view")
+            .unwrap();
+        assert_eq!(view.methods, ["GET", "HEAD"]);
+        assert_eq!(view.handler, "view plain");
+        assert!(
+            view.middleware
+                .iter()
+                .any(|name| name.ends_with("::InspectTarget"))
+        );
+        let redirect = routes
+            .iter()
+            .find(|route| route.uri == "/go-to-view")
+            .unwrap();
+        assert_eq!(redirect.methods, ["ANY"]);
+        assert_eq!(redirect.handler, "redirect 302 Found → /router-view");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let service = transport.with_state(Arc::new(kernel)).into_make_service();

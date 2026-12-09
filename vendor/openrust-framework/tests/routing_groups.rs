@@ -158,7 +158,8 @@ async fn check_routes(root: &Path, cached: bool) {
     kernel.bootstrap().await.unwrap();
     let table = kernel.get_application().routes();
     assert!(table.handled_by(report).any(|info| {
-        info.uri == "admin/reports/{id?}" && info.domain.as_deref() == Some("{tenant}.example.test")
+        info.uri == "/admin/reports/{id?}"
+            && info.domain.as_deref() == Some("{tenant}.example.test")
     }));
     assert_eq!(kernel.get_application().routes_are_cached(), cached);
     assert_eq!(

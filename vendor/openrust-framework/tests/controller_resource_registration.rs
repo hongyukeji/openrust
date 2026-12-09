@@ -16,8 +16,8 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{
-        ControllerDispatcher, ResourceAction, ResourceController, ResourceRegistration, RouteInfo,
-        Router, RoutingError,
+        ControllerDispatcher, ResourceAction, ResourceController, ResourceRegistration,
+        RouteListEntry, Router, RoutingError,
     },
     support::{
         ProviderResult, ServiceProvider,
@@ -303,7 +303,7 @@ fn oracle() -> Value {
     .unwrap()
 }
 
-fn compare_route_rows(routes: Vec<RouteInfo>) {
+fn compare_route_rows(routes: Vec<RouteListEntry>) {
     let observed: Vec<_> = routes
         .into_iter()
         .map(|route| {

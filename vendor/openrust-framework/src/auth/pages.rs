@@ -58,7 +58,12 @@ impl AuthPages {
             let mut get = active
                 .into_iter()
                 .chain(routes)
-                .filter(|route| route.method.split('|').any(|method| method == "GET"))
+                .filter(|route| {
+                    route
+                        .methods
+                        .iter()
+                        .any(|method| matches!(method.as_str(), "GET" | "ANY"))
+                })
                 .peekable();
             if get.peek().is_none() {
                 return Err(page_error(format!(

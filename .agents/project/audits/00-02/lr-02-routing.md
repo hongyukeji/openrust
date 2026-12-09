@@ -88,6 +88,12 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 以 `0894297c5` 为父快照。根应用和框架定向八项通过，包含两项实际 TCP 及 Artisan 缓存。验证应用表只包含实际分发的方法，替换 GET／HEAD 不移除同 URI 的 POST，表尾的后备路由仍能接收未匹配请求。Artisan 的原有登记排序和 JSON 保持兼容。Sanctum 组合四项通过，实际表包含其额外路由。定向 Clippy、三语站点和浏览器检查通过。已清理隔离站点生成目录。原始日志为 `target/tmp/lr02-route-table/{final-tests,final-clippy,sanctum,docs}.log`。
 
+### 应用路由表的公开字段
+
+固定 Laravel Rust `7837d40d8` 的 `RouteInfo` 提供活动方法数组、URI 模板、域名、处理器或直接目标和路由中间件名称。OpenRust 使用同一活动方法索引生成应用表与清单。应用表保留注册方法顺序，识别标准 `ANY`，从应用路由中间件注册表展开组和排除规则。认证页面发现读取活动方法数组。用于 `Router::get_routes()` 和 Artisan 输出的 `RouteListEntry` 提供具名、动作及源码位置字段。 [固定路由表](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs)
+
+基于 `f6dbba40b` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 使用锁定依赖。默认组合的 `routing_groups`、`routing_shortcuts`、`controller_resource_registration` 通过 14 项。`inertia,sanctum` 组合的根应用 `route_catalog_lifecycle`、框架 `inertia_props` 和 `auth_page_discovery` 通过 12 项。覆盖实际 HTTP、缓存装配、Artisan JSON、Inertia 目标和登录页发现。全工作区格式与三语站点构建通过，`/` 与 `/docs/` 的 6 项浏览器检查通过。全仓严格 Clippy、macOS 与 REL-V01 平台组合仍待复验。日志见 `target/tmp/rel-v01-wsl/lr02-route-info/`。
+
 ## 按处理器生成 URL
 
 固定 [URL 生成文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/urls.md)及 [`url::route`、`RouteParam` 与 `RouteParams`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/url.rs)。`route!`、`url::route`、`route_to` 通过活动方法地址按处理器身份查找，允许同域同路径有多个方法，遇到不同目标返回歧义错误。实现域名标签、具名查询、位置参数、显式空值、模型路由键、占位符指定字段和分段编码。旧按名链接保留应用的参数默认值与既有行为。两类链接共用已有 URL 服务和可信 HTTP 来源。生成器仍遵守项目显式 APP_URL 优先设置。跨段通配符、按处理器签名和重定向入口继续核对。既有单段动态路由对编码斜杠返回 404，单独保留在路径匹配对账。

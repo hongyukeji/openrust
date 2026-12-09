@@ -354,6 +354,14 @@ impl Route {
             .chain(self.handler.controller_middleware())
     }
 
+    pub(super) fn handler_description(&self) -> &str {
+        self.target_description
+            .as_deref()
+            .or_else(|| self.handler_id.map(|handler| handler.name))
+            .or(self.controller_action.as_deref())
+            .unwrap_or(&self.action)
+    }
+
     pub fn middleware(&mut self, middleware: impl IntoMiddleware) -> &mut Self {
         self.middleware
             .extend(middleware.into_group().into_route_entries());

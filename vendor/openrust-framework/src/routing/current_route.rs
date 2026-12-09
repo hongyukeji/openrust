@@ -11,7 +11,7 @@ use super::Route;
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct HandlerId {
     kind: TypeId,
-    name: &'static str,
+    pub(super) name: &'static str,
 }
 
 impl HandlerId {
@@ -80,16 +80,9 @@ pub(super) struct RouteIdentity {
 impl CurrentRoute {
     pub(super) fn new(route: &Route, parameters: Arc<[(String, String)]>) -> Self {
         let identity = route.current_identity.get_or_init(|| {
-            let handler = route
-                .target_description
-                .as_deref()
-                .or_else(|| route.handler_id.map(|handler| handler.name));
             Arc::new(RouteIdentity {
                 handler_id: route.handler_id,
-                handler: handler
-                    .or(route.controller_action.as_deref())
-                    .unwrap_or(&route.action)
-                    .to_owned(),
+                handler: route.handler_description().to_owned(),
                 uri: route.uri.clone(),
                 domain: route.domain.clone(),
             })

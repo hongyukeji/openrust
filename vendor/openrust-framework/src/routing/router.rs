@@ -170,7 +170,7 @@ pub struct Router {
 
 /// Metadata for the methods that still dispatch to a registered route.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct RouteInfo {
+pub struct RouteListEntry {
     pub domain: Option<String>,
     pub method: String,
     pub uri: String,
@@ -285,17 +285,49 @@ impl Router {
         Ok(())
     }
 
-    pub(crate) fn route_table(&self) -> super::RouteTable {
-        let mut records = self.routes_with_info().collect::<Vec<_>>();
+    pub(crate) fn route_table(
+        &self,
+        registry: &MiddlewareRegistry,
+    ) -> Result<super::RouteTable, RoutingError> {
+        let registry = self.middleware_registry(registry);
+        let groups = registry.resolve_groups()?;
+        let mut records = self.routes_with_methods().collect::<Vec<_>>();
         records.sort_by_key(|(route, _)| route.is_fallback);
         let mut table = super::RouteTable::default();
-        for (route, info) in records {
+        for (route, mut methods) in records {
+            let methods = if ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+                .iter()
+                .all(|method| methods.contains(method))
+            {
+                vec!["ANY".to_owned()]
+            } else {
+                methods.sort_unstable_by_key(|method| {
+                    route.methods.iter().position(|value| value == method)
+                });
+                methods.into_iter().map(str::to_owned).collect()
+            };
+            let stack = registry.resolve_stack(
+                route.middleware_entries(),
+                &route.excluded_middleware,
+                &route.excluded_middleware_types,
+                &groups,
+            )?;
+            let info = super::RouteInfo {
+                methods,
+                uri: route.uri.clone(),
+                domain: route.domain.clone(),
+                handler: route.handler_description().to_owned(),
+                middleware: stack
+                    .iter()
+                    .map(|item| item.middleware_type_name().to_owned())
+                    .collect(),
+            };
             table.record(info, route.handler_id);
         }
-        table
+        Ok(table)
     }
 
-    pub fn get_routes(&self) -> Vec<RouteInfo> {
+    pub fn get_routes(&self) -> Vec<RouteListEntry> {
         self.routes_with_info().map(|(_, info)| info).collect()
     }
 
@@ -358,7 +390,7 @@ impl Router {
     pub(crate) fn resolved_route_info(
         &self,
         registry: &MiddlewareRegistry,
-    ) -> Result<Vec<RouteInfo>, RoutingError> {
+    ) -> Result<Vec<RouteListEntry>, RoutingError> {
         let registry = self.middleware_registry(registry);
         let groups = registry.resolve_groups()?;
         self.routes_with_info()
@@ -375,7 +407,7 @@ impl Router {
             .collect()
     }
 
-    fn routes_with_info(&self) -> impl Iterator<Item = (&Route, RouteInfo)> {
+    fn routes_with_methods(&self) -> impl Iterator<Item = (&Route, Vec<&str>)> {
         let mut methods_by_route = vec![Vec::new(); self.routes.len()];
         for (method, indices) in &self.by_method {
             for &index in indices {
@@ -387,47 +419,50 @@ impl Router {
             .iter()
             .zip(methods_by_route)
             .filter(|(_, methods)| !methods.is_empty())
-            .map(|(route, mut methods)| {
-                methods.sort_unstable_by_key(|method| {
-                    (
-                        VERBS
-                            .iter()
-                            .position(|verb| verb == method)
-                            .unwrap_or(VERBS.len()),
-                        *method,
-                    )
-                });
-                let uri = route
-                    .uri
-                    .strip_prefix('/')
-                    .filter(|uri| !uri.is_empty())
-                    .unwrap_or(&route.uri);
-                let file = route.definition.file().replace('\\', "/");
-                let vendor = file.split('/').any(|component| component == "vendor");
+    }
+
+    fn routes_with_info(&self) -> impl Iterator<Item = (&Route, RouteListEntry)> {
+        self.routes_with_methods().map(|(route, mut methods)| {
+            methods.sort_unstable_by_key(|method| {
                 (
-                    route,
-                    RouteInfo {
-                        domain: route.domain.clone(),
-                        method: methods.join("|"),
-                        uri: uri.to_owned(),
-                        name: route.get_name().map(str::to_owned),
-                        action: route
-                            .controller_action
-                            .as_deref()
-                            .unwrap_or(route.action.as_ref())
-                            .to_owned(),
-                        path: format!("{file}:{}", route.definition.line()),
-                        vendor,
-                        middleware: route
-                            .middleware_entries()
-                            .map(|middleware| match middleware {
-                                MiddlewareEntry::Named(name) => name.clone(),
-                                MiddlewareEntry::Instance(_) => "Closure".to_owned(),
-                            })
-                            .collect(),
-                    },
+                    VERBS
+                        .iter()
+                        .position(|verb| verb == method)
+                        .unwrap_or(VERBS.len()),
+                    *method,
                 )
-            })
+            });
+            let uri = route
+                .uri
+                .strip_prefix('/')
+                .filter(|uri| !uri.is_empty())
+                .unwrap_or(&route.uri);
+            let file = route.definition.file().replace('\\', "/");
+            let vendor = file.split('/').any(|component| component == "vendor");
+            (
+                route,
+                RouteListEntry {
+                    domain: route.domain.clone(),
+                    method: methods.join("|"),
+                    uri: uri.to_owned(),
+                    name: route.get_name().map(str::to_owned),
+                    action: route
+                        .controller_action
+                        .as_deref()
+                        .unwrap_or(route.action.as_ref())
+                        .to_owned(),
+                    path: format!("{file}:{}", route.definition.line()),
+                    vendor,
+                    middleware: route
+                        .middleware_entries()
+                        .map(|middleware| match middleware {
+                            MiddlewareEntry::Named(name) => name.clone(),
+                            MiddlewareEntry::Instance(_) => "Closure".to_owned(),
+                        })
+                        .collect(),
+                },
+            )
+        })
     }
 
     #[track_caller]
