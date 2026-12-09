@@ -26,6 +26,15 @@ pub trait Store: Send + Sync {
         value: &'a Value,
         seconds: NonZeroU64,
     ) -> CacheFuture<'a, CacheResult<bool>>;
+    /// 仅在缓存项仍存在时原子更新值及有效期。
+    fn put_if_present<'a>(
+        &'a self,
+        _key: &'a str,
+        _value: &'a Value,
+        _seconds: NonZeroU64,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(async { Err(CacheError::AtomicUpdateUnsupported) })
+    }
     fn put_many<'a>(
         &'a self,
         values: &'a [(String, Value)],

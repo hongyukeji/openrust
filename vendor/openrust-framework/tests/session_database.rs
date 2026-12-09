@@ -4,7 +4,7 @@ use openrust::{
     config::Repository,
     contracts::session::SessionHandler,
     database::{Connection, DatabaseManager, Value, query::Record},
-    session::{DatabaseSessionHandler, DatabaseSessionMetadata, SessionError},
+    session::{DatabaseSessionHandler, DatabaseSessionMetadata, SessionError, Write},
 };
 use serde_json::{Value as Json, json};
 
@@ -22,7 +22,7 @@ fn connection(config: Json) -> Connection {
 }
 
 async fn verify(db: Connection) {
-    db.statement("create table sessions (id varchar(255) primary key, user_id bigint null, ip_address varchar(45) null, user_agent text null, payload longtext not null, last_activity integer not null)", &[]).await.unwrap();
+    db.statement("create table sessions (id varchar(255) primary key, user_id bigint null, ip_address varchar(45) null, user_agent text null, payload text not null, last_activity integer not null)", &[]).await.unwrap();
 
     let mut first = DatabaseSessionHandler::new(db.clone(), "sessions", 120).unwrap();
     let mut second = DatabaseSessionHandler::new(db.clone(), "sessions", 120).unwrap();
@@ -60,6 +60,10 @@ async fn verify(db: Connection) {
     assert!(race == b"first" || race == b"second");
     assert!(first.validate_id("race").await.unwrap());
     first.destroy("race").await.unwrap();
+    second
+        .write_with_mode("race", b"stale", Write::Existing)
+        .await
+        .unwrap();
     assert!(!second.validate_id("race").await.unwrap());
 
     db.table("sessions")
@@ -83,6 +87,15 @@ async fn verify(db: Connection) {
 #[tokio::test]
 async fn database_session_storage_round_trips_in_sqlite() {
     verify(connection(json!({"driver":"sqlite","database":":memory:"}))).await;
+}
+
+#[tokio::test]
+async fn database_session_storage_round_trips_in_postgres() {
+    let Ok(url) = std::env::var("TEST_SESSION_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_SESSION_POSTGRES").is_none());
+        return;
+    };
+    verify(connection(json!({"url":url}))).await;
 }
 
 #[tokio::test]

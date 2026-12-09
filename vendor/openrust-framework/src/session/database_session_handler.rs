@@ -13,7 +13,7 @@ use crate::{
     },
 };
 
-use super::{SessionError, SessionFuture, SessionResult};
+use super::{SessionError, SessionFuture, SessionResult, Write};
 
 const MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
 const MAX_ENCODED_BYTES: usize = MAX_PAYLOAD_BYTES.div_ceil(3) * 4;
@@ -214,8 +214,27 @@ impl SessionHandler for DatabaseSessionHandler {
         id: &'a str,
         payload: &'a [u8],
     ) -> SessionFuture<'a, SessionResult<()>> {
+        self.write_with_mode(id, payload, Write::New)
+    }
+
+    fn write_with_mode<'a>(
+        &'a mut self,
+        id: &'a str,
+        payload: &'a [u8],
+        mode: Write,
+    ) -> SessionFuture<'a, SessionResult<()>> {
         Box::pin(async move {
-            let row = self.record(id, payload)?;
+            let mut row = self.record(id, payload)?;
+            if mode == Write::Existing {
+                row.remove("id");
+                return self
+                    .query()
+                    .r#where("id", "=", id)
+                    .update(row)
+                    .await
+                    .map(|_| ())
+                    .map_err(|_| SessionError::Storage);
+            }
             let columns: Vec<_> = row
                 .keys()
                 .filter(|key| key.as_str() != "id")

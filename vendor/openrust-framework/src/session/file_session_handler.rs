@@ -86,16 +86,40 @@ impl SessionHandler for FileSessionHandler {
         id: &'a str,
         payload: &'a [u8],
     ) -> SessionFuture<'a, SessionResult<()>> {
+        self.write_with_mode(id, payload, super::Write::New)
+    }
+
+    fn write_with_mode<'a>(
+        &'a mut self,
+        id: &'a str,
+        payload: &'a [u8],
+        mode: super::Write,
+    ) -> SessionFuture<'a, SessionResult<()>> {
         Box::pin(async move {
             if payload.len() > MAX_PAYLOAD_BYTES {
                 return Err(SessionError::PayloadTooLarge);
             }
             let payload = payload.to_vec();
             self.with_id(id, move |directory, id| {
-                fs::create_dir_all(directory).map_err(storage)?;
-                let root =
-                    Dir::open_ambient_dir(directory, ambient_authority()).map_err(storage)?;
+                if mode == super::Write::New {
+                    fs::create_dir_all(directory).map_err(storage)?;
+                }
+                let Some(root) = open_root(directory)? else {
+                    return if mode == super::Write::Existing {
+                        Ok(())
+                    } else {
+                        Err(SessionError::Storage)
+                    };
+                };
                 let _gate = lock(&root)?;
+                if mode == super::Write::Existing {
+                    match root.symlink_metadata(id) {
+                        Ok(metadata) if metadata.is_file() => {}
+                        Ok(_) => return Err(SessionError::Storage),
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+                        Err(error) => return Err(storage(error)),
+                    }
+                }
                 let temporary = format!(".write-{:032x}", fastrand::u128(..));
                 let mut file = root
                     .open_with(&temporary, private_options().write(true).create_new(true))

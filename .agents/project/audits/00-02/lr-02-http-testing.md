@@ -764,3 +764,9 @@ WSL2 Linux x86_64／Rust 1.95.0，经构建守卫运行 `cargo test --locked --o
 固定 Laravel Rust 的会话中间件依据首次读取是否取得载荷，向 `SessionStore::write` 传递 `Write::Existing` 或 `Write::New`。数据库仅对前者执行按 ID 更新，Redis 使用 `SET XX`。上游 `tests/session_database.rs` 用两个并行 HTTP 请求断言，先开始的请求在退出完成后返回时，原会话 ID 仍无持久记录。 [固定存储契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/session/store.rs) · [固定数据库消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/session_database.rs)
 
 本仓 `StartSession` 在路由返回后调用 `Store::save`。`Store::start` 读取载荷时没有保留写入来源，`SessionHandler::write` 也没有区分两种写入，数据库实现一律调用 `upsert`。已确认接口和数据库调用链有差异。接续由 LR-02 维护者先用受控请求顺序复验退出后保存，再核对数组、文件、Redis 及加密包装，保留现有处理器的公共调用契约。当前时钟候选的验收范围是会话过期。
+
+以 `329f9dbb7` 为父快照实现 `Write::Existing` 和 `Write::New`。请求在读取和 ID 轮换时记录写入模式。数据库现有记录只按 ID 更新。数组在同一锁内检查和写入，文件在现有写入与删除锁内检查并发布，Redis 使用带有效期的 `SET XX`。加密包装转交模式。自定义处理器可通过 `SessionHandler::write_with_mode` 接入，默认仍调用其原有的 `write`。自定义缓存存储可提供原子的 `put_if_present`。
+
+WSL2／Linux x86_64、Rust 1.95.0 下运行 `cargo test --locked --offline -p openrust-framework --test session_http --test session_database`，通过 HTTP 19 项和存储 3 项。真实 TCP 验证加密数组、文件和 Redis 会话在失效后的保存行为，新 ID 继续正常读写。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均验证现有记录条件更新。Redis 8.10.3 验证具名连接和前缀。三语站点构建、六次浏览器访问和全工作区格式检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-session-write-mode/`。日常 macOS、REL-V01 平台组合和其他自定义缓存驱动的条件更新各按实际契约继续验收。
+
+SQLite 应用认证入口另通过 `cargo test --locked --offline -p openrust-framework --test session_authentication session_authentication_on_sqlite -- --exact`，执行 1 项，过滤 7 项。

@@ -26,6 +26,10 @@ use tokio::{
     time::timeout,
 };
 
+static SESSION_SAVE_ENTERED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+static SESSION_SAVE_RESUME: tokio::sync::Notify = tokio::sync::Notify::const_new();
+static SESSION_SAVE_TEST: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn route(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let action = request.route("action").unwrap_or("read").to_owned();
@@ -63,6 +67,12 @@ fn route(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             "keep" => session.keep(&["message"]),
             "rotate" => session.regenerate(true).await?,
             "invalidate" => session.invalidate().await?,
+            "deferred-save" => {
+                assert_eq!(session.get("profile.name"), Some(&json!("Ada")));
+                session.put("profile.name", json!("Updated"))?;
+                SESSION_SAVE_ENTERED.notify_one();
+                SESSION_SAVE_RESUME.notified().await;
+            }
             "oversized" => session.put("padding", json!("x".repeat(3000)))?,
             _ => {}
         }
@@ -526,6 +536,40 @@ async fn request_sessions_round_trip_through_array_storage() {
     server.abort();
 }
 
+async fn verify_in_flight_save(address: SocketAddr, invalidator: SocketAddr) {
+    let _guard = SESSION_SAVE_TEST.lock().await;
+    let seed = send(address, "seed", "").await;
+    let (cookie, original) = read(&seed);
+    let pending_cookie = cookie.to_owned();
+    let pending =
+        tokio::spawn(async move { send(address, "deferred-save", &pending_cookie).await });
+    timeout(Duration::from_secs(3), SESSION_SAVE_ENTERED.notified())
+        .await
+        .unwrap();
+    let invalidated = send(invalidator, "invalidate", cookie).await;
+    let (current_cookie, current) = read(&invalidated);
+    assert_ne!(current["id"], original["id"]);
+    SESSION_SAVE_RESUME.notify_one();
+    let completed = pending.await.unwrap();
+    assert_eq!(read(&completed).1["name"], "Updated");
+    let previous = send(address, "read", cookie).await;
+    assert!(read(&previous).1["name"].is_null());
+    let current_response = send(invalidator, "read", current_cookie).await;
+    assert_eq!(read(&current_response).1["id"], current["id"]);
+}
+
+#[tokio::test]
+async fn an_in_flight_save_preserves_session_invalidation() {
+    let root = tempfile::tempdir().unwrap();
+    let (array_address, array_server, _) = start("array", true).await;
+    let (file_address, file_server) = start_local_driver(root.path(), "file").await;
+    for address in [array_address, file_address] {
+        verify_in_flight_save(address, address).await;
+    }
+    array_server.abort();
+    file_server.abort();
+}
+
 async fn start_local_driver(
     root: &std::path::Path,
     driver: &str,
@@ -858,6 +902,7 @@ async fn redis_sessions_override_the_named_cache_connection_and_prefix() {
     let (_, expired) = read(&send(second, "read", cookie).await);
     assert!(expired["name"].is_null());
     assert_ne!(expired["token"], rotated["token"]);
+    verify_in_flight_save(second, second).await;
     second_server.abort();
 }
 

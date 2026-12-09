@@ -18,6 +18,7 @@ mod store;
 
 use std::{future::Future, pin::Pin};
 
+pub use crate::contracts::session::Write;
 pub use array_session_handler::ArraySessionHandler;
 pub(crate) use blocking::{RouteBlock, SessionLock};
 pub use cache_based_session_handler::CacheBasedSessionHandler;

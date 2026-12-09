@@ -7,7 +7,7 @@ use serde_json::Map;
 
 use crate::contracts::session::{Session, SessionHandler};
 
-use super::{SessionError, SessionFuture, SessionResult, Value};
+use super::{SessionError, SessionFuture, SessionResult, Value, Write};
 
 type Attributes = BTreeMap<String, Value>;
 pub(crate) type CacheAttributes = Arc<Mutex<Attributes>>;
@@ -47,6 +47,7 @@ pub struct Store {
     attributes: Attributes,
     cache: CacheAttributes,
     started: bool,
+    write_mode: Write,
     stale_sessions: Vec<StaleSessions>,
 }
 
@@ -59,6 +60,7 @@ impl Store {
             attributes: Attributes::new(),
             cache: Arc::default(),
             started: false,
+            write_mode: Write::New,
             stale_sessions: Vec::new(),
         };
         store.set_name(&name.into())?;
@@ -207,10 +209,14 @@ impl Session for Store {
     }
 
     fn set_id(&mut self, id: Option<&str>) -> SessionResult<()> {
-        self.id = match id.filter(|id| valid_id(id)) {
+        let next = match id.filter(|id| valid_id(id)) {
             Some(id) => id.to_owned(),
             None => random_id()?,
         };
+        if next != self.id {
+            self.id = next;
+            self.write_mode = Write::New;
+        }
         Ok(())
     }
 
@@ -223,7 +229,13 @@ impl Session for Store {
             if self.started {
                 return Ok(());
             }
-            if let Some(payload) = self.handler.read(&self.id).await? {
+            let payload = self.handler.read(&self.id).await?;
+            self.write_mode = if payload.is_some() {
+                Write::Existing
+            } else {
+                Write::New
+            };
+            if let Some(payload) = payload {
                 if payload.len() > MAX_PAYLOAD_BYTES {
                     return Err(SessionError::PayloadTooLarge);
                 }
@@ -260,7 +272,10 @@ impl Session for Store {
             if payload.len() > MAX_PAYLOAD_BYTES {
                 return Err(SessionError::PayloadTooLarge);
             }
-            self.handler.write(&self.id, &payload).await?;
+            self.handler
+                .write_with_mode(&self.id, &payload, self.write_mode)
+                .await?;
+            self.write_mode = Write::Existing;
             for stale in std::mem::take(&mut self.stale_sessions) {
                 if let Err(error) = self
                     .handler
@@ -356,6 +371,7 @@ impl Session for Store {
                 self.handler.destroy(&self.id).await?;
             }
             self.id = next;
+            self.write_mode = Write::New;
             Ok(())
         })
     }

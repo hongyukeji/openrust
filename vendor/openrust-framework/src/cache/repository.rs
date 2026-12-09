@@ -537,6 +537,28 @@ impl Contract for Repository {
         }
     }
 
+    fn put_if_present<'a>(
+        &'a self,
+        key: &'a str,
+        value: &'a Value,
+        seconds: NonZeroU64,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(async move {
+            let ttl = Some(seconds.get());
+            self.emit(|store_name, tags| WritingKey {
+                store_name,
+                key: key.into(),
+                tags,
+                value: value.clone(),
+                seconds: ttl,
+            })
+            .await?;
+            let result = self.get_store().put_if_present(key, value, seconds).await?;
+            self.written(key, value, ttl, result).await?;
+            Ok(result)
+        })
+    }
+
     fn add<'a>(
         &'a self,
         key: &'a str,

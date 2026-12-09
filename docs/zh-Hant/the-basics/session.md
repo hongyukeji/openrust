@@ -70,6 +70,8 @@ pub async fn show(session: Session) -> Result<String, HttpError> {
 
 `regenerate(true)` 刪除儲存中的舊 ID、保留工作階段屬性並輪替 CSRF 權杖。用 `invalidate()` 清除工作階段屬性並輪替 ID。
 
+請求從資料庫、檔案、陣列或 Redis 驅動程式載入工作階段後，儲存時只更新仍存在的記錄。記錄已刪除時，這次儲存會略過更新。新的工作階段或重新產生的 ID 可以建立記錄。自訂驅動程式可實作 `SessionHandler::write_with_mode`，對 `Write::Existing` 原子執行條件更新。
+
 ## 工作階段快取 {#session-cache}
 
 在已啟動工作階段的路由中呼叫 `request.session()?.cache()?`。它與 `Cache::store(Some("session"))` 取得相同的儲存庫。快取項目隨目前的工作階段保存，支援常用快取操作和到期時間。`flush()` 只清除目前的快取命名空間，保留一般工作階段屬性與其他快取命名空間。重新產生工作階段 ID 會保留快取，使工作階段失效則會清空快取。

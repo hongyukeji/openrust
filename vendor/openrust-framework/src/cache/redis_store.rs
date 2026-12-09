@@ -49,7 +49,7 @@ impl RedisStore {
         key: &str,
         value: &Value,
         ttl: Option<NonZeroU64>,
-        add: bool,
+        condition: Option<&str>,
     ) -> CacheResult<bool> {
         let mut command = ::redis::cmd("SET");
         command
@@ -58,8 +58,8 @@ impl RedisStore {
         if let Some(ttl) = ttl {
             command.arg("EX").arg(ttl.get());
         }
-        if add {
-            command.arg("NX");
+        if let Some(condition) = condition {
+            command.arg(condition);
         }
         let result: Option<String> = self.data.query(&command).await.map_err(backend)?;
         Ok(result.is_some())
@@ -148,7 +148,16 @@ impl Store for RedisStore {
         value: &'a Value,
         seconds: NonZeroU64,
     ) -> CacheFuture<'a, CacheResult<bool>> {
-        Box::pin(self.write(key, value, Some(seconds), false))
+        Box::pin(self.write(key, value, Some(seconds), None))
+    }
+
+    fn put_if_present<'a>(
+        &'a self,
+        key: &'a str,
+        value: &'a Value,
+        seconds: NonZeroU64,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(self.write(key, value, Some(seconds), Some("XX")))
     }
 
     fn put_many<'a>(
@@ -162,7 +171,7 @@ impl Store for RedisStore {
             }
             if self.data.is_cluster() {
                 for (key, value) in values {
-                    if !self.write(key, value, Some(seconds), false).await? {
+                    if !self.write(key, value, Some(seconds), None).await? {
                         return Ok(false);
                     }
                 }
@@ -190,7 +199,7 @@ impl Store for RedisStore {
         value: &'a Value,
         seconds: Option<NonZeroU64>,
     ) -> CacheFuture<'a, CacheResult<bool>> {
-        Box::pin(self.write(key, value, seconds, true))
+        Box::pin(self.write(key, value, seconds, Some("NX")))
     }
 
     fn compare_and_set<'a>(
@@ -201,7 +210,7 @@ impl Store for RedisStore {
     ) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(async move {
             let Some(expected) = expected else {
-                return self.write(key, value, None, true).await;
+                return self.write(key, value, None, Some("NX")).await;
             };
             const SCRIPT: &str = "
                 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
@@ -226,7 +235,7 @@ impl Store for RedisStore {
     }
 
     fn forever<'a>(&'a self, key: &'a str, value: &'a Value) -> CacheFuture<'a, CacheResult<bool>> {
-        Box::pin(self.write(key, value, None, false))
+        Box::pin(self.write(key, value, None, None))
     }
 
     fn touch<'a>(

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{num::NonZeroU64, sync::Arc};
 
 use crate::cache::{CacheFuture, CacheResult, Ttl, Value};
 
@@ -13,6 +13,15 @@ pub trait Repository: Send + Sync {
         value: &'a Value,
         ttl: Option<Ttl>,
     ) -> CacheFuture<'a, CacheResult<bool>>;
+    /// 仅当缓存项仍存在时更新值与有效期。
+    fn put_if_present<'a>(
+        &'a self,
+        key: &'a str,
+        value: &'a Value,
+        seconds: NonZeroU64,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(async move { self.get_store().put_if_present(key, value, seconds).await })
+    }
     fn add<'a>(
         &'a self,
         key: &'a str,

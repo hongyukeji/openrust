@@ -6,7 +6,7 @@ use std::{
 
 use crate::contracts::session::SessionHandler;
 
-use super::{SessionError, SessionFuture, SessionResult};
+use super::{SessionError, SessionFuture, SessionResult, Write};
 
 type Records = Arc<Mutex<HashMap<String, (Instant, Vec<u8>)>>>;
 
@@ -42,11 +42,23 @@ impl SessionHandler for ArraySessionHandler {
         id: &'a str,
         payload: &'a [u8],
     ) -> SessionFuture<'a, SessionResult<()>> {
+        self.write_with_mode(id, payload, Write::New)
+    }
+
+    fn write_with_mode<'a>(
+        &'a mut self,
+        id: &'a str,
+        payload: &'a [u8],
+        mode: Write,
+    ) -> SessionFuture<'a, SessionResult<()>> {
         Box::pin(async move {
             if payload.len() > super::store::MAX_PAYLOAD_BYTES {
                 return Err(SessionError::PayloadTooLarge);
             }
             let mut records = self.records.lock().map_err(|_| SessionError::Storage)?;
+            if mode == Write::Existing && !records.contains_key(id) {
+                return Ok(());
+            }
             records.insert(id.to_owned(), (Instant::now(), payload.to_vec()));
             Ok(())
         })

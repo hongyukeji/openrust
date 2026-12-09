@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use crate::contracts::{encryption::Encrypter, session::SessionHandler};
 
-use super::{SessionError, SessionFuture, SessionResult};
+use super::{SessionError, SessionFuture, SessionResult, Write};
 
 /// Encrypts the serialized session at the storage boundary.
 pub struct EncryptedStore {
@@ -33,12 +33,23 @@ impl SessionHandler for EncryptedStore {
         id: &'a str,
         payload: &'a [u8],
     ) -> SessionFuture<'a, SessionResult<()>> {
+        self.write_with_mode(id, payload, Write::New)
+    }
+
+    fn write_with_mode<'a>(
+        &'a mut self,
+        id: &'a str,
+        payload: &'a [u8],
+        mode: Write,
+    ) -> SessionFuture<'a, SessionResult<()>> {
         Box::pin(async move {
             let encrypted = self
                 .encrypter
                 .encrypt(payload, true)
                 .map_err(|_| SessionError::Encoding)?;
-            self.handler.write(id, encrypted.as_bytes()).await
+            self.handler
+                .write_with_mode(id, encrypted.as_bytes(), mode)
+                .await
         })
     }
 

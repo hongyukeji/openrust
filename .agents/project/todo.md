@@ -75,7 +75,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [ ] **启动前服务替换**。隔离候选通过 WSL2 的具体类型及 trait 消费者，覆盖 Provider、HTTP、Artisan、跨应用及失败路径。接续 macOS 开发验收，保留 `TestApp::instance` 的调用顺序并合入。 [候选及验证命令](audits/00-02/lr-02-http-testing.md#应用服务替换候选)
 - [ ] **应用时钟与 UTC 日历位移**。WSL2 的三库组合已验证 UTC 日历、既有 `Wormhole`、独立应用时钟、签名链接和 Cookie 过期。接续 macOS 本机验收和正式合入。缓存 TTL 归 LR-04。 [候选与组合验收](audits/00-02/lr-02-http-testing.md#应用时钟与-utc-日历位移候选)
 - [ ] **会话读取与清理的过期边界**。隔离候选在 WSL2 通过三库、数组和文件的 HTTP／Artisan 时钟回归。接续 macOS 开发验收及三库消费者，随后合入。 [三库预验收与补丁](audits/00-02/lr-02-http-testing.md#三库消费者复验)
-- [ ] **并发失效后的会话保存**。核对固定版已有会话的条件写入。从同一 Cookie 发出两个受控顺序的 HTTP 请求，验证先进入的请求在退出完成后返回时，旧 ID 仍无会话记录。分别核对数据库、数组、文件、Redis 和加密包装，保留自定义处理器的公开调用方式。 [固定契约与本地调用链](audits/00-02/lr-02-http-testing.md#并发失效后的会话保存)
+- [ ] **并发失效后的会话保存**。数据库、数组、文件和 Redis 已接入条件更新，加密包装转交写入模式。WSL2 已通过三个数据库的存储契约、加密数组／文件／Redis 的真实 HTTP 及三语文档验收。继续 macOS 本机及 REL-V01 平台组合验收。 [会话条件写入验收](audits/00-02/lr-02-http-testing.md#并发失效后的会话保存)
 
 - [x] **传输包装器正文超限**。缓冲和流式路由保留 413 与普通读取失败的 400 分类，覆盖实际 Webhook 注册路由及三语文档。 [正文超限验收](audits/00-02/lr-02-routing.md#传输包装器正文超限)
 
