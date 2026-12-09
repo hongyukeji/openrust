@@ -423,7 +423,7 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
 
 ### 上传临时路径 {#upload-temporary-path}
 
-文件处理库需要路径时，使用 `path().await?`。首次调用将有界的上传内容写入受管临时文件。上传对象的克隆共享该文件，最后一个上传对象释放后删除临时文件。
+multipart 上传按接收到的数据块写入受管临时文件，用 `path().await?` 获取文件路径。通过 `UploadedFile::from_bytes` 构造的上传对象在首次调用时创建临时文件。上传对象的克隆共享该文件，最后一个上传对象释放后删除。框架同时保留限额以内的字节供 `get()` 和 `body_bytes()` 读取。
 
 ```rust
 use openrust::http::UploadedFile;

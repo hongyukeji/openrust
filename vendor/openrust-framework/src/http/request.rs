@@ -285,7 +285,7 @@ impl Request {
                 Ok(parsed)
             })
             .as_ref()
-            .map_err(|error| (*error).into())
+            .map_err(|error| error.clone().into())
     }
 
     pub fn ajax(&self) -> bool {

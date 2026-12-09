@@ -423,7 +423,7 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
 
 ### Temporary upload paths {#upload-temporary-path}
 
-When a library needs a filesystem path, use `path().await?`. The first call writes the bounded upload to a managed temporary file. Clones share that file, and it is removed after the last upload object is dropped.
+Multipart uploads are written to managed temporary files as their chunks arrive. Use `path().await?` to get the file's path. For uploads created with `UploadedFile::from_bytes`, the first call creates the file. Clones share the file, which is removed after the last upload object is dropped. The framework also retains the bounded bytes for `get()` and `body_bytes()` consumers.
 
 ```rust
 use openrust::http::UploadedFile;

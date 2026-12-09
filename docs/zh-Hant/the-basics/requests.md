@@ -423,7 +423,7 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
 
 ### 上傳暫存路徑 {#upload-temporary-path}
 
-檔案處理函式庫需要路徑時，使用 `path().await?`。首次呼叫將受限額控管的上傳內容寫入受管暫存檔案。上傳物件的複本共用該檔案，最後一個上傳物件釋放後刪除暫存檔案。
+multipart 上傳會依收到的資料區塊寫入受管暫存檔案，用 `path().await?` 取得檔案路徑。透過 `UploadedFile::from_bytes` 建立的上傳物件會在首次呼叫時建立暫存檔案。上傳物件的複本共用該檔案，最後一個上傳物件釋放後刪除。框架同時保留限額內的位元組供 `get()` 和 `body_bytes()` 讀取。
 
 ```rust
 use openrust::http::UploadedFile;

@@ -1,11 +1,13 @@
 use std::{
     borrow::Cow,
+    io,
     sync::{Arc, OnceLock},
 };
 
 use axum::body::Bytes;
 use futures_util::{StreamExt as _, stream};
 use serde_json::{Map, Value};
+use tokio::io::AsyncWriteExt as _;
 
 use crate::http::{
     Body, HttpError, Method, Request, UploadedFile, UploadedFileValue, is_length_limit_error,
@@ -31,10 +33,17 @@ type InputTransform = dyn Fn(&mut Value) -> Result<(), HttpError> + Send + Sync;
 #[derive(Clone, Default)]
 struct InputTransforms(Vec<Arc<InputTransform>>);
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) enum InputFailure {
     Invalid,
     Limit,
+    UploadIo(Arc<io::Error>),
+}
+
+impl From<io::Error> for InputFailure {
+    fn from(error: io::Error) -> Self {
+        Self::UploadIo(Arc::new(error))
+    }
 }
 
 impl From<axum::Error> for InputFailure {
@@ -52,6 +61,9 @@ impl From<InputFailure> for HttpError {
         match error {
             InputFailure::Invalid => Self::InvalidRequest,
             InputFailure::Limit => Self::PayloadTooLarge,
+            InputFailure::UploadIo(source) => Self::Internal {
+                source: Box::new(source),
+            },
         }
     }
 }
@@ -766,7 +778,9 @@ impl Request {
             }));
         }
         let value = self.json_input.as_ref().expect("JSON input initialized");
-        value.as_ref().map_err(|error| HttpError::from(*error))
+        value
+            .as_ref()
+            .map_err(|error| HttpError::from(error.clone()))
     }
 
     pub(crate) async fn prepare_json_input(
@@ -961,7 +975,7 @@ impl Request {
                     Err(HttpError::PayloadTooLarge)
                 };
             }
-            RawBody::Failed(error) => return Err((*error).into()),
+            RawBody::Failed(error) => return Err(error.clone().into()),
             RawBody::Unread => {}
         }
         if self.declared_body_exceeds(limit) {
@@ -983,7 +997,7 @@ impl Request {
                 Ok(bytes)
             }
             Err(error) => {
-                self.raw_input = RawBody::Failed(error);
+                self.raw_input = RawBody::Failed(error.clone());
                 Err(error.into())
             }
         }
@@ -1168,7 +1182,7 @@ impl Request {
             .as_ref()
             .expect("payload initialized")
             .as_ref()
-            .map_err(|error| (*error).into())
+            .map_err(|error| error.clone().into())
     }
 
     fn input_source(&self) -> Result<InputSource, HttpError> {
@@ -1331,7 +1345,7 @@ impl Request {
             }
             chunk
         });
-        let result = async {
+        let result: Result<Payload, InputFailure> = async {
             let payload = parse_multipart(&mut chunks, boundary, limits, text_limit).await?;
             // 末尾边界后的字节也属于原始正文和总字节预算。
             while let Some(chunk) = chunks.next().await {
@@ -1346,7 +1360,7 @@ impl Request {
                 Ok(payload)
             }
             Err(error) => {
-                self.raw_input = RawBody::Failed(error);
+                self.raw_input = RawBody::Failed(error.clone());
                 Err(error)
             }
         }
@@ -1451,8 +1465,8 @@ async fn parse_multipart(
             if !filename.is_empty() && files.len() >= limits.files {
                 return Err(InputFailure::Limit);
             }
-            let bytes = field.bytes().await.map_err(multipart_error)?;
-            if filename.is_empty() && bytes.is_empty() {
+            let first = next_upload_chunk(&mut field).await?;
+            if filename.is_empty() && first.is_none() {
                 has_empty_upload = true;
                 file_indices.insert(&name, String::new())?;
             } else {
@@ -1460,7 +1474,7 @@ async fn parse_multipart(
                     return Err(InputFailure::Limit);
                 }
                 file_indices.insert(&name, files.len().to_string())?;
-                files.push(UploadedFile::from_bytes(filename, media, bytes));
+                files.push(store_multipart_upload(field, first, filename, media).await?);
             }
         } else {
             let mut bytes = Vec::new();
@@ -1490,6 +1504,43 @@ async fn parse_multipart(
         files,
         counts,
     })
+}
+
+async fn next_upload_chunk(field: &mut multer::Field<'_>) -> Result<Option<Bytes>, InputFailure> {
+    loop {
+        match field.chunk().await.map_err(multipart_error)? {
+            Some(chunk) if chunk.is_empty() => {}
+            chunk => return Ok(chunk),
+        }
+    }
+}
+
+async fn store_multipart_upload(
+    mut field: multer::Field<'_>,
+    mut chunk: Option<Bytes>,
+    filename: String,
+    media: Option<String>,
+) -> Result<UploadedFile, InputFailure> {
+    let temporary =
+        tokio::task::spawn_blocking(|| tempfile::Builder::new().prefix("upload-").tempfile())
+            .await
+            .map_err(io::Error::other)??;
+    let (file, path) = temporary.into_parts();
+    let mut file = tokio::fs::File::from_std(file);
+    let mut content = BodyBuffer::default();
+    while let Some(bytes) = chunk {
+        file.write_all(&bytes).await?;
+        content.push(bytes);
+        chunk = next_upload_chunk(&mut field).await?;
+    }
+    file.flush().await?;
+    drop(file);
+    Ok(UploadedFile::from_temporary(
+        filename,
+        media,
+        content.finish(),
+        path,
+    ))
 }
 
 fn multipart_error(error: multer::Error) -> InputFailure {

@@ -81,7 +81,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 - [x] **Axum 挂载前的回调目标**。Webhook 验签保留原始路径、查询编码和重复参数，经实际 TCP 与三语文档验证。 [原始请求目标验收](audits/00-02/lr-02-routing.md#axum-挂载前的原始请求目标)
 
-- [ ] **multipart 流式上传**。原生表单按数据块检查文本限额和具名文件数量，成功后保留完整原文，HTTP 与 Webhook 回归已通过。继续核对临时文件流式落盘和正文兼容边界。 [multipart 分块验收](audits/00-02/lr-02-routing.md#multipart-分块解析与原始正文)
+- [ ] **multipart 流式上传**。按数据块检查文本限额及写入上传文件，成功后保留完整原文。HTTP 与 Webhook 回归已通过，后续核对磁盘暂存下的字节读取契约及交付平台。 [multipart 分块验收](audits/00-02/lr-02-routing.md#multipart-分块解析与原始正文) · [上传暂存验收](audits/00-02/lr-02-routing.md#multipart-上传暂存)
 
 ### 3. LR-03 数据库、模型、Redis 与搜索
 

@@ -202,6 +202,74 @@ async fn multipart_keeps_the_entire_original_body_after_parsing() {
     ));
 }
 
+#[tokio::test]
+async fn multipart_writes_a_file_before_reading_the_end_of_the_request() {
+    const TEMP_DIRECTORY: &str = "TEST_MULTIPART_STAGING_DIRECTORY";
+    let Some(directory) = std::env::var_os(TEMP_DIRECTORY) else {
+        let directory = tempfile::tempdir().unwrap();
+        let output = tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "multipart_writes_a_file_before_reading_the_end_of_the_request",
+                "--exact",
+                "--nocapture",
+            ])
+            .env(TEMP_DIRECTORY, directory.path())
+            .env("TMPDIR", directory.path())
+            .env("TEMP", directory.path())
+            .env("TMP", directory.path())
+            .output()
+            .await
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(directory.path().read_dir().unwrap().next().is_none());
+        return;
+    };
+    let directory = std::path::PathBuf::from(directory);
+    let mut prefix = b"--test\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"sample.bin\"\r\n\r\n".to_vec();
+    prefix.extend(std::iter::repeat_n(b'x', 1024));
+    let final_chunk = stream::once(async move {
+        loop {
+            let written = directory.read_dir().unwrap().any(|entry| {
+                entry
+                    .and_then(|entry| entry.metadata())
+                    .is_ok_and(|metadata| metadata.len() != 0)
+            });
+            if written {
+                break Ok(b"end\r\n--test--\r\n".to_vec());
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    });
+    let body =
+        Body::from_stream(stream::iter([Ok::<_, std::io::Error>(prefix)]).chain(final_chunk));
+    let mut request = Request::from_http(
+        http::Request::post("/")
+            .header("content-type", "multipart/form-data; boundary=test")
+            .body(body)
+            .unwrap(),
+    );
+    let upload = tokio::time::timeout(std::time::Duration::from_secs(5), request.file("upload"))
+        .await
+        .expect("应在读取末尾前写入暂存文件")
+        .unwrap()
+        .unwrap();
+    let path = upload.path().await.unwrap().to_owned();
+    let expected = [vec![b'x'; 1024], b"end".to_vec()].concat();
+    assert_eq!(std::fs::read(&path).unwrap(), expected);
+    assert_eq!(upload.get().as_ref(), expected);
+    let retained = upload.clone();
+    drop(request);
+    drop(upload);
+    assert!(path.is_file());
+    drop(retained);
+    assert!(!path.exists());
+}
+
 use futures_util::StreamExt as _;
 
 #[tokio::test]

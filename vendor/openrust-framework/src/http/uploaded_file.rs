@@ -61,6 +61,23 @@ impl UploadedFile {
         }
     }
 
+    pub(super) fn from_temporary(
+        path: String,
+        media_type: Option<String>,
+        content: Bytes,
+        temporary: tempfile::TempPath,
+    ) -> Self {
+        Self {
+            path,
+            media_type,
+            content,
+            metadata: Arc::new(UploadMetadata {
+                temporary: tokio::sync::OnceCell::new_with(Some(temporary)),
+                ..Default::default()
+            }),
+        }
+    }
+
     /// 浏览器提供的文件名，只应作为显示信息。
     pub fn client_name(&self) -> &str {
         self.path.rsplit(['/', '\\']).next().unwrap_or_default()
