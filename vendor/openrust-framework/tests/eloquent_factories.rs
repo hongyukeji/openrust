@@ -200,8 +200,7 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
             let result = MakesHttpRequests::get(&app, "/generated")
                 .await
                 .assert_ok()
-                .json()
-                .unwrap();
+                .json();
             let shared = fake(Some("en")).unwrap();
             shared.seed(17);
             let mut kernel = Kernel::new(app);

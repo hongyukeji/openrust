@@ -1557,7 +1557,7 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
                 StatusCode::BAD_REQUEST,
                 "{path} {locale} {key}"
             );
-            let error = reply.json::<Value>()?;
+            let error = reply.try_json::<Value>()?;
             let error_kind = if path.starts_with("/v1/messages") {
                 "type"
             } else {
@@ -1603,7 +1603,7 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
                 .body(Body::from(body))?;
             let reply = app.call(request).await?;
             assert_eq!(reply.status(), status, "{locale} {key}");
-            let error = reply.json::<Value>()?;
+            let error = reply.try_json::<Value>()?;
             assert_eq!(error["error"]["code"], code, "{locale} {key}");
             let expected = messages[key]
                 .as_str()
@@ -1628,7 +1628,7 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
                     .body(Body::empty())?;
                 let reply = app.call(request).await?;
                 assert_eq!(reply.status(), StatusCode::NOT_FOUND, "{locale} {model}");
-                let error = reply.json::<Value>()?;
+                let error = reply.try_json::<Value>()?;
                 assert_eq!(error["error"][kind], code, "{locale} {model}");
                 assert_eq!(error["error"]["message"], messages["model_unavailable"]);
                 errors.push(error);
@@ -1643,7 +1643,7 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
             let reply = app.call(request).await?;
             assert_eq!(reply.status(), StatusCode::NOT_FOUND, "{locale} {model}");
             assert_eq!(
-                reply.json::<Value>()?,
+                reply.try_json::<Value>()?,
                 json!({"error":{"code":404,"status":"NOT_FOUND","message":messages["model_unavailable"]}}),
                 "{locale} {model}",
             );
@@ -1658,7 +1658,7 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
             .body(Body::empty())?;
         let reply = app.call(request).await?;
         reply.assert_ok();
-        let model = reply.json::<Value>()?;
+        let model = reply.try_json::<Value>()?;
         assert_eq!(model["id"], "public-responses");
         assert_eq!(model[kind], "model");
     }
@@ -1668,7 +1668,7 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
     let reply = app.call(request).await?;
     reply.assert_ok();
     assert_eq!(
-        reply.json::<Value>()?,
+        reply.try_json::<Value>()?,
         json!({
             "name":"models/public-gemini", "displayName":"public-gemini",
             "supportedGenerationMethods":["countTokens"]
@@ -1751,7 +1751,7 @@ async fn responses_localizes_invalid_upstream_responses() -> TestResult {
                 ))?;
             let reply = app.call(request).await?;
             assert_eq!(reply.status(), StatusCode::BAD_GATEWAY, "{path} {locale}");
-            let error = reply.json::<Value>()?;
+            let error = reply.try_json::<Value>()?;
             assert_eq!(error["error"]["code"], "invalid_upstream_response");
             assert_eq!(error["error"]["message"], message);
             assert!(!String::from_utf8_lossy(reply.body()).contains("private upstream diagnostic"));
@@ -1765,7 +1765,7 @@ async fn responses_localizes_invalid_upstream_responses() -> TestResult {
     )
     .await?;
     valid.assert_ok();
-    let body = valid.json::<Value>()?;
+    let body = valid.try_json::<Value>()?;
     assert_eq!(body["model"], "public-responses");
     assert!(
         body["output"][0]["encrypted_content"]
@@ -1809,7 +1809,7 @@ async fn xai_gateway_rejects_unapproved_collections_and_reused_containers() -> T
         .await?;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(
-            response.json::<Value>()?["error"]["code"],
+            response.try_json::<Value>()?["error"]["code"],
             "unsupported_state"
         );
     }
@@ -1913,7 +1913,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
         "{}",
         String::from_utf8_lossy(first.body())
     );
-    let first = first.json::<Value>()?;
+    let first = first.try_json::<Value>()?;
     let id = first["id"].as_str().unwrap();
     assert_ne!(id, ROOT);
 
@@ -1943,7 +1943,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
             .insert("accept-language", "ja".parse()?);
         let reply = app.call(request).await?;
         assert_eq!(reply.status(), StatusCode::SERVICE_UNAVAILABLE);
-        let error = reply.json::<Value>()?;
+        let error = reply.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], "upstream_busy");
         assert_eq!(
             error["error"]["message"],
@@ -1954,7 +1954,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
 
     let resource = send(&mut app, &format!("/v1/responses/{id}"), Some(caller), None).await?;
     resource.assert_ok();
-    assert_eq!(resource.json::<Value>()?["id"], id);
+    assert_eq!(resource.try_json::<Value>()?["id"], id);
 
     for (status, code, message) in [
         (
@@ -1984,7 +1984,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
             .body(Body::empty())?;
         let reply = app.call(request).await?;
         assert_eq!(reply.status(), status);
-        let error = reply.json::<Value>()?;
+        let error = reply.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], code);
         assert_eq!(error["error"]["message"], message);
         let body = String::from_utf8_lossy(reply.body());
@@ -2003,7 +2003,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
             .body(Body::empty())?;
         let reply = app.call(request).await?;
         assert_eq!(reply.status(), StatusCode::NOT_FOUND);
-        let error = reply.json::<Value>()?;
+        let error = reply.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], "response_not_found");
         assert_eq!(error["error"]["message"], message);
     }
@@ -2018,7 +2018,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
             .body(Body::empty())?;
         let rejected = app.call(request).await?;
         assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
-        let error = rejected.json::<Value>()?;
+        let error = rejected.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], "unsupported_parameter");
         assert_eq!(
             error["error"]["message"],
@@ -2032,7 +2032,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
         .body(Body::empty())?;
     let rejected = app.call(cancel).await?;
     assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
-    let error = rejected.json::<Value>()?;
+    let error = rejected.try_json::<Value>()?;
     assert_eq!(error["error"]["code"], "unsupported_state");
     assert_eq!(
         error["error"]["message"],
@@ -2069,7 +2069,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
     )
     .await?;
     next.assert_ok();
-    let next = next.json::<Value>()?;
+    let next = next.try_json::<Value>()?;
     assert_eq!(next["previous_response_id"], id);
     assert_eq!(next["store"], false);
     assert_eq!(next["id"], FOLLOWUP);
@@ -2271,7 +2271,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
                 .insert("accept-language", "ja".parse()?);
             let reply = app.call(request).await?;
             assert_eq!(reply.status(), status, "{path}");
-            let error = reply.json::<Value>()?;
+            let error = reply.try_json::<Value>()?;
             assert_eq!(error["error"]["code"], code, "{path}");
             assert_eq!(error["error"]["message"], expected, "{path}");
         }
@@ -2309,7 +2309,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             .body(Body::empty())?;
         let reply = app.call(request).await?;
         assert_eq!(reply.status(), status, "{path}");
-        let error = reply.json::<Value>()?;
+        let error = reply.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], code, "{path}");
         assert_eq!(error["error"]["message"], message, "{path}");
     }
@@ -2328,7 +2328,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         String::from_utf8_lossy(denied.body()),
     );
     assert!(denied.headers().contains_key(http::header::RETRY_AFTER));
-    let error = denied.json::<Value>()?;
+    let error = denied.try_json::<Value>()?;
     assert_eq!(error["error"]["code"], "budget_exceeded");
     assert_eq!(
         error["error"]["message"],
@@ -2566,7 +2566,7 @@ async fn openai_responses_rejects_unbound_hosted_resource_items() -> TestResult 
         .await?;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{item}");
         assert_eq!(
-            response.json::<Value>()?["error"]["code"],
+            response.try_json::<Value>()?["error"]["code"],
             "unsupported_state"
         );
     }
@@ -2660,7 +2660,7 @@ async fn openai_file_search_requires_the_public_models_collection_grant() -> Tes
             assert_eq!(response.status(), status, "{model} {tool_search_output}");
             if status == StatusCode::BAD_REQUEST {
                 assert_eq!(
-                    response.json::<Value>()?["error"]["code"],
+                    response.try_json::<Value>()?["error"]["code"],
                     "unsupported_state"
                 );
             }
@@ -2716,7 +2716,7 @@ async fn openai_file_search_requires_the_public_models_collection_grant() -> Tes
     )
     .await?;
     result.assert_ok();
-    let result = result.json::<Value>()?;
+    let result = result.try_json::<Value>()?;
     assert_eq!(result["model"], "public-responses");
     assert_eq!(result["output"][0]["type"], "file_search_call");
     upstream.await?;
@@ -3950,7 +3950,7 @@ async fn async_image_task_reads_are_scoped_to_the_creating_key_and_expiry() -> T
     let processing = send(&mut app, &path, token, None).await?;
     processing.assert_ok();
     assert_eq!(processing.headers()["cache-control"], "no-store");
-    let processing = processing.json::<Value>()?;
+    let processing = processing.try_json::<Value>()?;
     assert_eq!(processing["status"], "processing");
     assert_eq!(processing["task_id"], id);
     for (state, field, code, body) in [
@@ -3973,7 +3973,7 @@ async fn async_image_task_reads_are_scoped_to_the_creating_key_and_expiry() -> T
             .await?;
         let response = send(&mut app, &path, token, None).await?;
         response.assert_ok();
-        let task = response.json::<Value>()?;
+        let task = response.try_json::<Value>()?;
         assert_eq!(task["status"], state);
         assert_eq!(task["http_status"], code);
         assert_eq!(task[field], body);
@@ -4051,7 +4051,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
             .body(Body::from(payload.to_string()))?;
         let denied = app.call(request).await?;
         assert_eq!(denied.status(), StatusCode::NOT_FOUND, "{path}");
-        let error = denied.json::<Value>()?;
+        let error = denied.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], "model_not_found", "{path}");
         assert_eq!(
             error["error"]["message"], "モデルを利用できません。",
@@ -4075,7 +4075,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
             ))?;
         let denied = app.call(request).await?;
         assert_eq!(denied.status(), StatusCode::BAD_REQUEST, "{model}");
-        let error = denied.json::<Value>()?;
+        let error = denied.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], "budget_unbounded", "{model}");
         assert_eq!(error["error"]["message"], message, "{model}");
     }
@@ -4089,7 +4089,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     .await?;
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     let poll = response.headers()["location"].to_str()?.to_owned();
-    assert_eq!(response.json::<Value>()?["status"], "processing");
+    assert_eq!(response.try_json::<Value>()?["status"], "processing");
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
     for (name, flag, held) in [
         ("images", None, "0.04"),
@@ -4112,7 +4112,10 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     )
     .await?;
     assert_eq!(denied.status(), StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(denied.json::<Value>()?["error"]["code"], "budget_exceeded");
+    assert_eq!(
+        denied.try_json::<Value>()?["error"]["code"],
+        "budget_exceeded"
+    );
     let manager = app.app().make::<openrust::queue::QueueManager>().await?;
     let queue = manager.connection(None)?;
     assert_eq!(queue.size(Some("ai-gateway-images")).await?, 1);
@@ -4153,7 +4156,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
     let result = send(&mut app, &poll, Some("Bearer first-caller"), None)
         .await?
-        .json::<Value>()?;
+        .try_json::<Value>()?;
     assert_eq!(result["status"], "completed", "{result}");
     let url = result["result"]["data"][0]["url"].as_str().unwrap();
     assert!(result["result"]["data"][0]["b64_json"].is_null());
@@ -4168,7 +4171,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
             .call(localized_get(path, "Bearer other-caller")?)
             .await?;
         assert_eq!(denied.status(), StatusCode::NOT_FOUND);
-        let error = denied.json::<Value>()?;
+        let error = denied.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], "image_task_not_found");
         assert_eq!(error["error"]["message"], "画像タスクが見つかりません。");
     }
@@ -4208,7 +4211,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         .await?;
     let unavailable = unavailable?;
     assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let error = unavailable.json::<Value>()?;
+    let error = unavailable.try_json::<Value>()?;
     assert_eq!(error["error"]["code"], "usage_unavailable");
     assert_eq!(
         error["error"]["message"],
@@ -4218,7 +4221,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         .call(localized_get(&poll, "Bearer first-caller")?)
         .await?;
     restored.assert_ok();
-    assert_eq!(restored.json::<Value>()?["status"], "completed");
+    assert_eq!(restored.try_json::<Value>()?["status"], "completed");
     // 模拟工作进程在保存结果与写入终态之间退出。
     use sha2::{Digest, Sha256};
     let checkpoint = json!({
@@ -4245,7 +4248,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     );
     let resumed = send(&mut app, &poll, Some("Bearer first-caller"), None)
         .await?
-        .json::<Value>()?;
+        .try_json::<Value>()?;
     assert_eq!(resumed["status"], "completed");
     assert_eq!(resumed["result"], result["result"]);
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
@@ -4261,7 +4264,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     let unavailable = app.call(localized_get(url, "Bearer first-caller")?).await?;
     fs::write(&stored_file, stored_bytes)?;
     assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let error = unavailable.json::<Value>()?;
+    let error = unavailable.try_json::<Value>()?;
     assert_eq!(error["error"]["code"], "usage_unavailable");
     assert_eq!(
         error["error"]["message"],
@@ -4273,7 +4276,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         .await?;
     let expired = app.call(localized_get(url, "Bearer first-caller")?).await?;
     assert_eq!(expired.status(), StatusCode::NOT_FOUND);
-    let error = expired.json::<Value>()?;
+    let error = expired.try_json::<Value>()?;
     assert_eq!(error["error"]["code"], "image_task_not_found");
     assert_eq!(error["error"]["message"], "画像タスクが見つかりません。");
     for removed in [1, 0] {
@@ -4300,7 +4303,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     .await?;
     assert_eq!(expired.status(), StatusCode::ACCEPTED);
     let location = expired.headers()["location"].to_str()?.to_owned();
-    let task = expired.json::<Value>()?;
+    let task = expired.try_json::<Value>()?;
     let expired_id = task["id"].as_str().unwrap();
     let expired_directory = directory.with_file_name(expired_id);
     assert!(expired_directory.join("request").is_file());
@@ -4364,7 +4367,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     )
     .await?;
     assert_eq!(interrupted.status(), StatusCode::ACCEPTED);
-    let before_dispatch = interrupted.json::<Value>()?;
+    let before_dispatch = interrupted.try_json::<Value>()?;
     let before_dispatch_id = before_dispatch["id"].as_str().unwrap();
     db.table("ai_gateway_image_tasks")
         .r#where("id", "=", before_dispatch_id)
@@ -4406,7 +4409,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     .await?;
     assert_eq!(interrupted.status(), StatusCode::ACCEPTED);
     let location = interrupted.headers()["location"].to_str()?.to_owned();
-    let id = interrupted.json::<Value>()?["id"]
+    let id = interrupted.try_json::<Value>()?["id"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -4473,7 +4476,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         .header("authorization", "Bearer first-caller")
         .header("accept-language", "ja")
         .body(Body::empty())?;
-    let task = app.call(request).await?.json::<Value>()?;
+    let task = app.call(request).await?.try_json::<Value>()?;
     assert_eq!(task["status"], "failed", "{task}");
     assert_eq!(task["error"]["code"], "image_task_interrupted");
     assert_eq!(
@@ -4579,7 +4582,7 @@ async fn recover_after_checkpoint_process_exit(
     .await?;
     assert_eq!(accepted.status(), StatusCode::ACCEPTED);
     let location = accepted.headers()["location"].to_str()?;
-    let data = accepted.json::<Value>()?;
+    let data = accepted.try_json::<Value>()?;
     let id = data["id"].as_str().unwrap();
     let mut worker = image_worker(env_file, database)?.spawn()?;
     let checkpoint = timeout(Duration::from_secs(15), async {
@@ -4632,7 +4635,9 @@ async fn recover_after_checkpoint_process_exit(
         serde_json::from_str::<Value>(&report.stdout)?["recovered"],
         1
     );
-    let task = send(app, location, token, None).await?.json::<Value>()?;
+    let task = send(app, location, token, None)
+        .await?
+        .try_json::<Value>()?;
     assert_eq!(task["status"], "completed");
     assert_eq!(task["result"], checkpoint["body"]);
     let file = task["result"]["data"][0]["url"].as_str().unwrap();
@@ -4746,7 +4751,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
     .await?;
     assert_eq!(impossible.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(
-        impossible.json::<Value>()?["error"]["code"],
+        impossible.try_json::<Value>()?["error"]["code"],
         "budget_exceeded"
     );
     for (content_type, body, code, message) in [
@@ -4772,7 +4777,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
             .body(Body::from(body))?;
         let invalid = app.call(request).await?;
         assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
-        let error = invalid.json::<Value>()?;
+        let error = invalid.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], code);
         assert_eq!(error["error"]["message"], message);
     }
@@ -4832,7 +4837,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
     );
     let impossible = app.call(impossible_request).await?;
     assert_eq!(impossible.status(), StatusCode::TOO_MANY_REQUESTS);
-    let error = impossible.json::<Value>()?;
+    let error = impossible.try_json::<Value>()?;
     assert_eq!(error["error"]["code"], "budget_exceeded");
     assert_eq!(
         error["error"]["message"],
@@ -4910,7 +4915,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         let location = submitted.headers()["location"].to_str()?;
         let result = send(&mut app, location, Some(token), None)
             .await?
-            .json::<Value>()?;
+            .try_json::<Value>()?;
         assert_eq!(result["status"], "completed", "{result}");
         let file = result["result"]["data"][0]["url"].as_str().unwrap();
         assert_eq!(
@@ -4944,7 +4949,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
             ))?;
         let response = app.call(request).await?;
         assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
-        let error = response.json::<Value>()?;
+        let error = response.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], code);
         assert_eq!(error["error"]["message"], message);
     }
@@ -5029,7 +5034,7 @@ async fn async_image_task_downloads_over_https() -> TestResult {
         None,
     )
     .await?
-    .json::<Value>()?;
+    .try_json::<Value>()?;
     assert_eq!(task["status"], "completed", "{task}");
     let path = task["result"]["data"][0]["url"].as_str().unwrap();
     assert!(path.starts_with("/v1/images/tasks/"));
@@ -5381,7 +5386,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         )
         .await?;
         assert_eq!(
-            response.json::<Value>()?["error"]["code"],
+            response.try_json::<Value>()?["error"]["code"],
             "budget_unbounded"
         );
     }
@@ -5403,7 +5408,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         )
         .await?;
         response.assert_ok();
-        let response = response.json::<Value>()?;
+        let response = response.try_json::<Value>()?;
         assert_eq!(response["status"], "queued");
         response
     };
@@ -5428,7 +5433,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             .await?;
         let unavailable = unavailable?;
         assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
-        let error = unavailable.json::<Value>()?;
+        let error = unavailable.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], "usage_unavailable");
         assert_eq!(
             error["error"]["message"],
@@ -5441,7 +5446,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             .body(Body::empty())?;
         let rejected = app.call(pending_delete).await?;
         assert_eq!(rejected.status(), StatusCode::CONFLICT);
-        let error = rejected.json::<Value>()?;
+        let error = rejected.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], "response_pending");
         assert_eq!(
             error["error"]["message"],
@@ -5460,7 +5465,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         let cancel = format!("/v1/responses/{id}/cancel");
         let partial = send(&mut app, &cancel, Some(token), Some(json!({}))).await?;
         partial.assert_ok();
-        assert_eq!(partial.json::<Value>()?["status"], "cancelled");
+        assert_eq!(partial.try_json::<Value>()?["status"], "cancelled");
         let pending = app.artisan(["ai:gateway:usage:list"]).await;
         pending.assert_successful();
         let pending: Value = serde_json::from_str(&pending.stdout)?;
@@ -5477,7 +5482,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         for _ in 0..2 {
             let response = send(&mut app, &cancel, Some(token), Some(json!({}))).await?;
             response.assert_ok();
-            assert_eq!(response.json::<Value>()?["status"], "cancelled");
+            assert_eq!(response.try_json::<Value>()?["status"], "cancelled");
         }
         let result = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
         result.assert_successful();
@@ -5525,7 +5530,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         let missing = send(&mut app, &path, Some(token), None).await?;
         assert_eq!(missing.status(), StatusCode::NOT_FOUND);
         assert_eq!(
-            missing.json::<Value>()?["error"]["code"],
+            missing.try_json::<Value>()?["error"]["code"],
             "response_not_found"
         );
         let usage = app.artisan(["ai:gateway:usage:list"]).await;
@@ -5574,7 +5579,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             .body(Body::empty())?;
         let response = app.call(request).await?;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let error = response.json::<Value>()?;
+        let error = response.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], "unsupported_parameter");
         assert_eq!(error["error"]["message"], message);
     }
@@ -5585,7 +5590,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             .body(Body::empty())?;
         let rejected = app.call(request).await?;
         assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
-        let error = rejected.json::<Value>()?;
+        let error = rejected.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], "unsupported_state");
         assert_eq!(
             error["error"]["message"],
@@ -5745,11 +5750,11 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             assert_eq!(denied.status(), StatusCode::NOT_FOUND);
             let response = send(&mut app, &cancel, Some(token), Some(json!({}))).await?;
             response.assert_ok();
-            response.json::<Value>()?
+            response.try_json::<Value>()?
         } else {
             let response = send(&mut app, &path, Some(token), None).await?;
             response.assert_ok();
-            response.json::<Value>()?
+            response.try_json::<Value>()?
         };
         assert_eq!(response["id"], id);
         assert_eq!(response["status"], status);
@@ -5770,7 +5775,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             .body(Body::empty())?;
         let gone = app.call(request).await?;
         assert_eq!(gone.status(), StatusCode::GONE);
-        let error = gone.json::<Value>()?;
+        let error = gone.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], "response_gone");
         assert_eq!(
             error["error"]["message"],
@@ -6147,13 +6152,13 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
                 .body(Body::empty())?;
             let response = app.call(request).await?;
             assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-            let error = response.json::<Value>()?;
+            let error = response.try_json::<Value>()?;
             assert_eq!(error["error"]["code"], "invalid_request");
             assert_eq!(error["error"]["message"], message);
         }
         let items = send(&mut app, &format!("{path}/input_items"), Some(token), None).await?;
         items.assert_ok();
-        let items = items.json::<Value>()?;
+        let items = items.try_json::<Value>()?;
         let signed = items["data"][0]["id"].as_str().unwrap();
         assert_ne!(signed, "msg_fixture");
         for (method, suffix) in [
@@ -6220,7 +6225,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         )
         .await?;
         response.assert_ok();
-        assert_eq!(response.json::<Value>()?["previous_response_id"], id);
+        assert_eq!(response.try_json::<Value>()?["previous_response_id"], id);
 
         let response = send(
             &mut app,
@@ -6852,7 +6857,7 @@ async fn antigravity_paths_keep_unmarked_accounts_and_models_out_of_the_pool() -
     let general = Some("Bearer caller-fixture");
     let ordinary = send(&mut app, "/v1/models", general, None)
         .await?
-        .json::<Value>()?;
+        .try_json::<Value>()?;
     assert!(
         ordinary["data"]
             .as_array()
@@ -6862,7 +6867,7 @@ async fn antigravity_paths_keep_unmarked_accounts_and_models_out_of_the_pool() -
     );
     let dedicated = send(&mut app, "/antigravity/models", general, None)
         .await?
-        .json::<Value>()?;
+        .try_json::<Value>()?;
     assert_eq!(dedicated["object"], "list");
     assert_eq!(dedicated["data"].as_array().unwrap().len(), 1);
     assert_eq!(dedicated["data"][0]["id"], "public-special");
@@ -6873,7 +6878,7 @@ async fn antigravity_paths_keep_unmarked_accounts_and_models_out_of_the_pool() -
         None,
     )
     .await?;
-    assert_eq!(other.json::<Value>()?["data"], json!([]));
+    assert_eq!(other.try_json::<Value>()?["data"], json!([]));
     let unauthorized = send(
         &mut app,
         "/antigravity/v1/messages",
@@ -6951,7 +6956,7 @@ async fn native_routes_authorize_models_relay_and_record_usage() -> TestResult {
         let response = send(&mut app, "/v1/models", token, None).await?;
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(
-            response.json::<Value>()?["error"]["code"],
+            response.try_json::<Value>()?["error"]["code"],
             "invalid_api_key"
         );
     }
@@ -6960,7 +6965,7 @@ async fn native_routes_authorize_models_relay_and_record_usage() -> TestResult {
     for (token, count) in [(limited, 1), (general, 2)] {
         let response = send(&mut app, "/v1/models", token, None)
             .await?
-            .json::<Value>()?;
+            .try_json::<Value>()?;
         assert_eq!(response["data"].as_array().unwrap().len(), count);
         assert_eq!(response["data"][0]["id"], "public-chat");
         assert!(!response.to_string().contains("private-chat"));
@@ -6976,7 +6981,7 @@ async fn native_routes_authorize_models_relay_and_record_usage() -> TestResult {
         .await?;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         assert_eq!(
-            response.json::<Value>()?["error"]["code"],
+            response.try_json::<Value>()?["error"]["code"],
             "model_not_found"
         );
     }
@@ -7005,7 +7010,7 @@ async fn native_routes_authorize_models_relay_and_record_usage() -> TestResult {
         let response = send(&mut app, "/v1/responses", general, Some(state)).await?;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(
-            response.json::<Value>()?["error"]["code"],
+            response.try_json::<Value>()?["error"]["code"],
             "unsupported_state"
         );
     }
@@ -7022,13 +7027,13 @@ async fn native_routes_authorize_models_relay_and_record_usage() -> TestResult {
         .await?;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert_eq!(
-            response.json::<Value>()?["error"]["code"],
+            response.try_json::<Value>()?["error"]["code"],
             "unsupported_state"
         );
     }
     let response = send(&mut app, "/v1/responses", general, Some(chat.clone())).await?;
     assert_eq!(
-        response.json::<Value>()?["error"]["code"],
+        response.try_json::<Value>()?["error"]["code"],
         "unsupported_endpoint"
     );
     let response = send(
@@ -7039,7 +7044,7 @@ async fn native_routes_authorize_models_relay_and_record_usage() -> TestResult {
     )
     .await?;
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.json::<Value>()?["model"], "public-chat");
+    assert_eq!(response.try_json::<Value>()?["model"], "public-chat");
     let response = send(
         &mut app,
         "/v1/responses",
@@ -7060,13 +7065,16 @@ async fn native_routes_authorize_models_relay_and_record_usage() -> TestResult {
     )
     .await?;
     assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(response.json::<Value>()?["error"]["code"], "upstream_error");
+    assert_eq!(
+        response.try_json::<Value>()?["error"]["code"],
+        "upstream_error"
+    );
     assert_eq!(response.headers().get("retry-after").unwrap(), "3");
     assert!(!response.headers().contains_key("set-cookie"));
     let limited_response = send(&mut app, "/v1/chat/completions", limited, Some(chat)).await?;
     assert_eq!(limited_response.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(
-        limited_response.json::<Value>()?["error"]["code"],
+        limited_response.try_json::<Value>()?["error"]["code"],
         "rate_limit_exceeded"
     );
     assert!(limited_response.headers().contains_key("retry-after"));
@@ -7277,7 +7285,9 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
     assert!(sdk_events.contains("\"cache_write_input_tokens\":1"));
     assert!(sdk_events.contains("\"completion_tokens\":4"));
     assert_eq!(
-        app.get("/sdk-native-structured").await?.json::<Value>()?,
+        app.get("/sdk-native-structured")
+            .await?
+            .try_json::<Value>()?,
         json!({"a":"b"})
     );
     assert_eq!(
@@ -7292,7 +7302,7 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
                 .body(Body::empty())?,
         )
         .await?;
-    assert_eq!(directory.json::<Value>()?["data"][0]["type"], "model");
+    assert_eq!(directory.try_json::<Value>()?["data"][0]["type"], "model");
     let model = app
         .call(
             http::Request::get("/v1/models/claude-public")
@@ -7300,7 +7310,7 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
                 .body(Body::empty())?,
         )
         .await?;
-    assert_eq!(model.json::<Value>()?["id"], "claude-public");
+    assert_eq!(model.try_json::<Value>()?["id"], "claude-public");
     let model = send(
         &mut app,
         "/v1/models/claude-public",
@@ -7308,7 +7318,7 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
         None,
     )
     .await?;
-    assert_eq!(model.json::<Value>()?["object"], "model");
+    assert_eq!(model.try_json::<Value>()?["object"], "model");
 
     let messages = |path: &str, key: &str, stream: bool| {
         http::Request::post(path).header("x-api-key", key)
@@ -7321,7 +7331,7 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
         .await?;
     assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(
-        denied.json::<Value>()?["error"]["type"],
+        denied.try_json::<Value>()?["error"]["type"],
         "authentication_error"
     );
     let streamed = app
@@ -7339,7 +7349,7 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
             false,
         ))
         .await?;
-    assert_eq!(count.json::<Value>()?["input_tokens"], 6);
+    assert_eq!(count.try_json::<Value>()?["input_tokens"], 6);
     let input = json!({
         "model":"claude-public", "max_output_tokens":120, "instructions":"Keep it brief",
         "input":[{"role":"user","content":[
@@ -7360,12 +7370,12 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
     .await?;
     assert_eq!(unsupported.status(), StatusCode::BAD_REQUEST);
     assert_eq!(
-        unsupported.json::<Value>()?["error"]["code"],
+        unsupported.try_json::<Value>()?["error"]["code"],
         "unsupported_conversion"
     );
     let response = send(&mut app, "/v1/responses", bearer, Some(input.clone())).await?;
     assert_eq!(response.status(), StatusCode::OK);
-    let response = response.json::<Value>()?;
+    let response = response.try_json::<Value>()?;
     assert_eq!(response["model"], "claude-public");
     assert_eq!(response["output"][0]["content"][0]["text"], "こんにちは");
     assert_eq!(response["usage"]["total_tokens"], 13);
@@ -7423,7 +7433,7 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
             assert!(frames.contains("claude-public"));
             assert!(!frames.contains("claude-private"));
         } else {
-            let body = reply.json::<Value>()?;
+            let body = reply.try_json::<Value>()?;
             assert_eq!(body["model"], "claude-public");
             assert_eq!(body["content"][0]["text"], "こんにちは");
         }
@@ -7451,7 +7461,7 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
             assert!(frames.contains("kimi-public"));
             assert!(!frames.contains("kimi-private"));
         } else {
-            let body = reply.json::<Value>()?;
+            let body = reply.try_json::<Value>()?;
             assert_eq!(body["model"], "kimi-public");
             assert_eq!(body["usage"]["output_tokens"], 4);
         }
@@ -7490,7 +7500,7 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
     .await?;
     assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
     assert_eq!(
-        rejected.json::<Value>()?["error"]["code"],
+        rejected.try_json::<Value>()?["error"]["code"],
         "unsupported_conversion"
     );
     for stream in [false, true] {
@@ -7508,7 +7518,7 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
                 .extend(unsupported.as_object().unwrap().clone());
             let rejected = send(&mut app, "/v1/responses", bearer, Some(request)).await?;
             assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
-            let error = rejected.json::<Value>()?;
+            let error = rejected.try_json::<Value>()?;
             assert!(
                 matches!(
                     error["error"]["code"].as_str(),
@@ -7628,14 +7638,14 @@ async fn anthropic_clients_bridge_to_responses_with_text_and_usage() -> TestResu
     let rejected = app.call(request(remote)?).await?;
     assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
     assert_eq!(
-        rejected.json::<Value>()?["error"]["type"],
+        rejected.try_json::<Value>()?["error"]["type"],
         "invalid_request_error"
     );
     unsupported["tools"] = json!([{"name":"unknown"}]);
     let invalid = app.call(request(unsupported)?).await?;
     assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
     assert_eq!(
-        invalid.json::<Value>()?["error"]["type"],
+        invalid.try_json::<Value>()?["error"]["type"],
         "invalid_request_error"
     );
     for stream in [false, true] {
@@ -7656,13 +7666,16 @@ async fn anthropic_clients_bridge_to_responses_with_text_and_usage() -> TestResu
                 .extend(unsupported.as_object().unwrap().clone());
             let rejected = app.call(request(query)?).await?;
             assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
-            let error = rejected.json::<Value>()?;
+            let error = rejected.try_json::<Value>()?;
             assert_eq!(error["error"]["type"], "invalid_request_error");
             assert!(!error.to_string().contains("opaque"));
         }
     }
 
-    let response = app.call(request(query.clone())?).await?.json::<Value>()?;
+    let response = app
+        .call(request(query.clone())?)
+        .await?
+        .try_json::<Value>()?;
     assert_eq!(response["model"], "public-responses");
     assert_eq!(response["stop_reason"], "end_turn");
     assert_eq!(response["content"][0]["text"], "ready");
@@ -7820,7 +7833,7 @@ async fn bridged_tools_keep_call_ids_and_arguments_in_both_directions() -> TestR
     );
     let first = send(&mut app, "/v1/responses", bearer, Some(request.clone()))
         .await?
-        .json::<Value>()?;
+        .try_json::<Value>()?;
     assert_eq!(first["status"], "completed");
     assert_eq!(first["model"], "public-claude");
     assert_eq!(first["tools"], request["tools"]);
@@ -7848,7 +7861,7 @@ async fn bridged_tools_keep_call_ids_and_arguments_in_both_directions() -> TestR
     );
     let second = send(&mut app, "/v1/responses", bearer, Some(next))
         .await?
-        .json::<Value>()?;
+        .try_json::<Value>()?;
     assert_eq!(second["output"][0]["content"][0]["text"], "two items");
 
     let request = json!({
@@ -7859,7 +7872,7 @@ async fn bridged_tools_keep_call_ids_and_arguments_in_both_directions() -> TestR
     });
     let first = send(&mut app, "/v1/messages", bearer, Some(request.clone()))
         .await?
-        .json::<Value>()?;
+        .try_json::<Value>()?;
     assert_eq!(first["stop_reason"], "tool_use");
     assert_eq!(first["model"], "public-openai");
     assert_eq!(
@@ -7876,7 +7889,7 @@ async fn bridged_tools_keep_call_ids_and_arguments_in_both_directions() -> TestR
     ]);
     let second = send(&mut app, "/v1/messages", bearer, Some(next))
         .await?
-        .json::<Value>()?;
+        .try_json::<Value>()?;
     assert_eq!(second["content"][0]["text"], "request completed");
     let requests = history.await?;
     assert_eq!(requests[0]["tools"][0]["input_schema"], schema);

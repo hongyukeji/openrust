@@ -114,14 +114,14 @@ async fn social_fake_is_application_local_and_restores_previous_behavior() {
 
     let github = MakesHttpRequests::get(app, "/api/social/github/callback").await;
     assert_eq!(
-        github.assert_ok().json::<Value>().unwrap(),
+        github.assert_ok().json(),
         json!({
             "provider":"github", "id":"outer", "name":"Avery", "email":"avery@example.test",
             "verified_email":"avery@example.test", "token":"fake-token", "raw":{"organization":"fixture"},
         })
     );
     let work = MakesHttpRequests::get(app, "/api/social/work-sso/callback").await;
-    let work = work.assert_ok().json::<Value>().unwrap();
+    let work = work.assert_ok().json();
     assert_eq!(work["provider"], "work-sso");
     assert_eq!(work["email"], "work@example.test");
     assert_eq!(work["verified_email"], Value::Null);
@@ -142,13 +142,13 @@ async fn social_fake_is_application_local_and_restores_previous_behavior() {
         .scope(async { social::fake().with(Provider::GITHUB, User::fake("inner")) })
         .await;
     let callback = MakesHttpRequests::get(app, "/api/social/github/callback").await;
-    assert_eq!(callback.assert_ok().json::<Value>().unwrap()["id"], "inner");
+    assert_eq!(callback.assert_ok().json()["id"], "inner");
     MakesHttpRequests::get(app, "/api/social/microsoft/callback")
         .await
         .assert_status(500);
     drop(inner);
     let restored = MakesHttpRequests::get(app, "/api/social/github/callback").await;
-    assert_eq!(restored.assert_ok().json::<Value>().unwrap()["id"], "outer");
+    assert_eq!(restored.assert_ok().json()["id"], "outer");
     let final_fake = app
         .scope(async { social::fake().denied(Provider::GITHUB) })
         .await;

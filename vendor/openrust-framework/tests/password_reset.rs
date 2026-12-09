@@ -95,7 +95,7 @@ async fn reset_mail_opens_the_link(marked: bool, expected_path: &str, expected_p
     .unwrap();
     let response = app.get("/mail-reset").await.unwrap();
     response.assert_ok();
-    let link: String = response.json().unwrap();
+    let link: String = response.try_json().unwrap();
     let url = url::Url::parse(&link).unwrap();
     assert_eq!(url.path(), expected_path);
     assert_eq!(

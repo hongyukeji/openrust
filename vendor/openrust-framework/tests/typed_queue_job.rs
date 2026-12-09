@@ -140,7 +140,7 @@ async fn typed_job_dispatches_through_the_actual_http_queue() {
             }))
     })
     .unwrap();
-    let id: JobId = app.get("/typed-job").await.unwrap().json().unwrap();
+    let id: JobId = app.get("/typed-job").await.unwrap().try_json().unwrap();
     let recorded = app.app().make::<Recorded>().await.unwrap();
     assert_eq!(Notice::NAME, "test.typed.notice");
     let options: JobOptions = Notice::options();
@@ -232,7 +232,7 @@ async fn typed_queue_fake_records_http_dispatch_and_restores_nested_selection() 
     let outer = app.app().scope(async { queue::fake() }).await;
     let response = app.get("/fake-job").await.unwrap();
     assert_eq!(response.status(), 200, "{}", response.text());
-    let id: JobId = response.json().unwrap();
+    let id: JobId = response.try_json().unwrap();
     outer
         .assert_pushed::<Notice>()
         .assert_pushed_times::<Notice>(1)

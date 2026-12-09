@@ -1192,12 +1192,7 @@ async fn native_response_accessors_follow_headers_json_and_effective_request_ori
     });
 
     let response = app.get("/api/offset/object").await.unwrap();
-    let count = response
-        .json::<serde_json::Value>()
-        .unwrap()
-        .as_object()
-        .unwrap()
-        .len();
+    let count = response.json().as_object().unwrap().len();
     response.assert_json_count_at("", count);
     fails(&response, |response| {
         response.assert_json_count_at("missing", 0);

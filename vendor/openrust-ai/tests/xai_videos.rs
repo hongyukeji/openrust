@@ -107,7 +107,7 @@ async fn xai_video_operations_use_native_paths_and_credentials()
     )?;
     let result = app.get("/video-test").await?;
     result.assert_ok();
-    assert_eq!(result.json::<Value>()?["status"], "done");
+    assert_eq!(result.try_json::<Value>()?["status"], "done");
     upstream.await??;
     Ok(())
 }

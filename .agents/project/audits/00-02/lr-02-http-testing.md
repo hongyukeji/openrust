@@ -172,6 +172,16 @@ WSL2 Linux x86_64／Rust 1.95.0 基础框架的四个定向套件通过 71 项�
 
 启用 `inertia` 的 JSON 断言及错误响应套件通过 10 项。范围格式与 Git 差异检查通过。macOS 本机和 REL-V01 最终组合待平台验收。
 
+### 读取完整 JSON 响应
+
+核对固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `TestResponse::json`、`tests/testing.rs` 的无效响应诊断和 Testing 文档的邀请链接读取例。固定上游的 `json()` 直接返回完整的 `serde_json::Value`，包括 `null`、`false` 等根标量。无效正文的失败诊断包含状态、重定向位置或正文摘录。原 `origin/v0.x` 和 OpenRust 的类型化错误返回迁移至 `try_json::<T>()`，原生断言和成功读取共享响应 JSON 缓存。
+
+WSL2 Linux x86_64／Rust 1.95.0 下，根应用、框架及 AI、AI 网关、Horizon、Pulse、Reverb、Scout、Socialite、Telescope 的 687 个测试目标通过 `cargo check --locked --offline --keep-going --tests`，启用了框架的 Inertia 与 Sanctum 和根应用的 Inertia。三语文档构建和两种挂载路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-json-read/`。
+
+基础框架的 `test_response_json_matches`、`test_response_assertions` 和 `alignment_http` 共通过 51 项。实际 HTTP 覆盖对象和根标量读取、类型不符与无效正文的解析错误、重定向诊断和原有 PHP JSON 断言。
+
+启用 `inertia` 的 JSON、错误响应和表单验证套件共通过 14 项。范围格式及 Git 差异检查通过。macOS 本机和 REL-V01 最终组合待平台验收。
+
 ## Cookie 与下载名称断言
 
 对照固定 Laravel Rust v0.1.3 的 TestResponse Cookie 与下载断言。新增 `assert_cookie(name, &str)` 和 `assert_download(&str)` 调用形式。直接传字符串时，Cookie 必须由当前响应写入且有效，值经现有 Cookie 与加密读取机制取得。下载断言从实际附件响应解析名称，优先采用有效的 UTF-8 `filename*`，并识别引号中的分号和转义。原有 `Some(&str)` 和 `None` 调用延续各自的值校验与存在性语义，`assert_plain_cookie` 保持原入口。

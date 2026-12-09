@@ -61,7 +61,10 @@ async fn managed_gateway_keys_take_effect_without_restarting_the_application() -
     let old = issued["token"].as_str().unwrap();
     let response = catalogue(&mut app, old).await?;
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.json::<Value>()?["data"][0]["id"], "managed-model");
+    assert_eq!(
+        response.try_json::<Value>()?["data"][0]["id"],
+        "managed-model"
+    );
 
     let rotation = app.artisan(["ai:gateway:key:rotate", id]).await;
     assert_eq!(rotation.status, 0);

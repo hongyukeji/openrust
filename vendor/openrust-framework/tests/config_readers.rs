@@ -392,7 +392,7 @@ async fn real_http_uses_strict_and_lazy_defaults_and_reports_existing_wrong_type
         .await
         .unwrap();
     response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR);
-    assert!(response.json::<Value>().unwrap().is_object());
+    assert!(response.json().is_object());
 }
 #[tokio::test]
 async fn real_artisan_consumer_reads_strict_defaults_and_bulk_values_from_its_own_application() {

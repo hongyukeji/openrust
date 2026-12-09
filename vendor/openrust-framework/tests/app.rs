@@ -87,7 +87,7 @@ async fn app_discovery_runs_between_providers_and_builder_hooks_once_per_applica
             app.get("/event-discovery")
                 .await
                 .unwrap()
-                .json::<bool>()
+                .try_json::<bool>()
                 .unwrap()
         );
         let registrations = app.app().make::<Registrations>().await.unwrap();

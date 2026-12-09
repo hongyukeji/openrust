@@ -1122,7 +1122,7 @@ async fn query_watcher_attributes_schema_queries_to_the_public_entry() {
     let response = app.get("/api/schema-callers").await.unwrap();
     response.assert_ok();
     let (expected, foreign_toggle, type_cleanup) = response
-        .json::<(Vec<u64>, Option<u64>, Option<u64>)>()
+        .try_json::<(Vec<u64>, Option<u64>, Option<u64>)>()
         .unwrap();
     let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
     let entries = repository
@@ -1280,7 +1280,7 @@ async fn query_watcher_attributes_postgres_constraint_timing_in_transaction() {
     .unwrap();
     let response = app.get("/api/pgsql-constraint-callers").await.unwrap();
     response.assert_ok();
-    let [scope, insert] = response.json::<[u64; 2]>().unwrap();
+    let [scope, insert] = response.try_json::<[u64; 2]>().unwrap();
     let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
     let entries = repository
         .get(Some(EntryType::Query), EntryQueryOptions::default())
@@ -1347,7 +1347,7 @@ async fn query_watcher_attributes_postgres_extension_ddl_to_the_public_entry() {
     .unwrap();
     let response = app.get("/api/pgsql-extension-caller").await.unwrap();
     response.assert_ok();
-    let line = response.json::<u32>().unwrap();
+    let line = response.try_json::<u32>().unwrap();
     let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
     let entries = repository
         .get(Some(EntryType::Query), EntryQueryOptions::default())
@@ -1443,7 +1443,7 @@ async fn query_watcher_observes_mysql_bulk_schema_cleanup() {
     .unwrap();
     let response = app.get("/api/mysql-schema-cleanup").await.unwrap();
     response.assert_ok();
-    let [views, empty_views, tables, empty_tables] = response.json::<[u64; 4]>().unwrap();
+    let [views, empty_views, tables, empty_tables] = response.try_json::<[u64; 4]>().unwrap();
     let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
     let entries = repository
         .get(Some(EntryType::Query), EntryQueryOptions::default())
@@ -1505,7 +1505,7 @@ async fn assert_query_source_lines(path: &str, table: &str, statements: &[&str])
 
     let response = app.get(path).await.unwrap();
     response.assert_ok();
-    let expected = response.json::<Vec<(u64, usize)>>().unwrap();
+    let expected = response.try_json::<Vec<(u64, usize)>>().unwrap();
     let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
     let entries = repository
         .get(Some(EntryType::Query), EntryQueryOptions::default())
@@ -1626,7 +1626,7 @@ async fn watcher_callers_can_cross_async_wrappers_without_leaking_to_siblings() 
 
     let response = app.get("/api/scoped-callers").await.unwrap();
     response.assert_ok();
-    let expected = response.json::<serde_json::Value>().unwrap();
+    let expected = response.json();
     let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
     let gates = repository
         .get(Some(EntryType::Gate), EntryQueryOptions::default())
@@ -1727,7 +1727,7 @@ async fn gate_watcher_falls_back_to_the_outer_authorization_in_the_same_future()
         .unwrap();
         let response = app.get("/api/gate-outer-callers").await.unwrap();
         response.assert_ok();
-        let outer_line = response.json::<u64>().unwrap();
+        let outer_line = response.try_json::<u64>().unwrap();
         let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
         let entries = repository
             .get(Some(EntryType::Gate), EntryQueryOptions::default())
@@ -1800,7 +1800,7 @@ async fn gate_watcher_preserves_public_callers_and_clears_filtered_sources() {
         .unwrap();
         let response = app.get("/api/gate-callers").await.unwrap();
         response.assert_ok();
-        let expected = response.json::<serde_json::Value>().unwrap();
+        let expected = response.json();
         let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
         let entries = repository
             .get(Some(EntryType::Gate), EntryQueryOptions::default())
@@ -1924,7 +1924,7 @@ async fn query_watcher_falls_back_to_public_transaction_and_savepoint_callers() 
     .unwrap();
     let response = app.get("/api/transaction-callers").await.unwrap();
     response.assert_ok();
-    let expected = response.json::<serde_json::Value>().unwrap();
+    let expected = response.json();
     let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
     let entries = repository
         .get(Some(EntryType::Query), EntryQueryOptions::default())
@@ -1979,7 +1979,7 @@ async fn query_watcher_uses_the_nearest_eligible_entry_across_nested_queries() {
         .unwrap();
         let response = app.get("/api/query-callers").await.unwrap();
         response.assert_ok();
-        let expected = response.json::<serde_json::Value>().unwrap();
+        let expected = response.json();
         let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
         let entries = repository
             .get(Some(EntryType::Query), EntryQueryOptions::default())

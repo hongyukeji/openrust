@@ -406,7 +406,7 @@ async fn typed_identity_uses_the_current_session_and_keeps_body_extraction() {
         .await
         .unwrap();
     guest.assert_status(401);
-    assert!(guest.json::<serde_json::Value>().unwrap()["message"].is_string());
+    assert!(guest.json()["message"].is_string());
 
     let login = post(&mut app, "/login/001", None).await.unwrap();
     let cookie = session_cookie(&login);
@@ -695,7 +695,7 @@ async fn typed_auth_uses_real_session_validation_login_remember_and_logout() {
         .assert_ok()
         .assert_authenticated_as(user.as_ref())
         .assert_cookie_present("remember_dashboard");
-    assert_eq!(login.json::<String>().unwrap(), "001");
+    assert_eq!(login.try_json::<String>().unwrap(), "001");
     assert_ne!(
         validate.cookie("auth_session").unwrap(),
         login.cookie("auth_session").unwrap()

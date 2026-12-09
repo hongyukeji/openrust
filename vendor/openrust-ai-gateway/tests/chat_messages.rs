@@ -146,7 +146,7 @@ async fn chat_clients_use_messages_with_tools_and_streaming_usage()
 
     let response = app.call(request(&body)?).await?;
     assert_eq!(response.status(), StatusCode::OK);
-    let result = response.json::<Value>()?;
+    let result = response.try_json::<Value>()?;
     assert_eq!(result["model"], "public");
     assert_eq!(result["object"], "chat.completion");
     assert_eq!(result["usage"]["prompt_tokens"], 14);
@@ -165,7 +165,7 @@ async fn chat_clients_use_messages_with_tools_and_streaming_usage()
     messages.push(json!({"role":"tool","tool_call_id":"toolu_fixture","content":"found"}));
     let response = app.call(request(&continuation)?).await?;
     assert_eq!(
-        response.json::<Value>()?["choices"][0]["message"]["content"],
+        response.try_json::<Value>()?["choices"][0]["message"]["content"],
         "confirmed"
     );
 

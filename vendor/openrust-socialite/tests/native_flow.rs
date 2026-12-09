@@ -262,10 +262,7 @@ async fn native_oauth_routes_isolate_logins_and_exchange_a_code_once() {
 
     let work_callback = format!("/custom/callback?state={}&code=approved", work["state"]);
     let work_result = get(&work_callback).with_cookies_from(&work_response).await;
-    assert_eq!(
-        work_result.assert_ok().json::<Value>().unwrap()["id"],
-        "work-id"
-    );
+    assert_eq!(work_result.assert_ok().json()["id"], "work-id");
     get(&work_callback)
         .with_cookies_from(&work_result)
         .await
@@ -276,7 +273,7 @@ async fn native_oauth_routes_isolate_logins_and_exchange_a_code_once() {
     ))
     .with_cookies_from(&work_result)
     .await;
-    let github_user = github_result.assert_ok().json::<Value>().unwrap();
+    let github_user = github_result.assert_ok().json();
     assert_eq!(
         github_user,
         json!({"name":"github","id":"42","verified":"primary@example.test","expires":true,"scopes":["repo","user:email"],"debug_redacted":true})

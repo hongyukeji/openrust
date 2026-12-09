@@ -391,7 +391,11 @@ async fn versionless_paths_follow_the_switch_and_keep_versioned_authentication()
                 )
                 .await?;
             assert_eq!(response.status(), status, "{path}");
-            assert_eq!(response.json::<Value>()?["error"]["code"], code, "{path}");
+            assert_eq!(
+                response.try_json::<Value>()?["error"]["code"],
+                code,
+                "{path}"
+            );
         }
     }
     Ok(())
@@ -478,7 +482,7 @@ async fn bedrock_count_requires_the_original_upstream_value() -> Result<(), Test
             let response = app.call(request).await?;
             assert_eq!(response.status(), status, "{path}/{prompt}");
             if status == StatusCode::OK {
-                assert_eq!(response.json::<Value>()?, expected);
+                assert_eq!(response.try_json::<Value>()?, expected);
             }
         }
     }
@@ -508,7 +512,7 @@ async fn bedrock_count_requires_the_original_upstream_value() -> Result<(), Test
             .body(Body::from(body.to_string()))?;
         let response = app.call(request).await?;
         response.assert_ok();
-        assert_eq!(response.json::<Value>()?["input_tokens"], 51);
+        assert_eq!(response.try_json::<Value>()?["input_tokens"], 51);
     }
     let report = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
     report.assert_successful();
@@ -663,7 +667,10 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
         )
         .await?;
     assert_eq!(
-        headers.json::<Value>()?["data"].as_array().unwrap().len(),
+        headers.try_json::<Value>()?["data"]
+            .as_array()
+            .unwrap()
+            .len(),
         2
     );
     let request = |path: &str, header: &str, key: &str, data: Value| {
@@ -702,7 +709,7 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
                 )?)
                 .await?;
             assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path} {model}");
-            let error = response.json::<Value>()?;
+            let error = response.try_json::<Value>()?;
             if path == "/v1/responses/input_tokens" {
                 assert_eq!(error["error"]["code"], "unsupported_endpoint");
             } else {
@@ -751,7 +758,7 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             .insert("accept-language", "ja".parse()?);
         let result = app.call(request).await?;
         assert_eq!(result.status(), StatusCode::BAD_REQUEST);
-        let error = result.json::<Value>()?;
+        let error = result.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], code);
         if code == "unsupported_state" {
             assert_eq!(
@@ -791,7 +798,7 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
         };
         let result = app.call(request(path, header, key, data)?).await?;
         assert_eq!(result.status(), StatusCode::OK);
-        let value = result.json::<Value>()?;
+        let value = result.try_json::<Value>()?;
         assert_eq!(value["input_tokens"], count);
         if header == "authorization" {
             assert_eq!(value["object"], "response.input_tokens");
@@ -835,10 +842,10 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
     ] {
         let zero = app.call(request(path, header, key, body.clone())?).await?;
         assert_eq!(zero.status(), StatusCode::OK, "{path}");
-        assert_eq!(zero.json::<Value>()?["input_tokens"], 0);
+        assert_eq!(zero.try_json::<Value>()?["input_tokens"], 0);
         let invalid = app.call(request(path, header, key, body)?).await?;
         assert_eq!(invalid.status(), StatusCode::BAD_GATEWAY, "{path}");
-        let error = invalid.json::<Value>()?;
+        let error = invalid.try_json::<Value>()?;
         if header == "authorization" {
             assert_eq!(error["error"]["code"], "invalid_upstream_response");
         } else {
@@ -881,7 +888,7 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
         let response = app.call(request(path, header, key, body)?).await?;
         response.assert_ok();
         assert!(!response.headers().contains_key("token-count-scope"));
-        assert_eq!(response.json::<Value>()?["input_tokens"], expected);
+        assert_eq!(response.try_json::<Value>()?["input_tokens"], expected);
     }
     let logged = fs::read_to_string(app.root().join("usage.log"))?;
     let rows = logged
@@ -1069,7 +1076,7 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
         let response = app.call(request).await?;
         assert_eq!(response.status(), status, "{path}");
         if let Some(count) = count {
-            let body = response.json::<Value>()?;
+            let body = response.try_json::<Value>()?;
             assert_eq!(body["input_tokens"], count);
             if path.contains("responses") {
                 assert_eq!(body["object"], "response.input_tokens");
@@ -1240,7 +1247,7 @@ async fn gemini_count_binds_cached_content_to_key_and_model() -> Result<(), Test
         ))?;
     let created = app.call(request).await?;
     assert!(created.status().is_success(), "{}", created.status());
-    let cache = created.json::<Value>()?["name"]
+    let cache = created.try_json::<Value>()?["name"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -1293,7 +1300,7 @@ async fn gemini_count_binds_cached_content_to_key_and_model() -> Result<(), Test
         assert_eq!(response.status(), expected);
         if expected == StatusCode::OK {
             assert_eq!(
-                response.json::<Value>()?,
+                response.try_json::<Value>()?,
                 json!({"totalTokens":9,"cachedContentTokenCount":6})
             );
         } else {
@@ -1444,7 +1451,7 @@ async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), Te
         assert_eq!(reply.status(), status, "{path}");
         if status == StatusCode::OK {
             assert_eq!(reply.headers()["token-count-scope"], "text-only");
-            assert_eq!(reply.json::<Value>()?["input_tokens"], 2);
+            assert_eq!(reply.try_json::<Value>()?["input_tokens"], 2);
         }
     }
     for (path, input_field) in [
@@ -1470,9 +1477,9 @@ async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), Te
             assert_eq!(response.status(), status, "{path} {text}");
             if status == StatusCode::OK {
                 assert_eq!(response.headers()["token-count-scope"], "text-only");
-                assert_eq!(response.json::<Value>()?["input_tokens"], 0);
+                assert_eq!(response.try_json::<Value>()?["input_tokens"], 0);
             } else {
-                assert!(response.json::<Value>()?.get("input_tokens").is_none());
+                assert!(response.try_json::<Value>()?.get("input_tokens").is_none());
             }
         }
     }
@@ -1508,7 +1515,7 @@ async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), Te
         let response = app.call(request).await?;
         response.assert_ok();
         assert!(!response.headers().contains_key("token-count-scope"));
-        assert_eq!(response.json::<Value>()?["input_tokens"], 17);
+        assert_eq!(response.try_json::<Value>()?["input_tokens"], 17);
     }
     let log = fs::read_to_string(app.root().join("usage.log"))?;
     let entries: Vec<Value> = log
@@ -1592,7 +1599,7 @@ async fn ark_count_uses_native_tokenization_for_literal_text_only() -> Result<()
             assert_eq!(response.status(), status, "{path}/{text}");
             if status == StatusCode::OK {
                 assert_eq!(response.headers()["token-count-scope"], "text-only");
-                assert_eq!(response.json::<Value>()?["input_tokens"], count);
+                assert_eq!(response.try_json::<Value>()?["input_tokens"], count);
             }
         }
     }
@@ -1710,11 +1717,11 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
             assert_eq!(response.status(), status, "{path}/{text}");
             if let Some(count) = count {
                 assert_eq!(response.headers()["token-count-scope"], "text-only");
-                assert_eq!(response.json::<Value>()?["input_tokens"], count);
+                assert_eq!(response.try_json::<Value>()?["input_tokens"], count);
             } else if text == "conflicting" {
                 assert!(
                     !response
-                        .json::<Value>()?
+                        .try_json::<Value>()?
                         .to_string()
                         .contains("private upstream detail")
                 );
@@ -1737,7 +1744,7 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
         let response = app.call(request).await?;
         assert_eq!(response.status(), StatusCode::OK, "{path}");
         assert_eq!(response.headers()["token-count-scope"], "text-only");
-        assert_eq!(response.json::<Value>()?["input_tokens"], 12);
+        assert_eq!(response.try_json::<Value>()?["input_tokens"], 12);
 
         for call_id in ["call_kimi", "call_unknown"] {
             let body = if responses {
@@ -1768,7 +1775,7 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
             let response = app.call(request).await?;
             if call_id == "call_kimi" {
                 assert_eq!(response.status(), StatusCode::OK, "{path}");
-                assert_eq!(response.json::<Value>()?["input_tokens"], 31);
+                assert_eq!(response.try_json::<Value>()?["input_tokens"], 31);
             } else {
                 assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}");
             }
@@ -1801,7 +1808,7 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
             if let Some(count) = count {
                 assert_eq!(response.status(), StatusCode::OK, "{path}/{mime}");
                 assert_eq!(response.headers()["token-count-scope"], "text-and-images");
-                assert_eq!(response.json::<Value>()?["input_tokens"], count);
+                assert_eq!(response.try_json::<Value>()?["input_tokens"], count);
             } else {
                 assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}/{mime}");
             }
@@ -1925,7 +1932,7 @@ async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), 
             if let Some(count) = count {
                 assert_eq!(response.status(), StatusCode::OK, "{path}/{text}");
                 assert_eq!(response.headers()["token-count-scope"], "text-only");
-                assert_eq!(response.json::<Value>()?["input_tokens"], count);
+                assert_eq!(response.try_json::<Value>()?["input_tokens"], count);
             } else {
                 assert_eq!(response.status(), StatusCode::BAD_GATEWAY, "{path}/{text}");
             }
@@ -1948,7 +1955,7 @@ async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), 
         let response = app.call(request).await?;
         assert_eq!(response.status(), StatusCode::OK, "{path}");
         assert_eq!(response.headers()["token-count-scope"], "text-and-images");
-        assert_eq!(response.json::<Value>()?["input_tokens"], 23);
+        assert_eq!(response.try_json::<Value>()?["input_tokens"], 23);
         let schema =
             json!({"type":"object","properties":{"id":{"type":"string"}},"required":["id"]});
         let mut body = if responses {
@@ -1969,7 +1976,7 @@ async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), 
             let response = app.call(request).await?;
             assert_eq!(response.status(), expected, "{path}/{strict}");
             if !strict {
-                assert_eq!(response.json::<Value>()?["input_tokens"], 36);
+                assert_eq!(response.try_json::<Value>()?["input_tokens"], 36);
             }
         }
     }
@@ -2100,14 +2107,14 @@ async fn qwen_counts_text_at_the_configured_native_dashscope_url() -> Result<(),
                 assert_eq!(response.status(), StatusCode::BAD_GATEWAY, "{path}/{text}");
                 assert!(
                     !response
-                        .json::<Value>()?
+                        .try_json::<Value>()?
                         .to_string()
                         .contains("private upstream detail")
                 );
             } else {
                 assert_eq!(response.status(), StatusCode::OK, "{path}");
                 assert_eq!(response.headers()["token-count-scope"], "text-only");
-                assert_eq!(response.json::<Value>()?["input_tokens"], 0);
+                assert_eq!(response.try_json::<Value>()?["input_tokens"], 0);
             }
         }
     }
@@ -2272,9 +2279,9 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
         let response = app.call(request).await?;
         assert_eq!(response.status(), status, "{path}");
         if !expected.is_null() {
-            assert_eq!(response.json::<Value>()?, expected);
+            assert_eq!(response.try_json::<Value>()?, expected);
         } else if status == StatusCode::BAD_GATEWAY {
-            let body: Value = response.json()?;
+            let body: Value = response.try_json()?;
             assert!(body.get("input_tokens").is_none());
             assert!(!body.to_string().contains("fixture private detail"));
             if path.contains("/responses/") {
@@ -2378,7 +2385,7 @@ async fn cohere_literal_count_uses_the_native_tokenizer() -> Result<(), TestErro
             assert_eq!(response.status(), status, "{path}/{input}");
             if status == StatusCode::OK {
                 assert_eq!(response.headers()["token-count-scope"], "text-only");
-                assert_eq!(response.json::<Value>()?, expected);
+                assert_eq!(response.try_json::<Value>()?, expected);
             }
         }
     }
@@ -2480,9 +2487,9 @@ async fn public_count_routes_use_vertex_native_counts() -> Result<(), TestError>
             let response = app.call(request).await?;
             assert_eq!(response.status(), status, "{path}/{input}");
             if status == StatusCode::OK {
-                assert_eq!(response.json::<Value>()?, expected);
+                assert_eq!(response.try_json::<Value>()?, expected);
             } else {
-                let error = response.json::<Value>()?;
+                let error = response.try_json::<Value>()?;
                 let error = &error["error"];
                 let generic = "上流サービスは有効なトークン数を返しませんでした。";
                 match path {
@@ -2575,7 +2582,7 @@ async fn azure_count_uses_compatible_path_and_preserves_upstream_rejection() -> 
             .body(Body::from(body.to_string()))?;
         let response = app.call(request).await?;
         assert_eq!(response.status(), status, "{path}");
-        let body = response.json::<Value>()?;
+        let body = response.try_json::<Value>()?;
         if status == StatusCode::OK {
             assert_eq!(
                 body,
@@ -2654,7 +2661,7 @@ async fn minimax_estimates_conversation_history_through_both_protocols() -> Resu
         let response = app.call(request).await?;
         assert_eq!(response.status(), StatusCode::OK, "{path}");
         assert!(!response.headers().contains_key("token-count-scope"));
-        assert_eq!(response.json::<Value>()?, expected);
+        assert_eq!(response.try_json::<Value>()?, expected);
     }
     for (path, body) in [
         (
@@ -2736,7 +2743,7 @@ async fn native_anthropic_count_validates_the_reported_total() -> Result<(), Tes
             .body(Body::from(body.to_string()))?;
         let response = app.call(request).await?;
         assert_eq!(response.status(), status);
-        let data = response.json::<Value>()?;
+        let data = response.try_json::<Value>()?;
         if status == StatusCode::OK {
             assert_eq!(data, json!({"input_tokens":0,"fixture_metadata":true}));
         } else {

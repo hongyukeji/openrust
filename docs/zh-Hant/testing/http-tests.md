@@ -194,6 +194,8 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 
 `assert_json_fragment(fragment)` 搜尋一個包含完整片段的 JSON 值。陣列按位置比對，純量按型別和值比對。`assert_json_missing(fragment)` 檢查片段在整份文件中缺失。`assert_json_fragments` 獨立檢查多個片段。需要按 PHP 規則逐鍵比對時，使用 `assert_json_fragment_php`、`assert_json_missing_php` 或 `assert_json_missing_exact`。
 
+使用 `response.json()` 讀取完整的 JSON 回應。它回傳 `serde_json::Value`，包括 `null` 與 `false` 等根純量。本文無效時會 panic，並顯示狀態和回應摘錄。需要讀取型別化資料或處理解碼錯誤時，使用 `response.try_json::<Payload>()`。原 `response.json::<Payload>()` 呼叫可以沿用原型別遷移到 `try_json`。
+
 `assert_json_path(path, expected)` 序列化預期值，並按具體點路徑比對 JSON 的型別和值。`assert_json_paths` 對多個路徑執行相同比對。需要把缺少的值當作 null 處理時，使用 `assert_json_path_php`。需要忽略清單順序時使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批次路徑預期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path` 和 `assert_json_missing_paths` 檢查具體點路徑是否缺失。明確的 `null` 算作存在。萬用字元路徑使用 `assert_json_missing_path_php`。`assert_json_structure(["data", "meta"])` 要求兩個物件鍵都存在。巢狀結構可寫為 `{"data":{"*":["id"]}}`，其中 `*` 將巢狀規則套用到每個陣列元素或物件值。結構規則為 `null` 時接受該處的任意值。`assert_exact_json_structure` 還拒絕未宣告 `*` 的層級中的額外物件鍵，包括由萬用字元比對到的子物件。PHP 的鍵型別轉換和巢狀 JSON 字串解碼可使用 `assert_json_structure_with_data` 與 `assert_exact_json_structure_with_data`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 區分解碼後的清單與關聯結構；空物件按空清單處理。 欄位名稱含點號時，使用 `assert_json_is_array_at_segments` 或 `assert_json_is_object_at_segments`。
 
 用 `assert_json_with` 在型別化閉包中鏈式檢查欄位。用 `has_scope` 進入巢狀物件或清單，再用 `first` 或 `each` 檢查清單項目。根物件和巢狀層需要檢查所有欄位，也可以呼叫 `etc()` 允許目前層級有額外欄位。

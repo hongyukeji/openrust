@@ -183,7 +183,7 @@ async fn redis_cluster_metadata_and_queue_transport_use_public_horizon_consumers
 
         let response = app.get("/api/round-trip").await.unwrap();
         response.assert_ok();
-        let id = response.json::<String>().unwrap();
+        let id = response.try_json::<String>().unwrap();
         let job = repository.jobs().find(&id).await.unwrap().unwrap();
         assert_eq!(job.record.status, "completed");
         assert_eq!(job.record.queue, queue);

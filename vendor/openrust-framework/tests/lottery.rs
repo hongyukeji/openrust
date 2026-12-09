@@ -59,20 +59,13 @@ async fn application_draws_are_shared_across_http_and_isolated_between_apps() {
         MakesHttpRequests::get(first.app(), "/draw"),
         MakesHttpRequests::get(second.app(), "/draw"),
     );
-    assert_eq!(
-        left.assert_ok().json::<Value>().unwrap(),
-        json!([true, true])
-    );
-    assert_eq!(
-        right.assert_ok().json::<Value>().unwrap(),
-        json!([false, false])
-    );
+    assert_eq!(left.assert_ok().json(), json!([true, true]));
+    assert_eq!(right.assert_ok().json(), json!([false, false]));
     assert_eq!(
         MakesHttpRequests::get(first.app(), "/draw")
             .await
             .assert_ok()
-            .json::<Value>()
-            .unwrap(),
+            .json(),
         json!([false, false])
     );
     first.app().scope(async { Draw::always_win() }).await;
@@ -80,8 +73,7 @@ async fn application_draws_are_shared_across_http_and_isolated_between_apps() {
         MakesHttpRequests::get(first.app(), "/draw")
             .await
             .assert_ok()
-            .json::<Value>()
-            .unwrap(),
+            .json(),
         json!([true, true])
     );
     first
@@ -92,8 +84,7 @@ async fn application_draws_are_shared_across_http_and_isolated_between_apps() {
         MakesHttpRequests::get(first.app(), "/draw")
             .await
             .assert_ok()
-            .json::<Value>()
-            .unwrap(),
+            .json(),
         json!([false, false])
     );
 }

@@ -194,6 +194,8 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 
 `assert_json_fragment(fragment)` 搜索一个包含完整片段的 JSON 值。数组按位置匹配，标量按类型和值匹配。`assert_json_missing(fragment)` 检查片段在整份文档中缺失。`assert_json_fragments` 独立检查多个片段。需要按 PHP 规则逐键比较时，使用 `assert_json_fragment_php`、`assert_json_missing_php` 或 `assert_json_missing_exact`。
 
+使用 `response.json()` 读取完整的 JSON 响应。它返回 `serde_json::Value`，包括 `null` 与 `false` 等根标量。正文无效时会 panic，并显示状态和响应摘录。需要读取类型化数据或处理解码错误时，使用 `response.try_json::<Payload>()`。原 `response.json::<Payload>()` 调用可以沿用原类型迁移到 `try_json`。
+
 `assert_json_path(path, expected)` 序列化预期值，并按具体点路径比较 JSON 的类型和值。`assert_json_paths` 对多个路径执行相同的比较。需要把缺失值按 null 处理时，使用 `assert_json_path_php`。需要忽略列表顺序时使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批量路径预期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path` 和 `assert_json_missing_paths` 检查具体点路径是否缺失。显式 `null` 算作存在。通配符路径使用 `assert_json_missing_path_php`。`assert_json_structure(["data", "meta"])` 要求两个对象键都存在。嵌套结构可写为 `{"data":{"*":["id"]}}`，其中 `*` 将嵌套规则应用到每个数组元素或对象值。结构规则为 `null` 时接受该处的任意值。`assert_exact_json_structure` 还拒绝未声明 `*` 的层级中的额外对象键，包括由通配符匹配到的子对象。PHP 的键类型转换和嵌套 JSON 字符串解码可使用 `assert_json_structure_with_data` 与 `assert_exact_json_structure_with_data`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 区分解码后的列表与关联结构；空对象按空列表处理。 字段名含点号时，使用 `assert_json_is_array_at_segments` 或 `assert_json_is_object_at_segments`。
 
 用 `assert_json_with` 在类型化闭包中链式检查字段。用 `has_scope` 进入嵌套对象或列表，再用 `first` 或 `each` 检查列表项。根对象和嵌套层需要检查所有字段，也可以调用 `etc()` 允许当前层有额外字段。

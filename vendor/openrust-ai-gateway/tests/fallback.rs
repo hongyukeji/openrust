@@ -180,12 +180,12 @@ async fn xai_credential_rejection_obeys_account_policy() -> TestResult {
             let response = app.call(req).await?;
             if enabled && input == "auth" {
                 response.assert_ok();
-                assert_eq!(response.json::<Value>()?["model"], "public");
+                assert_eq!(response.try_json::<Value>()?["model"], "public");
             } else {
                 assert_eq!(response.status(), StatusCode::BAD_REQUEST);
                 assert!(
                     !response
-                        .json::<Value>()?
+                        .try_json::<Value>()?
                         .to_string()
                         .contains("upstream detail")
                 );
@@ -204,7 +204,7 @@ async fn xai_credential_rejection_obeys_account_policy() -> TestResult {
                 .await?;
             assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
             assert_eq!(
-                response.json::<Value>()?["error"]["code"],
+                response.try_json::<Value>()?["error"]["code"],
                 "upstream_unavailable"
             );
             let remaining: u32 = response.headers()["retry-after"].to_str()?.parse()?;
@@ -282,7 +282,7 @@ async fn anthropic_low_balance_switches_without_retrying_other_bad_requests() ->
     .await?;
     response.assert_ok();
     assert_eq!(
-        response.json::<Value>()?["choices"][0]["message"]["content"],
+        response.try_json::<Value>()?["choices"][0]["message"]["content"],
         "fallback"
     );
     let response = send(
@@ -291,7 +291,7 @@ async fn anthropic_low_balance_switches_without_retrying_other_bad_requests() ->
     )
     .await?;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    let error = response.json::<Value>()?;
+    let error = response.try_json::<Value>()?;
     assert_eq!(error["error"]["code"], "upstream_error");
     assert!(!error.to_string().contains("Insufficient permissions"));
     backup_requests.await?;
@@ -339,13 +339,13 @@ async fn upstream_payment_required_switches_only_replayable_requests() -> TestRe
     let response = send(&mut app, payload.clone()).await?;
     response.assert_ok();
     assert_eq!(
-        response.json::<Value>()?["choices"][0]["message"]["content"],
+        response.try_json::<Value>()?["choices"][0]["message"]["content"],
         "fallback"
     );
     payload["tools"] = json!([{"type":"function","function":{"name":"lookup"}}]);
     let response = send(&mut app, payload).await?;
     assert_eq!(response.status(), StatusCode::PAYMENT_REQUIRED);
-    let error = response.json::<Value>()?;
+    let error = response.try_json::<Value>()?;
     assert_eq!(error["error"]["code"], "upstream_error");
     assert!(!error.to_string().contains("private account balance"));
 
@@ -407,7 +407,7 @@ async fn groq_flex_capacity_only_falls_back_for_groq_connections() -> TestResult
     let response = send(&mut app, body.clone()).await?;
     response.assert_ok();
     assert_eq!(
-        response.json::<Value>()?["choices"][0]["message"]["content"],
+        response.try_json::<Value>()?["choices"][0]["message"]["content"],
         "fallback"
     );
     body["stream"] = true.into();
@@ -419,7 +419,7 @@ async fn groq_flex_capacity_only_falls_back_for_groq_connections() -> TestResult
         body["model"] = model.into();
         let response = send(&mut app, body.clone()).await?;
         assert_eq!(response.status().as_u16(), 498);
-        let error = response.json::<Value>()?;
+        let error = response.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], "upstream_error");
         assert!(
             !error
@@ -657,8 +657,8 @@ async fn fallback_is_ordered_and_stops_before_replaying_tools_or_a_started_strea
     let mut payload = json!({"model":"public","messages":[{"role":"user","content":"hello"}]});
     let response = send(&mut app, payload.clone()).await?;
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.json::<Value>()?["model"], "public");
-    assert_eq!(response.json::<Value>()?["usage"]["prompt_tokens"], 5);
+    assert_eq!(response.try_json::<Value>()?["model"], "public");
+    assert_eq!(response.try_json::<Value>()?["usage"]["prompt_tokens"], 5);
 
     let response = send(&mut app, payload.clone()).await?;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
@@ -675,14 +675,17 @@ async fn fallback_is_ordered_and_stops_before_replaying_tools_or_a_started_strea
     response
         .assert_header("retry-after", "0")
         .assert_header("x-should-retry", "false");
-    assert_eq!(response.json::<Value>()?["error"]["code"], "upstream_error");
+    assert_eq!(
+        response.try_json::<Value>()?["error"]["code"],
+        "upstream_error"
+    );
 
     let response = send(&mut app, payload.clone()).await?;
     assert!(std::str::from_utf8(response.streamed_content())?.contains("fallback stream"));
     let response = send(&mut app, payload).await?;
     assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(
-        response.json::<Value>()?["error"]["code"],
+        response.try_json::<Value>()?["error"]["code"],
         "rate_limit_exceeded"
     );
 
@@ -765,14 +768,14 @@ async fn account_cooldown_is_shared_across_aliases_and_obeys_retry_after() -> Te
     let fallback = send(&mut app, body.clone()).await?;
     assert_eq!(fallback.status(), StatusCode::OK);
     assert_eq!(
-        fallback.json::<Value>()?["choices"][0]["message"]["content"],
+        fallback.try_json::<Value>()?["choices"][0]["message"]["content"],
         "backup"
     );
     body["model"] = "second-alias".into();
     let response = send(&mut app, body).await?;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(
-        response.json::<Value>()?["error"]["code"],
+        response.try_json::<Value>()?["error"]["code"],
         "upstream_unavailable"
     );
     let seconds = response.headers()["retry-after"].to_str()?.parse::<u64>()?;
@@ -859,7 +862,7 @@ async fn account_model_grants_and_credential_rejection_filter_targets() -> TestR
         .await?;
         response.assert_ok();
         assert_eq!(
-            response.json::<Value>()?["choices"][0]["message"]["content"],
+            response.try_json::<Value>()?["choices"][0]["message"]["content"],
             "backup"
         );
     }
@@ -923,7 +926,10 @@ async fn gateway_group_filters_catalogue_targets_and_fallbacks() -> TestResult {
     let first_body = json!({"model":"public","messages":[{"role":"user","content":"hello"}]});
     let blocked = send(&mut app, first_body.clone()).await?;
     assert_eq!(blocked.status(), StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(blocked.json::<Value>()?["error"]["code"], "upstream_error");
+    assert_eq!(
+        blocked.try_json::<Value>()?["error"]["code"],
+        "upstream_error"
+    );
 
     for token in ["caller-fixture", "caller-backup"] {
         let listing = app
@@ -933,7 +939,7 @@ async fn gateway_group_filters_catalogue_targets_and_fallbacks() -> TestResult {
                     .body(Body::empty())?,
             )
             .await?;
-        let list = listing.json::<Value>()?;
+        let list = listing.try_json::<Value>()?;
         assert_eq!(list["data"].as_array().unwrap().len(), 1);
         assert_eq!(list["data"][0]["id"], "public");
         let hidden = app
@@ -955,7 +961,7 @@ async fn gateway_group_filters_catalogue_targets_and_fallbacks() -> TestResult {
         .await?;
     assert_eq!(allowed.status(), StatusCode::OK);
     assert_eq!(
-        allowed.json::<Value>()?["choices"][0]["message"]["content"],
+        allowed.try_json::<Value>()?["choices"][0]["message"]["content"],
         "backup only"
     );
     first.await?;
@@ -1046,7 +1052,7 @@ async fn session_affinity_follows_success_and_is_scoped_to_key_and_model() -> Te
         .await?;
     assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
     assert_eq!(
-        invalid.json::<Value>()?["error"]["code"],
+        invalid.try_json::<Value>()?["error"]["code"],
         "invalid_session_id"
     );
     let invalid = app
@@ -1065,7 +1071,7 @@ async fn session_affinity_follows_success_and_is_scoped_to_key_and_model() -> Te
         let response = app.call(request(key, model, sessions)?).await?;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
-            response.json::<Value>()?["choices"][0]["message"]["content"],
+            response.try_json::<Value>()?["choices"][0]["message"]["content"],
             provider
         );
     }

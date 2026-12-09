@@ -67,7 +67,7 @@ async fn route_builds_query_urls_from_ordered_pairs_and_preserves_existing_facad
             "{base}?filters%5Brole%5D=admin&filters.role=raw&page=3"
         )),
     );
-    let data: serde_json::Value = response.json().unwrap();
+    let data: serde_json::Value = response.try_json().unwrap();
     assert!(data["legacy"].as_str().unwrap().contains("page=8"));
     assert!(
         data["legacy_removed"]

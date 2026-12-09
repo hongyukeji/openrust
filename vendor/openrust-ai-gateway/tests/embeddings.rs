@@ -166,7 +166,7 @@ async fn sdk_and_gateway_embeddings_validate_and_preserve_input_order() -> TestR
     .await?;
     assert_eq!(denied.status(), StatusCode::BAD_REQUEST);
     assert_eq!(
-        denied.json::<Value>()?["error"]["code"],
+        denied.try_json::<Value>()?["error"]["code"],
         "unsupported_endpoint"
     );
     let response = client(
@@ -176,7 +176,7 @@ async fn sdk_and_gateway_embeddings_validate_and_preserve_input_order() -> TestR
     )
     .await?;
     assert_eq!(response.status(), StatusCode::OK);
-    let result = response.json::<Value>()?;
+    let result = response.try_json::<Value>()?;
     assert_eq!(result["model"], "vector");
     assert_eq!(result["usage"]["prompt_tokens"], 9);
     assert_eq!(result["data"][0]["index"], 1);

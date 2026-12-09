@@ -49,7 +49,7 @@ async fn request_fingerprint_preserves_registration_order_root_uri_and_automatic
         .assert_json_path("agent", &json!("Alignment/1"))
         .assert_session_has("cart.total", Some(&json!(7)))
         .assert_cookie("token", Some("中文 + value"));
-    let data: Value = response.json().unwrap();
+    let data: Value = response.try_json().unwrap();
     let expected = aws_lc_rs::digest::digest(
         &aws_lc_rs::digest::SHA1_FOR_LEGACY_USE_ONLY,
         b"POST|GET|HEAD||items/{id}|",
@@ -315,7 +315,7 @@ async fn explicit_exception_policy_overrides_json_preference_after_middleware_re
     .unwrap();
     let response = app.get("http://example.test/api/fail").await.unwrap();
     response.assert_status(StatusCode::FORBIDDEN);
-    assert!(response.json::<serde_json::Value>().is_err());
+    assert!(response.try_json::<serde_json::Value>().is_err());
 }
 
 fn reject_request(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

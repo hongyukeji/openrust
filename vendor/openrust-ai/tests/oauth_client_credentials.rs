@@ -254,7 +254,7 @@ async fn exercise_oauth(
     let mut app = oauth_app(&config, wait_for_old_request)?;
     let first = app.get("/oauth-test").await?;
     first.assert_ok();
-    let namespace = first.json::<Value>()?["namespace"]
+    let namespace = first.try_json::<Value>()?["namespace"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -318,7 +318,10 @@ async fn oauth_process_fixture() -> Result<(), TestError> {
     let mut app = oauth_app(&config, std::sync::Arc::new(OldRequest::new(None)))?;
     let response = app.get(&phase).await?;
     response.assert_ok();
-    assert_eq!(response.json::<Value>()?, json!({"namespace":namespace}));
+    assert_eq!(
+        response.try_json::<Value>()?,
+        json!({"namespace":namespace})
+    );
     Ok(())
 }
 

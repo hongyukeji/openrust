@@ -153,7 +153,7 @@ async fn http_consumer_can_replace_conversation_store()
     })?;
     let response = app.get("/notice-history").await?;
     response.assert_ok();
-    let page: serde_json::Value = response.json()?;
+    let page: serde_json::Value = response.try_json()?;
     assert_eq!(page["messages"][0]["id"], "notice-1");
     assert_eq!(page["messages"][0]["message"]["content"], "九点开放");
     assert_eq!(page["messages"][0]["status"], "completed");

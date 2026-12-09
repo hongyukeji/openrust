@@ -54,7 +54,7 @@ async fn starter_inertia_pages_share_the_application_name_and_session_status() {
             .with_session(session)
             .await;
         response.assert_status(code);
-        let page = response.json::<Value>().unwrap();
+        let page = response.json();
         assert_eq!(page["component"], component);
         assert_eq!(page["props"]["name"], "Inertia starter");
         assert_eq!(page["props"]["status"], status);

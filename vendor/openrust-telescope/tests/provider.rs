@@ -543,7 +543,7 @@ async fn dump_list_reports_an_array_cache_selected_by_alias() {
         )
         .await;
         response.assert_ok();
-        let body: serde_json::Value = response.json().unwrap();
+        let body: serde_json::Value = response.try_json().unwrap();
         assert_eq!(body["status"], expected);
     }
 }
@@ -1186,7 +1186,7 @@ async fn list_filters_preserve_fixed_zero_values_cursor_text_and_tag_whitespace(
         )
         .await;
         api.assert_ok();
-        let payload: serde_json::Value = api.json().unwrap();
+        let payload: serde_json::Value = api.try_json().unwrap();
         assert_eq!(names(&payload["entries"]), expected, "{input}");
     }
 }
@@ -1316,7 +1316,7 @@ async fn list_filter_inputs_keep_native_batch_and_cursor_comparisons() {
                 let payload = serde_json::from_str(&command.stdout).unwrap();
                 assert_eq!(sequences(&payload), expected, "Artisan {field}={input}");
                 response.assert_ok();
-                let payload: serde_json::Value = response.json().unwrap();
+                let payload: serde_json::Value = response.try_json().unwrap();
                 assert_eq!(
                     sequences(&payload["entries"]),
                     expected,
@@ -1370,7 +1370,7 @@ async fn list_filter_inputs_keep_native_batch_and_cursor_comparisons() {
             response.assert_status(StatusCode::INTERNAL_SERVER_ERROR);
         } else {
             response.assert_ok();
-            let payload: serde_json::Value = response.json().unwrap();
+            let payload: serde_json::Value = response.try_json().unwrap();
             assert_eq!(
                 sequences(&payload["entries"]),
                 expected,
@@ -1417,7 +1417,7 @@ async fn list_filter_inputs_keep_native_batch_and_cursor_comparisons() {
         .await;
         if let Some(expected) = expected {
             response.assert_ok();
-            let payload: serde_json::Value = response.json().unwrap();
+            let payload: serde_json::Value = response.try_json().unwrap();
             assert_eq!(
                 sequences(&payload["entries"]),
                 expected,
@@ -1709,7 +1709,7 @@ async fn recording_pause_uses_the_cached_value_for_artisan_and_http() {
         .await;
         listed.assert_ok();
         assert_eq!(
-            listed.json::<serde_json::Value>().unwrap()["status"],
+            listed.json()["status"],
             if pauses { "paused" } else { "enabled" }
         );
 
@@ -1771,7 +1771,7 @@ async fn dashboard_authorization_and_native_web_api_preserve_filters_and_mutatio
     )
     .await;
     listed.assert_ok();
-    let listed: serde_json::Value = listed.json().unwrap();
+    let listed: serde_json::Value = listed.try_json().unwrap();
     assert_eq!(listed["status"], "enabled");
     assert_eq!(listed["entries"].as_array().unwrap().len(), 1);
     let id = listed["entries"][0]["id"].as_str().unwrap();
@@ -1780,7 +1780,7 @@ async fn dashboard_authorization_and_native_web_api_preserve_filters_and_mutatio
         .await
         .unwrap();
     shown.assert_ok();
-    let shown: serde_json::Value = shown.json().unwrap();
+    let shown: serde_json::Value = shown.try_json().unwrap();
     assert_eq!(shown["entry"]["id"], id);
     assert_eq!(shown["batch"].as_array().unwrap().len(), 4);
     api_call(
@@ -1796,10 +1796,7 @@ async fn dashboard_authorization_and_native_web_api_preserve_filters_and_mutatio
         .await
         .unwrap();
     tags.assert_ok();
-    assert_eq!(
-        tags.json::<serde_json::Value>().unwrap()["tags"],
-        json!(["probe"])
-    );
+    assert_eq!(tags.json()["tags"], json!(["probe"]));
     api_call(
         &mut app,
         "POST",
@@ -1823,10 +1820,7 @@ async fn dashboard_authorization_and_native_web_api_preserve_filters_and_mutatio
         json!({}),
     )
     .await;
-    assert_eq!(
-        listed.json::<serde_json::Value>().unwrap()["status"],
-        "paused"
-    );
+    assert_eq!(listed.json()["status"], "paused");
     api_call(
         &mut app,
         "POST",

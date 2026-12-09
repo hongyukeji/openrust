@@ -160,7 +160,7 @@ async fn named_errors_keep_every_message_without_changing_the_json_validation_re
     json_validation
         .assert_unprocessable()
         .assert_header_missing("x-inertia");
-    assert!(json_validation.json::<Value>().unwrap()["errors"]["email"].is_array());
+    assert!(json_validation.json()["errors"]["email"].is_array());
 }
 
 #[tokio::test]

@@ -110,11 +110,11 @@ async fn embeddings_fake_scripts_responses_and_stays_inside_the_application() ->
     let mut second = application()?;
     assert_eq!(first.get("/fake").await?.status(), StatusCode::OK);
     assert_eq!(
-        first.get("/has-fake").await?.json::<Value>()?["faked"],
+        first.get("/has-fake").await?.try_json::<Value>()?["faked"],
         true
     );
     assert_eq!(
-        second.get("/has-fake").await?.json::<Value>()?["faked"],
+        second.get("/has-fake").await?.try_json::<Value>()?["faked"],
         false
     );
     Ok(())

@@ -225,7 +225,7 @@ async fn responses_relay_to_chat_only_connections_in_json_and_sse()
     };
     let response = app.call(request(&payload)?).await?;
     assert_eq!(response.status(), StatusCode::OK);
-    let value = response.json::<Value>()?;
+    let value = response.try_json::<Value>()?;
     assert_eq!(value["model"], "public");
     assert_eq!(value["status"], "completed");
     assert_eq!(value["text"]["format"]["type"], "json_object");
@@ -242,7 +242,7 @@ async fn responses_relay_to_chat_only_connections_in_json_and_sse()
     structured["text"]["format"] = schema_format.clone();
     let response = app.call(request(&structured)?).await?;
     assert_eq!(response.status(), StatusCode::OK);
-    let value = response.json::<Value>()?;
+    let value = response.try_json::<Value>()?;
     assert_eq!(value["text"]["format"], schema_format);
     assert_eq!(value["output"][0]["content"][0]["text"], "{\"done\":true}");
     assert_eq!(value["usage"]["input_tokens"], 10);
@@ -263,7 +263,7 @@ async fn responses_relay_to_chat_only_connections_in_json_and_sse()
     let response = app.call(request(&media)?).await?;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
-        response.json::<Value>()?["output"][0]["content"][0]["text"],
+        response.try_json::<Value>()?["output"][0]["content"][0]["text"],
         "media"
     );
 
@@ -271,27 +271,30 @@ async fn responses_relay_to_chat_only_connections_in_json_and_sse()
     unsupported["tools"] = json!([{"type":"web_search"}]);
     let error = app.call(request(&unsupported)?).await?;
     assert_eq!(error.status(), StatusCode::BAD_REQUEST);
-    assert_eq!(error.json::<Value>()?["error"]["code"], "unsupported_state");
+    assert_eq!(
+        error.try_json::<Value>()?["error"]["code"],
+        "unsupported_state"
+    );
 
     let mut reasoning = payload.clone();
     reasoning["include"] = json!(["reasoning.encrypted_content"]);
     let error = app.call(request(&reasoning)?).await?;
     assert_eq!(error.status(), StatusCode::BAD_REQUEST);
     assert_eq!(
-        error.json::<Value>()?["error"]["code"],
+        error.try_json::<Value>()?["error"]["code"],
         "unsupported_conversion"
     );
 
     let response = app.call(request(&payload)?).await?;
     assert_eq!(response.status(), StatusCode::OK);
-    let value = response.json::<Value>()?;
+    let value = response.try_json::<Value>()?;
     assert_eq!(value["status"], "incomplete");
     assert_eq!(value["incomplete_details"]["reason"], "max_output_tokens");
     assert_eq!(value["output"][0]["content"][0]["text"], "partial");
 
     let response = app.call(request(&payload)?).await?;
     assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
-    let error = response.json::<Value>()?;
+    let error = response.try_json::<Value>()?;
     assert!(error["error"].is_object());
     assert!(!error.to_string().contains("private"));
 
@@ -313,7 +316,7 @@ async fn responses_relay_to_chat_only_connections_in_json_and_sse()
     payload["tool_choice"] = json!({"type":"function","name":"lookup"});
     let response = app.call(request(&payload)?).await?;
     assert_eq!(response.status(), StatusCode::OK);
-    let response = response.json::<Value>()?;
+    let response = response.try_json::<Value>()?;
     assert_eq!(response["output"][0]["type"], "function_call");
     assert_eq!(response["output"][0]["call_id"], "call_one");
     assert_eq!(response["output"][0]["arguments"], "{\"sku\":1}");
@@ -331,7 +334,7 @@ async fn responses_relay_to_chat_only_connections_in_json_and_sse()
         .push(json!({"type":"function_call_output","call_id":"call_one","output":"found"}));
     let result = app.call(request(&followup)?).await?;
     assert_eq!(
-        result.json::<Value>()?["output"][0]["content"][0]["text"],
+        result.try_json::<Value>()?["output"][0]["content"][0]["text"],
         "confirmed"
     );
     payload["stream"] = true.into();

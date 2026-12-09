@@ -28,6 +28,9 @@ fn app() -> TestApp {
                 Response::json(StatusCode::OK, json!({"data":[]}))
             })?;
             Route::get("/bad", || "not JSON")?;
+            Route::get("/redirect", || {
+                Response::empty(StatusCode::FOUND).with_header("location", "/api/users")
+            })?;
             Ok(())
         }))
     })
@@ -204,6 +207,44 @@ async fn field_assertions_distinguish_absence_null_and_deserialization_failure()
     fails(&invalid, "不是有效 JSON", |r| {
         r.assert_json_path("", false)
     });
+}
+
+#[tokio::test]
+async fn reads_complete_json_values_and_reports_invalid_bodies() {
+    #[derive(serde::Deserialize)]
+    struct Metadata {
+        total: u64,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Payload {
+        meta: Metadata,
+    }
+
+    let mut app = app();
+    let users = app.get("/api/users").await.unwrap();
+    assert_eq!(users.json()["data"][0]["name"], "Ada");
+    assert_eq!(users.try_json::<Payload>().unwrap().meta.total, 2);
+    assert!(users.try_json::<Vec<u64>>().unwrap_err().is_data());
+    for (route, expected) in [("/api/scalar", json!(null)), ("/api/false", json!(false))] {
+        assert_eq!(app.get(route).await.unwrap().json(), expected);
+    }
+
+    let bad = app.get("/api/bad").await.unwrap();
+    assert!(bad.try_json::<serde_json::Value>().unwrap_err().is_syntax());
+    fails(&bad, "not JSON", |response| {
+        response.json();
+        response
+    });
+    let redirect = app.get("/api/redirect").await.unwrap();
+    fails(
+        &redirect,
+        "302 Found，重定向到 /api/users",
+        |response| {
+            response.json();
+            response
+        },
+    );
 }
 
 #[tokio::test]

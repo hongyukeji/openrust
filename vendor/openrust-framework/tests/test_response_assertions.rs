@@ -901,7 +901,7 @@ async fn json_assertions_reject_invalid_roots_before_checking_paths() {
     ] {
         let response = app.get(&format!("/200/{body}")).await.unwrap();
         assert_eq!(
-            response.json::<serde_json::Value>().unwrap(),
+            response.json(),
             serde_json::from_str::<serde_json::Value>(body).unwrap()
         );
         if valid_for_assertions {

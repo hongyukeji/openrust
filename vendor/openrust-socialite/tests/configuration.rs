@@ -70,7 +70,7 @@ async fn social_client_configuration_is_available_to_http_and_isolated_per_appli
             .await
             .unwrap()
             .assert_ok()
-            .json()
+            .try_json()
             .unwrap();
         assert_eq!(
             result,
@@ -89,7 +89,7 @@ async fn social_client_configuration_is_available_to_http_and_isolated_per_appli
         .await
         .unwrap()
         .assert_ok()
-        .json()
+        .try_json()
         .unwrap();
     assert_eq!(result["client_id"], Value::Null);
     assert_eq!(result["github_url"], "https://configured.example.test");

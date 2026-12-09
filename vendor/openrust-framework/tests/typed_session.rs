@@ -123,7 +123,7 @@ async fn typed_session_and_facade_share_one_cookie_backed_store() {
         .assert_json_path("status", &json!("saved"))
         .assert_json_path("temporary", &json!(true))
         .assert_cookie_present("typed_session");
-    let seeded_payload = seeded.json::<Value>().unwrap();
+    let seeded_payload = seeded.json();
     let id = &seeded_payload["id"];
     let token = &seeded_payload["token"];
     assert_eq!(token.as_str().unwrap().len(), 40);
@@ -136,7 +136,7 @@ async fn typed_session_and_facade_share_one_cookie_backed_store() {
         .assert_json_path("token", token)
         .assert_json_path("status", &json!("saved"))
         .assert_json_path("temporary", &json!(false));
-    let payload = kept.json::<Value>().unwrap();
+    let payload = kept.json();
     assert!(
         payload["previous_url"]
             .as_str()
@@ -151,7 +151,7 @@ async fn typed_session_and_facade_share_one_cookie_backed_store() {
         .assert_ok()
         .assert_json_path("cart", &json!(["first", null, "appended"]))
         .assert_json_path("status", &json!("saved"));
-    let rotated_payload = rotated.json::<Value>().unwrap();
+    let rotated_payload = rotated.json();
     assert_ne!(&rotated_payload["id"], id);
     assert_ne!(&rotated_payload["token"], token);
 
@@ -175,7 +175,7 @@ async fn typed_session_and_facade_share_one_cookie_backed_store() {
     invalidated
         .assert_ok()
         .assert_json_path("cart", &Value::Null);
-    let invalidated_payload = invalidated.json::<Value>().unwrap();
+    let invalidated_payload = invalidated.json();
     assert_ne!(invalidated_payload["id"], rotated_payload["id"]);
     assert_ne!(invalidated_payload["token"], rotated_payload["token"]);
     assert_eq!(invalidated_payload["token"].as_str().unwrap().len(), 40);

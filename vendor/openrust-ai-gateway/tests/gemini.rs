@@ -308,7 +308,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             )
             .await?;
         finalized.assert_ok();
-        let source = finalized.json::<Value>()?;
+        let source = finalized.try_json::<Value>()?;
         request["batch"]["inputConfig"] = json!({"fileName": source["file"]["name"]});
     }
     let accepted = send(&mut app, create, key, Some(request.clone())).await?;
@@ -318,7 +318,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
         "{}",
         String::from_utf8_lossy(accepted.body())
     );
-    let created = accepted.json::<Value>()?;
+    let created = accepted.try_json::<Value>()?;
     let name = created["name"].as_str().unwrap();
     let balance = app.artisan(["ai:gateway:budget:show", "embed"]).await;
     balance.assert_successful();
@@ -342,7 +342,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
         for _ in 0..2 {
             let pending = app.call(delete_batch()?).await?;
             assert_eq!(pending.status(), StatusCode::CONFLICT);
-            assert_eq!(pending.json::<Value>()?["error"]["status"], "ABORTED");
+            assert_eq!(pending.try_json::<Value>()?["error"]["status"], "ABORTED");
         }
         assert_eq!(deletes.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
@@ -375,7 +375,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
     if file {
         let result = send(&mut app, &format!("/v1beta/{name}"), key, None).await?;
         result.assert_ok();
-        let job = result.json::<Value>()?;
+        let job = result.try_json::<Value>()?;
         assert_eq!(job["done"], true);
         let local_file = job["response"]["responsesFile"].as_str().unwrap();
         assert_ne!(local_file, "files/embed-results");
@@ -418,7 +418,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
         for _ in 0..2 {
             let result = send(&mut app, &format!("/v1beta/{name}"), key, None).await?;
             result.assert_ok();
-            assert_eq!(result.json::<Value>()?["done"], true);
+            assert_eq!(result.try_json::<Value>()?["done"], true);
         }
     }
     if file {
@@ -537,7 +537,7 @@ async fn image_batch_read_process_fixture() -> TestResult {
         )
         .await?;
     response.assert_ok();
-    let job = response.json::<Value>()?;
+    let job = response.try_json::<Value>()?;
     assert_eq!(job["id"], id);
     assert_eq!(job["status"], "running");
     assert_eq!(job["task_name"], "Square");
@@ -569,7 +569,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             .await?;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
-            response.json::<Value>()?,
+            response.try_json::<Value>()?,
             json!({"object":"list","data":expected})
         );
     }
@@ -871,7 +871,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     )
     .await?;
     accepted.assert_ok();
-    let batch = accepted.json::<Value>()?;
+    let batch = accepted.try_json::<Value>()?;
     let name = batch["name"].as_str().expect("返回本地批次名称");
     assert_eq!(name.strip_prefix("batches/").map(str::len), Some(26));
     assert_eq!(batch["metadata"]["name"], name);
@@ -900,7 +900,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(failed.status(), StatusCode::BAD_GATEWAY);
     let submitted = app.call(keyed(&image_request)?).await?;
     submitted.assert_ok();
-    let submitted = submitted.json::<Value>()?;
+    let submitted = submitted.try_json::<Value>()?;
     assert_eq!(submitted["status"], "submitted");
     assert_eq!(submitted["item_count"], 2);
     assert_eq!(submitted.get("estimated_cost"), Some(&Value::Null));
@@ -913,13 +913,13 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(id.len(), 26);
     let replay = app.call(keyed(&image_request)?).await?;
     replay.assert_ok();
-    assert_eq!(replay.json::<Value>()?["id"], id);
+    assert_eq!(replay.try_json::<Value>()?["id"], id);
     let mut changed = image_request.clone();
     changed["items"][0]["prompt"] = "A green square".into();
     let conflict = app.call(keyed(&changed)?).await?;
     assert_eq!(conflict.status(), StatusCode::CONFLICT);
     assert_eq!(
-        conflict.json::<Value>()?["error"]["code"],
+        conflict.try_json::<Value>()?["error"]["code"],
         "idempotency_conflict"
     );
     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -938,7 +938,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     );
     let second = app.call(retry("image-caller")?).await?;
     second.assert_ok();
-    let second = second.json::<Value>()?;
+    let second = second.try_json::<Value>()?;
     let second_id = second["id"].as_str().unwrap();
     assert_eq!(second["parent_batch_id"], id);
     let page = app
@@ -950,7 +950,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             .body(Body::empty())?,
         )
         .await?
-        .json::<Value>()?;
+        .try_json::<Value>()?;
     assert_eq!(page["has_more"], true);
     assert_eq!(page["data"][0]["id"], second_id);
     assert_eq!(page["data"][0]["parent_batch_id"], id);
@@ -988,14 +988,14 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     let pending_record = app.call(delete_record()?).await?;
     assert_eq!(pending_record.status(), StatusCode::CONFLICT);
     assert_eq!(
-        pending_record.json::<Value>()?["error"]["code"],
+        pending_record.try_json::<Value>()?["error"]["code"],
         "batch_usage_pending"
     );
     for _ in 0..2 {
         let pending = app.call(delete("image-caller")?).await?;
         assert_eq!(pending.status(), StatusCode::CONFLICT);
         assert_eq!(
-            pending.json::<Value>()?["error"]["code"],
+            pending.try_json::<Value>()?["error"]["code"],
             "batch_usage_pending"
         );
     }
@@ -1032,7 +1032,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             )
             .await?;
         filtered.assert_ok();
-        let page = filtered.json::<Value>()?;
+        let page = filtered.try_json::<Value>()?;
         assert_eq!(page["has_more"], false);
         assert_eq!(page["data"][0]["id"], expected);
         assert_eq!(
@@ -1050,7 +1050,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(denied.status(), StatusCode::NOT_FOUND);
     let page = app.call(items("?limit=1", "image-caller")?).await?;
     page.assert_ok();
-    let page = page.json::<Value>()?;
+    let page = page.try_json::<Value>()?;
     assert_eq!(page["has_more"], true);
     assert_eq!(page["next_cursor"], "1");
     assert_eq!(
@@ -1062,14 +1062,14 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         .call(items("?limit=1&cursor=1", "image-caller")?)
         .await?;
     next.assert_ok();
-    let next = next.json::<Value>()?;
+    let next = next.try_json::<Value>()?;
     assert_eq!(next["has_more"], false);
     assert_eq!(next["data"][0]["custom_id"], "triangle");
     assert_eq!(next["data"][0]["status"], "failed");
     assert_eq!(next["data"][0]["error"]["code"], "image_batch_item_failed");
     let filtered = app.call(items("?status=failed", "image-caller")?).await?;
     filtered.assert_ok();
-    assert_eq!(filtered.json::<Value>()?["data"], next["data"]);
+    assert_eq!(filtered.try_json::<Value>()?["data"], next["data"]);
     for (token, custom_id, expected) in [
         ("text-caller", "square", StatusCode::NOT_FOUND),
         ("image-caller", "square", StatusCode::OK),
@@ -1103,7 +1103,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             .body(Body::empty())?,
         )
         .await?
-        .json::<Value>()?;
+        .try_json::<Value>()?;
     assert_eq!(page["has_more"], false);
     assert_eq!(page["data"][0]["id"], id);
     let historical = app
@@ -1114,7 +1114,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         )
         .await?;
     historical.assert_ok();
-    assert_eq!(historical.json::<Value>()?["data"], json!([]));
+    assert_eq!(historical.try_json::<Value>()?["data"], json!([]));
     let denied = app
         .call(
             http::Request::get("/v1/images/batches")
@@ -1122,7 +1122,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 .body(Body::empty())?,
         )
         .await?
-        .json::<Value>()?;
+        .try_json::<Value>()?;
     assert_eq!(denied["data"], json!([]));
     let path = format!("/v1/images/batches/{id}");
     assert_eq!(
@@ -1187,7 +1187,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             .await?;
         assert_eq!(response.status(), expected);
         if expected == StatusCode::OK {
-            assert_eq!(response.json::<Value>()?["status"], "cancelled");
+            assert_eq!(response.try_json::<Value>()?["status"], "cancelled");
         }
     }
     for (method, expected) in [
@@ -1216,7 +1216,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     );
     let removed = app.call(delete("image-caller")?).await?;
     removed.assert_ok();
-    let removed = removed.json::<Value>()?;
+    let removed = removed.try_json::<Value>()?;
     assert_eq!(removed["status"], "output_deleted");
     assert!(removed["output_deleted_at"].is_i64());
     assert_eq!(
@@ -1226,7 +1226,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     let repeated = app.call(delete("image-caller")?).await?;
     repeated.assert_ok();
     assert_eq!(
-        repeated.json::<Value>()?["output_deleted_at"],
+        repeated.try_json::<Value>()?["output_deleted_at"],
         removed["output_deleted_at"]
     );
     let cleaned = app
@@ -1237,7 +1237,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         )
         .await?;
     cleaned.assert_ok();
-    let cleaned = cleaned.json::<Value>()?;
+    let cleaned = cleaned.try_json::<Value>()?;
     assert_eq!(cleaned["data"].as_array().unwrap().len(), 1);
     assert_eq!(cleaned["data"][0]["id"], second_id);
     assert_eq!(cleaned["data"][0]["status"], "output_deleted");
@@ -1254,7 +1254,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         )
         .await?;
     retried.assert_ok();
-    let retried = retried.json::<Value>()?;
+    let retried = retried.try_json::<Value>()?;
     assert_eq!(retried["parent_batch_id"], id);
     assert_eq!(retried["item_count"], 1);
     assert_ne!(retried["id"], second_id);
@@ -1437,7 +1437,9 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
     let sdk = app.get("/sdk-gemini-stream").await?;
     assert!(std::str::from_utf8(sdk.streamed_content())?.contains("\"completion_tokens\":2"));
     assert_eq!(
-        app.get("/sdk-gemini-structured").await?.json::<Value>()?,
+        app.get("/sdk-gemini-structured")
+            .await?
+            .try_json::<Value>()?,
         json!({"a":"b"})
     );
     assert_eq!(
@@ -1471,7 +1473,7 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
                 .body(Body::from(payload.to_string()))?;
             let rejection = app.call(request).await?;
             assert_eq!(rejection.status(), StatusCode::BAD_REQUEST, "{path}");
-            let error = rejection.json::<Value>()?;
+            let error = rejection.try_json::<Value>()?;
             if path == "/v1/messages" {
                 assert_eq!(error["error"]["type"], "invalid_request_error");
             } else {
@@ -1482,16 +1484,16 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
     let denied = send(&mut app, "/v1beta/models", Some("server-gemini"), None).await?;
     assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(
-        denied.json::<Value>()?["error"]["status"],
+        denied.try_json::<Value>()?["error"]["status"],
         "UNAUTHENTICATED"
     );
     let models = send(&mut app, "/v1beta/models", key, None)
         .await?
-        .json::<Value>()?;
+        .try_json::<Value>()?;
     assert_eq!(models["models"][0]["name"], "models/public-gemini");
     let model = send(&mut app, "/v1beta/models/public-gemini", key, None)
         .await?
-        .json::<Value>()?;
+        .try_json::<Value>()?;
     assert_eq!(model["name"], "models/public-gemini");
     let input = json!({"contents":[{"role":"user","parts":[{"text":"Hi."}]}]});
     let response = send(
@@ -1501,7 +1503,10 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
         Some(input.clone()),
     )
     .await?;
-    assert_eq!(response.json::<Value>()?["modelVersion"], "public-gemini");
+    assert_eq!(
+        response.try_json::<Value>()?["modelVersion"],
+        "public-gemini"
+    );
     let response = send(
         &mut app,
         "/v1beta/models/public-gemini:streamGenerateContent?alt=sse",
@@ -1542,7 +1547,7 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
         Some(input),
     )
     .await?;
-    assert_eq!(response.json::<Value>()?["totalTokens"], 8);
+    assert_eq!(response.try_json::<Value>()?["totalTokens"], 8);
     let mut tools = json!({
         "contents":[{"role":"user","parts":[{"text":"Hi."}]}],
         "tools":[{"functionDeclarations":[{"name":"lookup","parameters":{"type":"object","properties":{"item":{"type":"string"}}}}]}]
@@ -1580,7 +1585,7 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
     )
     .await?;
     assert_eq!(response.status(), StatusCode::OK);
-    let response = response.json::<Value>()?;
+    let response = response.try_json::<Value>()?;
     assert_eq!(response["modelVersion"], "public-gemini");
     assert_eq!(
         response["candidates"][0]["content"]["parts"][0]["text"],

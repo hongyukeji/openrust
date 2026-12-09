@@ -114,7 +114,7 @@ async fn confirmation_of_a_transformed_field_uses_the_same_normalization() {
                 .assert_json_path("email", &json!("taylor@example.test"))
                 .assert_json_path("codes", &json!(["BR", "Ö"]));
         } else {
-            assert!(response.json::<Value>().unwrap()["errors"]["email"].is_array());
+            assert!(response.json()["errors"]["email"].is_array());
         }
     }
     let request = http::Request::post("/api/confirm")
@@ -242,7 +242,7 @@ async fn dynamic_confirmed_uses_field_transformation_for_nested_values() {
         if status == 200 {
             response.assert_json_path("code", &json!("JÖ"));
         } else {
-            let errors = response.json::<Value>().unwrap();
+            let errors = response.json();
             assert!(errors["errors"]["recipients.0.code"].is_array());
             assert!(errors["errors"].get("email").is_none());
         }

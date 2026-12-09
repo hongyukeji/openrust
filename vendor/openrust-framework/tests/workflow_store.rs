@@ -118,7 +118,7 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
             }))
     })
     .unwrap();
-    let started: serde_json::Value = app.get("/start-link").await.unwrap().json().unwrap();
+    let started: serde_json::Value = app.get("/start-link").await.unwrap().try_json().unwrap();
     let link = started["link"].as_str().unwrap();
     app.get(started["expired"].as_str().unwrap())
         .await
@@ -147,7 +147,7 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
         store.find(id).await.unwrap().unwrap().output.as_deref(),
         Some("42")
     );
-    let started: serde_json::Value = app.get("/start-link").await.unwrap().json().unwrap();
+    let started: serde_json::Value = app.get("/start-link").await.unwrap().try_json().unwrap();
     let webhook = started["webhook"].as_str().unwrap();
     app.call(
         http::Request::post(webhook)
@@ -163,7 +163,7 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
         store.find(id).await.unwrap().unwrap().output.as_deref(),
         Some("42")
     );
-    let started: serde_json::Value = app.get("/start-link").await.unwrap().json().unwrap();
+    let started: serde_json::Value = app.get("/start-link").await.unwrap().try_json().unwrap();
     let custom = started["custom"].as_str().unwrap();
     app.get(custom)
         .await
@@ -171,7 +171,7 @@ async fn workflow_signed_resume_link_delivers_to_waiting_run() {
         .assert_status(200)
         .assert_content("2:Delivered");
 
-    let started: serde_json::Value = app.get("/start-link").await.unwrap().json().unwrap();
+    let started: serde_json::Value = app.get("/start-link").await.unwrap().try_json().unwrap();
     let details = started["details"].as_str().unwrap();
     let post_details = |body: &'static str| {
         http::Request::post(details)
@@ -378,7 +378,7 @@ async fn timed_workflow_recovers_sleep_timeout_and_ordered_inbox() {
     })
     .unwrap();
     app.freeze_time().await.unwrap();
-    let id: RunId = app.get("/timed-start").await.unwrap().json().unwrap();
+    let id: RunId = app.get("/timed-start").await.unwrap().try_json().unwrap();
     let store = app
         .app()
         .make::<workflow::StoreManager>()
@@ -592,7 +592,7 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
         .await
         .assert_successful();
     let response = app.get("/start-worker").await.unwrap();
-    let id: RunId = serde_json::from_value(response.json().unwrap()).unwrap();
+    let id: RunId = serde_json::from_value(response.try_json().unwrap()).unwrap();
     let stored = app
         .app()
         .make::<workflow::StoreManager>()
@@ -729,7 +729,7 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
 
     let response = app.get("/transaction-start").await.unwrap();
     response.assert_status(200);
-    let committed: RunId = response.json().unwrap();
+    let committed: RunId = response.try_json().unwrap();
     app.artisan([
         "queue:work",
         "database",
@@ -764,7 +764,7 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
 
     let response = app.get("/start-context").await.unwrap();
     response.assert_status(200);
-    let context_id: RunId = response.json().unwrap();
+    let context_id: RunId = response.try_json().unwrap();
     app.artisan([
         "queue:work",
         "database",
@@ -797,7 +797,7 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
         json!({"initial":"initial","current":"initial","hidden":7})
     );
 
-    let delayed: RunId = app.get("/start-delayed").await.unwrap().json().unwrap();
+    let delayed: RunId = app.get("/start-delayed").await.unwrap().try_json().unwrap();
     assert_eq!(
         stored.find(delayed).await.unwrap().unwrap().status,
         Status::Pending
@@ -832,7 +832,7 @@ async fn database_workflow_is_advanced_by_artisan_worker() {
     assert_eq!(finished.status, Status::Completed);
     assert_eq!(finished.output.as_deref(), Some("42"));
 
-    let crashed: RunId = app.get("/start-crash").await.unwrap().json().unwrap();
+    let crashed: RunId = app.get("/start-crash").await.unwrap().try_json().unwrap();
     let marker = app.root().join("workflow-crash-ready");
     let mut worker = worker_process(app.root());
     worker.env("WORKFLOW_CRASH_MARKER", &marker);
@@ -943,7 +943,12 @@ async fn workflow_default_registration_and_failed_hook_resolve_services() {
             }))
     })
     .unwrap();
-    let id: RunId = app.get("/workflow-cleanup").await.unwrap().json().unwrap();
+    let id: RunId = app
+        .get("/workflow-cleanup")
+        .await
+        .unwrap()
+        .try_json()
+        .unwrap();
     let cleanup = app.app().make::<Cleanup>().await.unwrap();
     assert_eq!(
         CleanupWorkflow::NAME,
@@ -1451,7 +1456,7 @@ async fn workflow_fake_records_http_starts_and_transaction_commits() {
     app.boot().await.unwrap();
     let fake = app.app().scope(async { workflow::fake() }).await;
     fake.assert_nothing_started();
-    let id: RunId = app.get("/start-fake").await.unwrap().json().unwrap();
+    let id: RunId = app.get("/start-fake").await.unwrap().try_json().unwrap();
     fake.assert_started::<FakeWorkflow>()
         .assert_started_where::<FakeWorkflow>(|input| input.value == 42);
     assert!(app.app().scope(workflow::find(id)).await.unwrap().is_none());
@@ -1467,7 +1472,7 @@ async fn workflow_fake_records_http_starts_and_transaction_commits() {
         .get("/start-fake")
         .await
         .unwrap()
-        .json()
+        .try_json()
         .unwrap();
     assert_eq!(
         independent
@@ -1524,7 +1529,7 @@ async fn workflow_fake_records_http_starts_and_transaction_commits() {
         .await;
 
     drop(fake);
-    let id: RunId = app.get("/start-fake").await.unwrap().json().unwrap();
+    let id: RunId = app.get("/start-fake").await.unwrap().try_json().unwrap();
     assert_eq!(
         app.app()
             .scope(workflow::find(id))

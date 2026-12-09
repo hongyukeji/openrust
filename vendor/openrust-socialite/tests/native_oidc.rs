@@ -216,7 +216,7 @@ async fn native_oidc_routes_verify_signed_provider_claims_and_custom_direct_exch
             .await;
         finished.assert_status(status);
         if status == 200 {
-            let profile = finished.json::<Value>().unwrap();
+            let profile = finished.json();
             assert_eq!(profile["id"], id);
             if matches!(name, "google" | "microsoft") {
                 assert_eq!(profile["email"], "identity@example.test");

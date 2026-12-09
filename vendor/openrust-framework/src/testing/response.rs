@@ -653,7 +653,14 @@ impl TestResponse {
             .any(|error| Exception::Error(error).downcast_chain_ref::<E>().is_some())
     }
 
-    pub fn json<T: serde::de::DeserializeOwned>(&self) -> Result<T, serde_json::Error> {
+    /// 读取响应的完整 JSON 值。正文无法解析时显示响应诊断并 panic。
+    #[track_caller]
+    pub fn json(&self) -> serde_json::Value {
+        self.assertion_json_document().clone()
+    }
+
+    /// 按目标类型反序列化响应正文，并将解析错误返回给调用者。
+    pub fn try_json<T: serde::de::DeserializeOwned>(&self) -> Result<T, serde_json::Error> {
         serde_json::from_slice(&self.body)
     }
 
@@ -675,7 +682,7 @@ impl TestResponse {
         if let Some(document) = self.decoded_json.get() {
             return Ok(document);
         }
-        let document = self.json()?;
+        let document = self.try_json()?;
         Ok(self.decoded_json.get_or_init(|| document))
     }
 
@@ -713,10 +720,10 @@ impl TestResponse {
     }
 
     pub fn dump_to(&self, mut output: impl Write, path: Option<&str>) -> io::Result<&Self> {
-        match self.json::<serde_json::Value>() {
+        match self.decoded_json_value() {
             Ok(document) => {
                 let value =
-                    crate::support::data_get(&document, path).unwrap_or(serde_json::Value::Null);
+                    crate::support::data_get(document, path).unwrap_or(serde_json::Value::Null);
                 serde_json::to_writer_pretty(&mut output, &value)?;
             }
             Err(_) if path.is_some() => output.write_all(b"null")?,
@@ -737,10 +744,10 @@ impl TestResponse {
         segments: &[&str],
     ) -> io::Result<&Self> {
         let value = self
-            .json::<serde_json::Value>()
+            .decoded_json_value()
             .ok()
             .filter(|_| segments.len() <= crate::support::DATA_MAX_DEPTH)
-            .and_then(|document| crate::support::data_read(&document, segments))
+            .and_then(|document| crate::support::data_read(document, segments))
             .unwrap_or(serde_json::Value::Null);
         serde_json::to_writer_pretty(&mut output, &value)?;
         output.write_all(b"\n")?;

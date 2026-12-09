@@ -287,7 +287,7 @@ async fn exercise_vertex_image_batch(
                 .body(Body::empty())?,
         )
         .await?;
-    assert_eq!(models.json::<Value>()?["data"][0]["provider"], "vertex");
+    assert_eq!(models.try_json::<Value>()?["data"][0]["provider"], "vertex");
     let submit = || {
         http::Request::post("/v1/images/batches")
             .header("authorization", "Bearer gateway-a")
@@ -301,7 +301,7 @@ async fn exercise_vertex_image_batch(
     };
     let accepted = app.call(submit()?).await?;
     accepted.assert_ok();
-    let batch = accepted.json::<Value>()?;
+    let batch = accepted.try_json::<Value>()?;
     assert_eq!(batch["provider"], "vertex");
     assert!(batch["settled_at"].is_null());
     assert!(batch["actual_cost"].is_null());
@@ -343,12 +343,12 @@ async fn exercise_vertex_image_batch(
             .await?;
         assert_eq!(response.status(), status);
         if status == StatusCode::OK {
-            assert_eq!(response.json::<Value>()?, batch);
+            assert_eq!(response.try_json::<Value>()?, batch);
         }
     }
     let repeated = app.call(submit()?).await?;
     repeated.assert_ok();
-    assert_eq!(repeated.json::<Value>()?, batch);
+    assert_eq!(repeated.try_json::<Value>()?, batch);
     let list = app
         .call(
             http::Request::get("/v1/images/batches")
@@ -357,7 +357,7 @@ async fn exercise_vertex_image_batch(
         )
         .await?;
     list.assert_ok();
-    assert_eq!(list.json::<Value>()?["data"], json!([batch]));
+    assert_eq!(list.try_json::<Value>()?["data"], json!([batch]));
     let cancel = || {
         http::Request::post(format!("{path}/cancel"))
             .header("authorization", "Bearer gateway-a")
@@ -365,7 +365,7 @@ async fn exercise_vertex_image_batch(
     };
     let cancelled = app.call(cancel()?).await?;
     cancelled.assert_ok();
-    let cancelled = cancelled.json::<Value>()?;
+    let cancelled = cancelled.try_json::<Value>()?;
     if cancel_with_completed_image {
         assert_eq!(cancelled["status"], "cancelled");
         assert!(cancelled["settled_at"].is_null());
@@ -386,14 +386,14 @@ async fn exercise_vertex_image_batch(
         );
         let settled = app.call(cancel()?).await?;
         settled.assert_ok();
-        let settled = settled.json::<Value>()?;
+        let settled = settled.try_json::<Value>()?;
         assert_eq!(settled["status"], "cancelled");
         assert_eq!(settled["success_count"], 1);
         assert_eq!(settled["actual_cost"], "0.04");
         assert!(settled["settled_at"].is_i64());
         let repeated = app.call(cancel()?).await?;
         repeated.assert_ok();
-        assert_eq!(repeated.json::<Value>()?, settled);
+        assert_eq!(repeated.try_json::<Value>()?, settled);
         for (name, flag, expected) in [
             ("team", None, "0.04"),
             ("vertex", Some("--account"), "0.02"),
@@ -418,7 +418,7 @@ async fn exercise_vertex_image_batch(
         .await?;
     assert_eq!(pending_delete.status(), StatusCode::CONFLICT);
     assert_eq!(
-        pending_delete.json::<Value>()?["error"]["code"],
+        pending_delete.try_json::<Value>()?["error"]["code"],
         "batch_usage_pending"
     );
     let cleanup = |key: &str| {
@@ -429,7 +429,7 @@ async fn exercise_vertex_image_batch(
     let pending = app.call(cleanup("gateway-a")?).await?;
     assert_eq!(pending.status(), StatusCode::CONFLICT);
     assert_eq!(
-        pending.json::<Value>()?["error"]["code"],
+        pending.try_json::<Value>()?["error"]["code"],
         "batch_usage_pending"
     );
     for _ in 0..4 {
@@ -474,7 +474,7 @@ async fn exercise_vertex_image_batch(
     );
     let first = app.call(items("?limit=1", "gateway-a")?).await?;
     first.assert_ok();
-    let first = first.json::<Value>()?;
+    let first = first.try_json::<Value>()?;
     assert_eq!(first["has_more"], true);
     assert_eq!(first["data"].as_array().unwrap().len(), 1);
     assert_eq!(first["data"][0]["custom_id"], "square");
@@ -486,7 +486,7 @@ async fn exercise_vertex_image_batch(
         .call(items(&format!("?limit=1&cursor={cursor}"), "gateway-a")?)
         .await?;
     second.assert_ok();
-    let second = second.json::<Value>()?;
+    let second = second.try_json::<Value>()?;
     assert_eq!(second["has_more"], false);
     assert!(second["next_cursor"].is_null());
     assert_eq!(second["data"].as_array().unwrap().len(), 1);
@@ -501,7 +501,7 @@ async fn exercise_vertex_image_batch(
         .call(items("?status=failed&limit=1", "gateway-a")?)
         .await?;
     failed.assert_ok();
-    assert_eq!(failed.json::<Value>()?, second);
+    assert_eq!(failed.try_json::<Value>()?, second);
     let export = app
         .call(
             http::Request::get(format!("{path}/download"))
@@ -523,7 +523,7 @@ async fn exercise_vertex_image_batch(
     );
     let cleaned = app.call(cleanup("gateway-a")?).await?;
     cleaned.assert_ok();
-    let cleaned = cleaned.json::<Value>()?;
+    let cleaned = cleaned.try_json::<Value>()?;
     assert_eq!(cleaned["status"], "output_deleted");
     assert!(cleaned["output_deleted_at"].is_i64());
     assert!(cleaned["settled_at"].is_i64());
@@ -544,7 +544,7 @@ async fn exercise_vertex_image_batch(
     assert_eq!(account["booked_within_limit"], "0");
     let repeated = app.call(cleanup("gateway-a")?).await?;
     repeated.assert_ok();
-    assert_eq!(repeated.json::<Value>()?, cleaned);
+    assert_eq!(repeated.try_json::<Value>()?, cleaned);
     assert_eq!(
         app.call(
             http::Request::get(format!("{path}/download"))

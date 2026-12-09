@@ -204,7 +204,7 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
             )
             .await?;
         accepted.assert_ok();
-        let data = accepted.json::<Value>()?;
+        let data = accepted.try_json::<Value>()?;
         let id = data["request_id"].as_str().unwrap();
         assert_eq!(id.len(), 26);
         if matches!(index, 2 | 3) {
@@ -287,7 +287,7 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
                 if index != 4 {
                     payload["video"]["url"] = json!(format!("/v1/videos/{id}/content"));
                 }
-                assert_eq!(response.json::<Value>()?, payload);
+                assert_eq!(response.try_json::<Value>()?, payload);
             }
         }
         let download = format!("{status_prefix}/{id}/content");
@@ -383,7 +383,7 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
             .await?;
         assert_eq!(denied.status(), StatusCode::TOO_MANY_REQUESTS);
         assert!(denied.headers().contains_key(http::header::RETRY_AFTER));
-        let error = denied.json::<Value>()?;
+        let error = denied.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], code);
         let message = if code == "budget_exceeded" {
             "グループの予算が不足しています。"

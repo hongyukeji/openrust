@@ -177,7 +177,7 @@ async fn summary_traits_share_the_named_agent_and_preserve_prompt_options() -> T
     let manager = app.app().container().make::<AiManager>()?;
     let fake = manager.fake::<SummarizeAgent>(["first".into(), "second".into(), "third".into()]);
     assert_eq!(
-        app.get("/summaries").await?.json::<Value>()?,
+        app.get("/summaries").await?.try_json::<Value>()?,
         json!(["first", "second", "third"])
     );
     fake.assert_prompted_times(3);
@@ -2105,16 +2105,16 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
         ),
     )?;
     assert_eq!(
-        app.get("/chat").await?.json::<Value>()?,
+        app.get("/chat").await?.try_json::<Value>()?,
         json!({"output":"你好"})
     );
     assert_eq!(
-        app.get("/responses").await?.json::<Value>()?,
+        app.get("/responses").await?.try_json::<Value>()?,
         json!({"output":"OK","meta":{"provider":"openai","model":"resolved-responses",
             "citations":[{"url":"https://example.test/source","title":"Source","start_index":0,"end_index":2}]}})
     );
     assert_eq!(
-        app.get("/error").await?.json::<Value>()?,
+        app.get("/error").await?.try_json::<Value>()?,
         json!({"verified":true})
     );
     app.get("/quota-error").await?.assert_ok();
@@ -2200,11 +2200,11 @@ async fn fake_and_manager_are_application_local() -> TestResult {
     ]);
     fake.assert_never_prompted();
     assert_eq!(
-        first.get("/probe").await?.json::<Value>()?,
+        first.get("/probe").await?.try_json::<Value>()?,
         json!({"result":"模拟答案\n第二行","reasoning":"模拟摘要","faked":true})
     );
     assert_eq!(
-        second.get("/probe").await?.json::<Value>()?,
+        second.get("/probe").await?.try_json::<Value>()?,
         json!({"result":"no default","reasoning":"","faked":false})
     );
     fake.assert_prompted(|prompt| {
@@ -2785,7 +2785,7 @@ async fn structured_prompt_sends_nested_schema_and_rejects_invalid_results() -> 
             "AI_PROVIDER=deepseek\nDEEPSEEK_URL={chat_url}\nDEEPSEEK_API_KEY=local-fixture-key\nDEEPSEEK_MODEL=fixture\nOPENAI_URL={responses_url}\nOPENAI_API_KEY=local-fixture-key\n"
         ),
     )?;
-    assert_eq!(app.get("/structured").await?.json::<Value>()?, expected);
+    assert_eq!(app.get("/structured").await?.try_json::<Value>()?, expected);
     let expected_schema = openrust::json_schema::Type::from(schema).to_array()?;
     for request in chat_server.await? {
         assert_eq!(request["response_format"]["type"], "json_schema");

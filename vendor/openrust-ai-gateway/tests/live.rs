@@ -93,7 +93,7 @@ async fn live_provider_rejections_settle_without_pending_calls()
                 .body(Body::from(json!({"sdp":"v=0\r\ns=offer\r\n","session":{"model":"public","type":"realtime"}}).to_string()))?,
         ).await?;
         assert_eq!(response.status().as_u16(), public_status);
-        let body = response.json::<Value>()?;
+        let body = response.try_json::<Value>()?;
         assert_eq!(body["error"]["code"], "upstream_error");
         assert!(!body.to_string().contains("private upstream details"));
         assert_eq!(

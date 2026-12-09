@@ -914,7 +914,7 @@ async fn slow_queries_use_the_query_event_source_and_respect_the_location_switch
         .assert_successful();
     let response = app.get("/api/query-source").await.unwrap();
     response.assert_ok();
-    let mut expected = response.json::<String>().unwrap();
+    let mut expected = response.try_json::<String>().unwrap();
     if let Some(prefix) = option_env!("PULSE_TEST_INTERNAL_SOURCE") {
         assert!(expected.starts_with(prefix), "{expected}");
         expected.clear();
@@ -1131,7 +1131,7 @@ async fn dashboard_selected_cards_skip_unrequested_queries_and_keep_the_complete
     let target = "/pulse/api/metrics";
     let all = app.get(target).await.unwrap();
     all.assert_ok();
-    let all = all.json::<serde_json::Value>().unwrap();
+    let all = all.json();
     for card in ["servers", "requests", "jobs", "cache", "queues"] {
         assert!(all.get(card).is_some(), "{card}");
         assert!(all["query_timing"].get(card).is_some(), "{card}");
@@ -1161,7 +1161,7 @@ async fn dashboard_selected_cards_skip_unrequested_queries_and_keep_the_complete
         .await
         .unwrap();
     subset.assert_ok();
-    let subset = subset.json::<serde_json::Value>().unwrap();
+    let subset = subset.json();
     for key in ["cache", "cache_totals", "queues", "queue_sample_rate"] {
         assert_eq!(subset.get(key), all.get(key), "{key}");
     }
@@ -1221,7 +1221,7 @@ async fn dashboard_slow_cards_cache_queries_by_card_order_and_period() {
     storage.store(&entries("before", 100)).await.unwrap();
     let first = app.get("/pulse/api/metrics?period=1h").await.unwrap();
     first.assert_ok();
-    let first = first.json::<serde_json::Value>().unwrap();
+    let first = first.json();
     for (card, _) in kinds {
         let timing = &first["query_timing"][card];
         assert_eq!(timing["run_at"], "2026-11-26 13:00:00", "{card}");
@@ -1258,7 +1258,7 @@ async fn dashboard_slow_cards_cache_queries_by_card_order_and_period() {
             .await
             .unwrap();
         response.assert_ok();
-        let response = response.json::<serde_json::Value>().unwrap();
+        let response = response.json();
         for (card, _) in kinds {
             let rows = response[card].as_array().unwrap();
             assert_eq!(rows.len(), expected, "{query}, {card}");
@@ -1276,7 +1276,7 @@ async fn dashboard_slow_cards_cache_queries_by_card_order_and_period() {
     ));
     let response = app.get("/pulse/api/metrics?period=1h").await.unwrap();
     response.assert_ok();
-    let response = response.json::<serde_json::Value>().unwrap();
+    let response = response.json();
     for (card, _) in kinds {
         assert_eq!(response[card].as_array().unwrap().len(), 2, "{card}");
         assert_eq!(
@@ -1316,7 +1316,7 @@ async fn dashboard_usage_cache_and_queue_cards_share_five_second_query_results()
     storage.store(&rows("1")).await.unwrap();
     let first = app.get(target).await.unwrap();
     first.assert_ok();
-    let first = first.json::<serde_json::Value>().unwrap();
+    let first = first.json();
     assert_eq!(first["queue_sample_rate"], 0.4);
 
     storage.store(&rows("2")).await.unwrap();
@@ -1326,7 +1326,7 @@ async fn dashboard_usage_cache_and_queue_cards_share_five_second_query_results()
 
     let replay = app.get("/pulse/api/metrics?period=1_hour").await.unwrap();
     replay.assert_ok();
-    let replay = replay.json::<serde_json::Value>().unwrap();
+    let replay = replay.json();
     assert_eq!(replay["queue_sample_rate"], 0.8);
     assert_eq!(
         replay["query_timing"]["queues"],
@@ -1335,7 +1335,7 @@ async fn dashboard_usage_cache_and_queue_cards_share_five_second_query_results()
 
     let new_period = app.get("/pulse/api/metrics?period=6h").await.unwrap();
     new_period.assert_ok();
-    let new_period = new_period.json::<serde_json::Value>().unwrap();
+    let new_period = new_period.json();
     let cards = ["requests", "jobs", "cache", "cache_totals", "queues"];
     for card in cards {
         assert_eq!(replay[card], first[card], "{card}");
@@ -1345,7 +1345,7 @@ async fn dashboard_usage_cache_and_queue_cards_share_five_second_query_results()
     tokio::time::sleep(std::time::Duration::from_millis(5200)).await;
     let refreshed = app.get(target).await.unwrap();
     refreshed.assert_ok();
-    let refreshed = refreshed.json::<serde_json::Value>().unwrap();
+    let refreshed = refreshed.json();
     for card in cards {
         assert_ne!(refreshed[card], first[card], "{card}");
     }
@@ -1407,7 +1407,7 @@ async fn dashboard_sample_rates_follow_each_recorder_without_scaling_cached_rows
     let target = "/pulse/api/metrics?period=1h";
     let first = app.get(target).await.unwrap();
     first.assert_ok();
-    let first = first.json::<serde_json::Value>().unwrap();
+    let first = first.json();
     for (card, _, _, rate) in configured {
         assert_eq!(first["sample_rates"][card], rate, "{card}");
         assert_eq!(php_float_cast(&first[card][0]["count"]), 3.0, "{card}");
@@ -1415,7 +1415,7 @@ async fn dashboard_sample_rates_follow_each_recorder_without_scaling_cached_rows
     for (usage, rate) in [("slow_requests", 0.5), ("jobs", 0.6)] {
         let selected = app.get(&format!("{target}&usage={usage}")).await.unwrap();
         selected.assert_ok();
-        let selected = selected.json::<serde_json::Value>().unwrap();
+        let selected = selected.json();
         assert_eq!(selected["sample_rates"]["requests"], rate);
         assert_eq!(php_float_cast(&selected["requests"][0]["count"]), 3.0);
     }
@@ -1424,7 +1424,7 @@ async fn dashboard_sample_rates_follow_each_recorder_without_scaling_cached_rows
         .unwrap();
     let warm = app.get(target).await.unwrap();
     warm.assert_ok();
-    let warm = warm.json::<serde_json::Value>().unwrap();
+    let warm = warm.json();
     assert_eq!(warm["sample_rates"]["requests"], 0.0);
     assert_eq!(warm["requests"], first["requests"]);
     assert_eq!(
@@ -1492,7 +1492,7 @@ async fn dashboard_cards_follow_fixed_orderings_and_usage_limits() {
     storage.store(&items).await.unwrap();
     let response = app.get("/pulse/api/metrics?period=1h").await.unwrap();
     response.assert_ok();
-    let default = response.json::<serde_json::Value>().unwrap();
+    let default = response.json();
     let override_query = cards
         .iter()
         .map(|(_, _, query, value)| format!("{query}={value}"))
@@ -1505,7 +1505,7 @@ async fn dashboard_cards_follow_fixed_orderings_and_usage_limits() {
         .await
         .unwrap();
     response.assert_ok();
-    let selection = response.json::<serde_json::Value>().unwrap();
+    let selection = response.json();
     for (name, _, _, _) in cards {
         let (default_key, selected_key) = if name == "exceptions" {
             ("frequent", "peak")
@@ -1532,7 +1532,7 @@ async fn dashboard_cards_follow_fixed_orderings_and_usage_limits() {
         .await
         .unwrap();
     response.assert_ok();
-    let jobs = response.json::<serde_json::Value>().unwrap();
+    let jobs = response.json();
     assert_eq!(jobs["requests"], default["jobs"]);
     assert_eq!(jobs["slow_requests"], default["slow_requests"]);
     assert_eq!(jobs["exceptions"], default["exceptions"]);
@@ -1562,7 +1562,7 @@ async fn dashboard_cache_totals_count_keys_beyond_the_table_limit() {
         .assert_successful();
     let response = app.get("/pulse/api/metrics?period=1h").await.unwrap();
     response.assert_ok();
-    let empty = response.json::<serde_json::Value>().unwrap();
+    let empty = response.json();
     assert_eq!(
         empty["cache_totals"],
         json!({"hits":0.0,"misses":0.0,"sample_rate":0.5})
@@ -1584,12 +1584,12 @@ async fn dashboard_cache_totals_count_keys_beyond_the_table_limit() {
     storage.store(&entries).await.unwrap();
     let cached = app.get("/pulse/api/metrics?period=1h").await.unwrap();
     cached.assert_ok();
-    let cached = cached.json::<serde_json::Value>().unwrap();
+    let cached = cached.json();
     assert_eq!(cached["cache"], empty["cache"]);
     assert_eq!(cached["cache_totals"], empty["cache_totals"]);
     let response = app.get("/pulse/api/metrics?period=6h").await.unwrap();
     response.assert_ok();
-    let metrics = response.json::<serde_json::Value>().unwrap();
+    let metrics = response.json();
     assert_eq!(metrics["cache"].as_array().unwrap().len(), 101);
     assert_eq!(
         metrics["cache_totals"],
@@ -2695,7 +2695,7 @@ async fn usage_resolves_fixed_user_details_and_gravatar_fallbacks_from_the_nativ
     assert_eq!(pulse.ingest().await, 7);
     let response = app.get("/pulse/api/metrics?cards=requests").await.unwrap();
     response.assert_ok();
-    let data: serde_json::Value = response.json().unwrap();
+    let data: serde_json::Value = response.try_json().unwrap();
     let rows = data["requests"].as_array().unwrap();
     assert_eq!(rows.len(), 7);
     let default_avatar = "https://gravatar.com/avatar?d=mp";
@@ -2830,7 +2830,7 @@ async fn usage_loads_eloquent_users_in_one_query() {
         .collect();
     assert_eq!(queries.len(), 1, "expected one Eloquent user query");
     assert!(queries[0].query.contains(" in "));
-    let data: serde_json::Value = response.json().unwrap();
+    let data: serde_json::Value = response.try_json().unwrap();
     let rows = data["requests"].as_array().unwrap();
     assert_eq!(rows.len(), 4);
     for (key, expected) in [
@@ -2958,7 +2958,7 @@ async fn dashboard_server_cache_holds_matching_heartbeats_and_graphs_until_refre
         .unwrap();
     let first = app.get(target).await.unwrap();
     first.assert_ok();
-    let first = first.json::<serde_json::Value>().unwrap();
+    let first = first.json();
     assert_eq!(first["servers"][0]["recently_reported"], true);
     storage
         .store(&items(now, "node-z", "Zulu", 70))
@@ -2967,19 +2967,19 @@ async fn dashboard_server_cache_holds_matching_heartbeats_and_graphs_until_refre
 
     let cached = app.get(target).await.unwrap();
     cached.assert_ok();
-    let cached = cached.json::<serde_json::Value>().unwrap();
+    let cached = cached.json();
     assert_eq!(cached["servers"], first["servers"]);
     assert_eq!(cached["server_graphs"], first["server_graphs"]);
     let separate = app.get("/pulse/api/metrics?period=6h").await.unwrap();
     separate.assert_ok();
-    let separate = separate.json::<serde_json::Value>().unwrap();
+    let separate = separate.json();
     assert_eq!(separate["servers"].as_array().unwrap().len(), 2);
     assert!(separate["server_graphs"]["node-z"]["cpu"].is_object());
 
     tokio::time::sleep(std::time::Duration::from_millis(5200)).await;
     let fresh = app.get(target).await.unwrap();
     fresh.assert_ok();
-    let fresh = fresh.json::<serde_json::Value>().unwrap();
+    let fresh = fresh.json();
     assert_eq!(fresh["servers"][0]["recently_reported"], false);
     assert_eq!(fresh["servers"][1]["key"], "node-z");
     assert!(fresh["server_graphs"]["node-z"]["cpu"].is_object());
@@ -2990,10 +2990,7 @@ async fn dashboard_server_cache_holds_matching_heartbeats_and_graphs_until_refre
         .unwrap();
     let sorted = app.get(target).await.unwrap();
     sorted.assert_ok();
-    assert_eq!(
-        sorted.json::<serde_json::Value>().unwrap()["servers"][0]["key"],
-        "node-z"
-    );
+    assert_eq!(sorted.json()["servers"][0]["key"], "node-z");
 }
 
 #[tokio::test]
@@ -3045,7 +3042,7 @@ async fn dashboard_server_history_returns_average_series_and_heartbeat_state() {
     storage.store(&items).await.unwrap();
     let response = app.get("/pulse/api/metrics?period=1h").await.unwrap();
     response.assert_ok();
-    let data = response.json::<serde_json::Value>().unwrap();
+    let data = response.json();
     for (metric, expected) in [("cpu", 23.0), ("memory", 384.0)] {
         let readings = data["server_graphs"]["node-z"][metric]
             .as_object()
@@ -3077,10 +3074,7 @@ async fn dashboard_server_history_returns_average_series_and_heartbeat_state() {
         .unwrap();
     let response = app.get("/pulse/api/metrics").await.unwrap();
     response.assert_ok();
-    assert_eq!(
-        response.json::<serde_json::Value>().unwrap()["servers"][0]["key"],
-        "node-z"
-    );
+    assert_eq!(response.json()["servers"][0]["key"], "node-z");
 
     for (limit, expected) in [
         (json!(15), 1),
@@ -3096,7 +3090,7 @@ async fn dashboard_server_history_returns_average_series_and_heartbeat_state() {
             .unwrap();
         let response = app.get("/pulse/api/metrics").await.unwrap();
         response.assert_ok();
-        let data = response.json::<serde_json::Value>().unwrap();
+        let data = response.json();
         assert_eq!(data["servers"].as_array().unwrap().len(), expected);
         if expected == 0 {
             assert!(data["server_graphs"].as_object().unwrap().is_empty());
@@ -3175,7 +3169,7 @@ async fn dashboard_servers_sort_numeric_names_collections_and_nested_fields() {
             }
             let response = app.get("/pulse/api/metrics?period=1h").await.unwrap();
             response.assert_ok();
-            let data = response.json::<serde_json::Value>().unwrap();
+            let data = response.json();
             let keys: Vec<_> = data["servers"]
                 .as_array()
                 .unwrap()
@@ -3190,7 +3184,7 @@ async fn dashboard_servers_sort_numeric_names_collections_and_nested_fields() {
         .unwrap();
     let response = app.get("/pulse/api/metrics?period=1h").await.unwrap();
     response.assert_ok();
-    let data = response.json::<serde_json::Value>().unwrap();
+    let data = response.json();
     let keys: Vec<_> = data["servers"]
         .as_array()
         .unwrap()
@@ -3234,7 +3228,7 @@ async fn dashboard_servers_follow_upstream_order_for_cyclic_name_comparisons() {
             .unwrap();
         let response = app.get("/pulse/api/metrics?period=1h").await.unwrap();
         response.assert_ok();
-        let result = response.json::<serde_json::Value>().unwrap();
+        let result = response.json();
         let keys = result["servers"]
             .as_array()
             .unwrap()

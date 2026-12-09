@@ -51,7 +51,7 @@ async fn route_parameter_round_trips_as_a_database_provider_name() {
     }).unwrap();
     let response = app.get("/api/social/work-sso").await.unwrap();
     assert_eq!(
-        response.assert_ok().json::<Value>().unwrap(),
+        response.assert_ok().json(),
         json!({
             "provider": "work-sso",
             "stored": ["work-sso", null],

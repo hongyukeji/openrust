@@ -90,7 +90,7 @@ async fn user_routes_use_named_connections_request_identity_signatures_and_sessi
         .unwrap();
     auth.assert_ok()
         .assert_session_has("notice", Some(&json!("keep")));
-    let data: Value = auth.json().unwrap();
+    let data: Value = auth.try_json().unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(data["user_data"].as_str().unwrap()).unwrap(),
         json!({"id":"42"})
@@ -127,7 +127,7 @@ async fn user_routes_use_named_connections_request_identity_signatures_and_sessi
         .await
         .unwrap();
     named.assert_ok();
-    let named: Value = named.json().unwrap();
+    let named: Value = named.try_json().unwrap();
     assert!(named["auth"].as_str().unwrap().starts_with("two-key:"));
     assert_eq!(
         serde_json::from_str::<Value>(named["user_data"].as_str().unwrap()).unwrap(),

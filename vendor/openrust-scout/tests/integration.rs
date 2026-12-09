@@ -1090,7 +1090,7 @@ async fn scout_meilisearch_real_service_uses_http_artisan_observers_and_worker()
         .await
         .unwrap();
     metadata.assert_ok();
-    let metadata: Json = metadata.json().unwrap();
+    let metadata: Json = metadata.try_json().unwrap();
     assert!(metadata["score"].is_number());
     assert_eq!(metadata["label"], "guide");
     assert!(metadata["article"].get("_label").is_none());
@@ -1150,7 +1150,7 @@ async fn scout_meilisearch_real_service_uses_http_artisan_observers_and_worker()
         .await
         .unwrap();
     response.assert_ok();
-    let body: Json = response.json().unwrap();
+    let body: Json = response.try_json().unwrap();
     assert_eq!(body["data"]["hits"][0]["id"], 2);
     assert_eq!(body["data"]["hits"][0]["title"], "Rust reference");
     assert_eq!(body["total"], 2);
@@ -1388,7 +1388,7 @@ async fn scout_meilisearch_semantic_search_uses_application_and_native_embedders
         .await
         .unwrap();
     response.assert_ok();
-    let body: Json = response.json().unwrap();
+    let body: Json = response.try_json().unwrap();
     assert_eq!(body["data"]["hits"][0]["id"], 1);
     assert!(body["data"]["hits"][0]["_rankingScore"].is_number());
     config.set("scout.meilisearch.model-settings", json!({
@@ -1499,7 +1499,7 @@ async fn scout_typesense_service_creates_collections_and_queries_model_results()
         .await
         .unwrap();
     response.assert_ok();
-    let response: Json = response.json().unwrap();
+    let response: Json = response.try_json().unwrap();
     assert_eq!(response["total"], 2);
     assert_eq!(response["data"]["hits"][0]["document"]["title"], "Rust 002");
     assert_eq!(response["data"]["hits"][0]["document"]["id"], "2");
@@ -1704,7 +1704,7 @@ async fn scout_typesense_application_and_native_vector_search() {
         .await
         .unwrap();
     response.assert_ok();
-    let response: Json = response.json().unwrap();
+    let response: Json = response.try_json().unwrap();
     assert_eq!(response["data"]["hits"][0]["document"]["id"], "1");
     assert!(
         response["data"]["hits"][0]["document"]
@@ -2078,7 +2078,7 @@ async fn scout_algolia_uses_the_http_contract_for_artisan_worker_and_pagination(
         .await;
     let response = fixture.app.get("/api/search/algolia?hits=2").await.unwrap();
     response.assert_ok();
-    let response: Json = response.json().unwrap();
+    let response: Json = response.try_json().unwrap();
     assert_eq!(response["data"]["hits"][0]["objectID"], "1");
     assert_eq!(response["total"], 2);
     assert_eq!(response["current_page"], 2);
@@ -2444,7 +2444,7 @@ async fn scout_turbopuffer_uses_the_http_contract_for_artisan_worker_and_paginat
         .await
         .unwrap();
     response.assert_ok();
-    let response: Json = response.json().unwrap();
+    let response: Json = response.try_json().unwrap();
     assert_eq!(response["data"]["rows"][0]["id"], 2);
     assert_eq!(response["total"], 2);
     assert_eq!(response["current_page"], 2);

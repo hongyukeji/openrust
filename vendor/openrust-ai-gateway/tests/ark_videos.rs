@@ -162,7 +162,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         .await?;
     assert_eq!(limited.status(), StatusCode::BAD_REQUEST);
     assert_eq!(
-        limited.json::<Value>()?["error"]["message"],
+        limited.try_json::<Value>()?["error"]["message"],
         "方舟视频任务暂无法核定输出 Token 配额"
     );
     let created = app
@@ -174,7 +174,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         )?)
         .await?;
     created.assert_ok();
-    let data = created.json::<Value>()?;
+    let data = created.try_json::<Value>()?;
     let id = data["id"].as_str().unwrap();
     assert_eq!(id.len(), 26);
     for method in ["GET", "DELETE"] {
@@ -198,7 +198,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         .await?;
     status.assert_ok();
     assert_eq!(
-        status.json::<Value>()?,
+        status.try_json::<Value>()?,
         json!({"id":id,"model":"public-ark","status":"queued"})
     );
     let draft =
@@ -211,7 +211,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         .call(request("POST", tasks.into(), "ark-a", &draft)?)
         .await?;
     completion.assert_ok();
-    let completion = completion.json::<Value>()?;
+    let completion = completion.try_json::<Value>()?;
     let completed_id = completion["id"].as_str().unwrap();
     for (key, code) in [
         ("ark-a", "budget_exceeded"),
@@ -224,7 +224,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         let denied = app.call(request).await?;
         assert_eq!(denied.status(), StatusCode::TOO_MANY_REQUESTS);
         assert!(denied.headers().contains_key(http::header::RETRY_AFTER));
-        let error = denied.json::<Value>()?;
+        let error = denied.try_json::<Value>()?;
         assert_eq!(error["error"]["code"], code);
         let message = if code == "budget_exceeded" {
             "グループの予算が不足しています。"
@@ -252,7 +252,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         )?)
         .await?;
     deleted.assert_ok();
-    assert_eq!(deleted.json::<Value>()?, json!({}));
+    assert_eq!(deleted.try_json::<Value>()?, json!({}));
     let status = app
         .call(request(
             "GET",
@@ -262,7 +262,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         )?)
         .await?;
     status.assert_ok();
-    assert_eq!(status.json::<Value>()?["id"], id);
+    assert_eq!(status.try_json::<Value>()?["id"], id);
     let db = app
         .app()
         .make::<openrust::database::DatabaseManager>()
@@ -318,7 +318,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
             .await?;
         status.assert_ok();
         assert_eq!(
-            status.json::<Value>()?["usage"]["completion_tokens"],
+            status.try_json::<Value>()?["usage"]["completion_tokens"],
             250000
         );
     }

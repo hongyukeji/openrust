@@ -326,12 +326,7 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
         )
         .await
         .unwrap();
-    assert!(
-        json_response
-            .json::<serde_json::Value>()
-            .unwrap()
-            .is_object()
-    );
+    assert!(json_response.json().is_object());
     let json_checks: [fn(&openrust::testing::TestResponse) -> &openrust::testing::TestResponse; 4] = [
         |response| response.assert_json_path("absent", &serde_json::json!(true)),
         |response| response.assert_json_fragment(&serde_json::json!({"absent": true})),

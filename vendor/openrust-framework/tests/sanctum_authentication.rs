@@ -1878,15 +1878,12 @@ async fn acting_as_isolated_to_test_app_and_selected_guard() {
     for path in ["/api/user", "/api/any", "/api/default"] {
         let response = app.get(path).await.unwrap();
         response.assert_ok();
-        assert_eq!(
-            response.json::<Value>().unwrap(),
-            json!({"user":42,"token":"test"})
-        );
+        assert_eq!(response.json(), json!({"user":42,"token":"test"}));
     }
     let abilities = app.get("/api/token-ability").await.unwrap();
     abilities.assert_ok();
     assert_eq!(
-        abilities.json::<Value>().unwrap(),
+        abilities.json(),
         json!({
             "read":true,"write_denied":true,"other_denied":true
         })
@@ -1910,7 +1907,7 @@ async fn acting_as_isolated_to_test_app_and_selected_guard() {
             .await
             .unwrap();
         response.assert_status(StatusCode::FORBIDDEN);
-        assert_eq!(response.json::<Value>().unwrap()["message"], message);
+        assert_eq!(response.json()["message"], message);
     }
     let missing = openrust::sanctum::MissingAbilityException::new(["read"]);
     assert_eq!(missing.abilities(), ["read"]);
