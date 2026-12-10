@@ -424,6 +424,8 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，构建守卫下运行 `
 
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，构建守卫下执行 `cargo test --locked --offline -p openrust-framework --test request_route_limits --test request_input --test request_body_timeout --test csrf`，61 项通过。真实 TCP 验证分块跨 multipart 边界的文件上传及 `_method` 预读。既有 CSRF、408、413、上传输入与临时文件回归均通过。本批以正确读取为验收依据。三语文档同步。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/multipart-stream-v030-boundaries.log`。
 
+实现提交 `ca0040313deea85fd4ff77a3a5e8dc13ba4831a2` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
