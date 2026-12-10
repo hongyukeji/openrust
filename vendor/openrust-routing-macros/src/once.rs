@@ -72,10 +72,10 @@ pub(crate) fn expand(function: ItemFn) -> syn::Result<TokenStream> {
 fn has_reference(ty: &Type) -> bool {
     match ty {
         Type::Reference(reference) => {
-            !reference
+            reference
                 .lifetime
                 .as_ref()
-                .is_some_and(|lifetime| lifetime.ident == "static")
+                .is_none_or(|lifetime| lifetime.ident != "static")
                 || has_reference(&reference.elem)
         }
         Type::Path(path) => path

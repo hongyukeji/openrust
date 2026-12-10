@@ -592,6 +592,7 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 - 从 `a60478cb0bdad36fd3e0abfa6a9b6dba5b8566ee` 接续，核对固定上游 `macros/core/src/once.rs`，新增根级属性宏，实现按所有参数组合记忆化结果、参数解构、关联函数及借用参数诊断。
 - WSL2／Linux x86_64、Rust 1.95.0，`cargo test --locked --offline -p openrust-routing-macros --lib` 13 项，框架 `--no-default-features --test log_context` 8 项，`--doc context::memo::once` 编译负例 1 项均通过。首次负例仅创建未执行 Future 未触发泛型实例化，改为实际 await 后验证捕获变量被拒绝。三语文档构建和六项浏览器检查通过，日志 `target/tmp/rel-v01-wsl/lr04-context-once-attribute/`。
+- 基于 `c2edeabb8` 简化 `once` 属性宏的静态生命周期判定，`cargo test --locked --offline -p openrust-routing-macros` 复验 13 项通过。全仓严格 Clippy 已通过路由宏并推进到框架库，记录 11 项诊断，分布于批次仓储、请求上下文、短信、队列、调度、时间和工作流。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/{once-macro-tests,continuation-clippy}.log`。
 - 复查 `Context::part` 实际为固定上游内部 `App::part`，其应用部件由内部路由、视图等消费者使用，按实际公开入口继续核对。独立 Artisan／Worker、跨应用嵌套和平台复验待完成。
 
 ## 原生 Application 执行作用域
