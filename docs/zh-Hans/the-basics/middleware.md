@@ -174,7 +174,7 @@ fn configure_global(builder: ApplicationBuilder) -> ApplicationBuilder {
 
 `LimitBody` 限制普通正文的字节数，以及 multipart 文本字段的总字节数。`LimitUploads` 限制整个 multipart 正文，包括文件和分隔边界。路由配置优先，其次是路由组和全局中间件。声明长度超限时，在执行路由中间件前返回 HTTP 413。没有声明长度的正文在读取时检查。
 
-JSON 对象键和数组下标各自连同上级路径累计计入键名预算，上限为有效 `LimitBody` 的十倍。超限返回 HTTP 413。`LimitBody::none()` 同时关闭键名预算。
+JSON 对象键和数组下标各自连同上级路径累计计入键名预算，上限为有效 `LimitBody` 的十倍。超限返回 HTTP 413。`LimitBody::none()` 同时关闭键名预算。`TrimStrings` 和 `ConvertEmptyStringsToNull` 转换 JSON 时沿用同一路由策略。
 
 ```rust
 use openrust::{

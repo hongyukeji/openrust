@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{fmt::Write as _, sync::Arc};
 
 use serde_json::Value;
 
@@ -63,7 +63,8 @@ impl Middleware for TrimStrings {
                                 *text = trimmed.to_owned();
                             }
                         }
-                    })
+                    });
+                    Ok(())
                 })?;
             }
             Ok(next.run(request).await)
@@ -111,7 +112,8 @@ impl Middleware for ConvertEmptyStringsToNull {
                         {
                             *value = Value::Null;
                         }
-                    })
+                    });
+                    Ok(())
                 })?;
             }
             Ok(next.run(request).await)
@@ -119,60 +121,39 @@ impl Middleware for ConvertEmptyStringsToNull {
     }
 }
 
-fn transform_values(
-    input: &mut Value,
-    mut transform: impl FnMut(&str, &mut Value),
-) -> Result<(), HttpError> {
-    if !input.is_object() && !input.is_array() {
-        transform("0", input);
-        return Ok(());
+fn transform_values(input: &mut Value, mut transform: impl FnMut(&str, &mut Value)) {
+    match input {
+        Value::String(_) => transform("0", input),
+        Value::Object(_) | Value::Array(_) => clean(input, &mut String::new(), &mut transform),
+        _ => {}
     }
-    let mut remaining = 20 * 1024 * 1024;
-    let mut path = String::new();
-    clean(input, &mut path, &mut remaining, &mut transform)
 }
 
-fn clean(
-    value: &mut Value,
-    path: &mut String,
-    remaining: &mut usize,
-    transform: &mut impl FnMut(&str, &mut Value),
-) -> Result<(), HttpError> {
-    let children = match value {
+fn clean(value: &mut Value, path: &mut String, transform: &mut impl FnMut(&str, &mut Value)) {
+    let parent = path.len();
+    match value {
         Value::Object(fields) => {
             for (key, child) in fields {
-                clean_child(key, child, path, remaining, transform)?;
+                path.push_str(key);
+                clean_child(child, path, transform);
+                path.truncate(parent);
             }
-            return Ok(());
         }
-        Value::Array(fields) => fields,
-        leaf => {
-            transform(path, leaf);
-            return Ok(());
+        Value::Array(fields) => {
+            for (index, child) in fields.iter_mut().enumerate() {
+                let _ = write!(path, "{index}");
+                clean_child(child, path, transform);
+                path.truncate(parent);
+            }
         }
-    };
-    for (index, child) in children.iter_mut().enumerate() {
-        clean_child(&index.to_string(), child, path, remaining, transform)?;
+        Value::String(_) => transform(path, value),
+        _ => {}
     }
-    Ok(())
 }
 
-fn clean_child(
-    key: &str,
-    value: &mut Value,
-    path: &mut String,
-    remaining: &mut usize,
-    transform: &mut impl FnMut(&str, &mut Value),
-) -> Result<(), HttpError> {
-    let previous = path.len();
-    *remaining = remaining
-        .checked_sub(previous + key.len())
-        .ok_or(HttpError::PayloadTooLarge)?;
-    path.push_str(key);
+fn clean_child(value: &mut Value, path: &mut String, transform: &mut impl FnMut(&str, &mut Value)) {
     if value.is_array() || value.is_object() {
         path.push('.');
     }
-    clean(value, path, remaining, transform)?;
-    path.truncate(previous);
-    Ok(())
+    clean(value, path, transform);
 }

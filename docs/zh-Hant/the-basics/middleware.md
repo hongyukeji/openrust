@@ -174,7 +174,7 @@ fn configure_global(builder: ApplicationBuilder) -> ApplicationBuilder {
 
 `LimitBody` 限制一般本文的位元組數，以及 multipart 文字欄位的合計位元組數。`LimitUploads` 限制整個 multipart 本文，包含檔案及分隔邊界。路由設定優先，其次是路由群組和全域中介層。宣告長度超限時，在執行路由中介層前傳回 HTTP 413。沒有宣告長度的本文會在讀取時檢查。
 
-JSON 物件鍵和陣列索引各自連同上層路徑累計計入鍵名預算，上限為有效 `LimitBody` 的十倍。超限傳回 HTTP 413。`LimitBody::none()` 同時關閉鍵名預算。
+JSON 物件鍵和陣列索引各自連同上層路徑累計計入鍵名預算，上限為有效 `LimitBody` 的十倍。超限傳回 HTTP 413。`LimitBody::none()` 同時關閉鍵名預算。`TrimStrings` 和 `ConvertEmptyStringsToNull` 轉換 JSON 時沿用同一路由策略。
 
 ```rust
 use openrust::{

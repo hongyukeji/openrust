@@ -31,6 +31,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 ### 2. LR-02 HTTP、认证、验证与测试
 
 - [x] **JSON 键预算**。真实 TCP 验证路由限额、超限 413 及显式关闭限额。 [验收记录](audits/laravel-rust-v030-delta.md#json-键预算)
+- [x] **JSON 字符串转换的路径和预算**。真实 TCP 验证提高或关闭路由预算后仍能转换长父键内的数组元素。 [验收记录](audits/laravel-rust-v030-delta.md#json-转换路径和路由预算)
 - [x] **验证路径遍历**。通配规则展开、`for_each` 和上传投影已通过路径边界和真实 HTTP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#验证路径遍历)
 - [x] **验证错误报告上限**。真实 TCP 验证字段数、UTF-8 字节、首条错误保留和后置排除。 [验收记录](audits/laravel-rust-v030-delta.md#验证错误报告上限)
 - [x] **声明式序列诊断**。已通过真实 HTTP 验证成功前缀不再被诊断重复解码，错误继续使用提交下标。 [验收记录](audits/laravel-rust-v030-delta.md#声明式序列诊断)

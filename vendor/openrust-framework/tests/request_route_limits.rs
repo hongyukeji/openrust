@@ -767,6 +767,22 @@ async fn json_document(openrust::http::Json(value): openrust::http::Json<Value>)
     "accepted"
 }
 
+async fn normalized_json_document(
+    openrust::http::Json(value): openrust::http::Json<Value>,
+) -> String {
+    let rows = value
+        .as_object()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap()
+        .as_array()
+        .unwrap();
+    assert_eq!(rows.first(), Some(&json!("trimmed")));
+    assert!(rows.iter().skip(1).all(Value::is_null));
+    rows.len().to_string()
+}
+
 async fn transport(
     State(kernel): State<Arc<Kernel>>,
     incoming: axum::extract::Request,
@@ -871,6 +887,12 @@ async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading
                     .middleware(LimitBody::bytes(512));
                 router
                     .post("/json-budget-open", json_document)?
+                    .middleware(LimitBody::none());
+                router
+                    .post("/normalize-raised", normalized_json_document)?
+                    .middleware(LimitBody::megabytes(3));
+                router
+                    .post("/normalize-open", normalized_json_document)?
                     .middleware(LimitBody::none());
                 Ok(())
             }),
@@ -995,6 +1017,14 @@ async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading
         .await,
         "accepted"
     );
+    let row_count = 2_200;
+    let mut rows = vec![" "; row_count];
+    rows[0] = "  trimmed  ";
+    let wide_document = serde_json::to_vec(&json!({("k".repeat(10_000)): rows})).unwrap();
+    for route in ["/api/normalize-raised", "/api/normalize-open"] {
+        let response = declared(address, route, "application/json", &wide_document, 200).await;
+        assert_eq!(response, row_count.to_string());
+    }
     assert_eq!(
         declared(
             address,
