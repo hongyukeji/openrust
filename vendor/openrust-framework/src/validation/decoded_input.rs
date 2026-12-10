@@ -49,7 +49,12 @@ pub(super) fn decode_json<T: DeserializeOwned>(
         Ok(value) => return Ok(value),
         Err(failure) => failure,
     };
-    Err(json_decode_error(source, first, decode))
+    Err(json_decode_error(
+        source,
+        first,
+        passwords.is_none(),
+        decode,
+    ))
 }
 
 pub(super) fn decode_json_losslessly<T: DeserializeOwned>(
@@ -81,7 +86,7 @@ pub(super) fn decode_json_losslessly<T: DeserializeOwned>(
         Err((_, true)) => return Err(HttpError::InvalidRequest),
         Err((failure, false)) => failure,
     };
-    Err(json_decode_error(source, first, |candidate| {
+    Err(json_decode_error(source, first, false, |candidate| {
         decode(candidate).map_err(|(failure, _)| failure)
     }))
 }
@@ -89,6 +94,7 @@ pub(super) fn decode_json_losslessly<T: DeserializeOwned>(
 fn json_decode_error<T>(
     source: &Value,
     first: DecodeFailure,
+    skip_sequences: bool,
     decode: impl FnMut(&Value) -> Result<T, DecodeFailure>,
 ) -> HttpError {
     let mut errors = MessageBag::default();
@@ -100,6 +106,7 @@ fn json_decode_error<T>(
         let _ = super::decode_recovery::recover_with(
             source,
             &first,
+            skip_sequences,
             |input| decode(input).map(drop),
             |failure| {
                 failure.append_to(&mut errors, &mut budget);
@@ -187,6 +194,27 @@ impl DecodeFailure {
             .iter()
             .find(|&&(depth, _)| depth == prefix.len())
             .map_or(0, |&(_, index)| index)
+    }
+
+    pub(super) fn settled_sequence(&self) -> Option<(&[String], usize)> {
+        let &(depth, index) = self.sequences.iter().rev().find(|&&(_, index)| index > 0)?;
+        Some((&self.path[..depth], index))
+    }
+
+    pub(super) fn restore_sequence_index(&mut self, prefix: &[String], start: usize) -> bool {
+        if !self.path.starts_with(prefix) {
+            return false;
+        }
+        let Some((depth, index)) = self
+            .sequences
+            .iter_mut()
+            .find(|(depth, _)| *depth == prefix.len())
+        else {
+            return false;
+        };
+        *index += start;
+        self.path[*depth] = index.to_string();
+        true
     }
 
     pub(super) fn matches_path(&self, prefix: &[String]) -> bool {

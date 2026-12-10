@@ -486,6 +486,48 @@ struct TrackedSequenceInput {
     values: Vec<TrackedSequenceItem>,
 }
 
+#[derive(Deserialize)]
+struct FixedSequenceInput {
+    values: FixedSequence,
+}
+
+struct FixedSequence(Vec<u32>);
+
+impl<'de> Deserialize<'de> for FixedSequence {
+    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        struct FixedSequenceVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for FixedSequenceVisitor {
+            type Value = FixedSequence;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("four unsigned integers")
+            }
+
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                mut sequence: A,
+            ) -> Result<Self::Value, A::Error> {
+                if let Some(actual) = sequence.size_hint()
+                    && actual != 4
+                {
+                    return Err(serde::de::Error::invalid_length(actual, &self));
+                }
+                let mut values = Vec::with_capacity(4);
+                while let Some(value) = sequence.next_element()? {
+                    values.push(value);
+                }
+                if values.len() != 4 {
+                    return Err(serde::de::Error::invalid_length(values.len(), &self));
+                }
+                Ok(FixedSequence(values))
+            }
+        }
+
+        input.deserialize_seq(FixedSequenceVisitor)
+    }
+}
+
 fn parse_tracked_sequence(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
     Box::pin(async move {
         let values = request.parse::<TrackedSequenceInput>().await?.values;
@@ -499,6 +541,13 @@ fn decode_tracked_sequence(
     Box::pin(async move {
         let values = request.json_as::<TrackedSequenceInput>().await?.values;
         Ok(Json(json!(values)))
+    })
+}
+
+fn decode_fixed_sequence(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let FixedSequenceInput { values } = request.json_as().await?;
+        Ok(Json(json!(values.0)))
     })
 }
 
@@ -559,6 +608,7 @@ fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/budget/parse-keyed", parse_keyed_error_budget)?;
     router.post("/decode/tracked-sequence", parse_tracked_sequence)?;
     router.post("/decode/json-sequence", decode_tracked_sequence)?;
+    router.post("/decode/fixed-sequence", decode_fixed_sequence)?;
     router.post("/budget/rules/{mode}", rule_error_budget)?;
     router
         .post("/borrow/{id}", borrow_request)?
@@ -716,10 +766,37 @@ async fn typed_parse_skips_settled_sequence_items_and_preserves_submitted_indice
     .await;
     let document = json_body(&response);
     let errors = document["errors"].as_object().unwrap();
-    assert_eq!(errors.len(), 256);
-    assert!(errors.contains_key("items.256"));
-    assert!(!errors.contains_key("items.257"));
-    assert_eq!(STABLE_ITEM_READS.load(Ordering::Relaxed), 512);
+    assert_eq!(errors.len(), 171);
+    assert!(errors.contains_key("items.171"));
+    assert!(!errors.contains_key("items.172"));
+    assert_eq!(STABLE_ITEM_READS.load(Ordering::Relaxed), 171);
+
+    let fixed_route = "/api/decode/fixed-sequence";
+    let response = post(
+        address,
+        fixed_route,
+        "application/json",
+        r#"{"values":[1,"bad",3,"also bad"]}"#,
+        "",
+        422,
+    )
+    .await;
+    let document = json_body(&response);
+    let errors = document["errors"].as_object().unwrap();
+    assert_eq!(errors.len(), 2);
+    assert!(errors.contains_key("values.1"));
+    assert!(errors.contains_key("values.3"));
+
+    let response = post(
+        address,
+        fixed_route,
+        "application/json",
+        r#"{"values":[1,2,3,4]}"#,
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(json_body(&response), json!([1, 2, 3, 4]));
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }
