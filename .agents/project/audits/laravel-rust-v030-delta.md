@@ -392,6 +392,8 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在守卫下运行 `car
 
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在守卫下运行 `cargo test --locked --offline -p openrust-framework --test typed_request_validation --test typed_nested_validation`，16 项通过。真实 TCP 验收中，带别名的列表回报原有下标，可计数的自定义反序列化器验证前置元素未被诊断额外读取，合法列表原样返回。报告阈值、声明式嵌套请求、部分解码和预校验回归通过。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/validation-settled-sequences-v030.log`。三语文档同步。
 
+实现提交 `3c83b7cd43577817ba154fae3bf6cdbc84dcd5f7` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
