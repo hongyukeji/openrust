@@ -157,6 +157,8 @@ PgBouncer 实测通过类型化整数空值、精确小数、`bind_visible`、�
 
 WSL2 Linux x86_64 和 Rust 1.95.0。通过构建守卫执行 `cargo test --locked --offline -p openrust-framework --test queues --test console_artisan_queued_call --no-run`。SQLite、Docker MySQL、Docker PostgreSQL 的 HTTP 队列回归及独立 Artisan 进程均通过。读取实际迁移的数据库目录，三种驱动均存在非唯一 `(queue, id)` 索引。PostgreSQL 在外部事务锁住队首时，从 `queue:work --once` 领取后一条，释放锁后领取原队首，两条各执行一次。三语文档构建和六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/queue-reservation-v030-`。
 
+本簇提交 `1c63d117add0b212fe3fff16188de12a0c69a1b5` 已推送，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### PostgreSQL 原生枚举
 
 基于 `b2282b8dc`，托管查询将 `#[derive(Enum)]` 的 Serde 标签交给 PostgreSQL 按上下文推断参数类型，支持直接写入和比较原生枚举列。中立行按列类型将原生枚举解码为标签，普通查询可读为 `String`，托管查询也可解码为 Rust 枚举。旧版 `origin/v0.x` 对原生枚举已有标签读取特判。上游使用原生驱动的文本绑定格式，支持普通字符串直接绑定到枚举及其他扩展类型。托管 SQL 的通用字符串绑定和原生域留在驱动迁移时复核。 [固定上游 PostgreSQL 驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs) · [固定上游查询测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_queries.rs)
