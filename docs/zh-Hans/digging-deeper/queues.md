@@ -595,7 +595,7 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 使用 `openrust::workflow::find(id).await?` 读取运行及步骤记录，或使用 `openrust::workflow::waiting_for(token).await?` 查找等待中的运行。返回的 `RunInfo` 可以序列化为 JSON。使用 `openrust::workflow::cancel(id).reason("declined").await?` 取消活跃运行，可以附带取消理由。成功取消时返回 `true` 并派发 `RunCancelled` 事件，重复取消返回 `false`。
 
-`openrust::workflow::Token<T>` 通过名称标识预期的值类型，序列化为名称字符串，也可传入 `waiting_for`。使用 `./artisan workflow:list --status=waiting --json`、`./artisan workflow:show <id> --json`、`./artisan workflow:cancel <id> --reason="declined"` 或 `./artisan workflow:prune --hours=24` 查询及管理持久化运行记录。列表和取消命令支持 `--name`、可重复的 `--attribute=NAME=VALUE` 筛选及 `--limit`。按筛选条件取消时需要确认或提供 `--force`。
+`openrust::workflow::Token<T>` 通过名称标识预期的值类型，序列化为名称字符串，也可传入 `waiting_for`。使用 `./artisan workflow:list --status=waiting --json`、`./artisan workflow:show <id> --json`、`./artisan workflow:cancel <id> --reason="declined"` 或 `./artisan workflow:prune --hours=24` 查询及管理持久化运行记录。列表和取消命令支持 `--name`、可重复的 `--attribute=NAME=VALUE` 筛选及 `--limit`。按筛选条件取消时，`--limit` 从最新的未结束运行开始计数。执行需要确认或提供 `--force`。
 
 使用 `./artisan workflow:retry <id>` 重试仍保留数据的失败运行。将 `workflow:recover` 加入调度计划，唤醒已逾期的运行，包括丢失原始队列投递的运行。重复恢复命令可能派发多个唤醒任务，租约领取和步骤日志保护已完成的步骤免于重复执行。
 

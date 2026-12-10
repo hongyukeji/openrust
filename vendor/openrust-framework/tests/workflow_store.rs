@@ -1872,6 +1872,86 @@ async fn artisan_workflow_commands_filter_show_cancel_and_prune() {
 }
 
 #[tokio::test]
+async fn artisan_workflow_cancel_limits_unfinished_runs_across_statuses() {
+    use openrust::{database::migrations::MigrationEntry, workflow::StoreManager};
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_workflow.rs",
+        &workflow_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let store = app
+        .app()
+        .make::<StoreManager>()
+        .await
+        .unwrap()
+        .store(None)
+        .await
+        .unwrap();
+    let (pending, waiting, running, completed) = (
+        RunId::generate(),
+        RunId::generate(),
+        RunId::generate(),
+        RunId::generate(),
+    );
+    let now = Timestamp::now();
+    for id in [pending, waiting, running, completed] {
+        store.create(run(id, now)).await.unwrap();
+    }
+    for (id, outcome) in [
+        (waiting, Some(Outcome::Waiting { wake_at: None })),
+        (running, None),
+        (
+            completed,
+            Some(Outcome::Completed {
+                output: "42".into(),
+            }),
+        ),
+    ] {
+        let Claim::Claimed { lease, .. } = store.claim(id, Duration::from_secs(60)).await.unwrap()
+        else {
+            panic!("应领取工作流运行 {id}");
+        };
+        if let Some(outcome) = outcome {
+            assert!(store.release(id, &lease, outcome, now).await.unwrap());
+        }
+    }
+    app.artisan(["workflow:cancel", "--name=sample", "--limit=2", "--force"])
+        .await
+        .assert_successful();
+    for (id, expected) in [
+        (pending, Status::Pending),
+        (waiting, Status::Cancelled),
+        (running, Status::Cancelled),
+        (completed, Status::Completed),
+    ] {
+        assert_eq!(
+            store.find(id).await.unwrap().unwrap().status,
+            expected,
+            "{id}"
+        );
+    }
+    app.artisan([
+        "workflow:cancel",
+        "--status=completed",
+        "--limit=1",
+        "--force",
+    ])
+    .await
+    .assert_exit_code(1);
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn memory_store_preserves_workflow_journal_and_token_ownership() {
     let store = MemoryStore::default();
     let now = Timestamp::now();

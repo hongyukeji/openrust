@@ -69,7 +69,7 @@
 | [`cda4ae61`](https://github.com/laravel/rust-framework/commit/cda4ae61d473d0524794cf16771954af06d00f10) | Carry the request's CSP nonce on the built-in error pages | 待核对 |  |
 | [`6585b2ae`](https://github.com/laravel/rust-framework/commit/6585b2ae3315c6645a87e2f8e282328859d618fc) | Use SKIP LOCKED in the database queue driver | WSL2 定向已验收 | [数据库队列按序领取](#数据库队列按序领取)。 |
 | [`e84397a3`](https://github.com/laravel/rust-framework/commit/e84397a354a69cb85780476354c297c9c561f49f) | Use the PostgreSQL full-text index when mixing text and full_text search fields | 待核对 |  |
-| [`e50393ef`](https://github.com/laravel/rust-framework/commit/e50393ef223370163a1182b1be3c16a99e8fca59) | Apply workflow:cancel's limit to unfinished runs only (#588) | 待核对 |  |
+| [`e50393ef`](https://github.com/laravel/rust-framework/commit/e50393ef223370163a1182b1be3c16a99e8fca59) | Apply workflow:cancel's limit to unfinished runs only (#588) | WSL2 三库定向已验收 | `workflow:cancel` 按 ID 降序对未结束运行应用全局数量上限。见[工作流批量取消的筛选上限](#工作流批量取消的筛选上限)。 |
 | [`e95c5c27`](https://github.com/laravel/rust-framework/commit/e95c5c2768fe0720cf6fc3d872114a3951f10648) | Use the chain's connection and queue for batches in a chain (#825) | WSL2 三库定向已验收 | `queue::batch` 分别继承外层类型化任务链的显式连接和队列，批次覆盖仅作用于当前批次。见[类型化链内批次路由](#类型化链内批次路由)。 |
 | [`3a86fe7a`](https://github.com/laravel/rust-framework/commit/3a86fe7a98866496b723d68aab4cf6793e66d9da) | Unify PostgreSQL schema drops and preserve extension objects on migrate:fresh | WSL2 定向已验收 | [PostgreSQL 迁移清理](#postgresql-迁移清理)。 |
 | [`706063e4`](https://github.com/laravel/rust-framework/commit/706063e482cc4711c0872f9c22099b2c7ca85eca) | Report inherited chain routing on faked chained batches and add worker tests | WSL2 三库定向已验收 | `QueueFake` 与 Worker 共用继承规则，首批次、后续批次和嵌套检查均可读取连接及队列。见[类型化链内批次路由](#类型化链内批次路由)。 |
@@ -311,6 +311,12 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 WSL2 Linux x86_64、Rust 1.95.0 和框架默认 feature 使用 `cargo test --locked --offline -p openrust-framework --test typed_queue_job --no-run` 构建。SQLite 运行完整测试二进制，48 项通过，两个由父测试启动的进程夹具标记为忽略。Docker MySQL 8.4、PostgreSQL 18 分别联用 Redis 8 执行 `typed_chained_batches_inherit_routing_without_leaking_overrides`、`typed_queue_fake_records_batches_and_callback_snapshots` 和 `typed_chain_waits_for_chained_batches`，每库 3 项通过。`queue:work --once` 实际消费 Redis 继承队列、数据库覆盖队列及恢复后的 Redis 队列，并核对执行顺序和失败表。完整 SQLite 套件还覆盖批次失败、取消、运行时编辑和独立 Worker。三语内容检查 `node docs/tests/check_content.mjs` 与 `git diff --check` 通过，日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/queue-chain-routing-v030-`。最终组合和平台复验归 REL-V01。
 
 实现提交 `8ad6540e2aa769bf2614f89dea2ed4da939c065c` 已通过 `git ls-remote origin refs/heads/master` 确认为远端 `master`。
+
+### 工作流批量取消的筛选上限
+
+基于 OpenRust `9527b7cbb4704483f3558ed7d54898cce9d52daa` 对照 `e50393ef`。`workflow:cancel` 对筛选结果按未结束状态查询，按运行 ID 降序合并、去重并应用全局 `--limit`。已有的状态筛选、确认和逐条取消契约沿用。实际 Artisan 在最新记录已经完成时仍取消最近的两条未结束记录，包含等待和运行状态，保留较旧的待运行记录，并拒绝显式筛选已完成状态。
+
+WSL2 Linux x86_64 使用 Rust 1.95.0、框架默认 feature 及 `cargo test --locked --offline -p openrust-framework --test workflow_store --no-run` 构建。SQLite 运行完整测试二进制，18 项通过，1 个进程夹具由父测试启动。Docker MySQL 8.4 和 PostgreSQL 18 分别运行 `artisan_workflow_cancel_limits_unfinished_runs_across_statuses`，均通过。`node docs/tests/check_content.mjs` 三语检查及 `git diff --check` 通过，日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/workflow-cancel-limit-v030-`。最终组合和平台复验归 REL-V01。
 
 ## 应用骨架发布差异
 

@@ -131,6 +131,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 ### 4. LR-04 核心服务与运行生命周期
 
 - [x] **类型化链内批次路由**。显式连接与队列继承、覆盖隔离及 `QueueFake` 嵌套视图已通过 SQLite 和 Docker MySQL／PostgreSQL 联用 Redis 的 Artisan Worker 验收。 [验收记录](audits/laravel-rust-v030-delta.md#类型化链内批次路由)
+- [x] **工作流批量取消筛选上限**。三库实际 Artisan 验证 `--limit` 仅计入符合筛选条件的未结束运行。 [验收记录](audits/laravel-rust-v030-delta.md#工作流批量取消的筛选上限)
 
 - [ ] **依赖与范围**。依赖 LR-01 的配置、容器和进程入口。涉及事务、共享状态或持久化任务时使用 LR-03 对应契约。按调用链核对缓存、存储、事件、队列、调度、广播、通知、邮件、Slack、短信、HTTP 客户端、进程、哈希／加密、日期／字符串／Lottery、错误／日志／Tracing 和渲染。先确定 Context、Task、Workflow、Inertia、Head 的本地对应和缺口。
 - **验收标准**。从应用、独立 Worker 和 Scheduler 验证提交后派发、重试、失败恢复、作用域隔离及正常关停。共享缓存按 Redis、database、file 覆盖；视图及前端入口验证真实渲染响应和所支持的协议；持久任务覆盖暂停、恢复和重复执行。

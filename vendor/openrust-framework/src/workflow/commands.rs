@@ -272,14 +272,27 @@ async fn cancel_runs(
             output.error("请选择未结束的运行，或提供运行 ID。");
             return Ok(1);
         }
-        let ids: Vec<_> = store
-            .list(selection)
-            .await
-            .map_err(error)?
-            .into_iter()
-            .filter(|run| !run.status.has_ended())
-            .map(|run| run.id)
-            .collect();
+        let unfinished = [Status::Pending, Status::Running, Status::Waiting];
+        let statuses = selection.status.as_slice();
+        let statuses = if statuses.is_empty() {
+            &unfinished
+        } else {
+            statuses
+        };
+        let mut ids = Vec::new();
+        for &status in statuses {
+            let runs = store
+                .list(Filter {
+                    status: Some(status),
+                    ..selection.clone()
+                })
+                .await
+                .map_err(error)?;
+            ids.extend(runs.into_iter().map(|run| run.id));
+        }
+        ids.sort_unstable_by_key(|id| std::cmp::Reverse(*id));
+        ids.dedup();
+        ids.truncate(selection.limit);
         if ids.is_empty() {
             output.info("未找到未结束的工作流运行。");
             return Ok(0);
