@@ -575,6 +575,8 @@ struct ProductPrice {
 
 已宣告的 Decimal 欄位超出有限浮點範圍時，解析後的輸入會以字串保留送出的數字原文，原始 JSON 位元組仍可讀取。物件鍵重複時，型別化解碼會檢查該鍵最後一次出現的值。
 
+用 `openrust::validation::InputNumber` 搭配 `Json<T>`、`Request::json_as` 或已緩衝的 `Request::json` 讀取 JSON 數字原文。`as_str()` 保留送出時的寫法。`as_i64()` 與 `as_u64()` 要求範圍內的整數字面量，`as_f64()` 溢位時回傳 `None`。Serde JSON 會寫出原始數字。
+
 ```rust
 use openrust::numeric::Decimal;
 

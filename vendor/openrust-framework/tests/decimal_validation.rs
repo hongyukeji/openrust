@@ -10,7 +10,7 @@ use openrust::{
     http::{HttpError, HttpFuture, Json, Request},
     numeric::{Decimal, MAX_DECIMAL_DIGITS, MAX_DECIMAL_EXPONENT},
     routing::Router,
-    validation::{Rule, Rules, Valid, Validate},
+    validation::{InputNumber, Rule, Rules, Valid, Validate},
 };
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -95,6 +95,25 @@ fn parse_wide(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpE
 
 async fn parse_owned_wide(mut request: Request) -> Result<Json<Value>, HttpError> {
     parse_wide(&mut request).await
+}
+
+fn number_details(number: InputNumber) -> Json<Value> {
+    Json(json!({
+        "text": number.as_str(),
+        "i64": number.as_i64(),
+        "u64": number.as_u64(),
+        "f64": number.as_f64(),
+        "encoded": serde_json::to_string(&number).unwrap(),
+    }))
+}
+
+async fn extract_number(Json(number): Json<InputNumber>) -> Json<Value> {
+    number_details(number)
+}
+
+async fn buffered_number(mut request: Request) -> Result<Json<Value>, HttpError> {
+    request.body_bytes().await?;
+    Ok(number_details(request.json::<InputNumber>()?))
 }
 
 #[test]
@@ -227,6 +246,8 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
             router.post("/wide", validate_wide)?;
             router.post("/wide/parse", parse_wide)?;
             router.post("/wide/owned", parse_owned_wide)?;
+            router.post("/number", extract_number)?;
+            router.post("/number/buffered", buffered_number)?;
             Ok(())
         }))
         .create()
@@ -401,6 +422,45 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
         "2.50e410".parse::<Decimal>().unwrap().to_string()
     );
     assert_eq!(body["totals"]["debt"], "4.100");
+
+    for endpoint in ["number", "number/buffered"] {
+        for (raw, signed, unsigned, finite) in [
+            ("12.00", Value::Null, Value::Null, json!(12.0)),
+            ("-42", json!(-42), Value::Null, json!(-42.0)),
+            (
+                "18446744073709551615",
+                Value::Null,
+                json!(u64::MAX),
+                json!(u64::MAX as f64),
+            ),
+            ("1e400", Value::Null, Value::Null, Value::Null),
+        ] {
+            let response = client
+                .post(format!("{url}/{endpoint}"))
+                .header("content-type", "application/json")
+                .body(raw)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), 200, "{endpoint}: {raw}");
+            let mut observed = response.json::<Value>().await.unwrap();
+            let observed_float = observed.as_object_mut().unwrap().remove("f64").unwrap();
+            assert_eq!(observed_float.as_f64(), finite.as_f64());
+            assert_eq!(
+                observed,
+                json!({"text":raw,"i64":signed,"u64":unsigned,"encoded":raw}),
+            );
+        }
+        let response = client
+            .post(format!("{url}/{endpoint}"))
+            .header("content-type", "application/json")
+            .header("accept", "application/json")
+            .body(r#""12.00""#)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 422);
+    }
 
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());

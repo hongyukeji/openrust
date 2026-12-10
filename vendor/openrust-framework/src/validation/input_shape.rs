@@ -10,7 +10,7 @@ use std::{
 use indexmap::{IndexMap, IndexSet};
 use serde::de::DeserializeOwned;
 
-use super::{Sometimes, Value, nested_input::NestedInput, secret_paths::SecretPaths};
+use super::{InputNumber, Sometimes, Value, nested_input::NestedInput, secret_paths::SecretPaths};
 
 /// 可从请求正文读取的 Rust 类型。
 #[diagnostic::on_unimplemented(
@@ -39,7 +39,7 @@ scalar_shapes!(
     IpAddr, Ipv4Addr, Ipv6Addr, uuid::Uuid, ulid::Ulid,
     jiff::Timestamp, jiff::civil::Date, jiff::civil::DateTime, jiff::civil::Time,
     jiff::Zoned, jiff::SignedDuration, crate::time::ExactDuration,
-    crate::numeric::Decimal, crate::http::UploadedFile, Value, serde_json::Map<String, Value>,
+    crate::numeric::Decimal, InputNumber, crate::http::UploadedFile, Value, serde_json::Map<String, Value>,
 );
 
 impl InputShape for crate::hash::Password {

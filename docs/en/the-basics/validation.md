@@ -573,6 +573,8 @@ Use `numeric::Decimal` for exact base-10 arithmetic. `Valid<T>` and `Request::pa
 
 For a declared Decimal beyond the finite float range, the parsed input view exposes the original number text as a string. The original JSON bytes remain available. When an object key occurs more than once, typed decoding checks the value from the last occurrence.
 
+Use `openrust::validation::InputNumber` with `Json<T>`, `Request::json_as`, or buffered `Request::json` to read a JSON number as submitted. `as_str()` preserves the exact spelling. `as_i64()` and `as_u64()` require integer text in range, and `as_f64()` returns `None` on overflow. Serde JSON writes the original number token.
+
 Parse a string for exact decimal input. Integer conversions use `From`, while `TryFrom<f32>` and `TryFrom<f64>` convert finite binary floating-point values and reject non-finite ones. Use `with_scale` to adjust the scale and `normalized` to remove trailing zeros.
 
 ```rust
