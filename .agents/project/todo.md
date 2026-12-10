@@ -86,6 +86,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 - [ ] **路由表处理器目标**。`RouteTable::destination` 已通过真实 TCP、既有 Artisan 与 URL 回归及三语浏览器验收。继续核对 MiniJinja 路由消费者和固定路由表模块的其他导出，macOS 本机与 REL-V01 平台验收仍开放。 [路由目标验收](audits/00-02/lr-02-routing.md#按处理器解析路由表目标)
 
+- [ ] **路由文件归属和 JSON 协商**。默认组合已通过 API、Web 和无组路由的实际 TCP 验收，覆盖 Ajax、Inertia 请求头和错误响应。继续 Inertia／Sanctum 组合、macOS 本机和 REL-V01。 [JSON 协商验收](audits/00-02/lr-02-routing.md#路由文件归属与-json-协商)
+
 - [ ] **请求头与 Bearer 实例签名**。已接入原生 ASCII 读取和显式 UTF-8 读取，平台发布验收继续归 REL-V01。 [请求头验收](audits/00-02/lr-02-routing.md#原生请求头可信来源与预取)
 
 - [ ] **客户端 IP 实例签名**。已接入原生 `IpAddr`、缺失回退和映射地址规范化，平台发布验收归 REL-V01。 [客户端 IP 验收](audits/00-02/lr-02-routing.md#原生客户端-ip)

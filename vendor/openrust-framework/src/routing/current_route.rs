@@ -75,6 +75,7 @@ pub(super) struct RouteIdentity {
     handler: String,
     uri: String,
     domain: Option<String>,
+    file_group: Option<super::Group>,
 }
 
 impl CurrentRoute {
@@ -85,6 +86,7 @@ impl CurrentRoute {
                 handler: route.handler_description().to_owned(),
                 uri: route.uri.clone(),
                 domain: route.domain.clone(),
+                file_group: route.file_group,
             })
         });
         Self {
@@ -107,6 +109,10 @@ impl CurrentRoute {
 
     pub fn domain(&self) -> Option<&str> {
         self.route.domain.as_deref()
+    }
+
+    pub(crate) fn group(&self) -> Option<super::Group> {
+        self.route.file_group
     }
 
     pub fn param(&self, name: &str) -> Option<&str> {

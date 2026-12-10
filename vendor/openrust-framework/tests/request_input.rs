@@ -1460,7 +1460,7 @@ async fn reference_content_negotiation_uses_quality_order_and_media_types_over_h
                 "json",
                 [false, false, false],
                 [false, false],
-                false
+                true
             ]),
         ),
         (
@@ -1525,18 +1525,24 @@ async fn reference_content_negotiation_uses_quality_order_and_media_types_over_h
         );
         assert_eq!(body["is_json"], true);
     }
-    let response: Value = client
-        .get(&url)
-        .header("accept", "*/*")
-        .header("x-requested-with", "XMLHttpRequest")
-        .header("x-pjax", "1")
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(response["expects_json"], false);
+    for (header, accept, expected) in [
+        ("x-pjax", "*/*", true),
+        ("x-inertia", "*/*", false),
+        ("x-inertia", "application/json", true),
+    ] {
+        let response: Value = client
+            .get(&url)
+            .header("accept", accept)
+            .header("x-requested-with", "XMLHttpRequest")
+            .header(header, "1")
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(response["expects_json"], expected, "{header}, {accept}");
+    }
 
     let response: Value = client
         .get(&url)

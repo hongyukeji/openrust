@@ -96,17 +96,18 @@ impl Request {
             .is_some_and(|entry| entry == "text/markdown")
     }
 
-    /// Determines whether to use JSON for a negotiated response.
+    /// 检查当前 API 路由或请求内容协商是否要求 JSON 响应。
     pub fn expects_json(&self) -> bool {
-        let ajax = self
-            .headers()
-            .get("x-requested-with")
-            .is_some_and(|value| value == "XMLHttpRequest");
-        let pjax = self
-            .headers()
-            .get("x-pjax")
-            .is_some_and(|value| !value.is_empty() && value != "0");
-        self.wants_json() || (ajax && !pjax && self.accepts_any_content_type())
+        if self
+            .current_route()
+            .is_some_and(|route| route.group() == Some(crate::routing::Group::Api))
+        {
+            return true;
+        }
+        let acceptable = self.acceptable_types();
+        let preferred = acceptable.first().map(String::as_str);
+        preferred.is_some_and(contains_json)
+            || (self.ajax() && self.header("x-inertia").is_none() && preferred.is_none_or(wildcard))
     }
 
     /// Tests whether the request declares a JSON body.

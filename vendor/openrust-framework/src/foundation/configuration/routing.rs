@@ -7,7 +7,7 @@ use crate::{
     contracts::{config::Repository, foundation::Application as _},
     embed::{Embedded, plain_path},
     foundation::Application,
-    routing::{RouteGroup, Router, RoutingError},
+    routing::{Group, RouteGroup, Router, RoutingError},
     support::facades::Route,
 };
 
@@ -22,12 +22,6 @@ pub(super) enum ChannelRoutes {
 }
 pub(in crate::foundation) type RoutingConfigurator =
     Box<dyn FnOnce(&dyn Repository) -> Routing + Send>;
-
-enum RouteFile {
-    Web,
-    Api,
-    Ungrouped,
-}
 
 /// 适配显式 Router 回调及已有的无参路由文件。
 #[doc(hidden)]
@@ -57,7 +51,7 @@ where
 #[derive(Default)]
 pub struct Routing {
     custom: Option<CustomRoutes>,
-    files: Vec<(RouteFile, RouteRegistration)>,
+    files: Vec<(Option<Group>, RouteRegistration)>,
     api_prefix: Option<String>,
     health: Option<String>,
     channels: Option<ChannelRoutes>,
@@ -75,17 +69,17 @@ impl Routing {
 
     /// 追加一组使用 `web` 中间件的路由。
     pub fn web<A>(self, register: impl RouteFileRegistration<A>) -> Self {
-        self.add(RouteFile::Web, register)
+        self.add(Some(Group::Web), register)
     }
 
     /// 追加一组带 API 前缀和 `api` 中间件的路由。
     pub fn api<A>(self, register: impl RouteFileRegistration<A>) -> Self {
-        self.add(RouteFile::Api, register)
+        self.add(Some(Group::Api), register)
     }
 
     /// 追加无默认路由组和前缀的路由，可在路由文件内指定中间件。
     pub fn routes<A>(self, register: impl RouteFileRegistration<A>) -> Self {
-        self.add(RouteFile::Ungrouped, register)
+        self.add(None, register)
     }
 
     /// 将包资源挂在 `/vendor/<namespace>`，同名公共文件优先。
@@ -99,7 +93,7 @@ impl Routing {
         self
     }
 
-    fn add<A>(mut self, file: RouteFile, register: impl RouteFileRegistration<A>) -> Self {
+    fn add<A>(mut self, file: Option<Group>, register: impl RouteFileRegistration<A>) -> Self {
         self.files.push((
             file,
             Box::new(move |router, application| register.register(router, application)),
@@ -170,18 +164,18 @@ impl Routing {
         }
         for (file, register) in self.files {
             match file {
-                RouteFile::Web => {
-                    router.group_with(RouteGroup::new().middleware_name("web"), |router| {
+                Some(Group::Web) => {
+                    router.group_with(RouteGroup::for_route_file(Group::Web), |router| {
                         register(router, app)
                     })?;
                 }
-                RouteFile::Api => {
+                Some(Group::Api) => {
                     router.group_with(
-                        RouteGroup::new().prefix(api_prefix).middleware_name("api"),
+                        RouteGroup::for_route_file(Group::Api).prefix(api_prefix),
                         |router| register(router, app),
                     )?;
                 }
-                RouteFile::Ungrouped => register(&mut router, app)?,
+                None => register(&mut router, app)?,
             }
         }
         #[cfg(feature = "sanctum")]

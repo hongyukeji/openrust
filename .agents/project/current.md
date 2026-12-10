@@ -22,6 +22,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 `RouteTable::destination` 接受显式来源并返回来源和路径，通过域名链接的实际 TCP 回访、错误分类和三语浏览器验收。 [路由目标验收](audits/00-02/lr-02-routing.md#按处理器解析路由表目标)
 
+`Request::expects_json()` 识别实际匹配的 API 路由文件，并按 `X-Inertia` 和 Accept 处理 AJAX 回退。默认组合已通过真实 TCP、API 异常及三语浏览器验收。 [JSON 协商验收](audits/00-02/lr-02-routing.md#路由文件归属与-json-协商)
+
 `Request::current_route()` 提供借用的实际匹配，支持克隆快照和直接视图及重定向目标描述。 [当前路由验收](audits/00-02/lr-02-routing.md#当前路由的借用和目标描述)
 
 成功加载的正文输入在原生往返后可复用，重复加载按当前限额核对。 [重复加载验收](audits/00-02/lr-02-routing.md#重复加载请求输入)

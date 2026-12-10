@@ -303,7 +303,7 @@ async fn guide(request: Request) -> Response {
 }
 ```
 
-`wants_json()` and `wants_markdown()` inspect the first allowed type. `expects_json()` also recognizes a non-PJAX XMLHttpRequest with no `Accept` header, a blank value or a preferred wildcard. `is_json()` inspects the request body's `Content-Type`.
+`wants_json()` and `wants_markdown()` inspect the first allowed type. `expects_json()` returns true for a matched route registered through `Routing::api`, or when JSON is the preferred type. An XMLHttpRequest also expects JSON when there is no acceptable type or the preferred type is a wildcard, unless the request carries `X-Inertia`. `is_json()` inspects the request body's `Content-Type`.
 
 The compatibility helpers `get_acceptable_content_types()` and `format(...)` keep their first-field behavior. The compatibility list retains media parameters and entries with `q=0`. Use `acceptable_types()` and `prefers` to select a response using client quality weights.
 

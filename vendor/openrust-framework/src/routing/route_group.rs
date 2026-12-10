@@ -75,6 +75,7 @@ impl<'a> RouterGroup<'a> {
 /// Shared prefix and middleware settings for a group of routes.
 #[derive(Default)]
 pub struct RouteGroup {
+    pub(super) file_group: Option<super::Group>,
     pub(super) prefix: String,
     pub(super) name: String,
     pub(super) domain: Option<String>,
@@ -89,6 +90,15 @@ pub struct RouteGroup {
 impl RouteGroup {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub(crate) fn for_route_file(group: super::Group) -> Self {
+        let mut settings = Self::new().middleware_name(match group {
+            super::Group::Web => "web",
+            super::Group::Api => "api",
+        });
+        settings.file_group = Some(group);
+        settings
     }
 
     /// 在组作用域内使用路由门面登记路由。

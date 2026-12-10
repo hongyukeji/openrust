@@ -4,8 +4,9 @@ use axum::{extract::State, handler::Handler as _};
 use openrust::{
     config::{ConfigError, Environment},
     contracts::http::Kernel as _,
-    foundation::{Application, configuration::Routing, http::Kernel},
+    foundation::{Application, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response},
+    routing::{Router, Routing, table::CurrentRoute},
     support::facades::Route,
 };
 use serde_json::{Value, json};
@@ -63,6 +64,64 @@ async fn send(address: std::net::SocketAddr, path: &str, accept: &str) -> (Strin
     stream.read_to_string(&mut response).await.unwrap();
     let (headers, body) = response.split_once("\r\n\r\n").unwrap();
     (headers.to_owned(), body.to_owned())
+}
+
+async fn inspect_group(request: Request) -> Value {
+    let route: &CurrentRoute = request.current_route().unwrap();
+    json!({"uri": route.uri(), "expects_json": request.expects_json()})
+}
+
+#[tokio::test]
+async fn expects_json_uses_matched_api_route_file_with_or_without_a_prefix() {
+    for prefix in ["service", ""] {
+        let root = tempfile::tempdir().unwrap();
+        let application = Application::configure(root.path().to_owned())
+            .with_config(configuration)
+            .with_routing(
+                Routing::default()
+                    .api_prefix(prefix)
+                    .api(|router: &mut Router| {
+                        router.prefix("nested").group(|router| {
+                            router.get("/api-probe", inspect_group)?;
+                            Ok(())
+                        })
+                    })
+                    .web(|router: &mut Router| {
+                        router.get("/web-probe", inspect_group)?;
+                        Ok(())
+                    })
+                    .routes(|router: &mut Router| {
+                        router
+                            .get("/api/ungrouped-probe", inspect_group)?
+                            .middleware_name("api");
+                        Ok(())
+                    }),
+            )
+            .create()
+            .unwrap();
+        let mut kernel = Kernel::new(application);
+        kernel.bootstrap().await.unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let service = transport.with_state(Arc::new(kernel)).into_make_service();
+        let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+        let api_uri = format!("/{prefix}/nested/api-probe");
+        let api_uri = format!("/{}", api_uri.trim_start_matches('/'));
+        for (path, expected) in [
+            (api_uri.as_str(), true),
+            ("/web-probe", false),
+            ("/api/ungrouped-probe", false),
+        ] {
+            let (headers, body) = send(address, path, "text/html").await;
+            assert!(headers.starts_with("HTTP/1.1 200 "), "{headers}");
+            assert_eq!(
+                serde_json::from_str::<Value>(&body).unwrap(),
+                json!({"uri": path, "expects_json": expected})
+            );
+        }
+        server.abort();
+        let _ = server.await;
+    }
 }
 
 #[tokio::test]

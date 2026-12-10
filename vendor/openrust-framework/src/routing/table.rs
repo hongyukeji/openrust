@@ -6,7 +6,15 @@ use serde::Serialize;
 
 use crate::url::Params;
 
+pub use super::current_route::CurrentRoute;
 use super::{HandlerId, RouteHandler, RouteUrlGenerator, UrlError, UrlResult};
+
+/// 路由文件注册时指定的中间件组。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Group {
+    Web,
+    Api,
+}
 
 /// 已装配路由的 HTTP 方法、URI 模板、处理器与中间件。
 #[derive(Debug, Clone, Serialize)]

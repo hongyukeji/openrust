@@ -1491,6 +1491,7 @@ impl Router {
             constraints.extend(group.constraints.clone());
         }
         let mut route = Route::new(uri, domain, handler, middleware, constraints)?;
+        route.file_group = self.groups.iter().rev().find_map(|group| group.file_group);
         for head in self.groups.iter().filter_map(|group| group.head.clone()) {
             route.with_head(head);
         }

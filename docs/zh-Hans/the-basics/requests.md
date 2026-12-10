@@ -303,7 +303,7 @@ async fn guide(request: Request) -> Response {
 }
 ```
 
-`wants_json()` 和 `wants_markdown()` 检查首个允许的媒体类型。`expects_json()` 也识别`Accept` 请求头缺失、为空或以通配符为首选的非 PJAX XMLHttpRequest。`is_json()` 检查请求正文的 `Content-Type`。
+`wants_json()` 和 `wants_markdown()` 检查首个允许的媒体类型。请求命中通过 `Routing::api` 注册的路由，或首选类型为 JSON 时，`expects_json()` 返回真。对于未携带 `X-Inertia` 的 XMLHttpRequest，没有可接受类型或首选通配符时也会返回真。`is_json()` 检查请求正文的 `Content-Type`。
 
 兼容入口 `get_acceptable_content_types()` 和 `format(...)` 继续使用第一个 `Accept` 请求头。兼容列表保留媒体参数和 `q=0` 的项。按客户端权重选择响应时使用 `acceptable_types()` 和 `prefers`。
 
