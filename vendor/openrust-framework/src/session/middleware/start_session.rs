@@ -3,7 +3,7 @@ use crate::{
         container::Container as _, http::Middleware, routing::UrlGenerator as _, session::Session,
     },
     http::{HttpError, HttpFuture, Method, Next, Request, Response, ResponseFlash},
-    session::{SessionError, SessionManager, session_manager::RequestSession},
+    session::{SessionError, SessionManager, session_manager::RequestSession, store::valid_id},
     support::facades::{Auth, Url, current_container},
     testing::TestSessionSeed,
 };
@@ -28,15 +28,20 @@ impl Middleware for StartSession {
                 return Err(SessionError::UnprotectedCookie.into());
             }
             let id = request.cookie_input(Some(manager.cookie_name()))?;
-            let id = id.as_ref().and_then(serde_json::Value::as_str);
+            let id = id
+                .as_ref()
+                .and_then(serde_json::Value::as_str)
+                .filter(|id| valid_id(id));
             let Some(mut session) = manager.build(request, id)? else {
                 return Ok(next.run(request).await);
             };
-            session.store.set_id(id)?;
+            if let Some(id) = id {
+                session.store.set_id(Some(id))?;
+            }
             let lock = manager
                 .lock(request.session_block, session.store.get_id())
                 .await?;
-            let response = handle_session(&manager, request, next, session).await;
+            let response = handle_session(&manager, request, next, session, id.is_some()).await;
             if let Some(lock) = lock {
                 let release = lock.release().await;
                 if response.is_ok() {
@@ -56,8 +61,9 @@ async fn handle_session(
         store: mut session,
         database_user,
     }: RequestSession,
+    resume: bool,
 ) -> Result<Response, HttpError> {
-    session.start().await?;
+    session.start_request(resume).await?;
     if let Some(TestSessionSeed(values)) = request.extensions_mut().remove::<TestSessionSeed>() {
         for (key, value) in values {
             session.put(&key, value)?;

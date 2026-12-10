@@ -99,6 +99,46 @@ impl Store {
         self.handler.gc(lifetime).await
     }
 
+    pub(super) async fn start_request(&mut self, resume: bool) -> SessionResult<()> {
+        let payload = if resume {
+            let payload = self.handler.read(&self.id).await?;
+            if payload.is_none() {
+                self.set_id(None)?;
+            }
+            payload
+        } else {
+            None
+        };
+        self.start_with_payload(payload)
+    }
+
+    fn start_with_payload(&mut self, payload: Option<Vec<u8>>) -> SessionResult<()> {
+        self.write_mode = if payload.is_some() {
+            Write::Existing
+        } else {
+            Write::New
+        };
+        if let Some(payload) = payload {
+            if payload.len() > MAX_PAYLOAD_BYTES {
+                return Err(SessionError::PayloadTooLarge);
+            }
+            if let Ok(mut attributes) = serde_json::from_slice::<Attributes>(&payload) {
+                if let Some(Value::Object(cache)) = attributes.remove(CACHE_PAYLOAD_KEY) {
+                    self.cache
+                        .lock()
+                        .expect("session cache poisoned")
+                        .extend(cache);
+                }
+                self.attributes.extend(attributes);
+            }
+        }
+        if self.token().is_none() {
+            self.regenerate_token()?;
+        }
+        self.started = true;
+        Ok(())
+    }
+
     /// Flashes input so it is available on the following request.
     pub fn flash_input(&mut self, input: Value) -> SessionResult<()> {
         self.flash("_old_input", input)
@@ -230,30 +270,7 @@ impl Session for Store {
                 return Ok(());
             }
             let payload = self.handler.read(&self.id).await?;
-            self.write_mode = if payload.is_some() {
-                Write::Existing
-            } else {
-                Write::New
-            };
-            if let Some(payload) = payload {
-                if payload.len() > MAX_PAYLOAD_BYTES {
-                    return Err(SessionError::PayloadTooLarge);
-                }
-                if let Ok(mut attributes) = serde_json::from_slice::<Attributes>(&payload) {
-                    if let Some(Value::Object(cache)) = attributes.remove(CACHE_PAYLOAD_KEY) {
-                        self.cache
-                            .lock()
-                            .expect("session cache poisoned")
-                            .extend(cache);
-                    }
-                    self.attributes.extend(attributes);
-                }
-            }
-            if self.token().is_none() {
-                self.regenerate_token()?;
-            }
-            self.started = true;
-            Ok(())
+            self.start_with_payload(payload)
         })
     }
 

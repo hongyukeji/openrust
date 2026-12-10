@@ -70,6 +70,8 @@ Session operations return a `Result` because a handle can outlive its request or
 
 `regenerate(true)` removes the previous ID from storage, preserves attributes and rotates the CSRF token. Use `invalidate()` to clear attributes and rotate the ID.
 
+When the session cookie points to an expired or missing record, the next HTTP request starts a fresh session with a new ID and CSRF token. A valid stored session keeps its ID even if its attributes are empty.
+
 When a request loads a session from the database, file, array, or Redis driver, its save updates the existing record. If that record has since been removed, the save leaves it absent. A request that starts a new session or regenerates its ID can create a record. Custom drivers can implement `SessionHandler::write_with_mode` to apply the same condition atomically for `Write::Existing`.
 
 ## Session Cache {#session-cache}

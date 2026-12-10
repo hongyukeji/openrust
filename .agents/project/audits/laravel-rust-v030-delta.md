@@ -88,7 +88,7 @@
 | [`4e628c2e`](https://github.com/laravel/rust-framework/commit/4e628c2eb7d02316bbbf653c366f68b03345bc68) | Keep PostgreSQL OIDs for typed NULLs and Decimal, and detect pinned test transactions (#1009) | 待核对 |  |
 | [`e3798fb8`](https://github.com/laravel/rust-framework/commit/e3798fb8649ac3b934aecc65a6edd5057697620b) | Read only PostgreSQL text types as a String (#999) | 待核对 |  |
 | [`6f0c7762`](https://github.com/laravel/rust-framework/commit/6f0c7762256583b611c2ad3949a8e709e4c32b2f) | Close connections that send no request (#437) | 待核对 |  |
-| [`8ce69635`](https://github.com/laravel/rust-framework/commit/8ce69635d22eb8f60131923089b6b7aa475aec03) | Mint a fresh session ID when the store has no entry (#1010) | 待核对 |  |
+| [`8ce69635`](https://github.com/laravel/rust-framework/commit/8ce69635d22eb8f60131923089b6b7aa475aec03) | Mint a fresh session ID when the store has no entry (#1010) | WSL2 定向已验收 | [会话记录缺失时轮换 ID](#会话记录缺失时轮换-id)。 |
 | [`eb0a7abd`](https://github.com/laravel/rust-framework/commit/eb0a7abda9bb998232ab8f8dc0c409dfa711f904) | Return 403 TokenMismatch with X-CSRF-Error header instead of 419 | WSL2 定向已验收 | [CSRF 403 验收](#csrf-403)。专项和最终平台复验继续。 |
 | [`bc754480`](https://github.com/laravel/rust-framework/commit/bc7544803dc5e9febf103a8125de768fa05aafab) | Don't upgrade the runner's MySQL when installing database clients | 待核对 |  |
 | [`3d6f457d`](https://github.com/laravel/rust-framework/commit/3d6f457d90e0366313433dd85f8cc7da8fb99a52) | Prepare the upgrade guide for v0.3.0 | 待核对 |  |
@@ -113,6 +113,14 @@ API 路由文件注册时自动加入前缀后备。应用可在同一组覆盖�
 WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework -p openrust --test api_prefix_boundary --test routing_shortcuts --test routing_groups --test routing_params --test routing_encoded_path --test routing_named --test routing_resolution --test route_catalog_lifecycle --test router_groups -j 2`，26 项通过。覆盖 TCP、应用测试请求、Artisan 路由清单及路由缓存重启。三语站点构建和两种部署路径的 12 项浏览器内容检查通过。`cargo fmt --all --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/fallback-v030-`。
 
 同平台执行 `cargo test --locked --offline -p openrust-framework -p openrust --features inertia,sanctum --test api_prefix_boundary --test inertia_errors --test route_catalog_lifecycle --test starter_testing -j 2`，17 项通过。根应用复验 Inertia 的缺页、共享会话状态和错误组件。最终平台随 REL-V01 复验。
+
+### 会话记录缺失时轮换 ID
+
+基于 `b55ee690d` 及本批实现，HTTP 的 `StartSession` 只尝试恢复格式有效的来访 ID。存储返回缺失时生成新的随机 ID 并按新会话保存。有效空会话保留原 ID，驱动读取失败沿用错误响应。恢复尝试在来访 ID 的会话锁内读取，保留并发保存与失效的行为。Cookie 驱动缺失、篡改或过期的载荷也会使指针换成新 ID。Null 驱动总是启动新会话。独立 `Store::start` 沿用显式 ID 的加载契约。 [固定框架差异](https://github.com/laravel/rust-framework/commit/8ce69635d22eb8f60131923089b6b7aa475aec03)
+
+WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test session_http --test session_database --test typed_session --test csrf --test session_devices --test session_authentication -j 2`。Docker MySQL、PostgreSQL 和 Redis 已连接，目标套件共报告 38 项通过。实际 HTTP 覆盖旧 ID 回访、文件清理、Cookie 载荷缺失、Redis 键过期与 MySQL 记录过期，基于 MySQL 存储及 Redis 锁复验并发和异常释放场景。独立存储处理器通过 SQLite、MySQL 和 PostgreSQL。三语站点构建、两种部署路径的 6 项浏览器内容检查和 `cargo fmt --all --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/session-id-v030-`。
+
+启用 `inertia,sanctum` 后执行 `cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test sanctum_authentication --test csrf --test session_authentication -j 2`，18 项通过，覆盖 SQLite 和 MySQL 的会话认证、SPA 和实际 Artisan 令牌清理。另用独占 Docker PostgreSQL 执行 `cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test sanctum_authentication -j 2 bearer_and_spa_over_http_with_postgres -- --ignored --exact`，1 项通过。最终平台复验归 REL-V01。
 
 ### 数据库接口迁移影响
 

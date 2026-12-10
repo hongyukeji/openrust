@@ -70,6 +70,8 @@ pub async fn show(session: Session) -> Result<String, HttpError> {
 
 `regenerate(true)` 刪除儲存中的舊 ID、保留工作階段屬性並輪替 CSRF 權杖。用 `invalidate()` 清除工作階段屬性並輪替 ID。
 
+工作階段 Cookie 指向已過期或不存在的記錄時，下次 HTTP 請求會啟動新的工作階段並簽發新的 ID 和 CSRF 權杖。儲存中仍有效的工作階段會繼續使用原 ID，即使工作階段屬性為空。
+
 請求從資料庫、檔案、陣列或 Redis 驅動程式載入工作階段後，儲存時只更新仍存在的記錄。記錄已刪除時，這次儲存會略過更新。新的工作階段或重新產生的 ID 可以建立記錄。自訂驅動程式可實作 `SessionHandler::write_with_mode`，對 `Write::Existing` 原子執行條件更新。
 
 ## 工作階段快取 {#session-cache}

@@ -496,8 +496,12 @@ async fn verify(driver: &'static str) {
     assert_ne!(rotated["token"], initial["token"]);
     assert_eq!(rotated["name"], "Ada");
     let replay_response = send(address, "read", aged_cookie).await;
-    let (_, replay) = read(&replay_response);
+    let (replay_cookie, replay) = read(&replay_response);
     assert!(replay["name"].is_null());
+    assert_ne!(replay["id"], aged["id"]);
+    assert_ne!(replay["id"], rotated["id"]);
+    let continued = send(address, "read", replay_cookie).await;
+    assert_eq!(read(&continued).1["id"], replay["id"]);
 
     let invalidated_response = send(address, "invalidate", rotated_cookie).await;
     let (invalidated_cookie, invalidated) = read(&invalidated_response);
@@ -517,6 +521,7 @@ async fn verify(driver: &'static str) {
             .unwrap();
         let expired_response = send(address, "read", invalidated_cookie).await;
         let (_, expired) = read(&expired_response);
+        assert_ne!(expired["id"], renewed["id"]);
         assert_ne!(expired["token"], renewed["token"]);
         db.statement("drop table sessions", &[]).await.unwrap();
         let unavailable = send(address, "read", invalidated_cookie).await;
@@ -553,7 +558,10 @@ async fn verify_in_flight_save(address: SocketAddr, invalidator: SocketAddr) {
     let completed = pending.await.unwrap();
     assert_eq!(read(&completed).1["name"], "Updated");
     let previous = send(address, "read", cookie).await;
-    assert!(read(&previous).1["name"].is_null());
+    let (_, previous) = read(&previous);
+    assert!(previous["name"].is_null());
+    assert_ne!(previous["id"], original["id"]);
+    assert_ne!(previous["id"], current["id"]);
     let current_response = send(invalidator, "read", current_cookie).await;
     assert_eq!(read(&current_response).1["id"], current["id"]);
 }
@@ -649,6 +657,7 @@ async fn cookie_sessions_round_trip_and_rotate_across_applications() {
     for cookies in [pointer.to_owned(), format!("{pointer}; {id}=tampered")] {
         let (_, fresh) = read(&send(second, "read", &cookies).await);
         assert!(fresh["name"].is_null());
+        assert_ne!(fresh["id"], state["id"]);
         assert_ne!(fresh["token"], state["token"]);
     }
 
@@ -671,6 +680,7 @@ async fn cookie_sessions_round_trip_and_rotate_across_applications() {
     let expired = encrypter.encrypt_string(&expired).unwrap();
     let (_, fresh) = read(&send(second, "read", &format!("{pointer}; {id}={expired}")).await);
     assert!(fresh["name"].is_null());
+    assert_ne!(fresh["id"], state["id"]);
     assert_ne!(fresh["token"], state["token"]);
     assert!(!root.path().join("sessions").exists());
     second_server.abort();
@@ -730,19 +740,20 @@ async fn file_sessions_persist_across_applications_and_prune_expired_files() {
             .set_modified(SystemTime::now() - Duration::from_secs(120))
             .unwrap();
     }
-    let (_, expired_response) = read(&send(second, "read", cookie).await);
+    let expired_response = send(second, "read", cookie).await;
+    let (cookie, expired_response) = read(&expired_response);
     assert!(expired_response["name"].is_null());
+    assert_ne!(expired_response["id"], rotated["id"]);
     assert_ne!(expired_response["token"], rotated["token"]);
-    assert!(
-        expired.exists(),
-        "the response should store a fresh session"
-    );
+    let fresh_file = directory.join(expired_response["id"].as_str().unwrap());
+    assert!(fresh_file.exists());
+    assert!(!expired.exists());
     assert!(!orphaned.exists());
     assert!(other.exists());
     let invalidated = send(second, "invalidate", cookie).await;
     let (cookie, invalidated) = read(&invalidated);
-    assert_ne!(invalidated["id"], rotated["id"]);
-    assert!(!expired.exists());
+    assert_ne!(invalidated["id"], expired_response["id"]);
+    assert!(!fresh_file.exists());
     fs::File::create(directory.join(invalidated["id"].as_str().unwrap()))
         .unwrap()
         .set_len(1024 * 1024 + 1)
@@ -761,7 +772,7 @@ async fn null_sessions_discard_changes_and_rotate_tokens_between_requests() {
     let (cookie, original) = read(&seeded);
     assert_eq!(original["name"], "Ada");
     let (_, next) = read(&send(address, "read", cookie).await);
-    assert_eq!(next["id"], original["id"]);
+    assert_ne!(next["id"], original["id"]);
     assert_ne!(next["token"], original["token"]);
     assert!(next["name"].is_null() && next["message"].is_null());
     assert!(!root.path().join("sessions").exists());
@@ -901,7 +912,15 @@ async fn redis_sessions_override_the_named_cache_connection_and_prefix() {
     .unwrap();
     let (_, expired) = read(&send(second, "read", cookie).await);
     assert!(expired["name"].is_null());
+    assert_ne!(expired["id"], rotated["id"]);
     assert_ne!(expired["token"], rotated["token"]);
+    assert_eq!(
+        sessions
+            .command("EXISTS", &[rotated_key.as_bytes()])
+            .await
+            .unwrap(),
+        RedisValue::Int(0)
+    );
     verify_in_flight_save(second, second).await;
     second_server.abort();
 }

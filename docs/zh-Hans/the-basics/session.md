@@ -70,6 +70,8 @@ pub async fn show(session: Session) -> Result<String, HttpError> {
 
 `regenerate(true)` 删除存储中的旧 ID、保留会话属性并轮换 CSRF 令牌。用 `invalidate()` 清空会话属性并轮换 ID。
 
+会话 Cookie 指向已经过期或不存在的记录时，下次 HTTP 请求会启动新会话并签发新的 ID 和 CSRF 令牌。存储中仍有效的会话会继续使用原 ID，即使会话属性为空。
+
 请求从数据库、文件、数组或 Redis 驱动加载会话后，保存时只更新仍存在的记录。记录已删除时，这次保存会跳过更新。新会话或重新生成的 ID 可以创建记录。自定义驱动可实现 `SessionHandler::write_with_mode`，对 `Write::Existing` 原子执行条件更新。
 
 ## 会话缓存 {#session-cache}
