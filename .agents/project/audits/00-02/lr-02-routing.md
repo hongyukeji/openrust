@@ -110,7 +110,9 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 对照固定 [`routing::table::Group`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L31)、[`Routing` 路由文件装配](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/files.rs#L15) 和 [`Request::expects_json`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/request.rs#L10)。`routing::Routing`、`routing::Group`、`routing::table::Group` 和 `routing::table::CurrentRoute` 对应上游公开路径。应用路由文件的组归属经路由登记传给当前匹配。`expects_json` 对 API 文件的匹配返回真，AJAX 回退读取 `X-Inertia`，在无可接受媒体类型或首选通配符时生效。`q=0` 仍从可接受列表排除，若排除后列表为空则使用上游 AJAX 回退。OpenRust 的 `is_api_request` 继续提供按应用配置前缀和 API 中间件识别的接口。
 
-基于 `0ab496d32` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test api_prefix_boundary --test request_input`，49 项通过。真实 TCP 覆盖 API 文件的自定义和空前缀、嵌套路由组、Web 文件、手动加 API 中间件的无组路由、未匹配请求的既有异常配置、`X-Inertia`、`X-PJAX` 和零权重 Accept。工作区格式、三语内容及站点构建、`/` 和 `/docs/` 的桌面与移动端验收均通过。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/negotiation-*.log`。Inertia／Sanctum 组合、macOS 本机及 REL-V01 继续验收。
+基于 `0ab496d32` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test api_prefix_boundary --test request_input`，49 项通过。真实 TCP 覆盖 API 文件的自定义和空前缀、嵌套路由组、Web 文件、手动加 API 中间件的无组路由、未匹配请求的既有异常配置、`X-Inertia`、`X-PJAX` 和零权重 Accept。工作区格式、三语内容及站点构建、`/` 和 `/docs/` 的桌面与移动端验收均通过。
+
+固定 `8efbac6ac` 在相同平台执行 `cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test api_prefix_boundary --test inertia_validation --test auth_page_discovery`，10 项通过，覆盖实际 TCP API 边界、认证页面发现与应用隔离、Inertia 错误包和会话回传。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/negotiation-*.log`。macOS 本机及 REL-V01 继续验收。
 
 ## 按处理器生成 URL
 
