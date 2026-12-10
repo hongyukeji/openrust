@@ -129,11 +129,17 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | 公开契约 | 当前入口与影响 | 待执行的实际消费者 |
 | --- | --- | --- |
 | 模块级迁移声明与扩展交付 | `build.rs` 生成根应用的编译条目，经 `database::migrations::entries()` 交给 `ApplicationBuilder::with_migrations`。根用户迁移使用 `MigrationContext`。扩展 Provider 有 `load_migrations_from` 和编译资源入口，Webhook 与内容审核复用 `compiled_migration_assets!`。迁移声明、安装发布和生成文件需一起核对。 | 根应用 Artisan 创建、执行、回滚和 Schema dump。安装后的独立扩展重新发现并执行 Rust 迁移。 |
-| 执行与结果类型 | `Connection::query`、`Transaction::query`、托管连接上的 `query!` 与 `into_query` 使用不带驱动参数的 `Query`。语句返回 `QueryResult`，结果集返回 `ResultSet`。查询行 `AnyRow` 与已有 `Row` 的合并待续，原生 SQLx 入口仍公开。 | [统一查询执行类型](#统一查询执行类型)已通过三库。行类型和原生入口迁移后复验 `database_sql`、类型化游标和 eager load。 |
+| 执行与结果类型 | `Connection::query`、`Transaction::query`、托管连接上的 `query!` 与 `into_query` 使用不带驱动参数的 `Query`。语句返回 `QueryResult`，结果集返回 `ResultSet`。普通查询、托管查询和模型装配统一使用 `Row`。 | [统一查询执行类型](#统一查询执行类型)及[统一数据库行](#统一数据库行)已通过三库。原生入口迁移后复验 `database_sql`、类型化游标和 eager load。 |
 | 原生连接、选项与错误 | `database::sqlx`、`Db::connection_for`、`Connection::typed`、`TypedConnection::acquire` 和 `Transaction::native` 公开 SQLx 类型。框架连接池和测试库分配使用各驱动选项。钱包工具的独立 SQLx 依赖按该应用自己的接口核对。 | `database_testing`、`database_seeding`、原生连接租借和失败释放。用 SQLite 文件及 Docker PostgreSQL、MySQL 验证池与事务行为。 |
 | 读写路由 | 连接工厂以 `true` 作为 `sticky` 省略值。`first_or_create` 和 `update_or_create` 在写库查找。 | [读写路由与模型创查](#读写路由与模型创查)已覆盖显式关闭 sticky、作用域切换、事务内外和副本滞后。 |
 
 PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Decimal 的驱动改动各自保留逐项验收状态。
+
+### 统一数据库行
+
+基于 `6e204d659`。`Query`、`ResultSet`、`FromRow`、模型及关联派生统一使用 `Row`。`try_get` 按列名或从零开始的位置读取，`column_names()` 保留原顺序与重复名称。托管查询逐列解码，整行读取的 `columns()` 可返回解码错误。Activitylog、Pulse 和 Passport 的整行消费者已迁移。普通查询沿用已有整行解码时机。旧版 `origin/v0.x` 使用 SeaORM 的 `QueryResult::try_get` 作为类型化读取入口。[固定上游行类型](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/row.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test database_query_template --test database_raw_expression --test pagination -j 2 --no-run` 构建后，SQLite、Docker MySQL、Docker PostgreSQL 共 21 项通过。三库覆盖普通查询和托管查询读取、重复列、SQL NULL、缺列及实际 HTTP 分页。PostgreSQL 另复验同一行中有无法解码的列时，其余列仍可读取。`cargo check --locked --offline -p openrust-pulse -p openrust-activitylog -p openrust-passport --tests -j 2`、三语站点构建、两种部署路径的 6 项浏览器检查及 Rust 格式检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-row-v030-`。
 
 ### 统一查询执行类型
 

@@ -1,10 +1,10 @@
 use std::{
-    fmt,
+    borrow::Cow,
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
 };
 
 use sqlx::{
-    Column as _, ColumnIndex, Row, TypeInfo as _, ValueRef as _, mysql::MySqlRow, postgres::PgRow,
+    Column as _, Row as SqlxRow, TypeInfo as _, ValueRef as _, mysql::MySqlRow, postgres::PgRow,
     sqlite::SqliteRow,
 };
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
@@ -12,87 +12,98 @@ use ulid::Ulid;
 use uuid::Uuid;
 
 use crate::{
-    database::{Connection, CursorValueKind, DatabaseError, DatabaseResult, Value, value},
+    database::{Connection, CursorValueKind, DatabaseError, DatabaseResult, Row, Value, value},
     numeric::Decimal,
 };
 
-/// 由数据库驱动读取的结果行。在读取某列时才解码该列。
-#[non_exhaustive]
-pub enum AnyRow {
+pub(in crate::database) enum DriverRow {
     Postgres(PgRow),
     MySql(MySqlRow),
     Sqlite(SqliteRow),
 }
 
-impl From<PgRow> for AnyRow {
-    fn from(row: PgRow) -> Self {
-        Self::Postgres(row)
-    }
+macro_rules! driver_rows {
+    ($($driver:ident($row:ty)),+ $(,)?) => {
+        $(impl From<$row> for DriverRow {
+            fn from(row: $row) -> Self {
+                Self::$driver(row)
+            }
+        })+
+    };
 }
 
-impl From<MySqlRow> for AnyRow {
-    fn from(row: MySqlRow) -> Self {
-        Self::MySql(row)
-    }
-}
-
-impl From<SqliteRow> for AnyRow {
-    fn from(row: SqliteRow) -> Self {
-        Self::Sqlite(row)
-    }
-}
-
-impl fmt::Debug for AnyRow {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("AnyRow")
-            .field("columns", &self.len())
-            .finish_non_exhaustive()
-    }
-}
+driver_rows!(Postgres(PgRow), MySql(MySqlRow), Sqlite(SqliteRow));
 
 /// 结果行的列名或从零开始的列序号。
-pub enum QueryColumn<'a> {
-    Index(usize),
-    Name(&'a str),
+#[derive(Debug)]
+pub enum ColumnIndex<'a> {
+    Position(usize),
+    Name(Cow<'a, str>),
 }
 
-impl From<usize> for QueryColumn<'_> {
+impl From<usize> for ColumnIndex<'_> {
     fn from(index: usize) -> Self {
-        Self::Index(index)
+        Self::Position(index)
     }
 }
 
-impl<'a> From<&'a str> for QueryColumn<'a> {
+impl<'a> From<&'a str> for ColumnIndex<'a> {
     fn from(name: &'a str) -> Self {
-        Self::Name(name)
+        Self::Name(name.into())
     }
 }
 
-impl AnyRow {
-    pub fn len(&self) -> usize {
+impl From<String> for ColumnIndex<'_> {
+    fn from(name: String) -> Self {
+        Self::Name(name.into())
+    }
+}
+
+macro_rules! dispatch_row {
+    ($source:expr, $row:ident => $operation:expr) => {
+        match $source {
+            DriverRow::Postgres($row) => $operation,
+            DriverRow::MySql($row) => $operation,
+            DriverRow::Sqlite($row) => $operation,
+        }
+    };
+}
+
+impl DriverRow {
+    pub(in crate::database) fn len(&self) -> usize {
+        dispatch_row!(self, row => row.len())
+    }
+
+    pub(in crate::database) fn column_names(&self) -> Vec<&str> {
+        dispatch_row!(self, row => row.columns().iter().map(|column| column.name()).collect())
+    }
+
+    pub(in crate::database) fn index_of(&self, name: &str) -> Option<usize> {
+        dispatch_row!(self, row => row.columns().iter().position(|column| column.name() == name))
+    }
+
+    pub(in crate::database) fn read(&self, index: usize) -> DatabaseResult<Value> {
         match self {
-            Self::Postgres(row) => row.len(),
-            Self::MySql(row) => row.len(),
-            Self::Sqlite(row) => row.len(),
+            Self::Postgres(row) => read_column(row, index, Value::Null, value::postgres_value),
+            Self::MySql(row) => read_column(row, index, Value::Null, value::mysql_value),
+            Self::Sqlite(row) => read_column(row, index, Value::Null, value::sqlite_value),
         }
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
-    pub fn try_get<'a, T: QueryDecode>(
-        &self,
-        column: impl Into<QueryColumn<'a>>,
-    ) -> DatabaseResult<T> {
-        let column = column.into();
-        let value = match self {
-            Self::Postgres(row) => read_value(row, column, value::postgres_value),
-            Self::MySql(row) => read_value(row, column, value::mysql_value),
-            Self::Sqlite(row) => read_value(row, column, value::sqlite_value),
-        }?;
-        T::decode_query_value(value)
+    pub(in crate::database) fn materialize(&self) -> DatabaseResult<Vec<(String, Value)>> {
+        self.column_names()
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| {
+                let value = self
+                    .read(index)
+                    .map_err(|source| DatabaseError::ColumnDecode {
+                        column: name.to_owned(),
+                        source: Box::new(source),
+                    })?;
+                Ok((name.to_owned(), value))
+            })
+            .collect()
     }
 
     pub(in crate::database) fn cursor_value(
@@ -120,15 +131,14 @@ impl AnyRow {
     }
 }
 
-fn read_cursor_column<R: Row>(
+fn read_cursor_column<R: SqlxRow>(
     row: &R,
     name: &str,
     position: Option<usize>,
     decode: impl FnOnce(&R, usize, &str) -> DatabaseResult<(Value, Option<CursorValueKind>)>,
 ) -> DatabaseResult<(Value, Option<CursorValueKind>)>
 where
-    usize: ColumnIndex<R>,
-    for<'a> &'a str: ColumnIndex<R>,
+    usize: sqlx::ColumnIndex<R>,
 {
     // 驱动按名取值可能从同名投影中任选一列，游标需要唯一的列位置。
     let position = match position {
@@ -142,41 +152,18 @@ where
                 .ordinal()
         }
     };
-    read_column(
-        row,
-        QueryColumn::Index(position),
-        (Value::Null, None),
-        decode,
-    )
+    read_column(row, position, (Value::Null, None), decode)
 }
 
-fn read_value<R: Row>(
+fn read_column<R: SqlxRow, T>(
     row: &R,
-    column: QueryColumn<'_>,
-    decode: impl FnOnce(&R, usize, &str) -> DatabaseResult<Value>,
-) -> DatabaseResult<Value>
-where
-    usize: ColumnIndex<R>,
-    for<'a> &'a str: ColumnIndex<R>,
-{
-    read_column(row, column, Value::Null, decode)
-}
-
-fn read_column<R: Row, T>(
-    row: &R,
-    column: QueryColumn<'_>,
+    index: usize,
     null: T,
     decode: impl FnOnce(&R, usize, &str) -> DatabaseResult<T>,
 ) -> DatabaseResult<T>
 where
-    usize: ColumnIndex<R>,
-    for<'a> &'a str: ColumnIndex<R>,
+    usize: sqlx::ColumnIndex<R>,
 {
-    let index = match column {
-        QueryColumn::Index(index) => index.index(row),
-        QueryColumn::Name(name) => name.index(row),
-    }
-    .map_err(DatabaseError::driver("resolve neutral query column"))?;
     let raw = row
         .try_get_raw(index)
         .map_err(DatabaseError::driver("read neutral query column"))?;
@@ -196,14 +183,14 @@ pub trait QueryDecode: Sized {
 
 /// 从 SQL 查询读取的行装配一个应用类型。
 pub trait FromRow: Sized {
-    fn from_row(row: &AnyRow) -> DatabaseResult<Self>;
+    fn from_row(row: &Row) -> DatabaseResult<Self>;
 
     #[doc(hidden)]
     fn __read_from(&mut self, _connection: &Connection) {}
 }
 
 impl<T: QueryDecode> FromRow for T {
-    fn from_row(row: &AnyRow) -> DatabaseResult<Self> {
+    fn from_row(row: &Row) -> DatabaseResult<Self> {
         if row.len() != 1 {
             return Err(DatabaseError::InvalidScalar);
         }

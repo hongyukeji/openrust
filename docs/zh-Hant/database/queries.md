@@ -1007,12 +1007,14 @@ let rows = query.after_query(|rows| Ok(rows)).get_rows().await?;
 
 呼叫 `into_query()` 會消費建構器，並以 `Query` 執行其中的 `SELECT`。模型建構器會在轉換前套用全域作用域和預設關聯計數。轉換時會解析連線、套用 `before_query`，並編譯 SQL 和繫結參數。回傳的查詢會在執行時回報錯誤。由交易建構的查詢會借用該交易，直到查詢被消費。
 
+受管理的查詢和 `FromRow` 共用 `Row`。用 `try_get::<T>("name")` 或 `try_get::<T>(0usize)` 解碼單欄，用 `Option<T>` 讀取 SQL `NULL`。`column_names()` 保留原始欄位順序與重複名稱。用 `columns()?` 讀取所有欄位的值。任一欄位無法解碼時，`columns()` 會傳回該錯誤。
+
 轉換後的查詢會攜帶建構器的參數。原始 SQL 子句中尚未繫結的佔位符可用 `bind` 補齊。可用 `select`、`select_as` 或 `cursor` 讀取原生結果，用 `use_write_connection` 將讀取送往寫入連線。轉換支援 SQLite、PostgreSQL、MySQL 和 MariaDB。SQL Server 使用建構器的 `get_rows` 或 `cursor_rows`。
 
 ```rust
-use openrust::database::{AnyRow, Connection, DatabaseResult, query::col};
+use openrust::database::{Row, Connection, DatabaseResult, query::col};
 
-pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<AnyRow>> {
+pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<Row>> {
     connection
         .table("users")
         .select(["id", "email"])

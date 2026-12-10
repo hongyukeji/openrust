@@ -1005,7 +1005,7 @@ async fn mysql_expired_envelope_and_other_application_reject_even_matching_rows_
         other
             .db
             .table(table)
-            .insert(&[row.columns().iter().cloned().collect()])
+            .insert(&[row.columns().unwrap().iter().cloned().collect()])
             .await
             .unwrap();
     }
@@ -1500,7 +1500,7 @@ async fn mysql_refresh_rejects_wrong_client_expiry_corruption_and_other_applicat
     other
         .db
         .table("oauth_clients")
-        .insert(&[row.columns().iter().cloned().collect()])
+        .insert(&[row.columns().unwrap().iter().cloned().collect()])
         .await
         .unwrap();
     let cross = other

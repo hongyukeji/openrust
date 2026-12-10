@@ -1,4 +1,4 @@
-use crate::database::{AnyRow, Connection, DatabaseResult, Value};
+use crate::database::{Connection, DatabaseResult, Row, Value};
 
 use super::{
     super::{
@@ -232,7 +232,7 @@ impl ModelState {
     }
 
     #[doc(hidden)]
-    pub fn __from_query_row(row: &AnyRow, columns: &[&str]) -> DatabaseResult<Self> {
+    pub fn __from_query_row(row: &Row, columns: &[&str]) -> DatabaseResult<Self> {
         let attributes = columns
             .iter()
             .map(|&column| Ok((column.to_owned(), row.try_get::<Value>(column)?)))

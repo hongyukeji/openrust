@@ -208,7 +208,10 @@ fn metrics(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                 let stored = pulse
                     .aggregate(kind, &aggregates, interval, Some(order), "desc", limit)
                     .await?;
-                let mut rows: Vec<_> = stored.into_iter().map(row).collect();
+                let mut rows = stored
+                    .into_iter()
+                    .map(row)
+                    .collect::<crate::Result<Vec<_>>>()?;
                 if is_usage {
                     let keys: Vec<_> = rows
                         .iter()
@@ -238,7 +241,11 @@ fn metrics(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                 let rows = pulse
                     .aggregate_types(&cache_types, "count", interval, None, "desc", 101)
                     .await?;
-                Ok(Value::Array(rows.into_iter().map(row).collect()))
+                Ok(Value::Array(
+                    rows.into_iter()
+                        .map(row)
+                        .collect::<crate::Result<Vec<_>>>()?,
+                ))
             })
             .await?;
             cards.insert("cache".into(), keys.value);
@@ -380,7 +387,7 @@ async fn servers(
     let mut visible_graphs = serde_json::Map::new();
     let mut systems = Vec::new();
     for system in pulse.values("system", None).await? {
-        let mut system = row(system);
+        let mut system = row(system)?;
         let timestamp = system["timestamp"].as_i64().unwrap_or_default();
         if let Some(microseconds) = ignore_after
             && i128::from(timestamp) * 1_000_000 + microseconds
@@ -449,9 +456,9 @@ fn server_max_age(value: &Value) -> crate::Result<i128> {
     Ok(duration.total_microseconds())
 }
 
-fn row(row: openrust::database::Row) -> serde_json::Value {
-    serde_json::Value::Object(
-        row.columns()
+fn row(row: openrust::database::Row) -> crate::Result<serde_json::Value> {
+    Ok(serde_json::Value::Object(
+        row.columns()?
             .iter()
             .map(|(k, v)| {
                 use openrust::database::Value as Sql;
@@ -473,7 +480,7 @@ fn row(row: openrust::database::Row) -> serde_json::Value {
                 )
             })
             .collect(),
-    )
+    ))
 }
 
 impl From<crate::Error> for HttpError {

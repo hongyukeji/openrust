@@ -590,7 +590,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
         let Some(row) = row else {
             return Ok(());
         };
-        let mut attributes: Attributes = row.into_columns().into_iter().collect();
+        let mut attributes: Attributes = row.into_columns()?.into_iter().collect();
         let metadata = R::metadata();
         let key = attributes
             .get(metadata.primary_key)

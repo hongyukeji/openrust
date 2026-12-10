@@ -2,7 +2,7 @@ use std::{fmt, marker::PhantomData, ops::Deref, sync::Arc};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::database::{AnyRow, DatabaseError, DatabaseResult, QueryDecode, Value};
+use crate::database::{DatabaseError, DatabaseResult, QueryDecode, Row, Value};
 
 use super::{Attributes, Column, FillValue, Model, Morph, MorphType, relations::Pivot};
 
@@ -18,7 +18,7 @@ pub trait JoinRow: Clone + Serialize + Send + Sync + 'static {
     const __UPDATED_AT: Option<&'static str>;
 
     #[doc(hidden)]
-    fn __from_row(row: &AnyRow) -> DatabaseResult<Self>;
+    fn __from_row(row: &Row) -> DatabaseResult<Self>;
 
     #[doc(hidden)]
     fn __from_pivot(pivot: &Pivot) -> DatabaseResult<Self>;
@@ -51,7 +51,7 @@ impl<E: Morph> MorphKey<E> {
 
 impl<E: Morph<Key: QueryDecode>> MorphKey<E> {
     #[doc(hidden)]
-    pub fn __decode(row: &AnyRow, kind: &str, key: &str) -> DatabaseResult<Self> {
+    pub fn __decode(row: &Row, kind: &str, key: &str) -> DatabaseResult<Self> {
         Ok(Self {
             morph: row.try_get(kind)?,
             key: row.try_get(key)?,

@@ -448,7 +448,7 @@ struct TypedCursorProjection {
 struct JoinedCursorProjection(i64);
 
 impl openrust::database::FromRow for JoinedCursorProjection {
-    fn from_row(row: &openrust::database::AnyRow) -> DatabaseResult<Self> {
+    fn from_row(row: &openrust::database::Row) -> DatabaseResult<Self> {
         assert_eq!(row.len(), 5);
         row.try_get(0usize).map(Self)
     }

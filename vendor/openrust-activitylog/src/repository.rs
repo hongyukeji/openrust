@@ -304,7 +304,7 @@ impl ActivityQuery {
     }
 }
 fn decode(row: &Row) -> Result<ActivityRecord> {
-    decode_attributes(&row.columns().iter().cloned().collect())
+    decode_attributes(&row.columns()?.iter().cloned().collect())
 }
 pub(crate) fn decode_attributes(row: &BTreeMap<String, Value>) -> Result<ActivityRecord> {
     let text = |key: &str| match row.get(key) {

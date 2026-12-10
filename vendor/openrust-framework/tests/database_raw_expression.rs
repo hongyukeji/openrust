@@ -41,7 +41,7 @@ struct RoutedCursor {
 struct AcceptedId(i64);
 
 impl openrust::database::FromRow for AcceptedId {
-    fn from_row(row: &openrust::database::AnyRow) -> DatabaseResult<Self> {
+    fn from_row(row: &openrust::database::Row) -> DatabaseResult<Self> {
         let id = row.try_get("id")?;
         if id == 2 {
             return Err(DatabaseError::InvalidQuery("查询解码拒绝第二行"));

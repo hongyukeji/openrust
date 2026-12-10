@@ -61,8 +61,8 @@ pub(crate) use transaction::{Scope as TransactionScope, capture_scope, restore_s
 #[doc(hidden)]
 pub use typed_query::template::{__decode_enum, __query_enum, __query_json};
 pub use typed_query::template::{
-    __query_default_connection, AnyRow, FromRow, Json, JsonElement, Query, QueryColumn,
-    QueryDecode, QueryParameter, QueryResult, QueryValue, ResultSet,
+    __query_default_connection, ColumnIndex, FromRow, Json, JsonElement, Query, QueryDecode,
+    QueryParameter, QueryResult, QueryValue, ResultSet,
 };
 pub use typed_query::{TypedQuery, TypedQueryBackend, TypedResultSet};
 
@@ -227,6 +227,11 @@ pub enum DatabaseError {
     },
     InvalidNamedBindings(&'static str),
     UnsupportedColumnType(String),
+    ColumnDecode {
+        column: String,
+        source: Box<DatabaseError>,
+    },
+    RowDecode(std::sync::Arc<DatabaseError>),
     Unavailable(crate::contracts::container::BindingResolutionError),
     Driver {
         operation: &'static str,
@@ -412,6 +417,10 @@ impl std::fmt::Display for DatabaseError {
             Self::UnsupportedColumnType(kind) => {
                 write!(formatter, "unsupported database column type {kind}")
             }
+            Self::ColumnDecode { column, source } => {
+                write!(formatter, "无法读取数据库列 {column:?}：{source}")
+            }
+            Self::RowDecode(source) => std::fmt::Display::fmt(source, formatter),
             Self::Unavailable(_) => {
                 formatter.write_str("application database manager is unavailable")
             }
@@ -430,6 +439,8 @@ impl std::error::Error for DatabaseError {
             Self::QueryDate(source) => Some(source),
             Self::SearchEngine(source) => Some(source.cause()),
             Self::RelationQuery(source) | Self::Subquery(source) => Some(source.as_ref()),
+            Self::ColumnDecode { source, .. } => Some(source.as_ref()),
+            Self::RowDecode(source) => Some(source.as_ref()),
             Self::QueryBinding(source) => Some(source.as_ref()),
             Self::Translation(source) => Some(source.as_ref()),
             Self::MigrationFailed { source, .. } | Self::SeederFailed { source, .. } => {

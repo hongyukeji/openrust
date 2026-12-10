@@ -3535,6 +3535,7 @@ async fn postgres_transaction_pool_binds_without_named_statements() {
         .unwrap();
     assert_eq!(
         row.columns()
+            .unwrap()
             .iter()
             .map(|(_, value)| value)
             .collect::<Vec<_>>(),

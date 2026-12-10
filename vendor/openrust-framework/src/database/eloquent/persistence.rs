@@ -686,7 +686,7 @@ async fn read_inserted_row<M: Model>(
             .await?
             .ok_or(DatabaseError::ModelNotFound(table_name))?
     };
-    let attributes: Attributes = row.into_columns().into_iter().collect();
+    let attributes: Attributes = row.into_columns()?.into_iter().collect();
     // 在提交插入前用公开字段类型检验数据库返回值。
     M::__hydrate(ModelState::hydrated_attributes(
         attributes.clone(),
@@ -1217,7 +1217,7 @@ async fn change_counters_in_transaction<M: Model>(
         .first_row()
         .await?
         .ok_or(DatabaseError::ModelNotFound(table))?
-        .into_columns();
+        .into_columns()?;
     let (raw, computed) = row.split_at(row.len() - columns.len());
     let attributes = raw.iter().cloned().collect();
     let mut assignments = super::Attributes::new();
@@ -1299,7 +1299,7 @@ async fn change_counters_in_transaction<M: Model>(
         .first_row()
         .await?
         .ok_or(DatabaseError::ModelNotFound(table))?
-        .into_columns()
+        .into_columns()?
         .into_iter()
         .collect();
     let state = model.state_mut();
@@ -1342,8 +1342,9 @@ async fn refresh_saved_attributes<M: Model>(
     query
         .first_row()
         .await?
-        .map(|row| row.into_columns().into_iter().collect())
-        .ok_or(DatabaseError::ModelNotFound(persistence_table(model)))
+        .ok_or(DatabaseError::ModelNotFound(persistence_table(model)))?
+        .into_columns()
+        .map(|columns| columns.into_iter().collect())
 }
 
 async fn finish_save<M: Model>(

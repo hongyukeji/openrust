@@ -1007,12 +1007,14 @@ let rows = query.after_query(|rows| Ok(rows)).get_rows().await?;
 
 Call `into_query()` to consume a builder and run its `SELECT` as a `Query`. Model builders apply global scopes and default relation counts before conversion. The conversion resolves the connection, applies `before_query`, and compiles the SQL and its bindings. The returned query reports errors when executed. A query built from a transaction borrows that transaction until the query is consumed.
 
+Managed queries and `FromRow` use `Row`. Use `try_get::<T>("name")` or `try_get::<T>(0usize)` to decode one column, and use `Option<T>` for SQL `NULL`. `column_names()` preserves the order and repeated names of the selected columns. Use `columns()?` to read all values. If one column cannot be decoded, `columns()` returns that error.
+
 The converted query carries the builder's parameters. Use `bind` for a remaining placeholder in a raw clause. Use `select`, `select_as`, or `cursor` to read native rows, and `use_write_connection` to route a read to the writer. The conversion supports SQLite, PostgreSQL, MySQL, and MariaDB. For SQL Server, use the builder’s `get_rows` or `cursor_rows` methods.
 
 ```rust
-use openrust::database::{AnyRow, Connection, DatabaseResult, query::col};
+use openrust::database::{Row, Connection, DatabaseResult, query::col};
 
-pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<AnyRow>> {
+pub async fn active_users(connection: &Connection) -> DatabaseResult<Vec<Row>> {
     connection
         .table("users")
         .select(["id", "email"])

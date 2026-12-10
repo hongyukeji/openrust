@@ -1498,7 +1498,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         }
 
         impl ::openrust::database::FromRow for #name {
-            fn from_row(row: &::openrust::database::AnyRow) -> ::openrust::database::DatabaseResult<Self> {
+            fn from_row(row: &::openrust::database::Row) -> ::openrust::database::DatabaseResult<Self> {
                 let state = #framework::ModelState::__from_query_row(row, Self::__MODEL_COLUMNS)?;
                 <Self as ::openrust::model::Model>::__hydrate(state)
             }

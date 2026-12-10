@@ -2164,7 +2164,7 @@ impl<'connection> Builder<'connection> {
                 }
                 let (sql, bindings) = self.compile(None)?;
                 let mut rows = self.execute(&sql, &bindings).await?;
-                self.remove_group_rank(&mut rows);
+                self.remove_group_rank(&mut rows)?;
                 let rows = self.apply_after_query_callbacks(rows)?;
                 let (batch, length) = map(rows).await?;
                 let length = length as u64;
@@ -2202,7 +2202,7 @@ impl<'connection> Builder<'connection> {
         self.prepare_execution()?;
         let (sql, bindings) = self.compile(None)?;
         let mut rows = self.execute(&sql, &bindings).await?;
-        self.remove_group_rank(&mut rows);
+        self.remove_group_rank(&mut rows)?;
         self.apply_after_query_callbacks(rows)
     }
 
@@ -2242,7 +2242,7 @@ impl<'connection> Builder<'connection> {
             };
             while let Some(mut row) = rows.try_next().await? {
                 if grouped {
-                    row.remove_last_column();
+                    row.remove_last_column()?;
                 }
                 let mut mapped = vec![row];
                 for callback in &callbacks { mapped = callback(mapped)?; }
@@ -2252,10 +2252,11 @@ impl<'connection> Builder<'connection> {
         ))
     }
 
-    fn remove_group_rank(&self, rows: &mut [Row]) {
+    fn remove_group_rank(&self, rows: &mut [Row]) -> DatabaseResult<()> {
         if self.group_limit.is_some() {
-            rows.iter_mut().for_each(Row::remove_last_column);
+            rows.iter_mut().try_for_each(Row::remove_last_column)?;
         }
+        Ok(())
     }
 
     fn compile_group_limit(
@@ -3289,7 +3290,7 @@ fn first_value(rows: Vec<Row>) -> DatabaseResult<Value> {
 fn projected_values(rows: Vec<Row>, output: &str) -> DatabaseResult<Vec<Value>> {
     rows.into_iter()
         .map(|row| {
-            row.into_columns()
+            row.into_columns()?
                 .into_iter()
                 .rfind(|(name, _)| name == output)
                 .map(|(_, value)| value)
@@ -3311,7 +3312,7 @@ fn pluck_alias(column: &str) -> Option<&str> {
 }
 
 fn pluck_column<'a>(row: &'a Row, output: &str) -> DatabaseResult<&'a Value> {
-    row.columns()
+    row.columns()?
         .iter()
         .rfind(|(name, _)| name == output)
         .map(|(_, value)| value)
@@ -3335,7 +3336,7 @@ fn aggregate_value(rows: Vec<Row>) -> DatabaseResult<Option<Value>> {
     rows.into_iter()
         .next()
         .map(|row| {
-            row.into_columns()
+            row.into_columns()?
                 .into_iter()
                 .rfind(|(name, _)| name.eq_ignore_ascii_case("aggregate"))
                 .map(|(_, value)| value)

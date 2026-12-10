@@ -4,8 +4,8 @@ use futures_util::TryStreamExt as _;
 use sqlx::{Database, MySql, Postgres, SqlSafeStr, Sqlite};
 
 use crate::database::{
-    Connection, DatabaseCursor, DatabaseError, DatabaseResult, Db, Transaction, TypedConnection,
-    Value, events::TypedQueryBinding,
+    Connection, DatabaseCursor, DatabaseError, DatabaseResult, Db, Row, Transaction,
+    TypedConnection, Value, events::TypedQueryBinding,
 };
 
 use super::{Source, TypedQuery};
@@ -22,7 +22,8 @@ pub use parameter::__query_enum;
 pub use parameter::{QueryParameter, QueryValue};
 #[doc(hidden)]
 pub use row::__decode_enum;
-pub use row::{AnyRow, FromRow, Json, QueryColumn, QueryDecode};
+pub(in crate::database) use row::DriverRow;
+pub use row::{ColumnIndex, FromRow, Json, QueryDecode};
 
 const UNSUPPORTED_DRIVER: DatabaseError =
     DatabaseError::UnsupportedOperation("SQL 模板需要 SQLx 驱动");
@@ -181,7 +182,7 @@ impl<'a> Query<'a> {
 
     pub(in crate::database) fn row_mapper<T: FromRow>(
         &self,
-    ) -> impl Fn(&AnyRow) -> DatabaseResult<T> + use<T> {
+    ) -> impl Fn(&Row) -> DatabaseResult<T> + use<T> {
         let connection = dispatch!(
             &self.0,
             query => Some(query.source.connection().clone()),
@@ -257,16 +258,16 @@ impl<'a> Query<'a> {
         dispatch!(self.0, query => query.retry_on_lost_connection().into(), error => Self::failed(error))
     }
 
-    pub async fn select(self) -> DatabaseResult<Vec<AnyRow>> {
-        dispatch!(self.0, query => Ok(query.select().await?.into_iter().map(AnyRow::from).collect()), error => Err(error))
+    pub async fn select(self) -> DatabaseResult<Vec<Row>> {
+        dispatch!(self.0, query => Ok(query.select().await?.into_iter().map(Row::from_driver).collect()), error => Err(error))
     }
 
     pub(in crate::database) async fn column_names(self) -> DatabaseResult<Vec<String>> {
         dispatch!(self.0, query => query.column_names().await, error => Err(error))
     }
 
-    pub async fn select_one(self) -> DatabaseResult<Option<AnyRow>> {
-        dispatch!(self.0, query => Ok(query.select_one().await?.map(AnyRow::from)), error => Err(error))
+    pub async fn select_one(self) -> DatabaseResult<Option<Row>> {
+        dispatch!(self.0, query => Ok(query.select_one().await?.map(Row::from_driver)), error => Err(error))
     }
 
     pub async fn scalar<T: QueryDecode>(self) -> DatabaseResult<Option<T>> {
@@ -299,13 +300,13 @@ impl<'a> Query<'a> {
 
     pub async fn select_result_sets(self) -> DatabaseResult<Vec<ResultSet>> {
         dispatch!(self.0, query => Ok(query.select_result_sets().await?.into_iter().map(|set| ResultSet {
-            rows: set.rows.into_iter().map(Into::into).collect(),
+            rows: set.rows.into_iter().map(Row::from_driver).collect(),
             result: set.result.into(),
         }).collect()), error => Err(error))
     }
 
-    pub fn cursor(self) -> DatabaseCursor<'a, AnyRow> {
-        dispatch!(self.0, query => Box::pin(query.cursor().map_ok(AnyRow::from)), error => Box::pin(futures_util::stream::once(async { Err(error) })))
+    pub fn cursor(self) -> DatabaseCursor<'a, Row> {
+        dispatch!(self.0, query => Box::pin(query.cursor().map_ok(Row::from_driver)), error => Box::pin(futures_util::stream::once(async { Err(error) })))
     }
 
     pub fn cursor_as<T: FromRow + Send + 'a>(self) -> DatabaseCursor<'a, T> {
@@ -320,7 +321,7 @@ impl<'a> Query<'a> {
 
     pub async fn each<F, Fut>(self, mut callback: F) -> DatabaseResult<()>
     where
-        F: FnMut(AnyRow) -> Fut,
+        F: FnMut(Row) -> Fut,
         Fut: Future<Output = DatabaseResult<()>>,
     {
         let mut rows = self.cursor();
@@ -348,12 +349,12 @@ macro_rules! rows {
     ($(($first:ident, $all:ident, $first_as:ident, $all_as:ident)),+ $(,)?) => {
         impl Query<'_> {
             $(
-                pub async fn $first(self) -> DatabaseResult<Option<AnyRow>> {
-                    dispatch!(self.0, query => Ok(query.$first().await?.map(AnyRow::from)), error => Err(error))
+                pub async fn $first(self) -> DatabaseResult<Option<Row>> {
+                    dispatch!(self.0, query => Ok(query.$first().await?.map(Row::from_driver)), error => Err(error))
                 }
 
-                pub async fn $all(self) -> DatabaseResult<Vec<AnyRow>> {
-                    dispatch!(self.0, query => Ok(query.$all().await?.into_iter().map(AnyRow::from).collect()), error => Err(error))
+                pub async fn $all(self) -> DatabaseResult<Vec<Row>> {
+                    dispatch!(self.0, query => Ok(query.$all().await?.into_iter().map(Row::from_driver).collect()), error => Err(error))
                 }
 
                 pub async fn $first_as<T: FromRow>(self) -> DatabaseResult<Option<T>> {
@@ -465,6 +466,6 @@ impl From<sqlx::sqlite::SqliteQueryResult> for QueryResult {
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct ResultSet {
-    pub rows: Vec<AnyRow>,
+    pub rows: Vec<Row>,
     pub result: QueryResult,
 }

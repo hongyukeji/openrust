@@ -892,7 +892,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
                 let mut matches = Vec::with_capacity(rows.len());
                 let mut related = Vec::with_capacity(rows.len());
                 for row in rows {
-                    let mut columns = row.into_columns();
+                    let mut columns = row.into_columns()?;
                     let (_, key) = columns
                         .pop()
                         .ok_or(DatabaseError::InvalidQuery("through match key"))?;

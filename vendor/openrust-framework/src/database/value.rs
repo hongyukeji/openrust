@@ -1,4 +1,7 @@
-use std::fmt;
+use std::{
+    fmt,
+    sync::{Arc, OnceLock},
+};
 
 use sqlx::{
     Column as _, Row as _, TypeInfo as _, ValueRef as _,
@@ -8,7 +11,9 @@ use sqlx::{
     sqlite::SqliteRow,
 };
 
-use super::{DatabaseError, DatabaseResult};
+use super::{
+    ColumnIndex, DatabaseError, DatabaseResult, QueryDecode, typed_query::template::DriverRow,
+};
 use crate::support::{ArrayKey, php_integer_cast};
 
 /// An SQL parameter or result value. Exact decimals are represented as text.
@@ -228,60 +233,212 @@ impl CursorValueKind {
 
 /// Ordered columns from a query. Repeated column names are preserved.
 #[derive(Clone)]
-pub struct Row(
-    Vec<(String, Value)>,
-    Option<Box<[(usize, CursorValueKind)]>>,
-);
+pub struct Row(RowStorage);
+
+#[derive(Clone)]
+enum RowStorage {
+    Materialized(
+        Vec<(String, Value)>,
+        Option<Box<[(usize, CursorValueKind)]>>,
+    ),
+    Driver(Arc<LazyRow>),
+}
+
+type Columns = Vec<(String, Value)>;
+
+struct LazyRow {
+    driver: DriverRow,
+    columns: OnceLock<Result<Columns, Arc<DatabaseError>>>,
+    values: OnceLock<Box<[OnceLock<Option<Value>>]>>,
+}
 
 impl fmt::Debug for Row {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_tuple("Row").field(&self.0).finish()
+        match &self.0 {
+            RowStorage::Materialized(columns, _) => {
+                formatter.debug_tuple("Row").field(columns).finish()
+            }
+            RowStorage::Driver(row) => formatter
+                .debug_struct("Row")
+                .field("columns", &row.driver.len())
+                .finish_non_exhaustive(),
+        }
     }
 }
 
 impl PartialEq for Row {
     fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
+        if let (RowStorage::Driver(left), RowStorage::Driver(right)) = (&self.0, &other.0)
+            && Arc::ptr_eq(left, right)
+        {
+            return true;
+        }
+        matches!((self.columns(), other.columns()), (Ok(left), Ok(right)) if left == right)
     }
 }
 
 impl Row {
     pub(super) fn from_columns(columns: Vec<(String, Value)>) -> Self {
-        Self(columns, None)
+        Self(RowStorage::Materialized(columns, None))
     }
 
-    pub(crate) fn into_columns(self) -> Vec<(String, Value)> {
-        self.0
+    pub(super) fn from_driver(driver: impl Into<DriverRow>) -> Self {
+        Self(RowStorage::Driver(Arc::new(LazyRow {
+            driver: driver.into(),
+            columns: OnceLock::new(),
+            values: OnceLock::new(),
+        })))
     }
 
-    pub(super) fn remove_last_column(&mut self) {
-        self.0.pop();
+    pub(super) fn driver(&self) -> Option<&DriverRow> {
+        match &self.0 {
+            RowStorage::Driver(row) => Some(&row.driver),
+            RowStorage::Materialized(..) => None,
+        }
     }
 
-    pub fn columns(&self) -> &[(String, Value)] {
-        &self.0
+    pub fn len(&self) -> usize {
+        match &self.0 {
+            RowStorage::Materialized(columns, _) => columns.len(),
+            RowStorage::Driver(row) => row.driver.len(),
+        }
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn column_names(&self) -> Vec<&str> {
+        match &self.0 {
+            RowStorage::Materialized(columns, _) => {
+                columns.iter().map(|(name, _)| name.as_str()).collect()
+            }
+            RowStorage::Driver(row) => row.driver.column_names(),
+        }
+    }
+
+    pub fn try_get<'a, T: QueryDecode>(
+        &self,
+        column: impl Into<ColumnIndex<'a>>,
+    ) -> DatabaseResult<T> {
+        let column = column.into();
+        let index = match &column {
+            ColumnIndex::Position(index) => (*index < self.len()).then_some(*index),
+            ColumnIndex::Name(name) => match &self.0 {
+                RowStorage::Materialized(columns, _) => {
+                    columns.iter().position(|(key, _)| key == name.as_ref())
+                }
+                RowStorage::Driver(row) => row.driver.index_of(name),
+            },
+        };
+        let value = match (&self.0, index) {
+            (RowStorage::Driver(row), Some(index)) => row.driver.read(index),
+            (RowStorage::Materialized(columns, _), Some(index)) => Ok(columns[index].1.clone()),
+            (_, None) => Err(DatabaseError::InvalidQuery("查询结果缺少指定列")),
+        };
+        value
+            .and_then(T::decode_query_value)
+            .map_err(|source| DatabaseError::ColumnDecode {
+                column: match column {
+                    ColumnIndex::Position(index) => index.to_string(),
+                    ColumnIndex::Name(name) => name.into_owned(),
+                },
+                source: Box::new(source),
+            })
+    }
+
+    pub(in crate::database) fn cursor_value(
+        &self,
+        name: &str,
+        position: Option<usize>,
+    ) -> DatabaseResult<(Value, Option<CursorValueKind>)> {
+        if let Some(row) = self.driver() {
+            return row.cursor_value(name, position);
+        }
+        let value = match position {
+            Some(index) => self.try_get(index)?,
+            None => self.try_get(name)?,
+        };
+        Ok((value, self.cursor_kind(name)))
+    }
+
+    pub(crate) fn into_columns(self) -> DatabaseResult<Columns> {
+        match self.0 {
+            RowStorage::Materialized(columns, _) => Ok(columns),
+            RowStorage::Driver(row) => match Arc::try_unwrap(row) {
+                Ok(row) => match row.columns.into_inner() {
+                    Some(columns) => columns.map_err(DatabaseError::RowDecode),
+                    None => row.driver.materialize(),
+                },
+                Err(row) => row.columns().cloned(),
+            },
+        }
+    }
+
+    pub(super) fn remove_last_column(&mut self) -> DatabaseResult<()> {
+        if let RowStorage::Driver(row) = &self.0 {
+            self.0 = RowStorage::Materialized(row.columns()?.clone(), None);
+        }
+        if let RowStorage::Materialized(columns, _) = &mut self.0 {
+            columns.pop();
+        }
+        Ok(())
+    }
+
+    /// 按原始顺序读取整行。任一列解码失败时返回错误。
+    pub fn columns(&self) -> DatabaseResult<&[(String, Value)]> {
+        match &self.0 {
+            RowStorage::Materialized(columns, _) => Ok(columns),
+            RowStorage::Driver(row) => row.columns().map(Vec::as_slice),
+        }
+    }
+
     pub fn get(&self, column: &str) -> Option<&Value> {
-        self.0
-            .iter()
-            .find(|(name, _)| name == column)
-            .map(|(_, value)| value)
+        match &self.0 {
+            RowStorage::Materialized(columns, _) => columns
+                .iter()
+                .find(|(name, _)| name == column)
+                .map(|(_, value)| value),
+            RowStorage::Driver(row) => self.get_at(row.driver.index_of(column)?),
+        }
     }
     pub fn get_at(&self, index: usize) -> Option<&Value> {
-        self.0.get(index).map(|(_, value)| value)
+        match &self.0 {
+            RowStorage::Materialized(columns, _) => columns.get(index).map(|(_, value)| value),
+            RowStorage::Driver(row) => {
+                let values = row
+                    .values
+                    .get_or_init(|| (0..row.driver.len()).map(|_| OnceLock::new()).collect());
+                values
+                    .get(index)?
+                    .get_or_init(|| row.driver.read(index).ok())
+                    .as_ref()
+            }
+        }
     }
     pub(in crate::database) fn cursor_kind(&self, column: &str) -> Option<CursorValueKind> {
-        let kinds = self.1.as_deref()?;
-        let index = self.0.iter().position(|(name, _)| name == column)?;
+        let RowStorage::Materialized(columns, Some(kinds)) = &self.0 else {
+            return self.driver()?.cursor_value(column, None).ok()?.1;
+        };
+        let index = columns.iter().position(|(name, _)| name == column)?;
         kinds
             .iter()
             .find_map(|(ordinal, kind)| (*ordinal == index).then_some(*kind))
     }
-    pub(super) fn scalar(mut self) -> DatabaseResult<Value> {
-        if self.0.len() != 1 {
+    pub(super) fn scalar(self) -> DatabaseResult<Value> {
+        if self.len() != 1 {
             return Err(DatabaseError::InvalidScalar);
         }
-        Ok(self.0.pop().expect("checked column count").1)
+        self.try_get(0usize)
+    }
+}
+
+impl LazyRow {
+    fn columns(&self) -> DatabaseResult<&Columns> {
+        self.columns
+            .get_or_init(|| self.driver.materialize().map_err(Arc::new))
+            .as_ref()
+            .map_err(|error| DatabaseError::RowDecode(Arc::clone(error)))
     }
 }
 
@@ -306,10 +463,10 @@ macro_rules! decode_row {
                 };
                 values.push((column.name().to_owned(), value));
             }
-            Ok(Row(
+            Ok(Row(RowStorage::Materialized(
                 values,
                 (!cursor_kinds.is_empty()).then(|| cursor_kinds.into_boxed_slice()),
-            ))
+            )))
         }
     };
 }

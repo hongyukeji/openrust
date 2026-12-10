@@ -630,7 +630,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             None => query.get_rows().await?,
         };
         for row in rows {
-            let attributes: Attributes = row.into_columns().into_iter().collect();
+            let attributes: Attributes = row.into_columns()?.into_iter().collect();
             let key = attributes
                 .get(R::metadata().primary_key)
                 .filter(|value| **value != Value::Null)
@@ -1718,7 +1718,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                                                 transaction,
                                                 &source,
                                                 identity,
-                                                raw.into_columns().into_iter().collect(),
+                                                raw.into_columns()?.into_iter().collect(),
                                                 attributes.clone(),
                                             )
                                             .await?,
@@ -1882,7 +1882,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                                                 transaction,
                                                 &source,
                                                 identity,
-                                                row.into_columns().into_iter().collect(),
+                                                row.into_columns()?.into_iter().collect(),
                                             )
                                             .await?,
                                         );
@@ -2730,7 +2730,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                 let mut models = Vec::with_capacity(rows.len());
                 let mut owners = Vec::with_capacity(rows.len());
                 for row in rows {
-                    let mut columns = row.into_columns();
+                    let mut columns = row.into_columns()?;
                     let pivot_start = columns
                         .len()
                         .checked_sub(pivot_names.len())
@@ -3293,7 +3293,7 @@ async fn sync_custom_pivot(
     let mut current = IndexMap::new();
     let mut changes = SyncChanges::default();
     for row in rows {
-        let raw: Attributes = row.into_columns().into_iter().collect();
+        let raw: Attributes = row.into_columns()?.into_iter().collect();
         let key = raw
             .get(pivot.related)
             .ok_or(DatabaseError::InvalidQuery("missing related pivot key"))?
@@ -3368,7 +3368,8 @@ async fn sync_pivot(transaction: &mut Transaction, sync: PivotSync) -> DatabaseR
     let mut current = key_map(
         current
             .into_iter()
-            .map(|row| row.into_columns().pop().expect("selected pivot key").1),
+            .map(|row| row.scalar())
+            .collect::<DatabaseResult<Vec<_>>>()?,
     )?;
     if let Some(selected) = selected {
         current.retain(|key, _| selected.contains(key));

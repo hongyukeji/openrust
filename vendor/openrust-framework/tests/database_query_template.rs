@@ -5,7 +5,7 @@ use openrust::{
     config::{ConfigError, Environment, Repository},
     database::{
         self, Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, Query, QueryResult,
-        ResultSet,
+        ResultSet, Row,
         sqlx::{Postgres, Row as _},
     },
     foundation::Application,
@@ -46,6 +46,24 @@ async fn exercise_query_contract(connection: &Connection) -> DatabaseResult<()> 
     .await?;
     assert_eq!(sets.len(), 1);
     assert!(sets[0].rows.is_empty());
+    let row: Row = tx
+        .query("SELECT id AS item, id + 1 AS item, NULL AS absent_value FROM unified_query_probe")
+        .select_one()
+        .await?
+        .unwrap();
+    assert_eq!(row.column_names(), ["item", "item", "absent_value"]);
+    assert_eq!(row.try_get::<i64>("item")?, 1);
+    assert_eq!(row.try_get::<i64>(1usize)?, 2);
+    assert_eq!(row.try_get::<Option<String>>("absent_value")?, None);
+    assert!(row.try_get::<String>("absent_value").is_err());
+    assert!(row.try_get::<Option<String>>("missing").is_err());
+    assert_eq!(row.columns()?.len(), 3);
+    let ordinary: Row = tx
+        .select_one("SELECT id, note FROM unified_query_probe", &[])
+        .await?
+        .unwrap();
+    assert_eq!(ordinary.try_get::<i64>("id")?, 1);
+    assert_eq!(ordinary.try_get::<String>("note")?, "writer");
     let query: Query<'_> = tx.query("SELECT id, note FROM unified_query_probe");
     let mut notes = Vec::new();
     query
@@ -456,6 +474,16 @@ async fn postgres_template_numbering_retains_native_arrays_and_joins_transaction
     let directory = tempfile::tempdir().unwrap();
     let db = manager(directory.path(), &url).connection(None)?;
     exercise_query_contract(&db).await?;
+    let partial: Row = db
+        .query("SELECT 1 AS ok, ARRAY[1,2] AS unsupported")
+        .select_one()
+        .await?
+        .unwrap();
+    assert_eq!(partial.column_names(), ["ok", "unsupported"]);
+    assert_eq!(partial.try_get::<i32>("ok")?, 1);
+    assert!(partial.columns().is_err());
+    assert_eq!(partial.get("ok"), Some(&1.into()));
+    assert!(partial.try_get::<String>("unsupported").is_err());
     let native = db.typed::<Postgres>()?;
     let tags = vec!["value".to_owned(), "needs ' escaping".to_owned()];
     let id = 5_i64;

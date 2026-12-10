@@ -675,7 +675,7 @@ async fn mysql_device_database_errors_and_other_application_never_issue_credenti
     other
         .db
         .table("oauth_clients")
-        .insert(&[row.columns().iter().cloned().collect()])
+        .insert(&[row.columns().unwrap().iter().cloned().collect()])
         .await
         .unwrap();
     let response = other

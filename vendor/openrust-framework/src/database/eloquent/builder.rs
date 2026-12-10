@@ -4510,7 +4510,8 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             self.hydrate_on(
                 connection,
                 rows.into_iter()
-                    .map(|row| row.into_columns().into_iter().collect()),
+                    .map(|row| Ok(row.into_columns()?.into_iter().collect()))
+                    .collect::<DatabaseResult<Vec<_>>>()?,
             )
             .await
         })
@@ -5189,11 +5190,11 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             page.rows
                 .into_iter()
                 .map(|row| {
-                    let mut columns = row.into_columns();
+                    let mut columns = row.into_columns()?;
                     columns.retain(|(name, _)| !page.hidden_order_columns.contains(name));
-                    Row::from_columns(columns)
+                    Ok(Row::from_columns(columns))
                 })
-                .collect()
+                .collect::<DatabaseResult<_>>()?
         } else {
             page.rows
         };
@@ -6294,10 +6295,13 @@ fn pluck_model_column<'a>(
     index: usize,
 ) -> DatabaseResult<&'a (String, Value)> {
     if !projected {
-        return row.columns().get(index).ok_or(DatabaseError::InvalidScalar);
+        return row
+            .columns()?
+            .get(index)
+            .ok_or(DatabaseError::InvalidScalar);
     }
     let output = column.pluck_output();
-    row.columns()
+    row.columns()?
         .iter()
         .rfind(|(name, _)| Some(name.as_str()) == output)
         .ok_or(DatabaseError::InvalidQuery("查询结果缺少 pluck 指定的列"))
@@ -6330,7 +6334,7 @@ impl<M: Model> Hydration<M> {
     }
 
     fn row(&self, row: Row) -> DatabaseResult<M> {
-        self.model(row.into_columns().into_iter().collect())
+        self.model(row.into_columns()?.into_iter().collect())
     }
 
     fn model(&self, attributes: Attributes) -> DatabaseResult<M> {

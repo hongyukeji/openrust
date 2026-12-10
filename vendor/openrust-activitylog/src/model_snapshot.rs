@@ -140,7 +140,7 @@ pub(crate) async fn build_stored<M: LogsActivity>(
             }
         };
         if let Some(row) = row {
-            for (name, value) in row.columns() {
+            for (name, value) in row.columns()? {
                 snapshot.state_mut().set_attribute(name, value.clone());
             }
         }

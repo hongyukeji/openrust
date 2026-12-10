@@ -56,7 +56,7 @@ pub fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
 
     Ok(quote! {
         impl #implementation ::openrust::database::FromRow for #name #types #constraints {
-            fn from_row(__row_row: &::openrust::database::AnyRow) -> ::openrust::database::DatabaseResult<Self> {
+            fn from_row(__row_row: &::openrust::database::Row) -> ::openrust::database::DatabaseResult<Self> {
                 ::core::result::Result::Ok(Self { #(#assignments),* })
             }
         }

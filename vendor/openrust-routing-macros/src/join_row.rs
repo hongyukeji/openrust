@@ -184,7 +184,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
             const __CREATED_AT: Option<&'static str> = #created_at;
             const __UPDATED_AT: Option<&'static str> = #updated_at;
 
-            fn __from_row(row: &::openrust::database::AnyRow) -> ::openrust::database::DatabaseResult<Self> {
+            fn __from_row(row: &::openrust::database::Row) -> ::openrust::database::DatabaseResult<Self> {
                 Ok(Self { #(#raw_fields),* })
             }
 

@@ -2,7 +2,7 @@ use std::{collections::HashSet, mem};
 
 use crate::{
     database::{
-        AnyRow, CursorValueKind, DatabaseError, DatabaseResult, FromRow, Row, Value,
+        CursorValueKind, DatabaseError, DatabaseResult, FromRow, Row, Value,
         events::with_query_caller,
     },
     pagination::{
@@ -330,9 +330,9 @@ impl<'connection> Builder<'connection> {
                 .iter()
                 .chain(canonical_columns)
                 .any(|output| {
-                    row.columns()
-                        .iter()
-                        .filter(|(name, _)| name == output)
+                    row.column_names()
+                        .into_iter()
+                        .filter(|name| name == output)
                         .take(2)
                         .count()
                         > 1
@@ -755,7 +755,7 @@ fn valid_key(value: &Value) -> bool {
 }
 
 fn cursor_keys(
-    row: &AnyRow,
+    row: &Row,
     keys: &[CursorKey],
 ) -> DatabaseResult<Vec<(Value, Option<CursorValueKind>)>> {
     keys.iter()
