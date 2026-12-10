@@ -432,6 +432,8 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，构建守卫下执行 `
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test typed_temporal_rules --test validation_scalars`，27 项通过。真实 TCP 验证尾零、全零及省略小数秒的成功路径，裸小数点和十位精度返回 422。独立验证器覆盖无小数点指令、固定精度、转义及 PHP 格式回归。三语文档同步。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/date-format-fraction-v030.log`。
 
+实现提交 `fb3d2a8459c99b344a9fd9136cfb4552d543cb9c` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
