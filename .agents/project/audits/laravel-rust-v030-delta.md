@@ -164,6 +164,8 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-fra
 
 扩展回归中，SQLite 和 PostgreSQL 的 `model_scopes_query_replacement_and_eager_loads_follow_fixed_reference` 在读取别名查询游标的 `id` 参数时返回 `InvalidCursor`。改动前的 `a9204b623` 在 SQLite 同一断言复现。模型游标单独保留待办，复验日志为 `database-routing-v030-prechange-cursor.log`。
 
+本簇提交 `41ba0be05e9dacc65bc94e394082890539361c56` 已推送。`git ls-remote origin refs/heads/master` 确认该提交到达远端主分支。
+
 ### 扩展 Provider 迁移声明
 
 基于 `c3c6504e1`，Webhook 服务端和内容审核用模块级声明读取各自的 `database/migrations`。同一目录生成编译迁移和发布源码，移除 Provider 的手工文件映射。发布保留文件名和账本标识，按包路径选择迁移时也能使用重新编译的同名应用覆盖。包的构建脚本跟踪目录的新增、修改和删除。`origin/v0.x` 未找到对应的两套 Provider 迁移目录。 [固定上游声明](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7)
