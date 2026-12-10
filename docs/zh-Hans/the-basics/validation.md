@@ -1217,6 +1217,8 @@ fn mailbox_rules() -> ValidationResult<RuleSet> {
 
 请求期望 JSON 时，验证失败返回 HTTP 422，正文包含 `message` 和按字段索引的 `errors`。展开后的字段用点路径表示，例如 `users.0.email`。可在当前语言的 `lang/<locale>/validation.json` 中覆盖规则消息和字段名称。
 
+规则路径中的字面点号、星号和反斜杠须以反斜杠转义。完整路径连同分隔符和转义字符最多占 1,024 个 UTF-8 字节，通配符展开后的路径同样受此限制。
+
 ## 显示验证错误
 
 启用会话的 Web 路由验证失败时，会重定向回表单，并把错误和提交的输入闪存到下一次请求。Blade 视图通过 `$errors` 取得当前请求的错误包。可用 `request.old(Some("profile.name"))` 回填字段。

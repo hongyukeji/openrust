@@ -19,6 +19,10 @@ fn wildcard_paths_distinguish_missing_children_and_explicit_null() {
         input.attributes(r"settings.example\.test.\*").unwrap(),
         vec![(r"settings.example\.test.\*".into(), Some(&json!("literal")))]
     );
+    assert_eq!(
+        input.attributes("settings.*.*").unwrap(),
+        vec![(r"settings.example\.test.\*".into(), Some(&json!("literal")))]
+    );
     assert!(input.attributes("missing.*.email").unwrap().is_empty());
 }
 
@@ -35,6 +39,16 @@ fn validation_paths_reject_invalid_and_unbounded_inputs() {
     ));
     assert!(matches!(
         Data::new(json!(vec![0; 1025])),
+        Err(ValidationError::LimitsExceeded)
+    ));
+    let key = "x".repeat(1024);
+    let input = Data::new(json!({(key.clone()): {"": true}})).unwrap();
+    assert_eq!(
+        input.attributes("*").unwrap(),
+        vec![(key, Some(&json!({"": true})))]
+    );
+    assert!(matches!(
+        input.attributes("*."),
         Err(ValidationError::LimitsExceeded)
     ));
 }

@@ -102,23 +102,41 @@ fn segment(key: String, literal_star: bool) -> Segment {
     }
 }
 pub(super) fn join(prefix: &str, key: &str) -> Result<String> {
-    if prefix.len().saturating_add(key.len()) > MAX_PATH {
+    let mut out = prefix.to_owned();
+    push_segment(&mut out, key)?;
+    Ok(out)
+}
+
+pub(super) fn push_segment(prefix: &mut String, key: &str) -> Result<()> {
+    let separator = usize::from(!prefix.is_empty());
+    if prefix.len() + separator + key.len() > MAX_PATH {
         return Err(limit());
     }
-    let mut out = prefix.to_owned();
-    if !prefix.is_empty() {
-        out.push('.');
+    if separator != 0 {
+        prefix.push('.');
     }
-    for ch in key.chars() {
-        if matches!(ch, '.' | '*' | '\\') {
-            out.push('\\');
+    for character in key.chars() {
+        if matches!(character, '.' | '*' | '\\') {
+            prefix.push('\\');
         }
-        out.push(ch);
-        if out.len() > MAX_PATH {
+        prefix.push(character);
+        if prefix.len() > MAX_PATH {
             return Err(limit());
         }
     }
-    Ok(out)
+    Ok(())
+}
+
+/// 递归遍历复用同一缓冲区，退出子字段后恢复父路径。
+pub(super) fn with_segment<T>(
+    prefix: &mut String,
+    key: &str,
+    visit: impl FnOnce(&mut String) -> Result<T>,
+) -> Result<T> {
+    let length = prefix.len();
+    let result = push_segment(prefix, key).and_then(|()| visit(prefix));
+    prefix.truncate(length);
+    result
 }
 
 #[derive(Default)]
@@ -136,7 +154,7 @@ pub(super) fn expand<'a>(
     fn walk<'a>(
         value: Option<&'a Value>,
         segments: &[Segment],
-        prefix: &str,
+        prefix: &mut String,
         output: &mut Vec<(String, Option<&'a Value>)>,
         budget: &mut Budget,
     ) -> Result<()> {
@@ -164,23 +182,23 @@ pub(super) fn expand<'a>(
                         .and_then(|index| values.get(index)),
                     _ => None,
                 };
-                walk(next, rest, &join(prefix, key)?, output, budget)?;
+                with_segment(prefix, key, |prefix| {
+                    walk(next, rest, prefix, output, budget)
+                })?;
             }
             Segment::Any => match value {
                 Some(Value::Object(map)) => {
                     for (key, value) in map {
-                        walk(Some(value), rest, &join(prefix, key)?, output, budget)?;
+                        with_segment(prefix, key, |prefix| {
+                            walk(Some(value), rest, prefix, output, budget)
+                        })?;
                     }
                 }
                 Some(Value::Array(values)) => {
                     for (key, value) in values.iter().enumerate() {
-                        walk(
-                            Some(value),
-                            rest,
-                            &join(prefix, &key.to_string())?,
-                            output,
-                            budget,
-                        )?;
+                        with_segment(prefix, &key.to_string(), |prefix| {
+                            walk(Some(value), rest, prefix, output, budget)
+                        })?;
                     }
                 }
                 _ => {}
@@ -189,7 +207,13 @@ pub(super) fn expand<'a>(
         Ok(())
     }
     let mut output = Vec::new();
-    walk(Some(input), segments, "", &mut output, budget)?;
+    walk(
+        Some(input),
+        segments,
+        &mut String::new(),
+        &mut output,
+        budget,
+    )?;
     Ok(output)
 }
 

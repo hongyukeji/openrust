@@ -1217,6 +1217,8 @@ fn mailbox_rules() -> ValidationResult<RuleSet> {
 
 For requests that expect JSON, a validation failure returns HTTP 422 with `message` and an `errors` object keyed by field. Expanded keys use dot notation, such as `users.0.email`. Override rule messages and attribute labels in the active locale’s `lang/<locale>/validation.json`.
 
+In rule paths, escape literal dots, asterisks and backslashes with a backslash. A complete path, including separators and escape characters, can occupy up to 1,024 UTF-8 bytes. The same limit applies after wildcard expansion.
+
 ## Displaying Validation Errors
 
 A failed validation on a session-backed web route redirects to the form and flashes its errors and submitted input for the next request. Blade views receive the request’s error bags as `$errors`. Use `request.old(Some("profile.name"))` to repopulate a field.

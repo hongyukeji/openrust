@@ -1217,6 +1217,8 @@ fn mailbox_rules() -> ValidationResult<RuleSet> {
 
 請求預期 JSON 時，驗證失敗回傳 HTTP 422，本文包含 `message` 和依欄位索引的 `errors`。展開後的欄位用點路徑表示，例如 `users.0.email`。可在目前語言的 `lang/<locale>/validation.json` 中覆寫規則訊息和欄位名稱。
 
+規則路徑中的字面點號、星號和反斜線須以反斜線跳脫。完整路徑連同分隔符號和跳脫字元最多占 1,024 個 UTF-8 位元組，萬用字元展開後的路徑同樣受此限制。
+
 ## 顯示驗證錯誤
 
 啟用工作階段的 Web 路由驗證失敗時，會重新導向表單，並將錯誤及送出的輸入快閃至下一次請求。Blade 檢視透過 `$errors` 取得目前請求的錯誤包。可用 `request.old(Some("profile.name"))` 回填欄位。

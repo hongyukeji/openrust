@@ -191,7 +191,8 @@ impl Data {
 
     fn attach_uploads(&mut self, indices: &Value, files: &[UploadedFile]) -> ValidationResult<()> {
         if !files.is_empty() {
-            self.upload_shape = collect_uploads(indices, files, "", &mut self.uploads)?;
+            self.upload_shape =
+                collect_uploads(indices, files, &mut String::new(), &mut self.uploads)?;
             merge_uploads(Arc::make_mut(&mut self.input), &self.upload_shape);
             check(&self.input)?;
         }
@@ -692,7 +693,7 @@ fn check(input: &Value) -> ValidationResult<()> {
 fn collect_uploads(
     indices: &Value,
     files: &[UploadedFile],
-    prefix: &str,
+    prefix: &mut String,
     output: &mut BTreeMap<String, UploadedFile>,
 ) -> ValidationResult<Value> {
     Ok(match indices {
@@ -702,7 +703,9 @@ fn collect_uploads(
                 .map(|(key, child)| {
                     Ok((
                         key.clone(),
-                        collect_uploads(child, files, &path::join(prefix, key)?, output)?,
+                        path::with_segment(prefix, key, |prefix| {
+                            collect_uploads(child, files, prefix, output)
+                        })?,
                     ))
                 })
                 .collect::<ValidationResult<_>>()?,
@@ -712,12 +715,9 @@ fn collect_uploads(
                 .iter()
                 .enumerate()
                 .map(|(index, child)| {
-                    collect_uploads(
-                        child,
-                        files,
-                        &path::join(prefix, &index.to_string())?,
-                        output,
-                    )
+                    path::with_segment(prefix, &index.to_string(), |prefix| {
+                        collect_uploads(child, files, prefix, output)
+                    })
                 })
                 .collect::<ValidationResult<_>>()?,
         ),

@@ -45,7 +45,7 @@
 | [`6e9fbe65`](https://github.com/laravel/rust-framework/commit/6e9fbe6530c6adac94f2f06605bfdece777a815f) | Offer a placeholder the text that first decoded its type so each later value of it costs no extra reading. (#707) | 待核对 |  |
 | [`ab97e272`](https://github.com/laravel/rust-framework/commit/ab97e27297bcc61aff83cf34a8501bda3bba340d) | Skip settled sequence items and bound retry work in typed decoder (#756) | 待核对 |  |
 | [`abdcdee3`](https://github.com/laravel/rust-framework/commit/abdcdee392f4ab827f102318965c7d58a727ff26) | Index jobs on (queue, id) for ordered PostgreSQL queue polling | WSL2 定向已验收 | [数据库队列按序领取](#数据库队列按序领取)。 |
-| [`ac8c82a4`](https://github.com/laravel/rust-framework/commit/ac8c82a429f430254b21cc0119b1091a3a7dc809) | Scale JSON key budget with LimitBody, remove quadratic validation path walks, and cap error bytes | JSON 键预算 WSL2 已验收 | [JSON 键预算](#json-键预算)已验。验证错误上限和路径处理仍待对齐。 |
+| [`ac8c82a4`](https://github.com/laravel/rust-framework/commit/ac8c82a429f430254b21cc0119b1091a3a7dc809) | Scale JSON key budget with LimitBody, remove quadratic validation path walks, and cap error bytes | WSL2 部分已验收 | [JSON 键预算](#json-键预算)和[验证路径遍历](#验证路径遍历)已验。验证错误上限仍待对齐。 |
 | [`ba5196da`](https://github.com/laravel/rust-framework/commit/ba5196daff1aad3073b2648e571af81d179fa083) | Keep a zero decimal's scale when displaying it | 待核对 |  |
 | [`213c0c6e`](https://github.com/laravel/rust-framework/commit/213c0c6eba5e92397db374d19fed2d7ede859e81) | Make connections sticky by default | WSL2 定向已验收 | 省略 `sticky` 时启用，显式关闭仍然生效。[读写路由与模型创查](#读写路由与模型创查)。 |
 | [`9cfcd9c5`](https://github.com/laravel/rust-framework/commit/9cfcd9c5aa249a4bcd08ffd761a0c343ff4a6720) | Read from the writer in first_or_create and update_or_create | WSL2 定向已验收 | 模型 Builder、类型化模型和关系的首次查找使用写库。[读写路由与模型创查](#读写路由与模型创查)。 |
@@ -369,6 +369,12 @@ WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrus
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature 执行 `cargo test --locked --offline -p openrust-framework --test request_route_limits --test request_input --no-run`，运行两个二进制共 56 项通过。真实 TCP 验证正文在字节限额内但键预算超限时返回 413，关闭限额后读取同一正文，以及普通输入成功。表单、上传和请求转换回归通过。补跑 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test validation_json_projection`，另有 5 项精确小数和 JSON 投影测试通过。三语内容检查和 `git diff --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/json-key-budget-v030-`。验证错误体限制和路径遍历对齐继续核对。
 
 实现提交 `6dd977e4607311c8fd69d433c630ad7ea1ba0502` 已通过 `git ls-remote origin refs/heads/master` 核实。
+
+### 验证路径遍历
+
+以 OpenRust `255470cb40ee9a0a2722a857007c64112575d40d` 为起点，对照 `ac8c82a4` 的验证遍历改动。通配规则展开、`for_each` 的数据展开及类型化上传投影逐层复用同一转义路径缓冲区，退出分支后恢复父路径。规则和展开结果共用 1,024 字节的路径上限，分隔符及转义字符均计入。
+
+WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在守卫下运行 `cargo test --locked --offline -p openrust-framework --test validation_paths --test validation_for_each --test validation_typed_uploads`，11 项通过。覆盖字面点号和星号、空子键的路径边界、缺失和 null 的区分、实际 TCP 的 `for_each` 与 SQLite 规则，以及实际 multipart 上传成功和失败路径。记录于 `target/tmp/rel-v01-wsl/lr02-route-stack/validation-path-buffer-v030.log`。三语验证文档同步。
 
 ## 应用骨架发布差异
 

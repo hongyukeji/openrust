@@ -293,16 +293,22 @@ fn gather(
     wildcard: bool,
     matches: &[(String, Option<&Value>)],
 ) -> ValidationResult<Map<String, Value>> {
-    fn dot(value: &Value, prefix: &str, flat: &mut Map<String, Value>) -> ValidationResult<()> {
+    fn dot(
+        value: &Value,
+        prefix: &mut String,
+        flat: &mut Map<String, Value>,
+    ) -> ValidationResult<()> {
         match value {
             Value::Object(fields) if !fields.is_empty() => {
                 for (key, value) in fields {
-                    dot(value, &path::join(prefix, key)?, flat)?;
+                    path::with_segment(prefix, key, |prefix| dot(value, prefix, flat))?;
                 }
             }
             Value::Array(fields) if !fields.is_empty() => {
                 for (index, value) in fields.iter().enumerate() {
-                    dot(value, &path::join(prefix, &index.to_string())?, flat)?;
+                    path::with_segment(prefix, &index.to_string(), |prefix| {
+                        dot(value, prefix, flat)
+                    })?;
                 }
             }
             _ if !prefix.is_empty() => {
@@ -313,12 +319,12 @@ fn gather(
         Ok(())
     }
     let mut flat = Map::new();
-    dot(data.as_value(), "", &mut flat)?;
+    dot(data.as_value(), &mut String::new(), &mut flat)?;
     if wildcard {
         let mut prefix = String::new();
         for segment in path::parse(attribute)? {
             match segment {
-                path::Segment::Key(key) => prefix = path::join(&prefix, &key)?,
+                path::Segment::Key(key) => path::push_segment(&mut prefix, &key)?,
                 path::Segment::Any => break,
             }
         }
