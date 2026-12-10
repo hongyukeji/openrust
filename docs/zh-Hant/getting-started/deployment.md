@@ -233,6 +233,8 @@ docker compose --env-file .env -f docker/docker-compose.yml up -d --wait
 
 OpenRust HTTP 服務等待請求本文繼續抵達時，若 60 秒內讀取沒有進展，就會傳回 `408 Request Timeout`。可用 `SERVER_BODY_TIMEOUT` 按秒調整時限，設為 `0` 可關閉。方法覆寫和 CSRF 檢查的整段本文讀取也使用此時限。路由處理器或代理先達到各自的逾時時限時，依先到的時限處理回應。
 
+`SERVER_IDLE_TIMEOUT` 設定 HTTP/1 服務等待請求標頭的時限，預設 75 秒。計時從連線建立時開始，每次回應完成後重新計時。請求標頭也必須在該時限內完整抵達。設定值以秒為單位，設為 `0` 可關閉。請求本文和路由處理器各有自己的逾時設定。
+
 ### 更新與回復
 
 先備份資料庫和儲存內容，保留已有 `APP_KEY`。原始碼發布依序執行 `build app`、`run --rm --no-deps app artisan migrate --force`、`up -d --no-build --wait`；每條命令均使用上文相同的 Compose 及環境檔案參數。使用發布映像時設定固定的 `APP_IMAGE_NAME` / `APP_IMAGE_VERSION`，以 `pull app` 取代 `build app`。遷移每次發布集中執行一次，不在每個容器啟動時自動執行。

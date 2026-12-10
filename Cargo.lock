@@ -6455,6 +6455,8 @@ dependencies = [
  "http-body",
  "http-body-util",
  "httpdate",
+ "hyper",
+ "hyper-util",
  "icu_decimal",
  "icu_experimental",
  "icu_locale",

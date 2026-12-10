@@ -1,11 +1,18 @@
-use std::{error::Error, io, sync::Arc};
+use std::{error::Error, io, net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
+    Router,
+    body::Body,
     extract::{Request as TransportRequest, State},
-    handler::Handler as _,
     response::{IntoResponse as _, Response as TransportResponse},
 };
-use tokio::net::TcpListener;
+use hyper::{body::Incoming, server::conn::http1};
+use hyper_util::{
+    rt::{TokioIo, TokioTimer},
+    service::TowerToHyperService,
+};
+use tokio::{net::TcpListener, sync::watch, task::JoinSet};
+use tower::{Service, ServiceExt as _};
 
 use super::Kernel;
 use crate::{
@@ -128,10 +135,11 @@ impl Kernel {
         application.start_ticks(crate::foundation::Host::Server);
         let shutdown_application = application.share();
         let deadline = shutdown.clone();
-        let service = handle
-            .with_state((self, shutdown.clone()))
-            .into_make_service_with_connect_info::<std::net::SocketAddr>();
-        let server = axum::serve(listener, service).with_graceful_shutdown(async move {
+        let idle = idle_timeout(application.config()?.as_ref())?;
+        let router = Router::new()
+            .fallback(handle)
+            .with_state((self, shutdown.clone()));
+        let server = serve_connections(listener, router, idle, async move {
             shutdown.cancelled_owned().await;
             shutdown_application.begin_shutdown();
         });
@@ -189,6 +197,67 @@ impl Kernel {
         let body = super::termination::ResponseBody::wrap(body, self, request, parts.clone());
         TransportResponse::from_parts(parts, body)
     }
+}
+
+pub(super) fn idle_timeout(config: &dyn Repository) -> Result<Option<Duration>, ConfigError> {
+    let seconds = match config.get("server.idle_timeout") {
+        None | Some(Value::Null) => 75,
+        Some(value) => value.as_u64().ok_or_else(|| ConfigError::InvalidType {
+            key: "server.idle_timeout".into(),
+            expected: "a non-negative integer in seconds",
+        })?,
+    };
+    // 与上游一致，限制极大配置值以避免计时器的截止时间溢出。
+    const MAX_SECONDS: u64 = 365 * 24 * 60 * 60;
+    Ok((seconds != 0).then(|| Duration::from_secs(seconds.min(MAX_SECONDS))))
+}
+
+pub(super) async fn serve_connections(
+    mut listener: TcpListener,
+    router: Router,
+    idle: Option<Duration>,
+    shutdown: impl Future<Output = ()>,
+) -> io::Result<()> {
+    let mut builder = http1::Builder::new();
+    builder.timer(TokioTimer::new()).header_read_timeout(idle);
+    let mut make_service = router.into_make_service_with_connect_info::<SocketAddr>();
+    let (signal, stopped) = watch::channel(());
+    let mut connections = JoinSet::new();
+    tokio::pin!(shutdown);
+
+    loop {
+        let (stream, peer) = tokio::select! {
+            () = &mut shutdown => break,
+            _ = connections.join_next(), if !connections.is_empty() => continue,
+            accepted = axum::serve::Listener::accept(&mut listener) => accepted,
+        };
+        let service = make_service
+            .call(peer)
+            .await
+            .unwrap_or_else(|never| match never {});
+        let service =
+            service.map_request(|request: http::Request<Incoming>| request.map(Body::new));
+        let builder = builder.clone();
+        let mut stopped = stopped.clone();
+        connections.spawn(async move {
+            let connection = builder
+                .serve_connection(TokioIo::new(stream), TowerToHyperService::new(service))
+                .with_upgrades();
+            tokio::pin!(connection);
+            tokio::select! {
+                _ = &mut connection => {},
+                _ = stopped.changed() => {
+                    connection.as_mut().graceful_shutdown();
+                    let _ = connection.await;
+                }
+            }
+        });
+    }
+
+    drop(listener);
+    drop(signal);
+    while connections.join_next().await.is_some() {}
+    Ok(())
 }
 
 pub(super) async fn drain_with_deadline(

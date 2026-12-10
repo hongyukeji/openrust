@@ -5,8 +5,8 @@ use std::{
 };
 
 use axum::{
+    Router,
     extract::{Request as TransportRequest, State},
-    handler::Handler as _,
     response::{IntoResponse as _, Response as TransportResponse},
 };
 use serde_json::Value;
@@ -17,7 +17,7 @@ use tokio::{
 
 use super::{
     Kernel, middleware,
-    server::{drain_with_deadline, http_eligible, listen_for},
+    server::{drain_with_deadline, http_eligible, idle_timeout, listen_for, serve_connections},
 };
 use crate::{
     contracts::foundation::Application as _,
@@ -92,6 +92,7 @@ pub(super) async fn serve(kernel: Kernel, marker: PathBuf) -> RuntimeResult<()> 
     let (ready, receiver) = watch::channel(None);
     let http = Arc::new(PrerenderRunner {
         application: app.share(),
+        idle: idle_timeout(config.as_ref())?,
         listener: Mutex::new(Some(listener)),
         state: EarlyHttp {
             background: app.background_tasks(),
@@ -142,6 +143,7 @@ pub(super) async fn serve(kernel: Kernel, marker: PathBuf) -> RuntimeResult<()> 
 
 struct PrerenderRunner {
     application: super::Application,
+    idle: Option<Duration>,
     listener: Mutex<Option<TcpListener>>,
     state: EarlyHttp,
 }
@@ -160,14 +162,14 @@ impl Runner for PrerenderRunner {
                 .take()
                 .expect("HTTP runner starts once");
             let termination = self.state.kernel.clone();
-            let service = handle
-                .with_state((self.state.clone(), context.clone()))
-                .into_make_service_with_connect_info::<std::net::SocketAddr>();
+            let router = Router::new()
+                .fallback(handle)
+                .with_state((self.state.clone(), context.clone()));
             println!("Server running on http://{}", listener.local_addr()?);
             let shutdown = context.clone();
             let application = &self.application;
             let shutdown_application = application.share();
-            let server = axum::serve(listener, service).with_graceful_shutdown(async move {
+            let server = serve_connections(listener, router, self.idle, async move {
                 shutdown.cancelled_owned().await;
                 shutdown_application.begin_shutdown();
             });

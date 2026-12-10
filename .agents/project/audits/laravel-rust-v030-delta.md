@@ -87,7 +87,7 @@
 | [`312d4b4b`](https://github.com/laravel/rust-framework/commit/312d4b4bc873fc76f9d5646eec289dda15b98f9e) | Keep acronyms together in str plural and singular | 待核对 |  |
 | [`4e628c2e`](https://github.com/laravel/rust-framework/commit/4e628c2eb7d02316bbbf653c366f68b03345bc68) | Keep PostgreSQL OIDs for typed NULLs and Decimal, and detect pinned test transactions (#1009) | 待核对 |  |
 | [`e3798fb8`](https://github.com/laravel/rust-framework/commit/e3798fb8649ac3b934aecc65a6edd5057697620b) | Read only PostgreSQL text types as a String (#999) | 待核对 |  |
-| [`6f0c7762`](https://github.com/laravel/rust-framework/commit/6f0c7762256583b611c2ad3949a8e709e4c32b2f) | Close connections that send no request (#437) | 待核对 |  |
+| [`6f0c7762`](https://github.com/laravel/rust-framework/commit/6f0c7762256583b611c2ad3949a8e709e4c32b2f) | Close connections that send no request (#437) | WSL2 定向已验收 | [HTTP 连接空闲超时](#http-连接空闲超时)。 |
 | [`8ce69635`](https://github.com/laravel/rust-framework/commit/8ce69635d22eb8f60131923089b6b7aa475aec03) | Mint a fresh session ID when the store has no entry (#1010) | WSL2 定向已验收 | [会话记录缺失时轮换 ID](#会话记录缺失时轮换-id)。 |
 | [`eb0a7abd`](https://github.com/laravel/rust-framework/commit/eb0a7abda9bb998232ab8f8dc0c409dfa711f904) | Return 403 TokenMismatch with X-CSRF-Error header instead of 419 | WSL2 定向已验收 | [CSRF 403 验收](#csrf-403)。专项和最终平台复验继续。 |
 | [`bc754480`](https://github.com/laravel/rust-framework/commit/bc7544803dc5e9febf103a8125de768fa05aafab) | Don't upgrade the runner's MySQL when installing database clients | 待核对 |  |
@@ -155,6 +155,12 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
+
+### HTTP 连接空闲超时
+
+基于 `fa3f2fc1b`，新增 `SERVER_IDLE_TIMEOUT` 与 `server.idle_timeout`，默认 75 秒，设为 0 关闭。常规启动、Artisan 开发服务和预渲染维护页共用 HTTP/1 连接循环，以 Hyper 的请求头时限覆盖首次请求、不完整的请求头和连接复用间隔。现有关闭流程继续停止接收并等待在途请求。对照 `origin/v0.x` 的 `vendor/openrust/framework/src/config/server.rs`，该版本记录的是请求与关停时限。 [固定上游配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/server.rs) · [固定连接实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/connections.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust --test artisan_entry --test maintenance_http -j 2` 通过 6 项。Artisan 真实连接覆盖 1 秒时限、关闭时限、未发送请求、未完成请求头和响应后的空闲状态，维护页消费者和开发服务关停通过。生产环境配置启动的调试构建实测 75.00 秒关闭空闲连接，随后探活与 SIGTERM 退出通过。Artisan 配置读取验证默认值和拒绝负数。三语构建、两种部署路径共 6 项浏览器检查及格式检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/idle-server-v030-`。最终生产构建与平台验收归 REL-V01。
 
 ### 可信代理通配配置
 

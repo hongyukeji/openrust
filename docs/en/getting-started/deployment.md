@@ -233,6 +233,8 @@ The bundled Nginx configuration permits request bodies up to 16 MiB. The framewo
 
 When a pending request-body read makes no progress for 60 seconds, the OpenRust HTTP server returns `408 Request Timeout`. Set `SERVER_BODY_TIMEOUT` in seconds to adjust the limit, or set it to `0` to disable it. Method override and CSRF checks also use this value to bound their full read. If the route handler or proxy reaches its own timeout first, that timeout governs the response.
 
+`SERVER_IDLE_TIMEOUT` controls how long the HTTP/1 server waits for request headers. The default is 75 seconds, starting when the connection opens and again after each response. Incomplete headers must arrive within the same period. Set the value in seconds, or set it to `0` to disable this deadline. The request body and route handler have their own timeouts.
+
 ### Updates and rollback
 
 Back up the database and storage and retain the existing `APP_KEY`. For a source release, run `build app`, then `run --rm --no-deps app artisan migrate --force`, and finally `up -d --no-build --wait`. Use the same Compose and environment-file arguments shown above for each command. For a published image, set a fixed `APP_IMAGE_NAME` / `APP_IMAGE_VERSION` and use `pull app` instead of `build app`. Run migrations once per release, rather than automatically in every container.

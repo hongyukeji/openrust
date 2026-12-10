@@ -2,7 +2,7 @@
 
 use std::{
     fs,
-    io::{Read as _, Write as _},
+    io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _},
     net::{TcpListener, TcpStream},
     os::unix::fs::PermissionsExt as _,
     path::PathBuf,
@@ -111,6 +111,95 @@ fn wait_for_homepage(process: &mut ServeProcess, port: u16, name: &str) {
         thread::sleep(Duration::from_millis(50));
     }
     panic!("development server did not serve {name:?} on {port}");
+}
+
+#[test]
+fn artisan_serve_applies_idle_timeout_before_and_between_requests() {
+    let root =
+        Fixture(std::env::temp_dir().join(format!("openrust-serve-idle-{}", std::process::id())));
+    let views = root.0.join("resources/views");
+    fs::create_dir_all(&views).unwrap();
+    fs::write(
+        views.join("welcome.blade.html"),
+        "<title>Idle timeout</title>",
+    )
+    .unwrap();
+
+    for idle in ["1", "0"] {
+        let reserved = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = reserved.local_addr().unwrap().port();
+        drop(reserved);
+        let mut process = ServeProcess(
+            Command::new(env!("CARGO_BIN_EXE_main"))
+                .env_clear()
+                .env("APP_BASE_PATH", &root.0)
+                .env(
+                    "APP_KEY",
+                    "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                )
+                .env("CACHE_STORE", "array")
+                .env("SESSION_DRIVER", "array")
+                .env("SERVER_IDLE_TIMEOUT", idle)
+                .args([
+                    "artisan",
+                    "serve",
+                    "--no-reload",
+                    "--port",
+                    &port.to_string(),
+                ])
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        wait_for_homepage(&mut process, port, "Idle timeout");
+
+        let connect = || {
+            let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            BufReader::new(stream)
+        };
+        let fresh = connect();
+        let mut partial = connect();
+        write!(partial.get_mut(), "GET / HTTP/1.1\r\nHost:").unwrap();
+        let mut reused = connect();
+        write!(
+            reused.get_mut(),
+            "HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n"
+        )
+        .unwrap();
+        let mut line = String::new();
+        reused.read_line(&mut line).unwrap();
+        assert!(line.starts_with("HTTP/1.1 200"), "{line}");
+        while line != "\r\n" {
+            line.clear();
+            assert_ne!(reused.read_line(&mut line).unwrap(), 0);
+        }
+
+        for mut connection in [fresh, partial, reused] {
+            if idle == "1" {
+                // Hyper may close the socket or finish a timed-out partial header with an error response.
+                let mut response = String::new();
+                connection.read_line(&mut response).unwrap();
+                assert!(
+                    response.is_empty() || response.starts_with("HTTP/1.1 408"),
+                    "{response}"
+                );
+                connection.read_to_end(&mut Vec::new()).unwrap();
+            } else {
+                connection
+                    .get_mut()
+                    .set_read_timeout(Some(Duration::from_millis(1200)))
+                    .unwrap();
+                let error = connection.read(&mut [0]).unwrap_err();
+                assert!(matches!(
+                    error.kind(),
+                    ErrorKind::WouldBlock | ErrorKind::TimedOut
+                ));
+            }
+        }
+    }
 }
 
 #[test]
