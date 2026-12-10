@@ -400,6 +400,8 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在守卫下运行 `car
 
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在守卫下执行 `cargo test --locked --offline -p openrust-framework --test typed_request_validation --test typed_nested_validation --test request_input`，62 项通过。真实 TCP 验收确认声明式报告满额时只读取一次已完成的元素，通用 `Request::json_as` 的案例计数为 512 次读，嵌套验证能使用已恢复相邻字段。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/validation-retry-work-v030.log`。三语文档同步。
 
+实现提交 `57b11c1cf6d562172d7c92d673ce78c42a1c5996` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
