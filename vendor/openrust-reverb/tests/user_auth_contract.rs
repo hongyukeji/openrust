@@ -108,7 +108,7 @@ async fn user_routes_use_named_connections_request_identity_signatures_and_sessi
     )
     .await
     .unwrap()
-    .assert_json_path("notice", &json!("keep"));
+    .assert_json_path("notice", json!("keep"));
     app.get("http://example.test/broadcasting/user-auth?socket_id=123.456")
         .await
         .unwrap()

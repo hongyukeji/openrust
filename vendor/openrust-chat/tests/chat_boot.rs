@@ -141,7 +141,7 @@ async fn send_all_persists_one_announcement_when_reverb_is_unavailable() {
             .await
             .unwrap()
             .assert_ok()
-            .assert_json_path("messages.0.body", &json!("今晚维护"))
+            .assert_json_path("messages.0.body", json!("今晚维护"))
             .assert_json_count_at("messages", 1);
     }
 }

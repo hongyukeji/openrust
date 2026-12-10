@@ -283,7 +283,7 @@ async fn scout_database_vectors_use_sql_http_artisan_and_worker() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!([1, 2]));
+        .assert_exact_json(json!([1, 2]));
 }
 
 #[derive(Clone)]
@@ -2844,7 +2844,7 @@ async fn collection_search_filters_maps_callbacks_soft_deletes_pages_and_native_
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!({"total":2,"title":"Rust Guide"}));
+        .assert_exact_json(json!({"total":2,"title":"Rust Guide"}));
     let mut article = Article::query_on(&f.db).find(1_i64).await.unwrap().unwrap();
     article.delete().await.unwrap();
     assert_eq!(ids(f.search("rust").get().await.unwrap()), vec![2]);
@@ -2920,13 +2920,13 @@ async fn raw_engine_pages_preserve_provider_payload_and_pagination_contract() {
     let response = fixture.app.get("/api/search/raw?hits=2").await.unwrap();
     response
         .assert_ok()
-        .assert_json_path("current_page", &json!(2))
-        .assert_json_path("total", &json!(2))
-        .assert_json_path("from", &json!(2))
-        .assert_json_path("to", &json!(2))
-        .assert_json_path("data.results.0.title", &json!("Trust in Rust"))
-        .assert_json_path("data.provider", &json!("fixture"))
-        .assert_json_path("prev_page_url", &json!("/api/search/raw?query=RUST&hits=1"));
+        .assert_json_path("current_page", json!(2))
+        .assert_json_path("total", json!(2))
+        .assert_json_path("from", json!(2))
+        .assert_json_path("to", json!(2))
+        .assert_json_path("data.results.0.title", json!("Trust in Rust"))
+        .assert_json_path("data.provider", json!("fixture"))
+        .assert_json_path("prev_page_url", json!("/api/search/raw?query=RUST&hits=1"));
 
     let adjusted = fixture.search("rust").with_raw_results(|mut results| {
         results.total = 1;
@@ -3066,9 +3066,9 @@ async fn scout_postgres_trigram_options_rank_and_paginate_matches() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("total", &json!(2))
-        .assert_json_path("current_page", &json!(2))
-        .assert_json_path("data.results.0.id", &json!(2));
+        .assert_json_path("total", json!(2))
+        .assert_json_path("current_page", json!(2))
+        .assert_json_path("data.results.0.id", json!(2));
     fixture.db.statement(
         "alter table scout_articles alter column title type tsvector using to_tsvector('simple', title)",
         &[],
@@ -3176,7 +3176,7 @@ async fn scout_database_driver_filters_ranks_and_paginates_in_sql() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!({"total":2,"title":"Rust Guide"}));
+        .assert_exact_json(json!({"total":2,"title":"Rust Guide"}));
 
     fixture
         .app
@@ -3228,7 +3228,7 @@ async fn model_engine_override_is_shared_by_http_artisan_and_worker() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!({"total":1,"title":"Rust Guide"}));
+        .assert_exact_json(json!({"total":1,"title":"Rust Guide"}));
 
     let mut article = Article::query_on(&fixture.db)
         .find(1_i64)

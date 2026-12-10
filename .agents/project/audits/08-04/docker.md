@@ -38,6 +38,8 @@ Rust 1.95.0 运行 `cargo tree --locked -p openrust --target x86_64-unknown-linu
 
 基于 `9729abf37` 将网关 Live 的 `Content-Type` 读取迁到 `Request::try_header`，保留无效编码的请求错误。`cargo test --locked --offline -p openrust-ai-gateway --test live` 在 WSL2／Rust 1.95.0 通过 1 项，覆盖本地 HTTP 供应商夹具的拒绝分类和调用结算。首次编译受 WSL2 构建卷容量限制，锁定后回收闲置的快照默认 Cargo 目录库产物，复验成功。全仓严格 Clippy 已通过网关库，停在 Scout 集成测试的 14 项 `needless_borrows_for_generic_args`。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/gateway-live-*.log`。
 
+基于 `851bbbf22` 移除 Scout、Chat 和 Reverb 测试对泛型 JSON 断言的 16 处多余借用。WSL2／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-scout -p openrust-chat -p openrust-reverb --test integration --test chat_boot --test user_auth_contract`，三个目标分别报告 22、3、1 项通过。实际覆盖 SQLite 搜索与原始分页、聊天公告持久化及 Reverb 认证会话回传。Scout 依赖向量数据库、Meilisearch、Typesense 和 PostgreSQL trigram 的测试按夹具条件跳过外部服务。全工作区格式检查通过。`cargo clippy --workspace --all-targets --keep-going --locked --offline -- -D warnings` 已越过这三个测试目标，仍报告 Pennant、根应用及框架测试诊断。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/scout-chat-reverb-*.log`。
+
 ## 原生 Ubuntu x86_64 实机
 
 在 Ubuntu 24.04.3 LTS x86_64 主机上，以 `57bab2532` 的隔离源码和同一批 Docker 配置运行验收。Docker Engine 29.9.3、Compose 5.7.1、Buildx 0.39.0。Rust 1.94.0 原生 release 构建和 `linux/amd64` 运行镜像通过。
