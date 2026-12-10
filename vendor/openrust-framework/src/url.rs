@@ -244,7 +244,7 @@ impl<M: UrlRoutable> RouteParam for &M {
 
 /// 构造路由 URL 时使用的具名参数与位置参数。
 #[derive(Debug, Default)]
-pub struct Params<'a>(Vec<RouteParameter<'a>>);
+pub struct Params<'a>(pub(crate) Vec<RouteParameter<'a>>);
 
 /// 接受单个值、元组、具名参数列表或空元组。
 pub trait RouteParams {

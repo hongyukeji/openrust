@@ -11,7 +11,11 @@ use openrust::{
         http::Kernel,
     },
     prelude::*,
-    routing::{BindingContext, HandlerId, RouteParameter, RoutingError, UrlError, UrlValue},
+    routing::{
+        BindingContext, HandlerId, RouteParameter, RoutingError, UrlError, UrlValue,
+        table::{Destination, RouteTable},
+        url::RouteParams,
+    },
     support::{Date, DateFactory, facades::Url},
     testing::TestApp,
     url::{self, RouteParam},
@@ -24,6 +28,9 @@ use tokio::{
 
 async fn archive() -> &'static str {
     "archive"
+}
+async fn home() -> &'static str {
+    "home"
 }
 async fn report() -> &'static str {
     "report"
@@ -100,6 +107,7 @@ fn web_routes(router: &mut Router) -> Result<(), RoutingError> {
 }
 
 fn register(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/", home)?;
     router
         .get("/archive/{year?}/{month?}", archive)?
         .name("archive");
@@ -217,6 +225,66 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
         .unwrap();
     let mut app = app;
     app.boot().await.unwrap();
+    let routes: &RouteTable = app.routes();
+    let origin = "https://other.example.test:443";
+    let report_link: Destination = routes
+        .destination(
+            HandlerId::of(report),
+            [("tenant", "acme"), ("id", "7"), ("tab", "new entries")].into_params(),
+            origin,
+        )
+        .unwrap();
+    assert_eq!(report_link.origin, "https://acme.example.test:443");
+    assert_eq!(report_link.path, "/reports/7?tab=new+entries");
+    let home_link = routes
+        .destination(HandlerId::of(home), [("q", "a b")].into_params(), origin)
+        .unwrap();
+    assert_eq!(home_link.path, "/?q=a+b");
+    assert_eq!(home_link.url(), "https://other.example.test:443?q=a+b");
+    assert_eq!(
+        routes
+            .destination(HandlerId::of(archive), 2026.into_params(), origin)
+            .unwrap()
+            .url(),
+        "https://other.example.test:443/archive/2026"
+    );
+    for (handler, params, error) in [
+        (
+            HandlerId::of(missing),
+            ().into_params(),
+            UrlError::MissingHandler,
+        ),
+        (
+            HandlerId::of(ambiguous),
+            ().into_params(),
+            UrlError::AmbiguousHandler,
+        ),
+        (
+            HandlerId::of(report),
+            ().into_params(),
+            UrlError::MissingParameter,
+        ),
+        (
+            HandlerId::of(report),
+            ("x.y", 7).into_params(),
+            UrlError::InvalidParameter,
+        ),
+        (
+            HandlerId::of(archive),
+            (None::<u16>, 10).into_params(),
+            UrlError::InvalidParameter,
+        ),
+        (
+            HandlerId::of(archive),
+            (2026, 10, 9).into_params(),
+            UrlError::InvalidParameter,
+        ),
+    ] {
+        assert_eq!(
+            std::mem::discriminant(&routes.destination(handler, params, origin).unwrap_err()),
+            std::mem::discriminant(&error)
+        );
+    }
     let clock = app.make::<DateFactory>().await.unwrap();
     let time = "2030-01-01T00:00:00Z".parse::<jiff::Timestamp>().unwrap();
     clock.set_test_now(Some(Date::from_utc(time, jiff::tz::TimeZone::UTC)));
@@ -267,12 +335,7 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
         assert_eq!(actual[key], true, "{key}");
     }
     assert_eq!(
-        send(
-            address,
-            "acme.example.test:8300",
-            "/reports/7?utm-source=reports"
-        )
-        .await,
+        send(address, "acme.example.test:8300", &report_link.path).await,
         "report"
     );
     assert_eq!(

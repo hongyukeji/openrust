@@ -28,6 +28,18 @@ const SEGMENT_ENCODE: &AsciiSet = &percent_encoding::NON_ALPHANUMERIC
     .remove(b'_')
     .remove(b'~');
 
+const DESTINATION_PATH_ENCODE: &AsciiSet = &CONTROLS
+    .add(b' ')
+    .add(b'"')
+    .add(b'#')
+    .add(b'<')
+    .add(b'>')
+    .add(b'?')
+    .add(b'^')
+    .add(b'`')
+    .add(b'{')
+    .add(b'}');
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Parameters {
     NamedRoute,
@@ -109,6 +121,37 @@ impl RouteUrlGenerator {
         self.path == other.path && self.domain == other.domain
     }
 
+    pub(super) fn destination(
+        &self,
+        origin: &str,
+        mut remaining: Vec<RouteParameter<'_>>,
+    ) -> UrlResult<super::table::Destination> {
+        let (domain, path) = self.fill(&mut remaining, &HashMap::new(), Parameters::Handler)?;
+        let origin = if let Some(host) = domain {
+            let uri: http::Uri = origin.parse().map_err(|_| UrlError::InvalidOrigin)?;
+            let scheme = uri.scheme_str().unwrap_or("http");
+            let port = uri
+                .port_u16()
+                .map_or_else(String::new, |port| format!(":{port}"));
+            format!("{scheme}://{host}{port}")
+        } else {
+            origin.to_owned()
+        };
+        let mut path = utf8_percent_encode(&path, DESTINATION_PATH_ENCODE).to_string();
+        let mut query = ::url::form_urlencoded::Serializer::new(String::new());
+        for parameter in remaining {
+            if let RouteParameter::Named(name, value) = parameter {
+                query.append_pair(&name, &value.scalar()?.unwrap_or_default());
+            }
+        }
+        let query = query.finish();
+        if !query.is_empty() {
+            path.push('?');
+            path.push_str(&query);
+        }
+        Ok(super::table::Destination { origin, path })
+    }
+
     fn build(
         &self,
         root: &::url::Url,
@@ -122,19 +165,7 @@ impl RouteUrlGenerator {
         if !defaults.is_empty() {
             self.map_positional_defaults(&mut remaining, defaults);
         }
-        let domain = self
-            .domain
-            .as_deref()
-            .map(|domain| self.substitute(domain, &mut remaining, defaults, true, mode))
-            .transpose()?;
-        let path = self.substitute(&self.path, &mut remaining, defaults, false, mode)?;
-        if mode == Parameters::Handler
-            && remaining
-                .iter()
-                .any(|item| matches!(item, RouteParameter::Positional(_)))
-        {
-            return Err(UrlError::InvalidParameter);
-        }
+        let (domain, path) = self.fill(&mut remaining, defaults, mode)?;
         let root_text = if let Some(domain) = domain {
             let mut origin = root.clone();
             origin
@@ -145,7 +176,6 @@ impl RouteUrlGenerator {
         } else {
             root.as_str().trim_end_matches('/').to_owned()
         };
-        let path = format!("/{}", path.trim_start_matches('/'));
         let output = if let Some(formatter) = formatter {
             formatter.format(&root_text, &path, Some(self))
         } else {
@@ -179,6 +209,28 @@ impl RouteUrlGenerator {
             output.push_str(&query);
         }
         Ok(output)
+    }
+
+    fn fill(
+        &self,
+        remaining: &mut Vec<RouteParameter<'_>>,
+        defaults: &HashMap<String, String>,
+        mode: Parameters,
+    ) -> UrlResult<(Option<String>, String)> {
+        let domain = self
+            .domain
+            .as_deref()
+            .map(|domain| self.substitute(domain, remaining, defaults, true, mode))
+            .transpose()?;
+        let path = self.substitute(&self.path, remaining, defaults, false, mode)?;
+        if mode == Parameters::Handler
+            && remaining
+                .iter()
+                .any(|item| matches!(item, RouteParameter::Positional(_)))
+        {
+            return Err(UrlError::InvalidParameter);
+        }
+        Ok((domain, format!("/{}", path.trim_start_matches('/'))))
     }
 
     fn map_positional_defaults(
@@ -312,12 +364,12 @@ impl RouteUrlGenerator {
                     return Err(UrlError::InvalidParameter);
                 }
                 if host
-                    && (value.is_empty()
-                        || !value
-                            .bytes()
-                            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-                        || value.starts_with('-')
-                        || value.ends_with('-'))
+                    && (!value.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric()
+                            || byte == b'-'
+                            || (mode == Parameters::Handler && byte == b'_')
+                    }) || (mode == Parameters::NamedRoute
+                        && (value.starts_with('-') || value.ends_with('-'))))
                 {
                     return Err(UrlError::InvalidParameter);
                 }

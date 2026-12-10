@@ -180,6 +180,8 @@ for route in app.routes().handled_by(show_report) {
 }
 ```
 
+Use `route!(show_report, 7)` to generate a link in the active application context. When you already have an explicit origin, `app.routes().destination(HandlerId::of(show_report), 7.into_params(), origin)` returns the resolved origin and the encoded path, including any query string. Import `openrust::routing::HandlerId` and `openrust::url::RouteParams` to use this entry point. A handler registered at several distinct destinations produces an ambiguity error.
+
 ## Route Caching {#route-caching}
 
 Use `route:cache` to store a matching index for the deployed application.

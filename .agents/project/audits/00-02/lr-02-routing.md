@@ -100,6 +100,12 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 真实 TCP 复验发现路由门面的视图入口缺少目标描述。路由器和门面现使用同一个视图注册入口，保留各自的调用位置。基于 `835b10a11` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test routing_shortcuts --test inertia_props`，8 项通过。直接视图、Web 门面视图和重定向的实际执行顺序与应用表一致，已覆盖普通启动和 Artisan 路由缓存。工作区格式、三语站点构建和 `/`、`/docs/` 的 6 项浏览器检查通过。随后在相同工具链用 `60c967431` 的源码和锁文件执行默认组合 `cargo test --locked --offline -p openrust-framework --test routing_shortcuts --test routing_groups --test routing_named`，通过 8 项，其中包含实际 TCP、Artisan 缓存的生成和清除、缓存失效回退和命名路由分派。全仓严格 Clippy、macOS 与 REL-V01 仍待复验。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/` 的 `combination.log` 和 `default.log`。
 
+### 按处理器解析路由表目标
+
+核对固定 Laravel Rust 的 [`RouteTable::destination` 和 `Destination`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L267)。应用路由表可以脱离请求上下文，以调用方提供的来源解析活动处理器。`Destination` 在 `routing::table` 公开，按上游区分 `origin` 和带查询的 `path`。同域同 URI 的多方法登记视为同一目标。域名模板替换主机并继承来源的协议和显式端口，路径参数和模型字段复用框架的处理器参数填充。多余具名参数使用表单查询编码，根路由的 `Destination::url()` 省略空路径斜线。失败通过框架已有 `UrlError` 返回。应用上下文 `url::route` 继续使用既有 URL 服务的格式化和来源策略。固定基线的 MiniJinja `route` 接入及其他路由表模块导出仍待按各自消费者核对。
+
+基于 `f48ad79e5` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test handler_urls --test urls`，10 项通过。已启动应用从公开表生成带显式端口和查询的域名链接，再通过实际 TCP 访问。根路径、同地址多方法、缺失处理器、歧义、参数缺失、非法域名、可选占位跳过和多余位置参数均已验证。既有 Artisan、按名 URL、签名和重定向测试通过。工作区格式、三语内容与站点构建、标准桌面／移动浏览器、章节锚点和新增示例在 `/` 与 `/docs/` 的页面检查通过。全仓严格 Clippy 在 `f947aa97a` 已有的 `openrust-routing-macros/src/once.rs:75` 停于 `clippy::nonminimal_bool`。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/destination*.log`。macOS 与 REL-V01 继续验收。
+
 ## 按处理器生成 URL
 
 固定 [URL 生成文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/urls.md)及 [`url::route`、`RouteParam` 与 `RouteParams`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/url.rs)。`route!`、`url::route`、`route_to` 通过活动方法地址按处理器身份查找，允许同域同路径有多个方法，遇到不同目标返回歧义错误。实现域名标签、具名查询、位置参数、显式空值、模型路由键、占位符指定字段和分段编码。旧按名链接保留应用的参数默认值与既有行为。两类链接共用已有 URL 服务和可信 HTTP 来源。生成器仍遵守项目显式 APP_URL 优先设置。跨段通配符、按处理器签名和重定向入口继续核对。既有单段动态路由对编码斜杠返回 404，单独保留在路径匹配对账。

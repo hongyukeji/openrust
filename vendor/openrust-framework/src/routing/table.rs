@@ -1,8 +1,12 @@
+//! 应用装配后的路由表。
+
 use std::collections::HashMap;
 
 use serde::Serialize;
 
-use super::{HandlerId, RouteHandler};
+use crate::url::Params;
+
+use super::{HandlerId, RouteHandler, RouteUrlGenerator, UrlError, UrlResult};
 
 /// 已装配路由的 HTTP 方法、URI 模板、处理器与中间件。
 #[derive(Debug, Clone, Serialize)]
@@ -53,11 +57,47 @@ impl RouteTable {
         self.for_handler(HandlerId::of(handler))
     }
 
+    /// 以调用者指定的来源解析处理器的唯一路由地址。
+    #[doc(hidden)]
+    pub fn destination(
+        &self,
+        handler: HandlerId,
+        params: Params<'_>,
+        origin: &str,
+    ) -> UrlResult<Destination> {
+        let mut routes = self.for_handler(handler);
+        let route = routes.next().ok_or(UrlError::MissingHandler)?;
+        if routes.any(|other| other.uri != route.uri || other.domain != route.domain) {
+            return Err(UrlError::AmbiguousHandler);
+        }
+        RouteUrlGenerator::new(route.uri.clone(), route.domain.clone(), HashMap::new())
+            .destination(origin, params.0)
+    }
+
     pub(crate) fn for_handler(&self, id: HandlerId) -> impl Iterator<Item = &RouteInfo> {
         self.handlers
             .get(&id)
             .into_iter()
             .flatten()
             .map(|&index| &self.routes[index])
+    }
+}
+
+/// 处理器的绝对来源和已编码路径。路径包含生成的查询字符串。
+#[derive(Debug)]
+pub struct Destination {
+    pub origin: String,
+    pub path: String,
+}
+
+impl Destination {
+    #[doc(hidden)]
+    pub fn url(self) -> String {
+        let path = self
+            .path
+            .strip_prefix('/')
+            .filter(|rest| rest.is_empty() || rest.starts_with('?'))
+            .unwrap_or(&self.path);
+        format!("{}{path}", self.origin)
     }
 }

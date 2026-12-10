@@ -84,6 +84,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [ ] **当前路由引用与直接目标描述**。WSL2 已通过真实 HTTP、命名分发、Artisan 路由缓存及三语文档验收。继续 macOS 本机和 REL-V01。 [当前路由验收](audits/00-02/lr-02-routing.md#当前路由的借用和目标描述)
 - [ ] **应用路由表公开字段**。WSL2 已通过默认及 Inertia／Sanctum 的 HTTP、Artisan、认证页面发现和三语文档验收。中间件执行顺序及门面视图目标在默认和 Inertia／Sanctum 组合均已通过实际 TCP 和路由缓存复验。继续 macOS 本机和 REL-V01。 [路由表验收](audits/00-02/lr-02-routing.md#应用路由表的公开字段)
 
+- [ ] **路由表处理器目标**。`RouteTable::destination` 已通过真实 TCP、既有 Artisan 与 URL 回归及三语浏览器验收。继续核对 MiniJinja 路由消费者和固定路由表模块的其他导出，macOS 本机与 REL-V01 平台验收仍开放。 [路由目标验收](audits/00-02/lr-02-routing.md#按处理器解析路由表目标)
+
 - [ ] **请求头与 Bearer 实例签名**。已接入原生 ASCII 读取和显式 UTF-8 读取，平台发布验收继续归 REL-V01。 [请求头验收](audits/00-02/lr-02-routing.md#原生请求头可信来源与预取)
 
 - [ ] **客户端 IP 实例签名**。已接入原生 `IpAddr`、缺失回退和映射地址规范化，平台发布验收归 REL-V01。 [客户端 IP 验收](audits/00-02/lr-02-routing.md#原生客户端-ip)

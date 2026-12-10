@@ -24,8 +24,8 @@ mod route;
 pub(crate) mod route_cache;
 mod route_group;
 mod route_pattern;
-mod route_table;
 mod route_url_generator;
+pub mod table;
 pub(crate) use route_url_generator::append_segment as append_url_segment;
 mod assets;
 mod router;
@@ -34,6 +34,7 @@ mod static_mount;
 mod url_generator;
 mod view_controller;
 
+pub use crate::url;
 pub use binding::BindingContext;
 #[doc(hidden)]
 pub use bound::{
@@ -72,8 +73,8 @@ pub use resource::{ResourceAction, ResourceController, ResourceRegistration};
 pub use response_output::RouteDependency;
 pub use route::{Route, RouteMetadata};
 pub use route_group::{RouteGroup, RouterGroup};
-pub use route_table::{RouteInfo, RouteTable};
 pub use router::{IntoRouteHandler, RouteListEntry, Router};
+pub use table::{RouteInfo, RouteTable};
 pub use view_controller::{ViewController, ViewRouteOptions};
 
 pub use route_url_generator::RouteUrlGenerator;
