@@ -628,7 +628,7 @@ struct Offer {
 
 async fn parse_offer(request: &mut Request) -> ProtocolResult<Offer> {
     let media = request
-        .header("content-type")
+        .try_header("content-type")
         .map_err(Err)?
         .unwrap_or_default();
     let boundary = multer::parse_boundary(media).ok();

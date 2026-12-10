@@ -36,6 +36,8 @@ Rust 1.95.0 运行 `cargo tree --locked -p openrust --target x86_64-unknown-linu
 
 `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 越过框架库。首次因 WSL2 项目构建卷耗尽退出，取得独占 Cargo 锁后回收本批已验编译产物再跑。复验在 `openrust-ai-gateway` 的 Live 请求读取 `Content-Type` 时报错，确认当前分支的消费者仍调用旧的 `Request::header` 返回签名。记录见 `target/tmp/rel-v01-wsl/lr02-route-stack/framework-lints-*.log`。
 
+基于 `9729abf37` 将网关 Live 的 `Content-Type` 读取迁到 `Request::try_header`，保留无效编码的请求错误。`cargo test --locked --offline -p openrust-ai-gateway --test live` 在 WSL2／Rust 1.95.0 通过 1 项，覆盖本地 HTTP 供应商夹具的拒绝分类和调用结算。首次编译受 WSL2 构建卷容量限制，锁定后回收闲置的快照默认 Cargo 目录库产物，复验成功。全仓严格 Clippy 已通过网关库，停在 Scout 集成测试的 14 项 `needless_borrows_for_generic_args`。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/gateway-live-*.log`。
+
 ## 原生 Ubuntu x86_64 实机
 
 在 Ubuntu 24.04.3 LTS x86_64 主机上，以 `57bab2532` 的隔离源码和同一批 Docker 配置运行验收。Docker Engine 29.9.3、Compose 5.7.1、Buildx 0.39.0。Rust 1.94.0 原生 release 构建和 `linux/amd64` 运行镜像通过。
