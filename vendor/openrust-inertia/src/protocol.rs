@@ -51,7 +51,7 @@ pub fn after(request: &Request, response: &mut response::Parts, body_is_empty: b
     }
 
     if response.status == StatusCode::OK && body_is_empty {
-        let mut back = redirect(request.referer().unwrap_or("/"));
+        let mut back = redirect(request.back_url());
         see_other_after_mutation(request, back.status_mut());
         return Some(back);
     }

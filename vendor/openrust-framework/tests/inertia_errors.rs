@@ -106,6 +106,8 @@ fn fixture<const DEBUG: bool>() -> TestApp {
             router.get("/special", missing)?.middleware(middleware.clone());
             router.get("/plain", missing)?;
             router.post("/form", back)?.middleware(middleware.clone());
+            router.put("/empty", || Response::empty(openrust::http::StatusCode::OK))?
+                .middleware(middleware.clone());
             router.fallback(missing)?.middleware(middleware);
             Ok(())
         }))
@@ -204,6 +206,55 @@ async fn typed_handle_preserves_response_options_and_redirected_error_bags() {
         .assert_ok()
         .assert_inertia()
         .equals("errors.email", "Email required.");
+}
+
+#[tokio::test]
+async fn inertia_back_and_empty_responses_follow_the_request_origin_and_session_history() {
+    let fixture = fixture::<false>();
+    let app = fixture.app();
+    let host = "app.test:8080";
+    let external = "http://docs.test/guide";
+
+    app.post("/form")
+        .header("host", host)
+        .header("referer", external)
+        .header("x-inertia", "true")
+        .await
+        .assert_header("location", "/");
+
+    let visited = MakesHttpRequests::get(app, "/form?step=1")
+        .header("host", host)
+        .await;
+    for referer in [
+        external,
+        "http://app.test:8080/form",
+        "https://app.test/form",
+    ] {
+        app.post("/form")
+            .with_cookies_from(&visited)
+            .header("host", host)
+            .header("referer", referer)
+            .header("x-inertia", "true")
+            .await
+            .assert_header("location", "https://app.test:8080/form?step=1");
+    }
+
+    app.post("/form")
+        .with_cookies_from(&visited)
+        .header("host", host)
+        .header("referer", "https://app.test:8080/specific")
+        .header("x-inertia", "true")
+        .await
+        .assert_header("location", "https://app.test:8080/specific");
+
+    app.put("/empty")
+        .with_cookies_from(&visited)
+        .header("host", host)
+        .header("referer", external)
+        .header("x-inertia", "true")
+        .await
+        .assert_status(303)
+        .assert_header("location", "https://app.test:8080/form?step=1");
 }
 
 #[tokio::test]

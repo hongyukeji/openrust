@@ -144,6 +144,15 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
             if let Some(session) = &session {
                 protocol.extensions_mut().insert(session.clone());
             }
+            if let Some(previous) = request
+                .session()
+                .ok()
+                .and_then(|session| session.previous_url())
+            {
+                protocol
+                    .extensions_mut()
+                    .insert(::inertia::axum::PreviousUrl(previous.to_owned()));
+            }
 
             let previous = request.extensions_mut().remove::<Inertia>();
             let previous_error = request.extensions_mut().remove::<ErrorPage>();

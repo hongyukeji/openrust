@@ -4,7 +4,7 @@
 
 ## 主线接手点
 
-已固定 Laravel Rust v0.3.0 及发布后修复追踪点。CSRF 403、默认后备路由、API JSON 404／405、正文读取超时和会话记录缺失时轮换 ID 已通过 WSL2 定向验收。Webhook 回调绝对地址已通过实际接收、持久化和 Artisan Worker 复验。接续 Redirect 和 Inertia 同源回跳、认证和按方法匹配。MiniJinja 路由链接的历史证据见 LR-02，新版处理器索引与引擎配置仍待核对。 [逐提交账本](audits/laravel-rust-v030-delta.md) · [会话 ID 验收](audits/laravel-rust-v030-delta.md#会话记录缺失时轮换-id)
+已固定 Laravel Rust v0.3.0 及发布后修复追踪点。CSRF 403、默认后备路由、API JSON 404／405、正文读取超时、会话 ID 轮换和 Redirect／Inertia 同源回跳已通过 WSL2 定向验收。Webhook 回调绝对地址已通过实际接收、持久化和 Artisan Worker 复验。接续密码重置邮箱查找和按方法匹配。MiniJinja 路由链接的历史证据见 LR-02，新版处理器索引与引擎配置仍待核对。 [逐提交账本](audits/laravel-rust-v030-delta.md) · [会话 ID 验收](audits/laravel-rust-v030-delta.md#会话记录缺失时轮换-id)
 
 Windows／WSL 的本地验收可复用 Docker PostgreSQL 18、MySQL 8.4 和 Redis 8，分别经回环端口 15432、13306、16379 暴露。已从容器执行两条 `SELECT 1` 和 Redis `PING`，并从 WSL 连接三个端口。实例使用临时文件系统。该证据对应本地验收环境。
 

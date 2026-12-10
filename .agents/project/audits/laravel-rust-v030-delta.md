@@ -83,7 +83,7 @@
 | [`73866f46`](https://github.com/laravel/rust-framework/commit/73866f4691b22aa61cc416da8e9a5d6c9fc8a580) | Polish internal database driver layer (#960) | 待核对 |  |
 | [`a8838a5a`](https://github.com/laravel/rust-framework/commit/a8838a5af5d54e794fc43c78376b9485e1f856b9) | Compile the PostgreSQL driver on Windows (#967) | 待核对 |  |
 | [`3cfdf445`](https://github.com/laravel/rust-framework/commit/3cfdf445d309813c0ad27412a21fbec8bec2b908) | Read queued models again from the connection they were read from (#941) | 待核对 |  |
-| [`5abd67db`](https://github.com/laravel/rust-framework/commit/5abd67db023d37f96e52bf5189cee572e17be3e3) | Ignore cross-origin referrers in Redirect::back() (#617) | 待核对 |  |
+| [`5abd67db`](https://github.com/laravel/rust-framework/commit/5abd67db023d37f96e52bf5189cee572e17be3e3) | Ignore cross-origin referrers in Redirect::back() (#617) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
 | [`312d4b4b`](https://github.com/laravel/rust-framework/commit/312d4b4bc873fc76f9d5646eec289dda15b98f9e) | Keep acronyms together in str plural and singular | 待核对 |  |
 | [`4e628c2e`](https://github.com/laravel/rust-framework/commit/4e628c2eb7d02316bbbf653c366f68b03345bc68) | Keep PostgreSQL OIDs for typed NULLs and Decimal, and detect pinned test transactions (#1009) | 待核对 |  |
 | [`e3798fb8`](https://github.com/laravel/rust-framework/commit/e3798fb8649ac3b934aecc65a6edd5057697620b) | Read only PostgreSQL text types as a String (#999) | 待核对 |  |
@@ -142,7 +142,7 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | [`463d7c7c`](https://github.com/laravel/rust-framework/commit/463d7c7c89c3a5b5b49f8ed4e00b67b6271208a1) | Accept brackets in a URL's query, as Laravel does (#958) | 待核对 |  |
 | [`c5f3f187`](https://github.com/laravel/rust-framework/commit/c5f3f187d67bc3ae7c72a6de720a04222b854aa0) | Use aws-lc-rs for TLS so connections prefer post-quantum key exchange (#1023) | 待核对 |  |
 | [`036f0ce9`](https://github.com/laravel/rust-framework/commit/036f0ce912beb838be9a4eeb7cb818bcd80f89bb) | Read a JSON null at a MySQL path as NULL (#985) | 待核对 |  |
-| [`30cb7ff4`](https://github.com/laravel/rust-framework/commit/30cb7ff44291613bbb81ffa0123633b8927b9d00) | Ignore cross-origin referrers in Inertia::back() (#1012) | 待核对 | Inertia 回跳单独验证外站 Referer 和同源请求。 |
+| [`30cb7ff4`](https://github.com/laravel/rust-framework/commit/30cb7ff44291613bbb81ffa0123633b8927b9d00) | Ignore cross-origin referrers in Inertia::back() (#1012) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
 | [`0c56f955`](https://github.com/laravel/rust-framework/commit/0c56f9558006056585a39312b091346365095e14) | Log sent files with their status instead of 499 (#1014) | 待核对 |  |
 | [`f8b23e62`](https://github.com/laravel/rust-framework/commit/f8b23e6275902024ee90f25537a376a94cf71c5e) | Match routes per HTTP method so static paths do not shadow parameters (#1000) | 待核对 | 本地已有跨方法选择。复测同形路径、参数优先顺序及 405。 |
 | [`340dab7d`](https://github.com/laravel/rust-framework/commit/340dab7d9e8e06e2d409840d5422a42ec596bb4f) | Run the input middleware on a JSON body that is a list (#1007) | 待核对 | 验证 JSON 列表仍经过输入中间件。 |
@@ -155,6 +155,14 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | 待核对 | 跟踪认证 UserProvider 和密码重置消费者。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
+
+### Redirect 和 Inertia 同源回跳
+
+基于 `77b6757b7` 及本批实现，框架原有 `Redirect::back` 已依次选择同源 Referer、会话上一页与显式回退。补充相对路径的控制字符检查，并经实际 HTTP 复验会话回退与可信代理来源。Inertia 适配器把会话记录的上一页交给协议层。显式回跳、带错误回跳与空 200 自动回跳采用同源 Referer、会话上一页、`/` 的顺序。同源检查按协议、主机和端口比较，使用框架计算的有效来源。 [固定 Redirect 差异](https://github.com/laravel/rust-framework/commit/5abd67db023d37f96e52bf5189cee572e17be3e3) · [固定 Inertia 差异](https://github.com/laravel/rust-framework/commit/30cb7ff44291613bbb81ffa0123633b8927b9d00)
+
+WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test urls --test inertia_errors --test inertia_validation --test csrf -j 2`，19 项通过。场景包含不同主机、协议和端口、会话回退、带验证错误的回跳和空响应的 303。三语站点构建和两种部署路径的 6 项浏览器内容核对通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/same-origin-v030-`。
+
+框架默认组合执行 `cargo test --locked --offline -p openrust-framework --test urls -j 2`，7 项通过。`cargo fmt --all --check` 与 `git diff --check` 通过。最终平台复验归 REL-V01。
 
 ### 请求正文读取超时
 

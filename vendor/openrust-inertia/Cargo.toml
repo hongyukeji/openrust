@@ -150,6 +150,9 @@ default-features = false
 [dependencies.tracing]
 version = "0.1"
 
+[dependencies.url]
+version = "2"
+
 [dependencies.validator]
 version = "0.21"
 optional = true

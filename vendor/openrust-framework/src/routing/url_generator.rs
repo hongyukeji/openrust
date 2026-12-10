@@ -547,7 +547,10 @@ impl UrlGenerator {
         urls.merge_defaults(request.attributes());
         let same_origin = |target: &&str| {
             let target = *target;
-            target.starts_with('/') && !target.starts_with("//") && !target.contains('\\')
+            target.starts_with('/')
+                && !target.starts_with("//")
+                && !target.contains('\\')
+                && !target.bytes().any(|byte| byte.is_ascii_control())
                 || valid_http_url(target)
                     .ok()
                     .zip(urls.root(None).ok())

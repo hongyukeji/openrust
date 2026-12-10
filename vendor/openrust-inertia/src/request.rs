@@ -13,6 +13,7 @@ pub struct Request {
     method: Method,
     url: String,
     full_url: String,
+    previous_url: Option<String>,
     headers: HeaderMap,
     is_inertia: bool,
     only: Option<Vec<String>>,
@@ -38,6 +39,7 @@ impl Request {
 
         Self {
             full_url: format!("{scheme}://{host}{url}"),
+            previous_url: None,
             url,
             is_inertia: headers.contains_key(inertia::INERTIA),
             only: header_list(&headers, &inertia::PARTIAL_ONLY),
@@ -140,6 +142,37 @@ impl Request {
     /// The `Referer` header.
     pub fn referer(&self) -> Option<&str> {
         header_str(&self.headers, &header::REFERER)
+    }
+
+    #[cfg(feature = "axum")]
+    pub(crate) fn set_previous_url(&mut self, previous: Option<String>) {
+        self.previous_url = previous;
+    }
+
+    pub(crate) fn back_url(&self) -> &str {
+        let origin = url::Url::parse(self.full_url()).ok();
+        let is_local = |target: &&str| {
+            let target = *target;
+            if target.contains('\\') || target.bytes().any(|byte| byte.is_ascii_control()) {
+                return false;
+            }
+            if target.starts_with('/') {
+                return !target.starts_with("//");
+            }
+            url::Url::parse(target)
+                .ok()
+                .zip(origin.as_ref())
+                .is_some_and(|(target, origin)| {
+                    matches!(target.scheme(), "http" | "https")
+                        && target.username().is_empty()
+                        && target.password().is_none()
+                        && target.origin() == origin.origin()
+                })
+        };
+        self.referer()
+            .filter(is_local)
+            .or_else(|| self.previous_url.as_deref().filter(is_local))
+            .unwrap_or("/")
     }
 }
 

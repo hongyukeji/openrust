@@ -23,6 +23,10 @@ use crate::session::{Session, SharedSession};
 
 type ResolveSession = dyn Fn(&Parts) -> Option<SharedSession> + Send + Sync;
 
+/// The previous page recorded by the application's session middleware.
+#[derive(Clone)]
+pub struct PreviousUrl(pub String);
+
 /// Installs Inertia on a router.
 ///
 /// For each request it makes the [`Inertia`] extractor available, renders
@@ -98,7 +102,8 @@ impl InertiaLayer {
             .extensions
             .get::<OriginalUri>()
             .map_or(&parts.uri, |original| &original.0);
-        let request = Request::new(parts.method.clone(), uri, parts.headers.clone());
+        let mut request = Request::new(parts.method.clone(), uri, parts.headers.clone());
+        request.set_previous_url(parts.extensions.remove::<PreviousUrl>().map(|previous| previous.0));
 
         if let Some(response) = protocol::before(&request, &self.config) {
             return Ok(response.map(Body::from));

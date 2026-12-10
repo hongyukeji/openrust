@@ -1118,6 +1118,18 @@ async fn redirects_preserve_intended_and_flash_data_in_the_encrypted_http_sessio
     )
     .await;
     assert!(response.contains(&format!("location: http://{host}/specific/?x=1\r\n")));
+    let cross_origin_referer = format!("{prefetch}Referer: https://{host}/other\r\n");
+    let response = exchange_with(
+        address,
+        "GET",
+        "/back",
+        &host,
+        "",
+        &cross_origin_referer,
+        302,
+    )
+    .await;
+    assert!(response.contains(&format!("location: http://{host}/guarded?tab=details\r\n")));
     let response =
         exchange_with(address, "GET", "/back", "other.invalid", "", &prefetch, 302).await;
     assert!(response.contains("location: http://other.invalid/fallback\r\n"));

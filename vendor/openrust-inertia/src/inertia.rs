@@ -170,10 +170,10 @@ impl Inertia {
         self
     }
 
-    /// Redirect back to the previous page (the `Referer`), or `/`.
+    /// Redirect to the same-origin referer, the previous session page, or `/`.
     #[must_use = "a redirect does nothing unless it's returned"]
     pub fn back(&self) -> HttpResponse {
-        protocol::redirect(self.request().referer().unwrap_or("/"))
+        protocol::redirect(self.request().back_url())
     }
 
     /// Share validation errors with the next page and redirect back.

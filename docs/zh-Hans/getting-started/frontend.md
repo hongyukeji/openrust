@@ -274,6 +274,8 @@ pub fn expired<'a>(
 }
 ```
 
+`Inertia::back()` 和 `back_with_errors()` 优先采用同源 `Referer`，其次使用会话记录的上一页，最后回到 `/`。OpenRust 把空的 `200` Inertia 响应转换为重定向时也遵循这个顺序。
+
 资源版本与根视图使用同一份 Vite 构建清单。优先读取标准路径 `public/build/.vite/manifest.json`，其次读取插件路径 `public/build/manifest.json`。生产模式复用已加载的清单直到重启。设置 `APP_DEBUG=true` 后，重新构建清单会刷新资源与版本，持有旧版本的客户端收到整页重载响应。
 
 ## 测试页面 {#inertia-page-testing}

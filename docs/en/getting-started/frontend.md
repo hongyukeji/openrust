@@ -274,6 +274,8 @@ pub fn expired<'a>(
 }
 ```
 
+`Inertia::back()` and `back_with_errors()` use a same-origin `Referer` first, followed by the previous page from the session and then `/`. OpenRust uses the same order for empty `200` Inertia responses that it converts into redirects.
+
 The asset version and the root view use the same Vite build manifest. The standard `public/build/.vite/manifest.json` path is checked first, with the plugin’s `public/build/manifest.json` as a fallback. In production, successfully loaded manifests are reused until restart. With `APP_DEBUG=true`, rebuilding the manifest reloads its entries and version, so a client holding the previous version receives a full-page reload.
 
 ## Testing a page {#inertia-page-testing}

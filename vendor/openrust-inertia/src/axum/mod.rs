@@ -33,5 +33,5 @@ mod layer;
 mod response;
 
 pub use self::extract::MissingInertiaLayer;
-pub use self::layer::{InertiaLayer, InertiaService};
+pub use self::layer::{InertiaLayer, InertiaService, PreviousUrl};
 pub use self::response::{has_pending_render, is_render};

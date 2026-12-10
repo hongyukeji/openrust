@@ -274,6 +274,8 @@ pub fn expired<'a>(
 }
 ```
 
+`Inertia::back()` 和 `back_with_errors()` 優先採用同源 `Referer`，其次使用工作階段記錄的上一頁，最後回到 `/`。OpenRust 將空的 `200` Inertia 回應轉換成重新導向時也遵循這個順序。
+
 資源版本與根視圖使用同一份 Vite 建置清單。優先讀取標準路徑 `public/build/.vite/manifest.json`，其次讀取外掛路徑 `public/build/manifest.json`。正式環境重用已載入的清單直到重新啟動。設定 `APP_DEBUG=true` 後，重新建置清單會更新資源與版本，持有舊版本的用戶端收到整頁重新載入回應。
 
 ## 測試頁面 {#inertia-page-testing}
