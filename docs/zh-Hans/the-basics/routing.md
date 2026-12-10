@@ -203,6 +203,8 @@ for route in app.routes().handled_by(show_report) {
 
 异步处理器可以通过 `Params<T>` 接收类型化路由参数，Prelude 也导出了此类型。单参数可使用一个值，多参数可使用元组，按域名参数、路径参数的顺序读取，也可以使用可反序列化的具名结构体。可选段用 `Option<T>` 表示。
 
+使用 `request.route_as("site")?` 按名称读取类型化参数。如果域名和路径均声明 `site`，可用 `(u64, u64)` 等元组读取，域名值排在前面。标量类型要求恰好匹配一个参数。参数值无法解析时返回 404。
+
 ```rust
 use openrust::prelude::*;
 use serde::Deserialize;

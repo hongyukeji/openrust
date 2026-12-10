@@ -24,7 +24,7 @@ use super::{
     events::RouteMatched,
     middleware::{MiddlewareRegistry, MiddlewareStack},
     request_path::RequestPath,
-    route::RouteShape,
+    route::{RouteCaptures, RouteShape},
     route_pattern::constraint,
     static_mount::StaticMount,
 };
@@ -1214,7 +1214,7 @@ impl Router {
         &self,
         request: &mut Request,
         route: &Route,
-        parameters: Vec<(String, String)>,
+        captures: RouteCaptures,
     ) -> Result<Response, HttpError> {
         // 命名分发会替换当前路由；不保留原路由参数、模型、域名和终结器。
         crate::http::request_context::set_route_head(route.head.clone());
@@ -1242,8 +1242,8 @@ impl Router {
                 .insert(super::middleware::MatchedRouteDomain(domain.clone()));
         }
         request.session_block = route.session_block;
-        let plan = route.binding_plan(&self.bindings, &parameters);
-        request.set_route_parameters(Some(parameters));
+        let plan = route.binding_plan(&self.bindings, &captures.bindings);
+        request.set_route_parameters(Some(captures.bindings));
         let parameters = request
             .extension::<super::params::MatchedParameters>()
             .expect("匹配路由已写入参数")
@@ -1252,6 +1252,12 @@ impl Router {
             let lookup = route.model_lookup(parameters.clone());
             request.extensions_mut().insert(lookup);
         }
+        let parameters = if let Some(ordered) = captures.ordered {
+            request.extensions_mut().insert(ordered.clone());
+            ordered
+        } else {
+            parameters
+        };
         request
             .extensions_mut()
             .insert(super::CurrentRoute::new(route, parameters.0));

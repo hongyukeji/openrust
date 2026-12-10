@@ -112,6 +112,21 @@ fn missing(request: &mut Request) -> HttpFuture<'_, Result<String, HttpError>> {
     })
 }
 
+async fn repeated_name(
+    Params(ordered): Params<(u64, u64)>,
+    request: Request,
+) -> Result<String, HttpError> {
+    let (host, path): (u64, u64) = request.route_as("site")?;
+    assert_eq!(ordered, (host, path));
+    assert_eq!(request.current_route().unwrap().params().len(), 2);
+    assert_eq!(request.route("site"), Some("21"));
+    assert!(matches!(
+        request.route_as::<u64>("site"),
+        Err(HttpError::Internal { .. })
+    ));
+    Ok(format!("{host}:{path}"))
+}
+
 fn through_parts(request: &mut Request) -> HttpFuture<'_, Result<String, HttpError>> {
     use axum::extract::FromRequestParts as _;
 
@@ -131,6 +146,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
             .get("/posts/{post}/comments/{comment?}", comment)?
             .name("posts.comments")
             .middleware(Arc::new(InspectComment));
+        router.get("/sites/{site}", repeated_name)?;
         Ok(())
     })?;
     router.get("/mismatch/{id}/{also}", authored_mismatch)?;
@@ -243,6 +259,8 @@ async fn typed_params_use_real_http_and_do_not_change_the_route_catalog() {
         ("localhost", "/named/18", 200, "18:None"),
         ("localhost", "/named/18/2", 200, "18:Some(2)"),
         ("localhost", "/named/overflow", 404, ""),
+        ("17.example.test", "/sites/21", 200, "17:21"),
+        ("17.example.test", "/sites/invalid", 404, ""),
         ("localhost", "/missing", 500, ""),
         ("localhost", "/parts/91", 200, "91"),
         ("localhost", "/composed/12", 200, "report:12:en"),

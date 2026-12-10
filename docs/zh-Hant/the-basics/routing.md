@@ -203,6 +203,8 @@ for route in app.routes().handled_by(show_report) {
 
 非同步處理器可以透過 `Params<T>` 接收型別化路由參數，Prelude 也匯出了此型別。單一參數可使用一個值，多個參數可使用元組，依網域參數及路徑參數的順序讀取，也可以使用可反序列化的具名結構。選用區段用 `Option<T>` 表示。
 
+使用 `request.route_as("site")?` 按名稱讀取型別化參數。如果網域和路徑都宣告 `site`，可以用 `(u64, u64)` 等元組讀取，網域值排在前面。純量型別要求恰好符合一個參數。參數值無法解析時回傳 404。
+
 ```rust
 use openrust::prelude::*;
 use serde::Deserialize;

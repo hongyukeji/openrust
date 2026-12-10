@@ -715,8 +715,9 @@ impl Request {
             .map(|(_, value)| value.as_str())
     }
 
-    /// 读取并解析当前路由的单个域名或路径参数。
+    /// 按名称读取并解析当前路由的域名或路径参数。
     ///
+    /// 同名域名和路径参数按域名在前的顺序解析，可用元组读取。
     /// 缺失的可选参数可用 `Option<T>` 读取。参数值不合法时返回 404。
     /// 在匹配路由前调用，或将缺失参数声明为必填类型时，返回 500。
     pub fn route_as<T: serde::de::DeserializeOwned>(&self, name: &str) -> Result<T, HttpError> {
@@ -746,9 +747,13 @@ impl Request {
             .extensions()
             .get::<MatchedParameters>()
             .ok_or_else(|| parameter_error(format!("尚未匹配路由，无法读取参数 `{name}`")))?;
-        let parameter = matched.0.iter().find(|(key, _)| key == name);
-        let parameters = parameter.map_or(&[][..], std::slice::from_ref);
-        parse_parameter(parameters)
+        let parameters: Vec<_> = matched
+            .0
+            .iter()
+            .filter(|(key, _)| key == name)
+            .cloned()
+            .collect();
+        parse_parameter(&parameters)
     }
 
     pub(crate) fn route_parameters(&self) -> &[(String, String)] {

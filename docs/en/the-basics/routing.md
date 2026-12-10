@@ -203,6 +203,8 @@ Use `{id}` for a required parameter or `{id?}` for a trailing optional parameter
 
 An async handler can receive typed route parameters as `Params<T>`, also available from the prelude. Use a scalar for one parameter, a tuple for domain parameters followed by path parameters, or a deserializable struct for named values. Use `Option<T>` for absent optional segments.
 
+Use `request.route_as("site")?` to read a typed parameter by name. If both the domain and the path declare `site`, read the values into a tuple such as `(u64, u64)`, with the domain value first. A scalar expects one match. A value that fails to parse returns 404.
+
 ```rust
 use openrust::prelude::*;
 use serde::Deserialize;

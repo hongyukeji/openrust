@@ -68,6 +68,12 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 以 `648cb5951` 为父快照。首次测试夹具在持有非 Sync 请求引用的异步块中编译失败，改为移动已有的可变借用。首次 TCP 应用缺少应用配置，补齐独占夹具配置后通过。最终两项专项、两项 TCP 路由回归通过，专项覆盖三语示例、域名及路径参数顺序、可选段、404、500、无有效路由、Facade 登记以及真实 Artisan 路由清单。请求门面 11 项和 Eloquent SQLite 实际 TCP 回归通过。回归命令未提供 MySQL URL，该条按自身条件未执行实际数据库路径。定向 Clippy、范围格式、文档内容、三语站点和浏览器检查通过。证据为 `target/tmp/lr02-routing-params/{tests,tests-v2,tests-v3,regression,clippy,docs}.log`。隔离站点生成目录约 90 MiB 已清理。
 
+### 域名与路径的同名参数
+
+固定 Laravel Rust `7837d40d8` 先合并有序域名和路径参数，再按名称将所有匹配值交给 `route_as`。OpenRust 从同一匹配结果保留原生顺序，供 `Params<T>`、`CurrentRoute` 和 `Request::route_as` 使用。发生同名时，现有 `Request::route` 和模型绑定仍按路径值读取，原生元组按域名、路径顺序读取。首次 TCP 回归暴露同名值在分派阶段被覆盖，解决后由同一夹具核对两种入口。 [固定请求路由 API](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/request.rs#L73)
+
+基于 `6877e99ad` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test routing_params --test handler_urls --test routing_named`，10 项通过。真实 TCP 覆盖同名元组、标量类型不匹配、无效值返回 404 和既有路径值读取，同时复验命名分发、Artisan 路由清单及缓存、处理器链接与签名。工作区格式、三语站点和 `/`、`/docs/` 的桌面及移动端浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/repeated-route-param-*.log`。macOS 本机及 REL-V01 继续验收。
+
 ## 当前路由与处理器身份
 
 对照固定 [`CurrentRoute`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs) 和 [`RouteHandler`、`HandlerId`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/handler.rs)。正式 Router 和 Facade 注册在适配异步输出、参数、模型或表单后仍保留原处理器身份。通过 `Request::current_route()` 读取匹配的 URI 模板、域名、处理器和有序参数；请求分发重置身份和参数。Rust 以借用的 `CurrentRoute<'_>` 视图提供已有请求元数据，避免按请求重新分配描述。不可用类型身份的旧 trait 对象继续提供现有动作描述。具体视图、重定向目标描述和应用级 HandlerId 路由表继续核对。

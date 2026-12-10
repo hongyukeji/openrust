@@ -88,6 +88,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 - [ ] **路由文件归属和 JSON 协商**。默认和 Inertia／Sanctum 组合已通过 API、Web 和无组路由的实际 TCP 验收，覆盖 AJAX、Inertia 请求头、错误响应、认证页面发现和 Inertia 表单验证。继续 macOS 本机和 REL-V01。 [JSON 协商验收](audits/00-02/lr-02-routing.md#路由文件归属与-json-协商)
 
+- [ ] **域名与路径的同名参数**。原生元组读取、旧路径值查找、错误响应、命名分发、Artisan 及三语浏览器已通过 WSL2 和文档验收。继续 macOS 本机和 REL-V01。 [同名参数验收](audits/00-02/lr-02-routing.md#域名与路径的同名参数)
+
 - [ ] **请求头与 Bearer 实例签名**。已接入原生 ASCII 读取和显式 UTF-8 读取，平台发布验收继续归 REL-V01。 [请求头验收](audits/00-02/lr-02-routing.md#原生请求头可信来源与预取)
 
 - [ ] **客户端 IP 实例签名**。已接入原生 `IpAddr`、缺失回退和映射地址规范化，平台发布验收归 REL-V01。 [客户端 IP 验收](audits/00-02/lr-02-routing.md#原生客户端-ip)

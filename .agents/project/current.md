@@ -24,6 +24,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 `Request::expects_json()` 识别实际匹配的 API 路由文件，并按 `X-Inertia` 和 Accept 处理 AJAX 回退。默认和 Inertia／Sanctum 组合已通过真实 TCP 与 API 异常验收，三语浏览器、认证页面发现和 Inertia 表单回归通过。 [JSON 协商验收](audits/00-02/lr-02-routing.md#路由文件归属与-json-协商)
 
+`Params<T>`、`CurrentRoute` 和 `Request::route_as` 按域名、路径顺序保留同名参数。真实 TCP 已验证原生元组读取及既有路径值查找。 [同名参数验收](audits/00-02/lr-02-routing.md#域名与路径的同名参数)
+
 HTTP 请求作用域统一采集正常和异常入口的元数据。请求门面、可信代理、任务取消和流式中间件复验通过。 [请求作用域验收](audits/00-02/lr-02-routing.md#http-请求作用域元数据)
 
 `Request::current_route()` 提供借用的实际匹配，支持克隆快照和直接视图及重定向目标描述。 [当前路由验收](audits/00-02/lr-02-routing.md#当前路由的借用和目标描述)

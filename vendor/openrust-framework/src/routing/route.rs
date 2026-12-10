@@ -14,6 +14,7 @@ use super::{
     IntoMiddleware, MiddlewareEntry, RoutingError,
     binding::{self, Binding, BindingPlan, Resolver},
     middleware::MiddlewareStack,
+    params::MatchedParameters,
     request_path::RequestPath,
     route_pattern::{RoutePattern, constraint, expand_trailing_optional_paths, unnamed_path_shape},
 };
@@ -62,6 +63,12 @@ struct ExpandedPath {
     uri: String,
     segments: usize,
     specificity: Box<[SegmentSpecificity]>,
+}
+
+pub(super) struct RouteCaptures {
+    pub(super) bindings: Vec<(String, String)>,
+    // 同名时兼容路由绑定使用路径值，原生参数提取使用完整的顺序。
+    pub(super) ordered: Option<MatchedParameters>,
 }
 
 #[derive(Clone, Copy)]
@@ -554,9 +561,12 @@ impl Route {
         self.pattern.has_custom_constraints()
     }
 
-    pub(super) fn parameters(&self, host: &str, path: &RequestPath<'_>) -> Vec<(String, String)> {
+    pub(super) fn parameters(&self, host: &str, path: &RequestPath<'_>) -> RouteCaptures {
         let Some(pattern) = &self.host_pattern else {
-            return self.pattern.path_parameters(path, &self.defaults);
+            return RouteCaptures {
+                bindings: self.pattern.path_parameters(path, &self.defaults),
+                ordered: None,
+            };
         };
         let mut parameters = pattern.parameters(host, &HashMap::new());
         let defaults = self
@@ -565,13 +575,23 @@ impl Route {
             .filter(|(key, _)| !parameters.iter().any(|(name, _)| name == *key))
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
-        for (key, value) in self.pattern.path_parameters(path, &defaults) {
+        let path_parameters = self.pattern.path_parameters(path, &defaults);
+        let ordered = path_parameters
+            .iter()
+            .any(|(key, _)| parameters.iter().any(|(name, _)| name == key))
+            .then(|| {
+                MatchedParameters(parameters.iter().chain(&path_parameters).cloned().collect())
+            });
+        for (key, value) in path_parameters {
             if let Some((_, previous)) = parameters.iter_mut().find(|(name, _)| *name == key) {
                 *previous = value;
             } else {
                 parameters.push((key, value));
             }
         }
-        parameters
+        RouteCaptures {
+            bindings: parameters,
+            ordered,
+        }
     }
 }
