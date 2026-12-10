@@ -141,6 +141,8 @@ PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Dec
 
 WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test database_query_template --test database_raw_expression --test pagination -j 2 --no-run` 构建后，SQLite、Docker MySQL、Docker PostgreSQL 共 21 项通过。三库覆盖普通查询和托管查询读取、重复列、SQL NULL、缺列及实际 HTTP 分页。PostgreSQL 另复验同一行中有无法解码的列时，其余列仍可读取。`cargo check --locked --offline -p openrust-pulse -p openrust-activitylog -p openrust-passport --tests -j 2`、三语站点构建、两种部署路径的 6 项浏览器检查及 Rust 格式检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-row-v030-`。
 
+本簇提交 `00e65f572c6a9075eb9178fda511e2a4477d0e48` 已推送，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 统一查询执行类型
 
 基于 `dad2dd407`。`Query<'_>` 将运行时选择的驱动封装在内部。`statement`、`insert`、`unprepared` 返回具体的 `QueryResult`，`select_result_sets` 返回 `ResultSet` 并保留空结果集，`each_as` 支持异步逐行消费。查询构建器、模型构建器和 `query!` 都使用同一托管入口。宏通过框架的 `AssertSqlSafe` 装配受信 SQL 模板。使用 SQLx 原生参数的事务调用迁移到 `Transaction::typed_query::<DB>`。`AnyRow` 与 `Row` 合并、移除公开 SQLx 和更换三库驱动仍待完成。旧版 `origin/v0.x` 的相关结果由 SeaORM 或 SQLx 提供。[固定上游查询源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/query.rs) · [固定升级指引](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/upgrade.md)
