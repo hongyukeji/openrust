@@ -4,7 +4,7 @@
 
 ## 主线接手点
 
-已固定 Laravel Rust v0.3.0 及发布后修复追踪点。CSRF 403、默认后备路由、API JSON 404／405、正文读取超时、会话 ID 轮换、同源回跳和密码重置邮箱查找已通过 WSL2 定向验收。Webhook 回调绝对地址已通过实际接收、持久化和 Artisan Worker 复验。按 HTTP 方法匹配路径已通过 WSL2 定向验收。JSON 输入中间件已通过 WSL2 定向验收。可信代理通配配置已通过 WSL2 定向验收。HTTP 连接空闲超时已通过 WSL2 定向验收。接续数据库模块级迁移声明。MiniJinja 路由链接的历史证据见 LR-02，新版处理器索引与引擎配置仍待核对。 [逐提交账本](audits/laravel-rust-v030-delta.md) · [密码重置邮箱查找](audits/laravel-rust-v030-delta.md#密码重置邮箱查找)
+已固定 Laravel Rust v0.3.0 及发布后修复追踪点。CSRF 403、默认后备路由、API JSON 404／405、正文读取超时、会话 ID 轮换、同源回跳和密码重置邮箱查找已通过 WSL2 定向验收。Webhook 回调绝对地址已通过实际接收、持久化和 Artisan Worker 复验。按 HTTP 方法匹配路径已通过 WSL2 定向验收。JSON 输入中间件已通过 WSL2 定向验收。可信代理通配配置已通过 WSL2 定向验收。HTTP 连接空闲超时已通过 WSL2 定向验收。根应用模块级迁移声明已通过三库 Artisan 及增量编译验收。接续扩展 Provider 的模块级迁移和发布。MiniJinja 路由链接的历史证据见 LR-02，新版处理器索引与引擎配置仍待核对。 [逐提交账本](audits/laravel-rust-v030-delta.md) · [密码重置邮箱查找](audits/laravel-rust-v030-delta.md#密码重置邮箱查找)
 
 Windows／WSL 的本地验收可复用 Docker PostgreSQL 18、MySQL 8.4 和 Redis 8，分别经回环端口 15432、13306、16379 暴露。已从容器执行两条 `SELECT 1` 和 Redis `PING`，并从 WSL 连接三个端口。实例使用临时文件系统。该证据对应本地验收环境。
 

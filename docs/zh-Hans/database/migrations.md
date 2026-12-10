@@ -10,7 +10,13 @@
 
 `make:migration` 内置模板生成的迁移只支持向前执行。确需支持回滚时，编写撤销函数，再用 `openrust::migration!(migrate, rollback)` 注册。需要撤销生产库变更时，编写新的前向迁移。
 
-OpenRust 在构建时自动发现 `database/migrations/` 中的 Rust 迁移。手写文件和 `make:migration` 生成的文件都使用 `YYYY_MM_DD_HHMMSS_name.rs` 命名，并提供实现 `Migration` 的 `Definition`。重新构建后，`bootstrap/app.rs` 的 `with_migrations` 会接入自动生成的清单。文件名决定迁移账本名称，`--path` 从已编译的迁移中选择。生成到自定义目录的迁移需另行接入应用。
+默认应用在 `database/migrations/mod.rs` 中按模块声明迁移目录。
+
+```rust
+openrust::database::migrations!(pub(crate) fn entries = "database/migrations");
+```
+
+路径相对于 Cargo 清单。宏生成的函数返回编译后的迁移条目，由 `bootstrap/app.rs` 的 `with_migrations` 接入。迁移文件使用 `YYYY_MM_DD_HHMMSS_name.rs` 命名，并提供实现 `Migration` 的 `Definition`。文件名决定迁移账本名称，`--path` 从已编译的条目中选择。运行 `make:migration` 后重新构建应用。自定义目录可另行声明函数，并在 `build.rs` 中用 `cargo:rerun-if-changed` 跟踪目录，使增删文件后 Cargo 能重新构建。
 
 ### 压缩迁移 {#squashing-migrations}
 

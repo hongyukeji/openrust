@@ -10,7 +10,13 @@ Use `make:migration` to create a timestamped Rust source file in `database/migra
 
 The built-in `make:migration` templates generate forward-only migrations. For a migration that explicitly supports reversal, define a rollback function and register it with `openrust::migration!(migrate, rollback)`. To undo a change in a deployed database, use a new forward migration.
 
-During a build, OpenRust discovers Rust migrations in `database/migrations/`. Use the `YYYY_MM_DD_HHMMSS_name.rs` filename format and expose a `Definition` implementing `Migration`. This applies to both handwritten migrations and files created by `make:migration`. Rebuild the application to include them. The generated list is passed to `with_migrations` in `bootstrap/app.rs`. The filename still determines the ledger name, and `--path` selects from the compiled migrations. For generation into a custom directory, register those entries with the application separately.
+The default application declares its migration directory at module level in `database/migrations/mod.rs`.
+
+```rust
+openrust::database::migrations!(pub(crate) fn entries = "database/migrations");
+```
+
+Paths are relative to the Cargo manifest. The macro returns compiled entries for `with_migrations` in `bootstrap/app.rs`. Use the `YYYY_MM_DD_HHMMSS_name.rs` filename format and expose a `Definition` implementing `Migration`. The filename determines the ledger name, and `--path` selects from the compiled entries. Rebuild after running `make:migration`. For a custom directory, declare another function and track that directory in `build.rs` with `cargo:rerun-if-changed` so Cargo rebuilds after files are added or removed.
 
 ### Squashing Migrations {#squashing-migrations}
 

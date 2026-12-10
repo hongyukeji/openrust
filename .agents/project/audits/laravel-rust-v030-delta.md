@@ -50,7 +50,7 @@
 | [`213c0c6e`](https://github.com/laravel/rust-framework/commit/213c0c6eba5e92397db374d19fed2d7ede859e81) | Make connections sticky by default | 缺实现 | 连接工厂的省略值为 `false`。 |
 | [`9cfcd9c5`](https://github.com/laravel/rust-framework/commit/9cfcd9c5aa249a4bcd08ffd761a0c343ff4a6720) | Read from the writer in first_or_create and update_or_create | 缺实现 | 模型 Builder 的首次查找沿用当前查询的读写策略；更新入口复用该查找。关系入口待逐一核对。 |
 | [`22588738`](https://github.com/laravel/rust-framework/commit/22588738f1df868c71368b6df9c88958f67df816) | Merge pull request #781 from MElkmeshi/fix/decimal-zero-scale | 待核对 |  |
-| [`30566766`](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7) | Define migrations at module level with grouped path resolution | 缺实现 | 根应用已有模块级入口和自动发现。公开的分组目录声明宏待实现。见[数据库接口迁移影响](#数据库接口迁移影响)。 |
+| [`30566766`](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7) | Define migrations at module level with grouped path resolution | 根应用定向已验收 | [根应用模块级迁移声明](#根应用模块级迁移声明)。扩展 Provider 和统一连接签名待续。 |
 | [`b235f0c8`](https://github.com/laravel/rust-framework/commit/b235f0c8ab8af4f204561cdb0a833ee027c25ba7) | Read SQLite decimals without float noise after SQL arithmetic | 待核对 |  |
 | [`fbd863b0`](https://github.com/laravel/rust-framework/commit/fbd863b0c7dd25ef61be660a3674617b1d196bb6) | Accept trailing zeros for %f in date_format (#568) | 待核对 |  |
 | [`0e7f8582`](https://github.com/laravel/rust-framework/commit/0e7f8582ed4e951d669e9457cb5b145099b57f89) | Keep the sender's display name with the SES transport (#791) | 待核对 |  |
@@ -156,6 +156,12 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
 
+### 根应用模块级迁移声明
+
+基于 `8aa08ab05`，根应用使用 `openrust::database::migrations!(pub(crate) fn entries = "database/migrations")`。宏按文件名排序并生成模块和静态迁移条目，跳过声明所在的 `mod.rs` 和隐藏文件，空目录生成空条目。现有 `Definition`、迁移构建标记及数据库账本保持原有契约。本批对齐模块级声明和根应用装配。扩展 Provider、独立发布消费以及上游 `Transaction`／`Connection` 迁移签名随数据库批次继续。对照 `origin/v0.x` 的 `database/migrations/accounts.rs`，该源码使用 SeaORM 的迁移 trait。 [固定宏源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/macros/database/src/migrations.rs) · [骨架提交](https://github.com/laravel/rust/commit/b18bf91fba93decc00511d3e89de3e9dc859964a)
+
+WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust --test migrations -j 2 --no-run` 构建后，根应用 Artisan 在 SQLite、Docker MySQL 8.4 和 PostgreSQL 18 实测迁移账本和回滚。SQLite 和 MySQL Schema 导出及恢复通过。Artisan 生成的迁移与空目录经同一模块声明入口编译。 隔离源码重新构建后，Artisan 实测新生成迁移从 Pending 到 DONE，移除文件后增量构建也清除了条目。SQLite 并发验收使用项目内 WSL ext4 临时目录。MySQL Schema 导出单独使用关闭 binlog 的一次性容器，以允许测试账号创建触发器，验收后已回收容器与临时数据库。三语站点构建、两种部署路径共 6 项浏览器检查及格式检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/module-migrations-v030-`。
+
 ### HTTP 连接空闲超时
 
 基于 `fa3f2fc1b`，新增 `SERVER_IDLE_TIMEOUT` 与 `server.idle_timeout`，默认 75 秒，设为 0 关闭。常规启动、Artisan 开发服务和预渲染维护页共用 HTTP/1 连接循环，以 Hyper 的请求头时限覆盖首次请求、不完整的请求头和连接复用间隔。现有关闭流程继续停止接收并等待在途请求。对照 `origin/v0.x` 的 `vendor/openrust/framework/src/config/server.rs`，该版本记录的是请求与关停时限。 [固定上游配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/server.rs) · [固定连接实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/connections.rs)
@@ -217,7 +223,7 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 | [`2a1c9028`](https://github.com/laravel/rust/commit/2a1c90281a04db562c24ebca8bfadf565c4dedbc) | Use a valid Tailwind shade for the documentation link (#106) | 待核对 |  |
 | [`00a043a8`](https://github.com/laravel/rust/commit/00a043a8a1b213e648ad20d4b30cc67990c9af8e) | Fix agent skill examples that do not compile (#105) | 待核对 |  |
 | [`53c0ea15`](https://github.com/laravel/rust/commit/53c0ea15446e62fa719844c8b0a7426e72fc8baa) | Guard Welcome WebGPU terrain against early unmount and init leaks (#107) | 待核对 |  |
-| [`b18bf91f`](https://github.com/laravel/rust/commit/b18bf91fba93decc00511d3e89de3e9dc859964a) | Declare migrations at module level in src/app.rs | 待验收 | 根应用有模块级编译入口。与新的公开声明一起核对。 |
+| [`b18bf91f`](https://github.com/laravel/rust/commit/b18bf91fba93decc00511d3e89de3e9dc859964a) | Declare migrations at module level in src/app.rs | 根应用定向已验收 | 根应用在 `database/migrations/mod.rs` 声明并由 `bootstrap/app.rs` 接入。[根应用模块级迁移声明](#根应用模块级迁移声明)。 |
 | [`b44399df`](https://github.com/laravel/rust/commit/b44399dfe290d5cb36bc305a63a5e1b04ade07c6) | Add upgrading-laravel-rust agent skill | 待核对 |  |
 | [`46f28287`](https://github.com/laravel/rust/commit/46f28287150d7de2e8f39238d78473f697d6ed86) | Require laravel-rust 0.2 | 待核对 |  |
 | [`3014aa6d`](https://github.com/laravel/rust/commit/3014aa6de24f4e9fdca2d032a42352b58302261c) | Use Node for docs-path skill script | 待核对 |  |

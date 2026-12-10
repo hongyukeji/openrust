@@ -733,7 +733,7 @@ fn artisan_generates_a_migration_without_overwriting_it() {
     assert!(original.contains("openrust::migration!(migrate);"));
     assert!(!original.contains("drop_if_exists"));
     #[cfg(unix)]
-    assert_generated_migration_compiles(&path, &root.0.join("compiled"));
+    assert_generated_migration_compiles(&root.0);
     assert_eq!(root.run("local", None, &args).status.code(), Some(1));
     assert_eq!(fs::read_to_string(path).unwrap(), original);
 }
@@ -1583,7 +1583,7 @@ fn artisan_generates_cache_tables_and_rejects_duplicate_migrations() {
     assert_eq!(source.trim(), "openrust::cache::tables!();");
 
     #[cfg(unix)]
-    assert_generated_migration_compiles(&path, &root.0.join("compiled"));
+    assert_generated_migration_compiles(&root.0);
     let duplicate = root.run("local", None, &["make:cache-table"]);
     assert_eq!(duplicate.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&duplicate.stderr).contains("Migration already exists."));
@@ -1691,7 +1691,7 @@ async fn postgres_migration_and_ledger_commit_together() {
 
 // 直接编译实际生成物，避免旧方法名与旧字符串断言互相掩盖。
 #[cfg(unix)]
-fn assert_generated_migration_compiles(source: &std::path::Path, output: &std::path::Path) {
+fn assert_generated_migration_compiles(root: &std::path::Path) {
     let executable = std::env::current_exe().unwrap();
     let dependencies = executable.parent().unwrap();
     let framework = fs::read_dir(dependencies)
@@ -1709,8 +1709,20 @@ fn assert_generated_migration_compiles(source: &std::path::Path, output: &std::p
         })
         .max_by_key(|path| path.metadata().unwrap().modified().unwrap())
         .expect("framework rlib produced by Cargo");
-    fs::create_dir_all(output).unwrap();
+    let source = root.join("declarations.rs");
+    let output = root.join("compiled");
+    fs::create_dir(root.join("empty")).unwrap();
+    fs::write(
+        &source,
+        concat!(
+            "openrust::database::migrations!(pub fn entries = \"database/migrations\");\n",
+            "openrust::database::migrations!(pub fn empty = \"empty\");\n",
+        ),
+    )
+    .unwrap();
+    fs::create_dir_all(&output).unwrap();
     let result = Command::new("rustc")
+        .env("CARGO_MANIFEST_DIR", root)
         .args([
             "--edition=2024",
             "--crate-type=lib",
@@ -1720,9 +1732,9 @@ fn assert_generated_migration_compiles(source: &std::path::Path, output: &std::p
             "-Dnon_camel_case_types",
             "-Dnon_upper_case_globals",
         ])
-        .arg(source)
+        .arg(&source)
         .arg("--out-dir")
-        .arg(output)
+        .arg(&output)
         .arg("-L")
         .arg(format!("dependency={}", dependencies.display()))
         .arg("--extern")
@@ -1742,12 +1754,6 @@ fn artisan_generated_update_and_empty_migrations_compile() {
     for name in ["AddStatusToAccountsTable", "ReconcileAccounts"] {
         let root = Root::new();
         success(root.run("local", None, &["make:migration", name]));
-        let source = fs::read_dir(root.0.join("database/migrations"))
-            .unwrap()
-            .map(Result::unwrap)
-            .next()
-            .unwrap()
-            .path();
-        assert_generated_migration_compiles(&source, &root.0.join("compiled"));
+        assert_generated_migration_compiles(&root.0);
     }
 }

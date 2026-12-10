@@ -34,6 +34,7 @@ pub mod events;
 mod facade;
 mod migration_service_provider;
 pub mod migrations;
+pub use openrust_routing_macros::migrations;
 mod native;
 pub mod query;
 mod query_log;

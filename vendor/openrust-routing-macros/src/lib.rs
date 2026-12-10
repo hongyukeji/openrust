@@ -21,6 +21,7 @@ mod job;
 mod job_middleware;
 mod join_row;
 mod middleware;
+mod migrations;
 mod model;
 mod model_fill;
 mod model_update;
@@ -131,6 +132,14 @@ pub fn __migration_build(input: TokenStream) -> TokenStream {
         ^ u64::from(time.subsec_nanos())
         ^ u64::from(std::process::id());
     quote!(#build).into()
+}
+
+/// 在模块级声明一组编译嵌入的迁移。
+#[proc_macro]
+pub fn migrations(input: TokenStream) -> TokenStream {
+    migrations::expand(parse_macro_input!(input))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
 }
 
 /// 编译嵌入指定目录的连接 Schema 快照。

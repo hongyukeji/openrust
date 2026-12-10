@@ -25,7 +25,6 @@ fn main() -> io::Result<()> {
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo manifest directory"));
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo build output directory"));
     openrust_package_discovery::generate()?;
-    generate_migrations(&root, &output)?;
     generate_seeders(&root, &output)?;
     generate_commands(&root, &output)?;
     fs::write(
@@ -91,57 +90,6 @@ fn command_entry(path: &Path, text: &str) -> io::Result<bool> {
         .items
         .iter()
         .any(|item| matches!(item, syn::Item::Const(constant) if constant.ident == "COMMAND")))
-}
-
-fn generate_migrations(root: &Path, output: &Path) -> io::Result<()> {
-    let mut modules = String::new();
-    let mut entries = String::new();
-    for file in sorted_entries(&root.join(MIGRATIONS))? {
-        let path = file.path();
-        let Some(stem) = migration_stem(&path) else {
-            continue;
-        };
-        if !file.file_type()?.is_file() {
-            continue;
-        }
-
-        let relative = format!("{MIGRATIONS}/{stem}.rs");
-        let source = source_path(&path)?;
-        writeln!(modules, "#[path = {source:?}]\nmod migration_{stem};").unwrap();
-        writeln!(
-            entries,
-            "        MigrationEntry::new({relative:?}, &migration_{stem}::Definition).__with_build(BUILD),"
-        )
-        .unwrap();
-    }
-
-    fs::write(output.join("migrations.rs"), modules)?;
-    fs::write(
-        output.join("migration_entries.rs"),
-        format!(
-            "{{\n    const BUILD: u64 = openrust::database::migrations::__migration_build!();\n    static ENTRIES: &[MigrationEntry] = &[\n{entries}    ];\n    ENTRIES\n}}\n"
-        ),
-    )
-}
-
-fn migration_stem(path: &Path) -> Option<&str> {
-    if path.extension()? != "rs" {
-        return None;
-    }
-    let stem = path.file_stem()?.to_str()?;
-    let mut parts = stem.splitn(5, '_');
-    for width in [4, 2, 2, 6] {
-        let part = parts.next()?;
-        if part.len() != width || !part.bytes().all(|byte| byte.is_ascii_digit()) {
-            return None;
-        }
-    }
-    let name = parts.next()?;
-    (!name.is_empty()
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_'))
-    .then_some(stem)
 }
 
 fn generate_seeders(root: &Path, output: &Path) -> io::Result<()> {

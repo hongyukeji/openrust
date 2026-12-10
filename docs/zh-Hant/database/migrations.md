@@ -10,7 +10,13 @@
 
 `make:migration` 內建範本產生的遷移只支援向前執行。確需支援回滾時，編寫撤銷函式，再用 `openrust::migration!(migrate, rollback)` 註冊。需要撤銷正式資料庫變更時，編寫新的前向遷移。
 
-OpenRust 在建置時自動探索 `database/migrations/` 中的 Rust 遷移。手寫檔案和 `make:migration` 產生的檔案都使用 `YYYY_MM_DD_HHMMSS_name.rs` 命名，並提供實作 `Migration` 的 `Definition`。重新建置後，`bootstrap/app.rs` 的 `with_migrations` 會接入自動產生的清單。檔名決定遷移帳本名稱，`--path` 從已編譯的遷移中選擇。產生到自訂目錄的遷移需另行接入應用程式。
+預設應用程式在 `database/migrations/mod.rs` 中以模組層級宣告遷移目錄。
+
+```rust
+openrust::database::migrations!(pub(crate) fn entries = "database/migrations");
+```
+
+路徑相對於 Cargo 清單。巨集產生的函式傳回編譯後的遷移項目，由 `bootstrap/app.rs` 的 `with_migrations` 接入。遷移檔案使用 `YYYY_MM_DD_HHMMSS_name.rs` 命名，並提供實作 `Migration` 的 `Definition`。檔名決定遷移帳本名稱，`--path` 從已編譯的項目中選擇。執行 `make:migration` 後重新建置應用程式。自訂目錄可另外宣告函式，並在 `build.rs` 中用 `cargo:rerun-if-changed` 追蹤目錄，使新增或移除檔案後 Cargo 能重新建置。
 
 ### 壓縮遷移 {#squashing-migrations}
 
