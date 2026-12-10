@@ -83,9 +83,8 @@ impl SmsManager {
     /// 原生消息在派发时确定发送方，便于替身和 Worker 共享相同的消息。
     pub(crate) fn native_from(&self, name: &str) -> NotificationResult<Option<String>> {
         let (profile, _) = self.configured_driver(name)?;
-        match profile["driver"].as_str() {
-            Some("aliyun" | "tencent" | "smsbao" | "yunpian") => return Ok(None),
-            _ => {}
+        if let Some("aliyun" | "tencent" | "smsbao" | "yunpian") = profile["driver"].as_str() {
+            return Ok(None);
         }
         let value = profile
             .get("from")

@@ -26,6 +26,7 @@ type Factory = Arc<
         + Send
         + Sync,
 >;
+type StoreCell = Arc<OnceCell<Arc<dyn ErasedStore>>>;
 
 /// 应用注册的工作流存储驱动。
 #[derive(Default)]
@@ -93,7 +94,7 @@ impl StoreDefinition {
 pub struct StoreManager {
     owner: Weak<Container>,
     factories: RwLock<HashMap<String, Factory>>,
-    stores: Mutex<HashMap<String, Arc<OnceCell<Arc<dyn ErasedStore>>>>>,
+    stores: Mutex<HashMap<String, StoreCell>>,
 }
 
 impl StoreManager {

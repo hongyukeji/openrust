@@ -20,6 +20,7 @@ use crate::{
 
 type Call = Arc<dyn Fn() -> BoxFuture<'static, Result<()>> + Send + Sync>;
 type Check = fn(&Container) -> Option<&'static str>;
+type Condition = Box<dyn Fn(&Host) -> bool + Send + Sync>;
 
 #[doc(hidden)]
 pub trait TickCallback<Args>: Send + Sync + 'static {
@@ -67,7 +68,7 @@ pub struct Tick {
     jitter: Duration,
     immediately: bool,
     run_on_shutdown: bool,
-    condition: Option<Box<dyn Fn(&Host) -> bool + Send + Sync>>,
+    condition: Option<Condition>,
     call: Call,
     check: Check,
 }

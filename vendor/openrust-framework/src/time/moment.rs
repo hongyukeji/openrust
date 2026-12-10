@@ -35,7 +35,7 @@ impl Moment {
 }
 
 pub(crate) fn as_system_time(timestamp: Timestamp) -> SystemTime {
-    SystemTime::try_from(timestamp).expect("系统时间应能表示该时间戳")
+    SystemTime::from(timestamp)
 }
 
 impl From<Duration> for Moment {

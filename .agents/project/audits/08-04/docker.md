@@ -30,6 +30,12 @@ Rust 1.95.0 运行 `cargo tree --locked -p openrust --target x86_64-unknown-linu
 
 当前 Windows 会话实测 Ubuntu WSL2 为 Linux x86_64，工作区可访问，未安装 Linux Rust 工具链且无 Docker 套接字。Windows Docker Desktop 引擎连接失败，原生 x86_64 隔离主机及非交互 Docker 权限尚待提供。平台验收接续负责冻结最终 feature、数据库、缓存和镜像摘要，待目标主机可用后从 Release 构建、迁移、HTTP、独立 Worker 和多节点故障恢复接续。上述配置解析和 Cargo 声明图在当前 Windows 会话完成。证据、隔离配置和工具输出为 `target/tmp/rel-v01-preflight/`。
 
+### REL-V01 严格 Clippy 框架复验
+
+从 `ec14832b3` 接续，在 WSL2 Linux x86_64／Rust 1.95.0 修正短信发送方选择、周期任务条件、时间戳转换和工作流存储缓存的四项诊断。`cargo test --locked --offline -p openrust-framework --test sms_manager --test task_api` 通过 19 项，`cargo test --locked --offline -p openrust-framework --test time_travel --test workflow_store` 通过 25 项。覆盖短信模板请求与独立 Worker、HTTP／命令周期任务、应用时钟和工作流存储初始化及独立 Worker 恢复。工作区格式和差异检查通过。
+
+`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 越过框架库。首次因 WSL2 项目构建卷耗尽退出，取得独占 Cargo 锁后回收本批已验编译产物再跑。复验在 `openrust-ai-gateway` 的 Live 请求读取 `Content-Type` 时报错，确认当前分支的消费者仍调用旧的 `Request::header` 返回签名。记录见 `target/tmp/rel-v01-wsl/lr02-route-stack/framework-lints-*.log`。
+
 ## 原生 Ubuntu x86_64 实机
 
 在 Ubuntu 24.04.3 LTS x86_64 主机上，以 `57bab2532` 的隔离源码和同一批 Docker 配置运行验收。Docker Engine 29.9.3、Compose 5.7.1、Buildx 0.39.0。Rust 1.94.0 原生 release 构建和 `linux/amd64` 运行镜像通过。
