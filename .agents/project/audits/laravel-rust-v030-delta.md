@@ -25,7 +25,7 @@
 | [`c3aa9e73`](https://github.com/laravel/rust-framework/commit/c3aa9e7399cd2fb52c007a8fe1ef2727ad1536ed) | Index handler names for route() in templates (#516) | WSL2 定向已验收 | 路由表按活动处理器建立完整路径和分段后缀索引。见 [MiniJinja 处理器索引](#minijinja-处理器索引)。 |
 | [`caee03f5`](https://github.com/laravel/rust-framework/commit/caee03f56721e01976db8b5727d526d89f69edfe) | Write decimals without an exponent (#432) | 待核对 |  |
 | [`9c7cb180`](https://github.com/laravel/rust-framework/commit/9c7cb18009ed2a8fafc4b51c96bb70d45b15704c) | Refuse to truncate a query that chooses rows (#423) | 待核对 |  |
-| [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | 待核对 |  |
+| [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | HTTP 精确数值定向已验收 | [重复键下的精确 JSON 数值](#重复键下的精确-json-数值)。其余公开输入类型、数据库和视图差异待核对。 |
 | [`4e35870b`](https://github.com/laravel/rust-framework/commit/4e35870b510064a0027b36390e2f11fc577f9cef) | Pick of-many rows with a grouped max or min join (#614) | 待核对 |  |
 | [`414adcfd`](https://github.com/laravel/rust-framework/commit/414adcfda84582721248254fdd5732a65d50867c) | Match percent-encoded paths in Request::resembles (#608) | 待核对 |  |
 | [`d8b968f1`](https://github.com/laravel/rust-framework/commit/d8b968f10ad6458eaba85518a6345f877099e10d) | Keep the lock on aggregates of locked queries (#615) | 待核对 |  |
@@ -441,6 +441,12 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --o
 WSL2 Linux x86_64、Rust 1.95.0，在构建守卫下执行 `cargo test --locked --offline -p openrust-framework --test validation_json_projection --test database_neutral_json --test typed_nested_validation`。真实 TCP 消费者验证仅用于请求的嵌套字段失败时返回 422，合法请求写入并从 SQLite 读回 Serde 表示。另用隔离的本机 Docker MySQL、PostgreSQL 数据库重跑 JSON 绑定回归和独立 PostgreSQL Artisan，合计 16 项通过。Artisan 输出断言适配测试运行器在同一行输出用例名前缀。三语文档同步。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/validated-db-json-v030`。
 
 实现提交 `870c5c59e2f99957b2f3f9c53c8eba6b10028a4d` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 重复键下的精确 JSON 数值
+
+基于 OpenRust `1b1c5db4dae4a2c5a62d2feeda7c6a1b99e7a563` 对照 `20df5f7f`。当前框架及旧版 `origin/v0.x` 的 Serde JSON 依赖均启用 `raw_value`。宽数字回退先记录原始数字，再按对象键的最后一次出现判定哪些值进入类型化输入。后一次出现的值覆盖同名键及其旧子树。用于解析的宽数字占位字符串仍保留原始数字文本。
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test request_route_limits`，14 项通过。真实 TCP 覆盖 `Valid<T>`、借用和按值请求的 `Request::parse`，验证覆盖的宽数字及子树可读取，仍保留的非 Decimal 宽数字返回 400。精确数值、请求修改和路由键预算回归通过。三语文档已更新。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/decimal-shadowed-keys-v030.log`。
 
 ## 应用骨架发布差异
 

@@ -573,7 +573,7 @@ struct ProductPrice {
 
 需要精确十进制运算的金额可使用 `numeric::Decimal`。`Valid<T>` 和 `Request::parse` 会从表单文本、JSON 字符串和 JSON 数字中保留 `Decimal` 字段提交的数字与尾零，包括 `1e400` 这样的值。`Json<T>` 和 `Request::json_as` 同样保留 `Decimal` 字段的 JSON 数字原文。Decimal 值序列化为字符串。`round(digits)` 使用四舍六入五成双。
 
-已声明的 Decimal 字段超出有限浮点范围时，解析后的输入视图以字符串保留提交的数字原文，原始 JSON 字节仍可读取。
+已声明的 Decimal 字段超出有限浮点范围时，解析后的输入视图以字符串保留提交的数字原文，原始 JSON 字节仍可读取。对象键重复时，类型化解码检查该键最后一次出现的值。
 
 ```rust
 use openrust::numeric::Decimal;

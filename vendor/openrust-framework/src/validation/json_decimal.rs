@@ -44,17 +44,20 @@ fn project_wide_numbers(raw: &[u8], accepts: impl Fn(&[String]) -> bool) -> Opti
     // 先校验完整 JSON 语法，不把不合法的数字文本变成有效的字符串字段。
     serde_json::from_slice::<IgnoredAny>(raw).ok()?;
     let mut replacements = Vec::new();
-    NumberSource::new(raw).value(&mut Vec::new(), &mut |path, range| {
-        let text = std::str::from_utf8(&raw[range.clone()]).ok()?;
-        if serde_json::from_str::<Number>(text).is_err() {
-            if !accepts(path) {
-                return None;
+    let mut retained = BTreeMap::new();
+    NumberSource::new(raw).scan(&mut Vec::new(), &mut |path, token, range| {
+        remove_shadowed(&mut retained, path);
+        if token == Token::Number {
+            let text = std::str::from_utf8(&raw[range.clone()]).ok()?;
+            if serde_json::from_str::<Number>(text).is_err() {
+                replacements.push(range);
+                retained.insert(path.to_vec(), ());
             }
-            replacements.push(range);
         }
         Some(())
     })?;
-    if replacements.is_empty() {
+    // 所有宽数字都需要投影才能完成 JSON 解析，只检查最终保留值的类型。
+    if replacements.is_empty() || retained.keys().any(|path| !accepts(path)) {
         return None;
     }
 
@@ -128,14 +131,7 @@ fn exact_numbers<'a>(
     let mut numbers: BTreeMap<Vec<String>, ExactNumber<'a>> = BTreeMap::new();
     let scanned = NumberSource::new(raw).scan(&mut Vec::new(), &mut |path, token, range| {
         // 重复对象键由最后一次出现决定，较早的数值或子树不能覆盖末项。
-        let obsolete: Vec<Vec<String>> = numbers
-            .range::<[String], _>((Bound::Included(path), Bound::Unbounded))
-            .take_while(|(key, _)| key.starts_with(path))
-            .map(|(key, _)| key.clone())
-            .collect();
-        for key in obsolete {
-            numbers.remove(&key);
-        }
+        remove_shadowed(&mut numbers, path);
         if token == Token::Number
             && !updated.iter().any(|prefix| path.starts_with(prefix))
             && let Some(current) = value_at(value, path)
@@ -158,6 +154,17 @@ fn exact_numbers<'a>(
         numbers.clear();
     }
     numbers
+}
+
+fn remove_shadowed<T>(values: &mut BTreeMap<Vec<String>, T>, path: &[String]) {
+    let obsolete: Vec<_> = values
+        .range::<[String], _>((Bound::Included(path), Bound::Unbounded))
+        .take_while(|(key, _)| key.starts_with(path))
+        .map(|(key, _)| key.clone())
+        .collect();
+    for key in obsolete {
+        values.remove(&key);
+    }
 }
 
 fn value_at<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {

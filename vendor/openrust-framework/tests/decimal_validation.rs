@@ -359,6 +359,27 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
                 assert!(errors["errors"]["charge"].is_array(), "{errors}");
             }
         }
+        for body in [
+            r#"{"charge":1e400,"approximate":1e400,"approximate":1.25}"#,
+            r#"{"charge":1e400,"approximate":{"discarded":1e400},"approximate":1.25}"#,
+        ] {
+            let response = client
+                .post(format!("{url}/{endpoint}"))
+                .header("content-type", "application/json")
+                .header("accept", "application/json")
+                .body(body)
+                .send()
+                .await
+                .unwrap();
+            let status = response.status();
+            let output: Value = response.json().await.unwrap();
+            assert_eq!(status, 200, "{endpoint} {body}: {output}");
+            assert_eq!(
+                output["amount"],
+                "1e400".parse::<Decimal>().unwrap().to_string()
+            );
+            assert_eq!(output["approximate"], 1.25);
+        }
     }
     let response = client
         .post(format!("{url}/invoice"))

@@ -571,7 +571,7 @@ struct ProductPrice {
 
 Use `numeric::Decimal` for exact base-10 arithmetic. `Valid<T>` and `Request::parse` retain the submitted digits and trailing zeros from form text, JSON strings, and JSON number tokens for fields declared as `Decimal`, including values such as `1e400`. `Json<T>` and `Request::json_as` also preserve JSON number lexemes for `Decimal` fields. Decimal values serialize as strings. Use `round(digits)` for half-even rounding.
 
-For a declared Decimal beyond the finite float range, the parsed input view exposes the original number text as a string. The original JSON bytes remain available.
+For a declared Decimal beyond the finite float range, the parsed input view exposes the original number text as a string. The original JSON bytes remain available. When an object key occurs more than once, typed decoding checks the value from the last occurrence.
 
 Parse a string for exact decimal input. Integer conversions use `From`, while `TryFrom<f32>` and `TryFrom<f64>` convert finite binary floating-point values and reject non-finite ones. Use `with_scale` to adjust the scale and `normalized` to remove trailing zeros.
 
