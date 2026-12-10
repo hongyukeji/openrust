@@ -100,7 +100,7 @@ pub fn expand(input: Input) -> syn::Result<TokenStream> {
         let mut #sql = ::std::string::String::new();
         let mut #empty = false;
         #(#steps)*
-        #query.__finish_template(::openrust::database::sqlx::AssertSqlSafe(#sql), #empty)
+        #query.__finish_template(::openrust::database::AssertSqlSafe(#sql), #empty)
     }})
 }
 

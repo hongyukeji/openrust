@@ -1,4 +1,4 @@
-use crate::database::{AnyQuery, DatabaseError, DatabaseFuture, DatabaseResult, QueryDecode};
+use crate::database::{DatabaseError, DatabaseFuture, DatabaseResult, Query, QueryDecode};
 
 use super::{Builder, Column, chunks::named_projection};
 
@@ -6,7 +6,7 @@ enum Projection {
     Single,
     Name(String),
     Position(usize),
-    DescribedPrefix(Box<AnyQuery<'static>>),
+    DescribedPrefix(Box<Query<'static>>),
 }
 
 impl<'connection> Builder<'connection> {
@@ -70,7 +70,7 @@ impl<'connection> Builder<'connection> {
         &self,
         column: Column,
         limit: Option<u64>,
-    ) -> DatabaseResult<(AnyQuery<'static>, Projection)> {
+    ) -> DatabaseResult<(Query<'static>, Projection)> {
         let mut query = self.clone_connection_query()?;
         if let Some(limit) = limit {
             query = query.limit(limit);

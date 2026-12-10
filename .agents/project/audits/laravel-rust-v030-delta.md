@@ -129,11 +129,17 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | 公开契约 | 当前入口与影响 | 待执行的实际消费者 |
 | --- | --- | --- |
 | 模块级迁移声明与扩展交付 | `build.rs` 生成根应用的编译条目，经 `database::migrations::entries()` 交给 `ApplicationBuilder::with_migrations`。根用户迁移使用 `MigrationContext`。扩展 Provider 有 `load_migrations_from` 和编译资源入口，Webhook 与内容审核复用 `compiled_migration_assets!`。迁移声明、安装发布和生成文件需一起核对。 | 根应用 Artisan 创建、执行、回滚和 Schema dump。安装后的独立扩展重新发现并执行 Rust 迁移。 |
-| 执行与结果类型 | `database::Connection`、`Transaction` 和 `Row` 已有具体类型。`Query` 和 `ResultSet` 指向带 SQLx 驱动参数的类型，语句执行暴露 `DB::QueryResult`。模板查询宏、行解码和事务内查询直接使用这些入口。 | `database_sql`、类型化游标和 eager load 的实际查询。三库覆盖参数绑定、解码和失败诊断。 |
+| 执行与结果类型 | `Connection::query`、`Transaction::query`、托管连接上的 `query!` 与 `into_query` 使用不带驱动参数的 `Query`。语句返回 `QueryResult`，结果集返回 `ResultSet`。查询行 `AnyRow` 与已有 `Row` 的合并待续，原生 SQLx 入口仍公开。 | [统一查询执行类型](#统一查询执行类型)已通过三库。行类型和原生入口迁移后复验 `database_sql`、类型化游标和 eager load。 |
 | 原生连接、选项与错误 | `database::sqlx`、`Db::connection_for`、`Connection::typed`、`TypedConnection::acquire` 和 `Transaction::native` 公开 SQLx 类型。框架连接池和测试库分配使用各驱动选项。钱包工具的独立 SQLx 依赖按该应用自己的接口核对。 | `database_testing`、`database_seeding`、原生连接租借和失败释放。用 SQLite 文件及 Docker PostgreSQL、MySQL 验证池与事务行为。 |
 | 读写路由 | 连接工厂以 `true` 作为 `sticky` 省略值。`first_or_create` 和 `update_or_create` 在写库查找。 | [读写路由与模型创查](#读写路由与模型创查)已覆盖显式关闭 sticky、作用域切换、事务内外和副本滞后。 |
 
-本节只登记源码追踪。PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Decimal 的驱动改动各自保留逐项验收状态。
+PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Decimal 的驱动改动各自保留逐项验收状态。
+
+### 统一查询执行类型
+
+基于 `dad2dd407`。`Query<'_>` 将运行时选择的驱动封装在内部。`statement`、`insert`、`unprepared` 返回具体的 `QueryResult`，`select_result_sets` 返回 `ResultSet` 并保留空结果集，`each_as` 支持异步逐行消费。查询构建器、模型构建器和 `query!` 都使用同一托管入口。宏通过框架的 `AssertSqlSafe` 装配受信 SQL 模板。使用 SQLx 原生参数的事务调用迁移到 `Transaction::typed_query::<DB>`。`AnyRow` 与 `Row` 合并、移除公开 SQLx 和更换三库驱动仍待完成。旧版 `origin/v0.x` 的相关结果由 SeaORM 或 SQLx 提供。[固定上游查询源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/query.rs) · [固定升级指引](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/upgrade.md)
+
+WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test database_query_template --test database_sql --test database_typed_query -j 2 --no-run` 构建后，SQLite、Docker MySQL 和 Docker PostgreSQL 共 11 项定向测试通过。三库均复验托管事务中的插入、影响行数、空结果集、逐行解码和失败后回滚，并核对 SQLite／MySQL 返回的插入 ID 及 PostgreSQL 的 `None`。真实 HTTP 和 Artisan 覆盖 SQLite 查询和 PostgreSQL 事务游标及原生数组回归。三语站点构建及两种部署路径共 12 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-query-v030-`。
 
 ## 框架发布后差异
 

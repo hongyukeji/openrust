@@ -4,13 +4,73 @@ use futures_util::TryStreamExt as _;
 use openrust::{
     config::{ConfigError, Environment, Repository},
     database::{
-        self, DatabaseError, DatabaseManager, DatabaseResult, Db,
+        self, Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, Query, QueryResult,
+        ResultSet,
         sqlx::{Postgres, Row as _},
     },
     foundation::Application,
     model::{Model, model},
 };
 use serde_json::{Value, json};
+
+async fn exercise_query_contract(connection: &Connection) -> DatabaseResult<()> {
+    let mut tx = connection.begin_transaction().await?;
+    let (schema, insert, generated) = match connection.get_driver_name() {
+        "sqlite" => (
+            "CREATE TEMP TABLE unified_query_probe (id INTEGER PRIMARY KEY, note TEXT)",
+            "INSERT INTO unified_query_probe (note) VALUES (?)",
+            Some(1),
+        ),
+        "mysql" => (
+            "CREATE TEMPORARY TABLE unified_query_probe (id BIGINT AUTO_INCREMENT PRIMARY KEY, note TEXT)",
+            "INSERT INTO unified_query_probe (note) VALUES (?)",
+            Some(1),
+        ),
+        "pgsql" => (
+            "CREATE TEMP TABLE unified_query_probe (id BIGINT GENERATED ALWAYS AS IDENTITY, note TEXT) ON COMMIT DROP",
+            "INSERT INTO unified_query_probe (note) VALUES ($1)",
+            None,
+        ),
+        driver => panic!("未知验收驱动 {driver}"),
+    };
+    tx.query(schema).statement().await?;
+    let result: QueryResult = tx.query(insert).bind("writer").insert().await?;
+    assert_eq!(result.rows_affected(), 1);
+    assert_eq!(result.last_insert_id()?, generated);
+    let never = "never";
+    let sets: Vec<ResultSet> = database::query!(
+        tx,
+        "SELECT id FROM unified_query_probe WHERE note = {never}"
+    )
+    .select_result_sets()
+    .await?;
+    assert_eq!(sets.len(), 1);
+    assert!(sets[0].rows.is_empty());
+    let query: Query<'_> = tx.query("SELECT id, note FROM unified_query_probe");
+    let mut notes = Vec::new();
+    query
+        .each_as::<Note, _, _>(|row| {
+            notes.push(row);
+            std::future::ready(Ok(()))
+        })
+        .await?;
+    assert_eq!(
+        notes,
+        [Note {
+            id: 1,
+            text: "writer".into()
+        }]
+    );
+    assert!(
+        tx.query("SELECT missing FROM unified_query_probe")
+            .select()
+            .await
+            .is_err()
+    );
+    tx.roll_back(None).await?;
+    assert_eq!(connection.query("SELECT 1").scalar::<i64>().await?, Some(1));
+    Ok(())
+}
 
 fn settings(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
     Ok([(
@@ -219,6 +279,7 @@ async fn sqlite_template_uses_bound_values_and_captures_the_default_connection()
             },
         ];
         let base = Db::connection(None)?;
+        exercise_query_contract(&base).await?;
         database::query!("CREATE TABLE template_records (id BIGINT PRIMARY KEY, note TEXT)")
             .statement()
             .await?;
@@ -394,6 +455,7 @@ async fn postgres_template_numbering_retains_native_arrays_and_joins_transaction
     };
     let directory = tempfile::tempdir().unwrap();
     let db = manager(directory.path(), &url).connection(None)?;
+    exercise_query_contract(&db).await?;
     let native = db.typed::<Postgres>()?;
     let tags = vec!["value".to_owned(), "needs ' escaping".to_owned()];
     let id = 5_i64;
@@ -459,6 +521,7 @@ async fn mysql_template_preserves_binary_and_unsigned_bindings() -> DatabaseResu
     };
     let directory = tempfile::tempdir().unwrap();
     let connection = manager(directory.path(), &url).connection(None)?;
+    exercise_query_contract(&connection).await?;
     let data = [0_u8, 0xff, 0x80, 7];
     let row = database::query!(connection, "SELECT CAST({data} AS BINARY) AS data")
         .select_one()

@@ -897,7 +897,7 @@ async fn native_sqlx_probe() -> openrust::Result<i64> {
         1
     );
     let matching = transaction
-        .query::<Postgres>("SELECT tags FROM native_probe WHERE tags && $1")
+        .typed_query::<Postgres>("SELECT tags FROM native_probe WHERE tags && $1")
         .bind(vec!["http"])
         .scalar::<Vec<String>>()
         .await?;

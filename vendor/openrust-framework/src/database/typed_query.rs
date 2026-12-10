@@ -88,7 +88,7 @@ impl<DB: Database> TypedConnection<DB> {
 impl Transaction {
     /// 在当前事务上构造使用指定驱动的原生参数查询。
     #[track_caller]
-    pub fn query<DB: Database>(&mut self, sql: impl SqlSafeStr) -> TypedQuery<'_, DB> {
+    pub fn typed_query<DB: Database>(&mut self, sql: impl SqlSafeStr) -> TypedQuery<'_, DB> {
         TypedQuery::new(Source::Transaction(self), sql)
     }
 }
@@ -133,7 +133,7 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
         if DB::NAME == sqlx::Postgres::NAME && self.positional.is_some() {
             if self.arguments.is_ok() {
                 self.arguments = Err(sqlx::Error::Encode(
-                    "请通过转换所得的 AnyQuery 追加 PostgreSQL 参数".into(),
+                    "请通过转换所得的 Query 追加 PostgreSQL 参数".into(),
                 ));
             }
             return self;

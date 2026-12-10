@@ -1005,7 +1005,7 @@ let rows = query.after_query(|rows| Ok(rows)).get_rows().await?;
 
 ## 将构建器转换为驱动查询 {#compiled-select-query}
 
-调用 `into_query()` 消费构建器，并以 `AnyQuery` 执行其中的 `SELECT`。模型构建器会在转换前应用全局作用域和默认关联计数。转换时会解析连接、应用 `before_query` 并编译 SQL 和绑定参数。返回的查询在执行时报告错误。由事务构建的查询会借用该事务，直到查询被消费。
+调用 `into_query()` 消费构建器，并以 `Query` 执行其中的 `SELECT`。模型构建器会在转换前应用全局作用域和默认关联计数。转换时会解析连接、应用 `before_query` 并编译 SQL 和绑定参数。返回的查询在执行时报告错误。由事务构建的查询会借用该事务，直到查询被消费。
 
 转换后的查询携带构建器的参数。原始 SQL 子句中尚未绑定的占位符可用 `bind` 补齐。可用 `select`、`select_as` 或 `cursor` 读取原生结果，用 `use_write_connection` 将读取发往写连接。转换支持 SQLite、PostgreSQL、MySQL 和 MariaDB。SQL Server 使用构建器的 `get_rows` 或 `cursor_rows`。
 

@@ -61,11 +61,10 @@ pub(crate) use transaction::{Scope as TransactionScope, capture_scope, restore_s
 #[doc(hidden)]
 pub use typed_query::template::{__decode_enum, __query_enum, __query_json};
 pub use typed_query::template::{
-    __query_default_connection, AnyQuery, AnyQueryResult, AnyResultSet, AnyRow, FromRow, Json,
-    JsonElement, QueryColumn, QueryDecode, QueryParameter, QueryValue,
+    __query_default_connection, AnyRow, FromRow, Json, JsonElement, Query, QueryColumn,
+    QueryDecode, QueryParameter, QueryResult, QueryValue, ResultSet,
 };
 pub use typed_query::{TypedQuery, TypedQueryBackend, TypedResultSet};
-pub use typed_query::{TypedQuery as Query, TypedResultSet as ResultSet};
 
 use std::{future::Future, pin::Pin};
 
@@ -115,6 +114,7 @@ pub use query::{Search, Values, Vector, excluded, search, vector};
 pub use query_log::{QueryLogEntry, RawQueryLogEntry};
 pub use seeder::Seeders;
 pub use sqlx;
+pub use sqlx::AssertSqlSafe;
 pub(crate) use value::CursorValueKind;
 #[doc(hidden)]
 pub use value::{__NewtypeValue, __enum_value};

@@ -2320,10 +2320,10 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
 
     /// 应用模型作用域并将 SELECT 转换为可读取原生行的查询。
     #[track_caller]
-    pub fn into_query(self) -> crate::database::AnyQuery<'static> {
+    pub fn into_query(self) -> crate::database::Query<'static> {
         match self.to_base() {
             Ok(query) => query.into_query(),
-            Err(error) => crate::database::AnyQuery::Failed(error),
+            Err(error) => crate::database::Query::failed(error),
         }
     }
 

@@ -407,6 +407,8 @@ Canceling a fetch before the database replies interrupts the transaction.
 
 ### SQL templates {#sql-templates}
 
+`Connection::query`, `Transaction::query`, and `database::query!` on a managed connection or transaction return `Query`. `statement`, `insert`, and `unprepared` return `QueryResult`. Call `rows_affected()` for the count and `last_insert_id()` for the driver-supplied ID. On PostgreSQL use `RETURNING` to read an inserted ID. `select_result_sets()` returns a `ResultSet` for each set, including empty sets. Use `each_as` to stream records that implement `FromRow`.
+
 Use `database::query!` with a SQL string literal. The macro binds captures such as `{id}` and `{user.profile.email}` as parameters for the selected driver. With only the SQL literal, the query captures the application's current default connection when you construct it. Pass a connection as the first argument to select it explicitly.
 
 ```rust
@@ -547,6 +549,8 @@ Use the driver's placeholder syntax, such as `$1` for PostgreSQL and `?` for SQL
 A typed cursor records its query on the first driver response, including an empty result. A listener waiting for the stream's pooled connection resumes once the connection is returned, even if you drop the cursor early.
 
 ### Native SQLx access {#native-sqlx-access}
+
+Call `transaction.typed_query::<DB>(sql)` to use native SQLx bindings within a managed transaction.
 
 Use `Db::default_connection_for::<DB>()` for the current default connection or `Db::connection_for::<DB>(name)` for a named connection. You can also call `connection.typed::<DB>()` on an existing handle. The driver must match the configured SQLite, MySQL, MariaDB, or PostgreSQL connection. Use `MySql` for MariaDB.
 

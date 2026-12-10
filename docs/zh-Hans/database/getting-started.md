@@ -407,6 +407,8 @@ SQLite、MySQL 以及 PostgreSQL 中无法声明游标的语句（例如修改�
 
 ### SQL 模板 {#sql-templates}
 
+`Connection::query`、`Transaction::query` 以及在托管连接或事务上调用的 `database::query!` 返回 `Query`。`statement`、`insert` 和 `unprepared` 返回 `QueryResult`。用 `rows_affected()` 读取影响行数，用 `last_insert_id()` 读取驱动返回的 ID。PostgreSQL 用 `RETURNING` 读取插入的 ID。`select_result_sets()` 为每组结果返回一个 `ResultSet`，包括空结果集。用 `each_as` 流式读取实现了 `FromRow` 的记录。
+
 `database::query!` 接收 SQL 字符串字面量。宏按所选驱动将 `{id}`、`{user.profile.email}` 等捕获值绑定为参数。只传入 SQL 字面量时，构造查询会保留应用当时的默认连接。需要明确选库时，将连接作为第一个参数传入。
 
 ```rust
@@ -547,6 +549,8 @@ pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<
 类型化游标在首个驱动响应时记录查询，空结果也会记录。即使提前丢弃游标，等待流归还池连接的监听器也会在连接归还后继续执行。
 
 ### 原生 SQLx 访问 {#native-sqlx-access}
+
+在托管事务中，用 `transaction.typed_query::<DB>(sql)` 绑定 SQLx 原生参数。
 
 用 `Db::default_connection_for::<DB>()` 获取当前默认连接，或用 `Db::connection_for::<DB>(name)` 获取具名连接。已有连接也可调用 `connection.typed::<DB>()`。驱动类型须与配置的 SQLite、MySQL、MariaDB 或 PostgreSQL 连接匹配。MariaDB 使用 `MySql` 类型。
 

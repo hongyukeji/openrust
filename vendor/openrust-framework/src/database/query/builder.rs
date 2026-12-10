@@ -3,8 +3,8 @@ use std::{fmt::Write as _, sync::Arc};
 use futures_util::{StreamExt as _, TryStreamExt as _};
 
 use crate::database::{
-    AnyQuery, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Db,
-    FromRow, Row, Transaction, Value,
+    Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Db, FromRow, Query,
+    Row, Transaction, Value,
 };
 use crate::support::Collection;
 
@@ -2059,10 +2059,10 @@ impl<'connection> Builder<'connection> {
     /// 将当前 SELECT 和绑定转换为可读取原生驱动结果的查询。
     /// 转换时解析连接和编译语句，失败会在运行返回的查询时报告。
     #[track_caller]
-    pub fn into_query(mut self) -> AnyQuery<'connection> {
+    pub fn into_query(mut self) -> Query<'connection> {
         let (sql, bindings) = match self.prepare_execution().and_then(|()| self.compile(None)) {
             Ok(compiled) => compiled,
-            Err(error) => return AnyQuery::Failed(error),
+            Err(error) => return Query::failed(error),
         };
         let source = match self.executor {
             Executor::Connection(connection) => {
@@ -2072,13 +2072,13 @@ impl<'connection> Builder<'connection> {
                 crate::database::typed_query::Source::Transaction(transaction)
             }
             Executor::Detached(..) => {
-                return AnyQuery::Failed(DatabaseError::InvalidQuery("detached subquery"));
+                return Query::failed(DatabaseError::InvalidQuery("detached subquery"));
             }
             Executor::Deferred(_) => {
-                return AnyQuery::Failed(DatabaseError::InvalidQuery("查询连接尚未解析"));
+                return Query::failed(DatabaseError::InvalidQuery("查询连接尚未解析"));
             }
         };
-        let query = AnyQuery::from_compiled_select(source, sql, bindings);
+        let query = Query::from_compiled_select(source, sql, bindings);
         if self.use_write || self.lock.is_some() {
             query.use_write_connection()
         } else {
@@ -2216,10 +2216,10 @@ impl<'connection> Builder<'connection> {
     fn read_query(
         &self,
         configure: impl FnOnce(Builder<'static>) -> Builder<'static>,
-    ) -> AnyQuery<'static> {
+    ) -> Query<'static> {
         match self.clone_connection_query() {
             Ok(query) => configure(query).into_query(),
-            Err(error) => AnyQuery::Failed(error),
+            Err(error) => Query::failed(error),
         }
     }
 

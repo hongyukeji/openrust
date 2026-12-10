@@ -26,7 +26,7 @@ use crate::{
     numeric::Decimal,
 };
 
-use super::{AnyQuery, TypedQuery};
+use super::{Query, QueryState, TypedQuery};
 
 /// 由驱动编码的查询参数。每个分支保留空值所对应的 SQL 类型。
 #[non_exhaustive]
@@ -379,9 +379,9 @@ macro_rules! driver_value {
     };
 }
 
-pub(super) fn bind<'a>(query: AnyQuery<'a>, value: QueryValue<'_>, visible: bool) -> AnyQuery<'a> {
-    match query {
-        AnyQuery::Postgres(query) => driver_value!(
+pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>, visible: bool) -> Query<'a> {
+    match query.0 {
+        QueryState::Postgres(query) => driver_value!(
             query,
             value,
             visible,
@@ -392,7 +392,7 @@ pub(super) fn bind<'a>(query: AnyQuery<'a>, value: QueryValue<'_>, visible: bool
             bind_postgres_vector
         )
         .into(),
-        AnyQuery::MySql(query) => driver_value!(
+        QueryState::MySql(query) => driver_value!(
             query,
             value,
             visible,
@@ -403,7 +403,7 @@ pub(super) fn bind<'a>(query: AnyQuery<'a>, value: QueryValue<'_>, visible: bool
             bind_mariadb_vector
         )
         .into(),
-        AnyQuery::Sqlite(query) => driver_value!(
+        QueryState::Sqlite(query) => driver_value!(
             query,
             value,
             visible,
@@ -414,6 +414,6 @@ pub(super) fn bind<'a>(query: AnyQuery<'a>, value: QueryValue<'_>, visible: bool
             reject_sqlite_vector
         )
         .into(),
-        failure @ AnyQuery::Failed(_) => failure,
+        failure @ QueryState::Failed(_) => Query(failure),
     }
 }

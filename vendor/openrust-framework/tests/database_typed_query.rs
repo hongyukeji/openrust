@@ -130,7 +130,7 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
                         .await?;
                     assert_eq!(id, Some(41));
                     assert_eq!(
-                        tx.query::<Sqlite>("SELECT name FROM typed_probe WHERE id = ?")
+                        tx.typed_query::<Sqlite>("SELECT name FROM typed_probe WHERE id = ?")
                             .bind(41_i64)
                             .scalar::<String>()
                             .await?,
@@ -144,7 +144,7 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
                     ));
                     drop(rows);
                     assert_eq!(db.query("SELECT 1").scalar::<i64>().await?, Some(1));
-                    tx.query::<Sqlite>("SELECT missing_column FROM typed_probe")
+                    tx.typed_query::<Sqlite>("SELECT missing_column FROM typed_probe")
                         .select()
                         .await?;
                     Ok(())
@@ -193,19 +193,19 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
         Some(vec!["read".into(), "write".into()])
     );
     let mut tx = db.begin_transaction().await?;
-    tx.query::<Postgres>("CREATE TEMP TABLE typed_probe (tags text[]) ON COMMIT DROP")
+    tx.typed_query::<Postgres>("CREATE TEMP TABLE typed_probe (tags text[]) ON COMMIT DROP")
         .statement()
         .await?;
     let tags = vec![String::from("one"), String::from("two")];
     let returned = tx
-        .query::<Postgres>("INSERT INTO typed_probe VALUES ($1) RETURNING tags")
+        .typed_query::<Postgres>("INSERT INTO typed_probe VALUES ($1) RETURNING tags")
         .bind(tags.as_slice())
         .insert_returning()
         .await?
         .expect("应返回新写入的数据");
     assert_eq!(returned.get::<Vec<String>, _>("tags"), tags);
     assert_eq!(
-        tx.query::<Postgres>("SELECT tags FROM typed_probe WHERE tags && $1")
+        tx.typed_query::<Postgres>("SELECT tags FROM typed_probe WHERE tags && $1")
             .bind(vec!["two"])
             .scalar::<Vec<String>>()
             .await?,

@@ -267,13 +267,15 @@ async fn postgres_fallback_typed_cursor_records_first_response_in_a_transaction(
     let root = tempfile::tempdir().unwrap();
     let db = live_connection(root.path(), url)?;
     let mut tx = db.begin_transaction().await?;
-    tx.query::<Postgres>("CREATE TEMPORARY TABLE typed_cursor_probe (id BIGINT) ON COMMIT DROP")
-        .statement()
-        .await?;
+    tx.typed_query::<Postgres>(
+        "CREATE TEMPORARY TABLE typed_cursor_probe (id BIGINT) ON COMMIT DROP",
+    )
+    .statement()
+    .await?;
     db.enable_query_log();
     let insert = "INSERT INTO typed_cursor_probe VALUES ($1), ($2) RETURNING id";
     let mut rows = tx
-        .query::<Postgres>(insert)
+        .typed_query::<Postgres>(insert)
         .bind(1_i64)
         .bind(2_i64)
         .cursor();
@@ -281,7 +283,7 @@ async fn postgres_fallback_typed_cursor_records_first_response_in_a_transaction(
     assert_eq!(db.get_query_log()[0].query, insert);
     drop(rows);
     assert_eq!(
-        tx.query::<Postgres>("SELECT COUNT(*) FROM typed_cursor_probe")
+        tx.typed_query::<Postgres>("SELECT COUNT(*) FROM typed_cursor_probe")
             .scalar::<i64>()
             .await?,
         Some(2)

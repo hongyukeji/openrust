@@ -8,7 +8,7 @@ use crate::database::{
     Value, events::TypedQueryBinding,
 };
 
-use super::{Source, TypedQuery, TypedQueryBackend};
+use super::{Source, TypedQuery};
 
 mod json;
 mod parameter;
@@ -69,93 +69,94 @@ impl<DB: Database> TypedQuery<'_, DB> {
 impl Connection {
     /// 在此连接上构造由运行时驱动决定参数和结果类型的框架查询。
     #[track_caller]
-    pub fn query(&self, sql: impl SqlSafeStr) -> AnyQuery<'static> {
-        AnyQuery::new(Source::Connection(self.clone()), sql)
+    pub fn query(&self, sql: impl SqlSafeStr) -> Query<'static> {
+        Query::new(Source::Connection(self.clone()), sql)
     }
 
     #[doc(hidden)]
     #[track_caller]
-    pub fn __query_template(&self) -> AnyQuery<'static> {
+    pub fn __query_template(&self) -> Query<'static> {
         self.query("")
     }
 }
 
 impl Transaction {
+    /// 在当前事务上构造由运行时驱动执行的 SQL 查询。
+    #[track_caller]
+    pub fn query(&mut self, sql: impl SqlSafeStr) -> Query<'_> {
+        Query::new(Source::Transaction(self), sql)
+    }
+
     #[doc(hidden)]
     #[track_caller]
-    pub fn __query_template(&mut self) -> AnyQuery<'_> {
-        AnyQuery::new(Source::Transaction(self), "")
+    pub fn __query_template(&mut self) -> Query<'_> {
+        self.query("")
     }
 }
 
 #[doc(hidden)]
 #[track_caller]
-pub fn __query_default_connection() -> AnyQuery<'static> {
+pub fn __query_default_connection() -> Query<'static> {
     match Db::connection(None) {
         Ok(connection) => connection.query(""),
-        Err(error) => AnyQuery::Failed(error),
+        Err(error) => Query::failed(error),
     }
 }
 
 /// 在运行时确定驱动的 SQL 查询，使用连接所属的框架事务、读写路由及诊断。
 #[derive(Debug)]
 #[must_use = "查询在执行方法中才会运行"]
-#[non_exhaustive]
-pub enum AnyQuery<'a> {
+pub struct Query<'a>(QueryState<'a>);
+
+#[derive(Debug)]
+enum QueryState<'a> {
     Postgres(TypedQuery<'a, Postgres>),
     MySql(TypedQuery<'a, MySql>),
     Sqlite(TypedQuery<'a, Sqlite>),
-    #[doc(hidden)]
     Failed(DatabaseError),
 }
 
-macro_rules! from_driver_variants {
-    ($target:ty; $($variant:ident($value:ty)),+ $(,)?) => {
-        $(impl From<$value> for $target {
-            fn from(value: $value) -> Self {
-                Self::$variant(value)
-            }
-        })+
-    };
-}
-
-impl<'a> From<TypedQuery<'a, Postgres>> for AnyQuery<'a> {
+impl<'a> From<TypedQuery<'a, Postgres>> for Query<'a> {
     fn from(query: TypedQuery<'a, Postgres>) -> Self {
-        Self::Postgres(query)
+        Self(QueryState::Postgres(query))
     }
 }
 
-impl<'a> From<TypedQuery<'a, MySql>> for AnyQuery<'a> {
+impl<'a> From<TypedQuery<'a, MySql>> for Query<'a> {
     fn from(query: TypedQuery<'a, MySql>) -> Self {
-        Self::MySql(query)
+        Self(QueryState::MySql(query))
     }
 }
 
-impl<'a> From<TypedQuery<'a, Sqlite>> for AnyQuery<'a> {
+impl<'a> From<TypedQuery<'a, Sqlite>> for Query<'a> {
     fn from(query: TypedQuery<'a, Sqlite>) -> Self {
-        Self::Sqlite(query)
+        Self(QueryState::Sqlite(query))
     }
 }
 
 macro_rules! dispatch {
     ($source:expr, $query:ident => $run:expr, $error:ident => $failure:expr) => {
         match $source {
-            AnyQuery::Postgres($query) => $run,
-            AnyQuery::MySql($query) => $run,
-            AnyQuery::Sqlite($query) => $run,
-            AnyQuery::Failed($error) => $failure,
+            QueryState::Postgres($query) => $run,
+            QueryState::MySql($query) => $run,
+            QueryState::Sqlite($query) => $run,
+            QueryState::Failed($error) => $failure,
         }
     };
 }
 
-impl<'a> AnyQuery<'a> {
+impl<'a> Query<'a> {
+    pub(in crate::database) fn failed(error: DatabaseError) -> Self {
+        Self(QueryState::Failed(error))
+    }
+
     #[track_caller]
     fn new(source: Source<'a>, sql: impl SqlSafeStr) -> Self {
         match source.connection().get_driver_name() {
-            "pgsql" => Self::Postgres(TypedQuery::new(source, sql)),
-            "mysql" | "mariadb" => Self::MySql(TypedQuery::new(source, sql)),
-            "sqlite" => Self::Sqlite(TypedQuery::new(source, sql)),
-            _ => Self::Failed(UNSUPPORTED_DRIVER),
+            "pgsql" => TypedQuery::<Postgres>::new(source, sql).into(),
+            "mysql" | "mariadb" => TypedQuery::<MySql>::new(source, sql).into(),
+            "sqlite" => TypedQuery::<Sqlite>::new(source, sql).into(),
+            _ => Self::failed(UNSUPPORTED_DRIVER),
         }
     }
 
@@ -166,12 +167,12 @@ impl<'a> AnyQuery<'a> {
         values: Vec<Value>,
     ) -> Self {
         let mut query = Self::new(source, sqlx::AssertSqlSafe(sql));
-        if !matches!(query, Self::Postgres(_)) {
+        if !matches!(query.0, QueryState::Postgres(_)) {
             for value in &values {
                 query = query.bind(value);
             }
         }
-        dispatch!(&mut query, query => {
+        dispatch!(&mut query.0, query => {
             query.positional = Some(values);
             query.report_positional = true;
         }, _error => {});
@@ -182,7 +183,7 @@ impl<'a> AnyQuery<'a> {
         &self,
     ) -> impl Fn(&AnyRow) -> DatabaseResult<T> + use<T> {
         let connection = dispatch!(
-            self,
+            &self.0,
             query => Some(query.source.connection().clone()),
             _error => None
         );
@@ -206,7 +207,7 @@ impl<'a> AnyQuery<'a> {
     }
 
     fn bind_parameter(mut self, value: QueryValue<'_>, visible: bool) -> Self {
-        if let Self::Postgres(query) = &mut self
+        if let QueryState::Postgres(query) = &mut self.0
             && let Some(values) = &mut query.positional
         {
             if query.report_positional {
@@ -233,78 +234,78 @@ impl<'a> AnyQuery<'a> {
             }
             return self;
         }
-        dispatch!(&mut self, query => query.report_positional = false, _error => {});
+        dispatch!(&mut self.0, query => query.report_positional = false, _error => {});
         parameter::bind(self, value, visible)
     }
 
     #[doc(hidden)]
     pub fn __bind_template(self, sql: &mut String, value: impl QueryParameter) -> Self {
-        dispatch!(&self, query => query.append_placeholder(sql), _error => {});
+        dispatch!(&self.0, query => query.append_placeholder(sql), _error => {});
         self.bind(value)
     }
 
     #[doc(hidden)]
     pub fn __finish_template(self, sql: impl SqlSafeStr, empty: bool) -> Self {
-        dispatch!(self, query => query.__finish_template(sql, empty).into(), error => Self::Failed(error))
+        dispatch!(self.0, query => query.__finish_template(sql, empty).into(), error => Self::failed(error))
     }
 
     pub fn use_write_connection(self) -> Self {
-        dispatch!(self, query => query.use_write_connection().into(), error => Self::Failed(error))
+        dispatch!(self.0, query => query.use_write_connection().into(), error => Self::failed(error))
     }
 
     pub fn retry_on_lost_connection(self) -> Self {
-        dispatch!(self, query => query.retry_on_lost_connection().into(), error => Self::Failed(error))
+        dispatch!(self.0, query => query.retry_on_lost_connection().into(), error => Self::failed(error))
     }
 
     pub async fn select(self) -> DatabaseResult<Vec<AnyRow>> {
-        dispatch!(self, query => Ok(query.select().await?.into_iter().map(AnyRow::from).collect()), error => Err(error))
+        dispatch!(self.0, query => Ok(query.select().await?.into_iter().map(AnyRow::from).collect()), error => Err(error))
     }
 
     pub(in crate::database) async fn column_names(self) -> DatabaseResult<Vec<String>> {
-        dispatch!(self, query => query.column_names().await, error => Err(error))
+        dispatch!(self.0, query => query.column_names().await, error => Err(error))
     }
 
     pub async fn select_one(self) -> DatabaseResult<Option<AnyRow>> {
-        dispatch!(self, query => Ok(query.select_one().await?.map(AnyRow::from)), error => Err(error))
+        dispatch!(self.0, query => Ok(query.select_one().await?.map(AnyRow::from)), error => Err(error))
     }
 
     pub async fn scalar<T: QueryDecode>(self) -> DatabaseResult<Option<T>> {
         self.select_one_as().await
     }
 
-    pub async fn statement(self) -> DatabaseResult<AnyQueryResult> {
-        dispatch!(self, query => query.statement().await.map(Into::into), error => Err(error))
+    pub async fn statement(self) -> DatabaseResult<QueryResult> {
+        dispatch!(self.0, query => query.statement().await.map(Into::into), error => Err(error))
     }
 
-    pub async fn unprepared(self) -> DatabaseResult<AnyQueryResult> {
-        dispatch!(self, query => query.unprepared().await.map(Into::into), error => Err(error))
+    pub async fn unprepared(self) -> DatabaseResult<QueryResult> {
+        dispatch!(self.0, query => query.unprepared().await.map(Into::into), error => Err(error))
     }
 
-    pub async fn insert(self) -> DatabaseResult<AnyQueryResult> {
-        dispatch!(self, query => query.insert().await.map(Into::into), error => Err(error))
+    pub async fn insert(self) -> DatabaseResult<QueryResult> {
+        dispatch!(self.0, query => query.insert().await.map(Into::into), error => Err(error))
     }
 
     pub async fn insert_returning_id(self) -> DatabaseResult<Option<i64>> {
-        dispatch!(self, query => query.insert_returning_id().await, error => Err(error))
+        dispatch!(self.0, query => query.insert_returning_id().await, error => Err(error))
     }
 
     pub async fn update(self) -> DatabaseResult<u64> {
-        dispatch!(self, query => query.update().await, error => Err(error))
+        dispatch!(self.0, query => query.update().await, error => Err(error))
     }
 
     pub async fn delete(self) -> DatabaseResult<u64> {
-        dispatch!(self, query => query.delete().await, error => Err(error))
+        dispatch!(self.0, query => query.delete().await, error => Err(error))
     }
 
-    pub async fn select_result_sets(self) -> DatabaseResult<Vec<AnyResultSet>> {
-        dispatch!(self, query => Ok(query.select_result_sets().await?.into_iter().map(|set| AnyResultSet {
+    pub async fn select_result_sets(self) -> DatabaseResult<Vec<ResultSet>> {
+        dispatch!(self.0, query => Ok(query.select_result_sets().await?.into_iter().map(|set| ResultSet {
             rows: set.rows.into_iter().map(Into::into).collect(),
             result: set.result.into(),
         }).collect()), error => Err(error))
     }
 
     pub fn cursor(self) -> DatabaseCursor<'a, AnyRow> {
-        dispatch!(self, query => Box::pin(query.cursor().map_ok(AnyRow::from)), error => Box::pin(futures_util::stream::once(async { Err(error) })))
+        dispatch!(self.0, query => Box::pin(query.cursor().map_ok(AnyRow::from)), error => Box::pin(futures_util::stream::once(async { Err(error) })))
     }
 
     pub fn cursor_as<T: FromRow + Send + 'a>(self) -> DatabaseCursor<'a, T> {
@@ -328,18 +329,31 @@ impl<'a> AnyQuery<'a> {
         }
         Ok(())
     }
+
+    pub async fn each_as<T, F, Fut>(self, mut callback: F) -> DatabaseResult<()>
+    where
+        T: FromRow + Send + 'a,
+        F: FnMut(T) -> Fut,
+        Fut: Future<Output = DatabaseResult<()>>,
+    {
+        let mut rows = self.cursor_as::<T>();
+        while let Some(row) = rows.try_next().await? {
+            callback(row).await?;
+        }
+        Ok(())
+    }
 }
 
 macro_rules! rows {
     ($(($first:ident, $all:ident, $first_as:ident, $all_as:ident)),+ $(,)?) => {
-        impl AnyQuery<'_> {
+        impl Query<'_> {
             $(
                 pub async fn $first(self) -> DatabaseResult<Option<AnyRow>> {
-                    dispatch!(self, query => Ok(query.$first().await?.map(AnyRow::from)), error => Err(error))
+                    dispatch!(self.0, query => Ok(query.$first().await?.map(AnyRow::from)), error => Err(error))
                 }
 
                 pub async fn $all(self) -> DatabaseResult<Vec<AnyRow>> {
-                    dispatch!(self, query => Ok(query.$all().await?.into_iter().map(AnyRow::from).collect()), error => Err(error))
+                    dispatch!(self.0, query => Ok(query.$all().await?.into_iter().map(AnyRow::from).collect()), error => Err(error))
                 }
 
                 pub async fn $first_as<T: FromRow>(self) -> DatabaseResult<Option<T>> {
@@ -377,7 +391,7 @@ rows!(
     ),
 );
 
-impl AnyQuery<'_> {
+impl Query<'_> {
     pub async fn select_as<T: FromRow>(self) -> DatabaseResult<Vec<T>> {
         let map = self.row_mapper::<T>();
         self.select().await?.iter().map(map).collect()
@@ -390,34 +404,59 @@ impl AnyQuery<'_> {
 }
 
 /// 驱动返回的命令结果。
-#[derive(Debug)]
-#[non_exhaustive]
-pub enum AnyQueryResult {
-    Postgres(sqlx::postgres::PgQueryResult),
-    MySql(sqlx::mysql::MySqlQueryResult),
-    Sqlite(sqlx::sqlite::SqliteQueryResult),
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct QueryResult {
+    rows_affected: u64,
+    last_insert_id: Option<LastInsertId>,
 }
 
-from_driver_variants!(AnyQueryResult;
-    Postgres(sqlx::postgres::PgQueryResult),
-    MySql(sqlx::mysql::MySqlQueryResult),
-    Sqlite(sqlx::sqlite::SqliteQueryResult),
-);
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum LastInsertId {
+    Signed(i64),
+    Unsigned(u64),
+}
 
-impl AnyQueryResult {
-    pub fn rows_affected(&self) -> u64 {
-        match self {
-            Self::Postgres(result) => result.rows_affected(),
-            Self::MySql(result) => result.rows_affected(),
-            Self::Sqlite(result) => result.rows_affected(),
-        }
+impl QueryResult {
+    #[must_use]
+    pub const fn rows_affected(&self) -> u64 {
+        self.rows_affected
     }
 
     pub fn last_insert_id(&self) -> DatabaseResult<Option<i64>> {
-        match self {
-            Self::Postgres(_) => Ok(None),
-            Self::MySql(result) => MySql::last_insert_id(result),
-            Self::Sqlite(result) => Ok(Some(result.last_insert_rowid())),
+        match self.last_insert_id {
+            None => Ok(None),
+            Some(LastInsertId::Signed(id)) => Ok(Some(id)),
+            Some(LastInsertId::Unsigned(id)) => i64::try_from(id)
+                .map(Some)
+                .map_err(|_| DatabaseError::InvalidScalar),
+        }
+    }
+}
+
+impl From<sqlx::postgres::PgQueryResult> for QueryResult {
+    fn from(result: sqlx::postgres::PgQueryResult) -> Self {
+        Self {
+            rows_affected: result.rows_affected(),
+            last_insert_id: None,
+        }
+    }
+}
+
+impl From<sqlx::mysql::MySqlQueryResult> for QueryResult {
+    fn from(result: sqlx::mysql::MySqlQueryResult) -> Self {
+        let id = result.last_insert_id();
+        Self {
+            rows_affected: result.rows_affected(),
+            last_insert_id: (id != 0).then_some(LastInsertId::Unsigned(id)),
+        }
+    }
+}
+
+impl From<sqlx::sqlite::SqliteQueryResult> for QueryResult {
+    fn from(result: sqlx::sqlite::SqliteQueryResult) -> Self {
+        Self {
+            rows_affected: result.rows_affected(),
+            last_insert_id: Some(LastInsertId::Signed(result.last_insert_rowid())),
         }
     }
 }
@@ -425,7 +464,7 @@ impl AnyQueryResult {
 /// 查询返回的一组行及其命令结果，包括空结果集。
 #[derive(Debug)]
 #[non_exhaustive]
-pub struct AnyResultSet {
+pub struct ResultSet {
     pub rows: Vec<AnyRow>,
-    pub result: AnyQueryResult,
+    pub result: QueryResult,
 }

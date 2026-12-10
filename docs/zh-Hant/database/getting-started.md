@@ -407,6 +407,8 @@ SQLite、MySQL 以及 PostgreSQL 中無法宣告游標的陳述式（例如修�
 
 ### SQL 範本 {#sql-templates}
 
+`Connection::query`、`Transaction::query` 以及在受管理的連線或交易上呼叫的 `database::query!` 傳回 `Query`。`statement`、`insert` 和 `unprepared` 傳回 `QueryResult`。用 `rows_affected()` 讀取影響列數，用 `last_insert_id()` 讀取驅動程式回傳的 ID。PostgreSQL 用 `RETURNING` 讀取插入的 ID。`select_result_sets()` 為每組結果傳回一個 `ResultSet`，包括空結果集。用 `each_as` 串流讀取實作 `FromRow` 的紀錄。
+
 `database::query!` 接收 SQL 字串常值。巨集依選定的驅動程式，將 `{id}`、`{user.profile.email}` 等擷取值繫結為參數。只傳入 SQL 常值時，建立查詢會保留應用程式當時的預設連線。需要明確選擇連線時，將連線作為第一個參數傳入。
 
 ```rust
@@ -547,6 +549,8 @@ pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<
 型別化游標在第一個驅動程式回應時記錄查詢，空結果也會記錄。即使提早捨棄游標，等待串流歸還集區連線的監聽器也會在連線歸還後繼續執行。
 
 ### 原生 SQLx 存取 {#native-sqlx-access}
+
+在受管理的交易中，用 `transaction.typed_query::<DB>(sql)` 繫結 SQLx 原生參數。
 
 用 `Db::default_connection_for::<DB>()` 取得目前的預設連線，或以 `Db::connection_for::<DB>(name)` 取得具名連線。現有連線也可呼叫 `connection.typed::<DB>()`。驅動程式型別須與設定的 SQLite、MySQL、MariaDB 或 PostgreSQL 連線相符。MariaDB 使用 `MySql` 型別。
 
