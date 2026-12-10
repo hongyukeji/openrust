@@ -13,7 +13,7 @@ pub(crate) use callback::{
     BatchCallbackAction, BatchPhase, BatchTransition, PendingBatchCallbacks,
 };
 pub use database_batch_repository::DatabaseBatchRepository;
-pub(crate) use database_batch_repository::new_batch;
+pub(crate) use database_batch_repository::{BatchMemberUpdate, new_batch};
 
 mod pending_batch;
 mod pending_chain;

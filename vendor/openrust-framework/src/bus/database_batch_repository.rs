@@ -6,7 +6,7 @@ use crate::{
         Connection, DatabaseError, DatabaseResult, Row, Transaction, Value,
         query::{Builder, Record},
     },
-    queue::{ChainUpdate, Payload, QueueError, QueueResult, backend},
+    queue::{Payload, QueueError, QueueResult, backend},
 };
 
 use super::{
@@ -27,6 +27,18 @@ pub(crate) struct BatchMemberState {
     pub(crate) next: Option<Payload>,
     pub(crate) continuation: Option<PendingBatchContinuation>,
     pub(crate) callbacks: Option<PendingBatchCallbacks>,
+}
+
+#[derive(Clone)]
+pub(crate) struct BatchMemberUpdate {
+    pub(crate) job: String,
+    pub(crate) succeeded: bool,
+    pub(crate) skipped: bool,
+    pub(crate) added: u32,
+    pub(crate) rest: Vec<String>,
+    pub(crate) joined: Vec<String>,
+    pub(crate) failure: Option<String>,
+    pub(crate) next: Option<Payload>,
 }
 
 impl DatabaseBatchRepository {
@@ -185,27 +197,16 @@ impl DatabaseBatchRepository {
     pub(crate) async fn record(
         &self,
         id: &str,
-        job: &str,
-        succeeded: bool,
-        edit: Option<&ChainUpdate>,
-        skipped: bool,
-        rest: Vec<String>,
-        joined: Vec<String>,
-        failure: Option<String>,
-        next: Option<Payload>,
+        update: BatchMemberUpdate,
     ) -> QueueResult<Option<BatchTransition>> {
-        let added = edit.map_or(0, |edit| edit.added);
         let repository = self.clone();
-        let (id, job) = (id.to_owned(), job.to_owned());
+        let id = id.to_owned();
         self.connection
             .transaction(
                 move |transaction| {
                     let repository = repository.clone();
-                    let (id, job) = (id.clone(), job.clone());
-                    let rest = rest.clone();
-                    let joined = joined.clone();
-                    let failure = failure.clone();
-                    let next = next.clone();
+                    let id = id.clone();
+                    let update = update.clone();
                     Box::pin(async move {
                         let Some(row) = transaction
                             .table(&repository.table)
@@ -218,20 +219,14 @@ impl DatabaseBatchRepository {
                         };
                         let mut batch = decode(row)?;
                         if batch.tracks_members() {
-                            return repository
-                                .record_members(
-                                    transaction,
-                                    batch,
-                                    &job,
-                                    succeeded,
-                                    skipped,
-                                    &rest,
-                                    &joined,
-                                    failure.as_deref(),
-                                    next.as_ref(),
-                                )
-                                .await;
+                            return repository.record_members(transaction, batch, &update).await;
                         }
+                        let BatchMemberUpdate {
+                            job,
+                            added,
+                            succeeded,
+                            ..
+                        } = update;
                         let first =
                             batch.pending_jobs == batch.total_jobs && batch.failed_jobs == 0;
                         let was_terminal = all_jobs_terminal(&batch);
@@ -313,14 +308,19 @@ impl DatabaseBatchRepository {
         &self,
         transaction: &mut Transaction,
         mut batch: Batch,
-        job: &str,
-        succeeded: bool,
-        skipped: bool,
-        rest: &[String],
-        joined: &[String],
-        failure: Option<&str>,
-        next: Option<&Payload>,
+        update: &BatchMemberUpdate,
     ) -> DatabaseResult<Option<BatchTransition>> {
+        let BatchMemberUpdate {
+            job,
+            succeeded,
+            skipped,
+            rest,
+            joined,
+            failure,
+            next,
+            ..
+        } = update;
+        let (job, succeeded, skipped) = (job.as_str(), *succeeded, *skipped);
         let first = batch.pending_jobs == batch.total_jobs && batch.failed_jobs == 0;
         let was_finished = batch.finished();
         let was_pending = batch.pending_jobs;
@@ -432,7 +432,7 @@ impl DatabaseBatchRepository {
             let mut next: BatchContinuation = serde_json::from_value(raw).map_err(|_| invalid())?;
             if canceled {
                 chain_catches = std::mem::take(&mut next.catches);
-                next.failure = failure.map(str::to_owned);
+                next.failure = failure.clone();
             }
             if finished && (next.parent.is_some() || !batch.cancelled()) {
                 let pending = PendingBatchContinuation {
@@ -484,7 +484,7 @@ impl DatabaseBatchRepository {
         }
         let callbacks = (!actions.is_empty()).then(|| PendingBatchCallbacks {
             batch: batch.clone(),
-            failure: failure.map(str::to_owned),
+            failure: failure.clone(),
             actions,
         });
         if let Some(callbacks) = &callbacks {

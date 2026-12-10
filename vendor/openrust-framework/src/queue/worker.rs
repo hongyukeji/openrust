@@ -8,8 +8,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     bus::{
-        BatchCallbackAction, BatchPhase, DatabaseBatchRepository, PendingBatchCallbacks,
-        PendingBatchContinuation,
+        BatchCallbackAction, BatchMemberUpdate, BatchPhase, DatabaseBatchRepository,
+        PendingBatchCallbacks, PendingBatchContinuation,
         events::{BatchCanceled, BatchFinished, BatchStarted, emit},
     },
     cache::{
@@ -1140,11 +1140,11 @@ impl Worker {
             if let Some(batch) = batch
                 && !chain_recorded
                 && (discard
-                    || !job
+                    || job
                         .payload()
                         .chained_batch
                         .as_ref()
-                        .is_some_and(|batch| batch.id.is_some()))
+                        .is_none_or(|batch| batch.id.is_none()))
             {
                 batch
                     .record(&self.app, job.payload(), None, edit.as_ref(), None, discard)
@@ -1410,6 +1410,14 @@ struct BatchCompletion {
     job: String,
 }
 
+#[derive(Default)]
+struct BatchJobOutcome<'a> {
+    failure: Option<&'a str>,
+    cause: Option<&'a QueueError>,
+    skipped: bool,
+    next: Option<Payload>,
+}
+
 impl BatchCompletion {
     fn resolve(app: &Container, job: &dyn Job) -> QueueResult<Option<Self>> {
         let Some(id) = job.payload().batch_id() else {
@@ -1433,8 +1441,18 @@ impl BatchCompletion {
         cause: Option<&QueueError>,
         skipped: bool,
     ) -> QueueResult<()> {
-        self.record_inner(app, job, failure, edit, cause, skipped, None)
-            .await
+        self.record_inner(
+            app,
+            job,
+            edit,
+            BatchJobOutcome {
+                failure,
+                cause,
+                skipped,
+                next: None,
+            },
+        )
+        .await
     }
 
     async fn record_with_publication(
@@ -1444,20 +1462,31 @@ impl BatchCompletion {
         edit: Option<&ChainUpdate>,
         next: Payload,
     ) -> QueueResult<()> {
-        self.record_inner(app, job, None, edit, None, false, Some(next))
-            .await
+        self.record_inner(
+            app,
+            job,
+            edit,
+            BatchJobOutcome {
+                next: Some(next),
+                ..Default::default()
+            },
+        )
+        .await
     }
 
     async fn record_inner(
         &self,
         app: &Arc<Container>,
         job: &Payload,
-        failure: Option<&str>,
         edit: Option<&ChainUpdate>,
-        cause: Option<&QueueError>,
-        skipped: bool,
-        next: Option<Payload>,
+        outcome: BatchJobOutcome<'_>,
     ) -> QueueResult<()> {
+        let BatchJobOutcome {
+            failure,
+            cause,
+            skipped,
+            next,
+        } = outcome;
         let rest: Vec<String> = job
             .chain
             .iter()
@@ -1475,16 +1504,18 @@ impl BatchCompletion {
             .repository
             .record(
                 &self.id,
-                &self.job,
-                failure.is_none(),
-                edit,
-                skipped,
-                rest,
-                joined,
-                cause
-                    .map(|error| super::typed_job::job_error(error).to_string())
-                    .or_else(|| failure.map(str::to_owned)),
-                next,
+                BatchMemberUpdate {
+                    job: self.job.clone(),
+                    succeeded: failure.is_none(),
+                    skipped,
+                    added: edit.map_or(0, |edit| edit.added),
+                    rest,
+                    joined,
+                    failure: cause
+                        .map(|error| super::typed_job::job_error(error).to_string())
+                        .or_else(|| failure.map(str::to_owned)),
+                    next,
+                },
             )
             .await?
         else {
@@ -1656,10 +1687,12 @@ pub(super) async fn record_nested_batch(
 }
 
 fn exceeds_attempts(job: &dyn Job, tries: u32, including_current: bool) -> bool {
-    if let Some(deadline) = job.options().retry_until {
-        if SystemTime::now() >= deadline {
-            return true;
-        }
+    if job
+        .options()
+        .retry_until
+        .is_some_and(|deadline| SystemTime::now() >= deadline)
+    {
+        return true;
     }
     if job.options().retry_for.is_some() {
         return job.payload().retry_window_expires_within(Duration::ZERO);

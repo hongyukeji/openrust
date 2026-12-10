@@ -1759,8 +1759,8 @@ fn prepare_batch_jobs(jobs: &mut [BatchJob], renew: bool) -> QueueResult<u32> {
             return Err(QueueError::InvalidPayload);
         }
         for job in members {
-            if !job.is_chain_member()
-                && !(job.is_unattached()
+            if !(job.is_chain_member()
+                || job.is_unattached()
                     && job
                         .chained_batch
                         .as_ref()

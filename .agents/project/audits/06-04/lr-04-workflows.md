@@ -314,6 +314,12 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 从 `a6ad490bb8f9137c1d488b7706aedbf03c1c2518` 接续。通过两轮各四个独立 Artisan Worker 进程消费八个成员，验证成员状态、汇总计数及两个终态回调各执行一次。
 - Rust 1.95.0／WSL2 下 SQLite 类型化消费者 19 项、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项并发专项通过。日志见 `target/tmp/rel-v01-wsl/lr04-batch-concurrent/`。动态插入链成员的登记和派发顺序，以及消费者异常退出后的恢复仍需实测。
 
+## 批次结算与 Worker 回归
+
+- 从 `9867ca8c3` 接续。SQL 批次仓储把单次成员更新作为事务重试的输入。结算状态、失败详情、动态链成员和待派发载荷仍在原有事务内处理，Worker 沿用公开队列和 Artisan 入口。
+- Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --test typed_queue_job --test queue_worker`。类型化队列报告 47 项，Worker 报告 7 项，覆盖 SQLite 实际独立 Artisan Worker、失败和取消、续链、预约到期后的恢复及回调。可选 Redis、Redis Cluster、SQL Server 等消费者未配置对应服务。MySQL 8.4.13 与 PostgreSQL 18.7 另各通过 1 项嵌套批次失败结算，使用同一已构建测试程序的 `typed_nested_batch_failure_settles_parent_after_children_stop --exact`。工作区格式检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/batch-settlement-*.log`。
+- `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 复验消除了批次仓储、队列管理器和 Worker 的 6 项诊断。当前在框架库的短信、调度、时间和工作流各停于 1 项诊断，见 `batch-settlement-clippy.log`。
+
 ## 类型化批次动态链登记与 Worker 恢复
 
 - 从 `8cc068fbf7c909be6a908f586bca2cdcd7385b93` 接续，核对固定上游 `payload.rs` 中先结算批次成员再派发后续链的顺序。成员结算、动态新增成员和待派发的后续载荷在同一数据库事务提交。预约恢复复用已记录的载荷，跳过已成功的处理方法。派发或取消结算后清除待派发记录。
