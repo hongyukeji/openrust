@@ -352,6 +352,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 和框架默认 feature 执行 `cargo test 
 
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature 执行 `cargo test --locked --offline -p openrust-framework --test cloud --test queues --no-run`。完整 `cloud` 套件 17 项通过。实际 SQS SDK HTTP 请求和 Artisan Worker 复验了 900 秒首段、61 秒余段、保持原消息体、到期后执行及 FIFO 拒绝。通过 Unix Socket Agent 复验提前领取后发送并确认原回执。ElasticMQ 1.6.15 上 `sqs_relative_retry_window_over_http` 通过，包括 HTTP 派发、Worker 重试和批次。验收夹具已补建 `retry-window-batch`。三语内容检查和 `git diff --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqs-deadline-v030-`。真实 AWS 与托管平台复验归 REL-V01。
 
+实现提交 `132af99027121976c53d5f4e57a4f1ee55daf04e` 已通过 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
