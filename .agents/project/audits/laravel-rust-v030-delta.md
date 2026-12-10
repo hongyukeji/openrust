@@ -310,6 +310,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 WSL2 Linux x86_64、Rust 1.95.0 和框架默认 feature 使用 `cargo test --locked --offline -p openrust-framework --test typed_queue_job --no-run` 构建。SQLite 运行完整测试二进制，48 项通过，两个由父测试启动的进程夹具标记为忽略。Docker MySQL 8.4、PostgreSQL 18 分别联用 Redis 8 执行 `typed_chained_batches_inherit_routing_without_leaking_overrides`、`typed_queue_fake_records_batches_and_callback_snapshots` 和 `typed_chain_waits_for_chained_batches`，每库 3 项通过。`queue:work --once` 实际消费 Redis 继承队列、数据库覆盖队列及恢复后的 Redis 队列，并核对执行顺序和失败表。完整 SQLite 套件还覆盖批次失败、取消、运行时编辑和独立 Worker。三语内容检查 `node docs/tests/check_content.mjs` 与 `git diff --check` 通过，日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/queue-chain-routing-v030-`。最终组合和平台复验归 REL-V01。
 
+实现提交 `8ad6540e2aa769bf2614f89dea2ed4da939c065c` 已通过 `git ls-remote origin refs/heads/master` 确认为远端 `master`。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
