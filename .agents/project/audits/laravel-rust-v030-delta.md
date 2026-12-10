@@ -448,6 +448,8 @@ WSL2 Linux x86_64、Rust 1.95.0，在构建守卫下执行 `cargo test --locked 
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test request_route_limits`，14 项通过。真实 TCP 覆盖 `Valid<T>`、借用和按值请求的 `Request::parse`，验证覆盖的宽数字及子树可读取，仍保留的非 Decimal 宽数字返回 400。精确数值、请求修改和路由键预算回归通过。三语文档已更新。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/decimal-shadowed-keys-v030.log`。
 
+实现提交 `e58f54e776f811b5b1ab9a9bda584bdf4014effa` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
