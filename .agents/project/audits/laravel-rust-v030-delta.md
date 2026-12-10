@@ -376,6 +376,8 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature 执行 `cargo test --lock
 
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在守卫下运行 `cargo test --locked --offline -p openrust-framework --test validation_paths --test validation_for_each --test validation_typed_uploads`，11 项通过。覆盖字面点号和星号、空子键的路径边界、缺失和 null 的区分、实际 TCP 的 `for_each` 与 SQLite 规则，以及实际 multipart 上传成功和失败路径。记录于 `target/tmp/rel-v01-wsl/lr02-route-stack/validation-path-buffer-v030.log`。三语验证文档同步。
 
+实现提交 `fb35a2002d28d47ca30d87d139979dc3f48fc32f` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
