@@ -493,6 +493,15 @@ fn parse_tracked_sequence(request: &mut Request) -> HttpFuture<'_, Result<Json<V
     })
 }
 
+fn decode_tracked_sequence(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let values = request.json_as::<TrackedSequenceInput>().await?.values;
+        Ok(Json(json!(values)))
+    })
+}
+
 async fn validate_error_budget(Valid(input): Valid<ErrorBudgetInput>) -> Json<Value> {
     Json(json!(input.values.len()))
 }
@@ -549,6 +558,7 @@ fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/budget/parse", parse_error_budget)?;
     router.post("/budget/parse-keyed", parse_keyed_error_budget)?;
     router.post("/decode/tracked-sequence", parse_tracked_sequence)?;
+    router.post("/decode/json-sequence", decode_tracked_sequence)?;
     router.post("/budget/rules/{mode}", rule_error_budget)?;
     router
         .post("/borrow/{id}", borrow_request)?
@@ -674,6 +684,42 @@ async fn typed_parse_skips_settled_sequence_items_and_preserves_submitted_indice
     )
     .await;
     assert_eq!(json_body(&response), json!([613, 1, 7, 3]));
+
+    let mut values = vec![json!(613)];
+    values.extend(std::iter::repeat_n(json!("bad"), 1001));
+    STABLE_ITEM_READS.store(0, Ordering::Relaxed);
+    let response = post(
+        address,
+        route,
+        "application/json",
+        &json!({"items": &values}).to_string(),
+        "",
+        422,
+    )
+    .await;
+    assert_eq!(
+        json_body(&response)["errors"].as_object().unwrap().len(),
+        1000
+    );
+    assert_eq!(STABLE_ITEM_READS.load(Ordering::Relaxed), 1);
+
+    values.truncate(301);
+    STABLE_ITEM_READS.store(0, Ordering::Relaxed);
+    let response = post(
+        address,
+        "/api/decode/json-sequence",
+        "application/json",
+        &json!({"items": &values}).to_string(),
+        "",
+        422,
+    )
+    .await;
+    let document = json_body(&response);
+    let errors = document["errors"].as_object().unwrap();
+    assert_eq!(errors.len(), 256);
+    assert!(errors.contains_key("items.256"));
+    assert!(!errors.contains_key("items.257"));
+    assert_eq!(STABLE_ITEM_READS.load(Ordering::Relaxed), 512);
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }

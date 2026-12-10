@@ -516,6 +516,8 @@ A typed request, explicit parse, or typed query can report multiple type errors 
 
 For a declared list, the first decoding failure identifies which elements have already been read successfully. Further diagnostics resume at that position and use the original submitted indices.
 
+`Request::parse` checks declared fields first and ends diagnostic reads once the error report is full. When validation needs values from successfully decoded sibling fields, it can recover those values for rule evaluation. The request handler receives a value only when the original input decodes successfully.
+
 ### Text, choices, and digit counts {#typed-text-rules}
 
 Use the text rules directly on a typed input. The digit rules count ASCII digits. Keep a code as `String` when leading zeros matter. `same` and `different` compare decoded values with the referenced field in the same object. In input declarations, `one_of` and `not_one_of` interpret text choices using the field type. For example, `"02"` matches integer `2` and `"on"` matches `true`. String fields compare exact text, preserving leading zeros and letter case. Programmatic `Rule::one_of` and `Rule::not_one_of` compare the supplied JSON values by type and value.

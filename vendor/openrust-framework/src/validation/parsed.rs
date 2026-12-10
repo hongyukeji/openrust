@@ -35,20 +35,17 @@ impl Request {
         match decoded_input::decode_input(input, json, uploads) {
             Ok(parsed) => Ok(parsed),
             Err(first) => {
-                let mut unknown = Vec::new();
-                let _ = super::decode_recovery::recover::<T>(
+                let mut failures = InputProbe::collect::<T>(input, json, first.clone(), uploads);
+                super::decode_recovery::diagnose_unknown_fields::<T>(
                     input,
                     json,
                     uploads,
                     &first,
-                    &mut unknown,
+                    &mut failures,
                 );
                 let mut errors = MessageBag::default();
                 let mut budget = ErrorBudget::default();
-                for failure in InputProbe::collect::<T>(input, json, first, uploads)
-                    .into_iter()
-                    .chain(unknown)
-                {
+                for failure in failures {
                     if budget.is_full(&errors) {
                         break;
                     }

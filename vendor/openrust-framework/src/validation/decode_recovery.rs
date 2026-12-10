@@ -11,8 +11,9 @@ use super::{
     error_budget::{MAX_ERROR_BYTES, MAX_FAILED_FIELDS},
 };
 
-// 补齐普通字段的替代值时，限制整棵输入树的累计重读成本。
-const MAX_READS: usize = 256;
+// 将问题字段数、SerDe 调用次数和重读成本分别计入上限。
+const MAX_REPLACED_FIELDS: usize = 256;
+const MAX_TOTAL_READS: usize = 512;
 const MAX_READ_BYTES: usize = 32 * 1024 * 1024;
 
 pub(super) struct Recovered<T> {
@@ -45,26 +46,56 @@ pub(super) fn recover<T: DeserializeOwned + Validate>(
     first: &DecodeFailure,
     failures: &mut Vec<DecodeFailure>,
 ) -> Option<Recovered<T>> {
-    let mut bytes = if failures.is_empty() {
-        first.estimated_bytes()
-    } else {
-        failures.iter().map(DecodeFailure::estimated_bytes).sum()
-    };
-    if bytes >= MAX_ERROR_BYTES || failures.len() >= MAX_FAILED_FIELDS {
-        return None;
-    }
-    recover_with(
+    recover_unknown_fields(
         source,
         first,
         |input| decode_input::<T>(input, json, uploads),
-        |failure| {
-            if failure.is_unknown_field() {
-                bytes += failure.estimated_bytes();
-                failures.push(failure);
-            }
-            bytes < MAX_ERROR_BYTES && failures.len() < MAX_FAILED_FIELDS
-        },
+        failures,
     )
+}
+
+pub(super) fn diagnose_unknown_fields<T: DeserializeOwned + Validate>(
+    source: &Value,
+    json: bool,
+    uploads: Option<&BTreeMap<String, UploadedFile>>,
+    first: &DecodeFailure,
+    failures: &mut Vec<DecodeFailure>,
+) {
+    let _ = recover_unknown_fields(
+        source,
+        first,
+        |input| decode_input::<T>(input, json, uploads).map(drop),
+        failures,
+    );
+}
+
+fn recover_unknown_fields<T>(
+    source: &Value,
+    first: &DecodeFailure,
+    decode: impl FnMut(&Value) -> Result<T, DecodeFailure>,
+    failures: &mut Vec<DecodeFailure>,
+) -> Option<Recovered<T>> {
+    let mut bytes = failures
+        .iter()
+        .map(DecodeFailure::estimated_bytes)
+        .sum::<usize>();
+    let mut known = failures
+        .iter()
+        .map(|failure| failure.path().to_vec())
+        .collect::<HashSet<_>>();
+    if known.insert(first.path().to_vec()) {
+        bytes += first.estimated_bytes();
+    }
+    if bytes >= MAX_ERROR_BYTES || known.len() >= MAX_FAILED_FIELDS {
+        return None;
+    }
+    recover_with(source, first, decode, |failure| {
+        if failure.is_unknown_field() && known.insert(failure.path().to_vec()) {
+            bytes += failure.estimated_bytes();
+            failures.push(failure);
+        }
+        bytes < MAX_ERROR_BYTES && known.len() < MAX_FAILED_FIELDS
+    })
 }
 
 pub(super) fn recover_with<T>(
@@ -78,17 +109,25 @@ pub(super) fn recover_with<T>(
     if path.is_empty() {
         return None;
     }
-    let mut reads = (MAX_READ_BYTES / input_cost(source)).min(MAX_READS);
-    if reads == 0 {
+    let mut input_bytes = input_cost(source);
+    if input_bytes > MAX_READ_BYTES {
         return None;
     }
+    let mut remaining_bytes = MAX_READ_BYTES;
+    let mut reads = 1;
     let mut input = source.clone();
     let mut replaced = HashSet::new();
-    while replaced.insert(path.clone()) {
+    while replaced.len() < MAX_REPLACED_FIELDS && replaced.insert(path.clone()) {
         let mut next_path = None;
         for value in candidates() {
-            reads = reads.checked_sub(1)?;
-            update(&mut input, &path, (!remove_unknown).then_some(value))?;
+            if reads >= MAX_TOTAL_READS {
+                return None;
+            }
+            let (removed, inserted) =
+                update(&mut input, &path, (!remove_unknown).then_some(value))?;
+            input_bytes = input_bytes - removed + inserted;
+            remaining_bytes = remaining_bytes.checked_sub(input_bytes)?;
+            reads += 1;
             match decode(&input) {
                 Ok(value) => return Some(Recovered { value, replaced }),
                 Err(next) if !next.path().is_empty() && !replaced.contains(next.path()) => {
@@ -140,7 +179,7 @@ fn candidates() -> impl Iterator<Item = Value> {
     )
 }
 
-fn update(input: &mut Value, path: &[String], value: Option<Value>) -> Option<()> {
+fn update(input: &mut Value, path: &[String], value: Option<Value>) -> Option<(usize, usize)> {
     let (field, parent) = path.split_last()?;
     let mut input = input;
     for part in parent {
@@ -150,17 +189,24 @@ fn update(input: &mut Value, path: &[String], value: Option<Value>) -> Option<()
             _ => return None,
         };
     }
-    match (input, value) {
+    Some(match (input, value) {
         (Value::Object(fields), Some(value)) => {
-            fields.insert(field.clone(), value);
+            let inserted = input_cost(&value);
+            match fields.insert(field.clone(), value) {
+                Some(replaced) => (input_cost(&replaced), inserted),
+                None => (0, inserted + field.len()),
+            }
         }
         (Value::Object(fields), None) => {
-            fields.shift_remove(field)?;
+            (input_cost(&fields.shift_remove(field)?) + field.len(), 0)
         }
-        (Value::Array(items), Some(value)) => *items.get_mut(field.parse::<usize>().ok()?)? = value,
+        (Value::Array(items), Some(value)) => {
+            let inserted = input_cost(&value);
+            let replaced = std::mem::replace(items.get_mut(field.parse::<usize>().ok()?)?, value);
+            (input_cost(&replaced), inserted)
+        }
         _ => return None,
-    }
-    Some(())
+    })
 }
 
 fn input_cost(input: &Value) -> usize {

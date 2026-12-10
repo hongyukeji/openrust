@@ -96,10 +96,16 @@ fn json_decode_error<T>(
     first.append_to(&mut errors, &mut budget);
     // 占位值只用于诊断其他字段，实际处理器仍只接收首次正常解码成功的结果。
     if !budget.is_full(&errors) {
-        let _ = super::decode_recovery::recover_with(source, &first, decode, |failure| {
-            failure.append_to(&mut errors, &mut budget);
-            !budget.is_full(&errors)
-        });
+        let mut decode = decode;
+        let _ = super::decode_recovery::recover_with(
+            source,
+            &first,
+            |input| decode(input).map(drop),
+            |failure| {
+                failure.append_to(&mut errors, &mut budget);
+                !budget.is_full(&errors)
+            },
+        );
     }
     HttpError::Validation(Box::new(
         super::ValidationException::new(errors).render_inline(),
