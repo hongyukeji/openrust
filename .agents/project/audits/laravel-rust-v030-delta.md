@@ -408,6 +408,8 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在守卫下执行 `car
 
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在构建守卫下执行 `cargo test --locked --offline -p openrust-framework --test typed_request_validation --test typed_nested_validation --test request_input`，62 项通过。密集错误场景在 512 次总读取预算内返回 171 个错误，已读前缀仅解码 171 次。固定长度的自定义 Serde 访问器触发完整序列回退，原始下标和合法响应均获验证。三语文档同步。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/validation-serde-sequences-v030.log`。
 
+实现提交 `ec7433a90334a88159ca6d774078baf73f4e7c75` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
