@@ -120,9 +120,8 @@ async fn path_wins_before_method_and_host_groups_use_the_best_route_order() {
                 .send()
                 .await
                 .unwrap();
-            assert_eq!(response.status(), 200, "{method} fallback");
+            assert_eq!(response.status(), 404, "{method} fallback");
             assert!(!response.headers().contains_key("allow"));
-            assert_eq!(response.text().await.unwrap(), "fallback");
         }
         let head = client
             .head(format!("{origin}/report"))

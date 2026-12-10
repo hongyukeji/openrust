@@ -229,7 +229,9 @@ async fn application_exposes_the_same_active_routes_by_handler_identity() {
             .collect::<Vec<_>>()
     );
     assert!(table.iter().any(|route| route.uri == "/_workflow/resume"));
-    assert_eq!(table.iter().last().unwrap().uri, "/{fallbackPlaceholder}");
+    let fallback = table.iter().last().unwrap();
+    assert_eq!(fallback.uri, "/{fallbackPlaceholder}");
+    assert_eq!(fallback.methods, ["GET", "HEAD"]);
     assert_eq!(
         table
             .handled_by(shared_handler)
@@ -267,6 +269,7 @@ async fn application_exposes_the_same_active_routes_by_handler_identity() {
     let rows: Vec<serde_json::Value> = serde_json::from_str(&commands.stdout).unwrap();
     assert_eq!(rows.len(), app.app().routes().len());
     assert_eq!(rows[0]["uri"], "{fallbackPlaceholder}");
+    assert_eq!(rows[0]["method"], "GET|HEAD");
     assert!(rows.iter().any(|row| {
         row["uri"] == "overlap"
             && row["method"] == "GET|HEAD"

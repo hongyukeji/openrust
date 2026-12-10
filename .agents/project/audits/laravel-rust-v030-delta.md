@@ -47,10 +47,10 @@
 | [`abdcdee3`](https://github.com/laravel/rust-framework/commit/abdcdee392f4ab827f102318965c7d58a727ff26) | Index jobs on (queue, id) for ordered PostgreSQL queue polling | 待核对 |  |
 | [`ac8c82a4`](https://github.com/laravel/rust-framework/commit/ac8c82a429f430254b21cc0119b1091a3a7dc809) | Scale JSON key budget with LimitBody, remove quadratic validation path walks, and cap error bytes | 待核对 |  |
 | [`ba5196da`](https://github.com/laravel/rust-framework/commit/ba5196daff1aad3073b2648e571af81d179fa083) | Keep a zero decimal's scale when displaying it | 待核对 |  |
-| [`213c0c6e`](https://github.com/laravel/rust-framework/commit/213c0c6eba5e92397db374d19fed2d7ede859e81) | Make connections sticky by default | 待核对 | 跟踪连接默认值及事务内外实际读写。 |
-| [`9cfcd9c5`](https://github.com/laravel/rust-framework/commit/9cfcd9c5aa249a4bcd08ffd761a0c343ff4a6720) | Read from the writer in first_or_create and update_or_create | 待核对 |  |
+| [`213c0c6e`](https://github.com/laravel/rust-framework/commit/213c0c6eba5e92397db374d19fed2d7ede859e81) | Make connections sticky by default | 缺实现 | 连接工厂的省略值为 `false`。 |
+| [`9cfcd9c5`](https://github.com/laravel/rust-framework/commit/9cfcd9c5aa249a4bcd08ffd761a0c343ff4a6720) | Read from the writer in first_or_create and update_or_create | 缺实现 | 模型 Builder 的首次查找沿用当前查询的读写策略；更新入口复用该查找。关系入口待逐一核对。 |
 | [`22588738`](https://github.com/laravel/rust-framework/commit/22588738f1df868c71368b6df9c88958f67df816) | Merge pull request #781 from MElkmeshi/fix/decimal-zero-scale | 待核对 |  |
-| [`30566766`](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7) | Define migrations at module level with grouped path resolution | 待核对 |  |
+| [`30566766`](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7) | Define migrations at module level with grouped path resolution | 缺实现 | 根应用已有模块级入口和自动发现。公开的分组目录声明宏待实现。见[数据库接口迁移影响](#数据库接口迁移影响)。 |
 | [`b235f0c8`](https://github.com/laravel/rust-framework/commit/b235f0c8ab8af4f204561cdb0a833ee027c25ba7) | Read SQLite decimals without float noise after SQL arithmetic | 待核对 |  |
 | [`fbd863b0`](https://github.com/laravel/rust-framework/commit/fbd863b0c7dd25ef61be660a3674617b1d196bb6) | Accept trailing zeros for %f in date_format (#568) | 待核对 |  |
 | [`0e7f8582`](https://github.com/laravel/rust-framework/commit/0e7f8582ed4e951d669e9457cb5b145099b57f89) | Keep the sender's display name with the SES transport (#791) | 待核对 |  |
@@ -60,7 +60,7 @@
 | [`573bfd8e`](https://github.com/laravel/rust-framework/commit/573bfd8e50d021914628a42cde6bc776a261b28f) | Update docs-path script command to use Node | 待核对 |  |
 | [`2386c07e`](https://github.com/laravel/rust-framework/commit/2386c07eddd286b322e14160cfc50ecf9fe2c662) | Select a model's columns by name, so an added column doesn't break prepared statements (#886) | 待核对 |  |
 | [`e46420be`](https://github.com/laravel/rust-framework/commit/e46420bec307ee62b08d01850a7557fdcf740a71) | Support Inertia DevTools in local applications (#892) | 待核对 |  |
-| [`944251ef`](https://github.com/laravel/rust-framework/commit/944251efc7aa8bc86edf76efe6ee403fca2b5c82) | Run fallbacks only for GET and HEAD, and register the API fallback (#890) | 待核对 | 核对非 GET/HEAD 的 404、API JSON 和显式后备中间件。 |
+| [`944251ef`](https://github.com/laravel/rust-framework/commit/944251efc7aa8bc86edf76efe6ee403fca2b5c82) | Run fallbacks only for GET and HEAD, and register the API fallback (#890) | WSL2 定向已验收 | [后备路由和 API 错误验收](#后备路由和-api-错误)。 |
 | [`56caf1ae`](https://github.com/laravel/rust-framework/commit/56caf1ae636d54c9fe3435d52d225a66e9a998ce) | Shorten dependency error locations on Windows (#907) | 待核对 |  |
 | [`696ce0e3`](https://github.com/laravel/rust-framework/commit/696ce0e39e250101369b8f964267610471964355) | Reject URLs with empty host labels (#759) | 待核对 |  |
 | [`acd419fc`](https://github.com/laravel/rust-framework/commit/acd419fc15a88666abf19b2eb6d954063c78cdbc) | Don't start an empty line when word wrapping a leading or repeated space (#515) | 待核对 |  |
@@ -79,7 +79,7 @@
 | [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | 待核对 |  |
 | [`e4fc068e`](https://github.com/laravel/rust-framework/commit/e4fc068eb7d8ba1f5e0b851acd5fad854f0b7927) | Inline correlated subqueries for with_exists, with_max, and with_min | 待核对 |  |
 | [`d609a97c`](https://github.com/laravel/rust-framework/commit/d609a97cc6bb2977479cc0298a2c53b45630e61e) | Cleanliness and readability pass across the framework (#944) | 待核对 |  |
-| [`2c76f273`](https://github.com/laravel/rust-framework/commit/2c76f27360ce704e4f8b3064e70b8c52d8a9038e) | Replace sqlx with direct tokio-postgres, mysql_async, and rusqlite drivers (#956) | 缺实现 | 当前框架清单仍依赖 SQLx。记录公开接口和三个实际驱动的消费者后分批迁移。 |
+| [`2c76f273`](https://github.com/laravel/rust-framework/commit/2c76f27360ce704e4f8b3064e70b8c52d8a9038e) | Replace sqlx with direct tokio-postgres, mysql_async, and rusqlite drivers (#956) | 缺实现 | 已定位公开 SQLx 消费者、迁移适配与三库连接入口。见[数据库接口迁移影响](#数据库接口迁移影响)。 |
 | [`73866f46`](https://github.com/laravel/rust-framework/commit/73866f4691b22aa61cc416da8e9a5d6c9fc8a580) | Polish internal database driver layer (#960) | 待核对 |  |
 | [`a8838a5a`](https://github.com/laravel/rust-framework/commit/a8838a5af5d54e794fc43c78376b9485e1f856b9) | Compile the PostgreSQL driver on Windows (#967) | 待核对 |  |
 | [`3cfdf445`](https://github.com/laravel/rust-framework/commit/3cfdf445d309813c0ad27412a21fbec8bec2b908) | Read queued models again from the connection they were read from (#941) | 待核对 |  |
@@ -103,6 +103,29 @@
 同平台的 `cargo test --locked --offline -p openrust --test route_catalog_lifecycle --test router_groups --test welcome -j 2` 通过 45 项，覆盖偏好表单实际 TCP 和路由文件的 CSRF 边界。采用 Docker MySQL 8.4 的 `cargo test --locked --offline -p openrust-fortify -p openrust-passport -p openrust-socialite --test auth_http --test authorization_code --test local_login -j 2` 通过 68 项，3 项按测试声明跳过。另有 Passport 和 Fortify 断言及 Webhook／Passkeys 脚本已迁移，相应专项套件继续复验。
 
 `cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test csrf --test sanctum_authentication --test inertia_validation --test inertia_errors -j 2` 通过 17 项。默认跳过的 PostgreSQL 用例随后通过独占 Docker PostgreSQL 18 执行 `cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test sanctum_authentication -j 2 bearer_and_spa_over_http_with_postgres -- --ignored --exact`，1 项通过，其中包含多组完整会话 HTTP 和 Artisan 修剪流程。
+
+### 后备路由和 API 错误
+
+基于 `c88b66885` 及本批实现，`Route::fallback`、`Route::fallback_with` 和 `Router::fallback` 通过 GET 注册并隐式支持 HEAD。未知的其他方法返回 404，跳过后备处理器、会话与 CSRF 等路由中间件。已知普通路由保留 405 方法集合与自动 OPTIONS。异常处理可读取匹配作用域中的路由信息，API 默认返回 JSON 404／405，应用仍可显式选择响应格式。
+
+API 路由文件注册时自动加入前缀后备。应用可在同一组覆盖它。测试覆盖多段前缀、精确前缀及空前缀，并验证同一路径上 Web 和 API 方法并存时的 405。匹配精确前缀的可选参数限于带前缀的 API 后备。Web 分组继续沿用原有前缀根匹配。根应用的 Inertia 后备删除了专用 CSRF 排除。 [固定框架差异](https://github.com/laravel/rust-framework/commit/944251efc7aa8bc86edf76efe6ee403fca2b5c82) · [固定骨架差异](https://github.com/laravel/rust/commit/512cd521b257ad16b81d60acba84300e070cf78d)
+
+WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework -p openrust --test api_prefix_boundary --test routing_shortcuts --test routing_groups --test routing_params --test routing_encoded_path --test routing_named --test routing_resolution --test route_catalog_lifecycle --test router_groups -j 2`，26 项通过。覆盖 TCP、应用测试请求、Artisan 路由清单及路由缓存重启。三语站点构建和两种部署路径的 12 项浏览器内容检查通过。`cargo fmt --all --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/fallback-v030-`。
+
+同平台执行 `cargo test --locked --offline -p openrust-framework -p openrust --features inertia,sanctum --test api_prefix_boundary --test inertia_errors --test route_catalog_lifecycle --test starter_testing -j 2`，17 项通过。根应用复验 Inertia 的缺页、共享会话状态和错误组件。最终平台随 REL-V01 复验。
+
+### 数据库接口迁移影响
+
+在 OpenRust `c88b66885` 上核对了根应用和框架公开入口。上游 v0.2 的模块声明形如 `db::migrations!(pub fn migrations = "database/migrations")`。v0.3 统一 `Connection`、`Transaction`、`Query`、`Row`、`QueryResult` 和 `ResultSet`，并提供框架自己的三库配置和错误类型。 [上游升级指南](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/upgrade.md)
+
+| 公开契约 | 当前入口与影响 | 待执行的实际消费者 |
+| --- | --- | --- |
+| 模块级迁移声明与扩展交付 | `build.rs` 生成根应用的编译条目，经 `database::migrations::entries()` 交给 `ApplicationBuilder::with_migrations`。根用户迁移使用 `MigrationContext`。扩展 Provider 有 `load_migrations_from` 和编译资源入口，Webhook 与内容审核复用 `compiled_migration_assets!`。迁移声明、安装发布和生成文件需一起核对。 | 根应用 Artisan 创建、执行、回滚和 Schema dump。安装后的独立扩展重新发现并执行 Rust 迁移。 |
+| 执行与结果类型 | `database::Connection`、`Transaction` 和 `Row` 已有具体类型。`Query` 和 `ResultSet` 指向带 SQLx 驱动参数的类型，语句执行暴露 `DB::QueryResult`。模板查询宏、行解码和事务内查询直接使用这些入口。 | `database_sql`、类型化游标和 eager load 的实际查询。三库覆盖参数绑定、解码和失败诊断。 |
+| 原生连接、选项与错误 | `database::sqlx`、`Db::connection_for`、`Connection::typed`、`TypedConnection::acquire` 和 `Transaction::native` 公开 SQLx 类型。框架连接池和测试库分配使用各驱动选项。钱包工具的独立 SQLx 依赖按该应用自己的接口核对。 | `database_testing`、`database_seeding`、原生连接租借和失败释放。用 SQLite 文件及 Docker PostgreSQL、MySQL 验证池与事务行为。 |
+| 读写路由 | 连接工厂仍以 `false` 作为 sticky 省略值。`first_or_create` 的首次查找走通用查询，`update_or_create` 复用该入口。 | 可区分读库和写库的消费者覆盖显式关闭 sticky、作用域切换、事务内外和副本滞后的既有记录。 |
+
+本节只登记源码追踪。PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Decimal 的驱动改动各自保留逐项验收状态。
 
 ## 框架发布后差异
 
@@ -140,7 +163,7 @@
 | [`2a1c9028`](https://github.com/laravel/rust/commit/2a1c90281a04db562c24ebca8bfadf565c4dedbc) | Use a valid Tailwind shade for the documentation link (#106) | 待核对 |  |
 | [`00a043a8`](https://github.com/laravel/rust/commit/00a043a8a1b213e648ad20d4b30cc67990c9af8e) | Fix agent skill examples that do not compile (#105) | 待核对 |  |
 | [`53c0ea15`](https://github.com/laravel/rust/commit/53c0ea15446e62fa719844c8b0a7426e72fc8baa) | Guard Welcome WebGPU terrain against early unmount and init leaks (#107) | 待核对 |  |
-| [`b18bf91f`](https://github.com/laravel/rust/commit/b18bf91fba93decc00511d3e89de3e9dc859964a) | Declare migrations at module level in src/app.rs | 待核对 |  |
+| [`b18bf91f`](https://github.com/laravel/rust/commit/b18bf91fba93decc00511d3e89de3e9dc859964a) | Declare migrations at module level in src/app.rs | 待验收 | 根应用有模块级编译入口。与新的公开声明一起核对。 |
 | [`b44399df`](https://github.com/laravel/rust/commit/b44399dfe290d5cb36bc305a63a5e1b04ade07c6) | Add upgrading-laravel-rust agent skill | 待核对 |  |
 | [`46f28287`](https://github.com/laravel/rust/commit/46f28287150d7de2e8f39238d78473f697d6ed86) | Require laravel-rust 0.2 | 待核对 |  |
 | [`3014aa6d`](https://github.com/laravel/rust/commit/3014aa6de24f4e9fdca2d032a42352b58302261c) | Use Node for docs-path skill script | 待核对 |  |
@@ -148,8 +171,8 @@
 | [`c0898899`](https://github.com/laravel/rust/commit/c089889973c7fb52d9c3579aac33d193c7dfece3) | Fix post creation in agent skill examples (#138) | 待核对 |  |
 | [`8ffff6ca`](https://github.com/laravel/rust/commit/8ffff6ca89ea592c4cc4afe086c0ae99715f9e10) | Ignore generated file-backed sessions (#135) | 待核对 |  |
 | [`1f0686d5`](https://github.com/laravel/rust/commit/1f0686d53a8ee50dceb6c6f858cf2a3d5909cd40) | Ignore .env variants, editor folders, and OS files | 待核对 |  |
-| [`512cd521`](https://github.com/laravel/rust/commit/512cd521b257ad16b81d60acba84300e070cf78d) | Drop the fallback workarounds the framework now covers (#166) | 待核对 |  |
+| [`512cd521`](https://github.com/laravel/rust/commit/512cd521b257ad16b81d60acba84300e070cf78d) | Drop the fallback workarounds the framework now covers (#166) | WSL2 定向已验收 | Inertia 后备移除专用 CSRF 排除，根 API 使用框架的默认后备。见[后备路由和 API 错误验收](#后备路由和-api-错误)。 |
 | [`bdd8da11`](https://github.com/laravel/rust/commit/bdd8da111d2c869d88f8a69e694fbeaa124cc75c) | Redesign welcome page with card layout and Rust hover animation | 待核对 |  |
-| [`43632260`](https://github.com/laravel/rust/commit/436322600d3171a138559a9b3f37b4893772dbb2) | Update users migration for unified db::Transaction (#178) | 待核对 |  |
+| [`43632260`](https://github.com/laravel/rust/commit/436322600d3171a138559a9b3f37b4893772dbb2) | Update users migration for unified db::Transaction (#178) | 缺实现 | 根用户迁移的入口仍接收 `MigrationContext`。 |
 | [`88696771`](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) | Give each checkout its own build directory (#176) | 待核对 |  |
 | [`fbfe5334`](https://github.com/laravel/rust/commit/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2) | Require laravel-rust 0.3 | 待核对 |  |

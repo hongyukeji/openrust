@@ -512,7 +512,7 @@ impl Route {
         Self::r#match(&Router::all_methods(), uri, handler)
     }
 
-    /// 在普通路由均未匹配时为常用 HTTP 方法执行后备处理器。
+    /// 在普通路由均未匹配时为 GET 和 HEAD 执行后备处理器。
     #[track_caller]
     pub fn fallback<Arguments>(
         handler: impl IntoRouteHandler<Arguments>,
@@ -535,15 +535,15 @@ impl Route {
         handler: impl IntoRouteHandler<Arguments>,
         configure: impl FnOnce(&mut crate::routing::Route) -> Result<(), RoutingError>,
     ) -> Result<RegisteredRoute, RoutingError> {
-        Self::register_configured(
-            &Router::all_methods(),
-            "/{fallbackPlaceholder}",
-            handler,
-            |route| {
-                route.r#where("fallbackPlaceholder", ".*")?.fallback();
-                configure(route)
-            },
-        )
+        let definition = std::panic::Location::caller();
+        ROUTER
+            .try_with(|scope| {
+                let mut router = scope.borrow_router()?;
+                let index = router.next_route_index();
+                configure(router.register_fallback(handler, definition)?)?;
+                Ok(RegisteredRoute::new(scope, index))
+            })
+            .map_err(|_| RoutingError::NoRegistrationScope)?
     }
 
     /// 通过当前应用视图工厂渲染 GET/HEAD 路由。

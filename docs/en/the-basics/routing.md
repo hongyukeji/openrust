@@ -58,7 +58,7 @@ Use `Route::view(uri, view, options)?.name("welcome")?;` to name a view route. R
 
 ## Fallback Routes
 
-Declare a fallback in `routes/web.rs` to handle otherwise unmatched GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, and QUERY requests. It inherits the current group's prefix, domain and middleware. A handler's returned error or 404 response does not cause another fallback attempt.
+Declare a fallback in `routes/web.rs` for GET and HEAD requests with no ordinary route. It inherits the current group's prefix, domain and middleware. A 404 from an ordinary handler ends the request.
 
 ```rust
 use openrust::support::facades::Route;
@@ -66,20 +66,9 @@ use openrust::support::facades::Route;
 Route::fallback(NotFoundController::show)?;
 ```
 
-Ordinary routes take precedence even when the fallback was declared earlier. Matching fallbacks use the same domain and path priorities, then registration order for ties; a later declaration for the same method, domain and registered URI replaces the earlier one. When an ordinary path exists, its method restriction still returns 405 or automatic OPTIONS. The Web fallback inherits CSRF validation. To render a missing-route page for requests with no CSRF token, register it with `Route::fallback_with` and exclude `PreventRequestForgery` on that route. A fallback is a registered route, so it takes precedence over the static file mounts described below.
+Ordinary routes take precedence. An ordinary path with a different method returns 405 with `Allow`, or an automatic response to OPTIONS. Other methods on paths covered only by the fallback return 404 without running the fallback or its route middleware. A matching GET or HEAD fallback takes precedence over a static file mount.
 
-```rust
-use openrust::{
-    foundation::http::middleware::PreventRequestForgery,
-    http::HttpError,
-    support::facades::Route,
-};
-
-Route::fallback_with(|| Err::<&str, _>(HttpError::NotFound), |route| {
-    route.without_middleware_type::<PreventRequestForgery>();
-    Ok(())
-})?;
-```
+Registering an API route file adds a default JSON 404 fallback for the configured API prefix, including the prefix itself. With an empty prefix it covers the root scope. Declare `Route::fallback` inside the API route file to replace it. API routing errors use JSON by default, and the application's explicit exception response policy can override the format.
 
 Use `Route::fallback(handler)?.name("missing")?;` to name the fallback. `Router::fallback` returns a mutable route; `route.fallback()` marks an existing route, and `route.set_fallback(false)` removes the marker. Routing cache preserves this precedence.
 

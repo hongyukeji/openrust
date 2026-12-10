@@ -321,12 +321,12 @@ async fn public_shortcuts_preserve_matching_rendering_and_route_cache() {
                 .send()
                 .await
                 .unwrap();
-            // 固定 Rust 后备直接处理 POST 和 OPTIONS。保留 PHP Reference 的原始结果。
-            let mut expected = if path == "/missing" && matches!(method, "POST" | "OPTIONS") {
-                serde_json::json!({"route":"root-fallback","parameters":{"fallbackPlaceholder":"missing"}})
-            } else {
-                case["result"].clone()
-            };
+            if path == "/missing" && matches!(method, "POST" | "OPTIONS") {
+                assert_eq!(response.status(), 404, "{case}");
+                assert!(!response.headers().contains_key("x-match"), "{case}");
+                continue;
+            }
+            let mut expected = case["result"].clone();
             assert_eq!(response.status(), 200, "{case}");
             if expected["parameters"] == serde_json::json!([]) {
                 expected["parameters"] = serde_json::json!({});

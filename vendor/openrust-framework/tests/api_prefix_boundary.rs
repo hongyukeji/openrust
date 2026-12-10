@@ -56,14 +56,93 @@ async fn transport(
 }
 
 async fn send(address: std::net::SocketAddr, path: &str, accept: &str) -> (String, String) {
+    send_method(address, "GET", path, accept).await
+}
+
+async fn send_method(
+    address: std::net::SocketAddr,
+    method: &str,
+    path: &str,
+    accept: &str,
+) -> (String, String) {
     let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
     stream.write_all(format!(
-        "GET {path} HTTP/1.1\r\nHost: {address}\r\nAccept: {accept}\r\nConnection: close\r\n\r\n"
+        "{method} {path} HTTP/1.1\r\nHost: {address}\r\nAccept: {accept}\r\nSec-Fetch-Site: cross-site\r\nConnection: close\r\n\r\n"
     ).as_bytes()).await.unwrap();
     let mut response = String::new();
     stream.read_to_string(&mut response).await.unwrap();
     let (headers, body) = response.split_once("\r\n\r\n").unwrap();
     (headers.to_owned(), body.to_owned())
+}
+
+#[tokio::test]
+async fn fallbacks_and_refused_api_methods_use_the_registered_route_group() {
+    for explicit in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let application = Application::configure(root.path().to_owned())
+            .with_config(configuration)
+            .with_routing(
+                Routing::default()
+                    .api_prefix("service/v2")
+                    .web(|| {
+                        Route::fallback(|| "web fallback")?;
+                        Ok(())
+                    })
+                    .api(move || {
+                        Route::get("/version", || "api version")?;
+                        if explicit {
+                            Route::fallback(|| "custom API fallback")?;
+                        }
+                        Ok(())
+                    }),
+            )
+            .create()
+            .unwrap();
+        let mut kernel = Kernel::new(application);
+        kernel.bootstrap().await.unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let service = transport.with_state(Arc::new(kernel)).into_make_service();
+        let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+        let (headers, body) = send_method(address, "POST", "/missing", "text/html").await;
+        assert!(headers.starts_with("HTTP/1.1 404 "), "{headers}");
+        assert!(!headers.contains("set-cookie:"), "{headers}");
+        assert!(!body.contains("web fallback"), "{body}");
+        let (headers, body) = send_method(address, "HEAD", "/missing", "text/html").await;
+        assert!(headers.starts_with("HTTP/1.1 200 "), "{headers}");
+        assert!(body.is_empty(), "{body}");
+
+        for path in ["/service/v2", "/service/v2/missing/deep"] {
+            let (headers, _) = send_method(address, "POST", path, "text/html").await;
+            assert!(headers.starts_with("HTTP/1.1 404 "), "{headers}");
+            assert!(
+                headers.contains("content-type: application/json"),
+                "{headers}"
+            );
+            assert!(!headers.contains("set-cookie:"), "{headers}");
+            let (headers, body) = send(address, path, "text/html").await;
+            if explicit {
+                assert!(headers.starts_with("HTTP/1.1 200 "), "{headers}");
+                assert_eq!(body, "custom API fallback");
+            } else {
+                assert!(headers.starts_with("HTTP/1.1 404 "), "{headers}");
+                assert!(
+                    headers.contains("content-type: application/json"),
+                    "{headers}"
+                );
+            }
+        }
+        let (headers, _) = send_method(address, "POST", "/service/v2/version", "text/html").await;
+        assert!(headers.starts_with("HTTP/1.1 405 "), "{headers}");
+        assert!(
+            headers.contains("content-type: application/json"),
+            "{headers}"
+        );
+        assert!(headers.contains("allow: GET, HEAD"), "{headers}");
+        server.abort();
+        let _ = server.await;
+    }
 }
 
 async fn inspect_group(request: Request) -> Value {
@@ -80,15 +159,17 @@ async fn expects_json_uses_matched_api_route_file_with_or_without_a_prefix() {
             .with_routing(
                 Routing::default()
                     .api_prefix(prefix)
+                    .web(move |router: &mut Router| {
+                        router.get("/web-probe", inspect_group)?;
+                        let path = format!("/{prefix}/nested/api-probe");
+                        router.put(&format!("/{}", path.trim_start_matches('/')), || "web")?;
+                        Ok(())
+                    })
                     .api(|router: &mut Router| {
                         router.prefix("nested").group(|router| {
                             router.get("/api-probe", inspect_group)?;
                             Ok(())
                         })
-                    })
-                    .web(|router: &mut Router| {
-                        router.get("/web-probe", inspect_group)?;
-                        Ok(())
                     })
                     .routes(|router: &mut Router| {
                         router
@@ -119,6 +200,13 @@ async fn expects_json_uses_matched_api_route_file_with_or_without_a_prefix() {
                 json!({"uri": path, "expects_json": expected})
             );
         }
+        let (headers, _) = send_method(address, "POST", &api_uri, "text/html").await;
+        assert!(headers.starts_with("HTTP/1.1 405 "), "{headers}");
+        assert!(
+            headers.contains("content-type: application/json"),
+            "{headers}"
+        );
+        assert!(headers.contains("allow: GET, HEAD, PUT"), "{headers}");
         server.abort();
         let _ = server.await;
     }
@@ -196,7 +284,7 @@ async fn exact_api_prefix_and_children_render_api_results() {
 }
 
 #[tokio::test]
-async fn empty_api_prefix_does_not_classify_all_paths_as_api() {
+async fn empty_api_prefix_registers_an_api_fallback_without_path_heuristics() {
     let root = std::env::temp_dir().join(format!("api-prefix-empty-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(
@@ -226,7 +314,10 @@ async fn empty_api_prefix_does_not_classify_all_paths_as_api() {
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
     for path in ["/", "/api", "/api/child"] {
         let (headers, _) = send(address, path, "text/html").await;
-        assert!(headers.contains("content-type: text/html"));
+        assert!(
+            headers.contains("content-type: application/json"),
+            "{headers}"
+        );
     }
     let (headers, body) = send(address, "/child", "text/html").await;
     assert!(headers.starts_with("HTTP/1.1 401"));
@@ -277,11 +368,16 @@ async fn explicit_exception_representation_is_respected_on_matched_and_missing_a
         let service = transport.with_state(Arc::new(kernel)).into_make_service();
         let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
 
-        for (path, status) in [("/api/child", 401), ("/api/missing", 404)] {
+        for (method, path, status) in [
+            ("GET", "/api/child", 401),
+            ("GET", "/api/missing", 404),
+            ("POST", "/api/missing", 404),
+            ("POST", "/api/child", 405),
+        ] {
             for accept in ["application/json", "text/html"] {
                 let (headers, body) = tokio::time::timeout(
                     std::time::Duration::from_secs(5),
-                    send(address, path, accept),
+                    send_method(address, method, path, accept),
                 )
                 .await
                 .unwrap();

@@ -162,6 +162,15 @@ impl Routing {
             let debug = app.config()?.get("app.debug") == Some(Value::Bool(true));
             router.register_package_assets(self.assets, &app.public_path(), debug)?;
         }
+        if self.files.iter().any(|(file, _)| *file == Some(Group::Api)) {
+            router.group_with(
+                RouteGroup::for_route_file(Group::Api).prefix(api_prefix),
+                |router| {
+                    router.fallback(|| async { Err::<(), _>(crate::http::HttpError::NotFound) })?;
+                    Ok(())
+                },
+            )?;
+        }
         for (file, register) in self.files {
             match file {
                 Some(Group::Web) => {

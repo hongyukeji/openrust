@@ -8,7 +8,7 @@
 
 ## Laravel Rust 对齐开发与接续
 
-v0.3.0 差异优先。CSRF 403 已通过 WSL2 基础、应用及认证扩展定向验收，最终平台纳入 REL-V01。接续默认 fallback、API JSON、会话、同源回跳、慢正文及认证，随后推进数据库迁移、队列与工作流及模板差异。LR-06 补入 Upgrading。 [逐提交账本](audits/laravel-rust-v030-delta.md) · [CSRF 403 验收](audits/laravel-rust-v030-delta.md#csrf-403)
+v0.3.0 差异优先。CSRF 403、默认后备路由与 API JSON 404／405 已通过 WSL2 定向验收，最终平台纳入 REL-V01。接续慢正文超时、会话、同源回跳、认证及按方法匹配。数据库已登记公开接口和消费者，继续推进模块级迁移、读写路由及统一驱动，随后核对队列、工作流和模板。LR-06 补入 Upgrading。 [逐提交账本](audits/laravel-rust-v030-delta.md) · [数据库接口迁移影响](audits/laravel-rust-v030-delta.md#数据库接口迁移影响)
 
 本轮按[对齐开发方案](plans/laravel-rust-alignment.md)实施。macOS 用于当前开发及本机验收，Linux 64 位用于生产验收，Windows 原生实测放到发布阶段。各批登记实际 SHA、承接范围和平台，已有专项沿各自范围推进。
 

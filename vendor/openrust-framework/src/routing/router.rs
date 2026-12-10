@@ -37,16 +37,16 @@ enum RouteResolution<'a> {
     Matched(&'a Route),
     MethodNotAllowed {
         allowed: Vec<Method>,
-        api_route: bool,
+        route: &'a Route,
     },
-    Missing,
+    Missing(Option<&'a Route>),
 }
 
 #[derive(Default)]
 struct HostMatches<'a> {
     path: Option<(usize, RouteShape<'a>)>,
     routes: Vec<(&'a Method, usize, &'a Route)>,
-    fallback: Option<(usize, &'a Route)>,
+    fallback: Option<(usize, &'a Route, bool)>,
 }
 
 impl<'a> HostMatches<'a> {
@@ -57,13 +57,14 @@ impl<'a> HostMatches<'a> {
         route: &'a Route,
         path: &RequestPath<'_>,
         segments: &mut Option<usize>,
+        requested: bool,
     ) {
         if route.is_fallback {
-            if self.fallback.is_none_or(|(previous, candidate)| {
+            if self.fallback.is_none_or(|(previous, candidate, _)| {
                 route.is_more_specific_than(candidate)
                     || (!candidate.is_more_specific_than(route) && index < previous)
             }) {
-                self.fallback = Some((index, route));
+                self.fallback = Some((index, route, requested));
             }
             return;
         }
@@ -556,15 +557,34 @@ impl Router {
         })
     }
 
-    /// 为常用 HTTP 方法注册后备路由；仍继承组的前缀、域名和中间件。
+    /// 为 GET 和 HEAD 注册后备路由，继承组的前缀、域名和中间件。
     #[track_caller]
     pub fn fallback<Arguments>(
         &mut self,
         handler: impl IntoRouteHandler<Arguments>,
     ) -> Result<&mut Route, RoutingError> {
-        let route = self.any("/{fallbackPlaceholder}", handler)?;
+        self.register_fallback(handler, std::panic::Location::caller())
+    }
+
+    pub(crate) fn register_fallback<Arguments>(
+        &mut self,
+        handler: impl IntoRouteHandler<Arguments>,
+        definition: &'static std::panic::Location<'static>,
+    ) -> Result<&mut Route, RoutingError> {
+        let uri = if self.route_file_group() == Some(super::Group::Api)
+            && self.groups.iter().any(|group| !group.prefix.is_empty())
+        {
+            "/{fallbackPlaceholder?}"
+        } else {
+            "/{fallbackPlaceholder}"
+        };
+        let route = self.register_with(&[Method::GET], uri, handler, definition)?;
         route.r#where("fallbackPlaceholder", ".*")?;
         Ok(route.fallback())
+    }
+
+    fn route_file_group(&self) -> Option<super::Group> {
+        self.groups.iter().rev().find_map(|group| group.file_group)
     }
 
     /// 注册直接渲染视图的 GET/HEAD 路由。
@@ -960,10 +980,7 @@ impl Router {
         for (verb, indices) in methods {
             let mut select = |index: usize| {
                 let route = &self.routes[index];
-                if (route.is_fallback && verb != requested)
-                    || (!decoded && route.has_path_constraints())
-                    || !route.matches(host, path)
-                {
+                if (!decoded && route.has_path_constraints()) || !route.matches(host, path) {
                     return false;
                 }
                 if !self.has_domains
@@ -976,7 +993,7 @@ impl Router {
                 domains
                     .entry(route.domain.as_deref())
                     .or_default()
-                    .consider(verb, index, route, path, &mut segments);
+                    .consider(verb, index, route, path, &mut segments, verb == requested);
                 false
             };
             let found = match &self.route_cache {
@@ -1001,14 +1018,27 @@ impl Router {
         }
 
         let mut allowed = Vec::new();
-        let mut api_route = false;
-        for &(verb, _, route) in routes {
-            api_route |= route.is_api();
+        let refused = routes
+            .clone()
+            .copied()
+            .min_by_key(|(_, index, route)| (route.domain.is_none(), *index));
+        for &(verb, _, _) in routes {
             if !allowed.contains(verb) {
                 allowed.push(verb.clone());
             }
         }
-        if !allowed.is_empty() {
+        if let Some((_, _, route)) = refused {
+            let route = domains[&route.domain.as_deref()]
+                .routes
+                .iter()
+                .copied()
+                .filter(|(_, _, route)| {
+                    route.file_group == Some(super::Group::Api) || route.is_api()
+                })
+                .min_by_key(|(_, index, route)| {
+                    (route.file_group != Some(super::Group::Api), *index)
+                })
+                .map_or(route, |(_, _, route)| route);
             fn method_order(method: &Method) -> usize {
                 VERBS
                     .iter()
@@ -1020,15 +1050,19 @@ impl Router {
                     .cmp(&method_order(right))
                     .then_with(|| left.as_str().cmp(right.as_str()))
             });
-            return RouteResolution::MethodNotAllowed { allowed, api_route };
+            return RouteResolution::MethodNotAllowed { allowed, route };
         }
 
         domains
             .values()
             .filter_map(|matches| matches.fallback)
-            .min_by_key(|(index, route)| (route.domain.is_none(), *index))
-            .map_or(RouteResolution::Missing, |(_, route)| {
-                RouteResolution::Matched(route)
+            .min_by_key(|(index, route, _)| (route.domain.is_none(), *index))
+            .map_or(RouteResolution::Missing(None), |(_, route, requested)| {
+                if requested {
+                    RouteResolution::Matched(route)
+                } else {
+                    RouteResolution::Missing(Some(route))
+                }
             })
     }
 
@@ -1069,8 +1103,11 @@ impl Router {
             .unwrap_or_default();
         let resolution = self.resolve(request.method(), host, &path, path_error.is_none());
         let mismatch = match (resolution, path_error) {
-            (RouteResolution::MethodNotAllowed { allowed, api_route }, _) => {
-                Some((allowed, api_route))
+            (RouteResolution::MethodNotAllowed { allowed, route }, error) => {
+                let current = Self::route_error_metadata(route, host, &path, error.is_none());
+                request.api_route = route.is_api();
+                request.extensions_mut().insert(current);
+                Some(allowed)
             }
             (_, Some(error)) => return Err(error),
             (RouteResolution::Matched(route), None) => {
@@ -1099,11 +1136,16 @@ impl Router {
                 let parameters = route.parameters(host, &path);
                 return self.run_route(request, route, parameters).await;
             }
-            (RouteResolution::Missing, None) => None,
+            (RouteResolution::Missing(fallback), None) => {
+                if let Some(route) = fallback {
+                    let current = Self::route_error_metadata(route, host, &path, true);
+                    request.api_route = route.is_api();
+                    request.extensions_mut().insert(current);
+                }
+                None
+            }
         };
-        let mismatch = mismatch
-            .as_ref()
-            .map(|(allowed, api_route)| (allowed.as_slice(), *api_route));
+        let mismatch = mismatch.as_deref();
 
         if self.locale_middleware.is_empty() {
             return self.dispatch_unmatched(request, mismatch).await;
@@ -1350,66 +1392,52 @@ impl Router {
     async fn dispatch_unmatched(
         &self,
         request: &mut Request,
-        mismatch: Option<(&[Method], bool)>,
+        mismatch: Option<&[Method]>,
     ) -> Result<Response, HttpError> {
-        if let Some((allowed, api_route)) = mismatch {
-            return method_not_allowed(request, allowed.to_vec(), api_route);
+        if let Some(allowed) = mismatch {
+            if request.method() == Method::OPTIONS {
+                return Ok(Response::empty(StatusCode::OK).with_allow(allowed, ","));
+            }
+            return Err(HttpError::MethodNotAllowed {
+                allowed: allowed.to_vec(),
+            });
         }
         let path = RequestPath::new(request.effective_uri().path())?;
-        let authority = request
-            .headers()
-            .get(::http::header::HOST)
-            .and_then(|header| header.to_str().ok())
-            .and_then(|host| host.parse::<::http::uri::Authority>().ok());
-        let host = request
-            .effective_uri()
-            .host()
-            .or_else(|| authority.as_ref().map(::http::uri::Authority::host))
-            .unwrap_or_default();
-        let mut api_route = false;
-        let allowed: Vec<_> = VERBS
-            .iter()
-            .map(|verb| Method::from_bytes(verb.as_bytes()).expect("valid HTTP method"))
-            .filter(|method| {
-                self.matched(method, host, &path).is_some_and(|route| {
-                    api_route |= route.is_api();
-                    true
-                })
-            })
-            .collect();
-        if allowed.is_empty() {
-            if let Some(response) = self
-                .static_response(
-                    path.decoded(),
-                    request.method(),
-                    request.headers(),
-                    request.effective_uri().path().ends_with('/'),
-                )
-                .await
-            {
-                return Ok(response);
-            }
-            if let Some(assets) = &self.package_assets
-                && let Some(response) = assets.respond(request).await
-            {
-                return Ok(response);
-            }
-            return Err(HttpError::NotFound);
+        if let Some(response) = self
+            .static_response(
+                path.decoded(),
+                request.method(),
+                request.headers(),
+                request.effective_uri().path().ends_with('/'),
+            )
+            .await
+        {
+            return Ok(response);
         }
-        method_not_allowed(request, allowed, api_route)
+        if let Some(assets) = &self.package_assets
+            && let Some(response) = assets.respond(request).await
+        {
+            return Ok(response);
+        }
+        Err(HttpError::NotFound)
     }
-}
 
-fn method_not_allowed(
-    request: &mut Request,
-    allowed: Vec<Method>,
-    api_route: bool,
-) -> Result<Response, HttpError> {
-    if request.method() == Method::OPTIONS {
-        return Ok(Response::empty(StatusCode::OK).with_allow(&allowed, ","));
+    fn route_error_metadata(
+        route: &Route,
+        host: &str,
+        path: &RequestPath<'_>,
+        decoded: bool,
+    ) -> super::CurrentRoute {
+        let parameters = if decoded {
+            let captures = route.parameters(host, path);
+            captures
+                .ordered
+                .map_or_else(|| captures.bindings.into(), |parameters| parameters.0)
+        } else {
+            Arc::default()
+        };
+        super::CurrentRoute::new(route, parameters)
     }
-    request.api_route = api_route;
-    Err(HttpError::MethodNotAllowed { allowed })
 }
 
 struct StaticResponseDispatcher(std::sync::Mutex<Option<Response>>);
@@ -1425,7 +1453,7 @@ impl Handler for StaticResponseDispatcher {
 }
 
 // 未匹配路由的错误页及公开静态资源仍执行默认语言处理，不启用 Web Cookie 管线。
-struct UnmatchedDispatcher<'a>(&'a Router, Option<(&'a [Method], bool)>);
+struct UnmatchedDispatcher<'a>(&'a Router, Option<&'a [Method]>);
 impl Handler for UnmatchedDispatcher<'_> {
     fn handle<'a>(
         &'a self,
@@ -1497,7 +1525,7 @@ impl Router {
             constraints.extend(group.constraints.clone());
         }
         let mut route = Route::new(uri, domain, handler, middleware, constraints)?;
-        route.file_group = self.groups.iter().rev().find_map(|group| group.file_group);
+        route.file_group = self.route_file_group();
         for head in self.groups.iter().filter_map(|group| group.head.clone()) {
             route.with_head(head);
         }

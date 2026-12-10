@@ -19,9 +19,7 @@ pub(crate) fn register_inertia_fallback() -> Result<(), RoutingError> {
     Route::fallback_with(
         || async { Err::<(), _>(openrust::http::HttpError::NotFound) },
         |route| {
-            route
-                .serve_public_files_first()
-                .without_middleware("framework.prevent_request_forgery");
+            route.serve_public_files_first();
             Ok(())
         },
     )
