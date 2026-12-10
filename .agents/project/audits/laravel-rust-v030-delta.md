@@ -149,6 +149,8 @@ PgBouncer 实测通过类型化整数空值、精确小数、`bind_visible`、�
 
 修复后使用锁定依赖构建 `database_scalar_derives`，PgBouncer 功能、TLS 拒绝错误主机名及独立 Artisan 共 3 项通过。SQLite、Docker MySQL 和直连 PostgreSQL 的同套件共 4 项通过。三语站点构建、两种部署路径的 6 项浏览器检查、Rust 格式和 Git 差异检查通过。`TypedConnection<Postgres>` 继续使用缓存容量大于零的直连端点，默认缓存驱动及其他数据库的迁移仍作为后续功能簇。
 
+本簇提交 `283501502a223dc8e21642889f5e6d438d77cac9` 已推送，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### PostgreSQL 原生枚举
 
 基于 `b2282b8dc`，托管查询将 `#[derive(Enum)]` 的 Serde 标签交给 PostgreSQL 按上下文推断参数类型，支持直接写入和比较原生枚举列。中立行按列类型将原生枚举解码为标签，普通查询可读为 `String`，托管查询也可解码为 Rust 枚举。旧版 `origin/v0.x` 对原生枚举已有标签读取特判。上游使用原生驱动的文本绑定格式，支持普通字符串直接绑定到枚举及其他扩展类型。托管 SQL 的通用字符串绑定和原生域留在驱动迁移时复核。 [固定上游 PostgreSQL 驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs) · [固定上游查询测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_queries.rs)
