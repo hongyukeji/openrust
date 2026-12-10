@@ -954,7 +954,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         self.owner(parent)?;
         let lookup = RelatedLookup {
             selection: super::lookup::LookupSelection::limited(&attributes, 1),
-            use_writer: false,
+            use_writer: true,
             include_trashed,
         };
         if let Some(model) = self.find_attached(parent, lookup).await? {

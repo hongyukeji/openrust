@@ -552,6 +552,7 @@ impl<P: Model, R: Model> HasMany<P, R> {
         if !insert_first
             && let Some(model) = self
                 .lookup(parent, &attributes, include_trashed)?
+                .use_write_pdo()
                 .first()
                 .await?
         {

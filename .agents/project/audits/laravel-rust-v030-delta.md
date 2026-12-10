@@ -47,8 +47,8 @@
 | [`abdcdee3`](https://github.com/laravel/rust-framework/commit/abdcdee392f4ab827f102318965c7d58a727ff26) | Index jobs on (queue, id) for ordered PostgreSQL queue polling | 待核对 |  |
 | [`ac8c82a4`](https://github.com/laravel/rust-framework/commit/ac8c82a429f430254b21cc0119b1091a3a7dc809) | Scale JSON key budget with LimitBody, remove quadratic validation path walks, and cap error bytes | 待核对 |  |
 | [`ba5196da`](https://github.com/laravel/rust-framework/commit/ba5196daff1aad3073b2648e571af81d179fa083) | Keep a zero decimal's scale when displaying it | 待核对 |  |
-| [`213c0c6e`](https://github.com/laravel/rust-framework/commit/213c0c6eba5e92397db374d19fed2d7ede859e81) | Make connections sticky by default | 缺实现 | 连接工厂的省略值为 `false`。 |
-| [`9cfcd9c5`](https://github.com/laravel/rust-framework/commit/9cfcd9c5aa249a4bcd08ffd761a0c343ff4a6720) | Read from the writer in first_or_create and update_or_create | 缺实现 | 模型 Builder 的首次查找沿用当前查询的读写策略；更新入口复用该查找。关系入口待逐一核对。 |
+| [`213c0c6e`](https://github.com/laravel/rust-framework/commit/213c0c6eba5e92397db374d19fed2d7ede859e81) | Make connections sticky by default | WSL2 定向已验收 | 省略 `sticky` 时启用，显式关闭仍然生效。[读写路由与模型创查](#读写路由与模型创查)。 |
+| [`9cfcd9c5`](https://github.com/laravel/rust-framework/commit/9cfcd9c5aa249a4bcd08ffd761a0c343ff4a6720) | Read from the writer in first_or_create and update_or_create | WSL2 定向已验收 | 模型 Builder、类型化模型和关系的首次查找使用写库。[读写路由与模型创查](#读写路由与模型创查)。 |
 | [`22588738`](https://github.com/laravel/rust-framework/commit/22588738f1df868c71368b6df9c88958f67df816) | Merge pull request #781 from MElkmeshi/fix/decimal-zero-scale | 待核对 |  |
 | [`30566766`](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7) | Define migrations at module level with grouped path resolution | 定向已验收 | [根应用模块级迁移声明](#根应用模块级迁移声明)与[扩展 Provider 迁移声明](#扩展-provider-迁移声明)。统一连接签名待续。 |
 | [`b235f0c8`](https://github.com/laravel/rust-framework/commit/b235f0c8ab8af4f204561cdb0a833ee027c25ba7) | Read SQLite decimals without float noise after SQL arithmetic | 待核对 |  |
@@ -131,7 +131,7 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | 模块级迁移声明与扩展交付 | `build.rs` 生成根应用的编译条目，经 `database::migrations::entries()` 交给 `ApplicationBuilder::with_migrations`。根用户迁移使用 `MigrationContext`。扩展 Provider 有 `load_migrations_from` 和编译资源入口，Webhook 与内容审核复用 `compiled_migration_assets!`。迁移声明、安装发布和生成文件需一起核对。 | 根应用 Artisan 创建、执行、回滚和 Schema dump。安装后的独立扩展重新发现并执行 Rust 迁移。 |
 | 执行与结果类型 | `database::Connection`、`Transaction` 和 `Row` 已有具体类型。`Query` 和 `ResultSet` 指向带 SQLx 驱动参数的类型，语句执行暴露 `DB::QueryResult`。模板查询宏、行解码和事务内查询直接使用这些入口。 | `database_sql`、类型化游标和 eager load 的实际查询。三库覆盖参数绑定、解码和失败诊断。 |
 | 原生连接、选项与错误 | `database::sqlx`、`Db::connection_for`、`Connection::typed`、`TypedConnection::acquire` 和 `Transaction::native` 公开 SQLx 类型。框架连接池和测试库分配使用各驱动选项。钱包工具的独立 SQLx 依赖按该应用自己的接口核对。 | `database_testing`、`database_seeding`、原生连接租借和失败释放。用 SQLite 文件及 Docker PostgreSQL、MySQL 验证池与事务行为。 |
-| 读写路由 | 连接工厂仍以 `false` 作为 sticky 省略值。`first_or_create` 的首次查找走通用查询，`update_or_create` 复用该入口。 | 可区分读库和写库的消费者覆盖显式关闭 sticky、作用域切换、事务内外和副本滞后的既有记录。 |
+| 读写路由 | 连接工厂以 `true` 作为 `sticky` 省略值。`first_or_create` 和 `update_or_create` 在写库查找。 | [读写路由与模型创查](#读写路由与模型创查)已覆盖显式关闭 sticky、作用域切换、事务内外和副本滞后。 |
 
 本节只登记源码追踪。PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Decimal 的驱动改动各自保留逐项验收状态。
 
@@ -155,6 +155,14 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
+
+### 读写路由与模型创查
+
+基于 `a9204b623`，连接配置省略 `sticky` 时默认开启。在同一 HTTP 请求或 Artisan 执行中，修改后的读取会走写库。模型 Builder、类型化模型、`HasMany` 及其包装关系、`BelongsToMany` 和 `HasManyThrough` 的 `first_or_create`、`update_or_create` 在写库查找，即使显式关闭 `sticky` 也适用。普通查询及 `first_or_new` 继续按已有读写规则路由。 [默认 sticky](https://github.com/laravel/rust-framework/commit/213c0c6eba5e92397db374d19fed2d7ede859e81) · [写库查找](https://github.com/laravel/rust-framework/commit/9cfcd9c5aa249a4bcd08ffd761a0c343ff4a6720)
+
+WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test eloquent_relationships --test eloquent_scopes -j 2 --no-run` 构建通过。SQLite 的真实 HTTP／Artisan 和双文件读写库证实普通读取仍能访问副本、跨请求不继承修改状态、写库已有记录不会重复创建，以及新值等于副本旧值时仍会写入。类型化查询复验显式 `sticky: false` 和事务路由，关系测试在空副本上验证查找和更新。Docker MySQL 关系查询与查询计数通过。Docker PostgreSQL 的三个模型作用域用例、数组参数及真实 HTTP／Artisan 游标用例通过。三语站点构建、两种部署路径共 6 项浏览器检查和 `cargo fmt --all --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-routing-v030-`。
+
+扩展回归中，SQLite 和 PostgreSQL 的 `model_scopes_query_replacement_and_eager_loads_follow_fixed_reference` 在读取别名查询游标的 `id` 参数时返回 `InvalidCursor`。改动前的 `a9204b623` 在 SQLite 同一断言复现。模型游标单独保留待办，复验日志为 `database-routing-v030-prechange-cursor.log`。
 
 ### 扩展 Provider 迁移声明
 

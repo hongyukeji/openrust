@@ -33,7 +33,7 @@ async fn sqlite_typed_queries_follow_read_write_routing_and_sticky_updates() -> 
     std::fs::File::create(&reader).unwrap();
     let manager = manager(
         root.path(),
-        json!({"driver": "sqlite", "database": writer, "read": {"database": reader}, "sticky": true}),
+        json!({"driver": "sqlite", "database": writer, "read": {"database": reader}}),
     );
     let connection = manager.connection(None)?.typed::<Sqlite>()?;
     let replica = manager.connection(Some("main::read"))?.typed::<Sqlite>()?;
@@ -75,6 +75,16 @@ async fn sqlite_typed_queries_follow_read_write_routing_and_sticky_updates() -> 
         1
     );
     assert_eq!(connection.query(sql).scalar::<i64>().await?, Some(11));
+    let read_through = self::manager(
+        root.path(),
+        json!({"driver": "sqlite", "database": writer, "read": {"database": reader}, "sticky": false}),
+    );
+    let read_through = read_through.connection(None)?.typed::<Sqlite>()?;
+    read_through
+        .query("UPDATE routed_probe SET value = 12 WHERE id = 1")
+        .update()
+        .await?;
+    assert_eq!(read_through.query(sql).scalar::<i64>().await?, Some(20));
     Ok(())
 }
 

@@ -58,7 +58,7 @@ docker build --platform linux/amd64 -t openrust/mysql57-ecdhe docker/mysql57-ecd
 }
 ```
 
-查询默认走读库。写入和事务走写库。开启 `sticky: true` 后，同一次 HTTP 请求或 Artisan 执行中，修改数据后的查询走写库。直接使用 `DatabaseManager` 时，连接克隆共享路由状态，可用 `forget_record_modification_state` 清除。用 `select_from_write_connection` 将单次查询发往写库。
+查询默认走读库。写入和事务走写库。`sticky` 默认为 `true`，同一次 HTTP 请求或 Artisan 执行中，修改数据后的查询走写库。设为 `false` 可关闭此行为。Eloquent 的 `first_or_create` 和 `update_or_create` 始终从写库开始查找，包括关闭 `sticky` 时。直接使用 `DatabaseManager` 时，连接克隆共享路由状态，可用 `forget_record_modification_state` 清除。用 `select_from_write_connection` 将单次查询发往写库。
 
 
 ## 查看数据库结构 {#inspecting-the-database}

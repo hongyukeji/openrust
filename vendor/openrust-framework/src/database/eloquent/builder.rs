@@ -3943,7 +3943,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         values: impl Into<RelatedValues<'a>> + Send,
     ) -> impl Future<Output = DatabaseResult<M>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            let mut lookup = self.clone_query()?;
+            let mut lookup = self.clone_query()?.use_write_pdo();
             lookup.add_lookup_attributes(attributes.clone());
             if let Some(model) = lookup.first().await? {
                 return Ok(model);

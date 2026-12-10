@@ -1698,7 +1698,7 @@ fn find_or_create<M: Model>(
     }
     let mut create = values.__into_create(caller);
     create.pending.caller = caller;
-    let mut query = M::__declared_query().filter(conditions);
+    let mut query = M::__declared_query().filter(conditions).use_write_pdo();
     let lookup = query.bind_source_connection().map(|connection| {
         let existing = query.first();
         (query, connection, existing)

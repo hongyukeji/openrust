@@ -125,7 +125,7 @@ fn resolve(
     } else if has_direct_connection {
         base.insert("pooled".into(), Value::Bool(true));
     }
-    let sticky = Options(base.clone()).boolean("sticky", false)?;
+    let sticky = Options(base.clone()).boolean("sticky", true)?;
     let write_options = if use_direct {
         let mut options = merge(&base, direct, "direct")?;
         options.0.remove("pooled");

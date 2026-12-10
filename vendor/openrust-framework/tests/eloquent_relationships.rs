@@ -6782,7 +6782,29 @@ async fn verify_create_or_first(db: &Connection, mysql: bool, split: bool) {
         );
         assert_eq!(a.unwrap().get_key(), b.unwrap().get_key());
     }
-    if !split {
+    if split {
+        let lookup = || Attributes::from([("title".into(), "existing".into())]);
+        let found = relation
+            .first_or_create(
+                &parent,
+                lookup(),
+                RelatedValues::deferred(|| panic!("写库关联已存在")),
+                Attributes::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(found.get_key(), Some(&2.into()));
+        let updated = relation
+            .update_or_create(
+                &parent,
+                lookup(),
+                Attributes::from([("score".into(), 25_i64.into())]),
+                Attributes::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(updated.get_attribute("score"), Some(&25_i64.into()));
+    } else {
         db.statement(
             "INSERT INTO relation_posts (id, title, score, deleted_at) VALUES (100, 'unlinked', 90, NULL)",
             &[],

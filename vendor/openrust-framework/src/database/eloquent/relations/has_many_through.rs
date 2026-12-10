@@ -23,6 +23,7 @@ use super::{
 };
 
 struct ThroughLookup<'a> {
+    use_writer: bool,
     selection: super::lookup::LookupSelection<'a>,
     include_trashed: bool,
 }
@@ -640,6 +641,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
         let lookup = ThroughLookup {
             selection: super::lookup::LookupSelection::limited(keys, limit),
             include_trashed: false,
+            use_writer: false,
         };
         let mut groups = self.match_many(&[parent], None, Some(lookup)).await?;
         Ok(groups
@@ -658,6 +660,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
         let lookup = ThroughLookup {
             selection: super::lookup::LookupSelection::Keys(keys),
             include_trashed: false,
+            use_writer: false,
         };
         let mut groups = self.match_many(&[parent], None, Some(lookup)).await?;
         let models = groups
@@ -677,7 +680,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
         attributes: Attributes,
         values: Attributes,
     ) -> DatabaseResult<R> {
-        if let Some(model) = self.first_match(parent, &attributes, false).await? {
+        if let Some(model) = self.first_match(parent, &attributes, false, false).await? {
             return Ok(model);
         }
         let mut attributes = attributes;
@@ -796,7 +799,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
         }
         if !insert_first {
             if let Some(model) = self
-                .first_match(parent, &attributes, include_trashed)
+                .first_match(parent, &attributes, include_trashed, true)
                 .await?
             {
                 return Ok(model);
@@ -818,7 +821,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
                 "related model creation cancelled",
             )),
             Err(error) if super::super::persistence::is_unique_violation(&error) => self
-                .first_match(parent, &attributes, include_trashed)
+                .first_match(parent, &attributes, include_trashed, true)
                 .await?
                 .ok_or(error),
             Err(error) => Err(error),
@@ -830,6 +833,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
         parent: &P,
         attributes: &Attributes,
         include_trashed: bool,
+        use_writer: bool,
     ) -> DatabaseResult<Option<R>> {
         Ok(self
             .match_many(
@@ -838,6 +842,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
                 Some(ThroughLookup {
                     selection: super::lookup::LookupSelection::limited(attributes, 1),
                     include_trashed,
+                    use_writer,
                 }),
             )
             .await?
@@ -871,6 +876,9 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
                 let mut query = query.restrict_relation(&join.match_key, batch);
                 if let Some(lookup) = &lookup {
                     query = lookup.selection.apply(query);
+                    if lookup.use_writer {
+                        query = query.use_write_pdo();
+                    }
                 }
                 let eager_load = query.take_eager_load();
                 let existence = query.take_existence_attributes();

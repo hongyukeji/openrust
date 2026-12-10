@@ -58,7 +58,7 @@ Set `read` and `write` inside a named connection in `config/database.rs`. Each r
 }
 ```
 
-Selects normally use the reader. Writes and transactions use the writer. With `sticky: true`, subsequent selects in the same HTTP request or Artisan execution use the writer after a modifying statement. With a standalone `DatabaseManager`, routing state is shared by clones of the logical connection until you clear it with `forget_record_modification_state`. Use `select_from_write_connection` to run a single select on the writer.
+Selects normally use the reader. Writes and transactions use the writer. The default `sticky: true` also routes subsequent selects to the writer after a modifying statement in the same HTTP request or Artisan execution. Set `sticky: false` to disable that behavior. Eloquent's `first_or_create` and `update_or_create` always start their lookup on the writer, including when sticky reads are disabled. With a standalone `DatabaseManager`, routing state is shared by clones of the logical connection until you clear it with `forget_record_modification_state`. Use `select_from_write_connection` to run a single select on the writer.
 
 
 ## Inspecting the Database {#inspecting-the-database}

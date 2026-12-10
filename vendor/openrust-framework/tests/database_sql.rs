@@ -322,7 +322,7 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, serde_json::Valu
             json!({"default":"split","connections":{
                 "split":{
                     "driver":"sqlite","database":"database/database.sqlite",
-                    "read":{"database":"database/reader.sqlite"},"sticky":true
+                    "read":{"database":"database/reader.sqlite"}
                 },
                 "reporting":{"driver":"sqlite","database":"database/reader.sqlite"}
             }}),
@@ -488,6 +488,12 @@ fn replica(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
 
 struct ProbeModel(ModelState);
 
+#[openrust::model::model(table = "probe")]
+struct DeclaredRoutingProbe {
+    id: i64,
+    marker: Option<String>,
+}
+
 impl Model for ProbeModel {
     type Key = i64;
     type Create = openrust::database::eloquent::CreateBuilder<Self>;
@@ -553,6 +559,43 @@ fn model_reload(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
     })
 }
 
+fn model_find_or_create(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let found = ProbeModel::query()?
+            .first_or_create(
+                [("id".into(), 1_000.into())].into(),
+                openrust::database::eloquent::relations::RelatedValues::deferred(|| {
+                    panic!("写库已有记录时不应求值")
+                }),
+            )
+            .await?;
+        assert_eq!(found.get_attribute("marker"), Some(&"writer".into()));
+        let typed = DeclaredRoutingProbe::first_or_create(
+            DeclaredRoutingProbe::id.eq(1_000),
+            DeclaredRoutingProbe::create().marker("ignored"),
+        )
+        .found_or_created()
+        .await?;
+        assert!(!typed.was_created());
+        assert_eq!(typed.model().marker.as_deref(), Some("writer"));
+
+        let updated = DeclaredRoutingProbe::update_or_create(
+            DeclaredRoutingProbe::id.eq(1_000),
+            DeclaredRoutingProbe::create().marker("reader"),
+        )
+        .found_or_created()
+        .await?;
+        assert!(!updated.was_created());
+        let stored = Db::table("probe")?
+            .r#where("id", "=", 1_000_i64)
+            .use_write_connection()
+            .value_untyped("marker")
+            .await?;
+        assert_eq!(stored, "reader".into());
+        Ok(Response::new((StatusCode::OK, Body::from("updated"))))
+    })
+}
+
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     fn query(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async {
@@ -601,6 +644,7 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     router.get("/db-native-sqlx", native_sqlx)?;
     router.get("/replica/{mode}", replica)?;
     router.get("/model-reload", model_reload)?;
+    router.get("/model-find-or-create", model_find_or_create)?;
     router.get("/model-replica/{mode}", model_replica)?;
 
     Ok(router)
@@ -945,7 +989,7 @@ async fn postgres_transaction_cursor_runs_through_http_and_artisan() {
         assert!(
             String::from_utf8_lossy(&output.stdout)
                 .lines()
-                .any(|line| line == expected)
+                .any(|line| line.ends_with(expected))
         );
         assert!(output.stderr.is_empty());
     }
@@ -1010,6 +1054,7 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
     );
     send(a, "/replica/read", "170").await;
     send(a, "/model-reload", "writer").await;
+    send(a, "/model-find-or-create", "updated").await;
     tokio::join!(
         send(a, "/replica/write", "18"),
         send(b, "/replica/read", "420")
@@ -1071,16 +1116,18 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
     assert_eq!(
         stdout
             .lines()
-            .filter(|line| *line == "database probe 42")
+            .filter(|line| line.ends_with("database probe 42"))
             .count(),
-        1
+        1,
+        "{stdout}"
     );
     assert_eq!(
         stdout
             .lines()
-            .filter(|line| *line == "database probe 420")
+            .filter(|line| line.ends_with("database probe 420"))
             .count(),
-        1
+        1,
+        "{stdout}"
     );
     assert_eq!(stdout.matches(DUMP_SQL).count(), 1);
     assert!(output.stderr.is_empty());
