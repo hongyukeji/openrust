@@ -11,12 +11,15 @@ use serde_json::json;
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/contacts/{id}", || "parameter")?;
+    router.get("/contacts/current", || "current")?;
     router.post("/contacts/create", || "create")?;
 
     router
         .on(&[Method::HEAD], "/report", || "ignored")?
         .name("report.head");
     router.get("/report", || "from GET")?.name("report.get");
+    router.get("/reports/latest", || "implicit HEAD")?;
+    router.on(&[Method::HEAD], "/reports/{year}", || "explicit")?;
 
     router.group_with(
         RouteGroup::new().domain("{company}.example.test"),
@@ -27,6 +30,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     )?;
     router.group_with(RouteGroup::new().domain("acme.example.test"), |router| {
         router.get("/domain/news", || "literal host")?;
+        router.post("/domain/join", || "joined")?;
         Ok(())
     })?;
     router.group_with(
@@ -43,7 +47,11 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
 fn app(root: &Path) -> Application {
     Application::configure(root.to_path_buf())
         .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-        .with_routing(Routing::default().web(routes))
+        .with_routing(Routing::default().web(routes).api(|router: &mut Router| {
+            router.get("/items/{item}", || json!({"kind": "parameter"}))?;
+            router.post("/items/draft", || json!({"kind": "draft"}))?;
+            Ok(())
+        }))
         .create()
         .unwrap()
 }
@@ -56,7 +64,7 @@ async fn transport(
 }
 
 #[tokio::test]
-async fn path_wins_before_method_and_host_groups_use_the_best_route_order() {
+async fn paths_match_within_each_method_and_host() {
     let root = tempfile::tempdir().unwrap();
     for cached in [false, true] {
         if cached {
@@ -83,13 +91,25 @@ async fn path_wins_before_method_and_host_groups_use_the_best_route_order() {
         });
         let client = reqwest::Client::new();
 
-        let rejected = client
+        let parameter = client
             .get(format!("{origin}/contacts/create"))
             .send()
             .await
             .unwrap();
+        assert_eq!(parameter.text().await.unwrap(), "parameter");
+        let literal = client
+            .get(format!("{origin}/contacts/current"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(literal.text().await.unwrap(), "current");
+        let rejected = client
+            .delete(format!("{origin}/contacts/create"))
+            .send()
+            .await
+            .unwrap();
         assert_eq!(rejected.status(), 405);
-        assert_eq!(rejected.headers()["allow"], "POST");
+        assert_eq!(rejected.headers()["allow"], "GET, HEAD, POST");
         let options = client
             .request(
                 reqwest::Method::OPTIONS,
@@ -99,7 +119,7 @@ async fn path_wins_before_method_and_host_groups_use_the_best_route_order() {
             .await
             .unwrap();
         assert_eq!(options.status(), 200);
-        assert_eq!(options.headers()["allow"], "POST");
+        assert_eq!(options.headers()["allow"], "GET, HEAD, POST");
         let matched = client
             .post(format!("{origin}/contacts/create"))
             .send()
@@ -129,6 +149,13 @@ async fn path_wins_before_method_and_host_groups_use_the_best_route_order() {
             .await
             .unwrap();
         assert_eq!(head.headers()["content-length"], "7");
+        let head = client
+            .head(format!("{origin}/reports/latest"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(head.headers()["content-length"], "8");
+        assert!(head.bytes().await.unwrap().is_empty());
 
         for (host, content) in [
             ("acme.example.test", "literal host"),
@@ -142,6 +169,50 @@ async fn path_wins_before_method_and_host_groups_use_the_best_route_order() {
                 .unwrap();
             assert_eq!(reply.text().await.unwrap(), content);
         }
+        for (method, content) in [("GET", "domain parameter"), ("POST", "joined")] {
+            let reply = client
+                .request(method.parse().unwrap(), format!("{origin}/domain/join"))
+                .header("host", "acme.example.test")
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(reply.text().await.unwrap(), content);
+        }
+        let options = client
+            .request(reqwest::Method::OPTIONS, format!("{origin}/domain/join"))
+            .header("host", "acme.example.test")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(options.status(), 200);
+        assert_eq!(options.headers()["allow"], "GET, HEAD, POST");
+
+        for (method, kind) in [("GET", "parameter"), ("POST", "draft")] {
+            let reply = client
+                .request(method.parse().unwrap(), format!("{origin}/api/items/draft"))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(reply.status(), 200);
+            assert_eq!(
+                reply.json::<serde_json::Value>().await.unwrap()["kind"],
+                kind
+            );
+        }
+        let rejected = client
+            .delete(format!("{origin}/api/items/draft"))
+            .header("accept", "text/html")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(rejected.status(), 405);
+        assert_eq!(rejected.headers()["allow"], "GET, HEAD, POST");
+        assert!(
+            rejected.headers()["content-type"]
+                .to_str()
+                .unwrap()
+                .starts_with("application/json")
+        );
         server.abort();
     }
 }

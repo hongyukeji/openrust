@@ -12,7 +12,7 @@
 
 比對時以 UTF-8 對路徑執行百分號解碼，並忽略查詢字串。路由已登記請求方法時，無效路徑參數會傳回 404。無明確限制的路徑範本符合但請求方法未登記時，會傳回 405 和 `Allow`。自動 OPTIONS 會傳回 200 和同一份方法清單。應用可註冊全域中介層 `ValidatePathEncoding`，對無效路徑傳回 400。比對路由與檢查可用方法時都會套用限制。例如 `/profiles/{id?}` 是限制數字 ID 的 GET 路由時，`POST /profiles/7` 傳回 405 和 `Allow`。如果沒有其他路由符合該路徑，`POST /profiles/alice` 傳回 404。
 
-`Router::get` 同時註冊 GET 和 HEAD。HEAD 保留回應狀態和標頭，傳送空的回應主體。未知路徑傳回 404。路徑存在但方法不受支援時傳回 405，並附帶 `Allow` 標頭。路徑存在且未明確註冊 OPTIONS 時，路由器傳回 200 並列出允許的方法。同一方法有多條路由符合時，使用最先註冊的符合項目。
+`Router::get` 同時註冊 GET 和 HEAD。HEAD 保留回應狀態和標頭，傳送空的回應主體。未知路徑傳回 404。路徑存在但方法不受支援時傳回 405，並附帶 `Allow` 標頭。路徑存在且未明確註冊 OPTIONS 時，路由器傳回 200 並列出允許的方法。
 
 ## HTTP 方法
 
@@ -287,7 +287,7 @@ pub fn register_documents() -> Result<(), RoutingError> {
 
 ### 路由比對優先順序 {#route-specificity}
 
-同一網域群組先逐段選擇最具體的路徑，再檢查 HTTP 方法。固定路徑段優先於參數，參數優先於萬用字元。如果 `/contacts/create` 只接受 POST，即使先註冊 GET `/contacts/{id}`，存取固定路徑的 GET 仍傳回 405 和 `Allow: POST`，自動 OPTIONS 傳回 200 和允許的方法。符合條件的網域優先於無網域路由。多個網域群組都能處理請求時，以各群組選中處理器的註冊順序決定。
+路由器依 HTTP 方法分別比對路徑。同一方法和網域內，固定路徑段優先於參數，參數優先於萬用字元。依照下方宣告，GET `/contacts/create` 符合 `/contacts/{id}`，POST `/contacts/create` 符合固定路徑。不受支援的方法會傳回 405 和 `Allow: GET, HEAD, POST`。自動 OPTIONS 傳回 200 和相同的方法清單。符合條件的網域路由優先於無網域路由。網域和 HEAD 優先順序均相同時，多個網域群組依選中處理器的註冊順序決定結果。
 
 ```rust
 use openrust::support::facades::Route;

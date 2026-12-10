@@ -279,7 +279,7 @@ async fn distinct_method_registration_orders_survive_route_cache() {
             .await
             .unwrap();
         assert_eq!(response.status(), 200);
-        assert_eq!(response.headers()["allow"], "GET,HEAD,POST");
+        assert_eq!(response.headers()["allow"], "GET, HEAD, POST");
         server.abort();
     }
 }

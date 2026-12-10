@@ -12,7 +12,7 @@
 
 匹配时按 UTF-8 对路径执行百分号解码，并忽略查询字符串。路由已登记请求方法时，无效路径参数返回 404。无显式约束的路径模板匹配但请求方法未登记时，返回 405 和 `Allow`。自动 OPTIONS 返回 200 和同一方法列表。应用可注册全局中间件 `ValidatePathEncoding`，对无效路径返回 400。匹配路由和检查可用方法时都应用约束。例如 `/profiles/{id?}` 是限制数字 ID 的 GET 路由时，`POST /profiles/7` 返回 405 和 `Allow`。如果没有其他路由匹配该路径，`POST /profiles/alice` 返回 404。
 
-`Router::get` 同时注册 GET 和 HEAD。HEAD 保留响应状态和响应头，发送空响应体。未知路径返回 404。路径存在但方法不受支持时返回 405，并附带 `Allow` 响应头。路径存在且未显式注册 OPTIONS 时，路由器返回 200 并列出允许的方法。同一方法有多条路由可匹配时，使用最先注册的匹配项。
+`Router::get` 同时注册 GET 和 HEAD。HEAD 保留响应状态和响应头，发送空响应体。未知路径返回 404。路径存在但方法不受支持时返回 405，并附带 `Allow` 响应头。路径存在且未显式注册 OPTIONS 时，路由器返回 200 并列出允许的方法。
 
 ## HTTP 方法
 
@@ -287,7 +287,7 @@ pub fn register_documents() -> Result<(), RoutingError> {
 
 ### 路由匹配优先级 {#route-specificity}
 
-同一域名组先逐段选择最具体的路径，再检查 HTTP 方法。字面段优先于参数，参数优先于通配符。如果 `/contacts/create` 只接受 POST，即使先注册了 GET `/contacts/{id}`，访问固定路径的 GET 仍返回 405 和 `Allow: POST`，自动 OPTIONS 返回 200 和允许的方法。符合条件的域名优先于无域名路由。多个域名组都能处理请求时，以各组选中处理器的注册顺序决定。
+路由器按 HTTP 方法分别匹配路径。同一方法和域名内，字面段优先于参数，参数优先于通配符。按下方声明，GET `/contacts/create` 命中 `/contacts/{id}`，POST `/contacts/create` 命中字面路径。不支持的方法返回 405 和 `Allow: GET, HEAD, POST`。自动 OPTIONS 返回 200 和相同的方法列表。符合条件的域名路由优先于无域名路由。域名和 HEAD 优先级均相同时，多个域名组按选中处理器的注册顺序决出结果。
 
 ```rust
 use openrust::support::facades::Route;

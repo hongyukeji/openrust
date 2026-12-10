@@ -203,7 +203,7 @@ async fn check_routes(root: &Path, cached: bool) {
     assert!(head.contains("\r\ncontent-length: 6"));
     let (options, body) = send(address, "OPTIONS", host, path, 200).await;
     assert!(body.is_empty());
-    assert!(options.contains("\r\nallow: GET,HEAD,POST"));
+    assert!(options.contains("\r\nallow: GET, HEAD, POST"));
     let (method, _) = send(address, "DELETE", host, path, 405).await;
     assert!(method.contains("\r\nallow: GET, HEAD, POST"));
     send(address, "GET", host, "/admin/reports/invalid", 404).await;
@@ -214,7 +214,7 @@ async fn check_routes(root: &Path, cached: bool) {
         "public:99"
     );
     let (only_get, _) = send(address, "OPTIONS", "other.test", path, 200).await;
-    assert!(only_get.contains("\r\nallow: GET,HEAD"));
+    assert!(only_get.contains("\r\nallow: GET, HEAD"));
     assert_eq!(
         send(address, "GET", "example.test", "/outside/letters", 200)
             .await

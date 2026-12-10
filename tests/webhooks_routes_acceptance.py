@@ -1964,7 +1964,7 @@ def main():
      for method in ("GET","HEAD","POST","PUT","PATCH","DELETE","QUERY"):
       send("/api/package/methods",b"" if method in ("GET","HEAD") else method.encode(),method,expected_name="spatie")
      send("/api/package/post",method="GET",status=405,stored=False,header=("Allow","POST"))
-     send("/api/package/methods",method="OPTIONS",stored=False,header=("Allow","GET,HEAD,POST,PUT,PATCH,DELETE,QUERY"))
+     send("/api/package/methods",method="OPTIONS",stored=False,header=("Allow","GET, HEAD, POST, PUT, PATCH, DELETE, QUERY"))
      send("/api/package/methods",method="TRACE",status=405,stored=False,header=("Allow","GET, HEAD, POST, PUT, PATCH, DELETE, QUERY"))
      send("/api/package/resolved",b"router-current-name",expected_name="spatie")
      send("/api/package/overlap",b"configured-handler",expected_name="spatie")

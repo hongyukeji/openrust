@@ -24,7 +24,7 @@ use super::{
     events::RouteMatched,
     middleware::{MiddlewareRegistry, MiddlewareStack},
     request_path::RequestPath,
-    route::{RouteCaptures, RouteShape},
+    route::RouteCaptures,
     route_pattern::constraint,
     static_mount::StaticMount,
 };
@@ -44,7 +44,6 @@ enum RouteResolution<'a> {
 
 #[derive(Default)]
 struct HostMatches<'a> {
-    path: Option<(usize, RouteShape<'a>)>,
     routes: Vec<(&'a Method, usize, &'a Route)>,
     fallback: Option<(usize, &'a Route, bool)>,
 }
@@ -69,33 +68,32 @@ impl<'a> HostMatches<'a> {
             return;
         }
 
-        let shape = route.shape_at(path, segments);
-        let replaces_path = self.path.is_none_or(|(previous, candidate)| {
-            shape.is_more_specific_than(candidate)
-                || (!candidate.is_more_specific_than(shape) && index < previous)
-        });
-        if replaces_path {
-            if self
-                .path
-                .is_some_and(|(_, candidate)| candidate.uri != shape.uri)
-            {
-                self.routes.clear();
+        if let Some(previous) = self.routes.iter_mut().find(|entry| entry.0 == method) {
+            let (_, previous_index, previous_route) = *previous;
+            let prefer_route =
+                if method == Method::HEAD && route.implicit_head != previous_route.implicit_head {
+                    !route.implicit_head
+                } else {
+                    let shape = route.shape_at(path, segments);
+                    let previous_shape = previous_route.shape_at(path, segments);
+                    let (more_specific, less_specific) = if shape.uri == previous_shape.uri {
+                        (
+                            route.is_more_specific_than(previous_route),
+                            previous_route.is_more_specific_than(route),
+                        )
+                    } else {
+                        (
+                            shape.is_more_specific_than(previous_shape),
+                            previous_shape.is_more_specific_than(shape),
+                        )
+                    };
+                    more_specific || (!less_specific && index < previous_index)
+                };
+            if prefer_route {
+                *previous = (method, index, route);
             }
-            self.path = Some((index, shape));
-        }
-        if self
-            .path
-            .is_some_and(|(_, candidate)| candidate.uri == shape.uri)
-        {
-            if let Some(previous) = self.routes.iter_mut().find(|entry| entry.0 == method) {
-                if route.is_more_specific_than(previous.2)
-                    || (!previous.2.is_more_specific_than(route) && index < previous.1)
-                {
-                    *previous = (method, index, route);
-                }
-            } else {
-                self.routes.push((method, index, route));
-            }
+        } else {
+            self.routes.push((method, index, route));
         }
     }
 }
@@ -921,6 +919,15 @@ impl Router {
         // 同一个域名组先比较路径。多个域名均命中时保留先匹配的域名组。
         let mut takes_precedence = |route: &Route, previous: Option<&Route>| {
             previous.is_none_or(|previous| {
+                let priority = |route: &Route| {
+                    (
+                        route.domain.is_none(),
+                        method == Method::HEAD && route.implicit_head,
+                    )
+                };
+                if !route.is_fallback && priority(route) != priority(previous) {
+                    return priority(route) < priority(previous);
+                }
                 if route.domain == previous.domain {
                     if route.is_fallback {
                         route.is_more_specific_than(previous)
@@ -950,7 +957,9 @@ impl Router {
                 return false;
             }
             selected = Some(route);
-            route.is_literal() && (!self.has_domains || route.domain.is_some())
+            route.is_literal()
+                && (!self.has_domains || route.domain.is_some())
+                && !(method == Method::HEAD && route.implicit_head)
         };
         if let Some(cache) = &self.route_cache {
             cache
@@ -987,6 +996,7 @@ impl Router {
                     && verb == requested
                     && route.is_literal()
                     && !route.is_fallback
+                    && !(verb == Method::HEAD && route.implicit_head)
                 {
                     return true;
                 }
@@ -1006,39 +1016,40 @@ impl Router {
             if let Some(index) = found {
                 return RouteResolution::Matched(&self.routes[index]);
             }
+            // 非请求方法只在没有普通路由命中时用于生成 Allow。
+            if verb == requested
+                && let Some((_, _, route)) = domains
+                    .values()
+                    .flat_map(|matches| &matches.routes)
+                    .min_by_key(|(_, index, route)| {
+                        (
+                            route.domain.is_none(),
+                            verb == Method::HEAD && route.implicit_head,
+                            *index,
+                        )
+                    })
+            {
+                return RouteResolution::Matched(route);
+            }
         }
 
         let routes = domains.values().flat_map(|matches| &matches.routes);
-        if let Some((_, _, route)) = routes
-            .clone()
-            .filter(|(verb, _, _)| *verb == requested)
-            .min_by_key(|(_, index, route)| (route.domain.is_none(), *index))
-        {
-            return RouteResolution::Matched(route);
-        }
-
         let mut allowed = Vec::new();
-        let refused = routes
-            .clone()
-            .copied()
-            .min_by_key(|(_, index, route)| (route.domain.is_none(), *index));
+        let refused = routes.clone().copied().min_by_key(|(_, index, route)| {
+            let api_file = route.file_group == Some(super::Group::Api);
+            (
+                route.domain.is_none(),
+                !api_file && !route.is_api(),
+                !api_file,
+                *index,
+            )
+        });
         for &(verb, _, _) in routes {
             if !allowed.contains(verb) {
                 allowed.push(verb.clone());
             }
         }
         if let Some((_, _, route)) = refused {
-            let route = domains[&route.domain.as_deref()]
-                .routes
-                .iter()
-                .copied()
-                .filter(|(_, _, route)| {
-                    route.file_group == Some(super::Group::Api) || route.is_api()
-                })
-                .min_by_key(|(_, index, route)| {
-                    (route.file_group != Some(super::Group::Api), *index)
-                })
-                .map_or(route, |(_, _, route)| route);
             fn method_order(method: &Method) -> usize {
                 VERBS
                     .iter()
@@ -1396,7 +1407,7 @@ impl Router {
     ) -> Result<Response, HttpError> {
         if let Some(allowed) = mismatch {
             if request.method() == Method::OPTIONS {
-                return Ok(Response::empty(StatusCode::OK).with_allow(allowed, ","));
+                return Ok(Response::empty(StatusCode::OK).with_allow(allowed, ", "));
             }
             return Err(HttpError::MethodNotAllowed {
                 allowed: allowed.to_vec(),

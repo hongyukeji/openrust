@@ -144,7 +144,7 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | [`036f0ce9`](https://github.com/laravel/rust-framework/commit/036f0ce912beb838be9a4eeb7cb818bcd80f89bb) | Read a JSON null at a MySQL path as NULL (#985) | 待核对 |  |
 | [`30cb7ff4`](https://github.com/laravel/rust-framework/commit/30cb7ff44291613bbb81ffa0123633b8927b9d00) | Ignore cross-origin referrers in Inertia::back() (#1012) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
 | [`0c56f955`](https://github.com/laravel/rust-framework/commit/0c56f9558006056585a39312b091346365095e14) | Log sent files with their status instead of 499 (#1014) | 待核对 |  |
-| [`f8b23e62`](https://github.com/laravel/rust-framework/commit/f8b23e6275902024ee90f25537a376a94cf71c5e) | Match routes per HTTP method so static paths do not shadow parameters (#1000) | 待核对 | 本地已有跨方法选择。复测同形路径、参数优先顺序及 405。 |
+| [`f8b23e62`](https://github.com/laravel/rust-framework/commit/f8b23e6275902024ee90f25537a376a94cf71c5e) | Match routes per HTTP method so static paths do not shadow parameters (#1000) | WSL2 定向已验收 | [按 HTTP 方法匹配路由](#按-http-方法匹配路由)。 |
 | [`340dab7d`](https://github.com/laravel/rust-framework/commit/340dab7d9e8e06e2d409840d5422a42ec596bb4f) | Run the input middleware on a JSON body that is a list (#1007) | 待核对 | 验证 JSON 列表仍经过输入中间件。 |
 | [`7905307e`](https://github.com/laravel/rust-framework/commit/7905307e996532e1b2733238c35c08cbc5020a34) | Ping pooled connections that sat idle while the process was suspended (#1026) | 待核对 |  |
 | [`788f4ace`](https://github.com/laravel/rust-framework/commit/788f4ace9ae85028df0be3f812fc5cd421a3a64d) | Reschedule early workflow wake-ups and round delayed queue timestamps up (#1029) | 待核对 |  |
@@ -155,6 +155,12 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
+
+### 按 HTTP 方法匹配路由
+
+旧基线先在同一域名组选择路径，再检查该路径登记的方法。发布后修复按请求方法分别选路，允许同一路径的 POST 字面路由和 GET 参数路由分别命中。域名组内继续逐段比较路径，显式 HEAD 优先于 GET 补充的 HEAD。普通路由均未命中请求方法时，从符合路径及域名的路由合并 `Allow` 方法集。自动 OPTIONS 和 405 使用相同分隔格式。API 405 使用匹配路由的 API 元数据，并继续尊重应用异常渲染配置。原生约束、扩展方法和路由缓存复用现有入口。 [固定路由差异](https://github.com/laravel/rust-framework/commit/f8b23e6275902024ee90f25537a376a94cf71c5e)
+
+WSL2 Linux x86_64 使用 Rust 1.95.0 与锁定依赖。`cargo test --locked --offline -p openrust-framework --test routing_resolution --test routing_methods --test routing_groups --test sensitive_requests --test api_prefix_boundary --test routing_literal_patterns --test controller_resource_registration --test optional_route_conflicts -j 2` 通过 25 项。真实 TCP 与 Artisan 冷启动及缓存启动覆盖不同方法的字面和参数路由、同方法路径优先级、显式 HEAD、重叠域名、API JSON 405 和自动 OPTIONS。根应用 `cargo test --locked --offline -p openrust --test http real_http_requests_cover_optional_constraints_and_named_middleware_priority -j 2 -- --exact` 通过。Webhook Client、Server 与内容审核组合构建通过，SQLite 扩展夹具在 Artisan `route:cache` 前后均实测 Webhook 自动 OPTIONS 的 200 与完整 `Allow`。完整 Webhook 路由和模型清理专项继续按现有待办跟踪。三语站点构建、两种部署路径的 6 项浏览器检查及 `cargo fmt --all --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/method-routing-v030-`，最终平台复验归 REL-V01。
 
 ### 密码重置邮箱查找
 

@@ -12,7 +12,7 @@ Use `Route::r#where` for a regular expression, or use `where_number`, `where_alp
 
 Matching uses the UTF-8 percent-decoded path and ignores the query string. An invalid path parameter returns 404 when its route handles the requested method. If an unconstrained path pattern matches but its method differs, the response is 405 with `Allow`. Automatic OPTIONS returns 200 with the same method list. Applications can register `ValidatePathEncoding` as global middleware to return 400 for invalid paths. Constraints apply to both route selection and the method check. For example, if `/profiles/{id?}` is a GET route with a numeric ID, `POST /profiles/7` returns 405 with `Allow`, while `POST /profiles/alice` returns 404 when no other route matches that path.
 
-`Router::get` registers both GET and HEAD. HEAD preserves the response status and headers and sends an empty body. An unknown path returns 404. A known path with an unsupported method returns 405 with an `Allow` header. When a matching path has no explicit OPTIONS route, the router returns 200 with the allowed methods. Among overlapping routes for the same method, the first registered match wins.
+`Router::get` registers both GET and HEAD. HEAD preserves the response status and headers and sends an empty body. An unknown path returns 404. A known path with an unsupported method returns 405 with an `Allow` header. When a matching path has no explicit OPTIONS route, the router returns 200 with the allowed methods.
 
 ## HTTP Methods
 
@@ -287,7 +287,7 @@ pub fn register_documents() -> Result<(), RoutingError> {
 
 ### Route matching priority {#route-specificity}
 
-Within each domain, the router selects the most specific path and then checks the method. A literal segment takes priority over a parameter, and a parameter takes priority over a wildcard. If `/contacts/create` only accepts POST, a GET request receives 405 with `Allow: POST`, even if an earlier GET route matches `/contacts/{id}`. An automatic OPTIONS request receives 200 with the allowed methods. A matching domain takes precedence over a route without a domain. When multiple domain groups have a handler for the request, the registration order of their selected handlers decides the result.
+The router matches paths separately for each HTTP method. Within a method and domain, a literal segment takes priority over a parameter, and a parameter takes priority over a wildcard. With the declarations below, GET `/contacts/create` matches `/contacts/{id}` and POST `/contacts/create` matches the literal path. An unsupported method returns 405 with `Allow: GET, HEAD, POST`. An automatic OPTIONS request returns 200 with the same list. Routes with a matching domain take precedence over routes without a domain. After applying domain and HEAD precedence, ties between domain groups use the selected handlers' registration order.
 
 ```rust
 use openrust::support::facades::Route;

@@ -1030,7 +1030,7 @@ async fn real_http_requests_cover_optional_constraints_and_named_middleware_prio
         }
         let response = send("OPTIONS", "/profiles");
         assert!(response.starts_with("HTTP/1.1 200 "), "{response}");
-        assert!(response.contains("\r\nallow: GET,HEAD\r\n"), "{response}");
+        assert!(response.contains("\r\nallow: GET, HEAD\r\n"), "{response}");
     }).await.unwrap();
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
