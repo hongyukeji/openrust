@@ -318,6 +318,8 @@ WSL2 Linux x86_64、Rust 1.95.0 和框架默认 feature 使用 `cargo test --loc
 
 WSL2 Linux x86_64 使用 Rust 1.95.0、框架默认 feature 及 `cargo test --locked --offline -p openrust-framework --test workflow_store --no-run` 构建。SQLite 运行完整测试二进制，18 项通过，1 个进程夹具由父测试启动。Docker MySQL 8.4 和 PostgreSQL 18 分别运行 `artisan_workflow_cancel_limits_unfinished_runs_across_statuses`，均通过。`node docs/tests/check_content.mjs` 三语检查及 `git diff --check` 通过，日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/workflow-cancel-limit-v030-`。最终组合和平台复验归 REL-V01。
 
+实现提交 `d680905672979bcea5d46c7b601aeb0f354d9009` 已通过 `git ls-remote origin refs/heads/master` 确认为远端 `master`。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
