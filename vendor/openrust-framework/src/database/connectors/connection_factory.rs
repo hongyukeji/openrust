@@ -152,7 +152,7 @@ fn resolve(
         }
         Pool::Mysql(_) => Grammar::mysql(prefix, write_options.boolean("use_upsert_alias", false)?),
         Pool::Sqlite(_) => Grammar::sqlite(prefix),
-        Pool::Postgres(..) => Grammar::postgres(prefix)
+        Pool::Postgres(..) | Pool::NativePostgres(_) => Grammar::postgres(prefix)
             .with_truncate_cascade(write_options.boolean("cascade_on_truncate", true)?),
         Pool::SqlServer(_) => Grammar::sql_server(prefix),
     };
@@ -176,7 +176,7 @@ fn resolve(
             collation: configured("collation")?,
             engine: configured("engine")?,
         },
-        Pool::Postgres(..) => TableOptions {
+        Pool::Postgres(..) | Pool::NativePostgres(_) => TableOptions {
             charset: configured("charset")?,
             ..TableOptions::default()
         },
@@ -188,10 +188,12 @@ fn resolve(
             password: write_options.string("password", "")?.to_owned(),
             ssl_ca: mysql_ssl_ca(&write_options, root)?,
         }),
-        (Pool::Postgres(..), _) => Some(super::super::migrations::SchemaCredentials {
-            password: write_options.string("password", "")?.to_owned(),
-            ssl_ca: postgres_ssl_ca(&write_options, root)?,
-        }),
+        (Pool::Postgres(..) | Pool::NativePostgres(_), _) => {
+            Some(super::super::migrations::SchemaCredentials {
+                password: write_options.string("password", "")?.to_owned(),
+                ssl_ca: postgres_ssl_ca(&write_options, root)?,
+            })
+        }
         _ => None,
     };
     let sqlite_json_types = if matches!(writer, Pool::Sqlite(_)) {
@@ -207,13 +209,13 @@ fn resolve(
             let url = write_options.string("sqlite_url", "")?;
             !sqlite_read_only(url)
         }
-        Pool::Mysql(_) | Pool::Postgres(..) => {
+        Pool::Mysql(_) | Pool::Postgres(..) | Pool::NativePostgres(_) => {
             base.get("database").and_then(Value::as_str) == Some(database.as_str())
         }
         _ => false,
     };
     let creation_database = (role != Some(QueryRole::Read) && can_create).then(|| database.clone());
-    let postgres_dont_drop = if matches!(writer, Pool::Postgres(..)) {
+    let postgres_dont_drop = if matches!(writer, Pool::Postgres(..) | Pool::NativePostgres(_)) {
         match write_options.0.get("dont_drop") {
             None | Some(Value::Null) => vec!["spatial_ref_sys".into()].into(),
             Some(Value::Array(tables)) => tables
@@ -231,7 +233,7 @@ fn resolve(
     } else {
         Arc::default()
     };
-    let postgres_schemas = if matches!(writer, Pool::Postgres(..)) {
+    let postgres_schemas = if matches!(writer, Pool::Postgres(..) | Pool::NativePostgres(_)) {
         let options = if role == Some(QueryRole::Read) {
             read_options.as_ref().unwrap_or(&write_options)
         } else {
@@ -408,8 +410,36 @@ fn postgres(
     timeout: Duration,
     owner: Option<&Arc<PostgresTestOwner>>,
 ) -> DatabaseResult<(String, Pool)> {
-    let (options, emulate) = postgres_connect_options(config, root)?;
     let database = config.string("database", "openrust")?.to_owned();
+    let cache_capacity = config.integer("statement_cache_capacity", 100)?;
+    if cache_capacity == 0 && !config.boolean("emulate_prepares", false)? && owner.is_none() {
+        let (sslmode, tls) = super::super::postgres_native::Tls::new(
+            postgres_ssl_mode(config)?,
+            postgres_ssl_ca(config, root)?.as_deref(),
+        )?;
+        let mut native = tokio_postgres::Config::new();
+        let path = postgres_search_path(config)?
+            .into_iter()
+            .map(|schema| Grammar::postgres("").quote(&schema))
+            .collect::<DatabaseResult<Vec<_>>>()?
+            .join(",")
+            .replace(' ', "\\ ");
+        native
+            .host(config.string("host", "127.0.0.1")?)
+            .port(u16::try_from(config.integer("port", 5432)?).map_err(|_| invalid("port"))?)
+            .user(config.string("username", "root")?)
+            .password(config.string("password", "")?)
+            .dbname(&database)
+            .options(format!("-c search_path={path}"))
+            .ssl_mode(sslmode);
+        return Ok((
+            database,
+            Pool::NativePostgres(super::super::postgres_native::Pool::new(
+                native, tls, max, timeout,
+            )),
+        ));
+    }
+    let (options, emulate) = postgres_connect_options(config, root)?;
     let mut pool = PgPoolOptions::new()
         .max_connections(max)
         .acquire_timeout(timeout);
@@ -441,10 +471,7 @@ fn postgres_connect_options(
     let database = config.string("database", "openrust")?;
     let host = config.string("host", "127.0.0.1")?;
     let port = u16::try_from(config.integer("port", 5432)?).map_err(|_| invalid("port"))?;
-    let sslmode = config
-        .string("sslmode", "prefer")?
-        .parse::<PgSslMode>()
-        .map_err(|_| invalid("sslmode"))?;
+    let sslmode = postgres_ssl_mode(config)?;
     let path = postgres_search_path(config)?
         .into_iter()
         .map(|schema| Grammar::postgres("").quote(&schema))
@@ -466,6 +493,10 @@ fn postgres_connect_options(
         options = options
             .disable_statement_logging()
             .statement_cache_capacity(0);
+    } else {
+        let capacity = usize::try_from(config.integer("statement_cache_capacity", 100)?)
+            .map_err(|_| invalid("statement_cache_capacity"))?;
+        options = options.statement_cache_capacity(capacity);
     }
     Ok((options, emulate))
 }
@@ -540,6 +571,13 @@ fn parse_postgres_search_path(mut path: &str) -> Option<Vec<String>> {
 fn postgres_ssl_ca(options: &Options, root: &Path) -> DatabaseResult<Option<PathBuf>> {
     let certificate = options.string("sslrootcert", "")?;
     Ok((!certificate.is_empty()).then(|| root.join(certificate)))
+}
+
+fn postgres_ssl_mode(options: &Options) -> DatabaseResult<PgSslMode> {
+    options
+        .string("sslmode", "prefer")?
+        .parse()
+        .map_err(|_| invalid("sslmode"))
 }
 
 fn sqlite(

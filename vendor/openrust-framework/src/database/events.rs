@@ -107,7 +107,7 @@ pub struct TypedQueryBinding {
 
 impl From<Bindings<'_>> for QueryBindings {
     fn from(bindings: Bindings<'_>) -> Self {
-        match bindings {
+        match bindings.diagnostic() {
             Bindings::Positional(values) => Self::Positional(values.to_vec()),
             Bindings::Named(values) => Self::Named(
                 values
@@ -116,6 +116,7 @@ impl From<Bindings<'_>> for QueryBindings {
                     .collect(),
             ),
             Bindings::Typed(values) => Self::Typed(values.to_vec()),
+            Bindings::NativePostgres(_) => unreachable!("诊断参数已转换"),
         }
     }
 }

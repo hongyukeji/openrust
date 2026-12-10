@@ -55,6 +55,33 @@ pub enum QueryValue<'a> {
 }
 
 impl QueryValue<'_> {
+    pub(super) fn postgres_type(&self) -> Option<tokio_postgres::types::Type> {
+        use tokio_postgres::types::Type;
+        Some(match self {
+            Self::Bool(_) => Type::BOOL,
+            Self::SmallInteger(_) => Type::INT2,
+            Self::Integer(_) => Type::INT4,
+            Self::BigInteger(_) | Self::Unsigned(_) => Type::INT8,
+            Self::Float(_) => Type::FLOAT4,
+            Self::Double(_) => Type::FLOAT8,
+            Self::Bytes(_) => Type::BYTEA,
+            Self::Json(_) => Type::JSONB,
+            Self::Decimal(_) => Type::NUMERIC,
+            Self::Date(_) => Type::DATE,
+            Self::Time(_) => Type::TIME,
+            Self::DateTime(_) => Type::TIMESTAMP,
+            Self::Timestamp(_) => Type::TIMESTAMPTZ,
+            Self::Uuid(_) => Type::UUID,
+            Self::Text(_)
+            | Self::OwnedText(_)
+            | Self::Enum(_)
+            | Self::Vector(_)
+            | Self::Invalid(_) => {
+                return None;
+            }
+        })
+    }
+
     pub(in crate::database) fn into_positional(self) -> DatabaseResult<Value> {
         macro_rules! optional {
             ($value:expr, $map:expr) => {
@@ -400,6 +427,7 @@ macro_rules! driver_value {
 
 pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>, visible: bool) -> Query<'a> {
     match query.0 {
+        QueryState::NativePostgres(_) => unreachable!("原生查询使用中立参数"),
         QueryState::Postgres(query) => driver_value!(
             query,
             value,

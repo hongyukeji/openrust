@@ -168,7 +168,9 @@ let marker = named.value::<String>("marker").await?;
 
 PostgreSQL 的 `direct` 設定非空時，`Db::connection(Some("pgsql::direct"))` 會選擇獨立端點。依需要設定 `DB_DIRECT_HOST`、`DB_DIRECT_PORT`、`DB_DIRECT_USERNAME`、`DB_DIRECT_PASSWORD` 與 `DB_DIRECT_SSLMODE`。具名連線的 `direct` 選項繼承其基礎設定。遷移和帳本操作預設使用該端點。明確指定 `::read`、`::write`、`::direct` 後綴時，依呼叫端指定的角色執行。
 
-使用 PgBouncer 交易池時，設定 `DB_POOLED=true` 或設定 PostgreSQL 的 `direct` 端點。池化的讀寫連線預設模擬預備陳述式，以 PostgreSQL 簡單查詢協定執行已編碼的繫結值，支援 `max_prepared_statements=0`。此模式下，擴充型別和使用者自訂型別會依伺服器回傳的文字讀取。直連預設使用原生預備陳述式。可在連線或其 `read`、`write`、`direct` 設定中以 `emulate_prepares` 覆寫預設值。若池化端點使用原生預備陳述式，啟用 PgBouncer 的具名陳述式追蹤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
+PgBouncer 交易池使用 `max_prepared_statements=0` 時，在 PostgreSQL URL 或連線選項中設定 `statement_cache_capacity=0`。查詢建構器、`Connection::query` 和 `query!` 在交易內外均使用無名預備陳述式。透過 `TypedConnection<Postgres>` 使用 SQLx 時，選用快取容量大於零的直連端點。設定 `sslmode=verify-full` 可驗證伺服器憑證和主機名稱。使用私有憑證授權單位時，以 `sslrootcert` 指定 CA 憑證路徑。
+
+省略快取容量時，`DB_POOLED=true` 或設定 `direct` 端點會為池化讀寫連線啟用模擬預備陳述式。可在連線或其 `read`、`write`、`direct` 設定中用 `emulate_prepares` 明確控制模擬行為。池化端點使用具名預備陳述式時，啟用 PgBouncer 的具名陳述式追蹤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
 
 #### 中斷、重連及清除連線 {#reconnecting-database-connections}
 

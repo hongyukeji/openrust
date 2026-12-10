@@ -18,6 +18,7 @@ use crate::{
 
 pub(in crate::database) enum DriverRow {
     Postgres(PgRow),
+    NativePostgres(tokio_postgres::Row),
     MySql(MySqlRow),
     Sqlite(SqliteRow),
 }
@@ -63,6 +64,7 @@ macro_rules! dispatch_row {
     ($source:expr, $row:ident => $operation:expr) => {
         match $source {
             DriverRow::Postgres($row) => $operation,
+            DriverRow::NativePostgres($row) => $operation,
             DriverRow::MySql($row) => $operation,
             DriverRow::Sqlite($row) => $operation,
         }
@@ -85,6 +87,7 @@ impl DriverRow {
     pub(in crate::database) fn read(&self, index: usize) -> DatabaseResult<Value> {
         match self {
             Self::Postgres(row) => read_column(row, index, Value::Null, value::postgres_value),
+            Self::NativePostgres(row) => crate::database::postgres_native::decode(row, index),
             Self::MySql(row) => read_column(row, index, Value::Null, value::mysql_value),
             Self::Sqlite(row) => read_column(row, index, Value::Null, value::sqlite_value),
         }
@@ -118,6 +121,31 @@ impl DriverRow {
                     CursorValueKind::postgres(kind),
                 ))
             }),
+            Self::NativePostgres(row) => {
+                let index = match position {
+                    Some(index) => index,
+                    None => {
+                        let mut matches = row
+                            .columns()
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, column)| column.name() == name);
+                        matches
+                            .next()
+                            .filter(|_| matches.next().is_none())
+                            .map(|(index, _)| index)
+                            .ok_or(crate::pagination::PaginationError::MissingCursorOrder)?
+                    }
+                };
+                let column = row
+                    .columns()
+                    .get(index)
+                    .ok_or(crate::pagination::PaginationError::MissingCursorOrder)?;
+                Ok((
+                    crate::database::postgres_native::decode(row, index)?,
+                    CursorValueKind::postgres(&column.type_().name().to_ascii_uppercase()),
+                ))
+            }
             Self::MySql(row) => read_cursor_column(row, name, position, |row, index, kind| {
                 Ok((
                     value::mysql_value(row, index, kind)?,

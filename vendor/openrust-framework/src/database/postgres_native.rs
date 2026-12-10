@@ -1,0 +1,491 @@
+use std::{
+    error::Error,
+    fmt,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use bigdecimal::{BigDecimal, num_bigint::BigInt};
+use bytes::{Buf as _, BytesMut};
+use futures_util::{TryStreamExt as _, stream::BoxStream};
+use tokio::{
+    sync::{OwnedSemaphorePermit, Semaphore},
+    task::JoinHandle,
+};
+use tokio_postgres::{
+    Client, Config, NoTls, Row as NativeRow,
+    types::{Format, FromSql, IsNull, Kind, ToSql, Type, to_sql_checked},
+};
+
+use super::{
+    DatabaseError, DatabaseResult, Row, Value,
+    connection::{StatementResult, TransactionCommand},
+    typed_query::template::DriverRow,
+};
+
+mod tls;
+pub(super) use tls::Tls;
+
+#[derive(Clone)]
+pub(super) struct Pool(Arc<PoolState>);
+
+struct PoolState {
+    config: Config,
+    tls: Tls,
+    permits: Arc<Semaphore>,
+    idle: Mutex<Vec<Session>>,
+    timeout: Duration,
+}
+
+struct Session {
+    client: Client,
+    task: JoinHandle<()>,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+impl Pool {
+    pub(super) fn new(config: Config, tls: Tls, max: u32, timeout: Duration) -> Self {
+        Self(Arc::new(PoolState {
+            config,
+            tls,
+            permits: Arc::new(Semaphore::new(max as usize)),
+            idle: Mutex::default(),
+            timeout,
+        }))
+    }
+
+    pub(super) fn retire(&self) {
+        self.0.permits.close();
+        self.0
+            .idle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+    }
+
+    pub(super) async fn acquire(&self) -> DatabaseResult<Lease> {
+        tokio::time::timeout(self.0.timeout, async {
+            let permit = self
+                .0
+                .permits
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolClosed))?;
+            let idle = self
+                .0
+                .idle
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .pop();
+            let session = if let Some(session) = idle.filter(|session| !session.client.is_closed())
+            {
+                session
+            } else {
+                self.0
+                    .connect()
+                    .await
+                    .map_err(|source| error("connect", source))?
+            };
+            Ok(Lease {
+                session: Some(session),
+                pool: self.clone(),
+                _permit: permit,
+                dirty: false,
+                retire: false,
+                depth: 0,
+            })
+        })
+        .await
+        .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolTimedOut))?
+    }
+}
+
+impl PoolState {
+    async fn connect(&self) -> Result<Session, tokio_postgres::Error> {
+        match &self.tls {
+            Tls::Disabled => connect_with(&self.config, NoTls).await,
+            Tls::Enabled(tls) => connect_with(&self.config, tls.clone()).await,
+            Tls::Allow(tls) => {
+                let mut plain = self.config.clone();
+                plain.ssl_mode(tokio_postgres::config::SslMode::Disable);
+                match connect_with(&plain, NoTls).await {
+                    Err(error) if error.code() == Some(&tokio_postgres::error::SqlState::INVALID_AUTHORIZATION_SPECIFICATION) => {
+                        connect_with(&self.config, tls.clone()).await
+                    }
+                    result => result,
+                }
+            }
+        }
+    }
+}
+
+async fn connect_with<T>(config: &Config, tls: T) -> Result<Session, tokio_postgres::Error>
+where
+    T: tokio_postgres::tls::MakeTlsConnect<tokio_postgres::Socket> + Send + 'static,
+    T::Stream: Send + 'static,
+    T::TlsConnect: Send,
+    <T::TlsConnect as tokio_postgres::tls::TlsConnect<tokio_postgres::Socket>>::Future: Send,
+{
+    let (client, connection) = config.connect(tls).await?;
+    let task = tokio::spawn(async move {
+        let _ = connection.await;
+    });
+    Ok(Session { client, task })
+}
+
+pub(super) struct Lease {
+    session: Option<Session>,
+    pool: Pool,
+    _permit: OwnedSemaphorePermit,
+    pub(super) dirty: bool,
+    pub(super) retire: bool,
+    pub(super) depth: u32,
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        if self.dirty || self.retire || self.depth != 0 {
+            return;
+        }
+        let mut idle = self
+            .pool
+            .0
+            .idle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !self.pool.0.permits.is_closed()
+            && let Some(session) = self
+                .session
+                .take()
+                .filter(|session| !session.client.is_closed())
+        {
+            idle.push(session);
+        }
+    }
+}
+
+impl Lease {
+    fn start(&mut self) -> DatabaseResult<&Client> {
+        if self.dirty {
+            return Err(DatabaseError::TransactionInterrupted);
+        }
+        self.dirty = true;
+        Ok(&self.session.as_ref().expect("连接租约持有会话").client)
+    }
+
+    fn finish<T>(
+        &mut self,
+        operation: &'static str,
+        result: Result<T, tokio_postgres::Error>,
+    ) -> DatabaseResult<T> {
+        self.dirty = result
+            .as_ref()
+            .err()
+            .is_some_and(|source| source.as_db_error().is_none());
+        result.map_err(|source| error(operation, source))
+    }
+
+    pub(super) async fn raw(&mut self, sql: &str) -> DatabaseResult<bool> {
+        let result = self.start()?.batch_execute(sql).await;
+        self.finish("execute", result).map(|()| true)
+    }
+
+    pub(super) async fn control(&mut self, command: TransactionCommand) -> DatabaseResult<()> {
+        let sql = match (command, self.depth) {
+            (TransactionCommand::BeginImmediate, _) => {
+                return Err(DatabaseError::UnsupportedOperation(
+                    "PostgreSQL immediate transaction",
+                ));
+            }
+            (TransactionCommand::Begin, 0) => "BEGIN".into(),
+            (TransactionCommand::Begin, depth) => format!("SAVEPOINT framework_savepoint_{depth}"),
+            (TransactionCommand::Commit, 0) | (TransactionCommand::RollBack, 0) => return Ok(()),
+            (TransactionCommand::Commit, 1) => "COMMIT".into(),
+            (TransactionCommand::RollBack, 1) => "ROLLBACK".into(),
+            (TransactionCommand::Commit, depth) => {
+                format!("RELEASE SAVEPOINT framework_savepoint_{}", depth - 1)
+            }
+            (TransactionCommand::RollBack, depth) => format!(
+                "ROLLBACK TO SAVEPOINT framework_savepoint_{}; RELEASE SAVEPOINT framework_savepoint_{}",
+                depth - 1,
+                depth - 1
+            ),
+        };
+        self.raw(&sql).await?;
+        match command {
+            TransactionCommand::Begin => self.depth += 1,
+            _ => self.depth -= 1,
+        }
+        Ok(())
+    }
+
+    pub(super) async fn fetch_all<'a>(
+        &mut self,
+        sql: &'a str,
+        values: impl Iterator<Item = &'a Value>,
+        types: &[Option<Type>],
+    ) -> DatabaseResult<Vec<Row>> {
+        let rows = self
+            .start()?
+            .query_typed_raw(sql, encode(values, types))
+            .await;
+        let rows = self.finish("select", rows)?;
+        self.dirty = true;
+        let result = rows.try_collect::<Vec<_>>().await;
+        let result = self.finish("select", result)?;
+        Ok(result.into_iter().map(row).collect())
+    }
+
+    pub(super) async fn column_names<'a>(
+        &mut self,
+        sql: &'a str,
+        values: impl Iterator<Item = &'a Value>,
+        types: &[Option<Type>],
+    ) -> DatabaseResult<Vec<String>> {
+        let types: Vec<_> = encode(values, types).map(|(_, ty)| ty).collect();
+        let result = self.start()?.describe_unnamed(sql, &types).await;
+        Ok(self
+            .finish("describe", result)?
+            .iter()
+            .map(|column| column.name().to_owned())
+            .collect())
+    }
+
+    pub(super) async fn fetch_optional<'a>(
+        &mut self,
+        sql: &'a str,
+        values: impl Iterator<Item = &'a Value>,
+        types: &[Option<Type>],
+    ) -> DatabaseResult<Option<Row>> {
+        Ok(self.fetch_all(sql, values, types).await?.into_iter().next())
+    }
+
+    pub(super) async fn statement<'a>(
+        &mut self,
+        sql: &'a str,
+        values: impl Iterator<Item = &'a Value>,
+        types: &[Option<Type>],
+    ) -> DatabaseResult<StatementResult> {
+        let rows = self
+            .start()?
+            .query_typed_raw(sql, encode(values, types))
+            .await;
+        let rows = self.finish("execute", rows)?;
+        self.dirty = true;
+        let mut rows = std::pin::pin!(rows);
+        let result = async {
+            while rows.try_next().await?.is_some() {}
+            Ok(rows.rows_affected().unwrap_or_default())
+        }
+        .await;
+        Ok(StatementResult {
+            affected: self.finish("execute", result)?,
+            insert_id: Value::Null,
+        })
+    }
+
+    pub(super) fn cursor<'a>(
+        &'a mut self,
+        sql: &'a str,
+        values: impl Iterator<Item = &'a Value> + Send + 'a,
+        types: &'a [Option<Type>],
+    ) -> BoxStream<'a, DatabaseResult<Row>> {
+        Box::pin(async_stream::try_stream! {
+            let rows = self.start()?.query_typed_raw(sql, encode(values, types)).await;
+            let rows = self.finish("cursor", rows)?;
+            let mut rows = std::pin::pin!(rows);
+            self.dirty = true;
+            loop {
+                match rows.try_next().await {
+                    Ok(Some(next)) => yield row(next),
+                    result => {
+                        self.finish("cursor", result)?;
+                        break;
+                    }
+                }
+            }
+        })
+    }
+}
+
+fn error(operation: &'static str, source: tokio_postgres::Error) -> DatabaseError {
+    DatabaseError::Postgres { operation, source }
+}
+
+fn row(row: NativeRow) -> Row {
+    Row::from_driver(DriverRow::NativePostgres(row))
+}
+
+fn encode<'a>(
+    values: impl Iterator<Item = &'a Value>,
+    types: &[Option<Type>],
+) -> std::vec::IntoIter<(Parameter<'a>, Type)> {
+    let inferred = Type::new(String::new(), 0, Kind::Simple, String::new());
+    values
+        .enumerate()
+        .map(|(index, value)| {
+            let ty = types
+                .get(index)
+                .cloned()
+                .flatten()
+                .unwrap_or_else(|| match value {
+                    Value::Bool(_) => Type::BOOL,
+                    Value::Bytes(_) => Type::BYTEA,
+                    Value::Integer(_) | Value::Unsigned(_) => Type::INT8,
+                    Value::Real(_) => Type::FLOAT8,
+                    // PostgreSQL 按 SQL 上下文解析文本格式的数值、枚举和域。
+                    _ => inferred.clone(),
+                });
+            (Parameter(value), ty)
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+}
+
+struct Parameter<'a>(&'a Value);
+
+impl fmt::Debug for Parameter<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("[REDACTED]")
+    }
+}
+
+impl ToSql for Parameter<'_> {
+    fn accepts(_: &Type) -> bool {
+        true
+    }
+
+    fn encode_format(&self, _: &Type) -> Format {
+        match self.0 {
+            Value::Bool(_) | Value::Bytes(_) => Format::Binary,
+            _ => Format::Text,
+        }
+    }
+
+    fn to_sql(
+        &self,
+        ty: &Type,
+        output: &mut BytesMut,
+    ) -> Result<IsNull, Box<dyn Error + Send + Sync>> {
+        let text = match self.0 {
+            Value::Null => return Ok(IsNull::Yes),
+            Value::Bool(value) => return value.to_sql(ty, output),
+            Value::Bytes(value) => return value.to_sql(ty, output),
+            Value::Text(value) => {
+                output.extend_from_slice(value.as_bytes());
+                return Ok(IsNull::No);
+            }
+            Value::Integer(value) => value.to_string(),
+            Value::Unsigned(value) => value.to_string(),
+            Value::Real(value) => value.to_string(),
+            Value::Json(value) => value.to_string(),
+        };
+        output.extend_from_slice(text.as_bytes());
+        Ok(IsNull::No)
+    }
+
+    to_sql_checked!();
+}
+
+pub(super) fn decode(row: &NativeRow, index: usize) -> DatabaseResult<Value> {
+    fn map<'a, T: FromSql<'a>>(
+        row: &'a NativeRow,
+        index: usize,
+        convert: impl FnOnce(T) -> Value,
+    ) -> Result<Value, tokio_postgres::Error> {
+        row.try_get::<_, Option<T>>(index)
+            .map(|value| value.map_or(Value::Null, convert))
+    }
+    let ty = row.columns()[index].type_();
+    let decoded = match *ty {
+        Type::BOOL => map(row, index, Value::Bool),
+        Type::INT2 => map(row, index, |value: i16| Value::Integer(value.into())),
+        Type::INT4 => map(row, index, |value: i32| Value::Integer(value.into())),
+        Type::INT8 => map(row, index, Value::Integer),
+        Type::FLOAT4 => map(row, index, |value: f32| Value::Real(value.into())),
+        Type::FLOAT8 => map(row, index, Value::Real),
+        Type::NUMERIC => map(row, index, |value: Numeric| {
+            Value::Text(value.0.to_string())
+        }),
+        Type::BYTEA => map(row, index, Value::Bytes),
+        Type::JSON | Type::JSONB => map(row, index, Value::Json),
+        Type::UUID => map(row, index, |value: uuid::Uuid| {
+            Value::Text(value.to_string())
+        }),
+        Type::DATE => map(row, index, |value: time::Date| {
+            Value::Text(value.to_string())
+        }),
+        Type::TIME => map(row, index, |value: time::Time| {
+            Value::Text(super::value::time_text(value))
+        }),
+        Type::TIMESTAMP => map(row, index, |value: time::PrimitiveDateTime| {
+            Value::Text(super::value::timestamp_text(value))
+        }),
+        Type::TIMESTAMPTZ => map(row, index, |value: time::OffsetDateTime| {
+            Value::Text(format!(
+                "{}T{}+00:00",
+                value.date(),
+                super::value::time_text(value.time())
+            ))
+        }),
+        _ if matches!(ty.kind(), Kind::Enum(_)) => {
+            map(row, index, |value: EnumLabel| Value::Text(value.0))
+        }
+        _ => map(row, index, Value::Text),
+    };
+    decoded.map_err(|source| error("decode", source))
+}
+
+struct EnumLabel(String);
+
+impl<'a> FromSql<'a> for EnumLabel {
+    fn accepts(ty: &Type) -> bool {
+        matches!(ty.kind(), Kind::Enum(_))
+    }
+
+    fn from_sql(_: &Type, raw: &'a [u8]) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        Ok(Self(std::str::from_utf8(raw)?.to_owned()))
+    }
+}
+
+struct Numeric(BigDecimal);
+
+impl<'a> FromSql<'a> for Numeric {
+    fn accepts(ty: &Type) -> bool {
+        *ty == Type::NUMERIC || matches!(ty.kind(), Kind::Domain(base) if Self::accepts(base))
+    }
+
+    fn from_sql(_: &Type, mut raw: &'a [u8]) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        if raw.len() < 8 {
+            return Err("PostgreSQL NUMERIC 缺少头部".into());
+        }
+        let digits = usize::from(raw.get_u16());
+        let weight = i64::from(raw.get_i16());
+        let sign = raw.get_u16();
+        let scale = i64::from(raw.get_u16());
+        if raw.len() != digits * 2 || !matches!(sign, 0x0000 | 0x4000) {
+            return Err("PostgreSQL NUMERIC 格式不受支持".into());
+        }
+        let mut coefficient = BigInt::from(0);
+        while raw.has_remaining() {
+            let digit = raw.get_u16();
+            if digit >= 10_000 {
+                return Err("PostgreSQL NUMERIC 数字段无效".into());
+            }
+            coefficient = coefficient * 10_000 + digit;
+        }
+        if sign == 0x4000 {
+            coefficient = -coefficient;
+        }
+        let stored_scale = 4 * (i64::try_from(digits)? - weight - 1);
+        Ok(Self(
+            BigDecimal::new(coefficient, stored_scale).with_scale(scale),
+        ))
+    }
+}

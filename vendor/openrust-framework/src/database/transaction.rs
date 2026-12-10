@@ -115,6 +115,11 @@ pub(super) fn mysql_deadlock(error: &sqlx::Error) -> bool {
 }
 
 fn concurrency_error(error: &DatabaseError) -> bool {
+    if let DatabaseError::Postgres { source, .. } = error {
+        return source
+            .code()
+            .is_some_and(|code| matches!(code.code(), "40001" | "40P01"));
+    }
     if let DatabaseError::SqlServer { source, .. } = error {
         return source.is_deadlock();
     }
@@ -983,10 +988,10 @@ impl Transaction {
         })
     }
 
-    pub(super) async fn insert_returning(
+    pub(super) async fn insert_returning<'a>(
         &mut self,
         sql: &str,
-        bindings: &[Value],
+        bindings: impl Into<Bindings<'a>>,
     ) -> DatabaseResult<Vec<Row>> {
         observed_transaction_query!(
             self,
@@ -1000,6 +1005,22 @@ impl Transaction {
                     self.connection.set_record_modification_state(true);
                 }
             }
+        )
+    }
+
+    pub(super) async fn postgres_projection_names<'a>(
+        &mut self,
+        sql: &str,
+        bindings: Bindings<'a>,
+    ) -> DatabaseResult<Vec<String>> {
+        observed_transaction_query!(
+            self,
+            sql,
+            bindings,
+            postgres_projection_names,
+            Vec::new(),
+            || (),
+            |_| ()
         )
     }
 

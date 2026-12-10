@@ -1,13 +1,22 @@
-use std::{collections::BTreeMap, path::Path, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use openrust::{
     Enum, Newtype,
     config::{ConfigError, Environment, Repository},
     console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     database::{
-        Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, FromRow, Json, query, sqlx,
+        Bindings, Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, FromRow, Json,
+        query, sqlx,
     },
     foundation::Application,
+    numeric::Decimal,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -254,13 +263,16 @@ async fn postgres_native_enum_roundtrip(connection: &Connection) -> DatabaseResu
         )
         .await
         .unwrap_err();
-    assert!(matches!(
-        rejected,
+    assert!(match &rejected {
         DatabaseError::Driver {
             source: sqlx::Error::Database(error),
             ..
-        } if error.code().as_deref() == Some("22P02")
-    ));
+        } => error.code().as_deref() == Some("22P02"),
+        DatabaseError::Postgres { source, .. } => {
+            source.code().is_some_and(|code| code.code() == "22P02")
+        }
+        _ => false,
+    });
     tx.roll_back(None).await
 }
 
@@ -304,6 +316,180 @@ async fn postgres_scalar_derives() -> DatabaseResult<()> {
         return Ok(());
     };
     exercise(json!({"url":url,"max_connections":1})).await
+}
+
+#[tokio::test]
+async fn postgres_uncached_queries_share_pgbouncer_backend() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_POSTGRES_PGBOUNCER_URL") else {
+        assert!(std::env::var_os("REQUIRE_PGBOUNCER").is_none());
+        return Ok(());
+    };
+    let root = tempfile::tempdir().unwrap();
+    let config = json!({"url": url, "max_connections": 1});
+    let repository = Arc::new(Repository::new(configuration(config)));
+    let writer = DatabaseManager::new(repository.clone(), root.path()).connection(None)?;
+    let reader = DatabaseManager::new(repository, root.path()).connection(None)?;
+
+    const TYPES: &str = "SELECT pg_typeof($1)::text AS nullable_type, pg_typeof($2)::text AS visible_type, pg_typeof($3)::text AS decimal_type, $3 AS amount";
+    let called = Arc::new(AtomicBool::new(false));
+    let hook = called.clone();
+    writer.before_executing(move |sql, bindings, _, _| {
+        if sql == TYPES {
+            let Bindings::Typed(arguments) = bindings else {
+                panic!("类型化查询钩子应只收到诊断参数");
+            };
+            assert_eq!(arguments.len(), 3);
+            assert_eq!(arguments[0].type_name, std::any::type_name::<Option<i32>>());
+            assert_eq!(arguments[0].value, None);
+            assert!(
+                arguments[1]
+                    .value
+                    .as_deref()
+                    .is_some_and(|value| value.contains("17"))
+            );
+            assert_eq!(arguments[2].value, None);
+            hook.store(true, Ordering::Relaxed);
+        }
+        Box::pin(async { Ok(()) })
+    });
+    let amount: Decimal = "1.00001230".parse().unwrap();
+    let types = writer
+        .query(TYPES)
+        .bind(None::<i32>)
+        .bind_visible(17_i16)
+        .bind(amount.clone())
+        .select_one()
+        .await?
+        .unwrap();
+    assert_eq!(types.try_get::<String>("nullable_type")?, "integer");
+    assert_eq!(types.try_get::<String>("visible_type")?, "smallint");
+    assert_eq!(types.try_get::<String>("decimal_type")?, "numeric");
+    assert_eq!(types.try_get::<Decimal>("amount")?, amount);
+    assert!(called.load(Ordering::Relaxed));
+    assert_eq!(
+        writer
+            .table("pg_catalog.pg_type as probe_types")
+            .select(["probe_types.*", "probe_types.typname as type_name"])
+            .r#where(
+                "probe_types.typname",
+                "=",
+                "openrust_missing_pool_probe_type"
+            )
+            .value::<String>("probe_types.typname")
+            .await?,
+        None
+    );
+
+    let writer_backend: i32 = writer
+        .query("SELECT pg_backend_pid()")
+        .scalar()
+        .await?
+        .unwrap();
+    let reader_backend: i32 = reader
+        .query("SELECT pg_backend_pid()")
+        .scalar()
+        .await?
+        .unwrap();
+    assert_eq!(writer_backend, reader_backend);
+
+    let prepared: i64 = reader
+        .query("SELECT count(*) FROM pg_prepared_statements")
+        .scalar()
+        .await?
+        .unwrap();
+    assert_eq!(prepared, 0);
+
+    let mut tx = writer.begin_transaction().await?;
+    tx.query("CREATE TYPE pool_probe_status AS ENUM ('enabled')")
+        .statement()
+        .await?;
+    tx.query("CREATE DOMAIN pool_probe_amount AS numeric(20,8) CHECK (VALUE >= 0)")
+        .statement()
+        .await?;
+    tx.query("CREATE TABLE pool_probe_rows (status pool_probe_status, amount pool_probe_amount)")
+        .statement()
+        .await?;
+    let label = "enabled";
+    let amount = "0.00001230";
+    query!(tx, "INSERT INTO pool_probe_rows VALUES ({label}, {amount})")
+        .insert()
+        .await?;
+    assert_eq!(
+        query!(
+            tx,
+            "SELECT status FROM pool_probe_rows WHERE status = {label}"
+        )
+        .scalar::<ContactStatus>()
+        .await?,
+        Some(ContactStatus::Active)
+    );
+    assert_eq!(
+        tx.query("SELECT amount::text FROM pool_probe_rows")
+            .scalar::<String>()
+            .await?
+            .as_deref(),
+        Some(amount)
+    );
+    assert_eq!(
+        tx.table("pool_probe_rows")
+            .select(["status"])
+            .r#where("status", "=", label)
+            .into_query()
+            .scalar::<ContactStatus>()
+            .await?,
+        Some(ContactStatus::Active)
+    );
+    tx.roll_back(None).await?;
+    assert_eq!(
+        reader
+            .query("SELECT to_regclass('pool_probe_rows')::text")
+            .scalar::<Option<String>>()
+            .await?,
+        Some(None)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn postgres_uncached_rejects_invalid_tls_identity() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_POSTGRES_PGBOUNCER_TLS_REJECT_URL") else {
+        assert!(std::env::var_os("REQUIRE_PGBOUNCER_TLS").is_none());
+        return Ok(());
+    };
+    let root = tempfile::tempdir().unwrap();
+    let repository = Arc::new(Repository::new(configuration(json!({
+        "url": url,
+        "max_connections": 1
+    }))));
+    let connection = DatabaseManager::new(repository, root.path()).connection(None)?;
+    let failure = connection
+        .query("SELECT 1")
+        .scalar::<i32>()
+        .await
+        .unwrap_err();
+    let mut current: &dyn std::error::Error = &failure;
+    loop {
+        if let Some(rustls::Error::InvalidCertificate(certificate)) =
+            current.downcast_ref::<rustls::Error>()
+        {
+            assert!(matches!(
+                certificate,
+                rustls::CertificateError::NotValidForName
+                    | rustls::CertificateError::NotValidForNameContext { .. }
+            ));
+            break;
+        }
+        current = current
+            .downcast_ref::<std::io::Error>()
+            .and_then(|error| {
+                error
+                    .get_ref()
+                    .map(|source| source as &dyn std::error::Error)
+            })
+            .or_else(|| current.source())
+            .unwrap_or_else(|| panic!("TLS 错误应保留证书名称校验失败原因: {current:?}"));
+    }
+    Ok(())
 }
 
 struct ScalarProbe(CommandDefinition);

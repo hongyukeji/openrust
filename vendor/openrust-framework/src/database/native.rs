@@ -122,7 +122,7 @@ impl Pool {
             Self::Mysql(pools) => (pools as &dyn Any)
                 .downcast_ref::<Arc<[sqlx::Pool<DB>]>>()
                 .map(Arc::as_ref),
-            Self::SqlServer(_) => None,
+            Self::NativePostgres(_) | Self::SqlServer(_) => None,
         }
         .ok_or(DatabaseError::UnsupportedOperation(
             "连接与请求的原生 SQLx 驱动不匹配",
@@ -148,7 +148,7 @@ impl PhysicalConnection {
             Self::Sqlite(lease) => &*lease.connection,
             Self::Mysql(lease) => &*lease.connection,
             Self::Postgres(lease, _) => &*lease.connection,
-            Self::SqlServer(_) => return None,
+            Self::NativePostgres(_) | Self::SqlServer(_) => return None,
         };
         connection.downcast_ref()
     }
@@ -162,7 +162,7 @@ impl PhysicalConnection {
             Self::Sqlite(lease) => lease,
             Self::Mysql(lease) => lease,
             Self::Postgres(lease, _) => lease,
-            Self::SqlServer(_) => return None,
+            Self::NativePostgres(_) | Self::SqlServer(_) => return None,
         };
         lease.downcast_mut()
     }

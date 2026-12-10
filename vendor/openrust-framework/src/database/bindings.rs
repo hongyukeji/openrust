@@ -1,4 +1,8 @@
-use std::{borrow::Cow, collections::BTreeMap, fmt::Write as _};
+use std::{
+    borrow::Cow,
+    collections::BTreeMap,
+    fmt::{self, Write as _},
+};
 
 use sqlx::Either;
 
@@ -16,6 +20,37 @@ pub enum Bindings<'a> {
     Named(&'a [(&'a str, Value)]),
     /// SQLx 参数的诊断信息。实际编码参数保留在类型化查询中。
     Typed(&'a [TypedQueryBinding]),
+    #[doc(hidden)]
+    NativePostgres(&'a NativePostgresBindings<'a>),
+}
+
+pub struct NativePostgresBindings<'a> {
+    values: &'a [Value],
+    types: &'a [Option<tokio_postgres::types::Type>],
+    diagnostic: &'a [TypedQueryBinding],
+}
+
+impl fmt::Debug for NativePostgresBindings<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_tuple("NativePostgresBindings")
+            .field(&self.diagnostic)
+            .finish()
+    }
+}
+
+impl<'a> NativePostgresBindings<'a> {
+    pub(super) fn new(
+        values: &'a [Value],
+        types: &'a [Option<tokio_postgres::types::Type>],
+        diagnostic: &'a [TypedQueryBinding],
+    ) -> Self {
+        Self {
+            values,
+            types,
+            diagnostic,
+        }
+    }
 }
 
 impl<'a> From<&'a [Value]> for Bindings<'a> {
@@ -37,11 +72,24 @@ impl<'a> From<&'a Vec<Value>> for Bindings<'a> {
 }
 
 impl<'a> Bindings<'a> {
+    pub(super) fn diagnostic(self) -> Self {
+        match self {
+            Self::NativePostgres(bindings) => Self::Typed(bindings.diagnostic),
+            bindings => bindings,
+        }
+    }
+
     pub(super) fn prepare(self, sql: &'a str, mysql: bool) -> DatabaseResult<PreparedBindings<'a>> {
         match self {
             Self::Positional(values) => Ok(PreparedBindings {
                 sql: Cow::Borrowed(sql),
                 values: Either::Left(values),
+                native_types: &[],
+            }),
+            Self::NativePostgres(bindings) => Ok(PreparedBindings {
+                sql: Cow::Borrowed(sql),
+                values: Either::Left(bindings.values),
+                native_types: bindings.types,
             }),
             Self::Named(values) => prepare_named(
                 sql,
@@ -57,7 +105,9 @@ impl<'a> Bindings<'a> {
 
     pub(super) fn prepare_postgres(self, sql: &'a str) -> DatabaseResult<PreparedBindings<'a>> {
         match self {
-            Self::Positional(_) => self.prepare(sql, false).map(PreparedBindings::postgres),
+            Self::Positional(_) | Self::NativePostgres(_) => {
+                self.prepare(sql, false).map(PreparedBindings::postgres)
+            }
             Self::Named(values) => prepare_named(
                 sql,
                 values.iter().map(|(key, value)| (*key, value)),
@@ -75,6 +125,7 @@ impl<'a> Bindings<'a> {
 pub(super) struct PreparedBindings<'a> {
     pub(super) sql: Cow<'a, str>,
     values: Either<&'a [Value], Vec<&'a Value>>,
+    pub(super) native_types: &'a [Option<tokio_postgres::types::Type>],
 }
 
 impl<'a> PreparedBindings<'a> {
@@ -381,6 +432,7 @@ fn prepare_named<'a>(
     Ok(PreparedBindings {
         sql: query.into(),
         values: Either::Right(values),
+        native_types: &[],
     })
 }
 

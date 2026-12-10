@@ -36,6 +36,7 @@ mod migration_service_provider;
 pub mod migrations;
 pub use openrust_routing_macros::migrations;
 mod native;
+mod postgres_native;
 pub mod query;
 mod query_log;
 pub mod schema;
@@ -237,6 +238,10 @@ pub enum DatabaseError {
         operation: &'static str,
         source: sqlx::Error,
     },
+    Postgres {
+        operation: &'static str,
+        source: tokio_postgres::Error,
+    },
     SqlServer {
         operation: &'static str,
         source: tiberius::error::Error,
@@ -424,7 +429,9 @@ impl std::fmt::Display for DatabaseError {
             Self::Unavailable(_) => {
                 formatter.write_str("application database manager is unavailable")
             }
-            Self::Driver { operation, .. } | Self::SqlServer { operation, .. } => {
+            Self::Driver { operation, .. }
+            | Self::Postgres { operation, .. }
+            | Self::SqlServer { operation, .. } => {
                 write!(formatter, "database {operation} failed")
             }
         }
@@ -448,6 +455,7 @@ impl std::error::Error for DatabaseError {
             }
             Self::CompiledSeederFailed { source, .. } => Some(source.as_ref()),
             Self::Driver { source, .. } => Some(source),
+            Self::Postgres { source, .. } => Some(source),
             Self::SqlServer { source, .. } => Some(source),
             Self::FakerIo(source) => Some(source),
             Self::AfterCommit { source } | Self::AfterRollback { source } => Some(source.as_ref()),

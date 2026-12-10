@@ -1036,6 +1036,9 @@ pub(super) fn is_unique_violation(error: &DatabaseError) -> bool {
         DatabaseError::Driver { source, .. } => source
             .as_database_error()
             .is_some_and(|error| error.is_unique_violation()),
+        DatabaseError::Postgres { source, .. } => {
+            source.code() == Some(&tokio_postgres::error::SqlState::UNIQUE_VIOLATION)
+        }
         DatabaseError::SqlServer { source, .. } => matches!(source.code(), Some(2601 | 2627)),
         _ => false,
     }

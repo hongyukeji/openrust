@@ -135,6 +135,20 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 
 PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Decimal 的驱动改动各自保留逐项验收状态。
 
+### PostgreSQL 语句缓存与事务池
+
+基于 OpenRust `3c588e072`。Laravel Rust v0.3.0 在缓存容量为零时使用 `tokio-postgres` 的 `query_typed_raw`，同一批协议消息发送无名 Parse、Bind 与 Execute。现有 OpenRust 的托管 `Query` 和位置参数查询使用 SQLx。SQLx 的无缓存设置控制客户端缓存，`prepare_with` 仍创建命名语句，且准备与执行之间有协议同步边界。旧版实现未找到对应的无名执行路径。 [固定上游驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs) · [PgBouncer 命名语句配置](https://www.pgbouncer.org/config.html#max_prepared_statements)
+
+WSL2 Linux x86_64、Rust 1.95.0、Docker PostgreSQL 18 与 PgBouncer 1.25.2 事务池。关闭命名语句跟踪后，`postgres_uncached_queries_share_pgbouncer_backend` 在两个框架连接复用一个服务端连接时复现 `prepared statement "sqlx_s_1" already exists`。`tokio-postgres` 0.7.18 的独立协议验证在同一配置下完成 48 次写入，并实测无命名语句、枚举和域文本绑定、可空枚举及非法标签 SQLSTATE `22P02`。日志在 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-pooler-v030-regression.log` 和 `postgres-native-probe/pgbouncer.log`。
+
+工作区候选已把 `statement_cache_capacity=0` 接到原生协议。通过构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_scalar_derives --no-run`，原 PgBouncer 定向用例通过，覆盖两个框架连接复用同一后端、事务内枚举和域绑定及回滚。SQLite、Docker MySQL、直连 PostgreSQL 和独立 Artisan 的既有标量用例共 4 项通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-native-v030-`。WSL 构建卷空间不足时持锁回收旧路由测试二进制，卷内可用空间由 1.7 MiB 恢复至 1.7 GiB 后重编。
+
+TLS 使用与固定上游相同的 `tokio-postgres-rustls`。本机 PgBouncer 在关闭命名语句跟踪时通过 `disable`、`prefer`、`require`、`verify-ca` 和 `verify-full` 五种事务查询。以仅带 `localhost` 的证书连接 IP，在 `verify-full` 时得到证书名称校验失败。三语站点构建和两种部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-tls-v030-`。 [固定上游 TLS 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/tls.rs)
+
+PgBouncer 实测通过类型化整数空值、精确小数、`bind_visible`、隐藏参数诊断和查询构建器。随后独立 Artisan 在复用同一后端时复现 `prepared statement "s0" already exists`，服务端日志指向驱动的自定义类型目录查询。使用本地固定的 [tokio-postgres 补丁](../../../vendor/tokio-postgres/OPENRUST.md) 将目录查询切到无名协议，并提供只描述投影的无名语句。两个独立的驱动探针复用同一 PostgreSQL 后端，均读回了自定义枚举类型、空结果投影和无执行的描述结果，并确认具名语句数量为零。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-catalog-v030-`。
+
+修复后使用锁定依赖构建 `database_scalar_derives`，PgBouncer 功能、TLS 拒绝错误主机名及独立 Artisan 共 3 项通过。SQLite、Docker MySQL 和直连 PostgreSQL 的同套件共 4 项通过。三语站点构建、两种部署路径的 6 项浏览器检查、Rust 格式和 Git 差异检查通过。`TypedConnection<Postgres>` 继续使用缓存容量大于零的直连端点，默认缓存驱动及其他数据库的迁移仍作为后续功能簇。
+
 ### PostgreSQL 原生枚举
 
 基于 `b2282b8dc`，托管查询将 `#[derive(Enum)]` 的 Serde 标签交给 PostgreSQL 按上下文推断参数类型，支持直接写入和比较原生枚举列。中立行按列类型将原生枚举解码为标签，普通查询可读为 `String`，托管查询也可解码为 Rust 枚举。旧版 `origin/v0.x` 对原生枚举已有标签读取特判。上游使用原生驱动的文本绑定格式，支持普通字符串直接绑定到枚举及其他扩展类型。托管 SQL 的通用字符串绑定和原生域留在驱动迁移时复核。 [固定上游 PostgreSQL 驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs) · [固定上游查询测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_queries.rs)

@@ -4,8 +4,8 @@ use futures_util::TryStreamExt as _;
 use sqlx::{Database, MySql, Postgres, SqlSafeStr, Sqlite};
 
 use crate::database::{
-    Connection, DatabaseCursor, DatabaseError, DatabaseResult, Db, Row, Transaction,
-    TypedConnection, Value, events::TypedQueryBinding,
+    Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseResult, Db, Row, Transaction,
+    TypedConnection, Value, bindings::NativePostgresBindings, events::TypedQueryBinding,
 };
 
 use super::{Source, TypedQuery};
@@ -112,6 +112,7 @@ pub struct Query<'a>(QueryState<'a>);
 #[derive(Debug)]
 enum QueryState<'a> {
     Postgres(TypedQuery<'a, Postgres>),
+    NativePostgres(TypedQuery<'a, Postgres>),
     MySql(TypedQuery<'a, MySql>),
     Sqlite(TypedQuery<'a, Sqlite>),
     Failed(DatabaseError),
@@ -138,7 +139,7 @@ impl<'a> From<TypedQuery<'a, Sqlite>> for Query<'a> {
 macro_rules! dispatch {
     ($source:expr, $query:ident => $run:expr, $error:ident => $failure:expr) => {
         match $source {
-            QueryState::Postgres($query) => $run,
+            QueryState::Postgres($query) | QueryState::NativePostgres($query) => $run,
             QueryState::MySql($query) => $run,
             QueryState::Sqlite($query) => $run,
             QueryState::Failed($error) => $failure,
@@ -154,6 +155,11 @@ impl<'a> Query<'a> {
     #[track_caller]
     fn new(source: Source<'a>, sql: impl SqlSafeStr) -> Self {
         match source.connection().get_driver_name() {
+            "pgsql" if source.connection().uses_native_postgres() => {
+                let mut query = TypedQuery::<Postgres>::new(source, sql);
+                query.positional = Some(Vec::new());
+                Self(QueryState::NativePostgres(query))
+            }
             "pgsql" => TypedQuery::<Postgres>::new(source, sql).into(),
             "mysql" | "mariadb" => TypedQuery::<MySql>::new(source, sql).into(),
             "sqlite" => TypedQuery::<Sqlite>::new(source, sql).into(),
@@ -168,7 +174,10 @@ impl<'a> Query<'a> {
         values: Vec<Value>,
     ) -> Self {
         let mut query = Self::new(source, sqlx::AssertSqlSafe(sql));
-        if !matches!(query.0, QueryState::Postgres(_)) {
+        if !matches!(
+            query.0,
+            QueryState::Postgres(_) | QueryState::NativePostgres(_)
+        ) {
             for value in &values {
                 query = query.bind(value);
             }
@@ -198,17 +207,23 @@ impl<'a> Query<'a> {
     }
 
     /// 绑定下一个位置参数，诊断中只记录参数类型。
-    pub fn bind(self, value: impl QueryParameter) -> Self {
-        self.bind_parameter(value.query_value(), false)
+    pub fn bind<T: QueryParameter>(self, value: T) -> Self {
+        self.bind_parameter(value.query_value(), std::any::type_name::<T>(), false)
     }
 
     /// 绑定下一个位置参数，并在查询诊断中记录该值。
-    pub fn bind_visible(self, value: impl QueryParameter) -> Self {
-        self.bind_parameter(value.query_value(), true)
+    pub fn bind_visible<T: QueryParameter>(self, value: T) -> Self {
+        self.bind_parameter(value.query_value(), std::any::type_name::<T>(), true)
     }
 
-    fn bind_parameter(mut self, value: QueryValue<'_>, visible: bool) -> Self {
-        if let QueryState::Postgres(query) = &mut self.0
+    fn bind_parameter(
+        mut self,
+        value: QueryValue<'_>,
+        type_name: &'static str,
+        visible: bool,
+    ) -> Self {
+        let native = matches!(self.0, QueryState::NativePostgres(_));
+        if let QueryState::Postgres(query) | QueryState::NativePostgres(query) = &mut self.0
             && let Some(values) = &mut query.positional
         {
             if query.report_positional {
@@ -220,12 +235,21 @@ impl<'a> Query<'a> {
                     }));
                 query.report_positional = false;
             }
+            let postgres_type = native.then(|| value.postgres_type()).flatten();
             match value.into_positional() {
                 Ok(value) => {
                     query.bindings.push(TypedQueryBinding {
-                        type_name: std::any::type_name::<Value>(),
+                        type_name: if native {
+                            type_name
+                        } else {
+                            std::any::type_name::<Value>()
+                        },
                         value: visible.then(|| format!("{value:?}")),
                     });
+                    if native {
+                        query.native_postgres_types.resize(values.len(), None);
+                        query.native_postgres_types.push(postgres_type);
+                    }
                     values.push(value);
                 }
                 Err(error) if query.arguments.is_ok() => {
@@ -247,27 +271,61 @@ impl<'a> Query<'a> {
 
     #[doc(hidden)]
     pub fn __finish_template(self, sql: impl SqlSafeStr, empty: bool) -> Self {
-        dispatch!(self.0, query => query.__finish_template(sql, empty).into(), error => Self::failed(error))
+        match self.0 {
+            QueryState::NativePostgres(query) => Self(QueryState::NativePostgres(
+                query.__finish_template(sql, empty),
+            )),
+            state => {
+                dispatch!(state, query => query.__finish_template(sql, empty).into(), error => Self::failed(error))
+            }
+        }
     }
 
     pub fn use_write_connection(self) -> Self {
-        dispatch!(self.0, query => query.use_write_connection().into(), error => Self::failed(error))
+        match self.0 {
+            QueryState::NativePostgres(query) => {
+                Self(QueryState::NativePostgres(query.use_write_connection()))
+            }
+            state => {
+                dispatch!(state, query => query.use_write_connection().into(), error => Self::failed(error))
+            }
+        }
     }
 
     pub fn retry_on_lost_connection(self) -> Self {
-        dispatch!(self.0, query => query.retry_on_lost_connection().into(), error => Self::failed(error))
+        match self.0 {
+            QueryState::NativePostgres(query) => {
+                Self(QueryState::NativePostgres(query.retry_on_lost_connection()))
+            }
+            state => {
+                dispatch!(state, query => query.retry_on_lost_connection().into(), error => Self::failed(error))
+            }
+        }
     }
 
     pub async fn select(self) -> DatabaseResult<Vec<Row>> {
-        dispatch!(self.0, query => Ok(query.select().await?.into_iter().map(Row::from_driver).collect()), error => Err(error))
+        match self.0 {
+            QueryState::NativePostgres(query) => query.select_native_postgres(false).await,
+            state => {
+                dispatch!(state, query => Ok(query.select().await?.into_iter().map(Row::from_driver).collect()), error => Err(error))
+            }
+        }
     }
 
     pub(in crate::database) async fn column_names(self) -> DatabaseResult<Vec<String>> {
-        dispatch!(self.0, query => query.column_names().await, error => Err(error))
+        match self.0 {
+            QueryState::NativePostgres(query) => query.column_names_native_postgres().await,
+            state => dispatch!(state, query => query.column_names().await, error => Err(error)),
+        }
     }
 
     pub async fn select_one(self) -> DatabaseResult<Option<Row>> {
-        dispatch!(self.0, query => Ok(query.select_one().await?.map(Row::from_driver)), error => Err(error))
+        match self.0 {
+            QueryState::NativePostgres(query) => query.select_one_native_postgres().await,
+            state => {
+                dispatch!(state, query => Ok(query.select_one().await?.map(Row::from_driver)), error => Err(error))
+            }
+        }
     }
 
     pub async fn scalar<T: QueryDecode>(self) -> DatabaseResult<Option<T>> {
@@ -275,30 +333,72 @@ impl<'a> Query<'a> {
     }
 
     pub async fn statement(self) -> DatabaseResult<QueryResult> {
-        dispatch!(self.0, query => query.statement().await.map(Into::into), error => Err(error))
+        match self.0 {
+            QueryState::NativePostgres(query) => query.execute_native_postgres(false).await,
+            state => {
+                dispatch!(state, query => query.statement().await.map(Into::into), error => Err(error))
+            }
+        }
     }
 
     pub async fn unprepared(self) -> DatabaseResult<QueryResult> {
-        dispatch!(self.0, query => query.unprepared().await.map(Into::into), error => Err(error))
+        match self.0 {
+            QueryState::NativePostgres(query) => query.execute_native_postgres(true).await,
+            state => {
+                dispatch!(state, query => query.unprepared().await.map(Into::into), error => Err(error))
+            }
+        }
     }
 
     pub async fn insert(self) -> DatabaseResult<QueryResult> {
-        dispatch!(self.0, query => query.insert().await.map(Into::into), error => Err(error))
+        match self.0 {
+            QueryState::NativePostgres(query) => query.execute_native_postgres(false).await,
+            state => {
+                dispatch!(state, query => query.insert().await.map(Into::into), error => Err(error))
+            }
+        }
     }
 
     pub async fn insert_returning_id(self) -> DatabaseResult<Option<i64>> {
-        dispatch!(self.0, query => query.insert_returning_id().await, error => Err(error))
+        match self.0 {
+            QueryState::NativePostgres(query) => query
+                .select_native_postgres(true)
+                .await?
+                .first()
+                .map(|row| row.try_get(0_usize))
+                .transpose(),
+            state => {
+                dispatch!(state, query => query.insert_returning_id().await, error => Err(error))
+            }
+        }
     }
 
     pub async fn update(self) -> DatabaseResult<u64> {
-        dispatch!(self.0, query => query.update().await, error => Err(error))
+        match self.0 {
+            QueryState::NativePostgres(query) => {
+                Ok(query.execute_native_postgres(false).await?.rows_affected())
+            }
+            state => dispatch!(state, query => query.update().await, error => Err(error)),
+        }
     }
 
     pub async fn delete(self) -> DatabaseResult<u64> {
-        dispatch!(self.0, query => query.delete().await, error => Err(error))
+        match self.0 {
+            QueryState::NativePostgres(query) => {
+                Ok(query.execute_native_postgres(false).await?.rows_affected())
+            }
+            state => dispatch!(state, query => query.delete().await, error => Err(error)),
+        }
     }
 
     pub async fn select_result_sets(self) -> DatabaseResult<Vec<ResultSet>> {
+        if let QueryState::NativePostgres(query) = self.0 {
+            let rows = query.select_native_postgres(false).await?;
+            return Ok(vec![ResultSet {
+                result: postgres_result(rows.len() as u64),
+                rows,
+            }]);
+        }
         dispatch!(self.0, query => Ok(query.select_result_sets().await?.into_iter().map(|set| ResultSet {
             rows: set.rows.into_iter().map(Row::from_driver).collect(),
             result: set.result.into(),
@@ -306,7 +406,12 @@ impl<'a> Query<'a> {
     }
 
     pub fn cursor(self) -> DatabaseCursor<'a, Row> {
-        dispatch!(self.0, query => Box::pin(query.cursor().map_ok(Row::from_driver)), error => Box::pin(futures_util::stream::once(async { Err(error) })))
+        match self.0 {
+            QueryState::NativePostgres(query) => query.cursor_native_postgres(),
+            state => {
+                dispatch!(state, query => Box::pin(query.cursor().map_ok(Row::from_driver)), error => Box::pin(futures_util::stream::once(async { Err(error) })))
+            }
+        }
     }
 
     pub fn cursor_as<T: FromRow + Send + 'a>(self) -> DatabaseCursor<'a, T> {
@@ -350,11 +455,17 @@ macro_rules! rows {
         impl Query<'_> {
             $(
                 pub async fn $first(self) -> DatabaseResult<Option<Row>> {
-                    dispatch!(self.0, query => Ok(query.$first().await?.map(Row::from_driver)), error => Err(error))
+                    match self.0 {
+                        QueryState::NativePostgres(query) => Ok(query.select_native_postgres(true).await?.into_iter().next()),
+                        state => dispatch!(state, query => Ok(query.$first().await?.map(Row::from_driver)), error => Err(error)),
+                    }
                 }
 
                 pub async fn $all(self) -> DatabaseResult<Vec<Row>> {
-                    dispatch!(self.0, query => Ok(query.$all().await?.into_iter().map(Row::from_driver).collect()), error => Err(error))
+                    match self.0 {
+                        QueryState::NativePostgres(query) => query.select_native_postgres(true).await,
+                        state => dispatch!(state, query => Ok(query.$all().await?.into_iter().map(Row::from_driver).collect()), error => Err(error)),
+                    }
                 }
 
                 pub async fn $first_as<T: FromRow>(self) -> DatabaseResult<Option<T>> {
@@ -401,6 +512,148 @@ impl Query<'_> {
     pub async fn select_one_as<T: FromRow>(self) -> DatabaseResult<Option<T>> {
         let map = self.row_mapper::<T>();
         self.select_one().await?.as_ref().map(map).transpose()
+    }
+}
+
+struct NativeParameters {
+    values: Vec<Value>,
+    types: Vec<Option<tokio_postgres::types::Type>>,
+    diagnostics: Vec<TypedQueryBinding>,
+    report_positional: bool,
+}
+
+impl NativeParameters {
+    fn arguments(&self) -> NativePostgresBindings<'_> {
+        NativePostgresBindings::new(&self.values, &self.types, &self.diagnostics)
+    }
+
+    fn bindings<'a>(&'a self, arguments: &'a NativePostgresBindings<'a>) -> Bindings<'a> {
+        if self.report_positional {
+            Bindings::Positional(&self.values)
+        } else {
+            Bindings::NativePostgres(arguments)
+        }
+    }
+}
+
+impl<'a> TypedQuery<'a, Postgres> {
+    fn into_native_parts(
+        self,
+    ) -> DatabaseResult<(Source<'a>, sqlx::SqlStr, NativeParameters, bool)> {
+        self.arguments
+            .map_err(DatabaseError::driver("bind typed query"))?;
+        Ok((
+            self.source,
+            self.sql,
+            NativeParameters {
+                values: self.positional.expect("原生查询持有中立参数"),
+                types: self.native_postgres_types,
+                diagnostics: self.bindings,
+                report_positional: self.report_positional,
+            },
+            self.force_writer,
+        ))
+    }
+
+    async fn select_native_postgres(self, returning: bool) -> DatabaseResult<Vec<Row>> {
+        let (source, sql, parameters, force_writer) = self.into_native_parts()?;
+        let arguments = parameters.arguments();
+        let values = parameters.bindings(&arguments);
+        let sql = sql.as_str();
+        match source {
+            Source::Connection(connection) if returning => {
+                connection.insert_returning(sql, values).await
+            }
+            Source::Connection(connection) if force_writer => {
+                connection.select_from_write_connection(sql, values).await
+            }
+            Source::Connection(connection) => connection.select(sql, values).await,
+            Source::Transaction(transaction) if returning => {
+                transaction.insert_returning(sql, values).await
+            }
+            Source::Transaction(transaction) => transaction.select(sql, values).await,
+        }
+    }
+
+    async fn select_one_native_postgres(self) -> DatabaseResult<Option<Row>> {
+        let (source, sql, parameters, force_writer) = self.into_native_parts()?;
+        let arguments = parameters.arguments();
+        let values = parameters.bindings(&arguments);
+        let sql = sql.as_str();
+        match source {
+            Source::Connection(connection) => {
+                connection
+                    .select_one_with_role(sql, values, !force_writer)
+                    .await
+            }
+            Source::Transaction(transaction) => transaction.select_one(sql, values).await,
+        }
+    }
+
+    async fn column_names_native_postgres(self) -> DatabaseResult<Vec<String>> {
+        let (source, sql, parameters, force_writer) = self.into_native_parts()?;
+        let arguments = parameters.arguments();
+        let values = parameters.bindings(&arguments);
+        let sql = sql.as_str();
+        match source {
+            Source::Connection(connection) => {
+                connection
+                    .postgres_projection_names(sql, values, !force_writer)
+                    .await
+            }
+            Source::Transaction(transaction) => {
+                transaction.postgres_projection_names(sql, values).await
+            }
+        }
+    }
+
+    async fn execute_native_postgres(self, unprepared: bool) -> DatabaseResult<QueryResult> {
+        let (source, sql, parameters, _) = self.into_native_parts()?;
+        if unprepared && !parameters.values.is_empty() {
+            return Err(DatabaseError::InvalidQuery("非预备查询不接受绑定参数"));
+        }
+        let arguments = parameters.arguments();
+        let values = parameters.bindings(&arguments);
+        let sql = sql.as_str();
+        let affected = match source {
+            Source::Connection(connection) if unprepared => {
+                connection.unprepared(sql).await?;
+                0
+            }
+            Source::Transaction(transaction) if unprepared => {
+                transaction.unprepared(sql).await?;
+                0
+            }
+            Source::Connection(connection) => connection.affecting_statement(sql, values).await?,
+            Source::Transaction(transaction) => {
+                transaction.affecting_statement(sql, values).await?
+            }
+        };
+        Ok(postgres_result(affected))
+    }
+
+    fn cursor_native_postgres(self) -> DatabaseCursor<'a, Row> {
+        Box::pin(async_stream::try_stream! {
+            let (source, sql, parameters, force_writer) = self.into_native_parts()?;
+            let arguments = parameters.arguments();
+            let values = parameters.bindings(&arguments);
+            let sql = sql.as_str();
+            let mut source = source;
+            let mut cursor = match &mut source {
+                Source::Connection(connection) => connection.cursor_with_mode(sql, values, force_writer),
+                Source::Transaction(transaction) => transaction.cursor(sql, values),
+            };
+            while let Some(row) = cursor.try_next().await? {
+                yield row;
+            }
+        })
+    }
+}
+
+fn postgres_result(rows_affected: u64) -> QueryResult {
+    QueryResult {
+        rows_affected,
+        last_insert_id: None,
     }
 }
 

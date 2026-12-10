@@ -62,9 +62,12 @@ pub(crate) fn parse(config: Value) -> DatabaseResult<Map<String, Value>> {
     }
     for (key, value) in url.query_pairs() {
         let key = match key.as_ref() {
+            "ssl_mode" | "ssl-mode" if driver == "pgsql" => "sslmode".into(),
+            "ssl_ca" | "ssl-ca" if driver == "pgsql" => "sslrootcert".into(),
             "ssl-mode" => "ssl_mode".into(),
             "ssl-ca" => "ssl_ca".into(),
             "socket" => "unix_socket".into(),
+            "statement-cache-capacity" if driver == "pgsql" => "statement_cache_capacity".into(),
             _ => key,
         };
         let value = match key.as_ref() {
@@ -72,6 +75,11 @@ pub(crate) fn parse(config: Value) -> DatabaseResult<Map<String, Value>> {
                 value
                     .parse::<u64>()
                     .map_err(|_| DatabaseError::InvalidConfiguration("url query"))?,
+            ),
+            "statement_cache_capacity" if driver == "pgsql" => Value::from(
+                value
+                    .parse::<u64>()
+                    .map_err(|_| DatabaseError::InvalidConfiguration("statement_cache_capacity"))?,
             ),
             "strict" => Value::from(
                 value
