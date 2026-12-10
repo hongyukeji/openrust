@@ -1114,6 +1114,20 @@ async fn finish_postgres_cursor_declaration(
 
 macro_rules! observed_query {
     ($connection:ident, $sql:ident, $bindings:expr, $read:expr,
+      |$physical:ident, $values:ident| $operation:expr, $preview:expr, $before:expr, $after:expr) => {
+        observed_query!(
+            $connection,
+            $sql,
+            $bindings,
+            $read,
+            true,
+            |$physical, $values| $operation,
+            $preview,
+            $before,
+            $after
+        )
+    };
+    ($connection:ident, $sql:ident, $bindings:expr, $read:expr, $retry:expr,
       |$physical:ident, $values:ident| $operation:expr, $preview:expr, $before:expr, $after:expr) => {{
         let $values: Bindings<'_> = $bindings.into();
         let mut joined = transaction::joined(Some($connection))?;
@@ -1163,11 +1177,12 @@ macro_rules! observed_query {
                             break Ok::<_, DatabaseError>(result);
                         }
                         Err(error)
-                            if $connection.retry_lost_connection(
-                                generation.as_ref(),
-                                &error,
-                                &mut replayed,
-                            ) => {}
+                            if $retry
+                                && $connection.retry_lost_connection(
+                                    generation.as_ref(),
+                                    &error,
+                                    &mut replayed,
+                                ) => {}
                         Err(error) => break Err(error),
                     }
                 }
@@ -1974,6 +1989,29 @@ impl Connection {
             || (),
             |rows: &Vec<Row>| {
                 if !rows.is_empty() {
+                    self.set_record_modification_state(true);
+                }
+            }
+        )
+    }
+
+    pub(crate) async fn reserve_queue_job(
+        &self,
+        sql: &str,
+        bindings: &[Value],
+    ) -> DatabaseResult<Option<Row>> {
+        observed_query!(
+            self,
+            sql,
+            bindings,
+            false,
+            // 连接中断时，预约可能已在服务端提交。重放可能再领取一条任务。
+            false,
+            |physical, values| physical.select_one(sql, values),
+            None,
+            || (),
+            |row: &Option<Row>| {
+                if row.is_some() {
                     self.set_record_modification_state(true);
                 }
             }

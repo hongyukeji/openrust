@@ -118,22 +118,23 @@ impl DatabaseQueue {
             "queue = ? and ((reserved_at is null and available_at <= {clock}) or reserved_at <= {clock} - ?)"
         );
         let bindings = [Value::from(queue), self.retry_after.into()];
-        let row = if self.connection.is_sqlite() {
-            // One write statement prevents a deferred read transaction from racing an upgrade.
+        let returns_updated_attempts = self.connection.is_sqlite() || self.connection.is_postgres();
+        let row = if returns_updated_attempts {
+            let lock = if self.connection.is_postgres() {
+                " for update skip locked"
+            } else {
+                ""
+            };
             let sql = format!(
-                "update {table} set reserved_at = {clock}, attempts = attempts + 1 where id = (select id from {table} where {ready} order by id limit 1) returning id, payload, attempts"
+                "update {table} set reserved_at = {clock}, attempts = attempts + 1 where id = (select id from {table} where {ready} order by id limit 1{lock}) returning id, payload, attempts"
             );
             self.connection
-                .select_from_write_connection(&sql, &bindings)
+                .reserve_queue_job(&sql, &bindings)
                 .await
                 .map_err(backend)?
-                .into_iter()
-                .next()
         } else {
             let mut transaction = self.connection.begin_transaction().await.map_err(backend)?;
-            let lock = if self.connection.is_postgres() {
-                "for update skip locked"
-            } else if self.connection.is_mariadb() {
+            let lock = if self.connection.is_mariadb() {
                 "for update /*M!100600 skip locked */"
             } else {
                 // MySQL evaluates the versioned clause on the server that owns this transaction.
@@ -173,7 +174,7 @@ impl DatabaseQueue {
         let payload = Payload::decode(&raw)?;
         let id = field(&row, "id")?.clone();
         let previous = number(field(&row, "attempts")?)?;
-        let attempts = if self.connection.is_sqlite() {
+        let attempts = if returns_updated_attempts {
             previous
         } else {
             previous.checked_add(1).ok_or(QueueError::InvalidPayload)?

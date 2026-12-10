@@ -477,7 +477,8 @@ async fn verify_database(db_config: Value) {
     db.get_schema_builder()
         .create(&table, |table| {
             table.id();
-            table.string("queue", 255).index();
+            table.string("queue", 255);
+            table.index(&["queue", "id"], None);
             table.long_text("payload");
             table.unsigned_integer("attempts");
             table.unsigned_big_integer("reserved_at").nullable();
@@ -800,6 +801,64 @@ async fn verify_database(db_config: Value) {
     retried.delete().await.unwrap();
     verify_relative_retry_batch(&worker_app, address, queue.as_ref(), "database").await;
     assert_eq!(failures.all().await.unwrap().len(), 1);
+    if db.get_driver_name() == "pgsql" {
+        let mut first_id = None;
+        for user_id in [101, 102] {
+            let DispatchResult::Queued(id) = manager
+                .dispatch(
+                    Payload::new(JOB, json!({"user_id": user_id})).unwrap(),
+                    DispatchOptions {
+                        queue: Some("locked-head".into()),
+                        ..Default::default()
+                    },
+                    None,
+                )
+                .await
+                .unwrap()
+            else {
+                panic!("预期数据库队列返回任务 ID");
+            };
+            first_id.get_or_insert(id.parse::<i64>().unwrap());
+        }
+        let mut lock = db.begin_transaction().await.unwrap();
+        assert_eq!(
+            lock.scalar(
+                &format!("select id from {table} where id = ? for update"),
+                &[first_id.unwrap().into()],
+            )
+            .await
+            .unwrap(),
+            first_id.unwrap().into()
+        );
+
+        let run_worker = || {
+            worker_app.scope(async {
+                let (status, _) = Artisan::call_captured(
+                    "queue:work",
+                    &[
+                        "database".into(),
+                        "--queue=locked-head".into(),
+                        "--once".into(),
+                    ],
+                )
+                .await
+                .unwrap();
+                assert_eq!(status, 0);
+            })
+        };
+        timeout(Duration::from_secs(5), run_worker()).await.unwrap();
+        assert_eq!(
+            handler.0.lock().unwrap().last().unwrap(),
+            &("locked-head".into(), 1, 102)
+        );
+        lock.roll_back(None).await.unwrap();
+        timeout(Duration::from_secs(5), run_worker()).await.unwrap();
+        assert_eq!(
+            handler.0.lock().unwrap().last().unwrap(),
+            &("locked-head".into(), 1, 101)
+        );
+        assert_eq!(queue.size(Some("locked-head")).await.unwrap(), 0);
+    }
     server.abort();
     db.get_schema_builder()
         .drop_if_exists(&batch_table)

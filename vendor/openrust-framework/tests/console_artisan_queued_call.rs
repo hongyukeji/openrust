@@ -4,7 +4,7 @@ use openrust::{
     config::{ConfigError, Environment},
     console::{AsyncCommandCallback, ConsoleError},
     contracts::foundation::Application as _,
-    database::migrations::MigrationEntry,
+    database::{Db, migrations::MigrationEntry},
     foundation::{Application, configuration::Routing},
     support::facades::{Artisan, Route},
 };
@@ -63,7 +63,7 @@ fn config(root: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, Confi
     Ok(BTreeMap::from([
         (
             "app".into(),
-            json!({"name":"Queued Artisan","key":"a".repeat(32)}),
+            json!({"name":"Queued Artisan","key":"a".repeat(32),"locale":"en","fallback_locale":"en"}),
         ),
         (
             "cache".into(),
@@ -228,7 +228,25 @@ async fn actual_http_dispatch_and_independent_worker_keep_queue_arguments_and_de
         if backend != "redis" {
             artisan(root.path(), "migrate");
         }
-        let app = app(root.path());
+        let mut app = app(root.path());
+        if backend != "redis" {
+            app.boot().await.unwrap();
+            app.scope(async {
+                let indexes = Db::connection(None)
+                    .unwrap()
+                    .get_schema_builder()
+                    .get_indexes("jobs")
+                    .await
+                    .unwrap();
+                assert!(
+                    indexes.iter().any(|index| {
+                        index.columns == [Some("queue".into()), Some("id".into())] && !index.unique
+                    }),
+                    "{backend}: {indexes:?}"
+                );
+            })
+            .await;
+        }
         let mut kernel = Kernel::new(app);
         kernel.bootstrap().await.unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

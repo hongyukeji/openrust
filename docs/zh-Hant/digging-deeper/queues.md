@@ -190,6 +190,8 @@ pub fn queueable_membership<U: Model, R: Model>() -> QueueablePivot {
 
 應用程式骨架預設使用 `QUEUE_CONNECTION=database`。執行 `./artisan migrate` 建立 `jobs` 資料表。`sync` 立即執行並傳回處理結果，`database` 和 `redis` 將工作加入佇列。連線可以設定預設佇列和 `retry_after`。使用 `Delay::For` 設定相對時長，或使用 `Delay::Until` 指定絕對時間。
 
+預設 `jobs` 資料表使用 `(queue, id)` 索引支援依序領取。在 PostgreSQL 上，Worker 會跳過其他 Worker 鎖定的工作，用一條陳述式領取最早可執行且未鎖定的工作。
+
 持久化連線透過佇列與工作契約提供 `pop`、`delete` 和 `release`。預約到期後可重新領取工作，舊控制代碼無法確認或釋放新預約。Redis 的 `block_for` 以秒為單位，`null` 立即傳回，`0` 持續等待工作。
 
 ### 註冊自訂驅動程式 {#custom-queue-drivers}

@@ -22,8 +22,8 @@ impl Migration for QueueTables {
                         .comment(__("schema.columns.id", &Default::default())?);
                     table
                         .string("queue", None)
-                        .index()
                         .comment(__("schema.columns.queue", &Default::default())?);
+                    table.index(&["queue", "id"], None);
                     table
                         .long_text("payload")
                         .comment(__("schema.columns.payload", &Default::default())?);

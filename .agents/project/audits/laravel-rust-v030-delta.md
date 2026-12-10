@@ -44,7 +44,7 @@
 | [`bafec364`](https://github.com/laravel/rust-framework/commit/bafec36470de8f2823bf9988886192edff41d09b) | Sort a list sent as an object keyed by index once per decode instead of once per reading. (#704) | 待核对 |  |
 | [`6e9fbe65`](https://github.com/laravel/rust-framework/commit/6e9fbe6530c6adac94f2f06605bfdece777a815f) | Offer a placeholder the text that first decoded its type so each later value of it costs no extra reading. (#707) | 待核对 |  |
 | [`ab97e272`](https://github.com/laravel/rust-framework/commit/ab97e27297bcc61aff83cf34a8501bda3bba340d) | Skip settled sequence items and bound retry work in typed decoder (#756) | 待核对 |  |
-| [`abdcdee3`](https://github.com/laravel/rust-framework/commit/abdcdee392f4ab827f102318965c7d58a727ff26) | Index jobs on (queue, id) for ordered PostgreSQL queue polling | 待核对 |  |
+| [`abdcdee3`](https://github.com/laravel/rust-framework/commit/abdcdee392f4ab827f102318965c7d58a727ff26) | Index jobs on (queue, id) for ordered PostgreSQL queue polling | WSL2 定向已验收 | [数据库队列按序领取](#数据库队列按序领取)。 |
 | [`ac8c82a4`](https://github.com/laravel/rust-framework/commit/ac8c82a429f430254b21cc0119b1091a3a7dc809) | Scale JSON key budget with LimitBody, remove quadratic validation path walks, and cap error bytes | 待核对 |  |
 | [`ba5196da`](https://github.com/laravel/rust-framework/commit/ba5196daff1aad3073b2648e571af81d179fa083) | Keep a zero decimal's scale when displaying it | 待核对 |  |
 | [`213c0c6e`](https://github.com/laravel/rust-framework/commit/213c0c6eba5e92397db374d19fed2d7ede859e81) | Make connections sticky by default | WSL2 定向已验收 | 省略 `sticky` 时启用，显式关闭仍然生效。[读写路由与模型创查](#读写路由与模型创查)。 |
@@ -67,7 +67,7 @@
 | [`e8d4bb19`](https://github.com/laravel/rust-framework/commit/e8d4bb19f2340a00d499ca5d8c3a4057b1a238f8) | Require sqlx 0.9.1, so a select * keeps working after a column is added | 待核对 |  |
 | [`5e97599a`](https://github.com/laravel/rust-framework/commit/5e97599a08d77528d186f8e76cde5ffb931f58d0) | Import every row into the search index when indexed() orders the query (#912) | 待核对 |  |
 | [`cda4ae61`](https://github.com/laravel/rust-framework/commit/cda4ae61d473d0524794cf16771954af06d00f10) | Carry the request's CSP nonce on the built-in error pages | 待核对 |  |
-| [`6585b2ae`](https://github.com/laravel/rust-framework/commit/6585b2ae3315c6645a87e2f8e282328859d618fc) | Use SKIP LOCKED in the database queue driver | 待核对 |  |
+| [`6585b2ae`](https://github.com/laravel/rust-framework/commit/6585b2ae3315c6645a87e2f8e282328859d618fc) | Use SKIP LOCKED in the database queue driver | WSL2 定向已验收 | [数据库队列按序领取](#数据库队列按序领取)。 |
 | [`e84397a3`](https://github.com/laravel/rust-framework/commit/e84397a354a69cb85780476354c297c9c561f49f) | Use the PostgreSQL full-text index when mixing text and full_text search fields | 待核对 |  |
 | [`e50393ef`](https://github.com/laravel/rust-framework/commit/e50393ef223370163a1182b1be3c16a99e8fca59) | Apply workflow:cancel's limit to unfinished runs only (#588) | 待核对 |  |
 | [`e95c5c27`](https://github.com/laravel/rust-framework/commit/e95c5c2768fe0720cf6fc3d872114a3951f10648) | Use the chain's connection and queue for batches in a chain (#825) | 待核对 |  |
@@ -150,6 +150,12 @@ PgBouncer 实测通过类型化整数空值、精确小数、`bind_visible`、�
 修复后使用锁定依赖构建 `database_scalar_derives`，PgBouncer 功能、TLS 拒绝错误主机名及独立 Artisan 共 3 项通过。SQLite、Docker MySQL 和直连 PostgreSQL 的同套件共 4 项通过。三语站点构建、两种部署路径的 6 项浏览器检查、Rust 格式和 Git 差异检查通过。`TypedConnection<Postgres>` 继续使用缓存容量大于零的直连端点，默认缓存驱动及其他数据库的迁移仍作为后续功能簇。
 
 本簇提交 `283501502a223dc8e21642889f5e6d438d77cac9` 已推送，经 `git ls-remote origin refs/heads/master` 核实。
+
+### 数据库队列按序领取
+
+基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。
+
+WSL2 Linux x86_64 和 Rust 1.95.0。通过构建守卫执行 `cargo test --locked --offline -p openrust-framework --test queues --test console_artisan_queued_call --no-run`。SQLite、Docker MySQL、Docker PostgreSQL 的 HTTP 队列回归及独立 Artisan 进程均通过。读取实际迁移的数据库目录，三种驱动均存在非唯一 `(queue, id)` 索引。PostgreSQL 在外部事务锁住队首时，从 `queue:work --once` 领取后一条，释放锁后领取原队首，两条各执行一次。三语文档构建和六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/queue-reservation-v030-`。
 
 ### PostgreSQL 原生枚举
 
