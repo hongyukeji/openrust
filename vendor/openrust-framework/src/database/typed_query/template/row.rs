@@ -179,6 +179,11 @@ pub trait QueryDecode: Sized {
     const NULLABLE: bool = false;
 
     fn decode_query_value(value: Value) -> DatabaseResult<Self>;
+
+    #[doc(hidden)]
+    fn decode_sqlite_value(value: Value) -> DatabaseResult<Self> {
+        Self::decode_query_value(value)
+    }
 }
 
 /// 从 SQL 查询读取的行装配一个应用类型。
@@ -211,6 +216,13 @@ impl<T: QueryDecode> QueryDecode for Option<T> {
             return Ok(None);
         }
         T::decode_query_value(value).map(Some)
+    }
+
+    fn decode_sqlite_value(value: Value) -> DatabaseResult<Self> {
+        if value == Value::Null {
+            return Ok(None);
+        }
+        T::decode_sqlite_value(value).map(Some)
     }
 }
 
@@ -352,11 +364,21 @@ impl QueryDecode for Decimal {
             Value::Text(text) => text.parse().map_err(|_| invalid::<Self>()),
             Value::Integer(number) => Ok(number.into()),
             Value::Unsigned(number) => Ok(number.into()),
-            // SQLite 的十进制列会把带小数的值存为 REAL。
             Value::Real(number) if number.is_finite() => {
                 number.to_string().parse().map_err(|_| invalid::<Self>())
             }
             _ => Err(invalid::<Self>()),
+        }
+    }
+
+    fn decode_sqlite_value(value: Value) -> DatabaseResult<Self> {
+        match value {
+            // SQLite 的数值亲和性和 SQL 算术会把带小数的值存为 REAL。
+            Value::Real(number) if number.is_finite() => format!("{number:.14e}")
+                .parse::<Self>()
+                .map(|decimal| decimal.normalized())
+                .map_err(|_| invalid::<Self>()),
+            value => Self::decode_query_value(value),
         }
     }
 }

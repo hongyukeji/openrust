@@ -81,6 +81,8 @@ docker build --platform linux/amd64 -t openrust/mysql57-ecdhe docker/mysql57-ecd
 
 `Db::connection(Some("name"))` 解析具名连接并共享应用内的连接池。查询异步执行，参数使用带类型的值。MySQL 的无符号整数和定点小数保留完整精度，定点小数结果以文本表示。
 
+SQLite 查询返回 `REAL` 时，读取为 `Decimal` 会舍入到 15 位有效数字并移除尾随零，避免 `0.1 + 0.2` 等结果携带二进制浮点误差。SQLite 文本和整数保留其十进制精度。
+
 ```rust
 use openrust::{config::Repository, database::{DatabaseManager, Value}};
 use std::sync::Arc;

@@ -233,7 +233,7 @@ impl CursorValueKind {
 
 /// Ordered columns from a query. Repeated column names are preserved.
 #[derive(Clone)]
-pub struct Row(RowStorage);
+pub struct Row(RowStorage, bool);
 
 #[derive(Clone)]
 enum RowStorage {
@@ -279,15 +279,20 @@ impl PartialEq for Row {
 
 impl Row {
     pub(super) fn from_columns(columns: Vec<(String, Value)>) -> Self {
-        Self(RowStorage::Materialized(columns, None))
+        Self(RowStorage::Materialized(columns, None), false)
     }
 
     pub(super) fn from_driver(driver: impl Into<DriverRow>) -> Self {
-        Self(RowStorage::Driver(Arc::new(LazyRow {
-            driver: driver.into(),
-            columns: OnceLock::new(),
-            values: OnceLock::new(),
-        })))
+        let driver = driver.into();
+        let sqlite = matches!(&driver, DriverRow::Sqlite(_));
+        Self(
+            RowStorage::Driver(Arc::new(LazyRow {
+                driver,
+                columns: OnceLock::new(),
+                values: OnceLock::new(),
+            })),
+            sqlite,
+        )
     }
 
     pub(super) fn driver(&self) -> Option<&DriverRow> {
@@ -337,7 +342,11 @@ impl Row {
             (_, None) => Err(DatabaseError::InvalidQuery("查询结果缺少指定列")),
         };
         value
-            .and_then(T::decode_query_value)
+            .and_then(if self.1 {
+                T::decode_sqlite_value
+            } else {
+                T::decode_query_value
+            })
             .map_err(|source| DatabaseError::ColumnDecode {
                 column: match column {
                     ColumnIndex::Position(index) => index.to_string(),
@@ -443,7 +452,7 @@ impl LazyRow {
 }
 
 macro_rules! decode_row {
-    ($function:ident, $row:ty, $decode:expr, $kind:expr) => {
+    ($function:ident, $row:ty, $decode:expr, $kind:expr, $sqlite:literal) => {
         pub(super) fn $function(row: $row) -> DatabaseResult<Row> {
             let mut values = Vec::with_capacity(row.len());
             let mut cursor_kinds = Vec::new();
@@ -463,17 +472,26 @@ macro_rules! decode_row {
                 };
                 values.push((column.name().to_owned(), value));
             }
-            Ok(Row(RowStorage::Materialized(
-                values,
-                (!cursor_kinds.is_empty()).then(|| cursor_kinds.into_boxed_slice()),
-            )))
+            Ok(Row(
+                RowStorage::Materialized(
+                    values,
+                    (!cursor_kinds.is_empty()).then(|| cursor_kinds.into_boxed_slice()),
+                ),
+                $sqlite,
+            ))
         }
     };
 }
 
-decode_row!(sqlite, SqliteRow, sqlite_value, |_: &str| None);
-decode_row!(mysql, MySqlRow, mysql_value, CursorValueKind::mysql);
-decode_row!(postgres, PgRow, postgres_value, CursorValueKind::postgres);
+decode_row!(sqlite, SqliteRow, sqlite_value, |_: &str| None, true);
+decode_row!(mysql, MySqlRow, mysql_value, CursorValueKind::mysql, false);
+decode_row!(
+    postgres,
+    PgRow,
+    postgres_value,
+    CursorValueKind::postgres,
+    false
+);
 
 pub(super) fn postgres_value(row: &PgRow, index: usize, kind: &str) -> DatabaseResult<Value> {
     if kind == "vector" {

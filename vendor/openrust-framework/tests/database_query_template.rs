@@ -10,6 +10,7 @@ use openrust::{
     },
     foundation::Application,
     model::{Model, model},
+    numeric::Decimal,
 };
 use serde_json::{Value, json};
 
@@ -270,6 +271,57 @@ pub async fn load_note(id: i64) -> DatabaseResult<Option<String>> {
     database::query!("SELECT note FROM template_records WHERE id = {id}")
         .scalar::<String>()
         .await
+}
+
+#[tokio::test]
+async fn sqlite_reads_decimal_arithmetic_at_fifteen_significant_digits() -> DatabaseResult<()> {
+    let directory = tempfile::tempdir().unwrap();
+    let connection = manager(directory.path(), "sqlite::memory:").connection(None)?;
+    connection
+        .query("CREATE TABLE decimal_probe (amount DECIMAL)")
+        .statement()
+        .await?;
+    let amount: Decimal = "0.1".parse().unwrap();
+    database::query!(connection, "INSERT INTO decimal_probe VALUES ({amount})")
+        .insert()
+        .await?;
+    connection
+        .query("UPDATE decimal_probe SET amount = amount + 0.2")
+        .update()
+        .await?;
+    let expected: Decimal = "0.3".parse().unwrap();
+    let row = connection
+        .select_one("SELECT amount FROM decimal_probe", &[])
+        .await?
+        .unwrap();
+    assert_eq!(row.try_get::<Decimal>("amount")?, expected);
+    assert_eq!(row.try_get::<f64>("amount")?, 0.1_f64 + 0.2);
+    assert_eq!(
+        connection
+            .table("decimal_probe")
+            .value::<Decimal>("amount")
+            .await?,
+        Some(expected.clone())
+    );
+    assert_eq!(
+        database::query!(connection, "SELECT amount FROM decimal_probe")
+            .scalar::<Option<Decimal>>()
+            .await?,
+        Some(Some(expected))
+    );
+    let row = connection
+        .query("SELECT -0.1 - 0.2 AS negative, 0.0 AS zero, '123456789.1234567890123456789' AS exact_text, NULL AS missing")
+        .select_one()
+        .await?
+        .unwrap();
+    assert_eq!(row.try_get::<Decimal>("negative")?.to_string(), "-0.3");
+    assert_eq!(row.try_get::<Decimal>("zero")?.fractional_digit_count(), 0);
+    assert_eq!(
+        row.try_get::<Decimal>("exact_text")?.to_string(),
+        "123456789.1234567890123456789"
+    );
+    assert_eq!(row.try_get::<Option<Decimal>>("missing")?, None);
+    Ok(())
 }
 
 #[tokio::test]

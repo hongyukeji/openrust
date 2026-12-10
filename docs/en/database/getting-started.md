@@ -81,6 +81,8 @@ Inside an application lifecycle, use `Db::select`, `Db::select_one`, `Db::scalar
 
 A named connection from `Db::connection(Some("name"))` shares an application-local pool. Queries are asynchronous and take typed values. MySQL unsigned integers and decimals preserve their full precision. Decimal results use text.
 
+When a SQLite query returns a `REAL` value, reading the column as `Decimal` rounds it to 15 significant digits and removes trailing zeros. This avoids binary floating-point artifacts in results such as `0.1 + 0.2`. SQLite text and integer values retain their decimal precision.
+
 ```rust
 use openrust::{config::Repository, database::{DatabaseManager, Value}};
 use std::sync::Arc;

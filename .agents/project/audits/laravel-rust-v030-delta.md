@@ -51,7 +51,7 @@
 | [`9cfcd9c5`](https://github.com/laravel/rust-framework/commit/9cfcd9c5aa249a4bcd08ffd761a0c343ff4a6720) | Read from the writer in first_or_create and update_or_create | WSL2 定向已验收 | 模型 Builder、类型化模型和关系的首次查找使用写库。[读写路由与模型创查](#读写路由与模型创查)。 |
 | [`22588738`](https://github.com/laravel/rust-framework/commit/22588738f1df868c71368b6df9c88958f67df816) | Merge pull request #781 from MElkmeshi/fix/decimal-zero-scale | 待核对 |  |
 | [`30566766`](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7) | Define migrations at module level with grouped path resolution | 定向已验收 | [根应用模块级迁移声明](#根应用模块级迁移声明)与[扩展 Provider 迁移声明](#扩展-provider-迁移声明)。统一连接签名待续。 |
-| [`b235f0c8`](https://github.com/laravel/rust-framework/commit/b235f0c8ab8af4f204561cdb0a833ee027c25ba7) | Read SQLite decimals without float noise after SQL arithmetic | 待核对 |  |
+| [`b235f0c8`](https://github.com/laravel/rust-framework/commit/b235f0c8ab8af4f204561cdb0a833ee027c25ba7) | Read SQLite decimals without float noise after SQL arithmetic | WSL2 定向已验收 | [SQLite 定点小数](#sqlite-定点小数)。 |
 | [`fbd863b0`](https://github.com/laravel/rust-framework/commit/fbd863b0c7dd25ef61be660a3674617b1d196bb6) | Accept trailing zeros for %f in date_format (#568) | 待核对 |  |
 | [`0e7f8582`](https://github.com/laravel/rust-framework/commit/0e7f8582ed4e951d669e9457cb5b145099b57f89) | Keep the sender's display name with the SES transport (#791) | 待核对 |  |
 | [`8e0b66ef`](https://github.com/laravel/rust-framework/commit/8e0b66eff231300042814bbc72b153f0ca1288fd) | Add internal upgrade guide for v0.2.0 | 待核对 |  |
@@ -134,6 +134,12 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | 读写路由 | 连接工厂以 `true` 作为 `sticky` 省略值。`first_or_create` 和 `update_or_create` 在写库查找。 | [读写路由与模型创查](#读写路由与模型创查)已覆盖显式关闭 sticky、作用域切换、事务内外和副本滞后。 |
 
 PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Decimal 的驱动改动各自保留逐项验收状态。
+
+### SQLite 定点小数
+
+基于 `22f000e23`，SQLite 的 `REAL` 在读取为 `Decimal` 时按 15 位有效数字舍入并规范尾随零。普通查询的 `Row` 和托管查询共用规则，`Option<Decimal>` 也会应用该规则。文本和整数使用原有精度。旧版 `origin/v0.x` 未找到对应的 SQLite 读取规则。[固定上游 SQLite 驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/sqlite.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test database_query_template -j 2 --no-run` 构建通过，SQLite、Docker MySQL 与 Docker PostgreSQL 共 7 项定向测试通过。SQLite 实测绑定、写入、SQL 算术后的普通查询、SQL 模板和查询构建器，覆盖负数、零、SQL NULL、精确文本及浮点读取。三语站点构建、两种部署路径的 6 项浏览器检查及 Rust 格式检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-decimal-v030-`。
 
 ### PostgreSQL 迁移清理
 
