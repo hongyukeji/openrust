@@ -211,6 +211,73 @@ async fn sqlite_uses_default_file_and_rejects_bad_connections_and_driver_errors(
 }
 
 #[tokio::test]
+async fn sqlite_connection_applies_url_and_default_pragmas() {
+    let root = Root::new();
+    let databases = manager(
+        &root,
+        json!({"connections": {
+            "defaults": {"driver": "sqlite"},
+            "file": {
+                "url": "sqlite://database/test%20options.sqlite?mode=rwc&journal_mode=delete&synchronous=2&busy_timeout=1500&foreign_keys=off&statement_cache_capacity=0",
+                "busy_timeout": 99,
+                "foreign_key_constraints": true
+            },
+            "readonly": "sqlite://database/test%20options.sqlite?mode=ro",
+            "memory": "sqlite:?busy_timeout=0",
+            "wrong_timeout": "sqlite::memory:?busy_timeout=5s",
+            "overflow_timeout": "sqlite::memory:?busy_timeout=2147483648",
+            "wrong_journal": "sqlite::memory:?journal_mode=sideways",
+            "wrong_sync": "sqlite::memory:?synchronous=",
+            "wrong_foreign_keys": "sqlite::memory:?foreign_keys=?"
+        }}),
+    );
+    for (name, journal, synchronous, timeout, foreign_keys) in [
+        ("defaults", "wal", 1_i64, 5_000_i64, 1_i64),
+        ("file", "delete", 2, 1_500, 0),
+        ("readonly", "delete", 1, 5_000, 1),
+        ("memory", "memory", 1, 0, 1),
+    ] {
+        let db = databases.connection(Some(name)).unwrap();
+        assert_eq!(
+            db.scalar("PRAGMA journal_mode", &[]).await.unwrap(),
+            journal.into()
+        );
+        assert_eq!(
+            db.scalar("PRAGMA synchronous", &[]).await.unwrap(),
+            synchronous.into()
+        );
+        assert_eq!(
+            db.scalar("PRAGMA busy_timeout", &[]).await.unwrap(),
+            timeout.into()
+        );
+        assert_eq!(
+            db.scalar("PRAGMA foreign_keys", &[]).await.unwrap(),
+            foreign_keys.into()
+        );
+    }
+    assert!(root.0.join("database/test options.sqlite").is_file());
+    assert!(
+        databases
+            .connection(Some("readonly"))
+            .unwrap()
+            .statement("CREATE TABLE read_only_probe (id INTEGER)", &[])
+            .await
+            .is_err()
+    );
+    for (name, field) in [
+        ("wrong_timeout", "busy_timeout"),
+        ("overflow_timeout", "busy_timeout"),
+        ("wrong_journal", "journal_mode"),
+        ("wrong_sync", "synchronous"),
+        ("wrong_foreign_keys", "foreign_keys"),
+    ] {
+        assert!(
+            matches!(databases.connection(Some(name)), Err(DatabaseError::InvalidConfiguration(key)) if key == field)
+        );
+    }
+}
+
+#[tokio::test]
 async fn real_mysql_executes_prepared_queries_and_retires_cancelled_connections() {
     let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
         assert!(

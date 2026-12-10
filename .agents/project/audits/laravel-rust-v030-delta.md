@@ -14,7 +14,7 @@
 | [`b57ebe43`](https://github.com/laravel/rust-framework/commit/b57ebe435e34592daf93c48ca04f88c30d5fc03c) | Fail fast on refused database connections (#394) | 待核对 |  |
 | [`7e396036`](https://github.com/laravel/rust-framework/commit/7e396036dee0c5fb7b1fb8052b2e196407152ed4) | Set TCP_NODELAY on accepted connections (#391) | 待核对 |  |
 | [`a1b542bf`](https://github.com/laravel/rust-framework/commit/a1b542bf6e3f31064646c273703040922f805aca) | Keep model values intact when an update fails (#395) | 待核对 |  |
-| [`3693a2dc`](https://github.com/laravel/rust-framework/commit/3693a2dc291f2c0508ca3209cac50f0087fa7f05) | Accept journal_mode, synchronous, and busy_timeout in SQLite URLs (#401) | 待核对 |  |
+| [`3693a2dc`](https://github.com/laravel/rust-framework/commit/3693a2dc291f2c0508ca3209cac50f0087fa7f05) | Accept journal_mode, synchronous, and busy_timeout in SQLite URLs (#401) | WSL2 定向已验收 | [SQLite 连接配置](#sqlite-连接配置)。 |
 | [`a748eb4f`](https://github.com/laravel/rust-framework/commit/a748eb4faf53635607e94fae70a7c8ba3c5cc66a) | Optimise builds by compiling drivers once (#549) | 待核对 |  |
 | [`b012bad0`](https://github.com/laravel/rust-framework/commit/b012bad0dbd780eea28bb48a3fa18e1d6ab40b9f) | Rebuild SQLite tables whose definitions have comments (#603) | 待核对 |  |
 | [`337a0881`](https://github.com/laravel/rust-framework/commit/337a0881bfc79e8b6c2588027274e5dd66e92d15) | Round elapsed times before choosing their unit (#600) | 待核对 |  |
@@ -134,6 +134,12 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | 读写路由 | 连接工厂以 `true` 作为 `sticky` 省略值。`first_or_create` 和 `update_or_create` 在写库查找。 | [读写路由与模型创查](#读写路由与模型创查)已覆盖显式关闭 sticky、作用域切换、事务内外和副本滞后。 |
 
 PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Decimal 的驱动改动各自保留逐项验收状态。
+
+### SQLite 连接配置
+
+基于 `b5949dd80`，SQLite URL 支持 `journal_mode`、`synchronous`、以毫秒计的 `busy_timeout`、`foreign_keys` 和 `statement_cache_capacity`。已配置的 URL 参数先于同名连接设置。可写文件默认启用 WAL，连接默认使用 NORMAL、5 秒锁等待及外键约束。`mode=rwc` 可以创建文件，`mode=ro` 可打开现有文件。`origin/v0.x` 支持结构化 PRAGMA，但锁等待默认值为 60 秒。[固定上游连接测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_options.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query -j 2 --no-run` 构建通过，按驱动执行共 20 项不同测试通过。SQLite 实际读取默认值、URL 覆盖、内存库、文件创建和只读连接，拒绝无效值和溢出超时。SQLite 与 Docker PostgreSQL 覆盖真实 HTTP／Artisan，Docker MySQL 覆盖类型化二进制绑定。Rust 格式、三语文档构建和两种部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-options-v030-`。
 
 ### 统一数据库行
 

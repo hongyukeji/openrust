@@ -27,7 +27,7 @@ pub(crate) fn parse(config: Value) -> DatabaseResult<Map<String, Value>> {
     };
     config.insert("driver".into(), driver.into());
     if driver == "sqlite" {
-        config.insert("sqlite_url".into(), format!("sqlite:{tail}").into());
+        parse_sqlite_url(&mut config, tail)?;
         return Ok(config);
     }
     if !matches!(driver, "mysql" | "mariadb" | "pgsql" | "sqlsrv") {
@@ -83,4 +83,62 @@ pub(crate) fn parse(config: Value) -> DatabaseResult<Map<String, Value>> {
         config.insert(key.into_owned(), value);
     }
     Ok(config)
+}
+
+fn parse_sqlite_url(config: &mut Map<String, Value>, tail: &str) -> DatabaseResult<()> {
+    let (path, query) = tail.split_once('?').unwrap_or((tail, ""));
+    let path = if matches!(path, "" | "//") {
+        ":memory:"
+    } else {
+        path
+    };
+    let mut driver_query = url::form_urlencoded::Serializer::new(String::new());
+    for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+        let (key, value) = match key.as_ref() {
+            "busy_timeout" => ("busy_timeout", sqlite_number(&value, "busy_timeout")?),
+            "statement_cache_capacity" => (
+                "statement_cache_capacity",
+                sqlite_number(&value, "statement_cache_capacity")?,
+            ),
+            "foreign_keys" => (
+                "foreign_key_constraints",
+                match value.to_ascii_lowercase().as_str() {
+                    "1" | "true" | "on" | "yes" => true.into(),
+                    "0" | "false" | "off" | "no" => false.into(),
+                    _ => return Err(DatabaseError::InvalidConfiguration("foreign_keys")),
+                },
+            ),
+            "journal_mode" | "synchronous" => {
+                let name = if key == "journal_mode" {
+                    "journal_mode"
+                } else {
+                    "synchronous"
+                };
+                if value.is_empty() {
+                    return Err(DatabaseError::InvalidConfiguration(name));
+                }
+                (name, value.into_owned().into())
+            }
+            _ => {
+                driver_query.append_pair(&key, &value);
+                continue;
+            }
+        };
+        config.insert(key.into(), value);
+    }
+    let mut url = format!("sqlite:{path}");
+    let driver_query = driver_query.finish();
+    if !driver_query.is_empty() {
+        url.push('?');
+        url.push_str(&driver_query);
+    }
+    config.insert("sqlite_url".into(), url.into());
+    Ok(())
+}
+
+fn sqlite_number(value: &str, key: &'static str) -> DatabaseResult<Value> {
+    value
+        .parse::<u64>()
+        .map(Value::from)
+        .map_err(|_| DatabaseError::InvalidConfiguration(key))
 }

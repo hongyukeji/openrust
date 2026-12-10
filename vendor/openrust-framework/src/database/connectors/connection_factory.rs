@@ -205,14 +205,7 @@ fn resolve(
     let can_create = match &writer {
         Pool::Sqlite(_) if database != ":memory:" => {
             let url = write_options.string("sqlite_url", "")?;
-            !url.split_once('?').is_some_and(|(_, query)| {
-                url::form_urlencoded::parse(query.as_bytes()).any(|(key, value)| {
-                    matches!(
-                        (key.as_ref(), value.as_ref()),
-                        ("mode", "ro") | ("immutable", "true" | "1")
-                    )
-                })
-            })
+            !sqlite_read_only(url)
         }
         Pool::Mysql(_) | Pool::Postgres(..) => {
             base.get("database").and_then(Value::as_str) == Some(database.as_str())
@@ -581,14 +574,19 @@ fn sqlite(
             return Err(invalid("database path encoding"));
         }
         let name = path.to_string_lossy().into_owned();
-        options = options.filename(path).create_if_missing(false);
+        options = options.filename(path);
         name
     };
+    let busy_timeout = config.integer("busy_timeout", 5_000)?;
+    if busy_timeout > i32::MAX as u64 {
+        return Err(invalid("busy_timeout"));
+    }
+    let cache_capacity = usize::try_from(config.integer("statement_cache_capacity", 100)?)
+        .map_err(|_| invalid("statement_cache_capacity"))?;
     options = options
         .foreign_keys(config.boolean("foreign_key_constraints", true)?)
-        .busy_timeout(Duration::from_millis(
-            config.integer("busy_timeout", 60_000)?,
-        ));
+        .busy_timeout(Duration::from_millis(busy_timeout))
+        .statement_cache_capacity(cache_capacity);
     let journal = config.string("journal_mode", "")?;
     if !journal.is_empty() {
         options = options.journal_mode(
@@ -596,15 +594,17 @@ fn sqlite(
                 .parse::<SqliteJournalMode>()
                 .map_err(|_| invalid("journal_mode"))?,
         );
+    } else if !memory && !sqlite_read_only(url) {
+        options = options.journal_mode(SqliteJournalMode::Wal);
     }
-    let synchronous = config.string("synchronous", "")?;
-    if !synchronous.is_empty() {
-        options = options.synchronous(
-            synchronous
-                .parse::<SqliteSynchronous>()
-                .map_err(|_| invalid("synchronous"))?,
-        );
-    }
+    let synchronous = match config.string("synchronous", "")? {
+        "0" => SqliteSynchronous::Off,
+        "" | "1" => SqliteSynchronous::Normal,
+        "2" => SqliteSynchronous::Full,
+        "3" => SqliteSynchronous::Extra,
+        mode => mode.parse().map_err(|_| invalid("synchronous"))?,
+    };
+    options = options.synchronous(synchronous);
     match config.0.get("pragmas") {
         Some(Value::Object(pragmas)) => {
             for (key, value) in pragmas {
@@ -650,6 +650,17 @@ fn sqlite_in_memory(url: &str, declared: &str) -> bool {
                     .any(|(key, value)| key == "mode" && value == "memory")
             })
     }
+}
+
+fn sqlite_read_only(url: &str) -> bool {
+    url.split_once('?').is_some_and(|(_, query)| {
+        url::form_urlencoded::parse(query.as_bytes()).any(|(key, value)| {
+            matches!(
+                (key.as_ref(), value.as_ref()),
+                ("mode", "ro") | ("immutable", "true" | "1")
+            )
+        })
+    })
 }
 
 fn mysql(

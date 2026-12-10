@@ -6,6 +6,8 @@
 
 應用程式從 `config/database.rs` 讀取資料庫設定，預設連線為 `sqlite`。請先建立 `database/database.sqlite`，也可設定 `DB_DATABASE=:memory:` 使用臨時資料庫。SQLite 相對路徑以應用程式根目錄為基準。記憶體資料庫使用單一實體連線，預設使用私有快取，可在 URL 中明確啟用共用快取。
 
+可寫入的 SQLite 檔案預設使用 WAL。SQLite 連線預設使用 `synchronous=NORMAL`，鎖定等待逾時為 5 秒，並啟用外鍵約束。URL 支援 `journal_mode`、`synchronous`、以毫秒計的 `busy_timeout`、`foreign_keys` 和 `statement_cache_capacity`。例如，`sqlite://database/app.sqlite?mode=rwc&busy_timeout=1500` 允許 SQLite 建立檔案，鎖定等待上限為 1.5 秒。這些 URL 參數優先於對應的連線設定。使用 `mode=ro` 以唯讀方式開啟現有檔案。
+
 MySQL 使用 `DB_CONNECTION=mysql`，並設定 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。應用程式透過 `DB_URL` 設定連線的 `url`，由它提供驅動及連線憑證。MySQL 要求 TLS。可用 `MYSQL_ATTR_SSL_CA` 啟用憑證及主機名稱驗證，也可在連線設定中指定 `ssl_mode` 和 `ssl_ca`。 `verify_identity` 驗證憑證鏈及伺服器名稱。`verify_ca` 驗證憑證鏈。
 
 ### MariaDB {#mariadb}
