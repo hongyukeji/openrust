@@ -489,6 +489,8 @@ The cap applies when the framework reads request input, including its validation
 
 Configure trusted proxy addresses during application assembly. Forwarding headers from an untrusted peer have no effect. The policy accepts exact IP addresses and CIDRs for IPv4 and IPv6. The header mask selects which fields the proxy can set.
 
+The wildcard `*` trusts only the connected proxy, regardless of its address. The `**` alias has the same behavior. Either wildcard takes precedence over configured addresses and CIDRs. `request.ip()` selects the nearest forwarded address distinct from that proxy.
+
 ```rust
 use openrust::http::TrustedProxyHeaders;
 

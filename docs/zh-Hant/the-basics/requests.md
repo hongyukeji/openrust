@@ -489,6 +489,8 @@ SERVER_MAX_INPUT_VARS=50 ./artisan config:show server.max_input_vars
 
 在應用程式裝配時設定可信任的代理位址。來自非可信任對端的轉送標頭不會生效。策略接受 IPv4 與 IPv6 的確切位址和 CIDR。標頭遮罩指定允許代理設定的欄位。
 
+萬用字元 `*` 僅信任目前連線的代理，位址可以變動。`**` 是同義寫法。兩種寫法都優先於設定中的位址和 CIDR。`request.ip()` 選擇轉送鏈中距離該代理最近且與它位址不同的節點。
+
 ```rust
 use openrust::http::TrustedProxyHeaders;
 

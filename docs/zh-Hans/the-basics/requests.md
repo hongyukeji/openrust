@@ -489,6 +489,8 @@ SERVER_MAX_INPUT_VARS=50 ./artisan config:show server.max_input_vars
 
 在应用装配时配置可信代理地址。来自非可信对端的转发头不会生效。策略接受 IPv4 和 IPv6 的精确地址与 CIDR。头部掩码指定允许代理设置的字段。
 
+通配符 `*` 仅信任当前连接的代理，地址可以变化。`**` 是同义写法。两种写法都优先于配置中的地址和 CIDR。`request.ip()` 选择转发链上距离该代理最近且与它地址不同的节点。
+
 ```rust
 use openrust::http::TrustedProxyHeaders;
 

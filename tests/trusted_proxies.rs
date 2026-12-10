@@ -248,6 +248,28 @@ async fn uses_trusted_proxy_metadata_without_changing_the_route_path() {
 }
 
 #[tokio::test]
+async fn wildcard_only_trusts_the_connected_proxy() {
+    let policies: [&[&str]; 2] = [&["*", "198.51.100.0/24"], &["**", "198.51.100.0/24"]];
+    for proxies in policies {
+        let (address, server) = start(
+            proxies,
+            TrustedProxyHeaders::DEFAULT | TrustedProxyHeaders::FORWARDED,
+        )
+        .await;
+        let unforwarded = request(address, "/probe", "", 200).await;
+        assert_eq!(unforwarded["ips"], json!(["127.0.0.1"]));
+        for headers in [
+            "X-Forwarded-For: 203.0.113.8, 198.51.100.7\r\n",
+            "Forwarded: for=203.0.113.8, for=198.51.100.7\r\n",
+        ] {
+            let result = request(address, "/probe", headers, 200).await;
+            assert_eq!(result["ips"], json!(["198.51.100.7", "203.0.113.8"]));
+        }
+        server.abort();
+    }
+}
+
+#[tokio::test]
 async fn requires_a_trusted_peer_and_rejects_conflicting_forwarding_fields() {
     let (untrusted, first) = start(&["10.0.0.0/8"], TrustedProxyHeaders::DEFAULT).await;
     let data = request(

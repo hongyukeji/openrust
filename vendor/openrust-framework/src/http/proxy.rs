@@ -44,7 +44,6 @@ pub(crate) struct ProxyRequest {
 pub(crate) struct ProxyPolicy {
     ranges: Vec<(IpAddr, u8)>,
     trust_peer: bool,
-    trust_all: bool,
     headers: u8,
 }
 
@@ -105,9 +104,10 @@ impl ProxyPolicy {
             headers,
             ..Self::default()
         };
+        let mut wildcard = false;
         for value in at.iter().map(|value| value.trim()) {
             match value {
-                "*" | "**" => policy.trust_all = true,
+                "*" | "**" => wildcard = true,
                 "REMOTE_ADDR" => policy.trust_peer = true,
                 _ => {
                     let range = parse_range(value).ok_or_else(|| {
@@ -120,12 +120,15 @@ impl ProxyPolicy {
                 }
             }
         }
+        if wildcard {
+            policy.trust_peer = true;
+            policy.ranges.clear();
+        }
         Ok(policy)
     }
 
     fn trusted(&self, address: IpAddr, peer: IpAddr) -> bool {
-        self.trust_all
-            || (self.trust_peer && address == peer)
+        (self.trust_peer && address == peer)
             || self
                 .ranges
                 .iter()
