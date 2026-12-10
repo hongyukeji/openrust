@@ -63,9 +63,25 @@ mod admin_pages {
 
 const JINJA_LINKS: &str = r#"{% include "layouts.link" %}"#;
 
-fn template_routes(router: &mut Router) -> Result<(), RoutingError> {
-    router.get("/articles/{post:slug}", public_pages::show)?;
-    router.get("/admin/articles/{post}", admin_pages::show)?;
+fn template_routes(router: &mut Router, reversed: bool) -> Result<(), RoutingError> {
+    let mut pages: [fn(&mut Router) -> Result<(), RoutingError>; 2] = [
+        |route| {
+            route.get("/articles/{post:slug}", public_pages::show)?;
+            route.post("/articles/{post:slug}", public_pages::show)?;
+            Ok(())
+        },
+        |route| {
+            route.get("/admin/articles/{post}", admin_pages::show)?;
+            Ok(())
+        },
+    ];
+    if reversed {
+        pages.reverse();
+    }
+    for register in pages {
+        register(router)?;
+    }
+    router.get("/template-home", home)?;
     router.get("/template-links", || async {
         openrust::view::view("links", json!({"post": {"id": 12, "slug": "Red Fox"}}))
     })?;
@@ -76,6 +92,7 @@ fn template_routes(router: &mut Router) -> Result<(), RoutingError> {
         let name = match request.route("case") {
             Some("ambiguous") => "ambiguous",
             Some("missing-field") => "missing-field",
+            Some("partial") => "partial",
             _ => "missing-handler",
         };
         openrust::view::view(name, ())
@@ -92,7 +109,7 @@ async fn html_templates_generate_handler_urls_when_enabled() {
         ("links.html", JINJA_LINKS),
         (
             "layouts/link.html",
-            r#"{{ route("public_pages::show", post, tab="a b", sort=2) }}|{{ route("admin_pages::show", post=post) }}"#,
+            r#"{{ route("public_pages::show", post, tab="a b", sort=2) }}|{{ route("handler_urls::admin_pages::show", post=post) }}|{{ route("home") }}"#,
         ),
         ("layouts/link.blade.html", "Blade layout"),
         ("blade-links.blade.html", "Hello {{ $name }}"),
@@ -106,47 +123,82 @@ async fn html_templates_generate_handler_urls_when_enabled() {
             "missing-handler.html",
             r#"{{ route("private_pages::show", 12) }}"#,
         ),
+        ("partial.html", r#"{{ route("how", 12) }}"#),
     ] {
         std::fs::write(views.join(name), template).unwrap();
     }
-    let app = Application::configure(directory.path().to_owned())
-        .with_config(|_, _| Ok([("app".into(), json!({"env": "testing", "locale": "en"}))].into()))
-        .with_routing(Routing::default().routes(template_routes))
-        .create()
-        .unwrap();
-    let mut kernel = Kernel::new(app);
-    kernel.bootstrap().await.unwrap();
-    let kernel = Arc::new(kernel);
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let service = axum::Router::new()
-        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
-    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
-
-    let host = "template.example.test:8300";
-    assert_eq!(send(address, host, "/blade-links").await, "Hello Taylor");
-    let links = send(address, host, "/template-links").await;
-    if cfg!(feature = "minijinja") {
-        assert_eq!(
-            links,
-            "http://template.example.test:8300/articles/Red%20Fox?tab=a+b&amp;sort=2|http://template.example.test:8300/admin/articles/12"
-        );
-        let path = links.split_once('|').unwrap().0;
-        let path = path
-            .strip_prefix("http://template.example.test:8300")
+    for reversed in [false, true] {
+        let app = Application::configure(directory.path().to_owned())
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    json!({"env": "testing", "locale": "en", "debug": true}),
+                )]
+                .into())
+            })
+            .with_routing(
+                Routing::default()
+                    .routes(move |router: &mut Router| template_routes(router, reversed)),
+            )
+            .create()
             .unwrap();
-        assert_eq!(
-            send(address, host, &path.replace("&amp;", "&")).await,
-            "public page"
-        );
-        for case in ["ambiguous", "missing-field", "missing-handler"] {
-            exchange(address, host, &format!("/template-error/{case}"), 500).await;
+        let mut kernel = Kernel::new(app);
+        kernel.bootstrap().await.unwrap();
+        let kernel = Arc::new(kernel);
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let service = axum::Router::new().fallback(move |request: axum::extract::Request| {
+            kernel.clone().handle_transport(request)
+        });
+        let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+        let host = "template.example.test:8300";
+        assert_eq!(send(address, host, "/blade-links").await, "Hello Taylor");
+        let links = send(address, host, "/template-links").await;
+        if cfg!(feature = "minijinja") {
+            assert_eq!(
+                links,
+                "http://template.example.test:8300/articles/Red%20Fox?tab=a+b&amp;sort=2|http://template.example.test:8300/admin/articles/12|http://template.example.test:8300/template-home"
+            );
+            let path = links.split_once('|').unwrap().0;
+            let path = path
+                .strip_prefix("http://template.example.test:8300")
+                .unwrap();
+            assert_eq!(
+                send(address, host, &path.replace("&amp;", "&")).await,
+                "public page"
+            );
+            for (case, diagnostic) in [
+                (
+                    "ambiguous",
+                    "`handler_urls::admin_pages::show` 或 `handler_urls::public_pages::show`",
+                ),
+                (
+                    "missing-field",
+                    "无法生成处理器 `handler_urls::public_pages::show`",
+                ),
+                (
+                    "missing-handler",
+                    "`handler_urls::admin_pages::show`, `handler_urls::public_pages::show`",
+                ),
+                ("partial", "未找到处理器 `how`。请查看 `route:list`。"),
+            ] {
+                let response = exchange_raw(
+                    address,
+                    host,
+                    &format!("/template-error/{case}"),
+                    "Accept: application/json\r\n",
+                    500,
+                )
+                .await;
+                assert!(response.contains(diagnostic), "{case}: {response}");
+            }
+        } else {
+            assert_eq!(links, JINJA_LINKS);
         }
-    } else {
-        assert_eq!(links, JINJA_LINKS);
+        server.abort();
+        assert!(server.await.unwrap_err().is_cancelled());
     }
-    server.abort();
-    assert!(server.await.unwrap_err().is_cancelled());
 }
 
 struct Article;

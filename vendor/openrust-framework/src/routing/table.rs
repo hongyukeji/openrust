@@ -32,11 +32,22 @@ pub struct RouteInfo {
 pub struct RouteTable {
     routes: Vec<RouteInfo>,
     handlers: HashMap<HandlerId, Vec<usize>>,
+    #[cfg(feature = "minijinja")]
+    handler_names: HashMap<&'static str, Vec<HandlerId>>,
 }
 
 impl RouteTable {
     pub(super) fn record(&mut self, route: RouteInfo, handler_id: Option<HandlerId>) {
         if let Some(handler) = handler_id {
+            #[cfg(feature = "minijinja")]
+            if !self.handlers.contains_key(&handler) {
+                let suffixes = handler.name.as_bytes().windows(2).enumerate().filter_map(
+                    |(index, separator)| (separator == b"::").then(|| &handler.name[index + 2..]),
+                );
+                for name in std::iter::once(handler.name).chain(suffixes) {
+                    self.handler_names.entry(name).or_default().push(handler);
+                }
+            }
             self.handlers
                 .entry(handler)
                 .or_default()
@@ -97,45 +108,33 @@ impl RouteTable {
         params: Params<'_>,
         origin: &str,
     ) -> Result<Destination, String> {
-        let matches_suffix = |handler: &str, suffix: &str| {
-            handler == suffix
-                || handler
-                    .strip_suffix(suffix)
-                    .is_some_and(|parent| parent.ends_with("::"))
-        };
-        let last = name.rsplit("::").next().unwrap_or(name);
-        let mut similar = self
-            .handlers
-            .keys()
-            .filter(|handler| matches_suffix(handler.name, last))
-            .collect::<Vec<_>>();
-        similar.sort_unstable_by_key(|handler| handler.name);
-        let matches = similar
-            .iter()
-            .copied()
-            .filter(|handler| matches_suffix(handler.name, name))
-            .collect::<Vec<_>>();
-        let paths = |handlers: &[&HandlerId], separator| {
-            handlers
+        let matches = self.handler_names.get(name).map_or(&[][..], Vec::as_slice);
+        let paths = |handlers: &[HandlerId], separator| {
+            let mut names: Vec<_> = handlers.iter().map(|handler| handler.name).collect();
+            names.sort_unstable();
+            names
                 .iter()
-                .map(|handler| format!("`{}`", handler.name))
+                .map(|name| format!("`{name}`"))
                 .collect::<Vec<_>>()
                 .join(separator)
         };
-        match matches.as_slice() {
+        match matches {
             [handler] => self
-                .destination(**handler, params, origin)
+                .destination(*handler, params, origin)
                 .map_err(|error| format!("无法生成处理器 `{}` 的路由地址。{error}", handler.name)),
-            [] if similar.is_empty() => {
+            [] => {
+                let last = name.rsplit("::").next().unwrap_or(name);
+                if let Some(similar) = self.handler_names.get(last) {
+                    return Err(format!(
+                        "未找到处理器 `{name}`。相近的处理器有 {}。",
+                        paths(similar, ", ")
+                    ));
+                }
                 Err(format!("未找到处理器 `{name}`。请查看 `route:list`。"))
             }
-            [] => Err(format!(
-                "未找到处理器 `{name}`。相近的处理器有 {}。",
-                paths(&similar, ", ")
-            )),
             _ => Err(format!(
                 "处理器 `{name}` 匹配多个路由。请指定更完整的路径，如 {}。",
-                paths(&matches, " 或 ")
+                paths(matches, " 或 ")
             )),
         }
     }

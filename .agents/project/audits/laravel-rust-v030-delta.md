@@ -22,7 +22,7 @@
 | [`43428a0d`](https://github.com/laravel/rust-framework/commit/43428a0d7cc1e92cf40fe3979568822218ea4703) | Keep Faker::between and Faker::future within their bounds (#598) | 待核对 |  |
 | [`79b28182`](https://github.com/laravel/rust-framework/commit/79b28182b09e0e64c883181cfb28ee8d0b200118) | Keep belongs_to_many from slowing compilation in relation cycles (#552) | 待核对 |  |
 | [`a0dc51c5`](https://github.com/laravel/rust-framework/commit/a0dc51c56e2edc79411b04ff41a6d99d8e9a596c) | Send IS NULL and IS NOT NULL for null filters on Meilisearch (#539) | 待核对 |  |
-| [`c3aa9e73`](https://github.com/laravel/rust-framework/commit/c3aa9e7399cd2fb52c007a8fe1ef2727ad1536ed) | Index handler names for route() in templates (#516) | 待核对 | 本地 MiniJinja 逐次扫描处理器。核对新索引的注册时机、后缀消歧和错误提示。 |
+| [`c3aa9e73`](https://github.com/laravel/rust-framework/commit/c3aa9e7399cd2fb52c007a8fe1ef2727ad1536ed) | Index handler names for route() in templates (#516) | WSL2 定向已验收 | 路由表按活动处理器建立完整路径和分段后缀索引。见 [MiniJinja 处理器索引](#minijinja-处理器索引)。 |
 | [`caee03f5`](https://github.com/laravel/rust-framework/commit/caee03f56721e01976db8b5727d526d89f69edfe) | Write decimals without an exponent (#432) | 待核对 |  |
 | [`9c7cb180`](https://github.com/laravel/rust-framework/commit/9c7cb18009ed2a8fafc4b51c96bb70d45b15704c) | Refuse to truncate a query that chooses rows (#423) | 待核对 |  |
 | [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | 待核对 |  |
@@ -353,6 +353,12 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 和框架默认 feature 执行 `cargo test 
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature 执行 `cargo test --locked --offline -p openrust-framework --test cloud --test queues --no-run`。完整 `cloud` 套件 17 项通过。实际 SQS SDK HTTP 请求和 Artisan Worker 复验了 900 秒首段、61 秒余段、保持原消息体、到期后执行及 FIFO 拒绝。通过 Unix Socket Agent 复验提前领取后发送并确认原回执。ElasticMQ 1.6.15 上 `sqs_relative_retry_window_over_http` 通过，包括 HTTP 派发、Worker 重试和批次。验收夹具已补建 `retry-window-batch`。三语内容检查和 `git diff --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqs-deadline-v030-`。真实 AWS 与托管平台复验归 REL-V01。
 
 实现提交 `132af99027121976c53d5f4e57a4f1ee55daf04e` 已通过 `git ls-remote origin refs/heads/master` 核实。
+
+### MiniJinja 处理器索引
+
+基于 OpenRust `dfa3c543831d6e3de372c96d589de2aa69a01b50` 对照 `c3aa9e73`。路由表装配时，按处理器类型登记完整路径和 `::` 边界上的后缀，同一处理器的多方法路由只在名称索引登记一次。模板命中唯一处理器直接生成 URL。歧义和相近路径按完整路径排序，仅列出对应名称的候选。旧版 `6d1a8192` 的 `vendor/openrust/framework/src/view.rs` 已使用 MiniJinja，未找到对应的处理器名称索引。
+
+WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --features minijinja --test handler_urls` 和 `cargo test --locked --offline -p openrust-framework --test handler_urls`，每组 4 项通过。真实 TCP 覆盖两种路由登记顺序、同路径多方法、完整路径、分段后缀、短名称、链接回访及四种失败诊断。Artisan 验证应用来源和类型化链接。关闭 feature 时普通 HTML 和 Blade 路径均经 HTTP 复验。三语内容检查与 `git diff --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/jinja-handler-index-v030-`。引擎公开配置与最终平台复验继续核对。
 
 ## 应用骨架发布差异
 
