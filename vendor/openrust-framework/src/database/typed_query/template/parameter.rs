@@ -10,7 +10,7 @@ use sqlx::{
     Database, Encode, MySql, Postgres, Sqlite, Type,
     encode::IsNull,
     error::BoxDynError,
-    postgres::{PgArgumentBuffer, PgTypeInfo},
+    postgres::{PgArgumentBuffer, PgTypeInfo, types::Oid},
     types::Json as SqlJson,
 };
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
@@ -40,6 +40,7 @@ pub enum QueryValue<'a> {
     Double(Option<f64>),
     Text(Option<&'a str>),
     OwnedText(Option<String>),
+    Enum(Option<String>),
     Bytes(Option<&'a [u8]>),
     Json(Option<Cow<'a, Json>>),
     Decimal(Option<BigDecimal>),
@@ -69,7 +70,7 @@ impl QueryValue<'_> {
             Self::Float(value) => optional!(value, |value| Value::Real(value.into())),
             Self::Double(value) => optional!(value, Value::Real),
             Self::Text(value) => optional!(value, Value::from),
-            Self::OwnedText(value) => optional!(value, Value::Text),
+            Self::OwnedText(value) | Self::Enum(value) => optional!(value, Value::Text),
             Self::Bytes(value) => optional!(value, |value| Value::Bytes(value.to_vec())),
             Self::Json(value) => optional!(value, |value| Value::Json(value.into_owned())),
             Self::Decimal(value) => optional!(value, |value| Value::Text(value.to_string())),
@@ -207,7 +208,7 @@ impl QueryParameter for Json {
 #[doc(hidden)]
 pub fn __query_enum(value: impl serde::Serialize) -> QueryValue<'static> {
     match enum_text(value) {
-        Ok(text) => QueryValue::OwnedText(Some(text)),
+        Ok(text) => QueryValue::Enum(Some(text)),
         Err(error) => QueryValue::Invalid(error),
     }
 }
@@ -292,6 +293,23 @@ fn uuid_text(value: Option<Uuid>) -> Option<String> {
 }
 
 #[derive(Debug)]
+struct PgEnum(String);
+
+impl Type<Postgres> for PgEnum {
+    fn type_info() -> PgTypeInfo {
+        // OID 0 让服务器按查询上下文推断枚举或文本列的类型。
+        PgTypeInfo::with_oid(Oid(0))
+    }
+}
+
+impl Encode<'_, Postgres> for PgEnum {
+    fn encode_by_ref(&self, buffer: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
+        buffer.extend_from_slice(self.0.as_bytes());
+        Ok(IsNull::No)
+    }
+}
+
+#[derive(Debug)]
 struct PgVector<'a>(&'a [f32]);
 
 impl Type<Postgres> for PgVector<'_> {
@@ -354,7 +372,7 @@ fn reject_sqlite_vector<'a>(
 }
 
 macro_rules! driver_value {
-    ($query:expr, $value:expr, $visible:expr, $integer:expr, $decimal:expr, $timestamp:expr, $uuid:expr, $vector:expr) => {
+    ($query:expr, $value:expr, $visible:expr, $integer:expr, $decimal:expr, $timestamp:expr, $uuid:expr, $enum:expr, $vector:expr) => {
         match $value {
             QueryValue::Bool(value) => bind_value($query, value, $visible),
             QueryValue::SmallInteger(value) => bind_value($query, value, $visible),
@@ -365,6 +383,7 @@ macro_rules! driver_value {
             QueryValue::Double(value) => bind_value($query, value, $visible),
             QueryValue::Text(value) => bind_value($query, value, $visible),
             QueryValue::OwnedText(value) => bind_value($query, value, $visible),
+            QueryValue::Enum(value) => bind_value($query, ($enum)(value), $visible),
             QueryValue::Bytes(value) => bind_value($query, value, $visible),
             QueryValue::Json(value) => bind_value($query, value.map(SqlJson), $visible),
             QueryValue::Decimal(value) => bind_value($query, ($decimal)(value), $visible),
@@ -389,6 +408,7 @@ pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>, visible: bool) -
             std::convert::identity,
             std::convert::identity,
             std::convert::identity,
+            |value: Option<String>| value.map(PgEnum),
             bind_postgres_vector
         )
         .into(),
@@ -400,6 +420,7 @@ pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>, visible: bool) -
             std::convert::identity,
             mysql_timestamp,
             uuid_text,
+            std::convert::identity,
             bind_mariadb_vector
         )
         .into(),
@@ -411,6 +432,7 @@ pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>, visible: bool) -
             |value: Option<BigDecimal>| value.map(|value| value.to_string()),
             std::convert::identity,
             uuid_text,
+            std::convert::identity,
             reject_sqlite_vector
         )
         .into(),

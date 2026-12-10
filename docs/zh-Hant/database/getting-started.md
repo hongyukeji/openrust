@@ -476,7 +476,9 @@ pub async fn load_preferences(
 
 #### 列舉與新型別參數 {#scalar-derive-parameters}
 
-無欄位 `Enum` 將 Serde 序列化名稱繫結為文字，讀取文字欄位時也接受宣告的別名。單欄位 `Newtype` 依其內部型別繫結與解碼，包括可為空的參數。下例使用 `BIGINT` 識別碼與可為空的 `TEXT` 狀態欄位。資料列不存在或欄位為 SQL `NULL` 時，函式回傳 `None`。
+無欄位 `Enum` 將 Serde 序列化名稱繫結為文字，讀取文字欄位時也接受宣告的別名。PostgreSQL 的託管 SQL 查詢也支援原生列舉。插入或比較原生列舉欄位時，繫結衍生後的 Rust 列舉。讀取時可用 `String` 取得標籤，也可解碼為 Rust 列舉。未知標籤會導致 Rust 列舉解碼失敗。
+
+單欄位 `Newtype` 依其內部型別繫結與解碼，包括可為空的參數。下例使用 `BIGINT` 識別碼與可為空的 `TEXT` 狀態欄位。資料列不存在或欄位為 SQL `NULL` 時，函式回傳 `None`。
 
 ```rust
 use openrust::{Enum, Newtype, database::{Connection, DatabaseResult, query}};

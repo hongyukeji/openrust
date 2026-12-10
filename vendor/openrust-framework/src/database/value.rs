@@ -6,8 +6,7 @@ use std::{
 use sqlx::{
     Column as _, Row as _, TypeInfo as _, ValueRef as _,
     mysql::MySqlRow,
-    postgres::PgRow,
-    postgres::{PgValueFormat, PgValueRef},
+    postgres::{PgRow, PgTypeKind, PgValueFormat, PgValueRef},
     sqlite::SqliteRow,
 };
 
@@ -547,6 +546,10 @@ pub(super) fn postgres_value(row: &PgRow, index: usize, kind: &str) -> DatabaseR
             .is_ok_and(|raw| raw.format() == PgValueFormat::Text) =>
         {
             // Simple queries do not perform a separate lookup for extension and custom types.
+            row.try_get_unchecked::<String, _>(index).map(Value::Text)
+        }
+        _ if matches!(row.columns()[index].type_info().kind(), PgTypeKind::Enum(_)) => {
+            // PostgreSQL 原生枚举的二进制结果也是 UTF-8 标签。
             row.try_get_unchecked::<String, _>(index).map(Value::Text)
         }
         _ => row.try_get::<String, _>(index).map(Value::Text),

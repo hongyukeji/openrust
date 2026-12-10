@@ -114,7 +114,7 @@ pub(super) fn enum_binding(input: &DeriveInput) -> TokenStream {
             }
 
             fn null_query_value() -> ::openrust::database::QueryValue<'static> {
-                ::openrust::database::QueryValue::OwnedText(None)
+                ::openrust::database::QueryValue::Enum(None)
             }
         }
 

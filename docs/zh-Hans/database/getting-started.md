@@ -476,7 +476,9 @@ pub async fn load_preferences(
 
 #### 枚举与新类型参数 {#scalar-derive-parameters}
 
-无字段 `Enum` 将 Serde 序列化名称绑定为文本，读取文本列时也接受声明的别名。单字段 `Newtype` 按内部类型绑定和解码，包括可空参数。下面的例子使用 `BIGINT` 标识符和可空的 `TEXT` 状态列。行不存在或列值为 SQL `NULL` 时，函数返回 `None`。
+无字段 `Enum` 将 Serde 序列化名称绑定为文本，读取文本列时也接受声明的别名。PostgreSQL 托管 SQL 查询也支持原生枚举。插入或比较原生枚举列时，绑定派生后的 Rust 枚举。读取时可用 `String` 获取标签，也可解码为 Rust 枚举。未知标签会导致 Rust 枚举解码失败。
+
+单字段 `Newtype` 按内部类型绑定和解码，包括可空参数。下面的例子使用 `BIGINT` 标识符和可空的 `TEXT` 状态列。行不存在或列值为 SQL `NULL` 时，函数返回 `None`。
 
 ```rust
 use openrust::{Enum, Newtype, database::{Connection, DatabaseResult, query}};

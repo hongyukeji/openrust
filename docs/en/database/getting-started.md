@@ -476,7 +476,9 @@ pub async fn load_preferences(
 
 #### Enum and newtype parameters {#scalar-derive-parameters}
 
-A fieldless `Enum` binds its serialized Serde name as text. Reading a text column also accepts declared Serde aliases. A single-field `Newtype` uses the wrapped type for binding and decoding, including nullable parameters. This example uses a `BIGINT` identifier and a nullable `TEXT` status column. The function returns `None` when the row is missing or the column is SQL `NULL`.
+A fieldless `Enum` binds its serialized Serde name as text. Reading a text column also accepts declared Serde aliases. PostgreSQL also supports native enums in managed SQL queries. Bind the derived Rust enum when inserting or comparing a native enum column. Read the label as a `String` or decode it as the Rust enum. An unknown label fails Rust enum decoding.
+
+A single-field `Newtype` uses the wrapped type for binding and decoding, including nullable parameters. This example uses a `BIGINT` identifier and a nullable `TEXT` status column. The function returns `None` when the row is missing or the column is SQL `NULL`.
 
 ```rust
 use openrust::{Enum, Newtype, database::{Connection, DatabaseResult, query}};

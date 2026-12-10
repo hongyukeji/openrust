@@ -174,15 +174,94 @@ async fn roundtrip(connection: &Connection) -> DatabaseResult<()> {
         .unwrap_err();
     assert!(matches!(
         decode,
-        DatabaseError::Driver {
-            source: sqlx::Error::Decode(_),
-            ..
-        }
+        DatabaseError::ColumnDecode { source, .. }
+            if matches!(*source, DatabaseError::Driver { source: sqlx::Error::Decode(_), .. })
     ));
     query!(connection, "DROP TABLE neutral_scalar_bindings")
         .statement()
         .await?;
     Ok(())
+}
+
+async fn postgres_native_enum_roundtrip(connection: &Connection) -> DatabaseResult<()> {
+    let mut tx = connection.begin_transaction().await?;
+    tx.query("CREATE TYPE contact_status AS ENUM ('pending_review', 'enabled', 'unrecognized')")
+        .statement()
+        .await?;
+    tx.query("CREATE TABLE native_scalar_bindings (id BIGINT PRIMARY KEY, status contact_status)")
+        .statement()
+        .await?;
+
+    for (id, status) in [
+        (1_i64, Some(ContactStatus::Active)),
+        (2, Some(ContactStatus::PendingReview)),
+        (3, None),
+    ] {
+        query!(
+            tx,
+            "INSERT INTO native_scalar_bindings (id, status) VALUES ({id}, {status})"
+        )
+        .insert()
+        .await?;
+        assert_eq!(
+            query!(
+                tx,
+                "SELECT status FROM native_scalar_bindings WHERE id = {id}"
+            )
+            .scalar::<Option<ContactStatus>>()
+            .await?,
+            Some(status)
+        );
+    }
+
+    let enabled = ContactStatus::Active;
+    assert_eq!(
+        query!(
+            tx,
+            "SELECT id FROM native_scalar_bindings WHERE status = {enabled}"
+        )
+        .scalar::<i64>()
+        .await?,
+        Some(1)
+    );
+    tx.statement(
+        "UPDATE native_scalar_bindings SET status = $1 WHERE id = $2",
+        &["enabled".into(), 2_i64.into()],
+    )
+    .await?;
+    let row = tx
+        .select_one(
+            "SELECT status FROM native_scalar_bindings WHERE id = $1",
+            &[2_i64.into()],
+        )
+        .await?
+        .unwrap();
+    assert_eq!(row.try_get::<String>("status")?, "enabled");
+
+    let unknown = query!(tx, "SELECT 'unrecognized'::contact_status")
+        .scalar::<ContactStatus>()
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        unknown,
+        DatabaseError::ColumnDecode { source, .. }
+            if matches!(*source, DatabaseError::Driver { source: sqlx::Error::Decode(_), .. })
+    ));
+    let rejected = tx
+        .statement(
+            "UPDATE native_scalar_bindings SET status = $1 WHERE id = 2",
+            &["invalid".into()],
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        rejected,
+        DatabaseError::Driver {
+            source: sqlx::Error::Database(error),
+            ..
+        } if error.code().as_deref() == Some("22P02")
+    ));
+    tx.roll_back(None).await
 }
 
 fn configuration(config: Value) -> BTreeMap<String, Value> {
@@ -197,7 +276,11 @@ async fn exercise(config: Value) -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
     let repository = Arc::new(Repository::new(configuration(config)));
     let connection = DatabaseManager::new(repository, root.path()).connection(None)?;
-    roundtrip(&connection).await
+    roundtrip(&connection).await?;
+    if connection.get_driver_name() == "pgsql" {
+        postgres_native_enum_roundtrip(&connection).await?;
+    }
+    Ok(())
 }
 
 #[tokio::test]
@@ -237,7 +320,9 @@ impl Command for ScalarProbe {
         output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
-            roundtrip(&Db::connection(None)?).await?;
+            let connection = Db::connection(None)?;
+            roundtrip(&connection).await?;
+            postgres_native_enum_roundtrip(&connection).await?;
             output.stdout.push_str("neutral scalar bindings verified\n");
             Ok(0)
         })
