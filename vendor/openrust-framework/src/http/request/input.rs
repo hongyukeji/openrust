@@ -227,6 +227,7 @@ impl Request {
         if bytes.is_empty() {
             return Ok(Value::Array(Vec::new()));
         }
+        enforce_json_key_budget(&bytes, self.json_key_limit())?;
         let value = crate::http::parse_json_value(&bytes).map_err(|_| HttpError::InvalidRequest)?;
         if !value.is_object() && !value.is_array() {
             return Err(HttpError::InvalidRequest);
@@ -809,12 +810,14 @@ impl Request {
     async fn json_document(&mut self) -> Result<&JsonDocument, HttpError> {
         if self.json_input.is_none() {
             let bytes = self.body_bytes().await?;
-            self.json_input = Some(parse_json(&bytes).and_then(|mut document| {
-                if let JsonDocument::Value(value, _) = &mut document {
-                    self.apply_input_transforms(value)?;
-                }
-                Ok(document)
-            }));
+            self.json_input = Some(parse_json(&bytes, self.json_key_limit()).and_then(
+                |mut document| {
+                    if let JsonDocument::Value(value, _) = &mut document {
+                        self.apply_input_transforms(value)?;
+                    }
+                    Ok(document)
+                },
+            ));
         }
         let value = self.json_input.as_ref().expect("JSON input initialized");
         value
@@ -879,7 +882,7 @@ impl Request {
         if self.media_type()? == "multipart/form-data" {
             return Err(HttpError::InvalidRequest);
         }
-        let mut value = match parse_json(raw) {
+        let mut value = match parse_json(raw, self.json_key_limit()) {
             Ok(JsonDocument::Value(value, _)) => value,
             Ok(JsonDocument::Empty) => return Err(HttpError::InvalidRequest),
             Err(InputFailure::Invalid) => crate::validation::project_wide_json_numbers(raw)
@@ -1109,6 +1112,7 @@ impl Request {
         streaming: Option<usize>,
         storage_upload: bool,
     ) -> Result<(), HttpError> {
+        let previous_key_limit = self.json_key_limit();
         self.route_body_limits = route;
         self.streaming_body_limit = streaming;
         self.storage_upload = storage_upload;
@@ -1131,6 +1135,14 @@ impl Request {
                 "The POST data is too large.",
                 Default::default(),
             ));
+        }
+        let key_limit = self.json_key_limit();
+        if self.json_input.is_some()
+            && key_limit
+                .is_some_and(|limit| previous_key_limit.is_none_or(|previous| limit < previous))
+            && let RawBody::Ready(raw) = &self.raw_input
+        {
+            enforce_json_key_budget(raw, key_limit)?;
         }
         Ok(())
     }
@@ -1175,6 +1187,11 @@ impl Request {
         self.resolved_body_limits()
             .body()
             .unwrap_or(Some(self.body_limit.unwrap_or(DEFAULT_BODY_BYTES)))
+    }
+
+    fn json_key_limit(&self) -> Option<usize> {
+        self.multipart_text_limit()
+            .map(|limit| limit.saturating_mul(10))
     }
 
     pub(super) fn streaming_limit(&self) -> Option<usize> {
@@ -1519,10 +1536,18 @@ impl BodyBuffer {
     }
 }
 
-fn parse_json(raw: &[u8]) -> Result<JsonDocument, InputFailure> {
+fn enforce_json_key_budget(raw: &[u8], limit: Option<usize>) -> Result<(), InputFailure> {
+    if limit.is_some_and(|limit| crate::validation::json_key_budget_exceeded(raw, limit)) {
+        return Err(InputFailure::Limit);
+    }
+    Ok(())
+}
+
+fn parse_json(raw: &[u8], key_limit: Option<usize>) -> Result<JsonDocument, InputFailure> {
     if raw.iter().all(u8::is_ascii_whitespace) {
         return Ok(JsonDocument::Empty);
     }
+    enforce_json_key_budget(raw, key_limit)?;
     crate::http::parse_json_value(raw)
         .map(|value| JsonDocument::Value(value, Some(Vec::new())))
         .map_err(|_| InputFailure::Invalid)

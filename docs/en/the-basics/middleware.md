@@ -174,6 +174,8 @@ fn configure_global(builder: ApplicationBuilder) -> ApplicationBuilder {
 
 Use `LimitBody` for ordinary bodies and the combined bytes of multipart text fields. Use `LimitUploads` for the whole multipart body, including files and boundaries. Limits set on a route take precedence over its group and global middleware. A declared length over the effective limit produces HTTP 413 before route middleware runs. Bodies without a declared length are checked while being read.
 
+For JSON, the combined byte length of object keys and array indexes, including their parent paths, can be at most ten times the effective `LimitBody`. Exceeding this budget returns HTTP 413. `LimitBody::none()` also removes this budget.
+
 ```rust
 use openrust::{
     http::{Method, middleware::{LimitBody, LimitUploads}},

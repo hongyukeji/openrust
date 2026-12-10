@@ -762,6 +762,11 @@ async fn json_size(axum::Json(value): axum::Json<Value>) -> String {
     value["text"].as_str().unwrap().len().to_string()
 }
 
+async fn json_document(openrust::http::Json(value): openrust::http::Json<Value>) -> &'static str {
+    assert!(value.is_object());
+    "accepted"
+}
+
 async fn transport(
     State(kernel): State<Arc<Kernel>>,
     incoming: axum::extract::Request,
@@ -861,6 +866,12 @@ async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading
                 router
                     .post("/axum", json_size)?
                     .middleware(LimitBody::megabytes(3));
+                router
+                    .post("/json-budget", json_document)?
+                    .middleware(LimitBody::bytes(512));
+                router
+                    .post("/json-budget-open", json_document)?
+                    .middleware(LimitBody::none());
                 Ok(())
             }),
         )
@@ -957,6 +968,43 @@ async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading
     assert_eq!(
         declared(address, "/api/axum", "application/json", &large, 200).await,
         text_len.to_string()
+    );
+
+    let mut tree = json!({"title": "Home"});
+    for _ in 0..31 {
+        tree = json!({"children": [tree]});
+    }
+    let document = serde_json::to_vec(&tree).unwrap();
+    assert!(document.len() < 512);
+    declared(
+        address,
+        "/api/json-budget",
+        "application/json",
+        &document,
+        413,
+    )
+    .await;
+    assert_eq!(
+        declared(
+            address,
+            "/api/json-budget-open",
+            "application/json",
+            &document,
+            200
+        )
+        .await,
+        "accepted"
+    );
+    assert_eq!(
+        declared(
+            address,
+            "/api/json-budget",
+            "application/json",
+            br#"{"title":"Home"}"#,
+            200
+        )
+        .await,
+        "accepted"
     );
 
     server.abort();

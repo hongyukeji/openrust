@@ -32,11 +32,19 @@ pub(crate) fn project_wide_json_numbers(raw: &[u8]) -> Option<Value> {
     project_wide_numbers(raw, |_| true)
 }
 
+/// 计算原始对象键与数组下标的累计路径字节数，包括重复出现的键。
+pub(crate) fn json_key_budget_exceeded(raw: &[u8], limit: usize) -> bool {
+    let mut source = NumberSource::new(raw);
+    source.remaining_key_bytes = Some(limit);
+    let _ = source.scan(&mut Vec::new(), &mut |_, _, _| Some(()));
+    source.key_budget_exceeded && serde_json::from_slice::<IgnoredAny>(raw).is_ok()
+}
+
 fn project_wide_numbers(raw: &[u8], accepts: impl Fn(&[String]) -> bool) -> Option<Value> {
     // 先校验完整 JSON 语法，不把不合法的数字文本变成有效的字符串字段。
     serde_json::from_slice::<IgnoredAny>(raw).ok()?;
     let mut replacements = Vec::new();
-    NumberSource { raw, index: 0 }.value(&mut Vec::new(), &mut |path, range| {
+    NumberSource::new(raw).value(&mut Vec::new(), &mut |path, range| {
         let text = std::str::from_utf8(&raw[range.clone()]).ok()?;
         if serde_json::from_str::<Number>(text).is_err() {
             if !accepts(path) {
@@ -118,35 +126,34 @@ fn exact_numbers<'a>(
     updated: &[Vec<String>],
 ) -> BTreeMap<Vec<String>, ExactNumber<'a>> {
     let mut numbers: BTreeMap<Vec<String>, ExactNumber<'a>> = BTreeMap::new();
-    let scanned =
-        NumberSource { raw, index: 0 }.scan(&mut Vec::new(), &mut |path, token, range| {
-            // 重复对象键由最后一次出现决定，较早的数值或子树不能覆盖末项。
-            let obsolete: Vec<Vec<String>> = numbers
-                .range::<[String], _>((Bound::Included(path), Bound::Unbounded))
-                .take_while(|(key, _)| key.starts_with(path))
-                .map(|(key, _)| key.clone())
-                .collect();
-            for key in obsolete {
-                numbers.remove(&key);
-            }
-            if token == Token::Number
-                && !updated.iter().any(|prefix| path.starts_with(prefix))
-                && let Some(current) = value_at(value, path)
+    let scanned = NumberSource::new(raw).scan(&mut Vec::new(), &mut |path, token, range| {
+        // 重复对象键由最后一次出现决定，较早的数值或子树不能覆盖末项。
+        let obsolete: Vec<Vec<String>> = numbers
+            .range::<[String], _>((Bound::Included(path), Bound::Unbounded))
+            .take_while(|(key, _)| key.starts_with(path))
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in obsolete {
+            numbers.remove(&key);
+        }
+        if token == Token::Number
+            && !updated.iter().any(|prefix| path.starts_with(prefix))
+            && let Some(current) = value_at(value, path)
+        {
+            let text = std::str::from_utf8(&raw[range]).ok()?;
+            let rounded = serde_json::from_str::<Number>(text).ok();
+            let number = ExactNumber { text, rounded };
+            if number.matches(current)
+                && number
+                    .rounded
+                    .as_ref()
+                    .is_none_or(|rounded| rounded.to_string() != number.text)
             {
-                let text = std::str::from_utf8(&raw[range]).ok()?;
-                let rounded = serde_json::from_str::<Number>(text).ok();
-                let number = ExactNumber { text, rounded };
-                if number.matches(current)
-                    && number
-                        .rounded
-                        .as_ref()
-                        .is_none_or(|rounded| rounded.to_string() != number.text)
-                {
-                    numbers.insert(path.to_vec(), number);
-                }
+                numbers.insert(path.to_vec(), number);
             }
-            Some(())
-        });
+        }
+        Some(())
+    });
     if scanned.is_none() {
         numbers.clear();
     }
@@ -165,21 +172,18 @@ fn encode_exact(candidate: &Value, numbers: &BTreeMap<Vec<String>, ExactNumber<'
     let json = candidate.to_string();
     let mut exact = String::with_capacity(json.len());
     let mut previous = 0;
-    let scanned = NumberSource {
-        raw: json.as_bytes(),
-        index: 0,
-    }
-    .scan(&mut Vec::new(), &mut |path, token, range| {
-        if matches!(token, Token::Number | Token::String)
-            && let Some(number) = numbers.get(path)
-            && value_at(candidate, path).is_some_and(|value| number.matches(value))
-        {
-            exact.push_str(&json[previous..range.start]);
-            exact.push_str(number.text);
-            previous = range.end;
-        }
-        Some(())
-    });
+    let scanned =
+        NumberSource::new(json.as_bytes()).scan(&mut Vec::new(), &mut |path, token, range| {
+            if matches!(token, Token::Number | Token::String)
+                && let Some(number) = numbers.get(path)
+                && value_at(candidate, path).is_some_and(|value| number.matches(value))
+            {
+                exact.push_str(&json[previous..range.start]);
+                exact.push_str(number.text);
+                previous = range.end;
+            }
+            Some(())
+        });
     if scanned.is_none() || previous == 0 {
         return json;
     }
@@ -197,7 +201,7 @@ pub(super) fn preserve<T: Validate>(request: &Request, input: &mut Arc<Value>) {
     let (raw, updated) = request.original_json().unwrap_or_default();
     if !raw.is_empty() {
         // 原始正文已由标准 JSON 解析器验证。此处只查找选中字段的数字字面量。
-        let mut source = NumberSource { raw, index: 0 };
+        let mut source = NumberSource::new(raw);
         let _ = source.value(&mut Vec::new(), &mut |path, range| {
             if let Some(field) = fields.get_mut(path) {
                 field.submitted = std::str::from_utf8(&raw[range]).ok();
@@ -266,9 +270,22 @@ enum Token {
 struct NumberSource<'body> {
     raw: &'body [u8],
     index: usize,
+    remaining_key_bytes: Option<usize>,
+    key_prefix_bytes: usize,
+    key_budget_exceeded: bool,
 }
 
 impl<'body> NumberSource<'body> {
+    fn new(raw: &'body [u8]) -> Self {
+        Self {
+            raw,
+            index: 0,
+            remaining_key_bytes: None,
+            key_prefix_bytes: 0,
+            key_budget_exceeded: false,
+        }
+    }
+
     fn next_value(&mut self) -> Option<u8> {
         while matches!(self.raw.get(self.index), Some(b' ' | b'\r' | b'\n' | b'\t')) {
             self.index += 1;
@@ -353,9 +370,20 @@ impl<'body> NumberSource<'body> {
                 position += 1;
                 key
             };
+            let parent_prefix = self.key_prefix_bytes;
+            if let Some(remaining) = &mut self.remaining_key_bytes {
+                let full_length = parent_prefix.saturating_add(name.len());
+                let Some(left) = remaining.checked_sub(full_length) else {
+                    self.key_budget_exceeded = true;
+                    return None;
+                };
+                *remaining = left;
+                self.key_prefix_bytes = full_length.saturating_add(1);
+            }
             path.push(name);
             self.scan(path, record)?;
             path.pop();
+            self.key_prefix_bytes = parent_prefix;
             let delimiter = self.next_value()?;
             self.index += 1;
             match delimiter {

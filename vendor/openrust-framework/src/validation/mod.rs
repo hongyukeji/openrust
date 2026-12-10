@@ -24,7 +24,8 @@ mod invalid;
 mod json_decimal;
 mod json_password_trace;
 pub(crate) use json_decimal::{
-    decode_exact_json, decode_json_with_passwords, has_wide_json_numbers, project_wide_json_numbers,
+    decode_exact_json, decode_json_with_passwords, has_wide_json_numbers, json_key_budget_exceeded,
+    project_wide_json_numbers,
 };
 mod message_catalog;
 mod message_positions;
