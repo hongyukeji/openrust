@@ -141,6 +141,8 @@ PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Dec
 
 WSL2 Linux x86_64、Rust 1.95.0。通过构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_scalar_derives --no-run`，随后使用 SQLite、Docker MySQL 及 Docker PostgreSQL 执行该测试二进制，4 项通过。PostgreSQL 覆盖 `query!` 原生枚举的写入、比较、读取及空值，显式位置参数的文本写入，应用未知枚举标签和数据库拒绝非法标签，及独立 `db:neutral-scalars` Artisan 命令。SQLite 与 MySQL 保持普通文本枚举行为。三语站点构建、两种部署路径的 6 项浏览器检查及 Rust 格式检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-enum-v030-`。
 
+本簇提交 `a6b657693a00afb94e161ec6b5efde3aafe425aa` 已推送，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### SQLite 定点小数
 
 基于 `22f000e23`，SQLite 的 `REAL` 在读取为 `Decimal` 时按 15 位有效数字舍入并规范尾随零。普通查询的 `Row` 和托管查询共用规则，`Option<Decimal>` 也会应用该规则。文本和整数使用原有精度。旧版 `origin/v0.x` 未找到对应的 SQLite 读取规则。[固定上游 SQLite 驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/sqlite.rs)
