@@ -440,6 +440,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0，在构建守卫下执行 `cargo test --locked --offline -p openrust-framework --test validation_json_projection --test database_neutral_json --test typed_nested_validation`。真实 TCP 消费者验证仅用于请求的嵌套字段失败时返回 422，合法请求写入并从 SQLite 读回 Serde 表示。另用隔离的本机 Docker MySQL、PostgreSQL 数据库重跑 JSON 绑定回归和独立 PostgreSQL Artisan，合计 16 项通过。Artisan 输出断言适配测试运行器在同一行输出用例名前缀。三语文档同步。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/validated-db-json-v030`。
 
+实现提交 `870c5c59e2f99957b2f3f9c53c8eba6b10028a4d` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
