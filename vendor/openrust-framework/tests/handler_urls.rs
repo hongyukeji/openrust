@@ -230,12 +230,12 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
     let report_link: Destination = routes
         .destination(
             HandlerId::of(report),
-            [("tenant", "acme"), ("id", "7"), ("tab", "new entries")].into_params(),
+            [("tenant", "AcME"), ("id", "7"), ("tab", "New Entries")].into_params(),
             origin,
         )
         .unwrap();
     assert_eq!(report_link.origin, "https://acme.example.test:443");
-    assert_eq!(report_link.path, "/reports/7?tab=new+entries");
+    assert_eq!(report_link.path, "/reports/7?tab=New+Entries");
     let home_link = routes
         .destination(HandlerId::of(home), [("q", "a b")].into_params(), origin)
         .unwrap();
@@ -335,7 +335,12 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
         assert_eq!(actual[key], true, "{key}");
     }
     assert_eq!(
-        send(address, "acme.example.test:8300", &report_link.path).await,
+        send(
+            address,
+            report_link.origin.strip_prefix("https://").unwrap(),
+            &report_link.path,
+        )
+        .await,
         "report"
     );
     assert_eq!(

@@ -182,6 +182,8 @@ for route in app.routes().handled_by(show_report) {
 
 在应用上下文中可用 `route!(show_report, 7)` 生成链接。已经有明确的来源地址时，可调用 `app.routes().destination(HandlerId::of(show_report), 7.into_params(), origin)`，分别取得解析后的来源和已编码的路径，查询字符串包含在路径中。使用该入口时导入 `openrust::routing::HandlerId` 和 `openrust::url::RouteParams`。如果同一处理器注册到了不同目标，调用会返回歧义错误。
 
+使用域名模板的路由将生成的主机名转为小写，并采用传入来源的协议和显式端口。路径及查询值保留原有大小写。
+
 ## 路由缓存 {#route-caching}
 
 使用 `route:cache` 为部署后的应用生成匹配索引。

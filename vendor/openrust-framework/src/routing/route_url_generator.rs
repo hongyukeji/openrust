@@ -127,12 +127,13 @@ impl RouteUrlGenerator {
         mut remaining: Vec<RouteParameter<'_>>,
     ) -> UrlResult<super::table::Destination> {
         let (domain, path) = self.fill(&mut remaining, &HashMap::new(), Parameters::Handler)?;
-        let origin = if let Some(host) = domain {
+        let origin = if let Some(mut host) = domain {
             let uri: http::Uri = origin.parse().map_err(|_| UrlError::InvalidOrigin)?;
             let scheme = uri.scheme_str().unwrap_or("http");
             let port = uri
                 .port_u16()
                 .map_or_else(String::new, |port| format!(":{port}"));
+            host.make_ascii_lowercase();
             format!("{scheme}://{host}{port}")
         } else {
             origin.to_owned()

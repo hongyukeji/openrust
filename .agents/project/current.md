@@ -20,7 +20,7 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 应用路由表的 `RouteInfo` 提供活动方法数组、原始 URI 模板、处理器描述及按执行顺序排列的路由中间件类型。WSL2 上的默认和 Inertia／Sanctum 组合均已通过实际 TCP 与 Artisan 路由缓存复验。 [路由表验收](audits/00-02/lr-02-routing.md#应用表的中间件执行顺序)
 
-`RouteTable::destination` 接受显式来源并返回来源和路径，通过域名链接的实际 TCP 回访、错误分类和三语浏览器验收。 [路由目标验收](audits/00-02/lr-02-routing.md#按处理器解析路由表目标)
+`RouteTable::destination` 接受显式来源并返回来源和路径，域名模板生成小写主机名并继承协议和显式端口。域名链接的实际 TCP 回访、错误分类和三语浏览器验收已通过。 [路由目标验收](audits/00-02/lr-02-routing.md#按处理器解析路由表目标)
 
 `Request::expects_json()` 识别实际匹配的 API 路由文件，并按 `X-Inertia` 和 Accept 处理 AJAX 回退。默认和 Inertia／Sanctum 组合已通过真实 TCP 与 API 异常验收，三语浏览器、认证页面发现和 Inertia 表单回归通过。 [JSON 协商验收](audits/00-02/lr-02-routing.md#路由文件归属与-json-协商)
 
