@@ -463,6 +463,36 @@ struct KeyedErrorBudgetInput {
     values: BTreeMap<String, u8>,
 }
 
+static STABLE_ITEM_READS: AtomicUsize = AtomicUsize::new(0);
+
+#[derive(Serialize)]
+#[serde(transparent)]
+struct TrackedSequenceItem(u32);
+
+impl<'de> Deserialize<'de> for TrackedSequenceItem {
+    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        let value = u32::deserialize(input)?;
+        if value == 613 {
+            STABLE_ITEM_READS.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(Self(value))
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct TrackedSequenceInput {
+    #[serde(alias = "items")]
+    values: Vec<TrackedSequenceItem>,
+}
+
+fn parse_tracked_sequence(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let values = request.parse::<TrackedSequenceInput>().await?.values;
+        Ok(Json(json!(values)))
+    })
+}
+
 async fn validate_error_budget(Valid(input): Valid<ErrorBudgetInput>) -> Json<Value> {
     Json(json!(input.values.len()))
 }
@@ -518,6 +548,7 @@ fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/budget/validate", validate_error_budget)?;
     router.post("/budget/parse", parse_error_budget)?;
     router.post("/budget/parse-keyed", parse_keyed_error_budget)?;
+    router.post("/decode/tracked-sequence", parse_tracked_sequence)?;
     router.post("/budget/rules/{mode}", rule_error_budget)?;
     router
         .post("/borrow/{id}", borrow_request)?
@@ -597,6 +628,54 @@ async fn send(
 
 fn json_body(response: &str) -> Value {
     serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+}
+
+#[tokio::test]
+async fn typed_parse_skips_settled_sequence_items_and_preserves_submitted_indices() {
+    let root = tempfile::tempdir().unwrap();
+    let app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let route = "/api/decode/tracked-sequence";
+
+    STABLE_ITEM_READS.store(0, Ordering::Relaxed);
+    let response = post(
+        address,
+        route,
+        "application/json",
+        r#"{"items":[613,"bad",7,"also bad"]}"#,
+        "",
+        422,
+    )
+    .await;
+    let document = json_body(&response);
+    let errors = document["errors"].as_object().unwrap();
+    assert_eq!(errors.len(), 2);
+    assert!(errors.contains_key("items.1"));
+    assert!(errors.contains_key("items.3"));
+    // 首读一次，恢复两个数值各尝试 null 和 0；字段诊断无需再读 613。
+    assert!(STABLE_ITEM_READS.load(Ordering::Relaxed) <= 5);
+
+    let response = post(
+        address,
+        route,
+        "application/json",
+        r#"{"items":[613,1,7,3]}"#,
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(json_body(&response), json!([613, 1, 7, 3]));
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
 }
 
 #[tokio::test]

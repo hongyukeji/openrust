@@ -33,6 +33,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **JSON 键预算**。真实 TCP 验证路由限额、超限 413 及显式关闭限额。 [验收记录](audits/laravel-rust-v030-delta.md#json-键预算)
 - [x] **验证路径遍历**。通配规则展开、`for_each` 和上传投影已通过路径边界和真实 HTTP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#验证路径遍历)
 - [x] **验证错误报告上限**。真实 TCP 验证字段数、UTF-8 字节、首条错误保留和后置排除。 [验收记录](audits/laravel-rust-v030-delta.md#验证错误报告上限)
+- [x] **声明式序列诊断**。已通过真实 HTTP 验证成功前缀不再被诊断重复解码，错误继续使用提交下标。 [验收记录](audits/laravel-rust-v030-delta.md#声明式序列诊断)
+- [ ] **通用类型化解码重读**。继续对齐仅报告错误与恢复值的调用模式，验证跳过已完成的序列项和自定义访问器的回退。
 
 - [x] **声明式模型直接提取及嵌套关系绑定**。实际 HTTP 验证主键、`route_key`、单路由字段覆盖、嵌套关系作用域及查询复用，SQLite、MySQL、PostgreSQL 和三语站点已验。 [声明式绑定验收](audits/00-02/lr-02-routing.md#声明式模型嵌套路由绑定)
 - [x] **声明式模型生成 URL**。拥有值和引用通过真实 HTTP 验证默认键、显式字段、列别名、分段编码、签名及重定向，覆盖三库和三语站点。 [模型 URL 验收](audits/00-02/lr-02-routing.md#声明式模型生成-url)

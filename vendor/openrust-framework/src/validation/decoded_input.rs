@@ -109,6 +109,7 @@ fn json_decode_error<T>(
 #[derive(Clone)]
 pub(super) struct DecodeFailure {
     path: Vec<String>,
+    sequences: Vec<(usize, usize)>,
     kind: FailureKind,
     message: Option<String>,
 }
@@ -137,6 +138,7 @@ impl DecodeFailure {
     pub(super) fn missing_field(name: &str) -> Self {
         Self {
             path: vec![name.to_owned()],
+            sequences: Vec::new(),
             kind: FailureKind::Missing,
             message: None,
         }
@@ -166,6 +168,19 @@ impl DecodeFailure {
         let mut path = prefix.to_vec();
         path.append(&mut self.path);
         self.path = path;
+        for (depth, _) in &mut self.sequences {
+            *depth += prefix.len();
+        }
+    }
+
+    pub(super) fn sequence_start(&self, prefix: &[String]) -> usize {
+        if !self.path.starts_with(prefix) {
+            return 0;
+        }
+        self.sequences
+            .iter()
+            .find(|&&(depth, _)| depth == prefix.len())
+            .map_or(0, |&(_, index)| index)
     }
 
     pub(super) fn matches_path(&self, prefix: &[String]) -> bool {
@@ -268,10 +283,14 @@ where
 
 fn failed_decode(value: &serde_path_to_error::Path, message: &str) -> DecodeFailure {
     let mut path = Vec::new();
+    let mut sequences = Vec::new();
     for segment in value {
         match segment {
             Segment::Map { key } => path.push(key.clone()),
-            Segment::Seq { index } => path.push(index.to_string()),
+            Segment::Seq { index } => {
+                sequences.push((path.len(), *index));
+                path.push(index.to_string());
+            }
             Segment::Enum { variant } => path.push(variant.clone()),
             Segment::Unknown => {}
         }
@@ -293,6 +312,7 @@ fn failed_decode(value: &serde_path_to_error::Path, message: &str) -> DecodeFail
     }
     DecodeFailure {
         path,
+        sequences,
         kind: if missing.is_some() {
             FailureKind::Missing
         } else if unknown.is_some() {

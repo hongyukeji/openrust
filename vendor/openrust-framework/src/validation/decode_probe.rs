@@ -22,6 +22,7 @@ pub struct InputProbe {
     failure_bytes: usize,
     present: fn(DecodeFailure) -> DecodeFailure,
     prefix: Vec<String>,
+    has_initial_failure: bool,
     selection: Option<Selection>,
     remaining: usize,
     uploads: BTreeMap<String, UploadedFile>,
@@ -43,6 +44,7 @@ impl InputProbe {
     ) -> Vec<DecodeFailure> {
         let inspect = first.root().is_some();
         let mut probe = Self::new::<T>(json, uploads);
+        probe.has_initial_failure = true;
         probe.push(first);
         if inspect
             && probe.available()
@@ -84,6 +86,7 @@ impl InputProbe {
             failure_bytes: 0,
             present: DecodeFailure::with_presentation::<T>,
             prefix: Vec::new(),
+            has_initial_failure: false,
             selection: None,
             remaining: MAX_PROBE_VALUES,
             uploads: uploads.cloned().unwrap_or_default(),
@@ -225,7 +228,13 @@ impl InputProbe {
 
     pub fn sequence(&mut self, value: &Value, inspect: impl Fn(&Value, &mut Self)) {
         if let Some(items) = value.as_array() {
-            for (index, item) in items.iter().enumerate() {
+            // 首次解码已成功读取出错位置之前的元素，保留提交时的原始下标。
+            let start = if self.has_initial_failure {
+                self.failures[0].sequence_start(&self.prefix)
+            } else {
+                0
+            };
+            for (index, item) in items.iter().enumerate().skip(start) {
                 if !self.available() {
                     break;
                 }
