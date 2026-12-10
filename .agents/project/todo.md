@@ -135,7 +135,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **工作流取消后的在途步骤**。三库 Worker 在取消跨越续期周期时完成两个在途步骤，并停止后续推进。 [验收记录](audits/laravel-rust-v030-delta.md#工作流取消后的在途步骤)
 - [x] **工作流提前唤醒重新入队**。三库 Worker 实测提前收到原定唤醒任务后按原定时间重新派发，并在到期后完成运行。 [验收记录](audits/laravel-rust-v030-delta.md#工作流提前唤醒重新入队)
 - [x] **Redis 延迟取整和取消领取恢复**。Docker Redis 8 验证实际分值、HTTP 派发、链式后继及 Artisan Worker 到达运行时限后的任务恢复。 [验收记录](audits/laravel-rust-v030-delta.md#redis-延迟取整)
-- [ ] **SQS 多段延迟**。核对标准队列跨 900 秒派发、原定时间保留及提前领取回排。覆盖普通 Worker 与托管 Agent 路径。 [上游差异](audits/laravel-rust-v030-delta.md#框架发布后差异)
+- [x] **SQS 多段延迟**。实际 SDK HTTP 请求、普通 Worker、Unix Socket Agent 和 ElasticMQ 定向回归已验。真实 AWS 与托管平台复验归 REL-V01。 [验收记录](audits/laravel-rust-v030-delta.md#sqs-多段延迟)
 
 - [ ] **依赖与范围**。依赖 LR-01 的配置、容器和进程入口。涉及事务、共享状态或持久化任务时使用 LR-03 对应契约。按调用链核对缓存、存储、事件、队列、调度、广播、通知、邮件、Slack、短信、HTTP 客户端、进程、哈希／加密、日期／字符串／Lottery、错误／日志／Tracing 和渲染。先确定 Context、Task、Workflow、Inertia、Head 的本地对应和缺口。
 - **验收标准**。从应用、独立 Worker 和 Scheduler 验证提交后派发、重试、失败恢复、作用域隔离及正常关停。共享缓存按 Redis、database、file 覆盖；视图及前端入口验证真实渲染响应和所支持的协议；持久任务覆盖暂停、恢复和重复执行。

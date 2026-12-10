@@ -226,6 +226,8 @@ Redis 將正延遲和工作保留的截止時間向上取整至毫秒。零延�
 
 FIFO 可使用 `Payload::on_group` 和 `with_deduplication_id` 設定穩定識別碼。空白的去重 ID 使用佇列的內容去重設定。逐訊息延遲適用於標準佇列。SQS 可見性逾時控制重新投遞，Worker 逾時應短於可見期。
 
+SQS 標準佇列將訊息延遲向上取整至秒。延遲超過 15 分鐘時，Worker 每次最多延遲 900 秒重新傳送訊息，並保留原定到期時間。FIFO 佇列拒絕單則訊息的正延遲。
+
 用 `QueueManager::register_deduplicator` 註冊具名回呼，再在酬載上用 `with_deduplicator` 選擇它。SQS FIFO 會傳入序列化工作和解析後的佇列 URL。傳回穩定 ID，或傳回 `None` 使用內容去重。在所有可能將工作加入佇列的程序中使用同名註冊，包括派送鏈後繼工作的 Worker。
 
 設定 `SQS_OVERFLOW_ENABLED=true` 後，序列化大小達到 1 MiB 的承載資料存入快取，SQS 訊息攜帶指標。透過 `SQS_OVERFLOW_STORE` 讓生產者與 Worker 使用同一個共用快取。設定 `SQS_OVERFLOW_ALWAYS=true` 後，小型工作也使用指標。工作釋放後保留承載資料，成功確認後預設刪除。可設定 `SQS_OVERFLOW_DELETE_AFTER_PROCESSING=false` 保留。

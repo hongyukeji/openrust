@@ -226,6 +226,8 @@ Set `QUEUE_CONNECTION=sqs`, `SQS_PREFIX`, `SQS_QUEUE` and `AWS_DEFAULT_REGION`. 
 
 For FIFO, use `Payload::on_group` and `with_deduplication_id` to set stable keys. An empty deduplication ID uses the queue’s content-based setting. Per-message delay applies to standard queues. SQS visibility controls redelivery. Keep the worker timeout below the configured visibility period.
 
+SQS standard queues round message timers up to whole seconds. For a delay longer than 15 minutes, the worker republishes the message in intervals of up to 900 seconds and keeps the original due time. FIFO queues reject positive per-message delays.
+
 Register a named callback with `QueueManager::register_deduplicator` and select it on a payload using `with_deduplicator`. SQS FIFO passes the serialized job and resolved queue URL to the callback. Return a stable ID, or return `None` to select content-based deduplication. Register the callback under the same name in every process that can enqueue the job, including workers that publish a chain successor.
 
 Set `SQS_OVERFLOW_ENABLED=true` to store serialized payloads of 1 MiB or more in a cache and send a pointer through SQS. Select the same shared cache on producers and workers with `SQS_OVERFLOW_STORE`. Set `SQS_OVERFLOW_ALWAYS=true` to use pointers for smaller jobs too. Releasing a job keeps its payload. A successful acknowledgement removes it by default. Set `SQS_OVERFLOW_DELETE_AFTER_PROCESSING=false` to retain it.

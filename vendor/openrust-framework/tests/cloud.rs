@@ -267,6 +267,77 @@ mod agent {
         assert!(calls[1].0.starts_with("POST /result "));
         assert_eq!(calls[1].1, fixed()["processed"]["body"]);
     }
+
+    #[tokio::test]
+    async fn managed_worker_requeues_a_scheduled_job_before_confirming_agent_delivery() {
+        let mut body = serde_json::to_value(Payload::new("cloud-marker", ()).unwrap()).unwrap();
+        body["@available_at"] = json!(2_000_000_100u64);
+        let server = server(vec![
+            (
+                200,
+                json!({"messageId":"early", "receiptHandle":"receipt", "body":body.to_string()}),
+            ),
+            (200, json!({"ok":true})),
+        ]);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let received = Arc::new(Mutex::new(Vec::new()));
+        let route = axum::routing::post({
+            let received = received.clone();
+            move |headers: http::HeaderMap, body: axum::body::Bytes| {
+                let received = received.clone();
+                async move {
+                    assert_eq!(headers["x-amz-target"], "AmazonSQS.SendMessage");
+                    let request: Value = serde_json::from_slice(&body).unwrap();
+                    received.lock().unwrap().push(request);
+                    (
+                        [("content-type", "application/x-amz-json-1.0")],
+                        json!({"MessageId":"replacement"}).to_string(),
+                    )
+                }
+            }
+        });
+        let sqs = tokio::spawn(async move {
+            axum::serve(listener, axum::Router::new().route("/", route))
+                .await
+                .unwrap();
+        });
+        let mut cfg = config();
+        cfg["connections"]["cloud"]["agent"] = json!({"enabled":true,"socket":server.path});
+        cfg["connections"]["cloud"]["connection"]["endpoint"] = format!("http://{address}").into();
+        let mut app = app("1", cfg).await;
+        app.travel_to(
+            openrust::support::DateFactory::default()
+                .parse("2033-05-18T03:33:20.100Z", None)
+                .unwrap(),
+        );
+        let seen = Arc::new(AtomicUsize::new(0));
+        app.app()
+            .container()
+            .make::<QueueManager>()
+            .unwrap()
+            .register("cloud-marker", Arc::new(Handler(seen.clone())))
+            .unwrap();
+        app.artisan(["queue:work", "cloud", "--once", "--force", "--sleep=0"])
+            .await
+            .assert_successful();
+        assert_eq!(seen.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            received.lock().unwrap().as_slice(),
+            &[json!({
+                "QueueUrl":"https://sqs.test/account/default-env",
+                "MessageBody":body.to_string(),
+                "DelaySeconds":100
+            })]
+        );
+        let calls = server.calls.lock().unwrap();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(
+            calls[1].1,
+            json!({"messageId":"early", "receiptHandle":"receipt", "status":"processed"})
+        );
+        sqs.abort();
+    }
     struct Releasing;
     impl JobHandler for Releasing {
         fn handle<'a>(
@@ -747,6 +818,31 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
         .await
         .assert_successful();
     assert_eq!(seen.load(Ordering::SeqCst), 1);
+    let dates = openrust::support::DateFactory::default();
+    let baseline = dates.parse("2033-05-18T03:33:20.805Z", None).unwrap();
+    app.travel_to(baseline);
+    App::set_facade_application(Some(app.app()), async {
+        Cloud::queue()
+            .unwrap()
+            .later(
+                openrust::queue::Delay::For(std::time::Duration::from_millis(959_995)),
+                &Payload::new("cloud-marker", ()).unwrap().on_group("group"),
+                None,
+            )
+            .await
+            .unwrap();
+    })
+    .await;
+    app.travel_to(dates.parse("2033-05-18T03:48:20.150Z", None).unwrap());
+    app.artisan(["queue:work", "cloud", "--once", "--force", "--sleep=0"])
+        .await
+        .assert_successful();
+    assert_eq!(seen.load(Ordering::SeqCst), 1);
+    app.travel_to(dates.parse("2033-05-18T03:49:21Z", None).unwrap());
+    app.artisan(["queue:work", "cloud", "--once", "--force", "--sleep=0"])
+        .await
+        .assert_successful();
+    assert_eq!(seen.load(Ordering::SeqCst), 2);
     let manager = app.app().container().make::<QueueManager>().unwrap();
     manager
         .register_deduplicator("business-key", |body, queue| {
@@ -760,6 +856,15 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
         .unwrap();
     let fifo = manager.connection(Some("fifo")).unwrap();
     let job = Payload::new("cloud-marker", json!({"key":"order-17"})).unwrap();
+    assert!(
+        fifo.later(
+            openrust::queue::Delay::For(std::time::Duration::from_nanos(1)),
+            &job,
+            None
+        )
+        .await
+        .is_err()
+    );
     let named = job
         .clone()
         .with_deduplication_id("replaced")
@@ -779,6 +884,17 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
         .await
         .unwrap();
     let calls = &state.lock().unwrap().calls;
+    let sends: Vec<_> = calls
+        .iter()
+        .filter(|(action, body)| action == "SendMessage" && body["MessageGroupId"] == "group")
+        .map(|(_, body)| body)
+        .collect();
+    assert_eq!(sends.len(), 2);
+    assert_eq!(sends[0]["DelaySeconds"], 900);
+    assert_eq!(sends[1]["DelaySeconds"], 61);
+    assert_eq!(sends[0]["MessageBody"], sends[1]["MessageBody"]);
+    let body: Value = serde_json::from_str(sends[0]["MessageBody"].as_str().unwrap()).unwrap();
+    assert_eq!(body["@available_at"], 2_000_000_961u64);
     let fifo_sends: Vec<_> = calls
         .iter()
         .filter(|(action, body)| {
@@ -796,7 +912,7 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
             .iter()
             .filter(|(name, _)| name == "DeleteMessage")
             .count(),
-        1
+        3
     );
     assert!(calls.iter().all(|(_, body)| {
         body["QueueUrl"].as_str().is_some_and(|q| {

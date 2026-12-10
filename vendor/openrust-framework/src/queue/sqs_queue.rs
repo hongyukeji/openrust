@@ -1,6 +1,6 @@
 use std::{
     sync::Arc,
-    time::{Duration, SystemTime},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use aws_sdk_sqs::{
@@ -66,12 +66,29 @@ struct OverflowStore {
 }
 
 const PAYLOAD_LIMIT: usize = 1024 * 1024;
+const MAX_DELAY: u64 = 900;
 const POINTER_PREFIX: &str = "queue:sqs-payloads:";
 
 #[derive(serde::Deserialize, serde::Serialize)]
 struct Pointer {
     #[serde(rename = "@pointer")]
     key: String,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Schedule {
+    #[serde(rename = "@available_at")]
+    available_at: u64,
+    #[serde(rename = "@group", skip_serializing_if = "Option::is_none")]
+    group: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct ScheduledBody<'a, T> {
+    #[serde(flatten)]
+    schedule: &'a Schedule,
+    #[serde(flatten)]
+    body: T,
 }
 
 pub(crate) struct SqsQueue {
@@ -333,6 +350,16 @@ impl SqsQueue {
             .and_then(|value| value.parse().ok())
             .ok_or(QueueError::InvalidPayload)?;
         let body = message.body().ok_or(QueueError::InvalidPayload)?;
+        if self.defer_early(&url, body).await? {
+            client
+                .delete_message()
+                .queue_url(&url)
+                .receipt_handle(receipt)
+                .send()
+                .await
+                .map_err(settlement_error)?;
+            return Ok(None);
+        }
         let (payload, pointer) = self.decode_message(body).await?;
         Ok(Some(Box::new(ReservedJob {
             registry: self.registry.clone(),
@@ -359,6 +386,33 @@ impl SqsQueue {
             failed: false,
         })))
     }
+
+    pub(crate) async fn defer_early(&self, url: &str, body: &str) -> QueueResult<bool> {
+        let Ok(schedule) = serde_json::from_str::<Schedule>(body) else {
+            return Ok(false);
+        };
+        let due = UNIX_EPOCH
+            .checked_add(Duration::from_secs(schedule.available_at))
+            .ok_or(QueueError::InvalidPayload)?;
+        let Ok(remaining) = due.duration_since(now()) else {
+            return Ok(false);
+        };
+        if remaining.is_zero() {
+            return Ok(false);
+        }
+        self.client()
+            .await
+            .send_message()
+            .queue_url(url)
+            .message_body(body)
+            .set_message_group_id(schedule.group)
+            .delay_seconds(delay_seconds(remaining))
+            .send()
+            .await
+            .map_err(backend)?;
+        Ok(true)
+    }
+
     async fn decode_message(&self, body: &str) -> QueueResult<(Payload, Option<Pointer>)> {
         let pointer = self
             .overflow
@@ -651,13 +705,35 @@ async fn prepare_message(
     stable_deduplication: bool,
     overflow: Option<&OverflowStore>,
 ) -> QueueResult<SendMessageBatchRequestEntry> {
-    let body = serde_json::to_string(payload.for_dispatch().as_ref()).map_err(backend)?;
+    let current = now();
+    let (duration, deadline) = match delay {
+        Some(Delay::For(duration)) => (duration, current.checked_add(duration)),
+        Some(Delay::Until(at)) => (at.duration_since(current).unwrap_or_default(), Some(at)),
+        None => (Duration::ZERO, None),
+    };
+    let fifo = url.ends_with(".fifo");
+    if fifo && !duration.is_zero() {
+        return Err(QueueError::InvalidConfiguration);
+    }
+    let schedule = if duration > Duration::from_secs(MAX_DELAY) {
+        let elapsed = deadline
+            .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
+            .ok_or(QueueError::InvalidConfiguration)?;
+        Some(Schedule {
+            available_at: ceil_seconds(elapsed),
+            group: payload.sqs_group.clone(),
+        })
+    } else {
+        None
+    };
+    let dispatch = payload.for_dispatch();
+    let body = encode_body(dispatch.as_ref(), schedule.as_ref())?;
     let overflow = overflow.filter(|store| store.always || body.len() >= PAYLOAD_LIMIT);
     if overflow.is_none() && body.len() > PAYLOAD_LIMIT {
         return Err(QueueError::InvalidPayload);
     }
     let mut command = SendMessageBatchRequestEntry::builder().id("0");
-    if url.ends_with(".fifo") {
+    if fifo {
         let id = match &payload.sqs_deduplicator {
             Some(name) => Some(registry.deduplicator(name)?(&body, url)?.unwrap_or_default()),
             None => payload.sqs_deduplication.clone(),
@@ -691,12 +767,8 @@ async fn prepare_message(
             .set_message_deduplication_id(deduplication);
     } else {
         command = command.set_message_group_id(payload.sqs_group.clone());
-        if let Some(delay) = delay {
-            let duration = match delay {
-                Delay::For(duration) => duration,
-                Delay::Until(time) => time.duration_since(SystemTime::now()).unwrap_or_default(),
-            };
-            command = command.delay_seconds(seconds(duration, 900)?);
+        if !duration.is_zero() {
+            command = command.delay_seconds(delay_seconds(duration));
         }
     }
     let body = if let Some(store) = overflow {
@@ -709,18 +781,37 @@ async fn prepare_message(
         {
             return Err(QueueError::InvalidPayload);
         }
-        serde_json::to_string(&Pointer { key }).map_err(backend)?
+        encode_body(&Pointer { key }, schedule.as_ref())?
     } else {
         body
     };
     command.message_body(body).build().map_err(backend)
 }
 
-fn seconds(duration: Duration, max: i32) -> QueueResult<i32> {
-    let value = duration
+fn encode_body(body: &impl serde::Serialize, schedule: Option<&Schedule>) -> QueueResult<String> {
+    match schedule {
+        Some(schedule) => serde_json::to_string(&ScheduledBody { schedule, body }),
+        None => serde_json::to_string(body),
+    }
+    .map_err(backend)
+}
+
+fn now() -> SystemTime {
+    crate::time::as_system_time(crate::time::clock_timestamp())
+}
+
+fn ceil_seconds(duration: Duration) -> u64 {
+    duration
         .as_secs()
-        .saturating_add(u64::from(duration.subsec_nanos() != 0));
-    i32::try_from(value)
+        .saturating_add(u64::from(duration.subsec_nanos() != 0))
+}
+
+fn delay_seconds(duration: Duration) -> i32 {
+    i32::try_from(ceil_seconds(duration).min(MAX_DELAY)).expect("SQS 延迟上限为 900 秒")
+}
+
+fn seconds(duration: Duration, max: i32) -> QueueResult<i32> {
+    i32::try_from(ceil_seconds(duration))
         .ok()
         .filter(|value| *value <= max)
         .ok_or(QueueError::InvalidConfiguration)

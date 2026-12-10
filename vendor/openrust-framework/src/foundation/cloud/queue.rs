@@ -159,7 +159,8 @@ impl Queue {
         let Some(selection) = super::worker::selection(self) else {
             return Ok(None);
         };
-        if self.get_queue(queue)? != self.get_queue(Some(&selection))? {
+        let url = self.get_queue(Some(&selection))?;
+        if self.get_queue(queue)? != url {
             return Ok(None);
         }
         let owner = self
@@ -173,13 +174,19 @@ impl Queue {
             .unwrap_or("/tmp/cloud-agent.sock");
         let agent =
             super::agent::Agent::new(owner.make::<crate::http::client::Factory>()?, socket.into());
-        let job = match agent.next().await? {
-            Some(message) => Some(Box::new(
-                super::job::AgentJob::new(self.target(), agent, message).await?,
-            ) as Box<dyn Job>),
-            None => None,
+        let Some(message) = agent.next().await? else {
+            return Ok(Some(None));
         };
-        Ok(Some(job))
+        let target = self.target();
+        if target.defer_early(&url, &message.body).await? {
+            // 新消息仍引用原缓存项，由最终执行的 Worker 清理。
+            agent
+                .report(&message.id, message.receipt.as_deref(), "processed", None)
+                .await?;
+            return Ok(Some(None));
+        }
+        let job = super::job::AgentJob::new(target, agent, message).await?;
+        Ok(Some(Some(Box::new(job))))
     }
     pub async fn size(&self, queue: Option<&str>) -> QueueResult<u64> {
         self.target().size(queue).await

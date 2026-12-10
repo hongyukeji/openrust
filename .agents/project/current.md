@@ -8,7 +8,7 @@
 
 Windows／WSL 的本地验收可复用 Docker PostgreSQL 18、MySQL 8.4 和 Redis 8，分别经回环端口 15432、13306、16379 暴露。已从容器执行两条 `SELECT 1` 和 Redis `PING`，并从 WSL 连接三个端口。实例使用临时文件系统。该证据对应本地验收环境。
 
-2026-12-11，类型化链内批次的路由继承、独立覆盖及 `QueueFake` 嵌套视图已通过三库 Artisan Worker 验收。`workflow:cancel` 的筛选数量上限、取消后的在途步骤及工作流提前唤醒也已通过三库 Artisan 及 Worker 验收。Redis 延迟取整与取消领取恢复已通过 Docker Redis 8 验收。接续 SQS 多段延迟。 [批次验收](audits/laravel-rust-v030-delta.md#类型化链内批次路由) · [取消筛选验收](audits/laravel-rust-v030-delta.md#工作流批量取消的筛选上限) · [在途步骤验收](audits/laravel-rust-v030-delta.md#工作流取消后的在途步骤) · [提前唤醒验收](audits/laravel-rust-v030-delta.md#工作流提前唤醒重新入队) · [Redis 验收](audits/laravel-rust-v030-delta.md#redis-延迟取整)
+2026-12-11，类型化链内批次的路由继承、独立覆盖及 `QueueFake` 嵌套视图已通过三库 Artisan Worker 验收。`workflow:cancel` 的筛选数量上限、取消后的在途步骤及工作流提前唤醒也已通过三库 Artisan 及 Worker 验收。Redis 延迟取整与取消领取恢复已通过 Docker Redis 8 验收。SQS 多段延迟已通过普通 Worker、Unix Socket Agent 和 ElasticMQ 本地验收。接续 MiniJinja 的模板路由处理器索引。 [批次验收](audits/laravel-rust-v030-delta.md#类型化链内批次路由) · [取消筛选验收](audits/laravel-rust-v030-delta.md#工作流批量取消的筛选上限) · [在途步骤验收](audits/laravel-rust-v030-delta.md#工作流取消后的在途步骤) · [提前唤醒验收](audits/laravel-rust-v030-delta.md#工作流提前唤醒重新入队) · [Redis 验收](audits/laravel-rust-v030-delta.md#redis-延迟取整) · [SQS 验收](audits/laravel-rust-v030-delta.md#sqs-多段延迟)
 
 已盘点模块级迁移声明、SQLx 公开接口、Schema 及扩展 Provider 的消费者。迁移原生连接及替换驱动仍待执行。 [数据库接口迁移影响](audits/laravel-rust-v030-delta.md#数据库接口迁移影响)
 

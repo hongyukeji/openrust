@@ -226,6 +226,8 @@ Redis 将正延迟和任务预约的截止时间向上取整到毫秒。零延�
 
 FIFO 可用 `Payload::on_group` 和 `with_deduplication_id` 设置稳定标识。空的去重 ID 使用队列的内容去重配置。逐消息延时适用于标准队列。SQS 可见性超时控制重投递，Worker 超时应短于可见期。
 
+SQS 标准队列将消息延迟向上取整到秒。延迟超过 15 分钟时，Worker 每次最多延迟 900 秒重新发送消息，并保留原定到期时间。FIFO 队列拒绝单条消息的正延迟。
+
 用 `QueueManager::register_deduplicator` 注册具名回调，再在载荷上用 `with_deduplicator` 选择它。SQS FIFO 会传入序列化任务和解析后的队列 URL。返回稳定 ID，或返回 `None` 使用内容去重。在所有可能入队的进程中使用同名注册，包括派发链后继的 Worker。
 
 设置 `SQS_OVERFLOW_ENABLED=true` 后，序列化大小达到 1 MiB 的载荷存入缓存，SQS 消息携带指针。通过 `SQS_OVERFLOW_STORE` 让生产者和 Worker 使用同一个共享缓存。设置 `SQS_OVERFLOW_ALWAYS=true` 后，小任务也使用指针。任务释放后保留载荷，成功确认后默认删除。可设置 `SQS_OVERFLOW_DELETE_AFTER_PROCESSING=false` 保留。
