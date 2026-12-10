@@ -326,6 +326,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0、框架默认 feature 及 `cargo test --lo
 
 WSL2 Linux x86_64 使用 Rust 1.95.0、框架默认 feature 与 `cargo test --locked --offline -p openrust-framework --test workflow_store --no-run`。SQLite 完整套件 19 项通过，1 个进程夹具由父测试启动。Docker MySQL 8.4 和 PostgreSQL 18 分别运行 `workflow_cancellation_lets_in_flight_steps_finish`，均通过。三语内容检查 `node docs/tests/check_content.mjs` 和 `git diff --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/workflow-active-cancellation-v030-`。最终组合和平台复验归 REL-V01。
 
+实现提交 `1a5f42ce9349e0f514f28fdf94e891123abda056` 已通过 `git ls-remote origin refs/heads/master` 确认为远端 `master`。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
