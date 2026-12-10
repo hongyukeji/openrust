@@ -597,6 +597,8 @@ Use `openrust::workflow::find(id).await?` to read the run and its recorded steps
 
 The `openrust::workflow::Token<T>` type identifies an expected value type by name and serializes as the name string. It can also be passed to `waiting_for`. Inspect and manage persisted runs using `./artisan workflow:list --status=waiting --json`, `./artisan workflow:show <id> --json`, `./artisan workflow:cancel <id> --reason="declined"` or `./artisan workflow:prune --hours=24`. The list and cancel commands accept `--name`, repeated `--attribute=NAME=VALUE` filters and `--limit`. Filtered cancellation selects the newest unfinished runs up to `--limit` and requires confirmation or `--force`.
 
+A cancellation lets steps already running finish. The workflow stays cancelled and does not resume after those steps.
+
 Use `./artisan workflow:retry <id>` to resume a failed run whose data is still available. Schedule `workflow:recover` to enqueue wake-ups for overdue runs, including runs whose original queue delivery was lost. Repeated recovery commands may enqueue multiple wake-ups. Lease acquisition and the recorded journal protect the run from duplicate execution of completed steps.
 
 When starting or resuming a workflow within a database transaction, the operation takes effect when the transaction commits. Rolling back discards the operation. A unique start returns `Started::Pending(id)` while awaiting commit, and a resume returns `Resumed::Pending`.

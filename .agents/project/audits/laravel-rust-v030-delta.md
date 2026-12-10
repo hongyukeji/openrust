@@ -221,7 +221,7 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-fra
 | [`7905307e`](https://github.com/laravel/rust-framework/commit/7905307e996532e1b2733238c35c08cbc5020a34) | Ping pooled connections that sat idle while the process was suspended (#1026) | 待核对 |  |
 | [`788f4ace`](https://github.com/laravel/rust-framework/commit/788f4ace9ae85028df0be3f812fc5cd421a3a64d) | Reschedule early workflow wake-ups and round delayed queue timestamps up (#1029) | 待核对 |  |
 | [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 待核对 |  |
-| [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | 待核对 |  |
+| [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
 | [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 待核对 |  |
 | [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 待核对 |  |
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
@@ -319,6 +319,12 @@ WSL2 Linux x86_64、Rust 1.95.0 和框架默认 feature 使用 `cargo test --loc
 WSL2 Linux x86_64 使用 Rust 1.95.0、框架默认 feature 及 `cargo test --locked --offline -p openrust-framework --test workflow_store --no-run` 构建。SQLite 运行完整测试二进制，18 项通过，1 个进程夹具由父测试启动。Docker MySQL 8.4 和 PostgreSQL 18 分别运行 `artisan_workflow_cancel_limits_unfinished_runs_across_statuses`，均通过。`node docs/tests/check_content.mjs` 三语检查及 `git diff --check` 通过，日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/workflow-cancel-limit-v030-`。最终组合和平台复验归 REL-V01。
 
 实现提交 `d680905672979bcea5d46c7b601aeb0f354d9009` 已通过 `git ls-remote origin refs/heads/master` 确认为远端 `master`。
+
+### 工作流取消后的在途步骤
+
+基于 OpenRust `e0a870dbe829b7aec3dfc5ab06aac7a449bcd24b` 对照 `28df1f94`。续期发现租约消失时读取运行状态。已取消运行允许在途步骤结束，步骤边界停止推进，保持取消状态和日志。租约被接管时旧推进立即结束。实际 `queue:work --once` 执行两个并行步骤，其中一个在取消后运行超过续期周期。测试确认两个步骤均完成外部写入，从两个步骤返回后的代码和后续步骤均未运行，取消后的步骤日志为空。
+
+WSL2 Linux x86_64 使用 Rust 1.95.0、框架默认 feature 与 `cargo test --locked --offline -p openrust-framework --test workflow_store --no-run`。SQLite 完整套件 19 项通过，1 个进程夹具由父测试启动。Docker MySQL 8.4 和 PostgreSQL 18 分别运行 `workflow_cancellation_lets_in_flight_steps_finish`，均通过。三语内容检查 `node docs/tests/check_content.mjs` 和 `git diff --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/workflow-active-cancellation-v030-`。最终组合和平台复验归 REL-V01。
 
 ## 应用骨架发布差异
 

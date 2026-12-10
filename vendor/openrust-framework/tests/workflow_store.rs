@@ -1952,6 +1952,133 @@ async fn artisan_workflow_cancel_limits_unfinished_runs_across_statuses() {
 }
 
 #[tokio::test]
+async fn workflow_cancellation_lets_in_flight_steps_finish() {
+    use openrust::{
+        database::migrations::MigrationEntry,
+        support::facades::{Db, Schema},
+        workflow,
+    };
+
+    #[derive(openrust::queue::Queueable)]
+    struct CancelDuringParallelSteps;
+
+    #[openrust::workflow::workflow(name = "test.workflow.cancel-parallel", queue = "workflow")]
+    impl CancelDuringParallelSteps {
+        async fn handle(self, run: &workflow::Run) -> openrust::Result<()> {
+            let sibling_started = tokio::sync::Notify::new();
+            let cancelled = tokio::sync::Notify::new();
+            let (fast, slow) = tokio::join!(
+                async {
+                    run.step("short", async {
+                        sibling_started.notified().await;
+                        assert!(workflow::cancel(run.id()).await?);
+                        cancelled.notify_one();
+                        record("short").await
+                    })
+                    .await
+                },
+                async {
+                    run.step("long", async {
+                        sibling_started.notify_one();
+                        cancelled.notified().await;
+                        // 穿过 20 秒的租约续期边界。
+                        tokio::time::sleep(Duration::from_secs(21)).await;
+                        record("long").await
+                    })
+                    .await
+                },
+            );
+            record("after-join").await?;
+            fast?;
+            slow?;
+            run.step("subsequent", record("subsequent")).await
+        }
+    }
+
+    async fn record(name: &str) -> openrust::Result<()> {
+        Db::table("workflow_cancel_markers")?
+            .insert(&[std::collections::BTreeMap::from([(
+                "name".into(),
+                name.into(),
+            )])])
+            .await?;
+        Ok(())
+    }
+
+    static MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/0001_queue.rs",
+            &queue_migration::Definition,
+        ),
+        MigrationEntry::new(
+            "database/migrations/0002_workflow.rs",
+            &workflow_migration::Definition,
+        ),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let id = app
+        .app()
+        .scope(async {
+            Schema::create("workflow_cancel_markers", |table| {
+                table.string("name", 48).unique();
+            })
+            .await
+            .unwrap();
+            CancelDuringParallelSteps.start().await.unwrap()
+        })
+        .await;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--force",
+    ])
+    .await
+    .assert_successful();
+    app.app()
+        .scope(async {
+            let store = workflow::store().await.unwrap();
+            let run = store.find(id).await.unwrap().unwrap();
+            assert_eq!(run.status, Status::Cancelled);
+            assert!(store.entries(id).await.unwrap().is_empty());
+            for name in ["short", "long"] {
+                assert!(
+                    Db::connection(None)
+                        .unwrap()
+                        .table("workflow_cancel_markers")
+                        .r#where("name", "=", name)
+                        .exists()
+                        .await
+                        .unwrap()
+                );
+            }
+            let connection = Db::connection(None).unwrap();
+            assert_eq!(
+                connection
+                    .table("workflow_cancel_markers")
+                    .count()
+                    .await
+                    .unwrap(),
+                2
+            );
+            Schema::drop("workflow_cancel_markers").await.unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn memory_store_preserves_workflow_journal_and_token_ownership() {
     let store = MemoryStore::default();
     let now = Timestamp::now();

@@ -17,7 +17,7 @@ use futures_util::future::BoxFuture;
 use jiff::Timestamp;
 
 use super::{
-    __Registration, ErasedStore, Run, RunId,
+    __Registration, ErasedStore, Run, RunId, Status,
     events::{RunCompleted, RunFailed},
     run::Ending,
     store::{Claim, Lease, Outcome, RunRecord},
@@ -195,7 +195,7 @@ async fn advance_claimed(
     ));
     let restored = renewing(
         &*store,
-        id,
+        &run,
         &lease,
         (registration.handle)(record.input.clone(), Arc::clone(&run)),
     )
@@ -212,7 +212,7 @@ async fn advance_claimed(
             .await
             .map_err(|error| error.into_error())?
     });
-    let Some(driven) = renewing(&*store, id, &lease, drive(&run, handle)).await else {
+    let Some(driven) = renewing(&*store, &run, &lease, drive(&run, handle)).await else {
         return Ok(Advanced::Lost);
     };
     let mut ending = run.state().ending.take();
@@ -328,7 +328,7 @@ async fn emit(event: impl crate::contracts::events::Event) {
 
 async fn renewing<F: Future>(
     store: &dyn ErasedStore,
-    id: RunId,
+    run: &Run,
     lease: &Lease,
     future: F,
 ) -> Option<F::Output> {
@@ -338,9 +338,20 @@ async fn renewing<F: Future>(
     loop {
         tokio::select! {
             output = &mut future => return Some(output),
-            _ = renewals.tick() => match store.renew(id, lease, LEASE).await {
+            _ = renewals.tick() => match store.renew(run.id(), lease, LEASE).await {
                 Ok(true) => {},
-                Ok(false) => return None,
+                Ok(false) => match store.find(run.id()).await {
+                    Ok(Some(record)) if record.status == Status::Cancelled => {
+                        // 取消后让已开始的步骤收尾，并在工作流操作边界停止推进。
+                        run.state().ending.get_or_insert(Ending::Lost);
+                        return Some(future.await);
+                    }
+                    Ok(_) => return None,
+                    Err(error) => {
+                        crate::report(error);
+                        return None;
+                    }
+                },
                 Err(error) => crate::report(error),
             }
         }
@@ -375,7 +386,7 @@ fn drive<'a>(
             if state.is_busy() {
                 return Poll::Pending;
             }
-            if flag.woken.load(Ordering::Acquire) {
+            if state.ending.is_none() && flag.woken.load(Ordering::Acquire) {
                 continue;
             }
             return Poll::Ready(match state.suspension() {

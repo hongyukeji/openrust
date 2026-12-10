@@ -188,9 +188,12 @@ impl Run {
     fn activate(&self) -> Active<'_> {
         self.state().active += 1;
 
-        Active(self)
+        Active(Some(self))
     }
-    fn reach(&self, kind: Kind, name: &str, unnamed_sleep: bool) -> Result<Option<Entry>> {
+    async fn reach(&self, kind: Kind, name: &str, unnamed_sleep: bool) -> Result<Option<Entry>> {
+        if self.state().is_halted() {
+            return std::future::pending().await;
+        }
         let mut state = self.state();
         if let Some(Ending::Broken(error)) = &state.ending {
             return Err(error.clone());
@@ -226,21 +229,6 @@ impl Run {
         }
 
         Ok(state.journal.get(&(kind, name.to_owned())).cloned())
-    }
-    async fn record(&self, entry: Entry) -> Result<()> {
-        self.leased(self.store.record(self.id, &self.lease, entry.clone()).await)?;
-        self.state()
-            .journal
-            .insert((entry.kind, entry.name.clone()), entry);
-
-        Ok(())
-    }
-    fn leased(&self, written: Result<bool>) -> Result<()> {
-        match written {
-            Ok(true) => Ok(()),
-            Ok(false) => Err(self.end(Ending::Lost)),
-            Err(error) => Err(self.end(Ending::Store(error))),
-        }
     }
     fn pass(&self, kind: Kind, name: &str) {
         self.state().passed = Some(format!("{} `{name}`", kind.as_str()));
@@ -279,6 +267,10 @@ impl Run {
 }
 
 impl State {
+    fn is_halted(&self) -> bool {
+        matches!(self.ending, Some(Ending::Lost | Ending::Store(_)))
+    }
+
     fn break_with(&mut self, error: Error) -> Error {
         self.ending.get_or_insert(Ending::Broken(error.clone()));
 
@@ -306,11 +298,56 @@ impl fmt::Debug for Run {
     }
 }
 
-struct Active<'a>(&'a Run);
+struct Active<'a>(Option<&'a Run>);
+
+impl Active<'_> {
+    async fn halt<T>(&mut self, ending: Ending) -> T {
+        if let Some(run) = self.0 {
+            run.state().ending.get_or_insert(ending);
+        }
+        self.deactivate();
+        std::future::pending().await
+    }
+
+    async fn record(&mut self, entry: Entry) {
+        let run = self.0.expect("仅活动操作可以写入工作流日志");
+        if run.state().is_halted() {
+            self.deactivate();
+            return std::future::pending().await;
+        }
+        let written = run.store.record(run.id, &run.lease, entry.clone()).await;
+        self.leased(written).await;
+        let halted = {
+            let mut state = run.state();
+            state
+                .journal
+                .insert((entry.kind, entry.name.clone()), entry);
+            state.is_halted()
+        };
+        if halted {
+            self.deactivate();
+            std::future::pending().await
+        }
+    }
+
+    async fn leased(&mut self, written: Result<bool>) {
+        match written {
+            Ok(true) => {}
+            Ok(false) => self.halt(Ending::Lost).await,
+            Err(error) => self.halt(Ending::Store(error)).await,
+        }
+    }
+
+    fn deactivate(&mut self) {
+        if let Some(run) = self.0.take() {
+            run.state().active -= 1;
+        }
+    }
+}
 
 impl Drop for Active<'_> {
     fn drop(&mut self) {
-        self.0.state().active -= 1;
+        self.deactivate();
     }
 }
 
@@ -406,7 +443,7 @@ where
             backoff,
             timeout,
         } = self;
-        let recorded = run.reach(Kind::Step, &name, false)?;
+        let recorded = run.reach(Kind::Step, &name, false).await?;
         let mut tried = 0;
         if let Some(recorded) = &recorded {
             match recorded.status {
@@ -432,7 +469,7 @@ where
             .as_ref()
             .map_or_else(now, |recorded| recorded.started_at);
 
-        let active = run.activate();
+        let mut active = run.activate();
         let tries = tried + 1;
         let (output, tries) = match run.replacements.get(&name) {
             Some(replacement) => (decode(run, &name, replacement), tried),
@@ -444,7 +481,7 @@ where
             Ok(value) => {
                 entry.output = Some(serde_json::to_string(&value)?);
                 entry.finished_at = Some(now());
-                run.record(entry).await?;
+                active.record(entry).await;
                 run.pass(Kind::Step, &name);
 
                 Ok(value)
@@ -455,7 +492,7 @@ where
                 if error.is::<Fatal>() || tries >= max_tries {
                     entry.status = EntryStatus::Failed;
                     entry.finished_at = Some(now());
-                    run.record(entry).await?;
+                    active.record(entry).await;
                     run.pass(Kind::Step, &name);
 
                     return Err(StepFailed::new(&name, message).into());
@@ -479,7 +516,7 @@ where
 
                 entry.status = EntryStatus::Pending;
                 entry.wake_at = Some(wake_at);
-                run.record(entry).await?;
+                active.record(entry).await;
                 drop(active);
 
                 run.suspend(Some(wake_at), false).await
@@ -615,9 +652,9 @@ impl Sleep<'_> {
             state.sleeps += 1;
             format!("sleep {}", state.sleeps)
         });
-        let recorded = run.reach(Kind::Sleep, &name, unnamed)?;
+        let recorded = run.reach(Kind::Sleep, &name, unnamed).await?;
 
-        let active = run.activate();
+        let mut active = run.activate();
         let wake_at = match &recorded {
             Some(recorded) if recorded.status == EntryStatus::Completed => {
                 run.pass(Kind::Sleep, &name);
@@ -632,7 +669,7 @@ impl Sleep<'_> {
                 };
                 let mut entry = entry(Kind::Sleep, &name, EntryStatus::Pending, started_at);
                 entry.wake_at = Some(wake_at);
-                run.record(entry).await?;
+                active.record(entry).await;
                 wake_at
             }
         };
@@ -645,7 +682,7 @@ impl Sleep<'_> {
         let mut entry = entry(Kind::Sleep, &name, EntryStatus::Completed, started_at);
         entry.wake_at = Some(wake_at);
         entry.finished_at = Some(now());
-        run.record(entry).await?;
+        active.record(entry).await;
         run.pass(Kind::Sleep, &name);
 
         Ok(())
@@ -737,7 +774,7 @@ async fn wait<T>(wait: &Wait<'_, T>, timeout: Option<Duration>) -> Result<Option
         ..
     } = wait;
     let (run, kind) = (*run, *kind);
-    let recorded = run.reach(kind, name, false)?;
+    let recorded = run.reach(kind, name, false).await?;
     if let Some(recorded) = recorded
         .as_ref()
         .filter(|recorded| recorded.status == EntryStatus::Completed)
@@ -746,14 +783,14 @@ async fn wait<T>(wait: &Wait<'_, T>, timeout: Option<Duration>) -> Result<Option
         return Ok(recorded.output.clone());
     }
 
-    let active = run.activate();
+    let mut active = run.activate();
     let (started_at, wake_at) = match &recorded {
         Some(recorded) => (recorded.started_at, recorded.wake_at),
         None => {
             let started_at = now();
             let mut entry = entry(kind, name, EntryStatus::Pending, started_at);
             entry.wake_at = timeout.map(|timeout| later(started_at, timeout));
-            run.record(entry.clone()).await?;
+            active.record(entry.clone()).await;
             (started_at, entry.wake_at)
         }
     };
@@ -761,7 +798,7 @@ async fn wait<T>(wait: &Wait<'_, T>, timeout: Option<Duration>) -> Result<Option
     let value = match run.store.wait(run.id, &run.lease, token, *number).await {
         Ok(Waited::Value(value)) => Some(value),
         Ok(Waited::Waiting) => None,
-        Ok(Waited::Lost) => return Err(run.end(Ending::Lost)),
+        Ok(Waited::Lost) => return active.halt(Ending::Lost).await,
         Ok(Waited::Taken(owner)) => {
             let error = crate::error::fail(format!(
                 "the workflow `{}` waits for the token `{token}`, which the unfinished run `{owner}` owns: \
@@ -770,21 +807,23 @@ async fn wait<T>(wait: &Wait<'_, T>, timeout: Option<Duration>) -> Result<Option
             ));
             return Err(run.end(Ending::Broken(error)));
         }
-        Err(error) => return Err(run.end(Ending::Store(error))),
+        Err(error) => return active.halt(Ending::Store(error)).await,
     };
     if value.is_none() {
         if wake_at.is_none_or(|wake_at| wake_at > now()) {
             drop(active);
             return run.suspend(wake_at, false).await;
         }
-        run.leased(run.store.stop_waiting(run.id, &run.lease, token).await)?;
+        active
+            .leased(run.store.stop_waiting(run.id, &run.lease, token).await)
+            .await;
     }
 
     let mut entry = entry(kind, name, EntryStatus::Completed, started_at);
     entry.output = value.clone();
     entry.wake_at = wake_at;
     entry.finished_at = Some(now());
-    run.record(entry).await?;
+    active.record(entry).await;
     run.pass(kind, name);
 
     Ok(value)

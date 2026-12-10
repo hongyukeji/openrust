@@ -597,6 +597,8 @@ async fn pause_default_queue() -> QueueResult<()> {
 
 `openrust::workflow::Token<T>` 透過名稱標識預期的值型別，序列化為名稱字串，也可傳入 `waiting_for`。使用 `./artisan workflow:list --status=waiting --json`、`./artisan workflow:show <id> --json`、`./artisan workflow:cancel <id> --reason="declined"` 或 `./artisan workflow:prune --hours=24` 查詢及管理持久化執行記錄。清單與取消命令支援 `--name`、可重複的 `--attribute=NAME=VALUE` 篩選及 `--limit`。依篩選條件取消時，`--limit` 從最新的未結束執行開始計數。執行需要確認或提供 `--force`。
 
+取消時，已經開始的步驟可以執行完畢。執行記錄維持取消狀態，步驟結束後工作流程停止推進。
+
 使用 `./artisan workflow:retry <id>` 重試仍保留資料的失敗執行。將 `workflow:recover` 加入排程計畫，喚醒已逾期的執行，包括遺失原始佇列投遞的執行。重複恢復命令可能派送多個喚醒工作，租約領取與步驟記錄保護已完成的步驟免於重複執行。
 
 在資料庫交易中啟動或恢復工作流程時，操作在交易提交後生效，交易回滾則捨棄本次操作。唯一啟動等候提交時傳回 `Started::Pending(id)`，恢復操作等候提交時傳回 `Resumed::Pending`。
