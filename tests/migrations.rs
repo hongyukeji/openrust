@@ -1610,6 +1610,76 @@ async fn artisan_migrations_use_a_real_postgres_ledger() {
     verify(Some(&url)).await;
 }
 
+#[tokio::test]
+async fn postgres_fresh_preserves_extensions_and_rebuilds_the_application_schema() {
+    let Ok(url) = std::env::var("TEST_POSTGRES_WIPE_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES_WIPE").is_none());
+        return;
+    };
+    let root = Root::new();
+    let run = |args: &[&str]| success(root.run("local", Some(&url), args));
+    let db = root.connection(Some(&url));
+    run(&["migrate"]);
+    db.unprepared(
+        "create schema outside_wipe;
+         create table outside_wipe.keep (id integer);
+         create table spatial_ref_sys (id serial);
+         create table events (id integer) partition by range (id);
+         create table events_2026 partition of events for values from (1) to (100);
+         create view app_view as select id from users;
+         create materialized view app_materialized as select id from app_view;
+         create materialized view standalone_materialized as select 1 as id;
+         create sequence app_sequence;
+         create type app_state as enum ('open', 'closed');
+         create domain app_domain as app_state;
+         create function app_add(integer, integer) returns integer language sql immutable as 'select $1 + $2';
+         create aggregate app_sum(integer) (sfunc = app_add, stype = integer, initcond = '0');",
+    )
+    .await
+    .unwrap();
+
+    for _ in 0..2 {
+        run(&["migrate:fresh"]);
+        assert!(db.get_schema_builder().has_table("users").await.unwrap());
+        assert!(
+            db.get_schema_builder()
+                .has_table("migrations")
+                .await
+                .unwrap()
+        );
+        let survived = db
+            .scalar(
+                "select to_regclass('public.pg_buffercache') is not null
+                and to_regtype('public.hstore') is not null
+                and to_regclass('public.extension_wipe_probe') is not null
+                and to_regclass('outside_wipe.keep') is not null
+                and to_regclass('public.spatial_ref_sys') is not null
+                and to_regclass('public.spatial_ref_sys_id_seq') is not null",
+                &[],
+            )
+            .await
+            .unwrap();
+        assert_eq!(survived, true.into());
+        let removed = db
+            .scalar(
+                "select to_regclass('public.events') is null
+                and to_regclass('public.events_2026') is null
+                and to_regclass('public.app_view') is null
+                and to_regclass('public.app_materialized') is null
+                and to_regclass('public.standalone_materialized') is null
+                and to_regclass('public.app_sequence') is null
+                and to_regtype('public.app_state') is null
+                and to_regtype('public.app_domain') is null
+                and to_regprocedure('public.app_add(integer,integer)') is null
+                and to_regprocedure('public.app_sum(integer)') is null",
+                &[],
+            )
+            .await
+            .unwrap();
+        assert_eq!(removed, true.into());
+    }
+}
+
 async fn assert_schema_and_ledger_commit_together(url: Option<&str>, triggers: &[&str]) {
     let root = Root::new();
     let db = root.connection(url);

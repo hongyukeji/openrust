@@ -189,7 +189,7 @@ CACHE_STORE=redis ./artisan migrate --isolated=12
 
 通過正式環境確認後，`migrate:fresh` 可以用選定的寫入帳號建立缺少的 MySQL 或 PostgreSQL 資料庫。資料庫已存在且沒有遷移帳本時，指令直接執行遷移，保留既有資料表。用 `--schema-path` 選擇要還原的快照。
 
-在 PostgreSQL 中，`db:wipe` 和 `migrate:fresh` 的清理階段以選定寫入連線實際生效的 `search_path` 為起點。連線的 `dont_drop` 清單接受實體資料表名稱或附 Schema 的名稱，預設為 `["spatial_ref_sys"]`。用 `--drop-views` 一併刪除檢視表，用 `--drop-types` 刪除使用者定義的型別與定義域。PostgreSQL 的串聯刪除可能影響其他 Schema 的相依物件。
+在 PostgreSQL 中，`db:wipe` 和 `migrate:fresh` 從寫入連線實際生效的 `search_path` 選擇清理物件，並保留擴充套件擁有的物件。`dont_drop` 接受實體資料表名稱或附 Schema 的名稱，預設為 `["spatial_ref_sys"]`。遷移帳本存在時，`migrate:fresh` 還會清除應用程式檢視表、實體化檢視表、外部資料表、常式、自訂型別和定義域，以及獨立序列。`db:wipe` 可用 `--drop-views` 一併清除檢視表和實體化檢視表，並用 `--drop-types` 一併清除自訂型別和定義域。PostgreSQL 的串聯刪除可能影響其他 Schema 的相依物件。
 
 ```sh
 ./artisan migrate:fresh --database=mysql --schema-path=database/schema/custom.sql

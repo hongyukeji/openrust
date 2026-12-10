@@ -189,7 +189,7 @@ Run `migrate:refresh` to roll back applied migrations and run them again. A posi
 
 After any production confirmation, `migrate:fresh` can create a missing MySQL or PostgreSQL database with the selected write account. If the database exists and has no migration ledger, the command starts migrations without clearing its tables. Use `--schema-path` to select the snapshot to restore.
 
-On PostgreSQL, `db:wipe` and the cleanup phase of `migrate:fresh` start from the schemas in the selected write connection’s effective `search_path`. The connection’s `dont_drop` list accepts physical table names or schema-qualified names and defaults to `["spatial_ref_sys"]`. Use `--drop-views` to also remove views and `--drop-types` to remove user-defined types and domains. PostgreSQL cascades can affect dependent objects in other schemas.
+On PostgreSQL, `db:wipe` and `migrate:fresh` select objects from the write connection’s effective `search_path` and preserve extension-owned objects. The `dont_drop` list accepts physical or schema-qualified table names and defaults to `["spatial_ref_sys"]`. When the migration ledger exists, `migrate:fresh` also removes application views, materialized views, foreign tables, routines, user-defined types and domains, and standalone sequences. For `db:wipe`, use `--drop-views` to include views and materialized views, and `--drop-types` to include user-defined types and domains. PostgreSQL cascades can affect dependent objects in other schemas.
 
 ```sh
 ./artisan migrate:fresh --database=mysql --schema-path=database/schema/custom.sql

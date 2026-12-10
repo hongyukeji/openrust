@@ -10,6 +10,47 @@ const RELATIONS: &str = "
     where n.nspname = any(pg_catalog.current_schemas(false))
       and n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
       and c.relkind::text in (?, ?)
+      and not exists (
+          select 1 from pg_catalog.pg_depend d
+          where d.classid = 'pg_catalog.pg_class'::pg_catalog.regclass
+            and d.objid = c.oid and d.deptype = 'e'
+      )
+    order by n.nspname, c.relname";
+
+const ROUTINES: &str = "
+    select case coalesce(pg_catalog.to_jsonb(p)->>'prokind',
+               case when pg_catalog.to_jsonb(p)->>'proisagg' = 'true' then 'a' else 'f' end)
+             when 'a' then 'drop aggregate if exists '
+             when 'p' then 'drop procedure if exists '
+             else 'drop function if exists '
+           end || pg_catalog.quote_ident(n.nspname) || '.' || pg_catalog.quote_ident(p.proname)
+              || '(' || case
+                 when p.pronargs = 0 and (pg_catalog.to_jsonb(p)->>'prokind' = 'a'
+                      or pg_catalog.to_jsonb(p)->>'proisagg' = 'true') then '*'
+                 else pg_catalog.pg_get_function_identity_arguments(p.oid) end
+              || ') cascade' as statement
+    from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = any(pg_catalog.current_schemas(false))
+      and n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
+      and not exists (
+          select 1 from pg_catalog.pg_depend d
+          where d.classid = 'pg_catalog.pg_proc'::pg_catalog.regclass
+            and d.objid = p.oid and d.deptype = 'e'
+      )
+    order by n.nspname, p.proname, p.oid";
+
+const SEQUENCES: &str = "
+    select n.nspname::text as schema, c.relname::text as name
+    from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = any(pg_catalog.current_schemas(false))
+      and n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
+      and c.relkind = 'S'
+      and not exists (
+          select 1 from pg_catalog.pg_depend d
+          where d.classid = 'pg_catalog.pg_class'::pg_catalog.regclass and d.objid = c.oid
+            and (d.deptype = 'e' or (d.deptype in ('a', 'i')
+                 and d.refclassid = 'pg_catalog.pg_class'::pg_catalog.regclass))
+      )
     order by n.nspname, c.relname";
 
 pub(super) const TYPES: &str = "
@@ -81,6 +122,7 @@ pub(super) async fn drop_schema_objects(
     drop_tables: bool,
     drop_views: bool,
     drop_types: bool,
+    fresh: bool,
 ) -> DatabaseResult<()> {
     let grammar = connection.grammar.clone();
     let excluded = Arc::clone(&connection.postgres_dont_drop);
@@ -90,7 +132,12 @@ pub(super) async fn drop_schema_objects(
                 let grammar = grammar.clone();
                 let excluded = Arc::clone(&excluded);
                 Box::pin(async move {
-                    if drop_views {
+                    if drop_views || fresh {
+                        let materialized = transaction
+                            .select(RELATIONS, &["m".into(), "m".into()])
+                            .await?;
+                        drop_group(transaction, &grammar, "materialized view", &materialized, &[])
+                            .await?;
                         let views = transaction
                             .select(RELATIONS, &["v".into(), "v".into()])
                             .await?;
@@ -102,7 +149,18 @@ pub(super) async fn drop_schema_objects(
                             .await?;
                         drop_group(transaction, &grammar, "table", &tables, &excluded).await?;
                     }
-                    if drop_types {
+                    if fresh {
+                        let foreign_tables = transaction
+                            .select(RELATIONS, &["f".into(), "f".into()])
+                            .await?;
+                        drop_group(transaction, &grammar, "foreign table", &foreign_tables, &excluded)
+                            .await?;
+                        for row in transaction.select(ROUTINES, &[]).await? {
+                            let statement = row.try_get::<String>("statement")?;
+                            transaction.statement(&statement, &[]).await?;
+                        }
+                    }
+                    if drop_types || fresh {
                         let sql = format!(
                             "select * from ({TYPES}) as type_catalog
                              where schema = any(pg_catalog.current_schemas(false)::text[])
@@ -114,8 +172,12 @@ pub(super) async fn drop_schema_objects(
                             .await?
                             .into_iter()
                             .partition(|row| matches!(row.get("type_code"), Some(Value::Text(kind)) if kind == "d"));
-                        drop_group(transaction, &grammar, "type", &types, &[]).await?;
                         drop_group(transaction, &grammar, "domain", &domains, &[]).await?;
+                        drop_group(transaction, &grammar, "type", &types, &[]).await?;
+                    }
+                    if fresh {
+                        let sequences = transaction.select(SEQUENCES, &[]).await?;
+                        drop_group(transaction, &grammar, "sequence", &sequences, &[]).await?;
                     }
                     Ok(())
                 })

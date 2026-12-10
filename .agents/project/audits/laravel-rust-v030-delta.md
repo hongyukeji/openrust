@@ -71,7 +71,7 @@
 | [`e84397a3`](https://github.com/laravel/rust-framework/commit/e84397a354a69cb85780476354c297c9c561f49f) | Use the PostgreSQL full-text index when mixing text and full_text search fields | 待核对 |  |
 | [`e50393ef`](https://github.com/laravel/rust-framework/commit/e50393ef223370163a1182b1be3c16a99e8fca59) | Apply workflow:cancel's limit to unfinished runs only (#588) | 待核对 |  |
 | [`e95c5c27`](https://github.com/laravel/rust-framework/commit/e95c5c2768fe0720cf6fc3d872114a3951f10648) | Use the chain's connection and queue for batches in a chain (#825) | 待核对 |  |
-| [`3a86fe7a`](https://github.com/laravel/rust-framework/commit/3a86fe7a98866496b723d68aab4cf6793e66d9da) | Unify PostgreSQL schema drops and preserve extension objects on migrate:fresh | 待核对 |  |
+| [`3a86fe7a`](https://github.com/laravel/rust-framework/commit/3a86fe7a98866496b723d68aab4cf6793e66d9da) | Unify PostgreSQL schema drops and preserve extension objects on migrate:fresh | WSL2 定向已验收 | [PostgreSQL 迁移清理](#postgresql-迁移清理)。 |
 | [`706063e4`](https://github.com/laravel/rust-framework/commit/706063e482cc4711c0872f9c22099b2c7ca85eca) | Report inherited chain routing on faked chained batches and add worker tests | 待核对 |  |
 | [`1aa4aadf`](https://github.com/laravel/rust-framework/commit/1aa4aadfe05ecb495b4b980a152622d4b6aec00a) | Drop channel response producers on disconnect and add Sender::closed() | 待核对 |  |
 | [`b8ed4bca`](https://github.com/laravel/rust-framework/commit/b8ed4bcabe1ff9c7cfb9b8f6760c39eb194c0f09) | Join grouped max or min directly for of_many without row_number() | 待核对 |  |
@@ -134,6 +134,12 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | 读写路由 | 连接工厂以 `true` 作为 `sticky` 省略值。`first_or_create` 和 `update_or_create` 在写库查找。 | [读写路由与模型创查](#读写路由与模型创查)已覆盖显式关闭 sticky、作用域切换、事务内外和副本滞后。 |
 
 PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Decimal 的驱动改动各自保留逐项验收状态。
+
+### PostgreSQL 迁移清理
+
+基于 `ac9874617`，有迁移账本的 `migrate:fresh` 在有效写连接的 `search_path` 内清理应用表、视图、物化视图、外部表、例程、类型、域和独立序列。扩展对象由 PostgreSQL 目录的扩展成员依赖识别，表排除仍使用项目已有的 `dont_drop`。`db:wipe` 按现有命令选项选择视图及类型，同样使用扩展成员过滤。旧版 `origin/v0.x` 未找到对应的扩展成员过滤。[固定上游清理实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/migrations/database.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust --test migrations -j 2 --no-run` 构建通过，真实 Artisan 共 4 项定向测试通过。Docker PostgreSQL 连续执行两次 `migrate:fresh`，复验保留 `pg_buffercache` 视图、扩展成员表、`hstore` 类型、`dont_drop` 表及其序列、搜索路径外的表，同时清除应用分区、视图、物化视图、函数、聚合、序列、类型和域，并重建用户表与迁移账本。SQLite、Docker MySQL 和 Docker PostgreSQL 的迁移账本回归通过。Rust 格式、三语站点构建及两种部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-wipe-v030-`。
 
 ### SQLite 连接配置
 

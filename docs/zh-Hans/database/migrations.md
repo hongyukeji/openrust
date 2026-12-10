@@ -189,7 +189,7 @@ CACHE_STORE=redis ./artisan migrate --isolated=12
 
 通过生产环境确认后，`migrate:fresh` 可以用选定的写库账号创建缺失的 MySQL 或 PostgreSQL 数据库。数据库已存在且没有迁移账本时，命令直接执行迁移，保留已有表。用 `--schema-path` 选择要恢复的快照。
 
-在 PostgreSQL 中，`db:wipe` 和 `migrate:fresh` 的清库阶段以选定写连接实际生效的 `search_path` 为起点。连接的 `dont_drop` 列表接受物理表名或带 Schema 的表名，默认为 `["spatial_ref_sys"]`。用 `--drop-views` 一并删除视图，用 `--drop-types` 删除用户定义的类型和域。PostgreSQL 级联删除可能影响其他 Schema 中的依赖对象。
+在 PostgreSQL 中，`db:wipe` 和 `migrate:fresh` 从写连接实际生效的 `search_path` 选择清理对象，并保留扩展拥有的对象。`dont_drop` 接受物理表名或带 Schema 的表名，默认为 `["spatial_ref_sys"]`。迁移账本存在时，`migrate:fresh` 还会清除应用视图、物化视图、外部表、例程、自定义类型和域，以及独立序列。`db:wipe` 可用 `--drop-views` 一并清除视图和物化视图，并用 `--drop-types` 一并清除自定义类型和域。PostgreSQL 级联删除可能影响其他 Schema 中的依赖对象。
 
 ```sh
 ./artisan migrate:fresh --database=mysql --schema-path=database/schema/custom.sql

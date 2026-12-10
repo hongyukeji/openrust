@@ -237,6 +237,7 @@ impl Migrator {
                 drop_views: true,
                 drop_types: connection.is_postgres(),
             },
+            false,
         )
         .await?;
         self.run_pending(
@@ -951,7 +952,7 @@ impl Migrator {
         options: WipeOptions,
     ) -> DatabaseResult<()> {
         let _guard = self.execution.lock().await;
-        Self::wipe_schema(&self.resolve_connection(database)?, options).await
+        Self::wipe_schema(&self.resolve_connection(database)?, options, false).await
     }
 
     pub async fn fresh(
@@ -994,7 +995,7 @@ impl Migrator {
             ));
         }
         match self.repository(database).repository_exists().await {
-            Ok(true) => Self::wipe_schema(&connection, wipe).await?,
+            Ok(true) => Self::wipe_schema(&connection, wipe, true).await?,
             Ok(false) => {}
             Err(error)
                 if confirm_create.is_some() && MissingDatabase::from_error(&error).is_some() => {}
@@ -1013,10 +1014,14 @@ impl Migrator {
         .await
     }
 
-    async fn wipe_schema(connection: &Connection, options: WipeOptions) -> DatabaseResult<()> {
+    async fn wipe_schema(
+        connection: &Connection,
+        options: WipeOptions,
+        fresh: bool,
+    ) -> DatabaseResult<()> {
         connection
             .get_schema_builder()
-            .drop_schema_objects(true, options.drop_views, options.drop_types)
+            .drop_schema_objects(true, options.drop_views, options.drop_types, fresh)
             .await?;
         if connection.is_postgres() {
             connection.disconnect();

@@ -440,17 +440,17 @@ impl<'connection> Builder<'connection> {
 
     /// Drops permanent tables in the selected database.
     pub async fn drop_all_tables(&mut self) -> DatabaseResult<()> {
-        self.drop_schema_objects(true, false, false).await
+        self.drop_schema_objects(true, false, false, false).await
     }
 
     /// Drops views in the selected database.
     pub async fn drop_all_views(&mut self) -> DatabaseResult<()> {
-        self.drop_schema_objects(false, true, false).await
+        self.drop_schema_objects(false, true, false, false).await
     }
 
     /// Drops user-defined types and domains in the selected PostgreSQL schemas.
     pub async fn drop_all_types(&mut self) -> DatabaseResult<()> {
-        self.drop_schema_objects(false, false, true).await
+        self.drop_schema_objects(false, false, true, false).await
     }
     }
 
@@ -459,6 +459,7 @@ impl<'connection> Builder<'connection> {
         drop_tables: bool,
         drop_views: bool,
         drop_types: bool,
+        fresh: bool,
     ) -> DatabaseResult<()> {
         let Executor::Connection(connection) = &self.executor else {
             return Err(DatabaseError::UnsupportedSchema(
@@ -466,8 +467,14 @@ impl<'connection> Builder<'connection> {
             ));
         };
         if self.grammar.postgres() {
-            return postgres::drop_schema_objects(connection, drop_tables, drop_views, drop_types)
-                .await;
+            return postgres::drop_schema_objects(
+                connection,
+                drop_tables,
+                drop_views,
+                drop_types,
+                fresh,
+            )
+            .await;
         }
         if drop_types {
             return Err(DatabaseError::UnsupportedSchema(
