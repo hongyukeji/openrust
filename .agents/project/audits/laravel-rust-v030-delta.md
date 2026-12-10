@@ -384,6 +384,8 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在守卫下运行 `car
 
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在守卫下运行 `cargo test --locked --offline -p openrust-framework --test request_input --test typed_nested_validation --test typed_request_validation`，61 项通过。真实 TCP 覆盖直接规则、`Valid`、`Request::parse`、长映射键的解码字节上限、超过阈值的首条多字节消息、后置排除和正常通过路径。验收日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/validation-error-budget-v030-boundaries.log`。三语文档同步。
 
+实现提交 `1eac573dcc1dad36ad19fdb455a4a03107764ea7` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
