@@ -119,6 +119,12 @@ impl Queue {
             .map_err(Into::into)
     }
 
+    pub(super) fn background_tasks(
+        &self,
+    ) -> Option<Arc<crate::foundation::background::BackgroundTasks>> {
+        self.owner.upgrade()?.make().ok()
+    }
+
     pub(super) async fn run_chain_catches(
         &self,
         job: &Payload,

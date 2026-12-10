@@ -1010,6 +1010,61 @@ async fn redis_queue_over_http_and_blocking_reservation() {
 }
 
 #[tokio::test]
+async fn redis_queue_rounds_absolute_enqueue_and_chain_deadlines_up() {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let port = std::env::var("TEST_REDIS_PORT").ok();
+    assert!(port.is_some() || std::env::var_os("REQUIRE_QUEUE_REDIS").is_none());
+    let Some(port) = port else { return };
+    let table = format!("redis_test_{:016x}", fastrand::u64(..));
+    let (_app, manager, _, _) = application(
+        json!({"driver":"sqlite","database":":memory:"}),
+        Some(port.parse().unwrap()),
+        &table,
+    )
+    .await;
+    let queue = manager.connection(Some("redis")).unwrap();
+    let mut redis = redis::Client::open(format!("redis://127.0.0.1:{port}/"))
+        .unwrap()
+        .get_multiplexed_async_connection()
+        .await
+        .unwrap();
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 60;
+    let deadline = UNIX_EPOCH + Duration::new(seconds, 1);
+    let delay = Delay::Until(deadline);
+    queue
+        .later(delay, &payload(), Some("initial"))
+        .await
+        .unwrap();
+    queue.push(&payload(), Some("chain")).await.unwrap();
+    let mut head = queue.pop_now(Some("chain")).await.unwrap().unwrap();
+    head.advance_chain_to(&payload(), Some("chain"), Some(delay))
+        .await
+        .unwrap();
+
+    for name in ["initial", "chain"] {
+        let expected = seconds * 1000 + 1;
+        let key = format!("openrust-test:{table}:queues:{name}:delayed");
+        let scores: Vec<(String, u64)> = redis::cmd("ZRANGE")
+            .arg(&key)
+            .arg(0)
+            .arg(-1)
+            .arg("WITHSCORES")
+            .query_async(&mut redis)
+            .await
+            .unwrap();
+        assert_eq!(scores.len(), 1);
+        assert_eq!(scores[0].1, expected);
+        assert!(queue.pop_now(Some(name)).await.unwrap().is_none());
+        assert_eq!(queue.clearable().unwrap().clear(name).await.unwrap(), 1);
+    }
+}
+
+#[tokio::test]
 async fn beanstalkd_relative_retry_window_over_http() {
     let port = std::env::var("TEST_BEANSTALKD_PORT").ok();
     assert!(port.is_some() || std::env::var_os("REQUIRE_QUEUE_BEANSTALKD").is_none());
@@ -1178,9 +1233,16 @@ async fn redis_worker_returns_a_reservation_if_the_second_check_denies_it() {
         } else {
             args.push("--once");
         }
-        app.artisan(args).await.assert_successful();
+        let result = app.artisan(args).await;
+        result.assert_successful();
         assert!(handler.0.lock().unwrap().is_empty());
-        assert_eq!(queue.pending_size(None).await.unwrap(), Some(1));
+        timeout(Duration::from_secs(2), async {
+            while queue.pending_size(None).await.unwrap() != Some(1) {
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{driver}\n{}\n{}", result.stdout, result.stderr));
         assert_eq!(queue.reserved_size(None).await.unwrap(), Some(0));
         let mut job = queue.pop_now(None).await.unwrap().unwrap();
         assert_eq!(job.get_job_id(), id);

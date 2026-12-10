@@ -5,9 +5,11 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
+use tokio_util::task::task_tracker::TaskTrackerToken;
 
 use crate::{
     contracts::queue::{ClearableQueue, Job, Queue as Contract, QueueMetrics},
+    foundation::background::BackgroundTasks,
     redis::connections::Connection,
 };
 
@@ -19,10 +21,20 @@ use super::{
     new_id, queue_name,
 };
 
-const CLOCK: &str = "local t=redis.call('TIME'); local now=t[1]*1000+math.floor(t[2]/1000)\n";
+const CLOCK: &str = r"
+local t = redis.call('TIME')
+local now = t[1] * 1000 + math.floor(t[2] / 1000)
+local function relative_deadline(millis, nanos)
+    if millis == 0 and nanos == 0 then return now end
+    return now + millis + math.ceil(((t[2] % 1000) * 1000 + nanos) / 1000000)
+end
+local function deadline(millis, nanos)
+    if nanos < 0 then return millis end
+    return relative_deadline(millis, nanos)
+end
+";
 const ENQUEUE: &str = r"
-local available = tonumber(ARGV[2])
-if ARGV[3] == 'relative' then available = now + available end
+local available = deadline(tonumber(ARGV[2]), tonumber(ARGV[3]))
 if available <= now then
     redis.call('RPUSH', KEYS[1], ARGV[1])
     redis.call('RPUSH', KEYS[3], 1)
@@ -49,7 +61,7 @@ if not raw then return false end
 local job = cjson.decode(raw)
 job.attempts = job.attempts + 1
 local reserved = cjson.encode(job)
-redis.call('ZADD', KEYS[2], now + tonumber(ARGV[1]), reserved)
+redis.call('ZADD', KEYS[2], relative_deadline(tonumber(ARGV[1]), 0), reserved)
 redis.call('LPOP', KEYS[1])
 redis.call('LPOP', KEYS[3])
 return reserved
@@ -65,7 +77,7 @@ return redis.call('ZREM', KEYS[1], ARGV[1])
 const RELEASE: &str = r"
 local expires = redis.call('ZSCORE', KEYS[1], ARGV[1])
 if not expires or tonumber(expires) <= now then return 0 end
-redis.call('ZADD', KEYS[2], now + tonumber(ARGV[2]), ARGV[1])
+redis.call('ZADD', KEYS[2], deadline(tonumber(ARGV[2]), tonumber(ARGV[3])), ARGV[1])
 return redis.call('ZREM', KEYS[1], ARGV[1])
 ";
 
@@ -81,8 +93,7 @@ return redis.call('ZREM', KEYS[1], ARGV[1])
 ";
 
 const CHAIN_ENQUEUE: &str = r"
-local available = tonumber(ARGV[3])
-if ARGV[4] == 'relative' then available = now + available end
+local available = deadline(tonumber(ARGV[3]), tonumber(ARGV[4]))
 local function check_type(key, expected)
     local kind = redis.call('TYPE', key).ok
     return kind == 'none' or kind == expected
@@ -196,14 +207,8 @@ impl RedisQueue {
         };
         let raw = serde_json::to_string(&job).map_err(|_| QueueError::InvalidPayload)?;
         let mut command = script(ENQUEUE, &[&ready, &delayed, &notify]);
-        let (mode, duration) = match delay {
-            Delay::For(duration) => ("relative", duration),
-            Delay::Until(time) => (
-                "absolute",
-                time.duration_since(UNIX_EPOCH).unwrap_or_default(),
-            ),
-        };
-        command.arg(raw).arg(milliseconds(duration)?).arg(mode);
+        command.arg(raw);
+        add_delay(&mut command, delay)?;
         if manager.observes_worker_event(RedisJobQueueing::NAME)? {
             manager
                 .emit_control_event(RedisJobQueueing {
@@ -259,28 +264,77 @@ impl RedisQueue {
             )
         };
         command.arg(lease);
-        let Some(raw) = self
-            .connection
-            .query::<Option<String>>(&command)
-            .await
-            .map_err(backend)?
+        let background = if let Some(tasks) = self.registry.background_tasks() {
+            let Some(token) = tasks.admit(true) else {
+                return Ok(None);
+            };
+            Some((tasks, token))
+        } else {
+            None
+        };
+        let connection = self.connection.clone();
+        let restore = script(RESTORE_UNSTARTED, &[&reserved, &ready, &notify]);
+        // Redis 可能在调用方取消等待之后才返回已领取的任务。
+        let Some(mut claim) = tokio::spawn(async move {
+            let raw: Option<String> = if let Some((tasks, _)) = &background {
+                tokio::select! {
+                    () = tasks.cancelled() => return Ok(None),
+                    result = connection.query(&command) => result,
+                }
+            } else {
+                connection.query(&command).await
+            }
+            .map_err(backend)?;
+            Ok::<_, QueueError>(raw.map(|raw| RedisClaim {
+                connection,
+                restore,
+                raw: Some(raw),
+                runtime: tokio::runtime::Handle::current(),
+                background,
+            }))
+        })
+        .await
+        .map_err(backend)??
         else {
             return Ok(None);
         };
         // 领取请求与所有权检查可走不同连接。只在复核通过后把保留交给 Worker。
         let allowed = may_resume_reservation().await;
         if !matches!(allowed, Ok(true)) {
-            let mut restore = script(RESTORE_UNSTARTED, &[&reserved, &ready, &notify]);
-            restore.arg(&raw);
-            self.connection
-                .query::<u32>(&restore)
-                .await
-                .map_err(backend)?;
+            claim.restore().await?;
             allowed?;
             return Ok(None);
         }
-        let job: RedisJob = serde_json::from_str(&raw).map_err(|_| QueueError::InvalidPayload)?;
-        let payload = Payload::decode(&job.payload)?;
+        let decoded =
+            serde_json::from_str::<RedisJob>(claim.raw.as_deref().expect("领取结果含载荷"))
+                .map_err(|_| QueueError::InvalidPayload)
+                .and_then(|job| Payload::decode(&job.payload).map(|payload| (job, payload)));
+        let (job, payload) = match decoded {
+            Ok(decoded) => decoded,
+            Err(error) => {
+                claim.raw.take();
+                return Err(error);
+            }
+        };
+        let reserved_at = tokio::time::Instant::now();
+        if let Some(manager) = manager
+            && matches!(
+                manager.observes_worker_event(RedisJobReserved::NAME),
+                Ok(true)
+            )
+        {
+            manager
+                .observe_confirmed_event(RedisJobReserved {
+                    connection_name: self.name.clone(),
+                    job: JobSnapshot {
+                        id: job.id.clone(),
+                        queue: queue.into(),
+                        attempts: job.attempts,
+                        payload: payload.clone(),
+                    },
+                })
+                .await;
+        }
         let storage = RedisReservation {
             connection: self.connection.clone(),
             registry: self.registry.clone(),
@@ -289,8 +343,8 @@ impl RedisQueue {
             ready,
             delayed,
             reserved,
-            raw,
-            reserved_at: tokio::time::Instant::now(),
+            raw: claim.raw.take().expect("领取结果含载荷"),
+            reserved_at,
         };
         let reservation = ReservedJob {
             registry: self.registry.clone(),
@@ -308,19 +362,6 @@ impl RedisQueue {
             released: false,
             failed: false,
         };
-        if let Some(manager) = manager
-            && matches!(
-                manager.observes_worker_event(RedisJobReserved::NAME),
-                Ok(true)
-            )
-        {
-            manager
-                .observe_confirmed_event(RedisJobReserved {
-                    connection_name: self.name.clone(),
-                    job: JobSnapshot::from_job(&reservation),
-                })
-                .await;
-        }
         Ok(Some(Box::new(reservation)))
     }
 
@@ -508,6 +549,48 @@ impl Contract for RedisQueue {
     }
 }
 
+struct RedisClaim {
+    connection: Arc<Connection>,
+    restore: ::redis::Cmd,
+    raw: Option<String>,
+    runtime: tokio::runtime::Handle,
+    background: Option<(Arc<BackgroundTasks>, TaskTrackerToken)>,
+}
+
+impl RedisClaim {
+    async fn restore(&mut self) -> QueueResult<()> {
+        let mut command = self.restore.clone();
+        command.arg(self.raw.as_deref().expect("领取结果含载荷"));
+        self.connection
+            .query::<u32>(&command)
+            .await
+            .map_err(backend)?;
+        self.raw.take();
+        Ok(())
+    }
+}
+
+impl Drop for RedisClaim {
+    fn drop(&mut self) {
+        if let Some(raw) = self.raw.take() {
+            let connection = self.connection.clone();
+            let mut command = self.restore.clone();
+            command.arg(raw);
+            let restore = async move {
+                if let Err(error) = connection.query::<u32>(&command).await {
+                    tracing::warn!(%error, "恢复未执行的 Redis 任务失败");
+                }
+            };
+            if let Some((tasks, token)) = self.background.take() {
+                self.runtime
+                    .spawn(async move { tasks.run(token, restore).await });
+            } else {
+                self.runtime.spawn(restore);
+            }
+        }
+    }
+}
+
 struct RedisReservation {
     connection: Arc<Connection>,
     registry: Arc<Queue>,
@@ -611,7 +694,8 @@ impl Reservation for RedisReservation {
     fn release(&mut self, delay: Duration) -> QueueFuture<'_, QueueResult<()>> {
         Box::pin(async move {
             let mut command = script(RELEASE, &[&self.reserved, &self.delayed]);
-            command.arg(&self.raw).arg(milliseconds(delay)?);
+            command.arg(&self.raw);
+            add_delay(&mut command, Delay::For(delay))?;
             self.run(command).await
         })
     }
@@ -637,22 +721,12 @@ fn chain_enqueue_command(
         created_at: Some(created_at()),
     };
     let raw = serde_json::to_string(&job).map_err(|_| QueueError::InvalidPayload)?;
-    let (mode, duration) = match delay.unwrap_or(Delay::For(Duration::ZERO)) {
-        Delay::For(duration) => ("relative", duration),
-        Delay::Until(time) => (
-            "absolute",
-            time.duration_since(UNIX_EPOCH).unwrap_or_default(),
-        ),
-    };
     let mut command = script(
         &format!("{ADVANCE_CHAIN_START}{CHAIN_ENQUEUE}{ADVANCE_CHAIN_END}"),
         &keys,
     );
-    command
-        .arg(reservation)
-        .arg(raw)
-        .arg(milliseconds(duration)?)
-        .arg(mode);
+    command.arg(reservation).arg(raw);
+    add_delay(&mut command, delay.unwrap_or(Delay::For(Duration::ZERO)))?;
     Ok((command, job.id))
 }
 
@@ -665,11 +739,26 @@ fn script(body: &str, keys: &[&str]) -> ::redis::Cmd {
     command
 }
 
-fn milliseconds(duration: Duration) -> QueueResult<i64> {
-    // Redis scores and Lua numbers exactly represent integers through 2^53.
-    let millis = duration.as_millis();
+fn add_delay(command: &mut ::redis::Cmd, delay: Delay) -> QueueResult<()> {
+    let (millis, nanos) = match delay {
+        Delay::For(duration) => (
+            duration.as_millis(),
+            (duration.subsec_nanos() % 1_000_000).cast_signed(),
+        ),
+        Delay::Until(at) => (
+            at.duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+                .div_ceil(1_000_000),
+            -1,
+        ),
+    };
+    // Redis 分值和 Lua 数字可精确表示 2^53 以内的整数。
     if millis > 1_u128 << 52 {
         return Err(QueueError::InvalidPayload);
     }
-    Ok(i64::try_from(millis).expect("bounded duration"))
+    command
+        .arg(i64::try_from(millis).expect("bounded duration"))
+        .arg(nanos);
+    Ok(())
 }

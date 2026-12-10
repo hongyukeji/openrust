@@ -190,6 +190,8 @@ The default policy keeps the lock through retries and releases it on completion 
 
 The skeleton uses `QUEUE_CONNECTION=database` by default. Run `./artisan migrate` to create `jobs`. `sync` executes immediately and returns the handler's result. `database` and `redis` enqueue jobs. A connection can override its default queue and `retry_after`. Use `Delay::For` for a duration or `Delay::Until` for an absolute time.
 
+Redis rounds positive delays and reservation deadlines up to the next millisecond when needed. A zero delay makes a job available immediately.
+
 The default `jobs` table has a `(queue, id)` index for ordered reservation. On PostgreSQL, each worker skips jobs locked by other workers and reserves the earliest available unlocked job in one statement.
 
 A stored connection exposes `pop`, `delete` and `release` through the queue and job contracts. An expired reservation can be claimed again. Its previous handle cannot confirm or release the new reservation. Redis `block_for` is measured in seconds. `null` returns immediately, and `0` waits for a job.

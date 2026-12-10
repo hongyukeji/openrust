@@ -190,6 +190,8 @@ pub fn queueable_membership<U: Model, R: Model>() -> QueueablePivot {
 
 应用骨架默认使用 `QUEUE_CONNECTION=database`。运行 `./artisan migrate` 创建 `jobs` 表。`sync` 立即执行并返回处理结果，`database` 和 `redis` 将任务入队。连接可以配置默认队列和 `retry_after`。用 `Delay::For` 设置相对时长，或用 `Delay::Until` 指定绝对时间。
 
+Redis 将正延迟和任务预约的截止时间向上取整到毫秒。零延迟的任务可以立即领取。
+
 默认 `jobs` 表使用 `(queue, id)` 索引支持按序领取。在 PostgreSQL 上，Worker 会跳过其他 Worker 锁定的任务，用一条语句领取最早可执行且未锁定的任务。
 
 持久化连接通过队列与任务契约提供 `pop`、`delete` 和 `release`。预约过期后，任务可以重新领取，旧句柄无法确认或释放新预约。Redis 的 `block_for` 单位为秒，`null` 立即返回，`0` 持续等待任务。
