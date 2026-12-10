@@ -60,6 +60,8 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 `cursor_paginate` compares the values of ordered columns and fetches one extra row. Pass the returned `next_cursor` or `prev_cursor` in the request. Use `.cursor_name("after")` to change the query parameter and `.cursor(token)` to supply owned or borrowed cursor text. `None` reads the request. URL-safe Base64 input accepts optional padding. The token must contain every sort key. Malformed text or a missing sort key starts on the first page. Inertia scroll metadata keeps the accepted cursor text for the current page. An Eloquent query without an explicit order uses the primary key.
 
+The chainable paginator stores the ordering name in the cursor. For example, with `articles as published`, the default Eloquent order uses the `published.id` key. Pass the returned token back to the same query to continue pagination.
+
 In Query Builder, order by selected, non-null scalar values with a unique final tie-breaker. A qualified order such as `posts.id` keeps that name in the cursor. If a selected value has an alias, order by the alias. The page compares the underlying column or expression, including bound values in a `select_raw` projection with `AS`. When a join returns same-named columns through wildcards, a qualified order identifies the source column. If you select same-named columns explicitly, give them distinct output names. Grouped cursor queries apply the page boundary in `HAVING` and keep the existing group filters. Use offset pagination for unions, per-group limits and raw order clauses.
 
 Chainable cursor pagination rejects an ordered model field declared as `Option<T>` before running the query. For string column names and expressions, validation uses the returned values, including the lookahead row. For a custom type that converts to a query `Column`, convert it to `Column` before passing it to `order_by`, or provide a conversion directly to `Order`.
@@ -305,6 +307,8 @@ fn numbered_links<T>(page: &Paginator<T>) -> UrlWindowLinks {
 ## JSON and Links
 
 Paginators serialize when their items implement Serde’s `Serialize`. Use `map` to convert rows or Eloquent models into your response items without discarding page metadata. Call `with_query_string` to retain filters or `appends` to add selected parameters. Links use request-relative paths.
+
+When a path includes a URL fragment, pagination parameters go before it. For example, the link for page two of `/articles#results` is `/articles?page=2#results`. An explicit `fragment(Some("..."))` overrides the fragment in the path.
 
 ```rust
 use openrust::database::{Db, DatabaseResult};

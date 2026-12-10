@@ -2587,9 +2587,18 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert!(page.has_more_pages());
     let page = aliased_pages().cursor_paginate(2).await.unwrap();
     assert_eq!(
-        page.next_cursor_value().unwrap().parameter("id").unwrap(),
+        page.next_cursor_value()
+            .unwrap()
+            .parameter("scoped_items.id")
+            .unwrap(),
         2.into()
     );
+    let next = aliased_pages()
+        .cursor_paginate(2)
+        .cursor(page.next_cursor().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(ids(next.into_items()), [3, 4]);
     let batched = aliased_pages().lazy(2).try_collect().await.unwrap();
     assert_eq!(ids(Collection::new(batched)), [1, 2, 3, 4]);
     let descending = aliased_pages()

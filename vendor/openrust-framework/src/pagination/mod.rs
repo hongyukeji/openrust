@@ -311,9 +311,13 @@ impl Links {
             query.append_pair(&self.name, value);
         }
         let query = query.finish();
-        let mut url = self.path.clone();
+        let (path, path_fragment) = match self.path.split_once('#') {
+            Some((path, fragment)) => (path, Some(fragment)),
+            None => (self.path.as_str(), None),
+        };
+        let mut url = path.to_owned();
         if !query.is_empty() {
-            url.push(if url.contains('?') { '&' } else { '?' });
+            url.push(if path.contains('?') { '&' } else { '?' });
             url.push_str(&query);
         }
         if let Some(fragment) = &self.fragment {
@@ -321,6 +325,9 @@ impl Links {
             url.push_str(
                 &percent_encoding::utf8_percent_encode(fragment, FRAGMENT_ENCODE).to_string(),
             );
+        } else if let Some(path_fragment) = path_fragment {
+            url.push('#');
+            url.push_str(path_fragment);
         }
         url
     }

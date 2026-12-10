@@ -9,7 +9,7 @@
 | 提交 | 上游主题 | 状态 | 本地核对 |
 | --- | --- | --- | --- |
 | [`2fcf24b5`](https://github.com/laravel/rust-framework/commit/2fcf24b57d115a2013806e7cb8af133aa3cd33fc) | Bump cookie from 0.18.2 to 0.18.3 (#382) | 待核对 |  |
-| [`3f098590`](https://github.com/laravel/rust-framework/commit/3f098590b5ee45815644b232a6f54ab6e9d19c72) | Preserve URL fragments in pagination links (#384) | 待核对 |  |
+| [`3f098590`](https://github.com/laravel/rust-framework/commit/3f098590b5ee45815644b232a6f54ab6e9d19c72) | Preserve URL fragments in pagination links (#384) | WSL2 定向已验收 | SQLite、MySQL 和 PostgreSQL 的真实 HTTP 响应已复验。[分页链接与模型游标](#分页链接与模型游标)。 |
 | [`bc634f72`](https://github.com/laravel/rust-framework/commit/bc634f723988f7e07083d4f0e3a111576384d78a) | Add local PostgreSQL guidance to installation guide | 待核对 |  |
 | [`b57ebe43`](https://github.com/laravel/rust-framework/commit/b57ebe435e34592daf93c48ca04f88c30d5fc03c) | Fail fast on refused database connections (#394) | 待核对 |  |
 | [`7e396036`](https://github.com/laravel/rust-framework/commit/7e396036dee0c5fb7b1fb8052b2e196407152ed4) | Set TCP_NODELAY on accepted connections (#391) | 待核对 |  |
@@ -156,13 +156,19 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
 
+### 分页链接与模型游标
+
+基于 `196b03cf1`，分页链接保留路径自带的 URL 片段，将追加参数和页码放在片段前。显式设置 `fragment` 时使用调用方给出的片段。模型别名查询的回归断言按固定上游游标使用排序名称的规则，读取 `scoped_items.id` 并使用返回的文本翻到下一页。显式按 `id` 排序仍使用 `id` 作为游标键。 [上游链接修复](https://github.com/laravel/rust-framework/commit/3f098590b5ee45815644b232a6f54ab6e9d19c72) · [固定游标源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/pagination/cursor.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test pagination --test eloquent_scopes -j 2 --no-run` 构建通过。共 18 项测试通过。SQLite、Docker MySQL 和 Docker PostgreSQL 的真实 HTTP 消费者覆盖无已有查询的片段、已有查询且片段含 `?`、显式覆盖片段。SQLite 和 PostgreSQL 的完整模型作用域用例验证别名游标向前翻页。三语站点构建和两种部署路径共 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/pagination-v030-`。
+
 ### 读写路由与模型创查
 
 基于 `a9204b623`，连接配置省略 `sticky` 时默认开启。在同一 HTTP 请求或 Artisan 执行中，修改后的读取会走写库。模型 Builder、类型化模型、`HasMany` 及其包装关系、`BelongsToMany` 和 `HasManyThrough` 的 `first_or_create`、`update_or_create` 在写库查找，即使显式关闭 `sticky` 也适用。普通查询及 `first_or_new` 继续按已有读写规则路由。 [默认 sticky](https://github.com/laravel/rust-framework/commit/213c0c6eba5e92397db374d19fed2d7ede859e81) · [写库查找](https://github.com/laravel/rust-framework/commit/9cfcd9c5aa249a4bcd08ffd761a0c343ff4a6720)
 
 WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test eloquent_relationships --test eloquent_scopes -j 2 --no-run` 构建通过。SQLite 的真实 HTTP／Artisan 和双文件读写库证实普通读取仍能访问副本、跨请求不继承修改状态、写库已有记录不会重复创建，以及新值等于副本旧值时仍会写入。类型化查询复验显式 `sticky: false` 和事务路由，关系测试在空副本上验证查找和更新。Docker MySQL 关系查询与查询计数通过。Docker PostgreSQL 的三个模型作用域用例、数组参数及真实 HTTP／Artisan 游标用例通过。三语站点构建、两种部署路径共 6 项浏览器检查和 `cargo fmt --all --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-routing-v030-`。
 
-扩展回归中，SQLite 和 PostgreSQL 的 `model_scopes_query_replacement_and_eager_loads_follow_fixed_reference` 在读取别名查询游标的 `id` 参数时返回 `InvalidCursor`。改动前的 `a9204b623` 在 SQLite 同一断言复现。模型游标单独保留待办，复验日志为 `database-routing-v030-prechange-cursor.log`。
+扩展回归中，SQLite 和 PostgreSQL 的 `model_scopes_query_replacement_and_eager_loads_follow_fixed_reference` 在读取别名查询游标的 `id` 参数时返回 `InvalidCursor`。改动前的 `a9204b623` 在 SQLite 同一断言复现，日志为 `database-routing-v030-prechange-cursor.log`。该用例已在[分页链接与模型游标](#分页链接与模型游标)中修正并复验。
 
 本簇提交 `41ba0be05e9dacc65bc94e394082890539361c56` 已推送。`git ls-remote origin refs/heads/master` 确认该提交到达远端主分支。
 

@@ -60,6 +60,8 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 `cursor_paginate` 比較排序欄位的值，並多讀一列判斷後續資料。下次請求傳入回傳的 `next_cursor` 或 `prev_cursor`。用 `.cursor_name("after")` 修改查詢參數名稱，用 `.cursor(token)` 傳入持有所有權或借用的遊標文字。傳入 `None` 時讀取請求。URL 安全 Base64 輸入允許帶填充。遊標須含所有排序鍵，文字無效或缺少排序鍵時從第一頁開始。Inertia 捲動中繼資料保留目前頁面實際接受的遊標文字。Eloquent 在未宣告排序時使用主鍵。
 
+鏈式分頁器使用排序名稱作為遊標鍵。例如，資料表別名為 `articles as published` 時，Eloquent 預設排序的遊標鍵為 `published.id`。將回傳的遊標文字傳回同一查詢即可繼續翻頁。
+
 Query Builder 需按投影中非空的純量值排序，最後使用唯一鍵區分同值資料。按 `posts.id` 等限定欄位名稱排序時，遊標保留完整名稱。投影值有別名時，按該別名排序。換頁條件比較底層欄位或運算式，包括 `select_raw` 中帶 `AS` 的投影繫結值。聯結查詢以萬用字元選出同名欄位時，限定名稱可指定排序欄位的來源。明確選出同名欄位時，為它們指定不同的結果欄位名稱。分組遊標在 `HAVING` 中套用換頁邊界，並保留既有的分組篩選。聯合查詢、組內筆數限制和原始排序子句使用偏移分頁。
 
 使用宣告為 `Option<T>` 的模型欄位排序時，鏈式遊標分頁會在送出查詢前傳回錯誤。字串欄位名稱和運算式的排序值在讀取查詢結果時驗證，驗證包含預讀列。自訂型別能轉換成查詢 `Column` 時，先明確轉換為 `Column` 再傳給 `order_by`，也可提供直接轉換為 `Order` 的方法。
@@ -305,6 +307,8 @@ fn numbered_links<T>(page: &Paginator<T>) -> UrlWindowLinks {
 ## JSON 和分頁連結
 
 當分頁項目實作 Serde 的 `Serialize` 時，可直接序列化分頁器。用 `map` 將資料庫列或 Eloquent 模型轉換為回應項目，保留分頁中繼資料。`with_query_string` 保留篩選條件，`appends` 加入選定參數。連結使用請求相對路徑。
+
+路徑含有 URL 片段時，分頁參數放在片段前。例如，`/articles#results` 的第二頁連結為 `/articles?page=2#results`。明確設定 `fragment(Some("..."))` 會覆寫路徑中的片段。
 
 ```rust
 use openrust::database::{Db, DatabaseResult};

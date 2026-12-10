@@ -60,6 +60,8 @@ async fn adaptive_page<M: Model>() -> DatabaseResult<Paginator<M>> {
 
 `cursor_paginate` 比较排序列的值，并多读一行判断后续记录。下次请求传入返回的 `next_cursor` 或 `prev_cursor`。用 `.cursor_name("after")` 修改查询参数名，用 `.cursor(token)` 传入拥有所有权或借用的游标文本。传入 `None` 时读取请求。URL 安全 Base64 输入允许带填充。游标须含所有排序键，文本无效或缺少排序键时从第一页开始。Inertia 滚动元数据保留当前页实际接受的游标文本。Eloquent 在未声明排序时使用主键。
 
+链式分页器使用排序名称作为游标键。例如，表别名为 `articles as published` 时，Eloquent 默认排序的游标键为 `published.id`。把返回的游标文本传回同一查询即可继续翻页。
+
 Query Builder 需按投影中非空的标量值排序，最后使用唯一键区分同值记录。按 `posts.id` 等限定列名排序时，游标保留完整名称。投影值有别名时，按该别名排序。翻页条件比较底层列或表达式，包括 `select_raw` 中带 `AS` 的投影绑定值。连接查询以通配符选出同名列时，限定名可指定排序列的来源。显式选出同名列时，为它们指定不同的结果列名。分组游标在 `HAVING` 中应用翻页边界，并保留现有分组筛选。联合查询、组内条数限制和原始排序子句使用偏移分页。
 
 使用声明为 `Option<T>` 的模型列排序时，链式游标分页在发出查询前报错。字符串列名和表达式的排序值在读取查询结果时校验，校验包含预读行。自定义类型能转换为查询 `Column` 时，先显式转换为 `Column` 再传给 `order_by`，也可提供到 `Order` 的直接转换。
@@ -305,6 +307,8 @@ fn numbered_links<T>(page: &Paginator<T>) -> UrlWindowLinks {
 ## JSON 和分页链接
 
 当分页项实现 Serde 的 `Serialize` 时，可直接序列化分页器。用 `map` 将数据库行或 Eloquent 模型转换为响应项，保留分页元数据。`with_query_string` 保留筛选条件，`appends` 添加选定参数。链接使用请求相对路径。
+
+路径含有 URL 片段时，分页参数放在片段前。例如，`/articles#results` 的第二页链接为 `/articles?page=2#results`。显式设置 `fragment(Some("..."))` 会覆盖路径中的片段。
 
 ```rust
 use openrust::database::{Db, DatabaseResult};

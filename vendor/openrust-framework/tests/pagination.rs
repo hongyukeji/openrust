@@ -668,14 +668,15 @@ fn native_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let page = Paginator::new(vec![3, 4], 6, 2, current_page())
             .with_query_string()
             .appends(json!({"sort":"title","page":99}))
-            .with_path("/manual-articles")
+            .with_path("/manual-articles#articles")
             .on_each_side(1);
         let simple = SimplePaginator::new(vec![1, 2, 3], 2, Some(1), PaginatorOptions::default())
             .map_err(manual_error)?
-            .with_path("/manual-simple")
+            .with_path("/manual-simple?fixed=1#list?details")
             .appends([("tag", "a"), ("tag", "b")]);
         let page_copy = page.clone().with_path("/copied-articles");
-        let simple_copy = simple.clone().appends([("tag", "copy")]);
+        let mut simple_copy = simple.clone().appends([("tag", "copy")]);
+        simple_copy.fragment(Some("copied items"));
         Response::json(
             StatusCode::OK,
             json!({
@@ -3919,10 +3920,16 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     assert_eq!(page["items"], json!([3, 4]));
     assert_eq!(
         page["next"],
-        "/manual-articles?tag=a&tag=b&sort=title&page=3"
+        "/manual-articles?tag=a&tag=b&sort=title&page=3#articles"
     );
-    assert_eq!(page["simple_next"], "/manual-simple?tag=a&tag=b&page=2");
-    assert_eq!(page["copied_simple_next"], "/manual-simple?tag=copy&page=2");
+    assert_eq!(
+        page["simple_next"],
+        "/manual-simple?fixed=1&tag=a&tag=b&page=2#list?details"
+    );
+    assert_eq!(
+        page["copied_simple_next"],
+        "/manual-simple?fixed=1&tag=copy&page=2#copied%20items"
+    );
     assert!(
         page["copied_next"]
             .as_str()
