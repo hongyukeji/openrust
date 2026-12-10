@@ -599,6 +599,8 @@ struct ScientificAmount {
 
 ### 日期和时间戳 {#typed-temporal-rules}
 
+`%f` 和 `%.f` 接受最多九位小数秒，含末尾的零。用 `%.3f` 要求小数点后恰好三位。
+
 用 `date` 验证 `YYYY-MM-DD` 日历日期，用 `datetime` 验证带秒和明确偏移的 RFC 3339 时间戳。`after` 等规则按实际时刻比较时间戳，按日期比较日历值。规则引用同一对象的字段。以“今天”为边界的规则使用应用时钟的 UTC 日期。其他格式的日期和本地时间可用 `date_format` 和 strftime 格式。`time::civil::Date` 和 `time::Timestamp` 字段自动检查对应格式。时间戳规则检查提交文本，避免解码归整掩盖闰秒等格式错误。
 
 ```rust

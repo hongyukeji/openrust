@@ -52,7 +52,7 @@
 | [`22588738`](https://github.com/laravel/rust-framework/commit/22588738f1df868c71368b6df9c88958f67df816) | Merge pull request #781 from MElkmeshi/fix/decimal-zero-scale | 待核对 |  |
 | [`30566766`](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7) | Define migrations at module level with grouped path resolution | 定向已验收 | [根应用模块级迁移声明](#根应用模块级迁移声明)与[扩展 Provider 迁移声明](#扩展-provider-迁移声明)。统一连接签名待续。 |
 | [`b235f0c8`](https://github.com/laravel/rust-framework/commit/b235f0c8ab8af4f204561cdb0a833ee027c25ba7) | Read SQLite decimals without float noise after SQL arithmetic | WSL2 定向已验收 | [SQLite 定点小数](#sqlite-定点小数)。 |
-| [`fbd863b0`](https://github.com/laravel/rust-framework/commit/fbd863b0c7dd25ef61be660a3674617b1d196bb6) | Accept trailing zeros for %f in date_format (#568) | 待核对 |  |
+| [`fbd863b0`](https://github.com/laravel/rust-framework/commit/fbd863b0c7dd25ef61be660a3674617b1d196bb6) | Accept trailing zeros for %f in date_format (#568) | WSL2 定向已验收 | [小数秒格式验证](#小数秒格式验证)。 |
 | [`0e7f8582`](https://github.com/laravel/rust-framework/commit/0e7f8582ed4e951d669e9457cb5b145099b57f89) | Keep the sender's display name with the SES transport (#791) | 待核对 |  |
 | [`8e0b66ef`](https://github.com/laravel/rust-framework/commit/8e0b66eff231300042814bbc72b153f0ca1288fd) | Add internal upgrade guide for v0.2.0 | 待核对 |  |
 | [`9d3d535f`](https://github.com/laravel/rust-framework/commit/9d3d535fdf1b9b3a15ec7de65dffc001a37581f1) | Release 0.2.0 | 待核对 |  |
@@ -425,6 +425,12 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，构建守卫下运行 `
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，构建守卫下执行 `cargo test --locked --offline -p openrust-framework --test request_route_limits --test request_input --test request_body_timeout --test csrf`，61 项通过。真实 TCP 验证分块跨 multipart 边界的文件上传及 `_method` 预读。既有 CSRF、408、413、上传输入与临时文件回归均通过。本批以正确读取为验收依据。三语文档同步。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/multipart-stream-v030-boundaries.log`。
 
 实现提交 `ca0040313deea85fd4ff77a3a5e8dc13ba4831a2` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 小数秒格式验证
+
+基于 OpenRust `855ae92187eb50260be90937042f726ca5513993` 对照 `fbd863b0`。原生 `Rule::date_format` 和 DTO 的 strftime `date_format` 使用 Jiff 解析及格式重建。变量精度的 `%f` 与 `%.f` 接受小数秒尾零，固定精度要求精确位数，转义的 `%%f` 保持字面量。
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test typed_temporal_rules --test validation_scalars`，27 项通过。真实 TCP 验证尾零、全零及省略小数秒的成功路径，裸小数点和十位精度返回 422。独立验证器覆盖无小数点指令、固定精度、转义及 PHP 格式回归。三语文档同步。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/date-format-fraction-v030.log`。
 
 ## 应用骨架发布差异
 

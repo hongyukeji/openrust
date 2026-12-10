@@ -35,7 +35,7 @@ struct StoreAppointment {
     ends_at: String,
     #[validate(before_or_equal(ends_at), before(ends_at))]
     opened_at: String,
-    #[validate(date_format("%d/%m/%Y", "%Y-%m-%dT%H:%M"))]
+    #[validate(date_format("%d/%m/%Y", "%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S%.fZ"))]
     reported: String,
     #[validate(timezone)]
     timezone: String,
@@ -194,6 +194,17 @@ async fn typed_date_rules_match_formats_and_compare_instants_over_tcp() {
         assert_eq!(status, 200, "{body}");
         assert_eq!(body, valid);
     }
+    for reported in [
+        "2024-02-29T09:30:00.120Z",
+        "2024-02-29T09:30:00.000Z",
+        "2024-02-29T09:30:00Z",
+    ] {
+        let mut input = valid.clone();
+        input["reported"] = json!(reported);
+        let response = post().json(&input).send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(response.json::<Value>().await.unwrap(), input);
+    }
     for (field, bad) in [
         ("starts_on", "2024-02-30"),
         ("starts_on", "0000-02-29"),
@@ -206,6 +217,8 @@ async fn typed_date_rules_match_formats_and_compare_instants_over_tcp() {
         ("reported", "1/02/2024"),
         ("reported", "29/02/2023"),
         ("reported", "2024-02-30T12:00"),
+        ("reported", "2024-02-29T09:30:00.Z"),
+        ("reported", "2024-02-29T09:30:00.1234567890Z"),
         ("timezone", "Unknown/Timezone"),
     ] {
         let mut rejected = valid.clone();
@@ -388,6 +401,15 @@ async fn native_date_format_preserves_the_legacy_rule_builders() {
         ("2024-02-29T16:09:00+23:59", Rule::datetime(), true),
         ("2024-02-29T16:09:00+24:00", Rule::datetime(), false),
         ("29/02/2024", Rule::date().format("d/m/Y").into(), true),
+        ("12:00:00.500", Rule::date_format(["%H:%M:%S.%f"]), true),
+        (
+            "12:00:00.5000000000",
+            Rule::date_format(["%H:%M:%S.%f"]),
+            false,
+        ),
+        ("12:00:%f", Rule::date_format(["%H:%M:%%f"]), true),
+        ("12:00:00.500", Rule::date_format(["%H:%M:%S%.3f"]), true),
+        ("12:00:00.50", Rule::date_format(["%H:%M:%S%.3f"]), false),
     ] {
         let data = Data::new(json!({"value": value})).unwrap();
         let rules = RuleSet::new().field("value", [rule]).unwrap();

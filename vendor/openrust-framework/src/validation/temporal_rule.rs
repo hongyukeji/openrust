@@ -204,6 +204,43 @@ fn matches_format(text: &str, format: &str) -> bool {
     canonical
         .to_string(format)
         .is_ok_and(|formatted| formatted == text)
+        || (1..=9)
+            .map_while(|precision| fixed_fraction_precision(format, precision))
+            .any(|format| {
+                canonical
+                    .to_string(&format)
+                    .is_ok_and(|formatted| formatted == text)
+            })
+}
+
+fn fixed_fraction_precision(format: &str, precision: u8) -> Option<String> {
+    let mut rest = format;
+    let mut fixed = String::with_capacity(format.len() + 1);
+    let mut changed = false;
+    let digit = char::from(b'0' + precision);
+    while let Some(index) = rest.find('%') {
+        fixed.push_str(&rest[..index]);
+        rest = &rest[index..];
+        if let Some(after) = rest.strip_prefix("%f") {
+            fixed.extend(['%', digit, 'f']);
+            rest = after;
+            changed = true;
+        } else if let Some(after) = rest.strip_prefix("%.f") {
+            fixed.extend(['%', '.', digit, 'f']);
+            rest = after;
+            changed = true;
+        } else {
+            // 保留已转义的百分号，%%f 表示字面量。
+            let length = rest[1..]
+                .chars()
+                .next()
+                .map_or(1, |next| 1 + next.len_utf8());
+            fixed.push_str(&rest[..length]);
+            rest = &rest[length..];
+        }
+    }
+    fixed.push_str(rest);
+    changed.then_some(fixed)
 }
 
 impl TemporalRule {

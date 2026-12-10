@@ -599,6 +599,8 @@ struct ScientificAmount {
 
 ### Dates and timestamps {#typed-temporal-rules}
 
+`%f` and `%.f` accept up to nine fractional-second digits, including trailing zeros. Use `%.3f` to require exactly three digits after the decimal point.
+
 Use `date` for a calendar date in `YYYY-MM-DD` and `datetime` for an RFC 3339 timestamp with seconds and an explicit offset. Rules such as `after` compare timestamps by instant and calendar dates by day. They reference a field in the same object. The today rules use the application clock in UTC. Use `date_format` with strftime patterns for dates and local times supplied in a different format. A `time::civil::Date` or `time::Timestamp` field applies the corresponding format check automatically. The timestamp check uses the submitted text, preserving errors such as leap seconds.
 
 ```rust
