@@ -141,6 +141,8 @@ PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Dec
 
 WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test database_query_template --test database_sql --test database_typed_query -j 2 --no-run` 构建后，SQLite、Docker MySQL 和 Docker PostgreSQL 共 11 项定向测试通过。三库均复验托管事务中的插入、影响行数、空结果集、逐行解码和失败后回滚，并核对 SQLite／MySQL 返回的插入 ID 及 PostgreSQL 的 `None`。真实 HTTP 和 Artisan 覆盖 SQLite 查询和 PostgreSQL 事务游标及原生数组回归。三语站点构建及两种部署路径共 12 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-query-v030-`。
 
+本簇提交 `248cd6bfb581c77cf1f7ae90c7a20be4a3b6b341` 已推送，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
