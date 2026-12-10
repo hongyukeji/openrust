@@ -81,7 +81,7 @@ struct RouteValues {
     models: RouteModels,
 }
 
-struct Metadata {
+pub(crate) struct Metadata {
     uri: crate::http::Uri,
     host: Option<::http::HeaderValue>,
     broadcast_socket: Option<::http::HeaderValue>,
@@ -89,6 +89,20 @@ struct Metadata {
     client_ips: Vec<std::net::IpAddr>,
     attributes: RequestAttributes,
 }
+
+impl Metadata {
+    pub(crate) fn capture(request: &Request) -> Self {
+        Self {
+            uri: request.effective_uri().clone(),
+            host: request.headers().get(http::header::HOST).cloned(),
+            broadcast_socket: request.headers().get("x-socket-id").cloned(),
+            base_url: request.get_base_url().to_owned(),
+            client_ips: request.ips().to_vec(),
+            attributes: request.attributes().clone(),
+        }
+    }
+}
+
 struct RequestContext {
     container: Arc<Container>,
     application: WeakContextSnapshot,
@@ -179,12 +193,7 @@ pub(crate) fn identity(container: &Container) -> Option<RequestIdentity> {
 
 pub(crate) async fn scope<F: Future>(
     container: Arc<Container>,
-    uri: crate::http::Uri,
-    host: Option<::http::HeaderValue>,
-    broadcast_socket: Option<::http::HeaderValue>,
-    base_url: String,
-    attributes: RequestAttributes,
-    client_ips: Vec<std::net::IpAddr>,
+    metadata: Metadata,
     future: F,
 ) -> F::Output {
     CURRENT
@@ -192,14 +201,7 @@ pub(crate) async fn scope<F: Future>(
             Some(Arc::new(RequestContext {
                 container,
                 application: context_snapshot().downgrade(),
-                metadata: Mutex::new(Metadata {
-                    uri,
-                    host,
-                    broadcast_socket,
-                    base_url,
-                    client_ips,
-                    attributes,
-                }),
+                metadata: Mutex::new(metadata),
                 identity: OnceLock::new(),
                 session_cache: Mutex::default(),
                 route: Mutex::default(),
@@ -372,14 +374,7 @@ pub(crate) fn refresh_metadata(request: &Request) {
     let retired = with_context(|context| {
         let previous = std::mem::replace(
             &mut *context.metadata.lock().expect("请求元数据锁已损坏"),
-            Metadata {
-                uri: request.effective_uri().clone(),
-                host: request.headers().get(http::header::HOST).cloned(),
-                broadcast_socket: request.headers().get("x-socket-id").cloned(),
-                base_url: request.get_base_url().to_owned(),
-                client_ips: request.ips().to_vec(),
-                attributes: request.attributes().clone(),
-            },
+            Metadata::capture(request),
         );
         let values = if let Some(route) = request.custom_resolved_route() {
             RouteValues {

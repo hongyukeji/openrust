@@ -411,12 +411,7 @@ impl http::Kernel for Kernel {
                 if let Err(error) = self.prepare_request_origin(request).await {
                     return crate::http::request_context::scope(
                         self.application.container_handle(),
-                        request.effective_uri().clone(),
-                        request.headers().get(::http::header::HOST).cloned(),
-                        request.headers().get("x-socket-id").cloned(),
-                        request.get_base_url().to_owned(),
-                        request.attributes().clone(),
-                        request.ips().to_vec(),
+                        crate::http::request_context::Metadata::capture(request),
                         async {
                             let response = self.render_exception(request, error).await;
                             let head = request.method() == Method::HEAD;
@@ -468,7 +463,6 @@ impl http::Kernel for Kernel {
                 request.set_route_parameters(None);
                 request.route_terminators.clear();
                 request.matched_route = false;
-                let attributes = request.attributes().clone();
                 let deferred = DeferredCallbacks::for_http(started_at);
                 let log_origin = crate::log::context::Origin::enabled(self.application.container())
                     .then(|| {
@@ -486,12 +480,7 @@ impl http::Kernel for Kernel {
                 });
                 let request_lifecycle = Box::pin(crate::http::request_context::scope(
                     self.application.container_handle(),
-                    request.effective_uri().clone(),
-                    request.headers().get(::http::header::HOST).cloned(),
-                    request.headers().get("x-socket-id").cloned(),
-                    request.get_base_url().to_owned(),
-                    attributes,
-                    request.ips().to_vec(),
+                    crate::http::request_context::Metadata::capture(request),
                     crate::view::middleware::request_scope(
                         crate::cookie::middleware::request_scope(async {
                             let dispatched = crate::errors::panic::catch(debug, async {

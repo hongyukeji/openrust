@@ -114,6 +114,12 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 固定 `8efbac6ac` 在相同平台执行 `cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test api_prefix_boundary --test inertia_validation --test auth_page_discovery`，10 项通过，覆盖实际 TCP API 边界、认证页面发现与应用隔离、Inertia 错误包和会话回传。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/negotiation-*.log`。macOS 本机及 REL-V01 继续验收。
 
+### HTTP 请求作用域元数据
+
+请求作用域按已有 `Metadata` 截取有效 URI、主机、广播 Socket、基础路径、客户端地址和请求属性。正常内核入口、来源校验失败时的异常入口，以及路由后刷新均从请求采集相同字段。
+
+基于 `eb251dc34` 的隔离候选在 WSL2 Linux x86_64／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test request_facade --test middleware_lifecycle --test urls`，23 项通过。覆盖可信代理、直连 TCP、早期 400 异常中的请求门面、跨应用隔离和取消清理，以及中间件流式终止、签名和重定向。工作区格式和差异检查通过。`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 复验消除了请求作用域的 `too_many_arguments`，仍报告框架库另外 10 项诊断。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/request-context-*.log`。
+
 ## 按处理器生成 URL
 
 固定 [URL 生成文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/urls.md)及 [`url::route`、`RouteParam` 与 `RouteParams`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/url.rs)。`route!`、`url::route`、`route_to` 通过活动方法地址按处理器身份查找，允许同域同路径有多个方法，遇到不同目标返回歧义错误。实现域名标签、具名查询、位置参数、显式空值、模型路由键、占位符指定字段和分段编码。旧按名链接保留应用的参数默认值与既有行为。两类链接共用已有 URL 服务和可信 HTTP 来源。生成器仍遵守项目显式 APP_URL 优先设置。跨段通配符、按处理器签名和重定向入口继续核对。既有单段动态路由对编码斜杠返回 404，单独保留在路径匹配对账。
