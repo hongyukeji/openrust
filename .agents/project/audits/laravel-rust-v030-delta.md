@@ -160,7 +160,9 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 
 基于 `196b03cf1`，分页链接保留路径自带的 URL 片段，将追加参数和页码放在片段前。显式设置 `fragment` 时使用调用方给出的片段。模型别名查询的回归断言按固定上游游标使用排序名称的规则，读取 `scoped_items.id` 并使用返回的文本翻到下一页。显式按 `id` 排序仍使用 `id` 作为游标键。 [上游链接修复](https://github.com/laravel/rust-framework/commit/3f098590b5ee45815644b232a6f54ab6e9d19c72) · [固定游标源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/pagination/cursor.rs)
 
-WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test pagination --test eloquent_scopes -j 2 --no-run` 构建通过。共 18 项测试通过。SQLite、Docker MySQL 和 Docker PostgreSQL 的真实 HTTP 消费者覆盖无已有查询的片段、已有查询且片段含 `?`、显式覆盖片段。SQLite 和 PostgreSQL 的完整模型作用域用例验证别名游标向前翻页。三语站点构建和两种部署路径共 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/pagination-v030-`。
+WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test pagination --test eloquent_scopes -j 2 --no-run` 构建通过。共 18 项测试通过。SQLite、Docker MySQL 和 Docker PostgreSQL 的真实 HTTP 消费者覆盖无已有查询的片段、已有查询且片段含 `?`、显式覆盖片段。SQLite 和 PostgreSQL 的完整模型作用域用例验证别名游标向前翻页。三语站点构建、两种部署路径共 6 项浏览器检查和 `cargo fmt --all --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/pagination-v030-`。
+
+本簇提交 `1f4ec66300e544a5f2923e17b24babbacd7c10eb` 已推送。`git ls-remote origin refs/heads/master` 确认该提交到达远端主分支。
 
 ### 读写路由与模型创查
 
