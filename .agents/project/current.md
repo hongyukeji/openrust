@@ -4,6 +4,10 @@
 
 ## 主线接手点
 
+已固定 Laravel Rust v0.3.0 及发布后修复追踪点。先处理 CSRF 403、默认 fallback 和 API 错误，再核对慢正文、会话、回跳与认证。MiniJinja 路由链接的历史证据见 LR-02，新版处理器索引与引擎配置仍待核对。 [逐提交账本](audits/laravel-rust-v030-delta.md)
+
+Windows／WSL 的本地验收可复用 Docker PostgreSQL 18、MySQL 8.4 和 Redis 8，分别经回环端口 15432、13306、16379 暴露。已从容器执行两条 `SELECT 1` 和 Redis `PING`，并从 WSL 连接三个端口。实例使用临时文件系统。该证据对应本地验收环境。
+
 可选广播安装器的 `example-channel`、Channels 私有和在线频道无参、Params、Inject、Section、Request、Json、Session、Authenticated、Auth、Query、Bound、EmailVerification、Inertia、自定义请求部件与正文抽取、16 参数组合及 Result 返回已通过真实 HTTP、Artisan 与 Reverb 消费者验收，via 连接选择、频道类型隔离、注册模式校验及 Channels 直接注册自定义 HTTP 授权路由、默认类型化 POST 与 CSRF、授权响应缓存控制已通过回归。 [骨架验收](audits/00-02/lr-01-macos-skeleton.md)
 
 Inertia 中间件的只读 Request、原生 Html 根视图及可信正文和头部已通过 HTTP 消费者和三语验收。默认 Web/API 中间件组的 append/prepend/remove/replace 和配置期 contains/names 已通过真实请求。 [根视图验收](audits/00-02/lr-02-http-testing.md#inertia-根-blade-请求作用域)
