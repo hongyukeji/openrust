@@ -104,11 +104,12 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
     let id = fields.require("id")?;
     let password = fields.require("password")?;
     let token = fields.require("remember_token")?;
+    let email = fields.find("email");
     let username = fields
         .marked
         .get("username")
         .copied()
-        .or_else(|| fields.find("email"))
+        .or(email)
         .map(|field| field_name(field).unraw().to_string());
     let (login_field, username) = match username {
         Some(name) => (
@@ -116,6 +117,13 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
             quote!(::core::option::Option::Some(#name)),
         ),
         None => (quote!(), quote!(::core::option::Option::None)),
+    };
+    let email = match email {
+        Some(field) => {
+            let name = field_name(field).unraw().to_string();
+            quote!(::core::option::Option::Some(#name))
+        }
+        None => quote!(::core::option::Option::None),
     };
 
     let id_type = &id.ty;
@@ -157,6 +165,7 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
         #[automatically_derived]
         impl #generics ::openrust::auth::__private::DerivedAuthenticatable for #name #usage #constraints {
             const USERNAME: ::core::option::Option<&'static str> = #username;
+            const EMAIL: ::core::option::Option<&'static str> = #email;
 
             fn set_password(&mut self, password: ::openrust::hash::PasswordHash) {
                 ::openrust::auth::__private::PasswordField::set_password(&mut self.#password, password);
@@ -173,6 +182,10 @@ pub(crate) fn expand(user: DeriveInput) -> syn::Result<TokenStream> {
         impl #generics ::openrust::contracts::auth::Authenticatable for #name #usage #constraints {
             fn username_field() -> &'static str {
                 <Self as ::openrust::auth::Authenticatable>::LOGIN_FIELD
+            }
+
+            fn password_reset_email_field() -> ::core::option::Option<&'static str> {
+                <Self as ::openrust::auth::__private::DerivedAuthenticatable>::EMAIL
             }
 
             fn get_auth_identifier_name(&self) -> &str { #id_column }

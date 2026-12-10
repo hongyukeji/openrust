@@ -4,6 +4,8 @@
 
 註冊接收重設請求和呈現表單的路由。為表單處理器加上 `#[auth::page(reset_password)]`，並在路由中宣告 `{token}`。連結的查詢字串包含電子郵件地址。應用程式也可以沿用具名路由 `password.reset`。密碼代理透過設定的提供器查找使用者，使用者透過 `Authenticatable` 提供 `CanResetPassword` 能力。
 
+只提交電子郵件憑據時，密碼代理透過 `UserProvider::find_by_email` 查找使用者。使用電子郵件登入的型別化提供器可沿用預設實作。使用使用者名稱登入的提供器需要實作電子郵件查找。Eloquent 使用者模型可使用 `email` 欄位，或用 `#[auth(email)]` 標記自訂電子郵件欄位。包含多個欄位的憑據查找仍會套用所有篩選條件。
+
 ```rust
 use openrust::{
     auth::{AuthResult, Credentials, passwords::PasswordResetStatus},

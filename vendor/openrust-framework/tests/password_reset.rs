@@ -2,14 +2,17 @@ use std::time::Duration;
 
 use openrust::{
     auth::{
-        AuthFuture, AuthIdentifier, AuthResult,
+        AuthFuture, AuthIdentifier, AuthResult, Credentials, UserProvider,
         notifications::ResetPassword,
         page,
-        passwords::{CacheTokenRepository, DatabaseTokenRepository, TokenRepository},
+        passwords::{
+            CacheTokenRepository, DatabaseTokenRepository, Password, PasswordResetStatus,
+            TokenRepository,
+        },
     },
     cache::CacheManager,
     contracts::{
-        auth::{Authenticatable, CanResetPassword},
+        auth::{Authenticatable, CanResetPassword, ResetCallback, ResetLinkCallback},
         config::Repository,
         container::Container as _,
         foundation::Application as _,
@@ -19,10 +22,11 @@ use openrust::{
     hashing::HashManager,
     http::{HttpError, Json},
     routing::{Params, Router},
-    testing::TestApp,
+    testing::{MakesHttpRequests, TestApp},
 };
 use serde_json::json;
 
+#[derive(Clone)]
 struct ResetUser(String);
 
 impl Authenticatable for ResetUser {
@@ -45,6 +49,12 @@ impl Authenticatable for ResetUser {
     fn get_remember_token_name(&self) -> &str {
         "remember_token"
     }
+    fn as_password_reset(&self) -> Option<&dyn CanResetPassword> {
+        Some(self)
+    }
+    fn as_password_reset_mut(&mut self) -> Option<&mut dyn CanResetPassword> {
+        Some(self)
+    }
 }
 
 impl CanResetPassword for ResetUser {
@@ -57,6 +67,112 @@ impl CanResetPassword for ResetUser {
     ) -> AuthFuture<'a, AuthResult<()>> {
         Box::pin(async { Ok(()) })
     }
+}
+
+impl openrust::auth::Authenticatable for ResetUser {
+    type Id = String;
+    const LOGIN_FIELD: &'static str = "handle";
+
+    fn auth_id(&self) -> String {
+        self.0.clone()
+    }
+    fn auth_password(&self) -> Option<&openrust::hash::PasswordHash> {
+        None
+    }
+    fn remember_token(&self) -> Option<&str> {
+        None
+    }
+}
+
+struct ResetMembers;
+
+impl UserProvider for ResetMembers {
+    type User = ResetUser;
+
+    async fn find(&self, _: &String) -> AuthResult<Option<ResetUser>> {
+        Ok(None)
+    }
+
+    async fn find_for_login(&self, _: &str) -> AuthResult<Option<ResetUser>> {
+        panic!("密码重置不应使用登录查找");
+    }
+
+    async fn find_by_email(&self, email: &str) -> AuthResult<Option<ResetUser>> {
+        Ok((email == "member@example.test").then(|| ResetUser(email.to_owned())))
+    }
+
+    async fn update_password(
+        &self,
+        _: &ResetUser,
+        _: &openrust::hash::PasswordHash,
+    ) -> AuthResult<()> {
+        Ok(())
+    }
+
+    async fn update_remember_token(&self, _: &ResetUser, _: &str) -> AuthResult<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn username_provider_sends_and_consumes_reset_links_by_email() {
+    let app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| Ok([
+                ("app".into(), json!({"locale":"en","key":"a".repeat(32)})),
+                ("cache".into(), json!({"default":"array","stores":{"array":{"driver":"array"}}})),
+                ("auth".into(), json!({
+                    "defaults":{"passwords":"users"},
+                    "passwords":{"users":{"driver":"cache","store":"array","provider":"users","throttle":0}}
+                })),
+            ].into()))
+            .with_services(|services| { services.instance(ResetMembers); })
+            .with_auth(|auth, _| { auth.session::<ResetMembers>(); })
+            .with_routing(Routing::default().api(|router: &mut Router| {
+                router.post("/send/{email}", async |Params(email): Params<String>| -> Result<Json<Option<String>>, HttpError> {
+                    let credentials = Credentials::new([("email", email.into())], "");
+                    let issued = std::sync::Mutex::new(None);
+                    let send: &ResetLinkCallback<'_> = &|_, token| {
+                        *issued.lock().unwrap() = Some(token.to_owned());
+                        Box::pin(async { Ok(None) })
+                    };
+                    let result = Password::send_reset_link(&credentials, Some(send)).await?;
+                    let token = issued.into_inner().unwrap();
+                    assert_eq!(token.is_some(), result == PasswordResetStatus::ResetLinkSent);
+                    Ok(Json(token))
+                })?;
+                router.post("/reset/{token}", async |Params(token): Params<String>| -> Result<Json<bool>, HttpError> {
+                    let credentials = Credentials::new([("email", "member@example.test".into())], "");
+                    let reset: &ResetCallback<'_> = &|user, password| {
+                        assert_eq!(user.get_email_for_password_reset(), "member@example.test");
+                        assert_eq!(password, b"new fixture password");
+                        Box::pin(async { Ok(()) })
+                    };
+                    let status = Password::reset(&credentials, &token, b"new fixture password", reset).await?;
+                    Ok(Json(status == PasswordResetStatus::PasswordReset))
+                })?;
+                Ok(())
+            }))
+    }).unwrap();
+    let sent = app.app().post("/api/send/member@example.test").await;
+    sent.assert_ok();
+    let token = sent.json().as_str().unwrap().to_owned();
+    app.app()
+        .post("/api/send/missing@example.test")
+        .await
+        .assert_ok()
+        .assert_exact_json(json!(null));
+    let route = format!("/api/reset/{token}");
+    app.app()
+        .post(&route)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!(true));
+    app.app()
+        .post(&route)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!(false));
 }
 
 #[page(reset_password)]

@@ -47,6 +47,21 @@ pub trait UserProvider: Send + Sync {
         credentials: &'a Credentials,
     ) -> AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>>;
 
+    /// 该提供器额外接受的密码重置邮箱字段。
+    fn password_reset_email_field(&self) -> Option<&'static str> {
+        None
+    }
+
+    fn find_by_email<'a>(
+        &'a self,
+        email: &'a str,
+    ) -> AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>> {
+        Box::pin(async move {
+            let credentials = Credentials::new([("email", email.into())], "");
+            self.retrieve_by_credentials(&credentials).await
+        })
+    }
+
     fn validate_credentials<'a>(
         &'a self,
         user: &'a dyn Authenticatable,

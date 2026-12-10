@@ -15,6 +15,14 @@ pub trait Authenticatable: Any + Send + Sync {
         "email"
     }
 
+    /// 编译时已知的密码重置邮箱字段。
+    fn password_reset_email_field() -> Option<&'static str>
+    where
+        Self: Sized,
+    {
+        Some("email")
+    }
+
     fn get_auth_identifier_name(&self) -> &str;
     fn get_auth_identifier(&self) -> AuthIdentifier;
     fn get_auth_password_name(&self) -> &str;

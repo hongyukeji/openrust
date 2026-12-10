@@ -4,6 +4,8 @@
 
 注册接收重置请求和渲染表单的路由。给表单处理器加上 `#[auth::page(reset_password)]`，并在路由中声明 `{token}`。链接的查询字符串包含邮箱地址。应用也可以沿用命名路由 `password.reset`。密码代理通过配置的提供器查找用户，用户通过 `Authenticatable` 提供 `CanResetPassword` 能力。
 
+只提交邮箱凭据时，密码代理通过 `UserProvider::find_by_email` 查找用户。使用邮箱登录的类型化提供器可沿用默认实现。使用用户名登录的提供器需要实现邮箱查找。Eloquent 用户模型可使用 `email` 字段，或用 `#[auth(email)]` 标记自定义邮箱字段。包含多个字段的凭据查找仍会应用全部筛选条件。
+
 ```rust
 use openrust::{
     auth::{AuthResult, Credentials, passwords::PasswordResetStatus},

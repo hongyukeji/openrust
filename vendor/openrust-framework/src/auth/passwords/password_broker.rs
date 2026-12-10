@@ -61,7 +61,22 @@ impl PasswordBroker {
                 .map(|(field, value)| (field.as_str(), value.clone())),
             "",
         );
-        let user = self.users.retrieve_by_credentials(&lookup).await?;
+        let fields = lookup.fields();
+        let email = fields.first_key_value().and_then(|(field, value)| {
+            if fields.len() != 1
+                || (field != "email" && self.users.password_reset_email_field() != Some(field))
+            {
+                return None;
+            }
+            match value {
+                crate::database::Value::Text(email) => Some(email.as_str()),
+                _ => None,
+            }
+        });
+        let user = match email {
+            Some(email) => self.users.find_by_email(email).await?,
+            None => self.users.retrieve_by_credentials(&lookup).await?,
+        };
         if user
             .as_ref()
             .is_some_and(|user| user.as_password_reset().is_none())

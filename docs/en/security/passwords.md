@@ -4,6 +4,8 @@
 
 Register the routes that accept reset requests and render the reset form. Mark the form handler with `#[auth::page(reset_password)]` and give its route a `{token}` parameter. The link includes the email address in the query string. An application without a marked handler can use the named `password.reset` route. The broker looks up the user through its configured provider. The user exposes `CanResetPassword` through `Authenticatable`.
 
+A reset lookup with a single email credential calls `UserProvider::find_by_email`. A typed provider whose users sign in by email can use the default implementation. Providers that sign in by username implement their own email lookup. On a derived Eloquent user, name the field `email` or mark it with `#[auth(email)]`. Multi-field credential lookups keep all their filters.
+
 ```rust
 use openrust::{
     auth::{AuthResult, Credentials, passwords::PasswordResetStatus},

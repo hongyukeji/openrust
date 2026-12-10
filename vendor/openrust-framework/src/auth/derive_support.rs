@@ -50,6 +50,7 @@ impl AuthId for AuthIdentifier {
 /// 派生得到的模型登录字段和凭据访问。
 pub trait DerivedAuthenticatable {
     const USERNAME: Option<&'static str>;
+    const EMAIL: Option<&'static str> = None;
 
     fn set_password(&mut self, password: PasswordHash);
     fn set_remember_token(&mut self, token: String);

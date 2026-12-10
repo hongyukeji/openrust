@@ -488,7 +488,7 @@ async fn start(settings: Json, callbacks: bool, configure: impl FnOnce(&Applicat
             .with_config(|_, _| {
                 Ok([
                     ("app".into(), json!({
-                        "key": "a".repeat(32), "timezone": "UTC",
+                        "key": "a".repeat(32), "timezone": "UTC", "locale": "en",
                         "url": "http://localhost", "debug": true
                     })),
                     ("session".into(), json!({

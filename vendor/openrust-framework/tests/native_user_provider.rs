@@ -382,6 +382,10 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
     let remember = cookie(&signed_in, "remember_web");
     let provider: std::sync::Arc<dyn Provider<Member>> =
         app.app().container().make_async::<Members>().await.unwrap();
+    assert!(matches!(
+        provider.find_by_email("member@example.test").await,
+        Err(AuthError::Configuration(_))
+    ));
     let before = provider.find_for_login("member").await.unwrap().unwrap();
     signed_in.assert_authenticated_as(&before);
     let mailer = app

@@ -63,6 +63,7 @@ fn conventional_and_named_credentials_use_typed_fields_and_keep_legacy_access() 
     assert_eq!(user.get_auth_identifier(), AuthIdentifier::Integer(-8));
     assert_eq!(ConventionalUser::LOGIN_FIELD, "email");
     assert_eq!(ConventionalUser::USERNAME, Some("email"));
+    assert_eq!(ConventionalUser::EMAIL, Some("email"));
     assert_eq!(user.email, "member@example.test");
     assert_eq!(user.get_auth_identifier_name(), "id");
     assert_eq!(user.get_auth_password_name(), "password");
@@ -85,6 +86,7 @@ fn conventional_and_named_credentials_use_typed_fields_and_keep_legacy_access() 
     );
     assert_eq!(NamedUser::LOGIN_FIELD, "handle");
     assert_eq!(NamedUser::USERNAME, Some("handle"));
+    assert_eq!(NamedUser::EMAIL, None);
     assert_eq!(NamedUser::username_field(), "handle");
     assert_eq!(user.get_auth_identifier_name(), "member_key");
     assert_eq!(user.get_auth_password_name(), "credential");

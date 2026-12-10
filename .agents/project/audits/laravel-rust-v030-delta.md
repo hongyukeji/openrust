@@ -153,8 +153,14 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 待核对 |  |
 | [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 待核对 |  |
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
-| [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | 待核对 | 跟踪认证 UserProvider 和密码重置消费者。 |
+| [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
+
+### 密码重置邮箱查找
+
+基于 `b8e408e16`，类型化 `UserProvider`、擦除类型的 `Provider` 和现有动态适配器都提供 `find_by_email`。默认实现仅为邮箱登录复用登录查找。用户名登录的提供器须实现邮箱查找。派生宏暴露 `DerivedAuthenticatable::EMAIL`，模型提供器据此识别邮箱字段。密码代理的单一邮箱凭据进入这一入口，带其他筛选条件的凭据继续走完整查询。 [固定框架差异](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e)
+
+WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test derived_authenticatable --test native_user_provider --test password_reset --test password_user_bindings -j 2`，11 项通过，使用 SQLite、Docker MySQL 和 Redis。通过应用 HTTP 请求确认用户名提供器能按邮箱签发与消耗令牌，覆盖未知邮箱、令牌复用和提供器缺少查找实现。用 `cargo test --locked --offline -p openrust-fortify --test password_reset_http -j 2` 构建 Fortify 消费者，并在独占 Docker MySQL 夹具执行它，6 项真实 HTTP 测试通过。共享实例的测试账户缺少夹具所需权限，独占实例允许验证触发器模拟的保存失败。补充了 Fortify 夹具的英语区域设置。三语文档构建与 6 项浏览器检查、格式与差异检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/reset-email-v030-`。
 
 ### Redirect 和 Inertia 同源回跳
 

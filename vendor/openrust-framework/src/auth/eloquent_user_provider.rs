@@ -11,7 +11,7 @@ use crate::{
     },
 };
 
-use super::{AuthFuture, AuthIdentifier, AuthResult, Credentials, providers};
+use super::{AuthError, AuthFuture, AuthIdentifier, AuthResult, Credentials, providers};
 
 /// Loads a compiled Eloquent model with its query scopes.
 pub struct EloquentUserProvider<M> {
@@ -78,6 +78,24 @@ impl<M: Model + Authenticatable> EloquentUserProvider<M> {
 }
 
 impl<M: Model + Authenticatable> UserProvider for EloquentUserProvider<M> {
+    fn password_reset_email_field(&self) -> Option<&'static str> {
+        M::password_reset_email_field()
+    }
+
+    fn find_by_email<'a>(
+        &'a self,
+        email: &'a str,
+    ) -> AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>> {
+        Box::pin(async move {
+            let column = M::password_reset_email_field().ok_or(AuthError::Configuration(
+                "密码重置需要邮箱字段或 #[auth(email)]",
+            ))?;
+            let mut query = self.query()?;
+            query.r#where(column, "=", email);
+            Ok(query.first().await?.map(erase))
+        })
+    }
+
     fn get_model(&self) -> Option<std::any::TypeId> {
         Some(std::any::TypeId::of::<M>())
     }

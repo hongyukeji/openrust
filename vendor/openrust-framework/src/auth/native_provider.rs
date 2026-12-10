@@ -34,6 +34,21 @@ pub trait UserProvider: Send + Sync + 'static {
         login: &str,
     ) -> impl Future<Output = AuthResult<Option<Self::User>>> + Send;
 
+    /// 按邮箱查找可重置密码的用户。使用其他登录字段的提供器须实现邮箱查找。
+    fn find_by_email(
+        &self,
+        email: &str,
+    ) -> impl Future<Output = AuthResult<Option<Self::User>>> + Send {
+        async move {
+            if Self::User::LOGIN_FIELD != "email" {
+                return Err(AuthError::Configuration(
+                    "使用非邮箱登录字段的用户提供器须实现 find_by_email",
+                ));
+            }
+            self.find_for_login(email).await
+        }
+    }
+
     /// 按旧用户凭据有条件地保存新哈希，防止覆盖已完成的其他凭据更新。
     fn update_password(
         &self,
@@ -70,6 +85,16 @@ pub trait UserProvider: Send + Sync + 'static {
 pub trait Provider<U: Authenticatable>: Send + Sync {
     fn find<'a>(&'a self, id: &'a U::Id) -> AuthFuture<'a, AuthResult<Option<U>>>;
     fn find_for_login<'a>(&'a self, login: &'a str) -> AuthFuture<'a, AuthResult<Option<U>>>;
+    fn find_by_email<'a>(&'a self, email: &'a str) -> AuthFuture<'a, AuthResult<Option<U>>> {
+        Box::pin(async move {
+            if U::LOGIN_FIELD != "email" {
+                return Err(AuthError::Configuration(
+                    "使用非邮箱登录字段的用户提供器须实现 find_by_email",
+                ));
+            }
+            self.find_for_login(email).await
+        })
+    }
     fn update_password<'a>(
         &'a self,
         user: &'a U,
@@ -93,6 +118,10 @@ impl<P: UserProvider> Provider<P::User> for P {
 
     fn find_for_login<'a>(&'a self, login: &'a str) -> AuthFuture<'a, AuthResult<Option<P::User>>> {
         Box::pin(UserProvider::find_for_login(self, login))
+    }
+
+    fn find_by_email<'a>(&'a self, email: &'a str) -> AuthFuture<'a, AuthResult<Option<P::User>>> {
+        Box::pin(UserProvider::find_by_email(self, email))
     }
 
     fn update_password<'a>(
@@ -155,6 +184,24 @@ impl<P: UserProvider> NativeProvider<P> {
 }
 
 impl<P: UserProvider> LegacyProvider for NativeProvider<P> {
+    fn password_reset_email_field(&self) -> Option<&'static str> {
+        P::User::password_reset_email_field()
+    }
+
+    fn find_by_email<'a>(
+        &'a self,
+        email: &'a str,
+    ) -> AuthFuture<'a, AuthResult<Option<Box<dyn LegacyUser>>>> {
+        Box::pin(async move {
+            Ok(self
+                .provider()
+                .await?
+                .find_by_email(email)
+                .await?
+                .map(|user| Box::new(user) as Box<dyn LegacyUser>))
+        })
+    }
+
     fn retrieve_by_id<'a>(
         &'a self,
         id: &'a AuthIdentifier,
