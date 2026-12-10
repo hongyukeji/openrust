@@ -141,6 +141,8 @@ PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Dec
 
 WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust --test migrations -j 2 --no-run` 构建通过，真实 Artisan 共 4 项定向测试通过。Docker PostgreSQL 连续执行两次 `migrate:fresh`，复验保留 `pg_buffercache` 视图、扩展成员表、`hstore` 类型、`dont_drop` 表及其序列、搜索路径外的表，同时清除应用分区、视图、物化视图、函数、聚合、序列、类型和域，并重建用户表与迁移账本。SQLite、Docker MySQL 和 Docker PostgreSQL 的迁移账本回归通过。Rust 格式、三语站点构建及两种部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-wipe-v030-`。
 
+本簇提交 `f8fe37aea97036138937c535c757125736e2df4c` 已推送，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### SQLite 连接配置
 
 基于 `b5949dd80`，SQLite URL 支持 `journal_mode`、`synchronous`、以毫秒计的 `busy_timeout`、`foreign_keys` 和 `statement_cache_capacity`。已配置的 URL 参数先于同名连接设置。可写文件默认启用 WAL，连接默认使用 NORMAL、5 秒锁等待及外键约束。`mode=rwc` 可以创建文件，`mode=ro` 可打开现有文件。`origin/v0.x` 支持结构化 PRAGMA，但锁等待默认值为 60 秒。[固定上游连接测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_options.rs)
