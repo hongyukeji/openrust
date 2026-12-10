@@ -456,6 +456,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test request_route_limits`，14 项通过。真实 TCP 验证 `Json<InputNumber>` 和缓冲 `Request::json` 可读取尾零、负整数、`u64::MAX` 和 `1e400`，并拒绝 JSON 字符串。精确 Decimal 与路由键预算回归通过。三语文档同步。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/raw-input-number-v030-final.log`。
 
+实现提交 `51a8dbac325c094a36594919868b6e4873a6267a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
