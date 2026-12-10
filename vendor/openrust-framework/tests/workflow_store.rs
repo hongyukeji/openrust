@@ -334,6 +334,96 @@ impl TimedWorkflow {
 }
 
 #[tokio::test]
+async fn workflow_worker_reschedules_an_early_wakeup() {
+    use openrust::{database::migrations::MigrationEntry, support::facades::Db, workflow};
+    static MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/0001_queue.rs",
+            &queue_migration::Definition,
+        ),
+        MigrationEntry::new(
+            "database/migrations/0002_workflow.rs",
+            &workflow_migration::Definition,
+        ),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.freeze_time().await.unwrap();
+    let id = app
+        .app()
+        .scope(async { DelayedWorkflow.start().await.unwrap() })
+        .await;
+    let worker = [
+        "queue:work",
+        "database",
+        "--queue=workflow",
+        "--once",
+        "--force",
+    ];
+    app.artisan(worker).await.assert_successful();
+
+    async fn waiting(app: &TestApp, id: RunId) -> Timestamp {
+        app.app()
+            .scope(async {
+                let run = workflow::store()
+                    .await
+                    .unwrap()
+                    .find(id)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(run.status, Status::Waiting);
+                assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 1);
+                run.wake_at.unwrap()
+            })
+            .await
+    }
+    async fn expose_one_job() {
+        let updated = Db::table("jobs")
+            .unwrap()
+            .update(std::collections::BTreeMap::from([(
+                "available_at".into(),
+                0.into(),
+            )]))
+            .await
+            .unwrap();
+        assert_eq!(updated, 1);
+    }
+    let deadline = waiting(&app, id).await;
+    app.app().scope(expose_one_job()).await;
+    app.artisan(worker).await.assert_successful();
+    assert_eq!(waiting(&app, id).await, deadline);
+
+    app.travel(3).seconds().await.unwrap();
+    app.app().scope(expose_one_job()).await;
+    app.artisan(worker).await.assert_successful();
+    app.app()
+        .scope(async {
+            let run = workflow::store()
+                .await
+                .unwrap()
+                .find(id)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(run.status, Status::Completed);
+            assert_eq!(run.output.as_deref(), Some("42"));
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
 async fn timed_workflow_recovers_sleep_timeout_and_ordered_inbox() {
     use openrust::workflow::{self, Resumed};
     let mut app = TestApp::create(|builder| {

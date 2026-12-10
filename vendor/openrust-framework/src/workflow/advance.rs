@@ -47,6 +47,13 @@ const HELD_RETRY: Duration = Duration::from_secs(10);
 
 pub(super) struct AdvanceJob;
 
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(untagged)]
+enum AdvancePayload {
+    Scheduled { run_id: RunId, wake_at: Timestamp },
+    Immediate(RunId),
+}
+
 impl AdvanceJob {
     pub(super) const NAME: &'static str = "workflow.advance.v1";
 }
@@ -58,17 +65,21 @@ impl crate::contracts::queue::JobHandler for AdvanceJob {
         payload: &'a crate::queue::Payload,
     ) -> crate::queue::QueueFuture<'a, crate::queue::QueueResult<()>> {
         Box::pin(async move {
-            let id: RunId = serde_json::from_value(payload.data().clone())
+            let data = serde_json::from_value(payload.data().clone())
                 .map_err(|_| crate::queue::QueueError::InvalidPayload)?;
-            advance_job(id).await.map_err(|error| {
+            let (id, wake_at) = match data {
+                AdvancePayload::Scheduled { run_id, wake_at } => (run_id, Some(wake_at)),
+                AdvancePayload::Immediate(run_id) => (run_id, None),
+            };
+            advance_job(id, wake_at).await.map_err(|error| {
                 crate::queue::QueueError::execution(std::io::Error::other(error.to_string()))
             })
         })
     }
 }
 
-async fn advance_job(id: RunId) -> Result<()> {
-    match advance(id, HashMap::new()).await? {
+async fn advance_job(id: RunId, scheduled_for: Option<Timestamp>) -> Result<()> {
+    match advance_run(id, scheduled_for, HashMap::new()).await? {
         Advanced::Waiting {
             wake_at,
             schedule: true,
@@ -79,7 +90,15 @@ async fn advance_job(id: RunId) -> Result<()> {
         Advanced::Held => {
             if let Some(run) = super::store().await?.find(id).await? {
                 let at = now().checked_add(HELD_RETRY).ok();
-                schedule(id, &run.workflow, &run.connection, &run.queue, at).await?;
+                enqueue(
+                    id,
+                    &run.workflow,
+                    &run.connection,
+                    &run.queue,
+                    at,
+                    scheduled_for,
+                )
+                .await?;
             }
             Ok(())
         }
@@ -95,13 +114,30 @@ pub(super) async fn schedule(
     queue: &str,
     at: Option<Timestamp>,
 ) -> Result<()> {
+    enqueue(id, workflow, connection, queue, at, at).await
+}
+
+async fn enqueue(
+    id: RunId,
+    workflow: &str,
+    connection: &str,
+    queue: &str,
+    at: Option<Timestamp>,
+    scheduled_for: Option<Timestamp>,
+) -> Result<()> {
     use crate::queue::{DispatchOptions, JobOptions, Payload, QueueFacade};
     let manager = QueueFacade::manager()?;
     let due = at.filter(|at| *at > now());
     if due.is_some() && manager.connection_is_synchronous(Some(connection))? {
         return Ok(());
     }
-    let payload = Payload::new(AdvanceJob::NAME, id)?
+    let data = scheduled_for.map_or(AdvancePayload::Immediate(id), |wake_at| {
+        AdvancePayload::Scheduled {
+            run_id: id,
+            wake_at,
+        }
+    });
+    let payload = Payload::new(AdvanceJob::NAME, data)?
         .with_display_name(format!("workflow {workflow}"))
         .with_options(JobOptions {
             max_tries: Some(10),
@@ -144,6 +180,14 @@ pub enum Advanced {
 
 /// 领取并推进工作流一次。
 pub async fn advance(id: RunId, replacements: HashMap<String, String>) -> Result<Advanced> {
+    advance_run(id, None, replacements).await
+}
+
+async fn advance_run(
+    id: RunId,
+    scheduled_for: Option<Timestamp>,
+    replacements: HashMap<String, String>,
+) -> Result<Advanced> {
     let context = crate::log::context::Context::repository()?;
     let store = super::store().await?;
     let (record, entries, lease) = match store.claim(id, LEASE).await? {
@@ -163,7 +207,7 @@ pub async fn advance(id: RunId, replacements: HashMap<String, String>) -> Result
                 context.flush();
                 context.add_many(saved.logged);
                 context.add_many_hidden(saved.hidden);
-                advance_claimed(store, record, entries, lease, replacements).await
+                advance_claimed(store, record, entries, lease, scheduled_for, replacements).await
             },
             Default::default(),
             Default::default(),
@@ -176,6 +220,7 @@ async fn advance_claimed(
     record: RunRecord,
     entries: Vec<super::store::Entry>,
     lease: Lease,
+    scheduled_for: Option<Timestamp>,
     replacements: HashMap<String, String>,
 ) -> Result<Advanced> {
     let id = record.id;
@@ -257,8 +302,11 @@ async fn advance_claimed(
             {
                 return Ok(Advanced::Lost);
             }
-            let queued =
-                record.wake_at == wake_at && record.wake_at.is_some_and(|previous| previous > now);
+            let queued = record.wake_at == wake_at
+                && wake_at.is_some_and(|wake_at| {
+                    wake_at > now
+                        && scheduled_for.is_none_or(|scheduled_for| scheduled_for < wake_at)
+                });
             Ok(Advanced::Waiting {
                 wake_at,
                 schedule: wake_at.is_some() && !queued,

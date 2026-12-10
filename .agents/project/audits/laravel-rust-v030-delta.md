@@ -219,7 +219,7 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-fra
 | [`f8b23e62`](https://github.com/laravel/rust-framework/commit/f8b23e6275902024ee90f25537a376a94cf71c5e) | Match routes per HTTP method so static paths do not shadow parameters (#1000) | WSL2 定向已验收 | [按 HTTP 方法匹配路由](#按-http-方法匹配路由)。 |
 | [`340dab7d`](https://github.com/laravel/rust-framework/commit/340dab7d9e8e06e2d409840d5422a42ec596bb4f) | Run the input middleware on a JSON body that is a list (#1007) | WSL2 定向已验收 | [JSON 输入中间件](#json-输入中间件)。 |
 | [`7905307e`](https://github.com/laravel/rust-framework/commit/7905307e996532e1b2733238c35c08cbc5020a34) | Ping pooled connections that sat idle while the process was suspended (#1026) | 待核对 |  |
-| [`788f4ace`](https://github.com/laravel/rust-framework/commit/788f4ace9ae85028df0be3f812fc5cd421a3a64d) | Reschedule early workflow wake-ups and round delayed queue timestamps up (#1029) | 待核对 |  |
+| [`788f4ace`](https://github.com/laravel/rust-framework/commit/788f4ace9ae85028df0be3f812fc5cd421a3a64d) | Reschedule early workflow wake-ups and round delayed queue timestamps up (#1029) | 工作流三库定向已验收 | [提前唤醒重新入队](#工作流提前唤醒重新入队)已验。Redis 和 SQS 的正延迟取整仍待对齐。 |
 | [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 待核对 |  |
 | [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
 | [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 待核对 |  |
@@ -327,6 +327,12 @@ WSL2 Linux x86_64 使用 Rust 1.95.0、框架默认 feature 及 `cargo test --lo
 WSL2 Linux x86_64 使用 Rust 1.95.0、框架默认 feature 与 `cargo test --locked --offline -p openrust-framework --test workflow_store --no-run`。SQLite 完整套件 19 项通过，1 个进程夹具由父测试启动。Docker MySQL 8.4 和 PostgreSQL 18 分别运行 `workflow_cancellation_lets_in_flight_steps_finish`，均通过。三语内容检查 `node docs/tests/check_content.mjs` 和 `git diff --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/workflow-active-cancellation-v030-`。最终组合和平台复验归 REL-V01。
 
 实现提交 `1a5f42ce9349e0f514f28fdf94e891123abda056` 已通过 `git ls-remote origin refs/heads/master` 确认为远端 `master`。
+
+### 工作流提前唤醒重新入队
+
+基于 OpenRust `873c6fa839900eea0d220791e76e980736bd6a8e` 对照 `788f4ace` 的工作流路径。定时任务记录原定唤醒时间，并在租约冲突重试时携带该时间。提前领取原定唤醒任务时，Worker 以相同时间重新入队。立即任务继续使用现有运行 ID 载荷格式。测试使用真实 Artisan Worker，强制提前开放数据库中的延迟任务，确认工作流维持 `waiting`、仍有一条唤醒任务且原定唤醒时间不变。推进测试时钟后，Worker 消费重排任务并完成运行。
+
+WSL2 Linux x86_64 使用 Rust 1.95.0 和框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test workflow_store --no-run`。SQLite 完整套件 20 项通过，1 个进程夹具由父测试启动。Docker MySQL 8.4 和 PostgreSQL 18 各运行 `workflow_worker_reschedules_an_early_wakeup` 并通过。三语内容检查 `node docs/tests/check_content.mjs` 与 `git diff --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/workflow-early-wake-v030-`。Redis 和 SQS 的队列时钟路径继续验收，最终组合与平台复验归 REL-V01。
 
 ## 应用骨架发布差异
 
