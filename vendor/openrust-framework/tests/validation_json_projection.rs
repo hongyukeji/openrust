@@ -30,6 +30,38 @@ struct Profile {
 struct JsonSetting(Value);
 
 #[openrust::input]
+#[derive(Serialize, database::Json)]
+struct StoredPreferences {
+    locale: String,
+    #[serde(default, skip_serializing)]
+    #[validate(required, min_length(3))]
+    request_code: String,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct StorePreferences {
+    preferences: StoredPreferences,
+}
+
+async fn persist(
+    Valid(input): Valid<StorePreferences>,
+) -> Result<Json<StoredPreferences>, HttpError> {
+    let preferences = input.preferences;
+    query!("CREATE TABLE IF NOT EXISTS validated_preferences (settings JSON NOT NULL)")
+        .statement()
+        .await?;
+    let stored = query!(
+        "INSERT INTO validated_preferences (settings) VALUES ({preferences}) RETURNING settings"
+    )
+    .scalar::<StoredPreferences>()
+    .await?
+    .expect("应返回写入的偏好设置");
+    assert!(stored.request_code.is_empty());
+    Ok(Json(stored))
+}
+
+#[openrust::input]
 struct Settings {
     preferences: Preferences,
     #[validate(required_if(preferences, json!({"locale":"fr"})))]
@@ -85,6 +117,7 @@ async fn store(Valid(input): Valid<Settings>) -> Result<Json<Preferences>, HttpE
 
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.post("/preferences", store)?;
+    router.post("/stored-preferences", persist)?;
     router.get(
         "/preferences",
         |Query(input): Query<PreferencesQuery>| async move { Json(input.preferences) },
@@ -123,6 +156,24 @@ async fn validated_json_uses_the_canonical_serde_value_over_http() {
             .json(&body)
             .send()
     };
+
+    let persist = |request_code: &str| {
+        client
+            .post(format!("http://{address}/api/stored-preferences"))
+            .header("accept", "application/json")
+            .json(&json!({"preferences":{"locale":"en","request_code":request_code}}))
+            .send()
+    };
+    let response = persist("ab").await.unwrap();
+    assert_eq!(response.status(), 422);
+    let errors = response.json::<Value>().await.unwrap();
+    assert!(errors["errors"]["preferences.request_code"].is_array());
+    let response = persist("abc").await.unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(
+        response.json::<Value>().await.unwrap(),
+        json!({"locale":"en"})
+    );
 
     for spelling in [
         json!({"locale":"fr"}),

@@ -34,6 +34,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **JSON 字符串转换的路径和预算**。真实 TCP 验证提高或关闭路由预算后仍能转换长父键内的数组元素。 [验收记录](audits/laravel-rust-v030-delta.md#json-转换路径和路由预算)
 - [x] **multipart 流式边界**。已验收分块上传、方法覆盖预读、CSRF、超时和请求限额。 [验收记录](audits/laravel-rust-v030-delta.md#multipart-流式边界)
 - [x] **小数秒格式验证**。已通过 DTO 的真实 HTTP 路径及独立验证器验收。 [验收记录](audits/laravel-rust-v030-delta.md#小数秒格式验证)
+- [x] **验证 DTO 与数据库 JSON 派生**。已验收嵌套字段验证、SQLite 持久化、三库 JSON 绑定及 PostgreSQL 独立 Artisan。 [验收记录](audits/laravel-rust-v030-delta.md#验证-dto-与数据库-json-派生)
 - [x] **验证路径遍历**。通配规则展开、`for_each` 和上传投影已通过路径边界和真实 HTTP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#验证路径遍历)
 - [x] **验证错误报告上限**。真实 TCP 验证字段数、UTF-8 字节、首条错误保留和后置排除。 [验收记录](audits/laravel-rust-v030-delta.md#验证错误报告上限)
 - [x] **声明式序列诊断**。已通过真实 HTTP 验证成功前缀不再被诊断重复解码，错误继续使用提交下标。 [验收记录](audits/laravel-rust-v030-delta.md#声明式序列诊断)

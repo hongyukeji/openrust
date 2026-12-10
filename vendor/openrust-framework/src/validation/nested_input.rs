@@ -566,26 +566,37 @@ macro_rules! json_maps {
 json_maps!((BTreeMap), (HashMap, S), (IndexMap, S));
 
 pub trait ProjectJsonField<T> {
-    fn json_projection(&self, value: &T) -> Option<Option<Value>>;
-    fn json_matcher(&self) -> Option<JsonConditionMatcher>;
+    fn json_projection(self, value: &T) -> Option<Option<Value>>;
+    fn json_matcher(self) -> Option<JsonConditionMatcher>;
 }
 
-impl<T: JsonProjection> ProjectJsonField<T> for FieldInput<T> {
-    fn json_projection(&self, value: &T) -> Option<Option<Value>> {
+// 按解引用顺序选取声明式子字段、整体 JSON 或普通字段。
+impl<T: NestedInput> ProjectJsonField<T> for &&&FieldInput<T> {
+    fn json_projection(self, _: &T) -> Option<Option<Value>> {
+        None
+    }
+
+    fn json_matcher(self) -> Option<JsonConditionMatcher> {
+        None
+    }
+}
+
+impl<T: JsonProjection> ProjectJsonField<T> for &&FieldInput<T> {
+    fn json_projection(self, value: &T) -> Option<Option<Value>> {
         Some(serde_json::to_value(value).ok())
     }
 
-    fn json_matcher(&self) -> Option<JsonConditionMatcher> {
+    fn json_matcher(self) -> Option<JsonConditionMatcher> {
         Some(T::matches_json_condition)
     }
 }
 
 impl<T> ProjectJsonField<T> for &FieldInput<T> {
-    fn json_projection(&self, _: &T) -> Option<Option<Value>> {
+    fn json_projection(self, _: &T) -> Option<Option<Value>> {
         None
     }
 
-    fn json_matcher(&self) -> Option<JsonConditionMatcher> {
+    fn json_matcher(self) -> Option<JsonConditionMatcher> {
         None
     }
 }

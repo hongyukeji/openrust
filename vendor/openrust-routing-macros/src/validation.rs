@@ -812,7 +812,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         });
         let insert = quote! {
-            let value = match (&::openrust::validation::__private::FieldInput::<#ty>::NEW)
+            let value = match (&&&::openrust::validation::__private::FieldInput::<#ty>::NEW)
                 .json_projection(&self.#ident)
             {
                 Some(json) => json,
@@ -825,7 +825,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         let collect = quote! {
             let field = &::openrust::validation::__private::FieldInput::<#ty>::NEW;
             paths.under(#name, |paths| {
-                if let Some(matcher) = field.json_matcher() {
+                if let Some(matcher) = (&&field).json_matcher() {
                     paths.include_current(matcher);
                 } else {
                     field.collect_child_json_fields(&self.#ident, paths);

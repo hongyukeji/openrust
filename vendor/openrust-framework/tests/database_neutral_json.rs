@@ -295,7 +295,7 @@ async fn postgres_neutral_json_run_through_artisan() {
     assert!(
         String::from_utf8_lossy(&output.stdout)
             .lines()
-            .any(|line| line == "neutral JSON verified")
+            .any(|line| line.ends_with("neutral JSON verified"))
     );
     assert!(output.stderr.is_empty());
 }

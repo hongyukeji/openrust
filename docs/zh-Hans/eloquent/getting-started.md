@@ -257,6 +257,8 @@ pub async fn warehouse_ids_for_review() -> DatabaseResult<Vec<Option<i64>>> {
 
 示例的 `Account` 存有支持 `#[derive(serde::Serialize, serde::Deserialize, openrust::database::Json)]` 的偏好结构体和可空的角色数组。用 `Column::new` 将 `Account::PREFERENCES` 声明为 `Column<Account, Preferences>`，将 `Account::ROLES` 声明为 `Column<Account, Option<Vec<String>>>`。
 
+具名字段的结构体也可以组合 `#[openrust::input]` 与 `#[derive(serde::Serialize, openrust::database::Json)]`。输入宏提供反序列化，并逐字段执行声明的规则，包括嵌套字段。数据库按该结构体的 Serde 序列化结果存储。
+
 ```rust
 use openrust::database::{eloquent::Model, query::Conditions};
 

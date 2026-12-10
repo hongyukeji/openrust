@@ -34,7 +34,7 @@
 | [`8e5cd9b7`](https://github.com/laravel/rust-framework/commit/8e5cd9b7918d1bc53e1bda85065f3d4a66903118) | Release 0.1.5 | 待核对 |  |
 | [`3d0c025b`](https://github.com/laravel/rust-framework/commit/3d0c025b14871085b1e098b354c0d29e1c98aa46) | Trust only the calling proxy for a wildcard or Laravel Cloud, so a client's own X-Forwarded-For entries can't pick its IP address. (#675) | WSL2 定向已验收 | [可信代理通配配置](#可信代理通配配置)。Laravel Cloud 自动检测属于上游平台集成。 |
 | [`0ca4099a`](https://github.com/laravel/rust-framework/commit/0ca4099a12b0d63e9bfa692a973b26fda1c379c5) | Vary "such as" phrasing in the guides | 待核对 |  |
-| [`9afec691`](https://github.com/laravel/rust-framework/commit/9afec691d8cb3c50b75312666addb5ee111a1e43) | Let a validated input struct also derive db::Json | 待核对 |  |
+| [`9afec691`](https://github.com/laravel/rust-framework/commit/9afec691d8cb3c50b75312666addb5ee111a1e43) | Let a validated input struct also derive db::Json | WSL2 定向已验收 | [验证 DTO 与数据库 JSON 派生](#验证-dto-与数据库-json-派生)。 |
 | [`16374f69`](https://github.com/laravel/rust-framework/commit/16374f69e781737d006cb83742766855ccb07669) | Copy request body chunks as they arrive so a body sent a byte at a time holds only its own bytes. (#619) | 待核对 |  |
 | [`3d7640d1`](https://github.com/laravel/rust-framework/commit/3d7640d162a0815e9d68db28e3555bea60f7635c) | Update multer to 4.0.0-rc.1 so a slowly sent multipart body is scanned once. (#616) | WSL2 定向已验收 | [multipart 流式边界](#multipart-流式边界)。 |
 | [`c2e5fa1b`](https://github.com/laravel/rust-framework/commit/c2e5fa1b3c706b6a1a846fe9e40a5f541ee3737f) | Walk JSON input with one path buffer so a long key no longer makes TrimStrings and ConvertEmptyStringsToNull quadratic. (#638) | WSL2 定向已验收 | [JSON 转换路径和路由预算](#json-转换路径和路由预算)。 |
@@ -433,6 +433,12 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，构建守卫下执行 `
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test typed_temporal_rules --test validation_scalars`，27 项通过。真实 TCP 验证尾零、全零及省略小数秒的成功路径，裸小数点和十位精度返回 422。独立验证器覆盖无小数点指令、固定精度、转义及 PHP 格式回归。三语文档同步。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/date-format-fraction-v030.log`。
 
 实现提交 `fb3d2a8459c99b344a9fd9136cfb4552d543cb9c` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 验证 DTO 与数据库 JSON 派生
+
+基于 OpenRust `58eed15cafc435409a46b3d22c28ef6974135024` 对照 `9afec691`。同时具备声明式子字段与数据库 JSON 派生的类型，在 HTTP 验证中优先采用子字段投影。数据库绑定和读取使用 Serde 表示。仅派生数据库 JSON 的字段继续采用整体 JSON 投影。旧版 `origin/v0.x` 无对应 DTO 派生组合。
+
+WSL2 Linux x86_64、Rust 1.95.0，在构建守卫下执行 `cargo test --locked --offline -p openrust-framework --test validation_json_projection --test database_neutral_json --test typed_nested_validation`。真实 TCP 消费者验证仅用于请求的嵌套字段失败时返回 422，合法请求写入并从 SQLite 读回 Serde 表示。另用隔离的本机 Docker MySQL、PostgreSQL 数据库重跑 JSON 绑定回归和独立 PostgreSQL Artisan，合计 16 项通过。Artisan 输出断言适配测试运行器在同一行输出用例名前缀。三语文档同步。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/validated-db-json-v030`。
 
 ## 应用骨架发布差异
 

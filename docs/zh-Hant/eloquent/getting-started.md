@@ -257,6 +257,8 @@ pub async fn warehouse_ids_for_review() -> DatabaseResult<Vec<Option<i64>>> {
 
 範例的 `Account` 存有支援 `#[derive(serde::Serialize, serde::Deserialize, openrust::database::Json)]` 的偏好結構體和可空的角色陣列。用 `Column::new` 將 `Account::PREFERENCES` 宣告為 `Column<Account, Preferences>`，將 `Account::ROLES` 宣告為 `Column<Account, Option<Vec<String>>>`。
 
+具名欄位的結構體也可組合 `#[openrust::input]` 與 `#[derive(serde::Serialize, openrust::database::Json)]`。輸入巨集提供反序列化，並逐欄位執行宣告的規則，包括巢狀欄位。資料庫依該結構體的 Serde 序列化結果儲存。
+
 ```rust
 use openrust::database::{eloquent::Model, query::Conditions};
 

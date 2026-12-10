@@ -257,6 +257,8 @@ Declare a typed `Column` for a JSON model field. Use `path` for a nested key (`n
 
 The `Account` example uses a preferences struct with `#[derive(serde::Serialize, serde::Deserialize, openrust::database::Json)]` and a nullable array of roles. Define `Account::PREFERENCES` as `Column<Account, Preferences>` and `Account::ROLES` as `Column<Account, Option<Vec<String>>>` with `Column::new`.
 
+A named struct can also combine `#[openrust::input]` with `#[derive(serde::Serialize, openrust::database::Json)]`. The input macro supplies deserialization and applies the declared rules to each field, including nested fields. The database stores the struct using its Serde serialization.
+
 ```rust
 use openrust::database::{eloquent::Model, query::Conditions};
 
