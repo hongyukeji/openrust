@@ -416,6 +416,8 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在构建守卫下执�
 
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test request_route_limits --test request_input`，56 项通过。真实 TCP 验证长父键下的 2,200 个数组元素在提高或关闭路由限额后仍成功去除空白及转换空字符串，默认预算超限仍返回 413。点路径例外、表单、上传和原始正文回归通过。三语文档同步。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/normalization-key-budget-v030.log`。
 
+实现提交 `ace3f1893753a2bad6a89e76ff9d185c522ed874` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
