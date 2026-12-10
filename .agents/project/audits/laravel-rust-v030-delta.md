@@ -360,6 +360,8 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature 执行 `cargo test --lock
 
 WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --features minijinja --test handler_urls` 和 `cargo test --locked --offline -p openrust-framework --test handler_urls`，每组 4 项通过。真实 TCP 覆盖两种路由登记顺序、同路径多方法、完整路径、分段后缀、短名称、链接回访及四种失败诊断。Artisan 验证应用来源和类型化链接。关闭 feature 时普通 HTML 和 Blade 路径均经 HTTP 复验。三语内容检查与 `git diff --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/jinja-handler-index-v030-`。引擎公开配置与最终平台复验继续核对。
 
+实现提交 `ddcca02df1ffa06a80c54521897c2f098e732f10` 已通过 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
