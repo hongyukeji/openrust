@@ -5,7 +5,7 @@ use zeroize::Zeroizing;
 use crate::{
     contracts::{container::Container as _, http::Middleware, session::Session},
     cookie::CookieValuePrefix,
-    http::{HttpError, HttpFuture, Method, Next, Request, Response},
+    http::{BodyTimeout, HttpError, HttpFuture, Method, Next, Request, Response},
     session::{SessionError, SessionManager},
     support::facades::current_container,
 };
@@ -74,7 +74,7 @@ impl PreventRequestForgery {
     }
 
     async fn tokens_match(&self, request: &mut Request) -> Result<bool, HttpError> {
-        let input = request.input(Some("_token")).await?;
+        let input = request.forgery_token_input().await?;
         let token = match input {
             Some(serde_json::Value::String(value)) if !matches!(value.as_str(), "" | "0") => {
                 Some(value)
@@ -109,8 +109,14 @@ impl Middleware for PreventRequestForgery {
         next: Next<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
-            if !self.allowed_without_token(request)? && !self.tokens_match(request).await? {
-                return Err(TokenMismatch.into());
+            if !self.allowed_without_token(request)? {
+                let timeout = request
+                    .extension::<BodyTimeout>()
+                    .copied()
+                    .unwrap_or_default();
+                if !timeout.within(self.tokens_match(request)).await? {
+                    return Err(TokenMismatch.into());
+                }
             }
             let mut response = next.run(request).await;
             if !self.origin_only

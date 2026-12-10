@@ -134,8 +134,10 @@ impl Handler for SignedFile {
             if self.upload {
                 let path = path.to_owned();
                 let mut oversized = false;
+                let mut timed_out = false;
                 let stream = request.take_body().into_data_stream().map_err(|error| {
                     oversized = crate::http::is_length_limit_error(&error);
+                    timed_out = crate::http::is_body_timeout(&error);
                     std::io::Error::other(error)
                 });
                 let mut body = StreamReader::new(stream);
@@ -143,6 +145,9 @@ impl Handler for SignedFile {
                 drop(body);
                 if oversized {
                     return Err(HttpError::PayloadTooLarge);
+                }
+                if timed_out {
+                    return Err(HttpError::BodyTimedOut);
                 }
                 if !written? {
                     return Err(FilesystemError::from(std::io::Error::other(

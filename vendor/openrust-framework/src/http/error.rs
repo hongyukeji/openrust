@@ -10,6 +10,7 @@ use super::{HeaderMap, HttpResponseException, Method, Request, Response, StatusC
 pub enum HttpError {
     InvalidRequest,
     PayloadTooLarge,
+    BodyTimedOut,
     Unauthenticated,
     InvalidSignature,
     InvalidVerificationLink(crate::auth::InvalidVerificationLink),
@@ -95,6 +96,7 @@ impl HttpError {
         match self {
             Self::InvalidRequest => StatusCode::BAD_REQUEST,
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::BodyTimedOut => StatusCode::REQUEST_TIMEOUT,
             Self::Unauthenticated => StatusCode::UNAUTHORIZED,
             Self::InvalidSignature
             | Self::InvalidVerificationLink(_)
@@ -173,6 +175,7 @@ impl Error for HttpError {
             Self::Validation(source) => Some(source.as_ref()),
             Self::Response(source) => Some(source.as_ref()),
             Self::TokenMismatch => Some(&super::middleware::TokenMismatch),
+            Self::BodyTimedOut => Some(&super::BodyTimedOut),
             #[cfg(feature = "sanctum")]
             Self::MissingAbility(source) => Some(source),
             #[cfg(feature = "sanctum")]

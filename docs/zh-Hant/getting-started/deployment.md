@@ -231,6 +231,8 @@ docker compose --env-file .env -f docker/docker-compose.yml up -d --wait
 
 隨附的 Nginx 請求本文上限為 16 MiB。框架對一般本文及 multipart 上傳分別執行 2 MiB 與 16 MiB 的預設上限。代理讀取與傳送逾時使用 Nginx 預設的 60 秒；串流回應與 WebSocket 應及時傳送資料或心跳。確需更長閒置等待時，在 `docker/nginx/default.conf` 中按需設定相應逾時。
 
+OpenRust HTTP 服務等待請求本文繼續抵達時，若 60 秒內讀取沒有進展，就會傳回 `408 Request Timeout`。可用 `SERVER_BODY_TIMEOUT` 按秒調整時限，設為 `0` 可關閉。方法覆寫和 CSRF 檢查的整段本文讀取也使用此時限。路由處理器或代理先達到各自的逾時時限時，依先到的時限處理回應。
+
 ### 更新與回復
 
 先備份資料庫和儲存內容，保留已有 `APP_KEY`。原始碼發布依序執行 `build app`、`run --rm --no-deps app artisan migrate --force`、`up -d --no-build --wait`；每條命令均使用上文相同的 Compose 及環境檔案參數。使用發布映像時設定固定的 `APP_IMAGE_NAME` / `APP_IMAGE_VERSION`，以 `pull app` 取代 `build app`。遷移每次發布集中執行一次，不在每個容器啟動時自動執行。

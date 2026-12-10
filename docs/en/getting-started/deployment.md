@@ -231,6 +231,8 @@ The image includes distribution notices at `/app/THIRD_PARTY_NOTICES.md`, includ
 
 The bundled Nginx configuration permits request bodies up to 16 MiB. The framework separately caps ordinary bodies at 2 MiB and multipart uploads at 16 MiB by default. Proxy read and send timeouts use the Nginx default of 60 seconds; streaming and WebSocket connections should exchange data or heartbeats promptly. Configure longer idle timeouts in `docker/nginx/default.conf` only when needed.
 
+When a pending request-body read makes no progress for 60 seconds, the OpenRust HTTP server returns `408 Request Timeout`. Set `SERVER_BODY_TIMEOUT` in seconds to adjust the limit, or set it to `0` to disable it. Method override and CSRF checks also use this value to bound their full read. If the route handler or proxy reaches its own timeout first, that timeout governs the response.
+
 ### Updates and rollback
 
 Back up the database and storage and retain the existing `APP_KEY`. For a source release, run `build app`, then `run --rm --no-deps app artisan migrate --force`, and finally `up -d --no-build --wait`. Use the same Compose and environment-file arguments shown above for each command. For a published image, set a fixed `APP_IMAGE_NAME` / `APP_IMAGE_VERSION` and use `pull app` instead of `build app`. Run migrations once per release, rather than automatically in every container.

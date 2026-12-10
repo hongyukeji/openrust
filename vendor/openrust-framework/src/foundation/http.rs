@@ -39,7 +39,8 @@ use crate::{
         http::Middleware as HttpMiddleware, routing::Handler as _,
     },
     http::{
-        HttpFuture, Method, Next, Request, RequestParts, Response, ResponseParts, StatusCode,
+        BodyTimeout, HttpFuture, Method, Next, Request, RequestParts, Response, ResponseParts,
+        StatusCode,
         middleware::{BodyLimits, MethodOverrideApplied, SpoofMethods, Timeout},
         request_id::{self, RequestId},
     },
@@ -55,6 +56,7 @@ pub struct Kernel {
     views: Option<Arc<Factory>>,
     browser_logs: Option<Arc<crate::log::browser::Control>>,
     timeout: Timeout,
+    body_timeout: BodyTimeout,
     body_limits: BodyLimits,
     ready: bool,
     termination_tasks: TaskTracker,
@@ -82,6 +84,7 @@ impl Kernel {
             browser_logs: None,
             application,
             timeout: Timeout::DEFAULT,
+            body_timeout: BodyTimeout::default(),
             body_limits: BodyLimits::default(),
             global: Vec::new(),
             middleware,
@@ -247,6 +250,7 @@ impl Kernel {
                         source: Box::new(source),
                     })?;
                 let config = self.application.config()?;
+                self.body_timeout = BodyTimeout::from_config(config.as_ref())?;
                 if self.middleware.trusted_proxies.is_none() {
                     self.middleware.trusted_proxies =
                         Some(crate::http::ProxyPolicy::from_config(config.as_ref())?);
@@ -440,6 +444,7 @@ impl http::Kernel for Kernel {
                 );
                 request.configure_global_body_limits(self.body_limits);
                 request.extensions_mut().insert(self.timeout);
+                request.extensions_mut().insert(self.body_timeout);
                 if let Some(router) = &self.routes {
                     router.prepare_streaming_body(request);
                 }

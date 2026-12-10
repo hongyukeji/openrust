@@ -97,7 +97,7 @@ OpenRust 成功讀取本文後會保留原始位元組，供後續讀取。一�
 
 路徑經百分號解碼後若不是有效 UTF-8，路由器在執行路由中介層及處理器前回傳 HTTP 404。需要回傳 HTTP 400 時，可在全域中介層堆疊前置 `openrust::http::middleware::ValidatePathEncoding`。宣告的 `Content-Length` 超過設定上限時，框架在讀取本文前回傳 HTTP 413。明確設定 `APP_REQUEST_BODY_LIMIT` 後，該位元組數同時覆寫兩項應用程式預設值。可用 `LimitBody` 或 `LimitUploads` 分別覆寫。串流路由沿用明確指定的串流上限。專案隨附的 Nginx 設定預設為 16 MiB，提高經代理的請求上限時需同步調整 `client_max_body_size`。
 
-HTTP 中介層或傳輸包裝器在讀取本文時回報長度超限，框架的緩衝讀取與串流路由均回傳 HTTP 413。本文串流無法讀取時回傳 HTTP 400。
+HTTP 中介層或傳輸包裝器回報本文超限時，框架傳回 HTTP 413。請求本文讀取逾時傳回 HTTP 408，其他本文讀取失敗傳回 HTTP 400。
 
 `APP_REQUEST_FIELD_LIMIT` 預設為 1024，分別限制查詢字串、URL 編碼表單和 multipart 表單中的欄位數。multipart 檔案部分計入欄位數。設定 `APP_REQUEST_MULTIPART_TEXT_LIMIT` 可為每個 multipart 文字部分另加位元組上限。超出上限會傳回 HTTP 413。對應的應用程式設定鍵為 `app.request_field_limit` 和 `app.request_multipart_text_limit`。
 

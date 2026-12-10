@@ -10,8 +10,8 @@ use serde_json::{Map, Value};
 use tokio::io::AsyncWriteExt as _;
 
 use crate::http::{
-    Body, HttpError, Method, Request, UploadedFile, UploadedFileValue, is_length_limit_error,
-    middleware::BodyLimits,
+    Body, HttpError, Method, Request, UploadedFile, UploadedFileValue, is_body_timeout,
+    is_length_limit_error, middleware::BodyLimits,
 };
 use crate::support::{
     Arr, ArrayKey, BackedEnum, Collection, EnumBacking as _, Fluent, InputDate, Stringable,
@@ -37,6 +37,7 @@ struct InputTransforms(Vec<Arc<InputTransform>>);
 pub(super) enum InputFailure {
     Invalid,
     Limit,
+    TimedOut,
     UploadIo(Arc<io::Error>),
 }
 
@@ -48,8 +49,16 @@ impl From<io::Error> for InputFailure {
 
 impl From<axum::Error> for InputFailure {
     fn from(error: axum::Error) -> Self {
-        if is_length_limit_error(&error) {
+        Self::from_body_error(&error)
+    }
+}
+
+impl InputFailure {
+    fn from_body_error(error: &(dyn std::error::Error + 'static)) -> Self {
+        if is_length_limit_error(error) {
             Self::Limit
+        } else if is_body_timeout(error) {
+            Self::TimedOut
         } else {
             Self::Invalid
         }
@@ -61,6 +70,7 @@ impl From<InputFailure> for HttpError {
         match error {
             InputFailure::Invalid => Self::InvalidRequest,
             InputFailure::Limit => Self::PayloadTooLarge,
+            InputFailure::TimedOut => Self::BodyTimedOut,
             InputFailure::UploadIo(source) => Self::Internal {
                 source: Box::new(source),
             },
@@ -72,6 +82,7 @@ impl From<HttpError> for InputFailure {
     fn from(error: HttpError) -> Self {
         match error {
             HttpError::PayloadTooLarge => Self::Limit,
+            HttpError::BodyTimedOut => Self::TimedOut,
             _ => Self::Invalid,
         }
     }
@@ -367,13 +378,7 @@ impl Request {
         let media = content_type.split(';').next().unwrap_or_default().trim();
         let multipart = media.eq_ignore_ascii_case("multipart/form-data");
         if multipart && matches!(self.raw_input, RawBody::Unread) {
-            let content_type = content_type.to_owned();
-            self.raw_input = RawBody::Failed(InputFailure::Invalid);
-            let (field, body) =
-                multipart_preview::peek_field(self.take_raw_body(), &content_type, "_method").await;
-            *self.body_mut() = body;
-            self.raw_input = RawBody::Unread;
-            return Ok(field.map(Value::String));
+            return self.peek_multipart_field("_method").await;
         }
 
         let inspectable = !native
@@ -385,6 +390,33 @@ impl Request {
             return Ok(self.payload().await?.fields.get("_method").cloned());
         }
         Ok(None)
+    }
+
+    pub(crate) async fn forgery_token_input(&mut self) -> Result<Option<Value>, HttpError> {
+        if matches!(self.raw_input, RawBody::Unread) && self.is_multipart_content_type() {
+            return match self.peek_multipart_field("_token").await? {
+                Some(value) => Ok(Some(value)),
+                None => self.query(Some("_token")),
+            };
+        }
+        self.input(Some("_token")).await
+    }
+
+    async fn peek_multipart_field(&mut self, name: &str) -> Result<Option<Value>, HttpError> {
+        let content_type = self.header("content-type").unwrap_or_default().to_owned();
+        self.raw_input = RawBody::Failed(InputFailure::Invalid);
+        let peeked = multipart_preview::peek_field(self.take_raw_body(), &content_type, name).await;
+        match peeked {
+            Ok((field, body)) => {
+                *self.body_mut() = body;
+                self.raw_input = RawBody::Unread;
+                Ok(field.map(Value::String))
+            }
+            Err(error) => {
+                self.raw_input = RawBody::Failed(error.clone());
+                Err(error.into())
+            }
+        }
     }
 
     /// Reads the input source and adds query keys that the source does not supply.
@@ -1615,9 +1647,7 @@ fn multipart_error(error: multer::Error) -> InputFailure {
         multer::Error::FieldSizeExceeded { .. } | multer::Error::StreamSizeExceeded { .. } => {
             InputFailure::Limit
         }
-        multer::Error::StreamReadFailed(source) if is_length_limit_error(&*source) => {
-            InputFailure::Limit
-        }
+        multer::Error::StreamReadFailed(source) => InputFailure::from_body_error(&*source),
         _ => InputFailure::Invalid,
     }
 }

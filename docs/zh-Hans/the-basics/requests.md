@@ -97,7 +97,7 @@ OpenRust 成功读取正文后保留原始字节，供后续读取。普通正�
 
 路径经百分号解码后若不是有效 UTF-8，路由器在执行路由中间件及处理器前返回 HTTP 404。需要返回 HTTP 400 时，可在全局中间件栈前置 `openrust::http::middleware::ValidatePathEncoding`。声明的 `Content-Length` 超过配置上限时，框架在读取正文前返回 HTTP 413。显式设置 `APP_REQUEST_BODY_LIMIT` 后，该字节数同时覆盖两项应用默认值。可用 `LimitBody` 或 `LimitUploads` 分别覆写。流式路由沿用显式指定的流上限。随项目提供的 Nginx 配置默认为 16 MiB，提高经代理的请求上限时需同步调整 `client_max_body_size`。
 
-HTTP 中间件或传输包装器在读取正文时报告长度超限，框架的缓冲读取和流式路由均返回 HTTP 413。正文流无法读取时返回 HTTP 400。
+HTTP 中间件或传输包装器报告正文超限时，框架返回 HTTP 413。请求正文读取超时返回 HTTP 408，其他正文读取失败返回 HTTP 400。
 
 `APP_REQUEST_FIELD_LIMIT` 默认 1024，分别限制查询字符串、URL 编码表单和 multipart 表单中的字段数。multipart 文件部分计入字段数。设置 `APP_REQUEST_MULTIPART_TEXT_LIMIT` 可为每个 multipart 文本部分另加字节上限。超限时返回 HTTP 413。对应的应用配置键为 `app.request_field_limit` 和 `app.request_multipart_text_limit`。
 

@@ -146,7 +146,15 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 待核对 |  |
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | 待核对 | 跟踪认证 UserProvider 和密码重置消费者。 |
-| [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | 待核对 | 单独覆盖慢请求正文 408、CSRF、方法覆盖、上传与 Webhook。 |
+| [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
+
+### 请求正文读取超时
+
+基于 `41d72f458` 及本批实现，`Kernel::handle_transport` 为正文读取设置惰性的空闲时限。根应用从 `SERVER_BODY_TIMEOUT` 读取秒数，默认 60，设为 0 关闭。方法覆盖与 CSRF 预读也以该时限限定整次读取。缓冲正文、multipart 解析、预读和本地签名上传保留 `BodyTimedOut`，异常管线渲染 408。处理器另有既有超时，先达到的时限生效。 [固定上游差异](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8)
+
+WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test request_body_timeout --test request_input --test csrf --test urls --test filesystem_local -j 2`，68 项通过。通过 HTTP 内核的内存正文流验证原始请求、multipart、方法覆盖、CSRF 与关闭超时。签名上传超时后读取原文件，核对已写入内容，并用真实 TCP 回归正常上传、413、会话和 CSRF。三语站点构建、两种部署路径的 12 项浏览器检查和 `cargo fmt --all --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/body-timeout-v030-`。
+
+通过 `cargo test --locked --offline -p openrust --features webhook-client,webhook-server,content-moderation --test webhooks_app --no-run -j 2` 构建集成夹具。使用框架的 `full_url()` 修复公开控制器和手动接收夹具持久化回调绝对地址的回归。SQLite 上的 `tests/webhooks_receiver_acceptance.py` 通过 18 次真实 HTTP 与 6 个独立 Artisan Worker。另以包路由实际接收验证绝对 URL、原始查询编码和 200 响应。内容审核组合已有编译证据，完整回调专项继续核对。完整包路由脚本在进入路由阶段前停在模型批量清理的独立连接约束，日志为 `body-timeout-v030-webhook-routes.log`。保留该项供 LR-03 复核。最终平台复验归 REL-V01。
 
 ## 应用骨架发布差异
 

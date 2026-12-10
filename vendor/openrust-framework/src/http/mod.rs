@@ -54,7 +54,8 @@ pub struct ApiResultErrors;
 
 pub use api_result::{ApiResult, ApiResultPath, PageMeta};
 pub use body::Body;
-pub(crate) use body::is_length_limit_error;
+pub use body::BodyTimedOut;
+pub(crate) use body::{BodyTimeout, is_body_timeout, is_length_limit_error};
 pub use download::Download;
 pub(crate) use download::filename_header;
 pub(crate) use error::api_error_code;

@@ -134,12 +134,15 @@ fn receive(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             .get_config(&name)
             .map_err(internal)?
             .ok_or(HttpError::NotFound)?;
-        let uri = request.uri().clone();
+        let uri = request
+            .full_url()
+            .parse()
+            .map_err(|_| HttpError::InvalidRequest)?;
         let method = request.method().clone();
         let headers = request.headers().clone();
-        let bytes = axum::body::to_bytes(request.take_body(), config.max_body_bytes())
-            .await
-            .map_err(|_| HttpError::PayloadTooLarge)?;
+        let bytes = request
+            .body_bytes_with_limit(config.max_body_bytes())
+            .await?;
         let snapshot = WebhookRequest::new(method, headers, bytes.to_vec())
             .map_err(internal)?
             .with_uri(uri);

@@ -8,7 +8,7 @@ use axum::{extract::State, handler::Handler as _};
 use openrust::{
     contracts::{foundation::Application as _, http::Kernel as _, routing::UrlGenerator as _},
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{HttpError, HttpFuture, RedirectResponse, Request, Response, StatusCode},
+    http::{Body, HttpError, HttpFuture, RedirectResponse, Request, Response, StatusCode},
     routing::{
         RedirectOptions, RouteGroup, RouteParameter, Router, RoutingError, SignatureMode, UrlError,
         UrlGenerator, UrlValue,
@@ -913,6 +913,24 @@ async fn serves_private_local_files_only_with_the_matching_temporary_method() {
     assert!(rejection.starts_with("HTTP/1.1 413 "), "{rejection}");
     let response = exchange(address, download, &host, 200).await;
     assert!(response.ends_with(&large));
+
+    let upload_body = Body::from_stream(futures_util::stream::iter([
+        Ok(axum::body::Bytes::from_static(b"uncommitted data")),
+        Err(openrust::http::BodyTimedOut),
+    ]));
+    let request = http::Request::builder()
+        .method("PUT")
+        .uri(upload)
+        .header("host", &host)
+        .body(upload_body)
+        .unwrap();
+    let response = kernel.clone().handle_transport(request).await;
+    assert_eq!(response.status(), StatusCode::REQUEST_TIMEOUT);
+    assert!(
+        exchange(address, download, &host, 200)
+            .await
+            .ends_with(&large)
+    );
 
     exchange(address, download.split('?').next().unwrap(), &host, 404).await;
     exchange(address, target("expired"), &host, 404).await;

@@ -9,7 +9,8 @@ use axum::body::Bytes;
 use futures_util::{StreamExt as _, stream};
 use http_body::Body as _;
 
-use crate::http::Body;
+use super::InputFailure;
+use crate::http::{Body, is_body_timeout};
 
 const MAX_PREVIEW_BYTES: usize = 64 * 1024;
 
@@ -18,9 +19,9 @@ pub(super) async fn peek_field(
     body: Body,
     content_type: &str,
     name: &str,
-) -> (Option<String>, Body) {
+) -> Result<(Option<String>, Body), InputFailure> {
     let Ok(boundary) = multer::parse_boundary(content_type) else {
-        return (None, body);
+        return Ok((None, body));
     };
     let source = Arc::new(Mutex::new(Preview {
         body,
@@ -56,11 +57,14 @@ pub(super) async fn peek_field(
     let mut source = source.lock().unwrap_or_else(PoisonError::into_inner);
     let read = std::mem::take(&mut source.read);
     let failed = source.failed.take();
+    if failed.as_ref().is_some_and(|error| is_body_timeout(error)) {
+        return Err(InputFailure::TimedOut);
+    }
     let rest = std::mem::take(&mut source.body);
     let replay = stream::iter(read.into_iter().map(Ok))
         .chain(stream::iter(failed.map(Err)))
         .chain(rest.into_data_stream());
-    (value, Body::from_stream(replay))
+    Ok((value, Body::from_stream(replay)))
 }
 
 struct Preview {

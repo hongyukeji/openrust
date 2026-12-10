@@ -97,7 +97,7 @@ OpenRust preserves the body bytes for subsequent reads after successful collecti
 
 The router returns HTTP 404 when a path does not decode as valid UTF-8. This happens before route middleware and handlers run. Applications that require HTTP 400 can prepend `openrust::http::middleware::ValidatePathEncoding` to the global middleware stack. A declared `Content-Length` above the configured limit returns HTTP 413 before the framework reads the body. If you set `APP_REQUEST_BODY_LIMIT`, the application uses that value in bytes for both defaults. An explicit `LimitBody` or `LimitUploads` can override the corresponding limit. Streaming routes keep their explicit stream limit. The bundled Nginx configuration defaults to 16 MiB. Adjust `client_max_body_size` if you raise the limit for requests sent through that proxy.
 
-When the body stream reports a length limit from an HTTP middleware or transport wrapper, buffered readers and streaming routes both return HTTP 413. An unreadable body stream returns HTTP 400.
+A length-limit error from HTTP middleware or the transport wrapper returns HTTP 413. The framework returns HTTP 408 when its request-body timeout expires and HTTP 400 for other unreadable bodies.
 
 `APP_REQUEST_FIELD_LIMIT` defaults to 1024 fields and applies separately to the query string, URL-encoded form, and multipart form. Multipart file parts count toward the field limit. Set `APP_REQUEST_MULTIPART_TEXT_LIMIT` to add a byte cap to each multipart text part. Both limits return HTTP 413 when exceeded. Their application keys are `app.request_field_limit` and `app.request_multipart_text_limit`.
 
