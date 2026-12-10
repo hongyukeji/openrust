@@ -368,6 +368,8 @@ WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrus
 
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature 执行 `cargo test --locked --offline -p openrust-framework --test request_route_limits --test request_input --no-run`，运行两个二进制共 56 项通过。真实 TCP 验证正文在字节限额内但键预算超限时返回 413，关闭限额后读取同一正文，以及普通输入成功。表单、上传和请求转换回归通过。补跑 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test validation_json_projection`，另有 5 项精确小数和 JSON 投影测试通过。三语内容检查和 `git diff --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/json-key-budget-v030-`。验证错误体限制和路径遍历对齐继续核对。
 
+实现提交 `6dd977e4607311c8fd69d433c630ad7ea1ba0502` 已通过 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
