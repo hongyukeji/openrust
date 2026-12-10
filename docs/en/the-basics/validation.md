@@ -512,7 +512,7 @@ struct ReserveTickets {
 
 The same type-error message is available through `Request::parse` and typed query inputs. A missing required field or a value that fails an ordinary rule still uses that rule's message.
 
-A typed request, explicit parse, or typed query can report multiple type errors in the same input. Paths include list positions, map keys, nested field names and accepted Serde aliases. A request reports up to 32 decoding errors.
+A typed request, explicit parse, or typed query can report multiple type errors in the same input. Paths include list positions, map keys, nested field names and accepted Serde aliases.
 
 ### Text, choices, and digit counts {#typed-text-rules}
 
@@ -1218,6 +1218,8 @@ fn mailbox_rules() -> ValidationResult<RuleSet> {
 For requests that expect JSON, a validation failure returns HTTP 422 with `message` and an `errors` object keyed by field. Expanded keys use dot notation, such as `users.0.email`. Override rule messages and attribute labels in the active locale’s `lang/<locale>/validation.json`.
 
 In rule paths, escape literal dots, asterisks and backslashes with a backslash. A complete path, including separators and escape characters, can occupy up to 1,024 UTF-8 bytes. The same limit applies after wildcard expansion.
+
+Automatic validation and typed decoding stop adding errors when the report reaches 1,000 failed fields or 256 KiB of UTF-8 field keys and messages. The error that reaches or exceeds the byte threshold is included, even if it is the first error.
 
 ## Displaying Validation Errors
 

@@ -1138,8 +1138,9 @@ async fn wrong_types_use_declared_messages_for_validation_and_parsing() {
         assert_eq!(nested_form["errors"], nested["errors"]);
 
         let many = json!({"quantity":2, "batches":vec![json!({"fr":"many"});40]}).to_string();
-        let bounded = send(address, uri, media, &many, 422).await;
-        assert_eq!(bounded["errors"].as_object().unwrap().len(), 32);
+        let reported = send(address, uri, media, &many, 422).await;
+        assert_eq!(reported["errors"].as_object().unwrap().len(), 40);
+        assert!(reported["errors"]["batches.39.fr"].is_array());
     }
     let alias = send(
         address,

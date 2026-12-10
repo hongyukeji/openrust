@@ -8,17 +8,19 @@ use crate::http::UploadedFile;
 use super::{
     Data, Validate, ValidationError, ValidationResult,
     decoded_input::{DecodeFailure, decode_custom, decode_detailed},
+    error_budget::{MAX_ERROR_BYTES, MAX_FAILED_FIELDS},
     form_value::{FormValue, UploadTarget},
     path,
 };
 
-const MAX_DECODE_ERRORS: usize = 32;
 const MAX_PROBE_VALUES: usize = 4096;
 
 /// 一次解码失败后，检查可独立读取的其他声明字段。
 pub struct InputProbe {
     json: bool,
     failures: Vec<DecodeFailure>,
+    failure_bytes: usize,
+    present: fn(DecodeFailure) -> DecodeFailure,
     prefix: Vec<String>,
     selection: Option<Selection>,
     remaining: usize,
@@ -41,11 +43,14 @@ impl InputProbe {
     ) -> Vec<DecodeFailure> {
         let inspect = first.root().is_some();
         let mut probe = Self::new::<T>(json, uploads);
-        probe.failures.push(first);
-        if inspect && let Some(fields) = input.as_object() {
+        probe.push(first);
+        if inspect
+            && probe.available()
+            && let Some(fields) = input.as_object()
+        {
             T::inspect_input(fields, &mut probe);
         }
-        probe.present::<T>()
+        probe.failures
     }
 
     pub(super) fn collect_selected<T: Validate>(
@@ -69,26 +74,21 @@ impl InputProbe {
         {
             return Err(ValidationError::LimitsExceeded);
         }
-        Ok(probe.present::<T>())
+        Ok(probe.failures)
     }
 
     fn new<T: Validate>(json: bool, uploads: Option<&BTreeMap<String, UploadedFile>>) -> Self {
         Self {
             json,
             failures: Vec::new(),
+            failure_bytes: 0,
+            present: DecodeFailure::with_presentation::<T>,
             prefix: Vec::new(),
             selection: None,
             remaining: MAX_PROBE_VALUES,
             uploads: uploads.cloned().unwrap_or_default(),
             upload_target: T::accepts_upload,
         }
-    }
-
-    fn present<T: Validate>(self) -> Vec<DecodeFailure> {
-        self.failures
-            .into_iter()
-            .map(DecodeFailure::with_presentation::<T>)
-            .collect()
     }
 
     fn collect_field<T: DeserializeOwned>(
@@ -292,7 +292,7 @@ impl InputProbe {
     }
 
     fn available(&mut self) -> bool {
-        if self.failures.len() >= MAX_DECODE_ERRORS {
+        if self.failures.len() >= MAX_FAILED_FIELDS || self.failure_bytes >= MAX_ERROR_BYTES {
             return false;
         }
         if self.remaining == 0 || self.prefix.len() >= 64 {
@@ -306,6 +306,8 @@ impl InputProbe {
 
     fn push(&mut self, failure: DecodeFailure) {
         if !self.failures.iter().any(|first| first.same_path(&failure)) {
+            let failure = (self.present)(failure);
+            self.failure_bytes += failure.estimated_bytes();
             self.failures.push(failure);
         }
     }

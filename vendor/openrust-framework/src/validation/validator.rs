@@ -9,6 +9,7 @@ use super::{
     Data, DatabasePresenceVerifier, Rule, RuleContext, RuleFailure, RuleSet, ValidatedInput,
     ValidationError, ValidationException, ValidationFuture, ValidationResult, Value,
     custom_rule::CustomFailures,
+    error_budget::ErrorBudget,
     path,
     rule::{ConditionParameters, Kind, integer, is_empty, size},
 };
@@ -185,10 +186,14 @@ impl Validator {
         errors: &mut MessageBag,
         failures: Vec<super::decoded_input::DecodeFailure>,
     ) {
-        for mut failure in failures
-            .into_iter()
-            .filter(|failure| !self.skips_decode_failure(failure))
-        {
+        let mut budget = ErrorBudget::from_errors(errors);
+        for mut failure in failures.into_iter() {
+            if budget.is_full(errors) {
+                break;
+            }
+            if self.skips_decode_failure(&failure) {
+                continue;
+            }
             if let Some(rule) = failure.message_rule()
                 && let Some(field) = failure.field_path()
             {
@@ -198,7 +203,7 @@ impl Validator {
                     RuleFailure::new(format!("validation.{rule}")),
                 ));
             }
-            failure.append_to(errors);
+            failure.append_to(errors, &mut budget);
         }
     }
 
@@ -614,6 +619,7 @@ impl Validator {
         let mut excluded: Vec<String> = Vec::new();
         let mut stopped_collections: Vec<String> = Vec::new();
         let mut errors = MessageBag::default();
+        let mut error_budget = ErrorBudget::default();
         let mut budget = path::Budget::default();
         let all_rules = self.rules.clone();
         let original_data = self.data.clone();
@@ -621,7 +627,19 @@ impl Validator {
             .fields
             .iter()
             .any(|(_, rules)| rules.iter().any(|rule| matches!(rule.0, Kind::Aware(_))));
+        // 后置排除规则可能撤回已收集的错误，须先完成排除再应用报告上限。
+        let defer_error_limit = has_aware
+            || all_rules.fields.iter().any(|(_, rules)| {
+                contains(rules, |rule| match rule {
+                    Kind::Exclude | Kind::ExcludeIf(..) => true,
+                    Kind::Conditional { name, .. } => name.starts_with("exclude_"),
+                    _ => false,
+                })
+            });
         'fields: for (index, (declaration, rules)) in all_rules.fields.iter().enumerate() {
+            if !defer_error_limit && error_budget.is_full(&errors) {
+                break;
+            }
             let pattern = all_rules.origin(declaration);
             let flags = RuleFlags::new(rules, &self.extensions);
             let bail_descendants = contains(rules, |rule| matches!(rule, Kind::DeclaredBail));
@@ -679,6 +697,9 @@ impl Validator {
                         &attribute
                     };
                     for Rule(rule, metadata, template) in rules {
+                        if !defer_error_limit && error_budget.is_full(&errors) {
+                            break 'fields;
+                        }
                         let rules_before = has_aware.then(|| self.rules.clone());
                         let flags = if has_aware && !Arc::ptr_eq(&all_rules, &self.rules) {
                             match self.active_flags(&attribute) {
@@ -897,9 +918,16 @@ impl Validator {
                                     || after_flags.implicit
                                         && implicit_builtin(rule, &self.extensions));
                         if let Some(message) = literal {
-                            errors.add(error_key.clone(), message);
+                            if defer_error_limit {
+                                errors.add(error_key.clone(), message);
+                            } else {
+                                error_budget.add(&mut errors, error_key.clone(), message);
+                            }
                         }
                         for mut failure in failures {
+                            if !defer_error_limit && error_budget.is_full(&errors) {
+                                break;
+                            }
                             if let Some(template) = template {
                                 failure.message = template.to_string();
                                 failure.translated = true;
@@ -927,7 +955,11 @@ impl Validator {
                             } else {
                                 message
                             };
-                            errors.add(error_key.clone(), message);
+                            if defer_error_limit {
+                                errors.add(error_key.clone(), message);
+                            } else {
+                                error_budget.add(&mut errors, error_key.clone(), message);
+                            }
                         }
                         if stop {
                             if bail_descendants && after_flags.bail {
@@ -948,20 +980,25 @@ impl Validator {
             .iter()
             .map(|field| self.data.error_key(field))
             .collect::<Vec<_>>();
-        let retained = |field: &str| {
-            !excluded_keys
-                .iter()
-                .any(|excluded| field == excluded || field.starts_with(&format!("{excluded}.")))
-        };
-        let mut retained_errors = MessageBag::default();
-        for (field, messages) in errors.messages() {
-            if retained(field) {
+        if defer_error_limit {
+            let mut retained_errors = MessageBag::default();
+            let mut budget = ErrorBudget::default();
+            'retaining: for (field, messages) in errors.messages() {
+                if excluded_keys
+                    .iter()
+                    .any(|excluded| field == excluded || descendant_of(field, excluded))
+                {
+                    continue;
+                }
                 for message in messages {
-                    retained_errors.add(field.clone(), message);
+                    if budget.is_full(&retained_errors) {
+                        break 'retaining;
+                    }
+                    budget.add(&mut retained_errors, field.clone(), message.clone());
                 }
             }
+            errors = retained_errors;
         }
-        errors = retained_errors;
         if errors.is_empty() {
             self.result = Some(self.project_validated()?);
         }

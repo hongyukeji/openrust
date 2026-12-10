@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     net::SocketAddr,
     sync::{
         Arc,
@@ -450,6 +451,59 @@ fn can_create(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpE
     Box::pin(async move { Ok(Json(json!(request.can(PostPolicy::create, ()).await?))) })
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct ErrorBudgetInput {
+    values: Vec<u8>,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct KeyedErrorBudgetInput {
+    values: BTreeMap<String, u8>,
+}
+
+async fn validate_error_budget(Valid(input): Valid<ErrorBudgetInput>) -> Json<Value> {
+    Json(json!(input.values.len()))
+}
+
+fn parse_error_budget(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let input = request.parse::<ErrorBudgetInput>().await?;
+        Ok(Json(json!(input.values.len())))
+    })
+}
+
+fn parse_keyed_error_budget(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let input = request.parse::<KeyedErrorBudgetInput>().await?;
+        Ok(Json(json!(input.values.len())))
+    })
+}
+
+fn rule_error_budget(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let mode = request.route("mode").unwrap();
+        let integer = match mode {
+            "bytes" | "exclusion" => Rule::integer().message("验".repeat(90_000)),
+            _ => Rule::integer(),
+        };
+        let mut rules = RuleSet::new().field("values.*", [integer])?;
+        if mode == "exclusion" {
+            rules = rules
+                .field("values", [Rule::exclude()])?
+                .field("name", [Rule::required()])?;
+        }
+        let data = openrust::validation::Data::from_request(request).await?;
+        let validated = openrust::support::facades::Validator::make(data, rules)?
+            .validate_request(request)
+            .await?;
+        Ok(Json(validated.into_value()))
+    })
+}
+
 fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router
         .post("/posts/{id}", store)?
@@ -461,6 +515,10 @@ fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/parse-strict-draft", parse_strict_draft)?;
     router.post("/validate-strict-draft", validate_strict_draft)?;
     router.post("/validate-draft", save_draft)?;
+    router.post("/budget/validate", validate_error_budget)?;
+    router.post("/budget/parse", parse_error_budget)?;
+    router.post("/budget/parse-keyed", parse_keyed_error_budget)?;
+    router.post("/budget/rules/{mode}", rule_error_budget)?;
     router
         .post("/borrow/{id}", borrow_request)?
         .middleware_name("precognitive");
@@ -539,6 +597,91 @@ async fn send(
 
 fn json_body(response: &str) -> Value {
     serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+}
+
+#[tokio::test]
+async fn generated_validation_errors_respect_field_and_byte_limits_over_real_tcp() {
+    let root = tempfile::tempdir().unwrap();
+    let app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    let body = json!({"values": vec!["invalid"; 1001]}).to_string();
+    for route in [
+        "/api/budget/validate",
+        "/api/budget/parse",
+        "/api/budget/rules/fields",
+    ] {
+        let response = post(address, route, "application/json", &body, "", 422).await;
+        let document = json_body(&response);
+        let errors = document["errors"].as_object().unwrap();
+        assert_eq!(errors.len(), 1000, "{route}");
+        assert!(errors.contains_key("values.0"), "{route}");
+        assert!(errors.contains_key("values.999"), "{route}");
+        assert!(!errors.contains_key("values.1000"), "{route}");
+    }
+
+    let route = "/api/budget/rules/bytes";
+    let body = r#"{"values":["invalid","invalid"]}"#;
+    let response = post(address, route, "application/json", body, "", 422).await;
+    let document = json_body(&response);
+    let errors = document["errors"].as_object().unwrap();
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors["values.0"][0].as_str().unwrap().len(), 270_000);
+    post(
+        address,
+        route,
+        "application/json",
+        r#"{"values":[1,2]}"#,
+        "",
+        200,
+    )
+    .await;
+
+    let keys = (0..400)
+        .map(|index| (format!("{index:03}-{}", "a".repeat(400)), "invalid"))
+        .collect::<BTreeMap<_, _>>();
+    let response = post(
+        address,
+        "/api/budget/parse-keyed",
+        "application/json",
+        &json!({"values": keys}).to_string(),
+        "",
+        422,
+    )
+    .await;
+    let document = json_body(&response);
+    let errors = document["errors"].as_object().unwrap();
+    assert!((250..400).contains(&errors.len()));
+    let message_bytes = errors
+        .iter()
+        .map(|(key, messages)| key.len() + messages[0].as_str().unwrap().len())
+        .sum::<usize>();
+    assert!(message_bytes <= 256 * 1024 + 1_000);
+
+    let response = post(
+        address,
+        "/api/budget/rules/exclusion",
+        "application/json",
+        body,
+        "",
+        422,
+    )
+    .await;
+    let document = json_body(&response);
+    let errors = document["errors"].as_object().unwrap();
+    assert_eq!(errors.len(), 1);
+    assert!(errors.contains_key("name"));
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
 }
 
 #[tokio::test]

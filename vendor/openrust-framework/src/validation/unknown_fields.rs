@@ -1,4 +1,4 @@
-use super::{RuleSet, ValidationResult, Validator, path};
+use super::{RuleSet, ValidationResult, Validator, error_budget::ErrorBudget, path};
 use serde_json::Value;
 
 pub(crate) struct InputField {
@@ -17,7 +17,11 @@ pub(crate) fn reject_unknown_fields(
         .iter()
         .map(|(field, _)| Ok((field.as_str(), path::parse(field)?)))
         .collect::<ValidationResult<Vec<_>>>()?;
+    let mut budget = ErrorBudget::from_errors(validator.messages());
     for field in fields {
+        if budget.is_full(validator.messages()) {
+            break;
+        }
         let known = allowed.iter().any(|(rule, pattern)| {
             *rule == field.path
                 || field
@@ -47,7 +51,7 @@ pub(crate) fn reject_unknown_fields(
                 })
                 .filter(|message| message != "validation.prohibited")
                 .unwrap_or_else(|| format!("The {attribute} field is prohibited."));
-            validator.errors_mut().add(field, message);
+            budget.add(validator.errors_mut(), field, message);
         }
     }
     Ok(())

@@ -7,7 +7,10 @@ use crate::{
     support::MessageBag,
 };
 
-use super::{Data, Validate, ValidationException, decode_probe::InputProbe, decoded_input};
+use super::{
+    Data, Validate, ValidationException, decode_probe::InputProbe, decoded_input,
+    error_budget::ErrorBudget,
+};
 
 impl Request {
     /// 读取类型化请求输入，解码字段而不执行授权或验证规则。
@@ -41,11 +44,15 @@ impl Request {
                     &mut unknown,
                 );
                 let mut errors = MessageBag::default();
+                let mut budget = ErrorBudget::default();
                 for failure in InputProbe::collect::<T>(input, json, first, uploads)
                     .into_iter()
                     .chain(unknown)
                 {
-                    failure.append_to(&mut errors);
+                    if budget.is_full(&errors) {
+                        break;
+                    }
+                    failure.append_to(&mut errors, &mut budget);
                 }
                 Err(HttpError::Validation(Box::new(
                     ValidationException::new(errors).render_inline(),

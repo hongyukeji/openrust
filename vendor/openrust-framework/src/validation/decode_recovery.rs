@@ -8,6 +8,7 @@ use crate::http::UploadedFile;
 use super::{
     Data, Validate,
     decoded_input::{DecodeFailure, decode_input},
+    error_budget::{MAX_ERROR_BYTES, MAX_FAILED_FIELDS},
 };
 
 // 补齐普通字段的替代值时，限制整棵输入树的累计重读成本。
@@ -44,14 +45,24 @@ pub(super) fn recover<T: DeserializeOwned + Validate>(
     first: &DecodeFailure,
     failures: &mut Vec<DecodeFailure>,
 ) -> Option<Recovered<T>> {
+    let mut bytes = if failures.is_empty() {
+        first.estimated_bytes()
+    } else {
+        failures.iter().map(DecodeFailure::estimated_bytes).sum()
+    };
+    if bytes >= MAX_ERROR_BYTES || failures.len() >= MAX_FAILED_FIELDS {
+        return None;
+    }
     recover_with(
         source,
         first,
         |input| decode_input::<T>(input, json, uploads),
         |failure| {
             if failure.is_unknown_field() {
+                bytes += failure.estimated_bytes();
                 failures.push(failure);
             }
+            bytes < MAX_ERROR_BYTES && failures.len() < MAX_FAILED_FIELDS
         },
     )
 }
@@ -60,7 +71,7 @@ pub(super) fn recover_with<T>(
     source: &Value,
     first: &DecodeFailure,
     mut decode: impl FnMut(&Value) -> Result<T, DecodeFailure>,
-    mut report: impl FnMut(DecodeFailure),
+    mut report: impl FnMut(DecodeFailure) -> bool,
 ) -> Option<Recovered<T>> {
     let mut path = first.path().to_vec();
     let mut remove_unknown = first.is_unknown_field();
@@ -83,7 +94,9 @@ pub(super) fn recover_with<T>(
                 Err(next) if !next.path().is_empty() && !replaced.contains(next.path()) => {
                     next_path = Some(next.path().to_vec());
                     remove_unknown = next.is_unknown_field();
-                    report(next);
+                    if !report(next) {
+                        return None;
+                    }
                     break;
                 }
                 Err(_) => {}

@@ -11,6 +11,7 @@ use crate::{
 
 use super::{
     Validate,
+    error_budget::ErrorBudget,
     form_value::FormValue,
     json_password_trace::{self, PasswordPaths},
     path, validator,
@@ -91,11 +92,15 @@ fn json_decode_error<T>(
     decode: impl FnMut(&Value) -> Result<T, DecodeFailure>,
 ) -> HttpError {
     let mut errors = MessageBag::default();
-    first.append_to(&mut errors);
+    let mut budget = ErrorBudget::default();
+    first.append_to(&mut errors, &mut budget);
     // 占位值只用于诊断其他字段，实际处理器仍只接收首次正常解码成功的结果。
-    let _ = super::decode_recovery::recover_with(source, &first, decode, |failure| {
-        failure.append_to(&mut errors)
-    });
+    if !budget.is_full(&errors) {
+        let _ = super::decode_recovery::recover_with(source, &first, decode, |failure| {
+            failure.append_to(&mut errors, &mut budget);
+            !budget.is_full(&errors)
+        });
+    }
     HttpError::Validation(Box::new(
         super::ValidationException::new(errors).render_inline(),
     ))
@@ -210,13 +215,19 @@ impl DecodeFailure {
         self
     }
 
-    pub(super) fn append_to(&self, errors: &mut MessageBag) {
+    pub(super) fn estimated_bytes(&self) -> usize {
+        let path_bytes =
+            self.path.iter().map(String::len).sum::<usize>() + self.path.len().saturating_sub(1);
+        path_bytes + self.message.as_ref().map_or(path_bytes + 32, String::len)
+    }
+
+    pub(super) fn append_to(&self, errors: &mut MessageBag, budget: &mut ErrorBudget) {
         let key = if self.path.is_empty() {
             "body".to_owned()
         } else {
             self.path.join(".")
         };
-        if errors.has(key.as_str()) {
+        if errors.messages().contains_key(&key) {
             return;
         }
         let message = self.message.clone().unwrap_or_else(|| {
@@ -230,7 +241,7 @@ impl DecodeFailure {
                 .filter(|message| message != &translation)
                 .unwrap_or_else(|| validator::replace(validator::fallback(rule), &replacements))
         });
-        errors.add(key, message);
+        budget.add(errors, key, message);
     }
 }
 

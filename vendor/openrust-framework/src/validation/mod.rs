@@ -13,6 +13,7 @@ mod decode_probe;
 mod decode_recovery;
 pub(crate) mod decoded_input;
 mod email_address;
+mod error_budget;
 mod extensions;
 pub(crate) mod facade;
 mod factory;
