@@ -91,7 +91,7 @@ let title = request.post_or("title", "").await?;
 
 用 `scope("user")` 取得獨立的子屬性集合。純量和檔案以索引 `0` 包裝。用 `set("user.name", RequestValue::Value(serde_json::json!("Ada")))?` 修改型別化屬性集合。萬用字元路徑會更新現有成員，原請求的輸入不受影響。
 
-OpenRust 成功讀取本文後會保留原始位元組，供後續讀取。一般本文預設上限為 2 MiB，multipart 上傳為 16 MiB。multipart 的文字欄位合計受一般本文上限約束。輸入無效回傳 400，超量回傳 413。
+OpenRust 成功讀取本文後會保留原始位元組，供後續讀取。一般本文預設上限為 2 MiB，multipart 上傳為 16 MiB。multipart 解析器隨本文分塊到達逐步讀取欄位。multipart 的文字欄位合計受一般本文上限約束。輸入無效回傳 400，超量回傳 413。
 
 ### 請求邊界 {#request-boundaries}
 

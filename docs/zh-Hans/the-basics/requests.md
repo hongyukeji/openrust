@@ -91,7 +91,7 @@ let title = request.post_or("title", "").await?;
 
 用 `scope("user")` 获取独立的子属性集合。标量与文件用索引 `0` 包装。用 `set("user.name", RequestValue::Value(serde_json::json!("Ada")))?` 修改类型化属性集合。通配路径更新已有成员，原请求的输入不受影响。
 
-OpenRust 成功读取正文后保留原始字节，供后续读取。普通正文默认上限为 2 MiB，multipart 上传为 16 MiB。multipart 的文本字段合计受普通正文上限约束。输入无效返回 400，超量返回 413。
+OpenRust 成功读取正文后保留原始字节，供后续读取。普通正文默认上限为 2 MiB，multipart 上传为 16 MiB。multipart 解析器随正文分块到达逐步读取字段。multipart 的文本字段合计受普通正文上限约束。输入无效返回 400，超量返回 413。
 
 ### 请求边界 {#request-boundaries}
 

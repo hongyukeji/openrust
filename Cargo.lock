@@ -5975,6 +5975,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "multer"
+version = "4.0.0-rc.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "070cf84b7d8269407e0a30cc0b283cbc4c1f1ff9b151689640b75bb983ebaaaa"
+dependencies = [
+ "bytes",
+ "encoding_rs",
+ "futures-util",
+ "http",
+ "httparse",
+ "memchr",
+ "mime",
+ "spin 0.9.9",
+ "version_check",
+]
+
+[[package]]
 name = "multiversion_no_op"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6330,7 +6347,7 @@ dependencies = [
  "futures-util",
  "hmac-sha256",
  "http",
- "multer",
+ "multer 3.1.0",
  "openrust-ai",
  "openrust-framework",
  "serde",
@@ -6523,7 +6540,7 @@ dependencies = [
  "memory-stats",
  "mime_guess",
  "minijinja",
- "multer",
+ "multer 4.0.0-rc.1",
  "openrust-blade-compiler",
  "openrust-inertia",
  "openrust-routing-macros",

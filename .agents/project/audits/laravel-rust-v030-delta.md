@@ -36,7 +36,7 @@
 | [`0ca4099a`](https://github.com/laravel/rust-framework/commit/0ca4099a12b0d63e9bfa692a973b26fda1c379c5) | Vary "such as" phrasing in the guides | 待核对 |  |
 | [`9afec691`](https://github.com/laravel/rust-framework/commit/9afec691d8cb3c50b75312666addb5ee111a1e43) | Let a validated input struct also derive db::Json | 待核对 |  |
 | [`16374f69`](https://github.com/laravel/rust-framework/commit/16374f69e781737d006cb83742766855ccb07669) | Copy request body chunks as they arrive so a body sent a byte at a time holds only its own bytes. (#619) | 待核对 |  |
-| [`3d7640d1`](https://github.com/laravel/rust-framework/commit/3d7640d162a0815e9d68db28e3555bea60f7635c) | Update multer to 4.0.0-rc.1 so a slowly sent multipart body is scanned once. (#616) | 待核对 |  |
+| [`3d7640d1`](https://github.com/laravel/rust-framework/commit/3d7640d162a0815e9d68db28e3555bea60f7635c) | Update multer to 4.0.0-rc.1 so a slowly sent multipart body is scanned once. (#616) | WSL2 定向已验收 | [multipart 流式边界](#multipart-流式边界)。 |
 | [`c2e5fa1b`](https://github.com/laravel/rust-framework/commit/c2e5fa1b3c706b6a1a846fe9e40a5f541ee3737f) | Walk JSON input with one path buffer so a long key no longer makes TrimStrings and ConvertEmptyStringsToNull quadratic. (#638) | WSL2 定向已验收 | [JSON 转换路径和路由预算](#json-转换路径和路由预算)。 |
 | [`8a64edbd`](https://github.com/laravel/rust-framework/commit/8a64edbd68605a60de031522f34c0ac6fd6a102e) | Implement Send and Sync for relation fields so proving a model Send no longer walks every model its relations reach. (#688) | 待核对 |  |
 | [`7e1ad76a`](https://github.com/laravel/rust-framework/commit/7e1ad76a9cefbfe39f0fade31560c33253ab5c1b) | Release 0.1.6 | 待核对 |  |
@@ -417,6 +417,12 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在构建守卫下执�
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test request_route_limits --test request_input`，56 项通过。真实 TCP 验证长父键下的 2,200 个数组元素在提高或关闭路由限额后仍成功去除空白及转换空字符串，默认预算超限仍返回 413。点路径例外、表单、上传和原始正文回归通过。三语文档同步。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/normalization-key-budget-v030.log`。
 
 实现提交 `ace3f1893753a2bad6a89e76ff9d185c522ed874` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### multipart 流式边界
+
+基于 OpenRust `19ec3c88a20b3448d95e9ee4cc76d899f38db4a6` 对照 `3d7640d1`。框架的完整 multipart 解析和方法覆盖、CSRF 预读共用锁定的 `multer 4.0.0-rc.1`。适配新版流错误包装，继续将正文时限映射到 408、限额映射到 413。锁文件保留 AI 网关单独使用的 `multer 3.1.0`。
+
+WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，构建守卫下执行 `cargo test --locked --offline -p openrust-framework --test request_route_limits --test request_input --test request_body_timeout --test csrf`，61 项通过。真实 TCP 验证分块跨 multipart 边界的文件上传及 `_method` 预读。既有 CSRF、408、413、上传输入与临时文件回归均通过。本批以正确读取为验收依据。三语文档同步。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/multipart-stream-v030-boundaries.log`。
 
 ## 应用骨架发布差异
 

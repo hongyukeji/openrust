@@ -841,6 +841,25 @@ async fn declared(
     .await
 }
 
+async fn fragmented(address: SocketAddr, uri: &str, media: &str, form: &str) -> String {
+    let mut chunked = Vec::new();
+    for bytes in form.as_bytes().chunks(3) {
+        chunked.extend_from_slice(format!("{:x}\r\n", bytes.len()).as_bytes());
+        chunked.extend_from_slice(bytes);
+        chunked.extend_from_slice(b"\r\n");
+    }
+    chunked.extend_from_slice(b"0\r\n\r\n");
+    send(
+        address,
+        uri,
+        media,
+        "Transfer-Encoding: chunked\r\n",
+        &chunked,
+        200,
+    )
+    .await
+}
+
 #[tokio::test]
 async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading() {
     let observed = Arc::new(AtomicUsize::new(0));
@@ -961,6 +980,10 @@ async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading
         let body = declared(address, "/api/file", media, multipart.as_bytes(), status).await;
         if status == 200 {
             assert_eq!(body, "true");
+            assert_eq!(
+                fragmented(address, "/api/file", media, &multipart).await,
+                "true"
+            );
             declared(address, "/api/small-file", media, multipart.as_bytes(), 413).await;
         }
     }
@@ -984,6 +1007,11 @@ async fn real_http_enforces_route_byte_limits_before_middleware_and_when_reading
             expected
         );
     }
+    let form = format!("{method}{file}--method--\r\n");
+    assert_eq!(
+        fragmented(address, "/api/method", media, &form).await,
+        "PATCH"
+    );
 
     let text_len = 2 * 1024 * 1024;
     let large = serde_json::to_vec(&json!({"text": "a".repeat(text_len)})).unwrap();

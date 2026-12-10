@@ -91,7 +91,7 @@ Use `request.fluent(Some("user")).await?` to wrap a group of ordinary input as a
 
 Use `scope("user")` for an independent nested bag. Scalar and file scopes use index `0`. Use `set("user.name", RequestValue::Value(serde_json::json!("Ada")))?` to edit a typed bag. Wildcard paths update existing children, and the original request keeps its input.
 
-OpenRust preserves the body bytes for subsequent reads after successful collection. Ordinary bodies default to 2 MiB, and multipart uploads to 16 MiB. Multipart text fields share the ordinary body budget. Invalid input returns 400, and oversized input returns 413.
+OpenRust preserves the body bytes for subsequent reads after successful collection. Ordinary bodies default to 2 MiB, and multipart uploads to 16 MiB. The multipart parser reads fields incrementally as body chunks arrive. Multipart text fields share the ordinary body budget. Invalid input returns 400, and oversized input returns 413.
 
 ### Request Boundaries {#request-boundaries}
 

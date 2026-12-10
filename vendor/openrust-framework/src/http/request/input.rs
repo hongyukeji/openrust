@@ -1667,7 +1667,9 @@ fn multipart_error(error: multer::Error) -> InputFailure {
         multer::Error::FieldSizeExceeded { .. } | multer::Error::StreamSizeExceeded { .. } => {
             InputFailure::Limit
         }
-        multer::Error::StreamReadFailed(source) => InputFailure::from_body_error(&*source),
+        multer::Error::StreamReadFailed(source) => {
+            InputFailure::from_body_error(source.as_ref().as_ref())
+        }
         _ => InputFailure::Invalid,
     }
 }
