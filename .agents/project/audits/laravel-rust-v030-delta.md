@@ -141,6 +141,8 @@ PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Dec
 
 WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test database_query_template -j 2 --no-run` 构建通过，SQLite、Docker MySQL 与 Docker PostgreSQL 共 7 项定向测试通过。SQLite 实测绑定、写入、SQL 算术后的普通查询、SQL 模板和查询构建器，覆盖负数、零、SQL NULL、精确文本及浮点读取。三语站点构建、两种部署路径的 6 项浏览器检查及 Rust 格式检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-decimal-v030-`。
 
+本簇提交 `8a95d48ba1ea53d495866c655923810ffc855719` 已推送，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### PostgreSQL 迁移清理
 
 基于 `ac9874617`，有迁移账本的 `migrate:fresh` 在有效写连接的 `search_path` 内清理应用表、视图、物化视图、外部表、例程、类型、域和独立序列。扩展对象由 PostgreSQL 目录的扩展成员依赖识别，表排除仍使用项目已有的 `dont_drop`。`db:wipe` 按现有命令选项选择视图及类型，同样使用扩展成员过滤。旧版 `origin/v0.x` 未找到对应的扩展成员过滤。[固定上游清理实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/migrations/database.rs)
