@@ -48,9 +48,27 @@ class BuildGuardTest(unittest.TestCase):
         docs = self.root / 'docs/.vitepress/dist'
         docs.mkdir(parents=True)
         (docs / 'index.html').write_text('compiled')
+        isolated_docs = self.root / 'target/tmp/workflow/rendered'
+        (isolated_docs / 'assets').mkdir(parents=True)
+        for name in ('index.html', 'hashmap.json', 'docs-site.json'):
+            (isolated_docs / name).touch()
+        (isolated_docs / 'docs-site.json').write_bytes(b'{"site":"openrust-docs"}\n')
+        incomplete_docs = isolated_docs.with_name('source')
+        incomplete_docs.mkdir()
+        (incomplete_docs / 'docs-site.json').touch()
+        temporary = self.root / 'target/tmp/workflow'
+        with self.project.test_scratch(temporary) as scratch:
+            (scratch / 'sqlite.db').touch()
+            with self.assertRaises(BlockingIOError):
+                self.project.cleanup()
+            self.assertTrue(self.artifact.exists())
         event = self.project.cleanup()
         self.assertFalse(self.artifact.exists())
         self.assertFalse(docs.exists())
+        self.assertFalse(isolated_docs.exists())
+        self.assertTrue((incomplete_docs / 'docs-site.json').exists())
+        self.assertFalse((scratch / 'sqlite.db').exists())
+        self.assertEqual(event['test_outputs'], [str(scratch.relative_to(self.root))])
         self.assertEqual(self.lock.stat().st_ino, inode)
         self.assertTrue(event['lock_inodes_preserved'])
         self.assertEqual(self.source.read_text(), 'source')
@@ -174,7 +192,7 @@ class BuildGuardTest(unittest.TestCase):
         script = (
             'import os, sys; from pathlib import Path; '
             'assert os.environ.get("RUSTUP_TOOLCHAIN") == (sys.argv[1] or None); '
-            'assert Path(os.environ["TMPDIR"]) == Path(sys.argv[2]); '
+            'assert Path(os.environ["TMPDIR"]) == Path(sys.argv[2]) / "test-output"; '
             'assert Path(os.environ["CARGO_TARGET_DIR"]) == Path(sys.argv[3])'
         )
         for toolchain in (None, 'stable', '1.95.0'):

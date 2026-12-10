@@ -1,7 +1,7 @@
 """在项目内运行验收命令，并在磁盘停线时停止构建、持锁清理本项目产物。"""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
@@ -25,6 +25,7 @@ else:
 
 
 STOP_BYTES = 31_250_000 * 1024
+TEST_LOCK = '.openrust-test-artifacts.lock'
 
 
 def target_entries(root, names):
@@ -92,6 +93,27 @@ class Project:
                 raise RuntimeError('无法检查构建进程归属') from error
         return builds
 
+    @contextmanager
+    def test_scratch(self, parent):
+        scratch = self.local(parent / 'test-output')
+        coordination = self.root / 'target' / 'tmp' / '.build-cleanup.lock'
+        handle = None
+        try:
+            with coordination.open('a+b') as guard:
+                lock_file(guard)
+                scratch.mkdir(exist_ok=True)
+                marker = scratch / TEST_LOCK
+                if not marker.exists() and any(scratch.iterdir()):
+                    raise RuntimeError('验收临时目录已有未登记的数据')
+                if marker.is_symlink():
+                    raise RuntimeError('验收临时目录锁不能是符号链接')
+                handle = marker.open('a+b')
+                lock_file(handle, nonblocking=True)
+            yield scratch
+        finally:
+            if handle is not None:
+                handle.close()
+
     def cleanup(self):
         guard = self.root / 'target' / 'tmp' / '.build-cleanup.lock'
         guard.parent.mkdir(parents=True, exist_ok=True)
@@ -102,7 +124,9 @@ class Project:
                 raise RuntimeError(f'仍有项目构建进程，等待其安全退出后重试：{active}')
             # 旧产物仍需参与锁定和清理。
             profile_names = {'debug', 'release', 'vanity-release', 'evm-wallet-vanity-release'}
-            entries = tuple(target_entries(self.root / 'target', {'.cargo-lock', '.vitepress'}))
+            entries = tuple(target_entries(
+                self.root / 'target', {'.cargo-lock', '.vitepress', TEST_LOCK, 'docs-site.json'},
+            ))
             profiles = sorted({
                 path.parent for path in entries
                 if path.name == '.cargo-lock' and path.is_file() and path.parent.name in profile_names
@@ -110,6 +134,17 @@ class Project:
             handles = []
             inodes = {}
             try:
+                test_outputs = sorted({
+                    path.parent for path in entries
+                    if path.name == TEST_LOCK and path.is_file() and path.parent.name == 'test-output'
+                    and path.parent.is_relative_to(self.root / 'target' / 'tmp')
+                })
+                for path in test_outputs:
+                    if any(profile.is_relative_to(path) for profile in profiles):
+                        raise RuntimeError('验收临时目录内存在 Cargo 锁，请将构建目录放在测试输出之外')
+                    handle = (path / TEST_LOCK).open('a+b')
+                    handles.append(handle)
+                    lock_file(handle, nonblocking=True)
                 for profile in profiles:
                     if profile.is_symlink() or not profile.resolve().is_relative_to(self.root / 'target'):
                         raise RuntimeError('构建目录归属检查失败')
@@ -124,6 +159,10 @@ class Project:
                 if self.active():
                     raise RuntimeError('持锁后发现新的项目构建进程，请安全退出后重试')
                 before = self.free()
+                for output in test_outputs:
+                    for path in output.iterdir():
+                        if path.name != TEST_LOCK:
+                            self.remove(path)
                 for profile in profiles:
                     for path in profile.iterdir():
                         if path.name in {'.cargo-lock', '.cargo-build-lock'}:
@@ -142,11 +181,22 @@ class Project:
                                 raise RuntimeError('文档产物目录归属检查失败')
                             self.remove(path)
                             docs.append(str(path.relative_to(self.root)))
+                for entry in entries:
+                    path = entry.parent
+                    if (entry.name == 'docs-site.json' and entry.is_file()
+                            and path != guard.parent and path.is_relative_to(guard.parent)
+                            and entry.read_bytes() == b'{"site":"openrust-docs"}\n'
+                            and all((path / name).is_file() for name in ('index.html', 'hashmap.json'))
+                            and (path / 'assets').is_dir()
+                            and not any(profile.is_relative_to(path) for profile in profiles)):
+                        self.remove(path)
+                        docs.append(str(path.relative_to(self.root)))
                 if any(path.stat().st_ino != inode for path, inode in inodes.items()):
                     raise RuntimeError('Cargo 锁文件 inode 发生变化')
                 after = self.free()
                 event = {'before_free_bytes': before, 'after_free_bytes': after, 'released_bytes': after - before,
                          'profiles': [str(path.relative_to(self.root)) for path in profiles], 'docs': docs,
+                         'test_outputs': [str(path.relative_to(self.root)) for path in test_outputs],
                          'lock_inodes_preserved': True}
                 with (guard.parent / 'build-guard-events.jsonl').open('a') as log:
                     log.write(json.dumps(event, ensure_ascii=False) + '\n')
@@ -228,22 +278,28 @@ def launch(command, env, cwd):
         yield child, lambda signum: stop(child, signum)
 
 
-def run(project, command, env, cancelled=lambda: None, interval=0.5):
+def run(project, command, env, cancelled=lambda: None, interval=0.5, *, temporary=None):
     if project.free() <= STOP_BYTES:
         project.cleanup()
     triggered = False
-    with launch(command, env, project.root) as (child, stop_child):
-        while child.poll() is None:
-            if cancelled():
-                stop_child(cancelled())
-                break
-            if project.free() <= STOP_BYTES:
-                triggered = True
-                print('磁盘触及32 GB停线，正在安全停止当前验收构建', flush=True)
-                stop_child(signal.SIGINT)
-                break
-            time.sleep(interval)
-        code = child.wait()
+    scratch_context = nullcontext() if temporary is None else project.test_scratch(temporary)
+    with scratch_context as scratch:
+        if scratch is not None:
+            env = dict(env, TMPDIR=str(scratch))
+            if os.name == 'nt':
+                env.update(TMP=str(scratch), TEMP=str(scratch))
+        with launch(command, env, project.root) as (child, stop_child):
+            while child.poll() is None:
+                if cancelled():
+                    stop_child(cancelled())
+                    break
+                if project.free() <= STOP_BYTES:
+                    triggered = True
+                    print('磁盘触及32 GB停线，正在安全停止当前验收构建', flush=True)
+                    stop_child(signal.SIGINT)
+                    break
+                time.sleep(interval)
+            code = child.wait()
     # Windows Job 中的后代须先退出，之后才能核对构建占用和获取锁。
     if triggered or project.free() <= STOP_BYTES:
         project.cleanup()
@@ -270,9 +326,7 @@ def main():
     temporary = project.local(args.tmp_dir or base / 'tmp')
     target.mkdir(parents=True, exist_ok=True)
     temporary.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, TMPDIR=str(temporary), CARGO_TARGET_DIR=str(target))
-    if os.name == 'nt':
-        env.update(TMP=str(temporary), TEMP=str(temporary))
+    env = dict(os.environ, CARGO_TARGET_DIR=str(target))
     received = None
 
     def cancel(signum, _frame):
@@ -284,7 +338,7 @@ def main():
             continue
         signal.signal(signum, cancel)
     try:
-        return run(project, command, env, lambda: received)
+        return run(project, command, env, lambda: received, temporary=temporary)
     except (OSError, ValueError, RuntimeError) as error:
         print(f'验收守卫停止：{error}', file=sys.stderr)
         # 保留系统错误发生位置；不放宽停止、归属或锁检查。
