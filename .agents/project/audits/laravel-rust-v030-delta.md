@@ -141,6 +141,8 @@ PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Dec
 
 WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query -j 2 --no-run` 构建通过，按驱动执行共 20 项不同测试通过。SQLite 实际读取默认值、URL 覆盖、内存库、文件创建和只读连接，拒绝无效值和溢出超时。SQLite 与 Docker PostgreSQL 覆盖真实 HTTP／Artisan，Docker MySQL 覆盖类型化二进制绑定。Rust 格式、三语文档构建和两种部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-options-v030-`。
 
+本簇提交 `6de0d8fb1d37202d2901afb450a410c96485a8ba` 已推送，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 统一数据库行
 
 基于 `6e204d659`。`Query`、`ResultSet`、`FromRow`、模型及关联派生统一使用 `Row`。`try_get` 按列名或从零开始的位置读取，`column_names()` 保留原顺序与重复名称。托管查询逐列解码，整行读取的 `columns()` 可返回解码错误。Activitylog、Pulse 和 Passport 的整行消费者已迁移。普通查询沿用已有整行解码时机。旧版 `origin/v0.x` 使用 SeaORM 的 `QueryResult::try_get` 作为类型化读取入口。[固定上游行类型](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/row.rs)
