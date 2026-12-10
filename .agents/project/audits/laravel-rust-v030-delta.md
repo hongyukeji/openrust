@@ -50,7 +50,7 @@
 | [`213c0c6e`](https://github.com/laravel/rust-framework/commit/213c0c6eba5e92397db374d19fed2d7ede859e81) | Make connections sticky by default | 缺实现 | 连接工厂的省略值为 `false`。 |
 | [`9cfcd9c5`](https://github.com/laravel/rust-framework/commit/9cfcd9c5aa249a4bcd08ffd761a0c343ff4a6720) | Read from the writer in first_or_create and update_or_create | 缺实现 | 模型 Builder 的首次查找沿用当前查询的读写策略；更新入口复用该查找。关系入口待逐一核对。 |
 | [`22588738`](https://github.com/laravel/rust-framework/commit/22588738f1df868c71368b6df9c88958f67df816) | Merge pull request #781 from MElkmeshi/fix/decimal-zero-scale | 待核对 |  |
-| [`30566766`](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7) | Define migrations at module level with grouped path resolution | 根应用定向已验收 | [根应用模块级迁移声明](#根应用模块级迁移声明)。扩展 Provider 和统一连接签名待续。 |
+| [`30566766`](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7) | Define migrations at module level with grouped path resolution | 定向已验收 | [根应用模块级迁移声明](#根应用模块级迁移声明)与[扩展 Provider 迁移声明](#扩展-provider-迁移声明)。统一连接签名待续。 |
 | [`b235f0c8`](https://github.com/laravel/rust-framework/commit/b235f0c8ab8af4f204561cdb0a833ee027c25ba7) | Read SQLite decimals without float noise after SQL arithmetic | 待核对 |  |
 | [`fbd863b0`](https://github.com/laravel/rust-framework/commit/fbd863b0c7dd25ef61be660a3674617b1d196bb6) | Accept trailing zeros for %f in date_format (#568) | 待核对 |  |
 | [`0e7f8582`](https://github.com/laravel/rust-framework/commit/0e7f8582ed4e951d669e9457cb5b145099b57f89) | Keep the sender's display name with the SES transport (#791) | 待核对 |  |
@@ -155,6 +155,12 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
+
+### 扩展 Provider 迁移声明
+
+基于 `c3c6504e1`，Webhook 服务端和内容审核用模块级声明读取各自的 `database/migrations`。同一目录生成编译迁移和发布源码，移除 Provider 的手工文件映射。发布保留文件名和账本标识，按包路径选择迁移时也能使用重新编译的同名应用覆盖。包的构建脚本跟踪目录的新增、修改和删除。`origin/v0.x` 未找到对应的两套 Provider 迁移目录。 [固定上游声明](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7)
+
+WSL2 Linux x86_64、Rust 1.95.0。组合 `cargo test --locked --offline -p openrust --features webhook-client,webhook-server,content-moderation --test webhooks_app -j 2 --no-run` 通过。真实 Artisan 用 SQLite、Docker MySQL 和 PostgreSQL 验证 Webhook 8 份、内容审核 9 份迁移及按包隔离回滚。SQLite 的资源发布、重复发布保留修改和重新构建后的真实应用覆盖通过。组合夹具的接收回归另通过 18 个真实 HTTP 请求与 6 个独立 Artisan Worker。 使用 `cargo check --locked --offline -p openrust --bin main --no-default-features -j 2` 验证两个包均关闭，再分别追加 `--features webhook-server` 和 `--features content-moderation` 验证单独启用，三组均通过。三语站点构建、两种部署路径共 12 项浏览器检查及格式检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/package-migrations-v030-`。
 
 ### 根应用模块级迁移声明
 

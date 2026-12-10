@@ -222,7 +222,7 @@ let recommendation = result.decision(&[Modality::Text]);
 
 ## 持久化影片送審意圖 {#video-review-storage}
 
-啟用擴充後執行 `./artisan migrate`。需要將遷移原始碼發布到應用程式時，執行 `./artisan vendor:publish --tag=moderation-migrations`。
+啟用擴充後執行 `./artisan migrate`。需要在應用程式中維護遷移時，執行 `./artisan vendor:publish --tag=moderation-migrations` 並重新建置。應用程式的模組層級遷移宣告會探索已發布的原始碼。已執行的步驟以現有遷移帳本為準。
 
 使用資料庫連線和穩定的應用程式、租戶識別碼建立 `ModerationStore`，HTTP 和 Worker 使用相同識別碼。用冪等鍵、業務內容 ID 與修訂、原始 `StoredMedia`、已固定的設定和逾時秒數建立 `VideoReviewRequest`。呼叫 `stage_video` 在同一交易寫入待審核記錄和隨選影片子檢查。重試相同請求時可取得原記錄。同一範圍內用相同的鍵提交不同內容會產生衝突。透過 `find` 按審核 ID 從同一範圍讀取。
 

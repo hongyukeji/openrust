@@ -142,6 +142,14 @@ pub fn migrations(input: TokenStream) -> TokenStream {
         .into()
 }
 
+#[doc(hidden)]
+#[proc_macro]
+pub fn __package_migration_assets(input: TokenStream) -> TokenStream {
+    migrations::expand_package(parse_macro_input!(input))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
 /// 编译嵌入指定目录的连接 Schema 快照。
 #[proc_macro]
 pub fn schema(input: TokenStream) -> TokenStream {

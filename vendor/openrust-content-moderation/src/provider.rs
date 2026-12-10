@@ -13,25 +13,6 @@ use crate::{
     drivers,
 };
 
-#[path = "../database/migrations/2026_11_26_000012_create_moderation_account_rate_buckets_table.rs"]
-mod account_rates_migration;
-#[path = "../database/migrations/2026_11_26_000002_create_moderation_checks_table.rs"]
-mod checks_migration;
-#[path = "../database/migrations/2026_11_26_000010_create_moderation_review_decisions_table.rs"]
-mod decisions_migration;
-#[path = "../database/migrations/2026_11_26_000008_create_moderation_review_groups_table.rs"]
-mod groups_migration;
-#[path = "../database/migrations/2026_11_26_000015_create_moderation_late_notices_table.rs"]
-mod late_notices_migration;
-#[path = "../database/migrations/2026_11_26_000013_create_moderation_remote_leases_table.rs"]
-mod remote_leases_migration;
-#[path = "../database/migrations/2026_11_26_000001_create_moderation_reviews_table.rs"]
-mod reviews_migration;
-#[path = "../database/migrations/2026_11_26_000017_create_moderation_revision_controls_table.rs"]
-mod revision_controls_migration;
-#[path = "../database/migrations/2026_11_26_000018_create_moderation_video_tombstones_table.rs"]
-mod video_tombstones_migration;
-
 pub struct ModerationServiceProvider;
 
 impl ServiceProvider for ModerationServiceProvider {
@@ -85,17 +66,7 @@ impl ServiceProvider for ModerationServiceProvider {
     }
 }
 
-openrust::compiled_migration_assets!("content-moderation";
-    "2026_11_26_000001_create_moderation_reviews_table.rs" => reviews_migration,
-    "2026_11_26_000002_create_moderation_checks_table.rs" => checks_migration,
-    "2026_11_26_000008_create_moderation_review_groups_table.rs" => groups_migration,
-    "2026_11_26_000010_create_moderation_review_decisions_table.rs" => decisions_migration,
-    "2026_11_26_000012_create_moderation_account_rate_buckets_table.rs" => account_rates_migration,
-    "2026_11_26_000013_create_moderation_remote_leases_table.rs" => remote_leases_migration,
-    "2026_11_26_000015_create_moderation_late_notices_table.rs" => late_notices_migration,
-    "2026_11_26_000017_create_moderation_revision_controls_table.rs" => revision_controls_migration,
-    "2026_11_26_000018_create_moderation_video_tombstones_table.rs" => video_tombstones_migration,
-);
+openrust::compiled_migration_assets!("content-moderation");
 
 impl ModerationServiceProvider {
     pub fn migrations() -> &'static [openrust::database::migrations::MigrationEntry] {

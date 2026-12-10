@@ -18,7 +18,7 @@ pub use migration::{
     Migration, MigrationContext, MigrationDefinition, MigrationEntry, MigrationRegistry,
 };
 #[doc(hidden)]
-pub use openrust_routing_macros::__migration_build;
+pub use openrust_routing_macros::{__migration_build, __package_migration_assets};
 
 /// 注册一个 `async fn migrate`，可显式提供撤销函数。
 #[macro_export]
@@ -44,6 +44,9 @@ macro_rules! migration {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! compiled_migration_assets {
+    ($package:literal) => {
+        $crate::database::migrations::__package_migration_assets!($package);
+    };
     ($package:literal; $($file:literal => $module:ident),+ $(,)?) => {
         const MIGRATION_BUILD: u64 = $crate::database::migrations::__migration_build!();
         const MIGRATION_ENTRIES: &[$crate::database::migrations::MigrationEntry] = &[

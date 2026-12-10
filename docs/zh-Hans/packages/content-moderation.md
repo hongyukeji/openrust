@@ -222,7 +222,7 @@ let recommendation = result.decision(&[Modality::Text]);
 
 ## 持久化视频送审意图 {#video-review-storage}
 
-启用扩展后执行 `./artisan migrate`。需要将迁移源码发布到应用时，执行 `./artisan vendor:publish --tag=moderation-migrations`。
+启用扩展后执行 `./artisan migrate`。需要在应用中维护迁移时，执行 `./artisan vendor:publish --tag=moderation-migrations` 并重新构建。应用的模块级迁移声明会发现已发布的源码。已执行的步骤以现有迁移账本为准。
 
 使用数据库连接和稳定的应用、租户标识构造 `ModerationStore`，HTTP 和 Worker 使用相同标识。用幂等键、业务内容 ID 与修订、原始 `StoredMedia`、已固定的配置和超时秒数构造 `VideoReviewRequest`。调用 `stage_video` 在同一事务写入待审核记录和点播子检查。重试相同请求可拿到原记录。同一范围内用相同的键提交不同内容会产生冲突。通过 `find` 按审核 ID 从同一范围读取。
 
