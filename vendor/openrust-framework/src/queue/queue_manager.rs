@@ -1051,7 +1051,9 @@ impl QueueManager {
                 .as_ref()
                 .filter(|batch| batch.id.is_some())
             {
-                self.resolve_batch_destination(&batch.pending.options)?;
+                self.resolve_batch_destination(
+                    &batch.options(options.connection.as_deref(), options.queue.as_deref()),
+                )?;
                 continue;
             }
             let destination = job.first_chain_options(DispatchOptions {
@@ -1091,7 +1093,7 @@ impl QueueManager {
                 return Err(QueueError::InvalidPayload);
             }
             self.resolve_batch_destination(
-                &batch.options(&destination.queue.get_connection_name(), queue),
+                &batch.options(Some(&destination.queue.get_connection_name()), Some(queue)),
             )?;
         }
         Ok(())
@@ -1107,12 +1109,24 @@ impl QueueManager {
             .chained_batch
             .as_deref()
             .ok_or(QueueError::InvalidPayload)?;
-        if let Some(id) = spec.id
-            && self.record_fake_batch(id, &spec.pending)?.is_some()
-        {
-            return Ok(());
+        let mut pending = spec.pending.clone();
+        if let Some(id) = spec.id {
+            let route = payload.chain_route.as_deref();
+            crate::bus::ChainedBatch::inherit_routing(
+                &mut pending.options,
+                route.and_then(|route| route.connection.as_deref()),
+                route.and_then(|route| route.queue.as_deref()),
+            );
+            if self.record_fake_batch(id, &pending)?.is_some() {
+                return Ok(());
+            }
+        } else {
+            crate::bus::ChainedBatch::inherit_routing(
+                &mut pending.options,
+                Some(connection),
+                Some(queue),
+            );
         }
-        let options = spec.options(connection, queue);
         let next = payload.next_chain_job();
         let continuation = BatchContinuation {
             connection: connection.to_owned(),
@@ -1123,9 +1137,9 @@ impl QueueManager {
             failure: None,
         };
         self.dispatch_batch_definition(
-            spec.pending.name.clone(),
-            options,
-            spec.pending.jobs.clone(),
+            pending.name,
+            pending.options,
+            pending.jobs,
             Some(&continuation),
             spec.id,
         )

@@ -732,6 +732,8 @@ Call `dispatch().await` on the builder. To append a sequence after dispatch, cal
 
 Use `append_batch` or `prepend_batch` to add a pending batch to a chain. The worker dispatches the batch when it reaches that step. The batch inherits the chain connection and queue unless it configures its own. Both stages support Redis and database queues on the batch repository connection.
 
+In a typed `queue::chain`, a `queue::batch` inherits the chain's explicit `on_connection` and `on_queue` settings independently. A batch override applies only to that batch. When the chain leaves a setting unspecified, the normal connection or job queue defaults apply. `QueueFake` exposes the inherited settings for the leading batch and for batches inspected inside recorded chains, including nested chains.
+
 ```rust
 use openrust::{
     bus::{PendingBatch, PendingChain},

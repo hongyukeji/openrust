@@ -8,6 +8,8 @@
 
 Windows／WSL 的本地验收可复用 Docker PostgreSQL 18、MySQL 8.4 和 Redis 8，分别经回环端口 15432、13306、16379 暴露。已从容器执行两条 `SELECT 1` 和 Redis `PING`，并从 WSL 连接三个端口。实例使用临时文件系统。该证据对应本地验收环境。
 
+2026-12-11，类型化链内批次的路由继承、独立覆盖及 `QueueFake` 嵌套视图已通过三库 Artisan Worker 验收。接续 `workflow:cancel` 的筛选数量上限、运行中步骤的取消语义与提前唤醒回排。 [验收记录](audits/laravel-rust-v030-delta.md#类型化链内批次路由)
+
 已盘点模块级迁移声明、SQLx 公开接口、Schema 及扩展 Provider 的消费者。迁移原生连接及替换驱动仍待执行。 [数据库接口迁移影响](audits/laravel-rust-v030-delta.md#数据库接口迁移影响)
 
 可选广播安装器的 `example-channel`、Channels 私有和在线频道无参、Params、Inject、Section、Request、Json、Session、Authenticated、Auth、Query、Bound、EmailVerification、Inertia、自定义请求部件与正文抽取、16 参数组合及 Result 返回已通过真实 HTTP、Artisan 与 Reverb 消费者验收，via 连接选择、频道类型隔离、注册模式校验及 Channels 直接注册自定义 HTTP 授权路由、默认类型化 POST 与 CSRF、授权响应缓存控制已通过回归。 [骨架验收](audits/00-02/lr-01-macos-skeleton.md)

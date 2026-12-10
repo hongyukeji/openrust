@@ -91,6 +91,26 @@ impl JobContext<'_> {
         if prepend.is_empty() && append.is_empty() {
             return Ok(());
         }
+        if typed
+            && prepend
+                .iter()
+                .chain(&append)
+                .any(|step| step.chained_batch.is_some())
+        {
+            let route = job.chain_route.as_deref();
+            let manager = crate::support::facades::Queue::manager()?;
+            manager.validate_chain_routes(
+                prepend
+                    .iter()
+                    .chain(&append)
+                    .filter(|step| step.chained_batch.is_some()),
+                &DispatchOptions {
+                    connection: route.and_then(|route| route.connection.clone()),
+                    queue: route.and_then(|route| route.queue.clone()),
+                    ..Default::default()
+                },
+            )?;
+        }
         let mut inserted = prepend.iter_mut().chain(&mut append);
         if let Some(batch_id) = job.batch_id() {
             for step in &mut inserted {
@@ -103,7 +123,7 @@ impl JobContext<'_> {
                 }
                 step.batch_id = Some(batch_id.to_owned());
             }
-        } else if inserted.any(|step| step.chained_batch.is_some()) {
+        } else if !typed && inserted.any(|step| step.chained_batch.is_some()) {
             let manager = crate::support::facades::Queue::manager()?;
             self.validate_batch_edit(&manager, &prepend, &append)?;
         }

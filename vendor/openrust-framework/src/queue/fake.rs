@@ -108,13 +108,22 @@ impl QueueFake {
                 connection: record.connection,
                 queue: record.queue,
                 delay: record.delay,
-                chain: JobList(
+                chain: JobList::with_routing(
                     record
                         .payload
                         .chain
                         .iter()
-                        .flat_map(|chain| chain.remaining.iter().cloned())
-                        .collect(),
+                        .flat_map(|chain| chain.remaining.iter().cloned()),
+                    record
+                        .payload
+                        .chain_route
+                        .as_deref()
+                        .and_then(|route| route.connection.as_deref()),
+                    record
+                        .payload
+                        .chain_route
+                        .as_deref()
+                        .and_then(|route| route.queue.as_deref()),
                 ),
                 catch: CallbackList(
                     record
@@ -280,7 +289,30 @@ fn decode<J: Job>(payload: &Payload) -> Arc<J> {
 #[derive(Debug, Clone, Default)]
 pub struct JobList(pub(super) Vec<Payload>);
 
+fn inherit_batch_routing(
+    mut payload: Payload,
+    connection: Option<&str>,
+    queue: Option<&str>,
+) -> Payload {
+    if let Some(batch) = payload.chained_batch.as_mut() {
+        crate::bus::ChainedBatch::inherit_routing(&mut batch.pending.options, connection, queue);
+    }
+    payload
+}
+
 impl JobList {
+    fn with_routing(
+        jobs: impl IntoIterator<Item = Payload>,
+        connection: Option<&str>,
+        queue: Option<&str>,
+    ) -> Self {
+        Self(
+            jobs.into_iter()
+                .map(|payload| inherit_batch_routing(payload, connection, queue))
+                .collect(),
+        )
+    }
+
     pub fn len(&self) -> usize {
         self.0.len()
     }
@@ -357,17 +389,32 @@ impl PushedBatch {
                 .filter_map(|job| match job {
                     BatchJob::Job(payload) => Some(payload.clone()),
                     BatchJob::Chain(chain) => chain.front().cloned(),
-                    BatchJob::TypedChain(chain) => chain.jobs.front().cloned(),
+                    BatchJob::TypedChain(chain) => chain.jobs.front().cloned().map(|payload| {
+                        let (connection, queue) = self.chain_routing(chain);
+                        inherit_batch_routing(payload, connection, queue)
+                    }),
                 })
                 .collect(),
         )
     }
     pub fn chain(&self, index: usize) -> JobList {
-        JobList(match self.spec.jobs.get(index) {
-            Some(BatchJob::Chain(chain)) => chain.iter().skip(1).cloned().collect(),
-            Some(BatchJob::TypedChain(chain)) => chain.jobs.iter().skip(1).cloned().collect(),
-            _ => Vec::new(),
-        })
+        match self.spec.jobs.get(index) {
+            Some(BatchJob::Chain(chain)) => JobList(chain.iter().skip(1).cloned().collect()),
+            Some(BatchJob::TypedChain(chain)) => {
+                let (connection, queue) = self.chain_routing(chain);
+                JobList::with_routing(chain.jobs.iter().skip(1).cloned(), connection, queue)
+            }
+            _ => JobList::default(),
+        }
+    }
+    fn chain_routing<'a>(
+        &'a self,
+        chain: &'a crate::bus::BatchChain,
+    ) -> (Option<&'a str>, Option<&'a str>) {
+        (
+            self.connection().or(chain.connection.as_deref()),
+            self.queue().or(chain.queue.as_deref()),
+        )
     }
     fn callbacks(&self, phase: &str) -> CallbackList {
         CallbackList(

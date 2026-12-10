@@ -732,6 +732,8 @@ fn batched_chains(
 
 用 `append_batch` 或 `prepend_batch` 将待派发批次加入任务链。Worker 执行到该步骤时派发批次。批次默认继承任务链的连接和队列，也可以单独配置。两个阶段都支持 Redis 以及与批次仓库共用连接的数据库队列。
 
+在类型化 `queue::chain` 中，`queue::batch` 分别继承外层任务链显式设置的 `on_connection` 和 `on_queue`。批次的覆盖设置仅用于该批次。任务链未指定的设置沿用默认连接或任务的默认队列。`QueueFake` 可查看首个批次和已记录任务链中各批次的继承设置，包括嵌套链内的批次。
+
 ```rust
 use openrust::{
     bus::{PendingBatch, PendingChain},

@@ -29,16 +29,29 @@ impl ChainedBatch {
         Ok(payload)
     }
 
-    pub(crate) fn options(&self, connection: &str, queue: &str) -> Map<String, Value> {
+    pub(crate) fn options(
+        &self,
+        connection: Option<&str>,
+        queue: Option<&str>,
+    ) -> Map<String, Value> {
         let mut options = self.pending.options.clone();
-        if self.id.is_some() {
-            return options;
+        Self::inherit_routing(&mut options, connection, queue);
+        options
+    }
+
+    pub(crate) fn inherit_routing(
+        options: &mut Map<String, Value>,
+        connection: Option<&str>,
+        queue: Option<&str>,
+    ) {
+        if let Some(connection) = connection {
+            options
+                .entry("connection")
+                .or_insert_with(|| connection.into());
         }
-        options
-            .entry("connection")
-            .or_insert_with(|| connection.into());
-        options.entry("queue").or_insert_with(|| queue.into());
-        options
+        if let Some(queue) = queue {
+            options.entry("queue").or_insert_with(|| queue.into());
+        }
     }
 }
 

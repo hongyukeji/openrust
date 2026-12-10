@@ -732,6 +732,8 @@ fn batched_chains(
 
 使用 `append_batch` 或 `prepend_batch` 將待派送批次加入工作鏈。Worker 執行到該步驟時派送批次。批次預設繼承工作鏈的連線和佇列，也可以個別設定。兩個階段都支援 Redis 及與批次儲存庫共用連線的資料庫佇列。
 
+在型別化 `queue::chain` 中，`queue::batch` 分別繼承外層工作鏈明確設定的 `on_connection` 和 `on_queue`。批次的覆寫設定僅適用於該批次。工作鏈未指定的設定沿用預設連線或工作的預設佇列。`QueueFake` 可查看首個批次和已記錄工作鏈中各批次的繼承設定，包括巢狀鏈內的批次。
+
 ```rust
 use openrust::{
     bus::{PendingBatch, PendingChain},

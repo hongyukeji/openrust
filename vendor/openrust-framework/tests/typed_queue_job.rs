@@ -1683,6 +1683,30 @@ async fn typed_queue_fake_records_batches_and_callback_snapshots() {
         let queued = queue::chain(queue::batch(ChainRecord("first".into())).name("first-batch")).then(ChainRecord("later".into())).await.unwrap();
         assert!(matches!(queued, queue::ChainDispatched::Batch(_)));
         inner.assert_batch_count(1).assert_batched(|batch| batch.name() == Some("first-batch"));
+        queue::chain(ChainRecord("routed".into()))
+            .then(queue::batch(ChainRecord("priority".into())).on_queue("priority"))
+            .then(queue::batch(queue::chain(queue::batch(ChainRecord("head".into())))
+                .then(queue::batch(ChainRecord("tail".into())).on_connection("database"))))
+            .on_connection("alternate").on_queue("routed").await.unwrap();
+        inner.assert_pushed_where::<ChainRecord>(|job| {
+            if job.0 != "routed" {
+                return false;
+            }
+            let priority = job.chain().batch(0).unwrap();
+            let inherited = job.chain().batch(1).unwrap();
+            let nested_head = inherited.jobs().batch(0).unwrap();
+            let nested_tail = inherited.chain(0).batch(0).unwrap();
+            (priority.connection(), priority.queue()) == (Some("alternate"), Some("priority"))
+                && (inherited.connection(), inherited.queue()) == (Some("alternate"), Some("routed"))
+                && (nested_head.connection(), nested_head.queue()) == (Some("alternate"), Some("routed"))
+                && (nested_tail.connection(), nested_tail.queue()) == (Some("database"), Some("routed"))
+        });
+        queue::chain(queue::batch(ChainRecord("head".into())).name("routed-head"))
+            .on_connection("alternate").on_queue("routed").await.unwrap();
+        inner.assert_batch_count(2).assert_batched(|batch| {
+            batch.name() == Some("routed-head")
+                && (batch.connection(), batch.queue()) == (Some("alternate"), Some("routed"))
+        });
         fake.assert_nothing_pushed().assert_batch_count(1);
         assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
         assert_eq!(Db::table("job_batches").unwrap().count().await.unwrap(), 0);
@@ -1803,7 +1827,7 @@ fn database_config(
     let mut settings = [
         ("app".into(), json!({"locale":"en"})),
         ("database".into(), json!({"default":"test","connections":{"test":connection}})),
-        ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","retry_after":30}},"failed":{"driver":"database-uuids","database":"test","table":"failed_jobs"}})),
+        ("queue".into(), json!({"default":"database","connections":{"database":{"driver":"database","retry_after":30},"alternate":{"driver":"database","retry_after":30}},"failed":{"driver":"database-uuids","database":"test","table":"failed_jobs"}})),
         ("cache".into(), json!({"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}})),
     ].into_iter().collect::<std::collections::BTreeMap<String, serde_json::Value>>();
     if let Ok(port) = std::env::var("TEST_TYPED_REDIS_PORT") {
@@ -2488,6 +2512,101 @@ async fn typed_chain_waits_for_chained_batches() {
                     .unwrap(),
                 8
             );
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+}
+
+#[tokio::test]
+async fn typed_chained_batches_inherit_routing_without_leaking_overrides() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(database_config)
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let transport = if std::env::var_os("TEST_TYPED_REDIS_PORT").is_some() {
+        "redis"
+    } else {
+        "alternate"
+    };
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            queue::chain(queue::batch(OrderedRecord {
+                name: "head".into(),
+                before: 0,
+            }))
+            .then(
+                queue::batch(OrderedRecord {
+                    name: "override".into(),
+                    before: 1,
+                })
+                .on_connection("database")
+                .on_queue("priority"),
+            )
+            .then(queue::batch(OrderedRecord {
+                name: "inherited".into(),
+                before: 2,
+            }))
+            .then(OrderedRecord {
+                name: "tail".into(),
+                before: 3,
+            })
+            .on_connection(transport)
+            .on_queue("routed")
+            .await
+            .unwrap();
+        })
+        .await;
+    for (connection, queue) in [
+        (transport, "--queue=routed"),
+        ("database", "--queue=priority"),
+        (transport, "--queue=routed"),
+        (transport, "--queue=routed"),
+    ] {
+        app.artisan([
+            "queue:work",
+            connection,
+            queue,
+            "--once",
+            "--sleep=0",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+    app.app()
+        .scope(async {
+            assert_eq!(
+                Db::table("typed_job_records")
+                    .unwrap()
+                    .count()
+                    .await
+                    .unwrap(),
+                4
+            );
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
             Db::connection(None)
                 .unwrap()
                 .unprepared("DROP TABLE typed_job_records")

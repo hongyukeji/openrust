@@ -70,9 +70,9 @@
 | [`6585b2ae`](https://github.com/laravel/rust-framework/commit/6585b2ae3315c6645a87e2f8e282328859d618fc) | Use SKIP LOCKED in the database queue driver | WSL2 定向已验收 | [数据库队列按序领取](#数据库队列按序领取)。 |
 | [`e84397a3`](https://github.com/laravel/rust-framework/commit/e84397a354a69cb85780476354c297c9c561f49f) | Use the PostgreSQL full-text index when mixing text and full_text search fields | 待核对 |  |
 | [`e50393ef`](https://github.com/laravel/rust-framework/commit/e50393ef223370163a1182b1be3c16a99e8fca59) | Apply workflow:cancel's limit to unfinished runs only (#588) | 待核对 |  |
-| [`e95c5c27`](https://github.com/laravel/rust-framework/commit/e95c5c2768fe0720cf6fc3d872114a3951f10648) | Use the chain's connection and queue for batches in a chain (#825) | 待核对 |  |
+| [`e95c5c27`](https://github.com/laravel/rust-framework/commit/e95c5c2768fe0720cf6fc3d872114a3951f10648) | Use the chain's connection and queue for batches in a chain (#825) | WSL2 三库定向已验收 | `queue::batch` 分别继承外层类型化任务链的显式连接和队列，批次覆盖仅作用于当前批次。见[类型化链内批次路由](#类型化链内批次路由)。 |
 | [`3a86fe7a`](https://github.com/laravel/rust-framework/commit/3a86fe7a98866496b723d68aab4cf6793e66d9da) | Unify PostgreSQL schema drops and preserve extension objects on migrate:fresh | WSL2 定向已验收 | [PostgreSQL 迁移清理](#postgresql-迁移清理)。 |
-| [`706063e4`](https://github.com/laravel/rust-framework/commit/706063e482cc4711c0872f9c22099b2c7ca85eca) | Report inherited chain routing on faked chained batches and add worker tests | 待核对 |  |
+| [`706063e4`](https://github.com/laravel/rust-framework/commit/706063e482cc4711c0872f9c22099b2c7ca85eca) | Report inherited chain routing on faked chained batches and add worker tests | WSL2 三库定向已验收 | `QueueFake` 与 Worker 共用继承规则，首批次、后续批次和嵌套检查均可读取连接及队列。见[类型化链内批次路由](#类型化链内批次路由)。 |
 | [`1aa4aadf`](https://github.com/laravel/rust-framework/commit/1aa4aadfe05ecb495b4b980a152622d4b6aec00a) | Drop channel response producers on disconnect and add Sender::closed() | 待核对 |  |
 | [`b8ed4bca`](https://github.com/laravel/rust-framework/commit/b8ed4bcabe1ff9c7cfb9b8f6760c39eb194c0f09) | Join grouped max or min directly for of_many without row_number() | 待核对 |  |
 | [`512142a3`](https://github.com/laravel/rust-framework/commit/512142a38d56bb38b58f08d9849696429bcfa57a) | Add PendingRequest::redact_url and redact Slack webhook URLs | 待核对 |  |
@@ -303,6 +303,12 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test request_body_timeout --test request_input --test csrf --test urls --test filesystem_local -j 2`，68 项通过。通过 HTTP 内核的内存正文流验证原始请求、multipart、方法覆盖、CSRF 与关闭超时。签名上传超时后读取原文件，核对已写入内容，并用真实 TCP 回归正常上传、413、会话和 CSRF。三语站点构建、两种部署路径的 12 项浏览器检查和 `cargo fmt --all --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/body-timeout-v030-`。
 
 通过 `cargo test --locked --offline -p openrust --features webhook-client,webhook-server,content-moderation --test webhooks_app --no-run -j 2` 构建集成夹具。使用框架的 `full_url()` 修复公开控制器和手动接收夹具持久化回调绝对地址的回归。SQLite 上的 `tests/webhooks_receiver_acceptance.py` 通过 18 次真实 HTTP 与 6 个独立 Artisan Worker。另以包路由实际接收验证绝对 URL、原始查询编码和 200 响应。内容审核组合已有编译证据，完整回调专项继续核对。完整包路由脚本在进入路由阶段前停在模型批量清理的独立连接约束，日志为 `body-timeout-v030-webhook-routes.log`。保留该项供 LR-03 复核。最终平台复验归 REL-V01。
+
+### 类型化链内批次路由
+
+基于 OpenRust `16a7e0d13ee63ccc506bb438936c1fb0f4299282`，对照 `e95c5c27` 与 `706063e4`。在 `queue::chain(...).then(queue::batch(...))` 中，首批次、后续批次和运行时插入的类型化批次读取任务链显式连接和队列。批次按字段覆盖并在完成后按外层任务链继续派发。`QueueFake` 的 `batches()`、`Pushed::chain()`、`PushedBatch::jobs()` 和 `PushedBatch::chain()` 使用相同的继承规则。
+
+WSL2 Linux x86_64、Rust 1.95.0 和框架默认 feature 使用 `cargo test --locked --offline -p openrust-framework --test typed_queue_job --no-run` 构建。SQLite 运行完整测试二进制，48 项通过，两个由父测试启动的进程夹具标记为忽略。Docker MySQL 8.4、PostgreSQL 18 分别联用 Redis 8 执行 `typed_chained_batches_inherit_routing_without_leaking_overrides`、`typed_queue_fake_records_batches_and_callback_snapshots` 和 `typed_chain_waits_for_chained_batches`，每库 3 项通过。`queue:work --once` 实际消费 Redis 继承队列、数据库覆盖队列及恢复后的 Redis 队列，并核对执行顺序和失败表。完整 SQLite 套件还覆盖批次失败、取消、运行时编辑和独立 Worker。三语内容检查 `node docs/tests/check_content.mjs` 与 `git diff --check` 通过，日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/queue-chain-routing-v030-`。最终组合和平台复验归 REL-V01。
 
 ## 应用骨架发布差异
 
