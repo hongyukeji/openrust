@@ -810,9 +810,7 @@ impl Request {
         if self.json_input.is_none() {
             let bytes = self.body_bytes().await?;
             self.json_input = Some(parse_json(&bytes).and_then(|mut document| {
-                if let JsonDocument::Value(value @ (Value::Object(_) | Value::Array(_)), _) =
-                    &mut document
-                {
+                if let JsonDocument::Value(value, _) = &mut document {
                     self.apply_input_transforms(value)?;
                 }
                 Ok(document)
@@ -888,9 +886,7 @@ impl Request {
                 .ok_or(HttpError::InvalidRequest)?,
             Err(error) => return Err(error.into()),
         };
-        if value.is_object() {
-            self.apply_input_transforms(&mut value)?;
-        }
+        self.apply_input_transforms(&mut value)?;
         Ok(JsonDecodeInput {
             value: Cow::Owned(value),
             original: Some((raw, &[])),
@@ -1339,10 +1335,9 @@ impl Request {
             .transpose()?;
         let form = self.form_input.as_ref().map(apply_parameters).transpose()?;
         let json = match &self.json_input {
-            Some(Ok(JsonDocument::Value(
-                value @ (Value::Object(_) | Value::Array(_)),
-                updated,
-            ))) => Some(Ok(JsonDocument::Value(apply(value)?, updated.clone()))),
+            Some(Ok(JsonDocument::Value(value, updated))) => {
+                Some(Ok(JsonDocument::Value(apply(value)?, updated.clone())))
+            }
             _ => None,
         };
         if let Some(query) = query {

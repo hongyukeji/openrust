@@ -379,11 +379,13 @@ JSON 請求更新 JSON 輸入。非 JSON 的 GET 或 HEAD 更新查詢資料。�
 
 欄位模式使用點路徑和 `*` 萬用字元。例外只對設定它的應用程式生效。
 
+JSON 陣列的路徑以從零開始的元素索引開頭。`0.sku` 符合第一項的 SKU，`*.sku` 符合所有元素的 SKU。最上層 JSON 字串使用路徑 `0`。型別化 JSON 讀取預設修剪這些字串，並將空字串轉為 `null`。若要為指定路徑保留空字串，可用 `middleware.replace(...)` 安裝 `openrust::foundation::http::middleware` 下的 `ConvertEmptyStringsToNull::except(["*.note"])`。
+
 ### 首次讀取時轉換輸入 {#lazy-input-normalization}
 
 應用程式首次讀取查詢、JSON 或表單資料時才執行輸入正規化。正規化中介層本身不讀取本文，原始傳輸位元組仍可存取。無需輸入的路由可以保持本文未讀，直接使用的 Axum 擷取器可以回傳自己的解碼錯誤。
 
-中介層透過 `Request::transform_input` 註冊應用程式轉換。轉換會立即更新已讀取的輸入，未讀取的輸入則在解碼時套用。各輸入來源依註冊順序執行轉換，重複讀取會重用解碼後的值。
+中介層透過 `Request::transform_input` 註冊應用程式轉換，閉包接收輸入物件的具名欄位。轉換會立即更新已讀取的輸入，未讀取的輸入則在解碼時套用。各輸入來源依註冊順序執行轉換。
 
 ```rust
 use openrust::http::Request;

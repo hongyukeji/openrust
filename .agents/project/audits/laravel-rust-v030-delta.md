@@ -145,7 +145,7 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | [`30cb7ff4`](https://github.com/laravel/rust-framework/commit/30cb7ff44291613bbb81ffa0123633b8927b9d00) | Ignore cross-origin referrers in Inertia::back() (#1012) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
 | [`0c56f955`](https://github.com/laravel/rust-framework/commit/0c56f9558006056585a39312b091346365095e14) | Log sent files with their status instead of 499 (#1014) | 待核对 |  |
 | [`f8b23e62`](https://github.com/laravel/rust-framework/commit/f8b23e6275902024ee90f25537a376a94cf71c5e) | Match routes per HTTP method so static paths do not shadow parameters (#1000) | WSL2 定向已验收 | [按 HTTP 方法匹配路由](#按-http-方法匹配路由)。 |
-| [`340dab7d`](https://github.com/laravel/rust-framework/commit/340dab7d9e8e06e2d409840d5422a42ec596bb4f) | Run the input middleware on a JSON body that is a list (#1007) | 待核对 | 验证 JSON 列表仍经过输入中间件。 |
+| [`340dab7d`](https://github.com/laravel/rust-framework/commit/340dab7d9e8e06e2d409840d5422a42ec596bb4f) | Run the input middleware on a JSON body that is a list (#1007) | WSL2 定向已验收 | [JSON 输入中间件](#json-输入中间件)。 |
 | [`7905307e`](https://github.com/laravel/rust-framework/commit/7905307e996532e1b2733238c35c08cbc5020a34) | Ping pooled connections that sat idle while the process was suspended (#1026) | 待核对 |  |
 | [`788f4ace`](https://github.com/laravel/rust-framework/commit/788f4ace9ae85028df0be3f812fc5cd421a3a64d) | Reschedule early workflow wake-ups and round delayed queue timestamps up (#1029) | 待核对 |  |
 | [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 待核对 |  |
@@ -155,6 +155,12 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
+
+### JSON 输入中间件
+
+基于 `2b6078a9a`，原有异步 JSON 解码已转换数组，本批补齐同步 `Request::json` 的数组和顶层字符串，以及异步和已读取缓存的顶层字符串。字符串单值使用路径 `0`，数组路径使用零起始索引。新增 `ConvertEmptyStringsToNull::except`，通过现有中间件替换入口启用。中间件保留原始正文，`Request::transform_input` 仍接收对象的具名字段。对照 `origin/v0.x` 的 `vendor/openrust/framework/src/http/request/normalize.rs`，沿用当前框架已有的点路径、通配符和输入预算。 [固定上游差异](https://github.com/laravel/rust-framework/commit/340dab7d9e8e06e2d409840d5422a42ec596bb4f)
+
+WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-framework --test request_input --test request_body_timeout -j 2` 通过 47 项。真实 TCP 覆盖 `Json<T>`、`json_as`、缓冲 `json`、排除规则、空数组、对象闭包、原始正文和无效 JSON，既有表单、上传和正文超时回归通过。三语站点构建、两种部署路径共 6 项浏览器检查及 `cargo fmt --all --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/json-input-v030-`。最终平台复验归 REL-V01。
 
 ### 按 HTTP 方法匹配路由
 

@@ -10,7 +10,7 @@ use openrust::{
         http::Kernel,
     },
     http::{
-        Body, HeaderMap, HttpError, HttpFuture, Method, Request, RequestField, RequestValue,
+        Body, HeaderMap, HttpError, HttpFuture, Json, Method, Request, RequestField, RequestValue,
         Response, ResponseMacro, StatusCode, StreamedEvent, StreamedJson, UploadedFileValue,
     },
     routing::{ControllerDispatcher, ResourceAction, ResourceController, Router, RoutingError},
@@ -733,6 +733,8 @@ async fn start_with(
                 "/normalize-input",
                 normalized_input,
             )?;
+            Route::post("/normalize-json", normalized_json)?;
+            Route::post("/extract-json", |value: Json<Value>| async move { value })?;
             Route::r#match(
                 &[Method::GET, Method::HEAD, Method::POST, Method::PATCH],
                 "/input-mutation",
@@ -1220,6 +1222,98 @@ async fn real_http_normalizes_input_bags_and_keeps_application_exceptions_separa
     .await;
     one.abort();
     two.abort();
+}
+
+async fn normalized_json(mut request: Request) -> Result<Json<Value>, HttpError> {
+    let value: Value = request.json_as().await?;
+    let buffered: Value = request.json()?;
+    let raw = request.body_bytes().await?;
+    let raw = std::str::from_utf8(&raw).map_err(|_| HttpError::InvalidRequest)?;
+    Ok(Json(
+        json!({"value": value, "buffered": buffered, "raw": raw}),
+    ))
+}
+
+struct AddJsonSource;
+
+impl openrust::contracts::http::Middleware for AddJsonSource {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: openrust::http::Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            request.transform_input(|fields| {
+                fields.insert("source".into(), json!("custom"));
+            });
+            Ok(next.run(request).await)
+        })
+    }
+}
+
+#[tokio::test]
+async fn real_http_normalizes_json_arrays_and_single_values_in_typed_reads() {
+    use openrust::foundation::http::middleware::ConvertEmptyStringsToNull;
+
+    let root = tempfile::tempdir().unwrap();
+    let (address, server) = start_with("normalize-json", root.path().to_owned(), |builder| {
+        builder.with_middleware(|middleware| {
+            middleware
+                .trim_strings(["0.sku", "*.note"])
+                .replace(ConvertEmptyStringsToNull::except(["*.keep"]))
+                .append(AddJsonSource);
+        })
+    })
+    .await;
+
+    for (raw, value) in [
+        (r#""  hello  ""#, json!("hello")),
+        (r#""   ""#, Value::Null),
+        ("false", json!(false)),
+        ("[]", json!([])),
+        (
+            r#"{"sku":"  A  "}"#,
+            json!({"sku": "A", "source": "custom"}),
+        ),
+        (
+            r#"[{"sku":"  A  ","note":"","keep":"  "},{"sku":"  B  ","note":"  hi  "}]"#,
+            json!([{"sku": "  A  ", "note": null, "keep": ""}, {"sku": "B", "note": "  hi  "}]),
+        ),
+    ] {
+        let (_, body) = send(
+            address,
+            "POST",
+            "/normalize-json",
+            "application/json",
+            raw.as_bytes(),
+            200,
+        )
+        .await;
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap(),
+            json!({"value": value, "buffered": value, "raw": raw})
+        );
+        let (_, body) = send(
+            address,
+            "POST",
+            "/extract-json",
+            "application/json",
+            raw.as_bytes(),
+            200,
+        )
+        .await;
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), value);
+    }
+    send(
+        address,
+        "POST",
+        "/extract-json",
+        "application/json",
+        b"[",
+        400,
+    )
+    .await;
+    server.abort();
 }
 
 fn mutate_input(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

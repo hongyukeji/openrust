@@ -55,11 +55,11 @@ impl Middleware for TrimStrings {
                 let except = self.except.clone();
                 request.try_transform_input(move |input| {
                     transform_values(input, |path, value| {
-                        if let Value::String(text) = value
-                            && !except.iter().any(|pattern| matches_pattern(path, pattern))
-                        {
+                        if let Value::String(text) = value {
                             let trimmed = Str::trim(text);
-                            if trimmed.len() != text.len() {
+                            if trimmed.len() != text.len()
+                                && !except.iter().any(|pattern| matches_pattern(path, pattern))
+                            {
                                 *text = trimmed.to_owned();
                             }
                         }
@@ -73,10 +73,19 @@ impl Middleware for TrimStrings {
 
 #[derive(Clone, Default)]
 pub struct ConvertEmptyStringsToNull {
+    except: Arc<Vec<String>>,
     skip: Vec<SkipCallback>,
 }
 
 impl ConvertEmptyStringsToNull {
+    /// 保留匹配点分路径的空字符串，路径支持 `*` 通配符。
+    pub fn except(patterns: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self {
+            except: Arc::new(patterns.into_iter().map(Into::into).collect()),
+            ..Self::default()
+        }
+    }
+
     pub fn skip_when(
         &mut self,
         callback: impl Fn(&Request) -> bool + Send + Sync + 'static,
@@ -94,9 +103,12 @@ impl Middleware for ConvertEmptyStringsToNull {
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if !self.skip.iter().any(|callback| callback(request)) {
-                request.try_transform_input(|input| {
-                    transform_values(input, |_, value| {
-                        if value.as_str() == Some("") {
+                let except = self.except.clone();
+                request.try_transform_input(move |input| {
+                    transform_values(input, |path, value| {
+                        if value.as_str() == Some("")
+                            && !except.iter().any(|pattern| matches_pattern(path, pattern))
+                        {
                             *value = Value::Null;
                         }
                     })
@@ -111,6 +123,10 @@ fn transform_values(
     input: &mut Value,
     mut transform: impl FnMut(&str, &mut Value),
 ) -> Result<(), HttpError> {
+    if !input.is_object() && !input.is_array() {
+        transform("0", input);
+        return Ok(());
+    }
     let mut remaining = 20 * 1024 * 1024;
     let mut path = String::new();
     clean(input, &mut path, &mut remaining, &mut transform)

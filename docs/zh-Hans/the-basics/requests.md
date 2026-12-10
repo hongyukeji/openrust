@@ -379,11 +379,13 @@ JSON 请求更新 JSON 输入。非 JSON 的 GET 或 HEAD 更新查询数据。�
 
 字段模式使用点路径和 `*` 通配符。例外仅对配置它的应用生效。
 
+JSON 数组的路径以从零开始的元素索引开头。`0.sku` 匹配第一项的 SKU，`*.sku` 匹配所有元素的 SKU。顶层 JSON 字符串使用路径 `0`。类型化 JSON 读取默认修剪这些字符串，并把空字符串转换成 `null`。如需为指定路径保留空字符串，可用 `middleware.replace(...)` 安装 `openrust::foundation::http::middleware` 下的 `ConvertEmptyStringsToNull::except(["*.note"])`。
+
 ### 首次读取时转换输入 {#lazy-input-normalization}
 
 应用首次读取查询、JSON 或表单数据时才执行输入规范化。规范化中间件本身不读取正文，原始传输字节仍可访问。无需输入的路由可以保持正文未读取，直接使用的 Axum 抽取器可以返回自己的解码错误。
 
-中间件通过 `Request::transform_input` 注册应用转换。转换立即更新已读取的输入，未读取的输入在解码时应用。各输入来源按注册顺序执行转换，重复读取复用解码后的值。
+中间件通过 `Request::transform_input` 注册应用转换，闭包接收输入对象的具名字段。转换立即更新已读取的输入，未读取的输入在解码时应用。各输入来源按注册顺序执行转换。
 
 ```rust
 use openrust::http::Request;

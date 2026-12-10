@@ -379,11 +379,13 @@ Configure field patterns or skip either middleware for selected requests in `boo
 
 Field patterns use dotted paths and `*` wildcards. Each application's exceptions apply to its own requests.
 
+For a JSON array, paths start with the zero-based element index. For example, `0.sku` selects the first item's SKU and `*.sku` selects every item's SKU. A top-level JSON string uses the path `0`. Typed JSON reads trim these strings and convert empty strings to `null` by default. To keep empty strings for selected paths, replace the default middleware with `ConvertEmptyStringsToNull::except(["*.note"])` from `openrust::foundation::http::middleware` using `middleware.replace(...)`.
+
 ### Transform input on first read {#lazy-input-normalization}
 
 Input normalization runs when the application first reads the query, JSON, or form data. It does not read the body on its own. The request retains the original transport bytes. A route that ignores input can leave the body unread, and a direct Axum input extractor can report its own decode error.
 
-Register an application transform in middleware with `Request::transform_input`. It updates already-read inputs and applies to unread inputs when they are decoded. Transforms run in registration order for each input source. Repeated reads reuse the decoded values.
+Register an application transform in middleware with `Request::transform_input`. It receives named fields from input objects. It updates already-read inputs and applies to unread inputs when they are decoded. Transforms run in registration order for each input source.
 
 ```rust
 use openrust::http::Request;
