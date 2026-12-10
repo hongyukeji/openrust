@@ -344,6 +344,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 和框架默认 feature，执行 `cargo tes
 
 WSL2 Linux x86_64 使用 Rust 1.95.0 和框架默认 feature 执行 `cargo test --locked --offline -p openrust-framework --test queues --no-run`，在 Docker Redis 8 上运行 `queues` 测试二进制的 `redis_` 筛选，3 项通过。真实 HTTP 和 Artisan 覆盖阻塞领取、释放与重试。回归读取 Redis 有序集合，核对绝对截止时间的 1 纳秒尾数向上取整，并验证首件和链后继在到期前不可领取。真实 Redis 执行 Lua 验证零延迟和 1 纳秒正延迟。三语内容检查和 `git diff --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/redis-deadline-v030-`。SQS 多段延迟和 REL-V01 最终组合继续验收。
 
+实现提交 `cf1851d94472fb553b7213c73a9d725c8cf905e5` 已通过 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
