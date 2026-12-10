@@ -186,7 +186,7 @@ async fn verbs_inputs_and_same_origin_behavior_pass_the_real_web_middleware() {
     app.post("/request-info")
         .header("sec-fetch-site", "cross-site")
         .await
-        .assert_status(419);
+        .assert_status(403);
 }
 
 #[tokio::test]

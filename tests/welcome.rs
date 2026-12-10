@@ -1183,7 +1183,7 @@ async fn preference_submission_rejects_bad_input_and_requires_csrf() {
     for body in ["locale=en", "_token=invalid&locale=en"] {
         let (status, headers, _) =
             preference_request(&kernel, "POST", "/locale", "en", &cookies, body).await;
-        assert_eq!(status.as_u16(), 419);
+        assert_eq!(status.as_u16(), 403);
         assert!(
             !headers
                 .get_all("set-cookie")
@@ -1451,7 +1451,7 @@ async fn locale_post_keeps_csrf_session_and_preferences_over_tcp() {
     let cookies = response_cookies(&headers);
     let token = csrf_token(&html);
     let (status, headers, _) = send(address, "POST", "/locale", &cookies, "locale=zh-Hans").await;
-    assert_eq!(status, 419);
+    assert_eq!(status, 403);
     assert!(
         !headers
             .get_all("set-cookie")

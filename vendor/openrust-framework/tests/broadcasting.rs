@@ -970,7 +970,7 @@ async fn typed_channel_routes_register_the_installed_example_and_ordered_paramet
         .send()
         .await
         .unwrap();
-    assert_eq!(denied.status().as_u16(), 419);
+    assert_eq!(denied.status().as_u16(), 403);
     let (custom, default) = tokio::join!(
         client
             .post(format!(

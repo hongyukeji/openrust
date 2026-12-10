@@ -227,7 +227,7 @@ async fn mysql_device_public_and_confidential_complete_real_browser_resource_and
                 Some(json!({"auth_token":view["auth_token"]})),
             )
             .await;
-        assert_eq!(no_csrf.status(), 419);
+        assert_eq!(no_csrf.status(), 403);
         let approved = f.device_decide(&b, &view, true).await;
         assert_eq!(approved.status(), 302);
         let status = json_body(

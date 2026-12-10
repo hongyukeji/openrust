@@ -28,7 +28,7 @@ try {
  const logged=await state();assert.ok(logged.user);assert.equal(logged.confirmed,null);
  await expect('GET','/user/passkeys/options',undefined,423);
  await expect('POST','/user/confirm-password',{password:'third-secret'},201);await state();
- const withoutCsrf=await context.request.post(origin+'/user/passkeys',{data:{},headers:{Accept:'application/json'}});assert.equal(withoutCsrf.status(),419);
+ const withoutCsrf=await context.request.post(origin+'/user/passkeys',{data:{},headers:{Accept:'application/json'}});assert.equal(withoutCsrf.status(),403);
  await expect('POST','/user/passkeys',{},422);
  const registered=await page.evaluate(()=>window.Passkeys.register({name:'Chrome resident key'}));
  assert.equal(registered.status,'passkey-registered');assert.equal(registered.name,customModel?'CHROME RESIDENT KEY':'Chrome resident key');

@@ -37,6 +37,9 @@ pub(crate) fn derived_status(exception: &Exception<'_>) -> Option<StatusCode> {
 }
 
 pub(crate) fn declared_status(error: &(dyn Error + 'static)) -> Option<StatusCode> {
+    if error.is::<crate::http::middleware::TokenMismatch>() {
+        return Some(StatusCode::FORBIDDEN);
+    }
     inventory::iter::<__Status>
         .into_iter()
         .find_map(|entry| (entry.of)(error))

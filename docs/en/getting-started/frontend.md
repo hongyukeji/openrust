@@ -234,11 +234,11 @@ async fn archived_report() -> Page {
 
 ## Redirects and history {#inertia-navigation}
 
-Use `inertia::location` for a full browser navigation. An Inertia request receives HTTP 409 and `X-Inertia-Location`; a normal browser request receives a 302 redirect. Before a redirect, `clear_history`, `preserve_fragment` and flash data carry to the next page through the Web session. `encrypt_history` sets the current page’s policy and a page-level setting takes precedence. Wire the `expired` handler into `respond_async` to turn an Inertia CSRF failure into a 303 and one-time session notice. Expose that notice through `Middleware::share` as `props.status`.
+Use `inertia::location` for a full browser navigation. An Inertia request receives HTTP 409 and `X-Inertia-Location`; a normal browser request receives a 302 redirect. Before a redirect, `clear_history`, `preserve_fragment` and flash data carry to the next page through the Web session. `encrypt_history` sets the current page’s policy and a page-level setting takes precedence. Register `expired` with `exceptions.render_async::<TokenMismatch>(expired)` inside `with_exceptions` to return a 303 and a one-time session notice for an Inertia CSRF failure. Expose that notice through `Middleware::share` as `props.status`.
 
 ```rust
 use openrust::{
-    http::{HttpError, Redirect, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, Redirect, Request, Response, StatusCode, middleware::TokenMismatch},
     routing::RedirectOptions,
     support::facades::Redirect as RedirectFacade,
     inertia,
@@ -255,19 +255,22 @@ pub fn finish() -> Result<Redirect, HttpError> {
     Ok(Redirect::to("/complete"))
 }
 
-pub fn expired(response: Response, request: &mut Request) -> Response {
-    if response.status().as_u16() != 419 || !request.headers().contains_key("x-inertia") {
-        return response;
-    }
-
-    let options = RedirectOptions {
-        status: StatusCode::SEE_OTHER,
-        ..Default::default()
-    };
-    RedirectFacade::back(request, Some("/complete"), options)
-        .and_then(|redirect| redirect.with(request, "status", serde_json::json!("Please try again.")))
-        .map(Into::into)
-        .unwrap_or(response)
+pub fn expired<'a>(
+    _: &'a TokenMismatch,
+    request: &'a mut Request,
+) -> HttpFuture<'a, Result<Option<Response>, HttpError>> {
+    Box::pin(async move {
+        if !request.headers().contains_key("x-inertia") {
+            return Ok(None);
+        }
+        let options = RedirectOptions {
+            status: StatusCode::SEE_OTHER,
+            ..Default::default()
+        };
+        let redirect = RedirectFacade::back(request, Some("/complete"), options)?
+            .with(request, "status", serde_json::json!("Please try again."))?;
+        Ok(Some(redirect.into()))
+    })
 }
 ```
 

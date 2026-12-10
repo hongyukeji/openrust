@@ -211,7 +211,7 @@ async fn configured_account_paths_csrf_and_response_replacements_use_the_updated
     .await;
     let mut client = Client::new(&server);
     client.fetch = false;
-    client.send("POST", "/account/join", REGISTER, 419).await;
+    client.send("POST", "/account/join", REGISTER, 403).await;
     client.fetch = true;
     client.send("GET", "/account/join", "", 405).await;
     client.send("POST", "/register", REGISTER, 404).await;

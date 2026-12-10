@@ -146,7 +146,7 @@ async fn email_verification_preserves_save_failure_csrf_throttling_paths_and_fea
     client.send("POST", "/auth/register", REGISTER, 201).await;
     client.send("GET", "/auth/email/verify", "", 404).await;
     client.fetch = false;
-    client.send("POST", "/auth/resend", "{}", 419).await;
+    client.send("POST", "/auth/resend", "{}", 403).await;
     client.fetch = true;
     client.send("POST", "/auth/resend", "{}", 202).await;
     let url = path(client.send("GET", "/verification-link", "", 200).await);

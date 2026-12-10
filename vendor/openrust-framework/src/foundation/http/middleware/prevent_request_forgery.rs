@@ -10,6 +10,24 @@ use crate::{
     support::facades::current_container,
 };
 
+/// CSRF 令牌缺失或与当前会话不匹配。
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TokenMismatch;
+
+impl std::fmt::Display for TokenMismatch {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("CSRF token mismatch.")
+    }
+}
+
+impl std::error::Error for TokenMismatch {}
+
+impl From<TokenMismatch> for HttpError {
+    fn from(_: TokenMismatch) -> Self {
+        Self::TokenMismatch
+    }
+}
+
 /// Checks browser fetch metadata or the current session's CSRF token.
 #[derive(Clone, Default)]
 pub struct PreventRequestForgery {
@@ -92,7 +110,7 @@ impl Middleware for PreventRequestForgery {
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if !self.allowed_without_token(request)? && !self.tokens_match(request).await? {
-                return Err(HttpError::TokenMismatch);
+                return Err(TokenMismatch.into());
             }
             let mut response = next.run(request).await;
             if !self.origin_only

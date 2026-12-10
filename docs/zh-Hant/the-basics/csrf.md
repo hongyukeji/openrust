@@ -4,7 +4,7 @@
 
 設定工作階段驅動程式後，預設 `web` 群組在路由模型繫結前執行 `PreventRequestForgery`。GET、HEAD 和 OPTIONS 視為讀取請求。其他請求可透過 `Sec-Fetch-Site: same-origin` 直接通過驗證。瀏覽器未提供可接受的來源資訊時，中介軟體回退到目前工作階段權杖驗證。
 
-可透過表單欄位 `_token`、請求標頭 `X-CSRF-TOKEN`，或將解碼後的 `XSRF-TOKEN` Cookie 值放入 `X-XSRF-TOKEN` 請求標頭傳入權杖。權杖缺少或不相符時回傳 HTTP 419。JavaScript 可以讀取加密的 `XSRF-TOKEN` Cookie。
+可透過表單欄位 `_token`、請求標頭 `X-CSRF-TOKEN`，或將解碼後的 `XSRF-TOKEN` Cookie 值放入 `X-XSRF-TOKEN` 請求標頭傳入權杖。權杖缺少或不相符時回傳 HTTP 403，並附上 `X-CSRF-Error: token-mismatch` 回應標頭。JavaScript 可以讀取加密的 `XSRF-TOKEN` Cookie。
 
 ## 排除 URI
 

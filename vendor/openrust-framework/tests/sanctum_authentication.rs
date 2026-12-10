@@ -1538,7 +1538,7 @@ async fn verify_with_fingerprints<const KEY: u8>(
         let (missing_status, header_name, header_value) = if custom_csrf {
             (418, "X-CUSTOM-CSRF", "yes".to_owned())
         } else {
-            (419, "X-XSRF-TOKEN", xsrf_header(&login_xsrf))
+            (403, "X-XSRF-TOKEN", xsrf_header(&login_xsrf))
         };
         assert_eq!(
             send(reqwest::Method::POST).send().await.unwrap().status(),

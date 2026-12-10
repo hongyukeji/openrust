@@ -329,7 +329,7 @@ async fn deletion_cookie_clears_all_same_user_guards_but_preserves_other_princip
         201
     );
     let csrf = std::mem::take(&mut browser.csrf);
-    assert_eq!(browser.send("DELETE", "/user", "{}", true).await.0, 419);
+    assert_eq!(browser.send("DELETE", "/user", "{}", true).await.0, 403);
     browser.csrf = csrf;
     assert_eq!(browser.send("DELETE", "/user", "{}", true).await.0, 204);
     let after = browser.send("GET", "/fixture-guard-state", "", true).await;

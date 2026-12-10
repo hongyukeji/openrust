@@ -190,7 +190,7 @@ async fn check_routes(root: &Path, cached: bool) {
             .1,
         "callback"
     );
-    send(address, "POST", "example.test", "/normal", 419).await;
+    send(address, "POST", "example.test", "/normal", 403).await;
     let path = "/admin/reports";
     assert_eq!(send(address, "GET", host, path, 200).await.1, "demo:7");
     assert_eq!(

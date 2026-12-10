@@ -147,7 +147,7 @@ fn production_config(
     Ok(std::collections::BTreeMap::from([
         (
             "app".into(),
-            serde_json::json!({"debug":false,"key":"a".repeat(32)}),
+            serde_json::json!({"debug":false,"locale":"en","key":"a".repeat(32)}),
         ),
         (
             "session".into(),
@@ -380,7 +380,7 @@ EMPTY
     assert!(text.contains("<cause>mutated</cause>"), "{text}");
 }
 #[tokio::test]
-async fn family_fallback_does_not_override_eight_dedicated_statuses_or_json() {
+async fn family_pages_follow_application_exact_pages_and_precede_embedded_defaults() {
     let root = tempfile::tempdir().unwrap();
     template(root.path(), "4xx", "<p>FOUR-FAMILY</p>");
     template(root.path(), "5xx", "<p>FIVE-FAMILY</p>");
@@ -392,8 +392,12 @@ async fn family_fallback_does_not_override_eight_dedicated_statuses_or_json() {
         if status == 404 {
             assert!(text.contains("EXACT-404"));
         } else {
-            assert_eq!(text.contains("FOUR-FAMILY"), status == 410, "{text}");
-            assert_eq!(text.contains("FIVE-FAMILY"), status == 502, "{text}");
+            assert_eq!(
+                text.contains("FOUR-FAMILY"),
+                (400..500).contains(&status),
+                "{text}"
+            );
+            assert_eq!(text.contains("FIVE-FAMILY"), status >= 500, "{text}");
         }
     }
     let text = send(server.address, "/error/410".into(), "application/json").await;
@@ -464,7 +468,7 @@ async fn error_object_owners_are_request_local_and_cancellation_releases_the_rea
 }
 
 #[tokio::test]
-async fn artisan_publishes_eight_default_pages_without_overwriting_customizations() {
+async fn artisan_publishes_default_pages_without_overwriting_customizations() {
     let root = tempfile::tempdir().unwrap();
     async fn publish(root: &std::path::Path, force: bool) {
         let mut arguments = vec![
@@ -486,7 +490,7 @@ async fn artisan_publishes_eight_default_pages_without_overwriting_customization
     }
     publish(root.path(), false).await;
     let directory = root.path().join("resources/views/errors");
-    assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 8);
+    assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 7);
     let original = std::fs::read_to_string(directory.join("404.blade.html")).unwrap();
     template(root.path(), "404", "<h1>custom-not-found</h1>");
     publish(root.path(), false).await;
@@ -500,7 +504,7 @@ async fn artisan_publishes_eight_default_pages_without_overwriting_customization
         original
     );
     let server = start(root.path(), false, None, Arc::default()).await;
-    for status in [401, 402, 403, 404, 419, 429, 500, 503] {
+    for status in [401, 402, 403, 404, 429, 500, 503] {
         let text = send(server.address, format!("/error/{status}"), "text/html").await;
         assert!(text.starts_with(&format!("HTTP/1.1 {status}")), "{text}");
         assert!(text.contains(&format!("<h1>{status}</h1>")), "{text}");

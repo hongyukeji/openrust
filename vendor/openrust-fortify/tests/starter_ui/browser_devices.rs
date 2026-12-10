@@ -32,7 +32,7 @@ async fn browser_business_actions_wrap_json_errors_and_keep_html_login_redirects
     ] {
         client.csrf.clear();
         let (status, headers, body) = client.exchange(method, path, "{}", true).await;
-        assert_eq!(status, 419, "{method} {path}: {body}");
+        assert_eq!(status, 403, "{method} {path}: {body}");
         assert!(
             headers.contains("content-type: application/json"),
             "{headers}"
@@ -662,7 +662,7 @@ async fn browser_devices_html_forms_keep_csrf_recent_confirmation_redirects_and_
         form_request(&mut first, "/user/sessions", "_method=DELETE")
             .await
             .0,
-        419
+        403
     );
     first.csrf = csrf;
     let (status, headers, _) = form_request(&mut first, "/user/sessions", "_method=DELETE").await;

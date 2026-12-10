@@ -4,7 +4,7 @@
 
 ## 主线接手点
 
-已固定 Laravel Rust v0.3.0 及发布后修复追踪点。先处理 CSRF 403、默认 fallback 和 API 错误，再核对慢正文、会话、回跳与认证。MiniJinja 路由链接的历史证据见 LR-02，新版处理器索引与引擎配置仍待核对。 [逐提交账本](audits/laravel-rust-v030-delta.md)
+已固定 Laravel Rust v0.3.0 及发布后修复追踪点。CSRF 令牌失配已改为带专属响应头的 403，框架默认组合、根应用和认证扩展已通过 WSL2 定向验收。接续默认 fallback 和 API 错误，再核对慢正文、会话、回跳与认证。MiniJinja 路由链接的历史证据见 LR-02，新版处理器索引与引擎配置仍待核对。 [逐提交账本](audits/laravel-rust-v030-delta.md) · [CSRF 403 验收](audits/laravel-rust-v030-delta.md#csrf-403)
 
 Windows／WSL 的本地验收可复用 Docker PostgreSQL 18、MySQL 8.4 和 Redis 8，分别经回环端口 15432、13306、16379 暴露。已从容器执行两条 `SELECT 1` 和 Redis `PING`，并从 WSL 连接三个端口。实例使用临时文件系统。该证据对应本地验收环境。
 

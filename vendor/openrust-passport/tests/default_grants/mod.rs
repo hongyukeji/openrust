@@ -764,7 +764,7 @@ async fn mysql_cookie_refresh_csrf_logout_existing_cookie_and_missing_user() {
             Some(json!({})),
         )
         .await;
-    assert_eq!(response.status(), 419);
+    assert_eq!(response.status(), 403);
     let response = f
         .wire(
             reqwest::Method::POST,

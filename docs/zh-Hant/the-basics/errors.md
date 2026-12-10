@@ -585,13 +585,13 @@ fn configure_async(exceptions: &mut Exceptions) {
 
 ## 過期頁面重新導向與訊息閃存 {#respond-with-session}
 
-最終回呼可將 419 回應重新導向，並為下一次請求閃存訊息。需要可變請求時使用 `respond_async`，它取代先前的最終回呼。將 `configure_response` 傳給 `with_exceptions`。
+最終回呼可比對 `TokenMismatch`，重新導向請求並閃存一則訊息。需要可變請求時使用 `respond_async`，它取代先前的最終回呼。將 `configure_response` 傳給 `with_exceptions`。
 
 ```rust
 use openrust::{
     contracts::debug::Exception,
     foundation::configuration::Exceptions,
-    http::{HttpFuture, Request, Response},
+    http::{HttpFuture, Request, Response, middleware::TokenMismatch},
     support::facades::Redirect,
 };
 
@@ -599,11 +599,11 @@ const MESSAGE: &str = "頁面已過期，請重試。";
 
 fn expired_response<'a>(
     response: Response,
-    _: &'a Exception<'_>,
+    exception: &'a Exception<'_>,
     request: &'a mut Request,
 ) -> HttpFuture<'a, Response> {
     Box::pin(async move {
-        if response.status().as_u16() != 419 {
+        if exception.downcast_ref::<TokenMismatch>().is_none() {
             return response;
         }
         let redirect = Redirect::back(request, Some("/form"), Default::default())

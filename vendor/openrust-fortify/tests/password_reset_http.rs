@@ -228,7 +228,7 @@ async fn password_reset_views_web_responses_prefixes_and_csrf_follow_routes() {
     );
     guest.send("GET", "/forgot-password", "", 404).await;
     guest.fetch = false;
-    guest.send("POST", "/auth/send-reset", LOGIN, 419).await;
+    guest.send("POST", "/auth/send-reset", LOGIN, 403).await;
     guest.fetch = true;
     guest.html = true;
     guest

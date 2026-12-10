@@ -773,7 +773,7 @@ async fn challenge_limiters_csrf_container_responses_and_provider_errors_use_nat
     client.send("POST", "/login", LOGIN, 200).await;
     client.fetch = false;
     client
-        .send("POST", "/user/two-factor-authentication", "{}", 419)
+        .send("POST", "/user/two-factor-authentication", "{}", 403)
         .await;
     client.fetch = true;
     client

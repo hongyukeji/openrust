@@ -1979,8 +1979,8 @@ def main():
      send("/api/package/must-not-register",status=404,stored=False)
      send("/api/package/post",b"x"*(1024*1024+1),status=413,stored=False)
      send("/api/package/post",b'{"text":"'+b"x"*(1024*1024)+b'"}',status=413,stored=False,content_type="application/json")
-     send("/webhook-web/protected",b"signed-but-no-csrf",status=419,stored=False)
-     send("/webhook-web/ordinary",b"no-global-bypass",status=419,stored=False)
+     send("/webhook-web/protected",b"signed-but-no-csrf",status=403,stored=False)
+     send("/webhook-web/ordinary",b"no-global-bypass",status=403,stored=False)
      send("/webhook-web/except",b"explicit-csrf-exception",expected_name="spatie")
     except BaseException:
      log.flush();print((root/f"http-{phase}.log").read_text());raise

@@ -234,11 +234,11 @@ async fn archived_report() -> Page {
 
 ## 重新導向與歷史記錄 {#inertia-navigation}
 
-用 `inertia::location` 發起瀏覽器整頁跳轉。Inertia 請求收到 HTTP 409 及 `X-Inertia-Location`，一般瀏覽器請求收到 302。重新導向前呼叫 `clear_history`、`preserve_fragment` 和 `flash`，資料經 Web 工作階段傳到下一頁。`encrypt_history` 設定目前頁面的策略，頁面層級設定優先。把 `expired` 接入 `respond_async`，讓 Inertia 的 CSRF 失敗傳回 303 並暫存一次提示。經 `Middleware::share` 把工作階段提示傳為 `props.status`。
+用 `inertia::location` 發起瀏覽器整頁跳轉。Inertia 請求收到 HTTP 409 及 `X-Inertia-Location`，一般瀏覽器請求收到 302。重新導向前呼叫 `clear_history`、`preserve_fragment` 和 `flash`，資料經 Web 工作階段傳到下一頁。`encrypt_history` 設定目前頁面的策略，頁面層級設定優先。在 `with_exceptions` 中呼叫 `exceptions.render_async::<TokenMismatch>(expired)`。Inertia 請求的 CSRF 權杖失效時，處理器會回傳 303，並在工作階段閃存一次性訊息。經 `Middleware::share` 把工作階段提示傳為 `props.status`。
 
 ```rust
 use openrust::{
-    http::{HttpError, Redirect, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, Redirect, Request, Response, StatusCode, middleware::TokenMismatch},
     routing::RedirectOptions,
     support::facades::Redirect as RedirectFacade,
     inertia,
@@ -255,19 +255,22 @@ pub fn finish() -> Result<Redirect, HttpError> {
     Ok(Redirect::to("/complete"))
 }
 
-pub fn expired(response: Response, request: &mut Request) -> Response {
-    if response.status().as_u16() != 419 || !request.headers().contains_key("x-inertia") {
-        return response;
-    }
-
-    let options = RedirectOptions {
-        status: StatusCode::SEE_OTHER,
-        ..Default::default()
-    };
-    RedirectFacade::back(request, Some("/complete"), options)
-        .and_then(|redirect| redirect.with(request, "status", serde_json::json!("Please try again.")))
-        .map(Into::into)
-        .unwrap_or(response)
+pub fn expired<'a>(
+    _: &'a TokenMismatch,
+    request: &'a mut Request,
+) -> HttpFuture<'a, Result<Option<Response>, HttpError>> {
+    Box::pin(async move {
+        if !request.headers().contains_key("x-inertia") {
+            return Ok(None);
+        }
+        let options = RedirectOptions {
+            status: StatusCode::SEE_OTHER,
+            ..Default::default()
+        };
+        let redirect = RedirectFacade::back(request, Some("/complete"), options)?
+            .with(request, "status", serde_json::json!("Please try again."))?;
+        Ok(Some(redirect.into()))
+    })
 }
 ```
 

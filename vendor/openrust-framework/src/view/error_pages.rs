@@ -17,10 +17,6 @@ pub(super) const VIEWS: &[(&str, &str)] = &[
         include_str!("../foundation/exceptions/views/404.blade.html"),
     ),
     (
-        "419",
-        include_str!("../foundation/exceptions/views/419.blade.html"),
-    ),
-    (
         "429",
         include_str!("../foundation/exceptions/views/429.blade.html"),
     ),

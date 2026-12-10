@@ -585,13 +585,13 @@ fn configure_async(exceptions: &mut Exceptions) {
 
 ## 过期页面重定向与消息闪存 {#respond-with-session}
 
-最终回调可将 419 响应重定向，并为下一次请求闪存消息。需要可变请求时使用 `respond_async`，它替换先前的最终回调。将 `configure_response` 传给 `with_exceptions`。
+最终回调可匹配 `TokenMismatch`，重定向请求并闪存一条消息。需要可变请求时使用 `respond_async`，它替换先前的最终回调。将 `configure_response` 传给 `with_exceptions`。
 
 ```rust
 use openrust::{
     contracts::debug::Exception,
     foundation::configuration::Exceptions,
-    http::{HttpFuture, Request, Response},
+    http::{HttpFuture, Request, Response, middleware::TokenMismatch},
     support::facades::Redirect,
 };
 
@@ -599,11 +599,11 @@ const MESSAGE: &str = "页面已过期，请重试。";
 
 fn expired_response<'a>(
     response: Response,
-    _: &'a Exception<'_>,
+    exception: &'a Exception<'_>,
     request: &'a mut Request,
 ) -> HttpFuture<'a, Response> {
     Box::pin(async move {
-        if response.status().as_u16() != 419 {
+        if exception.downcast_ref::<TokenMismatch>().is_none() {
             return response;
         }
         let redirect = Redirect::back(request, Some("/form"), Default::default())

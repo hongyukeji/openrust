@@ -585,13 +585,13 @@ Use `Exceptions::renderable_async::<E>` to register at runtime through the facad
 
 ## Redirecting expired pages and flashing a message {#respond-with-session}
 
-A final callback can redirect a 419 response and flash a message for the next request. Use `respond_async` when the callback needs a mutable request; it replaces the earlier final callback. Pass `configure_response` to `with_exceptions`.
+A final callback can match `TokenMismatch`, redirect the request, and flash a message. Use `respond_async` when the callback needs a mutable request; it replaces the earlier final callback. Pass `configure_response` to `with_exceptions`.
 
 ```rust
 use openrust::{
     contracts::debug::Exception,
     foundation::configuration::Exceptions,
-    http::{HttpFuture, Request, Response},
+    http::{HttpFuture, Request, Response, middleware::TokenMismatch},
     support::facades::Redirect,
 };
 
@@ -599,11 +599,11 @@ const MESSAGE: &str = "The page expired, please try again.";
 
 fn expired_response<'a>(
     response: Response,
-    _: &'a Exception<'_>,
+    exception: &'a Exception<'_>,
     request: &'a mut Request,
 ) -> HttpFuture<'a, Response> {
     Box::pin(async move {
-        if response.status().as_u16() != 419 {
+        if exception.downcast_ref::<TokenMismatch>().is_none() {
             return response;
         }
         let redirect = Redirect::back(request, Some("/form"), Default::default())

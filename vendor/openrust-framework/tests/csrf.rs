@@ -4,7 +4,9 @@ use axum::{extract::State, handler::Handler as _};
 use openrust::{
     contracts::{http::Kernel as _, session::Session},
     foundation::{Application, BootstrapError, configuration::Routing, http::Kernel},
-    http::{HttpError, HttpFuture, Method, Request, Response, StatusCode},
+    http::{
+        HttpError, HttpFuture, Method, Request, Response, StatusCode, middleware::TokenMismatch,
+    },
     log::context::Context,
     routing::{Router, RoutingError},
     support::facades::Route,
@@ -27,6 +29,15 @@ fn web() -> Result<(), RoutingError> {
             .with("message", "outer-message")
     })?;
     Route::get("/flash", flash)?;
+    Route::get("/forbidden", || {
+        Err::<Response, _>(HttpError::AuthorizationDenied("Access denied.".into()))
+    })?;
+    Route::get("/notice", |request: Request| async move {
+        Response::json(StatusCode::OK, json!(request.session()?.get("status")))
+    })?;
+    Route::get("/typed-token-mismatch", || -> openrust::Result<Response> {
+        Err(TokenMismatch.into())
+    })?;
     Route::r#match(&[Method::POST, Method::OPTIONS], "/update/{id}", update)?;
     Route::r#match(
         &[Method::PUT, Method::PATCH, Method::DELETE],
@@ -120,6 +131,25 @@ fn app(root: PathBuf, origin_only: bool, same_site: bool) -> Application {
         .with_middleware(move |middleware| {
             middleware.prevent_request_forgery(["hooks/*"], origin_only, same_site);
         })
+        .with_exceptions(|exceptions| {
+            exceptions.render_async::<TokenMismatch>(|_, request| {
+                Box::pin(async move {
+                    if !request.headers().contains_key("x-inertia") {
+                        return Ok(None);
+                    }
+                    let redirect = openrust::support::facades::Redirect::back(
+                        request,
+                        Some("/token"),
+                        openrust::routing::RedirectOptions {
+                            status: StatusCode::SEE_OTHER,
+                            ..Default::default()
+                        },
+                    )?
+                    .with(request, "status", json!("Please try again."))?;
+                    Ok(Some(redirect.into()))
+                })
+            });
+        })
         .with_routing(Routing::new(binding).web(web).api(api))
         .create()
         .unwrap()
@@ -173,6 +203,39 @@ fn cookie<'a>(response: &'a str, name: &str) -> &'a str {
 }
 
 #[tokio::test]
+async fn inertia_renderer_redirects_only_token_mismatches_and_flashes_once() {
+    let root = tempfile::tempdir().unwrap();
+    let (address, server) = start(root.path().to_owned(), false, false).await;
+    let headers = format!("X-Inertia: true\r\nReferer: http://{address}/notice\r\n");
+    let expired = send(address, "PATCH", "/update/42", &headers, "").await;
+    status(&expired, 303);
+    assert!(
+        expired.contains(&format!("location: http://{address}/notice\r\n")),
+        "{expired}"
+    );
+    assert!(
+        expired.contains("x-csrf-error: token-mismatch"),
+        "{expired}"
+    );
+    let session = cookie(&expired, "csrf_session").split(';').next().unwrap();
+    let session = format!("Cookie: csrf_session={session}\r\n");
+    let notice = send(address, "GET", "/notice", &session, "").await;
+    status(&notice, 200);
+    assert!(notice.ends_with(r#""Please try again.""#), "{notice}");
+    let next = send(address, "GET", "/notice", &session, "").await;
+    assert!(next.ends_with("null"), "{next}");
+
+    let forbidden = send(address, "GET", "/forbidden", &headers, "").await;
+    status(&forbidden, 403);
+    assert!(!forbidden.contains("x-csrf-error"), "{forbidden}");
+    assert!(!forbidden.contains("location:"), "{forbidden}");
+    let typed = send(address, "GET", "/typed-token-mismatch", "", "").await;
+    status(&typed, 403);
+    assert!(typed.contains("x-csrf-error: token-mismatch"), "{typed}");
+    server.abort();
+}
+
+#[tokio::test]
 async fn default_web_group_protects_writes_before_binding_and_preserves_request_input() {
     let (address, server) = start(std::env::temp_dir(), false, false).await;
     let initial = send(address, "GET", "/token", "", "").await;
@@ -191,22 +254,22 @@ async fn default_web_group_protects_writes_before_binding_and_preserves_request_
         .unwrap();
 
     for (request_headers, body, expected) in [
-        (String::new(), "", 419),
-        ("Sec-Fetch-Site: same-site\r\n".into(), "", 419),
-        ("Sec-Fetch-Site: cross-site\r\n".into(), "", 419),
+        (String::new(), "", 403),
+        ("Sec-Fetch-Site: same-site\r\n".into(), "", 403),
+        ("Sec-Fetch-Site: cross-site\r\n".into(), "", 403),
         ("Sec-Fetch-Site: same-origin\r\n".into(), "", 200),
         (
             "Sec-Fetch-Site: same-origin\r\nSec-Fetch-Site: cross-site\r\n".into(),
             "",
-            419,
+            403,
         ),
         (format!("X-CSRF-TOKEN: {token}\r\n"), "", 200),
         (format!("X-XSRF-TOKEN: {cipher}\r\n"), "", 200),
-        ("X-XSRF-TOKEN: corrupt\r\n".into(), "", 419),
+        ("X-XSRF-TOKEN: corrupt\r\n".into(), "", 403),
         (
             format!("X-CSRF-TOKEN: {token}\r\nContent-Type: application/x-www-form-urlencoded\r\n"),
             "_token=wrong",
-            419,
+            403,
         ),
     ] {
         let response = send(
@@ -218,7 +281,13 @@ async fn default_web_group_protects_writes_before_binding_and_preserves_request_
         )
         .await;
         status(&response, expected);
-        if expected == 419 {
+        assert_eq!(
+            response
+                .lines()
+                .any(|line| line == "x-csrf-error: token-mismatch"),
+            expected == 403
+        );
+        if expected == 403 {
             assert!(response.ends_with(r#"{"message":"CSRF token mismatch."}"#));
         }
     }
@@ -230,7 +299,7 @@ async fn default_web_group_protects_writes_before_binding_and_preserves_request_
 
     status(
         &send(address, "POST", "/update/missing", &cookies, "").await,
-        419,
+        403,
     );
     status(
         &send(
@@ -332,7 +401,7 @@ async fn origin_only_and_session_errors_are_application_and_request_scoped() {
             "/update/42",
             form_headers.clone(),
             "_method=put".into(),
-            419,
+            403,
             r#"{"message":"CSRF token mismatch."}"#,
         ),
         (
@@ -340,7 +409,7 @@ async fn origin_only_and_session_errors_are_application_and_request_scoped() {
             "/update/42",
             form_headers.clone(),
             "_method=options".into(),
-            419,
+            403,
             r#"{"message":"CSRF token mismatch."}"#,
         ),
         (
@@ -348,7 +417,7 @@ async fn origin_only_and_session_errors_are_application_and_request_scoped() {
             "/update/42",
             form_headers.clone(),
             "_method=put%20".into(),
-            419,
+            403,
             "",
         ),
         (
@@ -356,7 +425,7 @@ async fn origin_only_and_session_errors_are_application_and_request_scoped() {
             "/update/42",
             form_headers.clone(),
             "_method[]=put".into(),
-            419,
+            403,
             "",
         ),
         (
@@ -418,6 +487,7 @@ async fn origin_only_and_session_errors_are_application_and_request_scoped() {
     let denied = send(origin, "POST", "/update/42", "", "").await;
     status(&denied, 403);
     assert!(denied.ends_with(r#"{"message":"Origin mismatch."}"#));
+    assert!(!denied.contains("x-csrf-error"));
     status(
         &send(
             origin,
@@ -438,7 +508,7 @@ async fn origin_only_and_session_errors_are_application_and_request_scoped() {
             "",
         )
         .await,
-        419,
+        403,
     );
     origin_server.abort();
     other_server.abort();

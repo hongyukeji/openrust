@@ -292,7 +292,7 @@ impl Handler {
             .await;
         let response = self
             .respond_async(
-                with_application_headers(response, exception),
+                with_exception_headers(response, exception),
                 exception,
                 request,
             )
@@ -371,7 +371,7 @@ impl Handler {
     fn render_unmapped(&self, request: &Request, exception: &Exception<'_>) -> Response {
         let response = self.render_unmapped_core(request, exception);
         self.respond(
-            with_application_headers(response, exception),
+            with_exception_headers(response, exception),
             exception,
             request,
         )
@@ -866,9 +866,17 @@ fn name_view_failure(error: HttpError, view: &str) -> HttpError {
     }
 }
 
-fn with_application_headers(response: Response, exception: &Exception<'_>) -> Response {
-    match exception.downcast_ref::<HttpError>() {
+fn with_exception_headers(response: Response, exception: &Exception<'_>) -> Response {
+    let response = match exception.downcast_ref::<HttpError>() {
         Some(error @ HttpError::Application(_)) => error.with_response_headers(response),
         _ => response,
+    };
+    if exception
+        .downcast_ref::<crate::http::middleware::TokenMismatch>()
+        .is_some()
+    {
+        HttpError::TokenMismatch.with_response_headers(response)
+    } else {
+        response
     }
 }

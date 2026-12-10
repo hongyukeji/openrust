@@ -373,7 +373,7 @@ async fn avatar_native_html_form_requires_csrf_and_recent_password_then_serves_i
         201
     );
     let csrf = std::mem::take(&mut client.csrf);
-    assert_eq!(web_upload(&mut client, bytes).await.0, 419);
+    assert_eq!(web_upload(&mut client, bytes).await.0, 403);
     client.csrf = csrf;
     let (status, _, body) = web_upload(&mut client, bytes).await;
     assert_eq!(status, 302, "{body}");

@@ -762,7 +762,7 @@ async fn mysql_rejects_bad_redirect_pkce_consent_csrf_and_cross_session() {
             Some(json!({"auth_token":view["auth_token"]})),
         )
         .await;
-    assert_eq!(csrf.status(), 419);
+    assert_eq!(csrf.status(), 403);
     let other = f.login("bob@test").await;
     let cross = f
         .wire(
@@ -1674,7 +1674,7 @@ async fn mysql_access_revocation_and_refresh_revocation_have_distinct_lifecycles
         .await
         .unwrap();
     // This route is in the web group; bearer identity does not waive its CSRF check.
-    assert_eq!(response.status(), 419);
+    assert_eq!(response.status(), 403);
     let browser = f.login("alice@test").await;
     let response = f
         .client

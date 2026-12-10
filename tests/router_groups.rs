@@ -194,7 +194,7 @@ async fn middleware_type_exclusions_are_inherited_and_remain_local() {
         if let Some(body) = result {
             response.assert_ok().assert_content(body);
         } else {
-            assert_eq!(response.status().as_u16(), 419);
+            assert_eq!(response.status().as_u16(), 403);
         }
     }
 

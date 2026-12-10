@@ -222,7 +222,7 @@ Accept: application/json
 
 `GET /api/user/tokens` 的 `data` 為陣列，每項僅包含 `id`、`name`、`abilities`、`created_at`、`last_used_at`、`expires_at` 和 `current`，沒有雜湊、憑據版本摘要或內部歸屬屬性。撤銷其他使用者ID回傳404；`POST /api/auth/logout` 不接受用戶端指定其他憑據代替本次驗證權杖。成功204沒有本文，撤銷後驗證回傳401，其他裝置仍可使用。
 
-第一方 Cookie／SPA 保留正常 CSRF 流程並傳送憑據。`POST /user/confirm-password` 將確認時間與套件身分快照記入目前 Session；隨後向 `POST /api/user/tokens` 提交 `device_name` 和 `abilities`，此模式不需要另一份不透明證明。`POST /api/auth/confirm` 也接受有狀態 Cookie 請求，成功201且不回傳 `data`。其他瀏覽器工作階段不會繼承確認；缺少或過期回傳423及本地化 code `password_confirmation_required`，缺少 CSRF 權杖仍回傳419。
+第一方 Cookie／SPA 保留正常 CSRF 流程並傳送憑據。`POST /user/confirm-password` 將確認時間與套件身分快照記入目前 Session；隨後向 `POST /api/user/tokens` 提交 `device_name` 和 `abilities`，此模式不需要另一份不透明證明。`POST /api/auth/confirm` 也接受有狀態 Cookie 請求，成功201且不回傳 `data`。其他瀏覽器工作階段不會繼承確認；缺少或過期回傳423及本地化 code `password_confirmation_required`，缺少 CSRF 權杖會回傳 403 並附上 `X-CSRF-Error: token-mismatch`。
 
 PAT 證明在應用資料庫中僅儲存雜湊，綁定使用者、目前PAT、用途、憑據版本及有效的因素／郵箱狀態。`auth.password_timeout` 為正整數秒，預設10800；不等清理工作就會到期。錯誤裝置／用途、竄改或重放回傳401。簽發／撤銷使用共同使用者鎖及權杖列鎖，模型事件取消或提交前證明過期會回滾資料庫變更。應用確認回呼可支援自己的身分流程，沒有本機密碼不代表自動確認。沒有本機密碼的帳戶可透過[Passkey 重新驗證](#user-passkey-api)取得綁定目前 PAT 與用途的證明。
 
@@ -309,7 +309,7 @@ curl -X PUT "$APP_URL/api/user/profile-information" \
 
 修改密碼時重新取得 `purpose: "password"` 的證明，再向 `/api/user/password` 提交 `password` 和 `password_confirmation`。此 API 使用近期證明，不重複要求 `current_password`。成功200，回傳正常本地化的空載荷回應。密碼變化後舊 PAT 失效，權杖用戶端須用新密碼重新登入。瀏覽器使用原生 Session 近期確認與 CSRF，無需 PAT 證明；目前工作階段同步並輪換，其他舊工作階段與 remember Cookie 失效。輪換後重新取得 CSRF 權杖，下次敏感操作須重新確認。設定的 Fortify 工作階段 Guard 必須認證該瀏覽器身分。
 
-信箱變化會清空驗證狀態，向新地址傳送原生驗證通知，舊信箱連結失效。儲存期間證明到期、模型取消或交易錯誤都會回滾資料庫變更。錯誤／已用 PAT 證明回傳401，缺少能力403，欄位錯誤422，瀏覽器未近期確認423，CSRF錯誤419。失敗可以消費證明，重試前重新確認。通知傳送和密碼代理清理在使用者交易提交後執行，沿用原生流程：此時失敗不會撤回已提交的資料／密碼，重試前先核對目前狀態。SMTP 投遞保證遵循設定的郵件驅動。
+信箱變化會清空驗證狀態，向新地址傳送原生驗證通知，舊信箱連結失效。儲存期間證明到期、模型取消或交易錯誤都會回滾資料庫變更。錯誤／已用 PAT 證明回傳401，缺少能力403，欄位錯誤422，瀏覽器未近期確認423，CSRF 錯誤會回傳 403 並附上 `X-CSRF-Error: token-mismatch`。失敗可以消費證明，重試前重新確認。通知傳送和密碼代理清理在使用者交易提交後執行，沿用原生流程：此時失敗不會撤回已提交的資料／密碼，重試前先核對目前狀態。SMTP 投遞保證遵循設定的郵件驅動。
 
 應用 Action 繼續可替換。API 在取得使用者鎖前呼叫 `validate_for_transaction`，再將同一個交易傳給 `update_in_transaction`，不會呼叫可能另取連線池連線儲存的舊 Action。預設資料驗證器使用實際模型的表和連線。自訂密碼 Action 應使用 `credentials` 中的 `change_password_in_transaction` 儲存摘要、遞增持久化憑據版本並清空 remember token；所有寫入使用傳入交易，回傳同一使用者／模型／連線。套件提交前複核證明期限。安裝器給標準 Action 追加方法並保留註解；自訂舊 Action 會停止並提示手動接線，已完整實作的自訂交易方法保持原樣。獨立 Fortify 保留原入口。
 

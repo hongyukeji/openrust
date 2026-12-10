@@ -468,7 +468,7 @@ async fn native_mysql_bound_identity_login_restores_rotates_isolates_and_rejects
     let mut outsider = Client::new(&two);
     outsider.cookie = alice.cookie.clone();
     assert!(outsider.who().await["user"].is_null());
-    assert_eq!(alice.logout("invalid-csrf").await.status().as_u16(), 419);
+    assert_eq!(alice.logout("invalid-csrf").await.status().as_u16(), 403);
     assert_eq!(alice.who().await["user"], "101");
     assert_eq!(
         alice.logout(after["csrf"].as_str().unwrap()).await.status(),

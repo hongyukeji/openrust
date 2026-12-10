@@ -103,8 +103,7 @@ impl HttpError {
             Self::MissingAbility(_) | Self::MissingScope(_) => StatusCode::FORBIDDEN,
             Self::AuthorizationDeniedWithStatus { status, .. } => *status,
             Self::Validation(exception) => exception.status_code(),
-            Self::OriginMismatch => StatusCode::FORBIDDEN,
-            Self::TokenMismatch => StatusCode::from_u16(419).expect("valid HTTP status"),
+            Self::OriginMismatch | Self::TokenMismatch => StatusCode::FORBIDDEN,
             Self::Throttled { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed { .. } => StatusCode::METHOD_NOT_ALLOWED,
@@ -137,6 +136,14 @@ impl HttpError {
             Self::MethodNotAllowed { allowed } => response.with_allow(allowed, ", "),
             Self::Throttled { headers } => response.with_headers(headers.clone()),
             Self::Aborted { headers, .. } => response.with_headers(headers.as_ref().clone()),
+            Self::TokenMismatch => {
+                response
+                    .parts_mut()
+                    .headers
+                    .entry("x-csrf-error")
+                    .or_insert(::http::HeaderValue::from_static("token-mismatch"));
+                response
+            }
             Self::Application(error) => {
                 error.apply_headers(&mut response.parts_mut().headers);
                 response
@@ -165,6 +172,7 @@ impl Error for HttpError {
             Self::InvalidVerificationLink(source) => Some(source),
             Self::Validation(source) => Some(source.as_ref()),
             Self::Response(source) => Some(source.as_ref()),
+            Self::TokenMismatch => Some(&super::middleware::TokenMismatch),
             #[cfg(feature = "sanctum")]
             Self::MissingAbility(source) => Some(source),
             #[cfg(feature = "sanctum")]
@@ -393,7 +401,6 @@ pub(crate) fn api_error_code(status: StatusCode) -> &'static str {
         404 => "not_found",
         405 => "method_not_allowed",
         409 => "conflict",
-        419 => "csrf_token_mismatch",
         422 => "validation_failed",
         429 => "rate_limited",
         500 => "internal_error",

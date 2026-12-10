@@ -89,10 +89,20 @@
 | [`e3798fb8`](https://github.com/laravel/rust-framework/commit/e3798fb8649ac3b934aecc65a6edd5057697620b) | Read only PostgreSQL text types as a String (#999) | 待核对 |  |
 | [`6f0c7762`](https://github.com/laravel/rust-framework/commit/6f0c7762256583b611c2ad3949a8e709e4c32b2f) | Close connections that send no request (#437) | 待核对 |  |
 | [`8ce69635`](https://github.com/laravel/rust-framework/commit/8ce69635d22eb8f60131923089b6b7aa475aec03) | Mint a fresh session ID when the store has no entry (#1010) | 待核对 |  |
-| [`eb0a7abd`](https://github.com/laravel/rust-framework/commit/eb0a7abda9bb998232ab8f8dc0c409dfa711f904) | Return 403 TokenMismatch with X-CSRF-Error header instead of 419 | 缺实现 | 本地 TokenMismatch 仍使用 419。需同时改正文、头部和 Inertia 过期表单。 |
+| [`eb0a7abd`](https://github.com/laravel/rust-framework/commit/eb0a7abda9bb998232ab8f8dc0c409dfa711f904) | Return 403 TokenMismatch with X-CSRF-Error header instead of 419 | WSL2 定向已验收 | [CSRF 403 验收](#csrf-403)。专项和最终平台复验继续。 |
 | [`bc754480`](https://github.com/laravel/rust-framework/commit/bc7544803dc5e9febf103a8125de768fa05aafab) | Don't upgrade the runner's MySQL when installing database clients | 待核对 |  |
 | [`3d6f457d`](https://github.com/laravel/rust-framework/commit/3d6f457d90e0366313433dd85f8cc7da8fb99a52) | Prepare the upgrade guide for v0.3.0 | 待核对 |  |
 | [`e67594d1`](https://github.com/laravel/rust-framework/commit/e67594d1f2f941b69cd873c1f20aee96cce907c7) | Release 0.3.0 | 待核对 |  |
+
+### CSRF 403
+
+框架通过 `openrust::http::middleware::TokenMismatch` 暴露固定基线的异常类型。现有 `HttpError::TokenMismatch` 以该类型作为错误来源。令牌失配返回 403 并附带 `X-CSRF-Error: token-mismatch`，API 错误代码仍为 `csrf_token_mismatch`。独立验证普通权限 403 与 origin-only 来源拒绝。显式的应用 419 使用通用状态族错误页。 [固定上游差异](https://github.com/laravel/rust-framework/commit/eb0a7abda9bb998232ab8f8dc0c409dfa711f904)
+
+基于 `5b543205a` 及本批实现，WSL2 Linux x86_64 以 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test csrf --test error_page_tutorial --test routing_groups --test precognition_http --test broadcasting --test testing_request_builder --test test_response_auth -j 2`，45 项通过。需额外固定浏览器夹具的 Precognition 用例按测试声明跳过。真实 HTTP 核对缺失和错误令牌、伪造方法、过期 Inertia 表单的 303 与一次性会话闪存、自定义错误和普通 403。Artisan 验证错误页发布与路由缓存。修正错误页验收夹具的应用 Locale 和过时的错误页优先级断言。三语站点构建和两种部署路径的 24 项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/csrf-v030-`。
+
+同平台的 `cargo test --locked --offline -p openrust --test route_catalog_lifecycle --test router_groups --test welcome -j 2` 通过 45 项，覆盖偏好表单实际 TCP 和路由文件的 CSRF 边界。采用 Docker MySQL 8.4 的 `cargo test --locked --offline -p openrust-fortify -p openrust-passport -p openrust-socialite --test auth_http --test authorization_code --test local_login -j 2` 通过 68 项，3 项按测试声明跳过。另有 Passport 和 Fortify 断言及 Webhook／Passkeys 脚本已迁移，相应专项套件继续复验。
+
+`cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test csrf --test sanctum_authentication --test inertia_validation --test inertia_errors -j 2` 通过 17 项。默认跳过的 PostgreSQL 用例随后通过独占 Docker PostgreSQL 18 执行 `cargo test --locked --offline -p openrust-framework --features inertia,sanctum --test sanctum_authentication -j 2 bearer_and_spa_over_http_with_postgres -- --ignored --exact`，1 项通过，其中包含多组完整会话 HTTP 和 Artisan 修剪流程。
 
 ## 框架发布后差异
 

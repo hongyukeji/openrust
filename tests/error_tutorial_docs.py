@@ -47,7 +47,7 @@ fn routes()->Result<(),openrust::routing::RoutingError>{openrust::support::facad
  parts.append('mod '+language.replace('-','_').lower()+'{'+code+'const BLADE: &str = '+json.dumps(blade,ensure_ascii=False)+';'+test+'}')
 target=source/'vendor/openrust-framework/tests/async_exception_docs_generated.rs';target.write_text('\n'.join(parts));subprocess.run(['rustfmt','+1.95.0','--edition','2024',str(target)],check=True)
 
-# 最终响应教程直接验证419重定向及Cookie会话闪存，并覆盖运行期门面替换。
+# 最终响应教程直接验证令牌失配重定向及Cookie会话闪存，并覆盖运行期门面替换。
 parts=[]
 for language in ['en','zh-Hans','zh-Hant']:
  text=(source/'docs'/language/'the-basics/errors.md').read_text().split('{#respond-with-session}',1)[1]

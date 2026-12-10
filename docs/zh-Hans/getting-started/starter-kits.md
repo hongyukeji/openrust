@@ -222,7 +222,7 @@ Accept: application/json
 
 `GET /api/user/tokens` 的 `data` 为数组，每项只包含 `id`、`name`、`abilities`、`created_at`、`last_used_at`、`expires_at` 和 `current`；没有摘要、凭据版本摘要或内部归属属性。撤销其他用户的ID返回404；`POST /api/auth/logout` 不接受客户端指定其他凭据代替本次认证令牌。成功204没有正文，撤销后认证返回401，其他设备仍可使用。
 
-第一方 Cookie／SPA 保留正常 CSRF 流程并发送凭据。`POST /user/confirm-password` 将确认时间和套件身份快照记入当前 Session；随后向 `POST /api/user/tokens` 提交 `device_name` 和 `abilities`，此模式不需要另一份不透明证明。`POST /api/auth/confirm` 也接受有状态 Cookie 请求，成功201且不返回 `data`。其他浏览器会话不会继承确认；缺失或过期返回423及本地化 code `password_confirmation_required`，缺少 CSRF 令牌仍返回419。
+第一方 Cookie／SPA 保留正常 CSRF 流程并发送凭据。`POST /user/confirm-password` 将确认时间和套件身份快照记入当前 Session；随后向 `POST /api/user/tokens` 提交 `device_name` 和 `abilities`，此模式不需要另一份不透明证明。`POST /api/auth/confirm` 也接受有状态 Cookie 请求，成功201且不返回 `data`。其他浏览器会话不会继承确认；缺失或过期返回423及本地化 code `password_confirmation_required`，缺少 CSRF 令牌返回 403 并附带 `X-CSRF-Error: token-mismatch`。
 
 PAT 证明在应用数据库中只保存摘要，绑定用户、当前PAT、用途、凭据版本和有效的因素／邮箱状态。`auth.password_timeout` 为正整数秒，默认10800；不等清理任务就会到期。错误设备／用途、篡改或重放返回401。签发／撤销使用共同用户锁和令牌行锁，模型事件取消或提交前证明过期会回滚数据库变更。应用确认回调可支持自己的身份流程，没有本地密码不代表自动确认。没有本地密码的账户可通过[Passkey 重新认证](#user-passkey-api)获取绑定当前 PAT 和用途的证明。
 
@@ -309,7 +309,7 @@ curl -X PUT "$APP_URL/api/user/profile-information" \
 
 修改密码时重新获取 `purpose: "password"` 的证明，再向 `/api/user/password` 提交 `password` 和 `password_confirmation`。此 API 使用近期证明，不重复要求 `current_password`。成功200，返回正常本地化的空载荷响应。密码变化后旧 PAT 失效，令牌客户端须用新密码重新登录。浏览器使用原生 Session 近期确认与 CSRF，无需 PAT 证明；当前会话同步并轮换，其他旧会话与 remember Cookie 失效。轮换后刷新 CSRF 令牌，下次敏感操作须重新确认。配置的 Fortify 会话 Guard 必须认证该浏览器身份。
 
-邮箱变化会清空验证状态，向新地址发送原生验证通知，旧邮箱链接失效。保存期间证明到期、模型取消或事务错误都会回滚数据库变更。错误／已用 PAT 证明返回401，缺少能力403，字段错误422，浏览器未近期确认423，CSRF错误419。失败可以消费证明，重试前重新确认。通知发送和密码代理清理在用户事务提交后执行，沿用原生流程：此时失败不会撤回已提交的资料／密码，重试前先核对当前状态。SMTP 投递保证遵循配置的邮件驱动。
+邮箱变化会清空验证状态，向新地址发送原生验证通知，旧邮箱链接失效。保存期间证明到期、模型取消或事务错误都会回滚数据库变更。错误／已用 PAT 证明返回401，缺少能力403，字段错误422，浏览器未近期确认423，CSRF 错误返回 403 并附带 `X-CSRF-Error: token-mismatch`。失败可以消费证明，重试前重新确认。通知发送和密码代理清理在用户事务提交后执行，沿用原生流程：此时失败不会撤回已提交的资料／密码，重试前先核对当前状态。SMTP 投递保证遵循配置的邮件驱动。
 
 应用 Action 继续可替换。API 在取得用户锁前调用 `validate_for_transaction`，再将同一个事务传给 `update_in_transaction`，不会调用可能另取池连接保存的旧 Action。默认资料验证器使用实际模型的表和连接。自定义密码 Action 应使用 `credentials` 中的 `change_password_in_transaction` 保存摘要、递增持久化凭据版本并清空 remember token；所有写入使用传入事务，返回同一用户／模型／连接。套件提交前复核证明期限。安装器给标准 Action 追加方法并保留注释；自定义旧 Action 会停止并提示手动接线，已完整实现的自定义事务方法保持原样。独立 Fortify 保留原入口。
 

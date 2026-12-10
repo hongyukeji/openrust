@@ -190,7 +190,7 @@ async fn token_web_rejects_csrf_and_other_owners_without_revoking_their_token() 
     let saved = owner.csrf.clone();
     owner.csrf = "invalid-csrf".into();
     let (status, _, body) = form_request(&mut owner, &path, "_method=DELETE").await;
-    assert_eq!(status, 419, "{body}");
+    assert_eq!(status, 403, "{body}");
     owner.csrf = saved;
     assert_eq!(
         account_wire_request(

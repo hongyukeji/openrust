@@ -113,7 +113,7 @@ async fn route_files_append_in_order_and_apply_only_their_declared_group() {
     .unwrap();
 
     for page in ["/first-page", "/second-page"] {
-        assert_eq!(post(&mut app, page).await.status(), 419);
+        assert_eq!(post(&mut app, page).await.status(), 403);
     }
     for (path, expected) in [
         ("/v2/internal/first-api", "first-api"),

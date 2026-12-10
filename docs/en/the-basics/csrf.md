@@ -4,7 +4,7 @@
 
 With a configured session driver, the default `web` group runs `PreventRequestForgery` before route model binding. GET, HEAD and OPTIONS are read requests. For other methods, `Sec-Fetch-Site: same-origin` is accepted. When browser fetch metadata is unavailable or does not match, the middleware checks the current session token.
 
-Use the `_token` form field, the `X-CSRF-TOKEN` header, or the decoded value of the `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header. A missing or mismatched token returns HTTP 419. The encrypted `XSRF-TOKEN` cookie is readable by JavaScript.
+Use the `_token` form field, the `X-CSRF-TOKEN` header, or the decoded value of the `XSRF-TOKEN` cookie in the `X-XSRF-TOKEN` header. A missing or mismatched token returns HTTP 403 with the `X-CSRF-Error: token-mismatch` header. The encrypted `XSRF-TOKEN` cookie is readable by JavaScript.
 
 ## Excluding URIs
 

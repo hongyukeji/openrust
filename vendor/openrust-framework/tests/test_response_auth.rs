@@ -352,7 +352,7 @@ async fn login_logout_and_selected_guard_use_the_session_written_by_the_kernel()
     )
     .await
     .unwrap()
-    .assert_status(419)
+    .assert_status(403)
     .assert_guest();
     post(&mut app, "/login/unknown", None)
         .await

@@ -295,7 +295,7 @@ def run():
                     assert server.poll() is None, (source.parent / "generated-http.log").read_text()
                     assert time.monotonic() < end
                     time.sleep(.05)
-            client.request("POST", "/register", {}, expected=419, csrf=False)
+            client.request("POST", "/register", {}, expected=403, csrf=False)
             client.request("POST", "/register", {}, expected=422)
             account = {"name": "Alice", "email": "Alice@Example.test", "password": "first-secret", "password_confirmation": "first-secret"}
             client.request("POST", "/register", dict(account, password_confirmation="bad"), expected=422)

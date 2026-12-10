@@ -555,7 +555,7 @@ async fn mysql_implicit_csrf_nonce_disable_mutated_client_and_rollback() {
             Some(json!({"auth_token":view["auth_token"]})),
         )
         .await;
-    assert_eq!(no_csrf.status(), 419);
+    assert_eq!(no_csrf.status(), 403);
     f.passport
         .implicit_grant_enabled
         .store(false, Ordering::Relaxed);

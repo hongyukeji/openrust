@@ -468,7 +468,7 @@ async fn web_intended_redirect_and_csrf_rejection_use_native_session_stack() {
     let mut client = Client::new(&server);
     client.send("GET", "/intended", "", 200).await;
     client.fetch = false;
-    client.send("POST", "/login", LOGIN, 419).await;
+    client.send("POST", "/login", LOGIN, 403).await;
     client.fetch = true;
     client.html = true;
     let login = client.send("POST", "/login", LOGIN, 302).await;

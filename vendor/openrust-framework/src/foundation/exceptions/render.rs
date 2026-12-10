@@ -80,10 +80,15 @@ pub(super) fn default_response(
     }
     if json && (request.is_api_request() || request.wraps_json_errors()) {
         let message = json_message(explicit_abort, status, message, sources.as_deref());
-        let code = if matches!(error, Some(HttpError::InvalidSignature)) {
-            "invalid_signature"
-        } else {
-            crate::http::api_error_code(status)
+        let code = match error {
+            Some(HttpError::InvalidSignature) => "invalid_signature",
+            _ if exception
+                .downcast_ref::<crate::http::middleware::TokenMismatch>()
+                .is_some() =>
+            {
+                "csrf_token_mismatch"
+            }
+            _ => crate::http::api_error_code(status),
         };
         let mut result = ApiResult::failure(code, message);
         if let Some(HttpError::Validation(exception)) = error {
@@ -224,18 +229,16 @@ fn error_page(
         return Ok(Some(html));
     }
     // 保留按状态发布的框架模板，作为应用精确页和状态族页之后的默认页面。
-    if status.as_u16() == 419
-        || matches!(
-            status,
-            StatusCode::UNAUTHORIZED
-                | StatusCode::PAYMENT_REQUIRED
-                | StatusCode::FORBIDDEN
-                | StatusCode::NOT_FOUND
-                | StatusCode::TOO_MANY_REQUESTS
-                | StatusCode::INTERNAL_SERVER_ERROR
-                | StatusCode::SERVICE_UNAVAILABLE
-        )
-    {
+    if matches!(
+        status,
+        StatusCode::UNAUTHORIZED
+            | StatusCode::PAYMENT_REQUIRED
+            | StatusCode::FORBIDDEN
+            | StatusCode::NOT_FOUND
+            | StatusCode::TOO_MANY_REQUESTS
+            | StatusCode::INTERNAL_SERVER_ERROR
+            | StatusCode::SERVICE_UNAVAILABLE
+    ) {
         return views.render_error(
             &format!("errors::{}", status.as_u16()),
             status.as_u16(),

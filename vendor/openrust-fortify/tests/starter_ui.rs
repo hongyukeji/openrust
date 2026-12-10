@@ -754,7 +754,7 @@ async fn native_csrf_and_login_rate_limits_remain_enforced() {
     };
     let input = r#"{"email":"throttled@example.test","password":"wrong-password"}"#;
     let (status, body) = client.send("POST", "/login", input, true).await;
-    assert_eq!(status, 419, "{body}");
+    assert_eq!(status, 403, "{body}");
     let (status, body) = client.send("GET", "/login", "", false).await;
     assert_eq!(status, 200, "{body}");
     for attempt in 0..6 {
@@ -2283,7 +2283,7 @@ async fn account_cookie_management_uses_native_session_confirmation_and_csrf() {
             )
             .await
             .0,
-        419
+        403
     );
     browser.csrf = csrf;
     openrust::support::facades::App::set_facade_application(

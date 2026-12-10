@@ -658,7 +658,7 @@ async fn confirmed_precognition_preserves_session_flash_csrf_and_previous_url() 
         &format!("{headers}{PRE}Content-Length: 0\r\n"),
     )
     .await;
-    assert!(rejected.starts_with("HTTP/1.1 419 "), "{rejected}");
+    assert!(rejected.starts_with("HTTP/1.1 403 "), "{rejected}");
     assert!(rejected.contains("precognition: true\r\n"));
     assert!(!rejected.contains("precognition-success:"));
     let accepted = web(
