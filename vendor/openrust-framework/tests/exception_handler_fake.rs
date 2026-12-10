@@ -350,7 +350,7 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     .unwrap()
     .with_exceptions(second_response.exceptions().iter().cloned());
     let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        invalid_body.assert_json_path("status", &serde_json::json!(500));
+        invalid_body.assert_json_path("status", serde_json::json!(500));
     }));
     let detail = failure.unwrap_err().downcast::<String>().unwrap();
     assert!(detail.contains("响应不是有效 JSON"));
@@ -366,9 +366,9 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
         .unwrap();
     assert!(json_response.json().is_object());
     let json_checks: [fn(&openrust::testing::TestResponse) -> &openrust::testing::TestResponse; 4] = [
-        |response| response.assert_json_path("absent", &serde_json::json!(true)),
-        |response| response.assert_json_fragment(&serde_json::json!({"absent": true})),
-        |response| response.assert_json_structure(&serde_json::json!({"absent": ["child"]})),
+        |response| response.assert_json_path("absent", serde_json::json!(true)),
+        |response| response.assert_json_fragment(serde_json::json!({"absent": true})),
+        |response| response.assert_json_structure(serde_json::json!({"absent": ["child"]})),
         |response| response.assert_json_count_at("absent", 3),
     ];
     for check in json_checks {
@@ -385,7 +385,7 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
         openrust::testing::TestResponse::assert_streamed,
         openrust::testing::TestResponse::assert_no_content,
         |response| response.assert_content("unexpected body"),
-        |response| response.assert_exact_json(&serde_json::json!({"unexpected": true})),
+        |response| response.assert_exact_json(serde_json::json!({"unexpected": true})),
     ];
     for check in checks {
         let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

@@ -75,7 +75,7 @@ async fn request_id_is_shared_by_the_kernel_extractor_response_and_logger() {
     response
         .assert_ok()
         .assert_header(HEADER, supplied)
-        .assert_json_path("id", &json!(supplied));
+        .assert_json_path("id", json!(supplied));
 
     let mut generated = Vec::new();
     for bad in ["", "unsafe space", &"a".repeat(129)] {

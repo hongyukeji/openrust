@@ -333,7 +333,7 @@ async fn actual_http_and_artisan_execute_or_skip_file_operations_and_report_sele
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("written", &serde_json::json!(7));
+        .assert_json_path("written", serde_json::json!(7));
     app.get("/conditional")
         .await
         .unwrap()

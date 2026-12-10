@@ -37,10 +37,7 @@ async fn serialized_view_data_is_bound_and_errors_are_deferred_until_render() {
                     },
                 )
             })?;
-            Route::get("/bad", || {
-                let page = view("serialized", Unserializable);
-                page
-            })?;
+            Route::get("/bad", || view("serialized", Unserializable))?;
             Route::get("/shape", || view("serialized", 42))?;
             Ok(())
         }))

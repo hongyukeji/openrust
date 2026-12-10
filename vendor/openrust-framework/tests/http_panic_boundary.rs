@@ -33,7 +33,7 @@ async fn handler_panic_is_rendered_and_the_application_remains_available() {
         .header("accept", "application/json")
         .await
         .assert_status(500)
-        .assert_json_path("message", &json!("Server Error"))
+        .assert_json_path("message", json!("Server Error"))
         .assert_error_where::<Panic>(|panic| {
             panic
                 .location()
@@ -106,8 +106,8 @@ async fn debug_panics_in_global_and_group_middleware_have_the_actual_origin() {
                 file.ends_with("tests/http_panic_boundary.rs")
             })
             .assert_json_path_where("line", |line: u64| line > 0)
-            .assert_json_path("error", &json!(std::any::type_name::<Panic>()))
-            .assert_json_path("causes", &json!([]))
+            .assert_json_path("error", json!(std::any::type_name::<Panic>()))
+            .assert_json_path("causes", json!([]))
             .assert_reported::<Panic>();
         let Some(HttpError::Application(error)) = response.error() else {
             panic!("异常应保留原生 Error");
@@ -153,7 +153,7 @@ async fn failing_renderer_is_not_reentered_and_uses_the_built_in_production_resp
         .header("accept", "application/json")
         .await
         .assert_status(500)
-        .assert_exact_json(&json!({"message":"Server Error"}))
+        .assert_exact_json(json!({"message":"Server Error"}))
         .assert_error::<Panic>()
         .assert_reported::<Panic>();
     assert_eq!(calls.load(Ordering::Relaxed), 2);

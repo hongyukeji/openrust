@@ -26,9 +26,9 @@ async fn workflow_configuration_is_available_to_http_and_artisan() {
     )
     .unwrap();
     let response = app.get("/workflow-config").await.unwrap();
-    response.assert_json_path("default", &json!("memory"));
-    response.assert_json_path("stores.database.connection", &json!("reporting"));
-    response.assert_json_path("stores.memory.driver", &json!("memory"));
+    response.assert_json_path("default", json!("memory"));
+    response.assert_json_path("stores.database.connection", json!("reporting"));
+    response.assert_json_path("stores.memory.driver", json!("memory"));
     app.artisan(["config:show", "workflow"])
         .await
         .assert_successful()

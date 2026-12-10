@@ -124,11 +124,11 @@ async fn adapters_share_metadata_and_preserve_axum_rejections() {
         .unwrap();
     response
         .assert_ok()
-        .assert_json_path("client", &json!("ui"))
-        .assert_json_path("id", &json!(41))
-        .assert_json_path("request_id", &json!("test-id"))
-        .assert_json_path("body_request_id", &json!("test-id"))
-        .assert_json_path("message", &json!("hello"));
+        .assert_json_path("client", json!("ui"))
+        .assert_json_path("id", json!(41))
+        .assert_json_path("request_id", json!("test-id"))
+        .assert_json_path("body_request_id", json!("test-id"))
+        .assert_json_path("message", json!("hello"));
 
     let response = app.call(request(None, Body::from("hello"))).await.unwrap();
     response

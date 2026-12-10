@@ -229,7 +229,7 @@ async fn injected_feature_dependency_errors_preserve_http_and_allow_retry() {
         request(&app, Method::GET, "/api/billing", "")
             .await
             .assert_ok()
-            .assert_exact_json(&json!(true));
+            .assert_exact_json(json!(true));
     }
     assert_eq!(calls.load(Ordering::Relaxed), 2);
 }
@@ -241,7 +241,7 @@ async fn prelude_exposes_option_scopes_to_http_consumers() {
         request(&app, Method::GET, "/api/scope", customer)
             .await
             .assert_ok()
-            .assert_exact_json(&json!({"member":member,"guest":guest}));
+            .assert_exact_json(json!({"member":member,"guest":guest}));
     }
 }
 
@@ -252,7 +252,7 @@ async fn invalid_named_activation_returns_422_and_keeps_the_stored_value() {
         .json("selected")
         .await
         .assert_ok()
-        .assert_exact_json(&json!("selected"));
+        .assert_exact_json(json!("selected"));
     for input in [json!({"color":"red"}), json!(false)] {
         request(&app, Method::POST, "/api/banner", "")
             .json(input)
@@ -262,7 +262,7 @@ async fn invalid_named_activation_returns_422_and_keeps_the_stored_value() {
         request(&app, Method::GET, "/api/banner", "")
             .await
             .assert_ok()
-            .assert_exact_json(&json!("selected"));
+            .assert_exact_json(json!("selected"));
     }
 }
 
@@ -284,7 +284,7 @@ async fn require_feature_resolves_users_guests_and_global_flags() {
     call("/api/member", "basic")
         .await
         .assert_status(400)
-        .assert_json_path("message", &json!("特性 `member-preview` 尚未启用"));
+        .assert_json_path("message", json!("特性 `member-preview` 尚未启用"));
     call("/api/member", "").await.assert_status(400);
     call("/api/guest", "").await.assert_ok();
     call("/api/guest", "member").await.assert_status(400);
@@ -301,7 +301,7 @@ async fn require_feature_preserves_request_for_fallback_and_propagates_errors() 
         .json(json!({"selection":2}))
         .await
         .assert_status(402)
-        .assert_exact_json(&json!({"plan":"teams","selection":2}));
+        .assert_exact_json(json!({"plan":"teams","selection":2}));
     assert_eq!(
         request(&app, Method::POST, "/api/upgrade", "member")
             .await
@@ -312,7 +312,7 @@ async fn require_feature_preserves_request_for_fallback_and_propagates_errors() 
     request(&app, Method::GET, "/api/broken", "")
         .await
         .assert_status(422)
-        .assert_json_path("message", &json!("读取发布配置失败"));
+        .assert_json_path("message", json!("读取发布配置失败"));
 }
 
 #[tokio::test]

@@ -99,17 +99,15 @@ async fn config_facade_follows_the_canonical_repository_in_http_and_artisan()
         first.get("/api/configuration"),
         second.get("/api/configuration")
     );
-    left?
-        .assert_ok()
-        .assert_exact_json(&json!({"name":"First"}));
+    left?.assert_ok().assert_exact_json(json!({"name":"First"}));
     right?
         .assert_ok()
-        .assert_exact_json(&json!({"name":"Second"}));
+        .assert_exact_json(json!({"name":"Second"}));
     first
         .get("/api/configuration/check")
         .await?
         .assert_ok()
-        .assert_exact_json(&json!(["first", "last"]));
+        .assert_exact_json(json!(["first", "last"]));
     assert_eq!(
         first.app().config()?.get("app.name"),
         Some(json!("Updated"))
@@ -125,7 +123,7 @@ async fn config_facade_follows_the_canonical_repository_in_http_and_artisan()
         .get("/api/configuration")
         .await?
         .assert_ok()
-        .assert_exact_json(&json!({"name":"Replacement"}));
+        .assert_exact_json(json!({"name":"Replacement"}));
     let (left, right) = tokio::join!(
         first.artisan(["fixture:config"]),
         second.artisan(["fixture:config"])

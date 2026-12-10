@@ -273,7 +273,7 @@ async fn runtime_json_policy_and_log_context_change_the_existing_handler() {
         .await
         .unwrap()
         .assert_status(StatusCode::INTERNAL_SERVER_ERROR)
-        .assert_json_path("message", &serde_json::json!("Server Error"));
+        .assert_json_path("message", serde_json::json!("Server Error"));
 }
 #[tokio::test]
 async fn reporting_queries_apply_throttle_once_and_unsupported_handlers_error() {

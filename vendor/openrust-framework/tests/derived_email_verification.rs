@@ -182,7 +182,7 @@ async fn derived_timestamp_fields_follow_the_application_clock() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!({
+        .assert_exact_json(json!({
             "instant":"2026-01-31T18:12:00Z",
             "civil":"2026-02-01T02:12:00",
             "timezone":"Asia/Shanghai",

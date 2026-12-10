@@ -67,7 +67,7 @@ async fn response_output_headers_use_the_native_builder_and_application_error_pa
         .await
         .assert_status(StatusCode::CREATED)
         .assert_header("location", "/api/records/42")
-        .assert_json_path("id", &json!(42));
+        .assert_json_path("id", json!(42));
 
     app.get("/api/headers")
         .await

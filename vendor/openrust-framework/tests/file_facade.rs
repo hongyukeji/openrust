@@ -536,7 +536,7 @@ async fn public_file_calls_share_one_service_across_http_and_artisan_and_render_
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("bytes", &serde_json::json!(12));
+        .assert_json_path("bytes", serde_json::json!(12));
     app.artisan(["file:probe"])
         .await
         .assert_successful()

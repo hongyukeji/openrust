@@ -304,7 +304,7 @@ async fn actual_http_and_artisan_share_compiled_registration_and_inclusion_but_n
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("module", &serde_json::json!("compiled:HTTP"));
+        .assert_json_path("module", serde_json::json!("compiled:HTTP"));
     assert_eq!(
         fs::read_to_string(app.root().join("module-ran.txt")).unwrap(),
         "HTTP"

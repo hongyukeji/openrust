@@ -260,7 +260,7 @@ async fn native_meilisearch_handles_artisan_http_and_worker_consumers() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!([1, 2]));
+        .assert_exact_json(json!([1, 2]));
     app.app()
         .scope(async {
             let sorted = Article::search("needle")
@@ -301,7 +301,7 @@ async fn native_meilisearch_handles_artisan_http_and_worker_consumers() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!([]));
+        .assert_exact_json(json!([]));
 
     app.app()
         .config()
@@ -420,7 +420,7 @@ async fn native_meilisearch_imports_and_queries_application_vectors() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!([1]));
+        .assert_exact_json(json!([1]));
     app.app()
         .scope(async {
             let query = VectorArticle::search("relevant")
@@ -470,7 +470,7 @@ async fn native_meilisearch_imports_and_queries_application_vectors() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!([]));
+        .assert_exact_json(json!([]));
     app.artisan(["search:delete-index", "VectorArticle"])
         .await
         .assert_successful();
@@ -584,7 +584,7 @@ async fn native_meilisearch_queries_a_named_rest_embedder() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!([1]));
+        .assert_exact_json(json!([1]));
     assert!(calls.load(Ordering::Relaxed) > 0);
     app.app()
         .scope(async {

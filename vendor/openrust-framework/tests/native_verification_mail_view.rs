@@ -70,13 +70,13 @@ async fn verification_email_renders_localized_default_and_per_application_overri
     let default_mail = stock.get("/mail/en").await.unwrap();
     default_mail
         .assert_ok()
-        .assert_json_path("subject", &json!("Verify your email address"));
+        .assert_json_path("subject", json!("Verify your email address"));
     let localized = stock.get("/mail/zh-hant").await.unwrap();
     localized.assert_ok();
     let custom_mail = custom.get("/mail/en").await.unwrap();
     custom_mail
         .assert_ok()
-        .assert_json_path("subject", &json!("Verify your email address"));
+        .assert_json_path("subject", json!("Verify your email address"));
     for part in ["html", "text"] {
         let default_body = default_mail.json_at(Some(part)).unwrap();
         let localized_body = localized.json_at(Some(part)).unwrap();

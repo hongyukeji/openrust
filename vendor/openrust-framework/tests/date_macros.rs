@@ -239,11 +239,11 @@ async fn real_http_consumers_and_independent_applications_do_not_share_macro_reg
     let (left, right) = tokio::join!(first.get("/macro"), second.get("/macro"));
     left.unwrap()
         .assert_ok()
-        .assert_exact_json(&json!("http:2024-01-02"));
+        .assert_exact_json(json!("http:2024-01-02"));
     right
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!("second:http:"));
+        .assert_exact_json(json!("second:http:"));
     App::set_facade_application(Some(second.app()), async {
         Date::reset_macros().unwrap();
     })
@@ -253,7 +253,7 @@ async fn real_http_consumers_and_independent_applications_do_not_share_macro_reg
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!("http:2024-01-02"));
+        .assert_exact_json(json!("http:2024-01-02"));
     assert!(!DateFactory::default().has_macro("stamp"));
 }
 struct MacroJob(Arc<Mutex<Vec<String>>>);

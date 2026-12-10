@@ -366,16 +366,17 @@ async fn native_telnyx_worker_reuses_message_id_across_retry_and_skips_accepted_
             assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 0);
         })
         .await;
-    let requests = requests.lock().unwrap();
-    assert_eq!(requests.len(), 2);
-    assert_eq!(requests[0], requests[1]);
-    assert_eq!(
-        uuid::Uuid::parse_str(&requests[0])
-            .unwrap()
-            .get_version_num(),
-        7
-    );
-    drop(requests);
+    {
+        let requests = requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0], requests[1]);
+        assert_eq!(
+            uuid::Uuid::parse_str(&requests[0])
+                .unwrap()
+                .get_version_num(),
+            7
+        );
+    }
     server.abort();
     app.artisan(["migrate:rollback", "--force"])
         .await

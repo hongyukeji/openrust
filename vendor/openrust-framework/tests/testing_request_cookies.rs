@@ -152,7 +152,7 @@ async fn test_cookies_accept_plain_text_and_replay_actual_encrypted_headers() {
             .cookie("theme", "A + B; 你好")
             .await
             .assert_ok()
-            .assert_json_path("theme", &json!("A + B; 你好"));
+            .assert_json_path("theme", json!("A + B; 你好"));
     }
     MakesHttpRequests::get(app, "/cookies/current")
         .header("cookie", "theme=untrusted")
@@ -161,8 +161,8 @@ async fn test_cookies_accept_plain_text_and_replay_actual_encrypted_headers() {
     MakesHttpRequests::get(app, "/cookies/current")
         .with_cookies_from(&response)
         .await
-        .assert_json_path("theme", &json!("stored"))
-        .assert_json_path("brief", &json!("short"));
+        .assert_json_path("theme", json!("stored"))
+        .assert_json_path("brief", json!("short"));
     let delayed = MakesHttpRequests::get(app, "/cookies/current")
         .with_cookies_from(&response)
         .cookie("theme", "override");
@@ -172,7 +172,7 @@ async fn test_cookies_accept_plain_text_and_replay_actual_encrypted_headers() {
     ));
     delayed
         .await
-        .assert_json_path("theme", &json!("override"))
+        .assert_json_path("theme", json!("override"))
         .assert_json_path("brief", &json!(null));
     for expired_path in ["/cookies/delete", "/cookies/epoch"] {
         let deletion = MakesHttpRequests::get(app, expired_path).await;
@@ -196,15 +196,15 @@ async fn redirect_following_keeps_cookies_and_methods_and_stops_at_another_origi
         .await;
     response
         .assert_ok()
-        .assert_json_path("method", &json!("GET"))
-        .assert_json_path("theme", &json!("first"))
-        .assert_json_path("late", &json!("second"))
-        .assert_json_path("bytes", &json!([]));
+        .assert_json_path("method", json!("GET"))
+        .assert_json_path("theme", json!("first"))
+        .assert_json_path("late", json!("second"))
+        .assert_json_path("bytes", json!([]));
     MakesHttpRequests::get(app, "/cookies/current")
         .with_cookies_from(&response)
         .await
-        .assert_json_path("theme", &json!("first"))
-        .assert_json_path("late", &json!("second"));
+        .assert_json_path("theme", json!("first"))
+        .assert_json_path("late", json!("second"));
     let raw = b"A\0B";
     app.post("/cookies/keep")
         .header("content-type", "application/octet-stream")
@@ -212,8 +212,8 @@ async fn redirect_following_keeps_cookies_and_methods_and_stops_at_another_origi
         .follow_redirects()
         .await
         .assert_ok()
-        .assert_json_path("method", &json!("POST"))
-        .assert_json_path("bytes", &json!(raw.as_slice()));
+        .assert_json_path("method", json!("POST"))
+        .assert_json_path("bytes", json!(raw.as_slice()));
     app.head("/cookies/start")
         .follow_redirects()
         .await
@@ -289,15 +289,15 @@ async fn cloned_requests_follow_redirects_with_independent_cookie_and_body_overr
     original
         .unwrap()
         .assert_ok()
-        .assert_json_path("theme", &json!("stored"))
-        .assert_json_path("method", &json!("POST"))
-        .assert_json_path("bytes", &json!(b"private-body".as_slice()));
+        .assert_json_path("theme", json!("stored"))
+        .assert_json_path("method", json!("POST"))
+        .assert_json_path("bytes", json!(b"private-body".as_slice()));
     modified
         .unwrap()
         .assert_ok()
-        .assert_json_path("theme", &json!("overridden"))
-        .assert_json_path("method", &json!("POST"))
-        .assert_json_path("bytes", &json!(b"changed".as_slice()));
+        .assert_json_path("theme", json!("overridden"))
+        .assert_json_path("method", json!("POST"))
+        .assert_json_path("bytes", json!(b"changed".as_slice()));
 }
 
 #[tokio::test]
@@ -313,7 +313,7 @@ async fn native_cookie_replay_distinguishes_empty_values_from_removals() {
     MakesHttpRequests::get(app, "/cookies/current")
         .with_cookies_from(&empty)
         .await
-        .assert_json_path("theme", &json!(""));
+        .assert_json_path("theme", json!(""));
 
     let past = MakesHttpRequests::get(app, "/cookies/native/past").await;
     let at: jiff::Timestamp = "1969-11-24T12:30:00Z".parse().unwrap();

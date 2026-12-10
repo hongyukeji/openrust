@@ -119,9 +119,9 @@ async fn typed_session_and_facade_share_one_cookie_backed_store() {
     let seeded = MakesHttpRequests::get(app, "/typed-session/start").await;
     seeded
         .assert_ok()
-        .assert_json_path("cart", &json!(["first", null, "appended"]))
-        .assert_json_path("status", &json!("saved"))
-        .assert_json_path("temporary", &json!(true))
+        .assert_json_path("cart", json!(["first", null, "appended"]))
+        .assert_json_path("status", json!("saved"))
+        .assert_json_path("temporary", json!(true))
         .assert_cookie_present("typed_session");
     let seeded_payload = seeded.json();
     let id = &seeded_payload["id"];
@@ -134,8 +134,8 @@ async fn typed_session_and_facade_share_one_cookie_backed_store() {
     kept.assert_ok()
         .assert_json_path("id", id)
         .assert_json_path("token", token)
-        .assert_json_path("status", &json!("saved"))
-        .assert_json_path("temporary", &json!(false));
+        .assert_json_path("status", json!("saved"))
+        .assert_json_path("temporary", json!(false));
     let payload = kept.json();
     assert!(
         payload["previous_url"]
@@ -149,8 +149,8 @@ async fn typed_session_and_facade_share_one_cookie_backed_store() {
         .await;
     rotated
         .assert_ok()
-        .assert_json_path("cart", &json!(["first", null, "appended"]))
-        .assert_json_path("status", &json!("saved"));
+        .assert_json_path("cart", json!(["first", null, "appended"]))
+        .assert_json_path("status", json!("saved"));
     let rotated_payload = rotated.json();
     assert_ne!(&rotated_payload["id"], id);
     assert_ne!(&rotated_payload["token"], token);

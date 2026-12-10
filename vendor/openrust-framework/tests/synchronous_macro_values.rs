@@ -134,7 +134,7 @@ async fn real_http_can_use_owned_non_send_values_during_synchronous_macro_calls(
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&serde_json::json!({"file":true,"vite":true,"number":7}));
+        .assert_exact_json(serde_json::json!({"file":true,"vite":true,"number":7}));
 }
 #[tokio::test]
 async fn compiled_module_callbacks_keep_non_send_values_local_and_only_cache_inclusion_paths() {

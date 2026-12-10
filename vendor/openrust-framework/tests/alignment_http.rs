@@ -46,10 +46,10 @@ async fn request_fingerprint_preserves_registration_order_root_uri_and_automatic
         .unwrap();
     response
         .assert_ok()
-        .assert_json_path("ajax", &json!(true))
-        .assert_json_path("pjax", &json!(true))
-        .assert_json_path("prefetch", &json!(true))
-        .assert_json_path("agent", &json!("Alignment/1"))
+        .assert_json_path("ajax", json!(true))
+        .assert_json_path("pjax", json!(true))
+        .assert_json_path("prefetch", json!(true))
+        .assert_json_path("agent", json!("Alignment/1"))
         .assert_session_has("cart.total", 7)
         .assert_session_has("optional", Value::Null)
         .assert_session_missing("optional")
@@ -71,9 +71,9 @@ async fn request_fingerprint_preserves_registration_order_root_uri_and_automatic
     assert_eq!(data["fingerprint"], expected);
     let response = app.get("http://example.test/").await.unwrap();
     response
-        .assert_json_path("ajax", &json!(false))
-        .assert_json_path("pjax", &json!(false))
-        .assert_json_path("prefetch", &json!(false));
+        .assert_json_path("ajax", json!(false))
+        .assert_json_path("pjax", json!(false))
+        .assert_json_path("prefetch", json!(false));
     let expected = aws_lc_rs::digest::digest(
         &aws_lc_rs::digest::SHA1_FOR_LEGACY_USE_ONLY,
         b"GET|HEAD||/|",
@@ -83,7 +83,7 @@ async fn request_fingerprint_preserves_registration_order_root_uri_and_automatic
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    response.assert_json_path("fingerprint", &json!(expected));
+    response.assert_json_path("fingerprint", json!(expected));
     let request = Request::from_parts(http::Request::new(()).into_parts().0, Body::empty());
     assert!(request.fingerprint().is_err());
     for failure in [
@@ -103,7 +103,7 @@ async fn request_fingerprint_preserves_registration_order_root_uri_and_automatic
             response.assert_session_missing_input("optional");
         })),
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            response.assert_json_structure(&json!(["missing"]));
+            response.assert_json_structure(json!(["missing"]));
         })),
     ] {
         assert!(failure.is_err());
@@ -168,7 +168,7 @@ async fn prefetch_filters_previous_url_and_route_including_prerender() {
             .unwrap();
         response
             .assert_ok()
-            .assert_json_path("prefetch", &json!(prefetch))
+            .assert_json_path("prefetch", json!(prefetch))
             .assert_session_has(
                 "_previous.url",
                 json!(if prefetch {
@@ -215,8 +215,8 @@ async fn response_assertions_check_real_redirect_download_and_validation_respons
     let errors = app.get("/api/errors").await.unwrap();
     errors
         .assert_json_validation_errors(&["email"])
-        .assert_json_structure(&json!({"rows":{"*":["id"]}}))
-        .assert_json_path("rows.1.id", &json!(2));
+        .assert_json_structure(json!({"rows":{"*":["id"]}}))
+        .assert_json_path("rows.1.id", json!(2));
     for result in [
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             redirect.assert_redirect_to("/wrong");
@@ -269,7 +269,7 @@ async fn broad_accept_prefers_json_and_preserves_explicit_media_types() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("json", &json!(expected));
+        .assert_json_path("json", json!(expected));
     }
 }
 
@@ -311,7 +311,7 @@ async fn excluded_multipart_file_is_removed_from_both_validated_data_and_file_pr
     .await
     .unwrap()
     .assert_ok()
-    .assert_exact_json(&json!({"mode":"skip"}));
+    .assert_exact_json(json!({"mode":"skip"}));
 }
 
 #[tokio::test]
@@ -387,7 +387,7 @@ async fn streaming_body_is_opt_in_bounded_and_skips_form_method_override() {
             .await
             .unwrap();
         if path == "streaming-input" {
-            response.assert_ok().assert_json_path("body", &json!(form));
+            response.assert_ok().assert_json_path("body", json!(form));
         } else {
             response.assert_status(StatusCode::NO_CONTENT);
         }

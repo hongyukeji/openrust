@@ -40,6 +40,8 @@ Rust 1.95.0 运行 `cargo tree --locked -p openrust --target x86_64-unknown-linu
 
 基于 `851bbbf22` 移除 Scout、Chat 和 Reverb 测试对泛型 JSON 断言的 16 处多余借用。WSL2／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-scout -p openrust-chat -p openrust-reverb --test integration --test chat_boot --test user_auth_contract`，三个目标分别报告 22、3、1 项通过。实际覆盖 SQLite 搜索与原始分页、聊天公告持久化及 Reverb 认证会话回传。Scout 依赖向量数据库、Meilisearch、Typesense 和 PostgreSQL trigram 的测试按夹具条件跳过外部服务。全工作区格式检查通过。`cargo clippy --workspace --all-targets --keep-going --locked --offline -- -D warnings` 已越过这三个测试目标，仍报告 Pennant、根应用及框架测试诊断。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/scout-chat-reverb-*.log`。
 
+基于 `f6a5d2dc6` 按 Rust 1.95.0 的全仓诊断清理 238 处泛型 JSON 断言借用及 6 处其他测试诊断。WSL2 Linux x86_64 隔离候选的 `cargo clippy --workspace --all-targets --keep-going --locked --offline -- -D warnings` 通过。定向执行 `cargo test --locked --offline -p openrust-framework --test testing_request_builder --test test_response_auth --test request_languages --test sms_manager`，33 项通过，覆盖 HTTP 请求方法和正文、认证会话与 TCP 回访、语言协商和独立短信 Worker。证据见 `target/tmp/rel-v01-wsl/lr02-route-stack/full-assertions-*.log`。最终交付组合与平台验收仍归 REL-V01。
+
 ## 原生 Ubuntu x86_64 实机
 
 在 Ubuntu 24.04.3 LTS x86_64 主机上，以 `57bab2532` 的隔离源码和同一批 Docker 配置运行验收。Docker Engine 29.9.3、Compose 5.7.1、Buildx 0.39.0。Rust 1.94.0 原生 release 构建和 `linux/amd64` 运行镜像通过。

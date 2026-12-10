@@ -41,9 +41,9 @@ fn config(root: &Path, url: Option<String>) -> Result<BTreeMap<String, Value>, C
             ].into())
 }
 
-async fn verify_tables(
-    load: fn(&Path, &Environment) -> Result<BTreeMap<String, Value>, ConfigError>,
-) {
+type LoadConfig = fn(&Path, &Environment) -> Result<BTreeMap<String, Value>, ConfigError>;
+
+async fn verify_tables(load: LoadConfig) {
     let mut app =
         TestApp::create(|builder| builder.with_config(load).with_migrations(MIGRATIONS)).unwrap();
     app.artisan(["migrate", "--force"])

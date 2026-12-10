@@ -360,7 +360,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         .assert_status(422)
         .assert_json_validation_errors(&["handle"]);
     let signed_in = app.call(attempt("original-secret")).await.unwrap();
-    signed_in.assert_ok().assert_exact_json(&json!("0007"));
+    signed_in.assert_ok().assert_exact_json(json!("0007"));
     assert_eq!(count.0.load(Ordering::SeqCst), 1);
     let persisted = connection
         .table("native_members")
@@ -465,7 +465,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!("0007"));
+        .assert_exact_json(json!("0007"));
     app.call(visit(&url, session)).await.unwrap().assert_ok();
     app.call(post("/email/verification", session, json!({})))
         .await
@@ -484,7 +484,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!({"id":"0007","handle":"member"}));
+        .assert_exact_json(json!({"id":"0007","handle":"member"}));
     app.call(account(remember)).await.unwrap().assert_ok();
     let mut guarded = post("/password/guarded", session, json!({}));
     guarded
@@ -503,7 +503,7 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
     let updated = app.call(post("/password", &format!("{session}; {remember}"), json!({
         "current_password":"original-secret", "password":"new-secret","password_confirmation":"new-secret"
     }))).await.unwrap();
-    updated.assert_ok().assert_exact_json(&json!(true));
+    updated.assert_ok().assert_exact_json(json!(true));
     let stale_update = provider
         .update_password(&before, before.auth_password().unwrap())
         .await;

@@ -175,7 +175,7 @@ async fn typesense_indexes_and_searches_application_vectors() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!([1]));
+        .assert_exact_json(json!([1]));
     app.app()
         .scope(async {
             let hybrid = VectorListing::search("travel")
@@ -435,7 +435,7 @@ async fn typesense_searches_real_collections_through_artisan_and_http() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!(["a", "b"]));
+        .assert_exact_json(json!(["a", "b"]));
     app.app()
         .scope(async {
             let ordered = Listing::search("").order_by(Listing::priority.asc());

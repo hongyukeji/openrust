@@ -10,8 +10,10 @@ use openrust::{
 };
 use serde_json::json;
 
+type JobRecord = (JobId, String, String, u32, String);
+
 #[derive(Default)]
-struct Recorded(Mutex<Vec<(JobId, String, String, u32, String)>>);
+struct Recorded(Mutex<Vec<JobRecord>>);
 
 #[derive(Default)]
 struct MiddlewareEvents(Mutex<Vec<String>>);

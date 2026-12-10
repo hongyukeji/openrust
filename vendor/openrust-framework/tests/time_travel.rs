@@ -219,7 +219,7 @@ async fn exact_duration_and_moment_use_calendar_clock_and_native_queue_delay() -
         .get("/native-duration")
         .await?
         .assert_ok()
-        .assert_exact_json(&serde_json::json!({
+        .assert_exact_json(serde_json::json!({
             "month_seconds":2419200, "relative_seconds":300, "absolute_seconds":300,
             "same_deadline":true, "format":"5m"
         }));
@@ -251,7 +251,7 @@ async fn native_date_helpers_use_application_clock_and_calendar_timezone() -> Te
         .get("/native-dates")
         .await?
         .assert_ok()
-        .assert_exact_json(&serde_json::json!({
+        .assert_exact_json(serde_json::json!({
             "utc_yesterday":true, "local_today":true, "local_weekend":true, "today":true,
             "future":true,"past":true,"same_day":true,"inclusive":true,"seconds":14400,
             "days":1,"hours":23,"minutes":1380,"relative":"4 hours ago","compact":"4h ago",
@@ -278,10 +278,10 @@ async fn application_time_travel_works_before_boot_and_across_http() -> TestResu
         .freeze_second();
     second.app().travel_to(Timestamp::UNIX_EPOCH).freeze_time();
     let (left, right) = tokio::join!(first.get("/native-clock"), second.get("/native-clock"));
-    left?.assert_ok().assert_exact_json(&serde_json::json!({
+    left?.assert_ok().assert_exact_json(serde_json::json!({
         "timestamp":"2026-02-28T23:00:00Z","utc":true,"date":"2026-02-28","next":"2026-03-28"
     }));
-    right?.assert_ok().assert_exact_json(&serde_json::json!({
+    right?.assert_ok().assert_exact_json(serde_json::json!({
         "timestamp":"1970-01-01T00:00:00Z","utc":true,"date":"1970-01-01","next":"1970-02-01"
     }));
     let bad_time = Timestamp::from_second(-1)?;
@@ -320,10 +320,10 @@ async fn native_application_clock_is_utc_and_uses_the_existing_test_clock() -> T
     first.travel_to(instant("2026-01-31T23:59:59Z"));
     second.travel_to(instant("2026-10-05T03:00:00Z"));
     let (left, right) = tokio::join!(first.get("/native-clock"), second.get("/native-clock"));
-    left?.assert_ok().assert_exact_json(&serde_json::json!({
+    left?.assert_ok().assert_exact_json(serde_json::json!({
         "timestamp":"2026-01-31T23:59:59Z", "utc":true, "date":"2026-01-31", "next":"2026-02-28"
     }));
-    right?.assert_ok().assert_exact_json(&serde_json::json!({
+    right?.assert_ok().assert_exact_json(serde_json::json!({
         "timestamp":"2026-10-05T03:00:00Z", "utc":true, "date":"2026-10-05", "next":"2026-11-05"
     }));
     first
@@ -363,11 +363,11 @@ async fn fixture_time_is_visible_to_http_artisan_and_model_timestamps() -> TestR
     .await?;
     second.travel_to(instant("2024-11-19T01:00:00Z"));
     let (left, right) = tokio::join!(first.get("/clock"), second.get("/clock"));
-    left?.assert_ok().assert_exact_json(&serde_json::json!([
+    left?.assert_ok().assert_exact_json(serde_json::json!([
         "2024-03-09T12:00:00.123456-05:00",
         "2024-03-09T00:00:00-05:00"
     ]));
-    right?.assert_ok().assert_exact_json(&serde_json::json!([
+    right?.assert_ok().assert_exact_json(serde_json::json!([
         "2024-11-18T20:00:00-05:00",
         "2024-11-18T00:00:00-05:00"
     ]));
@@ -398,7 +398,7 @@ async fn fixture_time_is_visible_to_http_artisan_and_model_timestamps() -> TestR
         .get("/stamp")
         .await?
         .assert_ok()
-        .assert_exact_json(&serde_json::json!([
+        .assert_exact_json(serde_json::json!([
             "2024-03-10 12:00:00",
             "2024-03-10 12:00:00"
         ]));

@@ -193,7 +193,7 @@ async fn real_http_consumer_uses_same_clock_and_returns_safe_failure_without_cha
         .unwrap()
         .assert_ok()
         .assert_exact_json(
-            &json!({"time_text":"12:34:00","normalized":"2024-03-01","safe_failed":true,"midnight":"2024-03-10 00:00:00"}),
+            json!({"time_text":"12:34:00","normalized":"2024-03-01","safe_failed":true,"midnight":"2024-03-10 00:00:00"}),
         );
     App::set_facade_application(Some(app.app()), async {
         assert!(Date::is_strict_mode_enabled().unwrap());

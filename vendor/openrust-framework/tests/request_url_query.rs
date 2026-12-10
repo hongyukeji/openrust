@@ -49,21 +49,21 @@ async fn route_builds_query_urls_from_ordered_pairs_and_preserves_existing_facad
     response.assert_ok();
     response.assert_json_path(
         "sorted",
-        &json!(format!("{base}?{QUERY}&sort=name&dir=desc")),
+        json!(format!("{base}?{QUERY}&sort=name&dir=desc")),
     );
     response.assert_json_path(
         "replaced",
-        &json!(format!(
+        json!(format!(
             "{base}?tag=a&filters%5Brole%5D=admin&tag=b&filters.role=raw&page=4"
         )),
     );
     response.assert_json_path(
         "removed",
-        &json!(format!("{base}?tag=a&tag=b&filters.role=raw")),
+        json!(format!("{base}?tag=a&tag=b&filters.role=raw")),
     );
     response.assert_json_path(
         "dropped_tag",
-        &json!(format!(
+        json!(format!(
             "{base}?filters%5Brole%5D=admin&filters.role=raw&page=3"
         )),
     );
@@ -99,7 +99,7 @@ async fn route_builds_query_urls_from_ordered_pairs_and_preserves_existing_facad
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("removed", &json!("https://example.test:8443/api/users"));
+        .assert_json_path("removed", json!("https://example.test:8443/api/users"));
 }
 
 #[test]

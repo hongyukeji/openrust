@@ -681,8 +681,8 @@ async fn typed_auth_uses_real_session_validation_login_remember_and_logout() {
     .unwrap();
     validate
         .assert_ok()
-        .assert_json_path("user", &json!("001"))
-        .assert_json_path("logged_in", &json!(false))
+        .assert_json_path("user", json!("001"))
+        .assert_json_path("logged_in", json!(false))
         .assert_guest();
 
     let rejected = post_web(
@@ -697,7 +697,7 @@ async fn typed_auth_uses_real_session_validation_login_remember_and_logout() {
         .assert_status(422)
         .assert_json_path(
             "errors.email.0",
-            &json!("These credentials do not match our records."),
+            json!("These credentials do not match our records."),
         )
         .assert_guest();
 
@@ -741,14 +741,14 @@ async fn typed_auth_uses_real_session_validation_login_remember_and_logout() {
     .await
     .unwrap()
     .assert_ok()
-    .assert_json_path("id", &json!("001"))
-    .assert_json_path("check", &json!(true))
-    .assert_json_path("user", &json!("001"));
+    .assert_json_path("id", json!("001"))
+    .assert_json_path("check", json!(true))
+    .assert_json_path("user", json!("001"));
     app.get("/typed/user")
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("check", &json!(false))
+        .assert_json_path("check", json!(false))
         .assert_guest();
 
     for (password, cookie, matches) in [
@@ -766,7 +766,7 @@ async fn typed_auth_uses_real_session_validation_login_remember_and_logout() {
         .unwrap();
         response
             .assert_ok()
-            .assert_json_path("matches", &json!(matches));
+            .assert_json_path("matches", json!(matches));
         assert!(response.session("auth.password_confirmed_at").is_none());
     }
 

@@ -381,7 +381,7 @@ async fn real_http_uses_strict_and_lazy_defaults_and_reports_existing_wrong_type
         )
     })
     .unwrap();
-    app.get("/configuration").await.unwrap().assert_ok().assert_exact_json(&json!({"name":"Configured","missing":99,"many":{"app.name":"Configured","missing":42},"default_calls":1,"number":7,"flag":false}));
+    app.get("/configuration").await.unwrap().assert_ok().assert_exact_json(json!({"name":"Configured","missing":99,"many":{"app.name":"Configured","missing":42},"default_calls":1,"number":7,"flag":false}));
     let response = app
         .call(
             http::Request::get("/invalid")

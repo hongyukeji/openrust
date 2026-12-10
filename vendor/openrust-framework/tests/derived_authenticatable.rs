@@ -191,7 +191,7 @@ async fn derived_user_reaches_the_actual_authentication_extractors() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!({
+        .assert_exact_json(json!({
             "native":"0007", "guard":"0007", "handle":"fixture", "verified":true,
         }));
 }

@@ -169,7 +169,7 @@ async fn typed_request_guards_cache_per_type_and_isolate_applications() {
         one.call(request("GET", "/api/current", Some("one"))),
         two.call(request("GET", "/api/current", Some("one"))),
     );
-    left.unwrap().assert_ok().assert_exact_json(&json!({
+    left.unwrap().assert_ok().assert_exact_json(json!({
         "account":"0007","operator":13,"auth":"0007",
     }));
     right.unwrap().assert_status(401);
@@ -192,7 +192,7 @@ async fn typed_request_guards_cache_per_type_and_isolate_applications() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!("0007"));
+        .assert_exact_json(json!("0007"));
     two.call(request("GET", "/api/current", Some("two")))
         .await
         .unwrap()

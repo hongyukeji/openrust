@@ -100,21 +100,21 @@ async fn multipart_uploads_use_real_files_fields_and_preserve_the_request_on_red
     variant
         .unwrap()
         .assert_ok()
-        .assert_json_path("title", &json!("Other title"))
-        .assert_json_path("avatar.detected", &json!("png"))
-        .assert_json_path("files.1.body", &json!(b"root\0file".as_slice()));
+        .assert_json_path("title", json!("Other title"))
+        .assert_json_path("avatar.detected", json!("png"))
+        .assert_json_path("files.1.body", json!(b"root\0file".as_slice()));
     response
         .unwrap()
         .assert_ok()
-        .assert_json_path("title", &json!("Ada & Lin"))
-        .assert_json_path("method", &json!("POST"))
-        .assert_json_path("avatar.name", &json!("avatar.png"))
-        .assert_json_path("avatar.type", &json!("image/png"))
-        .assert_json_path("avatar.detected", &json!("png"))
-        .assert_json_path("files.0.size", &json!(1024))
-        .assert_json_path("files.1.name", &json!("报告.bin"))
-        .assert_json_path("files.1.type", &json!("application/octet-stream"))
-        .assert_json_path("files.1.body", &json!(b"root\0file".as_slice()));
+        .assert_json_path("title", json!("Ada & Lin"))
+        .assert_json_path("method", json!("POST"))
+        .assert_json_path("avatar.name", json!("avatar.png"))
+        .assert_json_path("avatar.type", json!("image/png"))
+        .assert_json_path("avatar.detected", json!("png"))
+        .assert_json_path("files.0.size", json!(1024))
+        .assert_json_path("files.1.name", json!("报告.bin"))
+        .assert_json_path("files.1.type", json!("application/octet-stream"))
+        .assert_json_path("files.1.body", json!(b"root\0file".as_slice()));
 }
 
 #[tokio::test]
@@ -125,7 +125,7 @@ async fn attached_files_exercise_typed_validation_and_report_preparation_errors(
         .attach("avatar", Attachment::fake_image("avatar.png", 2, 3))
         .await
         .assert_ok()
-        .assert_json_path("type", &json!("png"));
+        .assert_json_path("type", json!("png"));
     app.post("/upload/avatar")
         .header("accept", "application/json")
         .attach(

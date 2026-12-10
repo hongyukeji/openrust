@@ -458,6 +458,6 @@ async fn discovered_policies_authorize_real_http_in_independent_applications() {
     allowed
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!({"allowed":true}));
+        .assert_exact_json(json!({"allowed":true}));
     denied.unwrap().assert_forbidden();
 }

@@ -107,7 +107,7 @@ async fn request_date_resets_only_named_timezones_from_the_input() -> TestResult
         app.get(&uri(input, Some(format), Some("Asia/Tokyo")))
             .await?
             .assert_ok()
-            .assert_exact_json(&serde_json::json!(format!(
+            .assert_exact_json(serde_json::json!(format!(
                 "2024-04-03 00:00:00.000000 {expected}"
             )));
     }
@@ -218,17 +218,17 @@ async fn relative_request_dates_restore_the_previous_clock_and_follow_explicit_t
     let (left, right) = tokio::join!(first.get(&request), second.get(&request));
     left?
         .assert_ok()
-        .assert_exact_json(&serde_json::json!("2025-01-01 00:00:00.000000 +00:00 UTC"));
+        .assert_exact_json(serde_json::json!("2025-01-01 00:00:00.000000 +00:00 UTC"));
     right?
         .assert_ok()
-        .assert_exact_json(&serde_json::json!("2020-02-29 00:00:00.000000 +00:00 UTC"));
+        .assert_exact_json(serde_json::json!("2020-02-29 00:00:00.000000 +00:00 UTC"));
     first
         .travel_to_for(date("2024-03-10T06:30:00Z"), async |app, _| {
             let request = uri("tomorrow", None, Some("America/New_York"));
             app.get(&request)
                 .await?
                 .assert_ok()
-                .assert_exact_json(&serde_json::json!(
+                .assert_exact_json(serde_json::json!(
                     "2024-03-11 00:00:00.000000 -04:00 America/New_York"
                 ));
             Ok(())
@@ -238,7 +238,7 @@ async fn relative_request_dates_restore_the_previous_clock_and_follow_explicit_t
         .get(&request)
         .await?
         .assert_ok()
-        .assert_exact_json(&serde_json::json!("2025-01-01 00:00:00.000000 +00:00 UTC"));
+        .assert_exact_json(serde_json::json!("2025-01-01 00:00:00.000000 +00:00 UTC"));
     Ok(())
 }
 

@@ -105,7 +105,7 @@ async fn test_environment_obeys_layers_and_uses_an_isolated_key_and_kernel() {
     );
 
     let second_response = MakesHttpRequests::get(&second, "/configuration").await;
-    second_response.assert_json_path("settings.layer", &json!("two"));
+    second_response.assert_json_path("settings.layer", json!("two"));
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
         .unwrap();
@@ -184,18 +184,18 @@ async fn explicit_snapshots_bypass_files_and_share_no_process_mutations() {
         .unwrap();
     MakesHttpRequests::get(&snapshot, "/configuration")
         .await
-        .assert_json_path("env", &json!("staging"))
-        .assert_json_path("name", &json!("new"))
-        .assert_json_path("settings.layer", &json!("local"))
+        .assert_json_path("env", json!("staging"))
+        .assert_json_path("name", json!("new"))
+        .assert_json_path("settings.layer", json!("local"))
         .assert_json_path("settings.process", &Value::Null);
     MakesHttpRequests::get(&fallback, "/configuration")
         .await
-        .assert_json_path("env", &json!("testing"))
-        .assert_json_path("name", &json!("fallback-file"));
+        .assert_json_path("env", json!("testing"))
+        .assert_json_path("name", json!("fallback-file"));
     MakesHttpRequests::get(&inherited, "/configuration")
         .await
-        .assert_json_path("name", &json!("fallback-file"))
-        .assert_json_path("settings.layer", &json!("inherited-local"));
+        .assert_json_path("name", json!("fallback-file"))
+        .assert_json_path("settings.layer", json!("inherited-local"));
     assert_eq!(std::env::var_os("PROBE_OVERRIDE"), original);
     assert_eq!(
         fallback

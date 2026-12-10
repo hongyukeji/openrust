@@ -111,8 +111,8 @@ async fn confirmation_of_a_transformed_field_uses_the_same_normalization() {
         response.assert_status(status);
         if status == 200 {
             response
-                .assert_json_path("email", &json!("taylor@example.test"))
-                .assert_json_path("codes", &json!(["BR", "Ö"]));
+                .assert_json_path("email", json!("taylor@example.test"))
+                .assert_json_path("codes", json!(["BR", "Ö"]));
         } else {
             assert!(response.json()["errors"]["email"].is_array());
         }
@@ -128,7 +128,7 @@ async fn confirmation_of_a_transformed_field_uses_the_same_normalization() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("codes", &json!(["BR"]));
+        .assert_json_path("codes", json!(["BR"]));
 }
 
 #[openrust::input]
@@ -177,13 +177,13 @@ async fn generic_transform_types_bind_in_real_request_consumers() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("value", &json!("ÖA"))
-        .assert_json_path("children.0.value", &json!("SSB"));
+        .assert_json_path("value", json!("ÖA"))
+        .assert_json_path("children.0.value", json!("SSB"));
     app.get("/api/search-query?query=OPEN")
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("query", &json!("open"));
+        .assert_json_path("query", json!("open"));
 }
 
 #[openrust::input]
@@ -240,7 +240,7 @@ async fn dynamic_confirmed_uses_field_transformation_for_nested_values() {
         let response = app.call(request).await.unwrap();
         response.assert_status(status);
         if status == 200 {
-            response.assert_json_path("code", &json!("JÖ"));
+            response.assert_json_path("code", json!("JÖ"));
         } else {
             let errors = response.json();
             assert!(errors["errors"]["recipients.0.code"].is_array());
@@ -298,7 +298,7 @@ async fn confirmed_values_are_decoded_as_the_field_type() {
         let response = app.call(request).await.unwrap();
         response.assert_status(status);
         if status == 200 {
-            response.assert_json_path("count", &json!(42));
+            response.assert_json_path("count", json!(42));
         } else {
             response.assert_json_validation_errors(&["count"]);
         }

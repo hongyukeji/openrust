@@ -249,13 +249,13 @@ async fn actual_kernel_consumers_negotiate_without_changing_application_locale()
         .unwrap();
     response
         .assert_ok()
-        .assert_json_path("languages", &json!(["fr-CA", "en"]))
-        .assert_json_path("preferred", &json!("fr-FR"))
-        .assert_json_path("application_locale", &json!("en"));
+        .assert_json_path("languages", json!(["fr-CA", "en"]))
+        .assert_json_path("preferred", json!("fr-FR"))
+        .assert_json_path("application_locale", json!("en"));
     app.get("http://example.test/languages")
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("languages", &json!([]))
-        .assert_json_path("preferred", &json!("en"));
+        .assert_json_path("languages", json!([]))
+        .assert_json_path("preferred", json!("en"));
 }

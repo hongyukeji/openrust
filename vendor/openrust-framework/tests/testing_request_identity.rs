@@ -226,8 +226,8 @@ async fn synthetic_identity_reaches_typed_and_legacy_consumers_without_login() {
     first
         .assert_ok()
         .assert_guest()
-        .assert_json_path("id", &json!(17))
-        .assert_json_path("cart", &json!({"item":"item","quantity":2}));
+        .assert_json_path("id", json!(17))
+        .assert_json_path("cart", json!({"item":"item","quantity":2}));
     MakesHttpRequests::get(app, "/identity/web")
         .with_cookies_from(&first)
         .header("accept", "application/json")
@@ -246,8 +246,8 @@ async fn synthetic_identity_reaches_typed_and_legacy_consumers_without_login() {
     let left = MakesHttpRequests::get(app, "/api/identity/api").acting_as(&user);
     let right = MakesHttpRequests::get(app, "/api/identity/api").acting_as(&other);
     let (left, right) = tokio::join!(left.send(), right.send());
-    left.unwrap().assert_exact_json(&json!(17));
-    right.unwrap().assert_exact_json(&json!(99));
+    left.unwrap().assert_exact_json(json!(17));
+    right.unwrap().assert_exact_json(json!(99));
 }
 
 #[tokio::test]
@@ -281,8 +281,8 @@ async fn redirect_replays_the_test_actor_but_does_not_reseed_the_session() {
     response
         .assert_ok()
         .assert_guest()
-        .assert_json_path("id", &json!(17))
-        .assert_json_path("cart", &json!({"quantity":3}));
+        .assert_json_path("id", json!(17))
+        .assert_json_path("cart", json!({"quantity":3}));
     assert!(response.session("cart.item").is_none());
 }
 
@@ -300,8 +300,8 @@ async fn cloned_requests_preserve_the_test_actor_with_independent_session_preset
         response
             .assert_ok()
             .assert_guest()
-            .assert_json_path("id", &json!(17))
-            .assert_json_path("cart", &json!({"quantity":quantity}));
+            .assert_json_path("id", json!(17))
+            .assert_json_path("cart", json!({"quantity":quantity}));
         assert!(response.session("cart.item").is_none());
     }
 }

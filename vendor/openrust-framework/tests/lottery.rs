@@ -11,7 +11,7 @@ async fn application_draws_are_shared_across_http_and_isolated_between_apps() {
         lottery::Lottery as Draw,
         testing::{MakesHttpRequests, TestApp},
     };
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     const NEVER: Draw = Draw::odds(0, 1);
     const ALWAYS: Draw = Draw::odds(1, 1);

@@ -264,7 +264,7 @@ async fn password_changes_keep_the_current_device_and_revoke_the_other_device() 
     updated
         .assert_ok()
         .assert_authenticated()
-        .assert_exact_json(&json!(true));
+        .assert_exact_json(json!(true));
     assert_ne!(updated.session("_token"), first.session("_token"));
     assert_ne!(session_cookie(&updated), session_cookie(&first));
     assert_ne!(
@@ -493,7 +493,7 @@ async fn configures_existing_provider_pipeline_with_the_compiled_model() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("id", &json!(7));
+        .assert_json_path("id", json!(7));
 
     let legacy = app
         .call(
@@ -515,7 +515,7 @@ async fn configures_existing_provider_pipeline_with_the_compiled_model() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("id", &json!(7));
+        .assert_json_path("id", json!(7));
 
     let new_hash = hasher
         .make(b"new-fixture-password", &HashOptions::default())
@@ -537,7 +537,7 @@ async fn configures_existing_provider_pipeline_with_the_compiled_model() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("id", &json!(7));
+        .assert_json_path("id", json!(7));
 }
 
 #[tokio::test]

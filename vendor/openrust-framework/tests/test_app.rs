@@ -155,18 +155,18 @@ async fn selects_local_testing_environment_on_http_and_artisan_first_boot()
     );
     http?
         .assert_ok()
-        .assert_exact_json(&json!({"label": "first"}));
+        .assert_exact_json(json!({"label": "first"}));
     artisan
         .assert_successful()
         .expects_output("  app.label  second");
     second
         .get("/fixture")
         .await?
-        .assert_exact_json(&json!({"label": "second"}));
+        .assert_exact_json(json!({"label": "second"}));
     fallback
         .get("/fixture")
         .await?
-        .assert_exact_json(&json!({"label": "fallback"}));
+        .assert_exact_json(json!({"label": "fallback"}));
     for fixture in [&first, &second, &fallback] {
         assert_eq!(
             fixture.app().config()?.get("app.env"),
@@ -210,7 +210,7 @@ async fn dispatches_http_and_captures_artisan_output_without_leaking_state()
         .await?
         .assert_ok()
         .assert_header("content-type", "application/json")
-        .assert_exact_json(&json!({"fixture": true}));
+        .assert_exact_json(json!({"fixture": true}));
     fixture.get("/fixture").await?.assert_ok();
 
     let command = fixture.artisan(["fixture:probe"]).await;
@@ -877,7 +877,7 @@ async fn relative_test_requests_use_configured_origin_and_preserve_absolute_addr
         app.get(relative)
             .await
             .unwrap()
-            .assert_json_path("uri", &json!(expected));
+            .assert_json_path("uri", json!(expected));
         app.call(
             http::Request::get("https://absolute.test/probe?x=2")
                 .body(Body::empty())
@@ -885,6 +885,6 @@ async fn relative_test_requests_use_configured_origin_and_preserve_absolute_addr
         )
         .await
         .unwrap()
-        .assert_json_path("uri", &json!("https://absolute.test/probe?x=2"));
+        .assert_json_path("uri", json!("https://absolute.test/probe?x=2"));
     }
 }

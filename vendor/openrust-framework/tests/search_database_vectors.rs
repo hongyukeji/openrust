@@ -169,7 +169,7 @@ async fn database_vectors_are_written_and_ranked_through_application_entrypoints
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!([1, 2]));
+        .assert_exact_json(json!([1, 2]));
     app.app()
         .scope(async {
             let semantic = Note::search("travel").semantic().min_similarity(0.75);
@@ -219,5 +219,5 @@ async fn database_vectors_are_written_and_ranked_through_application_entrypoints
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!([1, 2]));
+        .assert_exact_json(json!([1, 2]));
 }

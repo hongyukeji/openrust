@@ -164,10 +164,10 @@ async fn concurrent_http_applications_and_real_artisan_read_current_configuratio
     let (one, two) = tokio::join!(first.get("/macro"), second.get("/macro"));
     one.unwrap()
         .assert_ok()
-        .assert_exact_json(&json!({"label":"first"}));
+        .assert_exact_json(json!({"label":"first"}));
     two.unwrap()
         .assert_ok()
-        .assert_exact_json(&json!({"label":"second"}));
+        .assert_exact_json(json!({"label":"second"}));
     first
         .artisan(["fixture:config-macro"])
         .await

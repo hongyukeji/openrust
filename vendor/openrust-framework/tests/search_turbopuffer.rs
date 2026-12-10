@@ -368,7 +368,7 @@ async fn turbopuffer_uses_http_namespace_requests_from_application_and_artisan()
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!({"ids":[2,1], "total":10000}));
+        .assert_exact_json(json!({"ids":[2,1], "total":10000}));
     let start = fixture.requests.lock().unwrap().len();
     app.app()
         .scope(async {

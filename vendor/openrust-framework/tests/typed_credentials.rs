@@ -139,13 +139,13 @@ async fn native_credentials_use_the_active_hasher_and_round_trip_in_text_columns
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!({"id":1}));
+        .assert_exact_json(json!({"id":1}));
     for (input, expected) in [(&password, true), (&"wrong".to_string(), false)] {
         app.call(post("/verify", input))
             .await
             .unwrap()
             .assert_ok()
-            .assert_exact_json(&json!({
+            .assert_exact_json(json!({
                 "matches":expected,"needs_rehash":false,"rejects_malformed":true
             }));
     }

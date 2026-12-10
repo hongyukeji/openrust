@@ -1593,8 +1593,8 @@ async fn workflow_public_start_and_resume_dispatch_through_queue() {
     app.get("/workflow-start")
         .await
         .unwrap()
-        .assert_json_path("status", &json!("completed"))
-        .assert_json_path("output", &json!(42));
+        .assert_json_path("status", json!("completed"))
+        .assert_json_path("output", json!(42));
 }
 
 #[derive(openrust::queue::Queueable)]
@@ -1708,8 +1708,8 @@ async fn workflow_advance_replays_steps_and_waits_in_http_consumer() {
     app.get("/workflow-advance")
         .await
         .unwrap()
-        .assert_json_path("status", &json!("completed"))
-        .assert_json_path("output", &json!(42));
+        .assert_json_path("status", json!("completed"))
+        .assert_json_path("output", json!(42));
 }
 
 #[tokio::test]
@@ -1781,8 +1781,8 @@ async fn workflow_public_operations_read_and_cancel_a_waiting_run_over_http() {
     app.get("/workflow-operations")
         .await
         .unwrap()
-        .assert_json_path("status", &json!("cancelled"))
-        .assert_json_path("error", &json!("declined"));
+        .assert_json_path("status", json!("cancelled"))
+        .assert_json_path("error", json!("declined"));
 }
 
 fn run(id: RunId, at: Timestamp) -> NewRun {
@@ -1998,7 +1998,7 @@ async fn memory_store_is_shared_by_application_http_consumers() {
     app.get("/count")
         .await
         .unwrap()
-        .assert_json_path("count", &json!(1));
+        .assert_json_path("count", json!(1));
 }
 
 #[tokio::test]
@@ -2043,7 +2043,7 @@ async fn named_store_is_resolved_lazily_and_shared_by_http_consumers() {
     app.get("/count-named")
         .await
         .unwrap()
-        .assert_json_path("count", &json!(1))
-        .assert_json_path("other", &json!(0));
+        .assert_json_path("count", json!(1))
+        .assert_json_path("other", json!(0));
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }

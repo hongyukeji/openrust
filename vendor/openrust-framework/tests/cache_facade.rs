@@ -412,8 +412,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
         Cache::put("clock-value", &value, 10.seconds())
             .await
             .map_err(http_error)?;
-        let until =
-            SystemTime::try_from("2026-10-12T12:00:10Z".parse::<Timestamp>().unwrap()).unwrap();
+        let until = SystemTime::from("2026-10-12T12:00:10Z".parse::<Timestamp>().unwrap());
         Cache::put("clock-absolute", &value, Ttl::Until(until))
             .await
             .map_err(http_error)?;

@@ -164,7 +164,7 @@ async fn http_unset_keeps_null_presence_and_restores_request_scoped_locale() {
             .await
             .unwrap()
             .assert_ok()
-            .assert_exact_json(&json!({"exists":true,"value":null}));
+            .assert_exact_json(json!({"exists":true,"value":null}));
         assert_eq!(
             app.app().config().unwrap().get("app.locale"),
             Some(json!("en"))

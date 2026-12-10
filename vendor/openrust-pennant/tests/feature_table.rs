@@ -134,7 +134,7 @@ async fn testing_defaults_to_application_local_memory_without_a_database() {
         .await
         .unwrap()
         .assert_ok()
-        .assert_exact_json(&json!(true));
+        .assert_exact_json(json!(true));
     assert_eq!(
         app.app()
             .config()

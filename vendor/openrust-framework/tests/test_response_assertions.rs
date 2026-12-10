@@ -550,7 +550,7 @@ async fn json_assertions_preserve_scalar_root_values() {
         response.assert_exact_json([42]);
     });
     fails(&response, |response| {
-        response.assert_exact_json(&serde_json::json!(43));
+        response.assert_exact_json(serde_json::json!(43));
     });
     fails(&response, |response| {
         response.assert_similar_json([42]);
@@ -1906,7 +1906,7 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         .await
         .unwrap()
         .assert_ok()
-        .assert_json_path("email", &serde_json::json!("ada@example.test"))
+        .assert_json_path("email", serde_json::json!("ada@example.test"))
         .assert_json_path_where("email", |email: String| email == "ada@example.test")
         .assert_json_missing_path("absent")
         .assert_session_missing_input("email")

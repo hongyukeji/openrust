@@ -160,7 +160,7 @@ async fn native_error_uses_the_real_http_boundary() {
         .header("accept", "application/json")
         .await
         .assert_status(409)
-        .assert_json_path("message", &json!("资源版本已变化"));
+        .assert_json_path("message", json!("资源版本已变化"));
     MakesHttpRequests::get(app, "/error/private")
         .header("accept", "application/json")
         .await
@@ -176,12 +176,12 @@ async fn native_error_uses_the_real_http_boundary() {
         .header("accept", "application/json")
         .await
         .assert_status(409)
-        .assert_json_path("message", &json!("Report 42 is already queued"));
+        .assert_json_path("message", json!("Report 42 is already queued"));
     MakesHttpRequests::get(app, "/error/paused")
         .header("accept", "application/json")
         .await
         .assert_status(503)
-        .assert_json_path("message", &json!("维护中"))
+        .assert_json_path("message", json!("维护中"))
         .assert_header("retry-after", "30");
 }
 
@@ -211,7 +211,7 @@ async fn registered_status_precedes_derived_status_and_preserves_explicit_status
         .header("accept", "application/json")
         .await
         .assert_status(410)
-        .assert_json_path("message", &json!("资源版本已变化"));
+        .assert_json_path("message", json!("资源版本已变化"));
     MakesHttpRequests::get(application.app(), "/error/explicit")
         .header("accept", "application/json")
         .await
@@ -242,7 +242,7 @@ async fn debug_response_shows_application_context() {
         .header("accept", "application/json")
         .await
         .assert_status(500)
-        .assert_json_path("message", &json!("读报表失败: 内部服务凭据查找失败"));
+        .assert_json_path("message", json!("读报表失败: 内部服务凭据查找失败"));
 }
 
 #[tokio::test]
@@ -299,20 +299,20 @@ async fn native_debug_diagnostics_include_type_and_origin_in_json() {
         .header("accept", "application/json")
         .await
         .assert_status(500)
-        .assert_json_path("error", &json!(std::any::type_name::<PrivateFailure>()))
+        .assert_json_path("error", json!(std::any::type_name::<PrivateFailure>()))
         .assert_json_path_where("file", |file: String| {
             file.ends_with("tests/native_error.rs")
         })
         .assert_json_path_where("line", |line: u64| line > 0)
-        .assert_json_path("causes.0", &json!("内部服务凭据查找失败"));
+        .assert_json_path("causes.0", json!("内部服务凭据查找失败"));
 
     MakesHttpRequests::get(fixture.app(), "/api/diagnostics")
         .header("accept", "application/json")
         .await
         .assert_status(500)
-        .assert_json_path("success", &json!(false))
-        .assert_json_path("error", &json!(std::any::type_name::<PrivateFailure>()))
-        .assert_json_path("causes.0", &json!("内部服务凭据查找失败"));
+        .assert_json_path("success", json!(false))
+        .assert_json_path("error", json!(std::any::type_name::<PrivateFailure>()))
+        .assert_json_path("causes.0", json!("内部服务凭据查找失败"));
 }
 
 #[tokio::test]
@@ -366,7 +366,7 @@ async fn failed_native_renderer_reports_view_and_keeps_the_original_exception() 
         .header("accept", "application/json")
         .await
         .assert_status(500)
-        .assert_exact_json(&json!({"message": "Server Error"}))
+        .assert_exact_json(json!({"message": "Server Error"}))
         .assert_header("x-original-error", "private")
         .assert_header("x-origin", "kept")
         .assert_error::<PrivateFailure>()
@@ -409,7 +409,7 @@ async fn failed_native_responder_uses_default_response_without_reentering_the_ca
         .header("accept", "application/json")
         .await
         .assert_status(500)
-        .assert_exact_json(&json!({"message": "Server Error"}))
+        .assert_exact_json(json!({"message": "Server Error"}))
         .assert_header("x-origin", "kept")
         .assert_error::<PrivateFailure>()
         .assert_reported::<openrust::view::ViewError>();
@@ -494,7 +494,7 @@ async fn exception_files_keep_the_original_error_and_use_the_served_body_headers
             .header("accept", "application/json")
             .await
             .assert_status(404)
-            .assert_exact_json(&json!({"message": "Not Found"}))
+            .assert_exact_json(json!({"message": "Not Found"}))
             .assert_header_missing("content-encoding")
             .assert_header_missing("content-range")
             .assert_error::<PrivateFailure>();
