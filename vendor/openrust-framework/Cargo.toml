@@ -14,6 +14,7 @@ name = "openrust"
 
 [features]
 inertia = ["dep:inertia"]
+minijinja = ["dep:minijinja"]
 sanctum = []
 
 [dependencies]
@@ -93,6 +94,7 @@ jxl-oxide = { version = "=0.12.6", default-features = false, features = ["image"
 lettre = { version = "=0.11.24", default-features = false, features = ["builder", "pool", "smtp-transport", "tokio1-rustls-tls", "rustls-native-certs"] }
 md-5 = { version = "=0.11.0", default-features = false }
 mime_guess = "2.0.5"
+minijinja = { version = "=2.24.0", features = ["loader", "json", "urlencode", "loop_controls", "preserve_order"], optional = true }
 multer = "3.1.0"
 oxideav-jpegxl = { git = "https://github.com/OxideAV/oxideav-jpegxl.git", rev = "1c2f5a86a052752b0e8181f842a9d4e3460ec0e5", default-features = false }
 oxideav-heif = { version = "=0.0.13", default-features = false, features = ["registry"] }

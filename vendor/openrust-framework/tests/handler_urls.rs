@@ -49,6 +49,106 @@ async fn missing() -> &'static str {
     "missing"
 }
 
+mod public_pages {
+    pub(super) async fn show() -> &'static str {
+        "public page"
+    }
+}
+
+mod admin_pages {
+    pub(super) async fn show() -> &'static str {
+        "admin page"
+    }
+}
+
+const JINJA_LINKS: &str = r#"{% include "layouts.link" %}"#;
+
+fn template_routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/articles/{post:slug}", public_pages::show)?;
+    router.get("/admin/articles/{post}", admin_pages::show)?;
+    router.get("/template-links", || async {
+        openrust::view::view("links", json!({"post": {"id": 12, "slug": "Red Fox"}}))
+    })?;
+    router.get("/blade-links", || async {
+        openrust::view::view("blade-links", json!({"name": "Taylor"}))
+    })?;
+    router.get("/template-error/{case}", |request: Request| async move {
+        let name = match request.route("case") {
+            Some("ambiguous") => "ambiguous",
+            Some("missing-field") => "missing-field",
+            _ => "missing-handler",
+        };
+        openrust::view::view(name, ())
+    })?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn html_templates_generate_handler_urls_when_enabled() {
+    let directory = tempfile::tempdir().unwrap();
+    let views = directory.path().join("resources/views");
+    std::fs::create_dir_all(views.join("layouts")).unwrap();
+    for (name, template) in [
+        ("links.html", JINJA_LINKS),
+        (
+            "layouts/link.html",
+            r#"{{ route("public_pages::show", post, tab="a b", sort=2) }}|{{ route("admin_pages::show", post=post) }}"#,
+        ),
+        ("layouts/link.blade.html", "Blade layout"),
+        ("blade-links.blade.html", "Hello {{ $name }}"),
+        ("blade-links.html", "HTML fallback"),
+        ("ambiguous.html", r#"{{ route("show", 12) }}"#),
+        (
+            "missing-field.html",
+            r#"{{ route("public_pages::show", {"id": 12}) }}"#,
+        ),
+        (
+            "missing-handler.html",
+            r#"{{ route("private_pages::show", 12) }}"#,
+        ),
+    ] {
+        std::fs::write(views.join(name), template).unwrap();
+    }
+    let app = Application::configure(directory.path().to_owned())
+        .with_config(|_, _| Ok([("app".into(), json!({"env": "testing", "locale": "en"}))].into()))
+        .with_routing(Routing::default().routes(template_routes))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let kernel = Arc::new(kernel);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    let host = "template.example.test:8300";
+    assert_eq!(send(address, host, "/blade-links").await, "Hello Taylor");
+    let links = send(address, host, "/template-links").await;
+    if cfg!(feature = "minijinja") {
+        assert_eq!(
+            links,
+            "http://template.example.test:8300/articles/Red%20Fox?tab=a+b&amp;sort=2|http://template.example.test:8300/admin/articles/12"
+        );
+        let path = links.split_once('|').unwrap().0;
+        let path = path
+            .strip_prefix("http://template.example.test:8300")
+            .unwrap();
+        assert_eq!(
+            send(address, host, &path.replace("&amp;", "&")).await,
+            "public page"
+        );
+        for case in ["ambiguous", "missing-field", "missing-handler"] {
+            exchange(address, host, &format!("/template-error/{case}"), 500).await;
+        }
+    } else {
+        assert_eq!(links, JINJA_LINKS);
+    }
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
 struct Article;
 impl UrlRoutable for Article {
     fn get_route_key(&self) -> Result<Option<UrlValue<'static>>, UrlError> {
@@ -212,7 +312,7 @@ async fn exchange_raw(
     socket.read_to_string(&mut response).await.unwrap();
     assert!(
         response.starts_with(&format!("HTTP/1.1 {status} ")),
-        "{response}"
+        "{path}: {response}"
     );
     response
 }

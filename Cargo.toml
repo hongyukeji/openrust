@@ -57,6 +57,7 @@ doc = false
 
 [features]
 inertia = ["openrust/inertia"]
+minijinja = ["openrust/minijinja"]
 standalone = []
 sanctum = ["openrust/sanctum", "openrust-fortify?/sanctum"]
 reverb = ["dep:openrust-reverb"]

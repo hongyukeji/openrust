@@ -4,6 +4,16 @@
 
 将视图放在 `resources/views`。路由通过 `view` 返回命名视图。比如 `view("admin.profile", ())` 按 `view.paths` 的目录顺序，在每个目录查找 `admin/profile.blade.html` 和 `admin/profile.html`。
 
+### Jinja 视图中的路由链接 {#jinja-route-links}
+
+应用构建时向 Cargo 传入 `--features minijinja`，即可将普通 `.html` 视图作为 Jinja 模板渲染。未启用时直接返回普通 HTML 文件原文。Blade 视图使用 `.blade.html` 扩展名。
+
+```html
+<a href="{{ route('posts::show', post, tab='comments') }}">阅读文章</a>
+```
+
+使用 `route:list` 显示的 Rust 处理器路径后缀。位置参数按顺序填充占位符，具名参数按名称填充占位符或加入查询字符串。映射使用自身的 `id`，或者使用 `{post:slug}` 等占位符指定的字段。如果路径匹配多个处理器，请指定更完整的模块路径。输出到 HTML 属性时，模板会转义链接。
+
 ### 把视图渲染为 HTML {#rendering-a-view-as-html}
 
 在应用作用域内调用 `render()` 获取 `Html`。渲染借用视图，因此还可复用或克隆它。模板需要异步的请求或授权助手时，直接返回 `View`。

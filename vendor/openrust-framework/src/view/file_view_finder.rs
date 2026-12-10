@@ -37,12 +37,16 @@ impl FileViewFinder {
         }
     }
 
-    fn find_in_paths(&self, name: &Path, paths: &[PathBuf]) -> ViewResult<(ViewLocation, PathBuf)> {
+    fn find_in_paths<'a>(
+        name: &Path,
+        paths: &[PathBuf],
+        extensions: impl Iterator<Item = &'a str> + Clone,
+    ) -> ViewResult<(ViewLocation, PathBuf)> {
         for directory in paths {
             let Some(root) = existing_path(directory)? else {
                 continue;
             };
-            for extension in &self.extensions {
+            for extension in extensions.clone() {
                 let candidate = root.join(name.with_extension(extension));
                 if let Some(path) = confined_file(&root, &candidate)? {
                     return Ok((ViewLocation { root, candidate }, path));
@@ -161,14 +165,34 @@ impl FileViewFinder {
 
     fn resolve(&self, view: &str) -> ViewResult<(ViewLocation, PathBuf)> {
         let view = view.trim();
+        self.with_paths(view, |name, paths| self.resolve_in(view, name, paths))
+    }
+
+    #[cfg(feature = "minijinja")]
+    pub(super) fn html_source(&self, view: &str) -> ViewResult<ViewSource> {
+        let (location, resolved) = self.with_paths(view.trim(), |name, paths| {
+            Self::find_in_paths(&relative_name(name)?, paths, std::iter::once("html"))
+        })?;
+        Ok(ViewSource {
+            path: location.candidate,
+            root: location.root,
+            resolved,
+        })
+    }
+
+    fn with_paths<T>(
+        &self,
+        view: &str,
+        lookup: impl FnOnce(&str, &[PathBuf]) -> ViewResult<T>,
+    ) -> ViewResult<T> {
         match view.split_once("::") {
             Some((namespace, name)) if valid_segment(namespace) => {
                 let hints = self.hints.read().unwrap();
                 let paths = hints.get(namespace).ok_or(ViewError::NotFound)?;
-                self.resolve_in(view, name, paths)
+                lookup(name, paths)
             }
             Some(_) => Err(ViewError::InvalidName),
-            None => self.resolve_in(view, view, &self.paths),
+            None => lookup(view, &self.paths),
         }
     }
 
@@ -187,7 +211,8 @@ impl FileViewFinder {
             return Ok((location, path));
         }
 
-        let (location, path) = self.find_in_paths(&name, paths)?;
+        let (location, path) =
+            Self::find_in_paths(&name, paths, self.extensions.iter().map(String::as_str))?;
         self.resolved
             .write()
             .unwrap()

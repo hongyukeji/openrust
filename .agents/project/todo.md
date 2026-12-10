@@ -84,7 +84,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [ ] **当前路由引用与直接目标描述**。WSL2 已通过真实 HTTP、命名分发、Artisan 路由缓存及三语文档验收。继续 macOS 本机和 REL-V01。 [当前路由验收](audits/00-02/lr-02-routing.md#当前路由的借用和目标描述)
 - [ ] **应用路由表公开字段**。WSL2 已通过默认及 Inertia／Sanctum 的 HTTP、Artisan、认证页面发现和三语文档验收。中间件执行顺序及门面视图目标在默认和 Inertia／Sanctum 组合均已通过实际 TCP 和路由缓存复验。继续 macOS 本机和 REL-V01。 [路由表验收](audits/00-02/lr-02-routing.md#应用路由表的公开字段)
 
-- [ ] **路由表处理器目标**。`RouteTable::destination` 已通过真实 TCP、既有 Artisan 与 URL 回归及三语浏览器验收。已补验域名模板生成小写主机名和显式端口回访。继续核对 MiniJinja 路由消费者和固定路由表模块的其他导出，macOS 本机与 REL-V01 平台验收仍开放。 [路由目标验收](audits/00-02/lr-02-routing.md#按处理器解析路由表目标)
+- [ ] **路由表处理器目标**。`RouteTable::destination` 已通过真实 TCP、既有 Artisan 与 URL 回归及三语浏览器验收。已补验域名模板生成小写主机名和显式端口回访。MiniJinja 普通 HTML 视图已接入 `route()`，继续核对引擎默认装配、公开配置、其余模板助手和固定路由表模块的其他导出。macOS 本机与 REL-V01 平台验收仍开放。 [路由目标验收](audits/00-02/lr-02-routing.md#按处理器解析路由表目标) · [模板路由验收](audits/00-02/lr-02-routing.md#minijinja-处理器链接)
 
 - [ ] **路由文件归属和 JSON 协商**。默认和 Inertia／Sanctum 组合已通过 API、Web 和无组路由的实际 TCP 验收，覆盖 AJAX、Inertia 请求头、错误响应、认证页面发现和 Inertia 表单验证。继续 macOS 本机和 REL-V01。 [JSON 协商验收](audits/00-02/lr-02-routing.md#路由文件归属与-json-协商)
 

@@ -647,6 +647,11 @@ impl Factory {
                 );
             }
         };
+        #[cfg(feature = "minijinja")]
+        if !is_blade_path(&source.path) && source.path.extension().is_some_and(|ext| ext == "html")
+        {
+            return super::jinja::render(&source, data, Arc::clone(&self.finder));
+        }
         let engine = if is_blade_path(&source.path) {
             "blade"
         } else {

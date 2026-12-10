@@ -4,6 +4,16 @@
 
 Store views under `resources/views`. The `view` helper returns a named view from a route. For example, `view("admin.profile", ())` looks for `admin/profile.blade.html` and `admin/profile.html` in each directory configured in `view.paths`, in order.
 
+### Route links in Jinja views {#jinja-route-links}
+
+Pass `--features minijinja` to Cargo when building the application to render plain `.html` views as Jinja templates. Without the feature, plain HTML files are returned verbatim. Blade views use the `.blade.html` extension.
+
+```html
+<a href="{{ route('posts::show', post, tab='comments') }}">Read post</a>
+```
+
+Use the trailing Rust handler path shown by `route:list`. Positional arguments fill placeholders in order. Keyword arguments fill placeholders by name or become query entries. A mapping supplies its `id`, or the field named in a placeholder such as `{post:slug}`. If the handler path matches several handlers, specify more of its module path. HTML output escapes the URL for use in the attribute.
+
 ### Rendering a view as HTML {#rendering-a-view-as-html}
 
 Call `render()` in the application scope to get an `Html` value. Rendering borrows the view, so it can be reused or cloned. Return the `View` itself when templates use asynchronous request or authorization helpers.

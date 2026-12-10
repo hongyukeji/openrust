@@ -114,6 +114,14 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 域名大小写复验对照固定 [`Domain::host`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/domain.rs#L63)，并核对旧版 `6d1a81924` 的 `routing/url_generator.rs`。基于 `e89c19faf` 的消费者先复现 `AcME` 原样进入目标主机名，修复后 `RouteTable::destination` 使用小写主机名，沿用传入的 HTTPS 和显式端口，查询值 `New Entries` 保留大小写。用返回的主机和路径通过真实 TCP 访问原处理器。WSL2 Linux x86_64／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test handler_urls --test routing_named -j 1`，6 项通过，覆盖 Artisan 路由缓存。工作区格式、三语内容、站点构建及两种部署路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/destination-host-*.log`。
 
+### MiniJinja 处理器链接
+
+固定版的 `route()` 在模板中按 `route:list` 显示的 Rust 处理器路径后缀查找路由，支持位置参数、具名参数、额外查询字段及映射的 `id` 或指定字段。本地复用 `RouteTable::destination`、现有应用与 HTTP 作用域、视图查找和文件读取。后缀按 `::` 分段匹配，歧义和未命中提供更完整的处理器路径提示。Jinja 的包含和继承按现有视图名称在已配置目录解析同扩展名模板。旧版 `6d1a81924` 的 `view.rs` 已使用 MiniJinja，当前沿用重建后的视图工厂与目录边界。[固定路由助手](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/view/jinja/routes.rs) · [MiniJinja 2.24.0](https://docs.rs/crate/minijinja/2.24.0)
+
+本批以应用和框架的显式 `minijinja` feature 接入普通 `.html`，保留既有应用的默认文件渲染及 Blade 优先级。固定基线默认启用的装配、公开引擎与环境配置、生产环境缓存、其他模板助手与平台组合仍待核对。
+
+以 `96c60c217` 及本批文件在 WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test handler_urls -j 1`，默认与 `--features minijinja` 各 4 项通过。真实 TCP 核对模板按处理器链接往返、位置和具名参数、映射字段、查询编码与 HTML 转义，以及歧义、缺字段和缺处理器的失败路径。两种配置均验证 Blade 优先级，默认配置验证普通 HTML 原文与 Artisan 消费者。格式、三语内容与站点构建通过，两种部署路径的 6 项浏览器检查通过。记录位于 `target/tmp/rel-v01-wsl/lr02-route-stack/` 的 `minijinja-enabled.log`、`minijinja-disabled-retry.log` 和 `minijinja-docs-*.log`。
+
 ### 路由文件归属与 JSON 协商
 
 对照固定 [`routing::table::Group`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L31)、[`Routing` 路由文件装配](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/files.rs#L15) 和 [`Request::expects_json`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/request.rs#L10)。`routing::Routing`、`routing::Group`、`routing::table::Group` 和 `routing::table::CurrentRoute` 对应上游公开路径。应用路由文件的组归属经路由登记传给当前匹配。`expects_json` 对 API 文件的匹配返回真，AJAX 回退读取 `X-Inertia`，在无可接受媒体类型或首选通配符时生效。`q=0` 仍从可接受列表排除，若排除后列表为空则使用上游 AJAX 回退。OpenRust 的 `is_api_request` 继续提供按应用配置前缀和 API 中间件识别的接口。

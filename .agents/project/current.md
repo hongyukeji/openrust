@@ -22,6 +22,8 @@ LR-01 Prelude 新增原生视图 data 宏及批量绑定，已通过 HTTP 和三
 
 `RouteTable::destination` 接受显式来源并返回来源和路径，域名模板生成小写主机名并继承协议和显式端口。域名链接的实际 TCP 回访、错误分类和三语浏览器验收已通过。 [路由目标验收](audits/00-02/lr-02-routing.md#按处理器解析路由表目标)
 
+普通 HTML 视图可通过 `minijinja` feature 使用处理器路径后缀生成路由链接。公开引擎、默认装配、其余模板助手和最终平台组合继续核对。 [模板路由验收](audits/00-02/lr-02-routing.md#minijinja-处理器链接)
+
 `Request::expects_json()` 识别实际匹配的 API 路由文件，并按 `X-Inertia` 和 Accept 处理 AJAX 回退。默认和 Inertia／Sanctum 组合已通过真实 TCP 与 API 异常验收，三语浏览器、认证页面发现和 Inertia 表单回归通过。 [JSON 协商验收](audits/00-02/lr-02-routing.md#路由文件归属与-json-协商)
 
 `Params<T>`、`CurrentRoute` 和 `Request::route_as` 按域名、路径顺序保留同名参数。真实 TCP 已验证原生元组读取及既有路径值查找。 [同名参数验收](audits/00-02/lr-02-routing.md#域名与路径的同名参数)

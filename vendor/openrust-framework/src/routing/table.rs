@@ -89,6 +89,56 @@ impl RouteTable {
             .flatten()
             .map(|&index| &self.routes[index])
     }
+
+    #[cfg(feature = "minijinja")]
+    pub(crate) fn destination_named(
+        &self,
+        name: &str,
+        params: Params<'_>,
+        origin: &str,
+    ) -> Result<Destination, String> {
+        let matches_suffix = |handler: &str, suffix: &str| {
+            handler == suffix
+                || handler
+                    .strip_suffix(suffix)
+                    .is_some_and(|parent| parent.ends_with("::"))
+        };
+        let last = name.rsplit("::").next().unwrap_or(name);
+        let mut similar = self
+            .handlers
+            .keys()
+            .filter(|handler| matches_suffix(handler.name, last))
+            .collect::<Vec<_>>();
+        similar.sort_unstable_by_key(|handler| handler.name);
+        let matches = similar
+            .iter()
+            .copied()
+            .filter(|handler| matches_suffix(handler.name, name))
+            .collect::<Vec<_>>();
+        let paths = |handlers: &[&HandlerId], separator| {
+            handlers
+                .iter()
+                .map(|handler| format!("`{}`", handler.name))
+                .collect::<Vec<_>>()
+                .join(separator)
+        };
+        match matches.as_slice() {
+            [handler] => self
+                .destination(**handler, params, origin)
+                .map_err(|error| format!("无法生成处理器 `{}` 的路由地址。{error}", handler.name)),
+            [] if similar.is_empty() => {
+                Err(format!("未找到处理器 `{name}`。请查看 `route:list`。"))
+            }
+            [] => Err(format!(
+                "未找到处理器 `{name}`。相近的处理器有 {}。",
+                paths(&similar, ", ")
+            )),
+            _ => Err(format!(
+                "处理器 `{name}` 匹配多个路由。请指定更完整的路径，如 {}。",
+                paths(&matches, " 或 ")
+            )),
+        }
+    }
 }
 
 /// 处理器的绝对来源和已编码路径。路径包含生成的查询字符串。

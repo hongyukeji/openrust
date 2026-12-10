@@ -22,6 +22,8 @@ pub(crate) mod error_bags;
 mod error_pages;
 mod factory;
 mod file_view_finder;
+#[cfg(feature = "minijinja")]
+mod jinja;
 pub mod middleware;
 mod native;
 mod object;
