@@ -593,6 +593,47 @@ async fn postgres_cached_select_refreshes_after_external_schema_change() -> Data
 }
 
 #[tokio::test]
+async fn postgres_cached_select_recovers_from_server_deallocation() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let config = Arc::new(Repository::new(BTreeMap::from([(
+        "database".into(),
+        json!({"default":"main","connections":{"main":{
+            "url":url, "max_connections":1, "statement_cache_capacity":100
+        }}}),
+    )])));
+    let db = DatabaseManager::new(config, directory.path()).connection(None)?;
+    let sql = "SELECT $1::bigint + 1";
+    let pid = db.query("SELECT pg_backend_pid()").scalar::<i32>().await?;
+    assert_eq!(db.query(sql).bind(4_i64).scalar::<i64>().await?, Some(5));
+    db.unprepared("DEALLOCATE ALL").await?;
+
+    assert_eq!(db.query(sql).bind(8_i64).scalar::<i64>().await?, Some(9));
+    assert_eq!(
+        db.query("SELECT pg_backend_pid()").scalar::<i32>().await?,
+        pid
+    );
+
+    db.unprepared("DEALLOCATE ALL").await?;
+    let mut tx = db.begin_transaction().await?;
+    let error = tx.query(sql).bind(4_i64).select_one().await.unwrap_err();
+    let DatabaseError::Driver {
+        source: sqlx::Error::Database(server),
+        ..
+    } = error
+    else {
+        panic!("预期 PostgreSQL 返回已释放语句错误，实际为 {error:?}");
+    };
+    assert_eq!(server.code().as_deref(), Some("26000"));
+    tx.roll_back(None).await?;
+    assert_eq!(db.query(sql).bind(4_i64).scalar::<i64>().await?, Some(5));
+    Ok(())
+}
+
+#[tokio::test]
 async fn postgres_template_encodes_contextual_inet_and_uuid_strings() -> DatabaseResult<()> {
     let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());

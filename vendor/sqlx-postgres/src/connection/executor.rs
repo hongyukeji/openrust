@@ -171,8 +171,15 @@ impl PgConnection {
             return Ok((*statement).clone());
         }
 
-        self.prepare_and_cache(sql, parameters, persistent, metadata, resolve_column_origin)
-            .await
+        self.prepare_and_cache(
+            sql,
+            parameters,
+            persistent,
+            metadata,
+            resolve_column_origin,
+            true,
+        )
+        .await
     }
 
     async fn prepare_and_cache(
@@ -182,6 +189,7 @@ impl PgConnection {
         persistent: bool,
         metadata: Option<Arc<PgStatementMetadata>>,
         resolve_column_origin: bool,
+        close_replaced: bool,
     ) -> Result<(StatementId, Arc<PgStatementMetadata>), Error> {
         let statement = prepare(
             self,
@@ -194,7 +202,8 @@ impl PgConnection {
         .await?;
 
         if persistent && self.inner.cache_statement.is_enabled() {
-            if let Some((id, _)) = self.inner.cache_statement.insert(sql, statement.clone()) {
+            let replaced = self.inner.cache_statement.insert(sql, statement.clone());
+            if let Some((id, _)) = replaced.filter(|_| close_replaced) {
                 self.inner.stream.write_msg(Close::Statement(id))?;
                 self.write_sync();
 
@@ -290,13 +299,15 @@ impl PgConnection {
             self.send_prepared_query(statement, &metadata, &mut arguments, num_params)
                 .await?;
 
-            // 缓存计划的投影变化在 Bind 阶段报错。仅当首条回复就是此错误，
-            // 且连接空闲时，才可重新描述并执行一次。
+            // 首条 Bind 回复确认服务器尚未执行语句时，空闲连接可重新预备一次。
             let message = match self.inner.stream.recv().await {
-                Err(error) if idle && cached && is_stale_result_shape(&error) => {
+                Err(error) if idle && cached => {
+                    let Some(close_replaced) = invalid_cached_plan(&error) else {
+                        return Err(error);
+                    };
                     self.wait_until_ready().await?;
                     let (statement, fresh_metadata) = self
-                        .prepare_and_cache(sql, &arguments.types, true, None, false)
+                        .prepare_and_cache(sql, &arguments.types, true, None, false, close_replaced)
                         .await?;
                     self.send_prepared_query(
                         statement,
@@ -404,13 +415,16 @@ impl PgConnection {
     }
 }
 
-fn is_stale_result_shape(error: &Error) -> bool {
-    error
-        .as_database_error()
-        .and_then(|error| error.try_downcast_ref::<PgDatabaseError>())
-        .is_some_and(|error| {
-            error.code() == "0A000" && error.routine() == Some("RevalidateCachedQuery")
-        })
+// Some 表示缓存计划失效，布尔值表示服务器上是否仍有待关闭的语句。
+fn invalid_cached_plan(error: &Error) -> Option<bool> {
+    let error = error
+        .as_database_error()?
+        .try_downcast_ref::<PgDatabaseError>()?;
+    match (error.code(), error.routine()) {
+        ("0A000", Some("RevalidateCachedQuery")) => Some(true),
+        ("26000", Some("FetchPreparedStatement")) => Some(false),
+        _ => None,
+    }
 }
 
 impl<'c> Executor<'c> for &'c mut PgConnection {

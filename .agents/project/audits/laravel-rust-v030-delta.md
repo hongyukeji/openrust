@@ -638,6 +638,12 @@ WSL2 Linux x86_64、Rust 1.95.0，在构建守卫中执行 `cargo test --locked 
 
 实现提交 `81d6be9ae00fcff29a0c698946ce14afbdf473e1` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
 
+### PostgreSQL 预备语句释放后的恢复
+
+以 `e6aba244624463bf5ddcb71b20b1b4ba6d2b4343` 为基准，补齐 PostgreSQL 的 `26000` 恢复路径。SQLx 缓存命中且连接空闲时，Bind 首条回复中的 `FetchPreparedStatement` 错误会触发一次重新预备。驱动替换这一条缓存记录，原语句已由服务端释放。现有 `0A000` 结果结构变化恢复继续通过回归。 [固定上游驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers --test testing_postgres_slots`。Docker PostgreSQL 18 上，`DEALLOCATE ALL` 后首次查询在原后端成功。事务内向调用方返回 `26000`，显式回滚后恢复查询。SQLite、Docker MySQL 和 PostgreSQL Artisan 回归通过，三语站点构建和两个部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-deallocated-v030`。
+
 ### PostgreSQL 多义绑定和 MariaDB 空向量
 
 以 `7ac3d4a4b16d5ec20c00009c77282f8df6da9991` 为基准核对 `4e628c2e` 的参数推断和 MariaDB 缓存差异。历史 `origin/v0.x` 没有同类查询模板实现。SQLx 的文本、ULID、JSON 和向量参数由 SQL 上下文推断。原生 PostgreSQL 连线的 JSON 改用推断类型，向量结果共用已有的二进制解码。MariaDB 当前用相同语句和参数类型绑定具体向量和 NULL，服务端统计确认复用缓存。

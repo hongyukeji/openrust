@@ -4,6 +4,6 @@ Source is the crates.io package with SHA-256 `87a2bdd6e83f6b3ea525ca9fee56803050
 
 `PgArgumentBuffer::write_text_argument` lets the framework send top-level contextual strings in PostgreSQL text format. The Bind message uses separate parameter and result format counts, so the statement can mix text and binary parameters while decoding all results in binary.
 
-The driver backports the SQLx 0.9.1 retry for PostgreSQL's stale result shape error (`0A000` from `RevalidateCachedQuery`). On an idle connection it replaces the affected cached statement, reads the new column metadata, and retries once. [SQLx 0.9.1 source](https://docs.rs/crate/sqlx-postgres/0.9.1/source/src/connection/executor.rs)
+The driver backports the SQLx 0.9.1 retry for PostgreSQL's stale result shape error (`0A000` from `RevalidateCachedQuery`) and a deallocated statement (`26000` from `FetchPreparedStatement`). On an idle connection it replaces the affected cached statement, reads the new column metadata, and retries once. [SQLx 0.9.1 source](https://docs.rs/crate/sqlx-postgres/0.9.1/source/src/connection/executor.rs)
 
 The path-specific whitespace attributes preserve trailing spaces from the published examples and source.
