@@ -1270,6 +1270,8 @@ Schema::table("attachments", |table| {
 
 变更 SQLite 列时，已有的内联主键、UNIQUE、CHECK 和 REFERENCES 子句会保留。重建后的表仍有自增主键时，也会恢复其自增序列。传入 `change()` 的列定义决定类型、是否可空及默认值。
 
+SQLite 也支持重建原始 SQL 含行注释或块注释的表。重建时可能移除列或约束定义两端的注释。
+
 ```rust
 use openrust::database::{DatabaseResult, schema::Schema};
 

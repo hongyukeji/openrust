@@ -2704,6 +2704,57 @@ async fn sqlite_uses_column_collation_through_rebuild() {
 }
 
 #[tokio::test]
+async fn sqlite_rebuild_accepts_comments_in_catalog_definitions() {
+    let db = connection(json!({"driver":"sqlite","database":":memory:"}));
+    db.unprepared(
+        "CREATE TABLE commented_notes (
+           id INTEGER PRIMARY KEY-- , ) 隔开主键与逗号
+           , /* , ) */ body TEXT NOT NULL
+           , tag TEXT/* , ) */ NOT NULL -- , ) 最后一列
+         );
+         INSERT INTO commented_notes VALUES (1, '保留内容', '原标签')",
+    )
+    .await
+    .unwrap();
+    let mut schema = db.get_schema_builder();
+    schema
+        .table("commented_notes", |table| {
+            table.string("body", 80).nullable().change();
+            table.integer("votes").default(0);
+        })
+        .await
+        .unwrap();
+    let columns = schema.get_columns("commented_notes").await.unwrap();
+    assert_eq!(
+        columns
+            .iter()
+            .map(|column| (column.name.as_str(), column.nullable))
+            .filter(|(name, _)| *name != "id")
+            .collect::<Vec<_>>(),
+        [("body", true), ("tag", false), ("votes", false)]
+    );
+    let row = db
+        .select_one(
+            "SELECT body, tag, votes FROM commented_notes WHERE id = 1",
+            &[],
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.get("body"), Some(&"保留内容".into()));
+    assert_eq!(row.get("tag"), Some(&"原标签".into()));
+    assert_eq!(row.get("votes"), Some(&0_i64.into()));
+    assert!(
+        db.insert(
+            "INSERT INTO commented_notes (id, tag) VALUES (1, '重复主键')",
+            &[]
+        )
+        .await
+        .is_err()
+    );
+}
+
+#[tokio::test]
 async fn sqlite_rebuild_preserves_inline_constraints_and_can_drop_foreign_keys() {
     let db = connection(json!({"driver":"sqlite","database":":memory:"}));
     db.unprepared(

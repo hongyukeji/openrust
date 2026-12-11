@@ -1270,6 +1270,8 @@ Schema::table("attachments", |table| {
 
 Changing a SQLite column preserves its existing inline primary key, UNIQUE, CHECK and REFERENCES clauses. The rebuild also preserves the auto-increment sequence when the rebuilt table retains its auto-increment key. The column definition passed to `change()` controls the type, nullability and default.
 
+SQLite also rebuilds tables whose original SQL contains line or block comments. Comments at the edges of a column or constraint definition may be removed when the table is rebuilt.
+
 ```rust
 use openrust::database::{DatabaseResult, schema::Schema};
 

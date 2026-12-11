@@ -1270,6 +1270,8 @@ Schema::table("attachments", |table| {
 
 修改 SQLite 欄位時，既有的內嵌主鍵、UNIQUE、CHECK 和 REFERENCES 子句會保留。重建後的資料表若仍有自動遞增主鍵，也會還原其序列。傳入 `change()` 的欄位定義決定型別、是否可為 NULL 及預設值。
 
+SQLite 也支援重建原始 SQL 含行內註解或區塊註解的資料表。重建時可能移除欄位或約束定義兩端的註解。
+
 ```rust
 use openrust::database::{DatabaseResult, schema::Schema};
 

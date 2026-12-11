@@ -16,7 +16,7 @@
 | [`a1b542bf`](https://github.com/laravel/rust-framework/commit/a1b542bf6e3f31064646c273703040922f805aca) | Keep model values intact when an update fails (#395) | 三库 HTTP 定向已验收 | [声明式模型更新失败后的实例状态](#声明式模型更新失败后的实例状态)。 |
 | [`3693a2dc`](https://github.com/laravel/rust-framework/commit/3693a2dc291f2c0508ca3209cac50f0087fa7f05) | Accept journal_mode, synchronous, and busy_timeout in SQLite URLs (#401) | WSL2 定向已验收 | [SQLite 连接配置](#sqlite-连接配置)。 |
 | [`a748eb4f`](https://github.com/laravel/rust-framework/commit/a748eb4faf53635607e94fae70a7c8ba3c5cc66a) | Optimise builds by compiling drivers once (#549) | 待核对 |  |
-| [`b012bad0`](https://github.com/laravel/rust-framework/commit/b012bad0dbd780eea28bb48a3fa18e1d6ab40b9f) | Rebuild SQLite tables whose definitions have comments (#603) | 待核对 |  |
+| [`b012bad0`](https://github.com/laravel/rust-framework/commit/b012bad0dbd780eea28bb48a3fa18e1d6ab40b9f) | Rebuild SQLite tables whose definitions have comments (#603) | SQLite Schema Builder 已验收 | [SQLite 重建含 SQL 注释的表](#sqlite-重建含-sql-注释的表)。 |
 | [`337a0881`](https://github.com/laravel/rust-framework/commit/337a0881bfc79e8b6c2588027274e5dd66e92d15) | Round elapsed times before choosing their unit (#600) | 待核对 |  |
 | [`c495292f`](https://github.com/laravel/rust-framework/commit/c495292f1e114af7e9fffb2c38c64c99befdb42b) | Percent-encode redirect fragments so non-ASCII anchors don't fail (#599) | HTTP 已验收 | [路径和片段的百分号编码](#路径和片段的百分号编码)。 |
 | [`43428a0d`](https://github.com/laravel/rust-framework/commit/43428a0d7cc1e92cf40fe3979568822218ea4703) | Keep Faker::between and Faker::future within their bounds (#598) | 待核对 |  |
@@ -555,6 +555,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager --test pagination --no-run`，随后使用 SQLite、Docker MySQL 8.4、Docker PostgreSQL 18 运行两个测试程序。类型化 Eloquent 11 项、分页 15 项全部通过，包含 Pivot 排序的正向和反向翻页、真实 HTTP 和 PostgreSQL Artisan。同步调整了两个沿用旧契约的实例断言，分别验证唯一约束失败和算术回滚后内存与存储值一致。三语站点构建和根路径、`/docs/` 的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/pivot-cursor-v030`。
 
 实现提交 `a4adb5791e619e3f3ae56ebbcb69eea02fddce3b` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### SQLite 重建含 SQL 注释的表
+
+基于 OpenRust `680f9821ae4547805a85f9c2d0820768902258db` 对照 `b012bad0`。历史 `origin/v0.x` 的重建器从原始建表 SQL 切分定义。本批复用现有目录解析器，按首尾有效标记提取列和约束定义，支持紧邻词元的行注释和块注释。列定义末尾的行注释不会吞掉重建时生成的逗号或后续列，定义内部的 SQL 仍按原文截取。
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_schema sqlite`，27 项通过。新增用例通过实际 SQLite Schema Builder 改列并添加带默认值的列，验证原数据、主键约束和列属性。现有用例覆盖重建取消、外键、生成列、约束及自增序列。三语站点构建和根路径、`/docs/` 的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-catalog-comments-v030`。
 
 ## 应用骨架发布差异
 

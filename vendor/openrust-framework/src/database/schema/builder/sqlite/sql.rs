@@ -69,6 +69,8 @@ fn tokenize(sql: &str) -> DatabaseResult<Vec<Token<'_>>> {
             _ => {
                 while bytes.get(index).is_some_and(|byte| {
                     !byte.is_ascii_whitespace()
+                        && !bytes[index..].starts_with(b"--")
+                        && !bytes[index..].starts_with(b"/*")
                         && !matches!(
                             *byte,
                             b'(' | b')' | b',' | b'.' | b'"' | b'`' | b'\'' | b'['
@@ -100,23 +102,28 @@ pub(super) fn parse_table(sql: &str) -> DatabaseResult<Definition<'_>> {
             "SQLite virtual table rebuild",
         ));
     }
-    let mut start = None;
+    let mut start = 0;
     let mut depth = 0;
     let mut columns = Vec::new();
     let mut constraints = Vec::new();
-    for token in &tokens {
+    for (index, token) in tokens.iter().enumerate() {
         match token.text {
             "(" => {
                 if depth == 0 {
-                    start = Some(token.end);
+                    start = index + 1;
                 }
                 depth += 1;
             }
             ")" | "," if depth == 1 => {
-                let start = start.replace(token.end).expect("opened table body");
-                let definition = sql[start..token.start].trim();
-                let tokens = tokenize(definition)?;
-                if constraint_tokens(&tokens).is_some() {
+                let definition_tokens = &tokens[start..index];
+                let (first, last) = definition_tokens
+                    .first()
+                    .zip(definition_tokens.last())
+                    .ok_or(DatabaseError::InvalidSchema("SQLite table definition"))?;
+                // 移除定义两端的注释，保留定义内部的原文。
+                let definition = &sql[first.start..last.end];
+                start = index + 1;
+                if constraint_tokens(definition_tokens).is_some() {
                     constraints.push(definition);
                 } else {
                     columns.push(definition);
