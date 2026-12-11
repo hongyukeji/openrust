@@ -211,7 +211,7 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-fra
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
 | --- | --- | --- | --- |
-| [`463d7c7c`](https://github.com/laravel/rust-framework/commit/463d7c7c89c3a5b5b49f8ed4e00b67b6271208a1) | Accept brackets in a URL's query, as Laravel does (#958) | 待核对 |  |
+| [`463d7c7c`](https://github.com/laravel/rust-framework/commit/463d7c7c89c3a5b5b49f8ed4e00b67b6271208a1) | Accept brackets in a URL's query, as Laravel does (#958) | HTTP 定向已验收 | [URL 校验的查询方括号](#url-校验的查询方括号)覆盖经典规则、声明式输入及字符串助手。 |
 | [`c5f3f187`](https://github.com/laravel/rust-framework/commit/c5f3f187d67bc3ae7c72a6de720a04222b854aa0) | Use aws-lc-rs for TLS so connections prefer post-quantum key exchange (#1023) | 待核对 |  |
 | [`036f0ce9`](https://github.com/laravel/rust-framework/commit/036f0ce912beb838be9a4eeb7cb818bcd80f89bb) | Read a JSON null at a MySQL path as NULL (#985) | 已定向验收 | [MySQL 与 MariaDB 的 JSON 路径空值](#mysql-与-mariadb-的-json-路径空值)。 |
 | [`30cb7ff4`](https://github.com/laravel/rust-framework/commit/30cb7ff44291613bbb81ffa0123633b8927b9d00) | Ignore cross-origin referrers in Inertia::back() (#1012) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
@@ -705,6 +705,12 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test http_access_log --test maintenance_prerender --no-run`，经构建守卫运行 5 项测试。Artisan 命令验收十个确定性输入，其中包括两个进位点及其前一微秒。真实 TCP 验证访问日志消息与数值耗时对应，并回归文件、断开、服务端正文失败及维护预渲染。三语站点构建及 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/elapsed-v030`。
 
 实现提交 `2f92ec3ebeb7a6f5b043fbe59e47d943ce506c82` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### URL 校验的查询方括号
+
+以 `a8959245fc740a030d27ccd85a2b050839a10e2f` 为修改基准，对照 `463d7c7c` 的 URL 解析和测试夹具。经典 `url`、`url:...`、流式规则构造器和 `Str::is_url` 经过字符串助手。声明式输入与 `Rule::url_schemes` 经过格式规则。两条调用链共用仅用于校验的方括号处理，支持查询字符串中的原始方括号，拒绝路径和片段中的原始方括号。IPv6 主机括号和百分号编码按各自的 URL 语法处理。
+
+WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test typed_format_rules --test validation_fluent_tutorial --no-run`，经构建守卫运行 5 项测试。真实 JSON 和表单请求核对验证后的查询值，失败请求检查路径及片段的字段错误。直接规则和字符串助手复验 IPv6、已有编码和无效转义。三语站点构建及 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/url-brackets-v030`。
 
 ## 应用骨架发布差异
 

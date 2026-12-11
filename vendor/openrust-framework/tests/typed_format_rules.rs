@@ -4,6 +4,7 @@ use openrust::{
     contracts::{http::Kernel as _, validation::Factory as _},
     foundation::configuration::{ApplicationBuilder, Routing},
     prelude::*,
+    support::Str,
     testing::TestApp,
     validation::{Data, Factory, Rule, RuleSet},
 };
@@ -82,8 +83,8 @@ async fn typed_format_rules_check_real_http_and_submitted_uuid_spellings() {
     let post = || client.post(&url).header("accept", "application/json");
     let accepted = json!({
         "email":"name@example.test",
-        "website":"HTTPS://example.test/resource",
-        "callback":"wss://example.test/subscribe",
+        "website":"HTTPS://example.test/resource?filter[status]=active",
+        "callback":"wss://example.test/subscribe?rooms[]=open#top",
         "id":"019414f0-de98-7689-8ada-2e99a7d84eb6",
         "alternate":"00000000-0000-0000-0000-000000000000",
         "public_id":"01ARZ3NDEKTSV4RRFFQ69G5FAV",
@@ -109,8 +110,20 @@ async fn typed_format_rules_check_real_http_and_submitted_uuid_spellings() {
         let body: Value = response.json().await.unwrap();
         assert_eq!(status, 200, "{body}");
         let mut projected = accepted.clone();
-        projected["website"] = json!("https://example.test/resource");
+        projected["website"] = json!("https://example.test/resource?filter[status]=active");
         assert_eq!(body, projected);
+    }
+
+    for (field, value) in [
+        ("website", "https://example.test/a[b]?ok[]=1"),
+        ("callback", "wss://example.test/subscribe?ok[]=1#part[x]"),
+    ] {
+        let mut invalid = accepted.clone();
+        invalid[field] = json!(value);
+        let response = post().json(&invalid).send().await.unwrap();
+        assert_eq!(response.status(), 422);
+        let body: Value = response.json().await.unwrap();
+        assert!(body["errors"][field].is_array(), "{field}: {body}");
     }
 
     let invalid = json!({
@@ -148,9 +161,34 @@ async fn typed_format_rules_check_real_http_and_submitted_uuid_spellings() {
 async fn format_constructors_preserve_legacy_builders_and_reject_url_repairs() {
     assert!(Rule::rust_regex("(?=admin)").is_err());
     assert!(Rule::rust_not_regex("[").is_err());
+    for (url, expected) in [
+        ("https://example.test?filter[]=open#top", true),
+        ("https://[2001:db8::1]/中文?filter[]=open", true),
+        ("https://example.test/a%5Bb%5D", true),
+        ("https://example.test/a[b]?ok[]=1", false),
+        ("https://example.test/#part?ok[]=1", false),
+        ("https://example.test/?ok[]=%zz", false),
+    ] {
+        assert_eq!(Str::is_url(url, &[]), expected, "{url}");
+    }
     for (value, rule, expected) in [
         (
             json!("https://example.test/%zz"),
+            Rule::url_schemes(["https"]),
+            false,
+        ),
+        (
+            json!("https://[2001:db8::1]/?filter[]=open#top"),
+            Rule::url_schemes(["https"]),
+            true,
+        ),
+        (
+            json!("https://example.test/a[b]?ok[]=1"),
+            Rule::url_schemes(["https"]),
+            false,
+        ),
+        (
+            json!("https://example.test/?ok[]=1#part[x]"),
             Rule::url_schemes(["https"]),
             false,
         ),

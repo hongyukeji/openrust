@@ -4,7 +4,7 @@
 
 ## 主线接手点
 
-2026-12-11，HTTP 访问日志的耗时格式已通过 TCP 和 Artisan 验收。下一处 HTTP 验证差异是 URL 查询参数内的方括号，已找到现有 URL 规则的统一校验入口。 [耗时验收](audits/laravel-rust-v030-delta.md#耗时单位舍入)
+2026-12-11，HTTP 访问日志的耗时格式已通过 TCP 和 Artisan 验收。URL 校验的查询方括号已通过经典规则、声明式输入、字符串助手及真实 JSON 和表单请求验收。 [耗时验收](audits/laravel-rust-v030-delta.md#耗时单位舍入) [URL 校验验收](audits/laravel-rust-v030-delta.md#url-校验的查询方括号)
 
 2026-12-11，内建 HTML 调试错误页已用真实 HTTP 验证请求级 CSP nonce 的继承、属性转义和隔离。HTTP 访问日志已通过 TCP 和应用日志渠道验收，覆盖完整文件、范围及分块响应、无正文、客户端提前断开和服务端正文失败。维护预渲染补验覆盖启动失败、内核接管时只写一条记录，以及维护绕过路径脱敏。 [CSP 验收](audits/laravel-rust-v030-delta.md#内建错误页-csp-nonce) [访问日志验收](audits/laravel-rust-v030-delta.md#响应传输访问日志)
 

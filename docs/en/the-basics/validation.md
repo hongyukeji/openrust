@@ -631,6 +631,8 @@ struct Appointment {
 
 The `url` rule accepts absolute HTTP and HTTPS URLs. Supply a scheme list to restrict it, such as `url("https")`. Use `uuid` for a hyphenated UUID or `uuid(7)` to require version 7. Regular expressions on input fields use Rust syntax without delimiters. An invalid pattern in a field declaration is a compile error. To add the same rules in code, use `Rule::url_schemes`, `Rule::uuid_version`, `Rule::rust_regex` and `Rule::rust_not_regex`.
 
+The query string accepts raw square brackets, as in `?filter[status]=active&sort[]=name`. Write brackets in a path or fragment as `%5B` and `%5D`. Validation preserves the submitted string.
+
 Use `str::Uuid`, `str::Ulid` or a standard library IP address type to receive parsed values and apply the corresponding format rule automatically.
 
 ```rust

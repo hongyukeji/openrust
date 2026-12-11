@@ -111,6 +111,9 @@ fn absolute_url(value: &str, schemes: &[String]) -> bool {
         return false;
     }
 
+    let Some(value) = crate::support::normalize_url_query_brackets(value, location) else {
+        return false;
+    };
     let rejected = Cell::new(false);
     let on_repair = |violation| {
         if violation != SyntaxViolation::EmbeddedCredentials {
@@ -119,6 +122,6 @@ fn absolute_url(value: &str, schemes: &[String]) -> bool {
     };
     let parsed = Url::options()
         .syntax_violation_callback(Some(&on_repair))
-        .parse(value);
+        .parse(&value);
     parsed.is_ok_and(|url| url.has_host()) && !rejected.get()
 }

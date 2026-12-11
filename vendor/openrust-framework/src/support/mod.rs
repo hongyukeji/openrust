@@ -37,6 +37,7 @@ pub mod source_path;
 pub(crate) use publishing::PublishableResource;
 mod stringable;
 mod strings;
+pub(crate) use strings::editing::normalize_url_query_brackets;
 mod timebox;
 mod uri;
 mod value_comparison;

@@ -631,6 +631,8 @@ struct Appointment {
 
 `url` 接受 HTTP 和 HTTPS 绝对地址，可用 `url("https")` 等限制协议。用 `uuid` 验证带连字符的 UUID，或用 `uuid(7)` 限制版本。字段声明中的正则使用 Rust 语法，无需分隔符，模式无效会报编译错误。在代码中追加相同规则可用 `Rule::url_schemes`、`Rule::uuid_version`、`Rule::rust_regex` 和 `Rule::rust_not_regex`。
 
+查询字符串接受原始方括号，例如 `?filter[status]=active&sort[]=name`。路径和片段中的方括号应写为 `%5B` 和 `%5D`。验证会保留提交的字符串。
+
 使用 `str::Uuid`、`str::Ulid` 或标准库的 IP 地址类型可以接收解析后的值，并自动应用对应的格式规则。
 
 ```rust

@@ -1116,6 +1116,33 @@
         }
     },
     {
+        "name": "url",
+        "value": "https://example.test/products?filter[status]=active&sort[]=name#top",
+        "passes": true,
+        "errors": [],
+        "validated": {
+            "value": "https://example.test/products?filter[status]=active&sort[]=name#top"
+        }
+    },
+    {
+        "name": "url",
+        "value": "https://example.test/a[b]?sort[]=name",
+        "passes": false,
+        "errors": {
+            "value": ["validation.url"]
+        },
+        "validated": null
+    },
+    {
+        "name": "url",
+        "value": "https://example.test/?sort[]=name#part[x]",
+        "passes": false,
+        "errors": {
+            "value": ["validation.url"]
+        },
+        "validated": null
+    },
+    {
         "name": "uuid4",
         "value": "550e8400-e29b-41d4-a716-446655440000",
         "passes": true,

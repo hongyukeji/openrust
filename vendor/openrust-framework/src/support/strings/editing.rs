@@ -1,4 +1,4 @@
-use std::sync::OnceLock;
+use std::{borrow::Cow, sync::OnceLock};
 
 use regex::{NoExpand, Regex, RegexBuilder};
 
@@ -259,5 +259,31 @@ pub(super) fn is_url(value: &str, protocols: &[&str]) -> bool {
             .iter()
             .any(|item| item.eq_ignore_ascii_case(scheme))
     };
-    allowed && url::Url::parse(value).is_ok_and(|url| url.has_host())
+    allowed
+        && normalize_url_query_brackets(value, rest)
+            .is_some_and(|value| url::Url::parse(&value).is_ok_and(|url| url.has_host()))
+}
+
+pub(crate) fn normalize_url_query_brackets<'a>(
+    value: &'a str,
+    location: &str,
+) -> Option<Cow<'a, str>> {
+    let authority_end = location.find(['/', '?', '#']).unwrap_or(location.len());
+    let resource_start = value.len() - location.len() + authority_end;
+    let resource = &value[resource_start..];
+    let fragment = resource.find('#').unwrap_or(resource.len());
+    let query = resource[..fragment].find('?').unwrap_or(fragment);
+    if resource[..query].contains(['[', ']']) || resource[fragment..].contains(['[', ']']) {
+        return None;
+    }
+    let query_value = &resource[query..fragment];
+    if !query_value.contains(['[', ']']) {
+        return Some(Cow::Borrowed(value));
+    }
+    Some(Cow::Owned(format!(
+        "{}{}{}",
+        &value[..resource_start + query],
+        query_value.replace('[', "%5B").replace(']', "%5D"),
+        &resource[fragment..],
+    )))
 }
