@@ -4095,6 +4095,46 @@ fn slack_block_kit_matches_text_and_identifier_boundaries() {
 }
 
 #[tokio::test]
+async fn slack_webhook_hides_the_delivery_path_from_http_events() {
+    use openrust::http::client::events::{RequestSending, ResponseReceived};
+
+    let endpoint =
+        axum::Router::new().route("/hook/route-secret", axum::routing::post(|| async { "ok" }));
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", socket.local_addr().unwrap());
+    let provider = tokio::spawn(async move { axum::serve(socket, endpoint).await.unwrap() });
+    let root = fixture(None, None, None);
+    let config_path = root.0.join("config.json");
+    let mut config: Json = serde_json::from_slice(&std::fs::read(&config_path).unwrap()).unwrap();
+    config["fixture"]["slack_webhook"] = json!(format!("{origin}/hook"));
+    std::fs::write(&config_path, config.to_string()).unwrap();
+
+    let mut kernel = Kernel::new(app(&root.0));
+    kernel.bootstrap().await.unwrap();
+    let dispatcher = kernel
+        .get_application()
+        .container()
+        .make::<openrust::events::Dispatcher>()
+        .unwrap();
+    let sending = r"OpenRust\Http\Client\Events\RequestSending";
+    let received = r"OpenRust\Http\Client\Events\ResponseReceived";
+    let events = dispatcher.fake(&[sending, received]);
+    let (url, server) = serve_fixture_http(kernel, "slack").await;
+    let response = reqwest::get(format!("{url}/webhook-blocks")).await.unwrap();
+    assert_eq!(response.status(), 200);
+    let records = events.dispatched(sending);
+    assert_eq!(records.len(), 1);
+    let event = records[0].downcast_ref::<RequestSending>().unwrap();
+    assert_eq!(event.request.url.as_str(), format!("{origin}/"));
+    let records = events.dispatched(received);
+    assert_eq!(records.len(), 1);
+    let event = records[0].downcast_ref::<ResponseReceived>().unwrap();
+    assert_eq!(event.request.url.as_str(), format!("{origin}/"));
+    server.abort();
+    provider.abort();
+}
+
+#[tokio::test]
 async fn slack_webhook_routes_send_blocks_and_legacy_attachments_with_encrypted_urls() {
     use axum::response::IntoResponse as _;
     use std::sync::atomic::{AtomicBool, Ordering};

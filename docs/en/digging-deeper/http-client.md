@@ -136,6 +136,8 @@ Register listeners for `RequestSending`, `ResponseReceived`, and `ConnectionFail
 
 `RequestSending` fires before per-request `before_sending` callbacks on each outgoing hop. `ResponseReceived` has the terminal response and fires before `after_response`, including for HTTP 4xx and 5xx. `ConnectionFailed` has the attempted request and a typed connection or timeout error. Retries repeat the event sequence. A request rejected by stray-request prevention emits only `RequestSending`.
 
+Call `PendingRequest::redact_url()` for URLs with credentials or secrets in the path, query, or fragment. HTTP client events and recorded requests expose only the destination origin. Network delivery and fake matching use the full request URL. Use `redact_payload()` separately for sensitive request and response data. The Slack notification channel enables URL redaction for incoming webhooks.
+
 For this example, add `GET /redirect` to the local service with a 302 redirect to `/missing`. Set `HTTP_CLIENT_EXAMPLE_FAILURE` to a URL at a local endpoint that refuses the connection.
 
 ```rust

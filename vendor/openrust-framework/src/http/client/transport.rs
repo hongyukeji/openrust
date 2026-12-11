@@ -71,6 +71,7 @@ pub(super) struct Transport<'a> {
     pub form_body: Option<reqwest::Body>,
     pub redact_payload: bool,
     pub redact_response: bool,
+    pub redact_url: bool,
     pub digest: Option<&'a DigestCredentials>,
     pub digest_origin: url::Origin,
     pub max_redirects: Option<usize>,
@@ -291,7 +292,10 @@ impl Transport<'_> {
                     .ok()
                     .map(|data| Payload(Arc::new(data)))
             }
-            _ if request.method() == Method::GET && request.body().is_none() => {
+            _ if !self.redact_url
+                && request.method() == Method::GET
+                && request.body().is_none() =>
+            {
                 if let Some((url, original)) = &self.query_override
                     && request.url() == url
                 {
@@ -331,6 +335,7 @@ impl Transport<'_> {
         }
         if request.method() == Method::GET
             && request.body().is_none()
+            && !self.redact_url
             && let Some((url, original_query)) = &self.query_override
             && request.url() == url
         {
@@ -347,6 +352,13 @@ impl Transport<'_> {
             };
         }
         snapshot.attributes.clone_from(self.attributes);
+        if self.redact_url {
+            let _ = snapshot.url.set_username("");
+            let _ = snapshot.url.set_password(None);
+            snapshot.url.set_path("/");
+            snapshot.url.set_query(None);
+            snapshot.url.set_fragment(None);
+        }
         if self.redact_payload {
             snapshot.url.set_query(None);
             snapshot.diagnostic_source = None;

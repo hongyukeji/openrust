@@ -100,6 +100,7 @@ pub struct PendingRequest {
     attributes: serde_json::Map<String, serde_json::Value>,
     redact_payload: bool,
     redact_response: bool,
+    redact_url: bool,
     connect_timeout: Duration,
     distinguish_connection_setup_failure: bool,
     verify_tls: bool,
@@ -120,6 +121,25 @@ pub struct PendingRequest {
     after_response: Vec<Box<ResponseMiddleware>>,
 }
 
+impl std::fmt::Debug for PendingRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let origin = self.base_url.as_deref().map(|raw| {
+            url::Url::parse(raw)
+                .ok()
+                .filter(url::Url::has_host)
+                .map_or_else(
+                    || "[redacted]".to_owned(),
+                    |url| url.origin().ascii_serialization(),
+                )
+        });
+        formatter
+            .debug_struct("PendingRequest")
+            .field("base_origin", &origin)
+            .field("redact_url", &self.redact_url)
+            .finish_non_exhaustive()
+    }
+}
+
 impl PendingRequest {
     pub(super) fn new(factory: Factory) -> Self {
         let middleware = factory.middleware();
@@ -135,6 +155,7 @@ impl PendingRequest {
             attributes: serde_json::Map::new(),
             redact_payload: false,
             redact_response: false,
+            redact_url: false,
             connect_timeout: CONNECT_TIMEOUT,
             distinguish_connection_setup_failure: false,
             verify_tls: true,
@@ -308,6 +329,12 @@ impl PendingRequest {
     pub fn redact_payload(mut self) -> Self {
         self.redact_response = true;
         self.redact_request_payload_only()
+    }
+
+    /// 出站诊断快照仅记录目标源站，隐藏 URL 的凭据、路径、查询和片段。
+    pub fn redact_url(mut self) -> Self {
+        self.redact_url = true;
+        self
     }
 
     pub(crate) fn redact_request_payload_only(mut self) -> Self {
@@ -869,6 +896,7 @@ impl PendingRequest {
             form_body,
             redact_payload: self.redact_payload,
             redact_response: self.redact_response,
+            redact_url: self.redact_url,
             digest: self.digest.as_ref(),
             digest_origin: request.url().origin(),
             max_redirects: self.redirects.filter(|_| self.destination.is_none()),

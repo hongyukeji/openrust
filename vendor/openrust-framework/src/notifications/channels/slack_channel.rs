@@ -117,6 +117,7 @@ async fn send_webhook(
     let response = Http::pending_request()
         .map_err(|_| delivery("The Slack webhook HTTP client is unavailable."))?
         .as_json()
+        .redact_url()
         .without_redirecting()
         .timeout(Duration::from_secs(10))
         .max_response_bytes(1024 * 1024)

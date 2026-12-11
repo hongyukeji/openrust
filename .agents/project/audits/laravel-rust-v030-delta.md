@@ -75,7 +75,7 @@
 | [`706063e4`](https://github.com/laravel/rust-framework/commit/706063e482cc4711c0872f9c22099b2c7ca85eca) | Report inherited chain routing on faked chained batches and add worker tests | WSL2 三库定向已验收 | `QueueFake` 与 Worker 共用继承规则，首批次、后续批次和嵌套检查均可读取连接及队列。见[类型化链内批次路由](#类型化链内批次路由)。 |
 | [`1aa4aadf`](https://github.com/laravel/rust-framework/commit/1aa4aadfe05ecb495b4b980a152622d4b6aec00a) | Drop channel response producers on disconnect and add Sender::closed() | 已定向验收 | [流式响应通道取消](#流式响应通道取消)覆盖断开、正文丢弃、背压、服务关停和强制截止。 |
 | [`b8ed4bca`](https://github.com/laravel/rust-framework/commit/b8ed4bcabe1ff9c7cfb9b8f6760c39eb194c0f09) | Join grouped max or min directly for of_many without row_number() | 待核对 |  |
-| [`512142a3`](https://github.com/laravel/rust-framework/commit/512142a38d56bb38b58f08d9849696429bcfa57a) | Add PendingRequest::redact_url and redact Slack webhook URLs | 待核对 |  |
+| [`512142a3`](https://github.com/laravel/rust-framework/commit/512142a38d56bb38b58f08d9849696429bcfa57a) | Add PendingRequest::redact_url and redact Slack webhook URLs | HTTP 定向已验收 | [出站 HTTP URL 脱敏](#出站-http-url-脱敏)覆盖出站事件、请求记录和 Slack 投递。 |
 | [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | 待核对 |  |
 | [`e4fc068e`](https://github.com/laravel/rust-framework/commit/e4fc068eb7d8ba1f5e0b851acd5fad854f0b7927) | Inline correlated subqueries for with_exists, with_max, and with_min | 待核对 |  |
 | [`d609a97c`](https://github.com/laravel/rust-framework/commit/d609a97cc6bb2977479cc0298a2c53b45630e61e) | Cleanliness and readability pass across the framework (#944) | 待核对 |  |
@@ -713,6 +713,12 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test typed_format_rules --test validation_fluent_tutorial --no-run`，经构建守卫运行 5 项测试。真实 JSON 和表单请求核对验证后的查询值，失败请求检查路径及片段的字段错误。直接规则和字符串助手复验 IPv6、已有编码和无效转义。三语站点构建及 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/url-brackets-v030`。
 
 实现提交 `944d811c9afb5184675825b391625abeb91832e0` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 出站 HTTP URL 脱敏
+
+以 `5cf5a75dd95a3b9ec5a9afe99d11e5882eaf88b6` 为修改基准。新增 `PendingRequest::redact_url()`，事件与请求记录保留源站，同时省略查询诊断字段。网络传输、重定向和 Fake 匹配读取实际目标。请求构建器的 Debug 只输出基地址源站。现有连接、状态和解码错误没有 URL 字段，传输观测已使用源站。Slack 通知的 Webhook 发送入口启用脱敏。
+
+WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test http_client --test mail_notifications --no-run`，经构建守卫运行完整 HTTP Client 套件的 26 项和 Slack 通知定向用例 1 项。回环服务覆盖重定向、4xx、连接失败和真实 Webhook 投递，记录同时复核 Fake 匹配。回归中补齐两个应用隔离夹具的 locale 与会话配置，复跑通过。三语站点构建及 6 项浏览器检查通过。Slack 用例使用本地回环服务。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/url-redact-v030`。
 
 ## 应用骨架发布差异
 

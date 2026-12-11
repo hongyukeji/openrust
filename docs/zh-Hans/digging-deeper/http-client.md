@@ -136,6 +136,8 @@ assert!(results["missing"].is_err());
 
 每次向上游发送请求前，`RequestSending` 先于单项请求的 `before_sending` 回调派发。收到最终响应时，`ResponseReceived` 在 `after_response` 之前派发，4xx 和 5xx 也会触发。`ConnectionFailed` 携带实际尝试发送的请求以及类型化的连接或超时错误。重试会重复这一事件序列。被测试拦截的意外请求仅派发 `RequestSending`。
 
+URL 的凭据、路径、查询或片段含有秘密时，调用 `PendingRequest::redact_url()`。HTTP 客户端事件和请求记录只保留目标源站，网络发送和 Fake 匹配仍使用完整请求 URL。敏感的请求和响应数据可另用 `redact_payload()` 处理。Slack 通知渠道会为入站 Webhook 启用 URL 脱敏。
+
 运行下例时，在本地服务加入 `GET /redirect`，使它以 302 重定向到 `/missing`。将 `HTTP_CLIENT_EXAMPLE_FAILURE` 设为拒绝连接的本地端点 URL。
 
 ```rust

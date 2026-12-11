@@ -530,7 +530,18 @@ async fn facade_resolves_the_factory_for_each_serving_application() {
     }
 
     async fn start(side: &str) -> (String, tokio::task::JoinHandle<()>) {
-        let application = Application::configure(std::env::temp_dir())
+        let root = tempfile::tempdir().unwrap();
+        let application = Application::configure(root.path().to_owned())
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        json!({"locale": "en", "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}),
+                    ),
+                    ("session".into(), json!({"driver": "array"})),
+                ]
+                .into())
+            })
             .with_routing(Routing::default().web(|| {
                 Route::get("/upstream", upstream)?;
                 Ok(())
@@ -552,6 +563,7 @@ async fn facade_resolves_the_factory_for_each_serving_application() {
         serve(
             Router::new()
                 .fallback(transport)
+                .layer(axum::Extension(Arc::new(root)))
                 .with_state(Arc::new(kernel)),
         )
         .await
@@ -562,8 +574,16 @@ async fn facade_resolves_the_factory_for_each_serving_application() {
     let left = format!("{left}/upstream");
     let right = format!("{right}/upstream");
     let (left, right) = tokio::join!(client.get(&left), client.get(&right));
-    assert_eq!(left.unwrap().json::<Value>().unwrap()["side"], "left");
-    assert_eq!(right.unwrap().json::<Value>().unwrap()["side"], "right");
+    for (result, side) in [(left, "left"), (right, "right")] {
+        let reply = result.unwrap();
+        assert_eq!(
+            reply.status(),
+            StatusCode::OK,
+            "{side}: {}",
+            String::from_utf8_lossy(&reply.body().unwrap())
+        );
+        assert_eq!(reply.json::<Value>().unwrap()["side"], side);
+    }
     left_task.abort();
     right_task.abort();
 }
@@ -1651,6 +1671,112 @@ async fn global_middleware_observes_failures_and_redacted_events_keep_measured_d
     ));
     assert_eq!(failures.lock().unwrap().len(), 2);
     broken.await.unwrap();
+    server.abort();
+}
+
+#[tokio::test]
+async fn redacted_urls_preserve_network_and_fake_targets_and_hide_diagnostics() {
+    use openrust::http::client::events::{ConnectionFailed, RequestSending, ResponseReceived};
+
+    let (base, server) = serve(
+        Router::new()
+            .route(
+                "/hidden-start",
+                get(|| async {
+                    axum::response::Redirect::temporary("/hidden-final?hidden-query=second")
+                }),
+            )
+            .route(
+                "/hidden-final",
+                get(|uri: http::Uri| async move {
+                    assert_eq!(uri.query(), Some("hidden-query=second"));
+                    (StatusCode::BAD_REQUEST, "fixture response")
+                }),
+            ),
+    )
+    .await;
+    let dispatcher = Arc::new(openrust::events::Dispatcher::new());
+    let events = dispatcher.fake(&[]);
+    let factory = Factory::new().unwrap().with_dispatcher(dispatcher);
+    factory.fake(|_| None);
+    let pending = factory
+        .pending_request()
+        .base_url(format!("{base}/hidden-base"))
+        .redact_url();
+    assert!(format!("{pending:?}").contains(&base));
+    assert!(!format!("{pending:?}").contains("hidden-base"));
+    let response = pending
+        .get(&format!(
+            "{base}/hidden-start?hidden-query=first#hidden-fragment"
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let origin = format!("{base}/");
+    let sending = events.dispatched(r"OpenRust\Http\Client\Events\RequestSending");
+    assert_eq!(sending.len(), 2);
+    for event in sending {
+        let event = event.downcast_ref::<RequestSending>().unwrap();
+        assert_eq!(event.request.url.as_str(), origin);
+        assert_eq!(event.request.diagnostic_data(), json!([]));
+    }
+    let received = events.dispatched(r"OpenRust\Http\Client\Events\ResponseReceived");
+    assert_eq!(received.len(), 1);
+    let event = received[0].downcast_ref::<ResponseReceived>().unwrap();
+    assert_eq!(event.request.url.as_str(), origin);
+    assert!(
+        event
+            .response
+            .transfer_stats
+            .as_ref()
+            .unwrap()
+            .network_duration()
+            .is_some()
+    );
+    assert!(
+        factory
+            .recorded()
+            .iter()
+            .all(|(request, _)| request.url.as_str() == origin)
+    );
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let broken = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        drop(stream);
+    });
+    let error = factory
+        .pending_request()
+        .redact_url()
+        .get(&format!("http://{address}/hidden-error"))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::Connection));
+    let failed = events.dispatched(r"OpenRust\Http\Client\Events\ConnectionFailed");
+    let event = failed[0].downcast_ref::<ConnectionFailed>().unwrap();
+    assert_eq!(event.request.url.as_str(), format!("http://{address}/"));
+    broken.await.unwrap();
+
+    factory.fake(|request| {
+        assert_eq!(request.url().path(), "/hidden-fake");
+        assert_eq!(request.url().query(), Some("hidden-query=fake"));
+        Some(Ok(Response::new(
+            StatusCode::OK,
+            HeaderMap::new(),
+            Vec::new(),
+        )))
+    });
+    factory
+        .pending_request()
+        .redact_url()
+        .get("https://fixture.test/hidden-fake?hidden-query=fake")
+        .await
+        .unwrap();
+    assert_eq!(
+        factory.recorded().last().unwrap().0.url.as_str(),
+        "https://fixture.test/"
+    );
     server.abort();
 }
 
