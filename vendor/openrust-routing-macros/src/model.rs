@@ -1727,6 +1727,7 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 #framework::__upsert_rows::<Self, V>(rows, unique_by, updates, Self::__REQUIRED_CREATE_COLUMNS)
             }
 
+            /// 开始更新实例。写入前出错时保留实例原有值，写入成功后保留新值。
             #[track_caller]
             #vis fn update(&mut self) -> #update<'_> {
                 #update(#framework::UpdateBuilder::__new(self))

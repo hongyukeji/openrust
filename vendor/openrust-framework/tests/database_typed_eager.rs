@@ -3717,7 +3717,7 @@ mod update_hook_consumer {
                         return Ok(());
                     }
                     "拒绝" => {
-                        self.slug = "保留失败后的模型状态".into();
+                        self.slug = "钩子暂存值".into();
                         return Err(DatabaseError::InvalidQuery("更新钩子拒绝写入"));
                     }
                     "仅本次标题" => {
@@ -3752,6 +3752,9 @@ mod update_hook_consumer {
             connection: &'a Connection,
         ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
             Box::pin(async move {
+                if entry.title == "监听器失败" {
+                    return Err(DatabaseError::InvalidQuery("更新监听器失败"));
+                }
                 connection
                     .table("hook_update_audit")
                     .insert(&[Attributes::from([("entry_id".into(), entry.id.into())])])
@@ -3835,7 +3838,7 @@ mod update_hook_consumer {
         schema
             .create("hook_updates", |table| {
                 table.id();
-                table.string("title", None);
+                table.string("title", None).unique();
                 table.string("slug", None);
                 table.string("note", None).nullable();
                 table.big_integer("score");
@@ -3881,12 +3884,12 @@ mod update_hook_consumer {
             update!(entry { title: "拒绝", score += 1 }).await,
             Err(DatabaseError::InvalidQuery("更新钩子拒绝写入"))
         ));
-        assert_eq!(entry.slug, "保留失败后的模型状态");
-        assert_eq!(entry.score, 6);
+        assert_eq!(entry.title, "改写");
+        assert_eq!(entry.slug, "标题:改写");
+        assert_eq!(entry.score, 5);
         let stored = entry.fresh().await?.unwrap();
         assert_eq!(stored.score, 5);
         assert_eq!(stored.slug, "标题:改写");
-        entry.refresh().await?;
 
         connection.flush_query_log();
         update!(entry { score += 4 }).await?;
@@ -3930,6 +3933,37 @@ mod update_hook_consumer {
         assert_eq!(audit()?.count().await?, 4);
 
         Box::pin(exercise_pending_fields(connection)).await?;
+        let mut retry = Entry::create()
+            .title("原名")
+            .slug("原别名")
+            .score(8)
+            .await?;
+        let conflict = Entry::create()
+            .title("占用名")
+            .slug("占用名")
+            .score(2)
+            .await?;
+        retry.note = Some("本地草稿".into());
+        let original = retry.state().get_original().clone();
+        assert!(retry.update().title("占用名").await.is_err());
+        assert_eq!(retry.title, "原名");
+        assert_eq!(retry.slug, "原别名");
+        assert_eq!(retry.note.as_deref(), Some("本地草稿"));
+        assert_eq!(retry.state().get_original(), &original);
+        conflict.delete().await?;
+        retry.update().title("占用名").await?;
+        assert_eq!(Entry::find_or_fail(retry.id).await?.title, "占用名");
+        assert!(matches!(
+            retry.update().title("监听器失败").await,
+            Err(DatabaseError::InvalidQuery("更新监听器失败"))
+        ));
+        assert_eq!(retry.title, "监听器失败");
+        assert_eq!(retry.slug, "标题:监听器失败");
+        assert_eq!(
+            retry.state().get_original().get("title"),
+            Some(&"监听器失败".into())
+        );
+        assert_eq!(Entry::find_or_fail(retry.id).await?.title, "监听器失败");
         schema.drop("hook_update_audit").await?;
         schema.drop("hook_updates").await?;
         Ok(())
@@ -10152,6 +10186,65 @@ async fn run(config: Json) -> DatabaseResult<()> {
 #[tokio::test]
 async fn sqlite_typed_eager() -> DatabaseResult<()> {
     run(json!({"driver":"sqlite","database":":memory:"})).await
+}
+
+#[tokio::test]
+async fn declared_model_update_failures_through_http() {
+    async fn probe() -> Result<ResponseJson<Json>, HttpError> {
+        update_hook_consumer::exercise(&Db::connection(None)?).await?;
+        Ok(ResponseJson(json!({"verified": true})))
+    }
+
+    let mut configurations = vec![json!({"driver":"sqlite","database":":memory:"})];
+    for (url, required) in [
+        ("TEST_TYPED_MYSQL_URL", "REQUIRE_MYSQL"),
+        ("TEST_TYPED_POSTGRES_URL", "REQUIRE_POSTGRES"),
+    ] {
+        match std::env::var(url) {
+            Ok(url) => configurations.push(json!({"url":url,"max_connections":2})),
+            Err(_) => assert!(std::env::var_os(required).is_none(), "缺少 {url}"),
+        }
+    }
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(30))
+        .build()
+        .unwrap();
+    for config in configurations {
+        let root = tempfile::tempdir().unwrap();
+        store_configuration(root.path(), config);
+        let mut app = Application::configure(root.path().into())
+            .with_config(configuration)
+            .with_routing(Routing::default().api(|router: &mut Router| {
+                router.post("/declared-model-update", probe)?;
+                Ok(())
+            }))
+            .create()
+            .unwrap();
+        app.boot().await.unwrap();
+        update_hook_consumer::observe(&app).unwrap();
+        let mut kernel = Kernel::new(app);
+        kernel.bootstrap().await.unwrap();
+        let kernel = Arc::new(kernel);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let router = axum::Router::new().fallback(move |request: axum::extract::Request| {
+                kernel.clone().handle_transport(request)
+            });
+            axum::serve(listener, router).await.unwrap();
+        });
+        let response = client
+            .post(format!("http://{address}/api/declared-model-update"))
+            .send()
+            .await
+            .unwrap();
+        let status = response.status();
+        let body: Json = response.json().await.unwrap();
+        server.abort();
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body["verified"], true);
+    }
 }
 
 #[tokio::test]

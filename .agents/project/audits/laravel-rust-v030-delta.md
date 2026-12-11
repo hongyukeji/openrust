@@ -13,7 +13,7 @@
 | [`bc634f72`](https://github.com/laravel/rust-framework/commit/bc634f723988f7e07083d4f0e3a111576384d78a) | Add local PostgreSQL guidance to installation guide | 待核对 |  |
 | [`b57ebe43`](https://github.com/laravel/rust-framework/commit/b57ebe435e34592daf93c48ca04f88c30d5fc03c) | Fail fast on refused database connections (#394) | PostgreSQL、MySQL 实测通过 | [数据库连接遭拒时的快速失败](#数据库连接遭拒时的快速失败)。 |
 | [`7e396036`](https://github.com/laravel/rust-framework/commit/7e396036dee0c5fb7b1fb8052b2e196407152ed4) | Set TCP_NODELAY on accepted connections (#391) | 真实套接字已验收 | [HTTP 接收连接的 TCP_NODELAY](#http-接收连接的-tcp_nodelay)。 |
-| [`a1b542bf`](https://github.com/laravel/rust-framework/commit/a1b542bf6e3f31064646c273703040922f805aca) | Keep model values intact when an update fails (#395) | 待核对 |  |
+| [`a1b542bf`](https://github.com/laravel/rust-framework/commit/a1b542bf6e3f31064646c273703040922f805aca) | Keep model values intact when an update fails (#395) | 三库 HTTP 定向已验收 | [声明式模型更新失败后的实例状态](#声明式模型更新失败后的实例状态)。 |
 | [`3693a2dc`](https://github.com/laravel/rust-framework/commit/3693a2dc291f2c0508ca3209cac50f0087fa7f05) | Accept journal_mode, synchronous, and busy_timeout in SQLite URLs (#401) | WSL2 定向已验收 | [SQLite 连接配置](#sqlite-连接配置)。 |
 | [`a748eb4f`](https://github.com/laravel/rust-framework/commit/a748eb4faf53635607e94fae70a7c8ba3c5cc66a) | Optimise builds by compiling drivers once (#549) | 待核对 |  |
 | [`b012bad0`](https://github.com/laravel/rust-framework/commit/b012bad0dbd780eea28bb48a3fa18e1d6ab40b9f) | Rebuild SQLite tables whose definitions have comments (#603) | 待核对 |  |
@@ -537,6 +537,14 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫以 `cargo test --locked --offline -p openrust-framework --test database_sql refused_database_connections_report_the_endpoint_before_pool_timeout -- --exact` 验证绑定但未监听的 TCP 端点。PostgreSQL 统一查询以及 PostgreSQL、MySQL 类型化取连接均在约 3 秒返回，保留 `ConnectionRefused`，错误文本包含地址且不包含测试密码。Docker PostgreSQL 18 和 MySQL 8.4 的单连接池取出连接后，统一查询等待超过 3.5 秒，归还连接后查询成功。SQLite 与 PostgreSQL 的真实 HTTP、Artisan 回归通过。三语文档内容与根路径及 `/docs/` 的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-refused-v030`。
 
 实现提交 `ab6fe6d41e6cc5aec99433969f4f8b7cff962769` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 声明式模型更新失败后的实例状态
+
+基于 OpenRust `250fb255240ea95e5fe38d46ab65316b14c6ffcc` 对照 `a1b542bf`。旧版 `origin/v0.x` 未发现可复用的声明式更新构建器。模型的类型化实例构建器和 `update!` 在候选实例中应用赋值、钩子和算术变更。写入前的错误保留实例字段、原始快照与既有本地编辑。非事务更新确认写入后会保留已写入的实例值，即使监听器返回错误。算术更新由原有事务管理，事务回滚时保留更新前的实例。三语开发指南及生成方法说明已更新。
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager --no-run`，用 `--exact declared_model_update_failures_through_http` 通过实际 TCP HTTP 路由复验 SQLite、Docker MySQL 8.4 和 Docker PostgreSQL 18。覆盖钩子拒绝、算术回滚、数据库唯一约束失败后用同一实例重试，以及监听器报错后的数据库与内存状态。三语站点构建和根路径、`/docs/` 的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-update-v030`。
+
+完整 `database_typed_eager` 曾运行 10 项，5 项通过，5 项在关系游标分页相关的后续路径失败。三库和 Artisan 报 `invalid pagination cursor or cursor column`，HTTP 的 `/api/declared-filter-defaults` 返回 500。关系分页及其完整回归仍待处理，由下一批接续。
 
 ## 应用骨架发布差异
 

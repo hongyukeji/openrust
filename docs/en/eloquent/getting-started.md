@@ -486,7 +486,7 @@ pub async fn revise() -> DatabaseResult<ReleaseNote> {
 
 Give each required field a value. Mark a column with `#[default]` to let the database supply its default, and use `Option<T>` for nullable columns. You can also use `fill(input)` with a typed `Fill` input or use `create!` for struct-style assignments. A field setter overrides the value from an earlier `fill` call. Use `quietly()` to suppress model events for the write.
 
-An update uses the model's connection. If the update fails, the instance still holds the values you tried to write. Call `refresh()` to reload the stored values.
+An update uses the model's connection. If the updating hook or the database rejects the update, the instance keeps its previous values. After a constraint violation, resolve the conflict and retry on the same instance. After a connection loss, check the row on the write connection before retrying. A non-transactional update keeps the written values if an `Updated` listener fails after the write.
 
 To pass an attribute map to a declared model, call `<ReleaseNote as Model>::create(attributes)` or `Model::update(&mut note, attributes)`.
 
@@ -609,7 +609,7 @@ pub async fn clear(vote_id: i64) -> DatabaseResult<u64> {
 }
 ```
 
-`+=` and `-=` adjust each matched row in the database. An instance also adjusts its in-memory field and runs the model's save and update events. If the field already had a different value in the database, call `refresh()` to read the stored result. If the database rejects the update, the instance keeps the attempted values. Query and relation updates return the affected-row count and skip model events. A many-to-many relation updates the related model rows. Use the [join row API](./relationships.md#typed-join-rows) to write intermediate rows.
+`+=` and `-=` adjust each matched row in the database. An instance also adjusts its in-memory field and runs the model's save and update events. If the field already had a different value in the database, call `refresh()` to read the stored result. If the arithmetic update transaction rolls back, the instance keeps its previous values. Query and relation updates return the affected-row count and skip model events. A many-to-many relation updates the related model rows. Use the [join row API](./relationships.md#typed-join-rows) to write intermediate rows.
 
 #### Update hooks {#model-update-hooks}
 
@@ -645,7 +645,7 @@ pub async fn add_vote(vote: &mut CappedVote, amount: i64) -> DatabaseResult<()> 
 }
 ```
 
-The hook can change the value written by the update. If it restores every changed field, the update issues no `UPDATE` statement. Returning an error prevents persistence and leaves the attempted values on the instance. `quietly()` still runs the hook while suppressing model events. Query updates and `update_values` skip the hook.
+The hook can change the value written by the update. If it restores every changed field, the update issues no `UPDATE` statement. Returning an error prevents persistence and preserves the instance’s previous values. `quietly()` still runs the hook while suppressing model events. Query updates and `update_values` skip the hook.
 
 #### Typed update events {#model-updated-event}
 

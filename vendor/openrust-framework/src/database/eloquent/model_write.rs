@@ -2227,13 +2227,16 @@ impl<'a, M: Model> IntoFuture for UpdateBuilder<'a, M> {
                         .hold_assignment(model, name, &update.assignment);
                 }
             };
-            let mut before = model.__update_snapshot();
+            let mut candidate = model.__update_snapshot();
+            let mut before = candidate.as_ref().and_then(M::__update_snapshot);
+            let updating = candidate.as_mut().unwrap_or(&mut *model);
+            let mut written = false;
             let saved = if arithmetic.is_empty() {
                 async {
-                    model.force_fill_async(attributes).await?;
-                    hold(model);
-                    if persistence::run_declared_update_hook(model, &mut before).await? {
-                        persistence::save_declared_update(model, before).await
+                    updating.force_fill_async(attributes).await?;
+                    hold(updating);
+                    if persistence::run_declared_update_hook(updating, &mut before).await? {
+                        persistence::save_declared_update(updating, before, &mut written).await
                     } else {
                         Ok(true)
                     }
@@ -2241,11 +2244,16 @@ impl<'a, M: Model> IntoFuture for UpdateBuilder<'a, M> {
                 .await
             } else {
                 Box::pin(persistence::update_declared_arithmetic(
-                    model, attributes, arithmetic, hold, before,
+                    updating, attributes, arithmetic, hold, before,
                 ))
                 .await
             };
-            hold(model);
+            if written || matches!(saved, Ok(true)) {
+                hold(updating);
+                if let Some(candidate) = candidate {
+                    *model = candidate;
+                }
+            }
             if !saved? {
                 return Err(DatabaseError::InvalidQuery("模型更新已被取消"));
             }

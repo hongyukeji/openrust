@@ -19,7 +19,7 @@ pub trait Hooks: Sized + Send + Sync + 'static {
         async { Ok(()) }
     }
 
-    /// 更新记录前读取变更并修改模型。返回错误会阻止写入。
+    /// 更新记录前读取变更并修改待写模型。返回错误会阻止写入并保留实例原有值。
     fn updating(
         &mut self,
         _changes: &Changes<Self>,

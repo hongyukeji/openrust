@@ -340,9 +340,9 @@ pub(super) async fn save<M: Model>(
     save_with_touch(model, transaction, true).await
 }
 
-#[derive(Clone, Copy)]
 enum WriteMode<'a> {
     Normal,
+    UpdateDeclared(&'a mut bool),
     Ignore(Option<&'a [&'a str]>),
     CreateDeclared {
         columns: &'static [&'static str],
@@ -540,10 +540,18 @@ pub(super) async fn run_declared_update_hook<M: Model>(
 pub(super) async fn save_declared_update<M: Model>(
     model: &mut M,
     before: Option<M>,
+    written: &mut bool,
 ) -> DatabaseResult<bool> {
     let connection = connection(model)?;
     let mut transaction = crate::database::transaction::joined(Some(&connection))?;
-    save_model(model, transaction.as_mut(), true, WriteMode::Normal, before).await
+    save_model(
+        model,
+        transaction.as_mut(),
+        true,
+        WriteMode::UpdateDeclared(written),
+        before,
+    )
+    .await
 }
 
 pub(super) async fn update_declared_arithmetic<M: Model>(
@@ -761,7 +769,7 @@ async fn save_model<M: Model>(
     model: &mut M,
     mut transaction: Option<&mut Transaction>,
     touch: bool,
-    mode: WriteMode<'_>,
+    mut mode: WriteMode<'_>,
     update_before: Option<M>,
 ) -> DatabaseResult<bool> {
     let metadata = M::metadata();
@@ -940,6 +948,12 @@ async fn save_model<M: Model>(
         }
     }
 
+    let declared_write = if let WriteMode::UpdateDeclared(written) = &mut mode {
+        **written = true;
+        true
+    } else {
+        false
+    };
     let mut written = update_before.as_ref().map(|_| attributes.clone());
     let state = model.state_mut();
     state.apply_attributes(attributes.clone());
@@ -1019,8 +1033,8 @@ async fn save_model<M: Model>(
         Ok(true)
     }
     .await;
-    // 保存后事件及关联触碰全部成功后，才同步最终实例属性。
-    if result.is_ok() {
+    // 声明式更新在写入后同步快照，保存后事件报错也保留已写入的值。
+    if declared_write || result.is_ok() {
         let state = model.state_mut();
         if written.is_some() {
             state.original = persisted;
