@@ -614,6 +614,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0，执行 `cargo test --locked --offline -p 
 
 模拟预备模式继续使用无名语句。实测可通过 `::text` 转为文本再转换到目标类型，`pg_prepared_statements` 计数为零。原始字符串在该模式下的自动二进制编码、真实 PgBouncer 环境中的本批回归与其他推断二进制类型另行核对。
 
+实现提交 `da6a8a7cd4ff71dd4bd68bc980696a1f0a1d9333` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
