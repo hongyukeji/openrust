@@ -99,6 +99,8 @@ Convert a `HasMany` or `MorphMany` descriptor with `one`, then choose `latest_of
 
 Pass several ranking columns as a slice, for example `oldest_of_many(&["score", "id"])`. Columns are evaluated from left to right. The shortcut applies the same aggregate to every supplied column. When the primary key is absent, the final tie-breaker uses its maximum value. An explicitly empty slice also selects the maximum key. Pass `None` to apply the shortcut’s own direction directly to the primary key.
 
+Lazy loading, eager loading, `where_has`, and `with_count` use the same per-parent selection. The database computes grouped minima or maxima for each ranking column. For a PostgreSQL native UUID primary key, declare the model key as `uuid::Uuid` or use the model's UUID key configuration so the database can order UUIDs directly.
+
 ```rust
 use openrust::database::{
     Connection, DatabaseResult,

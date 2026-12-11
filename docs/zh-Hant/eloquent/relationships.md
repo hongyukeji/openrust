@@ -99,6 +99,8 @@ pub fn subject_with_default<P: Model, T: Model>() -> DatabaseResult<MorphTo<P>> 
 
 若要依多個欄位選取，可傳入切片，例如 `oldest_of_many(&["score", "id"])`。由左至右比較，每個明確指定的欄位都套用該快捷方法的聚合。清單省略主鍵時，最後以最大主鍵決勝。明確傳入空切片也會選取最大主鍵。傳入 `None` 時，直接依該快捷方法的方向選取主鍵。
 
+延遲載入、預先載入、`where_has` 和 `with_count` 使用相同的父模型分組選取規則。資料庫為各排序欄位計算分組最小值或最大值。PostgreSQL 原生 UUID 主鍵應在模型上宣告為 `uuid::Uuid`，或啟用模型的 UUID 主鍵設定，讓資料庫直接依 UUID 排序。
+
 ```rust
 use openrust::database::{
     Connection, DatabaseResult,

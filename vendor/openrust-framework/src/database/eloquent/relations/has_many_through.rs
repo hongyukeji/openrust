@@ -558,24 +558,18 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
         let Some(selection) = &self.selection else {
             return Ok(related);
         };
-        selection.apply_grouped(related, Some(outer.alias), |candidates| {
+        selection.apply_grouped(related, &outer.match_key, Some(outer.alias), |candidates| {
             let join = self.join(&candidates, Some(outer.alias), connection)?;
+            let table = candidates.table_name().to_owned();
             let candidates = self.apply_related_hop(candidates)?.scoped()?.0;
             // 跨表声明筛选需要同时访问两张候选表。
             if join.declared_filter.is_some() {
-                return Ok(join.apply(candidates)?.where_column(
-                    &join.match_key,
-                    "=",
-                    &outer.match_key,
-                ));
+                return Ok((join.apply(candidates)?, join.match_key));
             }
-            // 手动候选约束可以使用仅适用于目标表的原始 SQL。
-            let middle = candidates
-                .subquery(&join.source)
-                .select([query::Expression::new("1")])
-                .where_column(&join.intermediate_key, "=", &join.related_key)
-                .where_column(&join.match_key, "=", &outer.match_key);
-            candidates.where_exists(&mut join.filter_intermediate(middle)?)
+            // 在连接中间表之前应用目标表的手动约束，保留未限定列名的原始 SQL。
+            let mut eligible = candidates.reorder().select([format!("{table}.*")]);
+            let candidates = eligible.subquery("").from_sub(&mut eligible, &table)?;
+            Ok((join.apply(candidates)?, join.match_key))
         })
     }
 

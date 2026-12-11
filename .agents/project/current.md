@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，Eloquent 多选一关系的分组选行通过 SQLite、PostgreSQL 和 MySQL 定向验收，覆盖直接、多态、穿透以及 PostgreSQL 原生 UUID 的实际模型读取。 [关系分组选行验收](audits/laravel-rust-v030-delta.md#关系分组选行)
+
 2026-12-11，带锁聚合的查询构建器已通过 SQLite、PostgreSQL 和 MySQL 验收。独立事务确认 PostgreSQL 与 MySQL 的排他和共享行锁。 [聚合行锁验收](audits/laravel-rust-v030-delta.md#聚合查询的行锁)
 
 2026-12-11，PostgreSQL 新建的 ULID、外键及多态列通过类型目录与索引执行计划验收，MySQL、SQLite 和三语文档定向回归通过。 [ULID 列验收](audits/laravel-rust-v030-delta.md#postgresql-ulid-列与索引)

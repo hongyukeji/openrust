@@ -9461,6 +9461,119 @@ async fn relationship_keys_and_query_counts_on_mysql() {
     }
 }
 
+struct RankedItem(ModelState);
+
+impl Model for RankedItem {
+    type Key = uuid::Uuid;
+    type Create = openrust::database::eloquent::CreateBuilder<Self>;
+
+    fn metadata() -> &'static ModelMetadata {
+        static METADATA: ModelMetadata =
+            ModelMetadata::new("relation_ranked_items").timestamps(None, None);
+        &METADATA
+    }
+
+    fn from_state(state: ModelState) -> Self {
+        Self(state)
+    }
+
+    fn state(&self) -> &ModelState {
+        &self.0
+    }
+
+    fn state_mut(&mut self) -> &mut ModelState {
+        &mut self.0
+    }
+}
+
+#[tokio::test]
+async fn one_of_many_postgres_groups_before_ranking_native_uuid_keys() {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return;
+    };
+    let db = connect(json!({"url":url,"max_connections":1,"prefix":"of_many_"}));
+    for sql in [
+        "create temporary table of_many_relation_authors (id bigint primary key)",
+        "create temporary table of_many_relation_ranked_items (id uuid primary key, owner_id bigint, score bigint, priority bigint)",
+        "insert into of_many_relation_authors values (1), (2), (3)",
+        "insert into of_many_relation_ranked_items values
+            ('00000000-0000-4000-8000-000000000001', 1, 10, 7),
+            ('00000000-0000-4000-8000-000000000002', 1, 10, 7),
+            ('00000000-0000-4000-8000-000000000003', 1, 9, 7),
+            ('00000000-0000-4000-8000-000000000004', 2, null, 7)",
+    ] {
+        db.statement(sql, &[]).await.unwrap();
+    }
+    let items = || HasMany::<Author, RankedItem>::new("id", "owner_id").one();
+    let selected = items().latest_of_many(&["score", "priority"]);
+    let first = Author::query_on(&db).find_or_fail(1).await.unwrap();
+    let winner = uuid::Uuid::parse_str("00000000-0000-4000-8000-000000000002").unwrap();
+    let key = Value::from(winner);
+    assert_eq!(
+        selected
+            .get_results(&first)
+            .await
+            .unwrap()
+            .unwrap()
+            .get_key(),
+        Some(&key)
+    );
+    let authors = Author::query_on(&db)
+        .with_count_named("picks", &selected)
+        .unwrap()
+        .with_named("pick", selected)
+        .order_by_column("id", "asc")
+        .get_collection()
+        .await
+        .unwrap();
+    assert_eq!(
+        authors[0]
+            .get_relation::<Option<Arc<RankedItem>>>("pick")
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .get_key(),
+        Some(&key)
+    );
+    assert_eq!(authors.len(), 3);
+    for author in authors.iter().skip(1) {
+        assert!(
+            author
+                .get_relation::<Option<Arc<RankedItem>>>("pick")
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(author.get_attribute("picks_count"), Some(&0.into()));
+    }
+    assert_eq!(authors[0].get_attribute("picks_count"), Some(&1.into()));
+    assert_eq!(
+        Author::query_on(&db)
+            .where_has(&items().latest_of_many(&["score", "priority"]))
+            .unwrap()
+            .get_collection()
+            .await
+            .unwrap()
+            .model_keys(),
+        vec![1.into()]
+    );
+    let oldest = items()
+        .oldest_of_many(None)
+        .get_results(&first)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        oldest.get_key(),
+        Some(&Value::from(
+            uuid::Uuid::parse_str("00000000-0000-4000-8000-000000000001").unwrap()
+        ))
+    );
+    let absent = items().latest_of_many(&["id", "score"]);
+    let second = Author::query_on(&db).find_or_fail(2).await.unwrap();
+    assert!(absent.get_results(&second).await.unwrap().is_none());
+}
+
 struct UpsertChild(ModelState);
 
 impl Model for UpsertChild {

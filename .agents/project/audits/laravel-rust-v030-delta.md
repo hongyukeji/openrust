@@ -26,7 +26,7 @@
 | [`caee03f5`](https://github.com/laravel/rust-framework/commit/caee03f56721e01976db8b5727d526d89f69edfe) | Write decimals without an exponent (#432) | HTTP 与三库已验收 | [Decimal 的十进制文本与零值小数位](#decimal-的十进制文本与零值小数位)。 |
 | [`9c7cb180`](https://github.com/laravel/rust-framework/commit/9c7cb18009ed2a8fafc4b51c96bb70d45b15704c) | Refuse to truncate a query that chooses rows (#423) | 三库查询构建器已验收 | [限制行范围的查询拒绝 truncate](#限制行范围的查询拒绝-truncate)。 |
 | [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | HTTP、类型化数据库 JSON 与 MiniJinja 数值定向已验收 | [重复键下的精确 JSON 数值](#重复键下的精确-json-数值)、[原始 JSON 数字输入](#原始-json-数字输入)、[类型化数据库 JSON 数值](#类型化数据库-json-数值)、[MiniJinja 视图数据数值](#minijinja-视图数据数值)和[请求输入树的 JSON 数值](#请求输入树的-json-数值)。[自定义规则的精确数字](#自定义规则的精确数字)已通过真实 HTTP 验收。[声明式 DTO 的精确数字](#声明式-dto-的精确数字)已通过真实 HTTP 验收。 |
-| [`4e35870b`](https://github.com/laravel/rust-framework/commit/4e35870b510064a0027b36390e2f11fc577f9cef) | Pick of-many rows with a grouped max or min join (#614) | 待核对 |  |
+| [`4e35870b`](https://github.com/laravel/rust-framework/commit/4e35870b510064a0027b36390e2f11fc577f9cef) | Pick of-many rows with a grouped max or min join (#614) | 三库定向已验收 | [关系分组选行](#关系分组选行)覆盖直接、多态、穿透和原生 UUID。 |
 | [`414adcfd`](https://github.com/laravel/rust-framework/commit/414adcfda84582721248254fdd5732a65d50867c) | Match percent-encoded paths in Request::resembles (#608) | HTTP 已验收 | [路径和片段的百分号编码](#路径和片段的百分号编码)。 |
 | [`d8b968f1`](https://github.com/laravel/rust-framework/commit/d8b968f10ad6458eaba85518a6345f877099e10d) | Keep the lock on aggregates of locked queries (#615) | 三库查询构建器已验收 | [聚合查询的行锁](#聚合查询的行锁)记录双事务冲突与三库查询结果。 |
 | [`52348ff3`](https://github.com/laravel/rust-framework/commit/52348ff3c66c20aed8e082886511d9b6e456c10f) | Create ULID columns as varchar(26) on PostgreSQL (#569) | 三库 Schema 定向验收通过 | [PostgreSQL ULID 列与索引](#postgresql-ulid-列与索引)记录列定义、绑定查询的执行计划和其他驱动回归。 |
@@ -74,7 +74,7 @@
 | [`3a86fe7a`](https://github.com/laravel/rust-framework/commit/3a86fe7a98866496b723d68aab4cf6793e66d9da) | Unify PostgreSQL schema drops and preserve extension objects on migrate:fresh | WSL2 定向已验收 | [PostgreSQL 迁移清理](#postgresql-迁移清理)。 |
 | [`706063e4`](https://github.com/laravel/rust-framework/commit/706063e482cc4711c0872f9c22099b2c7ca85eca) | Report inherited chain routing on faked chained batches and add worker tests | WSL2 三库定向已验收 | `QueueFake` 与 Worker 共用继承规则，首批次、后续批次和嵌套检查均可读取连接及队列。见[类型化链内批次路由](#类型化链内批次路由)。 |
 | [`1aa4aadf`](https://github.com/laravel/rust-framework/commit/1aa4aadfe05ecb495b4b980a152622d4b6aec00a) | Drop channel response producers on disconnect and add Sender::closed() | 已定向验收 | [流式响应通道取消](#流式响应通道取消)覆盖断开、正文丢弃、背压、服务关停和强制截止。 |
-| [`b8ed4bca`](https://github.com/laravel/rust-framework/commit/b8ed4bcabe1ff9c7cfb9b8f6760c39eb194c0f09) | Join grouped max or min directly for of_many without row_number() | 待核对 |  |
+| [`b8ed4bca`](https://github.com/laravel/rust-framework/commit/b8ed4bcabe1ff9c7cfb9b8f6760c39eb194c0f09) | Join grouped max or min directly for of_many without row_number() | 三库定向已验收 | [关系分组选行](#关系分组选行)以分组极值连接筛选候选，并保留外层关系的投影与写入入口。 |
 | [`512142a3`](https://github.com/laravel/rust-framework/commit/512142a38d56bb38b58f08d9849696429bcfa57a) | Add PendingRequest::redact_url and redact Slack webhook URLs | HTTP 定向已验收 | [出站 HTTP URL 脱敏](#出站-http-url-脱敏)覆盖出站事件、请求记录和 Slack 投递。 |
 | [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | 本地 Worker 消费者已验收 | [数据库领取](#worker-关停时的数据库领取)、[Redis 领取](#worker-关停时的-redis-领取)、[SQS 与 Cloud Agent 领取](#worker-关停时的-sqs-与-cloud-agent-领取)、[Beanstalkd、故障转移和自定义领取](#worker-关停时的-beanstalkd故障转移和自定义领取)均有消费者证据。发布环境继续验收。 |
 | [`e4fc068e`](https://github.com/laravel/rust-framework/commit/e4fc068eb7d8ba1f5e0b851acd5fad854f0b7927) | Inline correlated subqueries for with_exists, with_max, and with_min | 待核对 |  |
@@ -783,6 +783,12 @@ Rust 1.95.0／WSL2 Linux x86_64 以框架默认 feature 执行 `cargo test --loc
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test database_query_writes --no-run`。SQLite、独立 Docker PostgreSQL 18.7 和 MySQL 8.4.13 的 `locked_aggregates_preserve_the_lock_and_their_source_rows` 均通过。实际测试验证带排序和限制的计数、限定名称与相同别名的投影隔离、共享锁和带绑定表达式的求和。第二个事务用 `NOWAIT` 验证 PostgreSQL `55P03` 和 MySQL `3572`，并验证未被选择的行和共享读可以访问。PostgreSQL 对分组、去重及 `HAVING` 保留原生 `0A000`，MySQL 完成上述聚合并持有行锁，SQLite 以自身的锁语义返回聚合结果。两库同时接入时 `database_query_writes` 套件 23 项通过，SQL Server 等可选环境留待发布复验。三语站点构建及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/aggregate-lock-v030`。
 
 实现提交 `ce8f5693f0e6690d90bdc8049d7bcc09c3608d90` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 关系分组选行
+
+基于 `9d05617dfb5550a5ae1bfd2dc1776a7f62cbd11b` 对照 `4e35870b` 和 `b8ed4bca`。直接、多态和穿透关系按父键分组。各排序列计算前序极值所限定候选的 `MIN` 或 `MAX`，存在查询用分组结果筛选关联行，以保留外层关系列投影。SQLite、MySQL 和 PostgreSQL 可聚合键使用分组极值。PostgreSQL 原生 UUID 主键复用分区行号，按 UUID 本身排序。保留显式多列优先级、软删除、先选候选再应用调用方筛选、空值及缺少候选行为。
+
+Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test eloquent_relationships --no-run`。独立 Docker PostgreSQL 18.7 的 `one_of_many_postgres_groups_before_ranking_native_uuid_keys` 实测带表前缀的原生 UUID 延迟加载、批量预加载、`where_has`、`with_count_named`、跨列并列、最小 UUID、空候选和空排序值。独立 Docker MySQL 8.4.13 的 `relationship_keys_and_query_counts_on_mysql` 和 SQLite 的 `relationship_keys_and_eager_loading_on_sqlite` 通过，覆盖直接、多态、穿透、候选约束和软删除。三语站点及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/one-of-many-v030`。MariaDB、SQL Server 和发布组合待对应环境复验。
 
 ## 应用骨架发布差异
 

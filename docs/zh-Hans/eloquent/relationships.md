@@ -99,6 +99,8 @@ pub fn subject_with_default<P: Model, T: Model>() -> DatabaseResult<MorphTo<P>> 
 
 要按多个列依次选择，可以传入切片，例如 `oldest_of_many(&["score", "id"])`。从左到右比较，每个显式列都使用该快捷方法对应的聚合。列表中省略主键时，最后用最大主键决胜。显式传入空切片也选择最大主键。传入 `None` 时，直接按该快捷方法的方向选择主键。
 
+延迟加载、预加载、`where_has` 和 `with_count` 使用相同的父模型分组选行规则。数据库为各排序列计算分组最小值或最大值。PostgreSQL 原生 UUID 主键应在模型上声明为 `uuid::Uuid`，或启用模型的 UUID 主键配置，以便数据库直接按 UUID 排序。
+
 ```rust
 use openrust::database::{
     Connection, DatabaseResult,

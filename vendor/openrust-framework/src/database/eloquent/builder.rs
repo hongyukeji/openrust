@@ -2701,15 +2701,6 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         self
     }
 
-    pub(super) fn require_relation_subquery(
-        mut self,
-        column: &str,
-        query: &mut query::Builder<'_>,
-    ) -> DatabaseResult<Self> {
-        self.query = self.query.where_sub(column, "=", query)?;
-        Ok(self)
-    }
-
     pub(super) fn relation_candidate(&self, alias: &str) -> Self {
         self.unconstrained_relation_query().alias_relation(alias)
     }
