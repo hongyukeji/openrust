@@ -77,7 +77,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **数据库连接空闲过期与最大寿命**。实际数据库验证连接回收和活动事务，原生 PostgreSQL 双时钟模拟通过。 [验收记录](audits/laravel-rust-v030-delta.md#连接池寿命设置)
 - [x] **数据库会话初始化期限**。真实数据库确认初始化已开始，并在获取期限内返回超时。 [验收记录](audits/laravel-rust-v030-delta.md#会话初始化期限)
 - [ ] **数据库物理挂起**。补验物理挂起和 SQLx 驱动的挂起后连接寿命。 [验收记录](audits/laravel-rust-v030-delta.md#连接池寿命设置)
-- [ ] **PostgreSQL 模拟预备模式的上下文二进制参数**。现有 SQLx 无名语句路径使用 `::text::inet` 或 `::text::uuid` 显式转换。继续核对无名语句的参数描述和其他二进制类型。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-uuid-和-inet-字符串绑定)
+- [ ] **PostgreSQL 模拟预备模式的上下文二进制参数**。UUID 和 INET 已通过无名参数描述自动编码，并通过直连与 PgBouncer 事务池验收。其他上下文二进制类型继续核对。 [验收记录](audits/laravel-rust-v030-delta.md#模拟预备模式的-uuid-和-inet)
 - [x] **验证路径遍历**。通配规则展开、`for_each` 和上传投影已通过路径边界和真实 HTTP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#验证路径遍历)
 - [x] **验证错误报告上限**。真实 TCP 验证字段数、UTF-8 字节、首条错误保留和后置排除。 [验收记录](audits/laravel-rust-v030-delta.md#验证错误报告上限)
 - [x] **声明式序列诊断**。已通过真实 HTTP 验证成功前缀不再被诊断重复解码，错误继续使用提交下标。 [验收记录](audits/laravel-rust-v030-delta.md#声明式序列诊断)

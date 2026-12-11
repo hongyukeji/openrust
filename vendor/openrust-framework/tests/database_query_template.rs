@@ -560,6 +560,7 @@ async fn postgres_template_encodes_contextual_inet_and_uuid_strings() -> Databas
             }}}),
         )]));
         let db = DatabaseManager::new(Arc::new(config), directory.path()).connection(None)?;
+        exercise_contextual_strings(&db).await?;
         if emulate {
             assert_eq!(
                 db.query("SELECT host($1::text::inet)")
@@ -575,8 +576,6 @@ async fn postgres_template_encodes_contextual_inet_and_uuid_strings() -> Databas
                     .await?,
                 Some(0)
             );
-        } else {
-            exercise_contextual_strings(&db).await?;
         }
     }
     Ok(())
@@ -644,6 +643,30 @@ async fn exercise_contextual_strings(db: &Connection) -> DatabaseResult<()> {
         .await;
     assert!(invalid_host.is_err());
     tx.roll_back(None).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn postgres_emulated_contextual_strings_through_pgbouncer() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_EMULATED_PGBOUNCER_URL") else {
+        assert!(std::env::var_os("REQUIRE_EMULATED_PGBOUNCER").is_none());
+        return Ok(());
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let config = Repository::new(BTreeMap::from([(
+        "database".into(),
+        json!({"default":"main","connections":{"main":{
+            "url":url,"emulate_prepares":true,"max_connections":1
+        }}}),
+    )]));
+    let db = DatabaseManager::new(Arc::new(config), directory.path()).connection(None)?;
+    exercise_contextual_strings(&db).await?;
+    assert_eq!(
+        db.query("SELECT count(*) FROM pg_prepared_statements")
+            .scalar::<i64>()
+            .await?,
+        Some(0)
+    );
     Ok(())
 }
 

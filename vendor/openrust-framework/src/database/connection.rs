@@ -680,24 +680,35 @@ async fn encode_postgres_context(
     context: PostgresContext<'_>,
     emulate: bool,
 ) -> DatabaseResult<sqlx::postgres::PgArguments> {
-    // SQLx 的 prepare_with 使用命名语句。模拟预备模式沿用无名语句。
-    let statement = if !emulate && context.parameters.iter().any(|value| value.needs_context) {
+    let types = if context.parameters.iter().any(|value| value.needs_context) {
         lease.start()?;
-        let prepared = lease.connection.prepare_with(sql, context.hints).await;
-        let statement = lease
-            .finish(prepared)
+        let described = if emulate {
+            lease
+                .connection
+                .describe_unnamed_parameters(sql.as_str(), context.hints)
+                .await
+        } else {
+            lease
+                .connection
+                .prepare_with(sql, context.hints)
+                .await
+                .map(|statement| match statement.parameters() {
+                    Some(sqlx::Either::Left(types)) => types.to_vec(),
+                    _ => Vec::new(),
+                })
+        };
+        let types = lease
+            .finish(described)
             .map_err(DatabaseError::driver("prepare"))?;
-        validate_bindings(&statement, context.parameters.len())?;
-        Some(statement)
+        if types.len() != context.parameters.len() {
+            return Err(DatabaseError::InvalidBindings {
+                expected: types.len(),
+                actual: context.parameters.len(),
+            });
+        }
+        types
     } else {
-        None
-    };
-    let types = match statement
-        .as_ref()
-        .and_then(|statement| statement.parameters())
-    {
-        Some(sqlx::Either::Left(types)) => types,
-        _ => &[],
+        Vec::new()
     };
     let mut arguments = sqlx::postgres::PgArguments::default();
     for (index, parameter) in context.parameters.iter().enumerate() {

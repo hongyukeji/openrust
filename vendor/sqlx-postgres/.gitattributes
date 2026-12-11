@@ -1,0 +1,5 @@
+src/connection/describe.rs whitespace=-blank-at-eol
+src/options/mod.rs whitespace=-blank-at-eol
+src/testing/mod.rs whitespace=-blank-at-eol
+src/types/bigdecimal-range.md whitespace=-blank-at-eol
+src/types/rust_decimal-range.md whitespace=-blank-at-eol

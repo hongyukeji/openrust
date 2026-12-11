@@ -184,7 +184,7 @@ PgBouncer 事务池使用 `max_prepared_statements=0` 时，在 PostgreSQL URL �
 
 PostgreSQL 根据所在表达式或目标列推断字符串、ULID、JSON 和向量参数的 SQL 类型。表达式存在类型歧义时，在 SQL 中显式转换占位符，例如 `concat($1::text, $2::text)`。
 
-当 PostgreSQL 推断出 `uuid` 或 `inet` 时，`Connection::query` 和 `query!` 可以绑定 UUID 字符串以及带可选网络前缀的 IPv4 或 IPv6 地址。启用 `emulate_prepares` 时，先将字符串转换为 `text`，再转换为目标类型，例如 `$1::text::inet` 或 `$1::text::uuid`。
+当 PostgreSQL 推断出 `uuid` 或 `inet` 时，`Connection::query` 和 `query!` 可以绑定 UUID 字符串以及带可选网络前缀的 IPv4 或 IPv6 地址。启用 `emulate_prepares` 时，PostgreSQL 通过无名语句描述参数类型。
 
 PostgreSQL 查询结果可以将文本类型、枚举标签、`citext`、`json` 和 `jsonb` 解码为 Rust 的 `String`。UUID 使用 `Uuid` 读取，精确小数使用 `Decimal`。如需将其他列读取为文本，在 SQL 中转换结果，例如对 `inet` 列使用 `SELECT host::text AS host`。
 

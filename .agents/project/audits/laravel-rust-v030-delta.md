@@ -616,6 +616,12 @@ WSL2 Linux x86_64 使用 Rust 1.95.0，执行 `cargo test --locked --offline -p 
 
 实现提交 `da6a8a7cd4ff71dd4bd68bc980696a1f0a1d9333` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
 
+#### 模拟预备模式的 UUID 和 INET
+
+基于 `41421174eb01c66ee4c6b3ba281d8f6ac3d2ddfe`，在固定的 SQLx PostgreSQL 0.9.0 源码上开放无名参数描述。框架在实际执行的同一连接上取得参数类型，再复用现有 UUID 和 INET 编码。固定 Laravel Rust v0.3.0 对照使用原生 PostgreSQL 驱动。旧 `origin/v0.x` 未找到可复用的模拟预备实现。 [发行基线驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs) · [SQLx 补丁说明](../../../vendor/sqlx-postgres/OPENRUST.md)
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers`。Docker PostgreSQL 18 直连和 PgBouncer 1.25.2 事务池均验证字符串 UUID、裸 IPv4、IPv4／IPv6 网络前缀、NULL、无效前缀及事务游标，事务池配置 `max_prepared_statements = 0`，查询确认具名语句数为零。SQLite、MySQL、PostgreSQL Artisan 的标识符回归通过。三语数据库页在 `/` 与 `/docs/` 通过 6 项浏览器检查。其他上下文二进制类型继续核对。
+
 ### PostgreSQL 字符串列解码
 
 以 `a0acb73022ce7ed2718e07f67ad43080c358d1b2` 为修改基准，核对 `e3798fb8` 的原生驱动 `PgRow` 字符串解码及 `postgres_refuses_to_read_binary_types_as_strings`。本地托管查询的 `scalar::<String>`、`Row::try_get::<String>`、`Option<String>` 和派生 `String` 字段共享 `QueryDecode`，当前中立 `Value::Text` 同时承载 UUID、Decimal、时间和向量的规范化表示。对齐影响限于 PostgreSQL 托管查询的 `String` 目标。非文本列改用其公开 Rust 类型或 SQL `::text`，动态 `Value` 保持既有表示，SQLx 原生 `TypedQuery` 保持 SQLx 解码契约。历史 `origin/v0.x` 未找到可复用的同类托管查询结果解码。

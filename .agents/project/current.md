@@ -12,6 +12,8 @@
 
 2026-12-11，Inertia 本地 DevTools 通过回环 HTTP、三语文档和官方 Chrome 扩展面板验收。面板展示首访及局部刷新属性和具名路由，导出保留父批次和访问 ID。 [DevTools 验收](audits/laravel-rust-v030-delta.md#inertia-本地-devtools)
 
+2026-12-11，PostgreSQL 模拟预备模式的 UUID 和 INET 自动参数编码通过直连及 PgBouncer 事务池验收，其他上下文二进制类型继续核对。 [参数绑定验收](audits/laravel-rust-v030-delta.md#模拟预备模式的-uuid-和-inet)
+
 2026-12-11，原生字符串的缩写单复数与重复空格换行已通过应用 HTTP、19 项字符串回归和三语文档验收。 [原生字符串验收](audits/laravel-rust-v030-delta.md#原生字符串的缩写与换行)
 
 2026-12-11，派生 `Queueable` 的模型从来源连接恢复，三库独立 Artisan Worker 已验证同号主键、列表缺失和事件监听器。类型化队列回归与三语文档通过。 [队列模型验收](audits/laravel-rust-v030-delta.md#队列模型的来源连接)

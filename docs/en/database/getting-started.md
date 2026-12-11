@@ -184,7 +184,7 @@ PostgreSQL retains the parameter types of nullable primitives and `Decimal` when
 
 PostgreSQL infers the SQL type of string, ULID, JSON, and vector parameters from the surrounding expression or target column. When the expression leaves the type ambiguous, cast the placeholder in SQL, for example `concat($1::text, $2::text)`.
 
-`Connection::query` and `query!` accept UUID strings and IPv4 or IPv6 addresses, with optional network prefixes, when PostgreSQL infers `uuid` or `inet`. With `emulate_prepares` enabled, cast the string through `text` before the destination type, for example `$1::text::inet` or `$1::text::uuid`.
+`Connection::query` and `query!` accept UUID strings and IPv4 or IPv6 addresses, with optional network prefixes, when PostgreSQL infers `uuid` or `inet`. With `emulate_prepares` enabled, PostgreSQL describes parameter types through an unnamed statement.
 
 PostgreSQL query results can decode text types, enum labels, `citext`, `json`, and `jsonb` as Rust `String`. Read UUIDs as `Uuid` and exact decimals as `Decimal`. To read any other column as text, cast the result in SQL, for example `SELECT host::text AS host` for an `inet` column.
 
