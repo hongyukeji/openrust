@@ -782,6 +782,8 @@ Rust 1.95.0／WSL2 Linux x86_64 以框架默认 feature 执行 `cargo test --loc
 
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test database_query_writes --no-run`。SQLite、独立 Docker PostgreSQL 18.7 和 MySQL 8.4.13 的 `locked_aggregates_preserve_the_lock_and_their_source_rows` 均通过。实际测试验证带排序和限制的计数、限定名称与相同别名的投影隔离、共享锁和带绑定表达式的求和。第二个事务用 `NOWAIT` 验证 PostgreSQL `55P03` 和 MySQL `3572`，并验证未被选择的行和共享读可以访问。PostgreSQL 对分组、去重及 `HAVING` 保留原生 `0A000`，MySQL 完成上述聚合并持有行锁，SQLite 以自身的锁语义返回聚合结果。两库同时接入时 `database_query_writes` 套件 23 项通过，SQL Server 等可选环境留待发布复验。三语站点构建及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/aggregate-lock-v030`。
 
+实现提交 `ce8f5693f0e6690d90bdc8049d7bcc09c3608d90` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
