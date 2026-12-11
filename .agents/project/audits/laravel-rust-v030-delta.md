@@ -76,7 +76,7 @@
 | [`1aa4aadf`](https://github.com/laravel/rust-framework/commit/1aa4aadfe05ecb495b4b980a152622d4b6aec00a) | Drop channel response producers on disconnect and add Sender::closed() | 已定向验收 | [流式响应通道取消](#流式响应通道取消)覆盖断开、正文丢弃、背压、服务关停和强制截止。 |
 | [`b8ed4bca`](https://github.com/laravel/rust-framework/commit/b8ed4bcabe1ff9c7cfb9b8f6760c39eb194c0f09) | Join grouped max or min directly for of_many without row_number() | 待核对 |  |
 | [`512142a3`](https://github.com/laravel/rust-framework/commit/512142a38d56bb38b58f08d9849696429bcfa57a) | Add PendingRequest::redact_url and redact Slack webhook URLs | HTTP 定向已验收 | [出站 HTTP URL 脱敏](#出站-http-url-脱敏)覆盖出站事件、请求记录和 Slack 投递。 |
-| [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | SQLite 直接消费者已验收 | [Worker 关停时的数据库领取](#worker-关停时的数据库领取)记录数据库分段实现，其他驱动和平台继续核对。 |
+| [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | 三库 Artisan Worker 已验收 | [Worker 关停时的数据库领取](#worker-关停时的数据库领取)记录数据库分段实现，其他驱动和平台继续核对。 |
 | [`e4fc068e`](https://github.com/laravel/rust-framework/commit/e4fc068eb7d8ba1f5e0b851acd5fad854f0b7927) | Inline correlated subqueries for with_exists, with_max, and with_min | 待核对 |  |
 | [`d609a97c`](https://github.com/laravel/rust-framework/commit/d609a97cc6bb2977479cc0298a2c53b45630e61e) | Cleanliness and readability pass across the framework (#944) | 待核对 |  |
 | [`2c76f273`](https://github.com/laravel/rust-framework/commit/2c76f27360ce704e4f8b3064e70b8c52d8a9038e) | Replace sqlx with direct tokio-postgres, mysql_async, and rusqlite drivers (#956) | 缺实现 | 已定位公开 SQLx 消费者、迁移适配与三库连接入口。见[数据库接口迁移影响](#数据库接口迁移影响)。 |
@@ -729,6 +729,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test queue_worker --no-run`。构建守卫运行两项 SQLite 消费者测试。独立 `queue:work` 进程在 SQLite 写入领取状态后、返回任务前收到 SIGTERM，随后执行并删除首条任务，第二条仍待执行且没有残留预约。SQLite Worker 综合回归覆盖重试、事件与关停行为并通过。三语站点构建及 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/worker-claim-v030`。PostgreSQL、MySQL 及 Windows 的关停竞态复验仍开放。
 
 实现提交 `13356eb1c51c109bf639d1f53a03122a00fb9a60` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+在 `e94ea3d643f1fd821116cc2f02a96ffa2b15ab1e` 上复用同一个关停夹具。Rust 1.95.0／WSL2 Linux x86_64 下，SQLite、Docker PostgreSQL 18.7 和 MySQL 8.4.13 的三个精准筛选用例均通过。执行 `cargo test --locked --offline -p openrust-framework --test queue_worker --no-run` 后，通过构建守卫及两库独立 Docker 验收夹具分别运行对应测试。每个用例确认实际驱动，暂停在数据库领取语句完成后，向独立 Artisan Worker 发送 SIGTERM，再恢复领取流程。三个用例均验证首条任务执行并结算、第二条保留且无残余预约。MySQL 的暂停点位于领取事务提交前。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/worker-claim-three-db-v030`。
 
 ## 应用骨架发布差异
 

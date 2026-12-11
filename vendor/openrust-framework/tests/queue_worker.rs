@@ -4133,17 +4133,49 @@ async fn artisan_worker_database_retries_failures_and_hydrates_context() {
 async fn artisan_worker_finishes_a_database_claim_during_shutdown() {
     let root = tempfile::tempdir().unwrap();
     std::fs::File::create(root.path().join("fixture.sqlite")).unwrap();
+    verify_database_claim_during_shutdown(
+        root.path(),
+        json!({"driver":"sqlite","database":"fixture.sqlite"}),
+        "sqlite",
+    )
+    .await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn artisan_worker_finishes_a_postgres_claim_during_shutdown() {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    verify_database_claim_during_shutdown(root.path(), json!({"url":url}), "postgres").await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn artisan_worker_finishes_a_mysql_claim_during_shutdown() {
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    verify_database_claim_during_shutdown(root.path(), json!({"url":url}), "mysql").await;
+}
+
+#[cfg(unix)]
+async fn verify_database_claim_during_shutdown(root: &Path, database: Json, driver: &str) {
     std::fs::write(
-        root.path().join("queue-fixture.json"),
+        root.join("queue-fixture.json"),
         json!({
             "app": {"locale":"en"},
-            "database": {"default":"worker","connections":{"worker":{"driver":"sqlite","database":"fixture.sqlite"}}},
+            "database": {"default":"worker","connections":{"worker":database}},
             "cache": {"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}},
             "queue": {"default":"database","connections":{"database":{"driver":"database","retry_after":30}},
                 "failed":{"driver":"database-uuids","database":"worker","table":"failed_jobs"}}
         }).to_string(),
     ).unwrap();
-    let mut app = application(root.path());
+    let mut app = application(root);
     app.boot().await.unwrap();
     let db = app
         .container()
@@ -4151,21 +4183,29 @@ async fn artisan_worker_finishes_a_database_claim_during_shutdown() {
         .unwrap()
         .connection(None)
         .unwrap();
+    assert_eq!(
+        db.get_driver_name(),
+        if driver == "postgres" {
+            "pgsql"
+        } else {
+            driver
+        }
+    );
     prepare_worker_tables(&db).await;
     let manager = app.container().make::<QueueManager>().unwrap();
     let queue = manager.connection(None).unwrap();
-    let payload = Payload::new("claim-shutdown", json!({})).unwrap();
-    for _ in 0..2 {
+    for index in 0..2 {
+        let payload = Payload::new("claim-shutdown", json!({"index":index})).unwrap();
         queue.push(&payload, None).await.unwrap();
     }
-    let worker = artisan(root.path(), &["queue:work", "--json", "--sleep=0"])
+    let worker = artisan(root, &["queue:work", "--json", "--sleep=0"])
         .env("QUEUE_WORKER_HOLD_DATABASE_CLAIM", "1")
         .kill_on_drop(true)
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
     timeout(Duration::from_secs(5), async {
-        while !root.path().join("claim-ready").exists() {
+        while !root.join("claim-ready").exists() {
             sleep(Duration::from_millis(10)).await;
         }
     })
@@ -4174,14 +4214,14 @@ async fn artisan_worker_finishes_a_database_claim_during_shutdown() {
     let pid = rustix::process::Pid::from_raw(worker.id().unwrap().try_into().unwrap()).unwrap();
     rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
     sleep(Duration::from_millis(150)).await;
-    assert!(!root.path().join("claim-processed").exists());
-    std::fs::write(root.path().join("claim-release"), []).unwrap();
+    assert!(!root.join("claim-processed").exists());
+    std::fs::write(root.join("claim-release"), []).unwrap();
     let output = timeout(Duration::from_secs(5), worker.wait_with_output())
         .await
         .unwrap()
         .unwrap();
     assert!(output.status.success(), "{output:?}");
-    assert!(root.path().join("claim-processed").exists(), "{output:?}");
+    assert!(root.join("claim-processed").exists(), "{output:?}");
     let stdout = String::from_utf8(output.stdout).unwrap();
     let rows = json_lines(&stdout);
     assert_eq!(rows.last().unwrap()["reason"], "interrupted", "{stdout}");
