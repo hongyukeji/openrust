@@ -73,7 +73,7 @@
 | [`e95c5c27`](https://github.com/laravel/rust-framework/commit/e95c5c2768fe0720cf6fc3d872114a3951f10648) | Use the chain's connection and queue for batches in a chain (#825) | WSL2 三库定向已验收 | `queue::batch` 分别继承外层类型化任务链的显式连接和队列，批次覆盖仅作用于当前批次。见[类型化链内批次路由](#类型化链内批次路由)。 |
 | [`3a86fe7a`](https://github.com/laravel/rust-framework/commit/3a86fe7a98866496b723d68aab4cf6793e66d9da) | Unify PostgreSQL schema drops and preserve extension objects on migrate:fresh | WSL2 定向已验收 | [PostgreSQL 迁移清理](#postgresql-迁移清理)。 |
 | [`706063e4`](https://github.com/laravel/rust-framework/commit/706063e482cc4711c0872f9c22099b2c7ca85eca) | Report inherited chain routing on faked chained batches and add worker tests | WSL2 三库定向已验收 | `QueueFake` 与 Worker 共用继承规则，首批次、后续批次和嵌套检查均可读取连接及队列。见[类型化链内批次路由](#类型化链内批次路由)。 |
-| [`1aa4aadf`](https://github.com/laravel/rust-framework/commit/1aa4aadfe05ecb495b4b980a152622d4b6aec00a) | Drop channel response producers on disconnect and add Sender::closed() | 待核对 |  |
+| [`1aa4aadf`](https://github.com/laravel/rust-framework/commit/1aa4aadfe05ecb495b4b980a152622d4b6aec00a) | Drop channel response producers on disconnect and add Sender::closed() | 断开与正文丢弃已定向验收 | [流式响应通道取消](#流式响应通道取消)。关停和背压组合继续验收。 |
 | [`b8ed4bca`](https://github.com/laravel/rust-framework/commit/b8ed4bcabe1ff9c7cfb9b8f6760c39eb194c0f09) | Join grouped max or min directly for of_many without row_number() | 待核对 |  |
 | [`512142a3`](https://github.com/laravel/rust-framework/commit/512142a38d56bb38b58f08d9849696429bcfa57a) | Add PendingRequest::redact_url and redact Slack webhook URLs | 待核对 |  |
 | [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | 待核对 |  |
@@ -659,6 +659,12 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test database_pool_health --no-run`，经构建守卫运行两轮共 12 次测试。PostgreSQL 的 `pg_stat_activity` 与 MySQL、MariaDB 的 `show full processlist` 确认真实连接进入八秒初始化语句后，查询按两秒获取期限返回 `PoolTimedOut`。普通初始化的执行顺序、SQLite 配置验证、连接寿命和故障恢复通过。三语文档构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-pool-init-v030`。
 
 实现提交 `44bc8d5a2121e108e88559e2bd1a730408e9a2e7` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 流式响应通道取消
+
+以 `de244447ee2a6c60adf209054863b238bd0942ee` 为修改基准，对照 `1aa4aadf` 的 `Streamed::channel`、`EventStream::channel` 和两种 `Sender::closed()`。历史 `origin/v0.x` 未找到可复用的发送端关闭等待实现。流式响应与 SSE 共用接收方关闭优先的生产者等待逻辑，沿用现有请求作用域、失败报告和提前结束行为。独立任务可等待关闭并异步清理资源，关闭后发送返回 `ClientGone`。
+
+WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test stream_response_scope --test native_streamed_response --test native_event_stream --no-run`，由构建守卫运行 8 项测试。两种响应都通过真实 HTTP/1.1 连接断开和框架传输入口丢弃未读取正文，覆盖正在等待的生产者被释放、独立发送端收到关闭信号和关闭后发送失败。正常传输、请求作用域、异常报告和 SSE 事件回归通过。三语文档构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/stream-cancellation-v030`。服务关停、强制截止及饱和通道组合另行核对。
 
 ## 应用骨架发布差异
 

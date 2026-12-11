@@ -915,7 +915,7 @@ For a stream of raw chunks, `Response::stream` sends `X-Accel-Buffering: no`.
 
 ### Returning a Streamed response {#typed-streamed-response}
 
-Use `Streamed::new` for an infallible stream of chunks. Use `Streamed::channel` for an async producer, with `sender.send` to wait for room in the channel. A client disconnect returns a `ClientGone` error and stops a producer that propagates it with `?`. Other producer failures are reported and end the response. The default content type is `text/plain; charset=utf-8`.
+Use `Streamed::new` for an infallible stream of chunks. Use `Streamed::channel` for an async producer, with `sender.send` to wait for room in the channel. When the response body is dropped, including on client disconnect, the framework cancels the producer at its current await point. An independent task that owns a sender can await `sender.closed()` and then clean up asynchronously. Sending to a closed response returns `ClientGone`. Other producer failures are reported and end the response. The default content type is `text/plain; charset=utf-8`.
 
 ```rust
 use openrust::{http::Streamed, stream};
@@ -994,6 +994,8 @@ Once the headers have been sent, a JSON or download source failure ends the body
 #### Returning an EventStream {#typed-event-stream}
 
 Use `EventStream::new` for an event source and `EventStream::channel` for an async producer. Browsers receive a custom event name through `Event::new`. Add an ID with `id` so clients can send it back in `Last-Event-ID`. A normal stream ends with an `update` event carrying `</stream>`. Use `end_with` for a different final event or `without_end_event` to omit it. Quiet streams send a keep-alive comment every 15 seconds by default. Import `openrust::time::ToSpan` and use `keep_alive(30.seconds())` to set another interval. Calendar intervals are calculated using the application clock.
+
+The channel producer is cancelled when the event stream stops reading its channel. A sender owned by an independent task can await `sender.closed()` and then clean up asynchronously.
 
 ```rust
 use openrust::{

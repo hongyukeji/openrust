@@ -38,7 +38,7 @@ impl Streamed {
         }
     }
 
-    /// 启动异步生产者，并通过有界通道发送正文。
+    /// 启动异步生产者，并通过有界通道发送正文。接收方关闭时会取消生产者。
     pub fn channel<F, Fut>(produce: F) -> Self
     where
         F: FnOnce(Sender) -> Fut,
@@ -47,13 +47,11 @@ impl Streamed {
         let (sender, receiver) = mpsc::channel(CAPACITY);
         let failures = sender.clone();
         let produced = produce(Sender(sender));
-        let producer = Box::pin(async move {
-            if produce_failed(produced).await {
-                let _ = failures
-                    .send(Err(io::Error::other("流式响应中途失败")))
-                    .await;
-            }
-        });
+        let producer = Box::pin(run_producer(
+            produced,
+            failures,
+            Err(io::Error::other("流式响应中途失败")),
+        ));
         let chunks = stream::unfold(receiver, |mut receiver| async move {
             receiver.recv().await.map(|chunk| (chunk, receiver))
         });
@@ -129,6 +127,11 @@ impl Sender {
             .await
             .map_err(|_| ClientGone.into())
     }
+
+    /// 等待响应停止读取正文。独立任务可在此信号后异步清理资源。
+    pub async fn closed(&self) {
+        self.0.closed().await;
+    }
 }
 
 /// 流式正文已无接收方。
@@ -142,7 +145,23 @@ impl fmt::Display for ClientGone {
 }
 impl std::error::Error for ClientGone {}
 
-pub(super) async fn produce_failed(producer: impl Future<Output = Result<(), HttpError>>) -> bool {
+pub(super) async fn run_producer<T>(
+    producer: impl Future<Output = Result<(), HttpError>>,
+    sender: mpsc::Sender<T>,
+    failure: T,
+) {
+    tokio::select! {
+        biased;
+        () = sender.closed() => {},
+        failed = produce_failed(producer) => {
+            if failed {
+                let _ = sender.send(failure).await;
+            }
+        }
+    }
+}
+
+async fn produce_failed(producer: impl Future<Output = Result<(), HttpError>>) -> bool {
     let error: Arc<dyn std::error::Error + Send + Sync> =
         match AssertUnwindSafe(producer).catch_unwind().await {
             Ok(Ok(())) | Ok(Err(HttpError::ClientGone(_))) => return false,

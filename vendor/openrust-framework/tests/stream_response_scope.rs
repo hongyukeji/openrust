@@ -11,13 +11,134 @@ use openrust::{
     container::Inject,
     contracts::{container::Container as _, foundation::Application as _, http::Kernel as _},
     foundation::configuration::Routing,
-    http::{Body, Response, Streamed},
+    http::{Body, ClientGone, HttpError, Response, Streamed, sse::EventStream},
     stream,
     support::facades::{App, Facade, Route, Url},
     testing::{MakesHttpRequests as _, TestApp},
 };
 
 struct ScopedResource(Arc<AtomicUsize>);
+
+struct CancellationProbe(Arc<tokio::sync::Notify>);
+
+impl Drop for CancellationProbe {
+    fn drop(&mut self) {
+        self.0.notify_one();
+    }
+}
+
+#[tokio::test]
+async fn dropping_channel_bodies_cancels_producers_and_closes_senders() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::sync::Notify;
+
+    for (sse, tcp) in [(false, false), (true, false), (false, true), (true, true)] {
+        let started = Arc::new(Notify::new());
+        let cancelled = Arc::new(Notify::new());
+        let running = Arc::clone(&started);
+        let closed = Arc::new(Notify::new());
+        let cleanup = Arc::clone(&closed);
+        let dropped = Arc::clone(&cancelled);
+        let fixture = TestApp::create(move |builder| {
+            builder.with_routing(Routing::default().api(move || {
+                if sse {
+                    Route::get("/cancel", move || {
+                        let probe = CancellationProbe(Arc::clone(&dropped));
+                        let running = Arc::clone(&running);
+                        let cleanup = Arc::clone(&cleanup);
+                        EventStream::channel(async move |sender| {
+                            let _probe = probe;
+                            sender.send("ready").await?;
+                            tokio::spawn(async move {
+                                sender.closed().await;
+                                assert!(matches!(
+                                    sender.send("late").await,
+                                    Err(HttpError::ClientGone(ClientGone))
+                                ));
+                                cleanup.notify_one();
+                            });
+                            running.notify_one();
+                            std::future::pending().await
+                        })
+                    })?;
+                } else {
+                    Route::get("/cancel", move || {
+                        let probe = CancellationProbe(Arc::clone(&dropped));
+                        let running = Arc::clone(&running);
+                        let cleanup = Arc::clone(&cleanup);
+                        Streamed::channel(async move |sender| {
+                            let _probe = probe;
+                            sender.send("ready").await?;
+                            tokio::spawn(async move {
+                                sender.closed().await;
+                                assert!(matches!(
+                                    sender.send("late").await,
+                                    Err(HttpError::ClientGone(ClientGone))
+                                ));
+                                cleanup.notify_one();
+                            });
+                            running.notify_one();
+                            std::future::pending().await
+                        })
+                    })?;
+                }
+                Ok(())
+            }))
+        })
+        .unwrap();
+        let mut kernel = fixture.http_kernel();
+        kernel.bootstrap().await.unwrap();
+        let kernel = Arc::new(kernel);
+        if tcp {
+            let router = axum::Router::new().fallback(move |request: axum::extract::Request| {
+                let kernel = Arc::clone(&kernel);
+                async move { kernel.handle_transport(request).await }
+            });
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+            tokio::time::timeout(Duration::from_secs(3), async {
+                let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
+                client
+                    .write_all(b"GET /api/cancel HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                    .await
+                    .unwrap();
+                let mut received = Vec::new();
+                let mut buffer = [0; 1024];
+                while !received.windows(5).any(|bytes| bytes == b"ready") {
+                    let count = client.read(&mut buffer).await.unwrap();
+                    assert!(count > 0);
+                    received.extend_from_slice(&buffer[..count]);
+                }
+                assert!(received.starts_with(b"HTTP/1.1 200"));
+                started.notified().await;
+                drop(client);
+                tokio::join!(cancelled.notified(), closed.notified());
+            })
+            .await
+            .unwrap();
+            server.abort();
+            assert!(server.await.unwrap_err().is_cancelled());
+            continue;
+        }
+        let request = http::Request::builder()
+            .uri("/api/cancel")
+            .header(http::header::HOST, "localhost")
+            .body(Body::empty())
+            .unwrap();
+        let response = kernel.handle_transport(request).await;
+        assert_eq!(response.status(), http::StatusCode::OK);
+        tokio::time::timeout(Duration::from_secs(2), started.notified())
+            .await
+            .unwrap();
+        drop(response);
+        tokio::time::timeout(Duration::from_secs(2), async {
+            tokio::join!(cancelled.notified(), closed.notified());
+        })
+        .await
+        .unwrap();
+    }
+}
 
 impl Drop for ScopedResource {
     fn drop(&mut self) {

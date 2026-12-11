@@ -915,7 +915,7 @@ async fn deliver_export() -> File {
 
 ### 傳回 Streamed 回應 {#typed-streamed-response}
 
-已有不會失敗的分塊串流時使用 `Streamed::new`。非同步生產者使用 `Streamed::channel`，透過 `sender.send` 等待可用的通道容量。用戶端中斷連線時傳回 `ClientGone`，生產者可用 `?` 結束執行。其他生產者錯誤會被回報並終止回應。預設媒體類型為 `text/plain; charset=utf-8`。
+已有不會失敗的分塊串流時使用 `Streamed::new`。非同步生產者使用 `Streamed::channel`，透過 `sender.send` 等待可用的通道容量。回應本文遭捨棄時，包括用戶端中斷連線，框架會在目前的等待點取消生產者。持有傳送端的獨立工作可以等待 `sender.closed()`，然後非同步清理資源。向已關閉的回應傳送資料會傳回 `ClientGone`。其他生產者錯誤會被回報並終止回應。預設媒體類型為 `text/plain; charset=utf-8`。
 
 ```rust
 use openrust::{http::Streamed, stream};
@@ -994,6 +994,8 @@ async fn list_reports() -> JsonStream {
 #### 傳回 EventStream {#typed-event-stream}
 
 已有事件來源時使用 `EventStream::new`，非同步生產者使用 `EventStream::channel`。用 `Event::new` 設定瀏覽器監聽的事件名稱，用 `id` 設定重新連線時透過 `Last-Event-ID` 回傳的識別碼。正常結束時預設傳送資料為 `</stream>` 的 `update` 事件。可用 `end_with` 取代結束事件，或用 `without_end_event` 省略。沒有事件時預設每 15 秒傳送保活註解。匯入 `openrust::time::ToSpan` 後可用 `keep_alive(30.seconds())` 設定其他間隔。日曆區間依應用程式時鐘計算。
+
+事件串流停止讀取通道時，框架會取消通道生產者。持有傳送端的獨立工作可以等待 `sender.closed()`，然後非同步清理資源。
 
 ```rust
 use openrust::{

@@ -915,7 +915,7 @@ async fn deliver_export() -> File {
 
 ### 返回 Streamed 响应 {#typed-streamed-response}
 
-已有不会失败的分块流时使用 `Streamed::new`。异步生产者使用 `Streamed::channel`，通过 `sender.send` 等待可用的通道容量。客户端断开时返回 `ClientGone`，生产者可用 `?` 结束执行。其他生产者错误会被报告并终止响应。默认媒体类型为 `text/plain; charset=utf-8`。
+已有不会失败的分块流时使用 `Streamed::new`。异步生产者使用 `Streamed::channel`，通过 `sender.send` 等待可用的通道容量。响应正文被丢弃时，包括客户端断开，框架会在当前等待点取消生产者。持有发送端的独立任务可以等待 `sender.closed()`，然后异步清理资源。向已关闭的响应发送数据会返回 `ClientGone`。其他生产者错误会被报告并终止响应。默认媒体类型为 `text/plain; charset=utf-8`。
 
 ```rust
 use openrust::{http::Streamed, stream};
@@ -994,6 +994,8 @@ async fn list_reports() -> JsonStream {
 #### 返回 EventStream {#typed-event-stream}
 
 已有事件源时使用 `EventStream::new`，异步生产者使用 `EventStream::channel`。用 `Event::new` 设置浏览器监听的事件名称，用 `id` 设置重连时通过 `Last-Event-ID` 回传的标识。正常结束时默认发送数据为 `</stream>` 的 `update` 事件。可用 `end_with` 替换结束事件，或用 `without_end_event` 省略。没有事件时默认每 15 秒发送保活注释。导入 `openrust::time::ToSpan` 后可用 `keep_alive(30.seconds())` 设置其他间隔。日历区间按应用时钟计算。
+
+事件流停止读取通道时，框架会取消通道生产者。持有发送端的独立任务可以等待 `sender.closed()`，然后异步清理资源。
 
 ```rust
 use openrust::{

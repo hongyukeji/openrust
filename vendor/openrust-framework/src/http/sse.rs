@@ -18,7 +18,7 @@ use tokio::sync::mpsc;
 use super::{
     Html, HttpError, Json, Response, ResponseKind, ResponseOutput, parse_response_header,
     request_context::SERVER_SHUTDOWN,
-    streamed::{ClientGone, produce_failed, spawn_producer},
+    streamed::{ClientGone, run_producer, spawn_producer},
     streamed_response::StreamReporter,
 };
 
@@ -46,7 +46,7 @@ impl EventStream {
         Self::from_items(events.map(|event| Item::Event(event.into())).boxed())
     }
 
-    /// 从有界异步通道逐条发送事件。
+    /// 从有界异步通道逐条发送事件。接收方关闭时会取消生产者。
     pub fn channel<F, Fut>(produce: F) -> Self
     where
         F: FnOnce(Sender) -> Fut,
@@ -59,11 +59,7 @@ impl EventStream {
             receiver.recv().await.map(|item| (item, receiver))
         });
         let mut response = Self::from_items(events.boxed());
-        response.producer = Some(Box::pin(async move {
-            if produce_failed(produced).await {
-                let _ = failures.send(Item::Failed).await;
-            }
-        }));
+        response.producer = Some(Box::pin(run_producer(produced, failures, Item::Failed)));
         response
     }
 
@@ -197,6 +193,11 @@ impl Sender {
             .send(Item::Event(event.into()))
             .await
             .map_err(|_| ClientGone.into())
+    }
+
+    /// 等待响应停止读取事件。独立任务可在此信号后异步清理资源。
+    pub async fn closed(&self) {
+        self.0.closed().await;
     }
 }
 
