@@ -934,7 +934,7 @@ async fn report_lines() -> Streamed {
 }
 ```
 
-Stream callbacks and channel producers can resolve the same request-scoped services as the handler. The framework releases those services after the response body and its producer finish. If the client disconnects, a channel send returns `ClientGone`. Use values extracted in the handler when the producer needs the request body or needs to change the session.
+Stream callbacks and channel producers can resolve the same request-scoped services as the handler. Channel producers run in the tracing span active when the response is created. The framework releases those services after the response body and its producer finish. If the client disconnects, a channel send returns `ClientGone`. Use values extracted in the handler when the producer needs the request body or needs to change the session.
 
 ### Consuming Streamed Responses {#consuming-streamed-responses}
 

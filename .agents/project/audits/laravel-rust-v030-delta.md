@@ -78,7 +78,7 @@
 | [`512142a3`](https://github.com/laravel/rust-framework/commit/512142a38d56bb38b58f08d9849696429bcfa57a) | Add PendingRequest::redact_url and redact Slack webhook URLs | HTTP 定向已验收 | [出站 HTTP URL 脱敏](#出站-http-url-脱敏)覆盖出站事件、请求记录和 Slack 投递。 |
 | [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | 本地 Worker 消费者已验收 | [数据库领取](#worker-关停时的数据库领取)、[Redis 领取](#worker-关停时的-redis-领取)、[SQS 与 Cloud Agent 领取](#worker-关停时的-sqs-与-cloud-agent-领取)、[Beanstalkd、故障转移和自定义领取](#worker-关停时的-beanstalkd故障转移和自定义领取)均有消费者证据。发布环境继续验收。 |
 | [`e4fc068e`](https://github.com/laravel/rust-framework/commit/e4fc068eb7d8ba1f5e0b851acd5fad854f0b7927) | Inline correlated subqueries for with_exists, with_max, and with_min | WSL2 三库定向已验收 | [直接子关系的聚合投影](#直接子关系的聚合投影)与[连接表存在投影和独立加载](#连接表存在投影和独立加载)。 |
-| [`d609a97c`](https://github.com/laravel/rust-framework/commit/d609a97cc6bb2977479cc0298a2c53b45630e61e) | Cleanliness and readability pass across the framework (#944) | CORS 来源与预检已定向验收 | [CORS 单条来源名单](#cors-单条来源名单)与 [CORS 预检响应](#cors-预检响应)。其余模块继续核对。 |
+| [`d609a97c`](https://github.com/laravel/rust-framework/commit/d609a97cc6bb2977479cc0298a2c53b45630e61e) | Cleanliness and readability pass across the framework (#944) | CORS 来源与预检、流式通道已定向验收 | [CORS 预检响应](#cors-预检响应)与[流式通道及追踪上下文](#流式通道及追踪上下文)。其余模块继续核对。 |
 | [`2c76f273`](https://github.com/laravel/rust-framework/commit/2c76f27360ce704e4f8b3064e70b8c52d8a9038e) | Replace sqlx with direct tokio-postgres, mysql_async, and rusqlite drivers (#956) | 缺实现 | 已定位公开 SQLx 消费者、迁移适配与三库连接入口。见[数据库接口迁移影响](#数据库接口迁移影响)。 |
 | [`73866f46`](https://github.com/laravel/rust-framework/commit/73866f4691b22aa61cc416da8e9a5d6c9fc8a580) | Polish internal database driver layer (#960) | 待核对 |  |
 | [`a8838a5a`](https://github.com/laravel/rust-framework/commit/a8838a5af5d54e794fc43c78376b9485e1f856b9) | Compile the PostgreSQL driver on Windows (#967) | 待核对 |  |
@@ -671,6 +671,12 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 以 `1f0111baa5be472f6bfc2b5ae74bbdbfaa260161` 补验组合。使用 Rust 1.95.0 在 WSL2 Linux x86_64 执行 `cargo test --locked --offline -p openrust-framework --test stream_response_scope --test middleware_lifecycle --no-run`，经构建守卫运行 10 项测试。Streamed 和 SSE 均在未读取正文时填满 16 个槽位，确认第 17 次发送挂起，随后丢弃正文并观察生产者释放及发送端关闭。独立 HTTP 服务实测 SIGINT 优雅关停时的 SSE 结束和持续分块流超时截断，核对真实 HTTP/1.1 结束块，并在测试运行时退出前确认两个任务均已收到关闭。三语文档沿用本节实现批次的说明。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/stream-shutdown-v030`。
 
 组合验收提交 `a91c944882fc7bdbf234b47e7d9d244fbb3d6847` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 流式通道及追踪上下文
+
+以 `2160b609d03dcf9851d556d9fe8fd9c9dcbbdba1` 为基准，对照 `d609a97c` 与发布版 `e67594d1`。Streamed 和 SSE 共用 16 项有界通道及接收流程。生产者在创建响应时活跃的 tracing span 下运行，并使用请求级应用作用域。以 `origin/v0.x` 的 `6d1a8192` 检索原生 `EventStream`，未发现可复用入口。 [固定上游 Streamed 源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/http/streamed.rs#L166)
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫运行 `cargo test --locked --offline -p openrust-framework --test native_streamed_response --test native_event_stream --test stream_response_scope --test middleware_lifecycle`，16 项通过。实际响应消费者从两种生产者在异步让出后读取 tracing span。既有 TCP、正文丢弃、异常报告、背压和关停回归通过。三语响应页在 `/` 和 `/docs/` 通过 6 项浏览器检查。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/stream-producer-v030-{build,docs}.log`。
 
 ### 内建错误页 CSP nonce
 

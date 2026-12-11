@@ -2,18 +2,23 @@ use std::{
     error::Error as _,
     io,
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicUsize, Ordering},
     },
 };
 
 use openrust::{
     foundation::configuration::{ReportDecision, Routing},
-    http::{ClientGone, HttpError, Response, StatusCode, Streamed},
+    http::{ClientGone, HttpError, Response, StatusCode, Streamed, sse::EventStream},
     stream,
     support::facades::{Route, Url},
     testing::TestApp,
 };
+use tracing::{
+    Event, Metadata, Subscriber,
+    span::{Attributes, Id, Record},
+};
+use tracing_core::span::Current;
 
 #[tokio::test]
 async fn streamed_response_uses_the_request_context_and_reports_single_producer_failure() {
@@ -105,4 +110,85 @@ async fn streamed_response_uses_the_request_context_and_reports_single_producer_
         .unwrap()
         .assert_status(StatusCode::from_u16(499).unwrap());
     assert_eq!(reports.load(Ordering::Relaxed), 2);
+}
+
+#[tokio::test]
+async fn both_channel_producers_inherit_the_response_span() {
+    #[derive(Default)]
+    struct StreamSubscriber {
+        metadata: OnceLock<&'static Metadata<'static>>,
+        depth: AtomicUsize,
+    }
+
+    impl Subscriber for StreamSubscriber {
+        fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+            metadata.target() == "test_channel_scope"
+        }
+
+        fn new_span(&self, attributes: &Attributes<'_>) -> Id {
+            self.metadata.get_or_init(|| attributes.metadata());
+            Id::from_u64(1)
+        }
+
+        fn record(&self, _: &Id, _: &Record<'_>) {}
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, _: &Event<'_>) {}
+
+        fn enter(&self, _: &Id) {
+            self.depth.fetch_add(1, Ordering::Relaxed);
+        }
+
+        fn exit(&self, _: &Id) {
+            self.depth.fetch_sub(1, Ordering::Relaxed);
+        }
+
+        fn current_span(&self) -> Current {
+            if self.depth.load(Ordering::Relaxed) > 0
+                && let Some(metadata) = self.metadata.get()
+            {
+                Current::new(Id::from_u64(1), metadata)
+            } else {
+                Current::none()
+            }
+        }
+    }
+
+    fn span_name() -> &'static str {
+        tracing::Span::current().metadata().unwrap().name()
+    }
+
+    let _subscriber = tracing::subscriber::set_default(StreamSubscriber::default());
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().api(|| {
+            Route::get("/span-bytes", || {
+                tracing::info_span!(target: "test_channel_scope", "response").in_scope(|| {
+                    Response::new(Streamed::channel(async |sender| {
+                        tokio::task::yield_now().await;
+                        sender.send(span_name()).await
+                    }))
+                })
+            })?;
+            Route::get("/span-events", || {
+                tracing::info_span!(target: "test_channel_scope", "response").in_scope(|| {
+                    Response::new(
+                        EventStream::channel(async |sender| {
+                            tokio::task::yield_now().await;
+                            sender.send(span_name()).await
+                        })
+                        .without_end_event(),
+                    )
+                })
+            })?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    app.get("/api/span-bytes")
+        .await
+        .unwrap()
+        .assert_content("response");
+    app.get("/api/span-events")
+        .await
+        .unwrap()
+        .assert_content("event: update\ndata: response\n\n");
 }

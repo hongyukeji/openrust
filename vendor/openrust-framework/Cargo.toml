@@ -164,6 +164,7 @@ harness = false
 
 [dev-dependencies]
 tower = { version = "0.5.3", features = ["retry"] }
+tracing-core = { version = "0.1", default-features = false }
 
 [lints]
 workspace = true

@@ -8,6 +8,8 @@
 
 2026-12-11，CORS 来源匹配、带凭据的暴露头，以及空正文 `200` 预检与允许头规则通过框架、应用骨架的真实 TCP 和三语文档验收。 [CORS 验收](audits/laravel-rust-v030-delta.md#cors-预检响应)
 
+2026-12-11，Streamed 和 SSE 共用通道并继承响应的 tracing span。已通过异步让出后的响应读取、TCP 断开、关停和三语文档验收。 [流式通道验收](audits/laravel-rust-v030-delta.md#流式通道及追踪上下文)
+
 2026-12-11，原生字符串的缩写单复数与重复空格换行已通过应用 HTTP、19 项字符串回归和三语文档验收。 [原生字符串验收](audits/laravel-rust-v030-delta.md#原生字符串的缩写与换行)
 
 2026-12-11，派生 `Queueable` 的模型从来源连接恢复，三库独立 Artisan Worker 已验证同号主键、列表缺失和事件监听器。类型化队列回归与三语文档通过。 [队列模型验收](audits/laravel-rust-v030-delta.md#队列模型的来源连接)

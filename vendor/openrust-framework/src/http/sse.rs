@@ -6,11 +6,7 @@ use axum::response::{
     IntoResponse as _,
     sse::{self, KeepAlive, Sse},
 };
-use futures_util::{
-    Stream, StreamExt as _,
-    future::BoxFuture,
-    stream::{self, BoxStream},
-};
+use futures_util::{Stream, StreamExt as _, future::BoxFuture, stream::BoxStream};
 use http::{HeaderMap, HeaderName, HeaderValue};
 use serde::Serialize;
 use tokio::sync::mpsc;
@@ -18,7 +14,7 @@ use tokio::sync::mpsc;
 use super::{
     Html, HttpError, Json, Response, ResponseKind, ResponseOutput, parse_response_header,
     request_context::SERVER_SHUTDOWN,
-    streamed::{ClientGone, run_producer, spawn_producer},
+    streamed::{ClientGone, channel, spawn_producer},
     streamed_response::StreamReporter,
 };
 
@@ -52,15 +48,11 @@ impl EventStream {
         F: FnOnce(Sender) -> Fut,
         Fut: Future<Output = Result<(), HttpError>> + Send + 'static,
     {
-        let (sender, receiver) = mpsc::channel(16);
-        let failures = sender.clone();
-        let produced = produce(Sender(sender));
-        let events = stream::unfold(receiver, |mut receiver| async move {
-            receiver.recv().await.map(|item| (item, receiver))
-        });
-        let mut response = Self::from_items(events.boxed());
-        response.producer = Some(Box::pin(run_producer(produced, failures, Item::Failed)));
-        response
+        let (producer, events) = channel(|sender| produce(Sender(sender)), Item::Failed);
+        Self {
+            producer: Some(producer),
+            ..Self::from_items(events)
+        }
     }
 
     fn from_items(events: BoxStream<'static, Item>) -> Self {

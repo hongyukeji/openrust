@@ -1,9 +1,14 @@
 use std::{convert::Infallible, fmt, future::Future, io, panic::AssertUnwindSafe, sync::Arc};
 
 use axum::body::Bytes;
-use futures_util::{FutureExt as _, Stream, StreamExt as _, future::BoxFuture, stream};
+use futures_util::{
+    FutureExt as _, Stream, StreamExt as _,
+    future::BoxFuture,
+    stream::{self, BoxStream},
+};
 use http::{HeaderMap, HeaderName, HeaderValue, header::CONTENT_TYPE};
 use tokio::sync::mpsc;
+use tracing::Instrument as _;
 
 use crate::{log::context::Origin, support::facades};
 
@@ -44,17 +49,10 @@ impl Streamed {
         F: FnOnce(Sender) -> Fut,
         Fut: Future<Output = Result<(), HttpError>> + Send + 'static,
     {
-        let (sender, receiver) = mpsc::channel(CAPACITY);
-        let failures = sender.clone();
-        let produced = produce(Sender(sender));
-        let producer = Box::pin(run_producer(
-            produced,
-            failures,
+        let (producer, chunks) = channel(
+            |sender| produce(Sender(sender)),
             Err(io::Error::other("流式响应中途失败")),
-        ));
-        let chunks = stream::unfold(receiver, |mut receiver| async move {
-            receiver.recv().await.map(|chunk| (chunk, receiver))
-        });
+        );
         Self {
             body: Body::from_stream(chunks),
             producer: Some(producer),
@@ -145,7 +143,23 @@ impl fmt::Display for ClientGone {
 }
 impl std::error::Error for ClientGone {}
 
-pub(super) async fn run_producer<T>(
+pub(super) fn channel<T, Fut>(
+    produce: impl FnOnce(mpsc::Sender<T>) -> Fut,
+    failure: T,
+) -> (BoxFuture<'static, ()>, BoxStream<'static, T>)
+where
+    T: Send + 'static,
+    Fut: Future<Output = Result<(), HttpError>> + Send + 'static,
+{
+    let (sender, receiver) = mpsc::channel(CAPACITY);
+    let producer = run_producer(produce(sender.clone()), sender, failure).boxed();
+    let items = stream::unfold(receiver, |mut receiver| async move {
+        receiver.recv().await.map(|item| (item, receiver))
+    });
+    (producer, items.boxed())
+}
+
+async fn run_producer<T>(
     producer: impl Future<Output = Result<(), HttpError>>,
     sender: mpsc::Sender<T>,
     failure: T,
@@ -183,6 +197,7 @@ async fn produce_failed(producer: impl Future<Output = Result<(), HttpError>>) -
 }
 
 pub(super) fn spawn_producer(producer: BoxFuture<'static, ()>) {
+    let producer = producer.instrument(tracing::Span::current());
     if let Some(scope) = CapturedStreamScope::capture() {
         tokio::spawn(scope.bind(producer));
     } else if let Some(owner) = facades::current_container() {

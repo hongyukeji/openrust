@@ -6588,6 +6588,7 @@ dependencies = [
  "tonic",
  "tower",
  "tracing",
+ "tracing-core",
  "ulid",
  "unicode-segmentation",
  "url",
