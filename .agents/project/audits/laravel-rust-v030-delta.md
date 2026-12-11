@@ -596,6 +596,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0、Docker PostgreSQL 18。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test testing_postgres_slots --test database_query_template --no-run`。固定测试库 6 项、含 SQLite 和 Docker MySQL 8.4 的数据库模板 9 项通过。固定连接通过 `refresh_database()` 实际测试，覆盖类型化普通查询、普通查询游标和类型化游标在 `ALTER TABLE` 后保留 `0A000`，下一次查询读取新增列。三语站点构建、内容检查和两个部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-stale-test-v030`。
 
+实现提交 `da93dc6fa7abafb3985ac919e3c92d14ed94ca0a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
