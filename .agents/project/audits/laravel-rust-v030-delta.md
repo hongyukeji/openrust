@@ -554,6 +554,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager --test pagination --no-run`，随后使用 SQLite、Docker MySQL 8.4、Docker PostgreSQL 18 运行两个测试程序。类型化 Eloquent 11 项、分页 15 项全部通过，包含 Pivot 排序的正向和反向翻页、真实 HTTP 和 PostgreSQL Artisan。同步调整了两个沿用旧契约的实例断言，分别验证唯一约束失败和算术回滚后内存与存储值一致。三语站点构建和根路径、`/docs/` 的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/pivot-cursor-v030`。
 
+实现提交 `a4adb5791e619e3f3ae56ebbcb69eea02fddce3b` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
