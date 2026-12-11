@@ -1611,6 +1611,66 @@ async fn artisan_migrations_use_a_real_postgres_ledger() {
 }
 
 #[tokio::test]
+async fn postgres_artisan_creates_approved_database_and_restores_snapshot() {
+    let Ok(url) = std::env::var("TEST_POSTGRES_CREATION_URL") else {
+        return;
+    };
+    let (endpoint, target) = url.rsplit_once('/').expect("PostgreSQL fixture endpoint");
+    let (database, options) = target
+        .split_once('?')
+        .expect("PostgreSQL fixture database and driver options");
+    let root = Root::new();
+    let maintenance = root.connection(Some(&format!("{endpoint}/postgres?{options}")));
+    let exists = || async {
+        maintenance
+            .table("pg_catalog.pg_database")
+            .r#where("datname", "=", database)
+            .exists()
+            .await
+            .unwrap()
+    };
+    assert!(!exists().await);
+    let run = |args: &[&str]| root.run("local", Some(&url), args);
+    for args in [
+        &["migrate", "--no-interaction"][..],
+        &["migrate", "--force", "--database=pgsql::read"][..],
+    ] {
+        assert_eq!(run(args).status.code(), Some(1));
+        assert!(!exists().await);
+    }
+    let output = success(run(&["migrate", "--force", "--no-interaction"]));
+    assert!(output.contains("create_users_table DONE"));
+    assert!(exists().await);
+    let connection = root.connection(Some(&url));
+    assert_application_migration_ledger(&connection).await;
+    connection
+        .unprepared(
+            "create table snapshot_probe (id integer); insert into snapshot_probe values (1)",
+        )
+        .await
+        .unwrap();
+
+    success(run(&["schema:dump", "--database=pgsql"]));
+    let snapshot = root.0.join("database/schema/pgsql-schema.sql");
+    let sql = fs::read_to_string(snapshot).unwrap();
+    assert!(sql.contains("CREATE TABLE public.snapshot_probe"));
+    assert!(sql.contains("public.migrations"));
+    success(run(&["db:wipe"]));
+    let output = success(run(&["migrate"]));
+    assert!(output.contains("Loading stored database schemas."));
+    assert!(output.contains("Nothing to migrate."));
+    assert_application_migration_ledger(&connection).await;
+    assert_eq!(
+        connection
+            .table("snapshot_probe")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+}
+
+#[tokio::test]
 async fn postgres_fresh_preserves_extensions_and_rebuilds_the_application_schema() {
     let Ok(url) = std::env::var("TEST_POSTGRES_WIPE_URL") else {
         assert!(std::env::var_os("REQUIRE_POSTGRES_WIPE").is_none());

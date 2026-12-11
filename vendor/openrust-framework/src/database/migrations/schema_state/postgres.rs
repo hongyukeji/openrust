@@ -1,26 +1,32 @@
 use std::{fs::File, io, path::Path, process::Stdio};
 
-use sqlx::postgres::{PgConnectOptions, PgPool, PgSslMode};
 use tokio::process::Command;
 
 use crate::database::{Connection, DatabaseError, DatabaseResult, Value, schema::SchemaFallback};
 
 use super::{SchemaCredentials, SchemaInput, run, run_dump};
 
+pub(in crate::database) struct PostgresSchemaTarget {
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub database: String,
+    pub sslmode: &'static str,
+}
+
 pub(super) async fn dump(
     connection: &Connection,
-    pool: &PgPool,
+    target: &PostgresSchemaTarget,
     credentials: &SchemaCredentials,
     migration_table: Option<&str>,
     output: &mut File,
 ) -> DatabaseResult<()> {
-    let options = pool.connect_options();
-    let mut definitions = dump_command(&options, credentials)?;
+    let mut definitions = dump_command(target, credentials);
     definitions.arg("--schema-only");
     let mut streams = vec![definitions];
     if let Some(table) = migration_table {
         let table = ledger_pattern(connection, table).await?;
-        let mut ledger = dump_command(&options, credentials)?;
+        let mut ledger = dump_command(target, credentials);
         ledger.args(["--data-only", "--strict-names", "--table", &table]);
         streams.push(ledger);
     }
@@ -53,42 +59,38 @@ async fn ledger_pattern(connection: &Connection, reference: &str) -> DatabaseRes
 }
 
 pub(super) async fn load(
-    pool: &PgPool,
+    target: &PostgresSchemaTarget,
     credentials: &SchemaCredentials,
     source: &SchemaInput<'_>,
 ) -> DatabaseResult<()> {
-    let options = pool.connect_options();
-    let (program, mut command) = restore_command(&options, credentials, source.path())?;
+    let (program, mut command) = restore_command(target, credentials, source.path());
     let file = source.open()?;
     command.stdin(file).stdout(Stdio::null());
     run(command, program).await
 }
 
-fn dump_command(
-    options: &PgConnectOptions,
-    credentials: &SchemaCredentials,
-) -> DatabaseResult<Command> {
-    let mut command = command("pg_dump", options, credentials)?;
+fn dump_command(target: &PostgresSchemaTarget, credentials: &SchemaCredentials) -> Command {
+    let mut command = command("pg_dump", target, credentials);
     command.args(["--no-owner", "--no-acl"]);
-    Ok(command)
+    command
 }
 
 fn restore_command(
-    options: &PgConnectOptions,
+    target: &PostgresSchemaTarget,
     credentials: &SchemaCredentials,
     path: &Path,
-) -> DatabaseResult<(&'static str, Command)> {
+) -> (&'static str, Command) {
     if path.extension().is_some_and(|extension| extension == "sql") {
-        let mut command = command("psql", options, credentials)?;
+        let mut command = command("psql", target, credentials);
         command.args([
             "--no-psqlrc",
             "--set=ON_ERROR_STOP=1",
             "--single-transaction",
             "--file=-",
         ]);
-        Ok(("psql", command))
+        ("psql", command)
     } else {
-        let mut command = command("pg_restore", options, credentials)?;
+        let mut command = command("pg_restore", target, credentials);
         command.args([
             "--no-owner",
             "--no-acl",
@@ -96,48 +98,30 @@ fn restore_command(
             "--if-exists",
             "--single-transaction",
         ]);
-        Ok(("pg_restore", command))
+        ("pg_restore", command)
     }
 }
 
 fn command(
     program: &str,
-    options: &PgConnectOptions,
+    target: &PostgresSchemaTarget,
     credentials: &SchemaCredentials,
-) -> DatabaseResult<Command> {
-    let database = options
-        .get_database()
-        .ok_or(DatabaseError::InvalidSchema("snapshot database"))?;
-    let sslmode = match options.get_ssl_mode() {
-        PgSslMode::Disable => "disable",
-        PgSslMode::Allow => "allow",
-        PgSslMode::Prefer => "prefer",
-        PgSslMode::Require => "require",
-        PgSslMode::VerifyCa => "verify-ca",
-        PgSslMode::VerifyFull => "verify-full",
-    };
-    let host = options
-        .get_socket()
-        .map(|path| {
-            path.to_str()
-                .ok_or(DatabaseError::InvalidSchema("PostgreSQL socket"))
-        })
-        .transpose()?
-        .unwrap_or(options.get_host());
+) -> Command {
     // libpq also accepts connection strings as database names. Quote each selected
     // option inside a single connection string so names remain literal values.
-    let target = format!(
-        "host={} port={} user={} dbname={} sslmode={sslmode}",
-        conninfo_value(host),
-        options.get_port(),
-        conninfo_value(options.get_username()),
-        conninfo_value(database)
+    let conninfo = format!(
+        "host={} port={} user={} dbname={} sslmode={}",
+        conninfo_value(&target.host),
+        target.port,
+        conninfo_value(&target.username),
+        conninfo_value(&target.database),
+        target.sslmode,
     );
     let mut command = Command::new(program);
     command
         .arg("--no-password")
         .arg("--dbname")
-        .arg(target)
+        .arg(conninfo)
         .env("PGPASSWORD", &credentials.password)
         .env_remove("PGHOSTADDR")
         .env_remove("PGOPTIONS")
@@ -146,7 +130,7 @@ fn command(
     if let Some(ca) = &credentials.ssl_ca {
         command.env("PGSSLROOTCERT", ca);
     }
-    Ok(command)
+    command
 }
 
 fn conninfo_value(value: &str) -> String {

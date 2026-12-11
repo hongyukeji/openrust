@@ -22,6 +22,10 @@ pub(super) enum MissingDatabase {
 
 impl MissingDatabase {
     pub(super) fn from_error(error: &DatabaseError) -> Option<Self> {
+        if let DatabaseError::Postgres { source, .. } = error {
+            return (source.code() == Some(&tokio_postgres::error::SqlState::INVALID_CATALOG_NAME))
+                .then_some(Self::Postgres);
+        }
         let DatabaseError::Driver { source, .. } = error else {
             return None;
         };
@@ -65,7 +69,7 @@ impl MissingDatabase {
                 });
             }
             (Self::Mysql, Pool::Mysql(_)) => "create database if not exists",
-            (Self::Postgres, Pool::Postgres(..))
+            (Self::Postgres, Pool::Postgres(..) | Pool::NativePostgres(_))
                 if connection.get_database_name() != "postgres" =>
             {
                 "create database"
@@ -94,6 +98,9 @@ impl DatabaseCreation {
             Self::Sqlite(path) => return create_sqlite_database(path).await,
             Self::Server { generation, sql } => (generation, sql),
         };
+        if let Pool::NativePostgres(pool) = &generation.writer {
+            return pool.create_database(&sql).await;
+        }
         if let Pool::Postgres(pool, _) = &generation.writer {
             let options = pool.connect_options().as_ref().clone().database("postgres");
             return tokio::time::timeout(pool.options().get_acquire_timeout(), async {

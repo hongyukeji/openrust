@@ -11,7 +11,7 @@ mod schema_dump;
 mod schema_state;
 
 pub(crate) use migrator::{TestMigrationBuild, WipeOptions};
-pub(super) use schema_state::SchemaCredentials;
+pub(super) use schema_state::{PostgresSchemaTarget, SchemaCredentials};
 
 pub use database_migration_repository::DatabaseMigrationRepository;
 pub use migration::{

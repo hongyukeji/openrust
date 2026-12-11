@@ -196,6 +196,28 @@ fn resolve(
         }
         _ => None,
     };
+    let postgres_schema_target = if role != Some(QueryRole::Read)
+        && matches!(writer, Pool::Postgres(..) | Pool::NativePostgres(_))
+    {
+        let sslmode = match postgres_ssl_mode(&write_options)? {
+            PgSslMode::Disable => "disable",
+            PgSslMode::Allow => "allow",
+            PgSslMode::Prefer => "prefer",
+            PgSslMode::Require => "require",
+            PgSslMode::VerifyCa => "verify-ca",
+            PgSslMode::VerifyFull => "verify-full",
+        };
+        Some(super::super::migrations::PostgresSchemaTarget {
+            host: write_options.string("host", "127.0.0.1")?.to_owned(),
+            port: u16::try_from(write_options.integer("port", 5432)?)
+                .map_err(|_| invalid("port"))?,
+            username: write_options.string("username", "root")?.to_owned(),
+            database: database.clone(),
+            sslmode,
+        })
+    } else {
+        None
+    };
     let sqlite_json_types = if matches!(writer, Pool::Sqlite(_)) {
         SqliteJsonTypes {
             json: write_options.boolean("use_native_json", false)?,
@@ -268,6 +290,7 @@ fn resolve(
         pools: PoolGeneration {
             writer,
             schema_credentials,
+            postgres_schema_target,
             creation_database,
             reader: reader.map(|(_, pool)| pool),
             established: Default::default(),

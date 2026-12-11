@@ -16,6 +16,8 @@ use super::schema_dump::SchemaInput;
 mod postgres;
 mod sqlite;
 
+pub(in crate::database) use postgres::PostgresSchemaTarget;
+
 const UNSUPPORTED: DatabaseError = DatabaseError::UnsupportedSchema(
     "schema snapshots require a SQLite, MySQL, MariaDB, or PostgreSQL write connection",
 );
@@ -56,10 +58,10 @@ pub(super) async fn dump(
     let mut staging = tempfile::NamedTempFile::new_in(parent).map_err(DatabaseError::SchemaIo)?;
     if connection.is_sqlite() {
         sqlite::dump(connection, path, migration_table, staging.as_file_mut()).await?;
-    } else if let Pool::Postgres(pool, _) = &generation.writer {
+    } else if let Some(target) = &generation.postgres_schema_target {
         postgres::dump(
             connection,
-            pool,
+            target,
             generation.schema_credentials.as_ref().ok_or(UNSUPPORTED)?,
             migration_table,
             staging.as_file_mut(),
@@ -133,8 +135,8 @@ pub(super) async fn load(
     }
     let generation = connection.pools.generation()?;
     let credentials = generation.schema_credentials.as_ref().ok_or(UNSUPPORTED)?;
-    if let Pool::Postgres(pool, _) = &generation.writer {
-        return postgres::load(pool, credentials, source).await;
+    if let Some(target) = &generation.postgres_schema_target {
+        return postgres::load(target, credentials, source).await;
     }
     let state =
         SchemaState::resolve(&generation.writer, credentials, connection.is_mariadb()).await?;

@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-12，PostgreSQL 原生与 SQLx 连接均已通过 Artisan 建库、快照导出、账本恢复及业务行排除验收，原生直连端点和归档恢复也已实测。应用默认驱动切换继续跟踪。 [迁移建库和快照验收](audits/laravel-rust-v030-delta.md#postgresql-原生迁移建库和快照)
+
 2026-12-12，PostgreSQL 测试库的创建、身份核验、槽位咨询锁和回收已切换到原生管理连接，通过真实 PostgreSQL 验收。应用默认驱动切换继续跟踪。 [测试库管理验收](audits/laravel-rust-v030-delta.md#postgresql-原生测试库管理)
 
 2026-12-12，原生 PostgreSQL 固定测试事务通过 HTTP、普通和类型化游标、测试库所有权及槽位回收验收。 [固定测试事务验收](audits/laravel-rust-v030-delta.md#postgresql-原生固定测试事务)

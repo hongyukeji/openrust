@@ -1,20 +1,21 @@
 use std::path::{Path, PathBuf};
 
-use super::{PgConnectOptions, PgSslMode, SchemaCredentials, dump_command, restore_command};
+use super::{PostgresSchemaTarget, SchemaCredentials, dump_command, restore_command};
 
 #[test]
 fn postgres_snapshot_clients_preserve_the_selected_endpoint_and_stop_on_restore_errors() {
-    let options = PgConnectOptions::new()
-        .host("writer.test")
-        .port(6432)
-        .username("schema-owner")
-        .database("db'\\name")
-        .ssl_mode(PgSslMode::VerifyFull);
+    let target = PostgresSchemaTarget {
+        host: "writer.test".into(),
+        port: 6432,
+        username: "schema-owner".into(),
+        database: "db'\\name".into(),
+        sslmode: "verify-full",
+    };
     let credentials = SchemaCredentials {
         password: "synthetic password".into(),
         ssl_ca: Some(PathBuf::from("database/ca.pem")),
     };
-    let export = dump_command(&options, &credentials).unwrap();
+    let export = dump_command(&target, &credentials);
     let native = export.as_std();
     assert_eq!(native.get_program(), "pg_dump");
     assert_eq!(
@@ -38,7 +39,7 @@ fn postgres_snapshot_clients_preserve_the_selected_endpoint_and_stop_on_restore_
     );
     assert_eq!(env[std::ffi::OsStr::new("PGHOSTADDR")], None);
 
-    let (program, restore) = restore_command(&options, &credentials, Path::new("db.sql")).unwrap();
+    let (program, restore) = restore_command(&target, &credentials, Path::new("db.sql"));
     assert_eq!(program, "psql");
     let arguments: Vec<_> = restore.as_std().get_args().collect();
     assert!(arguments.ends_with(&[
@@ -47,7 +48,7 @@ fn postgres_snapshot_clients_preserve_the_selected_endpoint_and_stop_on_restore_
         "--single-transaction".as_ref(),
         "--file=-".as_ref(),
     ]));
-    let (program, restore) = restore_command(&options, &credentials, Path::new("db.dump")).unwrap();
+    let (program, restore) = restore_command(&target, &credentials, Path::new("db.dump"));
     assert_eq!(program, "pg_restore");
     let arguments: Vec<_> = restore.as_std().get_args().collect();
     assert!(arguments.ends_with(&[

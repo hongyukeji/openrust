@@ -33,6 +33,7 @@ pub(super) async fn ping_sqlx_connection<DB: sqlx::Database>(
 pub(super) struct PoolGeneration {
     pub writer: Pool,
     pub schema_credentials: Option<super::migrations::SchemaCredentials>,
+    pub postgres_schema_target: Option<super::migrations::PostgresSchemaTarget>,
     pub creation_database: Option<String>,
     pub reader: Option<Pool>,
     pub established: OnceCell<()>,

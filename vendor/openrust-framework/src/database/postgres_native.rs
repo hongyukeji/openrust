@@ -190,6 +190,23 @@ impl Pool {
         let _sessions = self.0.sessions.write().await;
     }
 
+    pub(super) async fn create_database(&self, sql: &str) -> DatabaseResult<()> {
+        let mut options = self.0.options.clone();
+        options.config.dbname("postgres");
+        tokio::time::timeout(self.0.timeout, async {
+            let (client, _task) = options
+                .connect(())
+                .await
+                .map_err(|source| error("connect to PostgreSQL maintenance database", source))?;
+            client
+                .batch_execute(sql)
+                .await
+                .map_err(|source| error("create database", source))
+        })
+        .await
+        .map_err(|_| DatabaseError::driver("create database")(sqlx::Error::PoolTimedOut))?
+    }
+
     pub(super) async fn acquire(&self) -> DatabaseResult<Lease> {
         self.0.reaper.call_once(|| {
             if let Some(limit) = [self.0.lifetime.idle_timeout, self.0.lifetime.max_lifetime]

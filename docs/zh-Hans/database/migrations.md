@@ -26,7 +26,7 @@ openrust::database::migrations!(pub(crate) fn entries = "database/migrations");
 
 对 MariaDB 执行 `./artisan schema:dump --database=mariadb`。导出和恢复使用 MariaDB 11.4 或更新版本的 `mariadb-dump` 与 `mariadb`，工具会启用 TLS 验证。默认的 `required` 模式下，服务器和认证插件支持时，使用 MariaDB 的自动验证。需要验证服务器 CA 和主机名时，配置 `verify_identity` 并提供服务器 CA。连接配置为 `verify_ca` 时，执行快照命令前请改用 `verify_identity` 并填写正确的服务器名称。
 
-对 PostgreSQL 执行 `./artisan schema:dump --database=pgsql`，由 `pg_dump` 导出 SQL 定义和迁移账本。恢复 SQL 文件用 `psql`，恢复 PostgreSQL 归档用 `pg_restore`。自定义转储路径使用 `.sql` 扩展名，并将相应客户端加入 PATH。配置直连端点时，工具使用该端点，默认文件名取配置中的连接名。
+对 PostgreSQL 执行 `./artisan schema:dump --database=pgsql`，由 `pg_dump` 导出 SQL 定义和迁移账本。恢复 SQL 文件用 `psql`，恢复 PostgreSQL 归档用 `pg_restore`。自定义转储路径使用 `.sql` 扩展名，并将相应客户端加入 PATH。配置直连端点时，工具使用该端点，默认文件名取配置中的连接名。 PostgreSQL 原生驱动和 SQLx 均支持快照导出和恢复。
 
 对 SQLite 执行 `./artisan schema:dump --database=sqlite`。快照保存表、索引、视图、触发器、虚拟表和迁移账本，排除业务行、SQLite 内部表和虚拟表影子表。影子表由 SQLite 在恢复时重建。OpenRust 用内置 SQLite 连接导出和恢复，支持恢复到内存库。恢复由框架开启事务，自定义快照脚本应由框架统一控制事务。
 

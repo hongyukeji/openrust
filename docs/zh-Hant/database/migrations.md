@@ -26,7 +26,7 @@ openrust::database::migrations!(pub(crate) fn entries = "database/migrations");
 
 對 MariaDB 執行 `./artisan schema:dump --database=mariadb`。匯出與還原使用 MariaDB 11.4 或更新版本的 `mariadb-dump` 和 `mariadb`，工具會啟用 TLS 驗證。預設的 `required` 模式下，伺服器和驗證外掛支援時，使用 MariaDB 的自動驗證。需要驗證伺服器 CA 和主機名稱時，設定 `verify_identity` 並提供伺服器 CA。若連線設定為 `verify_ca`，請在執行快照指令前改用 `verify_identity`，並填寫正確的伺服器名稱。
 
-對 PostgreSQL 執行 `./artisan schema:dump --database=pgsql`，由 `pg_dump` 匯出 SQL 定義及遷移帳本。還原 SQL 檔案使用 `psql`，還原 PostgreSQL 封存檔使用 `pg_restore`。自訂傾印路徑使用 `.sql` 副檔名，並將對應的用戶端加入 PATH。設定直連端點時，工具使用該端點，預設檔名取設定中的連線名稱。
+對 PostgreSQL 執行 `./artisan schema:dump --database=pgsql`，由 `pg_dump` 匯出 SQL 定義及遷移帳本。還原 SQL 檔案使用 `psql`，還原 PostgreSQL 封存檔使用 `pg_restore`。自訂傾印路徑使用 `.sql` 副檔名，並將對應的用戶端加入 PATH。設定直連端點時，工具使用該端點，預設檔名取設定中的連線名稱。 PostgreSQL 原生驅動程式與 SQLx 均支援快照匯出與還原。
 
 對 SQLite 執行 `./artisan schema:dump --database=sqlite`。快照儲存資料表、索引、檢視表、觸發器、虛擬表及遷移帳本，排除業務資料列、SQLite 內部表和虛擬表影子表。影子表由 SQLite 在還原時重建。OpenRust 使用內建 SQLite 連線匯出與還原，支援還原至記憶體資料庫。還原由框架開啟交易，自訂快照指令碼應由框架統一控制交易。
 
