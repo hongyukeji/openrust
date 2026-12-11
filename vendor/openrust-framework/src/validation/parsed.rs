@@ -32,12 +32,13 @@ impl Request {
             (scalar.as_ref(), None)
         };
         let numbers = super::json_decimal::DeclaredNumbers::for_request::<T>(self, input);
+        let lists = super::json_password_trace::ListOrders::default();
         super::secret_paths::remember_input_secrets::<T>(self, input);
-        match decoded_input::decode_input(input, json, uploads, &numbers) {
+        match decoded_input::decode_input(input, json, uploads, &numbers, &lists) {
             Ok(parsed) => Ok(parsed),
             Err(first) => {
                 let mut failures =
-                    InputProbe::collect::<T>(input, json, first.clone(), uploads, &numbers);
+                    InputProbe::collect::<T>(input, json, first.clone(), uploads, &numbers, &lists);
                 super::decode_recovery::diagnose_unknown_fields::<T>(
                     input,
                     json,
@@ -45,6 +46,7 @@ impl Request {
                     &first,
                     &mut failures,
                     &numbers,
+                    &lists,
                 );
                 let mut errors = MessageBag::default();
                 let mut budget = ErrorBudget::default();

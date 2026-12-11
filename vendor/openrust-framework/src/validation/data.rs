@@ -299,7 +299,6 @@ impl Data {
             metadata: &mut ProjectionMetadata,
             failed: &[Vec<String>],
             json_fields: &BTreeMap<Vec<String>, JsonConditionMatcher>,
-            indexed_lists: bool,
         ) {
             if failed.iter().any(|failed| failed == path) {
                 return;
@@ -328,15 +327,7 @@ impl Data {
                     for (key, value) in projected {
                         if let Some(submitted) = raw.get_mut(&key) {
                             path.push(key);
-                            merge(
-                                submitted,
-                                value,
-                                path,
-                                metadata,
-                                failed,
-                                json_fields,
-                                indexed_lists,
-                            );
+                            merge(submitted, value, path, metadata, failed, json_fields);
                             path.pop();
                         } else if failed.is_empty()
                             && !value.is_null()
@@ -352,8 +343,7 @@ impl Data {
                 // 集合解码可能去重或改变顺序，不能按位置合并含有占位值的序列。
                 (_, _) if has_failed_child() => {}
                 (raw @ Value::Object(_), Value::Array(projected))
-                    if indexed_lists
-                        && let Some(fields) = raw.as_object()
+                    if let Some(fields) = raw.as_object()
                         && let Some(order) = super::form_value::list_indices(fields) =>
                 {
                     if order.len() == projected.len() {
@@ -365,15 +355,7 @@ impl Data {
                         for (position, value) in order.into_iter().zip(projected) {
                             let (key, submitted) = &mut fields[position];
                             path.push((*key).clone());
-                            merge(
-                                submitted,
-                                value,
-                                path,
-                                metadata,
-                                failed,
-                                json_fields,
-                                indexed_lists,
-                            );
+                            merge(submitted, value, path, metadata, failed, json_fields);
                             path.pop();
                         }
                     } else {
@@ -384,15 +366,7 @@ impl Data {
                 (Value::Array(raw), Value::Array(projected)) if raw.len() == projected.len() => {
                     for (index, (submitted, value)) in raw.iter_mut().zip(projected).enumerate() {
                         path.push(index.to_string());
-                        merge(
-                            submitted,
-                            value,
-                            path,
-                            metadata,
-                            failed,
-                            json_fields,
-                            indexed_lists,
-                        );
+                        merge(submitted, value, path, metadata, failed, json_fields);
                         path.pop();
                     }
                 }
@@ -428,7 +402,6 @@ impl Data {
             &mut metadata,
             failed,
             &json_fields,
-            self.aliases.indexed_lists,
         );
         self.replace_input(updated)?;
         json_fields.retain(|field, _| {
@@ -514,9 +487,8 @@ impl Data {
         Ok(Some(decoded))
     }
 
-    pub(super) fn normalize_aliases<T: Validate>(&mut self, indexed_lists: bool) {
+    pub(super) fn normalize_aliases<T: Validate>(&mut self) {
         self.remember_submission();
-        self.aliases.indexed_lists = indexed_lists;
         if let Some(fields) = Arc::make_mut(&mut self.input).as_object_mut() {
             T::normalize_input_aliases(fields, &mut self.aliases);
         }

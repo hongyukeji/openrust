@@ -41,7 +41,7 @@
 | [`8a64edbd`](https://github.com/laravel/rust-framework/commit/8a64edbd68605a60de031522f34c0ac6fd6a102e) | Implement Send and Sync for relation fields so proving a model Send no longer walks every model its relations reach. (#688) | 待核对 |  |
 | [`7e1ad76a`](https://github.com/laravel/rust-framework/commit/7e1ad76a9cefbfe39f0fade31560c33253ab5c1b) | Release 0.1.6 | 待核对 |  |
 | [`5f884f0f`](https://github.com/laravel/rust-framework/commit/5f884f0f7664235008e75046fc16d2a8eb98cd33) | Make typed input decoding about 6x faster (#743) | 路径复用已验收 | [类型化请求的密码路径复用](#类型化请求的密码路径复用)记录 OpenRust 的对应实现和剩余测量。 |
-| [`bafec364`](https://github.com/laravel/rust-framework/commit/bafec36470de8f2823bf9988886192edff41d09b) | Sort a list sent as an object keyed by index once per decode instead of once per reading. (#704) | 表单和查询已验，JSON 与排序缓存待实现 | [数字键列表验收](#表单和查询中的数字键列表)。 |
+| [`bafec364`](https://github.com/laravel/rust-framework/commit/bafec36470de8f2823bf9988886192edff41d09b) | Sort a list sent as an object keyed by index once per decode instead of once per reading. (#704) | WSL2 定向已验收 | [JSON 数字键列表与排序复用](#json-数字键列表与排序复用)。 |
 | [`6e9fbe65`](https://github.com/laravel/rust-framework/commit/6e9fbe6530c6adac94f2f06605bfdece777a815f) | Offer a placeholder the text that first decoded its type so each later value of it costs no extra reading. (#707) | 待核对 |  |
 | [`ab97e272`](https://github.com/laravel/rust-framework/commit/ab97e27297bcc61aff83cf34a8501bda3bba340d) | Skip settled sequence items and bound retry work in typed decoder (#756) | WSL2 定向已验收 | [声明式序列诊断](#声明式序列诊断)、[类型化解码重读预算](#类型化解码重读预算)及 [Serde 序列跳读与回退](#serde-序列跳读与回退)。 |
 | [`abdcdee3`](https://github.com/laravel/rust-framework/commit/abdcdee392f4ab827f102318965c7d58a727ff26) | Index jobs on (queue, id) for ordered PostgreSQL queue polling | WSL2 定向已验收 | [数据库队列按序领取](#数据库队列按序领取)。 |
@@ -871,6 +871,12 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --lo
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test validation_password_input --test typed_request_validation --test typed_nested_validation --test typed_query`，共 21 项通过。实际 HTTP 覆盖表单和严格查询的稀疏列表排序、前导零拒绝、表单规则和查询解码的原始错误路径以及 multipart 文件顺序。三语内容检查、站点构建与 6 个浏览器页面均通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/input-indexed-v030`。
 
 实现提交 `138d79d9dea2d1cbae30067f53e72d75d7d66829` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### JSON 数字键列表与排序复用
+
+基于 `4b58fd6dcb3e724949b72cf1cf41981553c0a115` 对照 `bafec364`。`Json<T>`、`Request::json_as`、已缓冲正文的 `Request::json`、`Request::parse` 和 `Valid<T>` 共用数字键的排序规则。各读取入口按提交的键布局复用排序，类型诊断与失败重读保留提交键。需要保留原始数字拼写时，列表元素使用精确 JSON 数值，密码路径仍按提交键记录。表单与查询解码也复用同一次读取的排序。缓冲批量读取的回归夹具已按 `89597b849` 的输入转换规则校验修剪后的字符串。
+
+Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --no-fail-fast --locked --offline -p openrust-framework --test decimal_validation --test typed_json --test typed_nested_validation --test typed_query --test typed_request_validation --test validation_json_projection --test validation_password_input`。29 项通过，实际 HTTP 覆盖稀疏列表排序、多个错误的提交键、带别名的精确数字、自定义 Serde 字段在兄弟字段失败后的独立重读，以及同一份 JSON 中的 Decimal 保真和密码脱敏。三语内容检查、站点构建和 6 个浏览器页面通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/json-indexed-v030`。端到端性能测量继续跟踪。
 
 ## 应用骨架发布差异
 

@@ -94,6 +94,7 @@ struct Credential {
     secret: openrust::hash::Password,
     #[transform(lowercase)]
     label: String,
+    amount: Option<Decimal>,
 }
 
 async fn buffered_credentials(request: Request) -> Result<Response, HttpError> {
@@ -127,6 +128,7 @@ async fn buffered_credential_group(request: Request) -> Result<Json<Value>, Http
     let group = request.json::<CredentialGroup>()?;
     Ok(Json(json!({
         "label": group.entries[0].label,
+        "amount": group.entries[0].amount,
         "snapshot": format!("{request:?}"),
     })))
 }
@@ -339,6 +341,29 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
         json_body(&reply),
         json!([{"title": "One"}, {"title": "Two"}])
     );
+    for path in ["/api/batch", "/api/buffered-batch"] {
+        let reply = post(
+            address,
+            path,
+            "application/json",
+            r#"{"10":{"title":"Ten"},"2":{"title":"Two"}}"#,
+            200,
+        )
+        .await;
+        assert_eq!(json_body(&reply), json!([{"title":"Two"}, {"title":"Ten"}]));
+
+        let reply = post(
+            address,
+            path,
+            "application/json",
+            r#"{"10":{"title":10},"2":{"title":false}}"#,
+            422,
+        )
+        .await;
+        let body = json_body(&reply);
+        assert!(body["errors"]["2.title"].is_array(), "{body}");
+        assert!(body["errors"]["10.title"].is_array(), "{body}");
+    }
     let reply = post(
         address,
         "/api/scalar",
@@ -396,7 +421,7 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
             200,
         )
         .await;
-        assert_eq!(json_body(&reply), json!([{"title": "  One  "}]));
+        assert_eq!(json_body(&reply), json!([{"title": "One"}]));
         let reply = post(
             address,
             path,
@@ -521,6 +546,17 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
         assert_eq!(snapshot.matches("[redacted]").count(), 2, "{snapshot}");
         assert_eq!(body["label"], "mixed");
     }
+    let reply = post(
+        address, "/api/buffered-credential-group", "application/json",
+        r#"{"entries":{"10":{"passcode":"b-secret","label":"B"},"2":{"passcode":"a-secret","label":"A","amount":9007199254740993.250}}}"#,
+        200,
+    ).await;
+    let body = json_body(&reply);
+    let snapshot = body["snapshot"].as_str().unwrap();
+    assert_eq!(snapshot.matches("[redacted]").count(), 2, "{snapshot}");
+    assert!(!snapshot.contains("-secret"), "{snapshot}");
+    assert_eq!(body["label"], "a");
+    assert_eq!(body["amount"], "9007199254740993.250");
     let reply = post(
         address,
         "/api/buffered-dynamic-credentials",

@@ -10,6 +10,7 @@ use super::{
     decoded_input::{DecodeFailure, decode_input},
     error_budget::{MAX_ERROR_BYTES, MAX_FAILED_FIELDS},
     json_decimal::DeclaredNumbers,
+    json_password_trace::ListOrders,
 };
 
 // 将问题字段数、SerDe 调用次数和重读成本分别计入上限。
@@ -47,12 +48,13 @@ pub(super) fn recover<T: DeserializeOwned + Validate>(
     first: &DecodeFailure,
     failures: &mut Vec<DecodeFailure>,
     numbers: &DeclaredNumbers,
+    lists: &ListOrders,
 ) -> Option<Recovered<T>> {
     recover_unknown_fields(
         source,
         first,
         json && numbers.is_empty(),
-        |input| decode_input::<T>(input, json, uploads, numbers),
+        |input| decode_input::<T>(input, json, uploads, numbers, lists),
         failures,
     )
 }
@@ -64,12 +66,13 @@ pub(super) fn diagnose_unknown_fields<T: DeserializeOwned + Validate>(
     first: &DecodeFailure,
     failures: &mut Vec<DecodeFailure>,
     numbers: &DeclaredNumbers,
+    lists: &ListOrders,
 ) {
     let _ = recover_unknown_fields(
         source,
         first,
         json && numbers.is_empty(),
-        |input| decode_input::<T>(input, json, uploads, numbers).map(drop),
+        |input| decode_input::<T>(input, json, uploads, numbers, lists).map(drop),
         failures,
     );
 }

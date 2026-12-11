@@ -1,10 +1,45 @@
-use std::{cell::RefCell, collections::BTreeSet, fmt};
+use std::{
+    cell::RefCell,
+    collections::{BTreeSet, HashMap},
+    fmt,
+    sync::{Arc, Mutex},
+};
 
-use serde::de::{self, DeserializeSeed, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor};
-use serde_json::Value;
+use serde::{
+    Deserialize,
+    de::{
+        self, DeserializeSeed, EnumAccess, IgnoredAny, MapAccess, SeqAccess, VariantAccess, Visitor,
+    },
+};
+use serde_json::{Map, Value, value::RawValue};
 
 /// 在 Serde 请求读取过程中记录密码类型实际消费的 JSON 路径。
 pub(super) type PasswordPaths = RefCell<BTreeSet<Vec<String>>>;
+
+#[derive(Clone, Default)]
+pub(super) struct ListOrders(Arc<Mutex<ListOrderCache>>);
+
+type ListOrderCache = HashMap<Vec<String>, Option<Arc<[String]>>>;
+
+impl ListOrders {
+    pub(super) fn keys(&self, fields: &Map<String, Value>) -> Option<Arc<[String]>> {
+        // 诊断重读会复制提交数据。用键布局复用排序，避免依赖临时对象的地址。
+        let keys: Vec<_> = fields.keys().cloned().collect();
+        self.0
+            .lock()
+            .expect("列表排序缓存未被破坏")
+            .entry(keys)
+            .or_insert_with_key(|keys| {
+                let mut order = keys
+                    .iter()
+                    .map(|key| super::form_value::list_index(key).map(|index| (index, key)))
+                    .collect::<Option<Vec<_>>>()?;
+                order.sort_unstable_by_key(|(index, _)| *index);
+                Some(order.into_iter().map(|(_, key)| key.clone()).collect())
+            })
+            .clone()
+    }
+}
 
 enum Path<'a> {
     Root,
@@ -38,7 +73,9 @@ impl Path<'_> {
 struct Location<'a> {
     value: Option<&'a Value>,
     path: &'a Path<'a>,
-    passwords: &'a PasswordPaths,
+    passwords: Option<&'a PasswordPaths>,
+    lists: &'a ListOrders,
+    exact: bool,
 }
 
 impl<'a> Location<'a> {
@@ -50,6 +87,8 @@ impl<'a> Location<'a> {
             path,
             value,
             passwords: self.passwords,
+            lists: self.lists,
+            exact: self.exact,
         }
     }
 }
@@ -57,7 +96,9 @@ impl<'a> Location<'a> {
 pub(super) fn decoder<'a, D>(
     inner: D,
     value: &'a Value,
-    passwords: &'a PasswordPaths,
+    passwords: Option<&'a PasswordPaths>,
+    lists: &'a ListOrders,
+    exact: bool,
 ) -> Trace<'a, D> {
     Trace {
         inner,
@@ -65,13 +106,57 @@ pub(super) fn decoder<'a, D>(
             value: Some(value),
             path: &Path::Root,
             passwords,
+            lists,
+            exact,
         },
     }
 }
 
-pub(super) struct Trace<'a, T> {
+#[doc(hidden)]
+pub struct Trace<'a, T> {
     inner: T,
     location: Location<'a>,
+}
+
+impl<'a, D> Trace<'a, D> {
+    fn deserialize_indexed<'de, V: Visitor<'de>>(
+        self,
+        visitor: V,
+        limit: Option<usize>,
+        plain: impl FnOnce(D, Trace<'a, V>) -> Result<V::Value, D::Error>,
+    ) -> Result<V::Value, D::Error>
+    where
+        D: de::Deserializer<'de>,
+    {
+        let Self { inner, location } = self;
+        if let Some(fields) = location.value.and_then(Value::as_object)
+            && let Some(keys) = location.lists.keys(fields)
+        {
+            let raw = if location.exact {
+                Some(HashMap::<String, Box<RawValue>>::deserialize(inner)?)
+            } else {
+                IgnoredAny::deserialize(inner)?;
+                None
+            };
+            if limit.is_some_and(|limit| keys.len() > limit) {
+                return Err(de::Error::invalid_length(keys.len(), &visitor));
+            }
+            return visitor.visit_seq(IndexedSequence {
+                location,
+                fields,
+                keys: keys.iter(),
+                raw,
+                error: std::marker::PhantomData,
+            });
+        }
+        plain(
+            inner,
+            Trace {
+                inner: visitor,
+                location,
+            },
+        )
+    }
 }
 
 macro_rules! decode {
@@ -96,23 +181,48 @@ impl<'de, D: de::Deserializer<'de>> de::Deserializer<'de> for Trace<'_, D> {
         deserialize_u8, deserialize_u16, deserialize_u32, deserialize_u64, deserialize_u128,
         deserialize_f32, deserialize_f64, deserialize_char, deserialize_str, deserialize_string,
         deserialize_bytes, deserialize_byte_buf, deserialize_option, deserialize_unit,
-        deserialize_unit_struct(name: &'static str), deserialize_seq, deserialize_tuple(len: usize),
-        deserialize_tuple_struct(name: &'static str, len: usize), deserialize_map,
+        deserialize_unit_struct(name: &'static str), deserialize_map,
         deserialize_struct(name: &'static str, fields: &'static [&'static str]),
         deserialize_enum(name: &'static str, variants: &'static [&'static str]),
         deserialize_identifier, deserialize_ignored_any,
     );
+
+    fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        self.deserialize_indexed(visitor, None, |inner, visitor| {
+            inner.deserialize_seq(visitor)
+        })
+    }
+
+    fn deserialize_tuple<V: Visitor<'de>>(
+        self,
+        len: usize,
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        self.deserialize_indexed(visitor, Some(len), |inner, visitor| {
+            inner.deserialize_tuple(len, visitor)
+        })
+    }
+
+    fn deserialize_tuple_struct<V: Visitor<'de>>(
+        self,
+        name: &'static str,
+        len: usize,
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        self.deserialize_indexed(visitor, Some(len), |inner, visitor| {
+            inner.deserialize_tuple_struct(name, len, visitor)
+        })
+    }
 
     fn deserialize_newtype_struct<V: Visitor<'de>>(
         self,
         name: &'static str,
         visitor: V,
     ) -> Result<V::Value, Self::Error> {
-        if name == crate::hash::PASSWORD_NEWTYPE {
-            self.location
-                .passwords
-                .borrow_mut()
-                .insert(self.location.path.segments());
+        if name == crate::hash::PASSWORD_NEWTYPE
+            && let Some(passwords) = self.location.passwords
+        {
+            passwords.borrow_mut().insert(self.location.path.segments());
         }
         self.inner.deserialize_newtype_struct(
             name,
@@ -232,6 +342,47 @@ impl<'de, S: DeserializeSeed<'de>> DeserializeSeed<'de> for Trace<'_, S> {
 struct Sequence<'a, A> {
     trace: Trace<'a, A>,
     next: usize,
+}
+
+struct IndexedSequence<'a, E> {
+    location: Location<'a>,
+    fields: &'a Map<String, Value>,
+    keys: std::slice::Iter<'a, String>,
+    raw: Option<HashMap<String, Box<RawValue>>>,
+    error: std::marker::PhantomData<E>,
+}
+
+impl<'de, E: de::Error> SeqAccess<'de> for IndexedSequence<'_, E> {
+    type Error = E;
+
+    fn next_element_seed<S: DeserializeSeed<'de>>(
+        &mut self,
+        seed: S,
+    ) -> Result<Option<S::Value>, E> {
+        let Some(key) = self.keys.next() else {
+            return Ok(None);
+        };
+        let value = &self.fields[key];
+        let path = Path::Key(self.location.path, key);
+        let location = self.location.child(&path, Some(value));
+        let result = if let Some(raw) = self.raw.as_mut().and_then(|raw| raw.remove(key)) {
+            let mut decoder = serde_json::Deserializer::from_reader(raw.get().as_bytes());
+            seed.deserialize(Trace {
+                inner: &mut decoder,
+                location,
+            })
+        } else {
+            seed.deserialize(Trace {
+                inner: value.clone(),
+                location,
+            })
+        };
+        result.map(Some).map_err(E::custom)
+    }
+
+    fn size_hint(&self) -> Option<usize> {
+        Some(self.keys.len())
+    }
 }
 
 impl<'de, A: SeqAccess<'de>> SeqAccess<'de> for Sequence<'_, A> {

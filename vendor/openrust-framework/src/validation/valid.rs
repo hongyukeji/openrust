@@ -140,6 +140,7 @@ impl Request {
             data.preserve_json_decimals::<T>(self);
         }
         let numbers = super::json_decimal::DeclaredNumbers::for_request::<T>(self, data.as_value());
+        let lists = super::json_password_trace::ListOrders::default();
         super::secret_paths::remember_input_secrets::<T>(self, data.as_value());
         let form = submitted_form(data.as_value()).map_or_else(
             || Cow::Borrowed(T::form()),
@@ -148,12 +149,16 @@ impl Request {
         if self.is_precognitive() && self.headers().contains_key("precognition-validate-only") {
             let rules = self.filter_precognitive_rules(declared)?;
             let failures = match rules.precognitive.last() {
-                Some((_, patterns)) => {
-                    InputProbe::collect_selected::<T>(&data, json, patterns.clone(), &numbers)?
-                }
+                Some((_, patterns)) => InputProbe::collect_selected::<T>(
+                    &data,
+                    json,
+                    patterns.clone(),
+                    &numbers,
+                    &lists,
+                )?,
                 None => Vec::new(),
             };
-            data.normalize_aliases::<T>(!json);
+            data.normalize_aliases::<T>();
             let errors = decode_errors(self, data, rules, &form, failures).await?;
             if !errors.is_empty() {
                 let error = ValidationException::new(errors).for_form(form);
@@ -166,6 +171,7 @@ impl Request {
             json,
             Some(data.uploaded_files()),
             &numbers,
+            &lists,
         );
         match input {
             Ok(input) => {
@@ -181,7 +187,7 @@ impl Request {
                 {
                     data.enable_plain_confirmations();
                 }
-                data.normalize_aliases::<T>(!json);
+                data.normalize_aliases::<T>();
                 // 规则读取已解码的已提交字段，同时保留确认字段等辅助输入及缺失语义。
                 data.overlay_projection(input.validation_data()?)?;
                 run(self, data, rules, &form).await?;
@@ -199,6 +205,7 @@ impl Request {
                     &failure,
                     &mut unknown,
                     &numbers,
+                    &lists,
                 );
                 let mut failures = InputProbe::collect::<T>(
                     data.as_value(),
@@ -206,9 +213,10 @@ impl Request {
                     failure,
                     Some(data.uploaded_files()),
                     &numbers,
+                    &lists,
                 );
                 failures.extend(unknown);
-                data.normalize_aliases::<T>(!json);
+                data.normalize_aliases::<T>();
                 if let Some(partial) = partial {
                     // 解码未完成时，只从动态规则读取应当隐藏的密码路径。
                     if let Ok(rules) = partial

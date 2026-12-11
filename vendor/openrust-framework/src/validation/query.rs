@@ -144,54 +144,60 @@ impl<T: QueryInput + Send> Query<T> {
             !(empty && T::drops_empty_parameter(name))
         });
         let declared = T::declared_rules()?;
+        let lists = super::json_password_trace::ListOrders::default();
         // 解析器一次最多给出一个形状错误。每次重试必须实际删除一个无效参数。
         let mut retries = 32;
         loop {
             let mut data = Data::new(Value::Object(values.clone()))?;
-            let (decoded, failures) =
-                match decode_form::<T>(FormValue::new(data.as_value().clone()), data.as_value()) {
-                    Ok(decoded) => {
-                        data.normalize_aliases::<T>(true);
-                        data.overlay_projection(decoded.validation_data()?)?;
-                        (Some(decoded), Vec::new())
-                    }
-                    Err(failure) => {
-                        let first = failure.clone();
-                        let numbers = super::json_decimal::DeclaredNumbers::default();
-                        let mut failures = InputProbe::collect::<T>(
-                            data.as_value(),
-                            false,
-                            failure,
-                            None,
-                            &numbers,
-                        );
-                        if retries > 0 {
-                            let mut removed = false;
-                            for root in failures.iter().filter_map(DecodeFailure::root) {
-                                if lenient_input_names.contains(&root) {
-                                    removed |= drop_lenient_parameter::<T>(&mut values, root);
-                                }
-                            }
-                            if removed {
-                                retries -= 1;
-                                continue;
+            let (decoded, failures) = match decode_form::<T>(
+                FormValue::new(data.as_value().clone()),
+                data.as_value(),
+                &lists,
+            ) {
+                Ok(decoded) => {
+                    data.normalize_aliases::<T>();
+                    data.overlay_projection(decoded.validation_data()?)?;
+                    (Some(decoded), Vec::new())
+                }
+                Err(failure) => {
+                    let first = failure.clone();
+                    let numbers = super::json_decimal::DeclaredNumbers::default();
+                    let mut failures = InputProbe::collect::<T>(
+                        data.as_value(),
+                        false,
+                        failure,
+                        None,
+                        &numbers,
+                        &lists,
+                    );
+                    if retries > 0 {
+                        let mut removed = false;
+                        for root in failures.iter().filter_map(DecodeFailure::root) {
+                            if lenient_input_names.contains(&root) {
+                                removed |= drop_lenient_parameter::<T>(&mut values, root);
                             }
                         }
-                        let partial = decode_recovery::recover::<T>(
-                            data.as_value(),
-                            false,
-                            None,
-                            &first,
-                            &mut failures,
-                            &numbers,
-                        );
-                        data.normalize_aliases::<T>(true);
-                        if let Some(partial) = partial {
-                            partial.overlay_projection(&mut data, &failures);
+                        if removed {
+                            retries -= 1;
+                            continue;
                         }
-                        (None, failures)
                     }
-                };
+                    let partial = decode_recovery::recover::<T>(
+                        data.as_value(),
+                        false,
+                        None,
+                        &first,
+                        &mut failures,
+                        &numbers,
+                        &lists,
+                    );
+                    data.normalize_aliases::<T>();
+                    if let Some(partial) = partial {
+                        partial.overlay_projection(&mut data, &failures);
+                    }
+                    (None, failures)
+                }
+            };
             super::secret_paths::remember_rule_secrets(request, &declared, &data)?;
             let rules = query_rules(declared.clone(), &data, lenient)?;
             match validate_query(data, rules, request, failures).await {

@@ -14,7 +14,7 @@ use super::{
     error_budget::ErrorBudget,
     form_value::FormValue,
     json_decimal::DeclaredNumbers,
-    json_password_trace::{self, PasswordPaths},
+    json_password_trace::{self, ListOrders, PasswordPaths},
     path, validator,
 };
 
@@ -23,16 +23,17 @@ pub(super) fn decode_input<T: DeserializeOwned + Validate>(
     json: bool,
     uploads: Option<&BTreeMap<String, UploadedFile>>,
     numbers: &DeclaredNumbers,
+    lists: &ListOrders,
 ) -> Result<T, DecodeFailure> {
     let result = if json {
-        decode_declared_json(input, numbers, &[])
+        decode_declared_json(input, numbers, &[], lists)
     } else {
         let value = input.clone();
         let source = match uploads {
             Some(files) => FormValue::with_uploads(value, files, String::new(), T::accepts_upload),
             None => FormValue::new(value),
         };
-        decode_form(source, input)
+        decode_form(source, input, lists)
     };
     result.map_err(DecodeFailure::with_presentation::<T>)
 }
@@ -41,35 +42,51 @@ pub(super) fn decode_declared_json<T: DeserializeOwned>(
     input: &Value,
     numbers: &DeclaredNumbers,
     prefix: &[String],
+    lists: &ListOrders,
 ) -> Result<T, DecodeFailure> {
     let Some(json) = numbers.encode(input, prefix) else {
-        return decode_detailed(input);
+        return decode_json_value(input, None, lists);
     };
     let mut decoder = serde_json::Deserializer::from_str(&json);
-    serde_path_to_error::deserialize(&mut decoder)
-        .map_err(|error| json_failure(error.path(), error.inner()))
+    serde_path_to_error::deserialize(json_password_trace::decoder(
+        &mut decoder,
+        input,
+        None,
+        lists,
+        true,
+    ))
+    .map_err(|error| json_failure_at(error.path(), error.inner(), (input, lists)))
 }
 
-pub(super) fn json_failure(
+pub(super) fn json_failure_at(
     location: &serde_path_to_error::Path,
     inner: &serde_json::Error,
+    indexed: (&Value, &ListOrders),
 ) -> DecodeFailure {
     let message = inner.to_string();
     let suffix = format!(" at line {} column {}", inner.line(), inner.column());
     let message = message.strip_suffix(&suffix).unwrap_or(&message);
-    failed_decode(location, message)
+    let (input, lists) = indexed;
+    failed_decode_at(location, message, Some(input), Some(lists))
+}
+
+fn decode_json_value<T: DeserializeOwned>(
+    input: &Value,
+    passwords: Option<&PasswordPaths>,
+    lists: &ListOrders,
+) -> Result<T, DecodeFailure> {
+    serde_path_to_error::deserialize(json_password_trace::decoder(
+        input, input, passwords, lists, false,
+    ))
+    .map_err(|error| json_failure_at(error.path(), error.inner(), (input, lists)))
 }
 
 pub(super) fn decode_json<T: DeserializeOwned>(
     source: &Value,
     passwords: Option<&PasswordPaths>,
 ) -> Result<T, HttpError> {
-    let decode = |candidate: &Value| match passwords {
-        Some(paths) => {
-            decode_detailed::<T, _>(json_password_trace::decoder(candidate, candidate, paths))
-        }
-        None => decode_detailed::<T, _>(candidate),
-    };
+    let lists = ListOrders::default();
+    let decode = |candidate: &Value| decode_json_value::<T>(candidate, passwords, &lists);
     let first = match decode(source) {
         Ok(value) => return Ok(value),
         Err(failure) => failure,
@@ -87,20 +104,23 @@ pub(super) fn decode_json_losslessly<T: DeserializeOwned>(
     encode: impl Fn(&Value) -> String,
     passwords: Option<&PasswordPaths>,
 ) -> Result<T, HttpError> {
+    let lists = ListOrders::default();
     let decode = |candidate: &Value| {
         let json = encode(candidate);
         let mut decoder = serde_json::Deserializer::from_str(&json);
-        let decoded = match passwords {
-            Some(paths) => serde_path_to_error::deserialize(json_password_trace::decoder(
-                &mut decoder,
-                candidate,
-                paths,
-            )),
-            None => serde_path_to_error::deserialize(&mut decoder),
-        };
+        let decoded = serde_path_to_error::deserialize(json_password_trace::decoder(
+            &mut decoder,
+            candidate,
+            passwords,
+            &lists,
+            true,
+        ));
         decoded.map_err(|error| {
             let inner = error.inner();
-            (json_failure(error.path(), inner), inner.is_syntax())
+            (
+                json_failure_at(error.path(), inner, (candidate, &lists)),
+                inner.is_syntax(),
+            )
         })
     };
     let first = match decode(source) {
@@ -316,21 +336,14 @@ impl DecodeFailure {
     }
 }
 
-pub(super) fn decode_detailed<'de, T, D>(source: D) -> Result<T, DecodeFailure>
-where
-    T: DeserializeOwned,
-    D: de::Deserializer<'de>,
-{
-    serde_path_to_error::deserialize(source)
-        .map_err(|error| failed_decode(error.path(), &error.inner().to_string()))
-}
-
 pub(super) fn decode_form<T: DeserializeOwned>(
     source: FormValue<'_>,
     submitted: &Value,
+    lists: &ListOrders,
 ) -> Result<T, DecodeFailure> {
-    serde_path_to_error::deserialize(source)
-        .map_err(|error| failed_form_decode(error.path(), &error.inner().to_string(), submitted))
+    serde_path_to_error::deserialize(source.with_list_orders(lists)).map_err(|error| {
+        failed_form_decode(error.path(), &error.inner().to_string(), submitted, lists)
+    })
 }
 
 pub(super) fn decode_custom<'de, D>(
@@ -346,22 +359,20 @@ where
         .map_err(|error| failure(&track.path(), &error))
 }
 
-pub(super) fn failed_decode(value: &serde_path_to_error::Path, message: &str) -> DecodeFailure {
-    failed_decode_at(value, message, None)
-}
-
 pub(super) fn failed_form_decode(
     value: &serde_path_to_error::Path,
     message: &str,
     submitted: &Value,
+    lists: &ListOrders,
 ) -> DecodeFailure {
-    failed_decode_at(value, message, Some(submitted))
+    failed_decode_at(value, message, Some(submitted), Some(lists))
 }
 
 fn failed_decode_at(
     value: &serde_path_to_error::Path,
     message: &str,
     mut submitted: Option<&Value>,
+    lists: Option<&ListOrders>,
 ) -> DecodeFailure {
     let mut path = Vec::new();
     let mut sequences = Vec::new();
@@ -373,12 +384,11 @@ fn failed_decode_at(
             }
             Segment::Seq { index } => {
                 if let Some(fields) = submitted.and_then(Value::as_object)
-                    && let Some(position) = super::form_value::list_indices(fields)
-                        .and_then(|order| order.get(*index).copied())
-                    && let Some((key, child)) = fields.iter().nth(position)
+                    && let Some(keys) = lists.and_then(|lists| lists.keys(fields))
+                    && let Some(key) = keys.get(*index)
                 {
                     path.push(key.clone());
-                    submitted = Some(child);
+                    submitted = fields.get(key);
                     continue;
                 }
                 submitted = submitted.and_then(|value| value.get(*index));

@@ -9,11 +9,12 @@ use super::{
     Data, Validate, ValidationError, ValidationResult,
     decoded_input::{
         DecodeFailure, decode_custom, decode_declared_json, decode_form, failed_form_decode,
-        json_failure,
+        json_failure_at,
     },
     error_budget::{MAX_ERROR_BYTES, MAX_FAILED_FIELDS},
     form_value::{FormValue, UploadTarget},
     json_decimal::DeclaredNumbers,
+    json_password_trace::{self, ListOrders, Trace},
     path,
 };
 
@@ -32,6 +33,7 @@ pub struct InputProbe {
     uploads: BTreeMap<String, UploadedFile>,
     upload_target: UploadTarget,
     numbers: DeclaredNumbers,
+    lists: ListOrders,
 }
 
 struct Selection {
@@ -47,9 +49,10 @@ impl InputProbe {
         first: DecodeFailure,
         uploads: Option<&BTreeMap<String, UploadedFile>>,
         numbers: &DeclaredNumbers,
+        lists: &ListOrders,
     ) -> Vec<DecodeFailure> {
         let inspect = first.root().is_some();
-        let mut probe = Self::new::<T>(json, uploads, numbers);
+        let mut probe = Self::new::<T>(json, uploads, numbers, lists);
         probe.has_initial_failure = true;
         probe.push(first);
         if inspect
@@ -66,8 +69,9 @@ impl InputProbe {
         json: bool,
         patterns: regex::bytes::RegexSet,
         numbers: &DeclaredNumbers,
+        lists: &ListOrders,
     ) -> ValidationResult<Vec<DecodeFailure>> {
-        let mut probe = Self::new::<T>(json, Some(data.uploaded_files()), numbers);
+        let mut probe = Self::new::<T>(json, Some(data.uploaded_files()), numbers, lists);
         probe.selection = Some(Selection {
             patterns,
             prefix: String::new(),
@@ -90,6 +94,7 @@ impl InputProbe {
         json: bool,
         uploads: Option<&BTreeMap<String, UploadedFile>>,
         numbers: &DeclaredNumbers,
+        lists: &ListOrders,
     ) -> Self {
         Self {
             json,
@@ -103,6 +108,7 @@ impl InputProbe {
             uploads: uploads.cloned().unwrap_or_default(),
             upload_target: T::accepts_upload,
             numbers: numbers.clone(),
+            lists: lists.clone(),
         }
     }
 
@@ -156,10 +162,10 @@ impl InputProbe {
             .any(|failure| failure.starts_with(&self.prefix));
         if !found {
             let result = if self.json {
-                decode_declared_json::<T>(value, &self.numbers, &self.prefix)
+                decode_declared_json::<T>(value, &self.numbers, &self.prefix, &self.lists)
             } else {
                 let input = self.form_input(value);
-                decode_form::<T>(input, value)
+                decode_form::<T>(input, value, &self.lists)
             };
             let Err(mut failure) = result else {
                 return;
@@ -201,13 +207,13 @@ impl InputProbe {
         default: bool,
         json_decoders: (
             impl FnOnce(
-                serde_path_to_error::Deserializer<'_, '_, &Value>,
+                serde_path_to_error::Deserializer<'_, '_, Trace<'_, &Value>>,
             ) -> Result<(), serde_json::Error>,
             impl FnOnce(
                 serde_path_to_error::Deserializer<
                     '_,
                     '_,
-                    &mut serde_json::Deserializer<serde_json::de::StrRead<'_>>,
+                    Trace<'_, &mut serde_json::Deserializer<serde_json::de::StrRead<'_>>>,
                 >,
             ) -> Result<(), serde_json::Error>,
         ),
@@ -236,16 +242,36 @@ impl InputProbe {
             {
                 let result = if probe.json {
                     let (decode_value, decode_text) = json_decoders;
+                    let fail = |path: &serde_path_to_error::Path, error: &serde_json::Error| {
+                        json_failure_at(path, error, (value, &probe.lists))
+                    };
                     match probe.numbers.encode(value, &probe.prefix) {
                         Some(json) => {
                             let mut source = serde_json::Deserializer::from_str(&json);
-                            decode_custom(&mut source, decode_text, json_failure)
+                            let source = json_password_trace::decoder(
+                                &mut source,
+                                value,
+                                None,
+                                &probe.lists,
+                                true,
+                            );
+                            decode_custom(source, decode_text, fail)
                         }
-                        None => decode_custom(value, decode_value, json_failure),
+                        None => {
+                            let source = json_password_trace::decoder(
+                                value,
+                                value,
+                                None,
+                                &probe.lists,
+                                false,
+                            );
+                            decode_custom(source, decode_value, fail)
+                        }
                     }
                 } else {
-                    decode_custom(probe.form_input(value), form_decoder, |path, error| {
-                        failed_form_decode(path, &error.to_string(), value)
+                    let form = probe.form_input(value).with_list_orders(&probe.lists);
+                    decode_custom(form, form_decoder, |path, error| {
+                        failed_form_decode(path, &error.to_string(), value, &probe.lists)
                     })
                 };
                 if let Err(mut failure) = result {
@@ -272,18 +298,15 @@ impl InputProbe {
                 let index = index.to_string();
                 self.at_field(&index, &index, |probe| inspect(item, probe));
             }
-        } else if !self.json
-            && let Some(items) = value.as_object()
-            && let Some(order) = super::form_value::list_indices(items)
+        } else if let Some(items) = value.as_object()
+            && let Some(keys) = self.lists.keys(items)
         {
-            let entries = items.iter().collect::<Vec<_>>();
-            for position in order {
+            for key in keys.iter() {
                 if !self.available() {
                     break;
                 }
                 self.remaining -= 1;
-                let (key, item) = entries[position];
-                self.at_field(key, key, |probe| inspect(item, probe));
+                self.at_field(key, key, |probe| inspect(&items[key], probe));
             }
         }
     }

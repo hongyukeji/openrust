@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 
 use crate::http::{UPLOAD_NEWTYPE, UploadedFile, with_decoding_file};
 
+use super::json_password_trace::ListOrders;
+
 pub(super) fn list_indices(fields: &Map<String, Value>) -> Option<Vec<usize>> {
     let mut order = fields
         .keys()
@@ -29,7 +31,11 @@ pub(super) fn list_index(key: &str) -> Option<usize> {
 }
 
 #[doc(hidden)]
-pub struct FormValue<'files>(Value, Option<UploadPosition<'files>>);
+pub struct FormValue<'files>(
+    Value,
+    Option<UploadPosition<'files>>,
+    Option<&'files ListOrders>,
+);
 
 pub(super) type UploadTarget = fn(&[String]) -> bool;
 
@@ -52,7 +58,7 @@ impl<'files> UploadPosition<'files> {
 
 impl<'files> FormValue<'files> {
     pub(super) fn new(value: Value) -> Self {
-        Self(value, None)
+        Self(value, None, None)
     }
 
     pub(super) fn with_uploads(
@@ -68,7 +74,13 @@ impl<'files> FormValue<'files> {
                 path,
                 target,
             }),
+            None,
         )
+    }
+
+    pub(super) fn with_list_orders(mut self, lists: &'files ListOrders) -> Self {
+        self.2 = Some(lists);
+        self
     }
 
     fn is_optional_upload(&self) -> bool {
@@ -101,26 +113,37 @@ impl<'files> FormValue<'files> {
         limit: Option<usize>,
         visitor: V,
     ) -> Result<V::Value, de::value::Error> {
-        let Self(value, position) = self;
-        let Value::Object(fields) = value else {
-            return Self(value, position).deserialize_any(visitor);
+        let Self(value, position, lists) = self;
+        let Value::Object(mut fields) = value else {
+            return Self(value, position, lists).deserialize_any(visitor);
         };
-        let Some(order) = list_indices(&fields) else {
-            return Self(Value::Object(fields), position).deserialize_any(visitor);
+        let local;
+        let order_cache = if let Some(lists) = lists {
+            lists
+        } else {
+            local = ListOrders::default();
+            &local
+        };
+        let Some(order) = order_cache.keys(&fields) else {
+            return Self(Value::Object(fields), position, lists).deserialize_any(visitor);
         };
         if let Some(limit) = limit
             && order.len() > limit
         {
             return Err(de::Error::invalid_length(order.len(), &visitor));
         }
-        let mut fields: Vec<_> = fields.into_iter().map(Some).collect();
         let items = order
-            .into_iter()
-            .map(|position| fields[position].take().expect("数字键的排序无重复位置"))
+            .iter()
+            .map(|key| {
+                fields
+                    .swap_remove_entry(key)
+                    .expect("数字列表键来自同一个对象")
+            })
             .collect::<Vec<_>>();
         visitor.visit_seq(Sequence {
             items: SequenceItems::Object(items.into_iter()),
             position,
+            lists,
         })
     }
 }
@@ -151,11 +174,13 @@ impl<'de> de::Deserializer<'de> for FormValue<'_> {
             Value::Array(values) => visitor.visit_seq(Sequence {
                 items: SequenceItems::Array(values.into_iter().enumerate()),
                 position: self.1,
+                lists: self.2,
             }),
             Value::Object(values) => visitor.visit_map(Mapping {
                 entries: values.into_iter(),
                 value: None,
                 position: self.1,
+                lists: self.2,
             }),
             other => other.deserialize_any(visitor).map_err(de::Error::custom),
         }
@@ -220,6 +245,7 @@ impl<'de> de::Deserializer<'de> for FormValue<'_> {
                 entries: serde_json::Map::new().into_iter(),
                 value: None,
                 position: self.1,
+                lists: self.2,
             })
         } else {
             self.deserialize_any(visitor)
@@ -279,7 +305,7 @@ impl<'de> de::Deserializer<'de> for FormValue<'_> {
         };
         visitor.visit_enum(EnumValue {
             name,
-            payload: payload.map(|value| FormValue(value, position)),
+            payload: payload.map(|value| FormValue(value, position, self.2)),
         })
     }
     serde::forward_to_deserialize_any! { char str string bytes byte_buf unit unit_struct identifier ignored_any }
@@ -292,6 +318,7 @@ enum SequenceItems {
 struct Sequence<'files> {
     items: SequenceItems,
     position: Option<UploadPosition<'files>>,
+    lists: Option<&'files ListOrders>,
 }
 
 impl<'de> SeqAccess<'de> for Sequence<'_> {
@@ -306,11 +333,16 @@ impl<'de> SeqAccess<'de> for Sequence<'_> {
                 FormValue(
                     value,
                     position.and_then(|path| path.child(&index.to_string())),
+                    self.lists,
                 )
             }),
-            SequenceItems::Object(items) => items
-                .next()
-                .map(|(key, value)| FormValue(value, position.and_then(|path| path.child(&key)))),
+            SequenceItems::Object(items) => items.next().map(|(key, value)| {
+                FormValue(
+                    value,
+                    position.and_then(|path| path.child(&key)),
+                    self.lists,
+                )
+            }),
         };
         item.map(|value| seed.deserialize(value)).transpose()
     }
@@ -319,6 +351,7 @@ struct Mapping<'files> {
     entries: serde_json::map::IntoIter,
     value: Option<FormValue<'files>>,
     position: Option<UploadPosition<'files>>,
+    lists: Option<&'files ListOrders>,
 }
 impl<'de> MapAccess<'de> for Mapping<'_> {
     type Error = serde::de::value::Error;
@@ -331,7 +364,7 @@ impl<'de> MapAccess<'de> for Mapping<'_> {
                 .position
                 .as_ref()
                 .and_then(|position| position.child(&key));
-            self.value = Some(FormValue(value, position));
+            self.value = Some(FormValue(value, position, self.lists));
             seed.deserialize(FormValue::new(Value::String(key)))
                 .map(Some)
         } else {

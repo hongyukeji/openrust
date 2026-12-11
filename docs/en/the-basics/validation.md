@@ -635,6 +635,8 @@ The query string accepts raw square brackets, as in `?filter[status]=active&sort
 
 Typed lists in query strings and forms accept sparse numeric keys. For example, `items[10]=pen&items[2]=paper` decodes as `["paper", "pen"]`. Use canonical nonnegative integer keys such as `0` and `2`. If the value under `10` fails validation, the error uses the submitted path `items.10`. Map fields retain their keys.
 
+Typed JSON lists also accept objects with these keys. For example, `{"items":{"10":"pen","2":"paper"}}` decodes the list in the same order as the form. A typed map still receives the keys `"10"` and `"2"`.
+
 A domain may end with one DNS root dot, as in `https://example.test./`. Leading dots and consecutive dots create empty domain labels and fail validation.
 
 Use `str::Uuid`, `str::Ulid` or a standard library IP address type to receive parsed values and apply the corresponding format rule automatically.

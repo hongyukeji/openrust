@@ -145,11 +145,18 @@ impl ValidationRule for ExactDocumentTotal {
 #[openrust::input]
 #[validate(anyone)]
 struct NumberDocument {
+    #[serde(deserialize_with = "deserialize_number_entries")]
     entries: Vec<NumberEntry>,
     #[validate(ExactDocumentTotal)]
     totals: BTreeMap<String, InputNumber>,
     decimal: Decimal,
     label: bool,
+}
+
+fn deserialize_number_entries<'de, D: Deserializer<'de>>(
+    source: D,
+) -> Result<Vec<NumberEntry>, D::Error> {
+    Vec::deserialize(source)
 }
 
 fn number_document(input: NumberDocument) -> Json<Value> {
@@ -480,6 +487,36 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
         assert!(errors.contains_key("entries.0.amount.raw"), "{response}");
         assert!(errors.contains_key("label"), "{response}");
         assert_eq!(errors.len(), 2, "{response}");
+
+        let response = post_document(
+            r#"{"entries":{"10":{"amount.raw":1.0},"2":{"amount.raw":12.000}},"totals":{"USD.v1":1e400},"decimal":2e400,"label":true}"#,
+        ).send().await.unwrap();
+        let status = response.status();
+        let response = response.json::<Value>().await.unwrap();
+        assert_eq!(status, 200, "{response}");
+        assert_eq!(response["amount"], "12.000");
+        assert_eq!(response["total"], "1e400");
+
+        let response = post_document(
+            r#"{"label":"bad","entries":{"10":{"amount.raw":1.0},"2":{"amount.raw":12.000}},"totals":{"USD.v1":1e400},"decimal":2e400}"#,
+        ).send().await.unwrap();
+        let status = response.status();
+        let response = response.json::<Value>().await.unwrap();
+        assert_eq!(status, 422, "{response}");
+        let errors = response["errors"].as_object().unwrap();
+        assert!(errors.contains_key("label"), "{response}");
+        assert_eq!(errors.len(), 1, "{response}");
+
+        let response = post_document(
+            r#"{"entries":{"10":{"amount.raw":"wrong"},"2":{"amount.raw":12.000}},"totals":{"USD.v1":1e400},"decimal":2e400,"label":true}"#,
+        ).send().await.unwrap();
+        let status = response.status();
+        let response = response.json::<Value>().await.unwrap();
+        assert_eq!(status, 422, "{response}");
+        assert!(
+            response["errors"]["entries.10.amount.raw"].is_array(),
+            "{response}"
+        );
     }
 
     for request in [
