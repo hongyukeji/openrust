@@ -528,6 +528,8 @@ WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫执行 `cargo test --locked 
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test request_body_timeout --test request_input --test csrf`，53 项通过。用 HTTP 内核验证单个一字节帧在正文缓存存活时已释放其底层缓冲区。multipart 用例逐字节提交每帧占用 8 KiB 的正文，验证预读后碰到的缓冲区峰值低于 128 个，且方法覆盖、文件内容及原始正文重放正确。另用跨越 64 KiB 预读上限的单一帧验证末尾内容完整。真实 TCP 请求解析、超时和 CSRF 回归通过。三语站点构建和根路径及 `/docs/` 上的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/body-chunk-buffer-v030`。
 
+实现提交 `35087fe555a911fd6018d662049ea0c0b4589af2` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
