@@ -115,6 +115,13 @@ fn parse_sqlite_url(config: &mut Map<String, Value>, tail: &str) -> DatabaseResu
     let mut driver_query = url::form_urlencoded::Serializer::new(String::new());
     for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
         let (key, value) = match key.as_ref() {
+            "native_driver" => (
+                "native_driver",
+                value
+                    .parse::<bool>()
+                    .map_err(|_| DatabaseError::InvalidConfiguration("native_driver"))?
+                    .into(),
+            ),
             "busy_timeout" => ("busy_timeout", sqlite_number(&value, "busy_timeout")?),
             "idle_timeout" => ("idle_timeout", sqlite_number(&value, "idle_timeout")?),
             "max_lifetime" => ("max_lifetime", sqlite_number(&value, "max_lifetime")?),

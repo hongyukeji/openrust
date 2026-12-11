@@ -89,7 +89,10 @@ impl Root {
 
     fn connection(&self, mysql: Option<&str>) -> Connection {
         let config = mysql.map_or_else(
-            || json!({"driver":"sqlite","database":"database/database.sqlite"}),
+            || json!({
+                "driver":"sqlite","database":"database/database.sqlite",
+                "native_driver": std::env::var("DB_SQLITE_NATIVE_DRIVER").as_deref() == Ok("true")
+            }),
             |url| json!({"url":url}),
         );
         let manager = DatabaseManager::new(

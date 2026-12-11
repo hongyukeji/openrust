@@ -8,6 +8,8 @@
 
 应用内置 SQLite 3.54.1。可写 SQLite 文件默认使用 WAL。SQLite 连接默认使用 `synchronous=NORMAL`，锁等待超时为 5 秒，并启用外键约束。URL 支持 `journal_mode`、`synchronous`、以毫秒计的 `busy_timeout`、`foreign_keys` 和 `statement_cache_capacity`。例如，`sqlite://database/app.sqlite?mode=rwc&busy_timeout=1500` 允许 SQLite 创建文件，锁等待上限为 1.5 秒。这些 URL 参数优先于对应的连接配置。用 `mode=ro` 以只读方式打开已有文件。
 
+在应用中设置 `DB_SQLITE_NATIVE_DRIVER=true`，或在 SQLite URL 中加入 `native_driver=true`，即可通过 `rusqlite` 执行框架查询、事务和迁移。使用 `TypedConnection<Sqlite>` 直接调用 SQLx 时，将该连接设为 `native_driver=false`。
+
 MySQL 使用 `DB_CONNECTION=mysql`，并配置 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。应用配置通过 `DB_URL` 设置连接的 `url`，由其提供驱动和连接凭据。MySQL 要求 TLS。可用 `MYSQL_ATTR_SSL_CA` 启用证书与主机名验证，也可在连接配置中指定 `ssl_mode` 和 `ssl_ca`。 `verify_identity` 校验证书链和服务器名称。`verify_ca` 校验证书链。
 
 ### MariaDB {#mariadb}

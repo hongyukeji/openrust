@@ -37,6 +37,7 @@ pub mod migrations;
 pub use openrust_routing_macros::migrations;
 mod native;
 mod postgres_native;
+mod sqlite_native;
 pub(crate) use postgres_native::ConnectOptions as NativePostgresConnectOptions;
 pub mod query;
 mod query_log;
@@ -245,6 +246,10 @@ pub enum DatabaseError {
         operation: &'static str,
         source: tokio_postgres::Error,
     },
+    Sqlite {
+        operation: &'static str,
+        source: rusqlite::Error,
+    },
     SqlServer {
         operation: &'static str,
         source: tiberius::error::Error,
@@ -267,6 +272,13 @@ impl DatabaseError {
             Self::Postgres { source, .. } => {
                 source.code() == Some(&tokio_postgres::error::SqlState::UNIQUE_VIOLATION)
             }
+            Self::Sqlite { source, .. } => source.sqlite_error().is_some_and(|error| {
+                matches!(
+                    error.extended_code,
+                    rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
+                        | rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY
+                )
+            }),
             Self::SqlServer { source, .. } => matches!(source.code(), Some(2601 | 2627)),
             _ => false,
         }
@@ -461,6 +473,7 @@ impl std::fmt::Display for DatabaseError {
             }
             Self::Driver { operation, .. }
             | Self::Postgres { operation, .. }
+            | Self::Sqlite { operation, .. }
             | Self::SqlServer { operation, .. } => {
                 write!(formatter, "database {operation} failed")
             }
@@ -486,6 +499,7 @@ impl std::error::Error for DatabaseError {
             Self::CompiledSeederFailed { source, .. } => Some(source.as_ref()),
             Self::Driver { source, .. } => Some(source),
             Self::Postgres { source, .. } => Some(source),
+            Self::Sqlite { source, .. } => Some(source),
             Self::SqlServer { source, .. } => Some(source),
             Self::FakerIo(source) => Some(source),
             Self::AfterCommit { source } | Self::AfterRollback { source } => Some(source.as_ref()),

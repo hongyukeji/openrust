@@ -294,6 +294,10 @@ impl Row {
         Self(RowStorage::Materialized(columns, None), false)
     }
 
+    pub(super) fn from_sqlite_columns(columns: Vec<(String, Value)>) -> Self {
+        Self(RowStorage::Materialized(columns, None), true)
+    }
+
     pub(super) fn from_driver(driver: impl Into<DriverRow>) -> Self {
         let driver = driver.into();
         let sqlite = matches!(&driver, DriverRow::Sqlite(_));

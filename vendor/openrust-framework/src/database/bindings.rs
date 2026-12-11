@@ -22,6 +22,8 @@ pub enum Bindings<'a> {
     Typed(&'a [TypedQueryBinding]),
     #[doc(hidden)]
     NativePostgres(&'a NativePostgresBindings<'a>),
+    #[doc(hidden)]
+    NativeSqlite(&'a [Value], &'a [TypedQueryBinding]),
 }
 
 pub struct NativePostgresBindings<'a> {
@@ -75,13 +77,14 @@ impl<'a> Bindings<'a> {
     pub(super) fn diagnostic(self) -> Self {
         match self {
             Self::NativePostgres(bindings) => Self::Typed(bindings.diagnostic),
+            Self::NativeSqlite(_, diagnostic) => Self::Typed(diagnostic),
             bindings => bindings,
         }
     }
 
     pub(super) fn prepare(self, sql: &'a str, mysql: bool) -> DatabaseResult<PreparedBindings<'a>> {
         match self {
-            Self::Positional(values) => Ok(PreparedBindings {
+            Self::Positional(values) | Self::NativeSqlite(values, _) => Ok(PreparedBindings {
                 sql: Cow::Borrowed(sql),
                 values: Either::Left(values),
                 native_types: &[],
@@ -105,7 +108,7 @@ impl<'a> Bindings<'a> {
 
     pub(super) fn prepare_postgres(self, sql: &'a str) -> DatabaseResult<PreparedBindings<'a>> {
         match self {
-            Self::Positional(_) | Self::NativePostgres(_) => {
+            Self::Positional(_) | Self::NativePostgres(_) | Self::NativeSqlite(..) => {
                 self.prepare(sql, false).map(PreparedBindings::postgres)
             }
             Self::Named(values) => prepare_named(

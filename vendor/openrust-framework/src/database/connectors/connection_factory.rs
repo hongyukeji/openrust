@@ -42,7 +42,10 @@ impl ConnectionFactory {
         reload: impl Fn() -> DatabaseResult<Value> + Send + Sync + 'static,
     ) -> DatabaseResult<Connection> {
         let options = resolve(reload()?, root, role, server_test_owner.as_ref())?;
-        let sqlite = matches!(options.pools.writer, Pool::Sqlite(_));
+        let sqlite = matches!(
+            options.pools.writer,
+            Pool::Sqlite(_) | Pool::NativeSqlite(_)
+        );
         let root = root.to_owned();
         Ok(Connection {
             name: name.into(),
@@ -59,7 +62,7 @@ impl ConnectionFactory {
                 server_test_owner.clone(),
                 move || {
                     let fresh = resolve(reload()?, &root, role, server_test_owner.as_ref())?.pools;
-                    if matches!(fresh.writer, Pool::Sqlite(_)) != sqlite {
+                    if matches!(fresh.writer, Pool::Sqlite(_) | Pool::NativeSqlite(_)) != sqlite {
                         return Err(invalid("reconnecting with a different database driver"));
                     }
                     Ok(fresh)
@@ -151,7 +154,7 @@ fn resolve(
             Grammar::mariadb(prefix)
         }
         Pool::Mysql(_) => Grammar::mysql(prefix, write_options.boolean("use_upsert_alias", false)?),
-        Pool::Sqlite(_) => Grammar::sqlite(prefix),
+        Pool::Sqlite(_) | Pool::NativeSqlite(_) => Grammar::sqlite(prefix),
         Pool::Postgres(..) | Pool::NativePostgres(_) => Grammar::postgres(prefix)
             .with_truncate_cascade(write_options.boolean("cascade_on_truncate", true)?),
         Pool::SqlServer(_) => Grammar::sql_server(prefix),
@@ -218,7 +221,7 @@ fn resolve(
     } else {
         None
     };
-    let sqlite_json_types = if matches!(writer, Pool::Sqlite(_)) {
+    let sqlite_json_types = if matches!(writer, Pool::Sqlite(_) | Pool::NativeSqlite(_)) {
         SqliteJsonTypes {
             json: write_options.boolean("use_native_json", false)?,
             jsonb: write_options.boolean("use_native_jsonb", false)?,
@@ -227,7 +230,7 @@ fn resolve(
         SqliteJsonTypes::default()
     };
     let can_create = match &writer {
-        Pool::Sqlite(_) if database != ":memory:" => {
+        Pool::Sqlite(_) | Pool::NativeSqlite(_) if database != ":memory:" => {
             let url = write_options.string("sqlite_url", "")?;
             !sqlite_read_only(url)
         }
@@ -789,6 +792,36 @@ fn sqlite(
     }
     let lifetime = config.pool_lifetime()?;
     let init_sql = config.init_sql()?;
+    if config.boolean("native_driver", false)? {
+        let (filename, flags, busy_timeout, cache_capacity, pragmas) = options
+            .native_connection_settings()
+            .map_err(|_| invalid("database path encoding"))?;
+        let options = super::super::sqlite_native::Options {
+            filename,
+            flags,
+            busy_timeout,
+            cache_capacity,
+            pragmas,
+            init_sql,
+        };
+        let (max, lifetime) = if memory {
+            (
+                1,
+                PoolLifetime {
+                    idle_timeout: None,
+                    max_lifetime: None,
+                },
+            )
+        } else {
+            (max, lifetime)
+        };
+        return Ok((
+            database,
+            Pool::NativeSqlite(super::super::sqlite_native::Pool::new(
+                options, max, timeout, lifetime,
+            )),
+        ));
+    }
     let mut pool = SqlitePoolOptions::new()
         .max_connections(max)
         .acquire_timeout(timeout)

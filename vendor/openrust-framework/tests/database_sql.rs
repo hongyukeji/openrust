@@ -370,6 +370,83 @@ async fn sqlite_framework_and_rusqlite_share_the_bundled_engine() {
 }
 
 #[tokio::test]
+async fn sqlite_native_query_transactions_cursor_and_bindings() {
+    let root = Root::new();
+    let databases = manager(
+        &root,
+        json!({"default":"native","connections":{
+            "native":"sqlite::memory:?native_driver=true"
+        }}),
+    );
+    let connection = databases.connection(None).unwrap();
+    assert!(
+        connection
+            .typed::<openrust::database::sqlx::Sqlite>()
+            .is_err()
+    );
+    connection
+        .unprepared(
+            "create table native_rows (id integer primary key, label text unique, flag boolean)",
+        )
+        .await
+        .unwrap();
+    let label = "first";
+    let flag = true;
+    let first = openrust::database::query!(
+        connection,
+        "insert into native_rows(label, flag) values ({label}, {flag})"
+    )
+    .insert_returning_id()
+    .await
+    .unwrap();
+    assert_eq!(first, Some(1));
+    let duplicate = connection
+        .query("insert into native_rows(label, flag) values (?, ?)")
+        .bind("first")
+        .bind(false)
+        .insert()
+        .await
+        .unwrap_err();
+    assert!(duplicate.is_unique_violation());
+    let mut tx = connection.begin_transaction().await.unwrap();
+    tx.begin_transaction().await.unwrap();
+    tx.query("insert into native_rows(label, flag) values (?, ?)")
+        .bind("second")
+        .bind(false)
+        .insert()
+        .await
+        .unwrap();
+    tx.roll_back(Some(1)).await.unwrap();
+    let mut cursor = tx
+        .query("select id, flag from native_rows where id = ?")
+        .bind(1_i64)
+        .cursor();
+    let row = cursor.try_next().await.unwrap().unwrap();
+    assert_eq!(row.get("flag"), Some(&Value::Bool(true)));
+    assert!(cursor.try_next().await.unwrap().is_none());
+    drop(cursor);
+    tx.commit().await.unwrap();
+    let sets = connection
+        .query("select ? as name; select ? as name")
+        .bind("left")
+        .bind("right")
+        .select_result_sets()
+        .await
+        .unwrap();
+    assert_eq!(sets.len(), 2);
+    assert_eq!(sets[0].rows[0].get("name"), Some(&"left".into()));
+    assert_eq!(sets[1].rows[0].get("name"), Some(&"right".into()));
+    assert_eq!(
+        connection
+            .table("native_rows")
+            .count_column("*")
+            .await
+            .unwrap(),
+        1
+    );
+}
+
+#[tokio::test]
 async fn sqlite_connection_applies_url_and_default_pragmas() {
     let root = Root::new();
     let databases = manager(
@@ -541,6 +618,7 @@ async fn real_mysql_executes_prepared_queries_and_retires_cancelled_connections(
 }
 
 fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, serde_json::Value>, ConfigError> {
+    let native = std::env::var("DB_SQLITE_NATIVE_DRIVER").as_deref() == Ok("true");
     Ok(BTreeMap::from([
         ("app".into(), json!({"locale":"en"})),
         (
@@ -548,9 +626,10 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, serde_json::Valu
             json!({"default":"split","connections":{
                 "split":{
                     "driver":"sqlite","database":"database/database.sqlite",
+                    "native_driver":native,
                     "read":{"database":"database/reader.sqlite"}
                 },
-                "reporting":{"driver":"sqlite","database":"database/reader.sqlite"}
+                "reporting":{"driver":"sqlite","database":"database/reader.sqlite","native_driver":native}
             }}),
         ),
     ]))

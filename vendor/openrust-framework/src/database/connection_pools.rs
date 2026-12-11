@@ -53,7 +53,11 @@ impl PoolGeneration {
         let reader = match &self.reader {
             Some(Pool::Mysql(reader)) => reader.as_ref(),
             Some(
-                Pool::Sqlite(_) | Pool::Postgres(..) | Pool::NativePostgres(_) | Pool::SqlServer(_),
+                Pool::Sqlite(_)
+                | Pool::NativeSqlite(_)
+                | Pool::Postgres(..)
+                | Pool::NativePostgres(_)
+                | Pool::SqlServer(_),
             ) => return None,
             None => &[],
         };
@@ -155,7 +159,7 @@ impl ConnectionPools {
             .is_some_and(|generation| generation.reader.is_some())
     }
 
-    pub(super) fn sqlite_test_pools(&self) -> Vec<sqlx::SqlitePool> {
+    pub(super) fn sqlite_test_pools(&self) -> Vec<Pool> {
         let current = self
             .current
             .lock()
@@ -163,10 +167,8 @@ impl ConnectionPools {
         current
             .iter()
             .flat_map(|generation| std::iter::once(&generation.writer).chain(&generation.reader))
-            .filter_map(|pool| match pool {
-                Pool::Sqlite(pool) => Some(pool.clone()),
-                _ => None,
-            })
+            .filter(|pool| matches!(pool, Pool::Sqlite(_) | Pool::NativeSqlite(_)))
+            .cloned()
             .collect()
     }
 

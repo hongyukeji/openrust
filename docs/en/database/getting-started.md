@@ -8,6 +8,8 @@ The application reads `config/database.rs`. The default connection is `sqlite`. 
 
 The application bundles SQLite 3.54.1. Writable SQLite files use WAL by default. SQLite connections use `synchronous=NORMAL`, a 5-second busy timeout, and foreign key enforcement by default. A URL can set `journal_mode`, `synchronous`, `busy_timeout` in milliseconds, `foreign_keys`, and `statement_cache_capacity`. For example, `sqlite://database/app.sqlite?mode=rwc&busy_timeout=1500` allows SQLite to create the file and wait up to 1.5 seconds on a lock. These URL options override the corresponding connection settings. Use `mode=ro` to open an existing file read-only.
 
+Set `DB_SQLITE_NATIVE_DRIVER=true` in the application or add `native_driver=true` to a SQLite URL to use the native `rusqlite` driver for managed queries, transactions and migrations. For direct SQLx access through `TypedConnection<Sqlite>`, use a connection configured with `native_driver=false`.
+
 For MySQL, set `DB_CONNECTION=mysql` and configure `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. A connection's `url`, populated by `DB_URL` in the application configuration, can supply the driver and credentials. MySQL requires TLS. Set `MYSQL_ATTR_SSL_CA` for certificate and host verification, or configure `ssl_mode` and `ssl_ca` on the connection. `verify_identity` checks the certificate chain and server name. `verify_ca` checks the certificate chain.
 
 ### MariaDB {#mariadb}

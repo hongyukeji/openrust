@@ -235,6 +235,12 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫编译根应用的 `migrations` �
 
 实现提交 `e4bbd5f4631339f8c03e0a4570b2ce48452b5507` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### SQLite 原生连接
+
+以 OpenRust `a6527ed6798a57270de2d4a372c50c2ee102bfa8` 为基点。按固定上游以 `rusqlite` 连接和专用工作线程执行原生 SQLite 操作。应用可用 `DB_SQLITE_NATIVE_DRIVER=true`、SQLite URL 的 `native_driver=true` 或具名连接配置选择生产原生驱动。框架查询、参数诊断、事务、保存点、迁移和 SQLite 文件测试池清理走所选连接。原生 SQLite 的忙锁错误进入现有事务重试。SQLx 具名连接继续提供 `TypedConnection<Sqlite>`。 [固定上游实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/sqlite.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫编译 `cargo test --locked --offline -p openrust-framework -p openrust --test database_sql --test migrations --no-run`。以原生配置执行六项定向验收，覆盖真实 HTTP、独立 Artisan、类型化查询模板、多结果集、游标、保存点和重复键、并发任务账本、缺库确认、Schema 转储恢复及失败迁移原子性。修复前并发任务账本失败，补齐原生忙锁分类后整套通过。SQLx 配置已执行兼容回归。三语站点构建和两个部署路径的六项浏览器检查通过。SQLite 默认驱动切换、原生测试槽生命周期和平台组合还有待专项验收。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-native-v030-`。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。

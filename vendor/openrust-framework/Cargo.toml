@@ -124,6 +124,7 @@ serde_path_to_error = "0.1"
 serde_urlencoded = "0.7"
 shlex = "2.0.1"
 sqlx = { version = "=0.9.0", default-features = false, features = ["runtime-tokio", "mysql", "postgres", "sqlite-bundled", "tls-rustls-ring", "time", "json", "bigdecimal", "uuid", "ipnet"] }
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "cache", "column_decltype"] }
 sqlx-core = { version = "=0.9.0", default-features = false }
 subtle = "2.6.1"
 tempfile = "3.27.0"
@@ -163,7 +164,6 @@ path = "tests/concurrency_defer.rs"
 harness = false
 
 [dev-dependencies]
-rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
 tower = { version = "0.5.3", features = ["retry"] }
 tracing-core = { version = "0.1", default-features = false }
 

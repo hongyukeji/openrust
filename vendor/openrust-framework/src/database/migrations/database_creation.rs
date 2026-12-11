@@ -22,6 +22,10 @@ pub(super) enum MissingDatabase {
 
 impl MissingDatabase {
     pub(super) fn from_error(error: &DatabaseError) -> Option<Self> {
+        if let DatabaseError::Sqlite { source, .. } = error {
+            return (source.sqlite_error_code() == Some(rusqlite::ErrorCode::CannotOpen))
+                .then_some(Self::Sqlite);
+        }
         if let DatabaseError::Postgres { source, .. } = error {
             return (source.code() == Some(&tokio_postgres::error::SqlState::INVALID_CATALOG_NAME))
                 .then_some(Self::Postgres);
@@ -59,8 +63,8 @@ impl MissingDatabase {
             return Ok(None);
         }
         let verb = match (self, &generation.writer) {
-            (Self::Sqlite, Pool::Sqlite(pool)) => {
-                let path = pool.connect_options().get_filename().to_path_buf();
+            (Self::Sqlite, Pool::Sqlite(_) | Pool::NativeSqlite(_)) => {
+                let path = PathBuf::from(connection.get_database_name());
                 return Ok(match fs::symlink_metadata(&path) {
                     Err(error) if error.kind() == io::ErrorKind::NotFound => {
                         Some(DatabaseCreation::Sqlite(path))

@@ -521,6 +521,7 @@ pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>, visible: bool) -
             reject_sqlite_vector
         )
         .into(),
+        QueryState::NativeSqlite(_) => unreachable!("原生 SQLite 绑定在查询入口处理"),
         failure @ QueryState::Failed(_) => Query(failure),
     }
 }

@@ -115,6 +115,12 @@ pub(super) fn mysql_deadlock(error: &sqlx::Error) -> bool {
 }
 
 fn concurrency_error(error: &DatabaseError) -> bool {
+    if let DatabaseError::Sqlite { source, .. } = error {
+        return matches!(
+            source.sqlite_error_code(),
+            Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+        );
+    }
     if let DatabaseError::Postgres { source, .. } = error {
         return source
             .code()
@@ -1047,6 +1053,57 @@ impl Transaction {
                     self.connection.set_record_modification_state(true);
                 }
             }
+        )
+    }
+
+    pub(super) async fn sqlite_projection_names<'a>(
+        &mut self,
+        sql: &str,
+        bindings: Bindings<'a>,
+    ) -> DatabaseResult<Vec<String>> {
+        observed_transaction_query!(
+            self,
+            sql,
+            bindings,
+            sqlite_projection_names,
+            Vec::new(),
+            || (),
+            |_| ()
+        )
+    }
+
+    pub(super) async fn sqlite_query_result<'a>(
+        &mut self,
+        sql: &str,
+        bindings: Bindings<'a>,
+    ) -> DatabaseResult<super::connection::StatementResult> {
+        observed_transaction_query!(
+            self,
+            sql,
+            bindings,
+            execute_statement,
+            super::connection::StatementResult {
+                affected: 0,
+                insert_id: Value::Null
+            },
+            || self.connection.set_record_modification_state(true),
+            |_| ()
+        )
+    }
+
+    pub(super) async fn sqlite_result_sets<'a>(
+        &mut self,
+        sql: &str,
+        bindings: Bindings<'a>,
+    ) -> DatabaseResult<Vec<(super::connection::StatementResult, Vec<Row>)>> {
+        observed_transaction_query!(
+            self,
+            sql,
+            bindings,
+            sqlite_result_sets,
+            Vec::new(),
+            || (),
+            |_| ()
         )
     }
 

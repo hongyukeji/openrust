@@ -67,6 +67,29 @@ impl ConnectOptions for SqliteConnectOptions {
 }
 
 impl SqliteConnectOptions {
+    #[doc(hidden)]
+    pub fn native_connection_settings(
+        &self,
+    ) -> Result<(String, i32, Duration, usize, Vec<String>), Error> {
+        let params = crate::connection::establish::EstablishParams::from_options(self)?;
+        let pragmas = self
+            .pragmas
+            .iter()
+            .filter_map(|(key, value)| {
+                value
+                    .as_ref()
+                    .map(|value| format!("PRAGMA {key} = {value}"))
+            })
+            .collect();
+        Ok((
+            params.filename.into_string().map_err(Error::config)?,
+            params.open_flags,
+            self.busy_timeout,
+            self.statement_cache_capacity,
+            pragmas,
+        ))
+    }
+
     async fn apply_pragmas(&self, conn: &mut SqliteConnection) -> Result<(), Error> {
         let mut batch = String::new();
         for (key, value) in &self.pragmas {

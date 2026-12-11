@@ -116,7 +116,9 @@ impl From<Bindings<'_>> for QueryBindings {
                     .collect(),
             ),
             Bindings::Typed(values) => Self::Typed(values.to_vec()),
-            Bindings::NativePostgres(_) => unreachable!("诊断参数已转换"),
+            Bindings::NativePostgres(_) | Bindings::NativeSqlite(..) => {
+                unreachable!("诊断参数已转换")
+            }
         }
     }
 }
