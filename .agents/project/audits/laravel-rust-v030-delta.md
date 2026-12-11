@@ -1002,6 +1002,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 
 Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrust/scripts/docs-path.mjs`，核对三语指南文件。独立样本覆盖应用名、依赖别名、带空格目录、应用子目录、未生成锁文件，以及文档缺失时返回错误。技能格式验证通过。WSL2 使用 Rust 1.95.0 在构建守卫内运行默认功能组合的 `./artisan route:list --json`，实际列出 8 条路由，包括 `GET|HEAD /up`。Windows 的三语站点构建通过，Chrome 在 `/` 和 `/docs/` 逐语从安装页导航至升级页，6 项通过。日志在 `target/tmp/rel-v01-wsl/lr06-upgrading-v030/`。发行间的升级和回滚验收归 REL-V01。
 
+实现提交 `4c9113c701fc292f73244086c737d1d32449b284` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
