@@ -4,12 +4,12 @@ use crate::io::{PortalId, StatementId};
 use crate::logger::QueryLogger;
 use crate::message::{
     self, BackendMessageFormat, Bind, Close, CommandComplete, DataRow, ParameterDescription, Parse,
-    ParseComplete, RowDescription,
+    ParseComplete, RowDescription, TransactionStatus,
 };
 use crate::statement::PgStatementMetadata;
 use crate::{
-    statement::PgStatement, PgArguments, PgConnection, PgQueryResult, PgRow, PgTypeInfo,
-    PgValueFormat, Postgres,
+    statement::PgStatement, PgArguments, PgConnection, PgDatabaseError, PgQueryResult, PgRow,
+    PgTypeInfo, PgValueFormat, Postgres,
 };
 use futures_core::future::BoxFuture;
 use futures_core::stream::BoxStream;
@@ -171,6 +171,18 @@ impl PgConnection {
             return Ok((*statement).clone());
         }
 
+        self.prepare_and_cache(sql, parameters, persistent, metadata, resolve_column_origin)
+            .await
+    }
+
+    async fn prepare_and_cache(
+        &mut self,
+        sql: &str,
+        parameters: &[PgTypeInfo],
+        persistent: bool,
+        metadata: Option<Arc<PgStatementMetadata>>,
+        resolve_column_origin: bool,
+    ) -> Result<(StatementId, Arc<PgStatementMetadata>), Error> {
         let statement = prepare(
             self,
             sql,
@@ -196,6 +208,61 @@ impl PgConnection {
         Ok(statement)
     }
 
+    async fn send_prepared_query(
+        &mut self,
+        statement: StatementId,
+        metadata: &PgStatementMetadata,
+        arguments: &mut PgArguments,
+        num_params: u16,
+    ) -> Result<(), Error> {
+        // patch holes created during encoding
+        arguments.apply_patches(self, &metadata.parameters).await?;
+
+        // consume messages till `ReadyForQuery` before bind and execute
+        self.wait_until_ready().await?;
+
+        // bind to attach the arguments to the statement and create a portal
+        self.inner.stream.write_msg(Bind {
+            portal: PortalId::UNNAMED,
+            statement,
+            formats: &arguments.formats(),
+            num_params,
+            params: &arguments.buffer,
+            result_formats: &[PgValueFormat::Binary],
+        })?;
+
+        // executes the portal up to the passed limit
+        // the protocol-level limit acts nearly identically to the `LIMIT` in SQL
+        self.inner.stream.write_msg(message::Execute {
+            portal: PortalId::UNNAMED,
+            // Non-zero limits cause query plan pessimization by disabling parallel workers:
+            // https://github.com/launchbadge/sqlx/issues/3673
+            limit: 0,
+        })?;
+        // From https://www.postgresql.org/docs/current/protocol-flow.html:
+        //
+        // "An unnamed portal is destroyed at the end of the transaction, or as
+        // soon as the next Bind statement specifying the unnamed portal as
+        // destination is issued. (Note that a simple Query message also
+        // destroys the unnamed portal."
+
+        // we ask the database server to close the unnamed portal and free the associated resources
+        // earlier - after the execution of the current query.
+        self.inner
+            .stream
+            .write_msg(Close::Portal(PortalId::UNNAMED))?;
+
+        // finally, [Sync] asks postgres to process the messages that we sent and respond with
+        // a [ReadyForQuery] message when it's completely done. Theoretically, we could send
+        // dozens of queries before a [Sync] and postgres can handle that. Execution on the server
+        // is still serial but it would reduce round-trips. Some kind of builder pattern that is
+        // termed batching might suit this.
+        self.write_sync();
+
+        self.inner.stream.flush().await?;
+        Ok(())
+    }
+
     pub(crate) async fn run<'e, 'c: 'e, 'q: 'e>(
         &'c mut self,
         query: SqlStr,
@@ -206,96 +273,56 @@ impl PgConnection {
         let mut logger = QueryLogger::new(query, self.inner.log_settings.clone());
         let sql = logger.sql().as_str();
 
-        // before we continue, wait until we are "ready" to accept more queries
         self.wait_until_ready().await?;
-
-        let mut metadata: Arc<PgStatementMetadata>;
-
-        let format = if let Some(mut arguments) = arguments {
-            // Check this before we write anything to the stream.
-            //
-            // Note: Postgres actually interprets this value as unsigned,
-            // making the max number of parameters 65535, not 32767
-            // https://github.com/launchbadge/sqlx/issues/3464
-            // https://www.postgresql.org/docs/current/limits.html
+        let idle = matches!(self.inner.transaction_status, TransactionStatus::Idle);
+        let (format, mut metadata, mut message) = if let Some(mut arguments) = arguments {
+            // PostgreSQL 将参数个数解释为无符号 16 位整数。
             let num_params = u16::try_from(arguments.len()).map_err(|_| {
                 err_protocol!(
                     "PgConnection::run(): too many arguments for query: {}",
                     arguments.len()
                 )
             })?;
-
-            // prepare the statement if this our first time executing it
-            // always return the statement ID here
-            let (statement, metadata_) = self
+            let cached = self.inner.cache_statement.contains_key(sql);
+            let (statement, mut metadata) = self
                 .get_or_prepare(sql, &arguments.types, persistent, metadata_opt, false)
                 .await?;
+            self.send_prepared_query(statement, &metadata, &mut arguments, num_params)
+                .await?;
 
-            metadata = metadata_;
-
-            // patch holes created during encoding
-            arguments.apply_patches(self, &metadata.parameters).await?;
-
-            // consume messages till `ReadyForQuery` before bind and execute
-            self.wait_until_ready().await?;
-
-            // bind to attach the arguments to the statement and create a portal
-            self.inner.stream.write_msg(Bind {
-                portal: PortalId::UNNAMED,
-                statement,
-                formats: &arguments.formats(),
-                num_params,
-                params: &arguments.buffer,
-                result_formats: &[PgValueFormat::Binary],
-            })?;
-
-            // executes the portal up to the passed limit
-            // the protocol-level limit acts nearly identically to the `LIMIT` in SQL
-            self.inner.stream.write_msg(message::Execute {
-                portal: PortalId::UNNAMED,
-                // Non-zero limits cause query plan pessimization by disabling parallel workers:
-                // https://github.com/launchbadge/sqlx/issues/3673
-                limit: 0,
-            })?;
-            // From https://www.postgresql.org/docs/current/protocol-flow.html:
-            //
-            // "An unnamed portal is destroyed at the end of the transaction, or as
-            // soon as the next Bind statement specifying the unnamed portal as
-            // destination is issued. (Note that a simple Query message also
-            // destroys the unnamed portal."
-
-            // we ask the database server to close the unnamed portal and free the associated resources
-            // earlier - after the execution of the current query.
-            self.inner
-                .stream
-                .write_msg(Close::Portal(PortalId::UNNAMED))?;
-
-            // finally, [Sync] asks postgres to process the messages that we sent and respond with
-            // a [ReadyForQuery] message when it's completely done. Theoretically, we could send
-            // dozens of queries before a [Sync] and postgres can handle that. Execution on the server
-            // is still serial but it would reduce round-trips. Some kind of builder pattern that is
-            // termed batching might suit this.
-            self.write_sync();
-
-            // prepared statements are binary
-            PgValueFormat::Binary
+            // 缓存计划的投影变化在 Bind 阶段报错。仅当首条回复就是此错误，
+            // 且连接空闲时，才可重新描述并执行一次。
+            let message = match self.inner.stream.recv().await {
+                Err(error) if idle && cached && is_stale_result_shape(&error) => {
+                    self.wait_until_ready().await?;
+                    let (statement, fresh_metadata) = self
+                        .prepare_and_cache(sql, &arguments.types, true, None, false)
+                        .await?;
+                    self.send_prepared_query(
+                        statement,
+                        &fresh_metadata,
+                        &mut arguments,
+                        num_params,
+                    )
+                    .await?;
+                    metadata = fresh_metadata;
+                    self.inner.stream.recv().await?
+                }
+                message => message?,
+            };
+            (PgValueFormat::Binary, metadata, message)
         } else {
-            // Query will trigger a ReadyForQuery
             self.queue_simple_query(sql)?;
-
-            // metadata starts out as "nothing"
-            metadata = Arc::new(PgStatementMetadata::default());
-
-            // and unprepared statements are text
-            PgValueFormat::Text
+            self.inner.stream.flush().await?;
+            (
+                PgValueFormat::Text,
+                Arc::new(PgStatementMetadata::default()),
+                self.inner.stream.recv().await?,
+            )
         };
-
-        self.inner.stream.flush().await?;
 
         Ok(try_stream! {
             loop {
-                let message = self.inner.stream.recv().await?;
-
                 match message.format {
                     BackendMessageFormat::BindComplete
                     | BackendMessageFormat::ParseComplete
@@ -369,11 +396,21 @@ impl PgConnection {
                         ));
                     }
                 }
+                message = self.inner.stream.recv().await?;
             }
 
             Ok(())
         })
     }
+}
+
+fn is_stale_result_shape(error: &Error) -> bool {
+    error
+        .as_database_error()
+        .and_then(|error| error.try_downcast_ref::<PgDatabaseError>())
+        .is_some_and(|error| {
+            error.code() == "0A000" && error.routine() == Some("RevalidateCachedQuery")
+        })
 }
 
 impl<'c> Executor<'c> for &'c mut PgConnection {

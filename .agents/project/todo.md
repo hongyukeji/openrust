@@ -69,6 +69,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **Decimal 的十进制文本与零值小数位**。真实 HTTP 和三库验证普通文本、尾随零与带小数位的零。 [验收记录](audits/laravel-rust-v030-delta.md#decimal-的十进制文本与零值小数位)
 - [x] **PostgreSQL 类型化 NULL 和 Decimal 参数**。实测原生和 SQLx 模板的参数类型、事务内外行为与缓存。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-类型化参数与语句缓存)
 - [x] **PostgreSQL 固定测试事务的失效计划**。Docker PostgreSQL 实测 `ALTER TABLE` 后保留 `0A000`，普通和类型化查询及游标恢复。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-固定测试事务的失效计划)
+- [x] **PostgreSQL 迁移后的缓存查询**。两个独立连接实测新增列后原连接首次查询恢复，并复验固定测试事务保留 `0A000`。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-迁移后的缓存查询)
 - [x] **PostgreSQL 多义绑定和 MariaDB 空向量**。PostgreSQL 实测枚举、citext、CHAR、JSON、JSONB 和向量。MariaDB 实测具体值与 NULL 共用预备语句。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-多义绑定和-mariadb-空向量)
 - [x] **PostgreSQL 查询模板的 UUID 和 INET 字符串绑定**。普通 SQLx 与无缓存原生连接已通过实际查询、事务游标、NULL 和无效地址验收。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-uuid-和-inet-字符串绑定)
 - [x] **PostgreSQL 字符串列解码**。普通 SQLx 和无缓存原生连接已通过标量、行、可空及派生字段验收。三语升级指南记录列类型迁移。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-字符串列解码)

@@ -186,6 +186,8 @@ PostgreSQL 根据所在表达式或目标列推断字符串、ULID、JSON 和向
 
 当 PostgreSQL 推断出 `uuid` 或 `inet` 时，`Connection::query` 和 `query!` 可以绑定 UUID 字符串以及带可选网络前缀的 IPv4 或 IPv6 地址。PostgreSQL 也接受 `cidr`、`numeric` 等由 SQL 上下文确定类型的字符串值。具名和无名语句均可混用文本格式的字符串参数和二进制格式的类型化参数。
 
+事务外的 PostgreSQL 缓存查询（例如 `SELECT *`）可在迁移新增列后继续使用。如果 PostgreSQL 在执行前拒绝缓存的结果列结构，驱动会重新预备语句并重试一次。在事务内，调用方会收到 PostgreSQL 错误。
+
 PostgreSQL 查询结果可以将文本类型、枚举标签、`citext`、`json` 和 `jsonb` 解码为 Rust 的 `String`。UUID 使用 `Uuid` 读取，精确小数使用 `Decimal`。如需将其他列读取为文本，在 SQL 中转换结果，例如对 `inet` 列使用 `SELECT host::text AS host`。
 
 省略缓存容量时，`DB_POOLED=true` 或配置 `direct` 端点会为池化读写连接启用模拟预备语句。可在连接或其 `read`、`write`、`direct` 配置中用 `emulate_prepares` 显式控制模拟行为。池化端点使用具名预备语句时，启用 PgBouncer 的具名语句跟踪。保持应用和服务器的 `search_path` 一致，迁移使用直连端点。

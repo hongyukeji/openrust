@@ -64,7 +64,7 @@
 | [`56caf1ae`](https://github.com/laravel/rust-framework/commit/56caf1ae636d54c9fe3435d52d225a66e9a998ce) | Shorten dependency error locations on Windows (#907) | Windows 路径与 HTTP 已验收 | [依赖错误位置](#依赖错误位置)覆盖 Cargo 注册表、Git 检出及 JSON／HTML 诊断。 |
 | [`696ce0e3`](https://github.com/laravel/rust-framework/commit/696ce0e39e250101369b8f964267610471964355) | Reject URLs with empty host labels (#759) | HTTP 定向已验收 | [URL 域名空标签](#url-域名空标签)覆盖经典规则、声明式输入和字符串助手。 |
 | [`acd419fc`](https://github.com/laravel/rust-framework/commit/acd419fc15a88666abf19b2eb6d954063c78cdbc) | Don't start an empty line when word wrapping a leading or repeated space (#515) | WSL2 定向已验收 | [原生字符串的缩写与换行](#原生字符串的缩写与换行)。 |
-| [`e8d4bb19`](https://github.com/laravel/rust-framework/commit/e8d4bb19f2340a00d499ca5d8c3a4057b1a238f8) | Require sqlx 0.9.1, so a select * keeps working after a column is added | 待核对 |  |
+| [`e8d4bb19`](https://github.com/laravel/rust-framework/commit/e8d4bb19f2340a00d499ca5d8c3a4057b1a238f8) | Require sqlx 0.9.1, so a select * keeps working after a column is added | WSL2 定向已验收 | [PostgreSQL 迁移后的缓存查询](#postgresql-迁移后的缓存查询)。 |
 | [`5e97599a`](https://github.com/laravel/rust-framework/commit/5e97599a08d77528d186f8e76cde5ffb931f58d0) | Import every row into the search index when indexed() orders the query (#912) | WSL2 三库定向已验收 | [搜索导入的主键分页](#搜索导入的主键分页)。 |
 | [`cda4ae61`](https://github.com/laravel/rust-framework/commit/cda4ae61d473d0524794cf16771954af06d00f10) | Carry the request's CSP nonce on the built-in error pages | WSL2 定向已验收 | [内建错误页 CSP nonce](#内建错误页-csp-nonce)覆盖调试样式、属性转义、请求隔离和 JSON 响应。 |
 | [`6585b2ae`](https://github.com/laravel/rust-framework/commit/6585b2ae3315c6645a87e2f8e282328859d618fc) | Use SKIP LOCKED in the database queue driver | WSL2 定向已验收 | [数据库队列按序领取](#数据库队列按序领取)。 |
@@ -597,6 +597,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 WSL2 Linux x86_64、Rust 1.95.0、Docker PostgreSQL 18。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test testing_postgres_slots --test database_query_template --no-run`。固定测试库 6 项、含 SQLite 和 Docker MySQL 8.4 的数据库模板 9 项通过。固定连接通过 `refresh_database()` 实际测试，覆盖类型化普通查询、普通查询游标和类型化游标在 `ALTER TABLE` 后保留 `0A000`，下一次查询读取新增列。三语站点构建、内容检查和两个部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-stale-test-v030`。
 
 实现提交 `da93dc6fa7abafb3985ac919e3c92d14ed94ca0a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### PostgreSQL 迁移后的缓存查询
+
+以 OpenRust `b3755684c6f0fd5c43a22449251dfced190ba1bc` 核对 `e8d4bb19`，SQLx 0.9.1 发布源码对应 `30f4eae0793ecaafbf6808623c84ff57e8001222`。本项目在固定 SQLx 0.9.0 上回移结果列结构变化的恢复行为。空闲连接在 Bind 阶段收到 `RevalidateCachedQuery` 的 `0A000` 时，重新描述并替换这一条缓存语句，复用绑定值重试一次。事务中的调用继续收到原始错误。 [上游发布差异](https://github.com/laravel/rust-framework/commit/e8d4bb19f2340a00d499ca5d8c3a4057b1a238f8) · [SQLx 源码](https://github.com/transact-rs/sqlx/blob/30f4eae0793ecaafbf6808623c84ff57e8001222/sqlx-postgres/src/connection/executor.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0，在构建守卫中执行 `cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers --test testing_postgres_slots`。Docker PostgreSQL 18 对照查询确认预备语句在新增列后返回 `0A000`。实际连接池使用另一连接执行 DDL，原连接的首次 `select_one` 与后续 `select` 均能读取新增列。固定测试事务的普通查询和游标保留 `0A000`，后续查询恢复。三套测试零失败，包含 SQLite、Docker MySQL 和 PostgreSQL Artisan，pgvector、MariaDB 向量和 PgBouncer 使用前序专项验收记录。三语站点构建和两种部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-rolling-plan-v030`。
 
 ### PostgreSQL 多义绑定和 MariaDB 空向量
 

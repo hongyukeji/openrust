@@ -545,6 +545,54 @@ async fn postgres_templates_infer_polymorphic_parameters_from_sql_context() -> D
 }
 
 #[tokio::test]
+async fn postgres_cached_select_refreshes_after_external_schema_change() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let config = Repository::new(BTreeMap::from([(
+        "database".into(),
+        json!({"default":"reader","connections":{
+            "reader":{"url":url,"max_connections":1,"statement_cache_capacity":100},
+            "migration":{"url":url,"max_connections":1}
+        }}),
+    )]));
+    let manager = DatabaseManager::new(Arc::new(config), directory.path());
+    let reader = manager.connection(None)?;
+    let migration = manager.connection(Some("migration"))?;
+    migration
+        .statement("CREATE TABLE rolling_select (id BIGINT PRIMARY KEY)", &[])
+        .await?;
+
+    let result: DatabaseResult<()> = async {
+        migration
+            .statement("INSERT INTO rolling_select VALUES (1)", &[])
+            .await?;
+        let sql = "SELECT * FROM rolling_select WHERE id = $1";
+        let row = reader.query(sql).bind(1_i64).select_one().await?.unwrap();
+        assert_eq!(row.column_names(), ["id"]);
+        migration
+            .statement(
+                "ALTER TABLE rolling_select ADD COLUMN label TEXT DEFAULT 'migrated'",
+                &[],
+            )
+            .await?;
+        let row = reader.query(sql).bind(1_i64).select_one().await?.unwrap();
+        assert_eq!(row.column_names(), ["id", "label"]);
+        assert_eq!(row.try_get::<String>("label")?, "migrated");
+        let rows = reader.query(sql).bind(1_i64).select().await?;
+        assert_eq!(rows[0].column_names(), ["id", "label"]);
+        Ok(())
+    }
+    .await;
+    let cleanup = migration.statement("DROP TABLE rolling_select", &[]).await;
+    result?;
+    cleanup?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn postgres_template_encodes_contextual_inet_and_uuid_strings() -> DatabaseResult<()> {
     let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
