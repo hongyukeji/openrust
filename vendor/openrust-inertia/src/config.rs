@@ -32,7 +32,7 @@ pub struct Config {
     pub(crate) root_id: String,
     pub(crate) shares: Vec<Arc<Share>>,
     pub(crate) url_resolver: Option<Arc<ResolveUrl>>,
-    pub(crate) page_observer: Option<Arc<PageObserver>>,
+    pub(crate) page_observers: Vec<Arc<PageObserver>>,
     pub(crate) gateway: Option<Arc<dyn DynGateway>>,
     pub(crate) encrypt_history: bool,
     pub(crate) expose_shared_prop_keys: bool,
@@ -64,7 +64,7 @@ impl Config {
             root_id: "app".to_owned(),
             shares: Vec::new(),
             url_resolver: None,
-            page_observer: None,
+            page_observers: Vec::new(),
             gateway: None,
             encrypt_history: false,
             expose_shared_prop_keys: true,
@@ -142,7 +142,7 @@ impl Config {
 
     /// 观察实际渲染的页面，包括首访和局部刷新已解析的 props。
     pub fn observe_page(mut self, observe: impl Fn(&Page) + Send + Sync + 'static) -> Self {
-        self.page_observer = Some(Arc::new(observe));
+        self.page_observers.push(Arc::new(observe));
         self
     }
 

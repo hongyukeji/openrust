@@ -282,6 +282,10 @@ pub fn expired<'a>(
 
 The asset version and the root view use the same Vite build manifest. The standard `public/build/.vite/manifest.json` path is checked first, with the plugin’s `public/build/manifest.json` as a fallback. In production, successfully loaded manifests are reused until restart. With `APP_DEBUG=true`, rebuilding the manifest reloads its entries and version, so a client holding the previous version receives a full-page reload.
 
+## Inertia DevTools {#inertia-devtools}
+
+Set `INERTIA_DEVTOOLS_ENABLED=true` in `.env` and restart the application. Open the app on `localhost` or `127.0.0.1` with the Inertia DevTools browser extension installed. Recording requires `APP_ENV=local` and a loopback connection. The recorder keeps up to 128 entries in memory for ten minutes. It captures resolved page props, status and route metadata with sensitive props redacted. It omits request bodies and credential headers.
+
 ## Testing a page {#inertia-page-testing}
 
 Pass a page from `response.assert_inertia()` to the assertions below. `scope`, `first`, and `each` work inside nested data. An assertion scope checks for extra keys unless it ends with `etc()`. `load_deferred_groups` reuses the original test request context and requests just the specified group.

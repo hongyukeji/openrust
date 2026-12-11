@@ -286,6 +286,12 @@ impl Kernel {
                     self.middleware.empty_strings_to_null.clone(),
                 ));
                 let mut global = self.middleware.global_stack(defaults)?;
+                #[cfg(feature = "inertia")]
+                if config.boolean_with_default("inertia.devtools", false)?
+                    && self.application.container().get::<str>("env")?.as_ref() == "local"
+                {
+                    global.push(Arc::new(crate::inertia::DevToolsRecorder::default()));
+                }
                 let browser_logs = self
                     .application
                     .container()

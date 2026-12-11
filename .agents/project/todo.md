@@ -37,7 +37,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **流式响应通道取消**。Streamed 和 SSE 的客户端断开、未读取正文丢弃及发送端关闭信号已实测。 [验收记录](audits/laravel-rust-v030-delta.md#流式响应通道取消)
 - [x] **流式响应通道组合验收**。实际 HTTP 服务验证正常关停和强制截止，两种通道填满后丢弃正文均释放生产者。 [验收记录](audits/laravel-rust-v030-delta.md#流式响应通道取消)
 - [x] **流式通道及追踪上下文**。Streamed 和 SSE 共用通道，响应消费者验证生产者在异步让出后继承 tracing span。 [验收记录](audits/laravel-rust-v030-delta.md#流式通道及追踪上下文)
-- [ ] **Inertia 本地 DevTools**。`Config::observe_page` 已通过 HTTP 与三语文档验收。待接入本地启用、回环校验、发现标记、受限记录存储和读取接口。 [验收记录](audits/laravel-rust-v030-delta.md#inertia-已解析页面观察)
+- [ ] **Inertia 本地 DevTools**。本地启用、回环校验、发现标记、记录存储与读取接口已通过 TCP 和三语文档验收。继续验证实际浏览器扩展面板的访问关联和属性展示。 [验收记录](audits/laravel-rust-v030-delta.md#inertia-本地-devtools)
 - [x] **内建错误页 CSP nonce**。调试页内联样式的请求 nonce 继承、属性转义、请求隔离和 JSON 协商已通过真实 HTTP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#内建错误页-csp-nonce)
 - [x] **响应传输访问日志**。文件、范围和分块正文、客户端提前断开、服务端正文失败及启动时维护预渲染均已通过 TCP 和应用日志渠道验收。 [验收记录](audits/laravel-rust-v030-delta.md#响应传输访问日志)
 - [x] **访问日志耗时单位舍入**。HTTP 消息、Artisan 消费者及毫秒和秒的单位进位已验收。 [验收记录](audits/laravel-rust-v030-delta.md#耗时单位舍入)

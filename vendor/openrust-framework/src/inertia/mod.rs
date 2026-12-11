@@ -1,11 +1,13 @@
 //! 将 Inertia 页面协议接入框架的 HTTP、Blade 与会话机制。
 
+mod devtools;
 mod live;
 mod pagination;
 mod request;
 mod session;
 
 pub use crate::http::Response as HttpResponse;
+pub use devtools::DevToolsRecorder;
 pub use live::{BroadcastName, on, on_channel};
 pub use request::Inertia;
 
@@ -99,6 +101,10 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
         next: Next<'a>,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
+            let capture = request.extensions().get::<devtools::Capture>().cloned();
+            if let Some(capture) = &capture {
+                capture.mark(request);
+            }
             let version = self
                 .0
                 .version()
@@ -120,6 +126,11 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                 }
             });
             let config = self.0.configure(configure_ssr(config)?);
+            let config = if let Some(observer) = capture.clone() {
+                config.observe_page(move |page| observer.page(page))
+            } else {
+                config
+            };
             let shared = self.0.share(request).await?;
             let session = request.session().ok().map(session::Bridge::capture);
             let layer = InertiaLayer::new(config)
@@ -229,11 +240,15 @@ impl<M: Middleware> HttpMiddleware for Adapter<M> {
                             let mut request = request_access.lock().await;
                             let adapter = self.0.clone();
                             let name = root_head_prop.clone();
+                            let capture = capture.clone();
                             let Inertia(inertia) = request.inertia().expect("根视图需要 Inertia 请求状态");
                             let result = crate::view::render_in_http_scope(&mut request, move || {
                                 CURRENT.sync_scope(OnceLock::from(inertia), || {
                                     let view = view.as_view();
-                                    let head = root_head(&view, &name);
+                                    let mut head = root_head(&view, &name);
+                                    if let Some(capture) = capture {
+                                        capture.append_discovery(&mut head);
+                                    }
                                     adapter.root_view(&RootPage(&view, &head))
                                 })
                             }).await;

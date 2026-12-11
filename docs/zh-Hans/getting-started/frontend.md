@@ -282,6 +282,10 @@ pub fn expired<'a>(
 
 资源版本与根视图使用同一份 Vite 构建清单。优先读取标准路径 `public/build/.vite/manifest.json`，其次读取插件路径 `public/build/manifest.json`。生产模式复用已加载的清单直到重启。设置 `APP_DEBUG=true` 后，重新构建清单会刷新资源与版本，持有旧版本的客户端收到整页重载响应。
 
+## Inertia DevTools {#inertia-devtools}
+
+在 `.env` 中设置 `INERTIA_DEVTOOLS_ENABLED=true` 并重启应用。安装 Inertia DevTools 浏览器扩展后，通过 `localhost` 或 `127.0.0.1` 打开应用。录制要求 `APP_ENV=local` 和回环连接。记录器在内存中最多保留 128 条记录，有效期为十分钟。记录包含已解析的页面属性、状态码和路由元数据，敏感属性会被脱敏。记录器省略请求正文和凭据头。
+
 ## 测试页面 {#inertia-page-testing}
 
 用 `response.assert_inertia()` 获取页面并执行下列断言。`scope`、`first` 和 `each` 可进入嵌套数据。作用域内默认检查额外键，结尾使用 `etc()` 可允许其余键。`load_deferred_groups` 复用原测试请求上下文，只请求指定分组。

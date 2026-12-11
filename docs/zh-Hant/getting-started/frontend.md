@@ -282,6 +282,10 @@ pub fn expired<'a>(
 
 資源版本與根視圖使用同一份 Vite 建置清單。優先讀取標準路徑 `public/build/.vite/manifest.json`，其次讀取外掛路徑 `public/build/manifest.json`。正式環境重用已載入的清單直到重新啟動。設定 `APP_DEBUG=true` 後，重新建置清單會更新資源與版本，持有舊版本的用戶端收到整頁重新載入回應。
 
+## Inertia DevTools {#inertia-devtools}
+
+在 `.env` 設定 `INERTIA_DEVTOOLS_ENABLED=true` 並重新啟動應用程式。安裝 Inertia DevTools 瀏覽器擴充功能後，透過 `localhost` 或 `127.0.0.1` 開啟應用程式。記錄要求 `APP_ENV=local` 與回環連線。記錄器在記憶體中最多保留 128 筆記錄，有效期限為十分鐘。記錄包含已解析的頁面屬性、狀態碼與路由中繼資料，敏感屬性會隱去其值。記錄器省略請求本文與憑證標頭。
+
 ## 測試頁面 {#inertia-page-testing}
 
 用 `response.assert_inertia()` 取得頁面並執行下列斷言。`scope`、`first` 和 `each` 可進入巢狀資料。作用域內預設檢查額外鍵，結尾使用 `etc()` 可允許其餘鍵。`load_deferred_groups` 重用原測試請求內容，只請求指定群組。
