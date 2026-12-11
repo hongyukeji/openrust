@@ -224,6 +224,8 @@ The HTTP transport writes one record to the application's default log channel wh
 
 Completed file downloads, range responses, and responses without a body retain their HTTP status. An early client disconnect records `499`. A server-side body error retains the response status.
 
+This also covers maintenance pages and redirects served during startup. A path containing the configured maintenance bypass secret is recorded as `/[redacted]` when the maintenance handler recognizes it.
+
 ## Contextual Information
 
 The public fields captured by the [Context facade](../digging-deeper/context.md) appear after a log record's own fields as separate JSON metadata. Custom sinks can implement `log_with_context` to receive both maps. Hidden fields stay in the context repository.

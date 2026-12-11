@@ -51,6 +51,23 @@ async fn request(address: SocketAddr, method: &str, path: &str, accept: &str) ->
     .unwrap()
 }
 
+fn assert_access_log(root: &std::path::Path, response: &str, path: &str, status: u16) {
+    let id = response
+        .lines()
+        .find_map(|line| line.strip_prefix("x-request-id: "))
+        .expect("HTTP 响应应带有请求标识");
+    let log = std::fs::read_to_string(root.join("access.log")).unwrap();
+    let entries: Vec<_> = log
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .filter(|entry| entry["context"]["request_id"] == id)
+        .collect();
+    assert_eq!(entries.len(), 1, "每个请求只应产出一条访问日志");
+    assert_eq!(entries[0]["context"]["path"], path);
+    assert_eq!(entries[0]["context"]["status"], status);
+    assert!(!log.contains("fixture-bypass"));
+}
+
 async fn verify_startup(
     fail: bool,
     health: &'static str,
@@ -89,10 +106,18 @@ async fn verify_startup(
                 .unwrap()
                 .parse()
                 .unwrap();
-            Ok([(
-                "app".to_owned(),
-                json!({"host":"127.0.0.1","port":port,"locale":"en"}),
-            )]
+            Ok([
+                (
+                    "app".to_owned(),
+                    json!({"host":"127.0.0.1","port":port,"locale":"en"}),
+                ),
+                (
+                    "logging".to_owned(),
+                    json!({"default":"access","channels":{"access":{
+                        "driver":"single","path":"access.log","formatter":"json","level":"debug"
+                    }}}),
+                ),
+            ]
             .into())
         })
         .with_providers(vec![Box::new(BootstrapGate {
@@ -111,6 +136,7 @@ async fn verify_startup(
     assert!(html.starts_with("HTTP/1.1 503 "), "{html}");
     assert!(html.contains("retry-after: 60"));
     assert!(html.contains("Early maintenance snapshot"));
+    assert_access_log(directory.path(), &html, "/offline", 503);
     for path in [
         "/offline/",
         "/offline?from=deploy",
@@ -119,10 +145,17 @@ async fn verify_startup(
         let redirect = request(address, "GET", path, "text/html").await;
         assert!(redirect.starts_with("HTTP/1.1 302 "), "{redirect}");
         assert!(redirect.contains("location: /offline"));
+        let expected = match path {
+            "/fixture-bypass?from=deploy" => "/[redacted]",
+            "/offline/" => "/offline/",
+            _ => "/offline",
+        };
+        assert_access_log(directory.path(), &redirect, expected, 302);
     }
     let head = request(address, "HEAD", "/offline", "text/html").await;
     assert!(head.starts_with("HTTP/1.1 503 "), "{head}");
     assert!(head.split_once("\r\n\r\n").unwrap().1.is_empty());
+    assert_access_log(directory.path(), &head, "/offline", 503);
     let redirect = request(address, "GET", "/", "text/html").await;
     assert!(redirect.starts_with("HTTP/1.1 302 "), "{redirect}");
     assert!(redirect.contains("location: /offline"));
@@ -139,6 +172,7 @@ async fn verify_startup(
     let passed = waiting.await.unwrap();
     if fail {
         assert!(passed.starts_with("HTTP/1.1 500 "), "{passed}");
+        assert_access_log(directory.path(), &passed, health, 500);
         let html = request(address, "GET", "/offline", "text/html").await;
         assert!(html.starts_with("HTTP/1.1 503 "), "{html}");
         std::fs::remove_file(marker).unwrap();
@@ -152,6 +186,10 @@ async fn verify_startup(
     } else {
         assert!(passed.starts_with("HTTP/1.1 200 "), "{passed}");
         assert!(passed.contains("Application up"), "{passed}");
+        assert_access_log(directory.path(), &passed, health, 200);
+        let bypass = request(address, "GET", "/fixture-bypass", "text/html").await;
+        assert!(bypass.starts_with("HTTP/1.1 302 "), "{bypass}");
+        assert_access_log(directory.path(), &bypass, "/[redacted]", 302);
         let json = request(address, "GET", health, "application/json").await;
         assert!(json.starts_with("HTTP/1.1 200 "), "{json}");
         assert!(json.ends_with(r#"{"status":"up"}"#), "{json}");

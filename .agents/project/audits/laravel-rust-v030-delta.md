@@ -692,6 +692,10 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 实现提交 `2137c737d9f2333326eee990a1345792bdc7fdac` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
 
+以 `ed0f0811d4cab800b4656ad4a57d94dc14f91252` 补验启动期间的维护预渲染。固定上游在 `respond` 的分支外创建请求标识及日志记录，再由同一正文状态契约收尾。OpenRust 的维护预渲染沿用该生命周期，在等待或转交正常内核时保留同一请求标识与日志记录。维护处理器识别到绕过密钥时将访问日志路径写为 `/[redacted]`。
+
+WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test http_access_log --test maintenance_prerender --no-run`，经构建守卫运行 4 项真实 TCP 测试。维护套件覆盖 503 HTML 和 HEAD、302 重定向、启动失败时返回 500、交回内核后的 200，以及维护绕过路径脱敏。使用响应的请求标识核对默认日志渠道中的状态及单条记录。三语站点构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/prerender-access-v030`。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

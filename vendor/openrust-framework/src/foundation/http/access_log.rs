@@ -16,6 +16,9 @@ use crate::{
     log::{Level, LogContext, LogManager},
 };
 
+#[derive(Clone)]
+pub(super) struct RedactPath;
+
 pub(super) struct AccessLog {
     manager: Arc<LogManager>,
     level: Level,
@@ -44,6 +47,10 @@ impl AccessLog {
             id: id.clone(),
             status: 499,
         })
+    }
+
+    pub(super) fn redact_path(&mut self) {
+        self.path = "/[redacted]".to_owned();
     }
 
     pub(super) fn wrap(mut self, response: &ResponseParts, body: Body) -> Body {

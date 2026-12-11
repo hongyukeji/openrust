@@ -179,11 +179,28 @@ impl Kernel {
     ) -> TransportResponse {
         let id = RequestId::of(incoming.headers());
         let access = super::access_log::AccessLog::start(&self.application, &incoming, &id);
+        self.handle_transport_with_log(incoming, id, access).await
+    }
+
+    pub(super) async fn handle_transport_with_log(
+        self: Arc<Self>,
+        incoming: TransportRequest,
+        id: RequestId,
+        mut access: Option<super::access_log::AccessLog>,
+    ) -> TransportResponse {
         let mut request = Request::from_http(incoming.map(|body| self.body_timeout.wrap(body)));
         request
             .extensions_mut()
             .insert(super::TransportRequestId(id));
         let response = self.handle(&mut request).await;
+        if let Some(access) = &mut access
+            && request
+                .extensions()
+                .get::<super::access_log::RedactPath>()
+                .is_some()
+        {
+            access.redact_path();
+        }
         let terminate = request
             .parts()
             .extensions

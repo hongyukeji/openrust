@@ -101,6 +101,9 @@ impl Middleware for PreventRequestsDuringMaintenance {
             let path = if path.is_empty() { "/" } else { path };
             if let Some(secret) = data.get("secret").and_then(Value::as_str) {
                 if bool::from(secret.as_bytes().ct_eq(path.as_bytes())) {
+                    request
+                        .extensions_mut()
+                        .insert(super::super::access_log::RedactPath);
                     return bypass_response(request, secret);
                 }
                 if valid_bypass(request, secret) {
@@ -148,11 +151,22 @@ fn maintenance_status(data: &MaintenancePayload) -> StatusCode {
 }
 
 pub(in crate::foundation::http) fn prerender(
-    request: &Request,
+    request: &mut Request,
     data: &MaintenancePayload,
     except: &[String],
 ) -> Option<Response> {
     let template = data.get("template")?.as_str()?;
+    if let Some(secret) = data.get("secret").and_then(Value::as_str)
+        && bool::from(
+            secret
+                .as_bytes()
+                .ct_eq(request.effective_uri().path().trim_matches('/').as_bytes()),
+        )
+    {
+        request
+            .extensions_mut()
+            .insert(super::super::access_log::RedactPath);
+    }
     if request.expects_json()
         || except
             .iter()

@@ -16,7 +16,9 @@ use tokio::{
 };
 
 use super::{
-    Kernel, middleware,
+    Kernel,
+    access_log::{AccessLog, RedactPath},
+    middleware,
     server::{drain_with_deadline, http_eligible, idle_timeout, listen_for, serve_connections},
 };
 use crate::{
@@ -25,13 +27,17 @@ use crate::{
         BootstrapError, Runner, RunnerContext, RuntimeResult, maintenance, runner,
         runner_pattern::RunnerFilter,
     },
-    http::{Body, Request, StatusCode},
+    http::{
+        Request, StatusCode,
+        request_id::{self, RequestId},
+    },
 };
 
 type BootState = Option<Result<Arc<Kernel>, ()>>;
 
 #[derive(Clone)]
 struct EarlyHttp {
+    application: Arc<super::Application>,
     background: Arc<crate::foundation::background::BackgroundTasks>,
     marker: PathBuf,
     kernel: watch::Receiver<BootState>,
@@ -95,6 +101,7 @@ pub(super) async fn serve(kernel: Kernel, marker: PathBuf) -> RuntimeResult<()> 
         idle: idle_timeout(config.as_ref())?,
         listener: Mutex::new(Some(listener)),
         state: EarlyHttp {
+            application: Arc::new(app.share()),
             background: app.background_tasks(),
             marker: marker.clone(),
             kernel: receiver,
@@ -230,11 +237,19 @@ async fn handle_request(
             .scope(shutdown, kernel.handle_transport(incoming))
             .await;
     }
-    let request = Request::from(incoming);
-    if let Ok(Some(data)) = maintenance::read_file(&state.marker).await
-        && let Some(response) = middleware::prerender(&request, &data, &state.except)
-    {
-        return response.into();
+    let id = RequestId::of(incoming.headers());
+    let mut access = AccessLog::start(&state.application, &incoming, &id);
+    let mut request = Request::from(incoming);
+    if let Ok(Some(data)) = maintenance::read_file(&state.marker).await {
+        let response = middleware::prerender(&mut request, &data, &state.except);
+        if let Some(access) = &mut access
+            && request.extensions().get::<RedactPath>().is_some()
+        {
+            access.redact_path();
+        }
+        if let Some(response) = response {
+            return complete_early_response(response.into(), &id, access);
+        }
     }
     let _ = state.kernel.wait_for(Option::is_some).await;
     let kernel = state
@@ -245,11 +260,33 @@ async fn handle_request(
         .cloned();
     if let Some(kernel) = kernel {
         return crate::http::request_context::SERVER_SHUTDOWN
-            .scope(shutdown, kernel.handle_transport(request.into()))
+            .scope(
+                shutdown,
+                kernel.handle_transport_with_log(request.into(), id, access),
+            )
             .await;
     }
-    TransportResponse::builder()
-        .status(StatusCode::INTERNAL_SERVER_ERROR)
-        .body(Body::empty())
-        .expect("valid bootstrap error response")
+    complete_early_response(
+        StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        &id,
+        access,
+    )
+}
+
+fn complete_early_response(
+    mut response: TransportResponse,
+    id: &RequestId,
+    access: Option<AccessLog>,
+) -> TransportResponse {
+    if let Ok(value) = http::HeaderValue::from_str(id.as_str()) {
+        response
+            .headers_mut()
+            .entry(request_id::HEADER_NAME)
+            .or_insert(value);
+    }
+    let (parts, mut body) = response.into_parts();
+    if let Some(access) = access {
+        body = access.wrap(&parts, body);
+    }
+    TransportResponse::from_parts(parts, body)
 }
