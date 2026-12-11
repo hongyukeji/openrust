@@ -712,6 +712,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test typed_format_rules --test validation_fluent_tutorial --no-run`，经构建守卫运行 5 项测试。真实 JSON 和表单请求核对验证后的查询值，失败请求检查路径及片段的字段错误。直接规则和字符串助手复验 IPv6、已有编码和无效转义。三语站点构建及 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/url-brackets-v030`。
 
+实现提交 `944d811c9afb5184675825b391625abeb91832e0` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
