@@ -203,7 +203,7 @@ WSL2 Linux x86_64、Rust 1.95.0。以原生及 SQLx 两种配置在 Docker Postg
 
 以 OpenRust `0f36ce0a4a3b600d1dd3a42998e57e9ec6e61a88` 核对固定上游的 PostgreSQL 原生连接入口。测试库管理使用独立的 tokio-postgres 会话执行建库、身份核验、咨询锁、活动连接检查和回收。应用原生池与管理会话共用连接配置和 TLS 装配。可复用槽位在应用连接关闭后等待管理会话退出。 [固定上游驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs)
 
-WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers --test testing_postgres_slots`。在 Docker PostgreSQL 18 上分别以原生和 SQLx 应用连接执行全部六项槽位测试，覆盖建库回收、咨询锁竞争、进程终止回滚、标记变化拒绝和固定事务恢复。SQLite、Docker MySQL 及独立 Artisan 回归通过。三语文档构建和两个部署路径的六项浏览器检查通过。管理连接的 TLS 组合留待复验。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-native-admin-v030-`。
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers --test testing_postgres_slots`。在 Docker PostgreSQL 18 上分别以原生和 SQLx 应用连接执行全部六项槽位测试，覆盖建库回收、咨询锁竞争、进程终止回滚、标记变化拒绝和固定事务恢复。SQLite、Docker MySQL 及独立 Artisan 回归通过。三语文档构建和两个部署路径的六项浏览器检查通过。隔离 PostgreSQL 启用 TLS 后，以测试 CA 和 `sslmode=verify-full` 连接证书中的 `localhost`，六项槽位测试再次通过。使用与证书不匹配的 IP 时，管理连接在测试应用启动时拒绝连接。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-native-admin-v030-`。
 
 实现提交 `c223d5e7dd8ee13afa6a8a8bf34b170c2f5a83d4` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
