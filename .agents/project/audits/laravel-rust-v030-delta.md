@@ -790,6 +790,8 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --lo
 
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test eloquent_relationships --no-run`。独立 Docker PostgreSQL 18.7 的 `one_of_many_postgres_groups_before_ranking_native_uuid_keys` 实测带表前缀的原生 UUID 延迟加载、批量预加载、`where_has`、`with_count_named`、跨列并列、最小 UUID、空候选和空排序值。独立 Docker MySQL 8.4.13 的 `relationship_keys_and_query_counts_on_mysql` 和 SQLite 的 `relationship_keys_and_eager_loading_on_sqlite` 通过，覆盖直接、多态、穿透、候选约束和软删除。三语站点及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/one-of-many-v030`。MariaDB、SQL Server 和发布组合待对应环境复验。
 
+实现提交 `deae99962bd900983689cc00cd12f1d4e2c3f057` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
