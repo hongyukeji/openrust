@@ -496,6 +496,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --o
 
 WSL2 Linux x86_64 和 Rust 1.95.0 下，通过构建守卫运行 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test typed_nested_validation --test typed_query`，17 项通过。真实 HTTP 覆盖 `Request::parse`、`Valid<T>`、嵌套数组和映射、Serde 字面点别名、`1e400` 与 Decimal 共存、自定义规则读取原文，以及字符串和另一错误字段同时返回 422。三语内容检查及 `git diff --check` 通过。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/declared-input-number-v030.log`。
 
+实现提交 `7614625784027934bdde667968532aa51c44ba78` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
