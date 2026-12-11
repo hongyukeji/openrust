@@ -577,6 +577,8 @@ struct ProductPrice {
 
 用 `openrust::validation::InputNumber` 搭配 `Json<T>`、`Request::json_as` 或已緩衝的 `Request::json` 讀取 JSON 數字原文。`as_str()` 保留送出時的寫法。`as_i64()` 與 `as_u64()` 要求範圍內的整數字面量，`as_f64()` 溢位時回傳 `None`。Serde JSON 會寫出原始數字。
 
+`#[openrust::input]` DTO 可宣告 `InputNumber` 欄位，供 `Request::parse` 或 `Valid<T>` 讀取。巢狀欄位和使用 Serde 別名的欄位皆保留 JSON 數字原文。加上引號的數字屬於字串，解碼為 `InputNumber` 時會出錯。
+
 ```rust
 use openrust::numeric::Decimal;
 

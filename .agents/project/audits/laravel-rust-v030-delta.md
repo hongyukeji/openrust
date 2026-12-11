@@ -25,7 +25,7 @@
 | [`c3aa9e73`](https://github.com/laravel/rust-framework/commit/c3aa9e7399cd2fb52c007a8fe1ef2727ad1536ed) | Index handler names for route() in templates (#516) | WSL2 定向已验收 | 路由表按活动处理器建立完整路径和分段后缀索引。见 [MiniJinja 处理器索引](#minijinja-处理器索引)。 |
 | [`caee03f5`](https://github.com/laravel/rust-framework/commit/caee03f56721e01976db8b5727d526d89f69edfe) | Write decimals without an exponent (#432) | 待核对 |  |
 | [`9c7cb180`](https://github.com/laravel/rust-framework/commit/9c7cb18009ed2a8fafc4b51c96bb70d45b15704c) | Refuse to truncate a query that chooses rows (#423) | 待核对 |  |
-| [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | HTTP、类型化数据库 JSON 与 MiniJinja 数值定向已验收 | [重复键下的精确 JSON 数值](#重复键下的精确-json-数值)、[原始 JSON 数字输入](#原始-json-数字输入)、[类型化数据库 JSON 数值](#类型化数据库-json-数值)、[MiniJinja 视图数据数值](#minijinja-视图数据数值)和[请求输入树的 JSON 数值](#请求输入树的-json-数值)。[自定义规则的精确数字](#自定义规则的精确数字)已通过真实 HTTP 验收。声明式 DTO 的 `InputNumber` 字段继续核对。 |
+| [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | HTTP、类型化数据库 JSON 与 MiniJinja 数值定向已验收 | [重复键下的精确 JSON 数值](#重复键下的精确-json-数值)、[原始 JSON 数字输入](#原始-json-数字输入)、[类型化数据库 JSON 数值](#类型化数据库-json-数值)、[MiniJinja 视图数据数值](#minijinja-视图数据数值)和[请求输入树的 JSON 数值](#请求输入树的-json-数值)。[自定义规则的精确数字](#自定义规则的精确数字)已通过真实 HTTP 验收。[声明式 DTO 的精确数字](#声明式-dto-的精确数字)已通过真实 HTTP 验收。 |
 | [`4e35870b`](https://github.com/laravel/rust-framework/commit/4e35870b510064a0027b36390e2f11fc577f9cef) | Pick of-many rows with a grouped max or min join (#614) | 待核对 |  |
 | [`414adcfd`](https://github.com/laravel/rust-framework/commit/414adcfda84582721248254fdd5732a65d50867c) | Match percent-encoded paths in Request::resembles (#608) | 待核对 |  |
 | [`d8b968f1`](https://github.com/laravel/rust-framework/commit/d8b968f10ad6458eaba85518a6345f877099e10d) | Keep the lock on aggregates of locked queries (#615) | 待核对 |  |
@@ -489,6 +489,12 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --o
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test native_custom_validation --test validation_aware_tutorial --test decimal_validation`，12 项通过。实际 HTTP 验证类型化规则读取带字面点的别名、小数尾零、嵌套指数，以及普通规则对 `1e400` 和带引号值的区分。提交快照、上传句柄保留、动态规则及 Decimal 回归通过。三语内容检查和 `git diff --check` 通过。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/exact-rule-input-v030.log`。
 
 实现提交 `60d3e3bcc4a07393344f8f0470a166eeabaf62b8` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 声明式 DTO 的精确数字
+
+基于 OpenRust `47b9e500490824359713c50a7e7dae0d76df884f` 对照 `20df5f7f` 的原始 JSON 数字与类型化输入。旧版 `origin/v0.x` 未找到对应声明。DTO 派生通过实际字段声明、别名和容器查找 `InputNumber`，解码及错误诊断仅为该类型恢复原始数字字面量。混合请求中的 Decimal 继续使用自身的精确投影。类型化验证随后将 `InputNumber` 的 JSON 投影交给规则，并沿用已有输入来源记录。
+
+WSL2 Linux x86_64 和 Rust 1.95.0 下，通过构建守卫运行 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test typed_nested_validation --test typed_query`，17 项通过。真实 HTTP 覆盖 `Request::parse`、`Valid<T>`、嵌套数组和映射、Serde 字面点别名、`1e400` 与 Decimal 共存、自定义规则读取原文，以及字符串和另一错误字段同时返回 422。三语内容检查及 `git diff --check` 通过。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/declared-input-number-v030.log`。
 
 ## 应用骨架发布差异
 

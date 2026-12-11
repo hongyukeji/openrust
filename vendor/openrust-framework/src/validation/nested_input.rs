@@ -31,6 +31,9 @@ pub trait NestedInput {
     fn accepts_decimal(_path: &[String]) -> bool {
         false
     }
+    fn accepts_input_number(_path: &[String]) -> bool {
+        false
+    }
     fn project_uploads(&self, _files: &mut ProjectedUploads) -> Option<Value> {
         None
     }
@@ -82,6 +85,10 @@ impl<T: NestedInput> NestedInput for Option<T> {
         T::accepts_decimal(path)
     }
 
+    fn accepts_input_number(path: &[String]) -> bool {
+        T::accepts_input_number(path)
+    }
+
     fn project_uploads(&self, files: &mut ProjectedUploads) -> Option<Value> {
         self.as_ref().and_then(|value| value.project_uploads(files))
     }
@@ -131,6 +138,10 @@ impl<T: NestedInput> NestedInput for Sometimes<T> {
         T::accepts_decimal(path)
     }
 
+    fn accepts_input_number(path: &[String]) -> bool {
+        T::accepts_input_number(path)
+    }
+
     fn project_uploads(&self, files: &mut ProjectedUploads) -> Option<Value> {
         self.present()
             .and_then(|value| value.project_uploads(files))
@@ -176,6 +187,10 @@ impl<T: NestedInput> NestedInput for Box<T> {
     const NULLABLE_ITEM: bool = T::NULLABLE_ITEM;
     fn accepts_decimal(path: &[String]) -> bool {
         T::accepts_decimal(path)
+    }
+
+    fn accepts_input_number(path: &[String]) -> bool {
+        T::accepts_input_number(path)
     }
 
     fn project_uploads(&self, files: &mut ProjectedUploads) -> Option<Value> {
@@ -241,6 +256,11 @@ impl<T: NestedInput> NestedInput for Vec<T> {
             .is_some_and(|(_, rest)| T::accepts_decimal(rest))
     }
 
+    fn accepts_input_number(path: &[String]) -> bool {
+        path.split_first()
+            .is_some_and(|(_, rest)| T::accepts_input_number(rest))
+    }
+
     fn project_uploads(&self, files: &mut ProjectedUploads) -> Option<Value> {
         let mut indices = Vec::new();
         for (index, value) in self.iter().enumerate() {
@@ -295,6 +315,10 @@ macro_rules! nested_map_values {
 
             fn accepts_decimal(path: &[String]) -> bool {
                 path.split_first().is_some_and(|(_, rest)| T::accepts_decimal(rest))
+            }
+
+            fn accepts_input_number(path: &[String]) -> bool {
+                path.split_first().is_some_and(|(_, rest)| T::accepts_input_number(rest))
             }
 
             fn project_uploads(&self, files: &mut ProjectedUploads) -> Option<Value> {
@@ -383,6 +407,22 @@ impl NestedInput for crate::numeric::Decimal {
 
     fn nested_value(&self) -> ValidationResult<Option<Value>> {
         Ok(Some(Value::String(self.to_string())))
+    }
+}
+
+impl NestedInput for super::InputNumber {
+    const HAS_CHILD_RULES: bool = false;
+
+    fn accepts_input_number(path: &[String]) -> bool {
+        path.is_empty()
+    }
+
+    fn nested_rules() -> ValidationResult<RuleSet> {
+        Ok(RuleSet::new())
+    }
+
+    fn nested_value(&self) -> ValidationResult<Option<Value>> {
+        Ok(Some(self.json_value()))
     }
 }
 
@@ -605,6 +645,9 @@ pub trait InspectChildren {
     fn accepts_child_decimal(&self, _path: &[String]) -> bool {
         false
     }
+    fn accepts_child_input_number(&self, _path: &[String]) -> bool {
+        false
+    }
     fn accepts_child_upload(&self, _path: &[String]) -> bool {
         false
     }
@@ -616,6 +659,10 @@ pub trait InspectChildren {
 impl<T: NestedInput> InspectChildren for FieldInput<T> {
     fn accepts_child_decimal(&self, path: &[String]) -> bool {
         T::accepts_decimal(path)
+    }
+
+    fn accepts_child_input_number(&self, path: &[String]) -> bool {
+        T::accepts_input_number(path)
     }
 
     fn accepts_child_upload(&self, path: &[String]) -> bool {

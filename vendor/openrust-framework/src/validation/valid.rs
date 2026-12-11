@@ -139,6 +139,7 @@ impl Request {
         if json {
             data.preserve_json_decimals::<T>(self);
         }
+        let numbers = super::json_decimal::DeclaredNumbers::for_request::<T>(self, data.as_value());
         super::secret_paths::remember_input_secrets::<T>(self, data.as_value());
         let form = submitted_form(data.as_value()).map_or_else(
             || Cow::Borrowed(T::form()),
@@ -148,7 +149,7 @@ impl Request {
             let rules = self.filter_precognitive_rules(declared)?;
             let failures = match rules.precognitive.last() {
                 Some((_, patterns)) => {
-                    InputProbe::collect_selected::<T>(&data, json, patterns.clone())?
+                    InputProbe::collect_selected::<T>(&data, json, patterns.clone(), &numbers)?
                 }
                 None => Vec::new(),
             };
@@ -160,8 +161,12 @@ impl Request {
             }
             return Err(Precognition::success().throw_response());
         }
-        let input =
-            decoded_input::decode_input::<T>(data.as_value(), json, Some(data.uploaded_files()));
+        let input = decoded_input::decode_input::<T>(
+            data.as_value(),
+            json,
+            Some(data.uploaded_files()),
+            &numbers,
+        );
         match input {
             Ok(input) => {
                 let rules: RuleSet = input
@@ -193,12 +198,14 @@ impl Request {
                     Some(data.uploaded_files()),
                     &failure,
                     &mut unknown,
+                    &numbers,
                 );
                 let mut failures = InputProbe::collect::<T>(
                     data.as_value(),
                     json,
                     failure,
                     Some(data.uploaded_files()),
+                    &numbers,
                 );
                 failures.extend(unknown);
                 data.normalize_aliases::<T>();

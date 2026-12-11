@@ -20,7 +20,11 @@ type DecimalFields<'body> = BTreeMap<Vec<String>, DecimalField<'body>>;
 
 pub(super) async fn prepare<T: Validate>(request: &mut Request) -> Result<(), HttpError> {
     request
-        .prepare_json_input(|raw| project_wide_numbers(raw, T::accepts_decimal))
+        .prepare_json_input(|raw| {
+            project_wide_numbers(raw, |path| {
+                T::accepts_decimal(path) || T::accepts_input_number(path)
+            })
+        })
         .await
 }
 
@@ -187,18 +191,73 @@ fn value_at<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {
     })
 }
 
+#[derive(Clone, Default)]
+pub(super) struct DeclaredNumbers(BTreeMap<Vec<String>, InputNumber>);
+
+impl DeclaredNumbers {
+    pub(super) fn for_request<T: Validate>(request: &Request, input: &Value) -> Self {
+        let Some((raw, updated)) = request.original_json() else {
+            return Self::default();
+        };
+        Self(
+            exact_numbers(input, raw, updated)
+                .into_iter()
+                .filter(|(path, _)| T::accepts_input_number(path))
+                .map(|(path, number)| {
+                    (path, InputNumber::from_valid_number(number.text.to_owned()))
+                })
+                .collect(),
+        )
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub(super) fn encode(&self, candidate: &Value, prefix: &[String]) -> Option<String> {
+        if self.is_empty()
+            || !self
+                .0
+                .range(prefix.to_vec()..)
+                .next()
+                .is_some_and(|(path, _)| path.starts_with(prefix))
+        {
+            return None;
+        }
+        Some(encode_number_spellings(candidate, prefix, |path, value| {
+            self.0
+                .get(path)
+                .filter(|number| number.matches_json(value))
+                .map(InputNumber::as_str)
+        }))
+    }
+}
+
 fn encode_exact(candidate: &Value, numbers: &BTreeMap<Vec<String>, ExactNumber<'_>>) -> String {
+    encode_number_spellings(candidate, &[], |path, value| {
+        numbers
+            .get(path)
+            .filter(|number| number.matches(value))
+            .map(|number| number.text)
+    })
+}
+
+fn encode_number_spellings<'a>(
+    candidate: &Value,
+    prefix: &[String],
+    lookup: impl Fn(&[String], &Value) -> Option<&'a str>,
+) -> String {
     let json = candidate.to_string();
     let mut exact = String::with_capacity(json.len());
     let mut previous = 0;
     let scanned =
-        NumberSource::new(json.as_bytes()).scan(&mut Vec::new(), &mut |path, token, range| {
+        NumberSource::new(json.as_bytes()).scan(&mut prefix.to_vec(), &mut |path, token, range| {
             if matches!(token, Token::Number | Token::String)
-                && let Some(number) = numbers.get(path)
-                && value_at(candidate, path).is_some_and(|value| number.matches(value))
+                && let Some(value) = value_at(candidate, &path[prefix.len()..])
+                && let Some(number) = lookup(path, value)
             {
                 exact.push_str(&json[previous..range.start]);
-                exact.push_str(number.text);
+                exact.push_str(number);
                 previous = range.end;
             }
             Some(())

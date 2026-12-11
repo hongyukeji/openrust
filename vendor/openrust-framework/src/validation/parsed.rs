@@ -31,17 +31,20 @@ impl Request {
             }
             (scalar.as_ref(), None)
         };
+        let numbers = super::json_decimal::DeclaredNumbers::for_request::<T>(self, input);
         super::secret_paths::remember_input_secrets::<T>(self, input);
-        match decoded_input::decode_input(input, json, uploads) {
+        match decoded_input::decode_input(input, json, uploads, &numbers) {
             Ok(parsed) => Ok(parsed),
             Err(first) => {
-                let mut failures = InputProbe::collect::<T>(input, json, first.clone(), uploads);
+                let mut failures =
+                    InputProbe::collect::<T>(input, json, first.clone(), uploads, &numbers);
                 super::decode_recovery::diagnose_unknown_fields::<T>(
                     input,
                     json,
                     uploads,
                     &first,
                     &mut failures,
+                    &numbers,
                 );
                 let mut errors = MessageBag::default();
                 let mut budget = ErrorBudget::default();

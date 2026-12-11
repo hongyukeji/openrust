@@ -157,8 +157,14 @@ impl<T: QueryInput + Send> Query<T> {
                     }
                     Err(failure) => {
                         let first = failure.clone();
-                        let mut failures =
-                            InputProbe::collect::<T>(data.as_value(), false, failure, None);
+                        let numbers = super::json_decimal::DeclaredNumbers::default();
+                        let mut failures = InputProbe::collect::<T>(
+                            data.as_value(),
+                            false,
+                            failure,
+                            None,
+                            &numbers,
+                        );
                         if retries > 0 {
                             let mut removed = false;
                             for root in failures.iter().filter_map(DecodeFailure::root) {
@@ -177,6 +183,7 @@ impl<T: QueryInput + Send> Query<T> {
                             None,
                             &first,
                             &mut failures,
+                            &numbers,
                         );
                         data.normalize_aliases::<T>();
                         if let Some(partial) = partial {

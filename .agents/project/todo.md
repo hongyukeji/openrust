@@ -41,7 +41,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **MiniJinja 视图数据数值**。真实 HTTP 验证模板数值运算、最大无符号整数构造路由以及关闭 feature 后返回原文。 [验收记录](audits/laravel-rust-v030-delta.md#minijinja-视图数据数值)
 - [x] **请求输入树的 JSON 数值**。真实 HTTP 验证 `RequestValue::Number` 的精确读取、更新和序列化。 [验收记录](audits/laravel-rust-v030-delta.md#请求输入树的-json-数值)
 - [x] **自定义规则输入树**。真实 HTTP 验证类型化与普通规则读取精确数字、字段别名、嵌套字段和提交快照，上传规则回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#自定义规则的精确数字)
-- [ ] **声明式 DTO 的 `InputNumber` 字段**。核对 `Request::parse` 和 `Valid<T>` 中精确数字的类型声明、直接解码和规则投影。
+- [x] **声明式 DTO 的 `InputNumber` 字段**。真实 HTTP 验证 `Request::parse`、`Valid<T>`、混合 Decimal 字段、规则投影及聚合错误。 [验收记录](audits/laravel-rust-v030-delta.md#声明式-dto-的精确数字)
+- [ ] **精确数字的自定义 Serde 字段诊断**。核对 `deserialize_with` 字段在预验证和恢复诊断中的原始数值重读。
 - [x] **验证路径遍历**。通配规则展开、`for_each` 和上传投影已通过路径边界和真实 HTTP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#验证路径遍历)
 - [x] **验证错误报告上限**。真实 TCP 验证字段数、UTF-8 字节、首条错误保留和后置排除。 [验收记录](audits/laravel-rust-v030-delta.md#验证错误报告上限)
 - [x] **声明式序列诊断**。已通过真实 HTTP 验证成功前缀不再被诊断重复解码，错误继续使用提交下标。 [验收记录](audits/laravel-rust-v030-delta.md#声明式序列诊断)

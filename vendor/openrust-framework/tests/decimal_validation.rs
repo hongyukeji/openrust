@@ -10,7 +10,9 @@ use openrust::{
     http::{HttpError, HttpFuture, Json, Request},
     numeric::{Decimal, MAX_DECIMAL_DIGITS, MAX_DECIMAL_EXPONENT},
     routing::Router,
-    validation::{InputNumber, Rule, Rules, Valid, Validate},
+    validation::{
+        Field, InputNumber, InputValue, Rule, RuleError, Rules, Valid, Validate, ValidationRule,
+    },
 };
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -114,6 +116,56 @@ async fn extract_number(Json(number): Json<InputNumber>) -> Json<Value> {
 async fn buffered_number(mut request: Request) -> Result<Json<Value>, HttpError> {
     request.body_bytes().await?;
     Ok(number_details(request.json::<InputNumber>()?))
+}
+
+#[openrust::input]
+struct NumberEntry {
+    #[serde(alias = "amount.raw")]
+    amount: Option<Box<InputNumber>>,
+}
+
+struct ExactDocumentTotal;
+
+impl ValidationRule for ExactDocumentTotal {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        if field
+            .input
+            .get(r"totals.USD\.v1")
+            .and_then(InputValue::as_exact_number)
+            .is_some_and(|number| number.as_str() == "1e400")
+        {
+            Ok(())
+        } else {
+            Err(field.reject("The submitted total must keep its numeric spelling."))
+        }
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct NumberDocument {
+    entries: Vec<NumberEntry>,
+    #[validate(ExactDocumentTotal)]
+    totals: BTreeMap<String, InputNumber>,
+    decimal: Decimal,
+    label: bool,
+}
+
+fn number_document(input: NumberDocument) -> Json<Value> {
+    Json(json!({
+        "amount": input.entries[0].amount.as_deref().map(InputNumber::as_str),
+        "total": input.totals["USD.v1"].as_str(),
+        "decimal": input.decimal.to_string(),
+        "label": input.label,
+    }))
+}
+
+async fn parse_number_document(mut request: Request) -> Result<Json<Value>, HttpError> {
+    Ok(number_document(request.parse().await?))
+}
+
+async fn validate_number_document(Valid(input): Valid<NumberDocument>) -> Json<Value> {
+    number_document(input)
 }
 
 #[test]
@@ -248,6 +300,8 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
             router.post("/wide/owned", parse_owned_wide)?;
             router.post("/number", extract_number)?;
             router.post("/number/buffered", buffered_number)?;
+            router.post("/number/parse", parse_number_document)?;
+            router.post("/number/validate", validate_number_document)?;
             Ok(())
         }))
         .create()
@@ -270,6 +324,39 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
             .post(format!("{url}/price"))
             .header("accept", "application/json")
     };
+    for path in ["number/parse", "number/validate"] {
+        let post_document = |body: &'static str| {
+            client
+                .post(format!("{url}/{path}"))
+                .header("content-type", "application/json")
+                .header("accept", "application/json")
+                .body(body)
+        };
+        let response = post_document(
+            r#"{"entries":[{"amount.raw":12.000}],"totals":{"USD.v1":1e400},"decimal":2e400,"label":true}"#,
+        ).send().await.unwrap();
+        let status = response.status();
+        let response = response.json::<Value>().await.unwrap();
+        assert_eq!(status, 200, "{response}");
+        assert_eq!(
+            response,
+            json!({
+                "amount":"12.000","total":"1e400",
+                "decimal":"2e400".parse::<Decimal>().unwrap().to_string(),"label":true,
+            })
+        );
+
+        let response = post_document(
+            r#"{"entries":[{"amount.raw":"12.000"}],"totals":{"USD.v1":1e400},"decimal":2,"label":"bad"}"#,
+        ).send().await.unwrap();
+        let status = response.status();
+        let response = response.json::<Value>().await.unwrap();
+        assert_eq!(status, 422, "{response}");
+        let errors = response["errors"].as_object().unwrap();
+        assert!(errors.contains_key("entries.0.amount.raw"), "{response}");
+        assert!(errors.contains_key("label"), "{response}");
+        assert_eq!(errors.len(), 2, "{response}");
+    }
 
     for request in [
         post().form(&[("price", "9007199254740993.25")]),

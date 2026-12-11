@@ -9,6 +9,7 @@ use super::{
     Data, Validate,
     decoded_input::{DecodeFailure, decode_input},
     error_budget::{MAX_ERROR_BYTES, MAX_FAILED_FIELDS},
+    json_decimal::DeclaredNumbers,
 };
 
 // 将问题字段数、SerDe 调用次数和重读成本分别计入上限。
@@ -45,12 +46,13 @@ pub(super) fn recover<T: DeserializeOwned + Validate>(
     uploads: Option<&BTreeMap<String, UploadedFile>>,
     first: &DecodeFailure,
     failures: &mut Vec<DecodeFailure>,
+    numbers: &DeclaredNumbers,
 ) -> Option<Recovered<T>> {
     recover_unknown_fields(
         source,
         first,
-        json,
-        |input| decode_input::<T>(input, json, uploads),
+        json && numbers.is_empty(),
+        |input| decode_input::<T>(input, json, uploads, numbers),
         failures,
     )
 }
@@ -61,12 +63,13 @@ pub(super) fn diagnose_unknown_fields<T: DeserializeOwned + Validate>(
     uploads: Option<&BTreeMap<String, UploadedFile>>,
     first: &DecodeFailure,
     failures: &mut Vec<DecodeFailure>,
+    numbers: &DeclaredNumbers,
 ) {
     let _ = recover_unknown_fields(
         source,
         first,
-        json,
-        |input| decode_input::<T>(input, json, uploads).map(drop),
+        json && numbers.is_empty(),
+        |input| decode_input::<T>(input, json, uploads, numbers).map(drop),
         failures,
     );
 }

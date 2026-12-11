@@ -7,9 +7,10 @@ use crate::http::UploadedFile;
 
 use super::{
     Data, Validate, ValidationError, ValidationResult,
-    decoded_input::{DecodeFailure, decode_custom, decode_detailed},
+    decoded_input::{DecodeFailure, decode_custom, decode_declared_json, decode_detailed},
     error_budget::{MAX_ERROR_BYTES, MAX_FAILED_FIELDS},
     form_value::{FormValue, UploadTarget},
+    json_decimal::DeclaredNumbers,
     path,
 };
 
@@ -27,6 +28,7 @@ pub struct InputProbe {
     remaining: usize,
     uploads: BTreeMap<String, UploadedFile>,
     upload_target: UploadTarget,
+    numbers: DeclaredNumbers,
 }
 
 struct Selection {
@@ -41,9 +43,10 @@ impl InputProbe {
         json: bool,
         first: DecodeFailure,
         uploads: Option<&BTreeMap<String, UploadedFile>>,
+        numbers: &DeclaredNumbers,
     ) -> Vec<DecodeFailure> {
         let inspect = first.root().is_some();
-        let mut probe = Self::new::<T>(json, uploads);
+        let mut probe = Self::new::<T>(json, uploads, numbers);
         probe.has_initial_failure = true;
         probe.push(first);
         if inspect
@@ -59,8 +62,9 @@ impl InputProbe {
         data: &Data,
         json: bool,
         patterns: regex::bytes::RegexSet,
+        numbers: &DeclaredNumbers,
     ) -> ValidationResult<Vec<DecodeFailure>> {
-        let mut probe = Self::new::<T>(json, Some(data.uploaded_files()));
+        let mut probe = Self::new::<T>(json, Some(data.uploaded_files()), numbers);
         probe.selection = Some(Selection {
             patterns,
             prefix: String::new(),
@@ -79,7 +83,11 @@ impl InputProbe {
         Ok(probe.failures)
     }
 
-    fn new<T: Validate>(json: bool, uploads: Option<&BTreeMap<String, UploadedFile>>) -> Self {
+    fn new<T: Validate>(
+        json: bool,
+        uploads: Option<&BTreeMap<String, UploadedFile>>,
+        numbers: &DeclaredNumbers,
+    ) -> Self {
         Self {
             json,
             failures: Vec::new(),
@@ -91,6 +99,7 @@ impl InputProbe {
             remaining: MAX_PROBE_VALUES,
             uploads: uploads.cloned().unwrap_or_default(),
             upload_target: T::accepts_upload,
+            numbers: numbers.clone(),
         }
     }
 
@@ -144,7 +153,7 @@ impl InputProbe {
             .any(|failure| failure.starts_with(&self.prefix));
         if !found {
             let result = if self.json {
-                decode_detailed::<T, _>(value)
+                decode_declared_json::<T>(value, &self.numbers, &self.prefix)
             } else {
                 let input = self.form_input(value);
                 decode_detailed::<T, _>(input)

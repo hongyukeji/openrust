@@ -13,6 +13,7 @@ use super::{
     Validate,
     error_budget::ErrorBudget,
     form_value::FormValue,
+    json_decimal::DeclaredNumbers,
     json_password_trace::{self, PasswordPaths},
     path, validator,
 };
@@ -21,9 +22,10 @@ pub(super) fn decode_input<T: DeserializeOwned + Validate>(
     input: &Value,
     json: bool,
     uploads: Option<&BTreeMap<String, UploadedFile>>,
+    numbers: &DeclaredNumbers,
 ) -> Result<T, DecodeFailure> {
     let result = if json {
-        decode_detailed(input)
+        decode_declared_json(input, numbers, &[])
     } else {
         let value = input.clone();
         let source = match uploads {
@@ -33,6 +35,26 @@ pub(super) fn decode_input<T: DeserializeOwned + Validate>(
         decode_detailed(source)
     };
     result.map_err(DecodeFailure::with_presentation::<T>)
+}
+
+pub(super) fn decode_declared_json<T: DeserializeOwned>(
+    input: &Value,
+    numbers: &DeclaredNumbers,
+    prefix: &[String],
+) -> Result<T, DecodeFailure> {
+    let Some(json) = numbers.encode(input, prefix) else {
+        return decode_detailed(input);
+    };
+    let mut decoder = serde_json::Deserializer::from_str(&json);
+    serde_path_to_error::deserialize(&mut decoder)
+        .map_err(|error| json_failure(error.path(), error.inner()))
+}
+
+fn json_failure(location: &serde_path_to_error::Path, inner: &serde_json::Error) -> DecodeFailure {
+    let message = inner.to_string();
+    let suffix = format!(" at line {} column {}", inner.line(), inner.column());
+    let message = message.strip_suffix(&suffix).unwrap_or(&message);
+    failed_decode(location, message)
 }
 
 pub(super) fn decode_json<T: DeserializeOwned>(
@@ -75,10 +97,7 @@ pub(super) fn decode_json_losslessly<T: DeserializeOwned>(
         };
         decoded.map_err(|error| {
             let inner = error.inner();
-            let message = inner.to_string();
-            let suffix = format!(" at line {} column {}", inner.line(), inner.column());
-            let message = message.strip_suffix(&suffix).unwrap_or(&message);
-            (failed_decode(error.path(), message), inner.is_syntax())
+            (json_failure(error.path(), inner), inner.is_syntax())
         })
     };
     let first = match decode(source) {
