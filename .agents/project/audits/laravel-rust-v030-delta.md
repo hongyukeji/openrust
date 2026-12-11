@@ -942,6 +942,8 @@ WSL2 Linux x86_64、Rust 1.95.0，由构建守卫执行 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0，通过构建守卫执行 `cargo test --locked --offline -p openrust-framework -p openrust --test middleware_lifecycle --test startup`，7 项框架测试和 28 项骨架测试通过。真实 TCP 覆盖允许及拒绝来源、空允许列表、通配请求头、主机和编码路径、普通 `OPTIONS` 的路由 `Allow` 头，以及跳过回调。骨架测试更新了已有空 API 前缀的 JSON 404 断言。三语路由页在 `/` 与 `/docs/` 的 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/cors-preflight-v030-{build,docs}.log`。
 
+实现提交 `586284e41658cb7fd8d5e21691001498556e0ba2` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
