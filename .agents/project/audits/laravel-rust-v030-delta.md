@@ -690,6 +690,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test http_access_log --test middleware_lifecycle --no-run`，经构建守卫运行 8 项测试。TCP 客户端读取完整文件、206 范围、HEAD、空文件、204 和未知长度的分块响应，随后核对应用 JSON 日志文件。流中断分别实测客户端关闭和服务端正文错误，核对单条日志、499 与原 202 状态；日志的本地与生产级别、查询字符串省略、终止中间件及实际服务关停也已验证。三语站点构建及根路径和 `/docs/` 下的 6 项浏览器页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/http-access-v030`。
 
+实现提交 `2137c737d9f2333326eee990a1345792bdc7fdac` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
