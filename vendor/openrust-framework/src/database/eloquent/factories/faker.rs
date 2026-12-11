@@ -4936,12 +4936,16 @@ impl Faker {
         self.between(now, end)
     }
 
-    /// 在两个时间点之间按整秒取样，包含两端。
+    /// 在闭区间内按整秒取样。区间内没有整秒时返回起始时间。
     pub fn between(&self, start: impl Into<Timestamp>, end: impl Into<Timestamp>) -> Timestamp {
         let (start, end) = (start.into(), end.into());
         assert!(start <= end, "Faker 起始时间晚于结束时间");
-        self.date_time_between(start, end)
-            .expect("Faker 日期区间超出范围")
+        let first = start.as_second() + i64::from(start.subsec_nanosecond() > 0);
+        let last = end.as_second() - i64::from(end.subsec_nanosecond() < 0);
+        if first > last {
+            return start;
+        }
+        Timestamp::new(self.number_between(first, last), 0).expect("Faker 日期区间超出范围")
     }
 
     /// 使用应用 UTC 日历，在给定区间之前取样日期。

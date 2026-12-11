@@ -164,6 +164,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 ### 3. LR-03 数据库、模型、Redis 与搜索
 
+Faker 的原生时间区间修复已通过真实 HTTP、SQLite 与 MySQL 工厂回归。 [Faker 时间区间验收](audits/laravel-rust-v030-delta.md#faker-时间区间)
+
 Eloquent 多选一关系的分组极值和 PostgreSQL 原生 UUID 已通过三库定向验收。可选数据库环境及最终发布组合继续复验。 [关系分组选行验收](audits/laravel-rust-v030-delta.md#关系分组选行)
 
 带锁聚合的行数、标量聚合及分组行为已通过三库验收，PostgreSQL 与 MySQL 行锁由第二个事务复验。最终发布组合随 REL-V01 复验。 [聚合行锁验收](audits/laravel-rust-v030-delta.md#聚合查询的行锁)

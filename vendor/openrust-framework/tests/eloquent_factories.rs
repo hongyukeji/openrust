@@ -155,6 +155,7 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
                     JsonResponse(json!({
                         "past": faker.past(1.month()).to_string(),
                         "future": faker.future(1.day()).to_string(),
+                        "short_future": faker.future(100.milliseconds()).to_string(),
                         "past_date": faker.past_date(1.month()).to_string(),
                         "future_date": faker.future_date(1.day()).to_string(),
                     }))
@@ -163,7 +164,7 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
             }))
             .create()
             .unwrap();
-        let now = "2026-03-01T12:00:00Z".parse::<Timestamp>().unwrap();
+        let now = "2026-03-01T12:00:00.25Z".parse::<Timestamp>().unwrap();
         app.travel_to(now);
         __with_application(app, seed_label, async |app| {
             let connection = app
@@ -232,6 +233,7 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
             let after = now.checked_add(1.day()).unwrap();
             assert!((before.timestamp()..=now.timestamp()).contains(&timestamp("past")));
             assert!((now.timestamp()..=after.timestamp()).contains(&timestamp("future")));
+            assert_eq!(timestamp("short_future"), now.timestamp());
             assert!((before.date()..=now.date()).contains(&date("past_date")));
             assert!((now.date()..=after.date()).contains(&date("future_date")));
             server.abort();
@@ -240,6 +242,13 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
             expected.seed(17);
             assert_eq!(actual, expected.uuid().to_string());
             assert_eq!(expected.between(now.clone(), now.clone()), now.timestamp());
+            let pre_epoch_start = Timestamp::new(-3, -500_000_000).unwrap();
+            let pre_epoch_end = Timestamp::new(-1, -250_000_000).unwrap();
+            for _ in 0..20 {
+                let sample = expected.between(pre_epoch_start, pre_epoch_end);
+                assert!((pre_epoch_start..=pre_epoch_end).contains(&sample));
+                assert_eq!(sample.subsec_nanosecond(), 0);
+            }
             assert_eq!(expected.date_between(now.clone(), now.clone()), now.date());
             assert!(
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

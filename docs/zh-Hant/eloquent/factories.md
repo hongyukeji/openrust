@@ -318,6 +318,8 @@ fn seeded_names() -> DatabaseResult<Vec<String>> {
 
 用 `number_between(first, second)` 產生整數，包含兩個端點，端點可以任意排序。`random_digit()` 回傳 0 至 9，`random_digit_not_null()` 回傳 1 至 9。`date_time_between(start, end)` 接收明確的 UTC 日期時間，以整秒取樣並包含兩端，起始秒晚於結束秒時回傳錯誤。四種方法均支援 `unique`。原生的 `past(1.month())`、`future(1.day())`、`past_date(1.month())` 和 `future_date(1.day())` 依應用程式 UTC 時鐘取樣。匯入 `openrust::time::ToSpan` 建立區間。使用 `between(start, end)` 以整秒取樣時間戳記，使用 `date_between(start, end)` 以日為單位取樣日曆日期，兩種方法均包含端點。無效或倒序的原生區間會觸發 panic。
 
+`between`、`past` 和 `future` 回傳的時間戳記都在指定區間內。區間內沒有整秒時回傳區間起點，並保留小數秒。
+
 `random_digit_not(except)` 排除指定數字。`random_number(digits, strict)` 的位數傳入 `None` 時隨機選擇一至九位。嚴格模式產生確切位數，非嚴格模式也接受零位並回傳零。明確位數超過九位或嚴格模式指定零位時回傳錯誤。兩種方法皆支援 `unique`。
 
 `random_float(decimals, min, max)` 先在區間取樣，再依指定小數位捨入，中點遠離零。傳入 `None` 可隨機選擇零至九位精度或產生上界。上下界可逆序，捨入結果可能超出原區間。非有限邊界回傳錯誤。與 PHP 8.5 相同，正精度超過 308 或捨入後的數值溢位時保留取樣值。精度小於 −308 時回傳零。`unique` 將正零與負零視為同一個值。

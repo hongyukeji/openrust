@@ -19,7 +19,7 @@
 | [`b012bad0`](https://github.com/laravel/rust-framework/commit/b012bad0dbd780eea28bb48a3fa18e1d6ab40b9f) | Rebuild SQLite tables whose definitions have comments (#603) | SQLite Schema Builder 已验收 | [SQLite 重建含 SQL 注释的表](#sqlite-重建含-sql-注释的表)。 |
 | [`337a0881`](https://github.com/laravel/rust-framework/commit/337a0881bfc79e8b6c2588027274e5dd66e92d15) | Round elapsed times before choosing their unit (#600) | HTTP 与 Artisan 定向已验收 | [耗时单位舍入](#耗时单位舍入)覆盖毫秒、秒、分钟进位及日志消息。 |
 | [`c495292f`](https://github.com/laravel/rust-framework/commit/c495292f1e114af7e9fffb2c38c64c99befdb42b) | Percent-encode redirect fragments so non-ASCII anchors don't fail (#599) | HTTP 已验收 | [路径和片段的百分号编码](#路径和片段的百分号编码)。 |
-| [`43428a0d`](https://github.com/laravel/rust-framework/commit/43428a0d7cc1e92cf40fe3979568822218ea4703) | Keep Faker::between and Faker::future within their bounds (#598) | 待核对 |  |
+| [`43428a0d`](https://github.com/laravel/rust-framework/commit/43428a0d7cc1e92cf40fe3979568822218ea4703) | Keep Faker::between and Faker::future within their bounds (#598) | WSL2 定向已验收 | [Faker 时间区间](#faker-时间区间)覆盖 HTTP 时钟、负 Unix 时间和亚秒区间。 |
 | [`79b28182`](https://github.com/laravel/rust-framework/commit/79b28182b09e0e64c883181cfb28ee8d0b200118) | Keep belongs_to_many from slowing compilation in relation cycles (#552) | 待核对 |  |
 | [`a0dc51c5`](https://github.com/laravel/rust-framework/commit/a0dc51c56e2edc79411b04ff41a6d99d8e9a596c) | Send IS NULL and IS NOT NULL for null filters on Meilisearch (#539) | 待核对 |  |
 | [`c3aa9e73`](https://github.com/laravel/rust-framework/commit/c3aa9e7399cd2fb52c007a8fe1ef2727ad1536ed) | Index handler names for route() in templates (#516) | WSL2 定向已验收 | 路由表按活动处理器建立完整路径和分段后缀索引。见 [MiniJinja 处理器索引](#minijinja-处理器索引)。 |
@@ -791,6 +791,12 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --lo
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test eloquent_relationships --no-run`。独立 Docker PostgreSQL 18.7 的 `one_of_many_postgres_groups_before_ranking_native_uuid_keys` 实测带表前缀的原生 UUID 延迟加载、批量预加载、`where_has`、`with_count_named`、跨列并列、最小 UUID、空候选和空排序值。独立 Docker MySQL 8.4.13 的 `relationship_keys_and_query_counts_on_mysql` 和 SQLite 的 `relationship_keys_and_eager_loading_on_sqlite` 通过，覆盖直接、多态、穿透、候选约束和软删除。三语站点及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/one-of-many-v030`。MariaDB、SQL Server 和发布组合待对应环境复验。
 
 实现提交 `deae99962bd900983689cc00cd12f1d4e2c3f057` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### Faker 时间区间
+
+基于 `5aed41272ab7f1a5299bbb5db499798d54ecb91c` 对照 `43428a0d`。`between` 在闭区间内选取整秒，没有可选整秒时返回起点。`past` 和 `future` 沿用同一算法和应用 UTC 时钟。PHP 兼容入口 `date_time_between` 仍按其文档中声明的 Unix 秒端点取样。
+
+Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test eloquent_factories --no-run`。`test_seed_keeps_http_fake_and_persisted_factory_values_reproducible` 通过，真实 TCP 请求覆盖小数秒时钟下的 `past`、`future` 和亚秒回退，另验负 Unix 时间、等端点、倒序失败与 SQLite 模型落库。SQLite、独立 Docker MySQL 8.4.13 各通过一项模型工厂回归。三语站点及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/faker-bounds-v030`。
 
 ## 应用骨架发布差异
 
