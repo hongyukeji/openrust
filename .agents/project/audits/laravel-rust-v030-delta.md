@@ -910,6 +910,8 @@ Rust 1.95.0／WSL2 Linux x86_64 执行 `cargo test --locked --offline -p openrus
 
 Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openrust-framework --test strings --test string_inflection --test string_editing --test string_scan --test string_comb --test string_slug`，19 项通过。应用 HTTP 处理器覆盖缩写、常规不规则词、缩进及重复空格，Doctrine 多语言和既有 PHP 夹具通过。三语构建和六个浏览器入口通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/str-native-v030`。
 
+实现提交 `36aad668fd4ebb4a45b9ba92290f1c9255d05603` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
