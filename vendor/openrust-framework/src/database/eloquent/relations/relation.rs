@@ -724,7 +724,7 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
                 .with_relation_projection(projection),
             (Some(query), None) => query.eager_snapshot(Some(connection)),
             (None, Some(projection)) => {
-                R::query_on(connection).select_relation_columns([projection])
+                R::query_on(connection).with_relation_projection(projection)
             }
             (None, None) => R::query_on(connection),
         }

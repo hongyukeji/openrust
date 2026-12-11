@@ -68,6 +68,8 @@ static ARTICLE: ModelMetadata = ModelMetadata::new("articles")
 
 Use `#[model]` to declare the Rust types of database columns and relationship fields. The macro uses the plural snake-case table name unless you set `table`. Rename a column with `#[column("...")]`, or mark a nonstandard primary key with `#[key]`. A query that returns declared models needs to select the declared columns. Missing columns and incompatible values surface as query errors.
 
+By default, declared model queries select their named columns from the model table or its current alias. A migration that adds an undeclared column keeps the result shape of an existing PostgreSQL prepared model query stable. Select an extra column explicitly to include it in the model attributes.
+
 ```rust
 use openrust::database::DatabaseResult;
 use openrust::model::{HasMany, model};

@@ -58,7 +58,7 @@
 | [`9d3d535f`](https://github.com/laravel/rust-framework/commit/9d3d535fdf1b9b3a15ec7de65dffc001a37581f1) | Release 0.2.0 | 待核对 |  |
 | [`6156f0e7`](https://github.com/laravel/rust-framework/commit/6156f0e728fb6be768c8c095f7a5f5e57cead6b7) | Add Upgrading guide to documentation | 待核对 |  |
 | [`573bfd8e`](https://github.com/laravel/rust-framework/commit/573bfd8e50d021914628a42cde6bc776a261b28f) | Update docs-path script command to use Node | 待核对 |  |
-| [`2386c07e`](https://github.com/laravel/rust-framework/commit/2386c07eddd286b322e14160cfc50ecf9fe2c662) | Select a model's columns by name, so an added column doesn't break prepared statements (#886) | 待核对 |  |
+| [`2386c07e`](https://github.com/laravel/rust-framework/commit/2386c07eddd286b322e14160cfc50ecf9fe2c662) | Select a model's columns by name, so an added column doesn't break prepared statements (#886) | 三库定向已验收 | [声明式模型的默认投影](#声明式模型的默认投影)覆盖在线增加列、显式通配投影和分组查询。 |
 | [`e46420be`](https://github.com/laravel/rust-framework/commit/e46420bec307ee62b08d01850a7557fdcf740a71) | Support Inertia DevTools in local applications (#892) | 待核对 |  |
 | [`944251ef`](https://github.com/laravel/rust-framework/commit/944251efc7aa8bc86edf76efe6ee403fca2b5c82) | Run fallbacks only for GET and HEAD, and register the API fallback (#890) | WSL2 定向已验收 | [后备路由和 API 错误验收](#后备路由和-api-错误)。 |
 | [`56caf1ae`](https://github.com/laravel/rust-framework/commit/56caf1ae636d54c9fe3435d52d225a66e9a998ce) | Shorten dependency error locations on Windows (#907) | 待核对 |  |
@@ -799,6 +799,12 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --lo
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test eloquent_factories --no-run`。`test_seed_keeps_http_fake_and_persisted_factory_values_reproducible` 通过，真实 TCP 请求覆盖小数秒时钟下的 `past`、`future` 和亚秒回退，另验负 Unix 时间、等端点、倒序失败与 SQLite 模型落库。SQLite、独立 Docker MySQL 8.4.13 各通过一项模型工厂回归。三语站点及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/faker-bounds-v030`。
 
 实现提交 `cc8abb5d9a5d1a6fffaa35b81d0a1da30802f601` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 声明式模型的默认投影
+
+基于 `2a2c4f103665547c08e28dcaa195dc2cc7b7134c` 对照 `2386c07e`。声明式模型默认按表或当前别名选择已声明列，关系加载、关联聚合和具名标量子查询使用该投影。显式投影按调用方指定的列执行。手写模型可继续从动态列读取属性。分组查询按其自身投影规则执行。声明式模型创建在支持 `RETURNING` 的驱动上已有显式列清单，在 MySQL 上按显式列回查新行。
+
+Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager --no-run`。SQLite、独立 Docker PostgreSQL 18.7 和 MySQL 8.4.13 通过现有模型套件，新增回归以表前缀和别名读取模型，经 `ALTER TABLE` 新增列后重复读取，再用显式通配投影验证新列可见。PostgreSQL 覆盖默认缓存和模拟预备两种配置。SQLite 真实 HTTP 和独立 PostgreSQL Artisan 复用该消费者，三语站点及六项浏览器检查通过。验收日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-projection-v030`。最终平台组合随 REL-V01 复验。
 
 ## 应用骨架发布差异
 

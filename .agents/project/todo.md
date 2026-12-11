@@ -164,6 +164,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 ### 3. LR-03 数据库、模型、Redis 与搜索
 
+声明式模型的默认列投影和在线添加列后的读取已通过三库、HTTP 与 Artisan。 [声明式模型投影验收](audits/laravel-rust-v030-delta.md#声明式模型的默认投影)
+
 Faker 的原生时间区间修复已通过真实 HTTP、SQLite 与 MySQL 工厂回归。 [Faker 时间区间验收](audits/laravel-rust-v030-delta.md#faker-时间区间)
 
 Eloquent 多选一关系的分组极值和 PostgreSQL 原生 UUID 已通过三库定向验收。可选数据库环境及最终发布组合继续复验。 [关系分组选行验收](audits/laravel-rust-v030-delta.md#关系分组选行)

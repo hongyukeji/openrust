@@ -446,7 +446,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
         let query = R::query_on(&connection);
         let projection = query.qualify_column("*");
         let query = if columns.is_empty() || columns == ["*"] {
-            query.select_relation_columns([projection.as_str()])
+            query.with_relation_projection(&projection)
         } else {
             let columns: Vec<_> = columns
                 .iter()

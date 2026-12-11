@@ -93,14 +93,12 @@ impl<R: Model, J: JoinRow> JoinedQuery<R, J> {
             .source
             .as_ref()
             .map_err(|error| DatabaseError::RelationQuery(error.clone()))?;
-        let query = original.query.clone_query()?.map_relation_query(|query| {
-            let query = if query.has_columns() {
-                query
-            } else {
-                query.select([original.query.qualify_column("*")])
-            };
-            query.add_select(original.columns.iter().map(String::as_str))
-        });
+        let projection = original.query.qualify_column("*");
+        let query = original
+            .query
+            .clone_query()?
+            .with_relation_projection(&projection)
+            .add_select(original.columns.iter().map(String::as_str));
         Ok(JoinedSource {
             query,
             columns: original.columns.clone(),

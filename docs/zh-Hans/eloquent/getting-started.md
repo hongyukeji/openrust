@@ -68,6 +68,8 @@ static ARTICLE: ModelMetadata = ModelMetadata::new("articles")
 
 用 `#[model]` 声明数据库列和关系字段的 Rust 类型。默认表名采用复数蛇形命名，可通过 `table` 指定。`#[column("...")]` 用于重命名列，`#[key]` 用于标注非常规主键。返回声明式模型的查询应选出所有声明列，缺列或类型不匹配会返回查询错误。
 
+声明式模型默认按列名读取模型表或当前别名中的声明列。迁移新增未声明的列时，已预备的 PostgreSQL 模型查询仍返回相同结构。需要在模型属性中读取额外列时，请显式选择该列。
+
 ```rust
 use openrust::database::DatabaseResult;
 use openrust::model::{HasMany, model};

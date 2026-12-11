@@ -388,7 +388,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     pub(super) fn with_relation_projection(mut self, projection: &str) -> Self {
-        self.query = self.query.select_default(projection);
+        self.query = Self::default_model_columns(self.query).select_default(projection);
         self
     }
 
@@ -717,6 +717,22 @@ macro_rules! forward_predicates {
 }
 
 impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
+    fn default_model_columns(query: query::Builder<'connection>) -> query::Builder<'connection> {
+        let columns = M::__declared_columns();
+        if query.has_columns() || query.has_grouping() || columns.is_empty() {
+            return query;
+        }
+        let Some(table) = query.source_qualifier().filter(|table| !table.is_empty()) else {
+            return query;
+        };
+        // 迁移新增列时，已预备的模型查询仍使用相同的结果列。
+        let qualified = columns
+            .iter()
+            .map(|column| format!("{table}.{column}"))
+            .collect::<Vec<_>>();
+        query.select(qualified)
+    }
+
     fn empty(query: query::Builder<'connection>) -> Self {
         Self {
             query,
@@ -1420,17 +1436,21 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
     /// 按顺序追加投影，跳过已经选中的同名列。
     #[must_use]
     pub fn add_select<Kind>(mut self, columns: impl query::IntoSelections<Kind>) -> Self {
+        let columns = columns.into_selections();
+        if columns.iter().any(query::Column::is_scalar_subquery) {
+            self.query = Self::default_model_columns(self.query);
+        }
         self.query = self.query.add_select(columns);
         self
     }
 
-    /// 追加具名子查询，首次选列时一并选取查询来源的全部列。
+    /// 追加具名子查询，首次选列时一并选取模型的默认列。
     pub fn add_select_sub(
         mut self,
         query: &mut query::Builder<'_>,
         alias: &str,
     ) -> DatabaseResult<Self> {
-        self.query = self.query.add_select_sub(query, alias)?;
+        self.query = Self::default_model_columns(self.query).add_select_sub(query, alias)?;
         Ok(self)
     }
 
@@ -2202,7 +2222,7 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
     pub fn get_query(self) -> query::Builder<'connection> {
         let model_table = M::metadata().table;
         let alias = (self.table_name() != model_table).then(|| self.table_name().to_owned());
-        let query = self.query.where_nested(|_| self.predicates);
+        let query = Self::default_model_columns(self.query.where_nested(|_| self.predicates));
         match alias {
             Some(alias) => query.requalify_model_columns(model_table, &alias),
             None => query,
@@ -3419,7 +3439,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         let related = relation
             .get_relation_existence_query(&self.bind_source_connection()?, self.table_name())?;
         let projection = self.qualify_column("*");
-        let parent = self.query.select_default(&projection);
+        let parent = Self::default_model_columns(self.query).select_default(&projection);
         self.query = if matches!(aggregate, RelationAggregate::Exists) {
             let mut related = related.reorder().select([query::Expression::new("1")]);
             self.existence_attributes.insert(alias.clone());
@@ -4526,12 +4546,17 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     async fn get_models_using_transaction(
-        self,
+        mut self,
         mut transaction: Option<&mut crate::database::Transaction>,
         strict: bool,
         fallback_column: Option<query::Column>,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()> + Send,
     ) -> DatabaseResult<Vec<M>> {
+        if let Some(column) = fallback_column
+            && !self.query.has_columns()
+        {
+            self.query = self.query.select([column]);
+        }
         let (query, hydration) = self.into_hydration_query()?;
         if strict
             && transaction
@@ -4540,10 +4565,6 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         {
             return Err(DatabaseError::InvalidQuery("模型Scope切换了事务连接"));
         }
-        let query = match fallback_column {
-            Some(column) if !query.has_columns() => query.select([column]),
-            _ => query,
-        };
         let mut models = hydration.rows(
             query
                 .get_with_transaction(transaction.as_deref_mut())
@@ -5436,19 +5457,17 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         let declared = M::__declared_columns();
         if !declared.is_empty() {
             column.map_identifiers(&|name| *name = self.qualify_column(name));
-            if let query::Column::Identifier(name) = &column {
-                let table = self.table_name();
-                let column_name = name
-                    .strip_prefix(table)
-                    .and_then(|name| name.strip_prefix('.'));
-                if column_name.is_some_and(|name| declared.contains(&name)) {
-                    // 声明式模型水合需要其完整字段，单值结果由访问器从水合模型读取。
-                    column = query::Column::Identifier(format!("{table}.*"));
-                }
-            }
         }
+        // 声明列的访问器可以读取已水合的其他模型字段。
+        let uses_model_columns = matches!(&column, query::Column::Identifier(name)
+            if declared.iter().any(|column| *name == self.qualify_column(column)));
         self.limit(limit)
-            .get_collection_using_transaction(None, false, Some(column), |_, _| Ok(()))
+            .get_collection_using_transaction(
+                None,
+                false,
+                (!uses_model_columns).then_some(column),
+                |_, _| Ok(()),
+            )
             .await
     }
 

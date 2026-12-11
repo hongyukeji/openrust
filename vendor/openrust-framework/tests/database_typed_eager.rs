@@ -4858,6 +4858,22 @@ async fn exercise_declared_column_projections(connection: &Connection) -> Databa
     let plays = ProjectionTrack::plays;
     let label = ProjectionTrack::label;
     let recorded = ProjectionTrack::recorded_at;
+
+    let read = || query().from("projection_tracks as tracks").find_or_fail(1);
+    let before = read().await?;
+    assert_eq!(before.plays, Some(5));
+    connection
+        .statement(
+            "ALTER TABLE case_projection_tracks ADD COLUMN rollout_label VARCHAR(40) DEFAULT 'new'",
+            &[],
+        )
+        .await?;
+    let after = read().await?;
+    assert_eq!(after.plays, before.plays);
+    assert_eq!(after.get_attribute("rollout_label"), None);
+    let widened = query().select(["*"]).find_or_fail(1).await?;
+    assert_eq!(widened.get_attribute("rollout_label"), Some(&"new".into()));
+
     let ids = |condition| async move {
         let models = query()
             .filter(condition)

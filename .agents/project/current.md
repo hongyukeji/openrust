@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，声明式模型按名读取默认列，在线添加列后的模型读取及显式投影已通过 SQLite、PostgreSQL 和 MySQL，并经实际 HTTP 与独立 Artisan 复验。 [声明式模型投影验收](audits/laravel-rust-v030-delta.md#声明式模型的默认投影)
+
 2026-12-11，Faker 的 `between`、`past` 和 `future` 已通过真实 HTTP 验收，覆盖带小数秒的应用时钟和亚秒区间。SQLite 与 MySQL 模型工厂回归通过。 [Faker 时间区间验收](audits/laravel-rust-v030-delta.md#faker-时间区间)
 
 2026-12-11，Eloquent 多选一关系的分组选行通过 SQLite、PostgreSQL 和 MySQL 定向验收，覆盖直接、多态、穿透以及 PostgreSQL 原生 UUID 的实际模型读取。 [关系分组选行验收](audits/laravel-rust-v030-delta.md#关系分组选行)

@@ -2506,17 +2506,17 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
     ) -> DatabaseResult<Builder<'static, R>> {
         let connection = self.keys.connection(parent)?;
         let query = R::query_on(&connection);
-        let columns = if columns.is_empty() || columns == ["*"] {
-            vec![query.qualify_column("*")]
+        let query = if columns.is_empty() || columns == ["*"] {
+            let projection = query.qualify_column("*");
+            query.with_relation_projection(&projection)
         } else {
-            columns
+            let columns = columns
                 .iter()
                 .map(|column| query.qualify_column(column))
-                .collect()
+                .collect::<Vec<_>>();
+            query.select_relation_columns(columns)
         };
-        let query = self
-            .keys
-            .configure(query.select_relation_columns(columns.iter().map(String::as_str)))?;
+        let query = self.keys.configure(query)?;
         let related = query.qualify_column(self.keys.related);
         let pivot_key = format!("{}.{}", self.pivot.table, self.pivot.related);
         let owner = format!("{}.{}", self.pivot.table, self.pivot.foreign);

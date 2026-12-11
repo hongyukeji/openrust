@@ -68,6 +68,8 @@ static ARTICLE: ModelMetadata = ModelMetadata::new("articles")
 
 使用 `#[model]` 宣告資料庫欄位和關聯欄位的 Rust 型別。預設資料表名稱採複數蛇形命名，可透過 `table` 指定。`#[column("...")]` 用於重新命名欄位，`#[key]` 用於標註自訂主鍵。回傳宣告式模型的查詢應選取所有已宣告欄位，缺少欄位或型別不符會回傳查詢錯誤。
 
+宣告式模型預設按欄名讀取模型資料表或目前別名中的宣告欄位。遷移新增未宣告的欄位時，已預備的 PostgreSQL 模型查詢仍傳回相同結構。若要在模型屬性中讀取額外欄位，請明確選取該欄位。
+
 ```rust
 use openrust::database::DatabaseResult;
 use openrust::model::{HasMany, model};

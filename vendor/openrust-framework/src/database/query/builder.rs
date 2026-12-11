@@ -736,7 +736,7 @@ impl Column {
         }
     }
 
-    fn is_scalar_subquery(&self) -> bool {
+    pub(in crate::database) fn is_scalar_subquery(&self) -> bool {
         let Self::Computed(ComputedColumn(operation)) = self else {
             return false;
         };
@@ -1376,6 +1376,10 @@ impl<'connection> Builder<'connection> {
 
     pub(in crate::database) fn has_columns(&self) -> bool {
         !self.columns.is_empty()
+    }
+
+    pub(in crate::database) fn has_grouping(&self) -> bool {
+        !self.groups.is_empty() || !self.havings.is_empty()
     }
 
     /// 返回显式选择的列名和原始表达式，顺序与投影一致。
@@ -2705,7 +2709,7 @@ impl<'connection> Builder<'connection> {
 
     async fn count_result_rows(mut self, model_projection: bool) -> DatabaseResult<u64> {
         self.prepare_execution()?;
-        let grouped = !self.groups.is_empty() || !self.havings.is_empty();
+        let grouped = self.has_grouping();
         let paged = self.get_limit().is_some() || self.get_offset().is_some();
         let distinct = !matches!(self.distinct, Distinct::None);
         let locked = self.has_aggregate_lock()?;
