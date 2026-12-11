@@ -82,6 +82,8 @@ In tests, the exception fake also records recoverable reports. `report(error)` c
 
 ### Panics during a request {#http-panics}
 
+Debug responses show Cargo dependency locations relative to the package or Git checkout. Typed report callbacks can still read the original source path.
+
 The HTTP kernel turns an unwinding panic in a handler or middleware into a reportable `openrust::errors::Panic` and a 500 response. In debug mode, the negotiated JSON response includes the panic location when available. Production responses keep the message and source location private. Use a typed report callback to inspect the source location:
 
 ```rust

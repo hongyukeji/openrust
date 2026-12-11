@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，依赖错误位置已通过 Windows 原生路径测试和实际应用 HTTP 诊断回归。 [依赖错误位置验收](audits/laravel-rust-v030-delta.md#依赖错误位置)
+
 2026-12-11，SES v2 发件人显示名已通过实际 AWS SDK、独立 Artisan 和回环服务验收。AWS 托管投递随发布复验。 [SES v2 发件人验收](audits/laravel-rust-v030-delta.md#ses-v2-发件人显示名)
 
 2026-12-11，URL 校验拒绝域名空标签并接受单个末尾根点，已通过实际 HTTP、经典规则和字符串助手验收。 [URL 域名验收](audits/laravel-rust-v030-delta.md#url-域名空标签)

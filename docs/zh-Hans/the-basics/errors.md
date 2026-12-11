@@ -82,6 +82,8 @@ pub(crate) fn recover_report() -> &'static str {
 
 ### HTTP 请求中的 panic {#http-panics}
 
+调试响应中的 Cargo 依赖位置从包目录或 Git 检出目录开始显示。类型化报告回调可读取原始源码路径。
+
 处理器或中间件的 panic 展开到 HTTP 内核时，内核将其转换成可报告的 `openrust::errors::Panic`，并返回 500。调试模式下，协商出的 JSON 响应会显示可用的 panic 位置。生产响应隐藏诊断消息和源码位置。通过类型化报告回调可读取源码位置。
 
 ```rust

@@ -10,6 +10,7 @@ use crate::{
     support::{
         escape_html,
         facades::{App, Vite},
+        source_path::display_source_path,
     },
     view::ViewException,
 };
@@ -58,11 +59,12 @@ impl<'a> Diagnostics<'a> {
         [("causes", json!(self.causes))]
             .into_iter()
             .chain(self.kind.into_iter().map(|kind| ("error", json!(kind))))
-            .chain(
-                self.location
-                    .into_iter()
-                    .flat_map(|(file, line)| [("file", json!(file)), ("line", json!(line))]),
-            )
+            .chain(self.location.into_iter().flat_map(|(file, line)| {
+                [
+                    ("file", json!(display_source_path(file))),
+                    ("line", json!(line)),
+                ]
+            }))
     }
 
     pub(super) fn page(&self, request: &Request, status: StatusCode, message: &str) -> String {
@@ -219,7 +221,7 @@ fn source_panel(
         .and_then(|base| file.strip_prefix(base).ok())
         .unwrap_or(file);
     write!(page, "<h2>{label}</h2><p><code>").expect("写入字符串");
-    escape_html(page, &shown.to_string_lossy());
+    escape_html(page, display_source_path(&shown.to_string_lossy()));
     if let Some(line) = line {
         write!(page, ":{line}").expect("写入字符串");
     }

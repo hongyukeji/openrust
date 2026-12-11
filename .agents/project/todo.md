@@ -218,6 +218,8 @@ PostgreSQL ULID 列定义、绑定查询的主键与唯一索引计划，以及 
 
 SES v2 发件人显示名已通过实际 AWS SDK 和独立 Artisan 的回环协议验收。托管投递仍需发布环境的授权凭据与已验证发件身份。 [SES v2 发件人验收](audits/laravel-rust-v030-delta.md#ses-v2-发件人显示名)
 
+依赖错误位置已通过 Windows 路径测试和应用 HTTP 验收。Windows 端到端组合纳入 REL-V01。 [依赖错误位置验收](audits/laravel-rust-v030-delta.md#依赖错误位置)
+
 ### 5. LR-05 可选扩展
 
 - [ ] **依赖与范围**。依赖 LR-01 的包发现与资源发布。分别用 LR-02 的身份和 HTTP、LR-03 的模型和搜索、LR-04 的上下文和广播／队列契约支撑相应包。第一轮处理 Reverb、Scout、Pennant、Socialite，其余扩展按[专项优先级](#专项开发优先级)及各自账本收口。

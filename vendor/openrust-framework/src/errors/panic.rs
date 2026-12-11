@@ -61,14 +61,7 @@ pub struct PanicLocation {
 
 impl fmt::Display for PanicLocation {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let file = self.file.split_once("/registry/src/").map_or_else(
-            || {
-                self.file
-                    .split_once("/git/checkouts/")
-                    .map_or(self.file.as_str(), |(_, path)| path)
-            },
-            |(_, path)| path.split_once('/').map_or(path, |(_, file)| file),
-        );
+        let file = crate::support::source_path::display_source_path(&self.file);
         write!(formatter, "{file}:{}:{}", self.line, self.column)
     }
 }

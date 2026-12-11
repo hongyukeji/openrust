@@ -61,7 +61,7 @@
 | [`2386c07e`](https://github.com/laravel/rust-framework/commit/2386c07eddd286b322e14160cfc50ecf9fe2c662) | Select a model's columns by name, so an added column doesn't break prepared statements (#886) | 三库定向已验收 | [声明式模型的默认投影](#声明式模型的默认投影)覆盖在线增加列、显式通配投影和分组查询。 |
 | [`e46420be`](https://github.com/laravel/rust-framework/commit/e46420bec307ee62b08d01850a7557fdcf740a71) | Support Inertia DevTools in local applications (#892) | 待核对 |  |
 | [`944251ef`](https://github.com/laravel/rust-framework/commit/944251efc7aa8bc86edf76efe6ee403fca2b5c82) | Run fallbacks only for GET and HEAD, and register the API fallback (#890) | WSL2 定向已验收 | [后备路由和 API 错误验收](#后备路由和-api-错误)。 |
-| [`56caf1ae`](https://github.com/laravel/rust-framework/commit/56caf1ae636d54c9fe3435d52d225a66e9a998ce) | Shorten dependency error locations on Windows (#907) | 待核对 |  |
+| [`56caf1ae`](https://github.com/laravel/rust-framework/commit/56caf1ae636d54c9fe3435d52d225a66e9a998ce) | Shorten dependency error locations on Windows (#907) | Windows 路径与 HTTP 已验收 | [依赖错误位置](#依赖错误位置)覆盖 Cargo 注册表、Git 检出及 JSON／HTML 诊断。 |
 | [`696ce0e3`](https://github.com/laravel/rust-framework/commit/696ce0e39e250101369b8f964267610471964355) | Reject URLs with empty host labels (#759) | HTTP 定向已验收 | [URL 域名空标签](#url-域名空标签)覆盖经典规则、声明式输入和字符串助手。 |
 | [`acd419fc`](https://github.com/laravel/rust-framework/commit/acd419fc15a88666abf19b2eb6d954063c78cdbc) | Don't start an empty line when word wrapping a leading or repeated space (#515) | 待核对 |  |
 | [`e8d4bb19`](https://github.com/laravel/rust-framework/commit/e8d4bb19f2340a00d499ca5d8c3a4057b1a238f8) | Require sqlx 0.9.1, so a select * keeps working after a column is added | 待核对 |  |
@@ -847,6 +847,12 @@ Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openr
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature。运行 `cargo test --locked --offline -p openrust-framework --test mail_notifications --no-run` 后，经构建守卫执行三个邮件回归。独立 Artisan 使用实际 AWS SDK 向回环服务发出请求，断言 JSON 省略 `FromEmailAddress`、MIME 保留完整发件人头，并核对授权 ARN、退信地址、盲抄送及回执。SES v1、其他邮件适配器与 MIME 组合定向回归同时通过。三语站点构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/ses-sender-v030`。AWS 托管服务的投递结果纳入发布验收。
 
 实现提交 `069b5e76d09024b896c2ce43567beb8b35809d50` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 依赖错误位置
+
+基于 `584789b0db7c089d73bb5da4f131c25a7e1ef13c` 对照 `56caf1ae`。Cargo 注册表与 Git 检出的路径识别支持正斜杠和 Windows 反斜杠。panic 文本与调试响应的 JSON 和 HTML 源码位置共用显示规则。报告回调和源码读取保留原始位置。常规应用路径沿用原有显示规则。
+
+Windows x86_64 和 WSL2 Linux x86_64 均用 Rust 1.95.0 运行路径解析测试，各 2 项通过。WSL2 执行 `cargo test --locked --offline -p openrust-framework --lib --test http_panic_boundary --test exception_rendering --no-run`，随后经构建守卫运行两套 HTTP 测试，共 12 项通过。应用路由在真实 Serde JSON 依赖中触发 panic，验证调试 JSON 的文件与消息，以及 HTML 的源码位置。三语站点构建与 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/source-path-v030`。Windows 端到端平台验收随 REL-V01 进行。
 
 ## 应用骨架发布差异
 

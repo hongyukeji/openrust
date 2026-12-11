@@ -82,6 +82,8 @@ pub(crate) fn recover_report() -> &'static str {
 
 ### HTTP 請求中的 panic {#http-panics}
 
+除錯回應中的 Cargo 相依套件位置從套件目錄或 Git 簽出目錄開始顯示。型別化回報回呼可讀取完整的原始碼路徑。
+
 處理器或中介層的 panic 展開到 HTTP 核心時，核心將其轉換成可報告的 `openrust::errors::Panic`，並回傳 500。除錯模式下，協商出的 JSON 回應會顯示可用的 panic 位置。正式環境的回應隱藏診斷訊息和原始碼位置。透過型別化報告回呼可讀取原始碼位置。
 
 ```rust

@@ -86,6 +86,11 @@ async fn debug_panics_in_global_and_group_middleware_have_the_actual_origin() {
                 Route::group(RouteGroup::new().middleware_name("panic-group"), |router| {
                     router.get("/group-panic", || "unreachable")?;
                     router.get("/ready", || "available")?;
+                    router.get("/dependency-panic", || {
+                        let mut document = json!(false);
+                        document["child"] = json!(true);
+                        "unreachable"
+                    })?;
                     Ok(())
                 })
             }))
@@ -115,6 +120,23 @@ async fn debug_panics_in_global_and_group_middleware_have_the_actual_origin() {
         assert!(error.location().is_none());
         assert!(error.backtrace().is_some());
     }
+    MakesHttpRequests::get(fixture.app(), "/dependency-panic")
+        .header("accept", "application/json")
+        .await
+        .assert_status(500)
+        .assert_json_path_where("file", |file: String| {
+            let file = file.replace('\\', "/");
+            file.starts_with("serde_json-") && file.ends_with("/src/value/index.rs")
+        })
+        .assert_json_path_where("message", |message: String| {
+            message.starts_with("panic at serde_json-") && message.contains("cannot access key")
+        });
+    MakesHttpRequests::get(fixture.app(), "/dependency-panic")
+        .header("accept", "text/html")
+        .await
+        .assert_status(500)
+        .assert_see_html("<h2>Panic 位置</h2><p><code>serde_json-");
+
     MakesHttpRequests::get(fixture.app(), "/ready")
         .await
         .assert_ok()
