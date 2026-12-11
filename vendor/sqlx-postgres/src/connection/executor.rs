@@ -119,17 +119,6 @@ async fn recv_desc_rows(conn: &mut PgConnection) -> Result<Option<RowDescription
 }
 
 impl PgConnection {
-    /// Fetches the inferred parameter types with an unnamed statement, without executing it.
-    /// The returned types are metadata for encoding another query on this connection.
-    pub async fn describe_unnamed_parameters(
-        &mut self,
-        sql: &str,
-        hints: &[PgTypeInfo],
-    ) -> Result<Vec<PgTypeInfo>, Error> {
-        let (_, metadata) = prepare(self, sql, hints, None, false, false).await?;
-        Ok(metadata.parameters.clone())
-    }
-
     // wait for CloseComplete to indicate a statement was closed
     pub(super) async fn wait_for_close_complete(&mut self, mut count: usize) -> Result<(), Error> {
         // we need to wait for the [CloseComplete] to be returned from the server
@@ -254,7 +243,7 @@ impl PgConnection {
             self.inner.stream.write_msg(Bind {
                 portal: PortalId::UNNAMED,
                 statement,
-                formats: &[PgValueFormat::Binary],
+                formats: &arguments.formats(),
                 num_params,
                 params: &arguments.buffer,
                 result_formats: &[PgValueFormat::Binary],

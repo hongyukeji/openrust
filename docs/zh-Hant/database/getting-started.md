@@ -184,7 +184,7 @@ PgBouncer 交易池使用 `max_prepared_statements=0` 時，在 PostgreSQL URL �
 
 PostgreSQL 根據所在運算式或目標欄位推斷字串、ULID、JSON 和向量參數的 SQL 型別。運算式有型別歧義時，在 SQL 中明確轉換預留位置，例如 `concat($1::text, $2::text)`。
 
-當 PostgreSQL 推斷出 `uuid` 或 `inet` 時，`Connection::query` 和 `query!` 可以繫結 UUID 字串，以及帶選用網路前綴的 IPv4 或 IPv6 位址。啟用 `emulate_prepares` 時，PostgreSQL 透過無名陳述式描述參數型別。
+當 PostgreSQL 推斷出 `uuid` 或 `inet` 時，`Connection::query` 和 `query!` 可以繫結 UUID 字串，以及帶選用網路前綴的 IPv4 或 IPv6 位址。PostgreSQL 也接受 `cidr`、`numeric` 等由 SQL 上下文決定型別的字串值。具名和無名陳述式均可混用文字格式的字串參數與二進位格式的型別化參數。
 
 PostgreSQL 查詢結果可以將文字型別、列舉標籤、`citext`、`json` 和 `jsonb` 解碼為 Rust 的 `String`。UUID 使用 `Uuid` 讀取，精確小數使用 `Decimal`。如需將其他欄位讀取為文字，在 SQL 中轉換結果，例如對 `inet` 欄位使用 `SELECT host::text AS host`。
 

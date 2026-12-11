@@ -19,7 +19,6 @@ pub use json::__query_json;
 pub use json::JsonElement;
 #[doc(hidden)]
 pub use parameter::__query_enum;
-pub(in crate::database) use parameter::PostgresParameter;
 pub use parameter::{QueryParameter, QueryValue};
 #[doc(hidden)]
 pub use row::__decode_enum;
@@ -161,11 +160,7 @@ impl<'a> Query<'a> {
                 query.positional = Some(Vec::new());
                 Self(QueryState::NativePostgres(query))
             }
-            "pgsql" => {
-                let mut query = TypedQuery::<Postgres>::new(source, sql);
-                query.postgres_context_parameters = Some(Vec::new());
-                query.into()
-            }
+            "pgsql" => TypedQuery::<Postgres>::new(source, sql).into(),
             "mysql" | "mariadb" => TypedQuery::<MySql>::new(source, sql).into(),
             "sqlite" => TypedQuery::<Sqlite>::new(source, sql).into(),
             _ => Self::failed(UNSUPPORTED_DRIVER),
@@ -227,27 +222,6 @@ impl<'a> Query<'a> {
         type_name: &'static str,
         visible: bool,
     ) -> Self {
-        if let QueryState::Postgres(query) = &mut self.0
-            && query.positional.is_none()
-            && let Some(parameters) = &mut query.postgres_context_parameters
-        {
-            let shown = visible.then(|| format!("{value:?}"));
-            query.bindings.push(TypedQueryBinding {
-                type_name,
-                value: shown,
-            });
-            match PostgresParameter::new(value) {
-                Ok(parameter) => {
-                    query.postgres_parameter_types.push(parameter.hint.clone());
-                    parameters.push(parameter);
-                }
-                Err(error) if query.arguments.is_ok() => {
-                    query.arguments = Err(sqlx::Error::Encode(error));
-                }
-                Err(_) => {}
-            }
-            return self;
-        }
         let native = matches!(self.0, QueryState::NativePostgres(_));
         if let QueryState::Postgres(query) | QueryState::NativePostgres(query) = &mut self.0
             && let Some(values) = &mut query.positional
@@ -290,6 +264,20 @@ impl<'a> Query<'a> {
             return self;
         }
         dispatch!(&mut self.0, query => query.report_positional = false, _error => {});
+        if let QueryState::Postgres(query) = &self.0 {
+            let count = query.bindings.len();
+            let shown = visible.then(|| format!("{value:?}"));
+            let mut bound = parameter::bind(self, value, false);
+            if let QueryState::Postgres(query) = &mut bound.0
+                && let Some(binding) = query.bindings.get_mut(count)
+            {
+                *binding = TypedQueryBinding {
+                    type_name,
+                    value: shown,
+                };
+            }
+            return bound;
+        }
         parameter::bind(self, value, visible)
     }
 

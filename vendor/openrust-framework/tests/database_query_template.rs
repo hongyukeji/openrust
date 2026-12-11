@@ -592,6 +592,17 @@ async fn exercise_contextual_strings(db: &Connection) -> DatabaseResult<()> {
             .as_deref(),
         Some(plain_host)
     );
+    let bounds = db
+        .query("SELECT $1::cidr::text AS network, $2::numeric::text AS amount, $3::integer + 1 AS next")
+        .bind("2001:db8::/64")
+        .bind("9007199254740993.0100")
+        .bind(6_i32)
+        .select_one()
+        .await?
+        .expect("上下文参数应返回一行");
+    assert_eq!(bounds.try_get::<String>("network")?, "2001:db8::/64");
+    assert_eq!(bounds.try_get::<String>("amount")?, "9007199254740993.0100");
+    assert_eq!(bounds.try_get::<i32>("next")?, 7);
     let mut tx = db.begin_transaction().await?;
     tx.query("CREATE TEMP TABLE contextual_values (id UUID, host INET, label TEXT)")
         .statement()

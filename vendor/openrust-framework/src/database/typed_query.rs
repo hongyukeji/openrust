@@ -60,7 +60,6 @@ pub struct TypedQuery<'a, DB: Database> {
     positional: Option<Vec<Value>>,
     report_positional: bool,
     postgres_parameter_types: Vec<DB::TypeInfo>,
-    postgres_context_parameters: Option<Vec<template::PostgresParameter>>,
     native_postgres_types: Vec<Option<tokio_postgres::types::Type>>,
     caller: &'static Location<'static>,
     force_writer: bool,
@@ -106,7 +105,6 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
             positional: None,
             report_positional: false,
             postgres_parameter_types: Vec::new(),
-            postgres_context_parameters: None,
             native_postgres_types: Vec::new(),
             caller: Location::caller(),
             force_writer: false,
@@ -563,7 +561,6 @@ where
             let sql = self.sql.as_str();
             let bindings = diagnostic_bindings(self.report_positional, self.positional.as_deref(), &self.bindings);
             let postgres_values = (DB::NAME == sqlx::Postgres::NAME).then_some(self.positional.as_deref()).flatten();
-            let postgres_context = postgres_context::<DB>(&self.postgres_context_parameters, &self.postgres_parameter_types);
             let read = !self.force_writer;
             connection.run_before_executing(sql, bindings, transaction.as_deref_mut()).await?;
             let arguments = self.arguments.map_err(DatabaseError::driver("bind typed cursor"))?;
@@ -585,8 +582,6 @@ where
                 let transaction = transaction.as_deref_mut().expect("游标已加入事务");
                 let cursor_bindings = if let Some(values) = postgres_values {
                     Some(CursorBindings::Dynamic(Bindings::Positional(values)))
-                } else if let Some(context) = postgres_context {
-                    Some(CursorBindings::Contextual(execution_sql.clone(), context))
                 } else {
                     (&arguments as &dyn Any).downcast_ref::<sqlx::postgres::PgArguments>()
                         .map(|arguments| CursorBindings::Native(arguments.clone()))
@@ -620,7 +615,7 @@ where
             let resumable = transaction.is_some();
             let savepoint = physical.begin_postgres_test_statement().await?;
             let prepared = prepare_compiled_postgres::<DB>(
-                &mut physical, execution_sql, sql, (postgres_values, postgres_context), arguments, true,
+                &mut physical, execution_sql, sql, postgres_values, arguments, true,
             ).await;
             let result = match prepared {
                 Ok((execution_sql, arguments)) => {
@@ -726,10 +721,6 @@ where
         let postgres_values = (DB::NAME == sqlx::Postgres::NAME)
             .then_some(self.positional.as_deref())
             .flatten();
-        let postgres_context = postgres_context::<DB>(
-            &self.postgres_context_parameters,
-            &self.postgres_parameter_types,
-        );
         connection
             .run_before_executing(sql, bindings, transaction.as_deref_mut())
             .await?;
@@ -776,7 +767,7 @@ where
                             &mut physical,
                             execution_sql.clone(),
                             sql,
-                            (postgres_values, postgres_context),
+                            postgres_values,
                             arguments,
                             self.prepared,
                         )
@@ -865,18 +856,10 @@ async fn prepare_compiled_postgres<DB: Database>(
     physical: &mut PhysicalConnection,
     execution_sql: SqlStr,
     sql: &str,
-    (values, context): (Option<&[Value]>, Option<PostgresContext<'_>>),
+    values: Option<&[Value]>,
     mut arguments: DB::Arguments,
     prepared: bool,
 ) -> DatabaseResult<(SqlStr, DB::Arguments)> {
-    if let Some(context) = context {
-        *(&mut arguments as &mut dyn Any)
-            .downcast_mut::<sqlx::postgres::PgArguments>()
-            .expect("上下文参数使用 PostgreSQL 驱动") = physical
-            .encode_postgres_context(execution_sql.clone(), context)
-            .await?;
-        return Ok((execution_sql, arguments));
-    }
     let Some(values) = values else {
         return Ok((execution_sql, arguments));
     };
@@ -887,22 +870,6 @@ async fn prepare_compiled_postgres<DB: Database>(
         .downcast_mut::<sqlx::postgres::PgArguments>()
         .expect("已编译的绑定使用 PostgreSQL 驱动") = positional;
     Ok((sqlx::AssertSqlSafe(sql).into_sql_str(), arguments))
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct PostgresContext<'a> {
-    pub(super) parameters: &'a [template::PostgresParameter],
-    pub(super) hints: &'a [sqlx::postgres::PgTypeInfo],
-}
-
-fn postgres_context<'a, DB: Database>(
-    parameters: &'a Option<Vec<template::PostgresParameter>>,
-    hints: &'a Vec<DB::TypeInfo>,
-) -> Option<PostgresContext<'a>> {
-    Some(PostgresContext {
-        parameters: parameters.as_deref().filter(|values| !values.is_empty())?,
-        hints: (hints as &dyn Any).downcast_ref::<Vec<sqlx::postgres::PgTypeInfo>>()?,
-    })
 }
 
 async fn start_cursor_notification(

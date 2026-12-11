@@ -12,7 +12,7 @@
 
 2026-12-11，Inertia 本地 DevTools 通过回环 HTTP、三语文档和官方 Chrome 扩展面板验收。面板展示首访及局部刷新属性和具名路由，导出保留父批次和访问 ID。 [DevTools 验收](audits/laravel-rust-v030-delta.md#inertia-本地-devtools)
 
-2026-12-11，PostgreSQL 模拟预备模式的 UUID 和 INET 自动参数编码通过直连及 PgBouncer 事务池验收，其他上下文二进制类型继续核对。 [参数绑定验收](audits/laravel-rust-v030-delta.md#模拟预备模式的-uuid-和-inet)
+2026-12-11，PostgreSQL 上下文字符串及类型化参数共用查询，CIDR、精确 NUMERIC、UUID、INET 和二进制整数通过直连和 PgBouncer 事务池验收。 [参数绑定验收](audits/laravel-rust-v030-delta.md#postgresql-混合格式参数)
 
 2026-12-11，原生字符串的缩写单复数与重复空格换行已通过应用 HTTP、19 项字符串回归和三语文档验收。 [原生字符串验收](audits/laravel-rust-v030-delta.md#原生字符串的缩写与换行)
 

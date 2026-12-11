@@ -7,11 +7,11 @@ use std::{
 use bigdecimal::BigDecimal;
 use serde_json::Value as Json;
 use sqlx::{
-    Arguments as _, Database, Encode, MySql, Postgres, Sqlite, Type,
+    Database, Encode, MySql, Postgres, Sqlite, Type,
     encode::IsNull,
     error::BoxDynError,
-    postgres::{PgArgumentBuffer, PgArguments, PgTypeInfo, PgTypeKind, types::Oid},
-    types::{Json as SqlJson, ipnet::IpNet},
+    postgres::{PgArgumentBuffer, PgTypeInfo, types::Oid},
+    types::Json as SqlJson,
 };
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 use ulid::Ulid;
@@ -344,6 +344,21 @@ fn uuid_text(value: Option<Uuid>) -> Option<String> {
 #[derive(Clone, Debug)]
 struct PgInferred<T>(T);
 
+#[derive(Debug)]
+struct PgText<T>(T);
+
+impl<T> Type<Postgres> for PgText<T> {
+    fn type_info() -> PgTypeInfo {
+        PgTypeInfo::with_oid(Oid(0))
+    }
+}
+
+impl<T: AsRef<str>> Encode<'_, Postgres> for PgText<T> {
+    fn encode_by_ref(&self, buffer: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
+        buffer.write_text_argument(self.0.as_ref())
+    }
+}
+
 impl<T> Type<Postgres> for PgInferred<T> {
     fn type_info() -> PgTypeInfo {
         // OID 0 让服务器按表达式或列的类型推断参数。
@@ -380,95 +395,6 @@ impl<T: AsRef<[f32]>> Encode<'_, Postgres> for PgVector<T> {
             buffer.extend_from_slice(&component.to_be_bytes());
         }
         Ok(IsNull::No)
-    }
-}
-
-type PostgresEncoder =
-    dyn Fn(&mut PgArguments, Option<&PgTypeInfo>) -> Result<(), BoxDynError> + Send + Sync;
-
-pub(in crate::database) struct PostgresParameter {
-    pub(super) hint: PgTypeInfo,
-    pub(in crate::database) needs_context: bool,
-    encoder: Box<PostgresEncoder>,
-}
-
-impl PostgresParameter {
-    fn typed<T>(value: T) -> Self
-    where
-        T: for<'v> Encode<'v, Postgres> + Type<Postgres> + Clone + Send + Sync + 'static,
-    {
-        Self {
-            hint: value.produces().unwrap_or_else(T::type_info),
-            needs_context: false,
-            encoder: Box::new(move |arguments, _| arguments.add(value.clone())),
-        }
-    }
-
-    pub(super) fn new(value: QueryValue<'_>) -> Result<Self, BoxDynError> {
-        Ok(match value {
-            QueryValue::Bool(value) => Self::typed(value),
-            QueryValue::SmallInteger(value) => Self::typed(value),
-            QueryValue::Integer(value) => Self::typed(value),
-            QueryValue::BigInteger(value) => Self::typed(value),
-            QueryValue::Unsigned(value) => Self::typed(value.map(i64::try_from).transpose()?),
-            QueryValue::Float(value) => Self::typed(value),
-            QueryValue::Double(value) => Self::typed(value),
-            QueryValue::Text(Some(value)) => {
-                let value = value.to_owned();
-                Self {
-                    hint: PgTypeInfo::with_oid(Oid(0)),
-                    needs_context: true,
-                    encoder: Box::new(move |arguments, kind| {
-                        let mut kind = kind;
-                        while let Some(PgTypeKind::Domain(base)) = kind.map(PgTypeInfo::kind) {
-                            kind = Some(base);
-                        }
-                        match kind.and_then(PgTypeInfo::oid) {
-                            oid if oid == <Uuid as Type<Postgres>>::type_info().oid() => {
-                                arguments.add(PgInferred(Uuid::parse_str(&value)?))
-                            }
-                            oid if oid == <IpNet as Type<Postgres>>::type_info().oid() => arguments
-                                .add(PgInferred(
-                                    value
-                                        .parse::<IpNet>()
-                                        .or_else(|_| value.parse::<IpAddr>().map(IpNet::from))?,
-                                )),
-                            _ => arguments.add(PgInferred(value.as_str())),
-                        }
-                    }),
-                }
-            }
-            QueryValue::Text(None) => Self::typed(None::<PgInferred<String>>),
-            QueryValue::OwnedText(value) => Self::typed(value),
-            QueryValue::Ulid(value) | QueryValue::Enum(value) => Self::typed(value.map(PgInferred)),
-            QueryValue::Bytes(value) => Self::typed(value.map(<[u8]>::to_vec)),
-            QueryValue::Json(value) => {
-                Self::typed(value.map(|value| PgInferred(SqlJson(value.into_owned()))))
-            }
-            QueryValue::RawJson(value) => Self::typed(PgInferred(SqlJson(value.0))),
-            QueryValue::Decimal(value) => Self::typed(value),
-            QueryValue::Date(value) => Self::typed(value),
-            QueryValue::Time(value) => Self::typed(value),
-            QueryValue::DateTime(value) => Self::typed(value),
-            QueryValue::Timestamp(value) => Self::typed(value),
-            QueryValue::Uuid(value) => Self::typed(value),
-            QueryValue::Vector(value) => {
-                if let Some(components) = value {
-                    validate_components(components)?;
-                    u16::try_from(components.len())?;
-                }
-                Self::typed(value.map(|value| PgVector(value.to_vec())))
-            }
-            QueryValue::Invalid(error) => return Err(error),
-        })
-    }
-
-    pub(in crate::database) fn encode(
-        &self,
-        arguments: &mut PgArguments,
-        kind: Option<&PgTypeInfo>,
-    ) -> Result<(), BoxDynError> {
-        (self.encoder)(arguments, kind)
     }
 }
 
@@ -547,9 +473,9 @@ pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>, visible: bool) -
     match query.0 {
         QueryState::NativePostgres(_) => unreachable!("原生查询使用中立参数"),
         QueryState::Postgres(query) => match value {
-            QueryValue::Text(value) => bind_value(query, value.map(PgInferred), visible),
+            QueryValue::Text(value) => bind_value(query, value.map(PgText), visible),
             QueryValue::Ulid(value) | QueryValue::Enum(value) => {
-                bind_value(query, value.map(PgInferred), visible)
+                bind_value(query, value.map(PgText), visible)
             }
             QueryValue::Json(value) => bind_value(
                 query,

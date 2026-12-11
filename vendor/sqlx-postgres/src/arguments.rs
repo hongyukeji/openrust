@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::fmt::{self, Write};
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
@@ -5,7 +6,7 @@ use std::sync::Arc;
 use crate::encode::{Encode, IsNull};
 use crate::error::Error;
 use crate::types::Type;
-use crate::{PgConnection, PgTypeInfo, Postgres};
+use crate::{PgConnection, PgTypeInfo, PgValueFormat, Postgres};
 
 pub(crate) use sqlx_core::arguments::Arguments;
 use sqlx_core::error::BoxDynError;
@@ -26,6 +27,7 @@ pub struct PgArgumentBuffer {
 
     // Number of arguments
     count: usize,
+    text_arguments: Vec<usize>,
 
     // Whenever an `Encode` impl needs to defer some work until after we resolve parameter types
     // it can use `patch`.
@@ -76,6 +78,17 @@ pub struct PgArguments {
 }
 
 impl PgArguments {
+    pub(crate) fn formats(&self) -> Cow<'static, [PgValueFormat]> {
+        if self.buffer.text_arguments.is_empty() {
+            return Cow::Borrowed(&[PgValueFormat::Binary]);
+        }
+        let mut formats = vec![PgValueFormat::Binary; self.buffer.count];
+        for &index in &self.buffer.text_arguments {
+            formats[index] = PgValueFormat::Text;
+        }
+        Cow::Owned(formats)
+    }
+
     pub(crate) fn add<'q, T>(&mut self, value: T) -> Result<(), BoxDynError>
     where
         T: Encode<'q, Postgres> + Type<Postgres>,
@@ -158,6 +171,17 @@ impl Arguments for PgArguments {
 }
 
 impl PgArgumentBuffer {
+    /// Write a top-level argument as PostgreSQL text. Use only from the
+    /// argument's own encoder, never for an element of a binary array or record.
+    pub fn write_text_argument(&mut self, value: &str) -> Result<IsNull, BoxDynError> {
+        if value.contains('\0') {
+            return Err("PostgreSQL text arguments cannot contain NUL".into());
+        }
+        self.text_arguments.push(self.count);
+        self.extend_from_slice(value.as_bytes());
+        Ok(IsNull::No)
+    }
+
     pub(crate) fn encode<'q, T>(&mut self, value: T) -> Result<(), BoxDynError>
     where
         T: Encode<'q, Postgres>,
@@ -228,6 +252,7 @@ impl PgArgumentBuffer {
             count: *count,
             patches_length: patches.len(),
             type_holes_length: hole_offsets.len(),
+            text_arguments_length: self.text_arguments.len(),
         }
     }
 
@@ -238,6 +263,7 @@ impl PgArgumentBuffer {
             count,
             patches_length,
             type_holes_length,
+            text_arguments_length,
         }: PgArgumentBufferSnapshot,
     ) {
         self.buffer.truncate(buffer_length);
@@ -245,6 +271,7 @@ impl PgArgumentBuffer {
         self.patches.truncate(patches_length);
         self.hole_offsets.truncate(type_holes_length);
         self.hole_types.truncate(type_holes_length);
+        self.text_arguments.truncate(text_arguments_length);
     }
 }
 
@@ -253,6 +280,7 @@ struct PgArgumentBufferSnapshot {
     count: usize,
     patches_length: usize,
     type_holes_length: usize,
+    text_arguments_length: usize,
 }
 
 impl Deref for PgArgumentBuffer {
