@@ -13,6 +13,7 @@ pub struct InputAliases {
     renamed: BTreeMap<String, String>,
     confirmations: BTreeMap<String, TypedConfirmation>,
     record_plain_confirmations: bool,
+    pub(super) indexed_lists: bool,
     path: Vec<String>,
 }
 
@@ -119,6 +120,17 @@ impl InputAliases {
                 visit(item, self);
                 self.path.pop();
             }
+        } else if self.indexed_lists
+            && let Some(items) = value.as_object_mut()
+            && items
+                .keys()
+                .all(|key| super::form_value::list_index(key).is_some())
+        {
+            for (key, item) in items {
+                self.path.push(key.clone());
+                visit(item, self);
+                self.path.pop();
+            }
         }
     }
 
@@ -210,6 +222,7 @@ impl InputAliases {
                 .filter_map(|(field, confirmation)| Some((relative(field)?, confirmation.clone())))
                 .collect(),
             record_plain_confirmations: self.record_plain_confirmations,
+            indexed_lists: self.indexed_lists,
             path: Vec::new(),
         }
     }

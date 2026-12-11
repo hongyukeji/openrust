@@ -153,7 +153,7 @@ impl Request {
                 }
                 None => Vec::new(),
             };
-            data.normalize_aliases::<T>();
+            data.normalize_aliases::<T>(!json);
             let errors = decode_errors(self, data, rules, &form, failures).await?;
             if !errors.is_empty() {
                 let error = ValidationException::new(errors).for_form(form);
@@ -181,7 +181,7 @@ impl Request {
                 {
                     data.enable_plain_confirmations();
                 }
-                data.normalize_aliases::<T>();
+                data.normalize_aliases::<T>(!json);
                 // 规则读取已解码的已提交字段，同时保留确认字段等辅助输入及缺失语义。
                 data.overlay_projection(input.validation_data()?)?;
                 run(self, data, rules, &form).await?;
@@ -208,7 +208,7 @@ impl Request {
                     &numbers,
                 );
                 failures.extend(unknown);
-                data.normalize_aliases::<T>();
+                data.normalize_aliases::<T>(!json);
                 if let Some(partial) = partial {
                     // 解码未完成时，只从动态规则读取应当隐藏的密码路径。
                     if let Ok(rules) = partial

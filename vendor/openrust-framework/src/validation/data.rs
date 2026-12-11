@@ -90,6 +90,17 @@ struct ProjectionMetadata {
     json_fields: BTreeMap<Vec<String>, JsonConditionMatcher>,
 }
 
+impl ProjectionMetadata {
+    fn record_count(&mut self, segments: &[String], count: usize) {
+        if let Ok(field) = segments
+            .iter()
+            .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
+        {
+            self.counts.insert(field, count);
+        }
+    }
+}
+
 impl std::fmt::Debug for ProjectionMetadata {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ProjectionMetadata")
@@ -288,6 +299,7 @@ impl Data {
             metadata: &mut ProjectionMetadata,
             failed: &[Vec<String>],
             json_fields: &BTreeMap<Vec<String>, JsonConditionMatcher>,
+            indexed_lists: bool,
         ) {
             if failed.iter().any(|failed| failed == path) {
                 return;
@@ -316,7 +328,15 @@ impl Data {
                     for (key, value) in projected {
                         if let Some(submitted) = raw.get_mut(&key) {
                             path.push(key);
-                            merge(submitted, value, path, metadata, failed, json_fields);
+                            merge(
+                                submitted,
+                                value,
+                                path,
+                                metadata,
+                                failed,
+                                json_fields,
+                                indexed_lists,
+                            );
                             path.pop();
                         } else if failed.is_empty()
                             && !value.is_null()
@@ -331,20 +351,54 @@ impl Data {
                 }
                 // 集合解码可能去重或改变顺序，不能按位置合并含有占位值的序列。
                 (_, _) if has_failed_child() => {}
+                (raw @ Value::Object(_), Value::Array(projected))
+                    if indexed_lists
+                        && let Some(fields) = raw.as_object()
+                        && let Some(order) = super::form_value::list_indices(fields) =>
+                {
+                    if order.len() == projected.len() {
+                        let mut fields = raw
+                            .as_object_mut()
+                            .expect("已匹配数字键对象")
+                            .iter_mut()
+                            .collect::<Vec<_>>();
+                        for (position, value) in order.into_iter().zip(projected) {
+                            let (key, submitted) = &mut fields[position];
+                            path.push((*key).clone());
+                            merge(
+                                submitted,
+                                value,
+                                path,
+                                metadata,
+                                failed,
+                                json_fields,
+                                indexed_lists,
+                            );
+                            path.pop();
+                        }
+                    } else {
+                        metadata.record_count(path, order.len());
+                        *raw = Value::Array(projected);
+                    }
+                }
                 (Value::Array(raw), Value::Array(projected)) if raw.len() == projected.len() => {
                     for (index, (submitted, value)) in raw.iter_mut().zip(projected).enumerate() {
                         path.push(index.to_string());
-                        merge(submitted, value, path, metadata, failed, json_fields);
+                        merge(
+                            submitted,
+                            value,
+                            path,
+                            metadata,
+                            failed,
+                            json_fields,
+                            indexed_lists,
+                        );
                         path.pop();
                     }
                 }
                 (raw @ Value::Array(_), Value::Array(projected)) => {
-                    if let Some(submitted) = raw.as_array()
-                        && let Ok(field) = path
-                            .iter()
-                            .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
-                    {
-                        metadata.counts.insert(field, submitted.len());
+                    if let Some(submitted) = raw.as_array() {
+                        metadata.record_count(path, submitted.len());
                     }
                     *raw = Value::Array(projected);
                 }
@@ -374,6 +428,7 @@ impl Data {
             &mut metadata,
             failed,
             &json_fields,
+            self.aliases.indexed_lists,
         );
         self.replace_input(updated)?;
         json_fields.retain(|field, _| {
@@ -459,8 +514,9 @@ impl Data {
         Ok(Some(decoded))
     }
 
-    pub(super) fn normalize_aliases<T: Validate>(&mut self) {
+    pub(super) fn normalize_aliases<T: Validate>(&mut self, indexed_lists: bool) {
         self.remember_submission();
+        self.aliases.indexed_lists = indexed_lists;
         if let Some(fields) = Arc::make_mut(&mut self.input).as_object_mut() {
             T::normalize_input_aliases(fields, &mut self.aliases);
         }

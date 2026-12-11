@@ -8,7 +8,7 @@ use crate::http::UploadedFile;
 use super::{
     Data, Validate, ValidationError, ValidationResult,
     decoded_input::{
-        DecodeFailure, decode_custom, decode_declared_json, decode_detailed, failed_decode,
+        DecodeFailure, decode_custom, decode_declared_json, decode_form, failed_form_decode,
         json_failure,
     },
     error_budget::{MAX_ERROR_BYTES, MAX_FAILED_FIELDS},
@@ -159,7 +159,7 @@ impl InputProbe {
                 decode_declared_json::<T>(value, &self.numbers, &self.prefix)
             } else {
                 let input = self.form_input(value);
-                decode_detailed::<T, _>(input)
+                decode_form::<T>(input, value)
             };
             let Err(mut failure) = result else {
                 return;
@@ -245,7 +245,7 @@ impl InputProbe {
                     }
                 } else {
                     decode_custom(probe.form_input(value), form_decoder, |path, error| {
-                        failed_decode(path, &error.to_string())
+                        failed_form_decode(path, &error.to_string(), value)
                     })
                 };
                 if let Err(mut failure) = result {
@@ -271,6 +271,19 @@ impl InputProbe {
                 self.remaining -= 1;
                 let index = index.to_string();
                 self.at_field(&index, &index, |probe| inspect(item, probe));
+            }
+        } else if !self.json
+            && let Some(items) = value.as_object()
+            && let Some(order) = super::form_value::list_indices(items)
+        {
+            let entries = items.iter().collect::<Vec<_>>();
+            for position in order {
+                if !self.available() {
+                    break;
+                }
+                self.remaining -= 1;
+                let (key, item) = entries[position];
+                self.at_field(key, key, |probe| inspect(item, probe));
             }
         }
     }

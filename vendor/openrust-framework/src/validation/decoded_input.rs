@@ -32,7 +32,7 @@ pub(super) fn decode_input<T: DeserializeOwned + Validate>(
             Some(files) => FormValue::with_uploads(value, files, String::new(), T::accepts_upload),
             None => FormValue::new(value),
         };
-        decode_detailed(source)
+        decode_form(source, input)
     };
     result.map_err(DecodeFailure::with_presentation::<T>)
 }
@@ -325,6 +325,14 @@ where
         .map_err(|error| failed_decode(error.path(), &error.inner().to_string()))
 }
 
+pub(super) fn decode_form<T: DeserializeOwned>(
+    source: FormValue<'_>,
+    submitted: &Value,
+) -> Result<T, DecodeFailure> {
+    serde_path_to_error::deserialize(source)
+        .map_err(|error| failed_form_decode(error.path(), &error.inner().to_string(), submitted))
+}
+
 pub(super) fn decode_custom<'de, D>(
     source: D,
     decode: impl FnOnce(serde_path_to_error::Deserializer<'_, '_, D>) -> Result<(), D::Error>,
@@ -339,16 +347,44 @@ where
 }
 
 pub(super) fn failed_decode(value: &serde_path_to_error::Path, message: &str) -> DecodeFailure {
+    failed_decode_at(value, message, None)
+}
+
+pub(super) fn failed_form_decode(
+    value: &serde_path_to_error::Path,
+    message: &str,
+    submitted: &Value,
+) -> DecodeFailure {
+    failed_decode_at(value, message, Some(submitted))
+}
+
+fn failed_decode_at(
+    value: &serde_path_to_error::Path,
+    message: &str,
+    mut submitted: Option<&Value>,
+) -> DecodeFailure {
     let mut path = Vec::new();
     let mut sequences = Vec::new();
     for segment in value {
         match segment {
-            Segment::Map { key } => path.push(key.clone()),
+            Segment::Map { key } | Segment::Enum { variant: key } => {
+                submitted = submitted.and_then(|value| value.get(key));
+                path.push(key.clone());
+            }
             Segment::Seq { index } => {
+                if let Some(fields) = submitted.and_then(Value::as_object)
+                    && let Some(position) = super::form_value::list_indices(fields)
+                        .and_then(|order| order.get(*index).copied())
+                    && let Some((key, child)) = fields.iter().nth(position)
+                {
+                    path.push(key.clone());
+                    submitted = Some(child);
+                    continue;
+                }
+                submitted = submitted.and_then(|value| value.get(*index));
                 sequences.push((path.len(), *index));
                 path.push(index.to_string());
             }
-            Segment::Enum { variant } => path.push(variant.clone()),
             Segment::Unknown => {}
         }
     }

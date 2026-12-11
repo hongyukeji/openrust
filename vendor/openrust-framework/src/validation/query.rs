@@ -19,7 +19,7 @@ use super::{
     Data, Factory, RuleSet, Validate, ValidationError, ValidationException, ValidationFuture,
     decode_probe::InputProbe,
     decode_recovery,
-    decoded_input::{DecodeFailure, decode_detailed},
+    decoded_input::{DecodeFailure, decode_form},
     form_value::FormValue,
     path,
 };
@@ -149,9 +149,9 @@ impl<T: QueryInput + Send> Query<T> {
         loop {
             let mut data = Data::new(Value::Object(values.clone()))?;
             let (decoded, failures) =
-                match decode_detailed::<T, _>(FormValue::new(data.as_value().clone())) {
+                match decode_form::<T>(FormValue::new(data.as_value().clone()), data.as_value()) {
                     Ok(decoded) => {
-                        data.normalize_aliases::<T>();
+                        data.normalize_aliases::<T>(true);
                         data.overlay_projection(decoded.validation_data()?)?;
                         (Some(decoded), Vec::new())
                     }
@@ -185,7 +185,7 @@ impl<T: QueryInput + Send> Query<T> {
                             &mut failures,
                             &numbers,
                         );
-                        data.normalize_aliases::<T>();
+                        data.normalize_aliases::<T>(true);
                         if let Some(partial) = partial {
                             partial.overlay_projection(&mut data, &failures);
                         }

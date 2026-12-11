@@ -12,6 +12,7 @@ use openrust::{
         configuration::{ApplicationBuilder, Routing},
         http::Kernel,
     },
+    http::UploadedFile,
     prelude::*,
     testing::TestApp,
     validation::{Field, Rule, RuleError, ValidationRule},
@@ -210,6 +211,11 @@ struct ReferenceQuery {
     _page: u32,
 }
 
+#[openrust::query]
+struct IndexedQuery {
+    ids: Vec<u32>,
+}
+
 async fn reference_input(Valid(input): Valid<ReferenceInput>) -> Json<Value> {
     Json(json!({
         "status":[input.labels.status, input.labels._status, input.labels.__status],
@@ -219,6 +225,10 @@ async fn reference_input(Valid(input): Valid<ReferenceInput>) -> Json<Value> {
 
 async fn reference_query(Query(query): Query<ReferenceQuery>) -> Json<Value> {
     Json(json!({"page":query.page, "overridePage":query._page}))
+}
+
+async fn indexed_query(Query(query): Query<IndexedQuery>) -> Json<Value> {
+    Json(json!({"ids": query.ids}))
 }
 
 #[openrust::input]
@@ -245,6 +255,8 @@ struct UploadedDocument {
 struct AliasedUpload {
     #[serde(alias = "payload")]
     input: UploadedDocument,
+    #[serde(default)]
+    files: Vec<UploadedFile>,
 }
 
 fn deserialize_hex<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
@@ -376,7 +388,17 @@ fn ticket_count(input: Tickets) -> Json<Value> {
 }
 
 async fn upload(Valid(input): Valid<AliasedUpload>) -> Json<Value> {
-    Json(json!({"text": input.input.document}))
+    let mut response = json!({"text": input.input.document});
+    if !input.files.is_empty() {
+        response["files"] = json!(
+            input
+                .files
+                .iter()
+                .map(UploadedFile::get_client_original_name)
+                .collect::<Vec<_>>()
+        );
+    }
+    Json(response)
 }
 
 async fn store_post(Valid(input): Valid<StorePost>) -> Json<Value> {
@@ -418,6 +440,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/quotes", quote_shipment)?;
     router.post("/private-references", reference_input)?;
     router.post("/private-query", reference_query)?;
+    router.post("/indexed-query", indexed_query)?;
     router.post("/aliased-upload", upload)?;
     router.post("/posts", store_post)?;
     router.post("/categories/{id}", show_category)?;
@@ -814,6 +837,56 @@ async fn typed_children_validate_json_form_lists_and_maps_without_serializing_th
     assert_eq!(response["billing"], Value::Null);
     assert_eq!(response["items"], json!(["Widget"]));
 
+    let shipping = "shipping[city]=Utrecht&shipping[country]=nl&shipping[code]=ABC&shipping[code_confirmation]=ABC";
+    let form = "application/x-www-form-urlencoded";
+    let response = post(
+        address,
+        form,
+        &format!("{shipping}&items[10][label]=Widget&items[2][label]=Gadget"),
+        200,
+    )
+    .await;
+    assert_eq!(response["items"], json!(["Gadget", "Widget"]));
+
+    let failure = post(
+        address,
+        form,
+        &format!("{shipping}&items[10][label]=X&items[2][label]=Gadget"),
+        422,
+    )
+    .await;
+    assert!(failure["errors"]["items.10.label"].is_array(), "{failure}");
+    assert_eq!(failure["errors"].as_object().unwrap().len(), 1);
+
+    let failure = post(
+        address,
+        form,
+        &format!("{shipping}&items[10][label]=Widget&items[02][label]=Gadget"),
+        422,
+    )
+    .await;
+    assert!(failure["errors"]["items"].is_array(), "{failure}");
+
+    let response = send(
+        address,
+        "/api/indexed-query?ids%5B10%5D=100&ids%5B2%5D=20",
+        media,
+        "{}",
+        200,
+    )
+    .await;
+    assert_eq!(response["ids"], json!([20, 100]));
+
+    let failure = send(
+        address,
+        "/api/indexed-query?ids%5B10%5D=invalid&ids%5B2%5D=20",
+        media,
+        "{}",
+        400,
+    )
+    .await;
+    assert!(failure["errors"]["ids.10"].is_array(), "{failure}");
+
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
     let mut app = TestApp::create(build).unwrap();
@@ -1199,6 +1272,17 @@ async fn wrong_types_use_declared_messages_for_validation_and_parsing() {
     )
     .await;
     assert_eq!(valid, json!({"text":null}));
+    let indexed = multipart("hello").replace(
+        "--document--\r\n",
+        concat!(
+            "--document\r\nContent-Disposition: form-data; name=\"files[10]\"; filename=\"ten.txt\"\r\n",
+            "Content-Type: text/plain\r\n\r\nten\r\n",
+            "--document\r\nContent-Disposition: form-data; name=\"files[2]\"; filename=\"two.txt\"\r\n",
+            "Content-Type: text/plain\r\n\r\ntwo\r\n--document--\r\n",
+        ),
+    );
+    let valid = send(address, "/api/aliased-upload", media, &indexed, 200).await;
+    assert_eq!(valid["files"], json!(["two.txt", "ten.txt"]));
     let rejected = send(
         address,
         "/api/aliased-upload",

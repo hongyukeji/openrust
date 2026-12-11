@@ -1,11 +1,32 @@
 //! 保留表单字符串值的、按目标类型反序列化的适配器。
 
-use serde::de::{self, DeserializeSeed, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor};
-use serde_json::Value;
+use serde::de::{
+    self, DeserializeSeed, Deserializer as _, EnumAccess, MapAccess, SeqAccess, VariantAccess,
+    Visitor,
+};
+use serde_json::{Map, Value};
 
 use std::collections::BTreeMap;
 
 use crate::http::{UPLOAD_NEWTYPE, UploadedFile, with_decoding_file};
+
+pub(super) fn list_indices(fields: &Map<String, Value>) -> Option<Vec<usize>> {
+    let mut order = fields
+        .keys()
+        .enumerate()
+        .map(|(position, key)| list_index(key).map(|index| (index, position)))
+        .collect::<Option<Vec<(usize, usize)>>>()?;
+    order.sort_unstable();
+    Some(order.into_iter().map(|(_, position)| position).collect())
+}
+
+pub(super) fn list_index(key: &str) -> Option<usize> {
+    match key.as_bytes() {
+        [b'0'] => Some(0),
+        [b'1'..=b'9', rest @ ..] if rest.iter().all(u8::is_ascii_digit) => key.parse().ok(),
+        _ => None,
+    }
+}
 
 #[doc(hidden)]
 pub struct FormValue<'files>(Value, Option<UploadPosition<'files>>);
@@ -74,6 +95,34 @@ impl<'files> FormValue<'files> {
         let position = self.1.as_ref()?;
         position.files.get(&position.path)
     }
+
+    fn deserialize_sequence<'de, V: Visitor<'de>>(
+        self,
+        limit: Option<usize>,
+        visitor: V,
+    ) -> Result<V::Value, de::value::Error> {
+        let Self(value, position) = self;
+        let Value::Object(fields) = value else {
+            return Self(value, position).deserialize_any(visitor);
+        };
+        let Some(order) = list_indices(&fields) else {
+            return Self(Value::Object(fields), position).deserialize_any(visitor);
+        };
+        if let Some(limit) = limit
+            && order.len() > limit
+        {
+            return Err(de::Error::invalid_length(order.len(), &visitor));
+        }
+        let mut fields: Vec<_> = fields.into_iter().map(Some).collect();
+        let items = order
+            .into_iter()
+            .map(|position| fields[position].take().expect("数字键的排序无重复位置"))
+            .collect::<Vec<_>>();
+        visitor.visit_seq(Sequence {
+            items: SequenceItems::Object(items.into_iter()),
+            position,
+        })
+    }
 }
 macro_rules! number {
     ($method:ident,$visit:ident,$ty:ty) => {
@@ -100,7 +149,7 @@ impl<'de> de::Deserializer<'de> for FormValue<'_> {
     ) -> std::result::Result<V::Value, Self::Error> {
         match self.0 {
             Value::Array(values) => visitor.visit_seq(Sequence {
-                items: values.into_iter().enumerate(),
+                items: SequenceItems::Array(values.into_iter().enumerate()),
                 position: self.1,
             }),
             Value::Object(values) => visitor.visit_map(Mapping {
@@ -176,6 +225,26 @@ impl<'de> de::Deserializer<'de> for FormValue<'_> {
             self.deserialize_any(visitor)
         }
     }
+    fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        self.deserialize_sequence(None, visitor)
+    }
+
+    fn deserialize_tuple<V: Visitor<'de>>(
+        self,
+        len: usize,
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        self.deserialize_sequence(Some(len), visitor)
+    }
+
+    fn deserialize_tuple_struct<V: Visitor<'de>>(
+        self,
+        _: &'static str,
+        len: usize,
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        self.deserialize_tuple(len, visitor)
+    }
     fn deserialize_struct<V: Visitor<'de>>(
         self,
         _name: &'static str,
@@ -213,10 +282,15 @@ impl<'de> de::Deserializer<'de> for FormValue<'_> {
             payload: payload.map(|value| FormValue(value, position)),
         })
     }
-    serde::forward_to_deserialize_any! { char str string bytes byte_buf unit unit_struct seq tuple tuple_struct identifier ignored_any }
+    serde::forward_to_deserialize_any! { char str string bytes byte_buf unit unit_struct identifier ignored_any }
 }
+enum SequenceItems {
+    Array(std::iter::Enumerate<std::vec::IntoIter<Value>>),
+    Object(std::vec::IntoIter<(String, Value)>),
+}
+
 struct Sequence<'files> {
-    items: std::iter::Enumerate<std::vec::IntoIter<Value>>,
+    items: SequenceItems,
     position: Option<UploadPosition<'files>>,
 }
 
@@ -226,14 +300,19 @@ impl<'de> SeqAccess<'de> for Sequence<'_> {
         &mut self,
         seed: T,
     ) -> std::result::Result<Option<T::Value>, Self::Error> {
-        let Some((index, value)) = self.items.next() else {
-            return Ok(None);
+        let position = self.position.as_ref();
+        let item = match &mut self.items {
+            SequenceItems::Array(items) => items.next().map(|(index, value)| {
+                FormValue(
+                    value,
+                    position.and_then(|path| path.child(&index.to_string())),
+                )
+            }),
+            SequenceItems::Object(items) => items
+                .next()
+                .map(|(key, value)| FormValue(value, position.and_then(|path| path.child(&key)))),
         };
-        let position = self
-            .position
-            .as_ref()
-            .and_then(|position| position.child(&index.to_string()));
-        seed.deserialize(FormValue(value, position)).map(Some)
+        item.map(|value| seed.deserialize(value)).transpose()
     }
 }
 struct Mapping<'files> {

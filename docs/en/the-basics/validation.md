@@ -633,6 +633,8 @@ The `url` rule accepts absolute HTTP and HTTPS URLs. Supply a scheme list to res
 
 The query string accepts raw square brackets, as in `?filter[status]=active&sort[]=name`. Write brackets in a path or fragment as `%5B` and `%5D`. Validation preserves the submitted string.
 
+Typed lists in query strings and forms accept sparse numeric keys. For example, `items[10]=pen&items[2]=paper` decodes as `["paper", "pen"]`. Use canonical nonnegative integer keys such as `0` and `2`. If the value under `10` fails validation, the error uses the submitted path `items.10`. Map fields retain their keys.
+
 A domain may end with one DNS root dot, as in `https://example.test./`. Leading dots and consecutive dots create empty domain labels and fail validation.
 
 Use `str::Uuid`, `str::Ulid` or a standard library IP address type to receive parsed values and apply the corresponding format rule automatically.
