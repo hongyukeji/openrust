@@ -644,6 +644,8 @@ WSL2 Linux x86_64、Rust 1.95.0，在构建守卫中执行 `cargo test --locked 
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers --test testing_postgres_slots`。Docker PostgreSQL 18 上，`DEALLOCATE ALL` 后首次查询在原后端成功。事务内向调用方返回 `26000`，显式回滚后恢复查询。SQLite、Docker MySQL 和 PostgreSQL Artisan 回归通过，三语站点构建和两个部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-deallocated-v030`。
 
+实现提交 `8990cd625944a83ef44b4fad52c8228ef52f409f` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### PostgreSQL 多义绑定和 MariaDB 空向量
 
 以 `7ac3d4a4b16d5ec20c00009c77282f8df6da9991` 为基准核对 `4e628c2e` 的参数推断和 MariaDB 缓存差异。历史 `origin/v0.x` 没有同类查询模板实现。SQLx 的文本、ULID、JSON 和向量参数由 SQL 上下文推断。原生 PostgreSQL 连线的 JSON 改用推断类型，向量结果共用已有的二进制解码。MariaDB 当前用相同语句和参数类型绑定具体向量和 NULL，服务端统计确认复用缓存。
