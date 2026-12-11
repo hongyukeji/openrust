@@ -4,7 +4,9 @@
 
 ## 主线接手点
 
-2026-12-12，SQLite 原生连接已接入生产配置并通过真实 HTTP、独立 Artisan、并发任务账本和 Schema 快照验收。默认驱动切换及测试槽生命周期专项继续推进。 [原生连接验收](audits/laravel-rust-v030-delta.md#sqlite-原生连接)
+2026-12-12，SQLite 原生和 SQLx 均通过测试槽回收、进程终止回滚、HTTP／Artisan 播种和连接池生命周期验收。默认驱动切换继续推进。 [测试槽和连接池验收](audits/laravel-rust-v030-delta.md#sqlite-测试槽与连接池生命周期)
+
+2026-12-12，SQLite 原生连接已接入生产配置并通过真实 HTTP、独立 Artisan、并发任务账本和 Schema 快照验收。 [原生连接验收](audits/laravel-rust-v030-delta.md#sqlite-原生连接)
 
 2026-12-12，SQLite 的两条 Rust 封装已在同一个底层库上通过共享数据库文件及实际 Artisan 回归。WAL 初始化的并发重连修复通过 20 次定向验证。 [SQLite 验收](audits/laravel-rust-v030-delta.md#sqlite-共用底层库及-wal-初始化)
 

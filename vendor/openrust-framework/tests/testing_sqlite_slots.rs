@@ -72,6 +72,10 @@ async fn seeds_slot_items() -> ProviderResult {
     Ok(())
 }
 
+fn native_driver() -> bool {
+    std::env::var("DB_SQLITE_NATIVE_DRIVER").as_deref() == Ok("true")
+}
+
 fn fixture(root: &Path, migrations: &'static [MigrationEntry]) -> ApplicationBuilder {
     Application::configure(root.to_path_buf())
         .replace_env(Env::from_iter([("APP_ENV", "testing")]))
@@ -80,9 +84,12 @@ fn fixture(root: &Path, migrations: &'static [MigrationEntry]) -> ApplicationBui
                 ("app".into(), json!({"env":"testing","locale":"en"})),
                 (
                     "database".into(),
-                    json!({"default":"slot","connections":{"slot":{"driver":"sqlite","database":"source.sqlite"}}}),
+                    json!({"default":"slot","connections":{"slot":{
+                        "driver":"sqlite","database":"source.sqlite","native_driver":native_driver()
+                    }}}),
                 ),
-            ].into())
+            ]
+            .into())
         })
         .with_migrations(migrations)
         .refresh_database()
@@ -90,11 +97,19 @@ fn fixture(root: &Path, migrations: &'static [MigrationEntry]) -> ApplicationBui
 }
 
 fn connection(app: &Application) -> Connection {
-    app.container()
+    let connection = app
+        .container()
         .make::<DatabaseManager>()
         .unwrap()
         .connection(None)
-        .unwrap()
+        .unwrap();
+    assert_eq!(
+        connection
+            .typed::<openrust::database::sqlx::Sqlite>()
+            .is_err(),
+        native_driver()
+    );
+    connection
 }
 
 async fn observe_slot(

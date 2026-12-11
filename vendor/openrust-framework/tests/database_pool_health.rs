@@ -336,7 +336,10 @@ async fn mysql_pool_replaces_expired_connections() -> DatabaseResult<()> {
 async fn sqlite_memory_pool_keeps_its_data_past_configured_lifetime() -> DatabaseResult<()> {
     let directory = tempfile::tempdir().unwrap();
     let connection = lifetime_connection(
-        json!("sqlite::memory:?idle_timeout=1&max_lifetime=1"),
+        json!(format!(
+            "sqlite::memory:?idle_timeout=1&max_lifetime=1&native_driver={}",
+            sqlite_native_driver()
+        )),
         directory.path(),
     )?;
     connection
@@ -362,7 +365,10 @@ async fn sqlite_memory_pool_keeps_its_data_past_configured_lifetime() -> Databas
 async fn sqlite_file_pool_reopens_after_max_lifetime() -> DatabaseResult<()> {
     let directory = tempfile::tempdir().unwrap();
     let connection = lifetime_connection(
-        json!("sqlite:pool.sqlite?mode=rwc&max_lifetime=1"),
+        json!(format!(
+            "sqlite:pool.sqlite?mode=rwc&max_lifetime=1&native_driver={}",
+            sqlite_native_driver()
+        )),
         directory.path(),
     )?;
     let mut transaction = connection.begin_transaction().await?;
@@ -500,7 +506,7 @@ async fn mysql_session_initialization_shares_the_acquire_deadline() -> DatabaseR
 async fn sqlite_initialization_runs_in_configuration_order() -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
     let initialized = lifetime_connection(
-        json!({"driver":"sqlite","database":":memory:","init_sql":["create temp table init_probe (id integer)", "insert into init_probe values (9)"]}),
+        json!({"driver":"sqlite","database":":memory:","native_driver":sqlite_native_driver(),"init_sql":["create temp table init_probe (id integer)", "insert into init_probe values (9)"]}),
         root.path(),
     )?;
     assert_eq!(
@@ -520,4 +526,8 @@ async fn sqlite_initialization_runs_in_configuration_order() -> DatabaseResult<(
         ));
     }
     Ok(())
+}
+
+fn sqlite_native_driver() -> bool {
+    std::env::var("DB_SQLITE_NATIVE_DRIVER").as_deref() == Ok("true")
 }

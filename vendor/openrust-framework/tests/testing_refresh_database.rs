@@ -104,7 +104,8 @@ fn load(root: &Path, environment: &Environment) -> Result<BTreeMap<String, Value
                     "db":{
                         "driver":"sqlite",
                         "database":environment.get_utf8("FIXTURE_DATABASE")?.unwrap_or(":memory:"),
-                        "url": environment.get_utf8("FIXTURE_URL")?
+                        "url": environment.get_utf8("FIXTURE_URL")?,
+                        "native_driver":std::env::var("DB_SQLITE_NATIVE_DRIVER").as_deref() == Ok("true")
                     },
                     "secondary":{"driver":"sqlite","database":root.join("existing.sqlite")}
                 },
@@ -281,7 +282,7 @@ struct Seeded(AtomicBool);
 async fn configured_and_explicit_seeders_share_the_http_test_transaction() {
     let root = tempfile::tempdir().unwrap();
     let mut app = configure(root.path())
-        .with_scoped_singletons::<Seeded, _>(|_| Ok(Arc::default()))
+        .with_singletons::<Seeded, _>(|_| Ok(Arc::default()))
         .seed(|| insert_record(7))
         .refresh_database()
         .seed(|| async {
