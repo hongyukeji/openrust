@@ -35,6 +35,65 @@ fn mysql_url() -> Option<String> {
 }
 
 #[tokio::test]
+async fn truncate_rejects_queries_that_choose_rows_without_changing_data() {
+    let mut databases = vec![connection(json!({"driver":"sqlite","database":":memory:"}))];
+    if let Some(url) = mysql_url() {
+        databases.push(connection(json!({"url":url})));
+    }
+    match std::env::var("TEST_POSTGRES_URL") {
+        Ok(url) => databases.push(connection(json!({"url":url}))),
+        Err(_) => assert!(std::env::var_os("REQUIRE_POSTGRES").is_none()),
+    }
+    for db in databases {
+        let table = || db.table("truncate_rows");
+        let mut schema = db.get_schema_builder();
+        schema
+            .create("truncate_rows", |table| {
+                table.id();
+                table.string("label", None);
+            })
+            .await
+            .unwrap();
+        table()
+            .insert(&[
+                record([("label", "first".into())]),
+                record([("label", "second".into())]),
+            ])
+            .await
+            .unwrap();
+        db.enable_query_log();
+        for query in [
+            table().r#where("label", "=", "first"),
+            table().join_columns("related", "truncate_rows.id", "=", "related.id"),
+            table().group_by(["label"]),
+            table().having_raw("count(*) > ?", vec![1_i64.into()]),
+            table().order_by_column("id", "desc"),
+            table().limit(1),
+            table().offset(1),
+        ] {
+            assert!(matches!(
+                query.truncate().await,
+                Err(DatabaseError::InvalidQuery(
+                    "truncate 只能清空整张表，请用 delete 删除查询匹配的行"
+                ))
+            ));
+        }
+        assert!(db.get_query_log().is_empty());
+        assert_eq!(table().count_column("*").await.unwrap(), 2);
+        table().truncate().await.unwrap();
+        assert_eq!(table().count_column("*").await.unwrap(), 0);
+        assert_eq!(
+            table()
+                .insert_get_id(record([("label", "reset".into())]))
+                .await
+                .unwrap(),
+            1.into()
+        );
+        schema.drop("truncate_rows").await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn inserted_ids_and_conflict_returning_follow_driver_contracts() {
     let postgres = std::env::var("TEST_POSTGRES_INSERT_RESULTS_URL").ok();
     assert!(postgres.is_some() || std::env::var_os("REQUIRE_POSTGRES_INSERT_RESULTS").is_none());

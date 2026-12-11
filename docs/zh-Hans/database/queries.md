@@ -952,6 +952,8 @@ pub async fn enable_notifications(connection: &Connection, id: i64) -> DatabaseR
 
 设置条件后调用 `delete()` 返回影响行数。未设置条件时，删除作用于整张表。`truncate()` 清空表并重置自增主键。MySQL 的该语句会隐式提交，请在事务外运行。
 
+查询使用筛选、联结、分组、`having`、排序、条数限制、偏移量或联合时，`truncate()` 会返回错误。删除匹配行请使用 `delete()`。
+
 ### PostgreSQL 清空表 {#postgresql-truncate}
 
 PostgreSQL 默认使用 `TRUNCATE … RESTART IDENTITY CASCADE`，清空目标表及通过外键引用它的表，并重置这些表拥有的序列。在 PostgreSQL 连接中将 `cascade_on_truncate` 设为 `false` 时，若有其他表引用目标表，PostgreSQL 会拒绝清空。通过事务句柄执行时，回滚会恢复数据及序列。

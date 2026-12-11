@@ -24,7 +24,7 @@
 | [`a0dc51c5`](https://github.com/laravel/rust-framework/commit/a0dc51c56e2edc79411b04ff41a6d99d8e9a596c) | Send IS NULL and IS NOT NULL for null filters on Meilisearch (#539) | 待核对 |  |
 | [`c3aa9e73`](https://github.com/laravel/rust-framework/commit/c3aa9e7399cd2fb52c007a8fe1ef2727ad1536ed) | Index handler names for route() in templates (#516) | WSL2 定向已验收 | 路由表按活动处理器建立完整路径和分段后缀索引。见 [MiniJinja 处理器索引](#minijinja-处理器索引)。 |
 | [`caee03f5`](https://github.com/laravel/rust-framework/commit/caee03f56721e01976db8b5727d526d89f69edfe) | Write decimals without an exponent (#432) | 待核对 |  |
-| [`9c7cb180`](https://github.com/laravel/rust-framework/commit/9c7cb18009ed2a8fafc4b51c96bb70d45b15704c) | Refuse to truncate a query that chooses rows (#423) | 待核对 |  |
+| [`9c7cb180`](https://github.com/laravel/rust-framework/commit/9c7cb18009ed2a8fafc4b51c96bb70d45b15704c) | Refuse to truncate a query that chooses rows (#423) | 三库查询构建器已验收 | [限制行范围的查询拒绝 truncate](#限制行范围的查询拒绝-truncate)。 |
 | [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | HTTP、类型化数据库 JSON 与 MiniJinja 数值定向已验收 | [重复键下的精确 JSON 数值](#重复键下的精确-json-数值)、[原始 JSON 数字输入](#原始-json-数字输入)、[类型化数据库 JSON 数值](#类型化数据库-json-数值)、[MiniJinja 视图数据数值](#minijinja-视图数据数值)和[请求输入树的 JSON 数值](#请求输入树的-json-数值)。[自定义规则的精确数字](#自定义规则的精确数字)已通过真实 HTTP 验收。[声明式 DTO 的精确数字](#声明式-dto-的精确数字)已通过真实 HTTP 验收。 |
 | [`4e35870b`](https://github.com/laravel/rust-framework/commit/4e35870b510064a0027b36390e2f11fc577f9cef) | Pick of-many rows with a grouped max or min join (#614) | 待核对 |  |
 | [`414adcfd`](https://github.com/laravel/rust-framework/commit/414adcfda84582721248254fdd5732a65d50867c) | Match percent-encoded paths in Request::resembles (#608) | HTTP 已验收 | [路径和片段的百分号编码](#路径和片段的百分号编码)。 |
@@ -563,6 +563,12 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_schema sqlite`，27 项通过。新增用例通过实际 SQLite Schema Builder 改列并添加带默认值的列，验证原数据、主键约束和列属性。现有用例覆盖重建取消、外键、生成列、约束及自增序列。三语站点构建和根路径、`/docs/` 的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-catalog-comments-v030`。
 
 实现提交 `6e00024749ac6d8a65fc3dc7e6fde11c8d6af50d` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 限制行范围的查询拒绝 truncate
+
+基于 OpenRust `2d88e0c28ebfd9f4a6268a6d6dbcddbe1660c389` 对照 `9c7cb180`。旧版 `origin/v0.x` 未发现对应的查询构建器校验。公开 `truncate` 在发出清表语句前拒绝筛选、联结、分组、`having`、排序和分页。OpenRust 的分组限制和联合也会触发同一检查。错误提示用 `delete` 删除匹配行。
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_writes --no-run`，随后用 SQLite、Docker MySQL 8.4 和 Docker PostgreSQL 18 执行 4 项定向测试，全部通过。限定查询未执行 SQL 且保留两条原记录。整表清空、主键序列重置、SQLite 与 PostgreSQL 事务回滚及 PostgreSQL 级联实测通过。SQL Server 运行时不在本批覆盖范围内。三语站点构建及两个部署路径共 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-truncate-v030`。
 
 ## 应用骨架发布差异
 

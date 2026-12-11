@@ -601,10 +601,25 @@ impl Builder<'_> {
         })
     }
 
+    /// 清空整张表。带筛选、联结、分组、排序或分页的查询返回错误。
     #[track_caller]
     pub fn truncate(mut self) -> impl Future<Output = DatabaseResult<()>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             self.prepare_execution()?;
+            if !self.predicates.is_empty()
+                || !self.joins.is_empty()
+                || !self.groups.is_empty()
+                || !self.havings.is_empty()
+                || !self.orders.is_empty()
+                || self.limit.is_some()
+                || self.offset.is_some()
+                || self.group_limit.is_some()
+                || !self.unions.is_empty()
+            {
+                return Err(DatabaseError::InvalidQuery(
+                    "truncate 只能清空整张表，请用 delete 删除查询匹配的行",
+                ));
+            }
             let table = self.source.table_name()?;
             let target = self.grammar()?.table(table)?;
             if table_alias(table).is_some() {
