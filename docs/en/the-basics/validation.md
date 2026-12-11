@@ -1424,6 +1424,8 @@ Paths may use the declared input name or the alias actually used in the request.
 
 Use `field.submitted_value()` for the current field before type conversion. Use `field.input.submitted()` to read the full input by the keys the client submitted, including aliases and uploads. Both read the parsed input after request middleware and input preparation. A form value such as `2` remains a string in this view even when the validation value is a number.
 
+Use `InputValue::as_exact_number` to read a JSON number as an `InputNumber`. Its `as_str()` returns the numeric spelling, including trailing zeros and exponent notation. Read the submitted field when a typed conversion changes the current value. Exhaustive matches on `InputValue` must handle the `Number` variant.
+
 ```rust
 use openrust::http::UploadedFile;
 use openrust::validation::{Field, InputValue, RuleError, ValidationRule};

@@ -8,6 +8,8 @@ Update application and extension Rust calls to native names such as `with_routin
 
 When migrating code that matches `http::RequestValue`, handle `RequestValue::Number` for JSON numeric fields read through `Request::all`, `Request::only`, or `Request::field`. Use `as_number()` to access the exact number and its integer or floating-point conversions. [Request input](../the-basics/requests.md#retrieving-all-input-data)
 
+Custom validation rules that match `validation::InputValue` must also handle its `Number` variant. Call `as_exact_number()` when the rule needs the submitted digits. [Custom validation rules](../the-basics/validation.md)
+
 Prepare a new checkout and compare its `.env.example` with the application's settings. Move the application's route, provider and configuration code into the current bootstrap layout. Map `APP_SERVER_HOST` to `APP_HOST` and `SERVER_PORT` to `APP_PORT`, and check the public `APP_URL`. Build and deploy the new `main` executable. Source commands run through `./artisan`, and deployed commands run through `./main artisan`. [Application lifecycle](../architecture-concepts/lifecycle.md)
 
 ## Preserve application state

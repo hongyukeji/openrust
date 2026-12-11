@@ -1424,6 +1424,8 @@ struct RegionalQuery {
 
 `field.submitted_value()` 读取当前字段类型转换前的值。`field.input.submitted()` 按客户端提交时使用的键读取完整输入，包括别名和上传文件。这两个入口读取的是经过请求中间件和输入准备的解析结果。例如表单提交的 `2` 在该视图中仍为字符串，类型化验证值则可以是数字。
 
+用 `InputValue::as_exact_number` 将 JSON 数值读取为 `InputNumber`，再用 `as_str()` 取得含尾零和指数写法的数字文本。类型转换改变当前值时，可从提交字段读取原值。对 `InputValue` 做穷尽匹配时，需要处理 `Number` 分支。
+
 ```rust
 use openrust::http::UploadedFile;
 use openrust::validation::{Field, InputValue, RuleError, ValidationRule};

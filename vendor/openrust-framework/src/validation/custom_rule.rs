@@ -7,27 +7,32 @@ use crate::{
 };
 
 use super::{
-    Data, RequestRuleError, Rule, RuleContext, RuleFailure, ValidationError, ValidationFuture,
-    ValidationResult, Value, path, rule::Kind,
+    Data, InputNumber, RequestRuleError, Rule, RuleContext, RuleFailure, ValidationError,
+    ValidationFuture, ValidationResult, Value, path, rule::Kind,
 };
 
 /// 表单字段传给自定义规则的输入值。
 #[derive(Clone, Copy)]
 pub enum InputValue<'a> {
     Json(&'a Value),
+    /// 带原始数字字面量及普通 JSON 投影的数值。
+    Number(&'a InputNumber, &'a Value),
     File(&'a UploadedFile),
 }
 
 impl<'a> InputValue<'a> {
     pub fn as_json(self) -> Option<&'a Value> {
         match self {
-            Self::Json(value) => Some(value),
+            Self::Json(value) | Self::Number(_, value) => Some(value),
             Self::File(_) => None,
         }
     }
 
     pub fn as_str(self) -> Option<&'a str> {
-        self.as_json()?.as_str()
+        match self {
+            Self::Json(value) => value.as_str(),
+            _ => None,
+        }
     }
 
     pub fn as_bool(self) -> Option<bool> {
@@ -35,11 +40,17 @@ impl<'a> InputValue<'a> {
     }
 
     pub fn as_i64(self) -> Option<i64> {
-        self.as_json()?.as_i64()
+        match self {
+            Self::Number(number, _) => number.as_i64(),
+            _ => self.as_json()?.as_i64(),
+        }
     }
 
     pub fn as_f64(self) -> Option<f64> {
-        self.as_json()?.as_f64()
+        match self {
+            Self::Number(number, _) => number.as_f64(),
+            _ => self.as_json()?.as_f64(),
+        }
     }
 
     pub fn is_null(self) -> bool {
@@ -51,11 +62,11 @@ impl<'a> InputValue<'a> {
     }
 
     pub fn is_number(self) -> bool {
-        self.as_json().is_some_and(Value::is_number)
+        matches!(self, Self::Number(..)) || self.as_json().is_some_and(Value::is_number)
     }
 
     pub fn is_string(self) -> bool {
-        self.as_json().is_some_and(Value::is_string)
+        self.as_str().is_some()
     }
 
     pub fn is_file(self) -> bool {
@@ -74,6 +85,16 @@ impl<'a> InputValue<'a> {
         self.as_json()?.as_number()
     }
 
+    /// 读取 JSON 数值的原始拼写，独立构造的 JSON 数值使用其序列化形式。
+    pub fn as_exact_number(self) -> Option<Cow<'a, InputNumber>> {
+        match self {
+            Self::Number(number, _) => Some(Cow::Borrowed(number)),
+            _ => self
+                .as_number()
+                .map(|number| Cow::Owned(InputNumber::from(number.clone()))),
+        }
+    }
+
     /// 返回数组的 JSON 视图。读取其中的上传文件时使用 RuleInput::array。
     pub fn as_array(self) -> Option<&'a [Value]> {
         self.as_json()?.as_array().map(Vec::as_slice)
@@ -87,7 +108,7 @@ impl<'a> InputValue<'a> {
     pub fn as_file(self) -> Option<&'a UploadedFile> {
         match self {
             Self::File(file) => Some(file),
-            Self::Json(_) => None,
+            Self::Json(_) | Self::Number(..) => None,
         }
     }
 }
@@ -111,10 +132,7 @@ impl<'a> RuleInput<'a> {
     /// 按点路径读取字段，缺失字段返回 None。
     pub fn get(self, name: &str) -> Option<InputValue<'a>> {
         let (canonical, value) = self.field(name)?;
-        match self.data.input_snapshot(self.submitted).1.get(&canonical) {
-            Some(file) => Some(InputValue::File(file)),
-            None => value.map(InputValue::Json),
-        }
+        self.value_at(&canonical, value)
     }
 
     /// 按提交位置读取数组成员。上传项保留原文件对象。
@@ -184,8 +202,22 @@ impl<'a> RuleInput<'a> {
     fn item(self, parent: &str, key: &str, value: &'a Value) -> InputValue<'a> {
         path::join(parent, key)
             .ok()
-            .and_then(|path| self.data.input_snapshot(self.submitted).1.get(&path))
-            .map_or(InputValue::Json(value), InputValue::File)
+            .and_then(|path| self.value_at(&path, Some(value)))
+            .unwrap_or(InputValue::Json(value))
+    }
+
+    fn value_at(self, path: &str, value: Option<&'a Value>) -> Option<InputValue<'a>> {
+        if let Some(file) = self.data.input_snapshot(self.submitted).1.get(path) {
+            return Some(InputValue::File(file));
+        }
+        let value = value?;
+        Some(
+            self.data
+                .input_number(self.submitted, path, value)
+                .map_or(InputValue::Json(value), |number| {
+                    InputValue::Number(number, value)
+                }),
+        )
     }
 }
 
@@ -424,18 +456,19 @@ impl<T: ValidationRule> ErasedFieldRule for FieldRule<T> {
         labels: &'a (dyn Fn(&str) -> String + Sync),
     ) -> ValidationFuture<'a, ValidationResult<CustomFailures>> {
         Box::pin(async move {
+            let input = RuleInput {
+                data: context.data,
+                submitted: false,
+            };
             let field = Field {
                 name: attribute,
                 canonical: context.attribute,
-                input: RuleInput {
-                    data: context.data,
-                    submitted: false,
-                },
+                input,
                 request: context.request,
                 value: context
                     .file()
                     .map(InputValue::File)
-                    .or_else(|| value.map(InputValue::Json)),
+                    .or_else(|| input.value_at(context.attribute, value)),
                 labels,
             };
             match self.0.validate(&field).await {

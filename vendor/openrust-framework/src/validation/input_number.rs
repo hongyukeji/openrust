@@ -38,6 +38,13 @@ impl InputNumber {
             serde_json::Value::Number,
         )
     }
+
+    pub(super) fn matches_json(&self, value: &serde_json::Value) -> bool {
+        match serde_json::from_str::<Number>(self.as_str()) {
+            Ok(number) => value.as_number() == Some(&number),
+            Err(_) => value.as_str() == Some(self.as_str()),
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for InputNumber {

@@ -8,6 +8,8 @@
 
 迁移匹配 `http::RequestValue` 的代码时，为 `Request::all`、`Request::only` 或 `Request::field` 读取的 JSON 数值字段处理 `RequestValue::Number` 分支。使用 `as_number()` 读取精确数字并进行整数或浮点转换。 [请求输入](../the-basics/requests.md#retrieving-all-input-data)
 
+匹配 `validation::InputValue` 的自定义验证规则也需要处理其 `Number` 分支。规则需要读取提交的数位时，使用 `as_exact_number()`。 [自定义验证规则](../the-basics/validation.md)
+
 准备新的检出目录，对照当前的 `.env.example` 逐项迁移应用设置。按现有启动结构接入应用路由、Provider 和配置。将 `APP_SERVER_HOST` 迁移为 `APP_HOST`，将 `SERVER_PORT` 迁移为 `APP_PORT`，并核对公开的 `APP_URL`。重新构建并部署 `main`。源码命令使用 `./artisan`，部署后使用 `./main artisan`。 [应用生命周期](../architecture-concepts/lifecycle.md)
 
 ## 保留应用数据

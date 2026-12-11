@@ -447,6 +447,73 @@ fn raw_region(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpE
     })
 }
 
+struct ExactAmounts {
+    submitted_name: &'static str,
+    related_amount: &'static str,
+}
+
+impl ValidationRule for ExactAmounts {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let spelling = |value: Option<InputValue<'_>>| {
+            value
+                .and_then(InputValue::as_exact_number)
+                .map(|number| number.as_str().to_owned())
+        };
+        let related = field.input.get("entries.0.amount");
+        let nested = field
+            .input
+            .object("entries.0")
+            .and_then(|mut items| items.find(|(key, _)| *key == "amount"))
+            .map(|(_, value)| value);
+        if spelling(field.value).as_deref() == Some("12.000")
+            && spelling(field.submitted_value()).as_deref() == Some("12.000")
+            && spelling(field.input.submitted().get(self.submitted_name)).as_deref()
+                == Some("12.000")
+            && [related, nested]
+                .iter()
+                .all(|value| spelling(*value).as_deref() == Some(self.related_amount))
+            && related.is_some_and(|value| value.is_number() && value.as_str().is_none())
+        {
+            Ok(())
+        } else {
+            Err(field.reject("The request number spelling is invalid."))
+        }
+    }
+}
+
+#[openrust::input]
+struct AmountEntry {
+    amount: f64,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Amounts {
+    #[serde(alias = "reported.total")]
+    #[validate(ExactAmounts { submitted_name: r"reported\.total", related_amount: "2.50e1" })]
+    total: f64,
+    entries: Vec<AmountEntry>,
+}
+
+async fn typed_amounts(Valid(input): Valid<Amounts>) -> Json<Value> {
+    Json(json!({"total": input.total, "amount": input.entries[0].amount}))
+}
+
+fn raw_amounts(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        request
+            .validate(RuleSet::new().field(
+                "total",
+                [Rule::custom(ExactAmounts {
+                    submitted_name: "total",
+                    related_amount: "1e400",
+                })],
+            )?)
+            .await?;
+        Ok(Json(json!({"validated": true})))
+    })
+}
+
 fn configure(
     app: openrust::foundation::configuration::ApplicationBuilder,
 ) -> openrust::foundation::configuration::ApplicationBuilder {
@@ -479,6 +546,8 @@ fn configure(
         router.post("/subscriber", subscriber)?;
         router.post("/typed-region", typed_region)?;
         router.post("/raw-region", raw_region)?;
+        router.post("/typed-amounts", typed_amounts)?;
+        router.post("/raw-amounts", raw_amounts)?;
         Ok(())
     }))
 }
@@ -515,6 +584,36 @@ async fn field_rules_run_over_http_and_reuse_the_validator() {
             .post(format!("{url}/{path}"))
             .header("accept", "application/json")
     };
+    for (path, submitted, status) in [
+        (
+            "typed-amounts",
+            r#"{"reported.total":12.000,"entries":[{"amount":2.50e1}]}"#,
+            200,
+        ),
+        (
+            "raw-amounts",
+            r#"{"total":12.000,"entries":[{"amount":1e400}]}"#,
+            200,
+        ),
+        (
+            "raw-amounts",
+            r#"{"total":12.000,"entries":[{"amount":"1e400"}]}"#,
+            422,
+        ),
+    ] {
+        let response = post(path)
+            .header("content-type", "application/json")
+            .body(submitted)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status().as_u16(),
+            status,
+            "{}",
+            response.text().await.unwrap()
+        );
+    }
     for path in ["typed-region", "raw-region"] {
         for (header, status) in [("north", 200), ("south", 422)] {
             let response = post(path)

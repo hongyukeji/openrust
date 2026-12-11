@@ -1424,6 +1424,8 @@ struct RegionalQuery {
 
 `field.submitted_value()` 讀取目前欄位型別轉換前的值。`field.input.submitted()` 依用戶端送出時使用的鍵讀取完整輸入，包括別名及上傳檔案。這兩個入口讀取經過請求中介層和輸入準備的解析結果。例如表單送出的 `2` 在此檢視中仍為字串，型別化驗證值則可以是數字。
 
+用 `InputValue::as_exact_number` 將 JSON 數值讀取為 `InputNumber`，再用 `as_str()` 取得含尾端零和指數寫法的數字文字。型別轉換改變目前值時，可從送出的欄位讀取原值。對 `InputValue` 做窮舉比對時，需要處理 `Number` 分支。
+
 ```rust
 use openrust::http::UploadedFile;
 use openrust::validation::{Field, InputValue, RuleError, ValidationRule};

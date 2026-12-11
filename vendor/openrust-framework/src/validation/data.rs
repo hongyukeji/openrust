@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::http::{HttpError, Request, UploadedFile};
 
 use super::{
-    Validate, ValidationError, ValidationResult, input_aliases::InputAliases,
+    InputNumber, Validate, ValidationError, ValidationResult, input_aliases::InputAliases,
     nested_input::JsonConditionMatcher, path, validator::json_condition_matches,
 };
 
@@ -17,12 +17,14 @@ pub struct Data {
     aliases: InputAliases,
     uploads: BTreeMap<String, UploadedFile>,
     upload_shape: Value,
+    numbers: BTreeMap<String, InputNumber>,
     submitted: Option<Arc<SubmittedInput>>,
 }
 
 struct SubmittedInput {
     input: Arc<Value>,
     uploads: BTreeMap<String, UploadedFile>,
+    numbers: BTreeMap<String, InputNumber>,
 }
 
 impl std::fmt::Debug for SubmittedInput {
@@ -58,6 +60,7 @@ impl SubmittedInput {
                 input
             }),
             uploads,
+            numbers: scoped_numbers(&self.numbers, relative),
         })
     }
 }
@@ -134,6 +137,7 @@ impl Data {
             aliases: InputAliases::default(),
             uploads: BTreeMap::new(),
             upload_shape: Value::Null,
+            numbers: BTreeMap::new(),
             submitted: None,
         })
     }
@@ -157,6 +161,7 @@ impl Data {
             Arc::new(SubmittedInput {
                 input: Arc::clone(&self.input),
                 uploads: self.uploads.clone(),
+                numbers: self.numbers.clone(),
             })
         });
     }
@@ -176,16 +181,42 @@ impl Data {
         }
     }
 
+    pub(super) fn input_number(
+        &self,
+        submitted: bool,
+        attribute: &str,
+        value: &Value,
+    ) -> Option<&InputNumber> {
+        let numbers = self
+            .submitted
+            .as_deref()
+            .filter(|_| submitted)
+            .map_or(&self.numbers, |snapshot| &snapshot.numbers);
+        numbers
+            .get(attribute)
+            .filter(|number| number.matches_json(value))
+    }
+
     /// Combines request input and the typed uploads from the multipart parser.
     pub async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
-        let mut data = Self::new(
-            request
-                .input(None)
-                .await?
-                .unwrap_or_else(|| serde_json::json!({})),
-        )?;
-        let (indices, files) = request.validation_uploads().await?;
-        data.attach_uploads(indices, files)?;
+        let (input, numbers) = request.values_for_input_tree().await?;
+        let mut data = Self::new(input)?;
+        if let Some(numbers) = numbers {
+            // 路径以验证转义规则编码。超出验证路径预算的值由原有规则路径检查处理。
+            data.numbers = numbers
+                .into_iter()
+                .filter_map(|(keys, number)| {
+                    let path = keys
+                        .iter()
+                        .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
+                        .ok()?;
+                    Some((path, number))
+                })
+                .collect();
+        } else {
+            let (indices, files) = request.validation_uploads().await?;
+            data.attach_uploads(indices, files)?;
+        }
         Ok(data)
     }
 
@@ -202,7 +233,8 @@ impl Data {
     /// Converts application action input while retaining uploaded files and array keys.
     pub fn from_request_value(input: &crate::http::RequestValue) -> ValidationResult<Self> {
         let mut uploads = BTreeMap::new();
-        let (input, upload_shape) = request_values(input, "", 0, &mut uploads)?;
+        let mut numbers = BTreeMap::new();
+        let (input, upload_shape) = request_values(input, "", 0, &mut uploads, &mut numbers)?;
         check(&input)?;
         Ok(Self {
             input: Arc::new(input),
@@ -210,6 +242,7 @@ impl Data {
             aliases: InputAliases::default(),
             uploads,
             upload_shape,
+            numbers,
             submitted: None,
         })
     }
@@ -219,6 +252,7 @@ impl Data {
         self.replace_input(input)?;
         self.projection = ProjectionMetadata::default();
         self.aliases = InputAliases::default();
+        self.numbers.clear();
         Ok(())
     }
 
@@ -430,7 +464,7 @@ impl Data {
         if let Some(fields) = Arc::make_mut(&mut self.input).as_object_mut() {
             T::normalize_input_aliases(fields, &mut self.aliases);
         }
-        self.normalize_upload_aliases();
+        self.normalize_input_paths();
     }
 
     pub(super) fn normalize_rule_aliases(
@@ -445,12 +479,15 @@ impl Data {
                 aliases,
             )?;
         }
-        self.normalize_upload_aliases();
+        self.normalize_input_paths();
         Ok(())
     }
 
-    fn normalize_upload_aliases(&mut self) {
-        if !self.uploads.is_empty() && self.aliases.has_renames() {
+    fn normalize_input_paths(&mut self) {
+        if !self.aliases.has_renames() {
+            return;
+        }
+        if !self.uploads.is_empty() {
             self.aliases.rename_shape(&mut self.upload_shape);
             self.uploads = std::mem::take(&mut self.uploads)
                 .into_iter()
@@ -459,6 +496,10 @@ impl Data {
                 })
                 .collect();
         }
+        self.numbers = std::mem::take(&mut self.numbers)
+            .into_iter()
+            .map(|(field, number)| (self.aliases.canonical_key(&field).unwrap_or(field), number))
+            .collect();
     }
 
     pub(super) fn submitted_renames(&self) -> impl Iterator<Item = (&str, &str)> {
@@ -505,6 +546,7 @@ impl Data {
             field != attribute && !is_child(field, attribute) && !is_child(attribute, field)
         };
         self.projection.counts.retain(|field, _| unaffected(field));
+        self.numbers.retain(|field, _| unaffected(field));
         self.projection.texts.retain(|field, _| unaffected(field));
         self.projection
             .defaults
@@ -629,6 +671,7 @@ impl Data {
         Ok(Self {
             input: Arc::new(input),
             projection,
+            numbers: scoped_numbers(&self.numbers, &relative),
             aliases: self.aliases.scoped(relative),
             uploads,
             upload_shape,
@@ -651,6 +694,16 @@ impl Data {
             &mut path::Budget::default(),
         )
     }
+}
+
+fn scoped_numbers(
+    numbers: &BTreeMap<String, InputNumber>,
+    relative: impl Fn(&str) -> Option<String>,
+) -> BTreeMap<String, InputNumber> {
+    numbers
+        .iter()
+        .filter_map(|(path, number)| Some((relative(path)?, number.clone())))
+        .collect()
 }
 
 fn concrete_path(attribute: &str) -> ValidationResult<Option<Vec<String>>> {
@@ -784,6 +837,7 @@ fn request_values(
     prefix: &str,
     depth: usize,
     uploads: &mut BTreeMap<String, UploadedFile>,
+    numbers: &mut BTreeMap<String, InputNumber>,
 ) -> ValidationResult<(Value, Value)> {
     use crate::{http::RequestValue, support::ArrayKey};
     if depth > crate::support::DATA_MAX_DEPTH {
@@ -791,7 +845,10 @@ fn request_values(
     }
     match value {
         RequestValue::Value(value) => Ok((value.clone(), Value::Null)),
-        RequestValue::Number(number) => Ok((number.json_value(), Value::Null)),
+        RequestValue::Number(number) => {
+            numbers.insert(prefix.to_owned(), number.clone());
+            Ok((number.json_value(), Value::Null))
+        }
         RequestValue::File(file) => {
             uploads.insert(prefix.to_owned(), file.clone());
             Ok((Value::Null, Value::Bool(true)))
@@ -807,8 +864,13 @@ fn request_values(
                         ArrayKey::Integer(value) => value.to_string(),
                         ArrayKey::String(value) => value.clone(),
                     };
-                    let (input, shape) =
-                        request_values(child, &path::join(prefix, &key)?, depth + 1, uploads)?;
+                    let (input, shape) = request_values(
+                        child,
+                        &path::join(prefix, &key)?,
+                        depth + 1,
+                        uploads,
+                        numbers,
+                    )?;
                     Ok((key, input, shape))
                 })
                 .collect::<ValidationResult<Vec<_>>>()?;

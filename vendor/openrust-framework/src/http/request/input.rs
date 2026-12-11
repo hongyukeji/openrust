@@ -453,7 +453,7 @@ impl Request {
         }
     }
 
-    pub(super) async fn values_for_input_tree(
+    pub(crate) async fn values_for_input_tree(
         &mut self,
     ) -> Result<(Value, Option<BTreeMap<Vec<String>, InputNumber>>), HttpError> {
         if !matches!(self.input_source()?, InputSource::Json) {
