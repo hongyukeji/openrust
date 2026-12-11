@@ -77,8 +77,9 @@ impl Connection for MySqlConnection {
         Ok(())
     }
 
-    async fn close_hard(mut self) -> Result<(), Error> {
-        self.inner.stream.shutdown().await?;
+    async fn close_hard(self) -> Result<(), Error> {
+        // 传输已经失效时直接关闭套接字，避免 TLS 关闭等待对端响应。
+        drop(self);
         Ok(())
     }
 

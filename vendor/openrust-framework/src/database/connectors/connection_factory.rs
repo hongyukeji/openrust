@@ -16,7 +16,7 @@ use sqlx::{
 use super::super::{
     Connection, DatabaseError, DatabaseResult, configuration_url_parser,
     connection::Pool,
-    connection_pools::{ConnectionPools, PoolGeneration},
+    connection_pools::{ConnectionPools, PoolGeneration, ping_sqlx_connection},
     events::QueryRole,
     query::grammars::Grammar,
     schema::{SqliteJsonTypes, TableOptions},
@@ -440,21 +440,26 @@ fn postgres(
         ));
     }
     let (options, emulate) = postgres_connect_options(config, root)?;
+    let active_owner = owner.cloned();
     let mut pool = PgPoolOptions::new()
         .max_connections(max)
-        .acquire_timeout(timeout);
+        .acquire_timeout(timeout)
+        .test_before_acquire(false)
+        .before_acquire(move |connection, _| {
+            let active = active_owner.as_ref().is_none_or(|owner| owner.active());
+            Box::pin(async move {
+                if !active {
+                    return Ok(false);
+                }
+                ping_sqlx_connection::<sqlx::Postgres>(connection).await
+            })
+        });
     if let Some(owner) = owner {
         let verify = owner.clone();
-        let active = owner.clone();
-        pool = pool
-            .after_connect(move |connection, _| {
-                let owner = verify.clone();
-                Box::pin(async move { owner.verify_pool(connection).await })
-            })
-            .before_acquire(move |_, _| {
-                let active = active.active();
-                Box::pin(async move { Ok(active) })
-            });
+        pool = pool.after_connect(move |connection, _| {
+            let owner = verify.clone();
+            Box::pin(async move { owner.verify_pool(connection).await })
+        });
     }
     let pool = pool.connect_lazy_with(options);
     if let Some(owner) = owner {
@@ -726,6 +731,7 @@ fn mysql(
             let pool = MySqlPoolOptions::new()
                 .max_connections(max)
                 .acquire_timeout(timeout)
+                .test_before_acquire(false)
                 .after_connect(move |connection, _| {
                     let owner = verify_owner.clone();
                     Box::pin(async move {
@@ -739,9 +745,14 @@ fn mysql(
                         Ok(())
                     })
                 })
-                .before_acquire(move |_, _| {
+                .before_acquire(move |connection, _| {
                     let active = active_owner.as_ref().is_none_or(|owner| owner.active());
-                    Box::pin(async move { Ok(active) })
+                    Box::pin(async move {
+                        if !active {
+                            return Ok(false);
+                        }
+                        ping_sqlx_connection::<sqlx::MySql>(connection).await
+                    })
                 })
                 .connect_lazy_with(options.clone().host(host));
             if let Some(owner) = mysql_test_owner {

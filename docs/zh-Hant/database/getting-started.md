@@ -65,6 +65,8 @@ docker build --platform linux/amd64 -t openrust/mysql57-ecdhe docker/mysql57-ecd
 
 MySQL 或 SQLx PostgreSQL 的空連線池建立連線超過三秒時，應用程式會檢查設定的端點。連線遭拒時，錯誤會回報主機和連接埠或套接字路徑。連線池已滿時，仍在 `acquire_timeout` 內等待可用連線。
 
+MySQL、MariaDB 和 SQLx PostgreSQL 在借出重複使用的連線時檢查連線狀態。原生 PostgreSQL 檢查閒置至少一分鐘的連線，系統暫停時間也計入閒置時間。每次檢查最多使用 `acquire_timeout` 內的五秒。檢查失敗時，連線池會捨棄該連線，並在剩餘時間內取得可用連線。
+
 ## 查看資料庫結構 {#inspecting-the-database}
 
 用 `db:show` 列出資料表與檢視表，用 `db:table` 查看資料表的欄位、索引和外部索引鍵。兩者預設使用應用程式的資料庫連線，可傳入 `--database` 選擇已設定的具名連線。

@@ -65,6 +65,8 @@ Selects normally use the reader. Writes and transactions use the writer. The def
 
 If an empty MySQL or SQLx PostgreSQL pool is still connecting after three seconds, the application checks the configured endpoint. A refused connection reports the host and port or socket path. A busy pool waits for a lease within `acquire_timeout`.
 
+MySQL, MariaDB, and SQLx PostgreSQL check reused connections when borrowing them. Native PostgreSQL checks connections that have been idle for at least one minute, including time spent suspended. Each check has up to five seconds within `acquire_timeout`. The pool discards a connection whose check fails and uses the remaining time to get a healthy one.
+
 ## Inspecting the Database {#inspecting-the-database}
 
 Use `db:show` to list tables and views, and `db:table` to inspect a table's columns, indexes and foreign keys. Both use the configured default connection unless you pass `--database` with a configured connection name.

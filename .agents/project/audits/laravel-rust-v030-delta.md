@@ -218,9 +218,9 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-fra
 | [`0c56f955`](https://github.com/laravel/rust-framework/commit/0c56f9558006056585a39312b091346365095e14) | Log sent files with their status instead of 499 (#1014) | 待核对 |  |
 | [`f8b23e62`](https://github.com/laravel/rust-framework/commit/f8b23e6275902024ee90f25537a376a94cf71c5e) | Match routes per HTTP method so static paths do not shadow parameters (#1000) | WSL2 定向已验收 | [按 HTTP 方法匹配路由](#按-http-方法匹配路由)。 |
 | [`340dab7d`](https://github.com/laravel/rust-framework/commit/340dab7d9e8e06e2d409840d5422a42ec596bb4f) | Run the input middleware on a JSON body that is a list (#1007) | WSL2 定向已验收 | [JSON 输入中间件](#json-输入中间件)。 |
-| [`7905307e`](https://github.com/laravel/rust-framework/commit/7905307e996532e1b2733238c35c08cbc5020a34) | Ping pooled connections that sat idle while the process was suspended (#1026) | 待核对 |  |
+| [`7905307e`](https://github.com/laravel/rust-framework/commit/7905307e996532e1b2733238c35c08cbc5020a34) | Ping pooled connections that sat idle while the process was suspended (#1026) | 探活已定向验收 | [空闲连接探活和获取超时](#空闲连接探活和获取超时)。系统挂起与连接寿命继续核对。 |
 | [`788f4ace`](https://github.com/laravel/rust-framework/commit/788f4ace9ae85028df0be3f812fc5cd421a3a64d) | Reschedule early workflow wake-ups and round delayed queue timestamps up (#1029) | WSL2 本地已验收 | 已验[提前唤醒重新入队](#工作流提前唤醒重新入队)、[Redis 延迟取整](#redis-延迟取整)和 [SQS 多段延迟](#sqs-多段延迟)。真实 AWS 和托管平台复验归 REL-V01。 |
-| [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 待核对 |  |
+| [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 探活期限已定向验收 | [空闲连接探活和获取超时](#空闲连接探活和获取超时)。连接初始化的独立故障注入继续核对。 |
 | [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
 | [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 待核对 |  |
 | [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 待核对 |  |
@@ -631,6 +631,14 @@ WSL2 Linux x86_64、Rust 1.95.0，`cargo test --locked --offline -p openrust-fra
 在 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test database_model_json --no-run`，再由 `tests/build_guard.py` 执行测试程序。Docker MySQL 8.4、PostgreSQL 18、SQLite、独立 Artisan 和真实 HTTP 共 5 项通过，同一 MySQL 用例另在 Docker MariaDB 11.8.10 通过。测试覆盖 JSON `null`、字符串 `"null"`、缺失路径、SQL NULL 文档及键存在。Artisan 子测试允许 Rust 测试程序在消息前输出用例名称，并继续校验退出状态和标准错误。三语站点构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/mysql-json-null-v030`。WSL 构建卷回收五份闲置的旧库归档，空闲空间从 426672 KiB 增至 2774384 KiB 后重跑通过。
 
 实现提交 `c3f20b2b512def9e19aca796f7aac7044bf6378f` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 空闲连接探活和获取超时
+
+以 `92333375105195f894c53028cf6b35a895017520` 为修改基准，对照 `7905307e` 的挂起时间计算和 `5b215fcf` 的连接获取期限、五秒探活上限、连接初始化与失效连接关闭。历史 `origin/v0.x` 的 SeaORM 依赖提供 SQLx 探活回调思路，限时与状态管理由现有连接池负责。普通 SQLx MySQL、MariaDB 和 PostgreSQL 获取已归还连接时做限时探活，SQLx 外层 `acquire_timeout` 继续约束等待、探活和新连接。MySQL 失效连接直接释放传输套接字。原生 PostgreSQL 用系统时钟和单调时钟计算空闲时间，空闲满一分钟时探活，失败后在同一获取期限内继续取用健康连接。
+
+WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test database_pool_health --test database_sql --no-run`。经 `tests/build_guard.py` 运行公开查询消费者和既有回归，5 次测试执行通过。TCP 代理在连接归池后停止转发，Docker MySQL 8.4、MariaDB 11.8.10 与 PostgreSQL 18 验证限时探活、两秒获取期限、超时后恢复和替换连接。原生 PostgreSQL 另实测空闲 61 秒再借出。连接拒绝和满池等待回归通过。三语站点构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-pool-health-v030`。
+
+物理主机挂起、空闲过期和最大连接寿命的双时钟行为，以及只阻塞握手后会话初始化的场景继续核对。
 
 ## 应用骨架发布差异
 

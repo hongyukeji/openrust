@@ -2,7 +2,7 @@ use std::{
     error::Error,
     fmt,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant, SystemTime},
 };
 
 use bigdecimal::{BigDecimal, num_bigint::BigInt};
@@ -20,6 +20,7 @@ use tokio_postgres::{
 use super::{
     DatabaseError, DatabaseResult, Row, Value,
     connection::{StatementResult, TransactionCommand},
+    connection_pools::CHECKOUT_PING_TIMEOUT,
     typed_query::template::DriverRow,
 };
 
@@ -33,13 +34,43 @@ struct PoolState {
     config: Config,
     tls: Tls,
     permits: Arc<Semaphore>,
-    idle: Mutex<Vec<Session>>,
+    idle: Mutex<Vec<IdleSession>>,
     timeout: Duration,
 }
 
 struct Session {
     client: Client,
     task: JoinHandle<()>,
+}
+
+struct IdleSession {
+    session: Session,
+    monotonic_since: Instant,
+    wall_since: SystemTime,
+}
+
+impl IdleSession {
+    async fn check(self) -> Option<Session> {
+        if self.session.client.is_closed() {
+            return None;
+        }
+        // 某些平台的单调时钟在系统挂起时暂停。校时回拨时仍使用单调时钟。
+        let idle_for = self
+            .monotonic_since
+            .elapsed()
+            .max(self.wall_since.elapsed().unwrap_or_default());
+        if idle_for >= Duration::from_secs(60)
+            && !tokio::time::timeout(
+                CHECKOUT_PING_TIMEOUT,
+                self.session.client.check_connection(),
+            )
+            .await
+            .is_ok_and(|result| result.is_ok())
+        {
+            return None;
+        }
+        Some(self.session)
+    }
 }
 
 impl Drop for Session {
@@ -77,21 +108,27 @@ impl Pool {
                 .acquire_owned()
                 .await
                 .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolClosed))?;
-            let idle = self
-                .0
-                .idle
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .pop();
-            let session = if let Some(session) = idle.filter(|session| !session.client.is_closed())
-            {
-                session
-            } else {
-                self.0
-                    .connect()
-                    .await
-                    .map_err(|source| error("connect", source))?
+            let session = loop {
+                let idle = self
+                    .0
+                    .idle
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .pop();
+                let Some(idle) = idle else {
+                    break self
+                        .0
+                        .connect()
+                        .await
+                        .map_err(|source| error("connect", source))?;
+                };
+                if let Some(session) = idle.check().await {
+                    break session;
+                }
             };
+            if self.0.permits.is_closed() {
+                return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+            }
             Ok(Lease {
                 session: Some(session),
                 pool: self.clone(),
@@ -165,7 +202,11 @@ impl Drop for Lease {
                 .take()
                 .filter(|session| !session.client.is_closed())
         {
-            idle.push(session);
+            idle.push(IdleSession {
+                session,
+                monotonic_since: Instant::now(),
+                wall_since: SystemTime::now(),
+            });
         }
     }
 }
