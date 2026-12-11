@@ -50,20 +50,20 @@ Cargo tracks the snapshot files and the default application's build script track
 
 ## Migration Structure
 
-Write an async `migrate` function and register it with `openrust::migration!`. Use the supplied context so schema changes and SQL participate in the migration transaction and can be previewed. A migration with no registered rollback reports an error when Artisan tries to undo it. Use the `Migration` trait for a custom connection or a conditional migration.
+Register an async function that accepts `&mut Transaction` with `openrust::migration!(transaction migrate)`. Its schema changes and SQL use the same transaction as the migration ledger when the driver supports transactional DDL and both use the same connection. Artisan can preview the SQL. To supply a rollback function, register both with `openrust::migration!(transaction migrate, rollback)`. Existing `MigrationContext` callbacks continue to use `openrust::migration!(migrate)` or the `Migration` trait.
 
 ```rust
-use openrust::database::{DatabaseResult, migrations::MigrationContext};
+use openrust::database::{DatabaseResult, Transaction};
 
-pub async fn migrate(context: &mut MigrationContext) -> DatabaseResult<()> {
-    context.schema().create("posts", |table| {
+pub async fn migrate(transaction: &mut Transaction) -> DatabaseResult<()> {
+    transaction.get_schema_builder().create("posts", |table| {
         table.id();
         table.string("title", None);
         table.timestamps();
     }).await
 }
 
-openrust::migration!(migrate);
+openrust::migration!(transaction migrate);
 ```
 
 The framework owns the default database cache and queue schemas. Use `openrust::cache::tables!()` or `openrust::queue::tables!()` in the corresponding migration file. `make:cache-table` generates the same cache declaration.

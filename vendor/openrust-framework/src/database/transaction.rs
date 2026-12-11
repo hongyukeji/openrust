@@ -200,10 +200,18 @@ impl Connection {
     }
 
     pub async fn begin_transaction(&self) -> DatabaseResult<Transaction> {
-        self.begin_transaction_inner(true).await
+        self.begin_transaction_inner(true, false).await
     }
 
-    async fn begin_transaction_inner(&self, inline: bool) -> DatabaseResult<Transaction> {
+    pub(super) async fn begin_migration_transaction(&self) -> DatabaseResult<Transaction> {
+        self.begin_transaction_inner(true, true).await
+    }
+
+    async fn begin_transaction_inner(
+        &self,
+        inline: bool,
+        migration_schema: bool,
+    ) -> DatabaseResult<Transaction> {
         self.ensure_real_operation()?;
         if let Some(mut transaction) = joined(Some(self))? {
             transaction.begin_savepoint(inline).await?;
@@ -216,7 +224,7 @@ impl Connection {
             lease.physical.begin_nested();
             let mut transaction = Transaction {
                 connection: self.clone(),
-                session: Session::new(lease.physical),
+                session: Session::new(Some(lease.physical), migration_schema),
                 levels: Vec::new(),
                 floor: 0,
                 sqlite_schema_session: None,
@@ -261,7 +269,7 @@ impl Connection {
                 .await?;
             let mut transaction = Transaction {
                 connection,
-                session: Session::new(QueryPhysical::Pooled(physical)),
+                session: Session::new(Some(QueryPhysical::Pooled(physical)), false),
                 levels: Vec::new(),
                 floor: 0,
                 sqlite_schema_session: Some(SqliteSchemaSession {
@@ -315,7 +323,7 @@ impl Connection {
             };
             loop {
                 let result = self
-                    .begin_transaction_inner(false)
+                    .begin_transaction_inner(false, false)
                     .await?
                     .run(&mut callback)
                     .await;
@@ -368,7 +376,24 @@ macro_rules! observed_transaction_query {
 }
 
 impl Transaction {
+    pub(super) fn migration_preview(connection: Connection) -> Self {
+        Self {
+            connection,
+            session: Session::new(None, true),
+            levels: Vec::new(),
+            floor: 0,
+            sqlite_schema_session: None,
+        }
+    }
+
+    pub(super) fn allows_mysql_migration_ddl(&self) -> bool {
+        self.session.migration_schema && self.transaction_level() == 1
+    }
+
     pub fn get_schema_builder(&mut self) -> super::schema::Builder<'_> {
+        if self.connection.pretending() {
+            return self.connection.get_schema_builder();
+        }
         super::schema::Builder::transaction(self)
     }
 
@@ -781,6 +806,9 @@ impl Transaction {
         &'a mut self,
         callback: impl FnOnce(&'a mut Self) -> DatabaseFuture<'a, DatabaseResult<T>>,
     ) -> DatabaseResult<T> {
+        if self.levels.is_empty() && self.connection.pretending() {
+            return callback(self).await;
+        }
         let connection = self.connection.clone();
         let session = self.session.clone();
         let levels = self.levels.clone();
@@ -855,6 +883,12 @@ impl Transaction {
         sql: &str,
         bindings: Bindings<'_>,
     ) -> DatabaseResult<()> {
+        if self.levels.is_empty() && self.connection.pretending() {
+            return self
+                .connection
+                .run_before_executing(sql, bindings, None)
+                .await;
+        }
         drop(self.physical().await?);
         self.connection
             .clone()
@@ -868,6 +902,9 @@ impl Transaction {
         bindings: Bindings<'_>,
         time: Duration,
     ) -> DatabaseResult<()> {
+        if self.levels.is_empty() && self.connection.pretending() {
+            return self.connection.preview_query(sql, bindings, false).await;
+        }
         if let Some(notification) = self.connection.observe_query(
             sql,
             bindings,

@@ -76,13 +76,14 @@ pub(super) struct Session {
     holder: watch::Sender<Option<Holder>>,
     abandoned_cursors: std::sync::Mutex<Vec<CursorId>>,
     pub(super) callbacks: DatabaseTransactionsManager,
+    pub(super) migration_schema: bool,
 }
 
 impl Session {
-    pub(super) fn new(physical: QueryPhysical) -> Arc<Self> {
+    pub(super) fn new(physical: Option<QueryPhysical>, migration_schema: bool) -> Arc<Self> {
         Arc::new(Self {
             state: Arc::new(Mutex::new(State {
-                physical: Some(physical),
+                physical,
                 levels: Vec::new(),
                 depth: 0,
             })),
@@ -90,6 +91,7 @@ impl Session {
             holder: watch::Sender::new(None),
             abandoned_cursors: std::sync::Mutex::default(),
             callbacks: DatabaseTransactionsManager::default(),
+            migration_schema,
         })
     }
 

@@ -50,20 +50,20 @@ Cargo 跟踪快照文件，默认应用的构建脚本也跟踪目录内的增�
 
 ## 迁移结构
 
-定义异步函数 `migrate` 并用 `openrust::migration!` 注册。通过传入的上下文执行 Schema 和 SQL，可参加迁移事务并支持预演。未注册撤销函数的迁移在 Artisan 尝试回滚时返回错误。需要指定连接或按条件执行时，可实现 `Migration` trait。
+定义接收 `&mut Transaction` 的异步函数，并用 `openrust::migration!(transaction migrate)` 注册。数据库支持事务型 DDL 且迁移与账本使用同一连接时，Schema 变更和 SQL 与账本在同一事务中执行。Artisan 支持预演 SQL。可用 `openrust::migration!(transaction migrate, rollback)` 一并注册撤销函数。现有 `MigrationContext` 回调仍使用 `openrust::migration!(migrate)` 或实现 `Migration` trait。
 
 ```rust
-use openrust::database::{DatabaseResult, migrations::MigrationContext};
+use openrust::database::{DatabaseResult, Transaction};
 
-pub async fn migrate(context: &mut MigrationContext) -> DatabaseResult<()> {
-    context.schema().create("posts", |table| {
+pub async fn migrate(transaction: &mut Transaction) -> DatabaseResult<()> {
+    transaction.get_schema_builder().create("posts", |table| {
         table.id();
         table.string("title", None);
         table.timestamps();
     }).await
 }
 
-openrust::migration!(migrate);
+openrust::migration!(transaction migrate);
 ```
 
 框架维护默认数据库缓存和队列的表结构。在对应迁移文件使用 `openrust::cache::tables!()` 或 `openrust::queue::tables!()`。`make:cache-table` 生成相同的缓存声明。

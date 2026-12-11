@@ -619,7 +619,7 @@ impl Migrator {
         };
         let transactional = !pretend && migration.within_transaction_on(context.get_driver_name());
         context
-            .begin_transaction(transactional)
+            .begin_transaction(transactional, migration.__uses_transaction_callback())
             .await
             .map_err(|error| migration_error(name, error))?;
         let mut result = self

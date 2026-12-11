@@ -657,6 +657,12 @@ impl<'connection> Builder<'connection> {
                 Ok(())
             }
             Executor::Session(session) => session.execute_schema(statements).await,
+            Executor::Transaction(transaction)
+                if self.grammar.mysql() && transaction.allows_mysql_migration_ddl() =>
+            {
+                // MySQL 隐式提交 DDL，此处不能使用会被该语句清除的保存点。
+                run_statements(transaction, statements.into()).await
+            }
             Executor::Transaction(_) if self.grammar.mysql() => Err(
                 DatabaseError::UnsupportedSchema("MySQL DDL implicitly commits"),
             ),

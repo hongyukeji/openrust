@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use crate::contracts::config::Repository;
 use crate::database::{
-    Connection, DatabaseFuture, DatabaseResult, Transaction, Value, events::QueryRole, schema,
+    Connection, DatabaseError, DatabaseFuture, DatabaseResult, Transaction, Value,
+    events::QueryRole, schema,
 };
 
 /// A compiled migration registered with the application.
@@ -20,6 +21,11 @@ pub trait Migration: Send + Sync {
     /// 允许需要专用 Schema 会话的方言单独退出迁移事务。
     fn within_transaction_on(&self, _driver: &str) -> bool {
         self.within_transaction()
+    }
+
+    #[doc(hidden)]
+    fn __uses_transaction_callback(&self) -> bool {
+        false
     }
 
     /// 报告该迁移是否提供回滚操作，供迁移器在执行整个批次前检查。
@@ -54,10 +60,13 @@ type MigrationFunction =
     for<'a> fn(&'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>>;
 type ConnectionMigrationFunction =
     for<'a> fn(&'a Connection) -> DatabaseFuture<'a, DatabaseResult<()>>;
+type TransactionMigrationFunction =
+    for<'a> fn(&'a mut Transaction) -> DatabaseFuture<'a, DatabaseResult<()>>;
 
 enum MigrationStep {
     Context(MigrationFunction),
     Connection(ConnectionMigrationFunction),
+    Transaction(TransactionMigrationFunction),
 }
 
 impl MigrationStep {
@@ -65,6 +74,7 @@ impl MigrationStep {
         match *self {
             Self::Context(step) => step(context),
             Self::Connection(step) => Box::pin(context.run_on_connection(step)),
+            Self::Transaction(step) => Box::pin(context.run_on_transaction(step)),
         }
     }
 }
@@ -81,6 +91,21 @@ impl MigrationDefinition {
         Self {
             migrate: MigrationStep::Context(migrate),
             rollback: None,
+            transactional: true,
+        }
+    }
+
+    /// 在迁移器管理的事务中执行迁移及其撤销函数。
+    pub const fn in_transaction(
+        migrate: TransactionMigrationFunction,
+        rollback: Option<TransactionMigrationFunction>,
+    ) -> Self {
+        Self {
+            migrate: MigrationStep::Transaction(migrate),
+            rollback: match rollback {
+                Some(step) => Some(MigrationStep::Transaction(step)),
+                None => None,
+            },
             transactional: true,
         }
     }
@@ -114,6 +139,10 @@ impl MigrationDefinition {
 impl Migration for MigrationDefinition {
     fn within_transaction(&self) -> bool {
         self.transactional
+    }
+
+    fn __uses_transaction_callback(&self) -> bool {
+        matches!(self.migrate, MigrationStep::Transaction(_))
     }
 
     fn can_rollback(&self) -> bool {
@@ -214,6 +243,33 @@ impl MigrationContext {
         }
     }
 
+    async fn run_on_transaction(
+        &mut self,
+        step: TransactionMigrationFunction,
+    ) -> DatabaseResult<()> {
+        if let Some(statements) = &mut self.statements {
+            let queries = self
+                .connection
+                .pretend(|connection| {
+                    Box::pin(async move {
+                        step(&mut Transaction::migration_preview(connection.clone())).await
+                    })
+                })
+                .await?;
+            statements.extend(queries.into_iter().map(|entry| entry.query));
+            return Ok(());
+        }
+        let transaction = self
+            .transaction
+            .as_mut()
+            .ok_or(DatabaseError::InvalidMigration(
+                "事务迁移函数需要活动事务，请用连接迁移函数执行非事务操作",
+            ))?;
+        transaction
+            .scope(|transaction| Box::pin(async move { step(&mut transaction.query_view()).await }))
+            .await
+    }
+
     /// Returns the driver used by this migration, including pretend mode.
     pub fn get_driver_name(&self) -> &'static str {
         self.connection.get_driver_name()
@@ -227,8 +283,14 @@ impl MigrationContext {
         self.statements.unwrap_or_default()
     }
 
-    pub(super) async fn begin_transaction(&mut self, enabled: bool) -> DatabaseResult<()> {
-        if enabled
+    pub(super) async fn begin_transaction(
+        &mut self,
+        enabled: bool,
+        typed: bool,
+    ) -> DatabaseResult<()> {
+        if enabled && typed {
+            self.transaction = Some(self.connection.begin_migration_transaction().await?);
+        } else if enabled
             && (self.connection.is_postgres()
                 || self.connection.is_sql_server()
                 || self.connection.is_sqlite())

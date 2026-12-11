@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-12，根用户迁移已使用 `&mut Transaction`，通过三库 Artisan、SQLite／PostgreSQL 账本故障回滚及三语文档验收。下一批接续生成器与扩展迁移入口。 [事务迁移验收](audits/laravel-rust-v030-delta.md#迁移的-transaction-回调)
+
 2026-12-12，`&Connection` 非事务迁移入口已通过三库 Artisan 的预演、失败重试与回滚，PostgreSQL 并发索引与 SQLite 读写分离已实测。接续事务迁移的 `Transaction` 回调、骨架和扩展入口。 [迁移验收](audits/laravel-rust-v030-delta.md#迁移的-connection-入口)
 
 2026-12-12，各检出使用独立的 Cargo 构建目录。验收守卫统一中间与最终产物路径，已通过 Windows Cargo 1.100.0、WSL2 Cargo 1.95.0 及三语安装文档验证。 [构建目录验收](audits/laravel-rust-v030-delta.md#分检出的-cargo-构建目录)

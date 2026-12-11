@@ -50,20 +50,20 @@ Cargo 追蹤快照檔案，預設應用程式的建置指令碼也追蹤目錄�
 
 ## 遷移結構
 
-定義非同步函式 `migrate`，再用 `openrust::migration!` 註冊。透過傳入的上下文執行 Schema 和 SQL，可參與遷移交易並支援預演。未註冊撤銷函式的遷移在 Artisan 嘗試回滾時回傳錯誤。需要指定連線或依條件執行時，可實作 `Migration` trait。
+定義接收 `&mut Transaction` 的非同步函式，並用 `openrust::migration!(transaction migrate)` 註冊。資料庫支援交易式 DDL 且遷移與帳本使用同一連線時，Schema 變更、SQL 與帳本在同一交易中執行。Artisan 支援預演 SQL。可用 `openrust::migration!(transaction migrate, rollback)` 一併註冊回滾函式。現有 `MigrationContext` 回呼仍使用 `openrust::migration!(migrate)` 或實作 `Migration` trait。
 
 ```rust
-use openrust::database::{DatabaseResult, migrations::MigrationContext};
+use openrust::database::{DatabaseResult, Transaction};
 
-pub async fn migrate(context: &mut MigrationContext) -> DatabaseResult<()> {
-    context.schema().create("posts", |table| {
+pub async fn migrate(transaction: &mut Transaction) -> DatabaseResult<()> {
+    transaction.get_schema_builder().create("posts", |table| {
         table.id();
         table.string("title", None);
         table.timestamps();
     }).await
 }
 
-openrust::migration!(migrate);
+openrust::migration!(transaction migrate);
 ```
 
 框架維護預設資料庫快取和佇列的資料表結構。在對應遷移檔使用 `openrust::cache::tables!()` 或 `openrust::queue::tables!()`。`make:cache-table` 產生相同的快取宣告。

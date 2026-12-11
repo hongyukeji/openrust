@@ -143,6 +143,12 @@ WSL2 Linux x86_64 与 Rust 1.95.0 下，构建守卫运行 `cargo test --locked 
 
 实现提交 `718fe771fca330739f2e96b6da8938f447c38434` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 迁移的 Transaction 回调
+
+以 OpenRust `b8e196918f171c62e5fd14cd45009158d88a4f25` 核对固定框架的迁移入口和骨架 `43632260`。新增 `migration!(transaction migrate)` 和可选回滚函数，根用户迁移以 `&mut Transaction` 处理用户、密码重置和会话三张表。回调借用迁移器的事务，在相同连接上执行的查询共享该事务。预演复用连接 SQL 日志。MySQL 的迁移 Schema 入口保留隐式提交语义，并在迁移的最外层执行 DDL。 [固定上游迁移执行器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/migrations.rs) · [上游骨架迁移](https://github.com/laravel/rust/commit/436322600d3171a138559a9b3f37b4893772dbb2)
+
+WSL2 Linux x86_64 与 Rust 1.95.0，经构建守卫以 `--locked --offline` 运行框架 `database_migrations` 和根应用 `migrations` 的 `artisan_migrations_use_a_real`、`migration_and_ledger_commit_together`。根应用三库 Artisan 完成预演、执行及回滚。SQLite 与 Docker PostgreSQL 拒绝插入或删除账本记录时，用户迁移的三个表及对应账本状态均保持一致。Docker MySQL 通过完整迁移流程，SQL Server 条目因缺少测试服务未实测。三语文档构建及两个部署路径的 6 项浏览器检查通过。生成器与扩展的事务回调接入继续核对。日志在 `target/tmp/rel-v01-wsl/lr03-transaction-migrations/`。
+
 ### PostgreSQL 语句缓存与事务池
 
 基于 OpenRust `3c588e072`。Laravel Rust v0.3.0 在缓存容量为零时使用 `tokio-postgres` 的 `query_typed_raw`，同一批协议消息发送无名 Parse、Bind 与 Execute。现有 OpenRust 的托管 `Query` 和位置参数查询使用 SQLx。SQLx 的无缓存设置控制客户端缓存，`prepare_with` 仍创建命名语句，且准备与执行之间有协议同步边界。旧版实现未找到对应的无名执行路径。 [固定上游驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs) · [PgBouncer 命名语句配置](https://www.pgbouncer.org/config.html#max_prepared_statements)
@@ -1037,7 +1043,7 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 | [`1f0686d5`](https://github.com/laravel/rust/commit/1f0686d53a8ee50dceb6c6f858cf2a3d5909cd40) | Ignore .env variants, editor folders, and OS files | 待核对 |  |
 | [`512cd521`](https://github.com/laravel/rust/commit/512cd521b257ad16b81d60acba84300e070cf78d) | Drop the fallback workarounds the framework now covers (#166) | WSL2 定向已验收 | Inertia 后备移除专用 CSRF 排除，根 API 使用框架的默认后备。见[后备路由和 API 错误验收](#后备路由和-api-错误)。 |
 | [`bdd8da11`](https://github.com/laravel/rust/commit/bdd8da111d2c869d88f8a69e694fbeaa124cc75c) | Redesign welcome page with card layout and Rust hover animation | 待核对 |  |
-| [`43632260`](https://github.com/laravel/rust/commit/436322600d3171a138559a9b3f37b4893772dbb2) | Update users migration for unified db::Transaction (#178) | 缺实现 | 根用户迁移的入口仍接收 `MigrationContext`。 |
+| [`43632260`](https://github.com/laravel/rust/commit/436322600d3171a138559a9b3f37b4893772dbb2) | Update users migration for unified db::Transaction (#178) | 三库 Artisan 已验收 | [迁移的 Transaction 回调](#迁移的-transaction-回调)。 |
 | [`88696771`](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) | Give each checkout its own build directory (#176) | Windows 与 WSL2 已验收 | [分检出的 Cargo 构建目录](#分检出的-cargo-构建目录)。 |
 | [`fbfe5334`](https://github.com/laravel/rust/commit/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2) | Require laravel-rust 0.3 | 待核对 |  |
 

@@ -1,7 +1,7 @@
-use openrust::database::{DatabaseResult, migrations::MigrationContext};
+use openrust::database::{DatabaseResult, Transaction};
 use openrust::localization::__;
 
-pub async fn migrate(connection: &mut MigrationContext) -> DatabaseResult<()> {
+pub async fn migrate(connection: &mut Transaction) -> DatabaseResult<()> {
     let mut schema = connection.get_schema_builder();
     schema
         .create("users", |table| -> DatabaseResult<()> {
@@ -89,11 +89,11 @@ pub async fn migrate(connection: &mut MigrationContext) -> DatabaseResult<()> {
         .await
 }
 
-async fn rollback(connection: &mut MigrationContext) -> DatabaseResult<()> {
+async fn rollback(connection: &mut Transaction) -> DatabaseResult<()> {
     let mut schema = connection.get_schema_builder();
     schema.drop_if_exists("users").await?;
     schema.drop_if_exists("password_reset_tokens").await?;
     schema.drop_if_exists("sessions").await
 }
 
-openrust::migration!(migrate, rollback);
+openrust::migration!(transaction migrate, rollback);

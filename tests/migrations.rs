@@ -1684,9 +1684,6 @@ async fn assert_schema_and_ledger_commit_together(url: Option<&str>, triggers: &
     let root = Root::new();
     let db = root.connection(url);
     let schema = || db.get_schema_builder();
-    let name = "0001_01_01_000001_create_cache_table";
-    let path = format!("--path=database/migrations/{name}.rs");
-
     success(root.run("local", url, &["migrate:install"]));
     db.unprepared("create table migration_test_gate (marker integer)")
         .await
@@ -1696,35 +1693,53 @@ async fn assert_schema_and_ledger_commit_together(url: Option<&str>, triggers: &
     }
     let block = "insert into migration_test_gate values (1)";
     let allow = "delete from migration_test_gate";
-    db.unprepared(block).await.unwrap();
-    for command in ["migrate", "migrate:rollback"] {
-        if command == "migrate:rollback" {
-            db.unprepared(allow).await.unwrap();
-            success(root.run("local", url, &["migrate", &path]));
-            db.unprepared(block).await.unwrap();
+    for (name, tables) in [
+        (
+            "0001_01_01_000001_create_cache_table",
+            &["cache", "cache_locks"][..],
+        ),
+        (
+            "0001_01_01_000000_create_users_table",
+            &["users", "password_reset_tokens", "sessions"][..],
+        ),
+    ] {
+        let path = format!("--path=database/migrations/{name}.rs");
+        db.unprepared(block).await.unwrap();
+        for command in ["migrate", "migrate:rollback"] {
+            if command == "migrate:rollback" {
+                db.unprepared(allow).await.unwrap();
+                success(root.run("local", url, &["migrate", &path]));
+                db.unprepared(block).await.unwrap();
+            }
+            let expected = command == "migrate:rollback";
+            let failed = root.run("local", url, &[command, &path, "--force"]);
+            assert!(!failed.status.success(), "{failed:?}");
+            assert!(
+                String::from_utf8_lossy(&failed.stderr).contains("database execute failed"),
+                "{failed:?}"
+            );
+            for table in tables {
+                assert_eq!(
+                    schema().has_table(table).await.unwrap(),
+                    expected,
+                    "{table}"
+                );
+            }
+            assert_eq!(
+                db.table("migrations")
+                    .r#where("migration", "=", name)
+                    .exists()
+                    .await
+                    .unwrap(),
+                expected
+            );
         }
-        let expected = command == "migrate:rollback";
-        let failed = root.run("local", url, &[command, &path, "--force"]);
-        assert!(!failed.status.success(), "{failed:?}");
-        assert!(
-            String::from_utf8_lossy(&failed.stderr).contains("database execute failed"),
-            "{failed:?}"
-        );
-        assert_eq!(schema().has_table("cache").await.unwrap(), expected);
-        assert_eq!(schema().has_table("cache_locks").await.unwrap(), expected);
-        assert_eq!(
-            db.table("migrations")
-                .r#where("migration", "=", name)
-                .exists()
-                .await
-                .unwrap(),
-            expected
-        );
+        db.unprepared(allow).await.unwrap();
+        success(root.run("local", url, &["migrate:rollback", &path, "--force"]));
+        for table in tables {
+            assert!(!schema().has_table(table).await.unwrap(), "{table}");
+        }
     }
-
-    db.unprepared(allow).await.unwrap();
-    success(root.run("local", url, &["migrate:rollback", &path, "--force"]));
-    assert!(!schema().has_table("cache").await.unwrap());
 }
 
 #[tokio::test]
