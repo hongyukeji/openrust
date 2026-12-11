@@ -62,6 +62,7 @@ mod admin_pages {
 }
 
 const JINJA_LINKS: &str = r#"{% include "layouts.link" %}"#;
+const JINJA_NUMERIC_LINK: &str = r#"{{ values.negative }}|{{ values.fraction * 2 }}|{{ "number" if values.high is number else "other" }}|{{ route("admin_pages::show", values.high) }}"#;
 
 fn template_routes(router: &mut Router, reversed: bool) -> Result<(), RoutingError> {
     let mut pages: [fn(&mut Router) -> Result<(), RoutingError>; 2] = [
@@ -85,6 +86,12 @@ fn template_routes(router: &mut Router, reversed: bool) -> Result<(), RoutingErr
     router.get("/template-links", || async {
         openrust::view::view("links", json!({"post": {"id": 12, "slug": "Red Fox"}}))
     })?;
+    router.get("/template-numeric-link", || async {
+        openrust::view::view(
+            "numeric-link",
+            json!({"values": {"negative": -42, "fraction": 1.25, "high": u64::MAX}}),
+        )
+    })?;
     router.get("/blade-links", || async {
         openrust::view::view("blade-links", json!({"name": "Taylor"}))
     })?;
@@ -107,6 +114,7 @@ async fn html_templates_generate_handler_urls_when_enabled() {
     std::fs::create_dir_all(views.join("layouts")).unwrap();
     for (name, template) in [
         ("links.html", JINJA_LINKS),
+        ("numeric-link.html", JINJA_NUMERIC_LINK),
         (
             "layouts/link.html",
             r#"{{ route("public_pages::show", post, tab="a b", sort=2) }}|{{ route("handler_urls::admin_pages::show", post=post) }}|{{ route("home") }}"#,
@@ -155,7 +163,12 @@ async fn html_templates_generate_handler_urls_when_enabled() {
         let host = "template.example.test:8300";
         assert_eq!(send(address, host, "/blade-links").await, "Hello Taylor");
         let links = send(address, host, "/template-links").await;
+        let numeric = send(address, host, "/template-numeric-link").await;
         if cfg!(feature = "minijinja") {
+            assert_eq!(
+                numeric,
+                "-42|2.5|number|http://template.example.test:8300/admin/articles/18446744073709551615"
+            );
             assert_eq!(
                 links,
                 "http://template.example.test:8300/articles/Red%20Fox?tab=a+b&amp;sort=2|http://template.example.test:8300/admin/articles/12|http://template.example.test:8300/template-home"
@@ -195,6 +208,7 @@ async fn html_templates_generate_handler_urls_when_enabled() {
             }
         } else {
             assert_eq!(links, JINJA_LINKS);
+            assert_eq!(numeric, JINJA_NUMERIC_LINK);
         }
         server.abort();
         assert!(server.await.unwrap_err().is_cancelled());

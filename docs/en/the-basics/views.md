@@ -14,6 +14,8 @@ Pass `--features minijinja` to Cargo when building the application to render pla
 
 Use the full Rust handler path shown by `route:list`, or a suffix starting at a `::` boundary, such as `articles::show`. Positional arguments fill placeholders in order. Keyword arguments fill placeholders by name or become query entries. A mapping supplies its `id`, or the field named in a placeholder such as `{post:slug}`. If the handler path matches several handlers, specify more of its module path. HTML output escapes the URL for use in the attribute.
 
+You can pass an integer view value directly to `route('posts::show', post_id)`. Unsigned integers up to `u64::MAX` retain their digits in the URL. Numeric view values also support template arithmetic.
+
 ### Rendering a view as HTML {#rendering-a-view-as-html}
 
 Call `render()` in the application scope to get an `Html` value. Rendering borrows the view, so it can be reused or cloned. Return the `View` itself when templates use asynchronous request or authorization helpers.
