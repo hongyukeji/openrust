@@ -670,6 +670,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 以 `1f0111baa5be472f6bfc2b5ae74bbdbfaa260161` 补验组合。使用 Rust 1.95.0 在 WSL2 Linux x86_64 执行 `cargo test --locked --offline -p openrust-framework --test stream_response_scope --test middleware_lifecycle --no-run`，经构建守卫运行 10 项测试。Streamed 和 SSE 均在未读取正文时填满 16 个槽位，确认第 17 次发送挂起，随后丢弃正文并观察生产者释放及发送端关闭。独立 HTTP 服务实测 SIGINT 优雅关停时的 SSE 结束和持续分块流超时截断，核对真实 HTTP/1.1 结束块，并在测试运行时退出前确认两个任务均已收到关闭。三语文档沿用本节实现批次的说明。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/stream-shutdown-v030`。
 
+组合验收提交 `a91c944882fc7bdbf234b47e7d9d244fbb3d6847` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
