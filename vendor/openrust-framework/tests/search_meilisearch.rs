@@ -28,6 +28,8 @@ struct Article {
     title: String,
     #[search(filterable)]
     visible: bool,
+    #[search(filterable)]
+    review_score: Option<i64>,
     #[search(sortable)]
     priority: i64,
 }
@@ -63,6 +65,20 @@ async fn ranked_results() -> Result<Json<Vec<i64>>, HttpError> {
     Ok(Json(articles.iter().map(|article| article.id).collect()))
 }
 
+async fn review_results() -> Result<Json<[Vec<i64>; 2]>, HttpError> {
+    let pending = Article::search("needle")
+        .filter(Article::visible.eq(true))
+        .filter(Article::review_score.is_null())
+        .keys()
+        .await?;
+    let reviewed = Article::search("needle")
+        .filter(Article::visible.eq(true))
+        .filter(Article::review_score.is_not_null())
+        .keys()
+        .await?;
+    Ok(Json([pending, reviewed]))
+}
+
 async fn native_meaning_results() -> Result<Json<Vec<i64>>, HttpError> {
     let keys = Article::search("meaning")
         .semantic()
@@ -85,6 +101,7 @@ fn application_with_embedder(host: &str, key: &str, prefix: &str, settings: Valu
             })
             .with_routing(Routing::default().api(|router: &mut Router| {
                 router.get("/ranked-articles", ranked_results)?;
+                router.get("/review-results", review_results)?;
                 router.get("/meaning", meaning_results)?;
                 router.get("/native-meaning", native_meaning_results)?;
                 Ok(())
@@ -171,6 +188,7 @@ async fn create_article(
         title: title,
         body: body,
         visible: visible,
+        review_score: (id == 2).then_some(3_i64),
         priority: 3_i64
     })
     .await
@@ -205,6 +223,7 @@ async fn native_meilisearch_handles_artisan_http_and_worker_consumers() {
                     table.string("title", 128);
                     table.string("body", 128);
                     table.boolean("visible");
+                    table.integer("review_score").nullable();
                     table.integer("priority");
                 })
                 .await
@@ -248,7 +267,10 @@ async fn native_meilisearch_handles_artisan_http_and_worker_consumers() {
         .await
         .unwrap();
     assert_eq!(settings["searchableAttributes"], json!(["title", "body"]));
-    assert_eq!(settings["filterableAttributes"], json!(["id", "visible"]));
+    assert_eq!(
+        settings["filterableAttributes"],
+        json!(["id", "visible", "review_score"])
+    );
     assert_eq!(settings["sortableAttributes"], json!(["id", "priority"]));
     assert_eq!(settings["rankingRules"][0], "sort");
 
@@ -261,6 +283,11 @@ async fn native_meilisearch_handles_artisan_http_and_worker_consumers() {
         .unwrap()
         .assert_ok()
         .assert_exact_json(json!([1, 2]));
+    app.get("/api/review-results")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(json!([[1], [2]]));
     app.app()
         .scope(async {
             let sorted = Article::search("needle")
@@ -526,6 +553,7 @@ async fn native_meilisearch_queries_a_named_rest_embedder() {
                     table.string("title", 128);
                     table.string("body", 128);
                     table.boolean("visible");
+                    table.integer("review_score").nullable();
                     table.integer("priority");
                 })
                 .await

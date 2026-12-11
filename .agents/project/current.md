@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，Eloquent 的 Meilisearch 空值和非空值筛选已在真实 1.15.2 服务通过模型 HTTP 回归，Artisan、Worker 和三语文档随同验证。 [Meilisearch 空值筛选验收](audits/laravel-rust-v030-delta.md#meilisearch-空值筛选)
+
 2026-12-11，Cookie 依赖已升级至 0.18.3，真实 HTTP、CSRF 和测试客户端共 15 项定向回归通过。 [Cookie 依赖验收](audits/laravel-rust-v030-delta.md#cookie-依赖更新)
 
 2026-12-11，声明式模型按名读取默认列，在线添加列后的模型读取及显式投影已通过 SQLite、PostgreSQL 和 MySQL，并经实际 HTTP 与独立 Artisan 复验。 [声明式模型投影验收](audits/laravel-rust-v030-delta.md#声明式模型的默认投影)

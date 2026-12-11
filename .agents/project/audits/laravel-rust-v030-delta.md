@@ -21,7 +21,7 @@
 | [`c495292f`](https://github.com/laravel/rust-framework/commit/c495292f1e114af7e9fffb2c38c64c99befdb42b) | Percent-encode redirect fragments so non-ASCII anchors don't fail (#599) | HTTP 已验收 | [路径和片段的百分号编码](#路径和片段的百分号编码)。 |
 | [`43428a0d`](https://github.com/laravel/rust-framework/commit/43428a0d7cc1e92cf40fe3979568822218ea4703) | Keep Faker::between and Faker::future within their bounds (#598) | WSL2 定向已验收 | [Faker 时间区间](#faker-时间区间)覆盖 HTTP 时钟、负 Unix 时间和亚秒区间。 |
 | [`79b28182`](https://github.com/laravel/rust-framework/commit/79b28182b09e0e64c883181cfb28ee8d0b200118) | Keep belongs_to_many from slowing compilation in relation cycles (#552) | 待核对 |  |
-| [`a0dc51c5`](https://github.com/laravel/rust-framework/commit/a0dc51c56e2edc79411b04ff41a6d99d8e9a596c) | Send IS NULL and IS NOT NULL for null filters on Meilisearch (#539) | 待核对 |  |
+| [`a0dc51c5`](https://github.com/laravel/rust-framework/commit/a0dc51c56e2edc79411b04ff41a6d99d8e9a596c) | Send IS NULL and IS NOT NULL for null filters on Meilisearch (#539) | 已等价且实测 | [Meilisearch 空值筛选](#meilisearch-空值筛选)覆盖模型条件、HTTP 和实际索引。 |
 | [`c3aa9e73`](https://github.com/laravel/rust-framework/commit/c3aa9e7399cd2fb52c007a8fe1ef2727ad1536ed) | Index handler names for route() in templates (#516) | WSL2 定向已验收 | 路由表按活动处理器建立完整路径和分段后缀索引。见 [MiniJinja 处理器索引](#minijinja-处理器索引)。 |
 | [`caee03f5`](https://github.com/laravel/rust-framework/commit/caee03f56721e01976db8b5727d526d89f69edfe) | Write decimals without an exponent (#432) | HTTP 与三库已验收 | [Decimal 的十进制文本与零值小数位](#decimal-的十进制文本与零值小数位)。 |
 | [`9c7cb180`](https://github.com/laravel/rust-framework/commit/9c7cb18009ed2a8fafc4b51c96bb70d45b15704c) | Refuse to truncate a query that chooses rows (#423) | 三库查询构建器已验收 | [限制行范围的查询拒绝 truncate](#限制行范围的查询拒绝-truncate)。 |
@@ -815,6 +815,12 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --lo
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，`cargo test --locked --offline -p openrust-framework --test cookies --test cookie_value_prefix --test csrf --test testing_request_cookies` 共 15 项通过。实际 TCP 覆盖编码、加密往返、篡改拒绝、密钥轮换、过期及重定向。测试客户端覆盖请求回放和 CSRF 保护。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/cookie-wire-v030`。
 
 实现提交 `0b3003cac62ae57f544b70a65db05d21dadafc79` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### Meilisearch 空值筛选
+
+基于 `369f0dd93230de7e792dc2b12300fac764379706` 对照 `a0dc51c5`。框架已有空值等值和不等值转换，分别生成 `IS NULL` 和 `IS NOT NULL`。新增应用 HTTP 回归，使用声明为可筛选的可空模型列和两次独立的 `filter` 调用，验证空值、非空值和被其他条件排除的记录。
+
+Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature。在本机回环 Meilisearch 1.15.2 和 SQLite 下运行 `cargo test --locked --offline -p openrust-framework --test search_meilisearch --no-run` 生成的测试程序，4 项通过。Artisan 建立并导入索引，实际 Meilisearch 查询返回 HTTP 断言中的两组主键。其余用例覆盖数据库 Worker、应用向量和 REST 嵌入。三语站点构建与六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/meili-null-v030`。
 
 ## 应用骨架发布差异
 
