@@ -31,7 +31,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 ### 2. LR-02 HTTP、认证、验证与测试
 
 - [x] **流式响应通道取消**。Streamed 和 SSE 的客户端断开、未读取正文丢弃及发送端关闭信号已实测。 [验收记录](audits/laravel-rust-v030-delta.md#流式响应通道取消)
-- [ ] **流式响应通道组合验收**。补验服务关停、强制截止和饱和通道的取消路径。 [验收记录](audits/laravel-rust-v030-delta.md#流式响应通道取消)
+- [x] **流式响应通道组合验收**。实际 HTTP 服务验证正常关停和强制截止，两种通道填满后丢弃正文均释放生产者。 [验收记录](audits/laravel-rust-v030-delta.md#流式响应通道取消)
 
 - [x] **JSON 键预算**。真实 TCP 验证路由限额、超限 413 及显式关闭限额。 [验收记录](audits/laravel-rust-v030-delta.md#json-键预算)
 - [x] **JSON 字符串转换的路径和预算**。真实 TCP 验证提高或关闭路由预算后仍能转换长父键内的数组元素。 [验收记录](audits/laravel-rust-v030-delta.md#json-转换路径和路由预算)

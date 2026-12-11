@@ -29,6 +29,7 @@ impl Drop for CancellationProbe {
 
 #[tokio::test]
 async fn dropping_channel_bodies_cancels_producers_and_closes_senders() {
+    use std::{future::poll_fn, task::Poll};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::sync::Notify;
 
@@ -49,14 +50,27 @@ async fn dropping_channel_bodies_cancels_producers_and_closes_senders() {
                         EventStream::channel(async move |sender| {
                             let _probe = probe;
                             sender.send("ready").await?;
+                            let watcher = sender.clone();
                             tokio::spawn(async move {
-                                sender.closed().await;
+                                watcher.closed().await;
                                 assert!(matches!(
-                                    sender.send("late").await,
+                                    watcher.send("late").await,
                                     Err(HttpError::ClientGone(ClientGone))
                                 ));
                                 cleanup.notify_one();
                             });
+                            if !tcp {
+                                for _ in 1..16 {
+                                    sender.send("queued").await?;
+                                }
+                                let mut send = std::pin::pin!(sender.send("blocked"));
+                                return poll_fn(|cx| {
+                                    assert!(send.as_mut().poll(cx).is_pending());
+                                    running.notify_one();
+                                    Poll::Pending
+                                })
+                                .await;
+                            }
                             running.notify_one();
                             std::future::pending().await
                         })
@@ -69,14 +83,27 @@ async fn dropping_channel_bodies_cancels_producers_and_closes_senders() {
                         Streamed::channel(async move |sender| {
                             let _probe = probe;
                             sender.send("ready").await?;
+                            let watcher = sender.clone();
                             tokio::spawn(async move {
-                                sender.closed().await;
+                                watcher.closed().await;
                                 assert!(matches!(
-                                    sender.send("late").await,
+                                    watcher.send("late").await,
                                     Err(HttpError::ClientGone(ClientGone))
                                 ));
                                 cleanup.notify_one();
                             });
+                            if !tcp {
+                                for _ in 1..16 {
+                                    sender.send("queued").await?;
+                                }
+                                let mut send = std::pin::pin!(sender.send("blocked"));
+                                return poll_fn(|cx| {
+                                    assert!(send.as_mut().poll(cx).is_pending());
+                                    running.notify_one();
+                                    Poll::Pending
+                                })
+                                .await;
+                            }
                             running.notify_one();
                             std::future::pending().await
                         })

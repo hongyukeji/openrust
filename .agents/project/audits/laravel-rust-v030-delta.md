@@ -73,7 +73,7 @@
 | [`e95c5c27`](https://github.com/laravel/rust-framework/commit/e95c5c2768fe0720cf6fc3d872114a3951f10648) | Use the chain's connection and queue for batches in a chain (#825) | WSL2 三库定向已验收 | `queue::batch` 分别继承外层类型化任务链的显式连接和队列，批次覆盖仅作用于当前批次。见[类型化链内批次路由](#类型化链内批次路由)。 |
 | [`3a86fe7a`](https://github.com/laravel/rust-framework/commit/3a86fe7a98866496b723d68aab4cf6793e66d9da) | Unify PostgreSQL schema drops and preserve extension objects on migrate:fresh | WSL2 定向已验收 | [PostgreSQL 迁移清理](#postgresql-迁移清理)。 |
 | [`706063e4`](https://github.com/laravel/rust-framework/commit/706063e482cc4711c0872f9c22099b2c7ca85eca) | Report inherited chain routing on faked chained batches and add worker tests | WSL2 三库定向已验收 | `QueueFake` 与 Worker 共用继承规则，首批次、后续批次和嵌套检查均可读取连接及队列。见[类型化链内批次路由](#类型化链内批次路由)。 |
-| [`1aa4aadf`](https://github.com/laravel/rust-framework/commit/1aa4aadfe05ecb495b4b980a152622d4b6aec00a) | Drop channel response producers on disconnect and add Sender::closed() | 断开与正文丢弃已定向验收 | [流式响应通道取消](#流式响应通道取消)。关停和背压组合继续验收。 |
+| [`1aa4aadf`](https://github.com/laravel/rust-framework/commit/1aa4aadfe05ecb495b4b980a152622d4b6aec00a) | Drop channel response producers on disconnect and add Sender::closed() | 已定向验收 | [流式响应通道取消](#流式响应通道取消)覆盖断开、正文丢弃、背压、服务关停和强制截止。 |
 | [`b8ed4bca`](https://github.com/laravel/rust-framework/commit/b8ed4bcabe1ff9c7cfb9b8f6760c39eb194c0f09) | Join grouped max or min directly for of_many without row_number() | 待核对 |  |
 | [`512142a3`](https://github.com/laravel/rust-framework/commit/512142a38d56bb38b58f08d9849696429bcfa57a) | Add PendingRequest::redact_url and redact Slack webhook URLs | 待核对 |  |
 | [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | 待核对 |  |
@@ -667,6 +667,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test stream_response_scope --test native_streamed_response --test native_event_stream --no-run`，由构建守卫运行 8 项测试。两种响应都通过真实 HTTP/1.1 连接断开和框架传输入口丢弃未读取正文，覆盖正在等待的生产者被释放、独立发送端收到关闭信号和关闭后发送失败。正常传输、请求作用域、异常报告和 SSE 事件回归通过。三语文档构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/stream-cancellation-v030`。服务关停、强制截止及饱和通道组合另行核对。
 
 实现提交 `b2162196c754115c126794d6b0a7d462bf79f2f4` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+以 `1f0111baa5be472f6bfc2b5ae74bbdbfaa260161` 补验组合。使用 Rust 1.95.0 在 WSL2 Linux x86_64 执行 `cargo test --locked --offline -p openrust-framework --test stream_response_scope --test middleware_lifecycle --no-run`，经构建守卫运行 10 项测试。Streamed 和 SSE 均在未读取正文时填满 16 个槽位，确认第 17 次发送挂起，随后丢弃正文并观察生产者释放及发送端关闭。独立 HTTP 服务实测 SIGINT 优雅关停时的 SSE 结束和持续分块流超时截断，核对真实 HTTP/1.1 结束块，并在测试运行时退出前确认两个任务均已收到关闭。三语文档沿用本节实现批次的说明。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/stream-shutdown-v030`。
 
 ## 应用骨架发布差异
 
