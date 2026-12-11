@@ -760,6 +760,12 @@ Rust 1.95.0／WSL2 Linux x86_64、框架默认 feature，执行 `cargo test --lo
 
 实现提交 `090442afe30e788bac54ddb15ccc73d811d28808` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
 
+### 开发进程与迁移监听
+
+基于 `43096ee90b1ecff59a9b27d3242f4d3831f6b313` 对照应用骨架 `fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2` 和 `2a5d2132`。`npm run dev` 启动 HTTP、Artisan Worker 和 Vite 三个进程。监视范围按本仓布局纳入应用源码、迁移和 Schema 转储。HTTP 子命令使用 `artisan serve --no-reload`，由 nodemon 统一重启，队列由 `artisan queue:work` 消费。Artisan 开发命令优先调用 `dev:vite` 脚本，原有只定义 `dev` 的项目继续使用原脚本。
+
+Node 24.15.0、npm 11.12.1 和 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature。`npm ci`、`cargo test --locked --offline -p openrust --test dev_commands --no-run` 及该套件五项通过。`cargo build --locked --offline -p openrust --bin main` 通过。以隔离应用目录运行实际 `npm run dev`，Cargo 入口使用隔离源码快照的 manifest，SQLite 通过实际 Artisan 迁移初始化。HTTP `/up` 和 Vite `/@vite/client` 返回 200，逐次编辑监听目录下的 Rust 迁移和 SQL Schema 文件，两次均核实 HTTP 与 Worker PID 更换，Vite 保持同一端点，退出后两个 Rust 进程均回收。此用例验证文件事件和实际进程重启。WSL 的 Windows 挂载盘未传递默认文件事件，开启 `CHOKIDAR_USEPOLLING=1` 后通过。三语站点构建及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/npm-dev-v030`。原生 macOS 和 Windows 随平台验收。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
@@ -770,7 +776,7 @@ Rust 1.95.0／WSL2 Linux x86_64、框架默认 feature，执行 `cargo test --lo
 | [`5e34c44c`](https://github.com/laravel/rust/commit/5e34c44c443fd4ffd2e69c4d0d56fe7ba090961b) | Fix latest call in agent skill example (#125) | 待核对 |  |
 | [`5d37e78c`](https://github.com/laravel/rust/commit/5d37e78cb282fb7617b5f41e691e01e066187bec) | Fix acting_as chaining order in testing-laravel-rust-apps skill (#118) | 待核对 |  |
 | [`102518df`](https://github.com/laravel/rust/commit/102518df000ba2208077d7a97eb9369a894276a6) | Revise security vulnerability reporting process (#116) | 待核对 |  |
-| [`2a5d2132`](https://github.com/laravel/rust/commit/2a5d2132cd7c325bf03c65df2d8365f98d4d6f3d) | Watch migrations and schema dumps in npm run dev (#111) | 待核对 |  |
+| [`2a5d2132`](https://github.com/laravel/rust/commit/2a5d2132cd7c325bf03c65df2d8365f98d4d6f3d) | Watch migrations and schema dumps in npm run dev (#111) | WSL2 开发进程已验收 | [开发进程与迁移监听](#开发进程与迁移监听)记录实际 npm、Artisan、HTTP 和 Vite 消费者。 |
 | [`a34cc21e`](https://github.com/laravel/rust/commit/a34cc21edf8a6c8ddbebcad7e8aa8522d7e05c28) | Find the framework docs when the app is named laravel-rust (#108) | 待核对 |  |
 | [`2a1c9028`](https://github.com/laravel/rust/commit/2a1c90281a04db562c24ebca8bfadf565c4dedbc) | Use a valid Tailwind shade for the documentation link (#106) | 待核对 |  |
 | [`00a043a8`](https://github.com/laravel/rust/commit/00a043a8a1b213e648ad20d4b30cc67990c9af8e) | Fix agent skill examples that do not compile (#105) | 待核对 |  |

@@ -4,7 +4,9 @@
 
 默认支持 Blade、公共文件和 JSON 响应。启用可选的 `inertia` feature 后，Web 路由可以返回 Inertia 页面。
 
-应用骨架提供 `resources/js/app.tsx` React 和 Vite 入口。在项目根运行 `npm ci`、`npm run types:check` 和 `npm run build`，生成 `public/build`。开发时在另一个终端运行 `npm run dev`。在 `.env` 中设置 `INERTIA_HOME=true` 并使用 Cargo 的 `inertia` feature 启动应用，即可在 `/` 使用内置的 `Welcome` 页面。首页默认使用 Blade。
+应用骨架提供 `resources/js/app.tsx` React 和 Vite 入口。在项目根运行 `npm ci`、`npm run types:check` 和 `npm run build`，生成 `public/build`。首页默认使用 Blade。
+
+运行 `npm run dev` 同时启动 HTTP 服务、队列 Worker 和 Vite。应用源码、`.env`、Cargo 文件、迁移或 Schema 转储变更时，HTTP 服务和 Worker 会自动重启。启动使用数据库的 Worker 前，请先运行应用迁移。单独启动 Vite 使用 `npm run dev:vite`。例如，同时运行 `cargo run --locked --features inertia` 并在 `.env` 设置 `INERTIA_HOME=true`，即可在 `/` 使用内置的 `Welcome` 页面。
 
 设置 `INERTIA_HOME=true` 后，骨架也使用 `resources/js/pages/Error.tsx` 呈现 Web 错误，包括未匹配的页面。响应保留 HTTP 错误状态码，API 错误继续使用 JSON。
 

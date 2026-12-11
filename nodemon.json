@@ -1,0 +1,18 @@
+{
+    "watch": [
+        "main.rs",
+        "application.rs",
+        "app",
+        "bootstrap",
+        "config",
+        "routes",
+        "database/migrations",
+        "database/schema",
+        "Cargo.toml",
+        "Cargo.lock",
+        ".env"
+    ],
+    "ext": "rs,sql,toml,lock,env",
+    "delay": "300ms",
+    "signal": "SIGTERM"
+}

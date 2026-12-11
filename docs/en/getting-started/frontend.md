@@ -4,7 +4,9 @@
 
 Blade, public files, and JSON responses are available by default. Enable the optional `inertia` feature to return Inertia pages from Web routes.
 
-The application skeleton includes a React and Vite entry at `resources/js/app.tsx`. Run `npm ci`, `npm run types:check`, and `npm run build` from the project root to generate `public/build`. For development, run `npm run dev` in a separate terminal. Set `INERTIA_HOME=true` in `.env` and start the application with the `inertia` Cargo feature to use the included `Welcome` page at `/`. The homepage defaults to Blade.
+The application skeleton includes a React and Vite entry at `resources/js/app.tsx`. Run `npm ci`, `npm run types:check`, and `npm run build` from the project root to generate `public/build`. The homepage defaults to Blade.
+
+Run `npm run dev` to start the HTTP server, queue worker, and Vite together. The server and worker restart when application source, `.env`, Cargo files, migrations, or schema dumps change. Run the application's migrations before starting a database-backed worker. Run `npm run dev:vite` to start only Vite. For example, use it alongside `cargo run --locked --features inertia` and set `INERTIA_HOME=true` in `.env` to use the included `Welcome` page at `/`.
 
 With `INERTIA_HOME=true`, the skeleton also uses `resources/js/pages/Error.tsx` for Web errors, including unmatched pages. The response preserves the HTTP error status. API errors continue to use JSON.
 

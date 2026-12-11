@@ -154,6 +154,16 @@ fn executable_lists_defaults_without_starting_services() {
         assert_eq!(list[2]["priority"], 0);
     }
     assert_eq!(list.last().unwrap()["command"], "yarn run dev");
+    fs::write(
+        fixture.0.join("package.json"),
+        r#"{"scripts":{"dev":"concurrently npm-run-all","dev:vite":"vp dev"}}"#,
+    )
+    .unwrap();
+    let output = run(&[]);
+    assert_eq!(output.status.code(), Some(0));
+    let split: Vec<Value> = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(split.last().unwrap()["command"], "yarn run dev:vite");
+    assert_eq!(&split[..split.len() - 1], &list[..list.len() - 1]);
     let output = run(&["--json", "--filter=queue"]);
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(

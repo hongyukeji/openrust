@@ -18,6 +18,8 @@ v0.3.0 差异优先。CSRF 403、默认后备路由、API JSON 404／405、正�
 
 P0、P1、P2 的定向验收已归档。[LR-01 验收入口](audits/completed-todo.md#lr-01-macos-骨架容器与运行入口)
 
+`npm run dev` 的 HTTP、Worker、Vite 三进程启动及迁移和 Schema 变更重启已通过 WSL2。Artisan 已按应用脚本独立启动 Vite。原生 macOS 与 Windows 纳入平台验收。 [开发进程验收](audits/laravel-rust-v030-delta.md#开发进程与迁移监听)
+
 可选频道安装器的 `example-channel`、Channels 私有和在线频道无参、Params、Inject、Section、Request、Json、Session、Authenticated、Auth、Query、Bound、EmailVerification、Inertia、自定义请求部件与正文抽取、16 参数组合及 Result 返回已通过 HTTP、Artisan、Reverb 和三语验收，via 连接选择、频道类型隔离、注册模式校验及 Channels 直接注册自定义 HTTP 授权路由、默认类型化 POST 与 CSRF、授权响应缓存控制已通过 HTTP 和注册回归，其他请求抽取及最终组合继续核对。
 
 嵌入式 Schema 的编译、装配和加载契约已通过三库独立产物及最新源码复验，最终组合归入 REL-V01。 [嵌入 Schema 验收](audits/02-06/README.md#编译嵌入数据库-schema)

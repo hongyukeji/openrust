@@ -153,8 +153,25 @@ impl Registry {
                 "./artisan queue:listen --tries=1 --timeout=0".to_owned(),
                 true,
             );
-            if self.base_path.join("package.json").is_file() {
-                add("vite", format!("{} dev", self.node_prefix(false)), false);
+            let manifest = self.base_path.join("package.json");
+            if manifest.is_file() {
+                // 骨架的 dev 脚本启动整组服务，Artisan 只启动 Vite 进程。
+                let has_vite_script = std::fs::read(manifest)
+                    .ok()
+                    .and_then(|contents| {
+                        serde_json::from_slice::<serde_json::Value>(&contents).ok()
+                    })
+                    .is_some_and(|manifest| {
+                        manifest
+                            .pointer("/scripts/dev:vite")
+                            .is_some_and(serde_json::Value::is_string)
+                    });
+                let vite_script = if has_vite_script { "dev:vite" } else { "dev" };
+                add(
+                    "vite",
+                    format!("{} {vite_script}", self.node_prefix(false)),
+                    false,
+                );
             }
             defaults
         })

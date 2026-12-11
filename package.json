@@ -2,7 +2,10 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "dev": "vp dev",
+        "dev": "concurrently --kill-others --names server,queue,vite --prefix-colors blue,green,magenta \"npm run dev:server\" \"npm run dev:queue\" \"npm run dev:vite\"",
+        "dev:server": "nodemon --exec \"cargo run --locked -- artisan serve --no-reload\"",
+        "dev:queue": "nodemon --exec \"cargo run --locked --quiet -- artisan queue:work\"",
+        "dev:vite": "vp dev",
         "build": "vp build",
         "build:ssr": "vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
@@ -19,7 +22,9 @@
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0",
         "@vitejs/plugin-react": "6.1.1",
+        "concurrently": "10.0.6",
         "laravel-vite-plugin": "3.2.0",
+        "nodemon": "3.1.11",
         "typescript": "5.9.3",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
         "vite-plus": "1.8.0"
