@@ -806,6 +806,8 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --lo
 
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager --no-run`。SQLite、独立 Docker PostgreSQL 18.7 和 MySQL 8.4.13 通过现有模型套件，新增回归以表前缀和别名读取模型，经 `ALTER TABLE` 新增列后重复读取，再用显式通配投影验证新列可见。PostgreSQL 覆盖默认缓存和模拟预备两种配置。SQLite 真实 HTTP 和独立 PostgreSQL Artisan 复用该消费者，三语站点及六项浏览器检查通过。验收日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-projection-v030`。最终平台组合随 REL-V01 复验。
 
+实现提交 `e9bdbb26634888f749e61237bd0069d60fd81d5f` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
