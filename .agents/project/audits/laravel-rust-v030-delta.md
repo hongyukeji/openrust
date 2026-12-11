@@ -732,6 +732,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 在 `e94ea3d643f1fd821116cc2f02a96ffa2b15ab1e` 上复用同一个关停夹具。Rust 1.95.0／WSL2 Linux x86_64 下，SQLite、Docker PostgreSQL 18.7 和 MySQL 8.4.13 的三个精准筛选用例均通过。执行 `cargo test --locked --offline -p openrust-framework --test queue_worker --no-run` 后，通过构建守卫及两库独立 Docker 验收夹具分别运行对应测试。每个用例确认实际驱动，暂停在数据库领取语句完成后，向独立 Artisan Worker 发送 SIGTERM，再恢复领取流程。三个用例均验证首条任务执行并结算、第二条保留且无残余预约。MySQL 的暂停点位于领取事务提交前。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/worker-claim-three-db-v030`。
 
+三库补验提交 `486f80cfbed1faed910ed03d04ce6fd96b8e8e49` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
