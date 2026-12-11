@@ -302,6 +302,12 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 
 实现提交 `9c508101f689ea27b4ab1efe7f473d217092a846` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 软删除模型批量清理
+
+以 OpenRust `d768282ff95514606cd13fbfd4ffa54655097988` 核对。固定 Laravel Rust 源码未定义 `MassPrunable`，补充基线对软删除模型使用 `forceDelete()`。OpenRust 在取出执行永久删除的底层查询前绑定模型连接，保留显式筛选条件及原有的批次进度和预演行为。 [固定 Laravel PHP 源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/MassPrunable.php)
+
+WSL2 Linux x86_64 与 Rust 1.95.0，通过构建守卫执行 `cargo test --locked --offline -p openrust --features webhook-client,webhook-server,content-moderation --test webhooks_app --no-run`。从 `tests/webhooks_routes_acceptance.py` 调用实际 Artisan 的逐实例和批量清理验收，在 SQLite、隔离 Docker MySQL 8.4.13 与 PostgreSQL 18.7 上通过。覆盖预演、显式上限、默认分批、当前作用域行为、逐批进度、回调给出零上限时拒绝写入，以及直接调用 `MassPrunable::prune_all`。完整 SQLite Webhook 路由套件越过清理阶段，随后在 `route:list` 对公开回调的两个 `Closure` 中间件标签断言失败。三语 Eloquent 文档已描述本次恢复的行为。日志前缀为 `target/tmp/rel-v01-wsl/lr03-transaction-migrations/mass-prune-connection-`。
+
 ### 根应用模块级迁移声明
 
 基于 `8aa08ab05`，根应用使用 `openrust::database::migrations!(pub(crate) fn entries = "database/migrations")`。宏按文件名排序并生成模块和静态迁移条目，跳过声明所在的 `mod.rs` 和隐藏文件，空目录生成空条目。现有 `Definition`、迁移构建标记及数据库账本保持原有契约。本批对齐模块级声明和根应用装配。扩展 Provider、独立发布消费以及上游 `Transaction`／`Connection` 迁移签名随数据库批次继续。对照 `origin/v0.x` 的 `database/migrations/accounts.rs`，该源码使用 SeaORM 的迁移 trait。 [固定宏源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/macros/database/src/migrations.rs) · [骨架提交](https://github.com/laravel/rust/commit/b18bf91fba93decc00511d3e89de3e9dc859964a)

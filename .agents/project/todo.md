@@ -72,6 +72,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **多对多关系游标分页**。链式游标可显式续页，三库类型化 Eloquent、HTTP、Artisan 和分页回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#多对多关系游标分页)
 - [x] **SQLite 重建含 SQL 注释的表**。实际 Schema Builder 验证改列、加列、原数据及主键约束，27 项 SQLite 回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#sqlite-重建含-sql-注释的表)
 - [x] **限制行范围的查询拒绝 truncate**。三库实测拒绝限定查询、保留数据，以及整表清空和序列重置。 [验收记录](audits/laravel-rust-v030-delta.md#限制行范围的查询拒绝-truncate)
+- [x] **软删除模型批量清理**。三库 Artisan 验证永久删除、预演、受限批次、进度事件和直接调用。 [验收记录](audits/laravel-rust-v030-delta.md#软删除模型批量清理)
 - [x] **Decimal 的十进制文本与零值小数位**。真实 HTTP 和三库验证普通文本、尾随零与带小数位的零。 [验收记录](audits/laravel-rust-v030-delta.md#decimal-的十进制文本与零值小数位)
 - [x] **PostgreSQL 类型化 NULL 和 Decimal 参数**。实测原生和 SQLx 模板的参数类型、事务内外行为与缓存。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-类型化参数与语句缓存)
 - [x] **PostgreSQL 固定测试事务的失效计划**。Docker PostgreSQL 实测 `ALTER TABLE` 后保留 `0A000`，普通和类型化查询及游标恢复。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-固定测试事务的失效计划)

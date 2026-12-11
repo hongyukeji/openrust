@@ -66,9 +66,12 @@ async fn prune_models<M: MassPrunable>(
             "模型清理批次大小必须大于零",
         )));
     }
-    let query = M::prunable().map_err(ConsoleError::from_source)?;
+    let mut query = M::prunable().map_err(ConsoleError::from_source)?;
     let query = if M::metadata().deleted_at.is_some() {
         // 与 Eloquent forceDelete 一致，直接使用显式查询约束。
+        query
+            .bind_source_connection()
+            .map_err(ConsoleError::from_source)?;
         query.get_query()
     } else {
         query.scoped().map_err(ConsoleError::from_source)?.0
