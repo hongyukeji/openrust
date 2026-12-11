@@ -51,7 +51,7 @@ jsonwebtoken = { version = "=11.1.0", default-features = false, features = ["aws
 css-inline = { version = "=0.20.0", default-features = false }
 clap = "4.6.1"
 console = "0.16.6"
-cookie-wire = { package = "cookie", version = "=0.18.2", features = ["percent-encode"] }
+cookie-wire = { package = "cookie", version = "=0.18.3", features = ["percent-encode"] }
 toml_edit = "0.25.18"
 deunicode = "1.6.2"
 dotenvy = "0.15.7"

@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，Cookie 依赖已升级至 0.18.3，真实 HTTP、CSRF 和测试客户端共 15 项定向回归通过。 [Cookie 依赖验收](audits/laravel-rust-v030-delta.md#cookie-依赖更新)
+
 2026-12-11，声明式模型按名读取默认列，在线添加列后的模型读取及显式投影已通过 SQLite、PostgreSQL 和 MySQL，并经实际 HTTP 与独立 Artisan 复验。 [声明式模型投影验收](audits/laravel-rust-v030-delta.md#声明式模型的默认投影)
 
 2026-12-11，Faker 的 `between`、`past` 和 `future` 已通过真实 HTTP 验收，覆盖带小数秒的应用时钟和亚秒区间。SQLite 与 MySQL 模型工厂回归通过。 [Faker 时间区间验收](audits/laravel-rust-v030-delta.md#faker-时间区间)

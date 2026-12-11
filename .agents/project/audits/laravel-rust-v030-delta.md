@@ -8,7 +8,7 @@
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
 | --- | --- | --- | --- |
-| [`2fcf24b5`](https://github.com/laravel/rust-framework/commit/2fcf24b57d115a2013806e7cb8af133aa3cd33fc) | Bump cookie from 0.18.2 to 0.18.3 (#382) | 待核对 |  |
+| [`2fcf24b5`](https://github.com/laravel/rust-framework/commit/2fcf24b57d115a2013806e7cb8af133aa3cd33fc) | Bump cookie from 0.18.2 to 0.18.3 (#382) | WSL2 定向已验收 | [Cookie 依赖更新](#cookie-依赖更新)覆盖真实 HTTP、CSRF 和测试客户端。 |
 | [`3f098590`](https://github.com/laravel/rust-framework/commit/3f098590b5ee45815644b232a6f54ab6e9d19c72) | Preserve URL fragments in pagination links (#384) | WSL2 定向已验收 | SQLite、MySQL 和 PostgreSQL 的真实 HTTP 响应已复验。[分页链接与模型游标](#分页链接与模型游标)。 |
 | [`bc634f72`](https://github.com/laravel/rust-framework/commit/bc634f723988f7e07083d4f0e3a111576384d78a) | Add local PostgreSQL guidance to installation guide | 待核对 |  |
 | [`b57ebe43`](https://github.com/laravel/rust-framework/commit/b57ebe435e34592daf93c48ca04f88c30d5fc03c) | Fail fast on refused database connections (#394) | PostgreSQL、MySQL 实测通过 | [数据库连接遭拒时的快速失败](#数据库连接遭拒时的快速失败)。 |
@@ -807,6 +807,12 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --lo
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager --no-run`。SQLite、独立 Docker PostgreSQL 18.7 和 MySQL 8.4.13 通过现有模型套件，新增回归以表前缀和别名读取模型，经 `ALTER TABLE` 新增列后重复读取，再用显式通配投影验证新列可见。PostgreSQL 覆盖默认缓存和模拟预备两种配置。SQLite 真实 HTTP 和独立 PostgreSQL Artisan 复用该消费者，三语站点及六项浏览器检查通过。验收日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-projection-v030`。最终平台组合随 REL-V01 复验。
 
 实现提交 `e9bdbb26634888f749e61237bd0069d60fd81d5f` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### Cookie 依赖更新
+
+基于 `f4eea6ed81aa3fa224a26797a7b7974302b8e8cd` 对照 `2fcf24b5`。将 `cookie-wire` 固定到 `cookie` 0.18.3，核对发布包与 crates.io 索引的 SHA-256。隔离快照运行 `cargo update -p cookie --precise 0.18.3 --offline`，生成的锁文件与交付一致。两版发布包的 Rust 源码差异位于私有 Cookie jar。框架启用 `percent-encode` 处理 HTTP 报文，加解密由框架自身的 `EncryptCookies` 调用应用加密器。 [Cookie 0.18.3](https://docs.rs/crate/cookie/0.18.3)
+
+Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，`cargo test --locked --offline -p openrust-framework --test cookies --test cookie_value_prefix --test csrf --test testing_request_cookies` 共 15 项通过。实际 TCP 覆盖编码、加密往返、篡改拒绝、密钥轮换、过期及重定向。测试客户端覆盖请求回放和 CSRF 保护。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/cookie-wire-v030`。
 
 ## 应用骨架发布差异
 
