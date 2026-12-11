@@ -1793,6 +1793,23 @@ impl RecordPerson {
 }
 
 #[derive(queue::Queueable)]
+struct RecordPeopleFromConnections {
+    person: Option<Person>,
+    people: Vec<Person>,
+}
+
+#[queue::job(name = "test.typed.record-people-connections", queue = "people")]
+impl RecordPeopleFromConnections {
+    async fn handle(self) -> openrust::Result<()> {
+        let mut names: Vec<_> = self.people.into_iter().map(|person| person.name).collect();
+        if let Some(person) = self.person {
+            names.push(person.name);
+        }
+        ChainRecord(names.join(",")).handle().await
+    }
+}
+
+#[derive(queue::Queueable)]
 struct RequiredPerson {
     person: Person,
 }
@@ -1838,6 +1855,25 @@ fn database_config(
         settings.get_mut("queue").unwrap()["connections"]["redis"] =
             json!({"driver":"redis","retry_after":2});
     }
+    Ok(settings)
+}
+
+fn tenant_database_config(
+    root: &std::path::Path,
+    env: &openrust::config::Environment,
+) -> Result<std::collections::BTreeMap<String, serde_json::Value>, openrust::config::ConfigError> {
+    let mut settings = database_config(root, env)?;
+    let tenant = match std::env::var("TEST_TYPED_JOB_TENANT_URL") {
+        Ok(url) => json!({"url":url}),
+        Err(_) => {
+            let path = root.join("tenant.sqlite");
+            if !path.exists() {
+                std::fs::write(&path, []).unwrap();
+            }
+            json!({"driver":"sqlite","database":path})
+        }
+    };
+    settings.get_mut("database").unwrap()["connections"]["tenant"] = tenant;
     Ok(settings)
 }
 
@@ -5850,7 +5886,12 @@ async fn typed_job_debounce_keeps_latest_per_key() {
 #[ignore = "由独立类型化 Worker 消费者启动"]
 async fn typed_worker_fixture() {
     let root = std::path::PathBuf::from(std::env::var_os("TYPED_WORKER_ROOT").unwrap());
-    let mut builder = openrust::Application::configure(root).with_config(database_config);
+    let builder = openrust::Application::configure(root);
+    let mut builder = if std::env::var_os("TYPED_WORKER_TENANT").is_some() {
+        builder.with_config(tenant_database_config)
+    } else {
+        builder.with_config(database_config)
+    };
     if std::env::var_os("TYPED_EVENT_PROVIDER").is_some() {
         builder = builder.with_providers(vec![Box::new(TypedEventProvider)]);
     } else if std::env::var_os("TYPED_WORKER_EXIT_AFTER_BATCH_START").is_some() {
@@ -5898,6 +5939,122 @@ impl openrust::support::ServiceProvider for ExitOnBatchEvent {
             Ok(())
         })
     }
+}
+
+#[tokio::test]
+async fn typed_worker_restores_models_from_their_source_connections() {
+    use openrust::{database::migrations::MigrationEntry, event, model::Model as _};
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(tenant_database_config)
+            .with_migrations(MIGRATIONS)
+            .with_providers(vec![Box::new(TypedEventProvider)])
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app().scope(async {
+        let default = Db::connection(None).unwrap();
+        let tenant = Db::connection(Some("tenant")).unwrap();
+        for db in [&default, &tenant] {
+            db.unprepared("CREATE TABLE typed_job_people (id BIGINT PRIMARY KEY, name VARCHAR(100) NOT NULL)").await.unwrap();
+        }
+        default.unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)").await.unwrap();
+        default.unprepared("INSERT INTO typed_job_people (id,name) VALUES (1,'base'),(2,'base-only')").await.unwrap();
+        tenant.unprepared("INSERT INTO typed_job_people (id,name) VALUES (1,'tenant'),(2,'removed')").await.unwrap();
+
+        let base = Person::find_or_fail(1_i64).await.unwrap();
+        let alternate = Db::using_connection("tenant", async { Person::find_or_fail(1_i64).await }).await.unwrap();
+        assert_eq!(alternate.name, "tenant");
+        let removed = Person::query_on(&tenant).find(2_i64).await.unwrap().unwrap();
+        let job = || RecordPeopleFromConnections {
+            person: Some(alternate.clone()),
+            people: vec![base.clone(), alternate.clone(), removed.clone(), base.clone()],
+        };
+        let payload = Db::using_connection("tenant", async {
+            let mut rows = queue::__queueable::ModelRows::new();
+            Ok(queue::Queueable::__store(&job(), &mut rows).unwrap())
+        }).await.unwrap();
+        assert_eq!(payload["people"], json!([
+            1, {"key":1,"connection":"tenant"}, {"key":2,"connection":"tenant"}, 1
+        ]));
+        let fake = queue::fake().only::<RecordPeopleFromConnections>();
+        job().dispatch().await.unwrap();
+        fake.assert_pushed_where::<RecordPeopleFromConnections>(|job| {
+            job.people[0].name == "base" && job.people[1].name == "tenant"
+        });
+        drop(fake);
+
+        job().dispatch().await.unwrap();
+        event::dispatch(TypedPersonEvent { person: alternate, enabled: true }).await.unwrap();
+        RequiredPerson { person: removed }.dispatch().await.unwrap();
+        tenant.unprepared("UPDATE typed_job_people SET name='tenant-current' WHERE id=1").await.unwrap();
+        tenant.unprepared("DELETE FROM typed_job_people WHERE id=2").await.unwrap();
+        assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 3);
+    }).await;
+
+    let output = tokio::time::timeout(
+        std::time::Duration::from_secs(25),
+        tokio::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "typed_worker_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("TYPED_WORKER_ROOT", app.root())
+            .env("TYPED_WORKER_TENANT", "1")
+            .env("TYPED_WORKER_MAX_JOBS", "3")
+            .env("TYPED_EVENT_PROVIDER", "1")
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            assert_eq!(Db::table("failed_jobs").unwrap().count().await.unwrap(), 1);
+            let records = Db::table("typed_job_records")
+                .unwrap()
+                .order_by("name")
+                .pluck_values("name")
+                .await
+                .unwrap();
+            assert_eq!(
+                records,
+                [
+                    "base,tenant-current,base,tenant-current".into(),
+                    "tenant-current".into()
+                ]
+            );
+            for name in ["test", "tenant"] {
+                let db = Db::connection(Some(name)).unwrap();
+                db.unprepared("DROP TABLE typed_job_people").await.unwrap();
+            }
+            Db::connection(None)
+                .unwrap()
+                .unprepared("DROP TABLE typed_job_records")
+                .await
+                .unwrap();
+        })
+        .await;
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
 }
 
 impl openrust::contracts::events::Listener for ExitOnBatchEvent {

@@ -204,6 +204,10 @@ impl DatabaseManager {
         }) {
             return Ok(name);
         }
+        self.configured_default_connection()
+    }
+
+    pub(crate) fn configured_default_connection(&self) -> DatabaseResult<String> {
         Self::configured_default(self.config.as_ref())
     }
 

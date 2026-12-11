@@ -2,6 +2,8 @@
 
 ## 生成任务类型 {#generating-job-classes}
 
+`Queueable` 任务、事件或工作流中的模型来自其默认连接以外的具名连接时，载荷会保存连接名和主键。Worker 从各自的来源连接重新读取模型。来自默认连接的模型按主键保存。模型列表保留顺序和重复项，并跳过缺失记录。
+
 在派生 `Queueable` 的输入结构体的固有 impl 上使用 `#[openrust::queue::job]` 声明任务。等待 `dispatch()` 入队并取得 `JobId`，或者等待 `dispatch_sync()` 通过同步队列执行。异步处理方法可接收 `Inject<T>`、`Section<T>` 和 `&Attempt`。当前属性支持 `name`、`queue`、`tries`、`max_errors`、`backoff`、`timeout`、`retry_for` 及 `fail_when_missing_models`。
 
 使用 `debounce_for` 延迟派发，并按去抖 ID 保留最新任务。定义 `debounce_id(&self)` 区分记录，使用 `max_wait` 限制等待窗口。显式派发延迟优先，同步任务跳过去抖。处理器开始执行时重置等待窗口，中间件在进入处理器前释放任务时保留该窗口。

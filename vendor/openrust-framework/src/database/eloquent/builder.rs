@@ -260,7 +260,7 @@ impl<M: Model> Builder<'static, M> {
             .__declared_writes()
     }
 
-    pub(super) fn for_model(model: &M, connection: &Connection) -> Self {
+    pub(crate) fn for_model(model: &M, connection: &Connection) -> Self {
         let table = model.get_table();
         Self::with_model_state(model, Self::for_query(connection.table(table)))
     }

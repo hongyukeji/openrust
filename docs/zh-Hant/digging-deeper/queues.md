@@ -2,6 +2,8 @@
 
 ## 產生工作型別 {#generating-job-classes}
 
+`Queueable` 工作、事件或工作流程中的模型來自其預設連線以外的具名連線時，承載資料會保存連線名稱和主鍵。Worker 從各自的來源連線重新讀取模型。來自預設連線的模型按主鍵儲存。模型清單保留順序和重複項目，並略過遺失資料列。
+
 在衍生 `Queueable` 的輸入結構體的固有 impl 上使用 `#[openrust::queue::job]` 宣告工作。等候 `dispatch()` 加入佇列並取得 `JobId`，或者等候 `dispatch_sync()` 透過同步佇列執行。非同步處理方法可接收 `Inject<T>`、`Section<T>` 和 `&Attempt`。目前屬性支援 `name`、`queue`、`tries`、`max_errors`、`backoff`、`timeout`、`retry_for` 及 `fail_when_missing_models`。
 
 使用 `debounce_for` 延遲派送，並按去抖 ID 保留最新工作。定義 `debounce_id(&self)` 區分紀錄，使用 `max_wait` 限制等待視窗。明確派送延遲優先，同步工作略過去抖。處理器開始執行時重設等待視窗，中介軟體在進入處理器前釋放工作時保留該視窗。

@@ -82,7 +82,7 @@
 | [`2c76f273`](https://github.com/laravel/rust-framework/commit/2c76f27360ce704e4f8b3064e70b8c52d8a9038e) | Replace sqlx with direct tokio-postgres, mysql_async, and rusqlite drivers (#956) | 缺实现 | 已定位公开 SQLx 消费者、迁移适配与三库连接入口。见[数据库接口迁移影响](#数据库接口迁移影响)。 |
 | [`73866f46`](https://github.com/laravel/rust-framework/commit/73866f4691b22aa61cc416da8e9a5d6c9fc8a580) | Polish internal database driver layer (#960) | 待核对 |  |
 | [`a8838a5a`](https://github.com/laravel/rust-framework/commit/a8838a5af5d54e794fc43c78376b9485e1f856b9) | Compile the PostgreSQL driver on Windows (#967) | 待核对 |  |
-| [`3cfdf445`](https://github.com/laravel/rust-framework/commit/3cfdf445d309813c0ad27412a21fbec8bec2b908) | Read queued models again from the connection they were read from (#941) | 待核对 |  |
+| [`3cfdf445`](https://github.com/laravel/rust-framework/commit/3cfdf445d309813c0ad27412a21fbec8bec2b908) | Read queued models again from the connection they were read from (#941) | WSL2 三库定向已验收 | [队列模型的来源连接](#队列模型的来源连接)。 |
 | [`5abd67db`](https://github.com/laravel/rust-framework/commit/5abd67db023d37f96e52bf5189cee572e17be3e3) | Ignore cross-origin referrers in Redirect::back() (#617) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
 | [`312d4b4b`](https://github.com/laravel/rust-framework/commit/312d4b4bc873fc76f9d5646eec289dda15b98f9e) | Keep acronyms together in str plural and singular | 待核对 |  |
 | [`4e628c2e`](https://github.com/laravel/rust-framework/commit/4e628c2eb7d02316bbbf653c366f68b03345bc68) | Keep PostgreSQL OIDs for typed NULLs and Decimal, and detect pinned test transactions (#1009) | PostgreSQL 参数类型已定向验收 | [PostgreSQL 类型化参数与语句缓存](#postgresql-类型化参数与语句缓存)。固定测试事务通过[失效计划验收](#postgresql-固定测试事务的失效计划)。[PostgreSQL 多义绑定和 MariaDB 空向量](#postgresql-多义绑定和-mariadb-空向量)及 [UUID 和 INET 字符串绑定](#postgresql-uuid-和-inet-字符串绑定)已通过定向验收。 |
@@ -895,6 +895,12 @@ Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openr
 Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openrust-framework --test search`，提供 SQLite、本机 Docker PostgreSQL 与 MySQL 测试连接，17 项通过。通过模型公开入口生成带参数 SQL，经 PostgreSQL `EXPLAIN` 核对全文 GIN 的 `Bitmap Index Scan`。实际 TCP 响应覆盖同时命中去重、范围及筛选排除、排序与第二页；既有 MySQL 全文 HTTP 独立运行通过。三语内容检查、站点构建和 6 个浏览器页面通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/search-mixed-v030`。
 
 实现提交 `11b4676709cb98f5b94a607b0b87f2cd0561a7c3` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 队列模型的来源连接
+
+基于 `be6c818f985eabac3262878be1d05c904b056f50` 对照 `3cfdf445`。派生 `Queueable` 的模型字段保存主键，来自模型默认连接以外的记录同时保存具名连接。恢复及队列替身按模型类型、连接、主键定位，读取继续使用写连接。向量按载荷顺序恢复并保留重复项，缺失的向量元素被省略。旧版标量及字节主键载荷沿默认模型连接恢复。旧 `origin/v0.x` 的 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 已有数据库队列，未发现对应的派生模型字段恢复逻辑。
+
+Rust 1.95.0／WSL2 Linux x86_64 执行 `cargo test --locked --offline -p openrust-framework --test typed_queue_job`，49 项通过，2 个进程夹具由消费者测试启动。SQLite、本机 Docker PostgreSQL 和 MySQL 均通过独立 Artisan Worker 用例，覆盖同号主键、任务作用域连接、具名读取、队列替身、列表顺序、重复项、删除后的缺失处理与队列事件监听。三语站点构建及 6 个浏览器页面通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/queued-connections-v030`。
 
 ## 应用骨架发布差异
 
