@@ -23,7 +23,7 @@
 | [`79b28182`](https://github.com/laravel/rust-framework/commit/79b28182b09e0e64c883181cfb28ee8d0b200118) | Keep belongs_to_many from slowing compilation in relation cycles (#552) | 待核对 |  |
 | [`a0dc51c5`](https://github.com/laravel/rust-framework/commit/a0dc51c56e2edc79411b04ff41a6d99d8e9a596c) | Send IS NULL and IS NOT NULL for null filters on Meilisearch (#539) | 待核对 |  |
 | [`c3aa9e73`](https://github.com/laravel/rust-framework/commit/c3aa9e7399cd2fb52c007a8fe1ef2727ad1536ed) | Index handler names for route() in templates (#516) | WSL2 定向已验收 | 路由表按活动处理器建立完整路径和分段后缀索引。见 [MiniJinja 处理器索引](#minijinja-处理器索引)。 |
-| [`caee03f5`](https://github.com/laravel/rust-framework/commit/caee03f56721e01976db8b5727d526d89f69edfe) | Write decimals without an exponent (#432) | 待核对 |  |
+| [`caee03f5`](https://github.com/laravel/rust-framework/commit/caee03f56721e01976db8b5727d526d89f69edfe) | Write decimals without an exponent (#432) | HTTP 与三库已验收 | [Decimal 的十进制文本与零值小数位](#decimal-的十进制文本与零值小数位)。 |
 | [`9c7cb180`](https://github.com/laravel/rust-framework/commit/9c7cb18009ed2a8fafc4b51c96bb70d45b15704c) | Refuse to truncate a query that chooses rows (#423) | 三库查询构建器已验收 | [限制行范围的查询拒绝 truncate](#限制行范围的查询拒绝-truncate)。 |
 | [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | HTTP、类型化数据库 JSON 与 MiniJinja 数值定向已验收 | [重复键下的精确 JSON 数值](#重复键下的精确-json-数值)、[原始 JSON 数字输入](#原始-json-数字输入)、[类型化数据库 JSON 数值](#类型化数据库-json-数值)、[MiniJinja 视图数据数值](#minijinja-视图数据数值)和[请求输入树的 JSON 数值](#请求输入树的-json-数值)。[自定义规则的精确数字](#自定义规则的精确数字)已通过真实 HTTP 验收。[声明式 DTO 的精确数字](#声明式-dto-的精确数字)已通过真实 HTTP 验收。 |
 | [`4e35870b`](https://github.com/laravel/rust-framework/commit/4e35870b510064a0027b36390e2f11fc577f9cef) | Pick of-many rows with a grouped max or min join (#614) | 待核对 |  |
@@ -46,10 +46,10 @@
 | [`ab97e272`](https://github.com/laravel/rust-framework/commit/ab97e27297bcc61aff83cf34a8501bda3bba340d) | Skip settled sequence items and bound retry work in typed decoder (#756) | WSL2 定向已验收 | [声明式序列诊断](#声明式序列诊断)、[类型化解码重读预算](#类型化解码重读预算)及 [Serde 序列跳读与回退](#serde-序列跳读与回退)。 |
 | [`abdcdee3`](https://github.com/laravel/rust-framework/commit/abdcdee392f4ab827f102318965c7d58a727ff26) | Index jobs on (queue, id) for ordered PostgreSQL queue polling | WSL2 定向已验收 | [数据库队列按序领取](#数据库队列按序领取)。 |
 | [`ac8c82a4`](https://github.com/laravel/rust-framework/commit/ac8c82a429f430254b21cc0119b1091a3a7dc809) | Scale JSON key budget with LimitBody, remove quadratic validation path walks, and cap error bytes | WSL2 定向已验收 | [JSON 键预算](#json-键预算)、[验证路径遍历](#验证路径遍历)及[验证错误报告上限](#验证错误报告上限)。 |
-| [`ba5196da`](https://github.com/laravel/rust-framework/commit/ba5196daff1aad3073b2648e571af81d179fa083) | Keep a zero decimal's scale when displaying it | 待核对 |  |
+| [`ba5196da`](https://github.com/laravel/rust-framework/commit/ba5196daff1aad3073b2648e571af81d179fa083) | Keep a zero decimal's scale when displaying it | HTTP 与三库已验收 | [Decimal 的十进制文本与零值小数位](#decimal-的十进制文本与零值小数位)。 |
 | [`213c0c6e`](https://github.com/laravel/rust-framework/commit/213c0c6eba5e92397db374d19fed2d7ede859e81) | Make connections sticky by default | WSL2 定向已验收 | 省略 `sticky` 时启用，显式关闭仍然生效。[读写路由与模型创查](#读写路由与模型创查)。 |
 | [`9cfcd9c5`](https://github.com/laravel/rust-framework/commit/9cfcd9c5aa249a4bcd08ffd761a0c343ff4a6720) | Read from the writer in first_or_create and update_or_create | WSL2 定向已验收 | 模型 Builder、类型化模型和关系的首次查找使用写库。[读写路由与模型创查](#读写路由与模型创查)。 |
-| [`22588738`](https://github.com/laravel/rust-framework/commit/22588738f1df868c71368b6df9c88958f67df816) | Merge pull request #781 from MElkmeshi/fix/decimal-zero-scale | 待核对 |  |
+| [`22588738`](https://github.com/laravel/rust-framework/commit/22588738f1df868c71368b6df9c88958f67df816) | Merge pull request #781 from MElkmeshi/fix/decimal-zero-scale | 随零值小数位验收 | [Decimal 的十进制文本与零值小数位](#decimal-的十进制文本与零值小数位)。 |
 | [`30566766`](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7) | Define migrations at module level with grouped path resolution | 定向已验收 | [根应用模块级迁移声明](#根应用模块级迁移声明)与[扩展 Provider 迁移声明](#扩展-provider-迁移声明)。统一连接签名待续。 |
 | [`b235f0c8`](https://github.com/laravel/rust-framework/commit/b235f0c8ab8af4f204561cdb0a833ee027c25ba7) | Read SQLite decimals without float noise after SQL arithmetic | WSL2 定向已验收 | [SQLite 定点小数](#sqlite-定点小数)。 |
 | [`fbd863b0`](https://github.com/laravel/rust-framework/commit/fbd863b0c7dd25ef61be660a3674617b1d196bb6) | Accept trailing zeros for %f in date_format (#568) | WSL2 定向已验收 | [小数秒格式验证](#小数秒格式验证)。 |
@@ -571,6 +571,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_writes --no-run`，随后用 SQLite、Docker MySQL 8.4 和 Docker PostgreSQL 18 执行 4 项定向测试，全部通过。限定查询未执行 SQL 且保留两条原记录。整表清空、主键序列重置、SQLite 与 PostgreSQL 事务回滚及 PostgreSQL 级联实测通过。SQL Server 运行时不在本批覆盖范围内。三语站点构建及两个部署路径共 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-truncate-v030`。
 
 实现提交 `7125f89980331f93595eafe114d1f7d8d7490a65` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### Decimal 的十进制文本与零值小数位
+
+基于 OpenRust `59a5aa4f7437b110a98eb13bdfbce2743ca226e5` 对照 `caee03f5` 和 `ba5196da`，`22588738` 为后者的合并提交。旧版 `origin/v0.x` 的 Decimal 为验证内部类型。公开 Decimal 在解析位数上限内输出普通十进制文本并保留零的小数位。JSON 序列化沿用其文本表示。SQLite 模板绑定使用同一表示，PostgreSQL 的 SQLx 与原生路径共用 NUMERIC 二进制解码，SQLx 文本结果也保留小数位。
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test database_query_template --no-run`。数据库模板 8 项和小数验证 5 项均通过。通过 SQLite TEXT、Docker MySQL 8.4 和 Docker PostgreSQL 18 验证零、小数与尾随零在绑定、读回和 JSON 中的表示。PostgreSQL 覆盖 SQLx 缓存、模拟预处理和无缓存原生连接。真实 TCP HTTP 覆盖 JSON 中带尾随零的零和指数输入。三语站点构建、内容检查和两个部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/decimal-scale-v030`。
 
 ## 应用骨架发布差异
 

@@ -325,6 +325,67 @@ async fn sqlite_reads_decimal_arithmetic_at_fifteen_significant_digits() -> Data
 }
 
 #[tokio::test]
+async fn decimal_template_preserves_scale_on_database_roundtrip() -> DatabaseResult<()> {
+    let directory = tempfile::tempdir().unwrap();
+    let mut configs = vec![json!({"url":"sqlite::memory:"})];
+    match std::env::var("TEST_TYPED_POSTGRES_URL") {
+        Ok(url) => {
+            for (cache, emulate) in [(100, false), (100, true), (0, false)] {
+                configs.push(json!({
+                    "url":url,
+                    "statement_cache_capacity":cache,
+                    "emulate_prepares":emulate
+                }));
+            }
+        }
+        Err(_) => assert!(std::env::var_os("REQUIRE_POSTGRES").is_none()),
+    }
+    match std::env::var("TEST_TYPED_MYSQL_URL") {
+        Ok(url) => configs.push(json!({"url":url})),
+        Err(_) => assert!(std::env::var_os("REQUIRE_MYSQL").is_none()),
+    }
+    for mut config in configs {
+        config["max_connections"] = json!(1);
+        let settings = Repository::new(BTreeMap::from([(
+            "database".into(),
+            json!({"default":"main","connections":{"main":config}}),
+        )]));
+        let connection =
+            DatabaseManager::new(Arc::new(settings), directory.path()).connection(None)?;
+        let schema = if connection.get_driver_name() == "sqlite" {
+            "CREATE TEMPORARY TABLE decimal_text_probe (amount TEXT)"
+        } else {
+            "CREATE TEMPORARY TABLE decimal_text_probe (amount DECIMAL(14,8))"
+        };
+        let mut transaction = connection.begin_transaction().await?;
+        transaction.query(schema).statement().await?;
+        for input in ["0.00000000", "0.00000001", "3.05000000"] {
+            let amount: Decimal = input.parse().unwrap();
+            database::query!(
+                transaction,
+                "INSERT INTO decimal_text_probe VALUES ({amount})"
+            )
+            .insert()
+            .await?;
+        }
+        let rows = transaction
+            .query("SELECT amount FROM decimal_text_probe ORDER BY amount")
+            .select()
+            .await?;
+        for (row, expected) in rows.iter().zip(["0.00000000", "0.00000001", "3.05000000"]) {
+            assert_eq!(row.try_get::<String>("amount")?, expected);
+            assert_eq!(
+                serde_json::to_value(row.try_get::<Decimal>("amount")?).unwrap(),
+                json!(expected)
+            );
+        }
+        assert_eq!(rows.len(), 3);
+        transaction.roll_back(None).await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn sqlite_template_uses_bound_values_and_captures_the_default_connection()
 -> DatabaseResult<()> {
     let outside = database::query!("SELECT 1");

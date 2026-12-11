@@ -524,9 +524,12 @@ pub(super) fn postgres_value(row: &PgRow, index: usize, kind: &str) -> DatabaseR
             .try_get::<i32, _>(index)
             .map(|value| Value::Integer(i64::from(value))),
         "INT8" => row.try_get::<i64, _>(index).map(Value::Integer),
-        "NUMERIC" => row
-            .try_get::<bigdecimal::BigDecimal, _>(index)
-            .map(|value| Value::Text(value.to_string())),
+        // SQLx 会在零系数时丢掉 NUMERIC 的小数位，统一读取原始字段。
+        "NUMERIC" => row.try_get_raw(index).and_then(|raw| {
+            super::postgres_native::postgres_numeric_text(raw)
+                .map(Value::Text)
+                .map_err(sqlx::Error::Decode)
+        }),
         "FLOAT4" => row
             .try_get::<f32, _>(index)
             .map(|value| Value::Real(f64::from(value))),

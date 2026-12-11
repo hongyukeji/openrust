@@ -263,6 +263,35 @@ fn decimal_keeps_precision_scale_and_equality_across_arithmetic_and_serde() {
 }
 
 #[test]
+fn decimal_text_keeps_zero_scale_and_bounds_exponent_expansion() {
+    for (input, expected) in [
+        ("0e-3", "0.000"),
+        ("-0.00", "0.00"),
+        ("0e500", "0"),
+        ("0.0000001000", "0.0000001000"),
+        ("-5e-7", "-0.0000005"),
+        ("1e20", "100000000000000000000"),
+    ] {
+        let value: Decimal = input.parse().unwrap();
+        assert_eq!(value.to_string(), expected);
+        assert_eq!(serde_json::to_value(&value).unwrap(), json!(expected));
+        assert_eq!(expected.parse::<Decimal>().unwrap(), value);
+    }
+    let amount: Decimal = "3.00".parse().unwrap();
+    let zero = &amount - &amount;
+    assert_eq!(format!("{zero:>6}"), "  0.00");
+    assert_eq!(format!("{zero:+}"), "+0.00");
+    assert_eq!(format!("{zero:.3}"), "0.000");
+    let over_limit: Decimal = format!("1.{}e-1000", "1".repeat(40)).parse().unwrap();
+    assert!(over_limit.to_string().contains(['E', 'e']));
+    assert_eq!(
+        over_limit.to_string().parse::<Decimal>().unwrap(),
+        over_limit
+    );
+    assert_eq!(Decimal::from(0).with_scale(5000).to_string(), "0");
+}
+
+#[test]
 fn decimal_serde_float_visitors_match_native_conversions() {
     use serde::Deserialize;
     use serde::de::value::{Error, F32Deserializer, F64Deserializer};
@@ -350,6 +379,17 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
         .timeout(Duration::from_secs(5))
         .build()
         .unwrap();
+    for (amount, expected) in [("0.000", "0.000"), ("1e-8", "0.00000001")] {
+        let response = client
+            .post(format!("{url}/wide"))
+            .header("content-type", "application/json")
+            .body(format!(r#"{{"charge":{amount},"approximate":0}}"#))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(response.json::<Value>().await.unwrap()["amount"], expected);
+    }
     let post = || {
         client
             .post(format!("{url}/price"))

@@ -103,7 +103,9 @@ impl QueryValue<'_> {
             Self::Bytes(value) => optional!(value, |value| Value::Bytes(value.to_vec())),
             Self::Json(value) => optional!(value, |value| Value::Json(value.into_owned())),
             Self::RawJson(value) => Value::RawJson(value),
-            Self::Decimal(value) => optional!(value, |value| Value::Text(value.to_string())),
+            Self::Decimal(value) => optional!(value, |value| Value::Text(
+                Decimal::from_bigdecimal(value).to_string()
+            )),
             Self::Date(value) => optional!(value, |value| Value::Text(value.to_string())),
             Self::Time(value) => optional!(value, |value| Value::Text(time_text(value))),
             Self::DateTime(value) => optional!(value, |value| Value::Text(timestamp_text(value))),
@@ -462,7 +464,8 @@ pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>, visible: bool) -
             value,
             visible,
             bind_signed,
-            |value: Option<BigDecimal>| value.map(|value| value.to_string()),
+            |value: Option<BigDecimal>| value
+                .map(|value| Decimal::from_bigdecimal(value).to_string()),
             std::convert::identity,
             uuid_text,
             std::convert::identity,

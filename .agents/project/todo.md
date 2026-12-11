@@ -51,6 +51,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **多对多关系游标分页**。链式游标可显式续页，三库类型化 Eloquent、HTTP、Artisan 和分页回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#多对多关系游标分页)
 - [x] **SQLite 重建含 SQL 注释的表**。实际 Schema Builder 验证改列、加列、原数据及主键约束，27 项 SQLite 回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#sqlite-重建含-sql-注释的表)
 - [x] **限制行范围的查询拒绝 truncate**。三库实测拒绝限定查询、保留数据，以及整表清空和序列重置。 [验收记录](audits/laravel-rust-v030-delta.md#限制行范围的查询拒绝-truncate)
+- [x] **Decimal 的十进制文本与零值小数位**。真实 HTTP 和三库验证普通文本、尾随零与带小数位的零。 [验收记录](audits/laravel-rust-v030-delta.md#decimal-的十进制文本与零值小数位)
 - [x] **验证路径遍历**。通配规则展开、`for_each` 和上传投影已通过路径边界和真实 HTTP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#验证路径遍历)
 - [x] **验证错误报告上限**。真实 TCP 验证字段数、UTF-8 字节、首条错误保留和后置排除。 [验收记录](audits/laravel-rust-v030-delta.md#验证错误报告上限)
 - [x] **声明式序列诊断**。已通过真实 HTTP 验证成功前缀不再被诊断重复解码，错误继续使用提交下标。 [验收记录](audits/laravel-rust-v030-delta.md#声明式序列诊断)

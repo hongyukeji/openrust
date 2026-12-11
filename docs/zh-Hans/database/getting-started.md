@@ -85,6 +85,8 @@ MySQL 或 SQLx PostgreSQL 的空连接池建立连接超过三秒时，应用会
 
 SQLite 查询返回 `REAL` 时，读取为 `Decimal` 会舍入到 15 位有效数字并移除尾随零，避免 `0.1 + 0.2` 等结果携带二进制浮点误差。SQLite 文本和整数保留其十进制精度。
 
+`Decimal` 在输出符合解析位数上限时使用普通十进制文本。带小数位的零保留其位数，例如 JSON 中的 `"0.00"`。MySQL 和 PostgreSQL 保留定点列在数据库中存储的小数位。SQLite 需要原样保留写入的小数位时，使用 `TEXT` 列。
+
 ```rust
 use openrust::{config::Repository, database::{DatabaseManager, Value}};
 use std::sync::Arc;

@@ -70,6 +70,10 @@ pub fn validate_decimal_text(text: &str) -> Result<(), ParseDecimalError> {
 pub struct Decimal(BigDecimal);
 
 impl Decimal {
+    pub(crate) fn from_bigdecimal(value: BigDecimal) -> Self {
+        Self(value)
+    }
+
     /// 按最接近的值舍入，刚好居中时取末位偶数。
     #[must_use]
     pub fn round(&self, digits: i64) -> Self {
@@ -135,7 +139,25 @@ impl Hash for Decimal {
 
 impl fmt::Display for Decimal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(formatter)
+        let scale = self.fractional_digit_count();
+        let digits = u128::from(self.0.digits());
+        let plain_digits = if scale <= 0 {
+            digits + u128::from(scale.unsigned_abs())
+        } else {
+            digits.max(u128::from(scale.unsigned_abs()) + 1)
+        };
+        // 仅在普通十进制文本能按公开输入上限读回时展开指数。
+        if formatter.precision().is_some()
+            || (self.is_zero() && scale <= 0)
+            || plain_digits > MAX_DECIMAL_DIGITS as u128
+        {
+            return self.0.fmt(formatter);
+        }
+        let plain = self.0.to_plain_string();
+        match plain.strip_prefix('-') {
+            Some(digits) => formatter.pad_integral(false, "", digits),
+            None => formatter.pad_integral(true, "", &plain),
+        }
     }
 }
 

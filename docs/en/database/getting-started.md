@@ -85,6 +85,8 @@ A named connection from `Db::connection(Some("name"))` shares an application-loc
 
 When a SQLite query returns a `REAL` value, reading the column as `Decimal` rounds it to 15 significant digits and removes trailing zeros. This avoids binary floating-point artifacts in results such as `0.1 + 0.2`. SQLite text and integer values retain their decimal precision.
 
+`Decimal` displays and serializes as plain decimal text when the result fits the parser’s digit limit. A zero with a positive scale retains its decimal places, for example `"0.00"` in JSON. MySQL and PostgreSQL preserve the stored scale of fixed-point columns. Use SQLite `TEXT` when the written scale must survive a round trip.
+
 ```rust
 use openrust::{config::Repository, database::{DatabaseManager, Value}};
 use std::sync::Arc;

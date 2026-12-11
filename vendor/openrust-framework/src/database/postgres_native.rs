@@ -411,9 +411,7 @@ pub(super) fn decode(row: &NativeRow, index: usize, raw_json: bool) -> DatabaseR
         Type::INT8 => map(row, index, Value::Integer),
         Type::FLOAT4 => map(row, index, |value: f32| Value::Real(value.into())),
         Type::FLOAT8 => map(row, index, Value::Real),
-        Type::NUMERIC => map(row, index, |value: Numeric| {
-            Value::Text(value.0.to_string())
-        }),
+        Type::NUMERIC => map(row, index, |value: Numeric| Value::Text(value.into_text())),
         Type::BYTEA => map(row, index, Value::Bytes),
         Type::JSON | Type::JSONB if raw_json => map(
             row,
@@ -463,6 +461,24 @@ impl<'a> FromSql<'a> for EnumLabel {
 }
 
 struct Numeric(BigDecimal);
+
+impl Numeric {
+    fn into_text(self) -> String {
+        crate::numeric::Decimal::from_bigdecimal(self.0).to_string()
+    }
+}
+
+pub(super) fn postgres_numeric_text(
+    raw: sqlx::postgres::PgValueRef<'_>,
+) -> Result<String, Box<dyn Error + Send + Sync>> {
+    let value = match raw.format() {
+        sqlx::postgres::PgValueFormat::Binary => {
+            Numeric::from_sql(&Type::NUMERIC, raw.as_bytes()?)?
+        }
+        sqlx::postgres::PgValueFormat::Text => Numeric(raw.as_str()?.parse()?),
+    };
+    Ok(value.into_text())
+}
 
 impl<'a> FromSql<'a> for Numeric {
     fn accepts(ty: &Type) -> bool {
