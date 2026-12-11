@@ -168,6 +168,8 @@ For subsequent releases, preserve the application key, database, and writable st
 
 Bind the application to a private address and terminate TLS at your reverse proxy or load balancer. Set `APP_URL` to the public HTTPS origin and configure the proxy to pass the public host and scheme. Verify the certificate chain and hostname from a client and check both the welcome page and health route over HTTPS.
 
+The application enables `TCP_NODELAY` on its accepted HTTP connections so small response writes can be sent promptly.
+
 ## Docker deployment {#docker-deployment}
 
 Use Docker Engine with Compose and Buildx on Linux, or Docker Desktop in Linux-container mode on macOS and Windows. The Dockerfile supports Linux `amd64` and `arm64`. Run these commands from the repository root. Use the single `docker/docker-compose.yml` and root `.env`. If `.env` does not exist, copy `.env.example` to `.env` (PowerShell: `Copy-Item .env.example .env`); edit an existing file in place.

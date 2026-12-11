@@ -44,6 +44,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **声明式 DTO 的 `InputNumber` 字段**。真实 HTTP 验证 `Request::parse`、`Valid<T>`、混合 Decimal 字段、规则投影及聚合错误。 [验收记录](audits/laravel-rust-v030-delta.md#声明式-dto-的精确数字)
 - [x] **精确数字的自定义 Serde 字段诊断**。真实 HTTP 验证 `deserialize_with` 在正常解码、预验证和恢复诊断中保留数字原文。 [验收记录](audits/laravel-rust-v030-delta.md#自定义-serde-解码的精确数字)
 - [x] **路径和片段的百分号编码**。真实 HTTP 验证路径通配匹配、两种重定向入口及 CORS 和 CSRF 路径配置。 [验收记录](audits/laravel-rust-v030-delta.md#路径和片段的百分号编码)
+- [x] **HTTP 接收连接的 TCP_NODELAY**。普通服务和维护预渲染实测套接字设置、HTTP 响应及关停回归。 [验收记录](audits/laravel-rust-v030-delta.md#http-接收连接的-tcp_nodelay)
 - [x] **验证路径遍历**。通配规则展开、`for_each` 和上传投影已通过路径边界和真实 HTTP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#验证路径遍历)
 - [x] **验证错误报告上限**。真实 TCP 验证字段数、UTF-8 字节、首条错误保留和后置排除。 [验收记录](audits/laravel-rust-v030-delta.md#验证错误报告上限)
 - [x] **声明式序列诊断**。已通过真实 HTTP 验证成功前缀不再被诊断重复解码，错误继续使用提交下标。 [验收记录](audits/laravel-rust-v030-delta.md#声明式序列诊断)

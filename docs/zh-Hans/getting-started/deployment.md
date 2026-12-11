@@ -168,6 +168,8 @@ $app = Join-Path $PWD 'release/main.exe'
 
 将应用绑定在私有地址，由反向代理或负载均衡器终止 TLS。把 `APP_URL` 设为公开 HTTPS 地址，并配置代理转发公开主机名和协议。从客户端验证证书链和主机名，检查 HTTPS 首页和健康路由。
 
+应用在接收的 HTTP 连接上启用 `TCP_NODELAY`，让小块响应可及时发送。
+
 ## Docker 部署 {#docker-deployment}
 
 Linux 使用带 Compose 和 Buildx 的 Docker Engine，macOS 和 Windows 使用 Linux 容器模式的 Docker Desktop。同一份 Dockerfile 支持 Linux `amd64` 和 `arm64`。以下命令从仓库根目录执行，统一使用 `docker/docker-compose.yml` 和根目录 `.env`；环境文件尚不存在时，复制 `.env.example` 为 `.env`（PowerShell 使用 `Copy-Item .env.example .env`），已有文件直接编辑。

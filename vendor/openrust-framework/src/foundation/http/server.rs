@@ -231,6 +231,8 @@ pub(super) async fn serve_connections(
             _ = connections.join_next(), if !connections.is_empty() => continue,
             accepted = axum::serve::Listener::accept(&mut listener) => accepted,
         };
+        // 尽快发送小块响应，避免为合并 TCP 数据而等待。
+        let _ = stream.set_nodelay(true);
         let service = make_service
             .call(peer)
             .await

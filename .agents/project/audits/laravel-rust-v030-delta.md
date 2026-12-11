@@ -12,7 +12,7 @@
 | [`3f098590`](https://github.com/laravel/rust-framework/commit/3f098590b5ee45815644b232a6f54ab6e9d19c72) | Preserve URL fragments in pagination links (#384) | WSL2 定向已验收 | SQLite、MySQL 和 PostgreSQL 的真实 HTTP 响应已复验。[分页链接与模型游标](#分页链接与模型游标)。 |
 | [`bc634f72`](https://github.com/laravel/rust-framework/commit/bc634f723988f7e07083d4f0e3a111576384d78a) | Add local PostgreSQL guidance to installation guide | 待核对 |  |
 | [`b57ebe43`](https://github.com/laravel/rust-framework/commit/b57ebe435e34592daf93c48ca04f88c30d5fc03c) | Fail fast on refused database connections (#394) | 待核对 |  |
-| [`7e396036`](https://github.com/laravel/rust-framework/commit/7e396036dee0c5fb7b1fb8052b2e196407152ed4) | Set TCP_NODELAY on accepted connections (#391) | 待核对 |  |
+| [`7e396036`](https://github.com/laravel/rust-framework/commit/7e396036dee0c5fb7b1fb8052b2e196407152ed4) | Set TCP_NODELAY on accepted connections (#391) | 真实套接字已验收 | [HTTP 接收连接的 TCP_NODELAY](#http-接收连接的-tcp_nodelay)。 |
 | [`a1b542bf`](https://github.com/laravel/rust-framework/commit/a1b542bf6e3f31064646c273703040922f805aca) | Keep model values intact when an update fails (#395) | 待核对 |  |
 | [`3693a2dc`](https://github.com/laravel/rust-framework/commit/3693a2dc291f2c0508ca3209cac50f0087fa7f05) | Accept journal_mode, synchronous, and busy_timeout in SQLite URLs (#401) | WSL2 定向已验收 | [SQLite 连接配置](#sqlite-连接配置)。 |
 | [`a748eb4f`](https://github.com/laravel/rust-framework/commit/a748eb4faf53635607e94fae70a7c8ba3c5cc66a) | Optimise builds by compiling drivers once (#549) | 待核对 |  |
@@ -513,6 +513,12 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫下执行 `cargo test --locked --o
 WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test request_input --test urls --test middleware_lifecycle --test csrf`，63 项通过。实际 TCP 请求覆盖非 ASCII 路径、空格、编码后的斜杠、CORS 预检和配置的 CSRF 排除路径，以及重定向响应头与 HTML 链接的片段编码、已有转义和非法片段。三语内容检查及 `git diff --check` 通过。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/url-percent-encoding-v030-final.log`。
 
 实现提交 `90950ace0bf148fe17746f0e211ad35caf20cf8a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### HTTP 接收连接的 TCP_NODELAY
+
+基于 OpenRust `ef13c05d6a7654a4faca26ff5bcfdd52e7cfa7c7` 对照 `7e396036`。旧版 `origin/v0.x` 未发现对应服务端设置。普通运行、开发服务和维护预渲染共用接收循环，在将套接字交给 Hyper 前启用 `TCP_NODELAY`。与上游一致，设置失败时继续处理已接收的连接。部署中的外部 TLS 由反向代理或负载均衡器终止。
+
+WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test middleware_lifecycle --test maintenance_prerender`，7 项通过。以 `strace -f -qq -yy -e trace=accept,accept4,setsockopt` 重跑正常服务关停及两个维护启动用例，按连接地址核对正常服务的 1 个连接和维护套件的 35 个连接均成功执行 `setsockopt(TCP_NODELAY, 1)`。三语站点构建和根路径及 `/docs/` 上的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/tcp-nodelay-v030`。
 
 ## 应用骨架发布差异
 
