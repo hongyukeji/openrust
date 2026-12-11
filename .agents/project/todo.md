@@ -166,6 +166,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 URL 域名空标签已通过真实 HTTP、经典规则及字符串助手回归。 [URL 域名验收](audits/laravel-rust-v030-delta.md#url-域名空标签)
 
+类型化 JSON 密码路径复用已通过真实 HTTP。数字键对象作为列表仍需处理其排序、原始键诊断、上传文件和精确数字，解码性能待独立测量。 [类型化请求解码验收](audits/laravel-rust-v030-delta.md#类型化请求的密码路径复用)
+
 ### 3. LR-03 数据库、模型、Redis 与搜索
 
 Meilisearch 空值筛选及与其他筛选组合已通过实际模型 HTTP 和独立索引验收。 [Meilisearch 空值筛选验收](audits/laravel-rust-v030-delta.md#meilisearch-空值筛选)

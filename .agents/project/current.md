@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，类型化 JSON 密码追踪已复用父路径，19 项请求与验证回归通过。数字键对象作为列表和端到端性能测量继续跟踪。 [类型化请求解码验收](audits/laravel-rust-v030-delta.md#类型化请求的密码路径复用)
+
 2026-12-11，依赖错误位置已通过 Windows 原生路径测试和实际应用 HTTP 诊断回归。 [依赖错误位置验收](audits/laravel-rust-v030-delta.md#依赖错误位置)
 
 2026-12-11，SES v2 发件人显示名已通过实际 AWS SDK、独立 Artisan 和回环服务验收。AWS 托管投递随发布复验。 [SES v2 发件人验收](audits/laravel-rust-v030-delta.md#ses-v2-发件人显示名)

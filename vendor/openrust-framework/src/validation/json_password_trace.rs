@@ -6,15 +6,43 @@ use serde_json::Value;
 /// 在 Serde 请求读取过程中记录密码类型实际消费的 JSON 路径。
 pub(super) type PasswordPaths = RefCell<BTreeSet<Vec<String>>>;
 
+enum Path<'a> {
+    Root,
+    Key(&'a Self, &'a str),
+    Index(&'a Self, usize),
+}
+
+impl Path<'_> {
+    fn segments(&self) -> Vec<String> {
+        let mut result = Vec::new();
+        let mut path = self;
+        loop {
+            match path {
+                Self::Root => break,
+                Self::Key(parent, key) => {
+                    result.push((*key).to_owned());
+                    path = parent;
+                }
+                Self::Index(parent, index) => {
+                    result.push(index.to_string());
+                    path = parent;
+                }
+            }
+        }
+        result.reverse();
+        result
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Location<'a> {
     value: Option<&'a Value>,
-    path: &'a [String],
+    path: &'a Path<'a>,
     passwords: &'a PasswordPaths,
 }
 
 impl<'a> Location<'a> {
-    fn child<'b>(&self, path: &'b [String], value: Option<&'b Value>) -> Location<'b>
+    fn child<'b>(&self, path: &'b Path<'b>, value: Option<&'b Value>) -> Location<'b>
     where
         'a: 'b,
     {
@@ -23,12 +51,6 @@ impl<'a> Location<'a> {
             value,
             passwords: self.passwords,
         }
-    }
-
-    fn extend(self, key: &str) -> Vec<String> {
-        let mut path = self.path.to_vec();
-        path.push(key.to_owned());
-        path
     }
 }
 
@@ -41,7 +63,7 @@ pub(super) fn decoder<'a, D>(
         inner,
         location: Location {
             value: Some(value),
-            path: &[],
+            path: &Path::Root,
             passwords,
         },
     }
@@ -90,7 +112,7 @@ impl<'de, D: de::Deserializer<'de>> de::Deserializer<'de> for Trace<'_, D> {
             self.location
                 .passwords
                 .borrow_mut()
-                .insert(self.location.path.to_vec());
+                .insert(self.location.path.segments());
         }
         self.inner.deserialize_newtype_struct(
             name,
@@ -219,7 +241,7 @@ impl<'de, A: SeqAccess<'de>> SeqAccess<'de> for Sequence<'_, A> {
         &mut self,
         inner: S,
     ) -> Result<Option<S::Value>, A::Error> {
-        let path = self.trace.location.extend(&self.next.to_string());
+        let path = Path::Index(self.trace.location.path, self.next);
         let value = self
             .trace
             .location
@@ -259,7 +281,7 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for Mapping<'_, A> {
         let Some((key, value)) = self.current.take() else {
             return self.trace.inner.next_value_seed(inner);
         };
-        let path = self.trace.location.extend(key);
+        let path = Path::Key(self.trace.location.path, key);
         self.trace.inner.next_value_seed(Trace {
             inner,
             location: self.trace.location.child(&path, Some(value)),
@@ -306,7 +328,7 @@ impl<'de, A: VariantAccess<'de>> VariantAccess<'de> for Trace<'_, A> {
         else {
             return self.inner.newtype_variant_seed(inner);
         };
-        let path = self.location.extend(key);
+        let path = Path::Key(self.location.path, key);
         self.inner.newtype_variant_seed(Trace {
             inner,
             location: self.location.child(&path, Some(value)),
@@ -322,7 +344,7 @@ impl<'de, A: VariantAccess<'de>> VariantAccess<'de> for Trace<'_, A> {
         else {
             return self.inner.tuple_variant(len, inner);
         };
-        let path = self.location.extend(key);
+        let path = Path::Key(self.location.path, key);
         self.inner.tuple_variant(
             len,
             Trace {
@@ -345,7 +367,7 @@ impl<'de, A: VariantAccess<'de>> VariantAccess<'de> for Trace<'_, A> {
         else {
             return self.inner.struct_variant(fields, inner);
         };
-        let path = self.location.extend(key);
+        let path = Path::Key(self.location.path, key);
         self.inner.struct_variant(
             fields,
             Trace {

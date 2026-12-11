@@ -40,7 +40,7 @@
 | [`c2e5fa1b`](https://github.com/laravel/rust-framework/commit/c2e5fa1b3c706b6a1a846fe9e40a5f541ee3737f) | Walk JSON input with one path buffer so a long key no longer makes TrimStrings and ConvertEmptyStringsToNull quadratic. (#638) | WSL2 定向已验收 | [JSON 转换路径和路由预算](#json-转换路径和路由预算)。 |
 | [`8a64edbd`](https://github.com/laravel/rust-framework/commit/8a64edbd68605a60de031522f34c0ac6fd6a102e) | Implement Send and Sync for relation fields so proving a model Send no longer walks every model its relations reach. (#688) | 待核对 |  |
 | [`7e1ad76a`](https://github.com/laravel/rust-framework/commit/7e1ad76a9cefbfe39f0fade31560c33253ab5c1b) | Release 0.1.6 | 待核对 |  |
-| [`5f884f0f`](https://github.com/laravel/rust-framework/commit/5f884f0f7664235008e75046fc16d2a8eb98cd33) | Make typed input decoding about 6x faster (#743) | 待核对 |  |
+| [`5f884f0f`](https://github.com/laravel/rust-framework/commit/5f884f0f7664235008e75046fc16d2a8eb98cd33) | Make typed input decoding about 6x faster (#743) | 路径复用已验收 | [类型化请求的密码路径复用](#类型化请求的密码路径复用)记录 OpenRust 的对应实现和剩余测量。 |
 | [`bafec364`](https://github.com/laravel/rust-framework/commit/bafec36470de8f2823bf9988886192edff41d09b) | Sort a list sent as an object keyed by index once per decode instead of once per reading. (#704) | 待核对 |  |
 | [`6e9fbe65`](https://github.com/laravel/rust-framework/commit/6e9fbe6530c6adac94f2f06605bfdece777a815f) | Offer a placeholder the text that first decoded its type so each later value of it costs no extra reading. (#707) | 待核对 |  |
 | [`ab97e272`](https://github.com/laravel/rust-framework/commit/ab97e27297bcc61aff83cf34a8501bda3bba340d) | Skip settled sequence items and bound retry work in typed decoder (#756) | WSL2 定向已验收 | [声明式序列诊断](#声明式序列诊断)、[类型化解码重读预算](#类型化解码重读预算)及 [Serde 序列跳读与回退](#serde-序列跳读与回退)。 |
@@ -855,6 +855,12 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature。运行 `cargo test --lo
 Windows x86_64 和 WSL2 Linux x86_64 均用 Rust 1.95.0 运行路径解析测试，各 2 项通过。WSL2 执行 `cargo test --locked --offline -p openrust-framework --lib --test http_panic_boundary --test exception_rendering --no-run`，随后经构建守卫运行两套 HTTP 测试，共 12 项通过。应用路由在真实 Serde JSON 依赖中触发 panic，验证调试 JSON 的文件与消息，以及 HTML 的源码位置。三语站点构建与 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/source-path-v030`。Windows 端到端平台验收随 REL-V01 进行。
 
 实现提交 `d85b1d009aec3bacd6bc4b3c2aa9a3529cca9f39` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 类型化请求的密码路径复用
+
+基于 `0d1095bba230e7fb5dee199c40e62f31d6598ec6` 对照 `5f884f0f`。JSON 密码追踪在遍历时以借用的键和序列下标保存父路径，实际解码到密码时才生成用于脱敏的字段路径。普通 Serde 解码、精确数字解码和诊断重读沿原有入口执行。上游加速倍数需要独立测量。数字键对象作为列表及排序缓存继续按 `bafec364` 跟踪。
+
+Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test validation_password_input --test typed_request_validation --test typed_nested_validation`。共 19 项通过，覆盖真实 HTTP 密码脱敏、旧输入、动态规则、嵌套字段、序列下标和失败重读。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/input-trace-v030.log`。
 
 ## 应用骨架发布差异
 
