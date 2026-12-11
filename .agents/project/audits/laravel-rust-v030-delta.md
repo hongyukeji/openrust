@@ -750,6 +750,8 @@ Redis 与 SQLite 的独立 Worker 综合回归均通过。初跑出现计时波�
 
 Rust 1.95.0／WSL2 Linux x86_64 以框架默认 feature 执行 `cargo test --locked --offline -p openrust-framework --test queue_worker --test cloud --no-run`。独立 Artisan Worker 在 Unix Socket 的 `GET /next` 等待及收到 `200` 响应头但正文未送达时分别收到 SIGTERM，验证空轮询及时退出，以及已交付任务执行一次并携带原回执向 `POST /result` 确认。SQS 回环夹具通过实际 AWS SDK 请求在等待替代消息确认时发送 SIGTERM，验证重投完成、原回执仅删除一次且未再领取。SQLite 与 Docker Redis 的关停竞态复验通过。完整 `cloud` 套件 17 项通过，覆盖轮询重试、错误响应、事件与实际 SDK 路径。三语站点构建及根路径和 `/docs/` 下六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/worker-claim-cloud-v030`。真实 AWS、托管 Agent、其他驱动及发布平台继续验收。
 
+实现提交 `eff49c49b3e6e40f14fd801afe206fd3ad2b1043` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
