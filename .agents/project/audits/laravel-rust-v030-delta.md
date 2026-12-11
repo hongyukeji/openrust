@@ -316,6 +316,8 @@ WSL2 Linux x86_64 与 Rust 1.95.0，通过构建守卫执行 `cargo test --locke
 
 Rust 1.95.0 构建的 Webhook Client、Server 与内容审核组合，在 WSL2 上执行 `tests/webhooks_routes_acceptance.py`。SQLite、隔离 Docker MySQL 8.4.13 和 PostgreSQL 18.7 均完整通过。每库的路由与控制器阶段覆盖 148 个真实 HTTP 请求和 89 个独立 Artisan Worker，并实际验证私有附件文件权限、去重、篡改拒绝、崩溃补偿和回滚保护。日志前缀为 `target/tmp/rel-v01-wsl/lr03-transaction-migrations/mass-prune-connection-`。
 
+验收夹具提交 `61aba48c15f953e36428e61477267c95ffd89450` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 根应用模块级迁移声明
 
 基于 `8aa08ab05`，根应用使用 `openrust::database::migrations!(pub(crate) fn entries = "database/migrations")`。宏按文件名排序并生成模块和静态迁移条目，跳过声明所在的 `mod.rs` 和隐藏文件，空目录生成空条目。现有 `Definition`、迁移构建标记及数据库账本保持原有契约。本批对齐模块级声明和根应用装配。扩展 Provider、独立发布消费以及上游 `Transaction`／`Connection` 迁移签名随数据库批次继续。对照 `origin/v0.x` 的 `database/migrations/accounts.rs`，该源码使用 SeaORM 的迁移 trait。 [固定宏源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/macros/database/src/migrations.rs) · [骨架提交](https://github.com/laravel/rust/commit/b18bf91fba93decc00511d3e89de3e9dc859964a)
