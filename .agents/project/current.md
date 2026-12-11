@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，Beanstalkd 1.13 和故障转移连接已通过独立 Artisan Worker 关停竞态，自定义驱动已通过应用 Worker 就绪与挂起的分支验收。下一项追踪表中仍待核对的上游差异。 [Beanstalkd、故障转移和自定义驱动验收](audits/laravel-rust-v030-delta.md#worker-关停时的-beanstalkd故障转移和自定义领取)
+
 2026-12-11，SQS 和 Cloud Agent 的关停交接已用实际 AWS SDK、Unix Socket 和独立 Artisan Worker 在本地验收，完整 Cloud 套件及 SQLite、Redis 关停复验通过。接续自定义、Beanstalkd 及组合驱动。真实 AWS 与托管 Agent 归发布复验。 [SQS 和 Cloud Agent 验收](audits/laravel-rust-v030-delta.md#worker-关停时的-sqs-与-cloud-agent-领取)
 
 2026-12-11，Redis Worker 关停时的已领取任务交接与阻塞通知恢复通过实际 Artisan 和 Docker Redis 验收。Redis、SQLite 综合回归及三库的关停复验通过。接续 SQS、Cloud Agent 及其他驱动。 [Redis Worker 验收](audits/laravel-rust-v030-delta.md#worker-关停时的-redis-领取)

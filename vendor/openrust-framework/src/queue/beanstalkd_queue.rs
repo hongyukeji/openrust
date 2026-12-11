@@ -14,6 +14,7 @@ use crate::contracts::queue::{Job, Queue as Contract, QueueMetrics};
 
 use super::{
     Delay, JobContext, Payload, Queue, QueueError, QueueFuture, QueueResult, backend,
+    job_popper::{complete_claim, reservation_stopped},
     jobs::{Reservation, ReservedJob},
 };
 
@@ -100,6 +101,9 @@ impl BeanstalkdQueue {
         {
             return Err(protocol("could not select the watched tube"));
         }
+        if reservation_stopped() {
+            return Ok(None);
+        }
         let reply = session
             .command_with_timeout(
                 &format!("reserve-with-timeout {wait}"),
@@ -113,6 +117,17 @@ impl BeanstalkdQueue {
             .strip_prefix("RESERVED ")
             .and_then(|reply| reply.split_once(' '))
             .ok_or_else(|| protocol(&reply))?;
+        // 收到 RESERVED 后保留当前连接，直到任务可以交给 Worker。
+        complete_claim(self.read_reserved(session, tube, id, size)).await
+    }
+
+    async fn read_reserved(
+        &self,
+        mut session: Session,
+        tube: &str,
+        id: &str,
+        size: &str,
+    ) -> QueueResult<Option<Box<dyn Job>>> {
         number(id)?;
         let body = session.body(size).await?;
         let stats = session

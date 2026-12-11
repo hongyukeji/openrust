@@ -522,6 +522,8 @@ Redis 驱动也会完成已开始的领取。如果关停信号在阻塞等待�
 
 SQS 和 Cloud 驱动会取消仍在等待消息的领取请求。SQS SDK 返回消息或 Cloud Agent 返回成功响应头后，Worker 会读完交付内容并处理任务，再退出。如果收到尚未到期的延迟任务，Worker 会完成重新入队并确认原回执。
 
+Beanstalkd Worker 可以在等待领取时停止。收到 `RESERVED` 响应行后，Worker 会保留连接，完成任务读取、处理和结算。故障转移连接采用首选驱动的领取行为。对于自定义驱动，Worker 在检查关停时会接收已就绪的领取结果，并取消仍在等待的领取操作。
+
 #### 通知运行中的任务 {#notifying-a-running-job}
 
 实现 `Interruptible`，并从 `JobHandler::interruptible` 返回该实现，即可接收 Worker 的退出信号。回调运行在当前任务的应用和日志上下文中，应尽快返回，以便任务完成。回调成功后，Worker 派发 `JobInterrupted`，携带信号编号和只读任务快照。

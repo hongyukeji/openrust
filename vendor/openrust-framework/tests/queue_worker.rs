@@ -651,7 +651,7 @@ impl Listener for ControlListener {
                 assert_eq!(event.queue, "default");
                 assert!(matches!(
                     event.connection_name.as_str(),
-                    "database" | "redis" | "sqs" | "cloud"
+                    "database" | "redis" | "sqs" | "cloud" | "beanstalkd" | "failover"
                 ));
                 (event.name().to_owned(), i64::from(event.signal))
             } else {
@@ -1220,7 +1220,7 @@ impl ServiceProvider for Providers {
                 Queue::register("claim-shutdown", gate)?;
             }
             #[cfg(unix)]
-            if std::env::var_os("QUEUE_WORKER_CLOUD_CLAIM").is_some() {
+            if std::env::var_os("QUEUE_WORKER_CLAIM_MARKER").is_some() {
                 Queue::register(
                     "claim-shutdown",
                     Arc::new(PauseDatabaseClaim(app.base_path().into())),
@@ -4432,7 +4432,7 @@ async fn artisan_worker_finishes_a_cloud_agent_response_during_shutdown() {
         }).to_string()).unwrap();
         prepare_remote_worker_fixture(root.path()).await;
         let worker = artisan(root.path(), &["queue:work", "cloud", "--json", "--force"])
-            .env("QUEUE_WORKER_CLOUD_CLAIM", "1")
+            .env("QUEUE_WORKER_CLAIM_MARKER", "1")
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
@@ -4600,6 +4600,242 @@ async fn artisan_worker_finishes_a_received_sqs_delivery_during_shutdown() {
     assert_eq!(rows.last().unwrap()["jobs_processed"], 0, "{rows:?}");
     assert_eq!(received.load(Ordering::SeqCst), 1);
     assert_eq!(deleted.load(Ordering::SeqCst), 1);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn artisan_worker_finishes_a_beanstalkd_claim_after_the_reservation_header() {
+    let Ok(port) = std::env::var("TEST_BEANSTALKD_PORT") else {
+        assert!(std::env::var_os("REQUIRE_BEANSTALKD").is_none());
+        return;
+    };
+    let port = port.parse::<u16>().unwrap();
+    for connection in ["beanstalkd", "failover"] {
+        let root = tempfile::tempdir().unwrap();
+        let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_port = proxy.local_addr().unwrap().port();
+        std::fs::write(root.path().join("queue-fixture.json"), json!({
+            "app":{"locale":"en"},
+            "database":{"default":"worker","connections":{"worker":{"driver":"sqlite","database":"fixture.sqlite"}}},
+            "cache":{"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}},
+            "queue":{"default":connection,"connections":{
+                "backend":{"driver":"beanstalkd","host":"127.0.0.1","port":port},
+                "beanstalkd":{"driver":"beanstalkd","host":"127.0.0.1","port":proxy_port},
+                "failover":{"driver":"failover","connections":["beanstalkd","backend"]}
+            },"failed":{"driver":"null"}}
+        }).to_string()).unwrap();
+        prepare_remote_worker_fixture(root.path()).await;
+        let mut app = application(root.path());
+        app.boot().await.unwrap();
+        let manager = app.container().make::<QueueManager>().unwrap();
+        let backend = manager.connection(Some("backend")).unwrap();
+        let payload = Payload::new("claim-shutdown", ()).unwrap();
+        let first = backend.push(&payload, None).await.unwrap().unwrap();
+        let second = backend.push(&payload, None).await.unwrap().unwrap();
+        let worker = artisan(
+            root.path(),
+            &["queue:work", connection, "--json", "--force"],
+        )
+        .env("QUEUE_WORKER_CLAIM_MARKER", "1")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+        let (mut client, _) = timeout(Duration::from_secs(5), proxy.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut server = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let (mut client, mut server) = {
+            let mut request = String::new();
+            let mut client = BufReader::new(&mut client);
+            timeout(Duration::from_secs(5), client.read_line(&mut request))
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(request.starts_with("reserve-with-timeout "), "{request}");
+            server.write_all(request.as_bytes()).await.unwrap();
+            let mut response = String::new();
+            let mut server = BufReader::new(server);
+            timeout(Duration::from_secs(5), server.read_line(&mut response))
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(
+                response.starts_with(&format!("RESERVED {first} ")),
+                "{response}"
+            );
+            let size = response
+                .split_whitespace()
+                .nth(2)
+                .unwrap()
+                .parse::<usize>()
+                .unwrap();
+            let mut body = vec![0; size + 2];
+            server.read_exact(&mut body).await.unwrap();
+            client
+                .get_mut()
+                .write_all(response.as_bytes())
+                .await
+                .unwrap();
+            sleep(Duration::from_millis(150)).await;
+            signal_worker_to_stop(&worker);
+            sleep(Duration::from_millis(150)).await;
+            client.get_mut().write_all(&body).await.unwrap();
+            (client, server)
+        };
+        let forwarding = timeout(
+            Duration::from_secs(5),
+            tokio::io::copy_bidirectional(client.get_mut(), server.get_mut()),
+        );
+        let (rows, forwarded) = tokio::join!(stopped_worker_output(worker), forwarding);
+        forwarded.unwrap().unwrap();
+        assert!(root.path().join("claim-processed").exists());
+        assert_eq!(rows.last().unwrap()["jobs_processed"], 1, "{rows:?}");
+        assert!(
+            rows.iter()
+                .any(|row| row["id"] == first && row["result"] == "deleted"),
+            "{rows:?}"
+        );
+        assert_eq!(backend.size(None).await.unwrap(), 1);
+        let mut job = backend.pop_now(None).await.unwrap().unwrap();
+        assert_eq!(job.get_job_id(), second);
+        assert_eq!(job.attempts(), 1);
+        job.delete().await.unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn worker_accepts_a_ready_custom_reservation_and_cancels_a_pending_one() {
+    use openrust::{
+        container::Container,
+        contracts::queue::{Job, Queue as QueueContract},
+        queue::{Delay, Worker, WorkerOptions},
+    };
+    use std::sync::Mutex;
+    use tokio_util::sync::CancellationToken;
+
+    struct CustomQueue {
+        name: &'static str,
+        shutdown: CancellationToken,
+        job: Mutex<Option<Box<dyn Job>>>,
+        polled: AtomicUsize,
+    }
+
+    impl QueueContract for CustomQueue {
+        fn get_connection_name(&self) -> String {
+            self.name.into()
+        }
+
+        fn size<'a>(&'a self, _: Option<&'a str>) -> QueueFuture<'a, QueueResult<u64>> {
+            Box::pin(async { Ok(0) })
+        }
+
+        fn push<'a>(
+            &'a self,
+            _: &'a Payload,
+            _: Option<&'a str>,
+        ) -> QueueFuture<'a, QueueResult<Option<String>>> {
+            Box::pin(async { Err(QueueError::InvalidConfiguration) })
+        }
+
+        fn later<'a>(
+            &'a self,
+            _: Delay,
+            _: &'a Payload,
+            _: Option<&'a str>,
+        ) -> QueueFuture<'a, QueueResult<Option<String>>> {
+            Box::pin(async { Err(QueueError::InvalidConfiguration) })
+        }
+
+        fn pop<'a>(
+            &'a self,
+            _: Option<&'a str>,
+        ) -> QueueFuture<'a, QueueResult<Option<Box<dyn Job>>>> {
+            Box::pin(async {
+                self.polled.fetch_add(1, Ordering::SeqCst);
+                let job = self.job.lock().unwrap().take();
+                self.shutdown.cancel();
+                match job {
+                    Some(job) => Ok(Some(job)),
+                    None => std::future::pending().await,
+                }
+            })
+        }
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("queue-fixture.json"), json!({
+        "app":{"locale":"en"},
+        "database":{"default":"worker","connections":{"worker":{"driver":"sqlite","database":"fixture.sqlite"}}},
+        "cache":{"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}},
+        "queue":{"default":"database","connections":{"database":{"driver":"database"}},"failed":{"driver":"null"}}
+    }).to_string()).unwrap();
+    prepare_remote_worker_fixture(root.path()).await;
+    let mut app = application(root.path());
+    app.boot().await.unwrap();
+    let manager = app.container().make::<QueueManager>().unwrap();
+    let backend = manager.connection(None).unwrap();
+    manager
+        .register(
+            "claim-shutdown",
+            Arc::new(PauseDatabaseClaim(root.path().into())),
+        )
+        .unwrap();
+    let options = WorkerOptions {
+        force: true,
+        memory: 0,
+        ..WorkerOptions::default()
+    };
+
+    for ready in [false, true] {
+        let job = if ready {
+            backend
+                .push(&Payload::new("claim-shutdown", ()).unwrap(), None)
+                .await
+                .unwrap();
+            backend.pop_now(None).await.unwrap()
+        } else {
+            None
+        };
+        // 每种状态使用独立连接，验证应用扩展解析和真正的 Worker daemon 入口。
+        let name = if ready {
+            "ready-extension"
+        } else {
+            "pending-extension"
+        };
+        let driver = Arc::new(CustomQueue {
+            name,
+            shutdown: CancellationToken::new(),
+            job: Mutex::new(job),
+            polled: AtomicUsize::new(0),
+        });
+        app.config()
+            .unwrap()
+            .set(&format!("queue.connections.{name}"), json!({"driver":name}))
+            .unwrap();
+        manager.extend(name, {
+            let driver = driver.clone();
+            move |_, _, _| Ok(driver.clone())
+        });
+        let connection = manager.connection(Some(name)).unwrap();
+        let processed = timeout(
+            Duration::from_secs(2),
+            app.scope(async {
+                let worker = Worker::new(Container::get_instance()).unwrap();
+                worker
+                    .daemon(&*connection, &["default"], &options, &driver.shutdown)
+                    .await
+            }),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(processed, u64::from(ready));
+        assert_eq!(root.path().join("claim-processed").exists(), ready);
+        assert_eq!(driver.polled.load(Ordering::SeqCst), 1);
+        assert_eq!(backend.size(None).await.unwrap(), 0);
+    }
 }
 
 #[cfg(unix)]

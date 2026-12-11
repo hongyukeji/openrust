@@ -522,6 +522,8 @@ Redis 驅動程式也會完成已開始的領取。如果停止訊號在阻塞�
 
 SQS 和 Cloud 驅動程式會取消仍在等待訊息的領取請求。SQS SDK 傳回訊息或 Cloud Agent 傳回成功回應標頭後，Worker 會讀完交付內容並處理工作，再結束。如果收到尚未到期的延遲工作，Worker 會完成重新入列並確認原收據。
 
+Beanstalkd Worker 可以在等待領取時停止。收到 `RESERVED` 回應行後，Worker 會保留連線，完成工作讀取、處理和結算。容錯移轉連線採用首選驅動程式的領取行為。對於自訂驅動程式，Worker 在檢查關停時會接收已就緒的領取結果，並取消仍在等待的領取操作。
+
 #### 通知執行中的工作 {#notifying-a-running-job}
 
 實作 `Interruptible`，並從 `JobHandler::interruptible` 傳回該實作，即可接收 Worker 的結束訊號。回呼在目前工作的應用程式與記錄上下文中執行，應儘快傳回，以便工作完成。回呼成功後，Worker 派發 `JobInterrupted`，帶有訊號編號與唯讀工作快照。

@@ -522,6 +522,8 @@ The Redis driver also finishes an in-progress claim. If shutdown arrives during 
 
 The SQS and Cloud drivers cancel an outstanding receive while waiting for a message. Once the SQS SDK returns a message or the Cloud Agent sends successful response headers, the worker finishes reading the delivery and handles the job before exiting. If the delivery is an early scheduled message, the worker completes its requeue and acknowledges the original receipt.
 
+Beanstalkd workers can stop while waiting for a reservation. After receiving the `RESERVED` line, the worker keeps the connection open to read, process, and settle the job. A failover connection uses its primary driver's receive behavior. For a custom driver, the worker accepts a reservation that is ready when it checks for shutdown and drops a reservation that is still pending.
+
 #### Notifying a running job {#notifying-a-running-job}
 
 Implement `Interruptible` and return the implementation from `JobHandler::interruptible` to receive the worker's shutdown signal. The hook runs in the current job's application and logging context. Keep it brief so the current job can finish. After a successful hook call, the worker dispatches `JobInterrupted` with the signal and a read-only job snapshot.

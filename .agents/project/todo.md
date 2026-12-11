@@ -177,7 +177,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 ### 4. LR-04 核心服务与运行生命周期
 
-- [ ] **Worker 关停时的领取交接**。SQLite、PostgreSQL、MySQL、Redis、SQS 和 Cloud Agent 已有本地独立 Artisan Worker 的信号竞态验收。继续自定义、Beanstalkd、组合驱动及跨平台验证，真实 AWS 和托管 Agent 归发布验收。 [数据库验收](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) [Redis 验收](audits/laravel-rust-v030-delta.md#worker-关停时的-redis-领取) [SQS 和 Cloud Agent 验收](audits/laravel-rust-v030-delta.md#worker-关停时的-sqs-与-cloud-agent-领取)
+- [ ] **Worker 关停时的领取交接**。SQLite、PostgreSQL、MySQL、Redis、SQS、Cloud Agent、Beanstalkd、故障转移和自定义驱动已通过本地 Worker 验收。跨平台、真实 AWS 和托管 Agent 归最终发布验收。 [数据库验收](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) [Redis 验收](audits/laravel-rust-v030-delta.md#worker-关停时的-redis-领取) [SQS 和 Cloud Agent 验收](audits/laravel-rust-v030-delta.md#worker-关停时的-sqs-与-cloud-agent-领取) [扩展驱动验收](audits/laravel-rust-v030-delta.md#worker-关停时的-beanstalkd故障转移和自定义领取)
 
 - [x] **类型化链内批次路由**。显式连接与队列继承、覆盖隔离及 `QueueFake` 嵌套视图已通过 SQLite 和 Docker MySQL／PostgreSQL 联用 Redis 的 Artisan Worker 验收。 [验收记录](audits/laravel-rust-v030-delta.md#类型化链内批次路由)
 - [x] **工作流批量取消筛选上限**。三库实际 Artisan 验证 `--limit` 仅计入符合筛选条件的未结束运行。 [验收记录](audits/laravel-rust-v030-delta.md#工作流批量取消的筛选上限)
