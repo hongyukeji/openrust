@@ -333,12 +333,56 @@ impl QueryPhysical {
         }
     }
 
+    pub(super) async fn begin_postgres_test_statement(&mut self) -> DatabaseResult<bool> {
+        if !matches!(self, Self::Scoped { .. })
+            || !matches!(&**self, PhysicalConnection::Postgres(_, _))
+        {
+            return Ok(false);
+        }
+        self.begin_nested();
+        self.control("begin PostgreSQL test statement", TransactionCommand::Begin)
+            .await?;
+        Ok(true)
+    }
+
+    pub(super) async fn finish_postgres_test_statement<T>(
+        &mut self,
+        savepoint: bool,
+        result: DatabaseResult<T>,
+    ) -> DatabaseResult<T> {
+        if !savepoint {
+            return result;
+        }
+        let command = if result.is_ok() {
+            TransactionCommand::Commit
+        } else {
+            TransactionCommand::RollBack
+        };
+        let stale_plan = matches!(&result, Err(DatabaseError::Driver { source: sqlx::Error::Database(error), .. })
+            if matches!(error.code().as_deref(), Some("0A000" | "26000")));
+        let recovered = async {
+            self.control("finish PostgreSQL test statement", command)
+                .await?;
+            if stale_plan {
+                self.clear_postgres_statements().await?;
+            }
+            Ok(())
+        }
+        .await;
+        if recovered.is_ok() {
+            self.end_nested();
+        }
+        // 即使恢复失败，调用方仍应看到最初的数据库错误。
+        result.and_then(|value| recovered.map(|()| value))
+    }
+
     pub(super) fn validate(&self, sql: &str, prepared: bool) -> DatabaseResult<()> {
         if let Self::Joined(lease) = self {
             return lease.validate(sql, prepared);
         }
         if let Self::Scoped { physical, .. } = self {
-            let verb = sql.split_ascii_whitespace().next().unwrap_or_default();
+            let mut words = sql.split_ascii_whitespace();
+            let verb = words.next().unwrap_or_default();
             let data_statement = [
                 "SELECT", "INSERT", "UPDATE", "DELETE", "REPLACE", "WITH", "SHOW", "EXPLAIN",
             ]
@@ -349,9 +393,16 @@ impl QueryPhysical {
                 && ["CREATE", "ALTER", "DROP"]
                     .iter()
                     .any(|allowed| verb.eq_ignore_ascii_case(allowed));
+            let postgres_alter_table = matches!(
+                physical.as_ref(),
+                Some(PhysicalConnection::Postgres(_, false))
+            ) && verb.eq_ignore_ascii_case("ALTER")
+                && words
+                    .next()
+                    .is_some_and(|word| word.eq_ignore_ascii_case("TABLE"));
             // SQLite 的预备执行器也可能处理多条语句。测试事务禁止拼接语句。
             if !prepared
-                || !(data_statement || sqlite_schema)
+                || !(data_statement || sqlite_schema || postgres_alter_table)
                 || (sqlite && sql.trim().trim_end_matches(';').contains(';'))
             {
                 return Err(DatabaseError::UnsupportedOperation(

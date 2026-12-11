@@ -251,6 +251,8 @@ Configure PostgreSQL as the test application’s default connection, with a URL 
 
 When the migrations carry compiled build identifiers and no provider has resolved the connection, `refresh_database()` can reuse a PostgreSQL test slot. While a test uses a slot, the framework holds a file lock and an advisory lock on a dedicated management connection. It verifies the allocated database’s OID and ownership marker before reuse, and skips databases with active connections. Test writes roll back, and missing or outdated baselines rebuild before the next test. A provider that resolves the connection early keeps the original isolated database, which is removed when the test ends. Reusable slots stay on the test server between runs.
 
+Inside a PostgreSQL test transaction, a prepared `ALTER TABLE` can invalidate a cached query. The failed query returns PostgreSQL’s original SQLSTATE. The framework rolls back its savepoint and clears invalidated statements so the next query can prepare against the updated schema. The test still rolls back its changes when it ends.
+
 ```rust
 use openrust::{Application, support::{ProviderResult, facades::Schema}, testing::MakesHttpRequests};
 

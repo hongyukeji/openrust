@@ -53,7 +53,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **限制行范围的查询拒绝 truncate**。三库实测拒绝限定查询、保留数据，以及整表清空和序列重置。 [验收记录](audits/laravel-rust-v030-delta.md#限制行范围的查询拒绝-truncate)
 - [x] **Decimal 的十进制文本与零值小数位**。真实 HTTP 和三库验证普通文本、尾随零与带小数位的零。 [验收记录](audits/laravel-rust-v030-delta.md#decimal-的十进制文本与零值小数位)
 - [x] **PostgreSQL 类型化 NULL 和 Decimal 参数**。实测原生和 SQLx 模板的参数类型、事务内外行为与缓存。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-类型化参数与语句缓存)
-- [ ] **PostgreSQL 固定测试事务的失效计划和相关绑定**。核对事务内安全 DDL、SQLSTATE `0A000` 及下一查询恢复，并补验多义绑定与 MariaDB 空向量。
+- [x] **PostgreSQL 固定测试事务的失效计划**。Docker PostgreSQL 实测 `ALTER TABLE` 后保留 `0A000`，普通和类型化查询及游标恢复。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-固定测试事务的失效计划)
+- [ ] **PostgreSQL 多义绑定和 MariaDB 空向量**。继续核对文本、ULID、JSON、向量的类型推断以及 MariaDB 空向量参数语句形态。
 - [x] **验证路径遍历**。通配规则展开、`for_each` 和上传投影已通过路径边界和真实 HTTP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#验证路径遍历)
 - [x] **验证错误报告上限**。真实 TCP 验证字段数、UTF-8 字节、首条错误保留和后置排除。 [验收记录](audits/laravel-rust-v030-delta.md#验证错误报告上限)
 - [x] **声明式序列诊断**。已通过真实 HTTP 验证成功前缀不再被诊断重复解码，错误继续使用提交下标。 [验收记录](audits/laravel-rust-v030-delta.md#声明式序列诊断)

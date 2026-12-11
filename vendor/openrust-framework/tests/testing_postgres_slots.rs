@@ -6,12 +6,13 @@ use std::{
     time::Duration,
 };
 
+use futures_util::TryStreamExt as _;
 use openrust::{
     Application,
     config::Env,
     contracts::{container::Container as _, foundation::Application as _},
     database::{
-        Connection, DatabaseFuture, DatabaseManager, DatabaseResult,
+        Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult,
         migrations::{Migration, MigrationContext, MigrationEntry},
     },
     foundation::configuration::{ApplicationBuilder, Routing},
@@ -147,6 +148,70 @@ fn assert_seed_calls(root: &Path, count: usize) {
             .count(),
         count
     );
+}
+
+#[tokio::test]
+async fn postgres_test_transaction_recovers_from_stale_statement_plans() {
+    let Some(url) = postgres_url() else { return };
+    let root = tempfile::tempdir().unwrap();
+    let database = __with_application(
+        fixture(root.path(), &url, MIGRATIONS).create().unwrap(),
+        "postgres_stale_statement",
+        async |app| {
+            fn assert_stale(error: DatabaseError) {
+                match error {
+                    DatabaseError::Driver {
+                        source: sqlx::Error::Database(error),
+                        ..
+                    } => {
+                        assert_eq!(error.code().as_deref(), Some("0A000"), "{error}");
+                    }
+                    error => panic!("预期收到 PostgreSQL 失效计划错误，实际为 {error:?}"),
+                }
+            }
+
+            let db = connection(&app);
+            const TYPED: &str = "SELECT * FROM slot_items";
+            const ORDINARY: &str = "SELECT * FROM slot_items ORDER BY id";
+            assert_eq!(db.query(TYPED).select().await.unwrap().len(), 1);
+            db.query("ALTER TABLE slot_items ADD COLUMN display_name TEXT DEFAULT 'seed'")
+                .statement()
+                .await
+                .unwrap();
+            assert_stale(db.query(TYPED).select().await.unwrap_err());
+            let rows = db.query(TYPED).select().await.unwrap();
+            assert_eq!(rows[0].try_get::<String>("display_name").unwrap(), "seed");
+
+            assert_eq!(db.select(ORDINARY, &[]).await.unwrap().len(), 1);
+            db.statement(
+                "ALTER TABLE slot_items ADD COLUMN rank INTEGER DEFAULT 4",
+                &[],
+            )
+            .await
+            .unwrap();
+            let mut cursor = db.cursor(ORDINARY, &[]);
+            assert_stale(cursor.try_next().await.unwrap_err());
+            drop(cursor);
+            let rows = db.select(ORDINARY, &[]).await.unwrap();
+            assert_eq!(rows[0].try_get::<i32>("rank").unwrap(), 4);
+
+            assert_eq!(db.query(TYPED).select().await.unwrap().len(), 1);
+            db.query("ALTER TABLE slot_items ADD COLUMN active BOOLEAN DEFAULT TRUE")
+                .statement()
+                .await
+                .unwrap();
+            let mut cursor = db.query(TYPED).cursor();
+            assert_stale(cursor.try_next().await.unwrap_err());
+            drop(cursor);
+            let mut cursor = db.query(TYPED).cursor();
+            let row = cursor.try_next().await.unwrap().unwrap();
+            assert!(row.try_get::<bool>("active").unwrap());
+            assert!(cursor.try_next().await.unwrap().is_none());
+            db.get_database_name().to_owned()
+        },
+    )
+    .await;
+    cleanup(&url, &database).await;
 }
 
 async fn raw_slot(url: &str, database: &str) -> PgConnection {

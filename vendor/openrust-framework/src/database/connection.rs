@@ -10,8 +10,8 @@ use std::{
 };
 
 use sqlx::{
-    Database, Execute as _, Executor as _, MySql, MySqlPool, PgPool, Postgres, Sqlite, SqlitePool,
-    Statement as _, pool::PoolConnection,
+    Connection as _, Database, Execute as _, Executor as _, MySql, MySqlPool, PgPool, Postgres,
+    Sqlite, SqlitePool, Statement as _, pool::PoolConnection,
 };
 
 use sqlx_core::transaction::TransactionManager;
@@ -674,6 +674,17 @@ async fn compile_postgres_positional(
 }
 
 impl PhysicalConnection {
+    pub(super) async fn clear_postgres_statements(&mut self) -> DatabaseResult<()> {
+        let Self::Postgres(lease, _) = self else {
+            return Ok(());
+        };
+        lease.start()?;
+        let result = lease.connection.clear_cached_statements().await;
+        lease
+            .finish(result)
+            .map_err(DatabaseError::driver("clear PostgreSQL statements"))
+    }
+
     pub(super) fn prepare<'a>(
         &self,
         sql: &'a str,
@@ -1166,8 +1177,12 @@ macro_rules! observed_query {
                     } = $connection.acquire_query($read, joined.as_ref()).await?;
                     let start = Instant::now();
                     $physical.validate($sql, true)?;
+                    let savepoint = $physical.begin_postgres_test_statement().await?;
                     $before();
                     let result = $operation.await;
+                    let result = $physical
+                        .finish_postgres_test_statement(savepoint, result)
+                        .await;
                     elapsed += wait + start.elapsed();
                     drop($physical);
                     match result {
@@ -1904,9 +1919,10 @@ impl Connection {
                 loop {
                     let QueryLease { mut physical, role, wait, generation } = self.acquire_unjoined_query(!write).await?;
                     physical.validate(sql, true)?;
+                    let prepared = physical.prepare(sql, bindings)?;
+                    let savepoint = physical.begin_postgres_test_statement().await?;
                     elapsed += wait;
                     let result = {
-                        let prepared = physical.prepare(sql, bindings)?;
                         let mut rows = std::pin::pin!(physical.cursor(&prepared, false));
                         loop {
                             let start = Instant::now();
@@ -1922,6 +1938,7 @@ impl Connection {
                             }
                         }
                     };
+                    let result = physical.finish_postgres_test_statement(savepoint, result).await;
                     drop(physical);
                     match result {
                         Ok(()) => {

@@ -613,37 +613,44 @@ where
 
             let persistent = !matches!(&*physical, PhysicalConnection::Postgres(_, true));
             let resumable = transaction.is_some();
-            let (execution_sql, arguments) = prepare_compiled_postgres::<DB>(
+            let savepoint = physical.begin_postgres_test_statement().await?;
+            let prepared = prepare_compiled_postgres::<DB>(
                 &mut physical, execution_sql, sql, postgres_values, arguments, true,
-            ).await?;
-            let lease = physical.sqlx_lease::<DB>().ok_or(DatabaseError::UnsupportedOperation("连接与类型化游标的 SQLx 驱动不匹配"))?;
-            lease.start()?;
-            let mut observed = false;
-            let result = {
-                let (driver_connection, dirty) = lease.cursor_parts();
-                let query = sqlx::query_with(execution_sql, arguments).persistent(persistent);
-                let mut rows = query.fetch(driver_connection);
-                loop {
-                    let next = rows.try_next().await;
-                    if !observed && next.is_ok() {
-                        observed = true;
-                        if resumable {
-                            *dirty = false;
+            ).await;
+            let result = match prepared {
+                Ok((execution_sql, arguments)) => {
+                    let lease = physical.sqlx_lease::<DB>().ok_or(DatabaseError::UnsupportedOperation("连接与类型化游标的 SQLx 驱动不匹配"))?;
+                    lease.start()?;
+                    let mut observed = false;
+                    let result = {
+                        let (driver_connection, dirty) = lease.cursor_parts();
+                        let query = sqlx::query_with(execution_sql, arguments).persistent(persistent);
+                        let mut rows = query.fetch(driver_connection);
+                        loop {
+                            let next = rows.try_next().await;
+                            if !observed && next.is_ok() {
+                                observed = true;
+                                if resumable {
+                                    *dirty = false;
+                                }
+                                if let Some(notification) = connection.observe_cursor_response(sql, bindings, started.elapsed(), role)? {
+                                    pending_notification = start_cursor_notification(notification, transaction.as_deref_mut()).await?;
+                                }
+                            }
+                            match next {
+                                Ok(Some(row)) => {
+                                    yield row;
+                                }
+                                Ok(None) => break Ok(()),
+                                Err(error) => break Err(error),
+                            }
                         }
-                        if let Some(notification) = connection.observe_cursor_response(sql, bindings, started.elapsed(), role)? {
-                            pending_notification = start_cursor_notification(notification, transaction.as_deref_mut()).await?;
-                        }
-                    }
-                    match next {
-                        Ok(Some(row)) => {
-                            yield row;
-                        }
-                        Ok(None) => break Ok(()),
-                        Err(error) => break Err(error),
-                    }
+                    };
+                    lease.finish(result).map_err(DatabaseError::driver("read typed cursor"))
                 }
+                Err(error) => Err(error),
             };
-            let result = lease.finish(result).map_err(DatabaseError::driver("read typed cursor"));
+            let result = physical.finish_postgres_test_statement(savepoint, result).await;
             drop(physical);
             if let Err(error) = &result {
                 connection.retry_lost_connection(generation.as_ref(), error, &mut false);
@@ -752,37 +759,44 @@ where
                         .acquire_query(read, transaction.as_deref())
                         .await?;
                     physical.validate(sql, self.prepared)?;
+                    let savepoint = physical.begin_postgres_test_statement().await?;
                     let persistent = !matches!(&*physical, PhysicalConnection::Postgres(_, true));
                     let started = Instant::now();
-                    let prepared = prepare_compiled_postgres::<DB>(
-                        &mut physical,
-                        execution_sql.clone(),
-                        sql,
-                        postgres_values,
-                        arguments,
-                        self.prepared,
-                    )
-                    .await;
-                    let result = match prepared {
-                        Ok((execution_sql, query_arguments)) => {
-                            let lease = physical.sqlx_lease::<DB>().ok_or(
-                                DatabaseError::UnsupportedOperation(
-                                    "连接与类型化查询的 SQLx 驱动不匹配",
-                                ),
-                            )?;
-                            if matches!(access, Access::Write) {
-                                connection.set_record_modification_state(true);
+                    let result = async {
+                        let prepared = prepare_compiled_postgres::<DB>(
+                            &mut physical,
+                            execution_sql.clone(),
+                            sql,
+                            postgres_values,
+                            arguments,
+                            self.prepared,
+                        )
+                        .await;
+                        match prepared {
+                            Ok((execution_sql, query_arguments)) => {
+                                let lease = physical.sqlx_lease::<DB>().ok_or(
+                                    DatabaseError::UnsupportedOperation(
+                                        "连接与类型化查询的 SQLx 驱动不匹配",
+                                    ),
+                                )?;
+                                if matches!(access, Access::Write) {
+                                    connection.set_record_modification_state(true);
+                                }
+                                lease.start()?;
+                                let query = sqlx::query_with(execution_sql, query_arguments)
+                                    .persistent(persistent);
+                                let result = operation(&mut lease.connection, query).await;
+                                lease
+                                    .finish(result)
+                                    .map_err(DatabaseError::driver("execute typed query"))
                             }
-                            lease.start()?;
-                            let query = sqlx::query_with(execution_sql, query_arguments)
-                                .persistent(persistent);
-                            let result = operation(&mut lease.connection, query).await;
-                            lease
-                                .finish(result)
-                                .map_err(DatabaseError::driver("execute typed query"))
+                            Err(error) => Err(error),
                         }
-                        Err(error) => Err(error),
-                    };
+                    }
+                    .await;
+                    let result = physical
+                        .finish_postgres_test_statement(savepoint, result)
+                        .await;
                     elapsed += started.elapsed();
                     drop(physical);
                     match result {

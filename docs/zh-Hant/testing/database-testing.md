@@ -251,6 +251,8 @@ async fn recover_test_schema(admin_url: &str, receipt: &Path) -> std::io::Result
 
 遷移具有編譯標識且 Provider 尚未解析連線時，`refresh_database()` 可重複使用 PostgreSQL 測試槽位。槽位使用期間，框架持有檔案鎖，並透過專用管理連線持有 PostgreSQL 諮詢鎖。重複使用前會核對已配置資料庫的 OID 和所有權標記，並跳過仍有作用中連線的資料庫。測試寫入在結束後回復，缺失或過期的基線在下次測試前重建。Provider 提前解析連線時，測試繼續使用原本的獨立庫，結束後回收。可重複使用的槽位在兩次執行之間保留在測試伺服器。
 
+在 PostgreSQL 測試交易中，預備執行的 `ALTER TABLE` 可能使快取查詢失效。查詢失敗時會傳回 PostgreSQL 原始 SQLSTATE。框架回復該陳述式的儲存點並清理失效陳述式，下一個查詢會依更新後的結構重新預備。測試結束時仍會回復本次變更。
+
 ```rust
 use openrust::{Application, support::{ProviderResult, facades::Schema}, testing::MakesHttpRequests};
 
