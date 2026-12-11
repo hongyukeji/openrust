@@ -720,6 +720,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test http_client --test mail_notifications --no-run`，经构建守卫运行完整 HTTP Client 套件的 26 项和 Slack 通知定向用例 1 项。回环服务覆盖重定向、4xx、连接失败和真实 Webhook 投递，记录同时复核 Fake 匹配。回归中补齐两个应用隔离夹具的 locale 与会话配置，复跑通过。三语站点构建及 6 项浏览器检查通过。Slack 用例使用本地回环服务。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/url-redact-v030`。
 
+实现提交 `dd60a783b4002e17ceaad87f96ec28a97b4a7e8b` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
