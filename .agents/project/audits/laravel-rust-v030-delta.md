@@ -934,6 +934,8 @@ Rust 1.95.0 下由构建守卫运行 `cargo test --locked --offline -p openrust-
 
 WSL2 Linux x86_64、Rust 1.95.0，由构建守卫执行 `cargo test --locked --offline -p openrust-framework --test middleware_lifecycle`，7 项通过。真实 TCP GET 和 OPTIONS 验收匹配、拒绝、缺少来源、缓存区分及凭据暴露头。三语路由页在 `/` 和 `/docs/` 通过构建和浏览器核对。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/cors-origin-v030-{build,docs}.log`。
 
+实现提交 `0b9fca8c60a83955f1f19928bcd74094ca62ddca` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
