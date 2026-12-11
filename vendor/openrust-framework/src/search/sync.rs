@@ -48,7 +48,8 @@ pub(super) fn import<M: Searchable + __Declared>(
             engine.flush(&index).await?;
         }
         let queued = queued::enabled(config.as_ref());
-        let query = M::indexed(M::query()?).use_write_pdo();
+        // 主键游标要求每批按主键排序，索引范围仍决定哪些记录可导入。
+        let query = M::indexed(M::query()?).unordered().use_write_pdo();
         if engine.is_none() {
             semantic::require_vector_connection(&query.source_connection()?)?;
         }

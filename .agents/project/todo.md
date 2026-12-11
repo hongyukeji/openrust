@@ -170,6 +170,8 @@ URL 域名空标签已通过真实 HTTP、经典规则及字符串助手回归�
 
 ### 3. LR-03 数据库、模型、Redis 与搜索
 
+搜索批量导入覆盖自定义模型排序，SQLite、PostgreSQL 和 MySQL 均通过跨三批记录的实际 Artisan 验收。 [搜索导入验收](audits/laravel-rust-v030-delta.md#搜索导入的主键分页)
+
 Meilisearch 空值筛选及与其他筛选组合已通过实际模型 HTTP 和独立索引验收。 [Meilisearch 空值筛选验收](audits/laravel-rust-v030-delta.md#meilisearch-空值筛选)
 
 声明式模型的默认列投影和在线添加列后的读取已通过三库、HTTP 与 Artisan。 [声明式模型投影验收](audits/laravel-rust-v030-delta.md#声明式模型的默认投影)

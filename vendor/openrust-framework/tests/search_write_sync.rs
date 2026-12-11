@@ -38,7 +38,9 @@ impl Searchable for Entry {
     fn indexed(
         query: openrust::database::eloquent::Builder<'static, Self>,
     ) -> openrust::database::eloquent::Builder<'static, Self> {
-        query.filter(Self::visible.eq(true))
+        query
+            .filter(Self::visible.eq(true))
+            .order_by(Self::memo.desc())
     }
 }
 
@@ -812,8 +814,14 @@ async fn verify_index_commands(connection: Value) {
                 .await
                 .unwrap();
             search::without_syncing(async || {
-                for id in 1..=502 {
-                    add_entry(id, "imported", id != 501).await?;
+                for id in 1..=1202 {
+                    create!(Entry {
+                        id: id,
+                        title: "imported",
+                        visible: id != 501,
+                        memo: format!("{id:04}"),
+                    })
+                    .await?;
                 }
                 Ok(())
             })
@@ -875,10 +883,14 @@ async fn verify_index_commands(connection: Value) {
     app.artisan(["search:import", "site_entries"])
         .await
         .assert_successful();
-    assert_eq!(recording.changes(), 2);
-    assert!(recording.fields("site_entries", 1).is_some());
-    assert!(recording.fields("site_entries", 501).is_none());
-    assert!(recording.fields("site_entries", 502).is_some());
+    assert_eq!(recording.changes(), 3);
+    for id in 1..=1202 {
+        assert_eq!(
+            recording.fields("site_entries", id).is_some(),
+            id != 501,
+            "unexpected index membership for {id}",
+        );
+    }
 
     db.table("search_write_entries")
         .r#where("id", "=", 1_i64)

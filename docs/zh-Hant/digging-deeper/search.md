@@ -238,7 +238,7 @@ PostgreSQL 在同一筆交易中維護資料表與 GIN 索引。寫入交易內�
 
 ### 使用 Artisan 管理索引 {#search-index-commands}
 
-部署時執行 `search:index`，建立或更新所有已註冊模型的索引。傳入模型可單獨同步其索引。`search:import` 依主鍵分批匯入記錄，遵循模型的 `Searchable::indexed` 範圍。啟用 `SEARCH_QUEUE=true` 時由 Worker 執行各批次。`--fresh` 會在派送或寫入第一批記錄前清空索引。
+部署時執行 `search:index`，建立或更新所有已註冊模型的索引。傳入模型可單獨同步其索引。`search:import` 使用模型的 `Searchable::indexed` 範圍篩選記錄，並將範圍中的排序替換為主鍵遞增順序後分批匯入。啟用 `SEARCH_QUEUE=true` 時由 Worker 執行各批次。`--fresh` 會在派送或寫入第一批記錄前清空索引。
 
 ```shell
 cargo run -- artisan search:index

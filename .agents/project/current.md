@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，`search:import` 以主键升序推进游标，模型自定义排序下在 SQLite、PostgreSQL 和 MySQL 均导入全部符合条件的记录。Artisan、Worker 回归和三语文档已验收。 [搜索导入验收](audits/laravel-rust-v030-delta.md#搜索导入的主键分页)
+
 2026-12-11，JSON 数字键列表与解码期间的排序复用已完成 WSL2 定向验收。29 项测试覆盖原始错误键、精确数字、密码脱敏和自定义 Serde。三语文档通过构建和 6 个页面检查。端到端性能测量继续跟踪。 [JSON 数字键列表验收](audits/laravel-rust-v030-delta.md#json-数字键列表与排序复用)
 
 2026-12-11，类型化表单、查询和 multipart 支持不连续的数字列表键，按数值排序并使用原始键报告异常。21 项请求回归和三语文档验收通过。下一批处理 JSON 数字键列表和请求内排序复用。 [数字键列表验收](audits/laravel-rust-v030-delta.md#表单和查询中的数字键列表)

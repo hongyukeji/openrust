@@ -65,7 +65,7 @@
 | [`696ce0e3`](https://github.com/laravel/rust-framework/commit/696ce0e39e250101369b8f964267610471964355) | Reject URLs with empty host labels (#759) | HTTP 定向已验收 | [URL 域名空标签](#url-域名空标签)覆盖经典规则、声明式输入和字符串助手。 |
 | [`acd419fc`](https://github.com/laravel/rust-framework/commit/acd419fc15a88666abf19b2eb6d954063c78cdbc) | Don't start an empty line when word wrapping a leading or repeated space (#515) | 待核对 |  |
 | [`e8d4bb19`](https://github.com/laravel/rust-framework/commit/e8d4bb19f2340a00d499ca5d8c3a4057b1a238f8) | Require sqlx 0.9.1, so a select * keeps working after a column is added | 待核对 |  |
-| [`5e97599a`](https://github.com/laravel/rust-framework/commit/5e97599a08d77528d186f8e76cde5ffb931f58d0) | Import every row into the search index when indexed() orders the query (#912) | 待核对 |  |
+| [`5e97599a`](https://github.com/laravel/rust-framework/commit/5e97599a08d77528d186f8e76cde5ffb931f58d0) | Import every row into the search index when indexed() orders the query (#912) | WSL2 三库定向已验收 | [搜索导入的主键分页](#搜索导入的主键分页)。 |
 | [`cda4ae61`](https://github.com/laravel/rust-framework/commit/cda4ae61d473d0524794cf16771954af06d00f10) | Carry the request's CSP nonce on the built-in error pages | WSL2 定向已验收 | [内建错误页 CSP nonce](#内建错误页-csp-nonce)覆盖调试样式、属性转义、请求隔离和 JSON 响应。 |
 | [`6585b2ae`](https://github.com/laravel/rust-framework/commit/6585b2ae3315c6645a87e2f8e282328859d618fc) | Use SKIP LOCKED in the database queue driver | WSL2 定向已验收 | [数据库队列按序领取](#数据库队列按序领取)。 |
 | [`e84397a3`](https://github.com/laravel/rust-framework/commit/e84397a354a69cb85780476354c297c9c561f49f) | Use the PostgreSQL full-text index when mixing text and full_text search fields | 待核对 |  |
@@ -879,6 +879,12 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --lo
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --no-fail-fast --locked --offline -p openrust-framework --test decimal_validation --test typed_json --test typed_nested_validation --test typed_query --test typed_request_validation --test validation_json_projection --test validation_password_input`。29 项通过，实际 HTTP 覆盖稀疏列表排序、多个错误的提交键、带别名的精确数字、自定义 Serde 字段在兄弟字段失败后的独立重读，以及同一份 JSON 中的 Decimal 保真和密码脱敏。三语内容检查、站点构建和 6 个浏览器页面通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/json-indexed-v030`。端到端性能测量继续跟踪。
 
 实现提交 `6f3108e786dee82a9b424ddcf67b01e894072a66` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 搜索导入的主键分页
+
+基于 `08d1ebf8eb93d69f2fa14390495bec634b34c643` 对照 `5e97599a`。框架的 `search:import` 采用按主键递增的游标，进入分页前清除 `Searchable::indexed` 添加的排序，继续用该范围筛选记录。同步写入和派发 Worker 使用同一个分页入口。对照旧 `origin/v0.x` 的 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf`，其树中无对应的搜索导入实现。
+
+Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openrust-framework --test search_write_sync`。基线 SQLite 重现只写入两批。修复后用 SQLite 和 Docker 提供的 PostgreSQL、MySQL 运行实际 Artisan 命令，三库均写入三批，并逐个核对所有 1,202 个主键的索引成员资格。其中 1,201 条符合筛选条件，排除项未写入。六项通过，包含既有 Worker、失败、重建和清空路径。三语站点构建及六个浏览器页面通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/search-import-v030`。
 
 ## 应用骨架发布差异
 

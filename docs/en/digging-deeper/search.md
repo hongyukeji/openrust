@@ -238,7 +238,7 @@ PostgreSQL updates the table and GIN index in the same transaction. A search ins
 
 ### Manage indexes with Artisan {#search-index-commands}
 
-Run `search:index` during deployment to create or update every registered model index. Pass a model to sync one index. Use `search:import` to import records in primary-key batches using the model's `Searchable::indexed` scope. With `SEARCH_QUEUE=true`, a worker imports each batch. `--fresh` clears the index before any batch is dispatched or written.
+Run `search:index` during deployment to create or update every registered model index. Pass a model to sync one index. Use `search:import` to import records in primary-key batches. The model's `Searchable::indexed` scope selects the records, and the importer replaces any ordering from that scope with ascending primary-key order. With `SEARCH_QUEUE=true`, a worker imports each batch. `--fresh` clears the index before any batch is dispatched or written.
 
 ```shell
 cargo run -- artisan search:index
