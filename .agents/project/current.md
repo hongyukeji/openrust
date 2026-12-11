@@ -10,7 +10,7 @@
 
 2026-12-11，Streamed 和 SSE 共用通道并继承响应的 tracing span。已通过异步让出后的响应读取、TCP 断开、关停和三语文档验收。 [流式通道验收](audits/laravel-rust-v030-delta.md#流式通道及追踪上下文)
 
-2026-12-11，Inertia 本地 DevTools 记录器已通过发现标记、局部刷新、回环读取、非本地拒绝、脱敏及三语文档验收。浏览器扩展面板仍待联调。 [DevTools 验收](audits/laravel-rust-v030-delta.md#inertia-本地-devtools)
+2026-12-11，Inertia 本地 DevTools 通过回环 HTTP、三语文档和官方 Chrome 扩展面板验收。面板展示首访及局部刷新属性和具名路由，导出保留父批次和访问 ID。 [DevTools 验收](audits/laravel-rust-v030-delta.md#inertia-本地-devtools)
 
 2026-12-11，原生字符串的缩写单复数与重复空格换行已通过应用 HTTP、19 项字符串回归和三语文档验收。 [原生字符串验收](audits/laravel-rust-v030-delta.md#原生字符串的缩写与换行)
 

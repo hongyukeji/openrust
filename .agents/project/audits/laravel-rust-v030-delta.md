@@ -59,7 +59,7 @@
 | [`6156f0e7`](https://github.com/laravel/rust-framework/commit/6156f0e728fb6be768c8c095f7a5f5e57cead6b7) | Add Upgrading guide to documentation | 待核对 |  |
 | [`573bfd8e`](https://github.com/laravel/rust-framework/commit/573bfd8e50d021914628a42cde6bc776a261b28f) | Update docs-path script command to use Node | 待核对 |  |
 | [`2386c07e`](https://github.com/laravel/rust-framework/commit/2386c07eddd286b322e14160cfc50ecf9fe2c662) | Select a model's columns by name, so an added column doesn't break prepared statements (#886) | 三库定向已验收 | [声明式模型的默认投影](#声明式模型的默认投影)覆盖在线增加列、显式通配投影和分组查询。 |
-| [`e46420be`](https://github.com/laravel/rust-framework/commit/e46420bec307ee62b08d01850a7557fdcf740a71) | Support Inertia DevTools in local applications (#892) | 服务端协议已定向验收 | [Inertia 本地 DevTools](#inertia-本地-devtools)。扩展面板联调继续跟踪。 |
+| [`e46420be`](https://github.com/laravel/rust-framework/commit/e46420bec307ee62b08d01850a7557fdcf740a71) | Support Inertia DevTools in local applications (#892) | 服务端与 Chrome 扩展面板已定向验收 | [Inertia 本地 DevTools](#inertia-本地-devtools)。 |
 | [`944251ef`](https://github.com/laravel/rust-framework/commit/944251efc7aa8bc86edf76efe6ee403fca2b5c82) | Run fallbacks only for GET and HEAD, and register the API fallback (#890) | WSL2 定向已验收 | [后备路由和 API 错误验收](#后备路由和-api-错误)。 |
 | [`56caf1ae`](https://github.com/laravel/rust-framework/commit/56caf1ae636d54c9fe3435d52d225a66e9a998ce) | Shorten dependency error locations on Windows (#907) | Windows 路径与 HTTP 已验收 | [依赖错误位置](#依赖错误位置)覆盖 Cargo 注册表、Git 检出及 JSON／HTML 诊断。 |
 | [`696ce0e3`](https://github.com/laravel/rust-framework/commit/696ce0e39e250101369b8f964267610471964355) | Reject URLs with empty host labels (#759) | HTTP 定向已验收 | [URL 域名空标签](#url-域名空标签)覆盖经典规则、声明式输入和字符串助手。 |
@@ -964,11 +964,13 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 
 基于 `a58d1504d652c86a753b3c11f347fdf883a96731`，对照 `e46420be` 与发布版 `e67594d1`。应用仅在启用 Inertia、环境为 `local` 且显式启用时装配记录器。直连对端、可信代理解析的客户端与请求主机均须为回环来源。首访嵌入发现标记，局部访问发送记录与父批次 ID，客户端通过同一应用的 GET 接口读取记录。页面记录上限 64 KiB，进程内最多保存 128 条，十分钟过期。记录省略请求正文、凭据头和页面 URL 查询参数，并递归脱敏敏感属性。 [固定上游实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/inertia/devtools.rs)
 
-WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --features inertia --test inertia_devtools --test inertia_http --test inertia_navigation`，15 项通过。真实 TCP 覆盖首访发现、局部刷新、记录读取、配置关闭、生产环境、非回环主机及可信代理解析的非回环客户端。还核对了凭据与敏感属性脱敏、页面超限、重定向 URL 和非 GET 拒绝。三语文档构建与双部署路径的 6 项浏览器检查通过。浏览器扩展面板联调仍待验收。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/inertia-devtools-v030-{build,docs}.log`。
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --features inertia --test inertia_devtools --test inertia_http --test inertia_navigation`，15 项通过。真实 TCP 覆盖首访发现、局部刷新、记录读取、配置关闭、生产环境、非回环主机及可信代理解析的非回环客户端。还核对了凭据与敏感属性脱敏、页面超限、重定向 URL 和非 GET 拒绝。三语文档构建与双部署路径的 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/inertia-devtools-v030-{build,docs}.log`。
 
 应用骨架执行 `cargo check --locked --offline -p openrust --bin main`，分别使用 `--features inertia` 和 `--no-default-features`，均通过。
 
 实现提交 `8b2d8475b194e4428dc9957eb9e102b6f20a534e` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+以 `8b3c74a5455d9909f3c02311245e8f70336b6303` 验证浏览器消费者。Windows x64 的 Chrome for Testing `159.0.8154.59` 加载官方 Inertia DevTools v0.6.0 构建，使用隔离配置将扩展面板页绑定到实际应用标签页。面板展示首访属性、局部刷新解析出的延迟属性和具名路由。面板导出的 JSON 含局部刷新记录 ID、首访父批次 ID 和访问 ID，且敏感属性值保持脱敏。访问由浏览器发往 WSL2 的真实回环 HTTP 服务。验收脚本、输出和面板截图位于 `target/tmp/rel-v01-wsl/lr02-route-stack/inertia-devtools-browser/`。 [官方扩展构建](https://github.com/inertiajs/inertia-devtools/releases/tag/v0.6.0)
 
 ## 应用骨架发布差异
 
