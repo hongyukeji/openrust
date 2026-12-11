@@ -69,6 +69,8 @@ MySQL, MariaDB, and SQLx PostgreSQL check reused connections when borrowing them
 
 For PostgreSQL, MySQL, MariaDB, and file-backed SQLite, set `idle_timeout` and `max_lifetime` in seconds in a named connection or its URL. The defaults are 600 and 1800 seconds. Set either key to `null` in the connection configuration to disable that limit. In-memory SQLite keeps its connection open to preserve the database.
 
+Use `init_sql` in a PostgreSQL, MySQL, MariaDB, or SQLite connection configuration to run trusted SQL on each new physical connection. Provide an array of SQL statements in execution order. The pool lends the connection after all statements succeed. The same `acquire_timeout` covers waiting for a connection, connecting, and running these statements.
+
 ## Inspecting the Database {#inspecting-the-database}
 
 Use `db:show` to list tables and views, and `db:table` to inspect a table's columns, indexes and foreign keys. Both use the configured default connection unless you pass `--database` with a configured connection name.

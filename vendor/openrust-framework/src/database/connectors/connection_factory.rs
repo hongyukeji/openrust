@@ -376,6 +376,24 @@ fn sql_server(
     ))
 }
 impl Options {
+    fn init_sql(&self) -> DatabaseResult<Arc<[String]>> {
+        match self.0.get("init_sql") {
+            None | Some(Value::Null) => Ok(Arc::from([])),
+            Some(Value::Array(statements)) => statements
+                .iter()
+                .map(|statement| {
+                    statement
+                        .as_str()
+                        .filter(|sql| !sql.trim().is_empty() && !sql.contains('\0'))
+                        .map(str::to_owned)
+                        .ok_or_else(|| invalid("init_sql"))
+                })
+                .collect::<DatabaseResult<Vec<_>>>()
+                .map(Arc::from),
+            _ => Err(invalid("init_sql")),
+        }
+    }
+
     fn pool_lifetime(&self) -> DatabaseResult<PoolLifetime> {
         fn limit(
             config: &Options,
@@ -434,6 +452,7 @@ fn postgres(
 ) -> DatabaseResult<(String, Pool)> {
     let database = config.string("database", "openrust")?.to_owned();
     let lifetime = config.pool_lifetime()?;
+    let init_sql = config.init_sql()?;
     let cache_capacity = config.integer("statement_cache_capacity", 100)?;
     if cache_capacity == 0 && !config.boolean("emulate_prepares", false)? && owner.is_none() {
         let (sslmode, tls) = super::super::postgres_native::Tls::new(
@@ -458,7 +477,7 @@ fn postgres(
         return Ok((
             database,
             Pool::NativePostgres(super::super::postgres_native::Pool::new(
-                native, tls, max, timeout, lifetime,
+                native, tls, max, timeout, lifetime, init_sql,
             )),
         ));
     }
@@ -479,11 +498,22 @@ fn postgres(
                 ping_sqlx_connection::<sqlx::Postgres>(connection).await
             })
         });
-    if let Some(owner) = owner {
-        let verify = owner.clone();
+    if owner.is_some() || !init_sql.is_empty() {
+        let verify = owner.cloned();
         pool = pool.after_connect(move |connection, _| {
             let owner = verify.clone();
-            Box::pin(async move { owner.verify_pool(connection).await })
+            let statements = init_sql.clone();
+            Box::pin(async move {
+                if let Some(owner) = owner {
+                    owner.verify_pool(connection).await?;
+                }
+                for sql in &*statements {
+                    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
+                        .execute(&mut *connection)
+                        .await?;
+                }
+                Ok(())
+            })
         });
     }
     let pool = pool.connect_lazy_with(options);
@@ -692,6 +722,7 @@ fn sqlite(
         _ => return Err(invalid("pragmas")),
     }
     let lifetime = config.pool_lifetime()?;
+    let init_sql = config.init_sql()?;
     let mut pool = SqlitePoolOptions::new()
         .max_connections(max)
         .acquire_timeout(timeout)
@@ -700,6 +731,19 @@ fn sqlite(
         .before_acquire(|connection, _| {
             Box::pin(async move { Ok(!connection.is_in_transaction()) })
         });
+    if !init_sql.is_empty() {
+        pool = pool.after_connect(move |connection, _| {
+            let statements = init_sql.clone();
+            Box::pin(async move {
+                for sql in &*statements {
+                    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
+                        .execute(&mut *connection)
+                        .await?;
+                }
+                Ok(())
+            })
+        });
+    }
     if memory {
         pool = pool
             .max_connections(1)
@@ -743,6 +787,7 @@ fn mysql(
 ) -> DatabaseResult<(String, Pool)> {
     let options = mysql_connect_options(config, root)?;
     let lifetime = config.pool_lifetime()?;
+    let init_sql = config.init_sql()?;
     let database = config.string("database", "")?;
     let strict = config.boolean("strict", true)?;
     let mode = if strict {
@@ -757,6 +802,7 @@ fn mysql(
         .map(|host| {
             let verify_owner = mysql_test_owner.cloned();
             let active_owner = mysql_test_owner.cloned();
+            let init_sql = init_sql.clone();
             let pool = MySqlPoolOptions::new()
                 .max_connections(max)
                 .acquire_timeout(timeout)
@@ -765,14 +811,20 @@ fn mysql(
                 .test_before_acquire(false)
                 .after_connect(move |connection, _| {
                     let owner = verify_owner.clone();
+                    let statements = init_sql.clone();
                     Box::pin(async move {
                         if let Some(owner) = owner {
                             owner.verify_pool(connection).await?;
                         }
                         sqlx::query("SET SESSION sql_mode = ?")
                             .bind(mode)
-                            .execute(connection)
+                            .execute(&mut *connection)
                             .await?;
+                        for sql in &*statements {
+                            sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
+                                .execute(&mut *connection)
+                                .await?;
+                        }
                         Ok(())
                     })
                 })

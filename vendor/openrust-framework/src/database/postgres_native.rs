@@ -37,6 +37,7 @@ struct PoolState {
     idle: Mutex<Vec<IdleSession>>,
     timeout: Duration,
     lifetime: PoolLifetime,
+    init_sql: Arc<[String]>,
     reaper: Once,
 }
 
@@ -115,6 +116,7 @@ impl Pool {
         max: u32,
         timeout: Duration,
         lifetime: PoolLifetime,
+        init_sql: Arc<[String]>,
     ) -> Self {
         Self(Arc::new(PoolState {
             config,
@@ -123,6 +125,7 @@ impl Pool {
             idle: Mutex::default(),
             timeout,
             lifetime,
+            init_sql,
             reaper: Once::new(),
         }))
     }
@@ -210,7 +213,7 @@ async fn reap_idle(pool: Weak<PoolState>, interval: Duration) {
 
 impl PoolState {
     async fn connect(&self) -> Result<Session, tokio_postgres::Error> {
-        match &self.tls {
+        let session = match &self.tls {
             Tls::Disabled => connect_with(&self.config, NoTls).await,
             Tls::Enabled(tls) => connect_with(&self.config, tls.clone()).await,
             Tls::Allow(tls) => {
@@ -223,7 +226,11 @@ impl PoolState {
                     result => result,
                 }
             }
+        }?;
+        for sql in &*self.init_sql {
+            session.client.batch_execute(sql).await?;
         }
+        Ok(session)
     }
 }
 

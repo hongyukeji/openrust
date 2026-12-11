@@ -220,7 +220,7 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-fra
 | [`340dab7d`](https://github.com/laravel/rust-framework/commit/340dab7d9e8e06e2d409840d5422a42ec596bb4f) | Run the input middleware on a JSON body that is a list (#1007) | WSL2 定向已验收 | [JSON 输入中间件](#json-输入中间件)。 |
 | [`7905307e`](https://github.com/laravel/rust-framework/commit/7905307e996532e1b2733238c35c08cbc5020a34) | Ping pooled connections that sat idle while the process was suspended (#1026) | 探活与连接寿命已定向验收 | [连接池寿命设置](#连接池寿命设置)。物理挂起待平台验收。 |
 | [`788f4ace`](https://github.com/laravel/rust-framework/commit/788f4ace9ae85028df0be3f812fc5cd421a3a64d) | Reschedule early workflow wake-ups and round delayed queue timestamps up (#1029) | WSL2 本地已验收 | 已验[提前唤醒重新入队](#工作流提前唤醒重新入队)、[Redis 延迟取整](#redis-延迟取整)和 [SQS 多段延迟](#sqs-多段延迟)。真实 AWS 和托管平台复验归 REL-V01。 |
-| [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 探活期限已定向验收 | [空闲连接探活和获取超时](#空闲连接探活和获取超时)。连接初始化的独立故障注入继续核对。 |
+| [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 获取与初始化期限已定向验收 | [空闲连接探活](#空闲连接探活和获取超时)与[会话初始化期限](#会话初始化期限)。 |
 | [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
 | [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 待核对 |  |
 | [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 待核对 |  |
@@ -651,6 +651,12 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 物理主机挂起及 SQLx 驱动自身的挂起后寿命计算待平台验收。握手后会话初始化的故障注入仍待验证。
 
 实现提交 `45a81e9f2f12ae4ab6b7f464e8acc5afc0013e04` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 会话初始化期限
+
+以 `225df2e48ec6489793e60bee553a65896d363b34` 为修改基准，对照 v0.3.0 `ConnectionConfig::initialize` 和 `5b215fcf` 的统一期限。OpenRust 的 PostgreSQL、MySQL、MariaDB 和 SQLite 连接可用 `init_sql` 配置有序的可信 SQL。SQLx 在 `after_connect` 内执行，原生 PostgreSQL 的获取任务在建立会话后执行。两条路径均在既有 `acquire_timeout` 内完成初始化后才交付连接。测试库所有权检查和 MySQL 默认会话模式先于自定义语句执行。
+
+WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test database_pool_health --no-run`，经构建守卫运行两轮共 12 次测试。PostgreSQL 的 `pg_stat_activity` 与 MySQL、MariaDB 的 `show full processlist` 确认真实连接进入八秒初始化语句后，查询按两秒获取期限返回 `PoolTimedOut`。普通初始化的执行顺序、SQLite 配置验证、连接寿命和故障恢复通过。三语文档构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-pool-init-v030`。
 
 ## 应用骨架发布差异
 

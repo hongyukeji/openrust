@@ -395,3 +395,128 @@ async fn sqlite_file_pool_reopens_after_max_lifetime() -> DatabaseResult<()> {
     );
     Ok(())
 }
+
+async fn observe_initialization_timeout(
+    connection: &Connection,
+    wait_for_session: impl Future<Output = DatabaseResult<()>>,
+) -> DatabaseResult<()> {
+    let started = std::time::Instant::now();
+    let (result, observed) = tokio::join!(
+        connection.query("select 1").scalar::<i64>(),
+        tokio::time::timeout(Duration::from_millis(1500), wait_for_session),
+    );
+    observed.expect("服务器未进入初始化语句")?;
+    assert!(matches!(
+        result,
+        Err(DatabaseError::Driver {
+            source: sqlx::Error::PoolTimedOut,
+            ..
+        })
+    ));
+    assert!(started.elapsed() < Duration::from_secs(4));
+    Ok(())
+}
+
+#[tokio::test]
+async fn postgres_session_initialization_shares_the_acquire_deadline() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let root = tempfile::tempdir().unwrap();
+    let observer = lifetime_connection(json!({"url":url}), root.path())?;
+    observer.query("select 1").scalar::<i64>().await?;
+    for cache in [100, 0] {
+        let sql = format!("select pg_sleep(8) /* session initialization {cache} */");
+        let blocked = lifetime_connection(
+            json!({"url":url,"statement_cache_capacity":cache,"acquire_timeout":2,"init_sql":[sql]}),
+            root.path(),
+        )?;
+        observe_initialization_timeout(&blocked, async {
+            loop {
+                if observer.query("select count(*) from pg_stat_activity where pid <> pg_backend_pid() and state = 'active' and query = $1")
+                    .bind(&sql).scalar::<i64>().await? == Some(1) {
+                    return Ok(());
+                }
+                tokio::time::sleep(Duration::from_millis(30)).await;
+            }
+        }).await?;
+        let initialized = lifetime_connection(
+            json!({"url":url,"statement_cache_capacity":cache,"init_sql":["set application_name = 'init_probe'", "set application_name = 'init_probe_ready'"]}),
+            root.path(),
+        )?;
+        assert_eq!(
+            initialized
+                .query("show application_name")
+                .scalar::<String>()
+                .await?
+                .as_deref(),
+            Some("init_probe_ready")
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn mysql_session_initialization_shares_the_acquire_deadline() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
+        return Ok(());
+    };
+    let root = tempfile::tempdir().unwrap();
+    let observer = lifetime_connection(json!({"url":url}), root.path())?;
+    observer.query("select 1").scalar::<i64>().await?;
+    let blocked = lifetime_connection(
+        json!({"url":url,"acquire_timeout":2,"init_sql":["do sleep(8)"]}),
+        root.path(),
+    )?;
+    observe_initialization_timeout(&blocked, async {
+        loop {
+            for row in observer.query("show full processlist").select().await? {
+                if row.try_get::<Option<String>>("Info")?.as_deref() == Some("do sleep(8)") {
+                    return Ok(());
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await?;
+    let initialized = lifetime_connection(
+        json!({"url":url,"init_sql":["set @probe_counter = 8", "set @probe_counter = @probe_counter + 1"]}),
+        root.path(),
+    )?;
+    assert_eq!(
+        initialized
+            .query("select cast(@probe_counter as signed)")
+            .scalar::<i64>()
+            .await?,
+        Some(9)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn sqlite_initialization_runs_in_configuration_order() -> DatabaseResult<()> {
+    let root = tempfile::tempdir().unwrap();
+    let initialized = lifetime_connection(
+        json!({"driver":"sqlite","database":":memory:","init_sql":["create temp table init_probe (id integer)", "insert into init_probe values (9)"]}),
+        root.path(),
+    )?;
+    assert_eq!(
+        initialized
+            .query("select id from init_probe")
+            .scalar::<i64>()
+            .await?,
+        Some(9)
+    );
+    for invalid in [json!("select 1"), json!([null]), json!(["\0"])] {
+        assert!(matches!(
+            lifetime_connection(
+                json!({"driver":"sqlite","database":":memory:","init_sql":invalid}),
+                root.path()
+            ),
+            Err(DatabaseError::InvalidConfiguration("init_sql"))
+        ));
+    }
+    Ok(())
+}
