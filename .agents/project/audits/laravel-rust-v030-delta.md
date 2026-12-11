@@ -300,6 +300,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 
 `cargo test --locked --offline -p openrust-webhook-client --test provider` 的 3 项测试通过。独立应用注册 `CreateWebhookCallsTable`，实际通过 Artisan 创建并回滚接收表。以 `cargo check --locked --offline -p openrust --bin main --no-default-features` 验证客户端关闭，追加 `--features webhook-client` 验证单独启用，两组均通过。
 
+实现提交 `9c508101f689ea27b4ab1efe7f473d217092a846` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 根应用模块级迁移声明
 
 基于 `8aa08ab05`，根应用使用 `openrust::database::migrations!(pub(crate) fn entries = "database/migrations")`。宏按文件名排序并生成模块和静态迁移条目，跳过声明所在的 `mod.rs` 和隐藏文件，空目录生成空条目。现有 `Definition`、迁移构建标记及数据库账本保持原有契约。本批对齐模块级声明和根应用装配。扩展 Provider、独立发布消费以及上游 `Transaction`／`Connection` 迁移签名随数据库批次继续。对照 `origin/v0.x` 的 `database/migrations/accounts.rs`，该源码使用 SeaORM 的迁移 trait。 [固定宏源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/macros/database/src/migrations.rs) · [骨架提交](https://github.com/laravel/rust/commit/b18bf91fba93decc00511d3e89de3e9dc859964a)
