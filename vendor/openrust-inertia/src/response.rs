@@ -171,6 +171,9 @@ impl Response {
         let headers = std::mem::take(&mut self.headers);
         let ssr = self.ssr;
         let page = self.into_page().await?;
+        if let Some(observe) = &inertia.config().page_observer {
+            observe(&page);
+        }
 
         let mut response = if inertia.request().is_inertia() {
             json(&page)

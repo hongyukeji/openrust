@@ -3,6 +3,7 @@
 use std::fmt;
 use std::{future::Future, pin::Pin, sync::Arc};
 
+use crate::page::Page;
 use crate::props::Props;
 use crate::request::Request;
 use crate::ssr::{DynGateway, Gateway};
@@ -10,6 +11,7 @@ use crate::view::{OwnedView, RootView, default_root_view};
 
 type Share = dyn Fn(&Request) -> Props + Send + Sync;
 type ResolveUrl = dyn Fn(&Request) -> String + Send + Sync;
+type PageObserver = dyn Fn(&Page) + Send + Sync;
 
 /// How Inertia renders pages for an application.
 ///
@@ -30,6 +32,7 @@ pub struct Config {
     pub(crate) root_id: String,
     pub(crate) shares: Vec<Arc<Share>>,
     pub(crate) url_resolver: Option<Arc<ResolveUrl>>,
+    pub(crate) page_observer: Option<Arc<PageObserver>>,
     pub(crate) gateway: Option<Arc<dyn DynGateway>>,
     pub(crate) encrypt_history: bool,
     pub(crate) expose_shared_prop_keys: bool,
@@ -61,6 +64,7 @@ impl Config {
             root_id: "app".to_owned(),
             shares: Vec::new(),
             url_resolver: None,
+            page_observer: None,
             gateway: None,
             encrypt_history: false,
             expose_shared_prop_keys: true,
@@ -133,6 +137,12 @@ impl Config {
     /// Customize the `url` of the page object.
     pub fn resolve_url_using(mut self, resolve: impl Fn(&Request) -> String + Send + Sync + 'static) -> Self {
         self.url_resolver = Some(Arc::new(resolve));
+        self
+    }
+
+    /// 观察实际渲染的页面，包括首访和局部刷新已解析的 props。
+    pub fn observe_page(mut self, observe: impl Fn(&Page) + Send + Sync + 'static) -> Self {
+        self.page_observer = Some(Arc::new(observe));
         self
     }
 

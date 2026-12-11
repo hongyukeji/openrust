@@ -51,6 +51,8 @@ Implement `Middleware::share` with `&Request` for shared props. A custom `Middle
 
 Configure the Web middleware group once in `bootstrap/app.rs` with `middleware.web(|web| { web.append(inertia::middleware(Pages)); });`. The default session and CSRF middleware remain in the group. The same configuration API provides `middleware.api` and supports `prepend`.
 
+Inertia middleware can register a callback with `Config::observe_page` inside `Middleware::configure`. It receives the resolved page object for the initial HTML response and later Inertia responses, including the props selected for a partial reload.
+
 ## Direct pages and prop modifiers {#page-props}
 
 Use `Router::inertia` for GET and HEAD pages that need only shared props. To control how props are included, use `always` for every response, `once` for a value the client can reuse, and `deep_merge` for a nested value that should merge on partial reloads. Use `null` to send an explicit null.

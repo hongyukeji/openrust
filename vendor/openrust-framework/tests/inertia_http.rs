@@ -13,9 +13,87 @@ use openrust::{
     testing::{MakesHttpRequests, TestApp},
 };
 use serde_json::json;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 struct Pages;
+
+#[tokio::test]
+async fn application_middleware_observes_rendered_pages() {
+    #[derive(Clone)]
+    struct ObservedPages(Arc<Mutex<Vec<serde_json::Value>>>);
+
+    impl Middleware for ObservedPages {
+        fn root_view(
+            &self,
+            page: &inertia::RootPage<'_>,
+        ) -> Result<openrust::http::Html, HttpError> {
+            Ok(page.body())
+        }
+
+        fn configure(&self, config: inertia::Config) -> inertia::Config {
+            let pages = Arc::clone(&self.0);
+            config.observe_page(move |page| {
+                pages
+                    .lock()
+                    .unwrap()
+                    .push(serde_json::to_value(page).unwrap());
+            })
+        }
+    }
+
+    let pages = Arc::new(Mutex::new(Vec::new()));
+    let observed = ObservedPages(Arc::clone(&pages));
+    let mut app = TestApp::create(move |builder| {
+        builder.with_routing(Routing::default().web(move |router: &mut Router| {
+            router
+                .get("/observed", || {
+                    inertia::render(
+                        "Observed",
+                        props! {
+                            value => "rendered",
+                            deferred => inertia::defer(|| async { "loaded" }),
+                        },
+                    )
+                })?
+                .middleware(inertia::middleware(observed.clone()));
+            router
+                .get("/plain", || "plain")?
+                .middleware(inertia::middleware(observed.clone()));
+            Ok(())
+        }))
+    })
+    .unwrap();
+
+    app.get("/observed")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see_html("data-page");
+    MakesHttpRequests::get(app.app(), "/observed")
+        .header("x-inertia", "true")
+        .header("x-inertia-partial-component", "Observed")
+        .header("x-inertia-partial-data", "deferred")
+        .await
+        .assert_ok()
+        .assert_header("x-inertia", "true")
+        .assert_inertia()
+        .equals("deferred", "loaded")
+        .missing("value");
+    app.get("/plain")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("plain");
+
+    let pages = pages.lock().unwrap();
+    assert_eq!(pages.len(), 2);
+    assert_eq!(pages[0]["component"], "Observed");
+    assert_eq!(pages[0]["props"]["value"], "rendered");
+    assert!(pages[0]["props"].get("deferred").is_none());
+    assert_eq!(pages[1]["component"], "Observed");
+    assert_eq!(pages[1]["props"]["deferred"], "loaded");
+    assert!(pages[1]["props"].get("value").is_none());
+}
 
 impl Middleware for Pages {
     fn version(&self) -> Option<String> {

@@ -51,6 +51,8 @@ pub fn register() -> Result<(), RoutingError> {
 
 可在 `bootstrap/app.rs` 中通过 `middleware.web(|web| { web.append(inertia::middleware(Pages)); });` 一次配置 Web 中间件组，保留默认会话和 CSRF 中间件。同一配置入口也提供 `middleware.api`，支持 `prepend`。
 
+Inertia 中间件可在 `Middleware::configure` 中通过 `Config::observe_page` 注册回调。回调接收首访 HTML 和后续 Inertia 响应已解析的页面对象，包括局部刷新实际选中的属性。
+
 ## 直接页面和属性修饰器 {#page-props}
 
 只需要共享属性的页面可以用 `Router::inertia` 注册 GET 和 HEAD。用 `always` 让属性出现在每次响应中，用 `once` 让客户端复用属性，用 `deep_merge` 在局部重载时合并嵌套值。需要传递显式空值时使用 `null`。

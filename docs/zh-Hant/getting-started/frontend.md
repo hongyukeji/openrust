@@ -51,6 +51,8 @@ pub fn register() -> Result<(), RoutingError> {
 
 可在 `bootstrap/app.rs` 中透過 `middleware.web(|web| { web.append(inertia::middleware(Pages)); });` 一次設定 Web 中介軟體群組，保留預設工作階段和 CSRF 中介軟體。同一設定入口也提供 `middleware.api`，支援 `prepend`。
 
+Inertia 中介軟體可在 `Middleware::configure` 中透過 `Config::observe_page` 註冊回呼。回呼會收到首訪 HTML 與後續 Inertia 回應已解析的頁面物件，包括局部重新載入實際選取的屬性。
+
 ## 直接頁面和屬性修飾器 {#page-props}
 
 只需要共用屬性的頁面可以用 `Router::inertia` 註冊 GET 和 HEAD。用 `always` 讓屬性出現在每次回應，用 `once` 讓用戶端重用屬性，用 `deep_merge` 在局部重新載入時合併巢狀值。需要傳遞明確的空值時使用 `null`。

@@ -59,7 +59,7 @@
 | [`6156f0e7`](https://github.com/laravel/rust-framework/commit/6156f0e728fb6be768c8c095f7a5f5e57cead6b7) | Add Upgrading guide to documentation | 待核对 |  |
 | [`573bfd8e`](https://github.com/laravel/rust-framework/commit/573bfd8e50d021914628a42cde6bc776a261b28f) | Update docs-path script command to use Node | 待核对 |  |
 | [`2386c07e`](https://github.com/laravel/rust-framework/commit/2386c07eddd286b322e14160cfc50ecf9fe2c662) | Select a model's columns by name, so an added column doesn't break prepared statements (#886) | 三库定向已验收 | [声明式模型的默认投影](#声明式模型的默认投影)覆盖在线增加列、显式通配投影和分组查询。 |
-| [`e46420be`](https://github.com/laravel/rust-framework/commit/e46420bec307ee62b08d01850a7557fdcf740a71) | Support Inertia DevTools in local applications (#892) | 待核对 |  |
+| [`e46420be`](https://github.com/laravel/rust-framework/commit/e46420bec307ee62b08d01850a7557fdcf740a71) | Support Inertia DevTools in local applications (#892) | 页面观察已定向验收 | [Inertia 已解析页面观察](#inertia-已解析页面观察)。本地记录器、浏览器发现与读取入口待实现。 |
 | [`944251ef`](https://github.com/laravel/rust-framework/commit/944251efc7aa8bc86edf76efe6ee403fca2b5c82) | Run fallbacks only for GET and HEAD, and register the API fallback (#890) | WSL2 定向已验收 | [后备路由和 API 错误验收](#后备路由和-api-错误)。 |
 | [`56caf1ae`](https://github.com/laravel/rust-framework/commit/56caf1ae636d54c9fe3435d52d225a66e9a998ce) | Shorten dependency error locations on Windows (#907) | Windows 路径与 HTTP 已验收 | [依赖错误位置](#依赖错误位置)覆盖 Cargo 注册表、Git 检出及 JSON／HTML 诊断。 |
 | [`696ce0e3`](https://github.com/laravel/rust-framework/commit/696ce0e39e250101369b8f964267610471964355) | Reject URLs with empty host labels (#759) | HTTP 定向已验收 | [URL 域名空标签](#url-域名空标签)覆盖经典规则、声明式输入和字符串助手。 |
@@ -951,6 +951,12 @@ WSL2 Linux x86_64、Rust 1.95.0，由构建守卫执行 `cargo test --locked --o
 WSL2 Linux x86_64、Rust 1.95.0，通过构建守卫执行 `cargo test --locked --offline -p openrust-framework -p openrust --test middleware_lifecycle --test startup`，7 项框架测试和 28 项骨架测试通过。真实 TCP 覆盖允许及拒绝来源、空允许列表、通配请求头、主机和编码路径、普通 `OPTIONS` 的路由 `Allow` 头，以及跳过回调。骨架测试更新了已有空 API 前缀的 JSON 404 断言。三语路由页在 `/` 与 `/docs/` 的 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/cors-preflight-v030-{build,docs}.log`。
 
 实现提交 `586284e41658cb7fd8d5e21691001498556e0ba2` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### Inertia 已解析页面观察
+
+基于 `23c558beca5fb40943ff8982541c566037a57395`，按 `e46420be` 的 DevTools 消费路径接入 `Config::observe_page`。观察器在页面属性解析成功后接收首访 HTML 和后续 Inertia JSON 实际使用的页面对象，通过框架 `Middleware::configure` 注册。旧 `origin/v0.x` 未找到同一接口。DevTools 应用装配、回环边界、浏览器发现、记录清理和读取继续跟踪。 [上游 DevTools 变更](https://github.com/laravel/rust-framework/commit/e46420bec307ee62b08d01850a7557fdcf740a71)
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --features inertia --test inertia_http --test inertia_props --test inertia_navigation`，18 项通过。框架 HTTP 消费者核对首访 HTML、局部 JSON 的实际属性和普通响应不触发回调。三语前端文档构建和 `/`、`/docs/` 的 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/inertia-page-observer-v030-{build,docs}.log`。
 
 ## 应用骨架发布差异
 
