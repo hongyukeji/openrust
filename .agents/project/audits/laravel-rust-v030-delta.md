@@ -218,7 +218,7 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-fra
 | [`0c56f955`](https://github.com/laravel/rust-framework/commit/0c56f9558006056585a39312b091346365095e14) | Log sent files with their status instead of 499 (#1014) | 待核对 |  |
 | [`f8b23e62`](https://github.com/laravel/rust-framework/commit/f8b23e6275902024ee90f25537a376a94cf71c5e) | Match routes per HTTP method so static paths do not shadow parameters (#1000) | WSL2 定向已验收 | [按 HTTP 方法匹配路由](#按-http-方法匹配路由)。 |
 | [`340dab7d`](https://github.com/laravel/rust-framework/commit/340dab7d9e8e06e2d409840d5422a42ec596bb4f) | Run the input middleware on a JSON body that is a list (#1007) | WSL2 定向已验收 | [JSON 输入中间件](#json-输入中间件)。 |
-| [`7905307e`](https://github.com/laravel/rust-framework/commit/7905307e996532e1b2733238c35c08cbc5020a34) | Ping pooled connections that sat idle while the process was suspended (#1026) | 探活已定向验收 | [空闲连接探活和获取超时](#空闲连接探活和获取超时)。系统挂起与连接寿命继续核对。 |
+| [`7905307e`](https://github.com/laravel/rust-framework/commit/7905307e996532e1b2733238c35c08cbc5020a34) | Ping pooled connections that sat idle while the process was suspended (#1026) | 探活与连接寿命已定向验收 | [连接池寿命设置](#连接池寿命设置)。物理挂起待平台验收。 |
 | [`788f4ace`](https://github.com/laravel/rust-framework/commit/788f4ace9ae85028df0be3f812fc5cd421a3a64d) | Reschedule early workflow wake-ups and round delayed queue timestamps up (#1029) | WSL2 本地已验收 | 已验[提前唤醒重新入队](#工作流提前唤醒重新入队)、[Redis 延迟取整](#redis-延迟取整)和 [SQS 多段延迟](#sqs-多段延迟)。真实 AWS 和托管平台复验归 REL-V01。 |
 | [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 探活期限已定向验收 | [空闲连接探活和获取超时](#空闲连接探活和获取超时)。连接初始化的独立故障注入继续核对。 |
 | [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
@@ -641,6 +641,14 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 物理主机挂起、空闲过期和最大连接寿命的双时钟行为，以及只阻塞握手后会话初始化的场景继续核对。
 
 实现提交 `4df7423ac3fb996e048020f4e12a7fc308ded4e2` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 连接池寿命设置
+
+以 `6c3b91e5dab5031b5ffd7eea3008372368d2e03f` 为修改基准。按 v0.3.0 `ConnectionConfig` 补齐 600 秒空闲超时与 1800 秒最大寿命，支持具名配置和 URL，具名配置用 `null` 停用单项限制。普通 SQLx 使用驱动连接池的到期处理。原生 PostgreSQL 在获取、归还和后台回收时判断寿命，用系统时钟和单调时钟的较大经过时间处理挂起及校时回拨。活动事务在归还连接前可以继续使用它。内存 SQLite 保留会话以维持数据库内容。
+
+在 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test database_pool_health --no-run`，经构建守卫运行 8 次测试。Docker PostgreSQL 18 覆盖 SQLx 和原生连接的空闲回收、最大寿命及运行中事务。Docker MySQL 8.4 和 MariaDB 11.8.10 验证连接更换及事务存续。SQLite 覆盖文件库重连和内存库数据保留，旧的探活故障注入通过。从生产源码提取时钟计算并注入模拟时间，挂起与校时回拨分支均通过。三语文档构建和 6 项浏览器检查通过。工件前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-pool-lifetime-v030`。
+
+物理主机挂起及 SQLx 驱动自身的挂起后寿命计算待平台验收。握手后会话初始化的故障注入仍待验证。
 
 ## 应用骨架发布差异
 

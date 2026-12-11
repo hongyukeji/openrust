@@ -67,6 +67,8 @@ If an empty MySQL or SQLx PostgreSQL pool is still connecting after three second
 
 MySQL, MariaDB, and SQLx PostgreSQL check reused connections when borrowing them. Native PostgreSQL checks connections that have been idle for at least one minute, including time spent suspended. Each check has up to five seconds within `acquire_timeout`. The pool discards a connection whose check fails and uses the remaining time to get a healthy one.
 
+For PostgreSQL, MySQL, MariaDB, and file-backed SQLite, set `idle_timeout` and `max_lifetime` in seconds in a named connection or its URL. The defaults are 600 and 1800 seconds. Set either key to `null` in the connection configuration to disable that limit. In-memory SQLite keeps its connection open to preserve the database.
+
 ## Inspecting the Database {#inspecting-the-database}
 
 Use `db:show` to list tables and views, and `db:table` to inspect a table's columns, indexes and foreign keys. Both use the configured default connection unless you pass `--database` with a configured connection name.

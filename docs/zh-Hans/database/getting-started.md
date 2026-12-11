@@ -67,6 +67,8 @@ MySQL 或 SQLx PostgreSQL 的空连接池建立连接超过三秒时，应用会
 
 MySQL、MariaDB 和 SQLx PostgreSQL 在借出复用连接时执行探活。原生 PostgreSQL 检查空闲至少一分钟的连接，系统挂起时间也计入空闲时间。单次探活最多使用 `acquire_timeout` 内的五秒。探活失败时，连接池丢弃该连接，并在剩余时间内获取健康连接。
 
+PostgreSQL、MySQL、MariaDB 和文件型 SQLite 可在具名连接或连接 URL 中按秒配置 `idle_timeout` 和 `max_lifetime`，默认分别为 600 秒和 1800 秒。在连接配置中将字段设为 `null` 即可关闭对应限制。内存 SQLite 始终保留连接以保存数据库内容。
+
 ## 查看数据库结构 {#inspecting-the-database}
 
 用 `db:show` 列出表和视图，用 `db:table` 查看单表的列、索引和外键。两者默认使用应用的数据库连接，传入 `--database` 可选择已配置的具名连接。

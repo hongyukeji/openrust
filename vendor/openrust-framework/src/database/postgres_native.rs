@@ -1,7 +1,7 @@
 use std::{
     error::Error,
     fmt,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Once, Weak},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -20,7 +20,7 @@ use tokio_postgres::{
 use super::{
     DatabaseError, DatabaseResult, Row, Value,
     connection::{StatementResult, TransactionCommand},
-    connection_pools::CHECKOUT_PING_TIMEOUT,
+    connection_pools::{CHECKOUT_PING_TIMEOUT, PoolLifetime},
     typed_query::template::DriverRow,
 };
 
@@ -36,30 +36,59 @@ struct PoolState {
     permits: Arc<Semaphore>,
     idle: Mutex<Vec<IdleSession>>,
     timeout: Duration,
+    lifetime: PoolLifetime,
+    reaper: Once,
 }
 
 struct Session {
     client: Client,
     task: JoinHandle<()>,
+    created_at: PoolTime,
 }
 
 struct IdleSession {
     session: Session,
-    monotonic_since: Instant,
-    wall_since: SystemTime,
+    idle_since: PoolTime,
+}
+
+#[derive(Clone, Copy)]
+struct PoolTime {
+    monotonic: Instant,
+    wall: SystemTime,
+}
+
+impl PoolTime {
+    fn now() -> Self {
+        Self {
+            monotonic: Instant::now(),
+            wall: SystemTime::now(),
+        }
+    }
+
+    fn elapsed_since(self, since: Self) -> Duration {
+        // 单调时钟可能在挂起期间暂停。校时回拨时使用单调时钟。
+        self.monotonic
+            .saturating_duration_since(since.monotonic)
+            .max(self.wall.duration_since(since.wall).unwrap_or_default())
+    }
 }
 
 impl IdleSession {
-    async fn check(self) -> Option<Session> {
-        if self.session.client.is_closed() {
+    fn is_expired(&self, now: PoolTime, lifetime: PoolLifetime) -> bool {
+        lifetime
+            .idle_timeout
+            .is_some_and(|limit| now.elapsed_since(self.idle_since) >= limit)
+            || lifetime
+                .max_lifetime
+                .is_some_and(|limit| now.elapsed_since(self.session.created_at) >= limit)
+    }
+
+    async fn check(self, lifetime: PoolLifetime) -> Option<Session> {
+        let now = PoolTime::now();
+        if self.session.client.is_closed() || self.is_expired(now, lifetime) {
             return None;
         }
-        // 某些平台的单调时钟在系统挂起时暂停。校时回拨时仍使用单调时钟。
-        let idle_for = self
-            .monotonic_since
-            .elapsed()
-            .max(self.wall_since.elapsed().unwrap_or_default());
-        if idle_for >= Duration::from_secs(60)
+        if now.elapsed_since(self.idle_since) >= Duration::from_secs(60)
             && !tokio::time::timeout(
                 CHECKOUT_PING_TIMEOUT,
                 self.session.client.check_connection(),
@@ -80,13 +109,21 @@ impl Drop for Session {
 }
 
 impl Pool {
-    pub(super) fn new(config: Config, tls: Tls, max: u32, timeout: Duration) -> Self {
+    pub(super) fn new(
+        config: Config,
+        tls: Tls,
+        max: u32,
+        timeout: Duration,
+        lifetime: PoolLifetime,
+    ) -> Self {
         Self(Arc::new(PoolState {
             config,
             tls,
             permits: Arc::new(Semaphore::new(max as usize)),
             idle: Mutex::default(),
             timeout,
+            lifetime,
+            reaper: Once::new(),
         }))
     }
 
@@ -100,6 +137,17 @@ impl Pool {
     }
 
     pub(super) async fn acquire(&self) -> DatabaseResult<Lease> {
+        self.0.reaper.call_once(|| {
+            if let Some(limit) = [self.0.lifetime.idle_timeout, self.0.lifetime.max_lifetime]
+                .into_iter()
+                .flatten()
+                .min()
+            {
+                let interval =
+                    (limit / 2).clamp(Duration::from_millis(500), Duration::from_secs(30));
+                tokio::spawn(reap_idle(Arc::downgrade(&self.0), interval));
+            }
+        });
         tokio::time::timeout(self.0.timeout, async {
             let permit = self
                 .0
@@ -122,7 +170,7 @@ impl Pool {
                         .await
                         .map_err(|source| error("connect", source))?;
                 };
-                if let Some(session) = idle.check().await {
+                if let Some(session) = idle.check(self.0.lifetime).await {
                     break session;
                 }
             };
@@ -140,6 +188,23 @@ impl Pool {
         })
         .await
         .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolTimedOut))?
+    }
+}
+
+async fn reap_idle(pool: Weak<PoolState>, interval: Duration) {
+    loop {
+        tokio::time::sleep(interval).await;
+        let Some(pool) = pool.upgrade() else { break };
+        if pool.permits.is_closed() {
+            break;
+        }
+        let now = PoolTime::now();
+        pool.idle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|entry| {
+                !entry.session.client.is_closed() && !entry.is_expired(now, pool.lifetime)
+            });
     }
 }
 
@@ -173,7 +238,11 @@ where
     let task = tokio::spawn(async move {
         let _ = connection.await;
     });
-    Ok(Session { client, task })
+    Ok(Session {
+        client,
+        task,
+        created_at: PoolTime::now(),
+    })
 }
 
 pub(super) struct Lease {
@@ -202,11 +271,14 @@ impl Drop for Lease {
                 .take()
                 .filter(|session| !session.client.is_closed())
         {
-            idle.push(IdleSession {
+            let now = PoolTime::now();
+            let entry = IdleSession {
                 session,
-                monotonic_since: Instant::now(),
-                wall_since: SystemTime::now(),
-            });
+                idle_since: now,
+            };
+            if !entry.is_expired(now, self.pool.0.lifetime) {
+                idle.push(entry);
+            }
         }
     }
 }

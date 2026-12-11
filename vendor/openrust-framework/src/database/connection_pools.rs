@@ -11,6 +11,12 @@ use super::{DatabaseError, DatabaseResult, connection::Pool, test_owners::Server
 
 pub(super) const CHECKOUT_PING_TIMEOUT: Duration = Duration::from_secs(5);
 
+#[derive(Clone, Copy)]
+pub(super) struct PoolLifetime {
+    pub(super) idle_timeout: Option<Duration>,
+    pub(super) max_lifetime: Option<Duration>,
+}
+
 pub(super) async fn ping_sqlx_connection<DB: sqlx::Database>(
     connection: &mut DB::Connection,
 ) -> Result<bool, sqlx::Error> {

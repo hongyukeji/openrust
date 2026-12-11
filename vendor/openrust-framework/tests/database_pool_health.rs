@@ -185,3 +185,213 @@ async fn mysql_pool_discards_stalled_idle_connections() -> DatabaseResult<()> {
     )?;
     Ok(())
 }
+
+fn lifetime_connection(
+    options: serde_json::Value,
+    directory: &std::path::Path,
+) -> DatabaseResult<Connection> {
+    let config = Repository::new(BTreeMap::from([(
+        "database".into(),
+        json!({"default":"main","connections":{"main":options}}),
+    )]));
+    DatabaseManager::new(Arc::new(config), directory).connection(None)
+}
+
+#[tokio::test]
+async fn postgres_pool_reaps_idle_and_expired_connections() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let observer = lifetime_connection(json!({"url":url}), directory.path())?;
+    for cache in [0, 100] {
+        let mut idle_url = url::Url::parse(&url).unwrap();
+        idle_url.query_pairs_mut().append_pair("idle_timeout", "1");
+        let idle = lifetime_connection(
+            json!({"url":idle_url.as_str(), "statement_cache_capacity":cache, "max_connections":1, "max_lifetime":null}),
+            directory.path(),
+        )?;
+        let lifetime = lifetime_connection(
+            json!({"url":url, "statement_cache_capacity":cache, "max_connections":1, "idle_timeout":null, "max_lifetime":1}),
+            directory.path(),
+        )?;
+        let idle_pid = idle
+            .query("select pg_backend_pid()")
+            .scalar::<i32>()
+            .await?
+            .unwrap();
+        let mut lease = lifetime.begin_transaction().await?;
+        let active_pid = lease
+            .query("select pg_backend_pid()")
+            .scalar::<i32>()
+            .await?
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(1300)).await;
+        tokio::time::timeout(Duration::from_secs(6), async {
+            loop {
+                if observer
+                    .query("select count(*) from pg_stat_activity where pid = $1")
+                    .bind(idle_pid)
+                    .scalar::<i64>()
+                    .await?
+                    == Some(0)
+                {
+                    return Ok::<(), DatabaseError>(());
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        })
+        .await
+        .expect("服务器仍持有已过期的空闲连接")?;
+        assert_eq!(
+            lease
+                .query("select pg_backend_pid()")
+                .scalar::<i32>()
+                .await?,
+            Some(active_pid)
+        );
+        lease.roll_back(None).await?;
+        assert_ne!(
+            lifetime
+                .query("select pg_backend_pid()")
+                .scalar::<i32>()
+                .await?,
+            Some(active_pid)
+        );
+        assert_ne!(
+            idle.query("select pg_backend_pid()")
+                .scalar::<i32>()
+                .await?,
+            Some(idle_pid)
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn mysql_pool_replaces_expired_connections() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
+        return Ok(());
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let idle = lifetime_connection(
+        json!({"url":url, "max_connections":1, "idle_timeout":1, "max_lifetime":null}),
+        directory.path(),
+    )?;
+    let mut lifetime_url = url::Url::parse(&url).unwrap();
+    lifetime_url
+        .query_pairs_mut()
+        .append_pair("max_lifetime", "1");
+    let lifetime = lifetime_connection(
+        json!({"url":lifetime_url.as_str(), "max_connections":1, "idle_timeout":null}),
+        directory.path(),
+    )?;
+    let idle_id = idle
+        .query("select connection_id()")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    let idle_pool = idle.typed::<sqlx::MySql>()?.native_pool().await?;
+    await_idle(|| idle_pool.num_idle()).await;
+    let mut lease = lifetime.begin_transaction().await?;
+    let active_id = lease
+        .query("select connection_id()")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(1600)).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while idle_pool.num_idle() > 0 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("MySQL 连接池仍持有已过期的空闲连接");
+    assert_eq!(
+        lease
+            .query("select connection_id()")
+            .scalar::<i64>()
+            .await?,
+        Some(active_id)
+    );
+    lease.roll_back(None).await?;
+    assert_ne!(
+        lifetime
+            .query("select connection_id()")
+            .scalar::<i64>()
+            .await?,
+        Some(active_id)
+    );
+    assert_ne!(
+        idle.query("select connection_id()").scalar::<i64>().await?,
+        Some(idle_id)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn sqlite_memory_pool_keeps_its_data_past_configured_lifetime() -> DatabaseResult<()> {
+    let directory = tempfile::tempdir().unwrap();
+    let connection = lifetime_connection(
+        json!("sqlite::memory:?idle_timeout=1&max_lifetime=1"),
+        directory.path(),
+    )?;
+    connection
+        .query("create table items (id integer not null)")
+        .statement()
+        .await?;
+    connection
+        .query("insert into items values (1)")
+        .statement()
+        .await?;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(
+        connection
+            .query("select id from items")
+            .scalar::<i64>()
+            .await?,
+        Some(1)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn sqlite_file_pool_reopens_after_max_lifetime() -> DatabaseResult<()> {
+    let directory = tempfile::tempdir().unwrap();
+    let connection = lifetime_connection(
+        json!("sqlite:pool.sqlite?mode=rwc&max_lifetime=1"),
+        directory.path(),
+    )?;
+    let mut transaction = connection.begin_transaction().await?;
+    transaction
+        .query("create table items (id integer not null)")
+        .statement()
+        .await?;
+    transaction
+        .query("insert into items values (1)")
+        .statement()
+        .await?;
+    transaction
+        .query("create temp table session_items (id integer)")
+        .statement()
+        .await?;
+    tokio::time::sleep(Duration::from_millis(1300)).await;
+    transaction.commit().await?;
+    assert_eq!(
+        connection
+            .query("select id from items")
+            .scalar::<i64>()
+            .await?,
+        Some(1)
+    );
+    assert_eq!(
+        connection
+            .query("select count(*) from sqlite_temp_master where name = 'session_items'")
+            .scalar::<i64>()
+            .await?,
+        Some(0)
+    );
+    Ok(())
+}

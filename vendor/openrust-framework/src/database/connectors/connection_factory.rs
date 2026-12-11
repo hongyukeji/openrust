@@ -16,7 +16,7 @@ use sqlx::{
 use super::super::{
     Connection, DatabaseError, DatabaseResult, configuration_url_parser,
     connection::Pool,
-    connection_pools::{ConnectionPools, PoolGeneration, ping_sqlx_connection},
+    connection_pools::{ConnectionPools, PoolGeneration, PoolLifetime, ping_sqlx_connection},
     events::QueryRole,
     query::grammars::Grammar,
     schema::{SqliteJsonTypes, TableOptions},
@@ -376,6 +376,28 @@ fn sql_server(
     ))
 }
 impl Options {
+    fn pool_lifetime(&self) -> DatabaseResult<PoolLifetime> {
+        fn limit(
+            config: &Options,
+            key: &'static str,
+            seconds: u64,
+        ) -> DatabaseResult<Option<Duration>> {
+            match config.0.get(key) {
+                None => Ok(Some(Duration::from_secs(seconds))),
+                Some(Value::Null) => Ok(None),
+                Some(value) => value
+                    .as_u64()
+                    .filter(|seconds| *seconds > 0)
+                    .map(|seconds| Some(Duration::from_secs(seconds)))
+                    .ok_or_else(|| invalid(key)),
+            }
+        }
+        Ok(PoolLifetime {
+            idle_timeout: limit(self, "idle_timeout", 600)?,
+            max_lifetime: limit(self, "max_lifetime", 1800)?,
+        })
+    }
+
     fn string<'a>(&'a self, key: &'static str, default: &'a str) -> DatabaseResult<&'a str> {
         match self.0.get(key) {
             None | Some(Value::Null) => Ok(default),
@@ -411,6 +433,7 @@ fn postgres(
     owner: Option<&Arc<PostgresTestOwner>>,
 ) -> DatabaseResult<(String, Pool)> {
     let database = config.string("database", "openrust")?.to_owned();
+    let lifetime = config.pool_lifetime()?;
     let cache_capacity = config.integer("statement_cache_capacity", 100)?;
     if cache_capacity == 0 && !config.boolean("emulate_prepares", false)? && owner.is_none() {
         let (sslmode, tls) = super::super::postgres_native::Tls::new(
@@ -435,7 +458,7 @@ fn postgres(
         return Ok((
             database,
             Pool::NativePostgres(super::super::postgres_native::Pool::new(
-                native, tls, max, timeout,
+                native, tls, max, timeout, lifetime,
             )),
         ));
     }
@@ -444,6 +467,8 @@ fn postgres(
     let mut pool = PgPoolOptions::new()
         .max_connections(max)
         .acquire_timeout(timeout)
+        .idle_timeout(lifetime.idle_timeout)
+        .max_lifetime(lifetime.max_lifetime)
         .test_before_acquire(false)
         .before_acquire(move |connection, _| {
             let active = active_owner.as_ref().is_none_or(|owner| owner.active());
@@ -666,9 +691,12 @@ fn sqlite(
         None | Some(Value::Null) => {}
         _ => return Err(invalid("pragmas")),
     }
+    let lifetime = config.pool_lifetime()?;
     let mut pool = SqlitePoolOptions::new()
         .max_connections(max)
         .acquire_timeout(timeout)
+        .idle_timeout(lifetime.idle_timeout)
+        .max_lifetime(lifetime.max_lifetime)
         .before_acquire(|connection, _| {
             Box::pin(async move { Ok(!connection.is_in_transaction()) })
         });
@@ -714,6 +742,7 @@ fn mysql(
     mysql_test_owner: Option<&Arc<MySqlTestOwner>>,
 ) -> DatabaseResult<(String, Pool)> {
     let options = mysql_connect_options(config, root)?;
+    let lifetime = config.pool_lifetime()?;
     let database = config.string("database", "")?;
     let strict = config.boolean("strict", true)?;
     let mode = if strict {
@@ -731,6 +760,8 @@ fn mysql(
             let pool = MySqlPoolOptions::new()
                 .max_connections(max)
                 .acquire_timeout(timeout)
+                .idle_timeout(lifetime.idle_timeout)
+                .max_lifetime(lifetime.max_lifetime)
                 .test_before_acquire(false)
                 .after_connect(move |connection, _| {
                     let owner = verify_owner.clone();

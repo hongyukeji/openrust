@@ -71,11 +71,13 @@ pub(crate) fn parse(config: Value) -> DatabaseResult<Map<String, Value>> {
             _ => key,
         };
         let value = match key.as_ref() {
-            "port" | "max_connections" | "acquire_timeout" => Value::from(
-                value
-                    .parse::<u64>()
-                    .map_err(|_| DatabaseError::InvalidConfiguration("url query"))?,
-            ),
+            "port" | "max_connections" | "acquire_timeout" | "idle_timeout" | "max_lifetime" => {
+                Value::from(
+                    value
+                        .parse::<u64>()
+                        .map_err(|_| DatabaseError::InvalidConfiguration("url query"))?,
+                )
+            }
             "statement_cache_capacity" if driver == "pgsql" => Value::from(
                 value
                     .parse::<u64>()
@@ -104,6 +106,8 @@ fn parse_sqlite_url(config: &mut Map<String, Value>, tail: &str) -> DatabaseResu
     for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
         let (key, value) = match key.as_ref() {
             "busy_timeout" => ("busy_timeout", sqlite_number(&value, "busy_timeout")?),
+            "idle_timeout" => ("idle_timeout", sqlite_number(&value, "idle_timeout")?),
+            "max_lifetime" => ("max_lifetime", sqlite_number(&value, "max_lifetime")?),
             "statement_cache_capacity" => (
                 "statement_cache_capacity",
                 sqlite_number(&value, "statement_cache_capacity")?,
