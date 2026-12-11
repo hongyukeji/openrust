@@ -464,6 +464,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test database_neutral_json --test validation_json_projection`。实际 HTTP 投影测试通过。随后用 `REQUIRE_MYSQL=1` 和 `REQUIRE_POSTGRES=1` 对隔离 Docker 数据库重跑 4 项，全部通过。SQLite TEXT 和 PostgreSQL 18 JSONB 写读保留 `9007199254740993.2500`，MySQL 8.4 JSON 写读保留 `18446744073709551615`。独立 PostgreSQL Artisan 使用无名预备语句路径，验证 JSON 数值读写、SQL NULL 和序列化失败后事务仍可查询。三语内容检查和 `git diff --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/raw-database-json-v030`。
 
+实现提交 `8bd1e704a6d597eacaf5afb23f588df7a4861d2b` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
