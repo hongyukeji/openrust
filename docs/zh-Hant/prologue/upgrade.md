@@ -1,5 +1,19 @@
 # 升級指南
 
+## 升級至指定原始碼版本 {#source-upgrade}
+
+記錄應用程式目前的原始碼提交並選定要升級至的 OpenRust 原始碼提交，在獨立簽出目錄準備目標原始碼。應用程式使用 `vendor/openrust-framework/` 中的框架，同一份簽出附帶升級指南與 `CHANGELOG.md`。核對起始提交至目標提交之間的變更及中間遷移，遷移時保留應用程式啟用的功能與設定。
+
+在 PATH 中設定 Node.js 與 Cargo，從目標簽出的應用程式根目錄執行以下命令，找出其文件目錄。
+
+```sh
+node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
+```
+
+開啟傳回目錄下的 `zh-Hant/prologue/upgrade.md`。英文與簡體中文分別位於 `en` 和 `zh-Hans`。使用程式碼代理時，可要求它依 `upgrading-openrust` 技能將應用程式升級至指定提交。對於較早的簽出，從目標簽出將該技能的整個目錄複製至 `.agents/skills/`，並在應用程式的 `AGENTS.md` 登記。
+
+完成遷移後，依預定功能組合檢查格式、Clippy 和測試。執行 `./artisan route:list`，Windows 使用 `artisan.bat route:list`，核對路由後透過 HTTP 驗證。
+
 ## 原生 Rust API 命名
 
 應用程式與擴充套件的 Rust 呼叫統一使用 `with_routing`、`handle_command`、`get_facade_root`、`Db`、`Url` 等原生命名。目前預發布原始碼只維護一套名稱，不長期保留 camelCase 別名。同步重建產生的 Rust 程式碼和自訂 trait 實作。JSON 鍵、佇列載荷、事件字串、CLI 名稱、資料庫內容與既有範本運算式保留契約，不對既有資料做文字取代。見 [API 命名與檢查](../reference/api.md)。

@@ -56,8 +56,8 @@
 | [`0e7f8582`](https://github.com/laravel/rust-framework/commit/0e7f8582ed4e951d669e9457cb5b145099b57f89) | Keep the sender's display name with the SES transport (#791) | 本地协议已验收 | [SES v2 发件人显示名](#ses-v2-发件人显示名)覆盖实际 AWS SDK 和独立 Artisan。 |
 | [`8e0b66ef`](https://github.com/laravel/rust-framework/commit/8e0b66eff231300042814bbc72b153f0ca1288fd) | Add internal upgrade guide for v0.2.0 | 待核对 |  |
 | [`9d3d535f`](https://github.com/laravel/rust-framework/commit/9d3d535fdf1b9b3a15ec7de65dffc001a37581f1) | Release 0.2.0 | 待核对 |  |
-| [`6156f0e7`](https://github.com/laravel/rust-framework/commit/6156f0e728fb6be768c8c095f7a5f5e57cead6b7) | Add Upgrading guide to documentation | 待核对 |  |
-| [`573bfd8e`](https://github.com/laravel/rust-framework/commit/573bfd8e50d021914628a42cde6bc776a261b28f) | Update docs-path script command to use Node | 待核对 |  |
+| [`6156f0e7`](https://github.com/laravel/rust-framework/commit/6156f0e728fb6be768c8c095f7a5f5e57cead6b7) | Add Upgrading guide to documentation | 三语源码升级入口已验收 | [三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
+| [`573bfd8e`](https://github.com/laravel/rust-framework/commit/573bfd8e50d021914628a42cde6bc776a261b28f) | Update docs-path script command to use Node | Windows 与 WSL2 已验收 | [三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
 | [`2386c07e`](https://github.com/laravel/rust-framework/commit/2386c07eddd286b322e14160cfc50ecf9fe2c662) | Select a model's columns by name, so an added column doesn't break prepared statements (#886) | 三库定向已验收 | [声明式模型的默认投影](#声明式模型的默认投影)覆盖在线增加列、显式通配投影和分组查询。 |
 | [`e46420be`](https://github.com/laravel/rust-framework/commit/e46420bec307ee62b08d01850a7557fdcf740a71) | Support Inertia DevTools in local applications (#892) | 服务端与 Chrome 扩展面板已定向验收 | [Inertia 本地 DevTools](#inertia-本地-devtools)。 |
 | [`944251ef`](https://github.com/laravel/rust-framework/commit/944251efc7aa8bc86edf76efe6ee403fca2b5c82) | Run fallbacks only for GET and HEAD, and register the API fallback (#890) | WSL2 定向已验收 | [后备路由和 API 错误验收](#后备路由和-api-错误)。 |
@@ -996,6 +996,12 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 
 以 `8b3c74a5455d9909f3c02311245e8f70336b6303` 验证浏览器消费者。Windows x64 的 Chrome for Testing `159.0.8154.59` 加载官方 Inertia DevTools v0.6.0 构建，使用隔离配置将扩展面板页绑定到实际应用标签页。面板展示首访属性、局部刷新解析出的延迟属性和具名路由。面板导出的 JSON 含局部刷新记录 ID、首访父批次 ID 和访问 ID，且敏感属性值保持脱敏。访问由浏览器发往 WSL2 的真实回环 HTTP 服务。验收脚本、输出和面板截图位于 `target/tmp/rel-v01-wsl/lr02-route-stack/inertia-devtools-browser/`。 [官方扩展构建](https://github.com/inertiajs/inertia-devtools/releases/tag/v0.6.0)
 
+### 三语升级指南和骨架技能
+
+基于 OpenRust `5197144dc367e19d55491e6fee5ac5ce0d9838c5`，对照框架 `e67594d1f2f941b69cd873c1f20aee96cce907c7`、应用骨架 `fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2` 和历史 `origin/v0.x`。固定索引的唯一差异是 Installation 后加入 Upgrading，三语导航在该位置复用既有升级页。上游从 Cargo 注册表安装框架，OpenRust 应用和框架由同一源码检出交付。应用技能按目标源码提交定位指南与 `CHANGELOG.md`，通过 Cargo 元数据核对应用的本地框架依赖。 [固定文档索引](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/documentation.md) · [固定骨架技能](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/.agents/skills/upgrading-laravel-rust/SKILL.md)
+
+Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrust/scripts/docs-path.mjs`，核对三语指南文件。独立样本覆盖应用名、依赖别名、带空格目录、应用子目录、未生成锁文件，以及文档缺失时返回错误。技能格式验证通过。WSL2 使用 Rust 1.95.0 在构建守卫内运行默认功能组合的 `./artisan route:list --json`，实际列出 8 条路由，包括 `GET|HEAD /up`。Windows 的三语站点构建通过，Chrome 在 `/` 和 `/docs/` 逐语从安装页导航至升级页，6 项通过。日志在 `target/tmp/rel-v01-wsl/lr06-upgrading-v030/`。发行间的升级和回滚验收归 REL-V01。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
@@ -1007,14 +1013,14 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 | [`5d37e78c`](https://github.com/laravel/rust/commit/5d37e78cb282fb7617b5f41e691e01e066187bec) | Fix acting_as chaining order in testing-laravel-rust-apps skill (#118) | 待核对 |  |
 | [`102518df`](https://github.com/laravel/rust/commit/102518df000ba2208077d7a97eb9369a894276a6) | Revise security vulnerability reporting process (#116) | 待核对 |  |
 | [`2a5d2132`](https://github.com/laravel/rust/commit/2a5d2132cd7c325bf03c65df2d8365f98d4d6f3d) | Watch migrations and schema dumps in npm run dev (#111) | WSL2 开发进程已验收 | [开发进程与迁移监听](#开发进程与迁移监听)记录实际 npm、Artisan、HTTP 和 Vite 消费者。 |
-| [`a34cc21e`](https://github.com/laravel/rust/commit/a34cc21edf8a6c8ddbebcad7e8aa8522d7e05c28) | Find the framework docs when the app is named laravel-rust (#108) | 待核对 |  |
+| [`a34cc21e`](https://github.com/laravel/rust/commit/a34cc21edf8a6c8ddbebcad7e8aa8522d7e05c28) | Find the framework docs when the app is named laravel-rust (#108) | 应用及依赖别名已验收 | 从根应用的直接依赖定位框架。见[三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
 | [`2a1c9028`](https://github.com/laravel/rust/commit/2a1c90281a04db562c24ebca8bfadf565c4dedbc) | Use a valid Tailwind shade for the documentation link (#106) | 待核对 |  |
 | [`00a043a8`](https://github.com/laravel/rust/commit/00a043a8a1b213e648ad20d4b30cc67990c9af8e) | Fix agent skill examples that do not compile (#105) | 待核对 |  |
 | [`53c0ea15`](https://github.com/laravel/rust/commit/53c0ea15446e62fa719844c8b0a7426e72fc8baa) | Guard Welcome WebGPU terrain against early unmount and init leaks (#107) | 待核对 |  |
 | [`b18bf91f`](https://github.com/laravel/rust/commit/b18bf91fba93decc00511d3e89de3e9dc859964a) | Declare migrations at module level in src/app.rs | 根应用定向已验收 | 根应用在 `database/migrations/mod.rs` 声明并由 `bootstrap/app.rs` 接入。[根应用模块级迁移声明](#根应用模块级迁移声明)。 |
-| [`b44399df`](https://github.com/laravel/rust/commit/b44399dfe290d5cb36bc305a63a5e1b04ade07c6) | Add upgrading-laravel-rust agent skill | 待核对 |  |
+| [`b44399df`](https://github.com/laravel/rust/commit/b44399dfe290d5cb36bc305a63a5e1b04ade07c6) | Add upgrading-laravel-rust agent skill | 源码升级技能已验收 | [三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
 | [`46f28287`](https://github.com/laravel/rust/commit/46f28287150d7de2e8f39238d78473f697d6ed86) | Require laravel-rust 0.2 | 待核对 |  |
-| [`3014aa6d`](https://github.com/laravel/rust/commit/3014aa6de24f4e9fdca2d032a42352b58302261c) | Use Node for docs-path skill script | 待核对 |  |
+| [`3014aa6d`](https://github.com/laravel/rust/commit/3014aa6de24f4e9fdca2d032a42352b58302261c) | Use Node for docs-path skill script | Windows 与 WSL2 已验收 | [三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
 | [`f2eaf784`](https://github.com/laravel/rust/commit/f2eaf7842a6619ba8df8a2d7d4795bf33aab0219) | Remove the Welcome card from the terrain shader's comment (#142) | 待核对 |  |
 | [`c0898899`](https://github.com/laravel/rust/commit/c089889973c7fb52d9c3579aac33d193c7dfece3) | Fix post creation in agent skill examples (#138) | 待核对 |  |
 | [`8ffff6ca`](https://github.com/laravel/rust/commit/8ffff6ca89ea592c4cc4afe086c0ae99715f9e10) | Ignore generated file-backed sessions (#135) | 待核对 |  |

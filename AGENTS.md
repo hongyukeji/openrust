@@ -24,3 +24,7 @@
 ## Git 操作
 
 - 任务完成且相关测试／检查通过后，默认单独本地提交，无需再次确认；不推送。用户当次明确要求只分析、暂不提交等时遵从该要求。提交前核对差异和归属，具体按[Git 操作规范](.agents/project/conventions.md#git-操作)执行。
+
+## 项目技能
+
+- [upgrading-openrust](.agents/skills/upgrading-openrust/SKILL.md) 用于升级 OpenRust 应用骨架及其附带的框架源码。

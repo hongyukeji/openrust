@@ -4,11 +4,12 @@
 
 OpenRust 提供应用骨架和框架源码，两者均优先对齐官方 Laravel Rust。Laravel PHP 用于补充 Rust 上游未覆盖或未明确定义的部分。 [Laravel Rust](https://laravel.com/rust/docs) · [Laravel PHP](https://laravel.com/docs)
 
-<!-- Laravel Rust v0.1.3 navigation baseline 7837d40d8508957fd0e48a25d0087c851095fcc9 -->
+<!-- Laravel Rust v0.3.0 navigation baseline e67594d1f2f941b69cd873c1f20aee96cce907c7 -->
 
 ## 入门指南
 
 - [安装](getting-started/installation.md)
+- [升级指南](prologue/upgrade.md)
 - [配置](getting-started/configuration.md)
 - [目录结构](getting-started/structure.md)
 - [常用导入](getting-started/prelude.md)
@@ -162,5 +163,4 @@ OpenRust 提供应用骨架和框架源码，两者均优先对齐官方 Laravel
 ## 前言
 
 - [发行说明](prologue/releases.md)
-- [升级指南](prologue/upgrade.md)
 - [贡献指南](prologue/contributions.md)

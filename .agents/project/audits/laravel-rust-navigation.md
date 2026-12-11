@@ -8,9 +8,12 @@
 
 Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML 扫描在 354 份页面中验证 6,522 条站内片段引用，缺失目标为零。Chrome 158 在 `/` 与 `/docs/` 运行 `node docs/tests/check_scope.mjs`，三语各 117 章实际渲染，每个前缀验证 6,156 条正文片段引用。定向浏览器探针另行点击三语配置页链接，验证标题及两个中文兼容片段。日志和文档快照位于 `target/tmp/lr06-navigation/`。
 
+框架 v0.3.0 在 67 个历史入口之外新增 Upgrading，共 68 个入口。三语在 Installation 后展示升级指南，继续使用原有页面地址。新增入口通过 Windows Chrome 定向验收，原章节的契约继续逐批核对。 [固定章节索引](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/documentation.md)
+
 | 固定上游分组 | 固定上游入口 | 三语对应页面 | 当前状态 |
 | --- | --- | --- | --- |
 | Getting Started | `installation.md` | `getting-started/installation.md` | 对应页待逐项验收 |
+| Getting Started | `upgrading.md` | `prologue/upgrade.md` | v0.3.0 新增入口，[三语升级指南和骨架技能](laravel-rust-v030-delta.md#三语升级指南和骨架技能) |
 | Getting Started | `development.md` | `digging-deeper/artisan.md#the-dev-command` | 部分对应 |
 | Getting Started | `configuration.md` | `getting-started/configuration.md` | 对应页待逐项验收 |
 | Getting Started | `structure.md` | `getting-started/structure.md` | 对应页待逐项验收 |

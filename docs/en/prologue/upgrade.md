@@ -1,5 +1,19 @@
 # Upgrade Guide
 
+## Upgrade from a selected source revision {#source-upgrade}
+
+Record the application's current source revision and choose the OpenRust source revision to upgrade to. Prepare the target in a separate checkout. The application uses the framework under `vendor/openrust-framework/`, and the same checkout supplies its upgrade guide and `CHANGELOG.md`. Review changes from the starting revision through the target, including any intermediate migrations, and carry forward the application's enabled features and settings.
+
+With Node.js and Cargo on your PATH, run this command from the target checkout's application root to locate its documentation directory.
+
+```sh
+node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
+```
+
+Open `en/prologue/upgrade.md` in the returned directory. The `zh-Hans` and `zh-Hant` directories contain the two Chinese editions. To use a coding agent, ask it to upgrade the application to the selected revision using the `upgrading-openrust` skill. For an older checkout, copy that skill's entire directory from the target checkout into `.agents/skills/` and list it in the application's `AGENTS.md`.
+
+After applying the changes, check formatting, Clippy and tests with the intended features. Run `./artisan route:list` or `artisan.bat route:list` on Windows to inspect the application's routes before checking them over HTTP.
+
 ## Native Rust API names
 
 Update application and extension Rust calls to native names such as `with_routing`, `handle_command`, `get_facade_root`, `Db`, and `Url`. Current pre-release sources use one set of names rather than permanent camelCase aliases. Rebuild generated Rust code and custom trait implementations. JSON keys, queue payloads, event strings, CLI names, database contents, and existing template expressions keep their contracts; do not apply a text replacement to stored data. See [API naming and checks](../reference/api.md).
