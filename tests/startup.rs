@@ -426,11 +426,11 @@ async fn api_routing_and_json_follow_the_prefix_while_cors_uses_configured_paths
             response.starts_with("HTTP/1.1 404 "),
             "{missing}: {response}"
         );
-        let expected_type = if effective.is_empty() { html } else { json };
         assert!(
-            response.contains(&format!("content-type: {expected_type}")),
+            response.contains("content-type: application/json"),
             "{response}"
         );
+        let unmatched_type = if effective.is_empty() { json } else { html };
         for previous in ["/api/probe", "/env/probe", "/probe"] {
             if previous != probe {
                 let response = send("GET", previous, html, host).await;
@@ -438,7 +438,10 @@ async fn api_routing_and_json_follow_the_prefix_while_cors_uses_configured_paths
                     response.starts_with("HTTP/1.1 404 "),
                     "{previous}: {response}"
                 );
-                assert!(response.contains("content-type: text/html"), "{response}");
+                assert!(
+                    response.contains(&format!("content-type: {unmatched_type}")),
+                    "{response}"
+                );
             }
         }
         let response = send("GET", "/web-missing", json, host).await;
@@ -447,7 +450,10 @@ async fn api_routing_and_json_follow_the_prefix_while_cors_uses_configured_paths
             "{response}"
         );
         let response = send("GET", "/web-missing", html, host).await;
-        assert!(response.contains("content-type: text/html"), "{response}");
+        assert!(
+            response.contains(&format!("content-type: {unmatched_type}")),
+            "{response}"
+        );
         for (path, host) in [
             ("/api/missing", host),
             ("/sanctum/csrf-cookie", host),
@@ -470,7 +476,8 @@ async fn api_routing_and_json_follow_the_prefix_while_cors_uses_configured_paths
             };
             let response = send("OPTIONS", path, html, host).await;
             if allowed {
-                assert!(response.starts_with("HTTP/1.1 204 "), "{path}: {response}");
+                assert!(response.starts_with("HTTP/1.1 200 "), "{path}: {response}");
+                assert!(response.ends_with("\r\n\r\n"), "{path}: {response}");
             }
             assert_eq!(
                 response.contains("access-control-allow-origin:"),

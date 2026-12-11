@@ -135,7 +135,7 @@ enum Origins {
 
 enum Allowed {
     Reflect,
-    Fixed(HeaderValue),
+    Fixed(Option<HeaderValue>),
 }
 
 impl HandleCors {
@@ -209,14 +209,14 @@ impl HandleCors {
 
     fn apply(&self, request: &Request, response: &mut Response, preflight: bool) {
         let headers = &mut response.parts_mut().headers;
-        if request.method() == Method::OPTIONS {
+        if matches!(self.methods, Allowed::Reflect) {
             vary(headers, ACCESS_CONTROL_REQUEST_METHOD);
+        }
+        if matches!(self.headers, Allowed::Reflect) {
+            vary(headers, ACCESS_CONTROL_REQUEST_HEADERS);
         }
         if let Some(origin) = self.origins.allowed(request, headers) {
             headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, origin);
-        }
-        if !headers.contains_key(ACCESS_CONTROL_ALLOW_ORIGIN) {
-            return;
         }
         if self.credentials {
             headers.insert(
@@ -262,7 +262,7 @@ impl Middleware for HandleCors {
                     .headers()
                     .contains_key(ACCESS_CONTROL_REQUEST_METHOD);
             let mut response = if preflight {
-                Response::empty(StatusCode::NO_CONTENT)
+                Response::empty(StatusCode::OK)
             } else {
                 next.run(request).await
             };
@@ -364,7 +364,10 @@ impl Allowed {
         if values.iter().any(|value| value == "*") {
             return Ok(Self::Reflect);
         }
-        header_list(&values, key, valid).map(Self::Fixed)
+        if values.is_empty() {
+            return Ok(Self::Fixed(None));
+        }
+        header_list(&values, key, valid).map(|value| Self::Fixed(Some(value)))
     }
 
     fn apply(
@@ -375,24 +378,12 @@ impl Allowed {
         requested: HeaderName,
     ) {
         let value = match self {
-            Self::Fixed(value) => value.clone(),
-            Self::Reflect => {
-                let value = request
-                    .get(&requested)
-                    .map_or(HeaderValue::from_static(""), |value| {
-                        if requested == ACCESS_CONTROL_REQUEST_METHOD {
-                            let method = value.as_bytes().to_ascii_uppercase();
-                            HeaderValue::from_bytes(&method)
-                                .expect("uppercasing preserves header validity")
-                        } else {
-                            value.clone()
-                        }
-                    });
-                vary(response, requested);
-                value
-            }
+            Self::Fixed(value) => value.as_ref(),
+            Self::Reflect => request.get(requested),
         };
-        response.insert(allow, value);
+        if let Some(value) = value {
+            response.insert(allow, value.clone());
+        }
     }
 }
 

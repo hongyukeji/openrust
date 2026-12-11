@@ -556,7 +556,7 @@ Pass the original handler function to `route_is` to compare its type. Continue t
 
 ## Cross-Origin Resource Sharing (CORS)
 
-Set the paths, origins, methods and headers in `config/cors.rs`. The global `HandleCors` middleware answers matching browser preflights with an empty HTTP 204 and applies the policy to actual responses, including 404 errors. For a denied origin in a dynamic policy, the browser receives no origin grant. A single configured origin may be sent as a fixed value, which only grants that origin.
+Set the paths, origins, methods and headers in `config/cors.rs`. The global `HandleCors` middleware answers matching `OPTIONS` requests that include `Access-Control-Request-Method` with an empty HTTP 200. For a denied origin, the response omits `Access-Control-Allow-Origin`. The configured method and header rules still apply to the preflight response. CORS policy also applies to routed responses, including 404 errors.
 
 When `CORS_PATHS` is unset, `cors.paths` matches defaults, `api/*` and `sanctum/csrf-cookie`. The API route prefix and CORS paths are configured independently. If your API is mounted at `/v1`, set `CORS_PATHS=v1/*,sanctum/csrf-cookie` to allow CORS on those paths. Set `CORS_PATHS=*` to cover all paths or `CORS_PATHS=` to disable CORS. Cross-origin credentials are disabled by default. A path map can override paths by host, using numeric string keys for shared paths. Use `allowed_origins_patterns` for patterns supported by Rust's regex engine. The HTTP kernel loads and validates the policy during bootstrap. With an explicit origin allowlist, the `Origin` header must match even when the list contains one entry. Credentialed responses expose only explicitly named headers.
 

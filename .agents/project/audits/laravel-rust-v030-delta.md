@@ -78,7 +78,7 @@
 | [`512142a3`](https://github.com/laravel/rust-framework/commit/512142a38d56bb38b58f08d9849696429bcfa57a) | Add PendingRequest::redact_url and redact Slack webhook URLs | HTTP 定向已验收 | [出站 HTTP URL 脱敏](#出站-http-url-脱敏)覆盖出站事件、请求记录和 Slack 投递。 |
 | [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | 本地 Worker 消费者已验收 | [数据库领取](#worker-关停时的数据库领取)、[Redis 领取](#worker-关停时的-redis-领取)、[SQS 与 Cloud Agent 领取](#worker-关停时的-sqs-与-cloud-agent-领取)、[Beanstalkd、故障转移和自定义领取](#worker-关停时的-beanstalkd故障转移和自定义领取)均有消费者证据。发布环境继续验收。 |
 | [`e4fc068e`](https://github.com/laravel/rust-framework/commit/e4fc068eb7d8ba1f5e0b851acd5fad854f0b7927) | Inline correlated subqueries for with_exists, with_max, and with_min | WSL2 三库定向已验收 | [直接子关系的聚合投影](#直接子关系的聚合投影)与[连接表存在投影和独立加载](#连接表存在投影和独立加载)。 |
-| [`d609a97c`](https://github.com/laravel/rust-framework/commit/d609a97cc6bb2977479cc0298a2c53b45630e61e) | Cleanliness and readability pass across the framework (#944) | CORS 来源匹配已定向验收 | [CORS 单条来源名单](#cors-单条来源名单)。其他模块与预检响应契约继续核对。 |
+| [`d609a97c`](https://github.com/laravel/rust-framework/commit/d609a97cc6bb2977479cc0298a2c53b45630e61e) | Cleanliness and readability pass across the framework (#944) | CORS 来源与预检已定向验收 | [CORS 单条来源名单](#cors-单条来源名单)与 [CORS 预检响应](#cors-预检响应)。其余模块继续核对。 |
 | [`2c76f273`](https://github.com/laravel/rust-framework/commit/2c76f27360ce704e4f8b3064e70b8c52d8a9038e) | Replace sqlx with direct tokio-postgres, mysql_async, and rusqlite drivers (#956) | 缺实现 | 已定位公开 SQLx 消费者、迁移适配与三库连接入口。见[数据库接口迁移影响](#数据库接口迁移影响)。 |
 | [`73866f46`](https://github.com/laravel/rust-framework/commit/73866f4691b22aa61cc416da8e9a5d6c9fc8a580) | Polish internal database driver layer (#960) | 待核对 |  |
 | [`a8838a5a`](https://github.com/laravel/rust-framework/commit/a8838a5af5d54e794fc43c78376b9485e1f856b9) | Compile the PostgreSQL driver on Windows (#967) | 待核对 |  |
@@ -935,6 +935,12 @@ Rust 1.95.0 下由构建守卫运行 `cargo test --locked --offline -p openrust-
 WSL2 Linux x86_64、Rust 1.95.0，由构建守卫执行 `cargo test --locked --offline -p openrust-framework --test middleware_lifecycle`，7 项通过。真实 TCP GET 和 OPTIONS 验收匹配、拒绝、缺少来源、缓存区分及凭据暴露头。三语路由页在 `/` 和 `/docs/` 通过构建和浏览器核对。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/cors-origin-v030-{build,docs}.log`。
 
 实现提交 `0b9fca8c60a83955f1f19928bcd74094ca62ddca` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### CORS 预检响应
+
+基于 `3262250fd365d71255c78744a4a271459ff5c873` 对照框架发布基线 `e67594d1` 和锁定的 `tower-http 0.7.1`。匹配路径且带 `Access-Control-Request-Method` 的 `OPTIONS` 预检返回空正文 `200`。按来源策略独立决定 `Access-Control-Allow-Origin`，方法、请求头、凭据和预检缓存字段按各自配置发送。通配允许值按请求原值回显，空允许列表及缺失的可回显请求头省略对应响应头。预检和普通响应按来源策略及回显配置设置 `Vary`，保留路由及语言的缓存维度。 [固定上游预检分支](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/http/middleware/cors.rs#L182) · [锁定依赖的响应构造](https://docs.rs/tower-http/0.7.1/src/tower_http/cors/mod.rs.html#805)
+
+WSL2 Linux x86_64、Rust 1.95.0，通过构建守卫执行 `cargo test --locked --offline -p openrust-framework -p openrust --test middleware_lifecycle --test startup`，7 项框架测试和 28 项骨架测试通过。真实 TCP 覆盖允许及拒绝来源、空允许列表、通配请求头、主机和编码路径、普通 `OPTIONS` 的路由 `Allow` 头，以及跳过回调。骨架测试更新了已有空 API 前缀的 JSON 404 断言。三语路由页在 `/` 与 `/docs/` 的 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/cors-preflight-v030-{build,docs}.log`。
 
 ## 应用骨架发布差异
 

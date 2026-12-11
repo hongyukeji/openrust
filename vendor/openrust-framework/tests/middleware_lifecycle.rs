@@ -109,7 +109,7 @@ async fn cors_uses_host_paths_and_wraps_real_http_errors() {
     kernel.bootstrap().await.unwrap();
     let (address, server) = listen(Arc::new(kernel)).await;
     let preflight = send(address, "OPTIONS /api/missing HTTP/1.1\r\nHost: app.test\r\nOrigin: https://nested.dev.apps.test\r\nAccess-Control-Request-Method: POST\r\nAccess-Control-Request-Headers: X-Token\r\nConnection: close\r\n\r\n").await;
-    assert!(preflight.starts_with("HTTP/1.1 204 "));
+    assert!(preflight.starts_with("HTTP/1.1 200 "));
     assert!(preflight.ends_with("\r\n\r\n"));
     for header in [
         "access-control-allow-origin: https://nested.dev.apps.test",
@@ -117,14 +117,22 @@ async fn cors_uses_host_paths_and_wraps_real_http_errors() {
         "access-control-allow-methods: POST, GET",
         "access-control-allow-headers: X-Token",
         "access-control-max-age: 600",
-        "vary: access-control-request-method",
         "vary: access-control-request-headers",
     ] {
         assert!(preflight.contains(header), "{preflight}");
     }
     let denied = send(address, "OPTIONS /api/missing HTTP/1.1\r\nHost: app.test\r\nOrigin: https://apps.test.evil.test\r\nAccess-Control-Request-Method: POST\r\nConnection: close\r\n\r\n").await;
-    assert!(denied.starts_with("HTTP/1.1 204 "));
-    assert!(!denied.contains("access-control-allow-"));
+    assert!(denied.starts_with("HTTP/1.1 200 "));
+    assert!(!denied.contains("access-control-allow-origin:"));
+    assert!(!denied.contains("access-control-allow-headers:"));
+    for header in [
+        "access-control-allow-credentials: true",
+        "access-control-allow-methods: POST, GET",
+        "access-control-max-age: 600",
+        "vary: access-control-request-headers",
+    ] {
+        assert!(denied.contains(header), "{denied}");
+    }
     let error = send(address, "GET /api/missing HTTP/1.1\r\nHost: app.test\r\nAccept: application/json\r\nOrigin: https://preview42.test\r\nConnection: close\r\n\r\n").await;
     assert!(error.starts_with("HTTP/1.1 404 "));
     assert!(error.contains("access-control-allow-origin: https://preview42.test"));
@@ -136,23 +144,29 @@ async fn cors_uses_host_paths_and_wraps_real_http_errors() {
     );
     let plain_options = send(address, "OPTIONS /api/data HTTP/1.1\r\nHost: app.test\r\nOrigin: https://client.test\r\nConnection: close\r\n\r\n").await;
     assert!(
-        !plain_options.starts_with("HTTP/1.1 204 "),
+        plain_options.starts_with("HTTP/1.1 200 "),
         "{plain_options}"
     );
-    assert!(plain_options.contains("vary: access-control-request-method"));
+    assert!(
+        plain_options.contains("\r\nallow: GET, HEAD\r\n"),
+        "{plain_options}"
+    );
+    assert!(plain_options.contains("vary: access-control-request-headers"));
+    assert!(!plain_options.contains("access-control-allow-methods:"));
     let existing = send(address, "GET /api/data HTTP/1.1\r\nHost: app.test\r\nOrigin: https://client.test\r\nConnection: close\r\n\r\n").await;
     assert!(existing.starts_with("HTTP/1.1 200 "));
-    assert_eq!(existing.matches("\r\nvary: ").count(), 2, "{existing}");
+    assert_eq!(existing.matches("\r\nvary: ").count(), 3, "{existing}");
     assert!(existing.contains("vary: Accept-Encoding, Origin"));
     assert!(existing.contains("\r\nvary: Accept-Language\r\n"));
+    assert!(existing.contains("\r\nvary: access-control-request-headers\r\n"));
     let other_host = send(address, "GET /api/data HTTP/1.1\r\nHost: restricted.test:9000\r\nOrigin: https://client.test\r\nConnection: close\r\n\r\n").await;
     assert!(other_host.starts_with("HTTP/1.1 200 "));
     assert!(!other_host.contains("access-control-allow-origin"));
     let host_match = send(address, "OPTIONS /private/endpoint HTTP/1.1\r\nHost: restricted.test:9000\r\nOrigin: https://client.test\r\nAccess-Control-Request-Method: POST\r\nConnection: close\r\n\r\n").await;
-    assert!(host_match.starts_with("HTTP/1.1 204 "));
+    assert!(host_match.starts_with("HTTP/1.1 200 "));
     assert!(host_match.contains("access-control-allow-origin: https://client.test"));
     let encoded_path = send(address, "OPTIONS /caf%C3%A9/menu HTTP/1.1\r\nHost: restricted.test:9000\r\nOrigin: https://client.test\r\nAccess-Control-Request-Method: GET\r\nConnection: close\r\n\r\n").await;
-    assert!(encoded_path.starts_with("HTTP/1.1 204 "), "{encoded_path}");
+    assert!(encoded_path.starts_with("HTTP/1.1 200 "), "{encoded_path}");
     assert!(encoded_path.contains("access-control-allow-origin: https://client.test"));
 
     let callbacks = Arc::new(AtomicUsize::new(0));
@@ -210,7 +224,7 @@ async fn cors_checks_a_single_origin_on_preflight_and_routed_responses() {
 
     for (method, expected_status, extra) in [
         ("GET", "200", ""),
-        ("OPTIONS", "204", "Access-Control-Request-Method: GET\r\n"),
+        ("OPTIONS", "200", "Access-Control-Request-Method: GET\r\n"),
     ] {
         for (origin, allowed) in [
             ("Origin: https://client.test\r\n", true),
@@ -291,8 +305,10 @@ async fn cors_skip_callbacks_apply_only_to_the_configured_application() {
     assert_eq!(passed.matches("\r\nvary: ").count(), 1, "{passed}");
     assert!(passed.contains("\r\nvary: Accept-Language\r\n"));
     let intercepted = send(ordinary, preflight).await;
-    assert!(intercepted.starts_with("HTTP/1.1 204 "), "{intercepted}");
+    assert!(intercepted.starts_with("HTTP/1.1 200 "), "{intercepted}");
     assert!(intercepted.contains("access-control-allow-origin: *"));
+    assert!(!intercepted.contains("access-control-allow-methods:"));
+    assert!(!intercepted.contains("access-control-allow-headers:"));
 
     let actual = "GET /api/data HTTP/1.1\r\nHost: app.test\r\nOrigin: https://client.test\r\nConnection: close\r\n";
     let passed = send(skipped, &format!("{actual}X-Skip-Cors: 1\r\n\r\n")).await;
