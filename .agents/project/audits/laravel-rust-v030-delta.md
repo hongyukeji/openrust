@@ -604,6 +604,8 @@ WSL2 Linux x86_64、Rust 1.95.0、Docker PostgreSQL 18。构建守卫执行 `car
 
 WSL2 Linux x86_64、Rust 1.95.0，在构建守卫中执行 `cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers --test testing_postgres_slots`。Docker PostgreSQL 18 对照查询确认预备语句在新增列后返回 `0A000`。实际连接池使用另一连接执行 DDL，原连接的首次 `select_one` 与后续 `select` 均能读取新增列。固定测试事务的普通查询和游标保留 `0A000`，后续查询恢复。三套测试零失败，包含 SQLite、Docker MySQL 和 PostgreSQL Artisan，pgvector、MariaDB 向量和 PgBouncer 使用前序专项验收记录。三语站点构建和两种部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-rolling-plan-v030`。
 
+实现提交 `81d6be9ae00fcff29a0c698946ce14afbdf473e1` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ### PostgreSQL 多义绑定和 MariaDB 空向量
 
 以 `7ac3d4a4b16d5ec20c00009c77282f8df6da9991` 为基准核对 `4e628c2e` 的参数推断和 MariaDB 缓存差异。历史 `origin/v0.x` 没有同类查询模板实现。SQLx 的文本、ULID、JSON 和向量参数由 SQL 上下文推断。原生 PostgreSQL 连线的 JSON 改用推断类型，向量结果共用已有的二进制解码。MariaDB 当前用相同语句和参数类型绑定具体向量和 NULL，服务端统计确认复用缓存。
