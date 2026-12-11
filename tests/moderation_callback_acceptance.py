@@ -24,6 +24,12 @@ OTHER = "casec_fixture_other_account"
 SECRETS = (OLD, CURRENT, OTHER)
 
 
+def scratch_directory():
+    project_tmp = (ROOT / "target/tmp").resolve()
+    scratch = Path(os.environ.get("TMPDIR", project_tmp)).resolve()
+    return scratch if scratch.is_relative_to(project_tmp) else project_tmp
+
+
 def callback_header(body, key, timestamp=None):
     timestamp = str(int(time.time()) if timestamp is None else timestamp)
     digest = hmac.new(key.encode(), timestamp.encode() + b"." + body, hashlib.sha256).hexdigest()
@@ -125,7 +131,7 @@ def exercise(binary, driver, url, root):
             for body, signatures in negatives:
                 post(body, *signatures, status=500)
             post(raw, old_signature, status=500, other=True)
-            post(b"x" * 2049, status=400)
+            post(b"x" * 2049, status=413)
             assert sql("SELECT COUNT(*) FROM webhook_calls") == "3"
             assert sql("SELECT COUNT(*) FROM jobs") == "3"
         finally:
@@ -170,6 +176,6 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     args = parser.parse_args()
     driver, url = DATABASE["database_settings"]()
-    with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="moderation-callback-") as directory:
+    with tempfile.TemporaryDirectory(dir=scratch_directory(), prefix="moderation-callback-") as directory:
         exercise(args.binary.resolve(), driver, url, Path(directory))
     print(f"{driver}: Sightengine HTTP 验签、缓存、轮换和 Webhook Worker 接收通过")

@@ -1,3 +1,6 @@
+// 内容审核的共享 HTTP 夹具有多个深层数据库和队列异步调用。
+#![recursion_limit = "256"]
+
 #[path = "../config_app.rs"]
 mod app;
 #[path = "../../../config/mod.rs"]

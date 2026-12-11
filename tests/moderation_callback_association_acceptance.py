@@ -590,7 +590,7 @@ if __name__ == "__main__":
         parser.error("迟到或清理回调夹具单独使用 Sightengine")
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory(
-            dir=ROOT / "target/tmp", prefix="moderation-callback-association-")))
+            dir=CALLBACK["scratch_directory"](), prefix="moderation-callback-association-")))
         env, storage = stack.enter_context(VIDEO["VIDEO"]["OBJECTS"]["TOPOLOGY"]["object_storage"](True))
         recovery = redis_fixture(stack, root, args.redis_server) if args.redis_recovery else None
         exercise(args.binary.resolve(), driver, url, root, env, storage, mode,
