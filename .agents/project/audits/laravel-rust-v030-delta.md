@@ -604,6 +604,8 @@ WSL2 Linux x86_64、Rust 1.95.0、Docker PostgreSQL 18。构建守卫执行 `car
 
 WSL2 Linux x86_64、Rust 1.95.0，`cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers --no-run` 构建后执行两个测试程序，共 15 项通过。Docker PostgreSQL 18 与 pgvector 0.8.2 覆盖缓存和无缓存原生连接的枚举、citext、CHAR、JSON、JSONB 和向量实际读写，另跑 PostgreSQL Artisan、SQLite 与 Docker MySQL 回归。MariaDB 11.8.10 读取具体向量与 NULL，并实测 `Com_stmt_prepare` 不增加。三语内容和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/polymorphic-db-v030`。SQLx 字符串推断到需要二进制编码的扩展类型仍待逐项核对，包括原始字符串的 inet 和 UUID 语境。
 
+实现提交 `83f40dd0c624552011dd105eb0ec68279d2e57cf` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
