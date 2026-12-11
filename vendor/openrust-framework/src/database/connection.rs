@@ -675,6 +675,9 @@ async fn compile_postgres_positional(
 
 impl PhysicalConnection {
     pub(super) async fn clear_postgres_statements(&mut self) -> DatabaseResult<()> {
+        if let Self::NativePostgres(lease) = self {
+            return lease.clear_statements();
+        }
         let Self::Postgres(lease, _) = self else {
             return Ok(());
         };

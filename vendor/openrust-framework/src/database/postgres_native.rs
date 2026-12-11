@@ -10,7 +10,7 @@ use bytes::{Buf as _, BytesMut};
 use futures_util::{TryStreamExt as _, stream::BoxStream};
 use indexmap::IndexMap;
 use tokio::{
-    sync::{OwnedSemaphorePermit, Semaphore},
+    sync::{OwnedSemaphorePermit, RwLock, Semaphore},
     task::JoinHandle,
 };
 use tokio_postgres::{
@@ -22,6 +22,7 @@ use super::{
     DatabaseError, DatabaseResult, Row, Value,
     connection::{StatementResult, TransactionCommand},
     connection_pools::{CHECKOUT_PING_TIMEOUT, PoolLifetime},
+    test_postgres::PostgresTestOwner,
     typed_query::template::DriverRow,
 };
 
@@ -40,6 +41,8 @@ struct PoolState {
     lifetime: PoolLifetime,
     init_sql: Arc<[String]>,
     cache_capacity: usize,
+    test_owner: Option<Weak<PostgresTestOwner>>,
+    sessions: Arc<RwLock<()>>,
     reaper: Once,
 }
 
@@ -131,8 +134,17 @@ impl Pool {
             lifetime,
             init_sql,
             cache_capacity,
+            test_owner: None,
+            sessions: Arc::default(),
             reaper: Once::new(),
         }))
+    }
+
+    pub(super) fn with_test_owner(mut self, owner: &Arc<PostgresTestOwner>) -> Self {
+        Arc::get_mut(&mut self.0)
+            .expect("测试库连接池尚未共享")
+            .test_owner = Some(Arc::downgrade(owner));
+        self
     }
 
     pub(super) fn retire(&self) {
@@ -142,6 +154,10 @@ impl Pool {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
+    }
+
+    pub(super) async fn wait_closed(&self) {
+        let _sessions = self.0.sessions.write().await;
     }
 
     pub(super) async fn acquire(&self) -> DatabaseResult<Lease> {
@@ -172,11 +188,7 @@ impl Pool {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .pop();
                 let Some(idle) = idle else {
-                    break self
-                        .0
-                        .connect()
-                        .await
-                        .map_err(|source| error("connect", source))?;
+                    break self.0.connect().await?;
                 };
                 if let Some(session) = idle.check(self.0.lifetime).await {
                     break session;
@@ -217,29 +229,48 @@ async fn reap_idle(pool: Weak<PoolState>, interval: Duration) {
 }
 
 impl PoolState {
-    async fn connect(&self) -> Result<Session, tokio_postgres::Error> {
+    async fn connect(&self) -> DatabaseResult<Session> {
+        let session_guard = self.sessions.clone().read_owned().await;
+        if self.permits.is_closed() {
+            return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+        }
         let session = match &self.tls {
-            Tls::Disabled => connect_with(&self.config, NoTls).await,
-            Tls::Enabled(tls) => connect_with(&self.config, tls.clone()).await,
+            Tls::Disabled => connect_with(&self.config, NoTls, session_guard).await,
+            Tls::Enabled(tls) => connect_with(&self.config, tls.clone(), session_guard).await,
             Tls::Allow(tls) => {
                 let mut plain = self.config.clone();
                 plain.ssl_mode(tokio_postgres::config::SslMode::Disable);
-                match connect_with(&plain, NoTls).await {
+                let session_guard = Arc::new(session_guard);
+                match connect_with(&plain, NoTls, session_guard.clone()).await {
                     Err(error) if error.code() == Some(&tokio_postgres::error::SqlState::INVALID_AUTHORIZATION_SPECIFICATION) => {
-                        connect_with(&self.config, tls.clone()).await
+                        connect_with(&self.config, tls.clone(), session_guard).await
                     }
                     result => result,
                 }
             }
-        }?;
+        }.map_err(|source| error("connect", source))?;
+        if let Some(owner) = &self.test_owner {
+            let owner = owner
+                .upgrade()
+                .ok_or_else(|| DatabaseError::driver("connect")(sqlx::Error::PoolClosed))?;
+            owner.verify_native(&session.client).await?;
+        }
         for sql in &*self.init_sql {
-            session.client.batch_execute(sql).await?;
+            session
+                .client
+                .batch_execute(sql)
+                .await
+                .map_err(|source| error("connect", source))?;
         }
         Ok(session)
     }
 }
 
-async fn connect_with<T>(config: &Config, tls: T) -> Result<Session, tokio_postgres::Error>
+async fn connect_with<T>(
+    config: &Config,
+    tls: T,
+    session_guard: impl Send + 'static,
+) -> Result<Session, tokio_postgres::Error>
 where
     T: tokio_postgres::tls::MakeTlsConnect<tokio_postgres::Socket> + Send + 'static,
     T::Stream: Send + 'static,
@@ -249,6 +280,7 @@ where
     let (client, connection) = config.connect(tls).await?;
     let task = tokio::spawn(async move {
         let _ = connection.await;
+        drop(session_guard);
     });
     Ok(Session {
         client,
@@ -297,6 +329,12 @@ impl Drop for Lease {
 }
 
 impl Lease {
+    pub(super) fn clear_statements(&mut self) -> DatabaseResult<()> {
+        self.start()?.statements.clear();
+        self.dirty = false;
+        Ok(())
+    }
+
     fn start(&mut self) -> DatabaseResult<&mut Session> {
         if self.dirty {
             return Err(DatabaseError::TransactionInterrupted);
@@ -524,7 +562,7 @@ impl Session {
     }
 }
 
-fn invalid_cached_plan(error: &tokio_postgres::Error) -> bool {
+pub(super) fn invalid_cached_plan(error: &tokio_postgres::Error) -> bool {
     error.as_db_error().is_some_and(|error| {
         matches!(
             (error.code().code(), error.routine()),

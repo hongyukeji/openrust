@@ -153,24 +153,38 @@ fn assert_seed_calls(root: &Path, count: usize) {
 #[tokio::test]
 async fn postgres_test_transaction_recovers_from_stale_statement_plans() {
     let Some(url) = postgres_url() else { return };
+    let separator = if url.contains('?') { '&' } else { '?' };
+    for native in [false, true] {
+        let url = format!("{url}{separator}native_driver={native}");
+        exercise_postgres_test_transaction(&url, native).await;
+    }
+}
+
+async fn exercise_postgres_test_transaction(url: &str, native: bool) {
     let root = tempfile::tempdir().unwrap();
     let database = __with_application(
-        fixture(root.path(), &url, MIGRATIONS).create().unwrap(),
+        fixture(root.path(), url, MIGRATIONS).create().unwrap(),
         "postgres_stale_statement",
-        async |app| {
-            fn assert_stale(error: DatabaseError) {
-                match error {
-                    DatabaseError::Driver {
-                        source: sqlx::Error::Database(error),
-                        ..
-                    } => {
-                        assert_eq!(error.code().as_deref(), Some("0A000"), "{error}");
-                    }
-                    error => panic!("预期收到 PostgreSQL 失效计划错误，实际为 {error:?}"),
+        async move |app| {
+            let assert_stale = |error: DatabaseError| match error {
+                DatabaseError::Driver {
+                    source: sqlx::Error::Database(error),
+                    ..
+                } if !native => {
+                    assert_eq!(error.code().as_deref(), Some("0A000"), "{error}");
                 }
-            }
+                DatabaseError::Postgres { source, .. } if native => {
+                    assert_eq!(
+                        source.code().map(|code| code.code()),
+                        Some("0A000"),
+                        "{source}"
+                    );
+                }
+                error => panic!("预期收到 PostgreSQL 失效计划错误，实际为 {error:?}"),
+            };
 
             let db = connection(&app);
+            assert_eq!(db.typed::<sqlx::Postgres>().is_err(), native);
             const TYPED: &str = "SELECT * FROM slot_items";
             const ORDINARY: &str = "SELECT * FROM slot_items ORDER BY id";
             assert_eq!(db.query(TYPED).select().await.unwrap().len(), 1);
@@ -207,11 +221,17 @@ async fn postgres_test_transaction_recovers_from_stale_statement_plans() {
             let row = cursor.try_next().await.unwrap().unwrap();
             assert!(row.try_get::<bool>("active").unwrap());
             assert!(cursor.try_next().await.unwrap().is_none());
+            drop(cursor);
+
+            assert!(db.query("SELECT 1 / 0").select().await.is_err());
+            MakesHttpRequests::get(&app, "/items")
+                .await
+                .assert_json_exact(1);
             db.get_database_name().to_owned()
         },
     )
     .await;
-    cleanup(&url, &database).await;
+    cleanup(url, &database).await;
 }
 
 async fn raw_slot(url: &str, database: &str) -> PgConnection {

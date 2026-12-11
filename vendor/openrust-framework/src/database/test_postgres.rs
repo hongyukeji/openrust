@@ -11,17 +11,42 @@ use sqlx::{
     ConnectOptions as _, Connection as _, PgConnection, PgPool, postgres::PgConnectOptions,
 };
 
-use super::test_owners::TestDatabaseReopen;
+use super::{DatabaseError, DatabaseResult, postgres_native, test_owners::TestDatabaseReopen};
 
 const MANAGEMENT_TIMEOUT: Duration = Duration::from_secs(5);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
+const CURRENT_IDENTITY: &str =
+    "SELECT datname, oid::bigint, pg_catalog.shobj_description(oid, 'pg_database')
+     FROM pg_catalog.pg_database WHERE datname = pg_catalog.current_database()";
+const INVALID_IDENTITY: &str = "PostgreSQL 测试库所有权校验失败";
+
+pub(super) enum TestPool {
+    Sqlx(PgPool),
+    Native(postgres_native::Pool),
+}
+
+impl TestPool {
+    fn retire(&self) {
+        match self {
+            Self::Sqlx(pool) => drop(pool.close()),
+            Self::Native(pool) => pool.retire(),
+        }
+    }
+
+    async fn close(&self) {
+        match self {
+            Self::Sqlx(pool) => pool.close().await,
+            Self::Native(pool) => pool.wait_closed().await,
+        }
+    }
+}
 
 pub(crate) struct PostgresTestOwner {
     name: String,
     oid: i64,
     marker: String,
     active: AtomicBool,
-    pools: Mutex<Vec<PgPool>>,
+    pools: Mutex<Vec<TestPool>>,
 }
 
 impl PostgresTestOwner {
@@ -33,19 +58,19 @@ impl PostgresTestOwner {
         self.active() && self.name == name
     }
 
-    pub(super) fn attach(&self, pool: &PgPool) {
+    pub(super) fn attach(&self, pool: TestPool) {
         let mut pools = self
             .pools
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.active() {
-            pools.push(pool.clone());
+            pools.push(pool);
         } else {
-            drop(pool.close());
+            pool.retire();
         }
     }
 
-    fn deactivate(&self) -> Vec<PgPool> {
+    fn deactivate(&self) -> Vec<TestPool> {
         self.active.store(false, Ordering::Release);
         let mut pools = self
             .pools
@@ -53,7 +78,7 @@ impl PostgresTestOwner {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let pools = std::mem::take(&mut *pools);
         for pool in &pools {
-            drop(pool.close());
+            pool.retire();
         }
         pools
     }
@@ -62,19 +87,39 @@ impl PostgresTestOwner {
         &self,
         connection: &mut PgConnection,
     ) -> Result<(), sqlx::Error> {
-        let rejected = || sqlx::Error::Protocol("PostgreSQL 测试库所有权校验失败".into());
-        let (name, oid, marker): (String, i64, Option<String>) = sqlx::query_as(
-            "SELECT datname, oid::bigint, pg_catalog.shobj_description(oid, 'pg_database')
-             FROM pg_catalog.pg_database WHERE datname = pg_catalog.current_database()",
-        )
-        .fetch_one(connection)
-        .await
-        .map_err(|_| rejected())?;
-        if !self.owns_database(&name) || oid != self.oid || marker.as_deref() != Some(&self.marker)
-        {
+        let rejected = || sqlx::Error::Protocol(INVALID_IDENTITY.into());
+        let (name, oid, marker): (String, i64, Option<String>) = sqlx::query_as(CURRENT_IDENTITY)
+            .fetch_one(connection)
+            .await
+            .map_err(|_| rejected())?;
+        if !self.matches_identity(&name, oid, marker.as_deref()) {
             return Err(rejected());
         }
         Ok(())
+    }
+
+    pub(super) async fn verify_native(
+        &self,
+        client: &tokio_postgres::Client,
+    ) -> DatabaseResult<()> {
+        let identity = async {
+            let row = client.query_one(CURRENT_IDENTITY, &[]).await?;
+            Ok::<_, tokio_postgres::Error>(self.matches_identity(
+                row.try_get(0)?,
+                row.try_get(1)?,
+                row.try_get(2)?,
+            ))
+        }
+        .await;
+        if identity.is_ok_and(|valid| valid) {
+            Ok(())
+        } else {
+            Err(DatabaseError::InvalidConfiguration(INVALID_IDENTITY))
+        }
+    }
+
+    fn matches_identity(&self, name: &str, oid: i64, marker: Option<&str>) -> bool {
+        self.owns_database(name) && self.oid == oid && marker == Some(&self.marker)
     }
 }
 
@@ -276,10 +321,10 @@ async fn identity(
     .map_err(|_| failure(name, "无法核验所有权标记"))
 }
 
-async fn close_pools(name: &str, pools: Vec<PgPool>) -> io::Result<()> {
+async fn close_pools(name: &str, pools: Vec<TestPool>) -> io::Result<()> {
     tokio::time::timeout(
         CLOSE_TIMEOUT,
-        futures_util::future::join_all(pools.iter().map(PgPool::close)),
+        futures_util::future::join_all(pools.iter().map(TestPool::close)),
     )
     .await
     .map_err(|_| failure(name, "尚有测试连接"))?;
@@ -289,7 +334,7 @@ async fn close_pools(name: &str, pools: Vec<PgPool>) -> io::Result<()> {
 async fn cleanup(
     mut admin: PgConnection,
     owner: &PostgresTestOwner,
-    pools: Vec<PgPool>,
+    pools: Vec<TestPool>,
 ) -> io::Result<()> {
     close_pools(&owner.name, pools).await?;
     let identity = identity(&mut admin, &owner.name).await?;

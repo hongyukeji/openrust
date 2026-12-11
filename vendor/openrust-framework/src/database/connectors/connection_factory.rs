@@ -22,7 +22,7 @@ use super::super::{
     schema::{SqliteJsonTypes, TableOptions},
     test_mysql::MySqlTestOwner,
     test_owners::ServerTestOwner,
-    test_postgres::PostgresTestOwner,
+    test_postgres::{PostgresTestOwner, TestPool as PostgresTestPool},
 };
 
 /// Creates logical connections from configuration and driver connectors.
@@ -479,7 +479,7 @@ fn postgres(
     let lifetime = config.pool_lifetime()?;
     let init_sql = config.init_sql()?;
     let preparation = PostgresPreparation::from_config(config)?;
-    if preparation.native && owner.is_none() {
+    if preparation.native {
         let (sslmode, tls) = super::super::postgres_native::Tls::new(
             postgres_ssl_mode(config)?,
             postgres_ssl_ca(config, root)?.as_deref(),
@@ -499,18 +499,20 @@ fn postgres(
             .dbname(&database)
             .options(format!("-c search_path={path}"))
             .ssl_mode(sslmode);
-        return Ok((
-            database,
-            Pool::NativePostgres(super::super::postgres_native::Pool::new(
-                native,
-                tls,
-                max,
-                timeout,
-                lifetime,
-                init_sql,
-                preparation.cache_capacity,
-            )),
-        ));
+        let mut pool = super::super::postgres_native::Pool::new(
+            native,
+            tls,
+            max,
+            timeout,
+            lifetime,
+            init_sql,
+            preparation.cache_capacity,
+        );
+        if let Some(owner) = owner {
+            pool = pool.with_test_owner(owner);
+            owner.attach(PostgresTestPool::Native(pool.clone()));
+        }
+        return Ok((database, Pool::NativePostgres(pool)));
     }
     let options = postgres_connect_options(config, root, &preparation)?;
     let active_owner = owner.cloned();
@@ -549,7 +551,7 @@ fn postgres(
     }
     let pool = pool.connect_lazy_with(options);
     if let Some(owner) = owner {
-        owner.attach(&pool);
+        owner.attach(PostgresTestPool::Sqlx(pool.clone()));
     }
     Ok((database, Pool::Postgres(pool, preparation.emulate)))
 }

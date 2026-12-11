@@ -335,7 +335,10 @@ impl QueryPhysical {
 
     pub(super) async fn begin_postgres_test_statement(&mut self) -> DatabaseResult<bool> {
         if !matches!(self, Self::Scoped { .. })
-            || !matches!(&**self, PhysicalConnection::Postgres(_, _))
+            || !matches!(
+                &**self,
+                PhysicalConnection::Postgres(..) | PhysicalConnection::NativePostgres(_)
+            )
         {
             return Ok(false);
         }
@@ -358,8 +361,16 @@ impl QueryPhysical {
         } else {
             TransactionCommand::RollBack
         };
-        let stale_plan = matches!(&result, Err(DatabaseError::Driver { source: sqlx::Error::Database(error), .. })
-            if matches!(error.code().as_deref(), Some("0A000" | "26000")));
+        let stale_plan = match &result {
+            Err(DatabaseError::Driver {
+                source: sqlx::Error::Database(error),
+                ..
+            }) => matches!(error.code().as_deref(), Some("0A000" | "26000")),
+            Err(DatabaseError::Postgres { source, .. }) => {
+                super::postgres_native::invalid_cached_plan(source)
+            }
+            _ => false,
+        };
         let recovered = async {
             self.control("finish PostgreSQL test statement", command)
                 .await?;
@@ -395,7 +406,9 @@ impl QueryPhysical {
                     .any(|allowed| verb.eq_ignore_ascii_case(allowed));
             let postgres_alter_table = matches!(
                 physical.as_ref(),
-                Some(PhysicalConnection::Postgres(_, false))
+                Some(
+                    PhysicalConnection::Postgres(_, false) | PhysicalConnection::NativePostgres(_)
+                )
             ) && verb.eq_ignore_ascii_case("ALTER")
                 && words
                     .next()

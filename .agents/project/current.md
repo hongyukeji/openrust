@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-12，原生 PostgreSQL 固定测试事务通过 HTTP、普通和类型化游标、测试库所有权及槽位回收验收。默认驱动切换与测试库管理连接仍在数据库驱动迁移范围。 [固定测试事务验收](audits/laravel-rust-v030-delta.md#postgresql-原生固定测试事务)
+
 2026-12-12，PostgreSQL 预备语句配置优先级通过真实数据库、Artisan、PgBouncer 事务池和三语文档验收。 [配置验收](audits/laravel-rust-v030-delta.md#postgresql-预备语句配置优先级)
 
 2026-12-12，Sightengine 本地回调在当前框架源码上完成三库复验。验签、凭据轮换、独立 Worker、提前通知和原任务查单通过。真实供应商回调继续归 CM-04。 [内容审核回调复验](audits/laravel-rust-v030-delta.md#内容审核回调消费者复验)
@@ -12,7 +14,7 @@
 
 2026-12-12，Webhook 客户端九份迁移已使用 `&mut Transaction`。三库 Artisan、独立迁移入口、资源发布重编、接收 HTTP 和 Worker 及三语文档均通过。 [客户端事务迁移验收](audits/laravel-rust-v030-delta.md#webhook-客户端的-transaction-迁移)
 
-2026-12-12，PostgreSQL 原生预备语句缓存可按连接显式启用。真实 PostgreSQL、独立 Artisan、三库回归及三语文档验收通过。默认驱动切换和固定测试事务仍归数据库驱动迁移。 [原生缓存验收](audits/laravel-rust-v030-delta.md#postgresql-原生预备语句缓存)
+2026-12-12，PostgreSQL 原生预备语句缓存可按连接显式启用。真实 PostgreSQL、独立 Artisan、三库回归及三语文档验收通过。 [原生缓存验收](audits/laravel-rust-v030-delta.md#postgresql-原生预备语句缓存)
 
 2026-12-12，PostgreSQL 预备语句释放后的恢复已通过真实数据库验证。事务外在原连接重新预备，事务内保留 `26000`，显式回滚后恢复查询。 [预备语句验收](audits/laravel-rust-v030-delta.md#postgresql-预备语句释放后的恢复)
 
