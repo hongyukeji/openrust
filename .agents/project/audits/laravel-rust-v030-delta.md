@@ -666,6 +666,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test stream_response_scope --test native_streamed_response --test native_event_stream --no-run`，由构建守卫运行 8 项测试。两种响应都通过真实 HTTP/1.1 连接断开和框架传输入口丢弃未读取正文，覆盖正在等待的生产者被释放、独立发送端收到关闭信号和关闭后发送失败。正常传输、请求作用域、异常报告和 SSE 事件回归通过。三语文档构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/stream-cancellation-v030`。服务关停、强制截止及饱和通道组合另行核对。
 
+实现提交 `b2162196c754115c126794d6b0a7d462bf79f2f4` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
