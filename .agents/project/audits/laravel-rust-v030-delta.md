@@ -774,6 +774,8 @@ Node 24.15.0、npm 11.12.1 和 Rust 1.95.0／WSL2 Linux x86_64，框架默认 fe
 
 Rust 1.95.0／WSL2 Linux x86_64 以框架默认 feature 执行 `cargo test --locked --offline -p openrust-framework --test database_schema --no-run`。独立 Docker PostgreSQL 18.7 通过 `postgres_ulid_columns_support_text_index_lookups`，使用 Schema Builder 建表，核对普通、带宽度、外键和多态 ULID 的实际列类型，以及普通 `char`。实测主键读写、合法及无效外键，并用绑定为文本的 ULID 执行 `EXPLAIN`，主键和唯一索引均出现 `Index Cond`。Docker MySQL 8.4.13 的 `mysql_configures_ulid_and_foreign_ulid_lengths` 与 SQLite 的 `morph_columns_follow_the_current_app_and_keep_the_composite_index` 通过。三语站点构建及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/schema-ulid-v030`。发布组合随 REL-V01 验收。
 
+实现提交 `528dbe56016dd245da53900685a42d4e0fdb802f` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
