@@ -766,6 +766,8 @@ Rust 1.95.0／WSL2 Linux x86_64、框架默认 feature，执行 `cargo test --lo
 
 Node 24.15.0、npm 11.12.1 和 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature。`npm ci`、`cargo test --locked --offline -p openrust --test dev_commands --no-run` 及该套件五项通过。`cargo build --locked --offline -p openrust --bin main` 通过。以隔离应用目录运行实际 `npm run dev`，Cargo 入口使用隔离源码快照的 manifest，SQLite 通过实际 Artisan 迁移初始化。HTTP `/up` 和 Vite `/@vite/client` 返回 200，逐次编辑监听目录下的 Rust 迁移和 SQL Schema 文件，两次均核实 HTTP 与 Worker PID 更换，Vite 保持同一端点，退出后两个 Rust 进程均回收。此用例验证文件事件和实际进程重启。WSL 的 Windows 挂载盘未传递默认文件事件，开启 `CHOKIDAR_USEPOLLING=1` 后通过。三语站点构建及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/npm-dev-v030`。原生 macOS 和 Windows 随平台验收。
 
+实现提交 `0a589359cf4892fb2091998d3ccceffa1c827a46` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
