@@ -4,6 +4,8 @@
 
 Import the `openrust::str::Str` trait or the application prelude to use string helpers directly on `str` and `String`. The native methods count Unicode scalar values for character limits, masking and padding. Slugs keep Unicode letters and digits, and pluralization follows English rules for the last word of a name.
 
+Native inflection keeps acronyms together. For example, `"UserID".plural()` returns `"UserIDs"` and `"PhotoURLs".singular()` returns `"PhotoURL"`. With native `word_wrap`, indentation and repeated spaces do not introduce empty lines. For example, `"two  spaces".word_wrap(3)` returns `"two\n spaces"`.
+
 ```rust
 use openrust::str::Str;
 

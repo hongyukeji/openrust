@@ -277,7 +277,7 @@ impl Str for str {
                 for (index, word) in line.split(' ').enumerate() {
                     let word_length = word.chars().count();
                     if index > 0 {
-                        if length + 1 + word_length > width {
+                        if length > 0 && length + 1 + word_length > width {
                             wrapped.push('\n');
                             length = 0;
                         } else {
@@ -363,26 +363,55 @@ fn delimited(value: &str, delimiter: char) -> String {
 }
 
 fn inflect(value: &str, count: isize) -> String {
-    let start = value
+    let word_start = value
         .char_indices()
         .rev()
         .find(|(_, character)| !character.is_alphabetic())
         .map_or(0, |(index, character)| index + character.len_utf8());
-    let word = &value[start..];
-    let start = if word.chars().any(char::is_lowercase) {
-        word.char_indices()
-            .rev()
-            .find(|(_, character)| character.is_uppercase())
-            .map_or(start, |(index, _)| start + index)
-    } else {
-        start
-    };
-    let (stem, word) = value.split_at(start);
+    let word = &value[word_start..];
+    let (stem, word) = value.split_at(word_start + inflection_suffix_start(word));
     if word.is_empty() {
-        value.to_owned()
-    } else {
-        format!("{stem}{}", pluralizer::pluralize(word, count, false))
+        return value.to_owned();
     }
+    if let Some(acronym) = word.strip_suffix('s')
+        && is_acronym(acronym)
+    {
+        return if count == 1 {
+            format!("{stem}{acronym}")
+        } else {
+            value.to_owned()
+        };
+    }
+    let inflected = pluralizer::pluralize(word, count, false);
+    if count != 1
+        && is_acronym(word)
+        && value.chars().any(char::is_lowercase)
+        && inflected.strip_suffix(['s', 'S']) == Some(word)
+    {
+        return format!("{stem}{word}s");
+    }
+    format!("{stem}{inflected}")
+}
+
+fn inflection_suffix_start(word: &str) -> usize {
+    let Some((last_upper, character)) = word.char_indices().rev().find(|(_, ch)| ch.is_uppercase())
+    else {
+        return 0;
+    };
+    let tail = &word[last_upper + character.len_utf8()..];
+    if !tail.is_empty() && tail != "s" {
+        return last_upper;
+    }
+    word[..last_upper]
+        .char_indices()
+        .rev()
+        .take_while(|(_, ch)| ch.is_uppercase())
+        .last()
+        .map_or(last_upper, |(index, _)| index)
+}
+
+fn is_acronym(word: &str) -> bool {
+    word.chars().count() >= 2 && word.chars().all(char::is_uppercase)
 }
 
 fn excerpt(text: &str, phrase: &str, radius: usize) -> Option<String> {

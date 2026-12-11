@@ -63,7 +63,7 @@
 | [`944251ef`](https://github.com/laravel/rust-framework/commit/944251efc7aa8bc86edf76efe6ee403fca2b5c82) | Run fallbacks only for GET and HEAD, and register the API fallback (#890) | WSL2 定向已验收 | [后备路由和 API 错误验收](#后备路由和-api-错误)。 |
 | [`56caf1ae`](https://github.com/laravel/rust-framework/commit/56caf1ae636d54c9fe3435d52d225a66e9a998ce) | Shorten dependency error locations on Windows (#907) | Windows 路径与 HTTP 已验收 | [依赖错误位置](#依赖错误位置)覆盖 Cargo 注册表、Git 检出及 JSON／HTML 诊断。 |
 | [`696ce0e3`](https://github.com/laravel/rust-framework/commit/696ce0e39e250101369b8f964267610471964355) | Reject URLs with empty host labels (#759) | HTTP 定向已验收 | [URL 域名空标签](#url-域名空标签)覆盖经典规则、声明式输入和字符串助手。 |
-| [`acd419fc`](https://github.com/laravel/rust-framework/commit/acd419fc15a88666abf19b2eb6d954063c78cdbc) | Don't start an empty line when word wrapping a leading or repeated space (#515) | 待核对 |  |
+| [`acd419fc`](https://github.com/laravel/rust-framework/commit/acd419fc15a88666abf19b2eb6d954063c78cdbc) | Don't start an empty line when word wrapping a leading or repeated space (#515) | WSL2 定向已验收 | [原生字符串的缩写与换行](#原生字符串的缩写与换行)。 |
 | [`e8d4bb19`](https://github.com/laravel/rust-framework/commit/e8d4bb19f2340a00d499ca5d8c3a4057b1a238f8) | Require sqlx 0.9.1, so a select * keeps working after a column is added | 待核对 |  |
 | [`5e97599a`](https://github.com/laravel/rust-framework/commit/5e97599a08d77528d186f8e76cde5ffb931f58d0) | Import every row into the search index when indexed() orders the query (#912) | WSL2 三库定向已验收 | [搜索导入的主键分页](#搜索导入的主键分页)。 |
 | [`cda4ae61`](https://github.com/laravel/rust-framework/commit/cda4ae61d473d0524794cf16771954af06d00f10) | Carry the request's CSP nonce on the built-in error pages | WSL2 定向已验收 | [内建错误页 CSP nonce](#内建错误页-csp-nonce)覆盖调试样式、属性转义、请求隔离和 JSON 响应。 |
@@ -84,7 +84,7 @@
 | [`a8838a5a`](https://github.com/laravel/rust-framework/commit/a8838a5af5d54e794fc43c78376b9485e1f856b9) | Compile the PostgreSQL driver on Windows (#967) | 待核对 |  |
 | [`3cfdf445`](https://github.com/laravel/rust-framework/commit/3cfdf445d309813c0ad27412a21fbec8bec2b908) | Read queued models again from the connection they were read from (#941) | WSL2 三库定向已验收 | [队列模型的来源连接](#队列模型的来源连接)。 |
 | [`5abd67db`](https://github.com/laravel/rust-framework/commit/5abd67db023d37f96e52bf5189cee572e17be3e3) | Ignore cross-origin referrers in Redirect::back() (#617) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
-| [`312d4b4b`](https://github.com/laravel/rust-framework/commit/312d4b4bc873fc76f9d5646eec289dda15b98f9e) | Keep acronyms together in str plural and singular | 待核对 |  |
+| [`312d4b4b`](https://github.com/laravel/rust-framework/commit/312d4b4bc873fc76f9d5646eec289dda15b98f9e) | Keep acronyms together in str plural and singular | WSL2 定向已验收 | [原生字符串的缩写与换行](#原生字符串的缩写与换行)。 |
 | [`4e628c2e`](https://github.com/laravel/rust-framework/commit/4e628c2eb7d02316bbbf653c366f68b03345bc68) | Keep PostgreSQL OIDs for typed NULLs and Decimal, and detect pinned test transactions (#1009) | PostgreSQL 参数类型已定向验收 | [PostgreSQL 类型化参数与语句缓存](#postgresql-类型化参数与语句缓存)。固定测试事务通过[失效计划验收](#postgresql-固定测试事务的失效计划)。[PostgreSQL 多义绑定和 MariaDB 空向量](#postgresql-多义绑定和-mariadb-空向量)及 [UUID 和 INET 字符串绑定](#postgresql-uuid-和-inet-字符串绑定)已通过定向验收。 |
 | [`e3798fb8`](https://github.com/laravel/rust-framework/commit/e3798fb8649ac3b934aecc65a6edd5057697620b) | Read only PostgreSQL text types as a String (#999) | 已定向验收 | PostgreSQL 原生与 SQLx 的托管查询使用相同的字符串列类型边界。[PostgreSQL 字符串列解码](#postgresql-字符串列解码)。 |
 | [`6f0c7762`](https://github.com/laravel/rust-framework/commit/6f0c7762256583b611c2ad3949a8e709e4c32b2f) | Close connections that send no request (#437) | WSL2 定向已验收 | [HTTP 连接空闲超时](#http-连接空闲超时)。 |
@@ -903,6 +903,12 @@ Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openr
 Rust 1.95.0／WSL2 Linux x86_64 执行 `cargo test --locked --offline -p openrust-framework --test typed_queue_job`，49 项通过，2 个进程夹具由消费者测试启动。SQLite、本机 Docker PostgreSQL 和 MySQL 均通过独立 Artisan Worker 用例，覆盖同号主键、任务作用域连接、具名读取、队列替身、列表顺序、重复项、删除后的缺失处理与队列事件监听。三语站点构建及 6 个浏览器页面通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/queued-connections-v030`。
 
 实现提交 `0c5b1307821f6ccacf2c8ae7bb9154447d36a43f` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 原生字符串的缩写与换行
+
+基于 `9177a91f3b5c905745a87805f4e34fcb91db2c83` 对照 `312d4b4b` 和 `acd419fc`。应用 Prelude 的 `Str` trait 按完整缩写处理 `UserID`、`PhotoURLs` 等名称，原生 `word_wrap` 在行内已有内容时才因超宽换行。运行时用固定上游锁定的 `pluralizer` 0.6.0，路由宏的命名继续使用其独立的 0.5.0。旧 `origin/v0.x` 的 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 字符串实现仅提供对应的转写基础。
+
+Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openrust-framework --test strings --test string_inflection --test string_editing --test string_scan --test string_comb --test string_slug`，19 项通过。应用 HTTP 处理器覆盖缩写、常规不规则词、缩进及重复空格，Doctrine 多语言和既有 PHP 夹具通过。三语构建和六个浏览器入口通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/str-native-v030`。
 
 ## 应用骨架发布差异
 

@@ -218,6 +218,8 @@ PostgreSQL ULID 列定义、绑定查询的主键与唯一索引计划，以及 
 - [x] **SQLite Worker 回归（WSL2）**。完整 Worker 用例修复 `queue:failed --json` 测试运行器前缀解析后连续两次通过，覆盖 `queue:restart`、`JobPopped` 拒绝后的重试及条件释放的重新领取。 [运行记录](audits/02-01/README.md#lr-03-作用域内的默认连接)
 - [ ] **Context**。原生类型化数据、公开及隐藏字段和捕获作用域通过实际 HTTP、日志和任务消费者及三语验收。`once` 和 `once_for` 通过 HTTP、应用作用域、并发等待、错误缓存及取消和 panic 重试。属性宏和捕获变量编译负例已通过。Application::scope 独立生命周期、HTTP 作用域切换、数据库默认连接和 RunsJobs 回归已通过。跨应用、独立 Artisan／SQLite Worker 已实测。应用部件的实际公开入口、最终平台组合和 macOS 复验仍待完成。 [原生 Context 验收](audits/06-04/lr-04-workflows.md#原生-context-数据与作用域)
 - [ ] **Strings**。原生 `Str` 的 44 个方法、五个生成函数与 Prelude 已通过 HTTP、既有字符串回归及三语验收，macOS 和最终组合待复验。 [字符串验收](audits/07-01/README.md#lr-04-rust-原生字符串)
+
+原生缩写单复数和缩进换行已通过应用 HTTP、Doctrine 多语言回归和三语文档检查。 [缩写与换行验收](audits/laravel-rust-v030-delta.md#原生字符串的缩写与换行)
 - [ ] **Decimal**。原生公开类型、方法、转换与运算已核对，Serde f32 入口及格式校验通过 HTTP、数值规则与三语回归，macOS 与最终组合待复验。 [Decimal 验收](audits/07-01/README.md#lr-04-原生-decimal)
 - [ ] **SMS**。原生直接发送、E.164 和具名 profile 通过 HTTP、供应商协议回归及三语验收。原生队列的事务、加密及独立 SQLite Worker 已通过。已校验 Sms 类型及应用级 Fake 已通过事务与跨应用回归。Telnyx 与稳定消息 ID 通过回环 HTTP 协议验收。原生 Telnyx 独立 Worker 重投递及幂等状态已实测。发送方默认值和应用上下文外行为通过专项回归，真实供应商账号与最终平台仍待验收。 [短信验收](audits/06-06/README.md#lr-04-原生短信直接发送)
 - [ ] **Lottery**。固定原生布尔入口和应用级测试控制已通过 HTTP、会话清理及三语检查，固定 feature flag 消费者已通过三库。macOS 本机复验待执行。 [抽样验收](audits/07-01/README.md#lr-04-应用级概率抽样)

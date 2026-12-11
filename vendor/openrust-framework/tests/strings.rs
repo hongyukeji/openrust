@@ -26,6 +26,32 @@ async fn native_string_helpers_match_the_fixed_contract_in_http_handler() {
                 assert_eq!("userName".split_upper(), ["user", "Name"]);
                 assert_eq!("BlogChild".plural(), "BlogChildren");
                 assert_eq!("BlogChildren".singular(), "BlogChild");
+                for (singular, plural) in [
+                    ("API", "APIS"),
+                    ("UserID", "UserIDs"),
+                    ("UserAPI", "UserAPIs"),
+                    ("PhotoURL", "PhotoURLs"),
+                    ("user_ID", "user_IDs"),
+                    ("UserBUS", "UserBUSES"),
+                    ("user_CHILD", "user_CHILDREN"),
+                    ("UserIs", "UserAre"),
+                    ("AP Is", "AP Are"),
+                ] {
+                    assert_eq!(singular.plural(), plural, "{singular}");
+                    assert_eq!(plural.singular(), singular, "{plural}");
+                }
+                for (plural, singular) in [
+                    ("APIs", "API"),
+                    ("CPUs", "CPU"),
+                    ("IDs", "ID"),
+                    ("UserIDs", "UserID"),
+                    ("UserIDS", "UserID"),
+                ] {
+                    assert_eq!(plural.plural(), plural, "{plural}");
+                    assert_eq!(plural.singular(), singular, "{plural}");
+                }
+                assert_eq!("UserSMS".plural(), "UserSMS");
+                assert_eq!("UserNEWS".plural(), "UserNEWS");
                 assert_eq!("Ünïcödé".ascii(), "Unicode");
                 let path = "a/b/c";
                 assert_eq!(path.after("/"), "b/c");
@@ -55,6 +81,8 @@ async fn native_string_helpers_match_the_fixed_contract_in_http_handler() {
                     Some("...is my na...")
                 );
                 assert_eq!("one two three".word_wrap(7), "one two\nthree");
+                assert_eq!(" indented line".word_wrap(8), " indented\nline");
+                assert_eq!("two  spaces".word_wrap(3), "two\n spaces");
                 assert_eq!("a\u{3164}  b".squish(), "a b");
                 assert_eq!("a---b".deduplicate('-'), "a-b");
                 assert_eq!("你好🙂世界".mask('*', 1..=3), "你***界");

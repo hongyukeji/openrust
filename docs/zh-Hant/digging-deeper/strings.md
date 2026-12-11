@@ -4,6 +4,8 @@
 
 匯入 `openrust::str::Str` trait 或應用 Prelude，即可直接在 `str` 和 `String` 上呼叫字串輔助方法。原生截斷、遮蔽和填充依 Unicode 純量計數。Slug 保留 Unicode 字母和數字，複數轉換依名稱末尾單字的英語規則處理。
 
+原生單複數轉換會將縮寫視為整體。例如，`"UserID".plural()` 傳回 `"UserIDs"`，`"PhotoURLs".singular()` 傳回 `"PhotoURL"`。原生 `word_wrap` 中的縮排與連續空格不會額外產生空白行。例如，`"two  spaces".word_wrap(3)` 傳回 `"two\n spaces"`。
+
 ```rust
 use openrust::str::Str;
 

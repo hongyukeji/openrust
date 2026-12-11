@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，原生字符串的缩写单复数与重复空格换行已通过应用 HTTP、19 项字符串回归和三语文档验收。 [原生字符串验收](audits/laravel-rust-v030-delta.md#原生字符串的缩写与换行)
+
 2026-12-11，派生 `Queueable` 的模型从来源连接恢复，三库独立 Artisan Worker 已验证同号主键、列表缺失和事件监听器。类型化队列回归与三语文档通过。 [队列模型验收](audits/laravel-rust-v030-delta.md#队列模型的来源连接)
 
 2026-12-11，PostgreSQL 混合文本搜索的全文分支通过实际执行计划核实使用 GIN 索引，实际 HTTP 验证筛选、去重、排序和分页。三库搜索回归与三语文档通过。 [混合文本搜索验收](audits/laravel-rust-v030-delta.md#postgresql-混合文本搜索)
