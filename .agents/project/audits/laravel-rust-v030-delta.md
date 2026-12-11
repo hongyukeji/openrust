@@ -562,6 +562,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_schema sqlite`，27 项通过。新增用例通过实际 SQLite Schema Builder 改列并添加带默认值的列，验证原数据、主键约束和列属性。现有用例覆盖重建取消、外键、生成列、约束及自增序列。三语站点构建和根路径、`/docs/` 的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-catalog-comments-v030`。
 
+实现提交 `6e00024749ac6d8a65fc3dc7e6fde11c8d6af50d` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
