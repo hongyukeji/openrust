@@ -224,6 +224,8 @@ The HTTP transport writes one record to the application's default log channel wh
 
 Completed file downloads, range responses, and responses without a body retain their HTTP status. An early client disconnect records `499`. A server-side body error retains the response status.
 
+The log message rounds elapsed time before choosing a display unit, such as `1.00s` or `1m` at a unit boundary. Use the numeric `duration_ms` field for filtering and aggregation.
+
 This also covers maintenance pages and redirects served during startup. A path containing the configured maintenance bypass secret is recorded as `/[redacted]` when the maintenance handler recognizes it.
 
 ## Contextual Information

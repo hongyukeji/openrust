@@ -17,7 +17,7 @@
 | [`3693a2dc`](https://github.com/laravel/rust-framework/commit/3693a2dc291f2c0508ca3209cac50f0087fa7f05) | Accept journal_mode, synchronous, and busy_timeout in SQLite URLs (#401) | WSL2 定向已验收 | [SQLite 连接配置](#sqlite-连接配置)。 |
 | [`a748eb4f`](https://github.com/laravel/rust-framework/commit/a748eb4faf53635607e94fae70a7c8ba3c5cc66a) | Optimise builds by compiling drivers once (#549) | 待核对 |  |
 | [`b012bad0`](https://github.com/laravel/rust-framework/commit/b012bad0dbd780eea28bb48a3fa18e1d6ab40b9f) | Rebuild SQLite tables whose definitions have comments (#603) | SQLite Schema Builder 已验收 | [SQLite 重建含 SQL 注释的表](#sqlite-重建含-sql-注释的表)。 |
-| [`337a0881`](https://github.com/laravel/rust-framework/commit/337a0881bfc79e8b6c2588027274e5dd66e92d15) | Round elapsed times before choosing their unit (#600) | 待核对 |  |
+| [`337a0881`](https://github.com/laravel/rust-framework/commit/337a0881bfc79e8b6c2588027274e5dd66e92d15) | Round elapsed times before choosing their unit (#600) | HTTP 与 Artisan 定向已验收 | [耗时单位舍入](#耗时单位舍入)覆盖毫秒、秒、分钟进位及日志消息。 |
 | [`c495292f`](https://github.com/laravel/rust-framework/commit/c495292f1e114af7e9fffb2c38c64c99befdb42b) | Percent-encode redirect fragments so non-ASCII anchors don't fail (#599) | HTTP 已验收 | [路径和片段的百分号编码](#路径和片段的百分号编码)。 |
 | [`43428a0d`](https://github.com/laravel/rust-framework/commit/43428a0d7cc1e92cf40fe3979568822218ea4703) | Keep Faker::between and Faker::future within their bounds (#598) | 待核对 |  |
 | [`79b28182`](https://github.com/laravel/rust-framework/commit/79b28182b09e0e64c883181cfb28ee8d0b200118) | Keep belongs_to_many from slowing compilation in relation cycles (#552) | 待核对 |  |
@@ -697,6 +697,12 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test http_access_log --test maintenance_prerender --no-run`，经构建守卫运行 4 项真实 TCP 测试。维护套件覆盖 503 HTML 和 HEAD、302 重定向、启动失败时返回 500、交回内核后的 200，以及维护绕过路径脱敏。使用响应的请求标识核对默认日志渠道中的状态及单条记录。三语站点构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/prerender-access-v030`。
 
 维护预渲染补验提交 `f043898480ea5720dcdf613373551ed3d7fefbb9` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 耗时单位舍入
+
+以 `fe4477a2a992627e847ca0a4528a99c2f9761b10` 为修改基准，对照固定框架 `console::theme::elapsed(Duration)` 及 HTTP 消费者。按纳秒整数计算显示舍入，处理毫秒进秒和秒进分钟，分钟以上取最大的两个相邻单位。HTTP 访问日志消息调用同一格式器，结构化 `duration_ms` 继续提供数值耗时。Artisan Task 的 `run_time_for_humans` 有独立的显示与覆盖契约。
+
+WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test http_access_log --test maintenance_prerender --no-run`，经构建守卫运行 5 项测试。Artisan 命令验收十个确定性输入，其中包括两个进位点及其前一微秒。真实 TCP 验证访问日志消息与数值耗时对应，并回归文件、断开、服务端正文失败及维护预渲染。三语站点构建及 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/elapsed-v030`。
 
 ## 应用骨架发布差异
 

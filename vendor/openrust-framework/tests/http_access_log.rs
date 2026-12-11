@@ -3,10 +3,12 @@ use std::{io, net::SocketAddr, path::Path, sync::Arc, time::Duration};
 use axum::{extract::State, handler::Handler as _};
 use futures_util::stream;
 use openrust::{
+    console::theme::elapsed,
     contracts::http::Kernel as _,
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{Body, File, Response, StatusCode, Streamed},
     support::facades::Route,
+    testing::TestApp,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -162,11 +164,52 @@ async fn completed_transports_record_the_response_status_once() {
         assert_eq!(line["context"]["status"], status);
         assert_eq!(line["context"]["method"], method);
         assert_eq!(line["context"]["path"], format!("/api{path}"));
-        assert!(line["context"]["duration_ms"].as_f64().unwrap() >= 0.0);
+        let duration_ms = line["context"]["duration_ms"].as_f64().unwrap();
+        let rendered = elapsed(Duration::from_secs_f64(duration_ms / 1000.0));
+        assert_eq!(
+            line["message"],
+            format!("{method} /api{path} {status} {rendered}")
+        );
         assert!(!line.to_string().contains("token=secret"));
     }
     assert_eq!(records(root.path()).len(), 6);
     task.abort();
+}
+
+#[tokio::test]
+async fn artisan_formats_elapsed_times_at_rounded_unit_boundaries() {
+    use std::fmt::Write as _;
+
+    const CASES: [(Duration, &str); 10] = [
+        (Duration::ZERO, "0.0ms"),
+        (Duration::from_micros(12_340), "12.3ms"),
+        (Duration::from_micros(999_949), "999.9ms"),
+        (Duration::from_micros(999_950), "1.00s"),
+        (Duration::from_micros(59_994_999), "59.99s"),
+        (Duration::from_micros(59_995_000), "1m"),
+        (Duration::from_millis(65_900), "1m 5s"),
+        (Duration::from_secs(8_100), "2h 15m"),
+        (Duration::from_secs(367_200), "4d 6h"),
+        (Duration::from_secs(86_460), "1d"),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder.with_commands(|artisan| {
+            artisan.command("test:elapsed", |output| {
+                for (duration, _) in CASES {
+                    writeln!(output.stdout, "{}", elapsed(duration)).unwrap();
+                }
+            })?;
+            Ok(())
+        })
+    })
+    .unwrap();
+
+    let command = app.artisan(["test:elapsed"]).await;
+    command.assert_successful();
+    assert_eq!(
+        command.stdout.lines().collect::<Vec<_>>(),
+        CASES.map(|(_, expected)| expected)
+    );
 }
 
 #[tokio::test]

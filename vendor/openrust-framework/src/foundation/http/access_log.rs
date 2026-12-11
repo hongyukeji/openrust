@@ -10,6 +10,7 @@ use http::{Method, StatusCode, header::CONTENT_LENGTH};
 use http_body::{Body as _, Frame, SizeHint};
 
 use crate::{
+    console::theme,
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
     http::{Body, ResponseParts, request_id::RequestId},
@@ -88,7 +89,8 @@ impl Drop for AccessLog {
         if std::thread::panicking() {
             return;
         }
-        let duration_ms = self.started.elapsed().as_secs_f64() * 1000.0;
+        let elapsed = self.started.elapsed();
+        let duration_ms = elapsed.as_secs_f64() * 1000.0;
         let context = LogContext::from_iter([
             ("method".into(), self.method.as_str().into()),
             ("path".into(), self.path.as_str().into()),
@@ -97,8 +99,11 @@ impl Drop for AccessLog {
             ("duration_ms".into(), duration_ms.into()),
         ]);
         let message = format!(
-            "{} {} {} {:.2}ms",
-            self.method, self.path, self.status, duration_ms
+            "{} {} {} {}",
+            self.method,
+            self.path,
+            self.status,
+            theme::elapsed(elapsed)
         );
         let _ = self.manager.log(self.level, &message, &context);
     }

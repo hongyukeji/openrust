@@ -35,6 +35,8 @@ mod signature;
 mod table;
 pub(crate) mod task_command;
 mod terminal;
+#[doc(hidden)]
+pub mod theme;
 mod tree;
 pub mod view;
 pub use tree::{

@@ -34,6 +34,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **流式响应通道组合验收**。实际 HTTP 服务验证正常关停和强制截止，两种通道填满后丢弃正文均释放生产者。 [验收记录](audits/laravel-rust-v030-delta.md#流式响应通道取消)
 - [x] **内建错误页 CSP nonce**。调试页内联样式的请求 nonce 继承、属性转义、请求隔离和 JSON 协商已通过真实 HTTP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#内建错误页-csp-nonce)
 - [x] **响应传输访问日志**。文件、范围和分块正文、客户端提前断开、服务端正文失败及启动时维护预渲染均已通过 TCP 和应用日志渠道验收。 [验收记录](audits/laravel-rust-v030-delta.md#响应传输访问日志)
+- [x] **访问日志耗时单位舍入**。HTTP 消息、Artisan 消费者及毫秒和秒的单位进位已验收。 [验收记录](audits/laravel-rust-v030-delta.md#耗时单位舍入)
 
 - [x] **JSON 键预算**。真实 TCP 验证路由限额、超限 413 及显式关闭限额。 [验收记录](audits/laravel-rust-v030-delta.md#json-键预算)
 - [x] **JSON 字符串转换的路径和预算**。真实 TCP 验证提高或关闭路由预算后仍能转换长父键内的数组元素。 [验收记录](audits/laravel-rust-v030-delta.md#json-转换路径和路由预算)
