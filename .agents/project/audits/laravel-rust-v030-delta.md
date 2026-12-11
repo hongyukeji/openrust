@@ -630,6 +630,8 @@ WSL2 Linux x86_64、Rust 1.95.0，`cargo test --locked --offline -p openrust-fra
 
 在 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test database_model_json --no-run`，再由 `tests/build_guard.py` 执行测试程序。Docker MySQL 8.4、PostgreSQL 18、SQLite、独立 Artisan 和真实 HTTP 共 5 项通过，同一 MySQL 用例另在 Docker MariaDB 11.8.10 通过。测试覆盖 JSON `null`、字符串 `"null"`、缺失路径、SQL NULL 文档及键存在。Artisan 子测试允许 Rust 测试程序在消息前输出用例名称，并继续校验退出状态和标准错误。三语站点构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/mysql-json-null-v030`。WSL 构建卷回收五份闲置的旧库归档，空闲空间从 426672 KiB 增至 2774384 KiB 后重跑通过。
 
+实现提交 `c3f20b2b512def9e19aca796f7aac7044bf6378f` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
