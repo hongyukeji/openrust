@@ -742,6 +742,8 @@ Rust 1.95.0／WSL2 Linux x86_64 以默认 feature 执行 `cargo test --locked --
 
 Redis 与 SQLite 的独立 Worker 综合回归均通过。初跑出现计时波动，且独立采样发现 WSL 墙上时钟曾回拨约 445 毫秒。综合夹具用单调时钟观察 Worker 输出，并在有限期限内观察延迟任务实际可领取。SQLite、Docker PostgreSQL 18.7 和 MySQL 8.4.13 的信号竞态复验通过。三语文档构建及根路径和 `/docs/` 下共六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/worker-claim-redis-v030`。SQS、Cloud Agent 和发布平台复验继续开放。
 
+实现提交 `6d6ef6aee6943cff7b71114ac9df5e7b2584fb0e` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
