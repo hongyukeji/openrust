@@ -63,6 +63,8 @@ Set `read` and `write` inside a named connection in `config/database.rs`. Each r
 Selects normally use the reader. Writes and transactions use the writer. The default `sticky: true` also routes subsequent selects to the writer after a modifying statement in the same HTTP request or Artisan execution. Set `sticky: false` to disable that behavior. Eloquent's `first_or_create` and `update_or_create` always start their lookup on the writer, including when sticky reads are disabled. With a standalone `DatabaseManager`, routing state is shared by clones of the logical connection until you clear it with `forget_record_modification_state`. Use `select_from_write_connection` to run a single select on the writer.
 
 
+If an empty MySQL or SQLx PostgreSQL pool is still connecting after three seconds, the application checks the configured endpoint. A refused connection reports the host and port or socket path. A busy pool waits for a lease within `acquire_timeout`.
+
 ## Inspecting the Database {#inspecting-the-database}
 
 Use `db:show` to list tables and views, and `db:table` to inspect a table's columns, indexes and foreign keys. Both use the configured default connection unless you pass `--database` with a configured connection name.

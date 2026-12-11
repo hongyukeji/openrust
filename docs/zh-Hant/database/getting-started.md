@@ -63,6 +63,8 @@ docker build --platform linux/amd64 -t openrust/mysql57-ecdhe docker/mysql57-ecd
 查詢預設走讀庫。寫入和交易走寫庫。`sticky` 預設為 `true`，同一次 HTTP 請求或 Artisan 執行中，修改資料後的查詢走寫庫。設為 `false` 可關閉此行為。Eloquent 的 `first_or_create` 和 `update_or_create` 一律從寫庫開始查找，包括關閉 `sticky` 時。直接使用 `DatabaseManager` 時，連線複本共用路由狀態，可用 `forget_record_modification_state` 清除。用 `select_from_write_connection` 將單次查詢送往寫庫。
 
 
+MySQL 或 SQLx PostgreSQL 的空連線池建立連線超過三秒時，應用程式會檢查設定的端點。連線遭拒時，錯誤會回報主機和連接埠或套接字路徑。連線池已滿時，仍在 `acquire_timeout` 內等待可用連線。
+
 ## 查看資料庫結構 {#inspecting-the-database}
 
 用 `db:show` 列出資料表與檢視表，用 `db:table` 查看資料表的欄位、索引和外部索引鍵。兩者預設使用應用程式的資料庫連線，可傳入 `--database` 選擇已設定的具名連線。

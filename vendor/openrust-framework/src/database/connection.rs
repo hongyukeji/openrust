@@ -152,7 +152,7 @@ pub(super) struct Lease<D: Database> {
 
 impl<D: Database> Lease<D> {
     async fn acquire(pool: &sqlx::Pool<D>) -> DatabaseResult<Self> {
-        pool.acquire()
+        super::native::checkout_pool(pool)
             .await
             .map(Self::new)
             .map_err(DatabaseError::driver("connect"))

@@ -431,6 +431,19 @@ impl std::fmt::Display for DatabaseError {
             Self::Unavailable(_) => {
                 formatter.write_str("application database manager is unavailable")
             }
+            Self::Driver {
+                operation,
+                source: sqlx::Error::Io(source),
+            } if let Some(endpoint) = source
+                .get_ref()
+                .and_then(|source| source.downcast_ref::<native::RefusedEndpoint>()) =>
+            {
+                write!(
+                    formatter,
+                    "database {operation} refused at {}",
+                    endpoint.endpoint
+                )
+            }
             Self::Driver { operation, .. }
             | Self::Postgres { operation, .. }
             | Self::SqlServer { operation, .. } => {

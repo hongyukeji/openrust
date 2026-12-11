@@ -11,7 +11,7 @@
 | [`2fcf24b5`](https://github.com/laravel/rust-framework/commit/2fcf24b57d115a2013806e7cb8af133aa3cd33fc) | Bump cookie from 0.18.2 to 0.18.3 (#382) | 待核对 |  |
 | [`3f098590`](https://github.com/laravel/rust-framework/commit/3f098590b5ee45815644b232a6f54ab6e9d19c72) | Preserve URL fragments in pagination links (#384) | WSL2 定向已验收 | SQLite、MySQL 和 PostgreSQL 的真实 HTTP 响应已复验。[分页链接与模型游标](#分页链接与模型游标)。 |
 | [`bc634f72`](https://github.com/laravel/rust-framework/commit/bc634f723988f7e07083d4f0e3a111576384d78a) | Add local PostgreSQL guidance to installation guide | 待核对 |  |
-| [`b57ebe43`](https://github.com/laravel/rust-framework/commit/b57ebe435e34592daf93c48ca04f88c30d5fc03c) | Fail fast on refused database connections (#394) | 待核对 |  |
+| [`b57ebe43`](https://github.com/laravel/rust-framework/commit/b57ebe435e34592daf93c48ca04f88c30d5fc03c) | Fail fast on refused database connections (#394) | PostgreSQL、MySQL 实测通过 | [数据库连接遭拒时的快速失败](#数据库连接遭拒时的快速失败)。 |
 | [`7e396036`](https://github.com/laravel/rust-framework/commit/7e396036dee0c5fb7b1fb8052b2e196407152ed4) | Set TCP_NODELAY on accepted connections (#391) | 真实套接字已验收 | [HTTP 接收连接的 TCP_NODELAY](#http-接收连接的-tcp_nodelay)。 |
 | [`a1b542bf`](https://github.com/laravel/rust-framework/commit/a1b542bf6e3f31064646c273703040922f805aca) | Keep model values intact when an update fails (#395) | 待核对 |  |
 | [`3693a2dc`](https://github.com/laravel/rust-framework/commit/3693a2dc291f2c0508ca3209cac50f0087fa7f05) | Accept journal_mode, synchronous, and busy_timeout in SQLite URLs (#401) | WSL2 定向已验收 | [SQLite 连接配置](#sqlite-连接配置)。 |
@@ -529,6 +529,12 @@ WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫执行 `cargo test --locked 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test request_body_timeout --test request_input --test csrf`，53 项通过。用 HTTP 内核验证单个一字节帧在正文缓存存活时已释放其底层缓冲区。multipart 用例逐字节提交每帧占用 8 KiB 的正文，验证预读后碰到的缓冲区峰值低于 128 个，且方法覆盖、文件内容及原始正文重放正确。另用跨越 64 KiB 预读上限的单一帧验证末尾内容完整。真实 TCP 请求解析、超时和 CSRF 回归通过。三语站点构建和根路径及 `/docs/` 上的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/body-chunk-buffer-v030`。
 
 实现提交 `35087fe555a911fd6018d662049ea0c0b4589af2` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 数据库连接遭拒时的快速失败
+
+基于 OpenRust `39b7b1560c5f819b8036fe5c8e22237db71fcb8d` 对照 `b57ebe43`。旧版 `origin/v0.x` 未发现可复用的空池探测。PostgreSQL 和 MySQL 的 SQLx 池在开始取连接时为空，且连接超过 3 秒仍在进行时，直接向配置端点发起一次探测。仅在驱动明确返回连接被拒绝时提前结束，保留底层错误类型并在公开错误中显示连接地址。池已有连接时沿用获取超时配置。原生 PostgreSQL 和 SQL Server 的连接建立路径从源码确认未经过 SQLx 池的重试。
+
+WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫以 `cargo test --locked --offline -p openrust-framework --test database_sql refused_database_connections_report_the_endpoint_before_pool_timeout -- --exact` 验证绑定但未监听的 TCP 端点。PostgreSQL 统一查询以及 PostgreSQL、MySQL 类型化取连接均在约 3 秒返回，保留 `ConnectionRefused`，错误文本包含地址且不包含测试密码。Docker PostgreSQL 18 和 MySQL 8.4 的单连接池取出连接后，统一查询等待超过 3.5 秒，归还连接后查询成功。SQLite 与 PostgreSQL 的真实 HTTP、Artisan 回归通过。三语文档内容与根路径及 `/docs/` 的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-refused-v030`。
 
 ## 应用骨架发布差异
 

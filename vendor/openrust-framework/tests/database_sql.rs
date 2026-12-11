@@ -75,6 +75,116 @@ fn manager(root: &Root, config: serde_json::Value) -> DatabaseManager {
 }
 
 #[tokio::test]
+async fn refused_database_connections_report_the_endpoint_before_pool_timeout() {
+    use openrust::database::sqlx::{Error, MySql, Postgres};
+
+    // 已绑定而未开始监听，因此不会抢占其他服务的端口。
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let endpoint = socket.local_addr().unwrap();
+    let root = Root::new();
+    let manager = manager(
+        &root,
+        json!({
+            "connections": {
+                "pgsql": {"driver":"pgsql","host":"127.0.0.1","port":endpoint.port(),
+                          "acquire_timeout":12,"sslmode":"disable","password":"private-fixture"},
+            "typed_pgsql": {"driver":"pgsql","host":"127.0.0.1","port":endpoint.port(),
+                      "acquire_timeout":12,"sslmode":"disable","password":"private-fixture"},
+                "mysql": {"driver":"mysql","host":"127.0.0.1","port":endpoint.port(),
+                          "acquire_timeout":12,"password":"private-fixture"}
+            }
+        }),
+    );
+
+    let run = async {
+        let pg = manager.connection(Some("pgsql")).unwrap();
+        let mysql = manager.connection(Some("mysql")).unwrap();
+        let typed_pg = manager
+            .connection(Some("typed_pgsql"))
+            .unwrap()
+            .typed::<Postgres>()
+            .unwrap();
+        let typed_mysql = mysql.typed::<MySql>().unwrap();
+        let (query, pg_lease, mysql_lease) = tokio::join!(
+            pg.select("select 1", &[]),
+            typed_pg.acquire(),
+            typed_mysql.acquire(),
+        );
+        [
+            query.unwrap_err(),
+            pg_lease.err().unwrap(),
+            mysql_lease.err().unwrap(),
+        ]
+    };
+    for error in tokio::time::timeout(Duration::from_secs(8), run)
+        .await
+        .unwrap()
+    {
+        let message = error.to_string();
+        assert!(message.contains(&endpoint.to_string()), "{message}");
+        assert!(!message.contains("private-fixture"));
+        assert!(matches!(
+            error,
+            DatabaseError::Driver { source: Error::Io(source), .. }
+                if source.kind() == std::io::ErrorKind::ConnectionRefused
+        ));
+    }
+}
+
+#[tokio::test]
+async fn saturated_network_pools_wait_for_an_existing_lease() {
+    use openrust::database::sqlx::{Database, MySql, Postgres};
+
+    async fn verify<DB: Database>(url: &str) {
+        let root = Root::new();
+        let manager = manager(
+            &root,
+            json!({
+                "default":"main",
+                "connections":{"main":{"url":url,"max_connections":1,"acquire_timeout":8}}
+            }),
+        );
+        let connection = manager.connection(None).unwrap();
+        let typed = connection.typed::<DB>().unwrap();
+        let lease = typed.acquire().await.unwrap();
+        let query = connection.select("select 1", &[]);
+        tokio::pin!(query);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(3500), &mut query)
+                .await
+                .is_err()
+        );
+        drop(lease);
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(3), query)
+                .await
+                .unwrap()
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    let postgres = std::env::var("TEST_POSTGRES_URL").ok();
+    let mysql = std::env::var("TEST_MYSQL_URL").ok();
+    assert!(postgres.is_some() || std::env::var_os("REQUIRE_POSTGRES").is_none());
+    assert!(mysql.is_some() || std::env::var_os("REQUIRE_MYSQL").is_none());
+    tokio::join!(
+        async {
+            if let Some(url) = postgres {
+                verify::<Postgres>(&url).await;
+            }
+        },
+        async {
+            if let Some(url) = mysql {
+                verify::<MySql>(&url).await;
+            }
+        },
+    );
+}
+
+#[tokio::test]
 async fn sqlite_uses_default_file_and_rejects_bad_connections_and_driver_errors() {
     let root = Root::new();
     let db = DatabaseManager::new(Arc::new(Repository::new(BTreeMap::new())), &root.0);

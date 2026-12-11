@@ -46,6 +46,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **路径和片段的百分号编码**。真实 HTTP 验证路径通配匹配、两种重定向入口及 CORS 和 CSRF 路径配置。 [验收记录](audits/laravel-rust-v030-delta.md#路径和片段的百分号编码)
 - [x] **HTTP 接收连接的 TCP_NODELAY**。普通服务和维护预渲染实测套接字设置、HTTP 响应及关停回归。 [验收记录](audits/laravel-rust-v030-delta.md#http-接收连接的-tcp_nodelay)
 - [x] **请求正文分块缓冲**。HTTP 内核验证底层缓冲区释放、预读上限及文件重放，真实 TCP 上传回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#请求正文分块缓冲)
+- [x] **数据库连接遭拒时的快速失败**。PostgreSQL 和 MySQL 实测快速报错与满池等待，SQLite 和 PostgreSQL 的 HTTP、Artisan 回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#数据库连接遭拒时的快速失败)
 - [x] **验证路径遍历**。通配规则展开、`for_each` 和上传投影已通过路径边界和真实 HTTP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#验证路径遍历)
 - [x] **验证错误报告上限**。真实 TCP 验证字段数、UTF-8 字节、首条错误保留和后置排除。 [验收记录](audits/laravel-rust-v030-delta.md#验证错误报告上限)
 - [x] **声明式序列诊断**。已通过真实 HTTP 验证成功前缀不再被诊断重复解码，错误继续使用提交下标。 [验收记录](audits/laravel-rust-v030-delta.md#声明式序列诊断)
