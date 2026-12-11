@@ -85,7 +85,7 @@
 | [`3cfdf445`](https://github.com/laravel/rust-framework/commit/3cfdf445d309813c0ad27412a21fbec8bec2b908) | Read queued models again from the connection they were read from (#941) | 待核对 |  |
 | [`5abd67db`](https://github.com/laravel/rust-framework/commit/5abd67db023d37f96e52bf5189cee572e17be3e3) | Ignore cross-origin referrers in Redirect::back() (#617) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
 | [`312d4b4b`](https://github.com/laravel/rust-framework/commit/312d4b4bc873fc76f9d5646eec289dda15b98f9e) | Keep acronyms together in str plural and singular | 待核对 |  |
-| [`4e628c2e`](https://github.com/laravel/rust-framework/commit/4e628c2eb7d02316bbbf653c366f68b03345bc68) | Keep PostgreSQL OIDs for typed NULLs and Decimal, and detect pinned test transactions (#1009) | PostgreSQL 参数类型已定向验收 | [PostgreSQL 类型化参数与语句缓存](#postgresql-类型化参数与语句缓存)。固定测试事务通过[失效计划验收](#postgresql-固定测试事务的失效计划)。MariaDB 空向量和多义绑定仍待核对。 |
+| [`4e628c2e`](https://github.com/laravel/rust-framework/commit/4e628c2eb7d02316bbbf653c366f68b03345bc68) | Keep PostgreSQL OIDs for typed NULLs and Decimal, and detect pinned test transactions (#1009) | PostgreSQL 参数类型已定向验收 | [PostgreSQL 类型化参数与语句缓存](#postgresql-类型化参数与语句缓存)。固定测试事务通过[失效计划验收](#postgresql-固定测试事务的失效计划)。[PostgreSQL 多义绑定和 MariaDB 空向量](#postgresql-多义绑定和-mariadb-空向量)已通过定向验收。SQLx 的扩展类型编码继续逐项核对。 |
 | [`e3798fb8`](https://github.com/laravel/rust-framework/commit/e3798fb8649ac3b934aecc65a6edd5057697620b) | Read only PostgreSQL text types as a String (#999) | 待核对 |  |
 | [`6f0c7762`](https://github.com/laravel/rust-framework/commit/6f0c7762256583b611c2ad3949a8e709e4c32b2f) | Close connections that send no request (#437) | WSL2 定向已验收 | [HTTP 连接空闲超时](#http-连接空闲超时)。 |
 | [`8ce69635`](https://github.com/laravel/rust-framework/commit/8ce69635d22eb8f60131923089b6b7aa475aec03) | Mint a fresh session ID when the store has no entry (#1010) | WSL2 定向已验收 | [会话记录缺失时轮换 ID](#会话记录缺失时轮换-id)。 |
@@ -586,7 +586,7 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_template --no-run`，SQLite、Docker MySQL 8.4 和 PostgreSQL 18 的同一测试程序 9 项通过。PostgreSQL 在默认 SQLx 缓存与零容量原生连接的事务内外验证 `pg_typeof`。直接检查 `pg_prepared_statements`，相同类型的 `Some` 与 `None` 共用一个计划。同一 SQL 文本分别绑定 `i32` 和 `i64` 后，各有一个缓存条目。三语文档已补充类型化 NULL 与缓存复用说明。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-parameter-v030`。
 
-固定测试事务的失效计划见[独立验收](#postgresql-固定测试事务的失效计划)。MariaDB 空向量参数与多义绑定的类型推断仍待核对。
+固定测试事务的失效计划见[独立验收](#postgresql-固定测试事务的失效计划)。MariaDB 空向量及多义绑定见[PostgreSQL 多义绑定和 MariaDB 空向量](#postgresql-多义绑定和-mariadb-空向量)。
 
 验收提交 `69464bd7fd42bd5730b1ddb6f57592ea0ab38891` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。三语站点构建与根路径和 `/docs/` 的 6 项浏览器检查通过。
 
@@ -597,6 +597,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 WSL2 Linux x86_64、Rust 1.95.0、Docker PostgreSQL 18。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test testing_postgres_slots --test database_query_template --no-run`。固定测试库 6 项、含 SQLite 和 Docker MySQL 8.4 的数据库模板 9 项通过。固定连接通过 `refresh_database()` 实际测试，覆盖类型化普通查询、普通查询游标和类型化游标在 `ALTER TABLE` 后保留 `0A000`，下一次查询读取新增列。三语站点构建、内容检查和两个部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-stale-test-v030`。
 
 实现提交 `da93dc6fa7abafb3985ac919e3c92d14ed94ca0a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### PostgreSQL 多义绑定和 MariaDB 空向量
+
+以 `7ac3d4a4b16d5ec20c00009c77282f8df6da9991` 为基准核对 `4e628c2e` 的参数推断和 MariaDB 缓存差异。历史 `origin/v0.x` 没有同类查询模板实现。SQLx 的文本、ULID、JSON 和向量参数由 SQL 上下文推断。原生 PostgreSQL 连线的 JSON 改用推断类型，向量结果共用已有的二进制解码。MariaDB 当前用相同语句和参数类型绑定具体向量和 NULL，服务端统计确认复用缓存。
+
+WSL2 Linux x86_64、Rust 1.95.0，`cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers --no-run` 构建后执行两个测试程序，共 15 项通过。Docker PostgreSQL 18 与 pgvector 0.8.2 覆盖缓存和无缓存原生连接的枚举、citext、CHAR、JSON、JSONB 和向量实际读写，另跑 PostgreSQL Artisan、SQLite 与 Docker MySQL 回归。MariaDB 11.8.10 读取具体向量与 NULL，并实测 `Com_stmt_prepare` 不增加。三语内容和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/polymorphic-db-v030`。SQLx 字符串推断到需要二进制编码的扩展类型仍待逐项核对，包括原始字符串的 inet 和 UUID 语境。
 
 ## 应用骨架发布差异
 

@@ -176,6 +176,8 @@ For PgBouncer in transaction mode with `max_prepared_statements=0`, add `stateme
 
 PostgreSQL retains the parameter types of nullable primitives and `Decimal` when using `Connection::query` or `query!`. For example, `None::<i32>` is an `integer` parameter and `None::<Decimal>` is a `numeric` parameter. Cached statements can be reused when the same typed parameter alternates between `Some` and `None`.
 
+PostgreSQL infers the SQL type of string, ULID, JSON, and vector parameters from the surrounding expression or target column. When the expression leaves the type ambiguous, cast the placeholder in SQL, for example `concat($1::text, $2::text)`.
+
 Without a cache setting, `DB_POOLED=true` or a configured `direct` endpoint enables prepare emulation for pooled reads and writes. Set `emulate_prepares` on the connection or its `read`, `write`, or `direct` options to control emulation explicitly. Pooled endpoints using named prepared statements require PgBouncer’s named statement tracking. Keep the application and server `search_path` settings aligned and use the direct endpoint for migrations.
 
 #### Reconnecting and Purging Connections {#reconnecting-database-connections}

@@ -176,6 +176,8 @@ PgBouncer 交易池使用 `max_prepared_statements=0` 時，在 PostgreSQL URL �
 
 使用 `Connection::query` 或 `query!` 時，PostgreSQL 會保留可為 NULL 的基本型別與 `Decimal` 的參數型別。例如，`None::<i32>` 是 `integer` 參數，`None::<Decimal>` 是 `numeric` 參數。同一型別參數在 `Some` 和 `None` 間切換時可重用快取的預備陳述式。
 
+PostgreSQL 根據所在運算式或目標欄位推斷字串、ULID、JSON 和向量參數的 SQL 型別。運算式有型別歧義時，在 SQL 中明確轉換預留位置，例如 `concat($1::text, $2::text)`。
+
 省略快取容量時，`DB_POOLED=true` 或設定 `direct` 端點會為池化讀寫連線啟用模擬預備陳述式。可在連線或其 `read`、`write`、`direct` 設定中用 `emulate_prepares` 明確控制模擬行為。池化端點使用具名預備陳述式時，啟用 PgBouncer 的具名陳述式追蹤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
 
 #### 中斷、重連及清除連線 {#reconnecting-database-connections}

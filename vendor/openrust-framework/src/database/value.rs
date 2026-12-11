@@ -578,11 +578,12 @@ fn postgres_vector(raw: PgValueRef<'_>) -> Result<String, sqlx::error::BoxDynErr
     if raw.format() == PgValueFormat::Text {
         return Ok(raw.as_str()?.to_owned());
     }
+    postgres_vector_binary(raw.as_bytes()?)
+}
+
+pub(super) fn postgres_vector_binary(raw: &[u8]) -> Result<String, sqlx::error::BoxDynError> {
     // pgvector sends a big-endian dimension and reserved field, then float32 values.
-    let (header, body) = raw
-        .as_bytes()?
-        .split_at_checked(4)
-        .ok_or("missing vector header")?;
+    let (header, body) = raw.split_at_checked(4).ok_or("missing vector header")?;
     let dimensions = usize::from(u16::from_be_bytes([header[0], header[1]]));
     if header[2..] != [0, 0] || dimensions == 0 || body.len() != dimensions * 4 {
         return Err("invalid vector payload".into());

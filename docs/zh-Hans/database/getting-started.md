@@ -176,6 +176,8 @@ PgBouncer 事务池使用 `max_prepared_statements=0` 时，在 PostgreSQL URL �
 
 使用 `Connection::query` 或 `query!` 时，PostgreSQL 会保留可空基础类型和 `Decimal` 的参数类型。例如，`None::<i32>` 是 `integer` 参数，`None::<Decimal>` 是 `numeric` 参数。同一类型参数在 `Some` 和 `None` 间切换时可复用缓存的预备语句。
 
+PostgreSQL 根据所在表达式或目标列推断字符串、ULID、JSON 和向量参数的 SQL 类型。表达式存在类型歧义时，在 SQL 中显式转换占位符，例如 `concat($1::text, $2::text)`。
+
 省略缓存容量时，`DB_POOLED=true` 或配置 `direct` 端点会为池化读写连接启用模拟预备语句。可在连接或其 `read`、`write`、`direct` 配置中用 `emulate_prepares` 显式控制模拟行为。池化端点使用具名预备语句时，启用 PgBouncer 的具名语句跟踪。保持应用和服务器的 `search_path` 一致，迁移使用直连端点。
 
 #### 断开、重连及清除连接 {#reconnecting-database-connections}

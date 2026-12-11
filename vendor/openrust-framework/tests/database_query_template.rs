@@ -475,6 +475,138 @@ async fn postgres_template_retains_nullable_parameter_types() -> DatabaseResult<
 }
 
 #[tokio::test]
+async fn postgres_templates_infer_polymorphic_parameters_from_sql_context() -> DatabaseResult<()> {
+    async fn exercise() -> DatabaseResult<()> {
+        use openrust::{database::Vector, str::Ulid};
+
+        let Ok(url) = std::env::var("TEST_PGVECTOR_URL") else {
+            assert!(std::env::var_os("REQUIRE_PGVECTOR").is_none());
+            return Ok(());
+        };
+        let directory = tempfile::tempdir().unwrap();
+        for cache in [100, 0] {
+            let config = Repository::new(BTreeMap::from([(
+                "database".into(),
+                json!({"default":"main","connections":{"main":{
+                    "url":url,"statement_cache_capacity":cache,"max_connections":1
+                }}}),
+            )]));
+            let db = DatabaseManager::new(Arc::new(config), directory.path()).connection(None)?;
+            let mut tx = db.begin_transaction().await?;
+            tx.query("CREATE TYPE template_state AS ENUM ('ready')")
+                .statement()
+                .await?;
+            tx.query("CREATE TEMP TABLE template_inferred (key CHAR(26), state template_state, label CITEXT, raw JSON, document_jsonb JSONB, embedding VECTOR(2))").statement().await?;
+            let key = Ulid::new();
+            let text = "ready";
+            let label = "MiXeD";
+            let document = json!({"status":"ready"});
+            let embedding = Vector::from(vec![1.0, 0.25]);
+            database::query!(tx, "INSERT INTO template_inferred VALUES ({key}, {text}, {label}, {document}, {document}, {embedding})").insert().await?;
+            let lookup = "mixed";
+            let row = database::query!(tx, "SELECT CAST(key AS TEXT) AS key, CAST(state AS TEXT) AS state, raw, document_jsonb, embedding FROM template_inferred WHERE label = {lookup}")
+            .select_one().await?.unwrap();
+            assert_eq!(row.try_get::<String>("key")?, key.to_string());
+            assert_eq!(row.try_get::<String>("state")?, "ready");
+            assert_eq!(row.try_get::<Value>("raw")?, document);
+            assert_eq!(row.try_get::<Value>("document_jsonb")?, document);
+            assert_eq!(*row.try_get::<Vector>("embedding")?, [1.0, 0.25]);
+            let missing: Option<Vector> = None;
+            database::query!(tx, "UPDATE template_inferred SET embedding = {missing}")
+                .update()
+                .await?;
+            let missing = tx
+                .query("SELECT embedding FROM template_inferred")
+                .scalar::<Option<Vector>>()
+                .await?;
+            assert_eq!(missing, Some(None));
+            assert_eq!(
+                tx.query("SELECT concat('prefix-', $1::text)")
+                    .bind("label")
+                    .scalar::<String>()
+                    .await?
+                    .as_deref(),
+                Some("prefix-label")
+            );
+            tx.roll_back(None).await?;
+        }
+        Ok(())
+    }
+    exercise().await.inspect_err(|error| {
+        let mut source = std::error::Error::source(error);
+        while let Some(error) = source {
+            eprintln!("{error}");
+            source = error.source();
+        }
+    })
+}
+
+#[tokio::test]
+async fn mariadb_template_reuses_the_vector_statement_for_present_and_null() -> DatabaseResult<()> {
+    async fn exercise() -> DatabaseResult<()> {
+        use openrust::database::Vector;
+
+        let Ok(url) = std::env::var("TEST_MARIADB_VECTOR_URL") else {
+            assert!(std::env::var_os("REQUIRE_MARIADB_VECTOR").is_none());
+            return Ok(());
+        };
+        let directory = tempfile::tempdir().unwrap();
+        let config = Repository::new(BTreeMap::from([(
+            "database".into(),
+            json!({"default":"main","connections":{"main":{"driver":"mariadb","url":url,"max_connections":1}}}),
+        )]));
+        let db = DatabaseManager::new(Arc::new(config), directory.path()).connection(None)?;
+        let mut tx = db.begin_transaction().await?;
+        tx.query(
+            "CREATE TEMPORARY TABLE template_vector (id INT PRIMARY KEY, embedding VECTOR(2) NULL)",
+        )
+        .statement()
+        .await?;
+        let embedding = Vector::from(vec![1.0, 0.25]);
+        const INSERT: &str = "INSERT INTO template_vector VALUES (?, ?)";
+        tx.query(INSERT)
+            .bind(1_i32)
+            .bind(Some(&embedding))
+            .insert()
+            .await?;
+        const PREPARES: &str = "SHOW SESSION STATUS LIKE 'Com_stmt_prepare'";
+        let before = tx
+            .query(PREPARES)
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get::<String>("Value")?;
+        tx.query(INSERT)
+            .bind(2_i32)
+            .bind(None::<Vector>)
+            .insert()
+            .await?;
+        let after = tx
+            .query(PREPARES)
+            .select_one()
+            .await?
+            .unwrap()
+            .try_get::<String>("Value")?;
+        assert_eq!(before, after);
+        let rows = tx
+            .query("SELECT embedding FROM template_vector ORDER BY id")
+            .select()
+            .await?;
+        assert_eq!(*rows[0].try_get::<Vector>("embedding")?, [1.0, 0.25]);
+        assert!(rows[1].try_get::<Option<Vector>>("embedding")?.is_none());
+        tx.roll_back(None).await?;
+        Ok(())
+    }
+    exercise().await.inspect_err(|error| {
+        let mut source = std::error::Error::source(error);
+        while let Some(error) = source {
+            eprintln!("{error}");
+            source = error.source();
+        }
+    })
+}
+
+#[tokio::test]
 async fn sqlite_template_uses_bound_values_and_captures_the_default_connection()
 -> DatabaseResult<()> {
     let outside = database::query!("SELECT 1");

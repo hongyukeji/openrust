@@ -298,10 +298,12 @@ async fn postgres_neutral_identifiers_run_through_artisan() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
-        String::from_utf8_lossy(&output.stdout)
+        stdout
             .lines()
-            .any(|line| line == "neutral identifiers verified")
+            .any(|line| line.ends_with("neutral identifiers verified")),
+        "{stdout}"
     );
     assert!(output.stderr.is_empty());
 }

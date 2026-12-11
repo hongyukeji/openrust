@@ -443,6 +443,7 @@ pub(super) fn decode(row: &NativeRow, index: usize, raw_json: bool) -> DatabaseR
         _ if matches!(ty.kind(), Kind::Enum(_)) => {
             map(row, index, |value: EnumLabel| Value::Text(value.0))
         }
+        _ if PgVector::accepts(ty) => map(row, index, |value: PgVector| Value::Text(value.0)),
         _ => map(row, index, Value::Text),
     };
     decoded.map_err(|source| error("decode", source))
@@ -461,6 +462,18 @@ impl<'a> FromSql<'a> for EnumLabel {
 }
 
 struct Numeric(BigDecimal);
+
+struct PgVector(String);
+
+impl<'a> FromSql<'a> for PgVector {
+    fn accepts(ty: &Type) -> bool {
+        ty.name() == "vector"
+    }
+
+    fn from_sql(_: &Type, raw: &'a [u8]) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        super::value::postgres_vector_binary(raw).map(Self)
+    }
+}
 
 impl Numeric {
     fn into_text(self) -> String {

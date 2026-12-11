@@ -40,6 +40,7 @@ pub enum QueryValue<'a> {
     Double(Option<f64>),
     Text(Option<&'a str>),
     OwnedText(Option<String>),
+    Ulid(Option<String>),
     Enum(Option<String>),
     Bytes(Option<&'a [u8]>),
     Json(Option<Cow<'a, Json>>),
@@ -67,7 +68,6 @@ impl QueryValue<'_> {
             Self::Float(_) => Type::FLOAT4,
             Self::Double(_) => Type::FLOAT8,
             Self::Bytes(_) => Type::BYTEA,
-            Self::Json(_) | Self::RawJson(_) => Type::JSONB,
             Self::Decimal(_) => Type::NUMERIC,
             Self::Date(_) => Type::DATE,
             Self::Time(_) => Type::TIME,
@@ -76,7 +76,10 @@ impl QueryValue<'_> {
             Self::Uuid(_) => Type::UUID,
             Self::Text(_)
             | Self::OwnedText(_)
+            | Self::Ulid(_)
             | Self::Enum(_)
+            | Self::Json(_)
+            | Self::RawJson(_)
             | Self::Vector(_)
             | Self::Invalid(_) => {
                 return None;
@@ -99,7 +102,9 @@ impl QueryValue<'_> {
             Self::Float(value) => optional!(value, |value| Value::Real(value.into())),
             Self::Double(value) => optional!(value, Value::Real),
             Self::Text(value) => optional!(value, Value::from),
-            Self::OwnedText(value) | Self::Enum(value) => optional!(value, Value::Text),
+            Self::OwnedText(value) | Self::Ulid(value) | Self::Enum(value) => {
+                optional!(value, Value::Text)
+            }
             Self::Bytes(value) => optional!(value, |value| Value::Bytes(value.to_vec())),
             Self::Json(value) => optional!(value, |value| Value::Json(value.into_owned())),
             Self::RawJson(value) => Value::RawJson(value),
@@ -188,7 +193,17 @@ macro_rules! text_parameters {
     };
 }
 
-text_parameters!(Ulid, IpAddr, Ipv4Addr, Ipv6Addr);
+text_parameters!(IpAddr, Ipv4Addr, Ipv6Addr);
+
+impl QueryParameter for Ulid {
+    fn query_value(&self) -> QueryValue<'_> {
+        QueryValue::Ulid(Some(self.to_string()))
+    }
+
+    fn null_query_value() -> QueryValue<'static> {
+        QueryValue::Ulid(None)
+    }
+}
 
 macro_rules! borrowed_parameters {
     ($($rust:ty => $variant:ident using $borrow:expr),+ $(,)?) => {
@@ -326,19 +341,22 @@ fn uuid_text(value: Option<Uuid>) -> Option<String> {
 }
 
 #[derive(Debug)]
-struct PgEnum(String);
+struct PgInferred<T>(T);
 
-impl Type<Postgres> for PgEnum {
+impl<T> Type<Postgres> for PgInferred<T> {
     fn type_info() -> PgTypeInfo {
-        // OID 0 让服务器按查询上下文推断枚举或文本列的类型。
+        // OID 0 让服务器按表达式或列的类型推断参数。
         PgTypeInfo::with_oid(Oid(0))
     }
 }
 
-impl Encode<'_, Postgres> for PgEnum {
+impl<'v, T: Encode<'v, Postgres>> Encode<'v, Postgres> for PgInferred<T> {
     fn encode_by_ref(&self, buffer: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
-        buffer.extend_from_slice(self.0.as_bytes());
-        Ok(IsNull::No)
+        self.0.encode_by_ref(buffer)
+    }
+
+    fn size_hint(&self) -> usize {
+        self.0.size_hint()
     }
 }
 
@@ -347,7 +365,7 @@ struct PgVector<'a>(&'a [f32]);
 
 impl Type<Postgres> for PgVector<'_> {
     fn type_info() -> PgTypeInfo {
-        PgTypeInfo::with_name("vector")
+        PgTypeInfo::with_oid(Oid(0))
     }
 }
 
@@ -415,7 +433,9 @@ macro_rules! driver_value {
             QueryValue::Float(value) => bind_value($query, value, $visible),
             QueryValue::Double(value) => bind_value($query, value, $visible),
             QueryValue::Text(value) => bind_value($query, value, $visible),
-            QueryValue::OwnedText(value) => bind_value($query, value, $visible),
+            QueryValue::OwnedText(value) | QueryValue::Ulid(value) => {
+                bind_value($query, value, $visible)
+            }
             QueryValue::Enum(value) => bind_value($query, ($enum)(value), $visible),
             QueryValue::Bytes(value) => bind_value($query, value, $visible),
             QueryValue::Json(value) => bind_value($query, value.map(SqlJson), $visible),
@@ -435,17 +455,29 @@ macro_rules! driver_value {
 pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>, visible: bool) -> Query<'a> {
     match query.0 {
         QueryState::NativePostgres(_) => unreachable!("原生查询使用中立参数"),
-        QueryState::Postgres(query) => driver_value!(
-            query,
-            value,
-            visible,
-            bind_signed,
-            std::convert::identity,
-            std::convert::identity,
-            std::convert::identity,
-            |value: Option<String>| value.map(PgEnum),
-            bind_postgres_vector
-        )
+        QueryState::Postgres(query) => match value {
+            QueryValue::Text(value) => bind_value(query, value.map(PgInferred), visible),
+            QueryValue::Ulid(value) | QueryValue::Enum(value) => {
+                bind_value(query, value.map(PgInferred), visible)
+            }
+            QueryValue::Json(value) => bind_value(
+                query,
+                value.map(|value| PgInferred(SqlJson(value))),
+                visible,
+            ),
+            QueryValue::RawJson(value) => bind_value(query, PgInferred(SqlJson(value.0)), visible),
+            value => driver_value!(
+                query,
+                value,
+                visible,
+                bind_signed,
+                std::convert::identity,
+                std::convert::identity,
+                std::convert::identity,
+                std::convert::identity,
+                bind_postgres_vector
+            ),
+        }
         .into(),
         QueryState::MySql(query) => driver_value!(
             query,
