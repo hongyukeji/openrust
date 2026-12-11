@@ -633,6 +633,8 @@ struct Appointment {
 
 查询字符串接受原始方括号，例如 `?filter[status]=active&sort[]=name`。路径和片段中的方括号应写为 `%5B` 和 `%5D`。验证会保留提交的字符串。
 
+域名可以带一个末尾的 DNS 根点，例如 `https://example.test./`。前导点和连续的点会产生空域名标签，校验会拒绝这类地址。
+
 使用 `str::Uuid`、`str::Ulid` 或标准库的 IP 地址类型可以接收解析后的值，并自动应用对应的格式规则。
 
 ```rust

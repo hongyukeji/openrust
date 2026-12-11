@@ -633,6 +633,8 @@ struct Appointment {
 
 查詢字串接受原始方括號，例如 `?filter[status]=active&sort[]=name`。路徑和片段中的方括號應寫成 `%5B` 和 `%5D`。驗證會保留提交的字串。
 
+網域名稱可以有一個結尾的 DNS 根點，例如 `https://example.test./`。開頭的點和連續的點會產生空網域標籤，驗證會拒絕這類網址。
+
 使用 `str::Uuid`、`str::Ulid` 或標準函式庫的 IP 位址型別可以接收解析後的值，並自動套用對應的格式規則。
 
 ```rust

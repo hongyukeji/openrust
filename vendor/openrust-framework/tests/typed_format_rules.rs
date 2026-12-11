@@ -83,7 +83,7 @@ async fn typed_format_rules_check_real_http_and_submitted_uuid_spellings() {
     let post = || client.post(&url).header("accept", "application/json");
     let accepted = json!({
         "email":"name@example.test",
-        "website":"HTTPS://example.test/resource?filter[status]=active",
+        "website":"HTTPS://example.test./resource?filter[status]=active",
         "callback":"wss://example.test/subscribe?rooms[]=open#top",
         "id":"019414f0-de98-7689-8ada-2e99a7d84eb6",
         "alternate":"00000000-0000-0000-0000-000000000000",
@@ -110,13 +110,16 @@ async fn typed_format_rules_check_real_http_and_submitted_uuid_spellings() {
         let body: Value = response.json().await.unwrap();
         assert_eq!(status, 200, "{body}");
         let mut projected = accepted.clone();
-        projected["website"] = json!("https://example.test/resource?filter[status]=active");
+        projected["website"] = json!("https://example.test./resource?filter[status]=active");
         assert_eq!(body, projected);
     }
 
     for (field, value) in [
         ("website", "https://example.test/a[b]?ok[]=1"),
         ("callback", "wss://example.test/subscribe?ok[]=1#part[x]"),
+        ("website", "https://example..test/path"),
+        ("callback", "wss://.example.test/subscribe"),
+        ("website", "https://example.test../path"),
     ] {
         let mut invalid = accepted.clone();
         invalid[field] = json!(value);
@@ -161,6 +164,25 @@ async fn typed_format_rules_check_real_http_and_submitted_uuid_spellings() {
 async fn format_constructors_preserve_legacy_builders_and_reject_url_repairs() {
     assert!(Rule::rust_regex("(?=admin)").is_err());
     assert!(Rule::rust_not_regex("[").is_err());
+    for (url, expected) in [
+        ("https://example.test./", true),
+        ("https://127.0.0.1/", true),
+        ("https://[2001:db8::1]/", true),
+        ("https://.example.test/", false),
+        ("https://example..test/", false),
+        ("https://example.test../", false),
+        ("https://./", false),
+    ] {
+        assert_eq!(Str::is_url(url, &[]), expected, "{url}");
+        let data = Data::new(json!({"address": url})).unwrap();
+        let rules = RuleSet::new()
+            .field("address", [Rule::url_schemes(["https"])])
+            .unwrap();
+        let mut validator = Factory::default()
+            .make(data, rules, Default::default(), Default::default())
+            .unwrap();
+        assert_eq!(validator.passes().await.unwrap(), expected, "{url}");
+    }
     for (url, expected) in [
         ("https://example.test?filter[]=open#top", true),
         ("https://[2001:db8::1]/中文?filter[]=open", true),

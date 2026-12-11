@@ -633,6 +633,8 @@ The `url` rule accepts absolute HTTP and HTTPS URLs. Supply a scheme list to res
 
 The query string accepts raw square brackets, as in `?filter[status]=active&sort[]=name`. Write brackets in a path or fragment as `%5B` and `%5D`. Validation preserves the submitted string.
 
+A domain may end with one DNS root dot, as in `https://example.test./`. Leading dots and consecutive dots create empty domain labels and fail validation.
+
 Use `str::Uuid`, `str::Ulid` or a standard library IP address type to receive parsed values and apply the corresponding format rule automatically.
 
 ```rust

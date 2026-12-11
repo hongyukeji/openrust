@@ -62,7 +62,7 @@
 | [`e46420be`](https://github.com/laravel/rust-framework/commit/e46420bec307ee62b08d01850a7557fdcf740a71) | Support Inertia DevTools in local applications (#892) | 待核对 |  |
 | [`944251ef`](https://github.com/laravel/rust-framework/commit/944251efc7aa8bc86edf76efe6ee403fca2b5c82) | Run fallbacks only for GET and HEAD, and register the API fallback (#890) | WSL2 定向已验收 | [后备路由和 API 错误验收](#后备路由和-api-错误)。 |
 | [`56caf1ae`](https://github.com/laravel/rust-framework/commit/56caf1ae636d54c9fe3435d52d225a66e9a998ce) | Shorten dependency error locations on Windows (#907) | 待核对 |  |
-| [`696ce0e3`](https://github.com/laravel/rust-framework/commit/696ce0e39e250101369b8f964267610471964355) | Reject URLs with empty host labels (#759) | 待核对 |  |
+| [`696ce0e3`](https://github.com/laravel/rust-framework/commit/696ce0e39e250101369b8f964267610471964355) | Reject URLs with empty host labels (#759) | HTTP 定向已验收 | [URL 域名空标签](#url-域名空标签)覆盖经典规则、声明式输入和字符串助手。 |
 | [`acd419fc`](https://github.com/laravel/rust-framework/commit/acd419fc15a88666abf19b2eb6d954063c78cdbc) | Don't start an empty line when word wrapping a leading or repeated space (#515) | 待核对 |  |
 | [`e8d4bb19`](https://github.com/laravel/rust-framework/commit/e8d4bb19f2340a00d499ca5d8c3a4057b1a238f8) | Require sqlx 0.9.1, so a select * keeps working after a column is added | 待核对 |  |
 | [`5e97599a`](https://github.com/laravel/rust-framework/commit/5e97599a08d77528d186f8e76cde5ffb931f58d0) | Import every row into the search index when indexed() orders the query (#912) | 待核对 |  |
@@ -831,6 +831,12 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature。在本机回环 Meilise
 Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo build --locked --offline -p openrust --bin main`。隔离应用目录从 `.env.example` 初始化配置，以 Docker Compose 5.8.1 单独启动 PostgreSQL 服务并等待健康检查。实际应用的 Artisan 入口生成密钥、执行 3 项初始迁移并在 `migrate:status` 中确认结果。PostgreSQL 目录中确认 `users`、`sessions`、`cache` 和 `jobs` 表存在，启动应用后 `/up` 返回 HTTP 200。三语文档构建通过，根路径和 `/docs/` 下共 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/install-postgres-v030`。原生平台验收纳入 REL-V01。
 
 交付提交 `f34100aeac45dd2ba6cf53027de5ddfe9005a81c` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### URL 域名空标签
+
+基于 `ca9ad0b1aad1972f318e9593567146b93d2a972f` 对照 `696ce0e3`。经典 URL 规则、声明式输入和 `Str::is_url` 共用解析后的主机检查。域名允许单个末尾 DNS 根点，拒绝前导点、连续点和只包含根点的主机，IPv4 与 IPv6 继续通过解析器校验。
+
+Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openrust-framework --test typed_format_rules --test validation_fluent_tutorial --no-run` 后经构建守卫运行两套测试，共 5 项通过。真实 JSON 和表单请求验证末尾根点的接受，真实 JSON 请求验证空标签返回字段级 422，经典规则和字符串助手复验 IPv4、IPv6 和域名边界。三语站点构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/url-domain-v030`。
 
 ## 应用骨架发布差异
 

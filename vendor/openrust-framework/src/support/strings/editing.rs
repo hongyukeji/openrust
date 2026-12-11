@@ -261,7 +261,15 @@ pub(super) fn is_url(value: &str, protocols: &[&str]) -> bool {
     };
     allowed
         && normalize_url_query_brackets(value, rest)
-            .is_some_and(|value| url::Url::parse(&value).is_ok_and(|url| url.has_host()))
+            .is_some_and(|value| url::Url::parse(&value).is_ok_and(|url| has_valid_url_host(&url)))
+}
+
+pub(crate) fn has_valid_url_host(url: &url::Url) -> bool {
+    url.has_host()
+        && url.domain().is_none_or(|domain| {
+            let labels = domain.strip_suffix('.').unwrap_or(domain);
+            !labels.split('.').any(str::is_empty)
+        })
 }
 
 pub(crate) fn normalize_url_query_brackets<'a>(

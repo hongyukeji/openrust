@@ -123,5 +123,5 @@ fn absolute_url(value: &str, schemes: &[String]) -> bool {
     let parsed = Url::options()
         .syntax_violation_callback(Some(&on_repair))
         .parse(&value);
-    parsed.is_ok_and(|url| url.has_host()) && !rejected.get()
+    parsed.is_ok_and(|url| crate::support::has_valid_url_host(&url)) && !rejected.get()
 }

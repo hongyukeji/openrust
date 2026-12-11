@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，URL 校验拒绝域名空标签并接受单个末尾根点，已通过实际 HTTP、经典规则和字符串助手验收。 [URL 域名验收](audits/laravel-rust-v030-delta.md#url-域名空标签)
+
 2026-12-11，三语安装指南的本地 PostgreSQL 18 流程已用 Docker Compose、实际应用的 Artisan 迁移和 HTTP 健康检查验收。 [本地 PostgreSQL 安装验收](audits/laravel-rust-v030-delta.md#本地-postgresql-安装)
 
 2026-12-11，Eloquent 的 Meilisearch 空值和非空值筛选已在真实 1.15.2 服务通过模型 HTTP 回归，Artisan、Worker 和三语文档随同验证。 [Meilisearch 空值筛选验收](audits/laravel-rust-v030-delta.md#meilisearch-空值筛选)

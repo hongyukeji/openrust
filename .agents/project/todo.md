@@ -164,6 +164,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 - [ ] **multipart 流式上传**。分块限额、暂存读写、完整原文、`PendingStore::disk`、磁盘及门面签名、路径规范化和错误策略已通过 WSL2 实际 HTTP 和独立驱动验收，三语示例通过。本机 SeaweedFS S3 已验证分段对象写入和磁盘路径隔离。macOS 本机、Windows 原生和托管对象存储走最终平台验收。 [multipart 分块验收](audits/00-02/lr-02-routing.md#multipart-分块解析与原始正文) · [上传暂存验收](audits/00-02/lr-02-routing.md#multipart-上传暂存) · [暂存读取与写入验收](audits/00-02/lr-02-routing.md#multipart-暂存文件读取与存储) · [上传存储 Builder 验收](audits/00-02/lr-02-routing.md#上传存储-builder) · [磁盘上传验收](audits/00-02/lr-02-routing.md#磁盘上传入口)
 
+URL 域名空标签已通过真实 HTTP、经典规则及字符串助手回归。 [URL 域名验收](audits/laravel-rust-v030-delta.md#url-域名空标签)
+
 ### 3. LR-03 数据库、模型、Redis 与搜索
 
 Meilisearch 空值筛选及与其他筛选组合已通过实际模型 HTTP 和独立索引验收。 [Meilisearch 空值筛选验收](audits/laravel-rust-v030-delta.md#meilisearch-空值筛选)
