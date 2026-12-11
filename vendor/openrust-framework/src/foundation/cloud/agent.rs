@@ -1,4 +1,5 @@
-use crate::http::client::{Error, Factory, PendingRequest};
+use crate::http::client::{Error, Factory, PendingRequest, Response};
+use futures_util::TryStreamExt as _;
 use serde_json::{Value, json};
 use std::{error::Error as StdError, fmt, path::PathBuf, sync::Arc, time::Duration};
 
@@ -49,12 +50,13 @@ impl Agent {
                 .unix_socket(self.socket.clone())
         })
     }
-    pub async fn next(&self) -> crate::queue::QueueResult<Option<Message>> {
+    pub async fn next(&self) -> crate::queue::QueueResult<Option<Response>> {
         let response = self
             .request()
             .timeout(Duration::from_secs(65))
             .retry_delays(vec![Duration::ZERO, Duration::from_millis(500)])
             .throw_on_retry_failure(false)
+            .stream()
             .get("/next")
             .await
             .map_err(|error| {
@@ -72,10 +74,30 @@ impl Agent {
                 None,
             )));
         }
-        let data: Value = response.json().map_err(|error| {
+        Ok(Some(response))
+    }
+
+    pub async fn read_message(response: Response) -> crate::queue::QueueResult<Option<Message>> {
+        let body = async {
+            response
+                .into_stream()?
+                .try_fold(Vec::new(), |mut body, chunk| async move {
+                    body.extend_from_slice(&chunk);
+                    Ok(body)
+                })
+                .await
+        }
+        .await
+        .map_err(|error| {
+            crate::queue::backend(AgentUnreachable::new(
+                "托管 Agent GET /next 正文读取失败",
+                Some(error),
+            ))
+        })?;
+        let data: Value = serde_json::from_slice(&body).map_err(|error| {
             crate::queue::backend(AgentUnreachable::new(
                 "托管 Agent GET /next 未返回数组或对象",
-                Some(error),
+                Some(Error::InvalidJson(error)),
             ))
         })?;
         if !data.is_object() && !data.is_array() {

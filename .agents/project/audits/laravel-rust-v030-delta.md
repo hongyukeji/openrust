@@ -76,7 +76,7 @@
 | [`1aa4aadf`](https://github.com/laravel/rust-framework/commit/1aa4aadfe05ecb495b4b980a152622d4b6aec00a) | Drop channel response producers on disconnect and add Sender::closed() | 已定向验收 | [流式响应通道取消](#流式响应通道取消)覆盖断开、正文丢弃、背压、服务关停和强制截止。 |
 | [`b8ed4bca`](https://github.com/laravel/rust-framework/commit/b8ed4bcabe1ff9c7cfb9b8f6760c39eb194c0f09) | Join grouped max or min directly for of_many without row_number() | 待核对 |  |
 | [`512142a3`](https://github.com/laravel/rust-framework/commit/512142a38d56bb38b58f08d9849696429bcfa57a) | Add PendingRequest::redact_url and redact Slack webhook URLs | HTTP 定向已验收 | [出站 HTTP URL 脱敏](#出站-http-url-脱敏)覆盖出站事件、请求记录和 Slack 投递。 |
-| [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | 三库及 Redis Worker 已验收 | [数据库领取](#worker-关停时的数据库领取)和 [Redis 领取](#worker-关停时的-redis-领取)有独立 Artisan 证据。其他驱动和平台继续核对。 |
+| [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | 内建上游驱动已有本地消费者证据 | [数据库领取](#worker-关停时的数据库领取)、[Redis 领取](#worker-关停时的-redis-领取)、[SQS 与 Cloud Agent 领取](#worker-关停时的-sqs-与-cloud-agent-领取)均有独立 Artisan 证据。自定义驱动及发布环境继续验收。 |
 | [`e4fc068e`](https://github.com/laravel/rust-framework/commit/e4fc068eb7d8ba1f5e0b851acd5fad854f0b7927) | Inline correlated subqueries for with_exists, with_max, and with_min | 待核对 |  |
 | [`d609a97c`](https://github.com/laravel/rust-framework/commit/d609a97cc6bb2977479cc0298a2c53b45630e61e) | Cleanliness and readability pass across the framework (#944) | 待核对 |  |
 | [`2c76f273`](https://github.com/laravel/rust-framework/commit/2c76f27360ce704e4f8b3064e70b8c52d8a9038e) | Replace sqlx with direct tokio-postgres, mysql_async, and rusqlite drivers (#956) | 缺实现 | 已定位公开 SQLx 消费者、迁移适配与三库连接入口。见[数据库接口迁移影响](#数据库接口迁移影响)。 |
@@ -743,6 +743,12 @@ Rust 1.95.0／WSL2 Linux x86_64 以默认 feature 执行 `cargo test --locked --
 Redis 与 SQLite 的独立 Worker 综合回归均通过。初跑出现计时波动，且独立采样发现 WSL 墙上时钟曾回拨约 445 毫秒。综合夹具用单调时钟观察 Worker 输出，并在有限期限内观察延迟任务实际可领取。SQLite、Docker PostgreSQL 18.7 和 MySQL 8.4.13 的信号竞态复验通过。三语文档构建及根路径和 `/docs/` 下共六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/worker-claim-redis-v030`。SQS、Cloud Agent 和发布平台复验继续开放。
 
 实现提交 `6d6ef6aee6943cff7b71114ac9df5e7b2584fb0e` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### Worker 关停时的 SQS 与 Cloud Agent 领取
+
+基于 `53a31dbf2d971198e90790d60caf84541aa81fa3` 对照 `4c896dff` 的 SQS SDK 等待、Cloud Agent 响应头和正文读取边界。SQS SDK 返回消息后，Worker 完成载荷装配或多段延迟的重投与原回执确认。Cloud Agent 仍在等待响应头时可以取消请求，收到成功响应头后会继续读取正文、装配任务并上报处理结果。Cloud 的 SQS 回退路径也保护已领取任务的处理登记。
+
+Rust 1.95.0／WSL2 Linux x86_64 以框架默认 feature 执行 `cargo test --locked --offline -p openrust-framework --test queue_worker --test cloud --no-run`。独立 Artisan Worker 在 Unix Socket 的 `GET /next` 等待及收到 `200` 响应头但正文未送达时分别收到 SIGTERM，验证空轮询及时退出，以及已交付任务执行一次并携带原回执向 `POST /result` 确认。SQS 回环夹具通过实际 AWS SDK 请求在等待替代消息确认时发送 SIGTERM，验证重投完成、原回执仅删除一次且未再领取。SQLite 与 Docker Redis 的关停竞态复验通过。完整 `cloud` 套件 17 项通过，覆盖轮询重试、错误响应、事件与实际 SDK 路径。三语站点构建及根路径和 `/docs/` 下六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/worker-claim-cloud-v030`。真实 AWS、托管 Agent、其他驱动及发布平台继续验收。
 
 ## 应用骨架发布差异
 

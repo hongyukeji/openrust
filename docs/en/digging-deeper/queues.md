@@ -520,6 +520,8 @@ The database driver lets an in-progress claim finish during a graceful stop. If 
 
 The Redis driver also finishes an in-progress claim. If shutdown arrives during a blocking wait, the worker finishes reading that short poll and restores any notification it consumed before taking a job.
 
+The SQS and Cloud drivers cancel an outstanding receive while waiting for a message. Once the SQS SDK returns a message or the Cloud Agent sends successful response headers, the worker finishes reading the delivery and handles the job before exiting. If the delivery is an early scheduled message, the worker completes its requeue and acknowledges the original receipt.
+
 #### Notifying a running job {#notifying-a-running-job}
 
 Implement `Interruptible` and return the implementation from `JobHandler::interruptible` to receive the worker's shutdown signal. The hook runs in the current job's application and logging context. Keep it brief so the current job can finish. After a successful hook call, the worker dispatches `JobInterrupted` with the signal and a read-only job snapshot.

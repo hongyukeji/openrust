@@ -520,6 +520,8 @@ Unix 上的 `SIGTERM`、`SIGQUIT` 和 `SIGINT` 請求正常停止，Windows 可�
 
 Redis 驅動程式也會完成已開始的領取。如果停止訊號在阻塞等待期間到達，Worker 會讀完該輪短輪詢，並恢復已取走但尚未用於領取工作的通知。
 
+SQS 和 Cloud 驅動程式會取消仍在等待訊息的領取請求。SQS SDK 傳回訊息或 Cloud Agent 傳回成功回應標頭後，Worker 會讀完交付內容並處理工作，再結束。如果收到尚未到期的延遲工作，Worker 會完成重新入列並確認原收據。
+
 #### 通知執行中的工作 {#notifying-a-running-job}
 
 實作 `Interruptible`，並從 `JobHandler::interruptible` 傳回該實作，即可接收 Worker 的結束訊號。回呼在目前工作的應用程式與記錄上下文中執行，應儘快傳回，以便工作完成。回呼成功後，Worker 派發 `JobInterrupted`，帶有訊號編號與唯讀工作快照。

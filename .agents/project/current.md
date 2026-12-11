@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，SQS 和 Cloud Agent 的关停交接已用实际 AWS SDK、Unix Socket 和独立 Artisan Worker 在本地验收，完整 Cloud 套件及 SQLite、Redis 关停复验通过。接续自定义、Beanstalkd 及组合驱动。真实 AWS 与托管 Agent 归发布复验。 [SQS 和 Cloud Agent 验收](audits/laravel-rust-v030-delta.md#worker-关停时的-sqs-与-cloud-agent-领取)
+
 2026-12-11，Redis Worker 关停时的已领取任务交接与阻塞通知恢复通过实际 Artisan 和 Docker Redis 验收。Redis、SQLite 综合回归及三库的关停复验通过。接续 SQS、Cloud Agent 及其他驱动。 [Redis Worker 验收](audits/laravel-rust-v030-delta.md#worker-关停时的-redis-领取)
 
 2026-12-11，已通过独立 SQLite、PostgreSQL 和 MySQL Artisan Worker 验证关停时完成已开始的数据库领取并执行任务。其他队列驱动的对应时序继续核对。 [Worker 关停验收](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取)

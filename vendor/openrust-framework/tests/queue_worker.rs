@@ -651,7 +651,7 @@ impl Listener for ControlListener {
                 assert_eq!(event.queue, "default");
                 assert!(matches!(
                     event.connection_name.as_str(),
-                    "database" | "redis"
+                    "database" | "redis" | "sqs" | "cloud"
                 ));
                 (event.name().to_owned(), i64::from(event.signal))
             } else {
@@ -1218,6 +1218,13 @@ impl ServiceProvider for Providers {
                     Delivery::Sync,
                 )?;
                 Queue::register("claim-shutdown", gate)?;
+            }
+            #[cfg(unix)]
+            if std::env::var_os("QUEUE_WORKER_CLOUD_CLAIM").is_some() {
+                Queue::register(
+                    "claim-shutdown",
+                    Arc::new(PauseDatabaseClaim(app.base_path().into())),
+                )?;
             }
             if std::env::var_os("QUEUE_WORKER_TEST_CUSTOM_DETECTOR").is_some() {
                 app.container()
@@ -4405,6 +4412,222 @@ async fn verify_redis_notification_during_shutdown(
     assert_eq!(job.get_job_id(), id);
     assert_eq!(job.attempts(), 1);
     job.delete().await.unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn artisan_worker_finishes_a_cloud_agent_response_during_shutdown() {
+    for claimed in [false, true] {
+        let root = tempfile::Builder::new().prefix("c").tempdir().unwrap();
+        let socket = root.path().join("s");
+        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+        std::fs::write(root.path().join(".env"), "MANAGED_CLOUD=1\n").unwrap();
+        std::fs::write(root.path().join("queue-fixture.json"), json!({
+            "app":{"locale":"en"},
+            "database":{"default":"worker","connections":{"worker":{"driver":"sqlite","database":"fixture.sqlite"}}},
+            "cache":{"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}},
+            "queue":{"default":"cloud","connections":{"cloud":{"driver":"cloud",
+                "connection":{"queue":"default","prefix":"https://sqs.example.test/account"},
+                "agent":{"enabled":true,"socket":socket}}},"failed":{"driver":"null"}}
+        }).to_string()).unwrap();
+        prepare_remote_worker_fixture(root.path()).await;
+        let worker = artisan(root.path(), &["queue:work", "cloud", "--json", "--force"])
+            .env("QUEUE_WORKER_CLOUD_CLAIM", "1")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let (mut poll, _) = timeout(Duration::from_secs(5), listener.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        let (path, _) = read_agent_request(&mut poll).await;
+        assert_eq!(path, "GET /next HTTP/1.1");
+        let body = json!({
+            "messageId":"cloud-claim", "receiptHandle":"cloud-receipt",
+            "body":serde_json::to_string(&Payload::new("claim-shutdown", json!({})).unwrap()).unwrap(),
+            "attributes":{"ApproximateReceiveCount":"1"}
+        }).to_string();
+        if claimed {
+            poll.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes()).await.unwrap();
+            sleep(Duration::from_millis(150)).await;
+        }
+        signal_worker_to_stop(&worker);
+        if claimed {
+            sleep(Duration::from_millis(150)).await;
+            poll.write_all(body.as_bytes()).await.unwrap();
+            let (mut report, _) = timeout(Duration::from_secs(5), listener.accept())
+                .await
+                .unwrap()
+                .unwrap();
+            let (path, result) = read_agent_request(&mut report).await;
+            assert_eq!(path, "POST /result HTTP/1.1");
+            assert_eq!(
+                result,
+                json!({"messageId":"cloud-claim","receiptHandle":"cloud-receipt","status":"processed"})
+            );
+            report
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+        }
+        let rows = stopped_worker_output(worker).await;
+        assert_eq!(
+            rows.last().unwrap()["jobs_processed"],
+            u64::from(claimed),
+            "{rows:?}"
+        );
+        assert_eq!(root.path().join("claim-processed").exists(), claimed);
+        if claimed {
+            assert!(
+                rows.iter()
+                    .any(|row| row["id"] == "cloud-claim" && row["result"] == "deleted"),
+                "{rows:?}"
+            );
+        }
+    }
+}
+
+#[cfg(unix)]
+async fn read_agent_request(stream: &mut tokio::net::UnixStream) -> (String, Json) {
+    let mut stream = BufReader::new(stream);
+    timeout(Duration::from_secs(5), async {
+        let mut lines = (&mut stream).lines();
+        let first = lines.next_line().await.unwrap().unwrap();
+        let mut length = 0;
+        while let Some(line) = lines.next_line().await.unwrap() {
+            if line.is_empty() {
+                break;
+            }
+            if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                length = value.trim().parse().unwrap();
+            }
+        }
+        let mut body = vec![0; length];
+        stream.read_exact(&mut body).await.unwrap();
+        (first, serde_json::from_slice(&body).unwrap_or(Json::Null))
+    })
+    .await
+    .unwrap()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn artisan_worker_finishes_a_received_sqs_delivery_during_shutdown() {
+    use tokio::sync::Notify;
+
+    let root = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let requeue = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let deleted = Arc::new(AtomicUsize::new(0));
+    let received = Arc::new(AtomicUsize::new(0));
+    let body = json!({"@available_at":SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs() + 3600}).to_string();
+    let route = axum::routing::post({
+        let (requeue, release, received, deleted) = (
+            requeue.clone(),
+            release.clone(),
+            received.clone(),
+            deleted.clone(),
+        );
+        move |headers: http::HeaderMap, bytes: axum::body::Bytes| {
+            let (requeue, release, received, deleted, body) = (
+                requeue.clone(),
+                release.clone(),
+                received.clone(),
+                deleted.clone(),
+                body.clone(),
+            );
+            async move {
+                let request: Json = serde_json::from_slice(&bytes).unwrap();
+                let response = match headers["x-amz-target"].to_str().unwrap() {
+                    "AmazonSQS.ReceiveMessage" => {
+                        assert_eq!(received.fetch_add(1, Ordering::SeqCst), 0);
+                        json!({"Messages":[{"MessageId":"early","ReceiptHandle":"original","Body":body,"Attributes":{"ApproximateReceiveCount":"1"}}]})
+                    }
+                    "AmazonSQS.SendMessage" => {
+                        assert_eq!(request["MessageBody"], body);
+                        assert_eq!(request["DelaySeconds"], 900);
+                        requeue.notify_one();
+                        release.notified().await;
+                        json!({"MessageId":"replacement"})
+                    }
+                    "AmazonSQS.DeleteMessage" => {
+                        assert_eq!(request["ReceiptHandle"], "original");
+                        deleted.fetch_add(1, Ordering::SeqCst);
+                        json!({})
+                    }
+                    operation => panic!("{operation}"),
+                };
+                (
+                    [("content-type", "application/x-amz-json-1.0")],
+                    response.to_string(),
+                )
+            }
+        }
+    });
+    let server = tokio::spawn(async move {
+        axum::serve(listener, axum::Router::new().route("/", route))
+            .await
+            .unwrap()
+    });
+    std::fs::write(
+        root.path().join("queue-fixture.json"),
+        json!({
+            "app":{"locale":"en"},
+            "database":{"default":"worker","connections":{"worker":{"driver":"sqlite","database":"fixture.sqlite"}}},
+            "cache":{"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}},
+            "queue":{"default":"sqs","connections":{"sqs":{"driver":"sqs","queue":"default",
+                "prefix":format!("http://{address}/account"),"endpoint":format!("http://{address}"),
+                "region":"us-east-1","key":"test","secret":"test"}},"failed":{"driver":"null"}}
+        })
+        .to_string(),
+    )
+    .unwrap();
+    prepare_remote_worker_fixture(root.path()).await;
+    let worker = artisan(root.path(), &["queue:work", "sqs", "--json", "--force"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    timeout(Duration::from_secs(5), requeue.notified())
+        .await
+        .unwrap();
+    signal_worker_to_stop(&worker);
+    sleep(Duration::from_millis(150)).await;
+    release.notify_one();
+    let rows = stopped_worker_output(worker).await;
+    server.abort();
+    assert_eq!(rows.last().unwrap()["jobs_processed"], 0, "{rows:?}");
+    assert_eq!(received.load(Ordering::SeqCst), 1);
+    assert_eq!(deleted.load(Ordering::SeqCst), 1);
+}
+
+#[cfg(unix)]
+async fn prepare_remote_worker_fixture(root: &Path) {
+    std::fs::File::create(root.join("fixture.sqlite")).unwrap();
+    let mut app = application(root);
+    app.boot().await.unwrap();
+    let database = app.container().make::<DatabaseManager>().unwrap();
+    prepare_worker_tables(&database.connection(None).unwrap()).await;
+}
+
+#[cfg(unix)]
+fn signal_worker_to_stop(worker: &tokio::process::Child) {
+    let pid = rustix::process::Pid::from_raw(worker.id().unwrap().try_into().unwrap()).unwrap();
+    rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
+}
+
+#[cfg(unix)]
+async fn stopped_worker_output(worker: tokio::process::Child) -> Vec<Json> {
+    let output = timeout(Duration::from_secs(5), worker.wait_with_output())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let rows = json_lines(&stdout);
+    assert_eq!(rows.last().unwrap()["reason"], "interrupted", "{stdout}");
+    rows
 }
 
 #[cfg(unix)]

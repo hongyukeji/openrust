@@ -33,7 +33,7 @@ struct WorkerReservation {
     deadline: Option<Instant>,
 }
 
-pub(super) fn reservation_stopped() -> bool {
+pub(crate) fn reservation_stopped() -> bool {
     WORKER_RESERVATION
         .try_with(|state| {
             state.shutdown.is_cancelled()
@@ -44,7 +44,7 @@ pub(super) fn reservation_stopped() -> bool {
         .unwrap_or(false)
 }
 
-pub(super) async fn complete_claim<T>(claim: impl Future<Output = T>) -> T {
+pub(crate) async fn complete_claim<T>(claim: impl Future<Output = T>) -> T {
     struct Claim;
     impl Drop for Claim {
         fn drop(&mut self) {

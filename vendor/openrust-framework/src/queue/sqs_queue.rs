@@ -6,7 +6,9 @@ use std::{
 use aws_sdk_sqs::{
     Client,
     config::{BehaviorVersion, Credentials, Region},
-    types::{MessageSystemAttributeName, QueueAttributeName, SendMessageBatchRequestEntry},
+    types::{
+        Message, MessageSystemAttributeName, QueueAttributeName, SendMessageBatchRequestEntry,
+    },
 };
 use tokio::sync::OnceCell;
 
@@ -20,6 +22,7 @@ use crate::{
 
 use super::{
     Delay, JobContext, Payload, Queue, QueueError, QueueFuture, QueueResult, backend,
+    job_popper::{complete_claim, reservation_stopped},
     jobs::{Reservation, ReservedJob},
 };
 
@@ -328,6 +331,9 @@ impl SqsQueue {
     ) -> QueueResult<Option<Box<dyn Job>>> {
         let url = self.url(queue)?;
         let client = self.client().await;
+        if reservation_stopped() {
+            return Ok(None);
+        }
         let wait = wait.map(|value| i32::try_from(value.as_secs()).unwrap_or(i32::MAX).min(20));
         let result = client
             .receive_message()
@@ -342,6 +348,15 @@ impl SqsQueue {
         let Some(message) = result.messages().first() else {
             return Ok(None);
         };
+        complete_claim(self.start_received(client, url, message)).await
+    }
+
+    async fn start_received(
+        &self,
+        client: &Client,
+        url: String,
+        message: &Message,
+    ) -> QueueResult<Option<Box<dyn Job>>> {
         let id = message.message_id().ok_or(QueueError::InvalidPayload)?;
         let receipt = message.receipt_handle().ok_or(QueueError::InvalidPayload)?;
         let attempts = message

@@ -1,6 +1,9 @@
 use crate::{
     contracts::queue::{ClearableQueue, Job, Queue as Contract, QueueMetrics},
-    queue::{Delay, Payload, QueueError, QueueFuture, QueueResult, sqs_queue::SqsQueue},
+    queue::{
+        Delay, Payload, QueueError, QueueFuture, QueueResult, complete_claim, reservation_stopped,
+        sqs_queue::SqsQueue,
+    },
 };
 use serde_json::Value;
 use std::{
@@ -174,19 +177,44 @@ impl Queue {
             .unwrap_or("/tmp/cloud-agent.sock");
         let agent =
             super::agent::Agent::new(owner.make::<crate::http::client::Factory>()?, socket.into());
-        let Some(message) = agent.next().await? else {
-            return Ok(Some(None));
-        };
-        let target = self.target();
-        if target.defer_early(&url, &message.body).await? {
-            // 新消息仍引用原缓存项，由最终执行的 Worker 清理。
-            agent
-                .report(&message.id, message.receipt.as_deref(), "processed", None)
-                .await?;
+        if reservation_stopped() {
             return Ok(Some(None));
         }
-        let job = super::job::AgentJob::new(target, agent, message).await?;
-        Ok(Some(Some(Box::new(job))))
+        let Some(response) = agent.next().await? else {
+            return Ok(Some(None));
+        };
+        // GET /next 返回成功响应头后，Agent 已开始交付任务。
+        complete_claim(async {
+            let Some(message) = super::agent::Agent::read_message(response).await? else {
+                return Ok(Some(None));
+            };
+            let target = self.target();
+            if target.defer_early(&url, &message.body).await? {
+                // 新消息仍引用原缓存项，由最终执行的 Worker 清理。
+                agent
+                    .report(&message.id, message.receipt.as_deref(), "processed", None)
+                    .await?;
+                return Ok(Some(None));
+            }
+            let job = super::job::AgentJob::new(target, agent, message).await?;
+            self.start_processing_job(queue, Some(Box::new(job)))
+                .await
+                .map(Some)
+        })
+        .await
+    }
+
+    async fn pop_with(
+        &self,
+        queue: Option<&str>,
+        fallback: impl Future<Output = QueueResult<Option<Box<dyn Job>>>>,
+    ) -> QueueResult<Option<Box<dyn Job>>> {
+        self.finish_processing_job(None, None).await?;
+        if let Some(job) = self.agent_pop(queue).await? {
+            return Ok(job);
+        }
+        let job = fallback.await?;
+        complete_claim(self.start_processing_job(queue, job)).await
     }
     pub async fn size(&self, queue: Option<&str>) -> QueueResult<u64> {
         self.target().size(queue).await
@@ -242,35 +270,20 @@ impl Queue {
         self.later(delay, payload, Some(queue)).await
     }
     pub async fn pop(&self, queue: Option<&str>) -> QueueResult<Option<Box<dyn Job>>> {
-        self.finish_processing_job(None, None).await?;
-        let job = if let Some(job) = self.agent_pop(queue).await? {
-            job
-        } else {
-            self.target().pop(queue).await?
-        };
-        self.start_processing_job(queue, job).await
+        self.pop_with(queue, async { self.target().pop(queue).await })
+            .await
     }
     pub async fn pop_now(&self, queue: Option<&str>) -> QueueResult<Option<Box<dyn Job>>> {
-        self.finish_processing_job(None, None).await?;
-        let job = if let Some(job) = self.agent_pop(queue).await? {
-            job
-        } else {
-            self.target().pop_now(queue).await?
-        };
-        self.start_processing_job(queue, job).await
+        self.pop_with(queue, async { self.target().pop_now(queue).await })
+            .await
     }
     pub async fn pop_within(
         &self,
         queue: Option<&str>,
         wait: Duration,
     ) -> QueueResult<Option<Box<dyn Job>>> {
-        self.finish_processing_job(None, None).await?;
-        let job = if let Some(job) = self.agent_pop(queue).await? {
-            job
-        } else {
-            self.target().pop_within(queue, wait).await?
-        };
-        self.start_processing_job(queue, job).await
+        self.pop_with(queue, async { self.target().pop_within(queue, wait).await })
+            .await
     }
     pub async fn clear(&self, queue: &str) -> QueueResult<u64> {
         self.target().clear(queue).await

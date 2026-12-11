@@ -29,6 +29,7 @@ pub mod failed;
 mod failover_queue;
 pub(crate) mod isolated_job;
 mod job_popper;
+pub(crate) use job_popper::{complete_claim, reservation_stopped};
 mod typed_batch;
 mod typed_callback;
 pub use typed_batch::{
