@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-12，PostgreSQL 预备语句配置优先级通过真实数据库、Artisan、PgBouncer 事务池和三语文档验收。 [配置验收](audits/laravel-rust-v030-delta.md#postgresql-预备语句配置优先级)
+
 2026-12-12，Sightengine 本地回调在当前框架源码上完成三库复验。验签、凭据轮换、独立 Worker、提前通知和原任务查单通过。真实供应商回调继续归 CM-04。 [内容审核回调复验](audits/laravel-rust-v030-delta.md#内容审核回调消费者复验)
 
 2026-12-12，软删除模型批量清理已恢复，逐实例和批量入口通过三库 Artisan 验收。完整 Webhook 路由套件已通过三库验收。 [模型批量清理验收](audits/laravel-rust-v030-delta.md#软删除模型批量清理) · [完整路由验收](audits/laravel-rust-v030-delta.md#webhook-路由和附件验收夹具)

@@ -183,6 +183,12 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --o
 
 实现提交 `aa75b10c1ddb362e1dade498e8f4986d630852c1` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### PostgreSQL 预备语句配置优先级
+
+以 OpenRust `b9250eeb677947ffbaf92edf4d3a0a376295c55d` 核对固定上游的无名及具名预备语句路径。应用连接与 SQLx 测试库管理连接共用配置解析。启用原生驱动或使用零容量会优先于池化端点的默认模拟行为，显式 `emulate_prepares` 由 URL 或设定项读取。显式模拟与原生驱动冲突时返回配置错误。 [固定上游驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers --test testing_postgres_slots`。通过实际 PostgreSQL 连接的公开查询和服务器目录核对六组 URL 配置的缓存和驱动选择，另验证冲突配置。SQLite、Docker MySQL、PostgreSQL 原生 Artisan 和测试槽回归通过。隔离 PgBouncer 1.25.2 关闭具名跟踪，通过模拟预备语句的上下文参数回归。MariaDB 向量与 pgvector 未配置。三语站点构建、两种部署路径共六项浏览器检查、Rust 格式和 Git 差异检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-preparation-v030-`。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。

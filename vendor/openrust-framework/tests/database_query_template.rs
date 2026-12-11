@@ -710,6 +710,60 @@ async fn postgres_native_caches_by_parameter_type_and_evicts_the_oldest_statemen
 }
 
 #[tokio::test]
+async fn postgres_url_preparation_options_select_the_effective_driver() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let connection = |options| {
+        let separator = if url.contains('?') { "&" } else { "?" };
+        let config = Repository::new(BTreeMap::from([(
+            "database".into(),
+            json!({"default":"main","connections":{"main":{
+                "url":format!("{url}{separator}{options}"),"max_connections":1,
+                "direct":{"url":url},
+            }}}),
+        )]));
+        DatabaseManager::new(Arc::new(config), directory.path()).connection(None)
+    };
+    let sql = "SELECT $1::bigint";
+    for (options, cached, sqlx) in [
+        ("pooled=true", 0, true),
+        ("emulate_prepares=true", 0, true),
+        ("emulate_prepares=false", 1, true),
+        ("native_driver=true", 1, false),
+        ("statement_cache_capacity=0", 0, false),
+        ("statement_cache_capacity=0&emulate_prepares=true", 0, true),
+    ] {
+        let db = connection(options)?;
+        assert_eq!(
+            db.typed::<database::sqlx::Postgres>().is_ok(),
+            sqlx,
+            "{options}"
+        );
+        assert_eq!(db.query(sql).bind(42_i64).scalar::<i64>().await?, Some(42));
+        let statements = db
+            .query("SELECT statement FROM pg_prepared_statements")
+            .select()
+            .await?
+            .iter()
+            .map(|row| row.try_get::<String>("statement"))
+            .collect::<DatabaseResult<Vec<_>>>()?;
+        let matching = statements
+            .iter()
+            .filter(|statement| statement.lines().next() == Some(sql))
+            .count();
+        assert_eq!(matching, cached, "{options}: {statements:?}");
+    }
+    assert!(matches!(
+        connection("native_driver=true&emulate_prepares=true"),
+        Err(DatabaseError::InvalidConfiguration("emulate_prepares"))
+    ));
+    Ok(())
+}
+
+#[tokio::test]
 async fn postgres_template_encodes_contextual_inet_and_uuid_strings() -> DatabaseResult<()> {
     let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());

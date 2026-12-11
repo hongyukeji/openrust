@@ -192,7 +192,7 @@ PostgreSQL 根據所在運算式或目標欄位推斷字串、ULID、JSON 和向
 
 PostgreSQL 查詢結果可以將文字型別、列舉標籤、`citext`、`json` 和 `jsonb` 解碼為 Rust 的 `String`。UUID 使用 `Uuid` 讀取，精確小數使用 `Decimal`。如需將其他欄位讀取為文字，在 SQL 中轉換結果，例如對 `inet` 欄位使用 `SELECT host::text AS host`。
 
-省略快取容量時，`DB_POOLED=true` 或設定 `direct` 端點會為池化讀寫連線啟用模擬預備陳述式。可在連線或其 `read`、`write`、`direct` 設定中用 `emulate_prepares` 明確控制模擬行為。池化端點使用具名預備陳述式時，啟用 PgBouncer 的具名陳述式追蹤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
+`DB_POOLED=true` 或設定 `direct` 端點時，池化讀寫連線預設啟用模擬預備陳述式。`native_driver=true` 或 `statement_cache_capacity=0` 優先於該預設行為。可在 PostgreSQL URL 或連線的基礎設定及其 `read`、`write`、`direct` 設定中用 `emulate_prepares` 明確控制模擬行為。同時設定 `emulate_prepares=true` 和 `native_driver=true` 會回傳設定錯誤。池化端點使用具名預備陳述式時，啟用 PgBouncer 的具名陳述式追蹤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
 
 #### 中斷、重連及清除連線 {#reconnecting-database-connections}
 

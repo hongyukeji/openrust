@@ -81,6 +81,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **PostgreSQL 迁移后的缓存查询**。两个独立连接实测新增列后原连接首次查询恢复，并复验固定测试事务保留 `0A000`。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-迁移后的缓存查询)
 - [x] **PostgreSQL 预备语句释放后的恢复**。真实 PostgreSQL 验证同一连接在 `DEALLOCATE ALL` 后重新预备，事务内保留 `26000`。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-预备语句释放后的恢复)
 - [x] **PostgreSQL 原生预备语句缓存**。显式启用后，通过参数类型区分、容量淘汰、失效恢复及 Artisan 消费验收。默认驱动切换及固定测试事务纳入整体驱动迁移。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-原生预备语句缓存)
+- [x] **PostgreSQL 预备语句配置优先级**。真实 PostgreSQL 核对 URL 配置、具名缓存、原生无名执行和模拟语句，PgBouncer 回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-预备语句配置优先级)
 - [x] **PostgreSQL 多义绑定和 MariaDB 空向量**。PostgreSQL 实测枚举、citext、CHAR、JSON、JSONB 和向量。MariaDB 实测具体值与 NULL 共用预备语句。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-多义绑定和-mariadb-空向量)
 - [x] **PostgreSQL 查询模板的 UUID 和 INET 字符串绑定**。普通 SQLx 与无缓存原生连接已通过实际查询、事务游标、NULL 和无效地址验收。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-uuid-和-inet-字符串绑定)
 - [x] **PostgreSQL 字符串列解码**。普通 SQLx 和无缓存原生连接已通过标量、行、可空及派生字段验收。三语升级指南记录列类型迁移。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-字符串列解码)

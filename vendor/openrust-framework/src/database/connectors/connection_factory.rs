@@ -443,6 +443,31 @@ fn invalid(key: &'static str) -> DatabaseError {
     DatabaseError::InvalidConfiguration(key)
 }
 
+struct PostgresPreparation {
+    cache_capacity: usize,
+    native: bool,
+    emulate: bool,
+}
+
+impl PostgresPreparation {
+    fn from_config(config: &Options) -> DatabaseResult<Self> {
+        let cache_capacity = usize::try_from(config.integer("statement_cache_capacity", 100)?)
+            .map_err(|_| invalid("statement_cache_capacity"))?;
+        let native = config.boolean("native_driver", false)?;
+        let pooled = config.boolean("pooled", false)?;
+        let emulate =
+            config.boolean("emulate_prepares", pooled && !native && cache_capacity != 0)?;
+        if native && emulate {
+            return Err(invalid("emulate_prepares"));
+        }
+        Ok(Self {
+            cache_capacity,
+            native: (native || cache_capacity == 0) && !emulate,
+            emulate,
+        })
+    }
+}
+
 fn postgres(
     config: &Options,
     root: &Path,
@@ -453,14 +478,8 @@ fn postgres(
     let database = config.string("database", "openrust")?.to_owned();
     let lifetime = config.pool_lifetime()?;
     let init_sql = config.init_sql()?;
-    let cache_capacity = usize::try_from(config.integer("statement_cache_capacity", 100)?)
-        .map_err(|_| invalid("statement_cache_capacity"))?;
-    let native_driver = config.boolean("native_driver", false)?;
-    let emulate_prepares = config.boolean("emulate_prepares", false)?;
-    if native_driver && emulate_prepares {
-        return Err(invalid("emulate_prepares"));
-    }
-    if (native_driver || cache_capacity == 0) && !emulate_prepares && owner.is_none() {
+    let preparation = PostgresPreparation::from_config(config)?;
+    if preparation.native && owner.is_none() {
         let (sslmode, tls) = super::super::postgres_native::Tls::new(
             postgres_ssl_mode(config)?,
             postgres_ssl_ca(config, root)?.as_deref(),
@@ -489,11 +508,11 @@ fn postgres(
                 timeout,
                 lifetime,
                 init_sql,
-                cache_capacity,
+                preparation.cache_capacity,
             )),
         ));
     }
-    let (options, emulate) = postgres_connect_options(config, root)?;
+    let options = postgres_connect_options(config, root, &preparation)?;
     let active_owner = owner.cloned();
     let mut pool = PgPoolOptions::new()
         .max_connections(max)
@@ -532,14 +551,14 @@ fn postgres(
     if let Some(owner) = owner {
         owner.attach(&pool);
     }
-    Ok((database, Pool::Postgres(pool, emulate)))
+    Ok((database, Pool::Postgres(pool, preparation.emulate)))
 }
 
 fn postgres_connect_options(
     config: &Options,
     root: &Path,
-) -> DatabaseResult<(PgConnectOptions, bool)> {
-    let emulate = config.boolean("emulate_prepares", config.boolean("pooled", false)?)?;
+    preparation: &PostgresPreparation,
+) -> DatabaseResult<PgConnectOptions> {
     let database = config.string("database", "openrust")?;
     let host = config.string("host", "127.0.0.1")?;
     let port = u16::try_from(config.integer("port", 5432)?).map_err(|_| invalid("port"))?;
@@ -560,17 +579,15 @@ fn postgres_connect_options(
     if let Some(certificate) = postgres_ssl_ca(config, root)? {
         options = options.ssl_root_cert(certificate);
     }
-    if emulate {
+    if preparation.emulate {
         // Framework query events retain the original statement and separate bindings.
         options = options
             .disable_statement_logging()
             .statement_cache_capacity(0);
     } else {
-        let capacity = usize::try_from(config.integer("statement_cache_capacity", 100)?)
-            .map_err(|_| invalid("statement_cache_capacity"))?;
-        options = options.statement_cache_capacity(capacity);
+        options = options.statement_cache_capacity(preparation.cache_capacity);
     }
-    Ok((options, emulate))
+    Ok(options)
 }
 
 fn postgres_search_path(options: &Options) -> DatabaseResult<Vec<String>> {
@@ -968,7 +985,8 @@ pub(crate) fn test_database_configuration(
         if config.string("database", "")?.is_empty() {
             return Err(invalid("database"));
         }
-        let (options, _) = postgres_connect_options(&config, root)?;
+        let preparation = PostgresPreparation::from_config(&config)?;
+        let options = postgres_connect_options(&config, root, &preparation)?;
         return Ok(Some(TestDatabaseConfiguration::Postgres(
             config.0,
             Box::new(options),

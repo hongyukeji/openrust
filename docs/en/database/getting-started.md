@@ -192,7 +192,7 @@ Outside a transaction, the PostgreSQL driver prepares a cached statement again a
 
 PostgreSQL query results can decode text types, enum labels, `citext`, `json`, and `jsonb` as Rust `String`. Read UUIDs as `Uuid` and exact decimals as `Decimal`. To read any other column as text, cast the result in SQL, for example `SELECT host::text AS host` for an `inet` column.
 
-Without a cache setting, `DB_POOLED=true` or a configured `direct` endpoint enables prepare emulation for pooled reads and writes. Set `emulate_prepares` on the connection or its `read`, `write`, or `direct` options to control emulation explicitly. Pooled endpoints using named prepared statements require PgBouncer’s named statement tracking. Keep the application and server `search_path` settings aligned and use the direct endpoint for migrations.
+`DB_POOLED=true` or a configured `direct` endpoint enables prepare emulation by default for pooled reads and writes. Setting `native_driver=true` or `statement_cache_capacity=0` takes precedence over that default. Set `emulate_prepares` in a PostgreSQL URL or in the connection’s base, `read`, `write`, or `direct` options to control emulation explicitly. Combining `emulate_prepares=true` with `native_driver=true` returns a configuration error. Pooled endpoints using named prepared statements require PgBouncer’s named statement tracking. Keep the application and server `search_path` settings aligned and use the direct endpoint for migrations.
 
 #### Reconnecting and Purging Connections {#reconnecting-database-connections}
 
