@@ -164,7 +164,7 @@ Select `sendmail` to run the program configured by `MAIL_SENDMAIL_PATH`. It supp
 
 Select `ses`, `ses-v2`, `postmark`, `resend`, `mailgun`, or `cloudflare` to deliver through a provider. Configure the corresponding service in `config/services.rs` and select its name with `MAIL_MAILER`.
 
-- SES and SES v2 use AWS credentials or the AWS SDK credential chain. SES v2 accepts mailer options such as `ConfigurationSetName`, `EmailTags`, and `ListManagementOptions`.
+- SES and SES v2 use AWS credentials or the AWS SDK credential chain. SES v2 accepts mailer options such as `ConfigurationSetName`, `EmailTags`, and `ListManagementOptions`. It takes the sender address and display name from the raw message's `From` header.
 - Postmark uses `POSTMARK_TOKEN`, and Resend uses `RESEND_KEY`.
 - Mailgun uses `MAILGUN_DOMAIN` and `MAILGUN_SECRET`. Set `MAILGUN_ENDPOINT=api.eu.mailgun.net` for the EU API. The default `https` scheme submits the composed MIME message. To send multipart fields, configure `scheme` as `api`.
 - Cloudflare uses `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_KEY`.

@@ -152,13 +152,6 @@ impl SesTransport {
             .await;
         let response = client
             .send_email()
-            .set_from_email_address(
-                message
-                    .envelope()
-                    .from
-                    .as_ref()
-                    .map(|from| from.address.clone()),
-            )
             .destination(
                 Destination::builder()
                     .set_to_addresses(Some(message.recipients()))

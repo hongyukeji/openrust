@@ -164,7 +164,7 @@ SMTP 信封地址保留带引号的本地部分。显示名称包含 CR 或 LF �
 
 选择 `ses`、`ses-v2`、`postmark`、`resend`、`mailgun` 或 `cloudflare` 通过供应商投递。先在 `config/services.rs` 配置对应服务，再用 `MAIL_MAILER` 选择邮件器。
 
-- SES 和 SES v2 使用 AWS 凭据或 AWS SDK 凭据链。SES v2 支持 `ConfigurationSetName`、`EmailTags` 和 `ListManagementOptions` 等邮件器选项。
+- SES 和 SES v2 使用 AWS 凭据或 AWS SDK 凭据链。SES v2 支持 `ConfigurationSetName`、`EmailTags` 和 `ListManagementOptions` 等邮件器选项，并从原始邮件的 `From` 头读取发件人地址和显示名。
 - Postmark 使用 `POSTMARK_TOKEN`，Resend 使用 `RESEND_KEY`。
 - Mailgun 使用 `MAILGUN_DOMAIN` 和 `MAILGUN_SECRET`。使用 EU API 时设置 `MAILGUN_ENDPOINT=api.eu.mailgun.net`。默认 `https` 方案提交已组装的 MIME 邮件。若要提交 multipart 字段，将 `scheme` 设为 `api`。
 - Cloudflare 使用 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_KEY`。

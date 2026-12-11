@@ -1832,6 +1832,7 @@ async fn artisan_delivers_through_ses_v2_mailgun_and_cloudflare() {
     config["mail"]["mailers"] = json!({
         "ses-v2":{"transport":"ses-v2","endpoint":base,"options":{
             "ConfigurationSetName":"ses-config", "EmailTags":[{"Name":"kind","Value":"receipt"}],
+            "FromEmailAddressIdentityArn":"arn:aws:ses:us-east-1:123456789012:identity/example.test",
             "ListManagementOptions":{"ContactListName":"fixture-list"},"TenantName":"fixture-tenant"}},
         "mailgun":{"transport":"mailgun"},
         "mailgun-api":{"transport":"mailgun","scheme":"api","secret":"test-mailgun","domain":"mg.example.test","endpoint":base},
@@ -1870,7 +1871,11 @@ async fn artisan_delivers_through_ses_v2_mailgun_and_cloudflare() {
         json!(["to@example.test", "blind@example.test"])
     );
     assert_eq!(ses["FeedbackForwardingEmailAddress"], "bounce@example.test");
-    assert_ne!(ses["FromEmailAddress"], "bounce@example.test");
+    assert!(ses.get("FromEmailAddress").is_none());
+    assert_eq!(
+        ses["FromEmailAddressIdentityArn"],
+        "arn:aws:ses:us-east-1:123456789012:identity/example.test"
+    );
     assert_eq!(ses["ConfigurationSetName"], "ses-config");
     assert_eq!(
         ses["ListManagementOptions"]["ContactListName"],
@@ -1888,6 +1893,11 @@ async fn artisan_delivers_through_ses_v2_mailgun_and_cloudflare() {
             .unwrap(),
     )
     .unwrap();
+    assert!(
+        mime.lines()
+            .any(|line| line == "From: OpenRust <sender@example.test>"),
+        "{mime}"
+    );
     assert!(mime.contains("OpenRust receipt") && !mime.contains("blind@example.test"));
     let (path, headers, raw) = &requests[1];
     let raw = std::str::from_utf8(raw).unwrap();

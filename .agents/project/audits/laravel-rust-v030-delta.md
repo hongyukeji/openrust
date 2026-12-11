@@ -53,7 +53,7 @@
 | [`30566766`](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7) | Define migrations at module level with grouped path resolution | 定向已验收 | [根应用模块级迁移声明](#根应用模块级迁移声明)与[扩展 Provider 迁移声明](#扩展-provider-迁移声明)。统一连接签名待续。 |
 | [`b235f0c8`](https://github.com/laravel/rust-framework/commit/b235f0c8ab8af4f204561cdb0a833ee027c25ba7) | Read SQLite decimals without float noise after SQL arithmetic | WSL2 定向已验收 | [SQLite 定点小数](#sqlite-定点小数)。 |
 | [`fbd863b0`](https://github.com/laravel/rust-framework/commit/fbd863b0c7dd25ef61be660a3674617b1d196bb6) | Accept trailing zeros for %f in date_format (#568) | WSL2 定向已验收 | [小数秒格式验证](#小数秒格式验证)。 |
-| [`0e7f8582`](https://github.com/laravel/rust-framework/commit/0e7f8582ed4e951d669e9457cb5b145099b57f89) | Keep the sender's display name with the SES transport (#791) | 待核对 |  |
+| [`0e7f8582`](https://github.com/laravel/rust-framework/commit/0e7f8582ed4e951d669e9457cb5b145099b57f89) | Keep the sender's display name with the SES transport (#791) | 本地协议已验收 | [SES v2 发件人显示名](#ses-v2-发件人显示名)覆盖实际 AWS SDK 和独立 Artisan。 |
 | [`8e0b66ef`](https://github.com/laravel/rust-framework/commit/8e0b66eff231300042814bbc72b153f0ca1288fd) | Add internal upgrade guide for v0.2.0 | 待核对 |  |
 | [`9d3d535f`](https://github.com/laravel/rust-framework/commit/9d3d535fdf1b9b3a15ec7de65dffc001a37581f1) | Release 0.2.0 | 待核对 |  |
 | [`6156f0e7`](https://github.com/laravel/rust-framework/commit/6156f0e728fb6be768c8c095f7a5f5e57cead6b7) | Add Upgrading guide to documentation | 待核对 |  |
@@ -839,6 +839,12 @@ Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo build --locked --offline -p open
 Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openrust-framework --test typed_format_rules --test validation_fluent_tutorial --no-run` 后经构建守卫运行两套测试，共 5 项通过。真实 JSON 和表单请求验证末尾根点的接受，真实 JSON 请求验证空标签返回字段级 422，经典规则和字符串助手复验 IPv4、IPv6 和域名边界。三语站点构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/url-domain-v030`。
 
 实现提交 `4f2779720db1bb66c2a4a81b83442106a0a2837a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### SES v2 发件人显示名
+
+基于 `79f8fe1a7e3d63f9d64c23a933146d475efcaa0b` 对照 `0e7f8582`。SES v2 原始邮件请求由 MIME 的 `From` 头提供发件人地址和显示名。发送授权 ARN、退信地址和目标收件人继续通过各自的请求字段传递。 [AWS SES v2 SendEmail](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_SendEmail.html)
+
+Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature。运行 `cargo test --locked --offline -p openrust-framework --test mail_notifications --no-run` 后，经构建守卫执行三个邮件回归。独立 Artisan 使用实际 AWS SDK 向回环服务发出请求，断言 JSON 省略 `FromEmailAddress`、MIME 保留完整发件人头，并核对授权 ARN、退信地址、盲抄送及回执。SES v1、其他邮件适配器与 MIME 组合定向回归同时通过。三语站点构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/ses-sender-v030`。AWS 托管服务的投递结果纳入发布验收。
 
 ## 应用骨架发布差异
 
