@@ -886,6 +886,8 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --no
 
 Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openrust-framework --test search_write_sync`。基线 SQLite 重现只写入两批。修复后用 SQLite 和 Docker 提供的 PostgreSQL、MySQL 运行实际 Artisan 命令，三库均写入三批，并逐个核对所有 1,202 个主键的索引成员资格。其中 1,201 条符合筛选条件，排除项未写入。六项通过，包含既有 Worker、失败、重建和清空路径。三语站点构建及六个浏览器页面通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/search-import-v030`。
 
+实现提交 `4effb505c055c16761213bd9bfe648b03c219b14` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
