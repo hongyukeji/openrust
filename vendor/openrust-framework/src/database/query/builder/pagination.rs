@@ -36,6 +36,7 @@ struct CursorWindow<'a> {
     cursor: Option<Cursor>,
     keys: Vec<CursorKey>,
     hidden_order_columns: Vec<String>,
+    typed: bool,
 }
 
 impl<'connection> Builder<'connection> {
@@ -316,12 +317,12 @@ impl<'connection> Builder<'connection> {
         selection: CursorSelection,
         project_joined_orders: bool,
     ) -> DatabaseResult<CursorPage> {
-        let typed = matches!(&selection, CursorSelection::Text(_));
         let CursorWindow {
             query,
             cursor,
             keys,
             hidden_order_columns,
+            typed,
         } = self.cursor_window(size, columns, selection, project_joined_orders)?;
         let rows = query.get_rows().await?;
         if rows.iter().any(|row| {
@@ -357,7 +358,7 @@ impl<'connection> Builder<'connection> {
         selection: CursorSelection,
         project_joined_orders: bool,
     ) -> DatabaseResult<CursorWindow<'connection>> {
-        let canonical = matches!(&selection, CursorSelection::Text(_));
+        let mut canonical = matches!(&selection, CursorSelection::Text(_));
         if !self.unions.is_empty()
             || self.group_limit.is_some()
             || (!canonical && (!self.groups.is_empty() || !self.havings.is_empty()))
@@ -371,12 +372,28 @@ impl<'connection> Builder<'connection> {
             Vec::new()
         };
         self.executor.bind()?;
-        let order = self.cursor_order(canonical, &hidden_order_columns)?;
+        let mut order = self.cursor_order(canonical, &hidden_order_columns)?;
         let names: Vec<_> = order.iter().map(|order| order.key.token.as_str()).collect();
         let mysql = self.grammar()?.is_mysql();
         let position = match selection {
             CursorSelection::Exact(Some(cursor)) => {
-                let keys = cursor.keys(&names, mysql)?;
+                let keys = match cursor.keys(&names, mysql) {
+                    Ok(keys) => keys,
+                    Err(error) => {
+                        // 显式游标也可以来自链式分页，其键使用原始排序列名。
+                        let canonical_order = self
+                            .cursor_order(true, &hidden_order_columns)
+                            .map_err(|_| error)?;
+                        let canonical_names: Vec<_> = canonical_order
+                            .iter()
+                            .map(|order| order.key.token.as_str())
+                            .collect();
+                        let keys = cursor.keys(&canonical_names, mysql)?;
+                        order = canonical_order;
+                        canonical = true;
+                        keys
+                    }
+                };
                 Some((cursor, keys))
             }
             CursorSelection::Exact(None) => None,
@@ -416,6 +433,7 @@ impl<'connection> Builder<'connection> {
             cursor,
             keys: order.into_iter().map(|order| order.key).collect(),
             hidden_order_columns,
+            typed: canonical,
         })
     }
 

@@ -1536,6 +1536,8 @@ pub async fn tag_page(
 }
 ```
 
+To continue a page explicitly, pass the cursor from `next_cursor_value()` or `previous_cursor_value()` to `cursor_paginate_with` on the same ordered relation.
+
 #### UUID and ULID keys {#pivot-identifier-keys}
 
 Pass a `Uuid` or `Ulid` key directly to `find`, `attach`, `detach`, `update_join_row`, `sync`, or `toggle`. `sync` and `toggle` also accept slices of keys, and their changes contain the related model's key type.

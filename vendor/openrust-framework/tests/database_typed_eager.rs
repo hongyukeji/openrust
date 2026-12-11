@@ -284,10 +284,9 @@ async fn exercise_generated_writes(
     assert_eq!(post.description, None);
     assert_eq!(observer.0.load(Ordering::Relaxed), 4);
     assert!(post.update().title("宏创建").await.is_err());
-    assert_eq!(post.title, "宏创建");
-    post.refresh().await?;
     assert_eq!(post.title, "实际标题");
     assert_eq!(post.description, None);
+    assert_eq!(post.fresh().await?.unwrap().title, "实际标题");
 
     assert!(
         WrongWriteResult::create()
@@ -1072,12 +1071,12 @@ async fn exercise_update_macro(
             .await
             .is_err()
     );
-    assert_eq!(post.title, "分页标题");
-    assert_eq!(post.score, 86);
-    assert!(post.is_dirty()?);
-    assert_eq!(query().first_or_fail().await?.score, 90);
-    post.refresh().await?;
     assert_eq!(post.title, "实际标题已修改");
+    assert_eq!(post.score, 90);
+    assert_eq!(post.category, "observer-counter");
+    let stored = query().first_or_fail().await?;
+    assert_eq!(stored.title, post.title);
+    assert_eq!(stored.score, post.score);
 
     let mut typed = TypedCounterWrite::query().find_or_fail(first).await?;
     update!(typed { score += Score(1) }).await?;

@@ -1538,6 +1538,8 @@ pub async fn tag_page(
 }
 ```
 
+需要明確翻頁時，將 `next_cursor_value()` 或 `previous_cursor_value()` 傳回的游標交給同一排序關聯的 `cursor_paginate_with`。
+
 #### UUID 和 ULID 鍵 {#pivot-identifier-keys}
 
 可將 `Uuid` 或 `Ulid` 鍵直接傳給 `find`、`attach`、`detach`、`update_join_row`、`sync` 或 `toggle`。`sync` 和 `toggle` 也接受鍵切片，回傳的變更使用關聯模型的主鍵型別。

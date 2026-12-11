@@ -544,9 +544,15 @@ WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫以 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager --no-run`，用 `--exact declared_model_update_failures_through_http` 通过实际 TCP HTTP 路由复验 SQLite、Docker MySQL 8.4 和 Docker PostgreSQL 18。覆盖钩子拒绝、算术回滚、数据库唯一约束失败后用同一实例重试，以及监听器报错后的数据库与内存状态。三语站点构建和根路径、`/docs/` 的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-update-v030`。
 
-完整 `database_typed_eager` 曾运行 10 项，5 项通过，5 项在关系游标分页相关的后续路径失败。三库和 Artisan 报 `invalid pagination cursor or cursor column`，HTTP 的 `/api/declared-filter-defaults` 返回 500。关系分页及其完整回归仍待处理，由下一批接续。
+完整 `database_typed_eager` 曾运行 10 项，5 项通过，5 项在关系游标分页相关的后续路径失败。三库和 Artisan 报 `invalid pagination cursor or cursor column`，HTTP 的 `/api/declared-filter-defaults` 返回 500。关系分页及完整类型化 Eloquent 回归已在下一批修复并通过。[多对多关系游标分页](#多对多关系游标分页)。
 
 实现提交 `6cc849a2d4e9197f90e8ae1de2a7faf07ef5186c` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 多对多关系游标分页
+
+基于 OpenRust `ea69447b5111a7937cb11aeaa6870406d5394868`。固定上游的链式分页游标使用排序名称。OpenRust 的 `cursor_paginate` 按限定排序列生成游标，`cursor_paginate_with` 也可接收同一关系生成的游标。显式分页先按自身原有键校验，再按链式分页的排序名称校验。识别出后一种格式时，后续页保留原有键名和数据库类型信息。三语关系文档补充了正向和反向翻页用法。 [固定上游游标源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/pagination/cursor.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager --test pagination --no-run`，随后使用 SQLite、Docker MySQL 8.4、Docker PostgreSQL 18 运行两个测试程序。类型化 Eloquent 11 项、分页 15 项全部通过，包含 Pivot 排序的正向和反向翻页、真实 HTTP 和 PostgreSQL Artisan。同步调整了两个沿用旧契约的实例断言，分别验证唯一约束失败和算术回滚后内存与存储值一致。三语站点构建和根路径、`/docs/` 的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/pivot-cursor-v030`。
 
 ## 应用骨架发布差异
 
