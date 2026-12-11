@@ -518,6 +518,8 @@ Unix 上的 `SIGTERM`、`SIGQUIT` 和 `SIGINT` 请求优雅退出，Windows 可�
 
 优雅退出期间，数据库驱动会等待已开始的领取操作完成。如果领取成功，Worker 会处理该任务再退出。
 
+Redis 驱动也会完成已开始的领取。如果关停信号在阻塞等待期间到达，Worker 会读完该轮短轮询，并恢复已取走但尚未用于领取任务的通知。
+
 #### 通知运行中的任务 {#notifying-a-running-job}
 
 实现 `Interruptible`，并从 `JobHandler::interruptible` 返回该实现，即可接收 Worker 的退出信号。回调运行在当前任务的应用和日志上下文中，应尽快返回，以便任务完成。回调成功后，Worker 派发 `JobInterrupted`，携带信号编号和只读任务快照。

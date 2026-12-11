@@ -518,6 +518,8 @@ On Unix, `SIGTERM`, `SIGQUIT`, and `SIGINT` request a graceful stop. On Windows,
 
 The database driver lets an in-progress claim finish during a graceful stop. If the claim returns a job, the worker processes that job before exiting.
 
+The Redis driver also finishes an in-progress claim. If shutdown arrives during a blocking wait, the worker finishes reading that short poll and restores any notification it consumed before taking a job.
+
 #### Notifying a running job {#notifying-a-running-job}
 
 Implement `Interruptible` and return the implementation from `JobHandler::interruptible` to receive the worker's shutdown signal. The hook runs in the current job's application and logging context. Keep it brief so the current job can finish. After a successful hook call, the worker dispatches `JobInterrupted` with the signal and a read-only job snapshot.

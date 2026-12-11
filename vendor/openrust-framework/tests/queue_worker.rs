@@ -1177,9 +1177,16 @@ impl Listener for PauseDatabaseClaim {
         _: &'a mut EventContext<'_>,
     ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
         Box::pin(async move {
-            if let Some(query) = event.downcast_ref::<openrust::database::events::QueryExecuted>()
-                && query.sql.starts_with("update ")
-                && query.sql.contains("attempts = attempts + 1")
+            let database_claim = event
+                .downcast_ref::<openrust::database::events::QueryExecuted>()
+                .is_some_and(|query| {
+                    query.sql.starts_with("update ")
+                        && query.sql.contains("attempts = attempts + 1")
+                });
+            if database_claim
+                || event
+                    .downcast_ref::<openrust::queue::events::RedisJobReserved>()
+                    .is_some()
             {
                 std::fs::write(self.0.join("claim-ready"), []).unwrap();
                 while !self.0.join("claim-release").exists() {
@@ -1198,6 +1205,18 @@ impl ServiceProvider for Providers {
             if std::env::var_os("QUEUE_WORKER_HOLD_DATABASE_CLAIM").is_some() {
                 let gate = Arc::new(PauseDatabaseClaim(app.base_path().into()));
                 Db::connection(None)?.listen(gate.clone())?;
+                Queue::register("claim-shutdown", gate)?;
+            }
+            #[cfg(unix)]
+            if std::env::var_os("QUEUE_WORKER_HOLD_REDIS_CLAIM").is_some() {
+                use openrust::contracts::events::Dispatcher as _;
+
+                let gate = Arc::new(PauseDatabaseClaim(app.base_path().into()));
+                app.container().make::<Dispatcher>()?.listen(
+                    openrust::queue::events::RedisJobReserved::NAME,
+                    gate.clone(),
+                    Delivery::Sync,
+                )?;
                 Queue::register("claim-shutdown", gate)?;
             }
             if std::env::var_os("QUEUE_WORKER_TEST_CUSTOM_DETECTOR").is_some() {
@@ -2631,7 +2650,7 @@ async fn verify_worker_cadence(
 ) {
     request(address, "control_default").await;
     request(address, "control_default").await;
-    let output = run(
+    let mut worker = artisan(
         root,
         &[
             "queue:work",
@@ -2641,34 +2660,33 @@ async fn verify_worker_cadence(
             "--sleep=30",
         ],
     )
-    .await;
-    let rows = json_lines(&output);
-    assert_eq!(rows.len(), 5, "{output}");
+    .stdout(Stdio::piped())
+    .spawn()
+    .unwrap();
+    let mut lines = BufReader::new(worker.stdout.take().unwrap()).lines();
+    let (rows, observed) = timeout(Duration::from_secs(12), async {
+        let mut rows = Vec::new();
+        let mut observed = Vec::new();
+        while let Some(line) = lines.next_line().await.unwrap() {
+            for row in json_lines(&line) {
+                rows.push(row);
+                observed.push(tokio::time::Instant::now());
+            }
+        }
+        assert!(worker.wait().await.unwrap().success());
+        (rows, observed)
+    })
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 5, "{rows:?}");
     assert_eq!(rows[0]["status"], "starting");
     assert_eq!(rows[1]["status"], "success");
     assert_eq!(rows[2]["status"], "starting");
     assert_eq!(rows[3]["status"], "success");
     assert_eq!(rows[4]["reason"], "empty_for");
     assert_eq!(rows[4]["jobs_processed"], 2);
-    let timestamp = |row: &Json| {
-        row["timestamp"]
-            .as_str()
-            .unwrap()
-            .parse::<jiff::Timestamp>()
-            .unwrap()
-    };
-    assert!(
-        timestamp(&rows[2])
-            .duration_since(timestamp(&rows[1]))
-            .as_millis()
-            >= 950
-    );
-    assert!(
-        timestamp(&rows[4])
-            .duration_since(timestamp(&rows[3]))
-            .as_millis()
-            >= 1950
-    );
+    assert!(observed[2] - observed[1] >= Duration::from_millis(950));
+    assert!(observed[4] - observed[3] >= Duration::from_millis(1950));
     assert_eq!(
         db.scalar(
             "select value from receipts where name = 'stop:QueueEmptyFor'",
@@ -2870,8 +2888,17 @@ async fn verify_job_pop_events(
     assert_eq!(queue.size(None).await.unwrap(), 1);
     assert!(queue.pop_now(None).await.unwrap().is_none());
 
-    sleep(Duration::from_secs(2)).await;
-    let retry = launch("retry", "0").await;
+    let retry = timeout(Duration::from_secs(6), async {
+        loop {
+            let retry = launch("retry", "0").await;
+            if retry.contains("pop-event:after:") {
+                break retry;
+            }
+            sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("两秒租约到期后应能再次领取任务");
     assert!(
         retry.find("pop-event:after:2").unwrap() < retry.find(r#""status":"starting""#).unwrap()
     );
@@ -3324,12 +3351,21 @@ async fn verify_worker_timeout(
     assert_eq!(json_lines(&next).last().unwrap()["job"], "control_default");
     assert_eq!(queue.size(None).await.unwrap(), 1);
 
-    sleep(Duration::from_secs(2)).await;
     let output = timeout(
         Duration::from_secs(8),
-        artisan(root, &args)
-            .env("QUEUE_WORKER_TEST_SHORT_LEASE", "1")
-            .output(),
+        artisan(
+            root,
+            &[
+                "queue:work",
+                "--json",
+                "--stop-when-empty-for=5",
+                "--sleep=1",
+                "--max-jobs=1",
+                "--tries=2",
+            ],
+        )
+        .env("QUEUE_WORKER_TEST_SHORT_LEASE", "1")
+        .output(),
     )
     .await
     .unwrap()
@@ -3341,7 +3377,8 @@ async fn verify_worker_timeout(
             .iter()
             .any(|row| row["job"] == "retry_timeout"
                 && row["attempts"] == 2
-                && row["status"] == "success")
+                && row["status"] == "success"),
+        "{out}"
     );
     assert_eq!(queue.size(None).await.unwrap(), 0);
 
@@ -3404,8 +3441,18 @@ async fn verify_job_rate_limits(
     assert_eq!(count("rate_unlimited").await, 1);
     assert_eq!(count("rate_missing").await, 1);
     assert_eq!(queue.size(None).await.unwrap(), 1);
-    sleep(Duration::from_secs(2)).await;
-    run(root, &args).await;
+    run(
+        root,
+        &[
+            "queue:work",
+            "--json",
+            "--stop-when-empty-for=5",
+            "--sleep=1",
+            "--max-jobs=1",
+            "--tries=3",
+        ],
+    )
+    .await;
     assert_eq!(count("rate_alpha").await, 2);
     assert_eq!(queue.size(None).await.unwrap(), 0);
 
@@ -3851,12 +3898,28 @@ async fn verify_conditional_middleware(
         if kind == "conditional_release_delayed" {
             let out = run(root, &args).await;
             assert!(json_lines(&out).is_empty(), "{out}");
-            sleep(Duration::from_secs(2)).await;
         }
         std::fs::write(&gate, []).unwrap();
-        let out = run(root, &args).await;
+        let out = if kind == "conditional_release_delayed" {
+            run(
+                root,
+                &[
+                    "queue:work",
+                    "--json",
+                    "--queue=conditional",
+                    "--stop-when-empty-for=5",
+                    "--sleep=1",
+                    "--max-jobs=1",
+                    "--tries=2",
+                ],
+            )
+            .await
+        } else {
+            run(root, &args).await
+        };
         let rows = json_lines(&out);
-        let completed = rows.last().unwrap();
+        let completed = rows.iter().find(|row| row["status"] == "success");
+        let completed = completed.unwrap_or_else(|| panic!("{kind}: {out}"));
         assert_eq!(completed["result"], "deleted", "{out}");
         assert_eq!(completed["attempts"], 2);
         assert_eq!(count(kind).await, 1);
@@ -4192,6 +4255,160 @@ async fn verify_database_claim_during_shutdown(root: &Path, database: Json, driv
         }
     );
     prepare_worker_tables(&db).await;
+    verify_worker_claim_during_shutdown(root, &app, "QUEUE_WORKER_HOLD_DATABASE_CLAIM").await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn artisan_worker_finishes_a_redis_claim_during_shutdown() {
+    let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
+        assert!(std::env::var_os("REQUIRE_REDIS").is_none());
+        return;
+    };
+    let port: u16 = port.parse().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let prefix = format!("worker-claim:{:016x}:", fastrand::u64(..));
+    std::fs::File::create(root.path().join("fixture.sqlite")).unwrap();
+    std::fs::write(
+        root.path().join("queue-fixture.json"),
+        json!({
+            "app": {"locale":"en"},
+            "database": {"default":"worker","connections":{"worker":{"driver":"sqlite","database":"fixture.sqlite"}},
+                "redis":{"options":{"prefix":prefix},"default":{"port":port}}},
+            "cache": {"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}},
+            "queue": {"default":"redis","connections":{"redis":{"driver":"redis","retry_after":30,"block_for":0}},
+                "failed":{"driver":"database-uuids","database":"worker","table":"failed_jobs"}}
+        }).to_string(),
+    ).unwrap();
+    let mut app = application(root.path());
+    app.boot().await.unwrap();
+    let db = app
+        .container()
+        .make::<DatabaseManager>()
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    prepare_worker_tables(&db).await;
+    verify_worker_claim_during_shutdown(root.path(), &app, "QUEUE_WORKER_HOLD_REDIS_CLAIM").await;
+    let manager = app.container().make::<QueueManager>().unwrap();
+    let queue = manager.connection(None).unwrap();
+    assert_eq!(
+        queue.clearable().unwrap().clear("default").await.unwrap(),
+        1
+    );
+    verify_redis_notification_during_shutdown(root.path(), &*queue, port, &prefix).await;
+}
+
+#[cfg(unix)]
+async fn verify_redis_notification_during_shutdown(
+    root: &Path,
+    queue: &dyn openrust::contracts::queue::Queue,
+    port: u16,
+    prefix: &str,
+) {
+    use tokio::sync::Notify;
+
+    let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_port = proxy.local_addr().unwrap().port();
+    let waiting = Arc::new(Notify::new());
+    let received = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let relay = tokio::spawn({
+        let (waiting, received, release) = (waiting.clone(), received.clone(), release.clone());
+        async move {
+            let mut sockets = tokio::task::JoinSet::new();
+            loop {
+                let (mut client, _) = proxy.accept().await.unwrap();
+                let (waiting, received, release) =
+                    (waiting.clone(), received.clone(), release.clone());
+                sockets.spawn(async move {
+                    let mut backend = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+                    let (mut input, mut output) = client.split();
+                    let (mut reader, mut writer) = backend.split();
+                    let observing = AtomicBool::new(false);
+                    let request = async {
+                        let mut buffer = [0; 4096];
+                        let mut matched = 0;
+                        while let Ok(length @ 1..) = input.read(&mut buffer).await {
+                            for &byte in &buffer[..length] {
+                                matched = if byte == b"BLPOP"[matched] {
+                                    matched + 1
+                                } else {
+                                    usize::from(byte == b'B')
+                                };
+                                if matched == 5 {
+                                    matched = 0;
+                                    observing.store(true, Ordering::Relaxed);
+                                    waiting.notify_one();
+                                }
+                            }
+                            if writer.write_all(&buffer[..length]).await.is_err() {
+                                return;
+                            }
+                        }
+                    };
+                    let response = async {
+                        let mut buffer = [0; 4096];
+                        while let Ok(length @ 1..) = reader.read(&mut buffer).await {
+                            if observing.swap(false, Ordering::Relaxed) {
+                                received.notify_one();
+                                release.notified().await;
+                            }
+                            if output.write_all(&buffer[..length]).await.is_err() {
+                                return;
+                            }
+                        }
+                    };
+                    tokio::select! { () = request => {}, () = response => {} }
+                });
+            }
+        }
+    });
+    let worker = artisan(root, &["queue:work", "--json", "--sleep=0"])
+        .env("QUEUE_WORKER_TEST_REDIS_PROXY", proxy_port.to_string())
+        .kill_on_drop(true)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    timeout(Duration::from_secs(5), waiting.notified())
+        .await
+        .unwrap();
+    let payload = Payload::new("claim-shutdown", json!({})).unwrap();
+    let id = queue.push(&payload, None).await.unwrap().unwrap();
+    timeout(Duration::from_secs(5), received.notified())
+        .await
+        .unwrap();
+    let mut redis = ::redis::Client::open(format!("redis://127.0.0.1:{port}/"))
+        .unwrap()
+        .get_multiplexed_async_connection()
+        .await
+        .unwrap();
+    let mut notify = ::redis::cmd("LLEN");
+    notify.arg(format!("{prefix}queues:default:notify"));
+    assert_eq!(notify.query_async::<u64>(&mut redis).await.unwrap(), 0);
+    let pid = rustix::process::Pid::from_raw(worker.id().unwrap().try_into().unwrap()).unwrap();
+    rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
+    sleep(Duration::from_millis(150)).await;
+    release.notify_one();
+    let output = timeout(Duration::from_secs(5), worker.wait_with_output())
+        .await
+        .unwrap()
+        .unwrap();
+    relay.abort();
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let rows = json_lines(&stdout);
+    assert_eq!(rows.last().unwrap()["reason"], "interrupted", "{stdout}");
+    assert_eq!(rows.last().unwrap()["jobs_processed"], 0, "{stdout}");
+    assert_eq!(notify.query_async::<u64>(&mut redis).await.unwrap(), 1);
+    let mut job = queue.pop_now(None).await.unwrap().unwrap();
+    assert_eq!(job.get_job_id(), id);
+    assert_eq!(job.attempts(), 1);
+    job.delete().await.unwrap();
+}
+
+#[cfg(unix)]
+async fn verify_worker_claim_during_shutdown(root: &Path, app: &Application, gate: &str) {
     let manager = app.container().make::<QueueManager>().unwrap();
     let queue = manager.connection(None).unwrap();
     for index in 0..2 {
@@ -4199,7 +4416,7 @@ async fn verify_database_claim_during_shutdown(root: &Path, database: Json, driv
         queue.push(&payload, None).await.unwrap();
     }
     let worker = artisan(root, &["queue:work", "--json", "--sleep=0"])
-        .env("QUEUE_WORKER_HOLD_DATABASE_CLAIM", "1")
+        .env(gate, "1")
         .kill_on_drop(true)
         .stdout(Stdio::piped())
         .spawn()

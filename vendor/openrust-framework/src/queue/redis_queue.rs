@@ -16,7 +16,7 @@ use crate::{
 use super::{
     Delay, JobContext, Payload, Queue, QueueError, QueueFuture, QueueManager, QueueResult, backend,
     events::{JobQueued, JobSnapshot, RedisJobQueueing, RedisJobReserved, RedisJobsMigrated},
-    job_popper::may_resume_reservation,
+    job_popper::{complete_claim, may_resume_reservation, reservation_stopped},
     jobs::{Reservation, ReservedJob},
     new_id, queue_name,
 };
@@ -63,8 +63,14 @@ job.attempts = job.attempts + 1
 local reserved = cjson.encode(job)
 redis.call('ZADD', KEYS[2], relative_deadline(tonumber(ARGV[1]), 0), reserved)
 redis.call('LPOP', KEYS[1])
-redis.call('LPOP', KEYS[3])
+if ARGV[2] == '0' then redis.call('LPOP', KEYS[3]) end
 return reserved
+";
+
+const RESTORE_NOTIFICATION: &str = r"
+if redis.call('LLEN', KEYS[1]) > redis.call('LLEN', KEYS[2]) then
+    redis.call('RPUSH', KEYS[2], 1)
+end
 ";
 
 // The exact serialized reservation includes its attempt number, fencing stale workers.
@@ -236,12 +242,13 @@ impl RedisQueue {
         Ok(Some(job.id))
     }
 
-    async fn reserve(&self, queue: &str) -> QueueResult<Option<Box<dyn Job>>> {
+    async fn reserve(&self, queue: &str, notified: bool) -> QueueResult<Option<Box<dyn Job>>> {
         let lease = self
             .retry_after
             .checked_mul(1000)
             .ok_or(QueueError::InvalidConfiguration)?;
-        let [ready, delayed, reserved] = self.keys(queue);
+        let keys = self.keys(queue);
+        let [ready, delayed, reserved] = &keys;
         let notify = format!("{ready}:notify");
         let manager = self.registry.manager().ok();
         let mut command = if let Some(manager) = manager.as_ref().filter(|manager| {
@@ -250,22 +257,43 @@ impl RedisQueue {
                 Ok(true)
             )
         }) {
-            for source in [&delayed, &reserved] {
-                self.migrate(manager, queue, source, &ready, &notify)
-                    .await?;
+            for source in [delayed, reserved] {
+                self.migrate(manager, queue, source, ready, &notify).await?;
             }
-            script(RESERVE, &[&ready, &reserved, &notify])
+            script(RESERVE, &[ready, reserved, &notify])
         } else {
             script(
                 &format!(
                     "{MIGRATE}move_due(KEYS[4], KEYS[1], KEYS[3])\nmove_due(KEYS[2], KEYS[1], KEYS[3])\n{RESERVE}"
                 ),
-                &[&ready, &reserved, &notify, &delayed],
+                &[ready, reserved, &notify, delayed],
             )
         };
-        command.arg(lease);
+        if reservation_stopped() {
+            if notified {
+                self.restore_notification(ready, &notify).await?;
+            }
+            return Ok(None);
+        }
+        command.arg(lease).arg(u8::from(notified));
+        complete_claim(self.finish_reservation(queue, keys, notify, command, manager, notified))
+            .await
+    }
+
+    async fn finish_reservation(
+        &self,
+        queue: &str,
+        [ready, delayed, reserved]: [String; 3],
+        notify: String,
+        command: ::redis::Cmd,
+        manager: Option<Arc<QueueManager>>,
+        notified: bool,
+    ) -> QueueResult<Option<Box<dyn Job>>> {
         let background = if let Some(tasks) = self.registry.background_tasks() {
             let Some(token) = tasks.admit(true) else {
+                if notified {
+                    self.restore_notification(&ready, &notify).await?;
+                }
                 return Ok(None);
             };
             Some((tasks, token))
@@ -365,6 +393,11 @@ impl RedisQueue {
         Ok(Some(Box::new(reservation)))
     }
 
+    async fn restore_notification(&self, ready: &str, notify: &str) -> QueueResult<()> {
+        let command = script(RESTORE_NOTIFICATION, &[ready, notify]);
+        self.connection.query::<()>(&command).await.map_err(backend)
+    }
+
     async fn migrate(
         &self,
         manager: &QueueManager,
@@ -410,7 +443,7 @@ impl RedisQueue {
         wait: Option<Duration>,
     ) -> QueueResult<Option<Box<dyn Job>>> {
         let started = tokio::time::Instant::now();
-        let first = self.reserve(queue).await?;
+        let first = self.reserve(queue, false).await?;
         let Some(seconds) = self.block_for.filter(|_| first.is_none()) else {
             return Ok(first);
         };
@@ -434,7 +467,7 @@ impl RedisQueue {
         loop {
             let remaining = deadline
                 .map(|deadline| deadline.saturating_duration_since(tokio::time::Instant::now()));
-            if remaining.is_some_and(|remaining| remaining.is_zero()) {
+            if reservation_stopped() || remaining.is_some_and(|remaining| remaining.is_zero()) {
                 return Ok(None);
             }
             let slice = remaining
@@ -444,15 +477,34 @@ impl RedisQueue {
             // Bounded waits allow delayed jobs and expired reservations to be promoted.
             let mut command = ::redis::cmd("BLPOP");
             command.arg(&notify).arg(slice.as_secs_f64());
-            let _: Option<(String, String)> =
-                tokio::time::timeout(slice + Duration::from_secs(2), connection.query(&command))
-                    .await
-                    .map_err(backend)?
-                    .map_err(backend)?;
-            if !may_resume_reservation().await? {
+            // 等到本轮短轮询返回，才能确认 Redis 是否已经移除了通知。
+            let (allowed, job) = complete_claim(async {
+                let notification: Option<(String, String)> = tokio::time::timeout(
+                    slice + Duration::from_secs(2),
+                    connection.query(&command),
+                )
+                .await
+                .map_err(backend)?
+                .map_err(backend)?;
+                let notified = notification.is_some();
+                let allowed = if reservation_stopped() {
+                    Ok(false)
+                } else {
+                    may_resume_reservation().await
+                };
+                if !matches!(allowed, Ok(true)) {
+                    if notified {
+                        self.restore_notification(&ready, &notify).await?;
+                    }
+                    return allowed.map(|allowed| (allowed, None));
+                }
+                Ok((true, self.reserve(queue, notified).await?))
+            })
+            .await?;
+            if !allowed {
                 return Ok(None);
             }
-            if let Some(job) = self.reserve(queue).await? {
+            if let Some(job) = job {
                 return Ok(Some(job));
             }
         }
@@ -545,7 +597,7 @@ impl Contract for RedisQueue {
         &'a self,
         queue: Option<&'a str>,
     ) -> QueueFuture<'a, QueueResult<Option<Box<dyn Job>>>> {
-        Box::pin(async move { self.reserve(self.queue_name(queue)?).await })
+        Box::pin(async move { self.reserve(self.queue_name(queue)?, false).await })
     }
 }
 

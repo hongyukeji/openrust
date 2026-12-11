@@ -24,18 +24,35 @@ pub(super) type WorkerReservationGuard =
 
 tokio::task_local! {
     static RESERVATION_GUARD: WorkerReservationGuard;
-    static CLAIMS_IN_PROGRESS: Cell<usize>;
+    static WORKER_RESERVATION: WorkerReservation;
+}
+
+struct WorkerReservation {
+    claims: Cell<usize>,
+    shutdown: CancellationToken,
+    deadline: Option<Instant>,
+}
+
+pub(super) fn reservation_stopped() -> bool {
+    WORKER_RESERVATION
+        .try_with(|state| {
+            state.shutdown.is_cancelled()
+                || state
+                    .deadline
+                    .is_some_and(|deadline| Instant::now() >= deadline)
+        })
+        .unwrap_or(false)
 }
 
 pub(super) async fn complete_claim<T>(claim: impl Future<Output = T>) -> T {
     struct Claim;
     impl Drop for Claim {
         fn drop(&mut self) {
-            let _ = CLAIMS_IN_PROGRESS.try_with(|claims| claims.set(claims.get() - 1));
+            let _ = WORKER_RESERVATION.try_with(|state| state.claims.set(state.claims.get() - 1));
         }
     }
-    let _claim = CLAIMS_IN_PROGRESS
-        .try_with(|claims| claims.set(claims.get() + 1))
+    let _claim = WORKER_RESERVATION
+        .try_with(|state| state.claims.set(state.claims.get() + 1))
         .ok()
         .map(|()| Claim);
     claim.await
@@ -58,9 +75,13 @@ pub(super) async fn poll_reservation<T>(
         }
     });
     let mut reason = None;
-    CLAIMS_IN_PROGRESS
+    WORKER_RESERVATION
         .scope(
-            Cell::new(0),
+            WorkerReservation {
+                claims: Cell::new(0),
+                shutdown: shutdown.clone(),
+                deadline,
+            },
             poll_fn(|context| {
                 if let Poll::Ready(result) = reservation.as_mut().poll(context) {
                     return Poll::Ready(Ok(result));
@@ -73,7 +94,7 @@ pub(super) async fn poll_reservation<T>(
                     }
                 }
                 if let Some(reason) = reason
-                    && CLAIMS_IN_PROGRESS.with(|claims| claims.get() == 0)
+                    && WORKER_RESERVATION.with(|state| state.claims.get() == 0)
                 {
                     return Poll::Ready(Err(reason));
                 }
