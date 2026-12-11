@@ -223,6 +223,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫编译 8 套框架测试并执行�
 
 另以 Docker PostgreSQL 复验原生连接的聚合锁冲突、级联清表限制和中断约束事务后的外键 SQLSTATE，并验证 SQLx 的原有两种时间参数处理模式。
 
+实现提交 `705e1039c189578d6ee972e43eb9198d5ee471e4` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。
