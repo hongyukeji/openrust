@@ -968,6 +968,16 @@ impl<P: Model, R: Model> super::NestedRelation for HasMany<P, R> {
         self.0.aggregate_source(parents)
     }
 
+    fn __aggregate_subquery(
+        &self,
+        connection: &Connection,
+        parent_table: &str,
+        operation: super::super::RelationAggregate<'_>,
+    ) -> DatabaseResult<Option<query::Builder<'static>>> {
+        self.0
+            .aggregate_subquery(connection, parent_table, operation)
+    }
+
     fn resolve_route_child<'a>(
         &'a self,
         parent: &'a P,

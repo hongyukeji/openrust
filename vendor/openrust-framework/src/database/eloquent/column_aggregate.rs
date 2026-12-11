@@ -159,6 +159,9 @@ impl AggregateProjection {
                 operation: RelationAggregate::Exists,
                 table: None,
                 decode: |value| {
+                    if matches!(value, Value::Bool(_)) {
+                        return Ok(value);
+                    }
                     Ok(Value::Bool(
                         value != Value::Null && u64::decode_query_value(value)? != 0,
                     ))

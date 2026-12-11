@@ -4536,6 +4536,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
 
     fn hydration(&self, connection: Connection) -> Hydration<M> {
         Hydration {
+            inline_aggregates: Vec::new(),
             connection,
             casts: self.casts.clone(),
             eager: self.eager_load.clone(),
@@ -4557,7 +4558,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         {
             self.query = self.query.select([column]);
         }
-        let (query, hydration) = self.into_hydration_query()?;
+        let (query, hydration) = self.into_hydration_query(true)?;
         if strict
             && transaction
                 .as_deref()
@@ -5270,20 +5271,31 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     fn hydration_query(self) -> DatabaseResult<HydratedQuery<M>> {
         let mut scoped = self.apply_default_counts()?.apply_scopes()?;
         let callbacks = mem::take(&mut scoped.after_query);
-        let (query, hydration) = scoped.into_hydration_query()?;
+        let (query, hydration) = scoped.into_hydration_query(true)?;
         Ok((query, hydration, callbacks))
     }
 
-    fn into_hydration_query(mut self) -> DatabaseResult<(query::Builder<'static>, Hydration<M>)> {
+    fn into_hydration_query(
+        mut self,
+        inline: bool,
+    ) -> DatabaseResult<(query::Builder<'static>, Hydration<M>)> {
         let connection = self.bind_source_connection()?;
-        let eager = self.take_eager_load();
+        let mut eager = self.take_eager_load();
         let existence = self.take_existence_attributes();
         let casts = mem::take(&mut self.casts);
         let pivot = self.pivot;
         let table = self.model_table;
+        let parent_table = self.table_name().to_owned();
+        let query = self.get_query();
+        let (query, inline_aggregates) = if inline && query.supports_correlated_aggregate() {
+            eager.inline_aggregates(query, &connection, &parent_table)?
+        } else {
+            (query, Vec::new())
+        };
         Ok((
-            self.get_query(),
+            query,
             Hydration {
+                inline_aggregates,
                 connection,
                 casts,
                 eager,
@@ -5329,7 +5341,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             if !projected {
                 scoped.query = scoped.query.select([column.clone()]);
             }
-            let (mut query, hydration) = scoped.into_hydration_query()?;
+            let (mut query, hydration) = scoped.into_hydration_query(false)?;
             let rows = query.execute_rows().await?;
             let mut raw = Vec::with_capacity(rows.len());
             let mut name = None;
@@ -5388,7 +5400,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             if !projected {
                 scoped.query = scoped.query.select(columns.clone());
             }
-            let (mut query, hydration) = scoped.into_hydration_query()?;
+            let (mut query, hydration) = scoped.into_hydration_query(false)?;
             let mut raw = ValueCollection::new();
             let rows = query.execute_rows().await?;
             let mut name = None;
@@ -6319,6 +6331,7 @@ fn pluck_model_column<'a>(
 }
 
 struct Hydration<M: Model> {
+    inline_aggregates: Vec<(String, AggregateProjection)>,
     connection: Connection,
     casts: CastOverrides,
     eager: EagerLoads<M>,
@@ -6348,7 +6361,12 @@ impl<M: Model> Hydration<M> {
         self.model(row.into_columns()?.into_iter().collect())
     }
 
-    fn model(&self, attributes: Attributes) -> DatabaseResult<M> {
+    fn model(&self, mut attributes: Attributes) -> DatabaseResult<M> {
+        for (alias, projection) in &self.inline_aggregates {
+            if let Some(value) = attributes.get_mut(alias) {
+                *value = projection.decode(mem::replace(value, Value::Null))?;
+            }
+        }
         M::__hydrate(self.state(attributes))
     }
 

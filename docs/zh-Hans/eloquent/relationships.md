@@ -985,6 +985,8 @@ pub async fn authors_with_aggregates() -> DatabaseResult<Collection<Author>> {
 
 `with_sum`、`with_avg`、`with_min` 和 `with_max` 接受关系方法和类型化列。结果以 `posts_sum_score`、`posts_max_published` 等模型属性读取。没有匹配值时，总和为零，平均值和最值为 `Null`。整数总和为 `i64`，平均值为 `f64`，十进制总和沿用模型的十进制序列化。可继续单独加载关联记录。
 
+在同一连接上，直接子关系的 `with_exists`、`with_min` 和 `with_max` 可以在父模型查询中计算。父模型显式使用 `select` 时，结果会在所选列之外加入聚合属性。
+
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Collection};
 use openrust::model::{Column, Model};

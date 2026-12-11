@@ -6,7 +6,7 @@ use crate::database::{
 
 use super::{
     super::{
-        Attributes, Builder, Model, ModelState,
+        Attributes, Builder, Model, ModelState, RelationAggregate,
         concerns::{
             has_events::{ModelEvent, fire_with_transaction},
             has_timestamps::timestamp,
@@ -108,6 +108,16 @@ pub trait NestedRelation: Relation {
         Err(DatabaseError::UnsupportedOperation(
             "自定义关系暂不支持按父键聚合",
         ))
+    }
+
+    #[doc(hidden)]
+    fn __aggregate_subquery(
+        &self,
+        _connection: &Connection,
+        _parent_table: &str,
+        _operation: RelationAggregate<'_>,
+    ) -> DatabaseResult<Option<query::Builder<'static>>> {
+        Ok(None)
     }
 
     #[doc(hidden)]
@@ -680,6 +690,77 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             self.parent,
             related,
         ))
+    }
+
+    pub(super) fn aggregate_subquery(
+        &self,
+        connection: &Connection,
+        parent_table: &str,
+        operation: RelationAggregate<'_>,
+    ) -> DatabaseResult<Option<query::Builder<'static>>> {
+        self.validate_declared_bindings()?;
+        let related_model = R::from_state(Default::default());
+        if self.selection.is_some()
+            || related_model
+                .resolve_connection_name()?
+                .is_some_and(|name| name != connection.get_name())
+            || self.eager_query.as_ref().map_or(Ok(false), |query| {
+                Ok::<_, DatabaseError>(
+                    query
+                        .specified_eager_connection()?
+                        .is_some_and(|related| !related.same_query_source(connection)),
+                )
+            })?
+        {
+            return Ok(None);
+        }
+        let mut query = self.eager_query_on(connection, None);
+        if query.table_name() == parent_table {
+            let alias = if parent_table == "orm_reserved_0" {
+                "orm_reserved_1"
+            } else {
+                "orm_reserved_0"
+            };
+            query = query.alias_relation(alias);
+        }
+        let query = self.configure(query)?;
+        let related = query.qualify_column(self.related);
+        let parent = format!("{parent_table}.{}", self.parent);
+        let scoped = query.scoped()?.0;
+        if !scoped.supports_correlated_aggregate() {
+            return Ok(None);
+        }
+        let scoped = scoped
+            .relation_aggregate_source()
+            .where_column(&related, "=", &parent);
+        let selected = match operation {
+            RelationAggregate::Exists => scoped.select([query::Expression::new("1")]),
+            RelationAggregate::Max(column) | RelationAggregate::Min(column)
+                if matches!(connection.get_driver_name(), "mysql" | "mariadb") =>
+            {
+                let column = format!(
+                    "{}.{}",
+                    scoped.source_qualifier().unwrap_or(R::metadata().table),
+                    column
+                );
+                let direction = if matches!(operation, RelationAggregate::Max(_)) {
+                    "desc"
+                } else {
+                    "asc"
+                };
+                scoped
+                    .select([column.clone()])
+                    .where_not_null(&column)
+                    .order_by(&related)
+                    .order_by_column(&column, direction)
+                    .limit(1)
+            }
+            _ => {
+                let (function, column) = operation.function();
+                scoped.select_related_aggregate(function, column)?
+            }
+        };
+        Ok(Some(selected))
     }
 
     pub fn batch_connection(&self, parents: &[&P]) -> DatabaseResult<Connection> {

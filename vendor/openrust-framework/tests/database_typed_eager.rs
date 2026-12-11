@@ -9084,6 +9084,48 @@ async fn exercise_join_rows(connection: &Connection) -> DatabaseResult<()> {
 }
 
 async fn exercise_column_aggregate_loads(connection: &Connection) -> DatabaseResult<()> {
+    connection.flush_query_log();
+    let inline = Author::query_on(connection)
+        .select(["id"])
+        .with_exists(Author::posts)
+        .with_min(Author::posts, Post::SCORE)
+        .with_max(Author::posts, Post::PUBLISHED)
+        .order_by("id")
+        .get_collection()
+        .await?;
+    let queries = connection.get_query_log();
+    assert_eq!(
+        queries.len(),
+        1,
+        "{:?}",
+        queries.iter().map(|entry| &entry.query).collect::<Vec<_>>()
+    );
+    let sql = &queries[0].query;
+    for fragment in [
+        "exists",
+        "posts_exists",
+        "posts_min_score",
+        "posts_max_published",
+    ] {
+        assert!(sql.contains(fragment), "{sql}");
+    }
+    assert!(!sql.contains("group by"), "{sql}");
+    if matches!(connection.get_driver_name(), "mysql" | "mariadb") {
+        assert_eq!(sql.matches("limit 1").count(), 2, "{sql}");
+    }
+    assert_eq!(
+        inline[1].get_attribute("posts_exists"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(
+        inline[1].get_attribute("posts_min_score"),
+        Some(&Value::Integer(3))
+    );
+    assert_eq!(
+        inline[2].get_attribute("posts_max_published"),
+        Some(&Value::Null)
+    );
+
     let authors = authors_with_column_aggregates().await?;
     for index in [0, 2] {
         assert_eq!(
@@ -9205,7 +9247,8 @@ async fn exercise_aggregate_loads(connection: &Connection) -> DatabaseResult<()>
     connection.flush_query_log();
     let authors = authors_with_aggregates().await?;
     let queries = connection.get_query_log();
-    assert_eq!(queries.len(), 6);
+    assert_eq!(queries.len(), 5);
+    assert!(queries[0].query.contains("posts_exists"));
     assert!(
         queries
             .iter()

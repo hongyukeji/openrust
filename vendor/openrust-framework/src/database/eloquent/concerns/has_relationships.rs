@@ -402,6 +402,18 @@ pub(in crate::database::eloquent) trait EagerLoad<M: Model>:
     fn merge(&self, _later: &dyn EagerLoad<M>) -> Option<Arc<dyn EagerLoad<M>>> {
         None
     }
+
+    fn inline_aggregate(
+        &self,
+        _connection: &crate::database::Connection,
+        _parent_table: &str,
+    ) -> DatabaseResult<Option<crate::database::query::Builder<'static>>> {
+        Ok(None)
+    }
+
+    fn aggregate_projection(&self) -> Option<super::super::column_aggregate::AggregateProjection> {
+        None
+    }
 }
 
 impl<M, R> EagerLoad<M> for R
@@ -501,6 +513,40 @@ impl<M: Model> Default for EagerLoads<M> {
 }
 
 impl<M: Model> EagerLoads<M> {
+    pub(in crate::database::eloquent) fn inline_aggregates(
+        &mut self,
+        mut query: crate::database::query::Builder<'static>,
+        connection: &crate::database::Connection,
+        parent_table: &str,
+    ) -> DatabaseResult<(
+        crate::database::query::Builder<'static>,
+        Vec<(String, super::super::column_aggregate::AggregateProjection)>,
+    )> {
+        use super::super::RelationAggregate::{Exists, Max, Min};
+
+        let mut projections = Vec::new();
+        for (key @ (name, operation, table), loader) in std::mem::take(&mut self.aggregates) {
+            if table.is_none()
+                && matches!(operation, Exists | Max(_) | Min(_))
+                && let Some(mut related) = loader.inline_aggregate(connection, parent_table)?
+                && let Some(projection) = loader.aggregate_projection()
+            {
+                let alias = operation.alias(name)?;
+                query = if matches!(operation, Exists) {
+                    query
+                        .select_default(&format!("{parent_table}.*"))
+                        .select_exists(&mut related, &alias)?
+                } else {
+                    query.add_select_sub(&mut related, &alias)?
+                };
+                projections.push((alias, projection));
+            } else {
+                self.aggregates.insert(key, loader);
+            }
+        }
+        Ok((query, projections))
+    }
+
     pub(in crate::database::eloquent) fn has_loads(&self) -> bool {
         !self.relations.is_empty() || !self.aggregates.is_empty()
     }

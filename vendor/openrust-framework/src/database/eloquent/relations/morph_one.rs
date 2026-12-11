@@ -511,6 +511,15 @@ impl<P: Model, R: Model> super::NestedRelation for MorphOne<P, R> {
         super::NestedRelation::aggregate_source(&self.0, parents)
     }
 
+    fn __aggregate_subquery(
+        &self,
+        connection: &Connection,
+        parent_table: &str,
+        operation: super::super::RelationAggregate<'_>,
+    ) -> DatabaseResult<Option<query::Builder<'static>>> {
+        super::NestedRelation::__aggregate_subquery(&self.0, connection, parent_table, operation)
+    }
+
     fn resolve_route_child<'a>(
         &'a self,
         parent: &'a P,

@@ -77,7 +77,7 @@
 | [`b8ed4bca`](https://github.com/laravel/rust-framework/commit/b8ed4bcabe1ff9c7cfb9b8f6760c39eb194c0f09) | Join grouped max or min directly for of_many without row_number() | 三库定向已验收 | [关系分组选行](#关系分组选行)以分组极值连接筛选候选，并保留外层关系的投影与写入入口。 |
 | [`512142a3`](https://github.com/laravel/rust-framework/commit/512142a38d56bb38b58f08d9849696429bcfa57a) | Add PendingRequest::redact_url and redact Slack webhook URLs | HTTP 定向已验收 | [出站 HTTP URL 脱敏](#出站-http-url-脱敏)覆盖出站事件、请求记录和 Slack 投递。 |
 | [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | 本地 Worker 消费者已验收 | [数据库领取](#worker-关停时的数据库领取)、[Redis 领取](#worker-关停时的-redis-领取)、[SQS 与 Cloud Agent 领取](#worker-关停时的-sqs-与-cloud-agent-领取)、[Beanstalkd、故障转移和自定义领取](#worker-关停时的-beanstalkd故障转移和自定义领取)均有消费者证据。发布环境继续验收。 |
-| [`e4fc068e`](https://github.com/laravel/rust-framework/commit/e4fc068eb7d8ba1f5e0b851acd5fad854f0b7927) | Inline correlated subqueries for with_exists, with_max, and with_min | 待核对 |  |
+| [`e4fc068e`](https://github.com/laravel/rust-framework/commit/e4fc068eb7d8ba1f5e0b851acd5fad854f0b7927) | Inline correlated subqueries for with_exists, with_max, and with_min | 直接子关系已通过三库验收 | [直接子关系的聚合投影](#直接子关系的聚合投影)。连接表存在投影及独立加载的对应 SQL 仍需对齐。 |
 | [`d609a97c`](https://github.com/laravel/rust-framework/commit/d609a97cc6bb2977479cc0298a2c53b45630e61e) | Cleanliness and readability pass across the framework (#944) | 待核对 |  |
 | [`2c76f273`](https://github.com/laravel/rust-framework/commit/2c76f27360ce704e4f8b3064e70b8c52d8a9038e) | Replace sqlx with direct tokio-postgres, mysql_async, and rusqlite drivers (#956) | 缺实现 | 已定位公开 SQLx 消费者、迁移适配与三库连接入口。见[数据库接口迁移影响](#数据库接口迁移影响)。 |
 | [`73866f46`](https://github.com/laravel/rust-framework/commit/73866f4691b22aa61cc416da8e9a5d6c9fc8a580) | Polish internal database driver layer (#960) | 待核对 |  |
@@ -911,6 +911,12 @@ Rust 1.95.0／WSL2 Linux x86_64 执行 `cargo test --locked --offline -p openrus
 Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openrust-framework --test strings --test string_inflection --test string_editing --test string_scan --test string_comb --test string_slug`，19 项通过。应用 HTTP 处理器覆盖缩写、常规不规则词、缩进及重复空格，Doctrine 多语言和既有 PHP 夹具通过。三语构建和六个浏览器入口通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/str-native-v030`。
 
 实现提交 `36aad668fd4ebb4a45b9ba92290f1c9255d05603` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 直接子关系的聚合投影
+
+基于 `4310dd51100135507f4aac265c1eb0477ae9e0e9` 对照 `e4fc068e`。同连接的普通直接子关系可在读取父模型的一条 SQL 内计算 `with_exists`、`with_min` 和 `with_max`，支持模型关系约束和显式投影。MySQL 兼容驱动为最值按外键及目标列排序并取一行，过滤空值。特殊查询形状和跨连接继续由批量聚合处理。下一批继续核对连接表存在投影，以及独立 `load_exists`、`load_min`、`load_max` 的相关子查询路径。旧 `origin/v0.x` 的关系聚合示例用于核对消费者，当前实现复用已迁移的关系键及水合层。
+
+Rust 1.95.0／WSL2 Linux x86_64 执行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager`。SQLite、本机 Docker PostgreSQL 与 MySQL 共 11 项通过，含实际 SQLite HTTP 及独立 PostgreSQL Artisan。查询日志确认显式父投影的三个聚合由单条 SQL 返回，MySQL 两个最值子查询使用 `LIMIT 1`，正常和缺失关联值均经模型读回。三语内容检查、站点构建和六个浏览器入口通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/rel-aggregate-v030`。
 
 ## 应用骨架发布差异
 

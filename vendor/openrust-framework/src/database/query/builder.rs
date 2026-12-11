@@ -1755,6 +1755,21 @@ impl<'connection> Builder<'connection> {
             .group_by([column])
     }
 
+    pub(in crate::database) fn supports_correlated_aggregate(&self) -> bool {
+        matches!(self.source, SourceKind::Table(_))
+            && self.unions.is_empty()
+            && self.groups.is_empty()
+            && self.havings.is_empty()
+            && matches!(self.distinct, Distinct::None)
+            && self.group_limit.is_none()
+    }
+
+    pub(in crate::database) fn relation_aggregate_source(mut self) -> Self {
+        self.limit = None;
+        self.offset = None;
+        self.reorder()
+    }
+
     pub fn limit(mut self, rows: u64) -> Self {
         if self.unions.is_empty() {
             self.limit = Some(rows);

@@ -1,6 +1,6 @@
 use std::{any::Any, sync::Arc};
 
-use crate::database::{DatabaseFuture, DatabaseResult, Transaction};
+use crate::database::{Connection, DatabaseFuture, DatabaseResult, Transaction, query};
 
 use super::{
     Attributes, Builder, EagerLoads, IntoHas, Model, MorphEager, NamedRelations, RelatedModels,
@@ -127,6 +127,13 @@ type LoadAggregate<M, N> = for<'a> fn(
     Option<&'a mut Transaction>,
 ) -> DatabaseFuture<'a, DatabaseResult<()>>;
 
+type AggregateSubquery<M, N> = fn(
+    &Eager<M, N>,
+    &Connection,
+    &str,
+    super::RelationAggregate<'_>,
+) -> DatabaseResult<Option<query::Builder<'static>>>;
+
 /// 一个包含子关系的类型化预加载声明。
 #[must_use]
 pub struct Eager<M: Model, N: Model> {
@@ -134,6 +141,7 @@ pub struct Eager<M: Model, N: Model> {
     descriptor: Arc<Descriptor>,
     load_relation: LoadRelation<M, N>,
     load_aggregate: LoadAggregate<M, N>,
+    aggregate_subquery: AggregateSubquery<M, N>,
     query: Option<Arc<Builder<'static, N>>>,
     nested: EagerLoads<N>,
 }
@@ -150,9 +158,23 @@ impl<M: Model, N: Model> Eager<M, N> {
             descriptor,
             load_relation: Self::load_relation::<R>,
             load_aggregate: Self::load_aggregate::<R>,
+            aggregate_subquery: Self::aggregate_subquery::<R>,
             query: None,
             nested: EagerLoads::default(),
         }
+    }
+
+    fn aggregate_subquery<R: NestedRelation<Parent = M, Related = N>>(
+        &self,
+        connection: &Connection,
+        parent_table: &str,
+        operation: super::RelationAggregate<'_>,
+    ) -> DatabaseResult<Option<query::Builder<'static>>> {
+        let mut relation = relation_from::<R>(self.descriptor.as_ref());
+        if let Some(query) = &self.query {
+            relation = relation.with_eager_query(query.clone())?;
+        }
+        relation.__aggregate_subquery(connection, parent_table, operation)
     }
 
     /// 追加子关系。重复声明的子关系会合并。
@@ -274,6 +296,23 @@ struct Aggregated<M: Model, N: Model> {
 }
 
 impl<M: Model, N: Model> EagerLoad<M> for Aggregated<M, N> {
+    fn inline_aggregate(
+        &self,
+        connection: &Connection,
+        parent_table: &str,
+    ) -> DatabaseResult<Option<query::Builder<'static>>> {
+        (self.eager.aggregate_subquery)(
+            &self.eager,
+            connection,
+            parent_table,
+            self.projection.operation,
+        )
+    }
+
+    fn aggregate_projection(&self) -> Option<AggregateProjection> {
+        Some(self.projection)
+    }
+
     fn load<'a>(
         &'a self,
         _: &'a str,
@@ -357,6 +396,7 @@ impl<M: Model, N: Model> EagerLoad<M> for Eager<M, N> {
             descriptor: self.descriptor.clone(),
             load_relation: self.load_relation,
             load_aggregate: self.load_aggregate,
+            aggregate_subquery: self.aggregate_subquery,
             query: later.query.clone().or_else(|| self.query.clone()),
             nested,
         }))
