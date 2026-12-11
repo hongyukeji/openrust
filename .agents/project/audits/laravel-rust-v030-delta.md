@@ -520,6 +520,8 @@ WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫执行 `cargo test --locked 
 
 WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test middleware_lifecycle --test maintenance_prerender`，7 项通过。以 `strace -f -qq -yy -e trace=accept,accept4,setsockopt` 重跑正常服务关停及两个维护启动用例，按连接地址核对正常服务的 1 个连接和维护套件的 35 个连接均成功执行 `setsockopt(TCP_NODELAY, 1)`。三语站点构建和根路径及 `/docs/` 上的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/tcp-nodelay-v030`。
 
+实现提交 `a6e80d41f1f3ff07d99462bacd53dd12f8b49ca8` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
