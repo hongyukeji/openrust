@@ -233,6 +233,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫编译 8 套框架测试并执行�
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫编译根应用的 `migrations` 和框架的 `database_sql` 测试。依赖树显示单一 SQLite 链接库。两种 Rust 封装写入同一个 SQLite 文件并互相读回，查询的版本一致。16 项框架测试以及 4 项实际 Artisan 迁移测试通过，覆盖 HTTP、建库授权、账本原子性、Schema 导出和恢复。三语站点构建及两种部署路径的 6 项浏览器检查通过。验收前持锁回收旧测试二进制，WSL 构建卷从 232440 KiB 可用升至 4089952 KiB。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-engine-v030-`。
 
+实现提交 `e4bbd5f4631339f8c03e0a4570b2ce48452b5507` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。
