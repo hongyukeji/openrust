@@ -650,6 +650,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 物理主机挂起及 SQLx 驱动自身的挂起后寿命计算待平台验收。握手后会话初始化的故障注入仍待验证。
 
+实现提交 `45a81e9f2f12ae4ab6b7f464e8acc5afc0013e04` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
