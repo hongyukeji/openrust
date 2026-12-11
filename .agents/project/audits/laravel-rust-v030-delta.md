@@ -282,6 +282,8 @@ WSL2 Linux x86_64、Rust 1.95.0。组合 `cargo test --locked --offline -p openr
 
 WSL2 Linux x86_64 与 Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust --features webhook-client,webhook-server,content-moderation --test webhooks_app --no-run`，用该程序在 SQLite、Docker MySQL 和 PostgreSQL 分别运行两包 Artisan 迁移、双向预演和按包回滚。实测 Webhook 限额与内容审核墓碑有记录时拒绝回滚，对应表和账本记录仍存在。SQLite 实测资源发布、重复发布保留编辑，以及重新编译后按包路径使用应用的同名迁移。Webhook 接收回归通过 18 个真实 HTTP 请求与 6 个独立 Artisan Worker。两包关闭与分别启用通过三组 `cargo check --locked --offline -p openrust --bin main --no-default-features` 检查。三语文档构建、两个部署路径的 12 项浏览器检查和差异检查通过。日志位于 `target/tmp/rel-v01-wsl/lr03-transaction-migrations/`，前缀为 `package-transaction-`。
 
+实现提交 `92e75025fd72f8bc9743b1a5490436e2fab089c0` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 根应用模块级迁移声明
 
 基于 `8aa08ab05`，根应用使用 `openrust::database::migrations!(pub(crate) fn entries = "database/migrations")`。宏按文件名排序并生成模块和静态迁移条目，跳过声明所在的 `mod.rs` 和隐藏文件，空目录生成空条目。现有 `Definition`、迁移构建标记及数据库账本保持原有契约。本批对齐模块级声明和根应用装配。扩展 Provider、独立发布消费以及上游 `Transaction`／`Connection` 迁移签名随数据库批次继续。对照 `origin/v0.x` 的 `database/migrations/accounts.rs`，该源码使用 SeaORM 的迁移 trait。 [固定宏源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/macros/database/src/migrations.rs) · [骨架提交](https://github.com/laravel/rust/commit/b18bf91fba93decc00511d3e89de3e9dc859964a)
