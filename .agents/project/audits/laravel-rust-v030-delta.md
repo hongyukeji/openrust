@@ -926,6 +926,8 @@ Rust 1.95.0／WSL2 Linux x86_64 执行 `cargo test --locked --offline -p openrus
 
 Rust 1.95.0 下由构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager`，11 项通过。SQLite、Docker MySQL 和 PostgreSQL 的查询日志证明连接表存在投影共用一条父查询、单键存在读取最多一行、多键最小值使用相关子查询，同时核对空关系结果。SQLite TCP HTTP 消费者核对多对多和穿透存在值，以及集合最小值。PostgreSQL 独立 Artisan 进程执行同一模型契约。英文、简体中文、繁体中文关系页在 `/` 和 `/docs/` 构建并通过浏览器核对。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/rel-aggregate-load-v030-{build,docker,docs}.log`。
 
+实现提交 `d53fc881a1ab08ae21db3ca57fc73cf149dd48b6` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
