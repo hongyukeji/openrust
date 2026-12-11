@@ -183,14 +183,17 @@ impl HandleCors {
             "cors.allowed_headers",
             |header| header.parse::<HeaderName>().is_ok(),
         )?;
-        let exposed_headers = if options.exposed_headers.is_empty() {
+        let exposed: Vec<_> = options
+            .exposed_headers
+            .into_iter()
+            .filter(|header| !(options.supports_credentials && header == "*"))
+            .collect();
+        let exposed_headers = if exposed.is_empty() {
             None
         } else {
-            Some(header_list(
-                &options.exposed_headers,
-                "cors.exposed_headers",
-                |header| header.parse::<HeaderName>().is_ok(),
-            )?)
+            Some(header_list(&exposed, "cors.exposed_headers", |header| {
+                header.parse::<HeaderName>().is_ok()
+            })?)
         };
         Ok(Some(Self {
             skip_callbacks: skip_callbacks.to_vec(),
@@ -304,9 +307,6 @@ impl Origins {
                     .parse()
                     .map_err(|_| invalid("cors.allowed_origins", "valid HTTP header values"))?,
             );
-        }
-        if !any && patterns.is_empty() && exact.len() == 1 {
-            return Ok(Self::Fixed(exact.remove(0)));
         }
         let patterns = patterns.iter().map(|pattern| {
             // the framework applications commonly use slash or hash delimiters for patterns.

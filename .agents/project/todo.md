@@ -56,6 +56,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **声明式 DTO 的 `InputNumber` 字段**。真实 HTTP 验证 `Request::parse`、`Valid<T>`、混合 Decimal 字段、规则投影及聚合错误。 [验收记录](audits/laravel-rust-v030-delta.md#声明式-dto-的精确数字)
 - [x] **精确数字的自定义 Serde 字段诊断**。真实 HTTP 验证 `deserialize_with` 在正常解码、预验证和恢复诊断中保留数字原文。 [验收记录](audits/laravel-rust-v030-delta.md#自定义-serde-解码的精确数字)
 - [x] **路径和片段的百分号编码**。真实 HTTP 验证路径通配匹配、两种重定向入口及 CORS 和 CSRF 路径配置。 [验收记录](audits/laravel-rust-v030-delta.md#路径和片段的百分号编码)
+- [ ] **CORS 预检契约**。单条来源名单和带凭据暴露头已通过 TCP 及三语验收，继续核对预检状态与允许头发送时机。 [验收记录](audits/laravel-rust-v030-delta.md#cors-单条来源名单)
 - [x] **HTTP 接收连接的 TCP_NODELAY**。普通服务和维护预渲染实测套接字设置、HTTP 响应及关停回归。 [验收记录](audits/laravel-rust-v030-delta.md#http-接收连接的-tcp_nodelay)
 - [x] **请求正文分块缓冲**。HTTP 内核验证底层缓冲区释放、预读上限及文件重放，真实 TCP 上传回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#请求正文分块缓冲)
 - [x] **数据库连接遭拒时的快速失败**。PostgreSQL 和 MySQL 实测快速报错与满池等待，SQLite 和 PostgreSQL 的 HTTP、Artisan 回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#数据库连接遭拒时的快速失败)

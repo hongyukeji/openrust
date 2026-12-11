@@ -180,6 +180,75 @@ async fn cors_uses_host_paths_and_wraps_real_http_errors() {
 }
 
 #[tokio::test]
+async fn cors_checks_a_single_origin_on_preflight_and_routed_responses() {
+    let app = Application::configure(std::env::temp_dir())
+        .with_config(|_, _| {
+            Ok([
+                ("app".into(), json!({"locale": "en"})),
+                (
+                    "cors".into(),
+                    json!({
+                        "paths": ["api/*"],
+                        "allowed_origins": ["https://client.test"],
+                        "allowed_methods": ["GET"],
+                        "exposed_headers": ["*", "X-Trace"],
+                        "supports_credentials": true
+                    }),
+                ),
+            ]
+            .into())
+        })
+        .with_middleware(|middleware| {
+            middleware.set_locale(&["en"]).unwrap();
+        })
+        .with_routing(Routing::default().api(routes))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let (address, server) = listen(Arc::new(kernel)).await;
+
+    for (method, expected_status, extra) in [
+        ("GET", "200", ""),
+        ("OPTIONS", "204", "Access-Control-Request-Method: GET\r\n"),
+    ] {
+        for (origin, allowed) in [
+            ("Origin: https://client.test\r\n", true),
+            ("Origin: https://other.test\r\n", false),
+            ("", false),
+        ] {
+            let request = format!(
+                "{method} /api/data HTTP/1.1\r\nHost: app.test\r\n{origin}{extra}Connection: close\r\n\r\n"
+            );
+            let response = send(address, &request).await;
+            assert!(
+                response.starts_with(&format!("HTTP/1.1 {expected_status} ")),
+                "{response}"
+            );
+            assert_eq!(
+                response.contains("access-control-allow-origin: https://client.test"),
+                allowed,
+                "{response}"
+            );
+            assert!(
+                response.lines().any(|line| {
+                    let line = line.to_ascii_lowercase();
+                    line.starts_with("vary: ") && line.contains("origin")
+                }),
+                "{response}"
+            );
+            if allowed && method == "GET" {
+                assert!(
+                    response.contains("access-control-expose-headers: X-Trace\r\n"),
+                    "{response}"
+                );
+            }
+        }
+    }
+    server.abort();
+}
+
+#[tokio::test]
 async fn cors_skip_callbacks_apply_only_to_the_configured_application() {
     let application = || {
         Application::configure(std::env::temp_dir())
