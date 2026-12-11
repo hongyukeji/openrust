@@ -42,6 +42,8 @@ Vite::use_script_tag_attributes([
 
 Provider 默认值持续保留。HTTP、Artisan 和每个 Worker 任务分别拥有执行配置、nonce 与预加载状态，一个生命周期的覆盖不会成为下一个生命周期的默认值。在 HTTP 中间件调用 `Vite::use_csp_nonce(None)?` 生成 40 位 nonce，再用返回值设置响应 CSP 头。路由持有可变请求、需要调用视图或响应门面时，沿用 `request.with_container(async { ... }).await` 借出请求。
 
+内建 HTML 调试错误页的内联样式表使用当前请求的 nonce。响应发送 CSP 头时，请在 `style-src` 中使用相同的 nonce。
+
 ## 字体 {#fonts}
 
 `Vite::fonts(None)` 返回全部字体的 `HtmlString`；用 `Vite::fonts(Some(&["sans", "mono"]))?` 按顺序选择别名，`Some(&[])` 表示不选字体。`@fonts` 和 `Vite::fonts` 都委托同一服务，与普通 Vite 资源共用预加载去重记录。

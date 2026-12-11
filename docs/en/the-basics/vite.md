@@ -42,6 +42,8 @@ Callbacks can reenter configuration without holding its lock. Use the `*_using_f
 
 Provider defaults persist. HTTP, Artisan, and each Worker job receive their own execution configuration, nonce and preload state; overrides in one lifecycle do not become defaults for the next. In HTTP middleware call `Vite::use_csp_nonce(None)?` to generate a 40-character nonce, then set your response CSP header from the returned value. When a route lends its mutable request to view or response facades, use the existing `request.with_container(async { ... }).await` pattern.
 
+The built-in HTML debug error page applies the current request's nonce to its inline stylesheet. When your response sends a CSP header, include the same nonce in `style-src`.
+
 ## Fonts {#fonts}
 
 `Vite::fonts(None)` returns an `HtmlString` for all families. Select ordered aliases with `Vite::fonts(Some(&["sans", "mono"]))?`; use `Some(&[])` for none. `@fonts` and `Vite::fonts` delegate to this same service and share preload deduplication with ordinary Vite assets.

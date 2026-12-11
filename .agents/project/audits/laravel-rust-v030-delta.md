@@ -66,7 +66,7 @@
 | [`acd419fc`](https://github.com/laravel/rust-framework/commit/acd419fc15a88666abf19b2eb6d954063c78cdbc) | Don't start an empty line when word wrapping a leading or repeated space (#515) | 待核对 |  |
 | [`e8d4bb19`](https://github.com/laravel/rust-framework/commit/e8d4bb19f2340a00d499ca5d8c3a4057b1a238f8) | Require sqlx 0.9.1, so a select * keeps working after a column is added | 待核对 |  |
 | [`5e97599a`](https://github.com/laravel/rust-framework/commit/5e97599a08d77528d186f8e76cde5ffb931f58d0) | Import every row into the search index when indexed() orders the query (#912) | 待核对 |  |
-| [`cda4ae61`](https://github.com/laravel/rust-framework/commit/cda4ae61d473d0524794cf16771954af06d00f10) | Carry the request's CSP nonce on the built-in error pages | 待核对 |  |
+| [`cda4ae61`](https://github.com/laravel/rust-framework/commit/cda4ae61d473d0524794cf16771954af06d00f10) | Carry the request's CSP nonce on the built-in error pages | WSL2 定向已验收 | [内建错误页 CSP nonce](#内建错误页-csp-nonce)覆盖调试样式、属性转义、请求隔离和 JSON 响应。 |
 | [`6585b2ae`](https://github.com/laravel/rust-framework/commit/6585b2ae3315c6645a87e2f8e282328859d618fc) | Use SKIP LOCKED in the database queue driver | WSL2 定向已验收 | [数据库队列按序领取](#数据库队列按序领取)。 |
 | [`e84397a3`](https://github.com/laravel/rust-framework/commit/e84397a354a69cb85780476354c297c9c561f49f) | Use the PostgreSQL full-text index when mixing text and full_text search fields | 待核对 |  |
 | [`e50393ef`](https://github.com/laravel/rust-framework/commit/e50393ef223370163a1182b1be3c16a99e8fca59) | Apply workflow:cancel's limit to unfinished runs only (#588) | WSL2 三库定向已验收 | `workflow:cancel` 按 ID 降序对未结束运行应用全局数量上限。见[工作流批量取消的筛选上限](#工作流批量取消的筛选上限)。 |
@@ -215,7 +215,7 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-fra
 | [`c5f3f187`](https://github.com/laravel/rust-framework/commit/c5f3f187d67bc3ae7c72a6de720a04222b854aa0) | Use aws-lc-rs for TLS so connections prefer post-quantum key exchange (#1023) | 待核对 |  |
 | [`036f0ce9`](https://github.com/laravel/rust-framework/commit/036f0ce912beb838be9a4eeb7cb818bcd80f89bb) | Read a JSON null at a MySQL path as NULL (#985) | 已定向验收 | [MySQL 与 MariaDB 的 JSON 路径空值](#mysql-与-mariadb-的-json-路径空值)。 |
 | [`30cb7ff4`](https://github.com/laravel/rust-framework/commit/30cb7ff44291613bbb81ffa0123633b8927b9d00) | Ignore cross-origin referrers in Inertia::back() (#1012) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
-| [`0c56f955`](https://github.com/laravel/rust-framework/commit/0c56f9558006056585a39312b091346365095e14) | Log sent files with their status instead of 499 (#1014) | 待核对 |  |
+| [`0c56f955`](https://github.com/laravel/rust-framework/commit/0c56f9558006056585a39312b091346365095e14) | Log sent files with their status instead of 499 (#1014) | 缺实现 | [响应传输访问日志](#响应传输访问日志)记录日志入口缺口以及正文完成时的状态契约。 |
 | [`f8b23e62`](https://github.com/laravel/rust-framework/commit/f8b23e6275902024ee90f25537a376a94cf71c5e) | Match routes per HTTP method so static paths do not shadow parameters (#1000) | WSL2 定向已验收 | [按 HTTP 方法匹配路由](#按-http-方法匹配路由)。 |
 | [`340dab7d`](https://github.com/laravel/rust-framework/commit/340dab7d9e8e06e2d409840d5422a42ec596bb4f) | Run the input middleware on a JSON body that is a list (#1007) | WSL2 定向已验收 | [JSON 输入中间件](#json-输入中间件)。 |
 | [`7905307e`](https://github.com/laravel/rust-framework/commit/7905307e996532e1b2733238c35c08cbc5020a34) | Ping pooled connections that sat idle while the process was suspended (#1026) | 探活与连接寿命已定向验收 | [连接池寿命设置](#连接池寿命设置)。物理挂起待平台验收。 |
@@ -671,6 +671,18 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 以 `1f0111baa5be472f6bfc2b5ae74bbdbfaa260161` 补验组合。使用 Rust 1.95.0 在 WSL2 Linux x86_64 执行 `cargo test --locked --offline -p openrust-framework --test stream_response_scope --test middleware_lifecycle --no-run`，经构建守卫运行 10 项测试。Streamed 和 SSE 均在未读取正文时填满 16 个槽位，确认第 17 次发送挂起，随后丢弃正文并观察生产者释放及发送端关闭。独立 HTTP 服务实测 SIGINT 优雅关停时的 SSE 结束和持续分块流超时截断，核对真实 HTTP/1.1 结束块，并在测试运行时退出前确认两个任务均已收到关闭。三语文档沿用本节实现批次的说明。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/stream-shutdown-v030`。
 
 组合验收提交 `a91c944882fc7bdbf234b47e7d9d244fbb3d6847` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 内建错误页 CSP nonce
+
+以 `4d748303843385dcd1d0d79b9b08321f4dd39904` 为修改基准，对照 `cda4ae61` 的简版状态页与详细调试页。OpenRust 的简版状态页和内建 Blade 状态页只输出静态标记，调试页含内联样式表。调试页读取请求作用域内 Vite 已有的 nonce，并以 HTML 转义写入 `style` 元素属性。
+
+WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test exception_rendering --test vite_facade --no-run`，经构建守卫运行两套共 20 项测试。实际 HTTP 验证带引号和尖括号的 nonce 转义、后续请求省略 nonce、JSON 协商及应用状态模板优先级。Vite 回归也覆盖 Artisan 和并行 HTTP 请求状态。三语站点构建及根路径和 `/docs/` 下的 6 项浏览器页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/exception-csp-v030`。
+
+### 响应传输访问日志
+
+以 `4d748303843385dcd1d0d79b9b08321f4dd39904` 为核对基准。上游 `0c56f955` 在原有传输访问日志中优先采用正文的精确大小，再读取 `Content-Length`，累计正文帧字节数。HEAD、零字节、1xx、204 和 304 当即采用响应状态。已交付全部声明字节、正常到达 EOF 或服务端正文错误也采用响应状态，传输提前取消记为 499。
+
+固定发布后源码的访问日志记录请求方法、路径、`status` 和 `duration_ms`，本地环境使用 info，其他环境使用 debug。OpenRust 的 `Kernel::request_handled` 在发送正文前分发 `RequestHandled`，Telescope 通过该事件读取响应状态。原生 `Kernel::handle_transport` 已有响应正文终止包装，现有 `LogManager` 提供日志频道和结构化字段。传输访问日志入口和结算契约待实现，验收覆盖常规文件、206 范围、HEAD、零字节、未知长度、客户端取消和服务端正文错误。
 
 ## 应用骨架发布差异
 

@@ -21,7 +21,7 @@ use openrust::{
         abort_responsable, abort_response,
     },
     routing::{Router, RoutingError},
-    support::facades::Redirect,
+    support::facades::{Redirect, Vite},
 };
 use serde_json::json;
 
@@ -66,6 +66,13 @@ fn fail(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     })
 }
 
+fn fail_with_nonce(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        Vite::use_csp_nonce(Some("nonce\"<&'"))?;
+        fail(request).await
+    })
+}
+
 fn ready_response(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         let response = Response::new((StatusCode::IM_A_TEAPOT, Body::from("prepared response")))
@@ -92,6 +99,7 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     for path in ["/fail", "/custom", "/no-content"] {
         router.get(path, fail)?;
     }
+    router.get("/fail-with-nonce", fail_with_nonce)?;
     router.add_route(&[Method::POST], "/post-only", Arc::new(fail))?;
     router.get("/ready", ready_response)?;
     router.get("/ready-override", ready_response)?;
@@ -167,6 +175,32 @@ async fn send(
         assert!(headers.starts_with(&format!("HTTP/1.1 {status} ")), "{response}");
         Reply { headers: headers.into(), body: body.into() }
     }).await.unwrap()
+}
+
+#[tokio::test]
+async fn diagnostic_style_uses_the_escaped_request_nonce() {
+    let root = Root::new();
+    let application = Application::configure(root.0.clone())
+        .with_config(debug_config)
+        .with_routing(Routing::new(routes))
+        .create()
+        .unwrap();
+    let (address, task) = server(application).await;
+
+    let with_nonce = send(address, "GET", "/fail-with-nonce", "text/html", 500).await;
+    assert!(
+        with_nonce
+            .body
+            .contains(r#"<style nonce="nonce&quot;&lt;&amp;&#039;">"#)
+    );
+    let without_nonce = send(address, "GET", "/fail", "text/html", 500).await;
+    assert!(without_nonce.body.contains("<style>"));
+    assert!(!without_nonce.body.contains(" nonce="));
+    let json = send(address, "GET", "/fail-with-nonce", "application/json", 500).await;
+    assert_eq!(json.header("content-type"), Some("application/json"));
+    assert!(serde_json::from_str::<Value>(&json.body).is_ok());
+    assert!(!json.body.contains("nonce"));
+    task.abort();
 }
 
 #[tokio::test]

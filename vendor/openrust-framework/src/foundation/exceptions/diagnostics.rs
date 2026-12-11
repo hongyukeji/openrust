@@ -7,7 +7,10 @@ use crate::{
     contracts::debug::Exception,
     errors::Panic,
     http::{HttpError, Request, StatusCode, middleware::ProtectSensitiveData},
-    support::{escape_html, facades::App},
+    support::{
+        escape_html,
+        facades::{App, Vite},
+    },
     view::ViewException,
 };
 
@@ -66,8 +69,22 @@ impl<'a> Diagnostics<'a> {
         let mut page = format!(
             "<!doctype html><html lang=\"zh-Hans\"><head><meta charset=\"utf-8\">\
              <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-             <title>{status}</title><style>body{{margin:0;padding:1.25rem;font-family:system-ui,sans-serif}}             main{{max-width:72rem;margin:auto;overflow-wrap:anywhere}}pre{{overflow:auto;padding:1rem;             background:rgba(127,127,127,.12)}}pre span[aria-current]{{background:rgba(255,160,0,.30)}}             .line-number{{display:inline-block;min-width:3em;opacity:.7}}dt{{font-weight:bold}}             dd{{margin:0 0 .5rem;color:inherit}}</style></head><body><main><h1>{status}</h1><p>"
+             <title>{status}</title><style"
         );
+        if let Ok(Some(nonce)) = Vite::csp_nonce() {
+            page.push_str(" nonce=\"");
+            escape_html(&mut page, &nonce);
+            page.push('"');
+        }
+        write!(
+            page,
+            ">body{{margin:0;padding:1.25rem;font-family:system-ui,sans-serif}}\
+             main{{max-width:72rem;margin:auto;overflow-wrap:anywhere}}pre{{overflow:auto;padding:1rem;\
+             background:rgba(127,127,127,.12)}}pre span[aria-current]{{background:rgba(255,160,0,.30)}}\
+             .line-number{{display:inline-block;min-width:3em;opacity:.7}}dt{{font-weight:bold}}\
+             dd{{margin:0 0 .5rem;color:inherit}}</style></head><body><main><h1>{status}</h1><p>"
+        )
+        .expect("writing to String");
         escape_html(&mut page, message);
         page.push_str("</p>");
         if let Some(kind) = self.kind {
