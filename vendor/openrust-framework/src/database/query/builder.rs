@@ -2708,8 +2708,13 @@ impl<'connection> Builder<'connection> {
         let grouped = !self.groups.is_empty() || !self.havings.is_empty();
         let paged = self.get_limit().is_some() || self.get_offset().is_some();
         let distinct = !matches!(self.distinct, Distinct::None);
-        self.lock = None;
-        if !grouped && !paged && !distinct && self.unions.is_empty() && self.group_limit.is_none() {
+        let locked = self.has_aggregate_lock()?;
+        if !locked {
+            self.lock = None;
+        }
+        let derived =
+            grouped || paged || distinct || !self.unions.is_empty() || self.group_limit.is_some();
+        if !derived && !locked {
             self = self.reorder();
             let (sql, bindings) =
                 self.compile_with_database(Some(("count", &["*".into()])), None)?;
@@ -2718,6 +2723,9 @@ impl<'connection> Builder<'connection> {
 
         if !paged {
             self = self.reorder();
+        }
+        if !derived {
+            self = self.select([Expression::new("1 as aggregate_row")]);
         }
         if self.columns.is_empty() && self.unions.is_empty() && self.group_limit.is_none() {
             if grouped || !distinct {
@@ -2894,14 +2902,64 @@ impl<'connection> Builder<'connection> {
         if columns.is_empty() {
             return Err(DatabaseError::InvalidQuery("聚合列不能为空"));
         }
-        if self.groups.is_empty() {
+        if self.groups.is_empty()
+            && !(self.lock.is_some() && (self.limit.is_some() || self.offset.is_some()))
+        {
             self.orders.clear();
             self.clear_binding_changes(6);
         }
         self.prepare_execution()?;
-        let (sql, bindings) = self.compile(Some((function, &columns)))?;
+        let locked = self.has_aggregate_lock()?;
+        let (sql, bindings) = if locked
+            && self.groups.is_empty()
+            && self.havings.is_empty()
+            && self.group_limit.is_none()
+        {
+            self.compile_locked_aggregate(function, &columns)?
+        } else {
+            self.compile(Some((function, &columns)))?
+        };
         let rows = self.execute(&sql, &bindings).await?;
         Ok(aggregate_value(self.apply_after_query_callbacks(rows)?)?.unwrap_or(Value::Null))
+    }
+
+    fn has_aggregate_lock(&self) -> DatabaseResult<bool> {
+        if self.lock.is_none() {
+            return Ok(false);
+        }
+        if !self.unions.is_empty() {
+            return Err(DatabaseError::InvalidQuery("联合聚合查询不支持行锁"));
+        }
+        let grammar = self.grammar()?;
+        Ok(grammar.is_postgres() || grammar.is_mysql())
+    }
+
+    fn compile_locked_aggregate(
+        &self,
+        function: &str,
+        columns: &[Column],
+    ) -> DatabaseResult<(String, Vec<Value>)> {
+        let columns = match &self.distinct {
+            Distinct::Columns(columns) => columns,
+            _ => columns,
+        };
+        let mut query = self.snapshot();
+        query.columns.clear();
+        query.clear_binding_changes(0);
+        let mut arguments = Vec::with_capacity(columns.len());
+        for (index, column) in columns.iter().enumerate() {
+            if matches!(column, Column::Identifier(name) if name == "*") {
+                arguments.push(column.clone());
+            } else {
+                let name = format!("aggregate_value_{index}");
+                query.columns.push(column.clone().alias(&name));
+                arguments.push(Column::Identifier(name));
+            }
+        }
+        let (inner, inner_bindings) = query.compile_components(None, None, None)?;
+        query.distinct = Distinct::None;
+        let (sql, bindings) = query.wrap_aggregate(function, &arguments, &inner, inner_bindings)?;
+        Ok((self.apply_select_timeout(sql)?, bindings))
     }
 
     async fn execute(&mut self, sql: &str, bindings: &[Value]) -> DatabaseResult<Vec<Row>> {

@@ -164,6 +164,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 ### 3. LR-03 数据库、模型、Redis 与搜索
 
+带锁聚合的行数、标量聚合及分组行为已通过三库验收，PostgreSQL 与 MySQL 行锁由第二个事务复验。最终发布组合随 REL-V01 复验。 [聚合行锁验收](audits/laravel-rust-v030-delta.md#聚合查询的行锁)
+
 PostgreSQL ULID 列定义、绑定查询的主键与唯一索引计划，以及 MySQL 和 SQLite 相关回归已通过本地验收。最终发布组合随 REL-V01 复验。 [ULID 列验收](audits/laravel-rust-v030-delta.md#postgresql-ulid-列与索引)
 
 - [ ] **分页公开契约**。分页结果命名、`Clone` 与常量访问器、首页页码输入、消费式链接及现有资源消费者已验收。已实现 `Paginate<P>`、`FromRow` 查询分页、`IntoCursor` 及文本游标结果和链接，迁移动态行及事务调用。游标输入填充、额外和缺失键、原生类型标签、精确绑定、预读行空排序键及 Inertia 原始文本已验。链式分页的限定列名、通配投影、别名、分组边界及模型 `Option` 排序列的查询前拒绝已通过三库。数据库搜索的链式选页、链接和总数语义已验收，扩展回调及其余关系分页入口继续核对。 [链式选页验收](audits/02-04/README.md#lr-03-链式选页与类型化查询) · [游标请求验收](audits/02-04/README.md#lr-03-游标请求文本) · [原生排序键验收](audits/02-04/README.md#lr-03-原生游标排序键) · [限定列与分组验收](audits/02-04/README.md#lr-03-限定列名与分组游标) · [可空排序列验收](audits/02-04/README.md#lr-03-可空模型排序列) · [搜索分页验收](audits/02-04/README.md#lr-03-数据库搜索分页)

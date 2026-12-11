@@ -976,6 +976,8 @@ SQL Server 執行原生 `TRUNCATE TABLE`，重設識別欄位的起始值。若�
 
 在交易內使用 `lock_for_update` 或 `shared_lock`。`lock(true)` 和 `lock(false)` 對應相同模式。鎖定查詢使用寫入連線。SQLite 使用自身的交易鎖定方式，省略資料列鎖定子句。
 
+在 PostgreSQL 和 MySQL 上，鎖定查詢的 `count`、`max` 等彙總會將讀取資料列的鎖保留到交易結束。PostgreSQL 會拒絕與 `GROUP BY`、`DISTINCT` 或 `HAVING` 一同使用的資料列鎖。在 PostgreSQL 上需要這些操作時，可先鎖定底層資料列，再執行彙總。
+
 ### 原生鎖定子句 {#native-locking-clauses}
 
 可將應用程式定義的 SQL 子句傳給 `lock`。MySQL 與 PostgreSQL 可用 `FOR UPDATE SKIP LOCKED`，SQL Server 可用 `WITH (UPDLOCK, ROWLOCK, READPAST)`。SQL Server 同時使用 `force_index` 時，自訂鎖必須寫成 `WITH (...)` 清單。請勿將請求輸入拼入子句。

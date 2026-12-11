@@ -426,6 +426,185 @@ async fn update_assignments_accept_values_expressions_and_scalar_queries() {
 }
 
 #[tokio::test]
+async fn locked_aggregates_preserve_the_lock_and_their_source_rows() {
+    let mut databases = vec![connection(json!({"driver":"sqlite","database":":memory:"}))];
+    if let Some(url) = mysql_url() {
+        databases.push(connection(json!({"url":url,"max_connections":3})));
+    }
+    match std::env::var("TEST_POSTGRES_URL") {
+        Ok(url) => databases.push(connection(json!({"url":url,"max_connections":3}))),
+        Err(_) => assert!(std::env::var_os("REQUIRE_POSTGRES").is_none()),
+    }
+    for db in databases {
+        let driver = db.get_driver_name();
+        db.unprepared(
+            "create table aggregate_lock_rows (id int primary key, category int, amount int)",
+        )
+        .await
+        .unwrap();
+        db.unprepared("insert into aggregate_lock_rows values (1, 1, 10), (2, 1, 20), (3, 2, 30)")
+            .await
+            .unwrap();
+        let mut holder = db.begin_transaction().await.unwrap();
+        let limited = holder
+            .table("aggregate_lock_rows")
+            .order_by_column("id", "desc")
+            .limit(1)
+            .lock_for_update()
+            .count()
+            .await
+            .unwrap();
+        assert_eq!(limited, 1);
+        if driver != "sqlite" {
+            let mut reader = db.begin_transaction().await.unwrap();
+            assert_aggregate_lock_conflict(&mut reader, driver, 3).await;
+            reader.roll_back(None).await.unwrap();
+            let mut reader = db.begin_transaction().await.unwrap();
+            assert_eq!(
+                reader
+                    .table("aggregate_lock_rows")
+                    .r#where("id", "=", 1)
+                    .lock("for update nowait")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            reader.roll_back(None).await.unwrap();
+        }
+        holder.roll_back(None).await.unwrap();
+
+        let mut holder = db.begin_transaction().await.unwrap();
+        let max = holder
+            .table("aggregate_lock_rows")
+            .r#where("id", "=", 1)
+            .select_raw("? as amount", vec![99.into()])
+            .lock_for_update()
+            .max("aggregate_lock_rows.amount")
+            .await
+            .unwrap();
+        assert_eq!(max, 10.into());
+        if driver != "sqlite" {
+            let mut reader = db.begin_transaction().await.unwrap();
+            assert_aggregate_lock_conflict(&mut reader, driver, 1).await;
+            reader.roll_back(None).await.unwrap();
+        }
+        holder.roll_back(None).await.unwrap();
+
+        let mut holder = db.begin_transaction().await.unwrap();
+        let sum = holder
+            .table("aggregate_lock_rows")
+            .r#where("id", "=", 2)
+            .shared_lock()
+            .numeric_aggregate(
+                "sum",
+                Expression::new("amount + ?").with_bindings(vec![1.into()]),
+            )
+            .await
+            .unwrap();
+        assert!(
+            matches!(
+                sum,
+                Value::Integer(21) | Value::Unsigned(21) | Value::Real(21.0)
+            ),
+            "{sum:?}"
+        );
+        if driver != "sqlite" {
+            let mut reader = db.begin_transaction().await.unwrap();
+            assert_eq!(
+                reader
+                    .table("aggregate_lock_rows")
+                    .r#where("id", "=", 2)
+                    .shared_lock()
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+            assert_aggregate_lock_conflict(&mut reader, driver, 2).await;
+            reader.roll_back(None).await.unwrap();
+        }
+        holder.roll_back(None).await.unwrap();
+
+        for shape in ["group", "distinct", "having"] {
+            let mut holder = db.begin_transaction().await.unwrap();
+            let base = holder.table("aggregate_lock_rows").lock_for_update();
+            let query = match shape {
+                "group" => base.group_by(["category"]),
+                "distinct" => base.select(["category"]).distinct(),
+                _ => base
+                    .select([col("amount").sum().alias("total")])
+                    .having(col("amount").sum().gt(0)),
+            };
+            let result = query.count().await;
+            if driver == "pgsql" {
+                let error = result.unwrap_err();
+                let DatabaseError::Driver { source, .. } = error else {
+                    panic!("{error}")
+                };
+                assert_eq!(
+                    source
+                        .as_database_error()
+                        .and_then(|error| error.code())
+                        .as_deref(),
+                    Some("0A000"),
+                    "{source}"
+                );
+            } else {
+                assert_eq!(result.unwrap(), if shape == "having" { 1 } else { 2 });
+                if driver == "mysql" {
+                    let mut reader = db.begin_transaction().await.unwrap();
+                    assert_aggregate_lock_conflict(&mut reader, driver, 1).await;
+                    reader.roll_back(None).await.unwrap();
+                }
+            }
+            holder.roll_back(None).await.unwrap();
+        }
+
+        let mut other = db.table("aggregate_lock_rows").r#where("id", "=", 2);
+        let union = db
+            .table("aggregate_lock_rows")
+            .r#where("id", "=", 1)
+            .union_all(&mut other)
+            .unwrap()
+            .lock_for_update();
+        assert!(matches!(
+            union.count().await,
+            Err(DatabaseError::InvalidQuery("联合聚合查询不支持行锁"))
+        ));
+    }
+}
+
+async fn assert_aggregate_lock_conflict(
+    reader: &mut openrust::database::Transaction,
+    driver: &str,
+    id: i32,
+) {
+    let error = reader
+        .table("aggregate_lock_rows")
+        .r#where("id", "=", id)
+        .lock("for update nowait")
+        .count()
+        .await
+        .unwrap_err();
+    let DatabaseError::Driver { source, .. } = error else {
+        panic!("{error}")
+    };
+    let database = source.as_database_error().unwrap();
+    if driver == "pgsql" {
+        assert_eq!(database.code().as_deref(), Some("55P03"), "{source}");
+    } else {
+        assert_eq!(
+            database
+                .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
+                .map(sqlx::mysql::MySqlDatabaseError::number),
+            Some(3572),
+            "{source}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn native_query_locks_skip_and_revisit_rows() {
     let sqlite = connection(json!({"driver":"sqlite","database":":memory:"}));
     assert_eq!(

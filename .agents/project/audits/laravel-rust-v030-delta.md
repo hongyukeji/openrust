@@ -28,7 +28,7 @@
 | [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | HTTP、类型化数据库 JSON 与 MiniJinja 数值定向已验收 | [重复键下的精确 JSON 数值](#重复键下的精确-json-数值)、[原始 JSON 数字输入](#原始-json-数字输入)、[类型化数据库 JSON 数值](#类型化数据库-json-数值)、[MiniJinja 视图数据数值](#minijinja-视图数据数值)和[请求输入树的 JSON 数值](#请求输入树的-json-数值)。[自定义规则的精确数字](#自定义规则的精确数字)已通过真实 HTTP 验收。[声明式 DTO 的精确数字](#声明式-dto-的精确数字)已通过真实 HTTP 验收。 |
 | [`4e35870b`](https://github.com/laravel/rust-framework/commit/4e35870b510064a0027b36390e2f11fc577f9cef) | Pick of-many rows with a grouped max or min join (#614) | 待核对 |  |
 | [`414adcfd`](https://github.com/laravel/rust-framework/commit/414adcfda84582721248254fdd5732a65d50867c) | Match percent-encoded paths in Request::resembles (#608) | HTTP 已验收 | [路径和片段的百分号编码](#路径和片段的百分号编码)。 |
-| [`d8b968f1`](https://github.com/laravel/rust-framework/commit/d8b968f10ad6458eaba85518a6345f877099e10d) | Keep the lock on aggregates of locked queries (#615) | 待核对 |  |
+| [`d8b968f1`](https://github.com/laravel/rust-framework/commit/d8b968f10ad6458eaba85518a6345f877099e10d) | Keep the lock on aggregates of locked queries (#615) | 三库查询构建器已验收 | [聚合查询的行锁](#聚合查询的行锁)记录双事务冲突与三库查询结果。 |
 | [`52348ff3`](https://github.com/laravel/rust-framework/commit/52348ff3c66c20aed8e082886511d9b6e456c10f) | Create ULID columns as varchar(26) on PostgreSQL (#569) | 三库 Schema 定向验收通过 | [PostgreSQL ULID 列与索引](#postgresql-ulid-列与索引)记录列定义、绑定查询的执行计划和其他驱动回归。 |
 | [`5052144d`](https://github.com/laravel/rust-framework/commit/5052144da8c2ac5f82e7d390dce1e54e129cfa74) | Optimize HTTP request hot path and eliminate unused tracing overhead (#443) | 待核对 |  |
 | [`8e5cd9b7`](https://github.com/laravel/rust-framework/commit/8e5cd9b7918d1bc53e1bda85065f3d4a66903118) | Release 0.1.5 | 待核对 |  |
@@ -775,6 +775,12 @@ Node 24.15.0、npm 11.12.1 和 Rust 1.95.0／WSL2 Linux x86_64，框架默认 fe
 Rust 1.95.0／WSL2 Linux x86_64 以框架默认 feature 执行 `cargo test --locked --offline -p openrust-framework --test database_schema --no-run`。独立 Docker PostgreSQL 18.7 通过 `postgres_ulid_columns_support_text_index_lookups`，使用 Schema Builder 建表，核对普通、带宽度、外键和多态 ULID 的实际列类型，以及普通 `char`。实测主键读写、合法及无效外键，并用绑定为文本的 ULID 执行 `EXPLAIN`，主键和唯一索引均出现 `Index Cond`。Docker MySQL 8.4.13 的 `mysql_configures_ulid_and_foreign_ulid_lengths` 与 SQLite 的 `morph_columns_follow_the_current_app_and_keep_the_composite_index` 通过。三语站点构建及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/schema-ulid-v030`。发布组合随 REL-V01 验收。
 
 实现提交 `528dbe56016dd245da53900685a42d4e0fdb802f` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 聚合查询的行锁
+
+基于 `b43c4524a348cd4e31512b82973193c476d9d80a` 对照 `d8b968f1`。行数和标量聚合在 PostgreSQL 与 MySQL 上保留底层查询的锁。标量聚合从加锁行投影对应列或绑定表达式，避免先前的 `select` 干扰聚合目标。分组、去重、有 `HAVING` 的计数沿用各数据库的行锁支持范围，带锁联合聚合返回查询错误。
+
+Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test database_query_writes --no-run`。SQLite、独立 Docker PostgreSQL 18.7 和 MySQL 8.4.13 的 `locked_aggregates_preserve_the_lock_and_their_source_rows` 均通过。实际测试验证带排序和限制的计数、限定名称与相同别名的投影隔离、共享锁和带绑定表达式的求和。第二个事务用 `NOWAIT` 验证 PostgreSQL `55P03` 和 MySQL `3572`，并验证未被选择的行和共享读可以访问。PostgreSQL 对分组、去重及 `HAVING` 保留原生 `0A000`，MySQL 完成上述聚合并持有行锁，SQLite 以自身的锁语义返回聚合结果。两库同时接入时 `database_query_writes` 套件 23 项通过，SQL Server 等可选环境留待发布复验。三语站点构建及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/aggregate-lock-v030`。
 
 ## 应用骨架发布差异
 

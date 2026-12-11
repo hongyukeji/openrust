@@ -976,6 +976,8 @@ SQL Server 执行原生 `TRUNCATE TABLE`，重置标识列起始值。若目标�
 
 在事务内使用 `lock_for_update` 或 `shared_lock`。`lock(true)` 和 `lock(false)` 对应相同的模式。加锁查询使用写连接。SQLite 采用自身的事务锁定方式，省略行锁子句。
 
+在 PostgreSQL 和 MySQL 上，加锁查询的 `count`、`max` 等聚合会将读取行的锁持有到事务结束。PostgreSQL 会拒绝与 `GROUP BY`、`DISTINCT` 或 `HAVING` 同用的行锁。在 PostgreSQL 上需要这些操作时，可先锁定底层数据行，再执行聚合。
+
 ### 原生锁定子句 {#native-locking-clauses}
 
 可向 `lock` 传入应用定义的 SQL 子句。MySQL 和 PostgreSQL 可用 `FOR UPDATE SKIP LOCKED`，SQL Server 可用 `WITH (UPDLOCK, ROWLOCK, READPAST)`。SQL Server 同时使用 `force_index` 时，自定义锁必须写成 `WITH (...)` 列表。请勿将请求输入拼入子句。

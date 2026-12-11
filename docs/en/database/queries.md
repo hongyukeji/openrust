@@ -976,6 +976,8 @@ SQL Server executes native `TRUNCATE TABLE`. It resets the identity seed and rej
 
 Use `lock_for_update` or `shared_lock` inside a transaction. `lock(true)` and `lock(false)` select the same modes. A locking query uses the write connection. SQLite applies its normal transaction locking and omits row-lock clauses.
 
+On PostgreSQL and MySQL, `count`, `max`, and other aggregates on a locked query keep the lock on the rows they read until the transaction ends. PostgreSQL rejects row locks combined with `GROUP BY`, `DISTINCT`, or `HAVING`. Apply a lock to a query selecting base rows before aggregating when you need those shapes on PostgreSQL.
+
 ### Native locking clauses {#native-locking-clauses}
 
 Pass an application-defined SQL clause to `lock` for options such as `FOR UPDATE SKIP LOCKED` on MySQL and PostgreSQL or `WITH (UPDLOCK, ROWLOCK, READPAST)` on SQL Server. On SQL Server, a custom lock combined with `force_index` must use a `WITH (...)` list. Never put request input into the clause.

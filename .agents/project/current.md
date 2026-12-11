@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，带锁聚合的查询构建器已通过 SQLite、PostgreSQL 和 MySQL 验收。独立事务确认 PostgreSQL 与 MySQL 的排他和共享行锁。 [聚合行锁验收](audits/laravel-rust-v030-delta.md#聚合查询的行锁)
+
 2026-12-11，PostgreSQL 新建的 ULID、外键及多态列通过类型目录与索引执行计划验收，MySQL、SQLite 和三语文档定向回归通过。 [ULID 列验收](audits/laravel-rust-v030-delta.md#postgresql-ulid-列与索引)
 
 2026-12-11，骨架 `npm run dev` 已接入 HTTP、Worker 和 Vite。WSL2 实测 Rust 迁移和 SQL Schema 变更触发 HTTP 与 Worker 重启，Artisan 默认 Vite 命令已验证优先选择独立脚本。 [开发进程验收](audits/laravel-rust-v030-delta.md#开发进程与迁移监听)
