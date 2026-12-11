@@ -197,6 +197,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。以原生及 SQLx 两种配置在 Docker PostgreSQL 执行全部六项 `testing_postgres_slots`，覆盖早期连接解析后的回收、进程终止、槽位复用、并发占用和标记变化拒绝。实际 HTTP 及普通和类型化游标验证相继增列时返回原始 `0A000`，随后回滚保存点、清理缓存并继续查询。有除零错误的语句失败后，HTTP 测试仍能读取原数据。通过 `database_query_template`、`database_neutral_identifiers`、SQLite、Docker MySQL 及 PostgreSQL Artisan 定向回归。三语文档构建和六项浏览器检查通过。PgBouncer、MariaDB 向量及 pgvector 未在本批配置。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-native-test-v030-`。
 
+实现提交 `27e03f404b6b33343487df68bf8bbdb31736e23c` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。
