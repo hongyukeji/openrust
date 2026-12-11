@@ -658,6 +658,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test database_pool_health --no-run`，经构建守卫运行两轮共 12 次测试。PostgreSQL 的 `pg_stat_activity` 与 MySQL、MariaDB 的 `show full processlist` 确认真实连接进入八秒初始化语句后，查询按两秒获取期限返回 `PoolTimedOut`。普通初始化的执行顺序、SQLite 配置验证、连接寿命和故障恢复通过。三语文档构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-pool-init-v030`。
 
+实现提交 `44bc8d5a2121e108e88559e2bd1a730408e9a2e7` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
