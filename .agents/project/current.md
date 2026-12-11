@@ -4,9 +4,9 @@
 
 ## 主线接手点
 
-2026-12-12，软删除模型批量清理已恢复，逐实例和批量入口通过三库 Artisan 验收。完整 Webhook 路由套件继续核对公开回调的中间件标签。 [模型批量清理验收](audits/laravel-rust-v030-delta.md#软删除模型批量清理)
+2026-12-12，软删除模型批量清理已恢复，逐实例和批量入口通过三库 Artisan 验收。完整 Webhook 路由套件已通过三库验收。 [模型批量清理验收](audits/laravel-rust-v030-delta.md#软删除模型批量清理) · [完整路由验收](audits/laravel-rust-v030-delta.md#webhook-路由和附件验收夹具)
 
-2026-12-12，Webhook 客户端九份迁移已使用 `&mut Transaction`。三库 Artisan、独立迁移入口、资源发布重编、接收 HTTP 和 Worker 及三语文档均通过。完整路由套件仍停在模型批量清理的连接错误。 [客户端事务迁移验收](audits/laravel-rust-v030-delta.md#webhook-客户端的-transaction-迁移)
+2026-12-12，Webhook 客户端九份迁移已使用 `&mut Transaction`。三库 Artisan、独立迁移入口、资源发布重编、接收 HTTP 和 Worker 及三语文档均通过。 [客户端事务迁移验收](audits/laravel-rust-v030-delta.md#webhook-客户端的-transaction-迁移)
 
 2026-12-12，PostgreSQL 原生预备语句缓存可按连接显式启用。真实 PostgreSQL、独立 Artisan、三库回归及三语文档验收通过。默认驱动切换和固定测试事务仍归数据库驱动迁移。 [原生缓存验收](audits/laravel-rust-v030-delta.md#postgresql-原生预备语句缓存)
 

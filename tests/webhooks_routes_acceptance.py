@@ -1813,7 +1813,11 @@ def check_dispatch_recovery(binary, env, root, port, driver, sql):
 def main():
  binary=http_helpers["parse_fixture_binary"]()
  driver,url=helpers["database_settings"]();requests=workers=0
- with tempfile.TemporaryDirectory(dir=ROOT/"target/tmp",prefix="webhook-routes-") as tmp:
+ project_tmp = (ROOT / "target/tmp").resolve()
+ scratch = Path(os.environ.get("TMPDIR", project_tmp)).resolve()
+ if not scratch.is_relative_to(project_tmp):
+  scratch = project_tmp
+ with tempfile.TemporaryDirectory(dir=scratch,prefix="webhook-routes-") as tmp:
   root=Path(tmp)
   if driver=="sqlite":os.environ["SMS_SQLITE_PATH"]=str(root/"database.sqlite")
   with socket.socket() as sock:sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
@@ -1837,7 +1841,8 @@ def main():
    package=[r for r in routes if "WebhookController::invoke" in r["action"]]
    assert package and not any("must-not-register" in r["uri"] for r in routes)
    callback,=[r for r in package if r["uri"]=="callbacks/webhook"]
-   assert callback["middleware"]==[],callback
+   # 无路由组的回调仍挂载包内的正文和上传限额中间件。
+   assert callback["middleware"]==["Closure","Closure"],callback
    for route in package:
     if phase=="unique":assert re.fullmatch(r"(?:(?:team|domain)\.)?webhook-client-[a-z-]+\.[A-Za-z0-9]{8}",route["name"]),route
     else:assert route["name"].startswith(("webhook-client-","team.webhook-client-","domain.webhook-client-")),route

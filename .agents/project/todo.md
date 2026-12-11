@@ -20,6 +20,8 @@ v0.3.0 差异优先。CSRF 403、默认后备路由、API JSON 404／405、正�
 
 Webhook 客户端九份事务迁移已通过三库、独立迁移入口、资源发布重编及接收 HTTP／Worker 验收。 [客户端迁移验收](audits/laravel-rust-v030-delta.md#webhook-客户端的-transaction-迁移)
 
+Webhook 完整路由套件已在三库复验，每库覆盖 148 个真实 HTTP 请求和 89 个独立 Artisan Worker。 [完整路由验收](audits/laravel-rust-v030-delta.md#webhook-路由和附件验收夹具)
+
 各检出的 Cargo 构建目录及守卫的中间产物锁、最终产物锁已通过 Windows 和 WSL2 实测。 [构建目录验收](audits/laravel-rust-v030-delta.md#分检出的-cargo-构建目录)
 
 三语安装指南已覆盖本地 PostgreSQL 的配置、启动和迁移，Docker Compose 与实际应用已在 WSL2 验收。 [本地 PostgreSQL 安装验收](audits/laravel-rust-v030-delta.md#本地-postgresql-安装)
