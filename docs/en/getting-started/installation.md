@@ -4,6 +4,8 @@
 
 Install Rust 1.95.0 or newer with Cargo. OpenRust uses the Rust 2024 edition. The application and the framework crate under `vendor/openrust-framework/` are built together. The first build downloads the dependencies recorded in `Cargo.lock`.
 
+Cargo stores build output in each checkout's `target/` directory by default. Give each checkout its own build directory if you override Cargo's directory settings.
+
 ## Full initialization {#complete-initialization}
 
 With an existing MySQL database and Redis service, export the connection settings or put them in the application environment file. Supply `DB_URL` or `DB_DATABASE` and `DB_USERNAME`, plus `REDIS_URL` or `REDIS_HOST`. Set host, port, password and TLS configuration as required by your services.

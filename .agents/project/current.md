@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-12，各检出使用独立的 Cargo 构建目录。验收守卫统一中间与最终产物路径，已通过 Windows Cargo 1.100.0、WSL2 Cargo 1.95.0 及三语安装文档验证。 [构建目录验收](audits/laravel-rust-v030-delta.md#分检出的-cargo-构建目录)
+
 2026-12-12，三语升级指南已按 Laravel Rust v0.3.0 放在安装章节之后。应用骨架提供源码升级技能，文档定位通过 Windows 与 WSL2，源码 Artisan 列表与三语站点通过定向验收。 [升级指南验收](audits/laravel-rust-v030-delta.md#三语升级指南和骨架技能)
 
 2026-12-12，PostgreSQL 迁移新增列后，事务外的缓存查询在首次调用中自动重新预备。已通过双连接、固定测试事务、三库回归及三语文档验收。 [缓存查询验收](audits/laravel-rust-v030-delta.md#postgresql-迁移后的缓存查询)

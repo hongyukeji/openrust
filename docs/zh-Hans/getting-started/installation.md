@@ -4,6 +4,8 @@
 
 安装 Rust 1.95.0 或更高版本及 Cargo。OpenRust 使用 Rust 2024 edition，根应用和 `vendor/openrust-framework/` 中的框架 crate 一起构建。首次构建会下载 `Cargo.lock` 中记录的依赖。
 
+Cargo 默认将构建产物存放在各检出的 `target/` 目录。覆盖 Cargo 的目录配置时，请为每个检出指定独立的构建目录。
+
 ## 完整初始化 {#complete-initialization}
 
 先准备 MySQL 数据库和 Redis 服务，再通过进程环境或应用环境文件提供连接。MySQL 使用 `DB_URL`，或提供 `DB_DATABASE` 和 `DB_USERNAME`。Redis 使用 `REDIS_URL` 或 `REDIS_HOST`。按实际服务补充主机、端口、密码和 TLS 设置。

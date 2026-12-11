@@ -1030,5 +1030,11 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 | [`512cd521`](https://github.com/laravel/rust/commit/512cd521b257ad16b81d60acba84300e070cf78d) | Drop the fallback workarounds the framework now covers (#166) | WSL2 定向已验收 | Inertia 后备移除专用 CSRF 排除，根 API 使用框架的默认后备。见[后备路由和 API 错误验收](#后备路由和-api-错误)。 |
 | [`bdd8da11`](https://github.com/laravel/rust/commit/bdd8da111d2c869d88f8a69e694fbeaa124cc75c) | Redesign welcome page with card layout and Rust hover animation | 待核对 |  |
 | [`43632260`](https://github.com/laravel/rust/commit/436322600d3171a138559a9b3f37b4893772dbb2) | Update users migration for unified db::Transaction (#178) | 缺实现 | 根用户迁移的入口仍接收 `MigrationContext`。 |
-| [`88696771`](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) | Give each checkout its own build directory (#176) | 待核对 |  |
+| [`88696771`](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) | Give each checkout its own build directory (#176) | Windows 与 WSL2 已验收 | [分检出的 Cargo 构建目录](#分检出的-cargo-构建目录)。 |
 | [`fbfe5334`](https://github.com/laravel/rust/commit/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2) | Require laravel-rust 0.3 | 待核对 |  |
+
+### 分检出的 Cargo 构建目录
+
+以 OpenRust `90b72083782f9204ce0cd25b9cbbbf520f7888a4` 对照骨架 `88696771`。上游移除了跨检出的共享 `build-dir`。OpenRust 由 Cargo 默认将产物写入各检出自己的 `target/`。验收守卫将 `CARGO_TARGET_DIR` 和 `CARGO_BUILD_BUILD_DIR` 指向同一工作流目录，并在清理时识别 Cargo 1.95 的 `.cargo-lock` 和 Cargo 1.100 分开的中间产物锁与最终产物锁。 [上游差异](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) · [Cargo 构建缓存文档](https://doc.rust-lang.org/cargo/reference/build-cache.html)
+
+Windows Cargo 1.100.0 与 WSL2 Cargo 1.95.0 交替运行两个同名应用，各自的二进制输出与源文件一致。实测继承的 `CARGO_BUILD_BUILD_DIR` 被守卫覆盖，编译器中间产物和应用二进制保存在同一工作流目录。对通过 Cargo 生成的隔离目录执行清理，核对两侧锁文件和 inode 均保留。两平台的 `python -B tests/build_guard_test.py` 零失败，Windows 14 项通过、9 项平台跳过，WSL2 21 项通过、2 项平台跳过。三语安装文档构建及两个部署路径的 6 项浏览器检查通过。日志位于 `target/tmp/lr01-cargo-checkout-v030/`。

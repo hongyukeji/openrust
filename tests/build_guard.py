@@ -26,6 +26,7 @@ else:
 
 STOP_BYTES = 31_250_000 * 1024
 TEST_LOCK = '.openrust-test-artifacts.lock'
+CARGO_LOCKS = ('.cargo-lock', '.cargo-build-lock', '.cargo-artifact-lock')
 
 
 def target_entries(root, names):
@@ -125,11 +126,11 @@ class Project:
             # 旧产物仍需参与锁定和清理。
             profile_names = {'debug', 'release', 'vanity-release', 'evm-wallet-vanity-release'}
             entries = tuple(target_entries(
-                self.root / 'target', {'.cargo-lock', '.vitepress', TEST_LOCK, 'docs-site.json'},
+                self.root / 'target', {*CARGO_LOCKS, '.vitepress', TEST_LOCK, 'docs-site.json'},
             ))
             profiles = sorted({
                 path.parent for path in entries
-                if path.name == '.cargo-lock' and path.is_file() and path.parent.name in profile_names
+                if path.name in CARGO_LOCKS and path.is_file() and path.parent.name in profile_names
             })
             handles = []
             inodes = {}
@@ -148,7 +149,7 @@ class Project:
                 for profile in profiles:
                     if profile.is_symlink() or not profile.resolve().is_relative_to(self.root / 'target'):
                         raise RuntimeError('构建目录归属检查失败')
-                    for name in ['.cargo-lock', '.cargo-build-lock']:
+                    for name in CARGO_LOCKS:
                         path = profile / name
                         if path.exists():
                             handle = path.open('r+b' if os.name == 'nt' else 'rb')
@@ -165,7 +166,7 @@ class Project:
                             self.remove(path)
                 for profile in profiles:
                     for path in profile.iterdir():
-                        if path.name in {'.cargo-lock', '.cargo-build-lock'}:
+                        if path.name in CARGO_LOCKS:
                             continue
                         self.remove(path)
                     for name in ['.rustc_info.json', '.future-incompat-report.json']:
@@ -326,7 +327,7 @@ def main():
     temporary = project.local(args.tmp_dir or base / 'tmp')
     target.mkdir(parents=True, exist_ok=True)
     temporary.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, CARGO_TARGET_DIR=str(target))
+    env = dict(os.environ, CARGO_TARGET_DIR=str(target), CARGO_BUILD_BUILD_DIR=str(target))
     received = None
 
     def cancel(signum, _frame):

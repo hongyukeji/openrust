@@ -82,6 +82,27 @@ class BuildGuardTest(unittest.TestCase):
                 self.project.cleanup()
             self.assertTrue(self.artifact.exists())
 
+    def test_cleanup_locks_split_cargo_profiles_and_preserves_their_lock_files(self):
+        build = self.profile.parent.with_name('cargo-build') / 'debug'
+        build.mkdir(parents=True)
+        intermediate = build / 'intermediate.o'
+        intermediate.touch()
+        locks = [build / '.cargo-build-lock', self.profile / '.cargo-artifact-lock']
+        for path in locks:
+            path.touch()
+        inodes = [path.stat().st_ino for path in locks]
+        for path in locks:
+            with self.subTest(lock=path.name), path.open('r+b') as held:
+                lock_file(held, nonblocking=True)
+                with self.assertRaises(BlockingIOError):
+                    self.project.cleanup()
+                self.assertTrue(intermediate.exists())
+                self.assertTrue(self.artifact.exists())
+        self.project.cleanup()
+        self.assertFalse(intermediate.exists())
+        self.assertFalse(self.artifact.exists())
+        self.assertEqual([path.stat().st_ino for path in locks], inodes)
+
     def test_cleanup_does_not_follow_linked_target_directories(self):
         outside = self.root / 'other-project'
         outside_profile = outside / 'debug'
@@ -193,11 +214,13 @@ class BuildGuardTest(unittest.TestCase):
             'import os, sys; from pathlib import Path; '
             'assert os.environ.get("RUSTUP_TOOLCHAIN") == (sys.argv[1] or None); '
             'assert Path(os.environ["TMPDIR"]) == Path(sys.argv[2]) / "test-output"; '
-            'assert Path(os.environ["CARGO_TARGET_DIR"]) == Path(sys.argv[3])'
+            'assert Path(os.environ["CARGO_TARGET_DIR"]) == Path(sys.argv[3]); '
+            'assert Path(os.environ["CARGO_BUILD_BUILD_DIR"]) == Path(sys.argv[3])'
         )
         for toolchain in (None, 'stable', '1.95.0'):
             with self.subTest(toolchain=toolchain):
                 env = os.environ.copy()
+                env['CARGO_BUILD_BUILD_DIR'] = str(self.root / 'previous-build')
                 if toolchain is None:
                     env.pop('RUSTUP_TOOLCHAIN', None)
                 else:
