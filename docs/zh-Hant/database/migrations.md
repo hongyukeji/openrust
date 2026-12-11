@@ -370,6 +370,8 @@ table
 
 用 `ulid_with(name, length)` 和 `foreign_ulid_with(name, length)` 為匯入的識別碼指定字元欄寬。`ulid` 和 `foreign_ulid` 預設仍為 26。這些方法設定欄寬。標準 ULID 仍為 26 個字元。
 
+在 PostgreSQL 上，ULID 欄位使用 `varchar`，讓綁定 ULID 值的查詢可以使用欄位索引。外鍵和多型關聯的 ULID 欄位也採用這個型別。先前建成 `char` 的欄位可透過遷移明確轉換，轉換時需核對相關的外鍵。
+
 ```rust
 use openrust::{database::DatabaseResult, support::facades::Schema};
 

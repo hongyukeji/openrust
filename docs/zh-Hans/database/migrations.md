@@ -370,6 +370,8 @@ table
 
 用 `ulid_with(name, length)` 和 `foreign_ulid_with(name, length)` 为导入的标识符指定字符列宽。`ulid` 和 `foreign_ulid` 默认仍为 26。这些方法设置列宽。标准 ULID 仍是 26 个字符。
 
+在 PostgreSQL 上，ULID 列使用 `varchar`，使绑定 ULID 值的查询可以使用列索引。外键和多态关联的 ULID 列也采用这个类型。以前建成 `char` 的列可通过迁移显式转换，转换时需核对关联的外键。
+
 ```rust
 use openrust::{database::DatabaseResult, support::facades::Schema};
 

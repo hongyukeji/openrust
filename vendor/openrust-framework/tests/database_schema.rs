@@ -1830,6 +1830,105 @@ async fn mysql_compiles_and_enforces_additional_column_types() {
 }
 
 #[tokio::test]
+async fn postgres_ulid_columns_support_text_index_lookups() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let db = connection(json!({"url":url}));
+    let mut schema = db.get_schema_builder();
+    schema
+        .create("ulid_keys", |table| {
+            table.ulid("id").primary();
+            table.ulid("code");
+            table.unique(&["code"], Some("ulid_keys_code"));
+            table.ulid_with("imported", 32).nullable();
+            table.char("fixed", 26).nullable();
+            table.nullable_ulid_morphs("owner", None, None);
+        })
+        .await?;
+    schema
+        .create("ulid_children", |table| {
+            table.id();
+            table
+                .foreign_ulid("key_id")
+                .constrained_on("ulid_keys", "id", None);
+        })
+        .await?;
+    for (table, column, kind) in [
+        ("ulid_keys", "id", "character varying(26)"),
+        ("ulid_keys", "code", "character varying(26)"),
+        ("ulid_keys", "imported", "character varying(32)"),
+        ("ulid_keys", "fixed", "character(26)"),
+        ("ulid_keys", "owner_id", "character varying(26)"),
+        ("ulid_children", "key_id", "character varying(26)"),
+    ] {
+        assert_eq!(schema.get_column_type(table, column, true).await?, kind);
+    }
+    let id: ulid::Ulid = "01ARZ3NDEKTSV4RRFFQ69G5FAV".parse().unwrap();
+    let another: ulid::Ulid = "01ARZ3NDEKTSV4RRFFQ69G5FAW".parse().unwrap();
+    db.insert(
+        "insert into ulid_keys (id, code) values (?, ?)",
+        &[id.into(), another.into()],
+    )
+    .await?;
+    db.insert(
+        "insert into ulid_children (key_id) values (?)",
+        &[id.into()],
+    )
+    .await?;
+    assert!(
+        db.insert(
+            "insert into ulid_children (key_id) values (?)",
+            &[another.into()]
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(
+        db.table("ulid_keys")
+            .r#where("id", "=", id)
+            .count_column("*")
+            .await?,
+        1
+    );
+    db.transaction(
+        |tx| {
+            Box::pin(async move {
+                tx.statement("set local enable_seqscan = off", &[]).await?;
+                for (query, index, key) in [
+                    (
+                        "explain (costs off) select 1 from ulid_keys where id = ?::text",
+                        "ulid_keys_pkey",
+                        id,
+                    ),
+                    (
+                        "explain (costs off) select 1 from ulid_keys where code = ?::text",
+                        "ulid_keys_code",
+                        another,
+                    ),
+                ] {
+                    let plan = tx
+                        .select(query, &[key.into()])
+                        .await?
+                        .into_iter()
+                        .map(|row| row.try_get::<String>(0_usize))
+                        .collect::<DatabaseResult<Vec<_>>>()?
+                        .join("\n");
+                    assert!(
+                        plan.contains("Index Cond:") && plan.contains(&format!("using {index} ")),
+                        "{plan}"
+                    );
+                }
+                Ok(())
+            })
+        },
+        1,
+    )
+    .await
+}
+
+#[tokio::test]
 async fn mysql_configures_ulid_and_foreign_ulid_lengths() {
     let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());

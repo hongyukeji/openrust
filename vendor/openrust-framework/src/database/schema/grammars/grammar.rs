@@ -1532,8 +1532,10 @@ impl Grammar {
             | ColumnType::MediumInteger
             | ColumnType::Integer
             | ColumnType::BigInteger => "integer",
-            ColumnType::String(length) | ColumnType::Char(length) => {
-                let fixed = matches!(kind, ColumnType::Char(_));
+            ColumnType::String(length) | ColumnType::Char(length) | ColumnType::Ulid(length) => {
+                // ULID 参数绑定为文本。PostgreSQL 的 varchar 索引可直接用于比较。
+                let fixed = matches!(kind, ColumnType::Char(_))
+                    || (mysql && matches!(kind, ColumnType::Ulid(_)));
                 let max = if mysql && fixed { 255 } else { 65_535 };
                 if *length > max || (*length == 0 && !(mysql && fixed)) {
                     return Err(DatabaseError::InvalidSchema("column length"));
@@ -1754,11 +1756,10 @@ fn sql_server_type(kind: &ColumnType) -> DatabaseResult<String> {
         ColumnType::SmallInteger => "smallint".into(),
         ColumnType::Integer | ColumnType::MediumInteger | ColumnType::Year => "int".into(),
         ColumnType::BigInteger => "bigint".into(),
-        ColumnType::String(1..=4000) | ColumnType::Char(1..=4000) => match kind {
-            ColumnType::String(length) => format!("nvarchar({length})"),
-            ColumnType::Char(length) => format!("nchar({length})"),
-            _ => unreachable!(),
-        },
+        ColumnType::String(length @ 1..=4000) => format!("nvarchar({length})"),
+        ColumnType::Char(length @ 1..=4000) | ColumnType::Ulid(length @ 1..=4000) => {
+            format!("nchar({length})")
+        }
         ColumnType::TinyText
         | ColumnType::Text
         | ColumnType::MediumText

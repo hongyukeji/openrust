@@ -261,13 +261,14 @@ impl Blueprint {
         self.column(name, ColumnType::Vector(dimensions))
     }
 
+    /// 声明标准 ULID 列。PostgreSQL 使用 `varchar(26)`，以支持绑定文本参数的索引查找。
     pub fn ulid(&mut self, name: &str) -> &mut ColumnDefinition {
         self.ulid_with(name, 26)
     }
 
     /// Defines a ULID column with an explicit character length.
     pub fn ulid_with(&mut self, name: &str, length: u32) -> &mut ColumnDefinition {
-        self.char(name, length)
+        self.column(name, ColumnType::Ulid(length))
     }
 
     /// Places the callback's columns in order after an existing MySQL column.

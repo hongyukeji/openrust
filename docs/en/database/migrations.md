@@ -370,6 +370,8 @@ table
 
 Use `ulid_with(name, length)` and `foreign_ulid_with(name, length)` to declare a different character width for imported identifiers. `ulid` and `foreign_ulid` keep the standard width of 26. These methods set the column width. A standard ULID still contains 26 characters.
 
+On PostgreSQL, ULID columns use `varchar` so queries with bound ULID values can use the column's index. This also applies to foreign and polymorphic ULID columns. To adopt the new type for a previously created `char` column, use a migration to change the column explicitly and review any related foreign keys.
+
 ```rust
 use openrust::{database::DatabaseResult, support::facades::Schema};
 

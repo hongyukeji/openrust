@@ -29,6 +29,7 @@ pub(super) enum ColumnType {
     IpAddress,
     MacAddress,
     Uuid,
+    Ulid(u32),
     Year,
     Spatial(&'static str, u32),
     Vector(Option<u32>),

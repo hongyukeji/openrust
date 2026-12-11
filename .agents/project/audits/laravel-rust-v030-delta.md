@@ -29,7 +29,7 @@
 | [`4e35870b`](https://github.com/laravel/rust-framework/commit/4e35870b510064a0027b36390e2f11fc577f9cef) | Pick of-many rows with a grouped max or min join (#614) | 待核对 |  |
 | [`414adcfd`](https://github.com/laravel/rust-framework/commit/414adcfda84582721248254fdd5732a65d50867c) | Match percent-encoded paths in Request::resembles (#608) | HTTP 已验收 | [路径和片段的百分号编码](#路径和片段的百分号编码)。 |
 | [`d8b968f1`](https://github.com/laravel/rust-framework/commit/d8b968f10ad6458eaba85518a6345f877099e10d) | Keep the lock on aggregates of locked queries (#615) | 待核对 |  |
-| [`52348ff3`](https://github.com/laravel/rust-framework/commit/52348ff3c66c20aed8e082886511d9b6e456c10f) | Create ULID columns as varchar(26) on PostgreSQL (#569) | 待核对 |  |
+| [`52348ff3`](https://github.com/laravel/rust-framework/commit/52348ff3c66c20aed8e082886511d9b6e456c10f) | Create ULID columns as varchar(26) on PostgreSQL (#569) | 三库 Schema 定向验收通过 | [PostgreSQL ULID 列与索引](#postgresql-ulid-列与索引)记录列定义、绑定查询的执行计划和其他驱动回归。 |
 | [`5052144d`](https://github.com/laravel/rust-framework/commit/5052144da8c2ac5f82e7d390dce1e54e129cfa74) | Optimize HTTP request hot path and eliminate unused tracing overhead (#443) | 待核对 |  |
 | [`8e5cd9b7`](https://github.com/laravel/rust-framework/commit/8e5cd9b7918d1bc53e1bda85065f3d4a66903118) | Release 0.1.5 | 待核对 |  |
 | [`3d0c025b`](https://github.com/laravel/rust-framework/commit/3d0c025b14871085b1e098b354c0d29e1c98aa46) | Trust only the calling proxy for a wildcard or Laravel Cloud, so a client's own X-Forwarded-For entries can't pick its IP address. (#675) | WSL2 定向已验收 | [可信代理通配配置](#可信代理通配配置)。Laravel Cloud 自动检测属于上游平台集成。 |
@@ -767,6 +767,12 @@ Rust 1.95.0／WSL2 Linux x86_64、框架默认 feature，执行 `cargo test --lo
 Node 24.15.0、npm 11.12.1 和 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature。`npm ci`、`cargo test --locked --offline -p openrust --test dev_commands --no-run` 及该套件五项通过。`cargo build --locked --offline -p openrust --bin main` 通过。以隔离应用目录运行实际 `npm run dev`，Cargo 入口使用隔离源码快照的 manifest，SQLite 通过实际 Artisan 迁移初始化。HTTP `/up` 和 Vite `/@vite/client` 返回 200，逐次编辑监听目录下的 Rust 迁移和 SQL Schema 文件，两次均核实 HTTP 与 Worker PID 更换，Vite 保持同一端点，退出后两个 Rust 进程均回收。此用例验证文件事件和实际进程重启。WSL 的 Windows 挂载盘未传递默认文件事件，开启 `CHOKIDAR_USEPOLLING=1` 后通过。三语站点构建及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/npm-dev-v030`。原生 macOS 和 Windows 随平台验收。
 
 实现提交 `0a589359cf4892fb2091998d3ccceffa1c827a46` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### PostgreSQL ULID 列与索引
+
+基于 `7983cafd1c35829d3fed7dffe480f398905cbf93` 对照 `52348ff3`。PostgreSQL 的 `ulid` 和 `foreign_ulid` 默认使用 `varchar(26)`，显式长度和多态键沿用各自声明的宽度。普通 `char` 仍可显式声明定长列，历史表可以通过应用迁移选择转换时机。
+
+Rust 1.95.0／WSL2 Linux x86_64 以框架默认 feature 执行 `cargo test --locked --offline -p openrust-framework --test database_schema --no-run`。独立 Docker PostgreSQL 18.7 通过 `postgres_ulid_columns_support_text_index_lookups`，使用 Schema Builder 建表，核对普通、带宽度、外键和多态 ULID 的实际列类型，以及普通 `char`。实测主键读写、合法及无效外键，并用绑定为文本的 ULID 执行 `EXPLAIN`，主键和唯一索引均出现 `Index Cond`。Docker MySQL 8.4.13 的 `mysql_configures_ulid_and_foreign_ulid_lengths` 与 SQLite 的 `morph_columns_follow_the_current_app_and_keep_the_composite_index` 通过。三语站点构建及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/schema-ulid-v030`。发布组合随 REL-V01 验收。
 
 ## 应用骨架发布差异
 
