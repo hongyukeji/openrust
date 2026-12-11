@@ -640,6 +640,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 物理主机挂起、空闲过期和最大连接寿命的双时钟行为，以及只阻塞握手后会话初始化的场景继续核对。
 
+实现提交 `4df7423ac3fb996e048020f4e12a7fc308ded4e2` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
