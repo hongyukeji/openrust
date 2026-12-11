@@ -968,6 +968,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 
 应用骨架执行 `cargo check --locked --offline -p openrust --bin main`，分别使用 `--features inertia` 和 `--no-default-features`，均通过。
 
+实现提交 `8b2d8475b194e4428dc9957eb9e102b6f20a534e` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
