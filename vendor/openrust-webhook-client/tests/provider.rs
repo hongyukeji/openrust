@@ -1,11 +1,54 @@
 use openrust::{
     contracts::{config::Repository, foundation::Application as _},
+    database::{DatabaseManager, migrations::MigrationEntry},
     foundation::Application,
+    testing::TestApp,
 };
 use openrust_webhook_client::{
-    WebhookClientServiceProvider, WebhookConfig, WebhookConfigRepository,
+    CreateWebhookCallsTable, WebhookClientServiceProvider, WebhookConfig, WebhookConfigRepository,
 };
 use serde_json::json;
+
+#[tokio::test]
+async fn standalone_webhook_calls_migration_runs_through_artisan() {
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/2026_11_25_000001_create_webhook_calls_table.rs",
+        &CreateWebhookCallsTable,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        json!({"env":"testing","locale":"en","fallback_locale":"en"}),
+                    ),
+                    (
+                        "database".into(),
+                        json!({
+                            "default":"sqlite",
+                            "connections":{"sqlite":{"driver":"sqlite","database":":memory:","max_connections":1}}
+                        }),
+                    ),
+                ]
+                .into())
+            })
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let manager = app.app().make::<DatabaseManager>().await.unwrap();
+    let mut schema = manager.connection(None).unwrap().get_schema_builder();
+
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    assert!(schema.has_table("webhook_calls").await.unwrap());
+    app.artisan(["migrate:rollback", "--force"])
+        .await
+        .assert_successful();
+    assert!(!schema.has_table("webhook_calls").await.unwrap());
+}
 
 #[test]
 fn replacing_a_named_config_preserves_a_concurrent_reader_snapshot() {

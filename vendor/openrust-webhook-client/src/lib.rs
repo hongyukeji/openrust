@@ -40,7 +40,34 @@ pub mod verification;
 mod verification_migration;
 mod webhook_config;
 
-pub use migration::CreateWebhookCallsTable;
+use openrust::database::{
+    DatabaseFuture, DatabaseResult,
+    migrations::{Migration, MigrationContext},
+};
+
+/// 创建接收记录表的独立迁移入口。
+pub struct CreateWebhookCallsTable;
+
+impl Migration for CreateWebhookCallsTable {
+    fn __uses_transaction_callback(&self) -> bool {
+        migration::MIGRATION.__uses_transaction_callback()
+    }
+
+    fn up<'a>(
+        &'a self,
+        context: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        migration::MIGRATION.up(context)
+    }
+
+    fn down<'a>(
+        &'a self,
+        context: &'a mut MigrationContext,
+    ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        migration::MIGRATION.down(context)
+    }
+}
+
 pub use processor::{VerifiedWebhook, WebhookJobDispatcher, WebhookProcessor, WebhookRuntime};
 pub use storage::{
     AttachmentCleanupReport, DatabaseWebhookStore, DispatchBacklog, ProcessingAttempt,
