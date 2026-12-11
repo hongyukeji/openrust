@@ -638,6 +638,8 @@ MySQL 和 PostgreSQL 支援純量、陣列及物件候選值。SQLite 的包含�
 
 SQL Server 使用 `OPENJSON` 檢查純量包含、鍵存在和長度。長度條件會計算陣列元素或物件成員，路徑不存在或文件為 SQL NULL 時，計數為零。成員名稱區分大小寫，可用 `options->languages[0]` 這類路徑檢查陣列位置。資料庫相容性層級須為 130 或更高。
 
+在 MySQL 和 MariaDB 上，`col("options->timezone")` 這類 JSON 路徑運算式在值為 JSON `null` 或路徑缺失時會傳回 SQL NULL。JSON 字串 `"null"` 按文字讀取。使用 `.is_null()` 比對這兩種空值，使用 `.json_has_key()` 檢查路徑是否存在。
+
 ### JSON 重疊 {#json-overlap}
 
 `where_json_overlaps` 檢查所選 JSON 值是否與候選值共享元素或鍵值對。MySQL 使用 `JSON_OVERLAPS`。`where_json_doesnt_overlap` 將述詞取反，兩者均有 `or_where` 變體。路徑不存在或文件為 SQL NULL 時，MySQL 傳回 SQL NULL，WHERE 會篩除該列，取反時亦然。

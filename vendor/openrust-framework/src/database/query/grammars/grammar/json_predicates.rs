@@ -22,12 +22,20 @@ impl Grammar {
         }
         let (column, path) = self.json_selector(selector)?;
         let path = path.ok_or(DatabaseError::InvalidQuery("JSON path is required"))?;
+        if self.is_mysql() {
+            // JSON null 和字符串 "null" 去除引号后相同，先比较 JSON 类型。
+            bindings.push(path.clone().into());
+            bindings.push(path.into());
+            let extract = format!("json_extract({column}, ?)");
+            return Ok(format!(
+                "case when json_type({extract}) <> json_type('null') then json_unquote({extract}) end"
+            ));
+        }
         bindings.push(path.into());
         Ok(match self.dialect {
-            Dialect::MySql => format!("json_unquote(json_extract({column}, ?))"),
             Dialect::Sqlite => format!("json_extract({column}, ?)"),
             Dialect::SqlServer => format!("json_value({column}, ?)"),
-            Dialect::Postgres => unreachable!(),
+            Dialect::MySql | Dialect::Postgres => unreachable!(),
         })
     }
 

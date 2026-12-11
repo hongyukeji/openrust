@@ -638,6 +638,8 @@ MySQL 和 PostgreSQL 支持标量、数组及对象候选值。SQLite 的包含�
 
 SQL Server 使用 `OPENJSON` 检查标量包含、键存在和长度。长度条件统计数组元素或对象成员，路径缺失或文档为 SQL NULL 时计数为零。成员名区分大小写，可用 `options->languages[0]` 这类路径检查数组位置。数据库兼容级别须为 130 或更高。
 
+在 MySQL 和 MariaDB 上，`col("options->timezone")` 这类 JSON 路径表达式在值为 JSON `null` 或路径缺失时返回 SQL NULL。JSON 字符串 `"null"` 按文本读取。用 `.is_null()` 匹配这两种空值，用 `.json_has_key()` 检查路径是否存在。
+
 ### JSON 重叠 {#json-overlap}
 
 `where_json_overlaps` 检查选中的 JSON 值是否与候选值共享元素或键值对。MySQL 使用 `JSON_OVERLAPS`。`where_json_doesnt_overlap` 对谓词取反，两者均有 `or_where` 变体。路径不存在或文档为 SQL NULL 时，MySQL 返回 SQL NULL，WHERE 会过滤该行，取反时也是如此。

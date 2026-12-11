@@ -213,7 +213,7 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-fra
 | --- | --- | --- | --- |
 | [`463d7c7c`](https://github.com/laravel/rust-framework/commit/463d7c7c89c3a5b5b49f8ed4e00b67b6271208a1) | Accept brackets in a URL's query, as Laravel does (#958) | 待核对 |  |
 | [`c5f3f187`](https://github.com/laravel/rust-framework/commit/c5f3f187d67bc3ae7c72a6de720a04222b854aa0) | Use aws-lc-rs for TLS so connections prefer post-quantum key exchange (#1023) | 待核对 |  |
-| [`036f0ce9`](https://github.com/laravel/rust-framework/commit/036f0ce912beb838be9a4eeb7cb818bcd80f89bb) | Read a JSON null at a MySQL path as NULL (#985) | 待核对 |  |
+| [`036f0ce9`](https://github.com/laravel/rust-framework/commit/036f0ce912beb838be9a4eeb7cb818bcd80f89bb) | Read a JSON null at a MySQL path as NULL (#985) | 已定向验收 | [MySQL 与 MariaDB 的 JSON 路径空值](#mysql-与-mariadb-的-json-路径空值)。 |
 | [`30cb7ff4`](https://github.com/laravel/rust-framework/commit/30cb7ff44291613bbb81ffa0123633b8927b9d00) | Ignore cross-origin referrers in Inertia::back() (#1012) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
 | [`0c56f955`](https://github.com/laravel/rust-framework/commit/0c56f9558006056585a39312b091346365095e14) | Log sent files with their status instead of 499 (#1014) | 待核对 |  |
 | [`f8b23e62`](https://github.com/laravel/rust-framework/commit/f8b23e6275902024ee90f25537a376a94cf71c5e) | Match routes per HTTP method so static paths do not shadow parameters (#1000) | WSL2 定向已验收 | [按 HTTP 方法匹配路由](#按-http-方法匹配路由)。 |
@@ -623,6 +623,12 @@ WSL2 Linux x86_64 使用 Rust 1.95.0，执行 `cargo test --locked --offline -p 
 WSL2 Linux x86_64、Rust 1.95.0，`cargo test --locked --offline -p openrust-framework --test database_neutral_identifiers --test database_query_template --no-run` 构建后，经 `tests/build_guard.py` 执行两个测试程序，17 项通过。Docker PostgreSQL 18.7 覆盖普通 SQLx 和无缓存原生连接。实际标量、行及派生 `FromRow` 读取验证文本、域、原生枚举、citext、XML、JSON／JSONB、NULL、显式转换和列错误，INET、数组、hstore、ltree、UUID 及 NUMERIC 的字符串读取失败。UUID 与 Decimal 的类型化读取和动态表示通过回归。MySQL、MariaDB、SQLite 与 PostgreSQL Artisan 通过。三语内容和文档构建通过，数据库与升级指南在 `/` 和 `/docs/` 下共 12 项浏览器检查通过。日志在 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-string-v030*`。
 
 实现提交 `bc49c37d901fc6906ccba49af665a6ebe53c879e` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### MySQL 与 MariaDB 的 JSON 路径空值
+
+以 `b4670de4329aad9fb2c063e4184623e678e0d938` 为修改基准，核对 `036f0ce9` 的 `json_read`、空值谓词、查询构建器用例和文档。历史 `origin/v0.x` 未找到可复用的同类 JSON 路径读取。Docker MySQL 8.4 的模型投影复现 JSON `null` 和字符串 `"null"` 都解码为 `Some("null")`。框架让 `col("column->key")` 和类型化模型 `.path()` 共用 JSON 类型比较，在投影、空值条件、等值和成员条件中区分两者。JSON 包含及键存在仍由对应的专用谓词处理。两处路径参数继续绑定，绑定顺序与 SQL 有关的位置一致。
+
+在 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test database_model_json --no-run`，再由 `tests/build_guard.py` 执行测试程序。Docker MySQL 8.4、PostgreSQL 18、SQLite、独立 Artisan 和真实 HTTP 共 5 项通过，同一 MySQL 用例另在 Docker MariaDB 11.8.10 通过。测试覆盖 JSON `null`、字符串 `"null"`、缺失路径、SQL NULL 文档及键存在。Artisan 子测试允许 Rust 测试程序在消息前输出用例名称，并继续校验退出状态和标准错误。三语站点构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/mysql-json-null-v030`。WSL 构建卷回收五份闲置的旧库归档，空闲空间从 426672 KiB 增至 2774384 KiB 后重跑通过。
 
 ## 应用骨架发布差异
 

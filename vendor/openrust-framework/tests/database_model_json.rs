@@ -72,7 +72,7 @@ async fn seed(connection: &Connection) -> DatabaseResult<()> {
         "theme":"dark", "notifications":{"email":"true"},
         "languages":["en"], "count":"2", "marker":null,
     });
-    let third = json!({"theme":"light", "count":2, "languages":[]});
+    let third = json!({"theme":"light", "count":2, "languages":[], "marker":"null"});
     let fourth = json!({"theme":"light", "notifications":{"email":false}});
     let editors = ["editor", "reviewer"];
     let reviewer = ["reviewer"];
@@ -132,7 +132,47 @@ async fn exercise(connection: &Connection, sqlite: bool) -> DatabaseResult<()> {
             .filter(Account::PREFERENCES.path("marker").json_has_key())
             .count_column("*")
             .await?,
-        1
+        2
+    );
+    let marker = || Account::PREFERENCES.path("marker");
+    let rows = accounts()
+        .select([col("id"), marker().alias("marker")])
+        .order_by(col("id").asc())
+        .to_base()?
+        .get_rows()
+        .await?;
+    assert_eq!(
+        rows.iter()
+            .map(|row| row.try_get::<Option<String>>("marker"))
+            .collect::<DatabaseResult<Vec<_>>>()?,
+        [None, None, Some("null".into()), None]
+    );
+    let table = || connection.table("model_json_accounts");
+    for predicate in [
+        marker().is_not_null(),
+        marker().eq("null"),
+        marker().is_in(vec!["null"]),
+    ] {
+        assert_eq!(
+            table().filter(predicate).pluck_values("id").await?,
+            [Value::Integer(3)]
+        );
+    }
+    assert_eq!(
+        table()
+            .filter(marker().is_null())
+            .order_by(col("id").asc())
+            .pluck_values("id")
+            .await?,
+        [Value::Integer(1), Value::Integer(2), Value::Integer(4)]
+    );
+    assert_eq!(
+        table()
+            .filter(col("roles->[0]").is_null())
+            .order_by(col("id").asc())
+            .pluck_values("id")
+            .await?,
+        [Value::Integer(3), Value::Integer(4)]
     );
     assert_eq!(
         accounts()
@@ -168,7 +208,6 @@ async fn exercise(connection: &Connection, sqlite: bool) -> DatabaseResult<()> {
         );
     }
 
-    let table = || connection.table("model_json_accounts");
     assert_eq!(
         table()
             .filter(col("preferences->theme").eq("dark"))
@@ -318,10 +357,12 @@ async fn postgres_model_json_through_artisan() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
-        String::from_utf8_lossy(&output.stdout)
+        stdout
             .lines()
-            .any(|line| line == "model JSON queries verified")
+            .any(|line| line.ends_with("model JSON queries verified")),
+        "{stdout}"
     );
     assert!(output.stderr.is_empty());
 }

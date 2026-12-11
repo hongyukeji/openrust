@@ -638,6 +638,8 @@ MySQL and PostgreSQL accept scalar, array, and object candidates. SQLite contain
 
 SQL Server uses `OPENJSON` for scalar containment, key existence, and length comparisons. A length comparison counts array items or object members, and an absent path or SQL NULL document produces a count of zero. Member names are case-sensitive, and array positions can be checked with paths such as `options->languages[0]`. These queries require database compatibility level 130 or higher.
 
+On MySQL and MariaDB, a JSON path expression such as `col("options->timezone")` returns SQL NULL for a JSON `null` value or a missing path. The JSON string `"null"` remains text. Use `.is_null()` for either empty result or `.json_has_key()` to check whether the path exists.
+
 ### JSON Overlap {#json-overlap}
 
 `where_json_overlaps` checks whether the selected JSON value shares an element or key-value pair with the candidate. MySQL uses `JSON_OVERLAPS`. `where_json_doesnt_overlap` negates the predicate, and both have `or_where` variants. For a missing path or SQL NULL document, MySQL returns SQL NULL, which a WHERE clause filters out even when the predicate is negated.
