@@ -512,6 +512,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫下执行 `cargo test --locked --o
 
 WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test request_input --test urls --test middleware_lifecycle --test csrf`，63 项通过。实际 TCP 请求覆盖非 ASCII 路径、空格、编码后的斜杠、CORS 预检和配置的 CSRF 排除路径，以及重定向响应头与 HTML 链接的片段编码、已有转义和非法片段。三语内容检查及 `git diff --check` 通过。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/url-percent-encoding-v030-final.log`。
 
+实现提交 `90950ace0bf148fe17746f0e211ad35caf20cf8a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
