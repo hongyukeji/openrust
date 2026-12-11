@@ -846,6 +846,8 @@ Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openr
 
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature。运行 `cargo test --locked --offline -p openrust-framework --test mail_notifications --no-run` 后，经构建守卫执行三个邮件回归。独立 Artisan 使用实际 AWS SDK 向回环服务发出请求，断言 JSON 省略 `FromEmailAddress`、MIME 保留完整发件人头，并核对授权 ARN、退信地址、盲抄送及回执。SES v1、其他邮件适配器与 MIME 组合定向回归同时通过。三语站点构建和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/ses-sender-v030`。AWS 托管服务的投递结果纳入发布验收。
 
+实现提交 `069b5e76d09024b896c2ce43567beb8b35809d50` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
