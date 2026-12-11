@@ -186,6 +186,8 @@ PostgreSQL 根據所在運算式或目標欄位推斷字串、ULID、JSON 和向
 
 當 PostgreSQL 推斷出 `uuid` 或 `inet` 時，`Connection::query` 和 `query!` 可以繫結 UUID 字串，以及帶選用網路前綴的 IPv4 或 IPv6 位址。PostgreSQL 也接受 `cidr`、`numeric` 等由 SQL 上下文決定型別的字串值。具名和無名陳述式均可混用文字格式的字串參數與二進位格式的型別化參數。
 
+在 PostgreSQL URL 或連線設定中設定 `native_driver=true`，並將 `statement_cache_capacity` 設為正數，即可使用具備陳述式快取的原生驅動程式。每個實體連線依 SQL 文字及參數型別快取陳述式。原生驅動程式使用伺服器端預備陳述式。使用 SQLx 專用介面的應用程式可為該介面配置獨立的 SQLx 連線。
+
 在交易外，如果 PostgreSQL 在執行前拒絕快取的結果欄位結構，或回報預備陳述式已釋放，驅動程式會重新預備並重試一次。在交易內，呼叫端會收到 PostgreSQL 錯誤。
 
 PostgreSQL 查詢結果可以將文字型別、列舉標籤、`citext`、`json` 和 `jsonb` 解碼為 Rust 的 `String`。UUID 使用 `Uuid` 讀取，精確小數使用 `Decimal`。如需將其他欄位讀取為文字，在 SQL 中轉換結果，例如對 `inet` 欄位使用 `SELECT host::text AS host`。

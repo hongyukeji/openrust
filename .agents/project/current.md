@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-12，PostgreSQL 原生预备语句缓存可按连接显式启用。真实 PostgreSQL、独立 Artisan、三库回归及三语文档验收通过。默认驱动切换和固定测试事务仍归数据库驱动迁移。 [原生缓存验收](audits/laravel-rust-v030-delta.md#postgresql-原生预备语句缓存)
+
 2026-12-12，PostgreSQL 预备语句释放后的恢复已通过真实数据库验证。事务外在原连接重新预备，事务内保留 `26000`，显式回滚后恢复查询。 [预备语句验收](audits/laravel-rust-v030-delta.md#postgresql-预备语句释放后的恢复)
 
 2026-12-12，Webhook 服务端及内容审核共 17 份迁移使用 `Transaction`，通过三库 Artisan、回滚保护、资源发布重编、Webhook HTTP 和 Worker、feature 组合与三语文档验收。 [扩展事务迁移验收](audits/laravel-rust-v030-delta.md#webhook-服务端和内容审核的-transaction-迁移)

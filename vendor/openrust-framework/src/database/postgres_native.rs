@@ -8,12 +8,13 @@ use std::{
 use bigdecimal::{BigDecimal, num_bigint::BigInt};
 use bytes::{Buf as _, BytesMut};
 use futures_util::{TryStreamExt as _, stream::BoxStream};
+use indexmap::IndexMap;
 use tokio::{
     sync::{OwnedSemaphorePermit, Semaphore},
     task::JoinHandle,
 };
 use tokio_postgres::{
-    Client, Config, NoTls, Row as NativeRow,
+    Client, Config, NoTls, Row as NativeRow, RowStream, Statement,
     types::{Format, FromSql, IsNull, Kind, ToSql, Type, to_sql_checked},
 };
 
@@ -38,6 +39,7 @@ struct PoolState {
     timeout: Duration,
     lifetime: PoolLifetime,
     init_sql: Arc<[String]>,
+    cache_capacity: usize,
     reaper: Once,
 }
 
@@ -45,6 +47,7 @@ struct Session {
     client: Client,
     task: JoinHandle<()>,
     created_at: PoolTime,
+    statements: IndexMap<(Box<str>, Vec<u32>), Statement>,
 }
 
 struct IdleSession {
@@ -117,6 +120,7 @@ impl Pool {
         timeout: Duration,
         lifetime: PoolLifetime,
         init_sql: Arc<[String]>,
+        cache_capacity: usize,
     ) -> Self {
         Self(Arc::new(PoolState {
             config,
@@ -126,6 +130,7 @@ impl Pool {
             timeout,
             lifetime,
             init_sql,
+            cache_capacity,
             reaper: Once::new(),
         }))
     }
@@ -249,6 +254,7 @@ where
         client,
         task,
         created_at: PoolTime::now(),
+        statements: IndexMap::new(),
     })
 }
 
@@ -291,12 +297,12 @@ impl Drop for Lease {
 }
 
 impl Lease {
-    fn start(&mut self) -> DatabaseResult<&Client> {
+    fn start(&mut self) -> DatabaseResult<&mut Session> {
         if self.dirty {
             return Err(DatabaseError::TransactionInterrupted);
         }
         self.dirty = true;
-        Ok(&self.session.as_ref().expect("连接租约持有会话").client)
+        Ok(self.session.as_mut().expect("连接租约持有会话"))
     }
 
     fn finish<T>(
@@ -312,7 +318,7 @@ impl Lease {
     }
 
     pub(super) async fn raw(&mut self, sql: &str) -> DatabaseResult<bool> {
-        let result = self.start()?.batch_execute(sql).await;
+        let result = self.start()?.client.batch_execute(sql).await;
         self.finish("execute", result).map(|()| true)
     }
 
@@ -352,11 +358,8 @@ impl Lease {
         types: &[Option<Type>],
     ) -> DatabaseResult<Vec<Row>> {
         let rows = self
-            .start()?
-            .query_typed_raw(sql, encode(values, types))
-            .await;
-        let rows = self.finish("select", rows)?;
-        self.dirty = true;
+            .start_rows("select", sql, encode(values, types))
+            .await?;
         let result = rows.try_collect::<Vec<_>>().await;
         let result = self.finish("select", result)?;
         Ok(result.into_iter().map(row).collect())
@@ -369,7 +372,7 @@ impl Lease {
         types: &[Option<Type>],
     ) -> DatabaseResult<Vec<String>> {
         let types: Vec<_> = encode(values, types).map(|(_, ty)| ty).collect();
-        let result = self.start()?.describe_unnamed(sql, &types).await;
+        let result = self.start()?.client.describe_unnamed(sql, &types).await;
         Ok(self
             .finish("describe", result)?
             .iter()
@@ -393,11 +396,8 @@ impl Lease {
         types: &[Option<Type>],
     ) -> DatabaseResult<StatementResult> {
         let rows = self
-            .start()?
-            .query_typed_raw(sql, encode(values, types))
-            .await;
-        let rows = self.finish("execute", rows)?;
-        self.dirty = true;
+            .start_rows("execute", sql, encode(values, types))
+            .await?;
         let mut rows = std::pin::pin!(rows);
         let result = async {
             while rows.try_next().await?.is_some() {}
@@ -417,10 +417,8 @@ impl Lease {
         types: &'a [Option<Type>],
     ) -> BoxStream<'a, DatabaseResult<Row>> {
         Box::pin(async_stream::try_stream! {
-            let rows = self.start()?.query_typed_raw(sql, encode(values, types)).await;
-            let rows = self.finish("cursor", rows)?;
+            let rows = self.start_rows("cursor", sql, encode(values, types)).await?;
             let mut rows = std::pin::pin!(rows);
-            self.dirty = true;
             loop {
                 match rows.try_next().await {
                     Ok(Some(next)) => yield row(next),
@@ -432,6 +430,107 @@ impl Lease {
             }
         })
     }
+
+    async fn start_rows(
+        &mut self,
+        operation: &'static str,
+        sql: &str,
+        parameters: std::vec::IntoIter<(Parameter<'_>, Type)>,
+    ) -> DatabaseResult<RowStream> {
+        let capacity = self.pool.0.cache_capacity;
+        let allow_retry = self.depth == 0;
+        let session = self.start()?;
+        let result = if capacity == 0 {
+            session.client.query_typed_raw(sql, parameters).await
+        } else {
+            session
+                .query_cached(sql, parameters.as_slice(), capacity, allow_retry)
+                .await
+        };
+        match result {
+            Ok(rows) => Ok(rows),
+            Err(error) => self.finish(operation, Err(error)),
+        }
+    }
+}
+
+impl Session {
+    async fn query_cached(
+        &mut self,
+        sql: &str,
+        parameters: &[(Parameter<'_>, Type)],
+        capacity: usize,
+        allow_retry: bool,
+    ) -> Result<RowStream, tokio_postgres::Error> {
+        let key = (
+            sql.into(),
+            parameters.iter().map(|(_, ty)| ty.oid()).collect(),
+        );
+        let cached = self.statements.shift_remove(&key);
+        let hit = cached.is_some();
+        let statement = match cached {
+            Some(statement) => statement,
+            None => self.prepare(sql, parameters).await?,
+        };
+        let result = self
+            .client
+            .query_raw(
+                &statement,
+                parameters
+                    .iter()
+                    .map(|(value, _)| value as &(dyn ToSql + Sync)),
+            )
+            .await;
+        let (statement, result) = match result {
+            Err(error) if hit && invalid_cached_plan(&error) => {
+                drop(statement);
+                if !allow_retry {
+                    return Err(error);
+                }
+                let statement = self.prepare(sql, parameters).await?;
+                let result = self
+                    .client
+                    .query_raw(
+                        &statement,
+                        parameters
+                            .iter()
+                            .map(|(value, _)| value as &(dyn ToSql + Sync)),
+                    )
+                    .await;
+                (statement, result)
+            }
+            result => (statement, result),
+        };
+        if result
+            .as_ref()
+            .err()
+            .is_none_or(|error| !invalid_cached_plan(error))
+        {
+            self.statements.insert(key, statement);
+            if self.statements.len() > capacity {
+                self.statements.shift_remove_index(0);
+            }
+        }
+        result
+    }
+
+    async fn prepare(
+        &self,
+        sql: &str,
+        parameters: &[(Parameter<'_>, Type)],
+    ) -> Result<Statement, tokio_postgres::Error> {
+        let types: Vec<_> = parameters.iter().map(|(_, ty)| ty.clone()).collect();
+        self.client.prepare_typed(sql, &types).await
+    }
+}
+
+fn invalid_cached_plan(error: &tokio_postgres::Error) -> bool {
+    error.as_db_error().is_some_and(|error| {
+        matches!(
+            (error.code().code(), error.routine()),
+            ("0A000", Some("RevalidateCachedQuery")) | ("26000", Some("FetchPreparedStatement"))
+        )
+    })
 }
 
 fn error(operation: &'static str, source: tokio_postgres::Error) -> DatabaseError {

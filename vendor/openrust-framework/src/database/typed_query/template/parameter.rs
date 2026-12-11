@@ -75,8 +75,8 @@ impl QueryValue<'_> {
             Self::DateTime(_) => Type::TIMESTAMP,
             Self::Timestamp(_) => Type::TIMESTAMPTZ,
             Self::Uuid(_) => Type::UUID,
+            Self::OwnedText(_) => Type::TEXT,
             Self::Text(_)
-            | Self::OwnedText(_)
             | Self::Ulid(_)
             | Self::Enum(_)
             | Self::Json(_)

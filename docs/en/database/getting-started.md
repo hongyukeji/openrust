@@ -186,6 +186,8 @@ PostgreSQL infers the SQL type of string, ULID, JSON, and vector parameters from
 
 `Connection::query` and `query!` accept UUID strings and IPv4 or IPv6 addresses, with optional network prefixes, when PostgreSQL infers `uuid` or `inet`. PostgreSQL also accepts strings for contextually typed values such as `cidr` and `numeric`. Named and unnamed statements can mix text-format string parameters with binary-format typed parameters.
 
+Set `native_driver=true` in a PostgreSQL URL or connection configuration to use the native driver with a positive `statement_cache_capacity`. Each physical connection caches statements by SQL and parameter types. The native driver uses server-side preparation. Applications using SQLx-specific APIs can use a separate connection configured for SQLx.
+
 Outside a transaction, the PostgreSQL driver prepares a cached statement again and retries once if PostgreSQL rejects its result shape or reports that the prepared statement has been deallocated before execution. In a transaction, the caller receives the PostgreSQL error.
 
 PostgreSQL query results can decode text types, enum labels, `citext`, `json`, and `jsonb` as Rust `String`. Read UUIDs as `Uuid` and exact decimals as `Decimal`. To read any other column as text, cast the result in SQL, for example `SELECT host::text AS host` for an `inet` column.

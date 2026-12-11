@@ -88,6 +88,11 @@ pub(crate) fn parse(config: Value) -> DatabaseResult<Map<String, Value>> {
                     .parse::<bool>()
                     .map_err(|_| DatabaseError::InvalidConfiguration("url query"))?,
             ),
+            "native_driver" if driver == "pgsql" => Value::from(
+                value
+                    .parse::<bool>()
+                    .map_err(|_| DatabaseError::InvalidConfiguration("native_driver"))?,
+            ),
             _ => Value::String(value.into_owned()),
         };
         config.insert(key.into_owned(), value);

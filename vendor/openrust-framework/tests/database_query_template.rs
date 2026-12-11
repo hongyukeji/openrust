@@ -550,11 +550,18 @@ async fn postgres_cached_select_refreshes_after_external_schema_change() -> Data
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return Ok(());
     };
+    for native in [false, true] {
+        exercise_postgres_schema_change(&url, native).await?;
+    }
+    Ok(())
+}
+
+async fn exercise_postgres_schema_change(url: &str, native: bool) -> DatabaseResult<()> {
     let directory = tempfile::tempdir().unwrap();
     let config = Repository::new(BTreeMap::from([(
         "database".into(),
         json!({"default":"reader","connections":{
-            "reader":{"url":url,"max_connections":1,"statement_cache_capacity":100},
+            "reader":{"url":url,"max_connections":1,"statement_cache_capacity":100,"native_driver":native},
             "migration":{"url":url,"max_connections":1}
         }}),
     )]));
@@ -598,11 +605,18 @@ async fn postgres_cached_select_recovers_from_server_deallocation() -> DatabaseR
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return Ok(());
     };
+    for native in [false, true] {
+        exercise_postgres_server_deallocation(&url, native).await?;
+    }
+    Ok(())
+}
+
+async fn exercise_postgres_server_deallocation(url: &str, native: bool) -> DatabaseResult<()> {
     let directory = tempfile::tempdir().unwrap();
     let config = Arc::new(Repository::new(BTreeMap::from([(
         "database".into(),
         json!({"default":"main","connections":{"main":{
-            "url":url, "max_connections":1, "statement_cache_capacity":100
+            "url":url, "max_connections":1, "statement_cache_capacity":100, "native_driver":native
         }}}),
     )])));
     let db = DatabaseManager::new(config, directory.path()).connection(None)?;
@@ -620,16 +634,78 @@ async fn postgres_cached_select_recovers_from_server_deallocation() -> DatabaseR
     db.unprepared("DEALLOCATE ALL").await?;
     let mut tx = db.begin_transaction().await?;
     let error = tx.query(sql).bind(4_i64).select_one().await.unwrap_err();
-    let DatabaseError::Driver {
-        source: sqlx::Error::Database(server),
-        ..
-    } = error
-    else {
-        panic!("预期 PostgreSQL 返回已释放语句错误，实际为 {error:?}");
-    };
-    assert_eq!(server.code().as_deref(), Some("26000"));
+    match error {
+        DatabaseError::Driver {
+            source: sqlx::Error::Database(server),
+            ..
+        } if !native => {
+            assert_eq!(server.code().as_deref(), Some("26000"));
+        }
+        DatabaseError::Postgres { source, .. } if native => {
+            assert_eq!(source.code().map(|code| code.code()), Some("26000"));
+        }
+        error => panic!("预期 PostgreSQL 返回已释放语句错误，实际为 {error:?}"),
+    }
     tx.roll_back(None).await?;
     assert_eq!(db.query(sql).bind(4_i64).scalar::<i64>().await?, Some(5));
+    Ok(())
+}
+
+#[tokio::test]
+async fn postgres_native_caches_by_parameter_type_and_evicts_the_oldest_statement()
+-> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let config = Arc::new(Repository::new(BTreeMap::from([(
+        "database".into(),
+        json!({"default":"main","connections":{"main":{
+            "url":format!("{url}{}native_driver=true", if url.contains('?') { "&" } else { "?" }),
+            "max_connections":1, "statement_cache_capacity":3
+        }}}),
+    )])));
+    let db = DatabaseManager::new(config, directory.path()).connection(None)?;
+    let sql = "SELECT pg_typeof($1)::text AS cache_probe";
+    for _ in 0..2 {
+        assert_eq!(
+            db.query(sql)
+                .bind(7_i32)
+                .scalar::<String>()
+                .await?
+                .as_deref(),
+            Some("integer")
+        );
+        assert_eq!(
+            db.query(sql)
+                .bind(8_i64)
+                .scalar::<String>()
+                .await?
+                .as_deref(),
+            Some("bigint")
+        );
+    }
+    let inspect = "SELECT string_agg(parameter_types[1]::text, ',' ORDER BY parameter_types[1]::text) FROM pg_prepared_statements WHERE statement = 'SELECT pg_typeof($1)::text AS cache_probe'";
+    assert_eq!(
+        db.query(inspect).scalar::<String>().await?.as_deref(),
+        Some("bigint,integer")
+    );
+    assert_eq!(
+        db.query(sql)
+            .bind(8_i64)
+            .scalar::<String>()
+            .await?
+            .as_deref(),
+        Some("bigint")
+    );
+    db.query("SELECT 43 AS extra_cache_entry")
+        .select_one()
+        .await?;
+    assert_eq!(
+        db.query(inspect).scalar::<String>().await?.as_deref(),
+        Some("bigint")
+    );
     Ok(())
 }
 

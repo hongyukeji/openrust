@@ -79,7 +79,7 @@
 | [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | 本地 Worker 消费者已验收 | [数据库领取](#worker-关停时的数据库领取)、[Redis 领取](#worker-关停时的-redis-领取)、[SQS 与 Cloud Agent 领取](#worker-关停时的-sqs-与-cloud-agent-领取)、[Beanstalkd、故障转移和自定义领取](#worker-关停时的-beanstalkd故障转移和自定义领取)均有消费者证据。发布环境继续验收。 |
 | [`e4fc068e`](https://github.com/laravel/rust-framework/commit/e4fc068eb7d8ba1f5e0b851acd5fad854f0b7927) | Inline correlated subqueries for with_exists, with_max, and with_min | WSL2 三库定向已验收 | [直接子关系的聚合投影](#直接子关系的聚合投影)与[连接表存在投影和独立加载](#连接表存在投影和独立加载)。 |
 | [`d609a97c`](https://github.com/laravel/rust-framework/commit/d609a97cc6bb2977479cc0298a2c53b45630e61e) | Cleanliness and readability pass across the framework (#944) | CORS 来源与预检、流式通道已定向验收 | [CORS 预检响应](#cors-预检响应)与[流式通道及追踪上下文](#流式通道及追踪上下文)。其余模块继续核对。 |
-| [`2c76f273`](https://github.com/laravel/rust-framework/commit/2c76f27360ce704e4f8b3064e70b8c52d8a9038e) | Replace sqlx with direct tokio-postgres, mysql_async, and rusqlite drivers (#956) | 缺实现 | 已定位公开 SQLx 消费者、迁移适配与三库连接入口。见[数据库接口迁移影响](#数据库接口迁移影响)。 |
+| [`2c76f273`](https://github.com/laravel/rust-framework/commit/2c76f27360ce704e4f8b3064e70b8c52d8a9038e) | Replace sqlx with direct tokio-postgres, mysql_async, and rusqlite drivers (#956) | 部分实现 | PostgreSQL 已接入原生有名及无名语句路径。默认驱动、固定测试事务及原生 SQLite、MySQL 仍在[数据库接口迁移范围](#数据库接口迁移影响)。 |
 | [`73866f46`](https://github.com/laravel/rust-framework/commit/73866f4691b22aa61cc416da8e9a5d6c9fc8a580) | Polish internal database driver layer (#960) | 待核对 |  |
 | [`a8838a5a`](https://github.com/laravel/rust-framework/commit/a8838a5af5d54e794fc43c78376b9485e1f856b9) | Compile the PostgreSQL driver on Windows (#967) | 待核对 |  |
 | [`3cfdf445`](https://github.com/laravel/rust-framework/commit/3cfdf445d309813c0ad27412a21fbec8bec2b908) | Read queued models again from the connection they were read from (#941) | WSL2 三库定向已验收 | [队列模型的来源连接](#队列模型的来源连接)。 |
@@ -174,6 +174,12 @@ PgBouncer 实测通过类型化整数空值、精确小数、`bind_visible`、�
 修复后使用锁定依赖构建 `database_scalar_derives`，PgBouncer 功能、TLS 拒绝错误主机名及独立 Artisan 共 3 项通过。SQLite、Docker MySQL 和直连 PostgreSQL 的同套件共 4 项通过。三语站点构建、两种部署路径的 6 项浏览器检查、Rust 格式和 Git 差异检查通过。`TypedConnection<Postgres>` 继续使用缓存容量大于零的直连端点，默认缓存驱动及其他数据库的迁移仍作为后续功能簇。
 
 本簇提交 `283501502a223dc8e21642889f5e6d438d77cac9` 已推送，经 `git ls-remote origin refs/heads/master` 核实。
+
+### PostgreSQL 原生预备语句缓存
+
+以 OpenRust `3881348301c2b246d1c2bf5b881e6a763d1428a0` 核对固定上游。PostgreSQL 连接可通过配置或 URL 显式启用 `native_driver=true`。正数容量在每个物理会话内按 SQL 和参数 OID 复用预备语句，达到容量后淘汰最近最少使用项。失效计划及服务端释放语句时，事务外在首次 Bind 失败后重试一次，显式事务内保留原始 SQLSTATE。Rust 地址类型及带类型的空地址按原有托管查询契约编码为 PostgreSQL `text`，有 SQL 类型上下文的字符串继续按上下文绑定。涉及 `TypedConnection<Postgres>`、模拟预备语句或固定测试事务的消费者继续使用 SQLx 连接。 [固定上游驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers --test testing_postgres_slots`。Docker PostgreSQL 18 的同一会话复用 `integer` 和 `bigint` 两个语句，在超过设定容量后保留最近使用的语句。原生及 SQLx 两条路径都通过增列改投影、`DEALLOCATE ALL`、事务错误及回滚恢复验证。独立 Artisan `db:neutral-identifiers` 以 URL 选择原生驱动，通过类型化 NULL、地址参数和真实查询。SQLite、Docker MySQL 及 PostgreSQL 测试槽回归通过。PgBouncer 模拟预备、pgvector 和 MariaDB 向量入口本轮未配置。三语文档构建及两种部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-native-cache-v030-`。
 
 ### 数据库队列按序领取
 

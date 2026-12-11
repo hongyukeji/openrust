@@ -205,11 +205,11 @@ async fn postgres_neutral_identifiers() -> DatabaseResult<()> {
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
-    for emulate in [false, true] {
+    for (emulate, native) in [(false, false), (true, false), (false, true)] {
         exercise(
             &connection(
                 root.path(),
-                json!({"url":url,"max_connections":1,"emulate_prepares":emulate}),
+                json!({"url":url,"max_connections":1,"emulate_prepares":emulate,"native_driver":native}),
             )?,
             true,
         )

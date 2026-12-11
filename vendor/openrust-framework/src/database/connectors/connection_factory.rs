@@ -453,8 +453,14 @@ fn postgres(
     let database = config.string("database", "openrust")?.to_owned();
     let lifetime = config.pool_lifetime()?;
     let init_sql = config.init_sql()?;
-    let cache_capacity = config.integer("statement_cache_capacity", 100)?;
-    if cache_capacity == 0 && !config.boolean("emulate_prepares", false)? && owner.is_none() {
+    let cache_capacity = usize::try_from(config.integer("statement_cache_capacity", 100)?)
+        .map_err(|_| invalid("statement_cache_capacity"))?;
+    let native_driver = config.boolean("native_driver", false)?;
+    let emulate_prepares = config.boolean("emulate_prepares", false)?;
+    if native_driver && emulate_prepares {
+        return Err(invalid("emulate_prepares"));
+    }
+    if (native_driver || cache_capacity == 0) && !emulate_prepares && owner.is_none() {
         let (sslmode, tls) = super::super::postgres_native::Tls::new(
             postgres_ssl_mode(config)?,
             postgres_ssl_ca(config, root)?.as_deref(),
@@ -477,7 +483,13 @@ fn postgres(
         return Ok((
             database,
             Pool::NativePostgres(super::super::postgres_native::Pool::new(
-                native, tls, max, timeout, lifetime, init_sql,
+                native,
+                tls,
+                max,
+                timeout,
+                lifetime,
+                init_sql,
+                cache_capacity,
             )),
         ));
     }
