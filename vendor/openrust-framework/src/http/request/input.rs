@@ -1481,7 +1481,7 @@ impl Request {
         let mut buffer = BodyBuffer::default();
         let mut chunks = body.into_data_stream().map(|chunk| {
             if let Ok(bytes) = &chunk {
-                buffer.push(bytes.clone());
+                buffer.push(bytes);
             }
             chunk
         });
@@ -1535,34 +1535,25 @@ async fn collect(body: Body, limit: usize) -> Result<Bytes, InputFailure> {
         if chunk.len() > limit.saturating_sub(buffer.len()) {
             return Err(InputFailure::Limit);
         }
-        buffer.push(chunk);
+        buffer.push(&chunk);
     }
     Ok(buffer.finish())
 }
 
 #[derive(Default)]
-struct BodyBuffer {
-    first: Bytes,
-    combined: Option<Vec<u8>>,
-}
+struct BodyBuffer(Vec<u8>);
 
 impl BodyBuffer {
     fn len(&self) -> usize {
-        self.combined.as_ref().map_or(self.first.len(), Vec::len)
+        self.0.len()
     }
 
-    fn push(&mut self, chunk: Bytes) {
-        if self.first.is_empty() && self.combined.is_none() {
-            self.first = chunk;
-        } else {
-            self.combined
-                .get_or_insert_with(|| self.first.to_vec())
-                .extend_from_slice(&chunk);
-        }
+    fn push(&mut self, chunk: &[u8]) {
+        self.0.extend_from_slice(chunk);
     }
 
     fn finish(self) -> Bytes {
-        self.combined.map_or(self.first, Bytes::from)
+        Bytes::from(self.0)
     }
 }
 
@@ -1679,7 +1670,7 @@ async fn store_multipart_upload(
     let mut content = BodyBuffer::default();
     while let Some(bytes) = chunk {
         file.write_all(&bytes).await?;
-        content.push(bytes);
+        content.push(&bytes);
         chunk = next_upload_chunk(&mut field).await?;
     }
     file.flush().await?;

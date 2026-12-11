@@ -97,6 +97,8 @@ Use `scope("user")` for an independent nested bag. Scalar and file scopes use in
 
 OpenRust preserves the body bytes for subsequent reads after successful collection. Ordinary bodies default to 2 MiB, and multipart uploads to 16 MiB. The multipart parser reads fields incrementally as body chunks arrive. Multipart text fields share the ordinary body budget. Invalid input returns 400, and oversized input returns 413.
 
+The request buffer copies each chunk as it arrives. Multipart previews copy only the portion they inspect and replay the bytes in order when parsing resumes.
+
 ### Request Boundaries {#request-boundaries}
 
 The router returns HTTP 404 when a path does not decode as valid UTF-8. This happens before route middleware and handlers run. Applications that require HTTP 400 can prepend `openrust::http::middleware::ValidatePathEncoding` to the global middleware stack. A declared `Content-Length` above the configured limit returns HTTP 413 before the framework reads the body. If you set `APP_REQUEST_BODY_LIMIT`, the application uses that value in bytes for both defaults. An explicit `LimitBody` or `LimitUploads` can override the corresponding limit. Streaming routes keep their explicit stream limit. The bundled Nginx configuration defaults to 16 MiB. Adjust `client_max_body_size` if you raise the limit for requests sent through that proxy.

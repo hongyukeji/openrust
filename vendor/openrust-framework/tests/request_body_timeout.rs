@@ -1,4 +1,12 @@
-use std::{collections::BTreeMap, path::Path, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 
 use axum::body::Bytes;
 use openrust::{
@@ -41,6 +49,8 @@ async fn kernel(root: &Path, disable: bool) -> Arc<Kernel> {
                     router.put("/raw", raw)?;
                     router.put("/upload", multipart)?;
                     router.post("/spoof", || "unexpected")?;
+                    router.patch("/spoof", buffered_upload)?;
+                    router.post("/multipart", buffered_upload)?;
                     Ok(())
                 })
                 .web(|router: &mut Router| {
@@ -54,6 +64,106 @@ async fn kernel(root: &Path, disable: bool) -> Arc<Kernel> {
     let mut kernel = Kernel::new(builder.create().unwrap());
     kernel.bootstrap().await.unwrap();
     Arc::new(kernel)
+}
+
+async fn buffered_upload(mut request: Request) -> Result<Bytes, HttpError> {
+    let upload = request.file("attachment").await?.unwrap();
+    assert_eq!(upload.get().as_ref(), b"uploaded bytes");
+    request.body_bytes().await
+}
+
+#[derive(Default)]
+struct LiveChunks {
+    count: AtomicUsize,
+    peak: AtomicUsize,
+}
+
+struct ReceiveChunk {
+    data: Vec<u8>,
+    live: Arc<LiveChunks>,
+}
+
+impl AsRef<[u8]> for ReceiveChunk {
+    fn as_ref(&self) -> &[u8] {
+        &self.data
+    }
+}
+
+impl Drop for ReceiveChunk {
+    fn drop(&mut self) {
+        self.live.count.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+fn tracked_body(data: Vec<u8>) -> (Body, Arc<LiveChunks>) {
+    let live = Arc::new(LiveChunks::default());
+    let tracker = live.clone();
+    let chunks = data.into_iter().map(move |byte| {
+        let count = tracker.count.fetch_add(1, Ordering::Relaxed) + 1;
+        tracker.peak.fetch_max(count, Ordering::Relaxed);
+        let mut data = vec![0; 8 * 1024];
+        data[0] = byte;
+        Ok::<_, std::convert::Infallible>(
+            Bytes::from_owner(ReceiveChunk {
+                data,
+                live: tracker.clone(),
+            })
+            .slice(..1),
+        )
+    });
+    (Body::from_stream(futures_util::stream::iter(chunks)), live)
+}
+
+#[tokio::test]
+async fn buffered_request_body_releases_transport_allocations() {
+    let (body, live) = tracked_body(vec![b'a']);
+    let mut request = Request::from_http(transport("PUT", "/", "text/plain", body));
+    let bytes = request.body_bytes().await.unwrap();
+    assert_eq!(bytes.as_ref(), b"a");
+    assert_eq!(live.count.load(Ordering::Relaxed), 0);
+    assert_eq!(request.body_bytes().await.unwrap(), bytes);
+
+    let root = tempfile::tempdir().unwrap();
+    let kernel = kernel(root.path(), true).await;
+    let form = "multipart/form-data; boundary=fixture";
+    let make_upload = |text_len: usize| {
+        format!(
+            "--fixture\r\nContent-Disposition: form-data; name=\"note\"\r\n\r\n{}\r\n\
+            --fixture\r\nContent-Disposition: form-data; name=\"_method\"\r\n\r\nPATCH\r\n\
+            --fixture\r\nContent-Disposition: form-data; name=\"attachment\"; filename=\"sample.txt\"\r\n\r\n\
+            uploaded bytes\r\n--fixture--\r\n",
+            "n".repeat(text_len),
+        )
+    };
+    let expected = make_upload(4096);
+    let (body, live) = tracked_body(expected.as_bytes().to_vec());
+    let response = Arc::clone(&kernel)
+        .handle_transport(transport("POST", "/api/spoof", form, body))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), expected.len())
+        .await
+        .unwrap();
+    assert_eq!(body.as_ref(), expected.as_bytes());
+    assert_eq!(live.count.load(Ordering::Relaxed), 0);
+    let peak = live.peak.load(Ordering::Relaxed);
+    assert!(peak < 128, "{peak} transport buffers were held");
+
+    // 预读上限落在单一帧中间时，正文和文件的尾部仍应完整。
+    let expected = make_upload(64 * 1024 + 32);
+    let response = kernel
+        .handle_transport(transport(
+            "POST",
+            "/api/multipart",
+            form,
+            Body::from(expected.clone()),
+        ))
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), expected.len())
+        .await
+        .unwrap();
+    assert_eq!(body.as_ref(), expected.as_bytes());
 }
 
 fn delayed_body() -> Body {

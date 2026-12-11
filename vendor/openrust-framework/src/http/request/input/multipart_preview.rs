@@ -9,7 +9,7 @@ use axum::body::Bytes;
 use futures_util::{StreamExt as _, stream};
 use http_body::Body as _;
 
-use super::InputFailure;
+use super::{BodyBuffer, InputFailure};
 use crate::http::{Body, is_body_timeout};
 
 const MAX_PREVIEW_BYTES: usize = 64 * 1024;
@@ -25,7 +25,8 @@ pub(super) async fn peek_field(
     };
     let source = Arc::new(Mutex::new(Preview {
         body,
-        read: Vec::new(),
+        read: BodyBuffer::default(),
+        unread_tail: None,
         remaining: MAX_PREVIEW_BYTES,
         failed: None,
     }));
@@ -55,13 +56,15 @@ pub(super) async fn peek_field(
         value
     };
     let mut source = source.lock().unwrap_or_else(PoisonError::into_inner);
-    let read = std::mem::take(&mut source.read);
+    let read = std::mem::take(&mut source.read).finish();
+    let unread_tail = source.unread_tail.take();
     let failed = source.failed.take();
     if failed.as_ref().is_some_and(|error| is_body_timeout(error)) {
         return Err(InputFailure::TimedOut);
     }
     let rest = std::mem::take(&mut source.body);
-    let replay = stream::iter(read.into_iter().map(Ok))
+    let replay = stream::iter((!read.is_empty()).then_some(Ok(read)))
+        .chain(stream::iter(unread_tail.map(Ok)))
         .chain(stream::iter(failed.map(Err)))
         .chain(rest.into_data_stream());
     Ok((value, Body::from_stream(replay)))
@@ -69,7 +72,8 @@ pub(super) async fn peek_field(
 
 struct Preview {
     body: Body,
-    read: Vec<Bytes>,
+    read: BodyBuffer,
+    unread_tail: Option<Bytes>,
     remaining: usize,
     failed: Option<axum::Error>,
 }
@@ -83,7 +87,11 @@ impl Preview {
                         let length = bytes.len().min(self.remaining);
                         let chunk = bytes.slice(..length);
                         self.remaining -= length;
-                        self.read.push(bytes);
+                        self.read.push(&chunk);
+                        // 预读上限截在帧内时，把余下部分交还正式解析。
+                        if length < bytes.len() {
+                            self.unread_tail = Some(bytes.slice(length..));
+                        }
                         return Poll::Ready(Some(Ok(chunk)));
                     }
                 }

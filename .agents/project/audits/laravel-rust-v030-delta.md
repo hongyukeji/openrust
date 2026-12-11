@@ -35,7 +35,7 @@
 | [`3d0c025b`](https://github.com/laravel/rust-framework/commit/3d0c025b14871085b1e098b354c0d29e1c98aa46) | Trust only the calling proxy for a wildcard or Laravel Cloud, so a client's own X-Forwarded-For entries can't pick its IP address. (#675) | WSL2 定向已验收 | [可信代理通配配置](#可信代理通配配置)。Laravel Cloud 自动检测属于上游平台集成。 |
 | [`0ca4099a`](https://github.com/laravel/rust-framework/commit/0ca4099a12b0d63e9bfa692a973b26fda1c379c5) | Vary "such as" phrasing in the guides | 待核对 |  |
 | [`9afec691`](https://github.com/laravel/rust-framework/commit/9afec691d8cb3c50b75312666addb5ee111a1e43) | Let a validated input struct also derive db::Json | WSL2 定向已验收 | [验证 DTO 与数据库 JSON 派生](#验证-dto-与数据库-json-派生)。 |
-| [`16374f69`](https://github.com/laravel/rust-framework/commit/16374f69e781737d006cb83742766855ccb07669) | Copy request body chunks as they arrive so a body sent a byte at a time holds only its own bytes. (#619) | 待核对 |  |
+| [`16374f69`](https://github.com/laravel/rust-framework/commit/16374f69e781737d006cb83742766855ccb07669) | Copy request body chunks as they arrive so a body sent a byte at a time holds only its own bytes. (#619) | HTTP 和缓冲区生命周期已验收 | [请求正文分块缓冲](#请求正文分块缓冲)。 |
 | [`3d7640d1`](https://github.com/laravel/rust-framework/commit/3d7640d162a0815e9d68db28e3555bea60f7635c) | Update multer to 4.0.0-rc.1 so a slowly sent multipart body is scanned once. (#616) | WSL2 定向已验收 | [multipart 流式边界](#multipart-流式边界)。 |
 | [`c2e5fa1b`](https://github.com/laravel/rust-framework/commit/c2e5fa1b3c706b6a1a846fe9e40a5f541ee3737f) | Walk JSON input with one path buffer so a long key no longer makes TrimStrings and ConvertEmptyStringsToNull quadratic. (#638) | WSL2 定向已验收 | [JSON 转换路径和路由预算](#json-转换路径和路由预算)。 |
 | [`8a64edbd`](https://github.com/laravel/rust-framework/commit/8a64edbd68605a60de031522f34c0ac6fd6a102e) | Implement Send and Sync for relation fields so proving a model Send no longer walks every model its relations reach. (#688) | 待核对 |  |
@@ -521,6 +521,12 @@ WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫执行 `cargo test --locked 
 WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test middleware_lifecycle --test maintenance_prerender`，7 项通过。以 `strace -f -qq -yy -e trace=accept,accept4,setsockopt` 重跑正常服务关停及两个维护启动用例，按连接地址核对正常服务的 1 个连接和维护套件的 35 个连接均成功执行 `setsockopt(TCP_NODELAY, 1)`。三语站点构建和根路径及 `/docs/` 上的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/tcp-nodelay-v030`。
 
 实现提交 `a6e80d41f1f3ff07d99462bacd53dd12f8b49ca8` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 请求正文分块缓冲
+
+基于 OpenRust `41f722d7076aed7789ae3bbc32276f0bbe5e0cf1` 对照 `16374f69`。旧版 `origin/v0.x` 未发现可复用的请求分块缓冲实现。普通正文、multipart 正文与文件内容统一逐块复制。multipart 预读复制检查范围内的字节，读到上限横跨单帧时，将该帧余下的字节交给正式解析。
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test request_body_timeout --test request_input --test csrf`，53 项通过。用 HTTP 内核验证单个一字节帧在正文缓存存活时已释放其底层缓冲区。multipart 用例逐字节提交每帧占用 8 KiB 的正文，验证预读后碰到的缓冲区峰值低于 128 个，且方法覆盖、文件内容及原始正文重放正确。另用跨越 64 KiB 预读上限的单一帧验证末尾内容完整。真实 TCP 请求解析、超时和 CSRF 回归通过。三语站点构建和根路径及 `/docs/` 上的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/body-chunk-buffer-v030`。
 
 ## 应用骨架发布差异
 
