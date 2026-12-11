@@ -218,6 +218,12 @@ pub async fn show(id: RequestId) -> String {
 }
 ```
 
+## HTTP 访问日志 {#http-access-logs}
+
+HTTP 传输在响应结束或客户端断开时向应用默认日志渠道写入一条记录，其中包含 `method`、`path`、`request_id`、`status` 和 `duration_ms`。路径省略查询字符串。`local` 环境使用 `info`，其他环境使用 `debug`。渠道按配置的级别决定是否写入。
+
+文件下载完成、范围响应发送完成以及无正文响应均记录 HTTP 响应状态。客户端提前断开时记为 `499`。服务端正文出错时记录原响应状态。
+
 ## 上下文信息
 
 [Context Facade](../digging-deeper/context.md) 捕获的公开字段以独立 JSON 元数据写在单条日志字段之后。自定义写入端可以实现 `log_with_context` 接收两组字段。隐藏字段保存在上下文仓库中。

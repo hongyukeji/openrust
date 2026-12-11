@@ -21,7 +21,7 @@ use crate::{
     foundation::{
         Runner, RunnerContext, RunningService, RuntimeResult, runner, runner_pattern::RunnerFilter,
     },
-    http::Request,
+    http::{Request, request_id::RequestId},
 };
 
 impl Kernel {
@@ -172,29 +172,36 @@ impl Kernel {
         }
     }
 
-    /// Dispatches an HTTP transport request and schedules any post-response middleware.
+    /// Dispatches an HTTP transport request and tracks response transmission and termination.
     pub async fn handle_transport(
         self: Arc<Self>,
         incoming: TransportRequest,
     ) -> TransportResponse {
+        let id = RequestId::of(incoming.headers());
+        let access = super::access_log::AccessLog::start(&self.application, &incoming, &id);
         let mut request = Request::from_http(incoming.map(|body| self.body_timeout.wrap(body)));
+        request
+            .extensions_mut()
+            .insert(super::TransportRequestId(id));
         let response = self.handle(&mut request).await;
-        if request
+        let terminate = request
             .parts()
             .extensions
             .get::<super::Termination>()
-            .is_none()
-            && request
+            .is_some()
+            || request
                 .parts()
                 .extensions
                 .get::<crate::concurrency::DeferredCallbacks>()
-                .is_none()
-        {
-            return response.into();
+                .is_some();
+        let (parts, mut body) = response.into_parts();
+        if terminate {
+            let (request, _) = request.into_parts();
+            body = super::termination::ResponseBody::wrap(body, self, request, parts.clone());
         }
-        let (parts, body) = response.into_parts();
-        let (request, _) = request.into_parts();
-        let body = super::termination::ResponseBody::wrap(body, self, request, parts.clone());
+        if let Some(access) = access {
+            body = access.wrap(&parts, body);
+        }
         TransportResponse::from_parts(parts, body)
     }
 }

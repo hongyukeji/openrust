@@ -218,6 +218,12 @@ pub async fn show(id: RequestId) -> String {
 }
 ```
 
+## HTTP access logs {#http-access-logs}
+
+The HTTP transport writes one record to the application's default log channel when a response finishes or the client disconnects. The record includes `method`, `path`, `request_id`, `status`, and `duration_ms`. The path excludes the query string. Access logs use `info` in the `local` environment and `debug` in other environments. The channel's configured level controls whether it writes the record.
+
+Completed file downloads, range responses, and responses without a body retain their HTTP status. An early client disconnect records `499`. A server-side body error retains the response status.
+
 ## Contextual Information
 
 The public fields captured by the [Context facade](../digging-deeper/context.md) appear after a log record's own fields as separate JSON metadata. Custom sinks can implement `log_with_context` to receive both maps. Hidden fields stay in the context repository.

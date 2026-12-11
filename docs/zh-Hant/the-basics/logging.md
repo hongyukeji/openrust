@@ -218,6 +218,12 @@ pub async fn show(id: RequestId) -> String {
 }
 ```
 
+## HTTP 存取日誌 {#http-access-logs}
+
+HTTP 傳輸在回應結束或用戶端中斷時向應用程式預設日誌管道寫入一筆記錄，其中包含 `method`、`path`、`request_id`、`status` 和 `duration_ms`。路徑省略查詢字串。`local` 環境使用 `info`，其他環境使用 `debug`。管道依設定的層級決定是否寫入。
+
+檔案下載完成、範圍回應傳送完成以及無本文回應均記錄 HTTP 回應狀態。用戶端提早中斷時記為 `499`。伺服器端本文發生錯誤時記錄原回應狀態。
+
 ## 上下文資訊
 
 [Context Facade](../digging-deeper/context.md) 擷取的公開欄位以獨立 JSON 中繼資料寫在單筆日誌欄位之後。自訂寫入端可實作 `log_with_context` 接收兩組欄位。隱藏欄位保存在上下文儲存庫中。

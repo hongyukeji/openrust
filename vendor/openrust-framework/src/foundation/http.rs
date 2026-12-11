@@ -1,5 +1,6 @@
 //! HTTP request lifecycle for a bootstrapped application.
 
+mod access_log;
 pub mod events;
 mod form_request;
 mod health_check;
@@ -47,6 +48,9 @@ use crate::{
     routing::MiddlewareEntry,
     view::Factory,
 };
+
+#[derive(Clone)]
+struct TransportRequestId(RequestId);
 
 /// Dispatches requests and coordinates middleware and error rendering.
 pub struct Kernel {
@@ -353,7 +357,11 @@ impl http::Kernel for Kernel {
 
     fn handle<'a>(&'a self, request: &'a mut Request) -> HttpFuture<'a, Response> {
         use super::observability::{self, Operation, Outcome};
-        let id = RequestId::of(request.headers());
+        let id = request
+            .extensions_mut()
+            .remove::<TransportRequestId>()
+            .map(|id| id.0)
+            .unwrap_or_else(|| RequestId::of(request.headers()));
         request.extensions_mut().insert(id.clone());
         let response_id = id.clone();
         let observation = observability::begin(

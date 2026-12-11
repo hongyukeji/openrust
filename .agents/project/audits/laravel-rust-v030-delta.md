@@ -215,7 +215,7 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-fra
 | [`c5f3f187`](https://github.com/laravel/rust-framework/commit/c5f3f187d67bc3ae7c72a6de720a04222b854aa0) | Use aws-lc-rs for TLS so connections prefer post-quantum key exchange (#1023) | 待核对 |  |
 | [`036f0ce9`](https://github.com/laravel/rust-framework/commit/036f0ce912beb838be9a4eeb7cb818bcd80f89bb) | Read a JSON null at a MySQL path as NULL (#985) | 已定向验收 | [MySQL 与 MariaDB 的 JSON 路径空值](#mysql-与-mariadb-的-json-路径空值)。 |
 | [`30cb7ff4`](https://github.com/laravel/rust-framework/commit/30cb7ff44291613bbb81ffa0123633b8927b9d00) | Ignore cross-origin referrers in Inertia::back() (#1012) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
-| [`0c56f955`](https://github.com/laravel/rust-framework/commit/0c56f9558006056585a39312b091346365095e14) | Log sent files with their status instead of 499 (#1014) | 缺实现 | [响应传输访问日志](#响应传输访问日志)记录日志入口缺口以及正文完成时的状态契约。 |
+| [`0c56f955`](https://github.com/laravel/rust-framework/commit/0c56f9558006056585a39312b091346365095e14) | Log sent files with their status instead of 499 (#1014) | WSL2 定向已验收 | [响应传输访问日志](#响应传输访问日志)覆盖文件、范围、HEAD、分块、正文出错和提前取消。 |
 | [`f8b23e62`](https://github.com/laravel/rust-framework/commit/f8b23e6275902024ee90f25537a376a94cf71c5e) | Match routes per HTTP method so static paths do not shadow parameters (#1000) | WSL2 定向已验收 | [按 HTTP 方法匹配路由](#按-http-方法匹配路由)。 |
 | [`340dab7d`](https://github.com/laravel/rust-framework/commit/340dab7d9e8e06e2d409840d5422a42ec596bb4f) | Run the input middleware on a JSON body that is a list (#1007) | WSL2 定向已验收 | [JSON 输入中间件](#json-输入中间件)。 |
 | [`7905307e`](https://github.com/laravel/rust-framework/commit/7905307e996532e1b2733238c35c08cbc5020a34) | Ping pooled connections that sat idle while the process was suspended (#1026) | 探活与连接寿命已定向验收 | [连接池寿命设置](#连接池寿命设置)。物理挂起待平台验收。 |
@@ -684,7 +684,11 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 以 `4d748303843385dcd1d0d79b9b08321f4dd39904` 为核对基准。上游 `0c56f955` 在原有传输访问日志中优先采用正文的精确大小，再读取 `Content-Length`，累计正文帧字节数。HEAD、零字节、1xx、204 和 304 当即采用响应状态。已交付全部声明字节、正常到达 EOF 或服务端正文错误也采用响应状态，传输提前取消记为 499。
 
-固定发布后源码的访问日志记录请求方法、路径、`status` 和 `duration_ms`，本地环境使用 info，其他环境使用 debug。OpenRust 的 `Kernel::request_handled` 在发送正文前分发 `RequestHandled`，Telescope 通过该事件读取响应状态。原生 `Kernel::handle_transport` 已有响应正文终止包装，现有 `LogManager` 提供日志频道和结构化字段。传输访问日志入口和结算契约待实现，验收覆盖常规文件、206 范围、HEAD、零字节、未知长度、客户端取消和服务端正文错误。
+固定发布后源码的访问日志记录请求方法、路径、`status` 和 `duration_ms`，本地环境使用 info，其他环境使用 debug。核对时，OpenRust 的 `Kernel::request_handled` 在发送正文前分发 `RequestHandled`，Telescope 通过该事件读取响应状态。原生 `Kernel::handle_transport` 已有响应正文终止包装，`LogManager` 提供日志频道和结构化字段。
+
+以 `d9ac8bca3f06bfe4495e692c3060756843b1cf11` 为实现基准。历史 `origin/v0.x` 的 `TraceLayer` 可用于比对请求方法的捕获位置。当前传输入口通过应用 `LogManager` 的默认渠道写入方法、不含查询字符串的路径、请求标识、状态和耗时字段，级别沿用上游的环境规则。正文包装委托既有大小提示和流结束信号，终止中间件继续在正文丢弃后执行。启动完成之前由维护预渲染直接返回的响应未覆盖。
+
+WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test http_access_log --test middleware_lifecycle --no-run`，经构建守卫运行 8 项测试。TCP 客户端读取完整文件、206 范围、HEAD、空文件、204 和未知长度的分块响应，随后核对应用 JSON 日志文件。流中断分别实测客户端关闭和服务端正文错误，核对单条日志、499 与原 202 状态；日志的本地与生产级别、查询字符串省略、终止中间件及实际服务关停也已验证。三语站点构建及根路径和 `/docs/` 下的 6 项浏览器页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/http-access-v030`。
 
 ## 应用骨架发布差异
 
