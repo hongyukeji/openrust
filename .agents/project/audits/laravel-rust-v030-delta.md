@@ -894,6 +894,8 @@ Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openr
 
 Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openrust-framework --test search`，提供 SQLite、本机 Docker PostgreSQL 与 MySQL 测试连接，17 项通过。通过模型公开入口生成带参数 SQL，经 PostgreSQL `EXPLAIN` 核对全文 GIN 的 `Bitmap Index Scan`。实际 TCP 响应覆盖同时命中去重、范围及筛选排除、排序与第二页；既有 MySQL 全文 HTTP 独立运行通过。三语内容检查、站点构建和 6 个浏览器页面通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/search-mixed-v030`。
 
+实现提交 `11b4676709cb98f5b94a607b0b87f2cd0561a7c3` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
