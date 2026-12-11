@@ -854,6 +854,8 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature。运行 `cargo test --lo
 
 Windows x86_64 和 WSL2 Linux x86_64 均用 Rust 1.95.0 运行路径解析测试，各 2 项通过。WSL2 执行 `cargo test --locked --offline -p openrust-framework --lib --test http_panic_boundary --test exception_rendering --no-run`，随后经构建守卫运行两套 HTTP 测试，共 12 项通过。应用路由在真实 Serde JSON 依赖中触发 panic，验证调试 JSON 的文件与消息，以及 HTML 的源码位置。三语站点构建与 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/source-path-v030`。Windows 端到端平台验收随 REL-V01 进行。
 
+实现提交 `d85b1d009aec3bacd6bc4b3c2aa9a3529cca9f39` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
