@@ -42,6 +42,31 @@ HTTP 預設監聽 `127.0.0.1:8000`。存取 `http://localhost:8000/` 查看歡�
 
 Windows 可用 `copy .env.example .env` 複製範本，再執行 `artisan.bat inspire`。使用目標架構的 MSVC Rust 工具鏈。獨立發佈可依 Windows 部署步驟執行。 [Windows 獨立部署](deployment.md#windows-standalone)
 
+### 使用 Docker 啟動本機 PostgreSQL {#local-postgresql}
+
+開發與生產環境使用相同的資料庫引擎，可以驗證相同的 SQL 和遷移。使用 PostgreSQL 開發時，先將 `.env.example` 複製為 `.env`，再設定以下值。範例密碼僅供本機開發使用。
+
+```dotenv
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=15433
+DB_DATABASE=app
+DB_USERNAME=app
+DB_PASSWORD=app-local-password
+POSTGRES_PORT=15433
+```
+
+從應用程式根目錄執行以下命令。Compose 啟動 PostgreSQL 18 服務並等待健康檢查通過。資料庫檔案儲存在 `docker/data/postgres`。
+
+```sh
+docker compose --env-file .env -f docker/docker-compose.yml up -d --wait postgres
+./artisan key:generate
+./artisan migrate
+./artisan migrate:status
+```
+
+使用 `DB_URL` 時，請將其中的主機、連接埠、資料庫和憑證與 PostgreSQL 服務對應。若 15433 連接埠已被占用，請將 `DB_PORT` 和 `POSTGRES_PORT` 一併改為其他可用的連接埠。Windows 上使用 `artisan.bat` 執行 Artisan 命令。
+
 ## 建置獨立發佈產物
 
 ```sh

@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | [`2fcf24b5`](https://github.com/laravel/rust-framework/commit/2fcf24b57d115a2013806e7cb8af133aa3cd33fc) | Bump cookie from 0.18.2 to 0.18.3 (#382) | WSL2 定向已验收 | [Cookie 依赖更新](#cookie-依赖更新)覆盖真实 HTTP、CSRF 和测试客户端。 |
 | [`3f098590`](https://github.com/laravel/rust-framework/commit/3f098590b5ee45815644b232a6f54ab6e9d19c72) | Preserve URL fragments in pagination links (#384) | WSL2 定向已验收 | SQLite、MySQL 和 PostgreSQL 的真实 HTTP 响应已复验。[分页链接与模型游标](#分页链接与模型游标)。 |
-| [`bc634f72`](https://github.com/laravel/rust-framework/commit/bc634f723988f7e07083d4f0e3a111576384d78a) | Add local PostgreSQL guidance to installation guide | 待核对 |  |
+| [`bc634f72`](https://github.com/laravel/rust-framework/commit/bc634f723988f7e07083d4f0e3a111576384d78a) | Add local PostgreSQL guidance to installation guide | 三语文档与应用入口已验收 | [本地 PostgreSQL 安装](#本地-postgresql-安装)记录 Docker Compose、Artisan 和 HTTP 实测。 |
 | [`b57ebe43`](https://github.com/laravel/rust-framework/commit/b57ebe435e34592daf93c48ca04f88c30d5fc03c) | Fail fast on refused database connections (#394) | PostgreSQL、MySQL 实测通过 | [数据库连接遭拒时的快速失败](#数据库连接遭拒时的快速失败)。 |
 | [`7e396036`](https://github.com/laravel/rust-framework/commit/7e396036dee0c5fb7b1fb8052b2e196407152ed4) | Set TCP_NODELAY on accepted connections (#391) | 真实套接字已验收 | [HTTP 接收连接的 TCP_NODELAY](#http-接收连接的-tcp_nodelay)。 |
 | [`a1b542bf`](https://github.com/laravel/rust-framework/commit/a1b542bf6e3f31064646c273703040922f805aca) | Keep model values intact when an update fails (#395) | 三库 HTTP 定向已验收 | [声明式模型更新失败后的实例状态](#声明式模型更新失败后的实例状态)。 |
@@ -823,6 +823,12 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，`cargo test --locked --
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature。在本机回环 Meilisearch 1.15.2 和 SQLite 下运行 `cargo test --locked --offline -p openrust-framework --test search_meilisearch --no-run` 生成的测试程序，4 项通过。Artisan 建立并导入索引，实际 Meilisearch 查询返回 HTTP 断言中的两组主键。其余用例覆盖数据库 Worker、应用向量和 REST 嵌入。三语站点构建与六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/meili-null-v030`。
 
 验收提交 `4ada0acee8356f691c8fc38fbd64e2be841285f4` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 本地 PostgreSQL 安装
+
+基于 `184c9b36aef95843184df2bba490af75e9599a90` 对照 `bc634f72`。三语安装指南补充本地 PostgreSQL 18，复用现有 Docker Compose 服务，按项目配置使用 `DB_CONNECTION=pgsql` 及匹配的回环端口。持久化目录沿用 Compose 的挂载。 [PostgreSQL 官方镜像](https://hub.docker.com/_/postgres)
+
+Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo build --locked --offline -p openrust --bin main`。隔离应用目录从 `.env.example` 初始化配置，以 Docker Compose 5.8.1 单独启动 PostgreSQL 服务并等待健康检查。实际应用的 Artisan 入口生成密钥、执行 3 项初始迁移并在 `migrate:status` 中确认结果。PostgreSQL 目录中确认 `users`、`sessions`、`cache` 和 `jobs` 表存在，启动应用后 `/up` 返回 HTTP 200。三语文档构建通过，根路径和 `/docs/` 下共 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/install-postgres-v030`。原生平台验收纳入 REL-V01。
 
 ## 应用骨架发布差异
 

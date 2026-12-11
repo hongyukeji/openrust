@@ -42,6 +42,31 @@ The application can also start without an environment file. To choose a differen
 
 On Windows, copy the template with `copy .env.example .env` and run `artisan.bat inspire`. Use an MSVC Rust toolchain for the target architecture. For a release without Cargo, use the Windows standalone steps. [Windows standalone deployment](deployment.md#windows-standalone)
 
+### Local PostgreSQL with Docker {#local-postgresql}
+
+Use the same database engine in development and production when you want to exercise the same SQL and migrations. For PostgreSQL development, copy `.env.example` to `.env` and set the following values. The password in this example is for local development.
+
+```dotenv
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=15433
+DB_DATABASE=app
+DB_USERNAME=app
+DB_PASSWORD=app-local-password
+POSTGRES_PORT=15433
+```
+
+Run these commands from the application root. Compose starts the PostgreSQL 18 service and waits for its health check. The database files are stored in `docker/data/postgres`.
+
+```sh
+docker compose --env-file .env -f docker/docker-compose.yml up -d --wait postgres
+./artisan key:generate
+./artisan migrate
+./artisan migrate:status
+```
+
+When using `DB_URL`, set its host, port, database and credentials to match the PostgreSQL service. If port 15433 is in use, choose a free port and set both `DB_PORT` and `POSTGRES_PORT` to that value. On Windows, use `artisan.bat` for the Artisan commands.
+
 ## Building a standalone application
 
 ```sh

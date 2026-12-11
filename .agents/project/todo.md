@@ -16,6 +16,8 @@ v0.3.0 差异优先。CSRF 403、默认后备路由、API JSON 404／405、正�
 
 ### 1. LR-01 骨架、容器与运行入口
 
+三语安装指南已覆盖本地 PostgreSQL 的配置、启动和迁移，Docker Compose 与实际应用已在 WSL2 验收。 [本地 PostgreSQL 安装验收](audits/laravel-rust-v030-delta.md#本地-postgresql-安装)
+
 P0、P1、P2 的定向验收已归档。[LR-01 验收入口](audits/completed-todo.md#lr-01-macos-骨架容器与运行入口)
 
 `npm run dev` 的 HTTP、Worker、Vite 三进程启动及迁移和 Schema 变更重启已通过 WSL2。Artisan 已按应用脚本独立启动 Vite。原生 macOS 与 Windows 纳入平台验收。 [开发进程验收](audits/laravel-rust-v030-delta.md#开发进程与迁移监听)
