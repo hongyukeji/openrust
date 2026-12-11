@@ -472,6 +472,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫下各运行一次 `cargo test --locked --offline -p openrust-framework --test handler_urls`，其中一轮使用 `--features minijinja`。两轮各 4 项通过。实际 TCP 请求读取负整数、参与运算的小数和 `u64::MAX`，确认最大无符号整数在模板里仍属于数字，且进入处理器路由时保留全部十进制数位。关闭 feature 时返回 HTML 原文。现有 Artisan URL 和实际路由跳转回归通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/jinja-json-number-v030`。
 
+验收提交 `535e78b384230089703c3efa785e337a671559fd` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
