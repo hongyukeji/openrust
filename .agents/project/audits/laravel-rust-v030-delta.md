@@ -536,6 +536,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫以 `cargo test --locked --offline -p openrust-framework --test database_sql refused_database_connections_report_the_endpoint_before_pool_timeout -- --exact` 验证绑定但未监听的 TCP 端点。PostgreSQL 统一查询以及 PostgreSQL、MySQL 类型化取连接均在约 3 秒返回，保留 `ConnectionRefused`，错误文本包含地址且不包含测试密码。Docker PostgreSQL 18 和 MySQL 8.4 的单连接池取出连接后，统一查询等待超过 3.5 秒，归还连接后查询成功。SQLite 与 PostgreSQL 的真实 HTTP、Artisan 回归通过。三语文档内容与根路径及 `/docs/` 的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-refused-v030`。
 
+实现提交 `ab6fe6d41e6cc5aec99433969f4f8b7cff962769` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
