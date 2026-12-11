@@ -174,6 +174,8 @@ For PostgreSQL, a nonempty `direct` configuration selects a separate endpoint fo
 
 For PgBouncer in transaction mode with `max_prepared_statements=0`, add `statement_cache_capacity=0` to the PostgreSQL URL or connection options. The query builder, `Connection::query`, and `query!` use unnamed prepared statements, including inside transactions. Use a direct connection with a positive cache capacity for SQLx access through `TypedConnection<Postgres>`. Use `sslmode=verify-full` to verify the server certificate and hostname. For a private certificate authority, set `sslrootcert` to the CA certificate path.
 
+PostgreSQL retains the parameter types of nullable primitives and `Decimal` when using `Connection::query` or `query!`. For example, `None::<i32>` is an `integer` parameter and `None::<Decimal>` is a `numeric` parameter. Cached statements can be reused when the same typed parameter alternates between `Some` and `None`.
+
 Without a cache setting, `DB_POOLED=true` or a configured `direct` endpoint enables prepare emulation for pooled reads and writes. Set `emulate_prepares` on the connection or its `read`, `write`, or `direct` options to control emulation explicitly. Pooled endpoints using named prepared statements require PgBouncer’s named statement tracking. Keep the application and server `search_path` settings aligned and use the direct endpoint for migrations.
 
 #### Reconnecting and Purging Connections {#reconnecting-database-connections}

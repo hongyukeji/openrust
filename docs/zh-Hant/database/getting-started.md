@@ -174,6 +174,8 @@ PostgreSQL 的 `direct` 設定非空時，`Db::connection(Some("pgsql::direct"))
 
 PgBouncer 交易池使用 `max_prepared_statements=0` 時，在 PostgreSQL URL 或連線選項中設定 `statement_cache_capacity=0`。查詢建構器、`Connection::query` 和 `query!` 在交易內外均使用無名預備陳述式。透過 `TypedConnection<Postgres>` 使用 SQLx 時，選用快取容量大於零的直連端點。設定 `sslmode=verify-full` 可驗證伺服器憑證和主機名稱。使用私有憑證授權單位時，以 `sslrootcert` 指定 CA 憑證路徑。
 
+使用 `Connection::query` 或 `query!` 時，PostgreSQL 會保留可為 NULL 的基本型別與 `Decimal` 的參數型別。例如，`None::<i32>` 是 `integer` 參數，`None::<Decimal>` 是 `numeric` 參數。同一型別參數在 `Some` 和 `None` 間切換時可重用快取的預備陳述式。
+
 省略快取容量時，`DB_POOLED=true` 或設定 `direct` 端點會為池化讀寫連線啟用模擬預備陳述式。可在連線或其 `read`、`write`、`direct` 設定中用 `emulate_prepares` 明確控制模擬行為。池化端點使用具名預備陳述式時，啟用 PgBouncer 的具名陳述式追蹤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
 
 #### 中斷、重連及清除連線 {#reconnecting-database-connections}

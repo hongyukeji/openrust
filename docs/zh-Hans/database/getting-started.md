@@ -174,6 +174,8 @@ PostgreSQL 的 `direct` 配置非空时，`Db::connection(Some("pgsql::direct"))
 
 PgBouncer 事务池使用 `max_prepared_statements=0` 时，在 PostgreSQL URL 或连接选项中设置 `statement_cache_capacity=0`。查询构建器、`Connection::query` 和 `query!` 在事务内外均使用无名预备语句。通过 `TypedConnection<Postgres>` 使用 SQLx 时，选用缓存容量大于零的直连端点。设置 `sslmode=verify-full` 可校验服务器证书和主机名。使用私有证书颁发机构时，以 `sslrootcert` 指定 CA 证书路径。
 
+使用 `Connection::query` 或 `query!` 时，PostgreSQL 会保留可空基础类型和 `Decimal` 的参数类型。例如，`None::<i32>` 是 `integer` 参数，`None::<Decimal>` 是 `numeric` 参数。同一类型参数在 `Some` 和 `None` 间切换时可复用缓存的预备语句。
+
 省略缓存容量时，`DB_POOLED=true` 或配置 `direct` 端点会为池化读写连接启用模拟预备语句。可在连接或其 `read`、`write`、`direct` 配置中用 `emulate_prepares` 显式控制模拟行为。池化端点使用具名预备语句时，启用 PgBouncer 的具名语句跟踪。保持应用和服务器的 `search_path` 一致，迁移使用直连端点。
 
 #### 断开、重连及清除连接 {#reconnecting-database-connections}

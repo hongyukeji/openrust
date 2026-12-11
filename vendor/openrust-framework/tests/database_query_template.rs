@@ -386,6 +386,95 @@ async fn decimal_template_preserves_scale_on_database_roundtrip() -> DatabaseRes
 }
 
 #[tokio::test]
+async fn postgres_template_retains_nullable_parameter_types() -> DatabaseResult<()> {
+    const TYPES: &str = "SELECT pg_typeof($1)::text AS small, pg_typeof($2)::text AS integer_value, pg_typeof($3)::text AS big, pg_typeof($4)::text AS boolean_value, pg_typeof($5)::text AS amount, $6 IS NULL AS missing";
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let directory = tempfile::tempdir().unwrap();
+    for cache in [100, 0] {
+        let config = Repository::new(BTreeMap::from([(
+            "database".into(),
+            json!({"default":"main","connections":{"main":{
+                "url":url,"statement_cache_capacity":cache,"max_connections":1
+            }}}),
+        )]));
+        let db = DatabaseManager::new(Arc::new(config), directory.path()).connection(None)?;
+        async fn verify(query: Query<'_>, present: bool) -> DatabaseResult<()> {
+            let amount: Decimal = "0.00000001".parse().unwrap();
+            let row = query
+                .bind(present.then_some(2_i16))
+                .bind(present.then_some(3_i32))
+                .bind(present.then_some(4_i64))
+                .bind(present.then_some(true))
+                .bind(present.then_some(amount))
+                .bind(None::<i32>)
+                .select_one()
+                .await?
+                .unwrap();
+            assert_eq!(row.try_get::<String>("small")?, "smallint");
+            assert_eq!(row.try_get::<String>("integer_value")?, "integer");
+            assert_eq!(row.try_get::<String>("big")?, "bigint");
+            assert_eq!(row.try_get::<String>("boolean_value")?, "boolean");
+            assert_eq!(row.try_get::<String>("amount")?, "numeric");
+            assert!(row.try_get::<bool>("missing")?);
+            Ok(())
+        }
+        verify(db.query(TYPES), false).await?;
+        verify(db.query(TYPES), true).await?;
+        const SINGLE_TYPE: &str = "SELECT pg_typeof($1)::text";
+        assert_eq!(
+            db.query(SINGLE_TYPE)
+                .bind(None::<i32>)
+                .scalar::<String>()
+                .await?
+                .as_deref(),
+            Some("integer")
+        );
+        assert_eq!(
+            db.query(SINGLE_TYPE)
+                .bind(None::<i64>)
+                .scalar::<String>()
+                .await?
+                .as_deref(),
+            Some("bigint")
+        );
+        let mut tx = db.begin_transaction().await?;
+        verify(tx.query(TYPES), true).await?;
+        verify(tx.query(TYPES), false).await?;
+        if cache != 0 {
+            let cached = tx
+                .query("SELECT statement FROM pg_prepared_statements ORDER BY name")
+                .select()
+                .await?;
+            let cached = cached
+                .iter()
+                .map(|row| row.try_get::<String>("statement"))
+                .collect::<DatabaseResult<Vec<_>>>()?;
+            assert_eq!(
+                cached
+                    .iter()
+                    .filter(|sql| sql.contains(" AS boolean_value, pg_typeof("))
+                    .count(),
+                1,
+                "{cached:?}"
+            );
+            assert_eq!(
+                cached
+                    .iter()
+                    .filter(|sql| sql.lines().next() == Some(SINGLE_TYPE))
+                    .count(),
+                2,
+                "{cached:?}"
+            );
+        }
+        tx.roll_back(None).await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn sqlite_template_uses_bound_values_and_captures_the_default_connection()
 -> DatabaseResult<()> {
     let outside = database::query!("SELECT 1");

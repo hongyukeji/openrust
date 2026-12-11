@@ -85,7 +85,7 @@
 | [`3cfdf445`](https://github.com/laravel/rust-framework/commit/3cfdf445d309813c0ad27412a21fbec8bec2b908) | Read queued models again from the connection they were read from (#941) | 待核对 |  |
 | [`5abd67db`](https://github.com/laravel/rust-framework/commit/5abd67db023d37f96e52bf5189cee572e17be3e3) | Ignore cross-origin referrers in Redirect::back() (#617) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
 | [`312d4b4b`](https://github.com/laravel/rust-framework/commit/312d4b4bc873fc76f9d5646eec289dda15b98f9e) | Keep acronyms together in str plural and singular | 待核对 |  |
-| [`4e628c2e`](https://github.com/laravel/rust-framework/commit/4e628c2eb7d02316bbbf653c366f68b03345bc68) | Keep PostgreSQL OIDs for typed NULLs and Decimal, and detect pinned test transactions (#1009) | 待核对 |  |
+| [`4e628c2e`](https://github.com/laravel/rust-framework/commit/4e628c2eb7d02316bbbf653c366f68b03345bc68) | Keep PostgreSQL OIDs for typed NULLs and Decimal, and detect pinned test transactions (#1009) | PostgreSQL 参数类型已定向验收 | [PostgreSQL 类型化参数与语句缓存](#postgresql-类型化参数与语句缓存)。固定测试事务、MariaDB 空向量和多义绑定仍待核对。 |
 | [`e3798fb8`](https://github.com/laravel/rust-framework/commit/e3798fb8649ac3b934aecc65a6edd5057697620b) | Read only PostgreSQL text types as a String (#999) | 待核对 |  |
 | [`6f0c7762`](https://github.com/laravel/rust-framework/commit/6f0c7762256583b611c2ad3949a8e709e4c32b2f) | Close connections that send no request (#437) | WSL2 定向已验收 | [HTTP 连接空闲超时](#http-连接空闲超时)。 |
 | [`8ce69635`](https://github.com/laravel/rust-framework/commit/8ce69635d22eb8f60131923089b6b7aa475aec03) | Mint a fresh session ID when the store has no entry (#1010) | WSL2 定向已验收 | [会话记录缺失时轮换 ID](#会话记录缺失时轮换-id)。 |
@@ -579,6 +579,14 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test database_query_template --no-run`。数据库模板 8 项和小数验证 5 项均通过。通过 SQLite TEXT、Docker MySQL 8.4 和 Docker PostgreSQL 18 验证零、小数与尾随零在绑定、读回和 JSON 中的表示。PostgreSQL 覆盖 SQLx 缓存、模拟预处理和无缓存原生连接。真实 TCP HTTP 覆盖 JSON 中带尾随零的零和指数输入。三语站点构建、内容检查和两个部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/decimal-scale-v030`。
 
 实现提交 `b8ca528194d5c9513852decb6135921ce1ac44b4` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### PostgreSQL 类型化参数与语句缓存
+
+基于 OpenRust `a907f66c0b76e13ea6d96d035d6129edf21f5da8` 核对 `4e628c2e` 的参数类型。既有 SQLx 执行路径按 SQL 和参数签名区分语句，原生路径向 PostgreSQL 提供明确参数类型。历史 `origin/v0.x` 无对应的类型化模板实现。新增消费者回归覆盖 `Option<i16>`、`Option<i32>`、`Option<i64>`、`Option<bool>` 和 `Option<Decimal>`，包含未提供类型上下文的 `IS NULL`。
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_template --no-run`，SQLite、Docker MySQL 8.4 和 PostgreSQL 18 的同一测试程序 9 项通过。PostgreSQL 在默认 SQLx 缓存与零容量原生连接的事务内外验证 `pg_typeof`。直接检查 `pg_prepared_statements`，相同类型的 `Some` 与 `None` 共用一个计划。同一 SQL 文本分别绑定 `i32` 和 `i64` 后，各有一个缓存条目。三语文档已补充类型化 NULL 与缓存复用说明。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-parameter-v030`。
+
+上游同一提交的固定测试事务失效计划回归仍待核对。当前 `QueryPhysical::Scoped` 仅允许 PostgreSQL 的预备数据语句，上游用例的事务内 `ALTER TABLE` 需要先处理该入口差异。MariaDB 空向量参数与多义绑定的类型推断仍待核对。
 
 ## 应用骨架发布差异
 
