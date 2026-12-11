@@ -728,6 +728,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test queue_worker --no-run`。构建守卫运行两项 SQLite 消费者测试。独立 `queue:work` 进程在 SQLite 写入领取状态后、返回任务前收到 SIGTERM，随后执行并删除首条任务，第二条仍待执行且没有残留预约。SQLite Worker 综合回归覆盖重试、事件与关停行为并通过。三语站点构建及 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/worker-claim-v030`。PostgreSQL、MySQL 及 Windows 的关停竞态复验仍开放。
 
+实现提交 `13356eb1c51c109bf639d1f53a03122a00fb9a60` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
