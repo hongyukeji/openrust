@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，PostgreSQL 混合文本搜索的全文分支通过实际执行计划核实使用 GIN 索引，实际 HTTP 验证筛选、去重、排序和分页。三库搜索回归与三语文档通过。 [混合文本搜索验收](audits/laravel-rust-v030-delta.md#postgresql-混合文本搜索)
+
 2026-12-11，`search:import` 以主键升序推进游标，模型自定义排序下在 SQLite、PostgreSQL 和 MySQL 均导入全部符合条件的记录。Artisan、Worker 回归和三语文档已验收。 [搜索导入验收](audits/laravel-rust-v030-delta.md#搜索导入的主键分页)
 
 2026-12-11，JSON 数字键列表与解码期间的排序复用已完成 WSL2 定向验收。29 项测试覆盖原始错误键、精确数字、密码脱敏和自定义 Serde。三语文档通过构建和 6 个页面检查。端到端性能测量继续跟踪。 [JSON 数字键列表验收](audits/laravel-rust-v030-delta.md#json-数字键列表与排序复用)

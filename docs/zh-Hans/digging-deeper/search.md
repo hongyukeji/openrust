@@ -164,6 +164,8 @@ let posts = Post::search(term)
 
 生成的 `Post::search(term)` 只构建查询，读取结果时再解析数据库连接。`SEARCH_ENGINE` 默认为 `database`。`full_text` 在 MySQL 和 PostgreSQL 使用原生全文匹配，在 SQLite 使用不区分大小写的子串匹配。空搜索词选取 `indexed` 允许的所有记录，显式排序优先于相关度。数据库把字段权重保留在索引元数据中。
 
+PostgreSQL 模型同时搜索 `full_text` 与普通文本或前缀字段时，全文分支可以使用 GIN 索引。两个分支都应用模型范围和搜索筛选条件。同时命中两个分支的记录只返回一次。
+
 使用自定义搜索文档时，声明 `#[model(searchable(document = PostDocument))]`，为 `PostDocument` 派生 `openrust::search::Document` 并实现 `From<&Post>`，再将搜索标记移到文档。数据库只匹配名称对应模型真实列的文本字段。按计算出的文档字段筛选或排序会在执行 SQL 前报错。
 
 ### Meilisearch {#meilisearch}

@@ -40,6 +40,23 @@ struct SearchArticle {
 
 impl Searchable for SearchArticle {}
 
+#[model(table = "articles")]
+struct MixedSearchArticle {
+    id: i64,
+    #[search(full_text)]
+    title: String,
+    #[search(full_text)]
+    body: String,
+    #[search(prefix, filterable)]
+    slug: String,
+}
+
+impl Searchable for MixedSearchArticle {
+    fn indexed(query: Builder<'static, Self>) -> Builder<'static, Self> {
+        query.filter(Self::id.ne(5_i64))
+    }
+}
+
 impl Model for Article {
     type Key = i64;
     type Create = openrust::database::eloquent::CreateBuilder<Self>;
@@ -945,6 +962,21 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
         })))
     }
 
+    async fn mixed() -> Result<ResponseJson<Json>, HttpError> {
+        let query = MixedSearchArticle::search("runs")?
+            .filter(MixedSearchArticle::id.ne(3_i64))
+            .order_by(MixedSearchArticle::id.asc());
+        let page = query.paginate(2).page(2).await?;
+        Ok(ResponseJson(json!({
+            "total": page.total(),
+            "keys": query.keys().await?,
+            "page": page.items().iter().map(|article| article.id).collect::<Vec<_>>(),
+        })))
+    }
+
+    if driver == "pgsql" {
+        seed_mixed_search_articles(&db).await;
+    }
     let root = tempfile::tempdir().unwrap();
     let configuration = json!({
         "app": {"env":"testing", "locale":"en", "debug":true},
@@ -964,6 +996,7 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
         .with_routing(Routing::default().api(|router: &mut Router| {
             router.get("/indexed-articles", ranked)?;
             router.get("/declared-search", declared)?;
+            router.get("/mixed-search", mixed)?;
             Ok(())
         }))
         .create()
@@ -1006,6 +1039,18 @@ async fn public_search_matches_ranks_and_uses_the_http_consumer() {
         body,
         json!({"index":"example_ranked_articles", "total":3, "ranked":[4,1,2], "paged":[4,1], "sorted":[1,2,4]})
     );
+    if driver == "pgsql" {
+        let response = client
+            .get(format!("{url}/mixed-search"))
+            .send()
+            .await
+            .unwrap();
+        let status = response.status();
+        let body: Json = response.json().await.unwrap();
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body, json!({"total":3, "keys":[1,2,4], "page":[4]}));
+        db.get_schema_builder().drop("articles").await.unwrap();
+    }
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
     db.get_schema_builder().drop(table).await.unwrap();
@@ -1558,6 +1603,67 @@ async fn postgres_articles(db: &Connection) {
             .unwrap();
         assert_eq!(generated, id.into());
     }
+}
+
+async fn seed_mixed_search_articles(db: &Connection) {
+    postgres_articles(db).await;
+    let scope_excluded = BTreeMap::from([
+        ("title".into(), "Running".into()),
+        ("body".into(), "running".into()),
+        ("slug".into(), "runs-hidden".into()),
+    ]);
+    db.table("articles")
+        .insert(&[scope_excluded])
+        .await
+        .unwrap();
+    db.table("articles")
+        .filter(col("id").eq(2_i64))
+        .update(BTreeMap::from([("slug".into(), "runs-both".into())]))
+        .await
+        .unwrap();
+    db.table("articles")
+        .filter(col("id").eq(4_i64))
+        .update(BTreeMap::from([("slug".into(), "runs-prefix".into())]))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn postgres_mixed_model_search_uses_full_text_gin() {
+    let Some(db) = postgres_search_connection() else {
+        return;
+    };
+    seed_mixed_search_articles(&db).await;
+    let build = || {
+        MixedSearchArticle::search_on(&db, "runs")
+            .filter(MixedSearchArticle::id.ne(3_i64))
+            .order_by(MixedSearchArticle::id.asc())
+    };
+    assert_eq!(build().keys().await.unwrap(), [1, 2, 4]);
+    let page = build().paginate(2).page(2).await.unwrap();
+    assert_eq!(page.total(), 3);
+    assert_eq!(page.items()[0].id, 4);
+
+    let mut query = build().into_query().to_base().unwrap();
+    let sql = format!("explain {}", query.to_sql().unwrap());
+    let bindings = query.get_bindings().unwrap();
+    let mut transaction = db.begin_transaction().await.unwrap();
+    transaction
+        .statement("set local enable_seqscan = off", &[])
+        .await
+        .unwrap();
+    let plan = transaction.select(&sql, &bindings).await.unwrap();
+    transaction.roll_back(None).await.unwrap();
+    assert!(
+        plan.iter().any(|row| matches!(
+            row.get_at(0),
+            Some(Value::Text(line))
+                if line.contains("Bitmap Index Scan") && line.contains("title_body_fulltext")
+        )),
+        "{sql}\n{plan:?}"
+    );
+
+    db.get_schema_builder().drop("articles").await.unwrap();
 }
 
 #[tokio::test]

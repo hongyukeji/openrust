@@ -1642,6 +1642,27 @@ impl<'connection> Builder<'connection> {
         self.unordered()
     }
 
+    pub(in crate::database) fn search_key_union(
+        self,
+        key: &str,
+        text: Conditions,
+        full_text: Conditions,
+    ) -> DatabaseResult<Self> {
+        if !self.unions.is_empty() || !self.groups.is_empty() || self.group_limit.is_some() {
+            return Ok(self.filter(super::any([text, full_text])));
+        }
+
+        // 两个分支继承筛选和连接。分页及行锁由读取模型的外层查询处理。
+        let mut candidates = self.snapshot().unordered().select([key]);
+        candidates.before_query.clear();
+        candidates.limit = None;
+        candidates.offset = None;
+        candidates.lock = None;
+        let mut full_text_keys = candidates.snapshot().filter(full_text);
+        let mut keys = candidates.filter(text).union(&mut full_text_keys)?;
+        self.where_in_sub(key, &mut keys)
+    }
+
     pub fn reorder_desc(self, column: &str) -> Self {
         self.reorder().order_by_desc(column)
     }

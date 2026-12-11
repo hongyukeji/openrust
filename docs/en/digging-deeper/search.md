@@ -164,6 +164,8 @@ let posts = Post::search(term)
 
 The generated `Post::search(term)` builds the query, and the result methods resolve the connection. `SEARCH_ENGINE` defaults to `database`. MySQL and PostgreSQL use native full-text matching for `full_text`; SQLite uses a case-insensitive substring match. Blank terms select all rows allowed by `indexed`, and an explicit sort takes precedence over relevance. The database keeps field weights as index metadata.
 
+When a PostgreSQL model mixes `full_text` with plain or prefix fields, the database can use the GIN index for the full-text branch. Both branches apply the model scope and search filters. A record that matches both appears once in the results.
+
 For a custom index document, use `#[model(searchable(document = PostDocument))]`, derive `openrust::search::Document` on `PostDocument`, and implement `From<&Post>` for it. Move the search marks to the document. The database matches only marked text fields whose names correspond to actual model columns. Filtering or sorting on a computed document field returns an error before SQL runs.
 
 ### Meilisearch {#meilisearch}

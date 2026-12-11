@@ -157,9 +157,9 @@ impl DeclaredSearch {
     fn apply<M: Searchable>(self, mut query: Builder<'static, M>) -> Builder<'static, M> {
         let terms = self.terms.trim();
         if !terms.is_empty() {
-            let native_full_text = query.source_connection().is_ok_and(|source| {
-                matches!(source.get_driver_name(), "pgsql" | "mysql" | "mariadb")
-            });
+            let connection = query.source_connection().ok();
+            let driver = connection.as_ref().map(Connection::get_driver_name);
+            let native_full_text = matches!(driver, Some("pgsql" | "mysql" | "mariadb"));
             let mut alternatives = Vec::new();
             let mut full_text = Vec::new();
             for (name, matching) in self.text_columns() {
@@ -172,12 +172,19 @@ impl DeclaredSearch {
             }
             if !full_text.is_empty() {
                 let relevance = search(full_text, terms);
-                alternatives.push(relevance.clone().into());
+                if driver == Some("pgsql") && !alternatives.is_empty() {
+                    query = mixed_text_search(query, any(alternatives), relevance.clone().into());
+                    alternatives = Vec::new();
+                } else {
+                    alternatives.push(relevance.clone().into());
+                }
                 if !self.explicit_order {
                     query = query.order_by(relevance);
                 }
             }
-            query = query.filter(any(alternatives));
+            if !alternatives.is_empty() {
+                query = query.filter(any(alternatives));
+            }
         }
         for (condition, _) in self.filters {
             query = query.filter(condition);
@@ -188,6 +195,15 @@ impl DeclaredSearch {
         let key = query.qualify_column(M::metadata().primary_key);
         query.order_by_column(&key, "desc")
     }
+}
+
+fn mixed_text_search<M: Searchable>(
+    query: Builder<'static, M>,
+    text: Conditions,
+    full_text: Conditions,
+) -> Builder<'static, M> {
+    let key = query.qualify_column(M::metadata().primary_key);
+    query.before_query(move |base| base.search_key_union(&key, text.clone(), full_text.clone()))
 }
 
 impl<M: Searchable> SearchBuilder<M> {
@@ -264,19 +280,37 @@ impl<M: Searchable> SearchBuilder<M> {
                     Some((query.qualify_column(column.name()), pattern))
                 })
                 .collect::<Vec<_>>();
-            query.where_nested(|mut group| {
+            let has_text = exact_key.is_some() || !alternatives.is_empty();
+            let text = |mut group: Conditions| {
                 if let Some(value) = exact_key {
                     group = group.or_where(&qualified_key, "=", value);
                 }
                 for (column, pattern) in alternatives {
                     group = group.or_where_like(&column, &pattern, false);
                 }
-                if !full_text.is_empty() {
-                    let columns = full_text.iter().map(String::as_str).collect::<Vec<_>>();
-                    group = group.or_where_full_text_with(&columns, term, M::full_text_options());
-                }
                 group
-            });
+            };
+            let columns = full_text.iter().map(String::as_str).collect::<Vec<_>>();
+            if postgres && !columns.is_empty() && has_text {
+                query = mixed_text_search(
+                    query,
+                    Conditions::default().where_nested(text),
+                    Conditions::default().where_full_text_with(
+                        &columns,
+                        term,
+                        M::full_text_options(),
+                    ),
+                );
+            } else {
+                query.where_nested(|group| {
+                    let group = text(group);
+                    if columns.is_empty() {
+                        group
+                    } else {
+                        group.or_where_full_text_with(&columns, term, M::full_text_options())
+                    }
+                });
+            }
         }
         let key_order =
             (full_text.is_empty() || (postgres && !has_term)).then(|| qualified_key.clone());

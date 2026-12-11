@@ -68,7 +68,7 @@
 | [`5e97599a`](https://github.com/laravel/rust-framework/commit/5e97599a08d77528d186f8e76cde5ffb931f58d0) | Import every row into the search index when indexed() orders the query (#912) | WSL2 三库定向已验收 | [搜索导入的主键分页](#搜索导入的主键分页)。 |
 | [`cda4ae61`](https://github.com/laravel/rust-framework/commit/cda4ae61d473d0524794cf16771954af06d00f10) | Carry the request's CSP nonce on the built-in error pages | WSL2 定向已验收 | [内建错误页 CSP nonce](#内建错误页-csp-nonce)覆盖调试样式、属性转义、请求隔离和 JSON 响应。 |
 | [`6585b2ae`](https://github.com/laravel/rust-framework/commit/6585b2ae3315c6645a87e2f8e282328859d618fc) | Use SKIP LOCKED in the database queue driver | WSL2 定向已验收 | [数据库队列按序领取](#数据库队列按序领取)。 |
-| [`e84397a3`](https://github.com/laravel/rust-framework/commit/e84397a354a69cb85780476354c297c9c561f49f) | Use the PostgreSQL full-text index when mixing text and full_text search fields | 待核对 |  |
+| [`e84397a3`](https://github.com/laravel/rust-framework/commit/e84397a354a69cb85780476354c297c9c561f49f) | Use the PostgreSQL full-text index when mixing text and full_text search fields | WSL2 三库定向已验收 | [PostgreSQL 混合文本搜索](#postgresql-混合文本搜索)。 |
 | [`e50393ef`](https://github.com/laravel/rust-framework/commit/e50393ef223370163a1182b1be3c16a99e8fca59) | Apply workflow:cancel's limit to unfinished runs only (#588) | WSL2 三库定向已验收 | `workflow:cancel` 按 ID 降序对未结束运行应用全局数量上限。见[工作流批量取消的筛选上限](#工作流批量取消的筛选上限)。 |
 | [`e95c5c27`](https://github.com/laravel/rust-framework/commit/e95c5c2768fe0720cf6fc3d872114a3951f10648) | Use the chain's connection and queue for batches in a chain (#825) | WSL2 三库定向已验收 | `queue::batch` 分别继承外层类型化任务链的显式连接和队列，批次覆盖仅作用于当前批次。见[类型化链内批次路由](#类型化链内批次路由)。 |
 | [`3a86fe7a`](https://github.com/laravel/rust-framework/commit/3a86fe7a98866496b723d68aab4cf6793e66d9da) | Unify PostgreSQL schema drops and preserve extension objects on migrate:fresh | WSL2 定向已验收 | [PostgreSQL 迁移清理](#postgresql-迁移清理)。 |
@@ -887,6 +887,12 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --no
 Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openrust-framework --test search_write_sync`。基线 SQLite 重现只写入两批。修复后用 SQLite 和 Docker 提供的 PostgreSQL、MySQL 运行实际 Artisan 命令，三库均写入三批，并逐个核对所有 1,202 个主键的索引成员资格。其中 1,201 条符合筛选条件，排除项未写入。六项通过，包含既有 Worker、失败、重建和清空路径。三语站点构建及六个浏览器页面通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/search-import-v030`。
 
 实现提交 `4effb505c055c16761213bd9bfe648b03c219b14` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### PostgreSQL 混合文本搜索
+
+基于 `44de27c4b99e23a9ed504b14cef33be79186ea21` 对照 `e84397a3`。声明式和原有模型搜索在 PostgreSQL 上将普通文本与全文候选按主键合并，两个分支继承模型范围和筛选，再由外层处理排序、分页和行锁。已有 UNION、分组及分组限额的查询保留原有组合条件。旧 `origin/v0.x` 的 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 无对应模型搜索实现。
+
+Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openrust-framework --test search`，提供 SQLite、本机 Docker PostgreSQL 与 MySQL 测试连接，17 项通过。通过模型公开入口生成带参数 SQL，经 PostgreSQL `EXPLAIN` 核对全文 GIN 的 `Bitmap Index Scan`。实际 TCP 响应覆盖同时命中去重、范围及筛选排除、排序与第二页；既有 MySQL 全文 HTTP 独立运行通过。三语内容检查、站点构建和 6 个浏览器页面通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/search-mixed-v030`。
 
 ## 应用骨架发布差异
 
