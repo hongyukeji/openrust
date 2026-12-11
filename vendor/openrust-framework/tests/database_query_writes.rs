@@ -539,17 +539,7 @@ async fn locked_aggregates_preserve_the_lock_and_their_source_rows() {
             let result = query.count().await;
             if driver == "pgsql" {
                 let error = result.unwrap_err();
-                let DatabaseError::Driver { source, .. } = error else {
-                    panic!("{error}")
-                };
-                assert_eq!(
-                    source
-                        .as_database_error()
-                        .and_then(|error| error.code())
-                        .as_deref(),
-                    Some("0A000"),
-                    "{source}"
-                );
+                assert_postgres_error_code(&error, "0A000");
             } else {
                 assert_eq!(result.unwrap(), if shape == "having" { 1 } else { 2 });
                 if driver == "mysql" {
@@ -587,13 +577,13 @@ async fn assert_aggregate_lock_conflict(
         .count()
         .await
         .unwrap_err();
-    let DatabaseError::Driver { source, .. } = error else {
-        panic!("{error}")
-    };
-    let database = source.as_database_error().unwrap();
     if driver == "pgsql" {
-        assert_eq!(database.code().as_deref(), Some("55P03"), "{source}");
+        assert_postgres_error_code(&error, "55P03");
     } else {
+        let DatabaseError::Driver { source, .. } = error else {
+            panic!("{error}");
+        };
+        let database = source.as_database_error().unwrap();
         assert_eq!(
             database
                 .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
@@ -602,6 +592,17 @@ async fn assert_aggregate_lock_conflict(
             "{source}"
         );
     }
+}
+
+fn assert_postgres_error_code(error: &DatabaseError, expected: &str) {
+    let code = match error {
+        DatabaseError::Postgres { source, .. } => source.code().map(|code| code.code().into()),
+        DatabaseError::Driver { source, .. } => {
+            source.as_database_error().and_then(|error| error.code())
+        }
+        _ => None,
+    };
+    assert_eq!(code.as_deref(), Some(expected), "{error}");
 }
 
 #[tokio::test]
@@ -1613,16 +1614,7 @@ async fn postgres_truncate_restarts_identities_with_configured_cascade_and_rollb
     let parents = "truncate_probe.parents";
     let children = "truncate_probe.children";
     let error = restrict.table(parents).truncate().await.unwrap_err();
-    let DatabaseError::Driver { source, .. } = error else {
-        panic!("expected PostgreSQL driver error, got {error}");
-    };
-    assert_eq!(
-        source
-            .as_database_error()
-            .and_then(|error| error.code())
-            .as_deref(),
-        Some("0A000"),
-    );
+    assert_postgres_error_code(&error, "0A000");
     assert_eq!(db.table(parents).count_column("*").await.unwrap(), 2);
     assert_eq!(db.table(children).count_column("*").await.unwrap(), 2);
 

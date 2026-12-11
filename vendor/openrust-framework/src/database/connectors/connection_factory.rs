@@ -474,18 +474,25 @@ struct PostgresPreparation {
 
 impl PostgresPreparation {
     fn from_config(config: &Options) -> DatabaseResult<Self> {
-        let cache_capacity = usize::try_from(config.integer("statement_cache_capacity", 100)?)
-            .map_err(|_| invalid("statement_cache_capacity"))?;
-        let native = config.boolean("native_driver", false)?;
         let pooled = config.boolean("pooled", false)?;
+        let explicit_driver = config
+            .0
+            .get("native_driver")
+            .is_some_and(|value| !value.is_null());
+        let native = config.boolean("native_driver", true)?;
+        // 事务池默认使用无名语句。有明确驱动选择的连接保留原有缓存默认值。
+        let default_capacity = if pooled && !explicit_driver { 0 } else { 100 };
+        let cache_capacity =
+            usize::try_from(config.integer("statement_cache_capacity", default_capacity)?)
+                .map_err(|_| invalid("statement_cache_capacity"))?;
         let emulate =
             config.boolean("emulate_prepares", pooled && !native && cache_capacity != 0)?;
-        if native && emulate {
+        if explicit_driver && native && emulate {
             return Err(invalid("emulate_prepares"));
         }
         Ok(Self {
             cache_capacity,
-            native: (native || cache_capacity == 0) && !emulate,
+            native: native && !emulate,
             emulate,
         })
     }

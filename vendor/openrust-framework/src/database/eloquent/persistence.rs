@@ -1046,16 +1046,7 @@ async fn save_model<M: Model>(
 }
 
 pub(super) fn is_unique_violation(error: &DatabaseError) -> bool {
-    match error {
-        DatabaseError::Driver { source, .. } => source
-            .as_database_error()
-            .is_some_and(|error| error.is_unique_violation()),
-        DatabaseError::Postgres { source, .. } => {
-            source.code() == Some(&tokio_postgres::error::SqlState::UNIQUE_VIOLATION)
-        }
-        DatabaseError::SqlServer { source, .. } => matches!(source.code(), Some(2601 | 2627)),
-        _ => false,
-    }
+    error.is_unique_violation()
 }
 
 fn numeric_counter(value: &Value) -> bool {

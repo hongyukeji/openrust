@@ -3016,7 +3016,7 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         table()
             .after_query(move |rows| {
                 assert_eq!(rows[0].get("aggregate"), Some(&Value::Integer(3)));
-                assert_eq!(replacement[0].columns()[1].0, "AGGREGATE");
+                assert_eq!(replacement[0].column_names()[1], "AGGREGATE");
                 Ok(replacement.clone())
             })
             .aggregate("max", "id")
@@ -5577,7 +5577,7 @@ async fn time_bindings_run_on_postgres_in_both_prepare_modes() {
         return;
     };
     for emulate in [false, true] {
-        let db = connection(json!({"url":url,"emulate_prepares":emulate}));
+        let db = connection(json!({"url":url,"native_driver":false,"emulate_prepares":emulate}));
         for (input, expected) in [
             ("00:00:00".into(), "00:00:00".into()),
             ("12:34:56.123456".into(), "12:34:56.123456".into()),

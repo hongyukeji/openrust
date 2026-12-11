@@ -199,9 +199,7 @@ pub(super) async fn link<M: Model + Authenticatable>(
         .into()])
         .await
         .map_err(|error| -> AuthError {
-            if matches!(&error, openrust::database::DatabaseError::Driver { source, .. }
-                if source.as_database_error().is_some_and(|error| error.is_unique_violation()))
-            {
+            if error.is_unique_violation() {
                 super::super::client::failed("provider", "user.provider_already_linked").into()
             } else {
                 error.into()

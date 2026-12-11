@@ -84,7 +84,8 @@ async fn exercise(
         "database".into(),
         json!({"default":"main","connections":{"main":{
             "url":url.as_str(),"max_connections":1,"acquire_timeout":acquire_timeout,
-            "statement_cache_capacity":statement_cache_capacity
+            "statement_cache_capacity":statement_cache_capacity,
+            "native_driver":statement_cache_capacity == 0
         }}}),
     )]));
     let connection = DatabaseManager::new(Arc::new(config), directory.path()).connection(None)?;

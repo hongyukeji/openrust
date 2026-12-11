@@ -1,6 +1,6 @@
 use super::EntryQueryOptions;
 use crate::{EntryResult, EntryType, EntryUpdate, Error, IncomingEntry, Result};
-use openrust::database::{Connection, DatabaseError, Row, Value, query::col};
+use openrust::database::{Connection, Row, Value, query::col};
 use std::{collections::BTreeMap, sync::Mutex};
 use uuid::Uuid;
 
@@ -227,13 +227,7 @@ impl DatabaseEntriesRepository {
             .await
         {
             Ok(_) => Ok(()),
-            Err(DatabaseError::Driver { source, .. })
-                if source
-                    .as_database_error()
-                    .is_some_and(|error| error.is_unique_violation()) =>
-            {
-                Ok(())
-            }
+            Err(error) if error.is_unique_violation() => Ok(()),
             Err(error) => Err(error.into()),
         }
     }

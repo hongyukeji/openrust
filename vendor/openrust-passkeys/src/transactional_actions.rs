@@ -122,8 +122,7 @@ impl StorePasskey {
         let record = match result {
             Ok(record) => record,
             Err(error) => {
-                if matches!(&error,openrust::database::DatabaseError::Driver{source,..} if source.as_database_error().is_some_and(|error|error.is_unique_violation()))
-                {
+                if error.is_unique_violation() {
                     return Err(invalid("Unable to register this passkey."));
                 }
                 return Err(internal(error));

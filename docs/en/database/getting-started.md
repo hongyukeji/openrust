@@ -178,7 +178,7 @@ On MySQL and SQLite, `Db::connection(Some("mysql::direct"))` (using your configu
 
 For PostgreSQL, a nonempty `direct` configuration selects a separate endpoint for `Db::connection(Some("pgsql::direct"))`. Set `DB_DIRECT_HOST`, `DB_DIRECT_PORT`, `DB_DIRECT_USERNAME`, `DB_DIRECT_PASSWORD`, and `DB_DIRECT_SSLMODE` as needed. A named connection’s `direct` options inherit its base configuration. Migrations select that endpoint by default, including ledger access. Explicit `::read`, `::write`, and `::direct` suffixes preserve the caller’s choice.
 
-For PgBouncer in transaction mode with `max_prepared_statements=0`, add `statement_cache_capacity=0` to the PostgreSQL URL or connection options. The query builder, `Connection::query`, and `query!` use unnamed prepared statements, including inside transactions. Use a direct connection with a positive cache capacity for SQLx access through `TypedConnection<Postgres>`. Use `sslmode=verify-full` to verify the server certificate and hostname. For a private certificate authority, set `sslrootcert` to the CA certificate path.
+For PgBouncer in transaction mode with `max_prepared_statements=0`, use the native driver with `statement_cache_capacity=0`. The query builder, `Connection::query`, and `query!` use unnamed prepared statements inside and outside transactions. Use `sslmode=verify-full` to verify the server certificate and hostname. For a private certificate authority, set `sslrootcert` to the CA certificate path.
 
 PostgreSQL retains the parameter types of nullable primitives and `Decimal` when using `Connection::query` or `query!`. For example, `None::<i32>` is an `integer` parameter and `None::<Decimal>` is a `numeric` parameter. Cached statements can be reused when the same typed parameter alternates between `Some` and `None`.
 
@@ -186,13 +186,13 @@ PostgreSQL infers the SQL type of string, ULID, JSON, and vector parameters from
 
 `Connection::query` and `query!` accept UUID strings and IPv4 or IPv6 addresses, with optional network prefixes, when PostgreSQL infers `uuid` or `inet`. PostgreSQL also accepts strings for contextually typed values such as `cidr` and `numeric`. Named and unnamed statements can mix text-format string parameters with binary-format typed parameters.
 
-Set `native_driver=true` in a PostgreSQL URL or connection configuration to use the native driver with a positive `statement_cache_capacity`. Each physical connection caches statements by SQL and parameter types. The native driver uses server-side preparation. Applications using SQLx-specific APIs can use a separate connection configured for SQLx.
+PostgreSQL uses the native driver by default. Direct connections default to a statement cache capacity of 100. Each physical connection caches statements by SQL and parameter types. For SQLx-specific APIs such as `TypedConnection<Postgres>`, set `native_driver=false` on a named, direct connection.
 
 Outside a transaction, the PostgreSQL driver prepares a cached statement again and retries once if PostgreSQL rejects its result shape or reports that the prepared statement has been deallocated before execution. In a transaction, the caller receives the PostgreSQL error.
 
 PostgreSQL query results can decode text types, enum labels, `citext`, `json`, and `jsonb` as Rust `String`. Read UUIDs as `Uuid` and exact decimals as `Decimal`. To read any other column as text, cast the result in SQL, for example `SELECT host::text AS host` for an `inet` column.
 
-`DB_POOLED=true` or a configured `direct` endpoint enables prepare emulation by default for pooled reads and writes. Setting `native_driver=true` or `statement_cache_capacity=0` takes precedence over that default. Set `emulate_prepares` in a PostgreSQL URL or in the connection’s base, `read`, `write`, or `direct` options to control emulation explicitly. Combining `emulate_prepares=true` with `native_driver=true` returns a configuration error. Pooled endpoints using named prepared statements require PgBouncer’s named statement tracking. Keep the application and server `search_path` settings aligned and use the direct endpoint for migrations.
+`DB_POOLED=true` or a configured `direct` endpoint makes the default native connection use unnamed statements on the pooled endpoint. A positive `statement_cache_capacity` or an explicit `native_driver=true` with the default capacity enables named statements. Configure PgBouncer’s named statement tracking in that case. Set `emulate_prepares=true` to select SQLx emulation, or `native_driver=false` to opt into SQLx. On pooled SQLx connections with a positive cache capacity, emulation is the default. Combining `emulate_prepares=true` with `native_driver=true` returns a configuration error. Keep the application and server `search_path` settings aligned and use the direct endpoint for migrations.
 
 #### Reconnecting and Purging Connections {#reconnecting-database-connections}
 

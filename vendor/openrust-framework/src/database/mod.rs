@@ -258,6 +258,20 @@ impl From<std::convert::Infallible> for DatabaseError {
 }
 
 impl DatabaseError {
+    /// 判断数据库是否拒绝了违反唯一约束的写入。
+    pub fn is_unique_violation(&self) -> bool {
+        match self {
+            Self::Driver { source, .. } => source
+                .as_database_error()
+                .is_some_and(|error| error.is_unique_violation()),
+            Self::Postgres { source, .. } => {
+                source.code() == Some(&tokio_postgres::error::SqlState::UNIQUE_VIOLATION)
+            }
+            Self::SqlServer { source, .. } => matches!(source.code(), Some(2601 | 2627)),
+            _ => false,
+        }
+    }
+
     fn driver(operation: &'static str) -> impl FnOnce(sqlx::Error) -> Self {
         move |source| Self::Driver { operation, source }
     }

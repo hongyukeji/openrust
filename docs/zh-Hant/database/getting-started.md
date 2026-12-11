@@ -178,7 +178,7 @@ let marker = named.value::<String>("marker").await?;
 
 PostgreSQL 的 `direct` 設定非空時，`Db::connection(Some("pgsql::direct"))` 會選擇獨立端點。依需要設定 `DB_DIRECT_HOST`、`DB_DIRECT_PORT`、`DB_DIRECT_USERNAME`、`DB_DIRECT_PASSWORD` 與 `DB_DIRECT_SSLMODE`。具名連線的 `direct` 選項繼承其基礎設定。遷移和帳本操作預設使用該端點。明確指定 `::read`、`::write`、`::direct` 後綴時，依呼叫端指定的角色執行。
 
-PgBouncer 交易池使用 `max_prepared_statements=0` 時，在 PostgreSQL URL 或連線選項中設定 `statement_cache_capacity=0`。查詢建構器、`Connection::query` 和 `query!` 在交易內外均使用無名預備陳述式。透過 `TypedConnection<Postgres>` 使用 SQLx 時，選用快取容量大於零的直連端點。設定 `sslmode=verify-full` 可驗證伺服器憑證和主機名稱。使用私有憑證授權單位時，以 `sslrootcert` 指定 CA 憑證路徑。
+PgBouncer 交易池使用 `max_prepared_statements=0` 時，選用原生驅動程式並將 `statement_cache_capacity` 設為 `0`。查詢建構器、`Connection::query` 和 `query!` 在交易內外均使用無名預備陳述式。設定 `sslmode=verify-full` 可驗證伺服器憑證和主機名稱。使用私有憑證授權單位時，以 `sslrootcert` 指定 CA 憑證路徑。
 
 使用 `Connection::query` 或 `query!` 時，PostgreSQL 會保留可為 NULL 的基本型別與 `Decimal` 的參數型別。例如，`None::<i32>` 是 `integer` 參數，`None::<Decimal>` 是 `numeric` 參數。同一型別參數在 `Some` 和 `None` 間切換時可重用快取的預備陳述式。
 
@@ -186,13 +186,13 @@ PostgreSQL 根據所在運算式或目標欄位推斷字串、ULID、JSON 和向
 
 當 PostgreSQL 推斷出 `uuid` 或 `inet` 時，`Connection::query` 和 `query!` 可以繫結 UUID 字串，以及帶選用網路前綴的 IPv4 或 IPv6 位址。PostgreSQL 也接受 `cidr`、`numeric` 等由 SQL 上下文決定型別的字串值。具名和無名陳述式均可混用文字格式的字串參數與二進位格式的型別化參數。
 
-在 PostgreSQL URL 或連線設定中設定 `native_driver=true`，並將 `statement_cache_capacity` 設為正數，即可使用具備陳述式快取的原生驅動程式。每個實體連線依 SQL 文字及參數型別快取陳述式。原生驅動程式使用伺服器端預備陳述式。使用 SQLx 專用介面的應用程式可為該介面配置獨立的 SQLx 連線。
+PostgreSQL 預設使用原生驅動程式。直連的陳述式快取容量預設為 100，每個實體連線依 SQL 文字及參數型別快取陳述式。使用 `TypedConnection<Postgres>` 等 SQLx 專用介面時，在具名直連的設定中使用 `native_driver=false`。
 
 在交易外，如果 PostgreSQL 在執行前拒絕快取的結果欄位結構，或回報預備陳述式已釋放，驅動程式會重新預備並重試一次。在交易內，呼叫端會收到 PostgreSQL 錯誤。
 
 PostgreSQL 查詢結果可以將文字型別、列舉標籤、`citext`、`json` 和 `jsonb` 解碼為 Rust 的 `String`。UUID 使用 `Uuid` 讀取，精確小數使用 `Decimal`。如需將其他欄位讀取為文字，在 SQL 中轉換結果，例如對 `inet` 欄位使用 `SELECT host::text AS host`。
 
-`DB_POOLED=true` 或設定 `direct` 端點時，池化讀寫連線預設啟用模擬預備陳述式。`native_driver=true` 或 `statement_cache_capacity=0` 優先於該預設行為。可在 PostgreSQL URL 或連線的基礎設定及其 `read`、`write`、`direct` 設定中用 `emulate_prepares` 明確控制模擬行為。同時設定 `emulate_prepares=true` 和 `native_driver=true` 會回傳設定錯誤。池化端點使用具名預備陳述式時，啟用 PgBouncer 的具名陳述式追蹤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
+`DB_POOLED=true` 或設定 `direct` 端點時，預設原生連線在集區端點使用無名陳述式。設定正數 `statement_cache_capacity`，或明確設定 `native_driver=true` 並沿用預設快取容量時，連線使用具名陳述式，須啟用 PgBouncer 的具名陳述式追蹤。設定 `emulate_prepares=true` 可採用 SQLx 模擬陳述式，設定 `native_driver=false` 可選擇 SQLx。快取容量為正數的 SQLx 集區預設使用模擬。兩項同時設為 `true` 會回傳設定錯誤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
 
 #### 中斷、重連及清除連線 {#reconnecting-database-connections}
 

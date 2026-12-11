@@ -5774,8 +5774,14 @@ async fn postgres_cancelled_constraint_scope_cannot_reuse_the_transaction() {
         .statement(&format!("insert into {children} values (2, 43)"), &[])
         .await
         .unwrap_err();
-    assert!(matches!(error, DatabaseError::Driver { source, .. }
-        if source.as_database_error().and_then(|error| error.code()).as_deref() == Some("23503")));
+    let code = match &error {
+        DatabaseError::Postgres { source, .. } => source.code().map(|code| code.code().into()),
+        DatabaseError::Driver { source, .. } => {
+            source.as_database_error().and_then(|error| error.code())
+        }
+        _ => None,
+    };
+    assert_eq!(code.as_deref(), Some("23503"), "{error}");
 }
 
 #[tokio::test]

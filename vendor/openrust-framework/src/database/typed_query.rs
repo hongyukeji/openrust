@@ -587,8 +587,9 @@ where
                         .map(|arguments| CursorBindings::Native(arguments.clone()))
                 };
                 let cursor = match cursor_bindings {
-                    Some(bindings) => PostgresCursor::declare(transaction, lease, sql, bindings).await?,
-                    None => None,
+                    Some(bindings) if matches!(&***lease, PhysicalConnection::Postgres(..)) =>
+                        PostgresCursor::declare(transaction, lease, sql, bindings).await?,
+                    _ => None,
                 };
                 if let Some(cursor) = cursor {
                     drop(physical);

@@ -1,6 +1,6 @@
 use std::{
     error::Error,
-    fmt,
+    fmt, io,
     sync::{Arc, Mutex, Once, Weak},
     time::{Duration, Instant, SystemTime},
 };
@@ -22,6 +22,7 @@ use super::{
     DatabaseError, DatabaseResult, Row, Value,
     connection::{StatementResult, TransactionCommand},
     connection_pools::{CHECKOUT_PING_TIMEOUT, PoolLifetime},
+    native::{RefusedEndpoint, host_port_endpoint},
     test_postgres::PostgresTestOwner,
     typed_query::template::DriverRow,
 };
@@ -38,6 +39,35 @@ pub(crate) struct ConnectOptions {
 impl ConnectOptions {
     pub(super) fn new(config: Config, tls: Tls) -> Self {
         Self { config, tls }
+    }
+
+    fn connect_error(
+        &self,
+        operation: &'static str,
+        source: tokio_postgres::Error,
+    ) -> DatabaseError {
+        if source
+            .source()
+            .and_then(|source| source.downcast_ref::<io::Error>())
+            .is_some_and(|source| source.kind() == io::ErrorKind::ConnectionRefused)
+        {
+            let port = self.config.get_ports().first().copied().unwrap_or(5432);
+            let endpoint = match self.config.get_hosts() {
+                [tokio_postgres::config::Host::Tcp(host)] => host_port_endpoint(host, port),
+                #[cfg(unix)]
+                [tokio_postgres::config::Host::Unix(directory)] => directory
+                    .join(format!(".s.PGSQL.{port}"))
+                    .display()
+                    .to_string(),
+                _ => return error(operation, source),
+            };
+            let source = io::Error::new(io::ErrorKind::ConnectionRefused, source);
+            return DatabaseError::driver(operation)(sqlx::Error::Io(io::Error::new(
+                io::ErrorKind::ConnectionRefused,
+                RefusedEndpoint { endpoint, source },
+            )));
+        }
+        error(operation, source)
     }
 
     pub(super) async fn connect(
@@ -194,10 +224,9 @@ impl Pool {
         let mut options = self.0.options.clone();
         options.config.dbname("postgres");
         tokio::time::timeout(self.0.timeout, async {
-            let (client, _task) = options
-                .connect(())
-                .await
-                .map_err(|source| error("connect to PostgreSQL maintenance database", source))?;
+            let (client, _task) = options.connect(()).await.map_err(|source| {
+                options.connect_error("connect to PostgreSQL maintenance database", source)
+            })?;
             client
                 .batch_execute(sql)
                 .await
@@ -285,7 +314,7 @@ impl PoolState {
             .options
             .connect(Arc::new(session_guard))
             .await
-            .map_err(|source| error("connect", source))?;
+            .map_err(|source| self.options.connect_error("connect", source))?;
         let session = Session {
             client,
             task,
@@ -440,6 +469,28 @@ impl Lease {
         let result = rows.try_collect::<Vec<_>>().await;
         let result = self.finish("select", result)?;
         Ok(result.into_iter().map(row).collect())
+    }
+
+    pub(super) async fn cursor_command<'a>(
+        &mut self,
+        sql: &str,
+        values: impl Iterator<Item = &'a Value>,
+        types: &[Option<Type>],
+    ) -> DatabaseResult<Vec<Row>> {
+        let client = &self.start()?.client;
+        let result = async {
+            client
+                .query_typed_raw(sql, encode(values, types))
+                .await?
+                .try_collect::<Vec<_>>()
+                .await
+        }
+        .await;
+        Ok(self
+            .finish("cursor", result)?
+            .into_iter()
+            .map(row)
+            .collect())
     }
 
     pub(super) async fn column_names<'a>(

@@ -186,7 +186,10 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
-    let manager = manager(root.path(), json!({"url": url, "max_connections": 1}));
+    let manager = manager(
+        root.path(),
+        json!({"url": url, "native_driver":false,"max_connections":1}),
+    );
     let db = manager.connection(None)?.typed::<Postgres>()?;
     assert_eq!(
         read_tags(&db).await?,

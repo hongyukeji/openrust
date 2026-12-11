@@ -26,6 +26,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 對於 PostgreSQL 查詢結果，將讀取 UUID、數值或日期時間欄位的 `String` 欄位改為對應的 Rust 型別。呼叫端需要文字時，在 SQL 中用 `::text` 轉換結果欄位。 [資料庫查詢](../database/getting-started.md#sql-templates)
 
+PostgreSQL 預設使用原生驅動程式。使用 `TypedConnection<Postgres>` 或直接借用 SQLx 連線的程式碼應改用設定了 `native_driver=false` 的具名連線。集區連線預設使用無名陳述式。原生驅動程式處理 PostgreSQL 伺服器錯誤時，可從 `DatabaseError::Postgres` 讀取 SQLSTATE。 [PostgreSQL 連線](../database/getting-started.md#direct-connection-alias)
+
 準備新的檢出目錄，對照目前的 `.env.example` 逐項遷移應用程式設定。依現有啟動結構接入應用程式路由、Provider 和設定。將 `APP_SERVER_HOST` 遷移為 `APP_HOST`，將 `SERVER_PORT` 遷移為 `APP_PORT`，並核對公開的 `APP_URL`。重新建置並部署 `main`。原始碼命令使用 `./artisan`，部署後使用 `./main artisan`。 [應用程式生命週期](../architecture-concepts/lifecycle.md)
 
 ## 保留應用程式資料

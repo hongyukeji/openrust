@@ -48,9 +48,9 @@ impl PostgresCursor {
         let session = &transaction.session;
         for abandoned in session.take_abandoned_cursors() {
             let sql = format!("SELECT 1 FROM pg_cursors WHERE name = '{abandoned}'");
-            if !lease.postgres_cursor_command(&sql).await?.is_empty() {
+            if !lease.postgres_cursor_rows(&sql).await?.is_empty() {
                 lease
-                    .postgres_cursor_command(&format!("CLOSE {abandoned}"))
+                    .postgres_cursor_rows(&format!("CLOSE {abandoned}"))
                     .await?;
             }
         }
@@ -82,11 +82,10 @@ impl PostgresCursor {
     }
 
     pub(super) async fn fetch(&self) -> DatabaseResult<Vec<Row>> {
-        self.fetch_native()
-            .await?
-            .into_iter()
-            .map(super::super::value::postgres)
-            .collect()
+        let mut physical = self.session.lock_cursor(&self.level, self.depth).await?;
+        physical
+            .postgres_cursor_rows(&format!("FETCH {BATCH_SIZE} FROM {}", self.id))
+            .await
     }
 
     pub(in crate::database) async fn fetch_native(
@@ -101,7 +100,7 @@ impl PostgresCursor {
     pub(in crate::database) async fn close(mut self) -> DatabaseResult<()> {
         let mut physical = self.session.lock_cursor(&self.level, self.depth).await?;
         physical
-            .postgres_cursor_command(&format!("CLOSE {}", self.id))
+            .postgres_cursor_rows(&format!("CLOSE {}", self.id))
             .await?;
         self.open = false;
         Ok(())

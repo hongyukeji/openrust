@@ -166,10 +166,17 @@ impl Databases {
         probe.disconnect();
         let created = match exists {
             Ok(_) => false,
-            Err(
-                crate::database::DatabaseError::Driver { .. }
-                | crate::database::DatabaseError::SqlServer { .. },
-            ) => {
+            Err(error)
+                if match &error {
+                    crate::database::DatabaseError::Postgres { source, .. } => {
+                        source.code()
+                            == Some(&tokio_postgres::error::SqlState::INVALID_CATALOG_NAME)
+                    }
+                    crate::database::DatabaseError::Driver { .. }
+                    | crate::database::DatabaseError::SqlServer { .. } => true,
+                    _ => false,
+                } =>
+            {
                 let mut schema = state.original.get_schema_builder();
                 schema.drop_database_if_exists(&target).await?;
                 schema.create_database(&target).await?;

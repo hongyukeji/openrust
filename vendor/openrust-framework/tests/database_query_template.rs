@@ -721,17 +721,21 @@ async fn postgres_url_preparation_options_select_the_effective_driver() -> Datab
         let config = Repository::new(BTreeMap::from([(
             "database".into(),
             json!({"default":"main","connections":{"main":{
-                "url":format!("{url}{separator}{options}"),"max_connections":1,
-                "direct":{"url":url},
+                "url":format!("{url}{separator}{options}"),"max_connections":1
             }}}),
         )]));
         DatabaseManager::new(Arc::new(config), directory.path()).connection(None)
     };
     let sql = "SELECT $1::bigint";
     for (options, cached, sqlx) in [
-        ("pooled=true", 0, true),
+        ("", 1, false),
+        ("pooled=true", 0, false),
+        ("pooled=true&statement_cache_capacity=3", 1, false),
+        ("pooled=true&native_driver=true", 1, false),
+        ("pooled=true&native_driver=false", 0, true),
+        ("native_driver=false", 1, true),
         ("emulate_prepares=true", 0, true),
-        ("emulate_prepares=false", 1, true),
+        ("emulate_prepares=false", 1, false),
         ("native_driver=true", 1, false),
         ("statement_cache_capacity=0", 0, false),
         ("statement_cache_capacity=0&emulate_prepares=true", 0, true),
@@ -1266,7 +1270,9 @@ async fn postgres_template_numbering_retains_native_arrays_and_joins_transaction
         return Ok(());
     };
     let directory = tempfile::tempdir().unwrap();
-    let db = manager(directory.path(), &url).connection(None)?;
+    let mut url = url::Url::parse(&url).unwrap();
+    url.query_pairs_mut().append_pair("native_driver", "false");
+    let db = manager(directory.path(), url.as_str()).connection(None)?;
     exercise_query_contract(&db).await?;
     let partial: Row = db
         .query("SELECT 1 AS ok, ARRAY[1,2] AS unsupported")

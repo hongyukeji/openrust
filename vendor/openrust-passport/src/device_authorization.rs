@@ -104,10 +104,7 @@ impl AuthorizationServer {
             match model.save().await {
                 Ok(true) => {}
                 Ok(false) => return Err(OauthError::server_error("Device code save cancelled")),
-                Err(error)
-                    if attempt < 9
-                        && matches!(&error,openrust::database::DatabaseError::Driver {source,..} if source.as_database_error().is_some_and(|e|e.is_unique_violation())) =>
-                {
+                Err(error) if attempt < 9 && error.is_unique_violation() => {
                     continue;
                 }
                 Err(error) => return Err(internal(error)),

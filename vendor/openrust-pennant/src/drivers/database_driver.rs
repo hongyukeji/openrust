@@ -2,7 +2,7 @@ use crate::{
     Driver, Error, FeatureFuture, FeatureScopes, FeatureValue, FeatureValues, Resolver, Result,
     Scope,
 };
-use openrust::database::{Connection, DatabaseError, Row, Value as Sql, query::Record};
+use openrust::database::{Connection, Row, Value as Sql, query::Record};
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
@@ -77,7 +77,7 @@ impl DatabaseDriver {
         }
         match table.insert(rows).await {
             Ok(_) => Ok(true),
-            Err(source) if unique(&source) => Ok(false),
+            Err(source) if source.is_unique_violation() => Ok(false),
             Err(source) => Err(source.into()),
         }
     }
@@ -426,7 +426,4 @@ fn decode(row: &Row) -> Result<Value> {
         Some(Sql::Text(value)) => serde_json::from_str(value).map_err(|_| Error::InvalidValue),
         _ => Err(Error::InvalidValue),
     }
-}
-fn unique(error: &DatabaseError) -> bool {
-    matches!(error, DatabaseError::Driver { source, .. } if source.as_database_error().is_some_and(|error| error.is_unique_violation()))
 }

@@ -930,7 +930,7 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
             Ok(BTreeMap::from([(
                 "database".into(),
                 json!({"default": "primary", "connections": {"primary": {
-                    "driver": "pgsql", "url": url, "max_connections": 2
+                    "driver": "pgsql", "url": url, "native_driver": false, "max_connections": 2
                 }}}),
             )]))
         })

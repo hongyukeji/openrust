@@ -197,6 +197,10 @@ fn connection_endpoint(options: &dyn Any) -> String {
         } else {
             return String::new();
         };
+    host_port_endpoint(host, port)
+}
+
+pub(super) fn host_port_endpoint(host: &str, port: u16) -> String {
     if host.contains(':') && !host.starts_with('[') {
         format!("[{host}]:{port}")
     } else {
@@ -207,7 +211,7 @@ fn connection_endpoint(options: &dyn Any) -> String {
 #[derive(Debug)]
 pub(super) struct RefusedEndpoint {
     pub(super) endpoint: String,
-    source: io::Error,
+    pub(super) source: io::Error,
 }
 
 impl fmt::Display for RefusedEndpoint {

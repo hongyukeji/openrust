@@ -90,7 +90,7 @@ async fn refused_database_connections_report_the_endpoint_before_pool_timeout() 
                 "pgsql": {"driver":"pgsql","host":"127.0.0.1","port":endpoint.port(),
                           "acquire_timeout":12,"sslmode":"disable","password":"private-fixture"},
             "typed_pgsql": {"driver":"pgsql","host":"127.0.0.1","port":endpoint.port(),
-                      "acquire_timeout":12,"sslmode":"disable","password":"private-fixture"},
+                      "acquire_timeout":12,"sslmode":"disable","native_driver":false,"password":"private-fixture"},
                 "mysql": {"driver":"mysql","host":"127.0.0.1","port":endpoint.port(),
                           "acquire_timeout":12,"password":"private-fixture"}
             }
@@ -142,7 +142,7 @@ async fn saturated_network_pools_wait_for_an_existing_lease() {
             &root,
             json!({
                 "default":"main",
-                "connections":{"main":{"url":url,"max_connections":1,"acquire_timeout":8}}
+                "connections":{"main":{"url":url,"native_driver":false,"max_connections":1,"acquire_timeout":8}}
             }),
         );
         let connection = manager.connection(None).unwrap();
@@ -1028,9 +1028,13 @@ async fn transaction_cursor_probe() -> Result<u64, DatabaseError> {
                 )
                 .await?;
                 let connection = Db::connection(None)?;
+                let mut abandoned = connection.cursor("SELECT generate_series(1, 2)", &[]);
+                assert!(abandoned.try_next().await?.is_some());
+                drop(abandoned);
+                let limit = [1002.into()];
                 let mut cursor = connection.cursor(
-                    "SELECT id FROM generate_series(1, 3) AS source(id) ORDER BY id",
-                    &[],
+                    "SELECT id FROM generate_series(1, ?::integer) AS source(id) ORDER BY id",
+                    &limit,
                 );
                 while let Some(row) = cursor.try_next().await? {
                     let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;
@@ -1051,7 +1055,7 @@ async fn transaction_cursor_probe() -> Result<u64, DatabaseError> {
 async fn native_sqlx_probe() -> openrust::Result<i64> {
     use openrust::database::sqlx::{self, Postgres};
 
-    let connection = Db::default_connection_for::<Postgres>()?;
+    let connection = Db::connection_for::<Postgres>("pg_sqlx")?;
     let mut transaction = connection.begin_transaction().await?;
     transaction
         .statement(
@@ -1114,7 +1118,10 @@ async fn postgres_transaction_cursor_runs_through_http_and_artisan() {
             ("app".into(), json!({"locale":"en"})),
             (
                 "database".into(),
-                json!({"default":"pg", "connections":{"pg":{"url":url}}}),
+                json!({"default":"pg", "connections":{
+                    "pg":{"url":url},
+                    "pg_sqlx":{"url":url,"native_driver":false}
+                }}),
             ),
         ]))
     }
@@ -1141,12 +1148,12 @@ async fn postgres_transaction_cursor_runs_through_http_and_artisan() {
     let address = listener.local_addr().unwrap();
     let service = transport.with_state(Arc::new(kernel)).into_make_service();
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
-    send(address, "/db-transaction-cursor", "3").await;
+    send(address, "/db-transaction-cursor", "1002").await;
     send(address, "/db-native-sqlx", "2").await;
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
     for (option, expected) in [
-        ("--transaction-cursor", "transaction cursor 3"),
+        ("--transaction-cursor", "transaction cursor 1002"),
         ("--native-sqlx", "native SQLx 2"),
     ] {
         let output = std::process::Command::new(std::env::current_exe().unwrap())

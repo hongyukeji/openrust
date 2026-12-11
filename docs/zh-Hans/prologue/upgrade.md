@@ -26,6 +26,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 对于 PostgreSQL 查询结果，将读取 UUID、数值或日期时间列的 `String` 字段改为对应的 Rust 类型。调用方需要文本时，在 SQL 中用 `::text` 转换结果列。 [数据库查询](../database/getting-started.md#sql-templates)
 
+PostgreSQL 默认使用原生驱动。使用 `TypedConnection<Postgres>` 或直接借用 SQLx 连接的代码应改用配置了 `native_driver=false` 的具名连接。池化连接默认使用无名语句。使用原生驱动处理 PostgreSQL 服务端错误时，从 `DatabaseError::Postgres` 读取 SQLSTATE。 [PostgreSQL 连接](../database/getting-started.md#direct-connection-alias)
+
 准备新的检出目录，对照当前的 `.env.example` 逐项迁移应用设置。按现有启动结构接入应用路由、Provider 和配置。将 `APP_SERVER_HOST` 迁移为 `APP_HOST`，将 `SERVER_PORT` 迁移为 `APP_PORT`，并核对公开的 `APP_URL`。重新构建并部署 `main`。源码命令使用 `./artisan`，部署后使用 `./main artisan`。 [应用生命周期](../architecture-concepts/lifecycle.md)
 
 ## 保留应用数据

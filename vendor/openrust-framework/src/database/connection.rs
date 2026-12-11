@@ -836,6 +836,31 @@ impl PhysicalConnection {
         sql: &str,
         bindings: Bindings<'_>,
     ) -> DatabaseResult<bool> {
+        if let Self::NativePostgres(lease) = self {
+            let prepared = bindings.prepare_postgres(sql)?;
+            let sql = format!("DECLARE {name} NO SCROLL CURSOR FOR {}", prepared.sql);
+            lease.control(TransactionCommand::Begin).await?;
+            let declared = lease
+                .cursor_command(&sql, prepared.values(), prepared.native_types)
+                .await;
+            if lease.dirty {
+                return declared.map(|_| true);
+            }
+            match declared {
+                Ok(_) => {
+                    lease.control(TransactionCommand::Commit).await?;
+                    return Ok(true);
+                }
+                Err(DatabaseError::Postgres { source, .. }) if source.as_db_error().is_some() => {
+                    lease.control(TransactionCommand::RollBack).await?;
+                    return Ok(false);
+                }
+                Err(error) => {
+                    lease.control(TransactionCommand::RollBack).await?;
+                    return Err(error);
+                }
+            }
+        }
         let Self::Postgres(lease, emulate) = self else {
             return Ok(false);
         };
@@ -899,6 +924,17 @@ impl PhysicalConnection {
         lease
             .finish(result)
             .map_err(DatabaseError::driver("cursor"))
+    }
+
+    pub(super) async fn postgres_cursor_rows(&mut self, sql: &str) -> DatabaseResult<Vec<Row>> {
+        if let Self::NativePostgres(lease) = self {
+            return lease.cursor_command(sql, std::iter::empty(), &[]).await;
+        }
+        self.postgres_cursor_command(sql)
+            .await?
+            .into_iter()
+            .map(value::postgres)
+            .collect()
     }
 
     pub(super) async fn select<'a>(
