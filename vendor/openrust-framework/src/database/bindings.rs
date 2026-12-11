@@ -266,6 +266,7 @@ fn postgres_literal(sql: &mut String, value: &Value) -> DatabaseResult<()> {
             sql.push_str("'::bytea)");
         }
         Value::Json(value) => string_literal(sql, &value.to_string())?,
+        Value::RawJson(value) => string_literal(sql, value.0.get())?,
     }
     Ok(())
 }
@@ -672,6 +673,7 @@ fn escape(value: &Value, mysql: bool) -> DatabaseResult<String> {
         Value::Real(_) => return Err(DatabaseError::InvalidQuery("non-finite numeric binding")),
         Value::Text(value) => return string(value, mysql),
         Value::Json(value) => return string(&value.to_string(), mysql),
+        Value::RawJson(value) => return string(value.0.get(), mysql),
         Value::Bytes(value) => {
             let mut hex = String::from("x'");
             for byte in value {

@@ -7,6 +7,7 @@ use openrust::{
         self, Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, FromRow, Json, query,
     },
     foundation::Application,
+    validation::InputNumber,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -41,6 +42,11 @@ struct Profile {
     #[db(json)]
     roles: Vec<String>,
     payload: Vec<u8>,
+}
+
+#[derive(Debug, Deserialize, Serialize, database::Json)]
+struct PreciseNumber {
+    amount: InputNumber,
 }
 
 #[derive(database::Json)]
@@ -164,6 +170,36 @@ async fn exercise(
             1,
         )
         .await?;
+    let raw = if json_type == "JSON" {
+        "18446744073709551615"
+    } else {
+        "9007199254740993.2500"
+    };
+    let amount: InputNumber = serde_json::from_str(raw).unwrap();
+    let payload = PreciseNumber { amount };
+    let json_scalar = Json(payload.amount.clone());
+    query!(
+        connection,
+        "INSERT INTO neutral_profiles (id, preferences, roles) VALUES (2, {payload}, {json_scalar})"
+    )
+    .insert()
+    .await?;
+    let row = query!(
+        connection,
+        "SELECT preferences, roles, payload FROM neutral_profiles WHERE id = 2"
+    )
+    .select_one()
+    .await?
+    .unwrap();
+    assert_eq!(
+        row.try_get::<PreciseNumber>("preferences")?.amount.as_str(),
+        raw
+    );
+    assert_eq!(row.try_get::<Json<InputNumber>>("roles")?.0.as_str(), raw);
+    assert!(
+        row.try_get::<Option<Json<InputNumber>>>("payload")?
+            .is_none()
+    );
     connection
         .get_schema_builder()
         .drop("neutral_profiles")
@@ -256,7 +292,9 @@ async fn postgres_neutral_json_run_through_artisan() {
             let url = std::env::var("TEST_NEUTRAL_ARTISAN_POSTGRES_URL").unwrap();
             Ok(BTreeMap::from([(
                 "database".into(),
-                json!({"default":"primary","connections":{"primary":{"url":url,"max_connections":1}}}),
+                json!({"default":"primary","connections":{
+                    "primary":{"url":url,"max_connections":1,"statement_cache_capacity":0}
+                }}),
             )]))
         }
         let root = tempfile::tempdir().unwrap();

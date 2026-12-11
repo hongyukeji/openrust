@@ -259,6 +259,8 @@ pub async fn warehouse_ids_for_review() -> DatabaseResult<Vec<Option<i64>>> {
 
 具名字段的结构体也可以组合 `#[openrust::input]` 与 `#[derive(serde::Serialize, openrust::database::Json)]`。输入宏提供反序列化，并逐字段执行声明的规则，包括嵌套字段。数据库按该结构体的 Serde 序列化结果存储。
 
+在类型化 `query!` 中，用 `database::Json(number)` 绑定 `validation::InputNumber`，也可以把它作为派生 `database::Json` 的结构体字段。绑定时使用数字原文写入 JSON。读入 `database::Json<InputNumber>` 或派生结构体时，使用数据库返回的数字文本。SQLite 文本列保留原文，原生 JSON 列遵循各自数据库的数字表示，MySQL JSON 可能会舍入小数。
+
 ```rust
 use openrust::database::{eloquent::Model, query::Conditions};
 

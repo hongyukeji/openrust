@@ -20,6 +20,7 @@ enum Sample {
     Text(String),
     Bytes(Vec<u8>),
     Json(serde_json::Value),
+    RawJson(String),
 }
 
 impl From<&Value> for Sample {
@@ -34,6 +35,7 @@ impl From<&Value> for Sample {
             Value::Text(value) => Self::Text(value.clone()),
             Value::Bytes(value) => Self::Bytes(value.clone()),
             Value::Json(value) => Self::Json(value.clone()),
+            Value::RawJson(value) => Self::RawJson(value.0.get().to_owned()),
         }
     }
 }

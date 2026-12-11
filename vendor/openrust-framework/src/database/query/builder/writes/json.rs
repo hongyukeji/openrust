@@ -196,6 +196,8 @@ fn json_value(value: ValueOperand) -> DatabaseResult<Json> {
             .ok_or(DatabaseError::InvalidQuery("JSON update number"))?,
         Value::Text(value) => value.into(),
         Value::Json(value) => value,
+        Value::RawJson(value) => serde_json::from_str(value.0.get())
+            .map_err(|_| DatabaseError::InvalidQuery("JSON update value"))?,
         Value::Bytes(_) => return Err(DatabaseError::InvalidQuery("JSON update value")),
     })
 }

@@ -2618,6 +2618,7 @@ impl<'connection> Builder<'connection> {
                         })?)
                     }
                     Value::Json(value) => write!(result, "{value}").expect("写入字符串"),
+                    Value::RawJson(value) => result.push_str(value.0.get()),
                 }
             }
             Ok(result)

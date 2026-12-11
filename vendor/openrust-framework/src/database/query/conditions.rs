@@ -478,6 +478,8 @@ pub(super) fn search_json(value: &Value) -> serde_json::Value {
         Value::Text(value) => value.clone().into(),
         Value::Bytes(value) => value.clone().into(),
         Value::Json(value) => value.clone(),
+        Value::RawJson(value) => serde_json::from_str(value.0.get())
+            .unwrap_or_else(|_| serde_json::Value::String(value.0.get().to_owned())),
     }
 }
 

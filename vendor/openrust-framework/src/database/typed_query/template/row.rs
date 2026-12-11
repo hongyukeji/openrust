@@ -12,7 +12,9 @@ use ulid::Ulid;
 use uuid::Uuid;
 
 use crate::{
-    database::{Connection, CursorValueKind, DatabaseError, DatabaseResult, Row, Value, value},
+    database::{
+        Connection, CursorValueKind, DatabaseError, DatabaseResult, RawJson, Row, Value, value,
+    },
     numeric::Decimal,
 };
 
@@ -87,9 +89,39 @@ impl DriverRow {
     pub(in crate::database) fn read(&self, index: usize) -> DatabaseResult<Value> {
         match self {
             Self::Postgres(row) => read_column(row, index, Value::Null, value::postgres_value),
-            Self::NativePostgres(row) => crate::database::postgres_native::decode(row, index),
+            Self::NativePostgres(row) => {
+                crate::database::postgres_native::decode(row, index, false)
+            }
             Self::MySql(row) => read_column(row, index, Value::Null, value::mysql_value),
             Self::Sqlite(row) => read_column(row, index, Value::Null, value::sqlite_value),
+        }
+    }
+
+    pub(in crate::database) fn read_json(&self, index: usize) -> DatabaseResult<Value> {
+        use serde_json::value::RawValue;
+        use sqlx::types::Json as SqlJson;
+
+        match self {
+            Self::Postgres(row) => {
+                read_column(row, index, Value::Null, |row, index, kind| match kind {
+                    "JSON" | "JSONB" => row
+                        .try_get::<SqlJson<Box<RawValue>>, _>(index)
+                        .map(|value| Value::RawJson(RawJson(value.0)))
+                        .map_err(DatabaseError::driver("decode JSON query column")),
+                    _ => value::postgres_value(row, index, kind),
+                })
+            }
+            Self::NativePostgres(row) => crate::database::postgres_native::decode(row, index, true),
+            Self::MySql(row) => {
+                read_column(row, index, Value::Null, |row, index, kind| match kind {
+                    "JSON" => row
+                        .try_get::<SqlJson<Box<RawValue>>, _>(index)
+                        .map(|value| Value::RawJson(RawJson(value.0)))
+                        .map_err(DatabaseError::driver("decode JSON query column")),
+                    _ => value::mysql_value(row, index, kind),
+                })
+            }
+            Self::Sqlite(_) => self.read(index),
         }
     }
 
@@ -142,7 +174,7 @@ impl DriverRow {
                     .get(index)
                     .ok_or(crate::pagination::PaginationError::MissingCursorOrder)?;
                 Ok((
-                    crate::database::postgres_native::decode(row, index)?,
+                    crate::database::postgres_native::decode(row, index, false)?,
                     CursorValueKind::postgres(&column.type_().name().to_ascii_uppercase()),
                 ))
             }
@@ -206,6 +238,9 @@ pub trait QueryDecode: Sized {
     /// 排序时，值是否可能为 SQL NULL。
     const NULLABLE: bool = false;
 
+    #[doc(hidden)]
+    const RAW_JSON: bool = false;
+
     fn decode_query_value(value: Value) -> DatabaseResult<Self>;
 
     #[doc(hidden)]
@@ -238,6 +273,7 @@ fn invalid<T>() -> DatabaseError {
 
 impl<T: QueryDecode> QueryDecode for Option<T> {
     const NULLABLE: bool = true;
+    const RAW_JSON: bool = T::RAW_JSON;
 
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
         if value == Value::Null {
@@ -378,9 +414,16 @@ impl QueryDecode for serde_json::Value {
 pub struct Json<T>(pub T);
 
 impl<T: serde::de::DeserializeOwned> QueryDecode for Json<T> {
+    const RAW_JSON: bool = true;
+
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
-        let json = serde_json::Value::decode_query_value(value)?;
-        serde_json::from_value(json).map(Self).map_err(|error| {
+        match value {
+            Value::RawJson(raw) => serde_json::from_str(raw.0.get()),
+            Value::Text(text) => serde_json::from_str(&text),
+            value => serde_json::from_value(serde_json::Value::decode_query_value(value)?),
+        }
+        .map(Self)
+        .map_err(|error| {
             DatabaseError::driver("decode JSON query column")(sqlx::Error::Decode(error.into()))
         })
     }

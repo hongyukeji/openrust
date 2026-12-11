@@ -385,6 +385,7 @@ impl ToSql for Parameter<'_> {
             Value::Unsigned(value) => value.to_string(),
             Value::Real(value) => value.to_string(),
             Value::Json(value) => value.to_string(),
+            Value::RawJson(value) => value.0.get().to_owned(),
         };
         output.extend_from_slice(text.as_bytes());
         Ok(IsNull::No)
@@ -393,7 +394,7 @@ impl ToSql for Parameter<'_> {
     to_sql_checked!();
 }
 
-pub(super) fn decode(row: &NativeRow, index: usize) -> DatabaseResult<Value> {
+pub(super) fn decode(row: &NativeRow, index: usize, raw_json: bool) -> DatabaseResult<Value> {
     fn map<'a, T: FromSql<'a>>(
         row: &'a NativeRow,
         index: usize,
@@ -414,6 +415,13 @@ pub(super) fn decode(row: &NativeRow, index: usize) -> DatabaseResult<Value> {
             Value::Text(value.0.to_string())
         }),
         Type::BYTEA => map(row, index, Value::Bytes),
+        Type::JSON | Type::JSONB if raw_json => map(
+            row,
+            index,
+            |value: tokio_postgres::types::Json<Box<serde_json::value::RawValue>>| {
+                Value::RawJson(super::RawJson(value.0))
+            },
+        ),
         Type::JSON | Type::JSONB => map(row, index, Value::Json),
         Type::UUID => map(row, index, |value: uuid::Uuid| {
             Value::Text(value.to_string())

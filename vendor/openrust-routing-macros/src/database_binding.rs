@@ -66,6 +66,8 @@ pub fn json(input: DeriveInput) -> TokenStream {
         impl #implementation ::openrust::database::QueryDecode for #name #types
         where #(#predicates,)* for<#bound> Self: ::openrust::database::__JsonDeserializeOwned
         {
+            const RAW_JSON: bool = true;
+
             fn decode_query_value(
                 value: ::openrust::database::Value,
             ) -> ::openrust::database::DatabaseResult<Self> {

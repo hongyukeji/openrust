@@ -259,6 +259,8 @@ pub async fn warehouse_ids_for_review() -> DatabaseResult<Vec<Option<i64>>> {
 
 具名欄位的結構體也可組合 `#[openrust::input]` 與 `#[derive(serde::Serialize, openrust::database::Json)]`。輸入巨集提供反序列化，並逐欄位執行宣告的規則，包括巢狀欄位。資料庫依該結構體的 Serde 序列化結果儲存。
 
+在型別化 `query!` 中，以 `database::Json(number)` 繫結 `validation::InputNumber`，也可將它作為衍生 `database::Json` 的結構體欄位。繫結時使用數字原文寫入 JSON。讀入 `database::Json<InputNumber>` 或衍生結構體時，使用資料庫傳回的數字文字。SQLite 文字欄保留原文，原生 JSON 欄遵循各自資料庫的數字表示，MySQL JSON 可能會捨入小數。
+
 ```rust
 use openrust::database::{eloquent::Model, query::Conditions};
 

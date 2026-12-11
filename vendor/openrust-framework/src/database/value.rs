@@ -27,6 +27,19 @@ pub enum Value {
     Text(String),
     Bytes(Vec<u8>),
     Json(serde_json::Value),
+    #[doc(hidden)]
+    RawJson(RawJson),
+}
+
+/// 已验证且保留数字原文的 JSON 参数或列值。
+#[doc(hidden)]
+#[derive(Clone, Debug)]
+pub struct RawJson(pub(crate) Box<serde_json::value::RawValue>);
+
+impl PartialEq for RawJson {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.get() == other.0.get()
+    }
 }
 
 pub(super) fn enum_text(value: impl serde::Serialize) -> Result<String, sqlx::error::BoxDynError> {
@@ -336,6 +349,7 @@ impl Row {
             },
         };
         let value = match (&self.0, index) {
+            (RowStorage::Driver(row), Some(index)) if T::RAW_JSON => row.driver.read_json(index),
             (RowStorage::Driver(row), Some(index)) => row.driver.read(index),
             (RowStorage::Materialized(columns, _), Some(index)) => Ok(columns[index].1.clone()),
             (_, None) => Err(DatabaseError::InvalidQuery("查询结果缺少指定列")),

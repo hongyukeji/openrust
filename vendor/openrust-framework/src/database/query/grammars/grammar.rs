@@ -317,7 +317,7 @@ impl Grammar {
             Value::Integer(_) | Value::Unsigned(_) => "cast(? as bigint)",
             Value::Real(_) => "cast(? as double precision)",
             Value::Bytes(_) => "cast(? as bytea)",
-            Value::Json(_) => "cast(? as jsonb)",
+            Value::Json(_) | Value::RawJson(_) => "cast(? as jsonb)",
             Value::Null | Value::Text(_) => "?",
         }
     }

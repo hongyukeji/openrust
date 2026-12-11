@@ -1710,6 +1710,10 @@ impl Grammar {
                 "(cast({} as json))",
                 self.string(&value.to_string())?
             )),
+            Value::RawJson(value) if self.mysql() && !self.grammar.is_mariadb() => {
+                Ok(format!("(cast({} as json))", self.string(value.0.get())?))
+            }
+            Value::RawJson(value) => self.string(value.0.get()),
             _ => Err(DatabaseError::InvalidSchema("default value")),
         }
     }

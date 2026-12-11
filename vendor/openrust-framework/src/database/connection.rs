@@ -293,6 +293,7 @@ macro_rules! bind {
                 Value::Text(value) => query.bind(value.as_str()),
                 Value::Bytes(value) => query.bind(value.as_slice()),
                 Value::Json(value) => query.bind(sqlx::types::Json(value)),
+                Value::RawJson(value) => query.bind(sqlx::types::Json(value.0.as_ref())),
             };
         }
         query
@@ -324,6 +325,7 @@ fn bind_postgres<'a, 'b: 'a>(
                 Value::Real(value) => Some(value.to_string()),
                 Value::Bool(value) => Some(u8::from(*value).to_string()),
                 Value::Json(value) => Some(value.to_string()),
+                Value::RawJson(value) => Some(value.0.get().to_owned()),
                 Value::Bytes(value) => Some(
                     String::from_utf8(value.clone())
                         .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL text parameter"))?,

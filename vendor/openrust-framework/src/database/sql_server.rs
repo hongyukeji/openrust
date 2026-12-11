@@ -305,6 +305,7 @@ fn query<'a>(sql: &'a str, bindings: impl Iterator<Item = &'a Value>) -> Query<'
             Value::Text(value) => ColumnData::String(Some(Cow::Borrowed(value))),
             Value::Bytes(value) => ColumnData::Binary(Some(Cow::Borrowed(value))),
             Value::Json(value) => ColumnData::String(Some(Cow::Owned(value.to_string()))),
+            Value::RawJson(value) => ColumnData::String(Some(Cow::Borrowed(value.0.get()))),
         };
         query.bind(data);
     }

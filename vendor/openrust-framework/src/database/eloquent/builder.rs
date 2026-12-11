@@ -77,6 +77,7 @@ fn integer_key(value: Value) -> i64 {
         Value::Bytes(value) => Json::String(String::from_utf8_lossy(&value).into_owned()),
         Value::Bool(value) => Json::Bool(value),
         Value::Json(value) => value,
+        Value::RawJson(value) => serde_json::from_str(value.0.get()).unwrap_or(Json::Null),
         Value::Null => Json::Null,
     };
     crate::support::php_integer_cast(&value)
@@ -88,7 +89,7 @@ fn string_key(value: Value) -> Value {
         Value::Unsigned(value) => value.to_string().into(),
         Value::Real(value) => crate::support::php_float_string(value).into(),
         Value::Bool(value) => if value { "1" } else { "" }.into(),
-        Value::Json(_) => "Array".into(),
+        Value::Json(_) | Value::RawJson(_) => "Array".into(),
         value => value,
     }
 }

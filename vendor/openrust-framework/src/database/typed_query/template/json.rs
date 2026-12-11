@@ -1,8 +1,5 @@
 // JSON 集合元素的约束参考 Laravel Rust 7837d40d8508957fd0e48a25d0087c851095fcc9。
-use std::{
-    borrow::Cow,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr},
-};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use serde::Serialize;
 use ulid::Ulid;
@@ -50,8 +47,8 @@ impl<T: Serialize, const N: usize> JsonElement for [T; N] where [T; N]: Serializ
 
 #[doc(hidden)]
 pub fn __query_json(value: impl Serialize) -> QueryValue<'static> {
-    match serde_json::to_value(value) {
-        Ok(value) => QueryValue::Json(Some(Cow::Owned(value))),
+    match serde_json::value::to_raw_value(&value) {
+        Ok(value) => QueryValue::RawJson(crate::database::value::RawJson(value)),
         Err(error) => QueryValue::Invalid(error.into()),
     }
 }

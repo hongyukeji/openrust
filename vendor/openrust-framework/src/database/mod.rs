@@ -118,6 +118,8 @@ pub use sqlx;
 pub use sqlx::AssertSqlSafe;
 pub(crate) use value::CursorValueKind;
 #[doc(hidden)]
+pub use value::RawJson;
+#[doc(hidden)]
 pub use value::{__NewtypeValue, __enum_value};
 pub use value::{Row, Value};
 

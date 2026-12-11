@@ -43,6 +43,8 @@ pub enum QueryValue<'a> {
     Enum(Option<String>),
     Bytes(Option<&'a [u8]>),
     Json(Option<Cow<'a, Json>>),
+    #[doc(hidden)]
+    RawJson(crate::database::value::RawJson),
     Decimal(Option<BigDecimal>),
     Date(Option<Date>),
     Time(Option<Time>),
@@ -65,7 +67,7 @@ impl QueryValue<'_> {
             Self::Float(_) => Type::FLOAT4,
             Self::Double(_) => Type::FLOAT8,
             Self::Bytes(_) => Type::BYTEA,
-            Self::Json(_) => Type::JSONB,
+            Self::Json(_) | Self::RawJson(_) => Type::JSONB,
             Self::Decimal(_) => Type::NUMERIC,
             Self::Date(_) => Type::DATE,
             Self::Time(_) => Type::TIME,
@@ -100,6 +102,7 @@ impl QueryValue<'_> {
             Self::OwnedText(value) | Self::Enum(value) => optional!(value, Value::Text),
             Self::Bytes(value) => optional!(value, |value| Value::Bytes(value.to_vec())),
             Self::Json(value) => optional!(value, |value| Value::Json(value.into_owned())),
+            Self::RawJson(value) => Value::RawJson(value),
             Self::Decimal(value) => optional!(value, |value| Value::Text(value.to_string())),
             Self::Date(value) => optional!(value, |value| Value::Text(value.to_string())),
             Self::Time(value) => optional!(value, |value| Value::Text(time_text(value))),
@@ -260,6 +263,7 @@ impl QueryParameter for Value {
             Value::Text(value) => value.query_value(),
             Value::Bytes(value) => value.query_value(),
             Value::Json(value) => value.query_value(),
+            Value::RawJson(value) => QueryValue::RawJson(value.clone()),
         }
     }
     fn null_query_value() -> QueryValue<'static> {
@@ -413,6 +417,7 @@ macro_rules! driver_value {
             QueryValue::Enum(value) => bind_value($query, ($enum)(value), $visible),
             QueryValue::Bytes(value) => bind_value($query, value, $visible),
             QueryValue::Json(value) => bind_value($query, value.map(SqlJson), $visible),
+            QueryValue::RawJson(value) => bind_value($query, SqlJson(value.0), $visible),
             QueryValue::Decimal(value) => bind_value($query, ($decimal)(value), $visible),
             QueryValue::Date(value) => bind_value($query, value, $visible),
             QueryValue::Time(value) => bind_value($query, value, $visible),

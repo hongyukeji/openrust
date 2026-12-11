@@ -259,6 +259,8 @@ The `Account` example uses a preferences struct with `#[derive(serde::Serialize,
 
 A named struct can also combine `#[openrust::input]` with `#[derive(serde::Serialize, openrust::database::Json)]`. The input macro supplies deserialization and applies the declared rules to each field, including nested fields. The database stores the struct using its Serde serialization.
 
+In a typed `query!`, bind a `validation::InputNumber` with `database::Json(number)` or as a field of a struct that derives `database::Json`. This sends a JSON number using its original text. Reading into `database::Json<InputNumber>` or the derived struct uses the numeric text returned by the database. SQLite text columns preserve the original text, while native JSON columns follow the engine's numeric representation. MySQL JSON can round fractional values.
+
 ```rust
 use openrust::database::{eloquent::Model, query::Conditions};
 

@@ -150,6 +150,8 @@ pub(in crate::database::eloquent) fn json_value(value: Value) -> DatabaseResult<
     Ok(match value {
         Value::Null => serde_json::Value::Null,
         Value::Json(value) => value,
+        Value::RawJson(value) => serde_json::from_str(value.0.get())
+            .map_err(|_| DatabaseError::InvalidQuery("JSON attribute"))?,
         Value::Bool(value) => serde_json::Value::from(value),
         Value::Integer(value) => serde_json::Value::from(value),
         Value::Unsigned(value) => serde_json::Value::from(value),

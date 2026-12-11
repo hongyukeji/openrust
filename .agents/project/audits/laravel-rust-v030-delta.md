@@ -25,7 +25,7 @@
 | [`c3aa9e73`](https://github.com/laravel/rust-framework/commit/c3aa9e7399cd2fb52c007a8fe1ef2727ad1536ed) | Index handler names for route() in templates (#516) | WSL2 定向已验收 | 路由表按活动处理器建立完整路径和分段后缀索引。见 [MiniJinja 处理器索引](#minijinja-处理器索引)。 |
 | [`caee03f5`](https://github.com/laravel/rust-framework/commit/caee03f56721e01976db8b5727d526d89f69edfe) | Write decimals without an exponent (#432) | 待核对 |  |
 | [`9c7cb180`](https://github.com/laravel/rust-framework/commit/9c7cb18009ed2a8fafc4b51c96bb70d45b15704c) | Refuse to truncate a query that chooses rows (#423) | 待核对 |  |
-| [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | HTTP 精确数值定向已验收 | [重复键下的精确 JSON 数值](#重复键下的精确-json-数值)与[原始 JSON 数字输入](#原始-json-数字输入)。完整输入树、数据库和视图差异待核对。 |
+| [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | HTTP 与类型化数据库 JSON 定向已验收 | [重复键下的精确 JSON 数值](#重复键下的精确-json-数值)、[原始 JSON 数字输入](#原始-json-数字输入)和[类型化数据库 JSON 数值](#类型化数据库-json-数值)。完整输入树与视图差异待核对。 |
 | [`4e35870b`](https://github.com/laravel/rust-framework/commit/4e35870b510064a0027b36390e2f11fc577f9cef) | Pick of-many rows with a grouped max or min join (#614) | 待核对 |  |
 | [`414adcfd`](https://github.com/laravel/rust-framework/commit/414adcfda84582721248254fdd5732a65d50867c) | Match percent-encoded paths in Request::resembles (#608) | 待核对 |  |
 | [`d8b968f1`](https://github.com/laravel/rust-framework/commit/d8b968f10ad6458eaba85518a6345f877099e10d) | Keep the lock on aggregates of locked queries (#615) | 待核对 |  |
@@ -457,6 +457,12 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --o
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test request_route_limits`，14 项通过。真实 TCP 验证 `Json<InputNumber>` 和缓冲 `Request::json` 可读取尾零、负整数、`u64::MAX` 和 `1e400`，并拒绝 JSON 字符串。精确 Decimal 与路由键预算回归通过。三语文档同步。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/raw-input-number-v030-final.log`。
 
 实现提交 `51a8dbac325c094a36594919868b6e4873a6267a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 类型化数据库 JSON 数值
+
+基于 OpenRust `63656e37268a06560ea61772800111aea8d4342e` 对照 `20df5f7f`。类型化 `query!` 的 `database::Json<T>` 与 JSON 派生使用已验证的 JSON 原文绑定参数，读回时按目标类型解码数据库返回的 JSON。投影到 `serde_json::Value` 时仍遵循 Serde 的数值范围，数据库原生 JSON 列也有各自的数值表示。原生 PostgreSQL 的位置参数保留原始编码错误。完整请求输入树和视图消费者继续核对。
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test database_neutral_json --test validation_json_projection`。实际 HTTP 投影测试通过。随后用 `REQUIRE_MYSQL=1` 和 `REQUIRE_POSTGRES=1` 对隔离 Docker 数据库重跑 4 项，全部通过。SQLite TEXT 和 PostgreSQL 18 JSONB 写读保留 `9007199254740993.2500`，MySQL 8.4 JSON 写读保留 `18446744073709551615`。独立 PostgreSQL Artisan 使用无名预备语句路径，验证 JSON 数值读写、SQL NULL 和序列化失败后事务仍可查询。三语内容检查和 `git diff --check` 通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/raw-database-json-v030`。
 
 ## 应用骨架发布差异
 
