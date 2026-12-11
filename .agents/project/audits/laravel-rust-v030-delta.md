@@ -958,6 +958,8 @@ WSL2 Linux x86_64、Rust 1.95.0，通过构建守卫执行 `cargo test --locked 
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --features inertia --test inertia_http --test inertia_props --test inertia_navigation`，18 项通过。框架 HTTP 消费者核对首访 HTML、局部 JSON 的实际属性和普通响应不触发回调。三语前端文档构建和 `/`、`/docs/` 的 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/inertia-page-observer-v030-{build,docs}.log`。
 
+实现提交 `ac01033c1a140f180a0a3515772ac2a5baee3152` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
