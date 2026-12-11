@@ -181,6 +181,8 @@ PgBouncer 实测通过类型化整数空值、精确小数、`bind_visible`、�
 
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers --test testing_postgres_slots`。Docker PostgreSQL 18 的同一会话复用 `integer` 和 `bigint` 两个语句，在超过设定容量后保留最近使用的语句。原生及 SQLx 两条路径都通过增列改投影、`DEALLOCATE ALL`、事务错误及回滚恢复验证。独立 Artisan `db:neutral-identifiers` 以 URL 选择原生驱动，通过类型化 NULL、地址参数和真实查询。SQLite、Docker MySQL 及 PostgreSQL 测试槽回归通过。PgBouncer 模拟预备、pgvector 和 MariaDB 向量入口本轮未配置。三语文档构建及两种部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-native-cache-v030-`。
 
+实现提交 `aa75b10c1ddb362e1dade498e8f4986d630852c1` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。
