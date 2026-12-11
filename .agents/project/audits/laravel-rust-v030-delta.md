@@ -588,6 +588,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 上游同一提交的固定测试事务失效计划回归仍待核对。当前 `QueryPhysical::Scoped` 仅允许 PostgreSQL 的预备数据语句，上游用例的事务内 `ALTER TABLE` 需要先处理该入口差异。MariaDB 空向量参数与多义绑定的类型推断仍待核对。
 
+验收提交 `69464bd7fd42bd5730b1ddb6f57592ea0ab38891` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。三语站点构建与根路径和 `/docs/` 的 6 项浏览器检查通过。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
