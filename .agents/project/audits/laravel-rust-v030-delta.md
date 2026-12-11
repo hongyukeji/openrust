@@ -249,6 +249,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫编译 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫编译 `testing_sqlite_slots`、`testing_refresh_database` 和 `database_pool_health`。原生及 SQLx 各通过 14 项。覆盖槽位复用、按快照和迁移指纹重建、并发分槽、提前解析的独占连接、子进程终止后的回滚及回收。实际 HTTP 和 Artisan 覆盖独立数据库文件、默认与显式播种、失败和取消。连接池验证文件连接超期置换、内存数据保留及初始化顺序。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-lifecycle-v030-`。
 
+验收提交 `73f0f6f8380e507242058edd3d32cbec255cb86a` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。
