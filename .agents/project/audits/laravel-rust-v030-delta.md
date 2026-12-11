@@ -878,6 +878,8 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --lo
 
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --no-fail-fast --locked --offline -p openrust-framework --test decimal_validation --test typed_json --test typed_nested_validation --test typed_query --test typed_request_validation --test validation_json_projection --test validation_password_input`。29 项通过，实际 HTTP 覆盖稀疏列表排序、多个错误的提交键、带别名的精确数字、自定义 Serde 字段在兄弟字段失败后的独立重读，以及同一份 JSON 中的 Decimal 保真和密码脱敏。三语内容检查、站点构建和 6 个浏览器页面通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/json-indexed-v030`。端到端性能测量继续跟踪。
 
+实现提交 `6f3108e786dee82a9b424ddcf67b01e894072a66` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
