@@ -678,6 +678,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test exception_rendering --test vite_facade --no-run`，经构建守卫运行两套共 20 项测试。实际 HTTP 验证带引号和尖括号的 nonce 转义、后续请求省略 nonce、JSON 协商及应用状态模板优先级。Vite 回归也覆盖 Artisan 和并行 HTTP 请求状态。三语站点构建及根路径和 `/docs/` 下的 6 项浏览器页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/exception-csp-v030`。
 
+实现提交 `777034e5d6d8755505b7a4b56c32434038651971` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ### 响应传输访问日志
 
 以 `4d748303843385dcd1d0d79b9b08321f4dd39904` 为核对基准。上游 `0c56f955` 在原有传输访问日志中优先采用正文的精确大小，再读取 `Content-Length`，累计正文帧字节数。HEAD、零字节、1xx、204 和 304 当即采用响应状态。已交付全部声明字节、正常到达 EOF 或服务端正文错误也采用响应状态，传输提前取消记为 499。
