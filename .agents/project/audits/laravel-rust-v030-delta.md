@@ -480,6 +480,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫下各运行一次 `cargo test --l
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test request_input --test decimal_validation --test validated_input_tutorial`，53 项通过。实际 TCP 请求验证嵌套数组、重复键覆盖、超范围 `1e400`、带引号数字、查询文本、显式字段更新与序列化回写。上传合并、请求限额、类型化 Decimal 与验证输入教程用例通过。三语请求页、升级指南的内容检查及 `git diff --check` 通过。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/exact-request-tree-v030.log`。
 
+实现提交 `67ae3ce81e8b0c82dc858d79324bacb672ebcd0a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
