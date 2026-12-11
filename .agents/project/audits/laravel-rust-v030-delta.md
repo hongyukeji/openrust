@@ -862,6 +862,8 @@ Windows x86_64 和 WSL2 Linux x86_64 均用 Rust 1.95.0 运行路径解析测试
 
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test validation_password_input --test typed_request_validation --test typed_nested_validation`。共 19 项通过，覆盖真实 HTTP 密码脱敏、旧输入、动态规则、嵌套字段、序列下标和失败重读。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/input-trace-v030.log`。
 
+实现提交 `41ad732a0d2811c6aea501f7ad8e6984e1d65927` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
