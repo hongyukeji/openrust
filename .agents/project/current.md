@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-12，SQLite 的两条 Rust 封装已在同一个底层库上通过共享数据库文件及实际 Artisan 回归。WAL 初始化的并发重连修复通过 20 次定向验证。下一步接入生产原生连接。 [SQLite 验收](audits/laravel-rust-v030-delta.md#sqlite-共用底层库及-wal-初始化)
+
 2026-12-12，PostgreSQL 已默认使用原生驱动。真实 HTTP、Artisan 与 PgBouncer 验证跨批游标、交错读写及事务池无名语句。SQLx 专用调用可使用显式配置的具名连接。数据库公开接口迁移和其他驱动继续推进。 [默认驱动验收](audits/laravel-rust-v030-delta.md#postgresql-默认原生驱动)
 
 2026-12-12，PostgreSQL 原生与 SQLx 连接均已通过 Artisan 建库、快照导出、账本恢复及业务行排除验收，原生直连端点和归档恢复也已实测。 [迁移建库和快照验收](audits/laravel-rust-v030-delta.md#postgresql-原生迁移建库和快照)

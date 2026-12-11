@@ -7,7 +7,7 @@ use sqlx_core::executor::Executor;
 use sqlx_core::sql_str::AssertSqlSafe;
 use std::fmt::Write;
 use std::str::FromStr;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use url::Url;
 
 impl ConnectOptions for SqliteConnectOptions {
@@ -35,8 +35,7 @@ impl ConnectOptions for SqliteConnectOptions {
     {
         let mut conn = SqliteConnection::establish(self).await?;
 
-        // Execute PRAGMAs
-        conn.execute(AssertSqlSafe(self.pragma_string())).await?;
+        self.apply_pragmas(&mut conn).await?;
 
         if !self.collations.is_empty() {
             let mut locked = conn.lock_handle().await?;
@@ -68,6 +67,48 @@ impl ConnectOptions for SqliteConnectOptions {
 }
 
 impl SqliteConnectOptions {
+    async fn apply_pragmas(&self, conn: &mut SqliteConnection) -> Result<(), Error> {
+        let mut batch = String::new();
+        for (key, value) in &self.pragmas {
+            let Some(value) = value else { continue };
+            if key == "journal_mode"
+                && (value.eq_ignore_ascii_case("wal") || value.eq_ignore_ascii_case("'wal'"))
+                && !self.busy_timeout.is_zero()
+            {
+                if !batch.is_empty() {
+                    conn.execute(AssertSqlSafe(std::mem::take(&mut batch)))
+                        .await?;
+                }
+                // 并发打开文件时，切换到 WAL 可能在调用 SQLite 的忙碌处理器前返回。
+                let sql = format!("PRAGMA journal_mode = {value}");
+                let started = Instant::now();
+                let mut result = conn.execute(AssertSqlSafe(sql.as_str())).await;
+                while matches!(&result, Err(Error::Database(error)) if error.code().as_deref() == Some("5"))
+                {
+                    let remaining = self.busy_timeout.saturating_sub(started.elapsed());
+                    if remaining.is_zero() {
+                        break;
+                    }
+                    let retry = async {
+                        sqlx_core::rt::sleep(Duration::from_millis(5)).await;
+                        conn.execute(AssertSqlSafe(sql.as_str())).await
+                    };
+                    let Ok(retried) = sqlx_core::rt::timeout(remaining, retry).await else {
+                        break;
+                    };
+                    result = retried;
+                }
+                result?;
+            } else {
+                write!(batch, "PRAGMA {key} = {value}; ").ok();
+            }
+        }
+        if !batch.is_empty() {
+            conn.execute(AssertSqlSafe(batch)).await?;
+        }
+        Ok(())
+    }
+
     /// Collect all `PRAMGA` commands into a single string
     pub(crate) fn pragma_string(&self) -> String {
         let mut string = String::new();

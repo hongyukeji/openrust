@@ -225,6 +225,14 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫编译 8 套框架测试并执行�
 
 实现提交 `705e1039c189578d6ee972e43eb9198d5ee471e4` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### SQLite 共用底层库及 WAL 初始化
+
+以 OpenRust `ff3536d849cc10a6fbe9277d7fa37732280028bf` 为实现基点。固定 Laravel Rust 使用 `rusqlite` 0.43.0。工作区将 SQLx SQLite 和框架的 `rusqlite` 测试消费者锁定到同一个 `libsqlite3-sys` 0.40.0，内置 SQLite 3.54.1。生产原生驱动接线继续推进。 [固定上游依赖](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/Cargo.toml)
+
+并发重连在旧锁文件也能复现。新底层库候选在修复前的 20 次验证中有 5 次收到 `SQLITE_BUSY`。现有 SQLx 连接将 WAL 初始化语句单独执行，在配置的忙等待期限内重试该错误，并保持其他初始化 PRAGMA 的配置顺序。修复后的 20 次定向重连全部通过。
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫编译根应用的 `migrations` 和框架的 `database_sql` 测试。依赖树显示单一 SQLite 链接库。两种 Rust 封装写入同一个 SQLite 文件并互相读回，查询的版本一致。16 项框架测试以及 4 项实际 Artisan 迁移测试通过，覆盖 HTTP、建库授权、账本原子性、Schema 导出和恢复。三语站点构建及两种部署路径的 6 项浏览器检查通过。验收前持锁回收旧测试二进制，WSL 构建卷从 232440 KiB 可用升至 4089952 KiB。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-engine-v030-`。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。

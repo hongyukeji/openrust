@@ -321,6 +321,55 @@ async fn sqlite_uses_default_file_and_rejects_bad_connections_and_driver_errors(
 }
 
 #[tokio::test]
+async fn sqlite_framework_and_rusqlite_share_the_bundled_engine() {
+    let root = Root::new();
+    let path = root.0.join("database/native-engine.sqlite");
+    let native = rusqlite::Connection::open(&path).unwrap();
+    native
+        .execute_batch(
+            "create table engine_probe (id integer primary key, title text);
+             insert into engine_probe values (1, 'native');",
+        )
+        .unwrap();
+
+    let databases = manager(
+        &root,
+        json!({
+            "default": "sqlite",
+            "connections": {"sqlite": {"driver": "sqlite", "database": path}}
+        }),
+    );
+    let connection = databases.connection(None).unwrap();
+    assert_eq!(
+        connection
+            .scalar("select sqlite_version()", &[])
+            .await
+            .unwrap(),
+        rusqlite::version().into()
+    );
+    assert_eq!(
+        connection
+            .scalar("select title from engine_probe where id = 1", &[])
+            .await
+            .unwrap(),
+        "native".into()
+    );
+    connection
+        .insert(
+            "insert into engine_probe values (?, ?)",
+            &[2.into(), "framework".into()],
+        )
+        .await
+        .unwrap();
+    let title: String = native
+        .query_row("select title from engine_probe where id = 2", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(title, "framework");
+}
+
+#[tokio::test]
 async fn sqlite_connection_applies_url_and_default_pragmas() {
     let root = Root::new();
     let databases = manager(
@@ -3346,8 +3395,11 @@ async fn sqlite_reconnect_reloads_pools_and_purge_replaces_the_logical_connectio
         connection.scalar("PRAGMA user_version", &[]),
         reconnected.scalar("PRAGMA user_version", &[]),
     );
-    assert_eq!(a.unwrap(), 0.into());
-    assert_eq!(b.unwrap(), 0.into());
+    let version = |result: Result<Value, DatabaseError>| {
+        result.unwrap_or_else(|error| panic!("{error}: {:?}", std::error::Error::source(&error)))
+    };
+    assert_eq!(version(a), 0.into());
+    assert_eq!(version(b), 0.into());
     assert_eq!(
         active.scalar("PRAGMA user_version", &[]).await.unwrap(),
         19.into()
