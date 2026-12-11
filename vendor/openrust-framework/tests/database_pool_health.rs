@@ -362,6 +362,55 @@ async fn sqlite_memory_pool_keeps_its_data_past_configured_lifetime() -> Databas
 }
 
 #[tokio::test]
+async fn sqlite_memory_pool_reuses_session_after_abandoned_work() -> DatabaseResult<()> {
+    let directory = tempfile::tempdir().unwrap();
+    let connection = lifetime_connection(
+        json!({
+            "driver": "sqlite",
+            "database": ":memory:",
+            "acquire_timeout": 2,
+            "native_driver": sqlite_native_driver()
+        }),
+        directory.path(),
+    )?;
+    connection
+        .unprepared("create table items (id integer); insert into items values (1)")
+        .await?;
+    let mut rows = connection.cursor(
+        "with recursive sequence(n) as (values (1) union all select n + 1 from sequence where n < 10000) select n from sequence",
+        &[],
+    );
+    assert!(
+        futures_util::TryStreamExt::try_next(&mut rows)
+            .await?
+            .is_some()
+    );
+    drop(rows);
+    assert_eq!(
+        connection
+            .query("select id from items")
+            .scalar::<i64>()
+            .await?,
+        Some(1)
+    );
+
+    let mut transaction = connection.begin_transaction().await?;
+    transaction
+        .query("insert into items values (2)")
+        .statement()
+        .await?;
+    drop(transaction);
+    assert_eq!(
+        connection
+            .query("select count(*) from items")
+            .scalar::<i64>()
+            .await?,
+        Some(1)
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn sqlite_file_pool_reopens_after_max_lifetime() -> DatabaseResult<()> {
     let directory = tempfile::tempdir().unwrap();
     let connection = lifetime_connection(

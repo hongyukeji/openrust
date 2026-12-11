@@ -174,6 +174,20 @@ impl Pool {
         let _sessions = self.0.sessions.write().await;
     }
 
+    fn recycle(&self, session: Session) {
+        let mut idle = self
+            .0
+            .idle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !self.0.permits.is_closed() && !session.jobs.is_closed() {
+            idle.push(Idle {
+                since: Instant::now(),
+                session,
+            });
+        }
+    }
+
     pub(super) async fn acquire(&self) -> DatabaseResult<Lease> {
         self.0.reaper.call_once(|| {
             if let Some(limit) = [self.0.lifetime.idle_timeout, self.0.lifetime.max_lifetime]
@@ -217,7 +231,7 @@ impl Pool {
             Ok(Lease {
                 session: Some(session),
                 pool: self.clone(),
-                _permit: permit,
+                permit: Some(permit),
                 depth: 0,
                 dirty: false,
                 retire: false,
@@ -245,7 +259,7 @@ async fn reap(pool: Weak<PoolState>, interval: Duration) {
 pub(super) struct Lease {
     session: Option<Session>,
     pool: Pool,
-    _permit: OwnedSemaphorePermit,
+    permit: Option<OwnedSemaphorePermit>,
     pub(super) depth: usize,
     pub(super) dirty: bool,
     pub(super) retire: bool,
@@ -259,25 +273,26 @@ impl Drop for Lease {
         if self.dirty {
             session.interrupt.interrupt();
         }
-        if self.retire
-            || self.dirty
-            || self.depth != 0
-            || !session.autocommit.load(Ordering::Acquire)
-        {
+        if self.retire || self.pool.0.permits.is_closed() {
             return;
         }
-        let mut idle = self
-            .pool
-            .0
-            .idle
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !self.pool.0.permits.is_closed() && !session.jobs.is_closed() {
-            idle.push(Idle {
-                since: Instant::now(),
-                session,
-            });
+        if !self.dirty && self.depth == 0 && session.autocommit.load(Ordering::Acquire) {
+            self.pool.recycle(session);
+            return;
         }
+
+        // 排在已取消的操作之后清理事务，归还会话后再释放连接槽。
+        let permit = self.permit.take();
+        let pool = self.pool.clone();
+        let jobs = session.jobs.clone();
+        let _ = jobs.send(Box::new(move |connection, state| {
+            if !connection.is_autocommit() && connection.execute_batch("ROLLBACK").is_err() {
+                return;
+            }
+            state.store(true, Ordering::Release);
+            pool.recycle(session);
+            drop(permit);
+        }));
     }
 }
 

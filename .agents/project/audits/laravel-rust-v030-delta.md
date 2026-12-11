@@ -251,6 +251,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫编译 `testing_sqlite_slots`、`t
 
 验收提交 `73f0f6f8380e507242058edd3d32cbec255cb86a` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### SQLite 游标取消与事务回收
+
+以 OpenRust `42d52c81b9e4ddd244ac16fa07118fea0cfa16e7` 为基点。通过公开 `Connection::cursor` 读取一行后提前释放游标，原生驱动此前会丢弃整个物理连接，下一次查询无法访问原有的内存表。同一用例在 SQLx 路径通过。原生驱动现在保有连接槽，在工作线程上依次完成中止后的清理与未提交事务的回滚，再将健康会话归还连接池。验收用例同时核对已提交行续存和未提交写入回滚。
+
+WSL2 Linux x86_64、Rust 1.95.0。通过构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_pool_health --test testing_sqlite_slots --test testing_refresh_database --no-run`。以 `DB_SQLITE_NATIVE_DRIVER=true` 和 `false` 分别运行四项 SQLite 连接池回归、五项文件测试槽回归和六项刷新数据库回归，各通过 15 项，覆盖真实 HTTP、Artisan、失败及取消路径。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-cancel-v030-`。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。

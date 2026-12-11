@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-12，原生 SQLite 提前释放游标或放弃事务后可继续使用内存数据库。原生与 SQLx 各通过 15 项连接池、测试槽和数据库刷新回归。 [取消与回收验收](audits/laravel-rust-v030-delta.md#sqlite-游标取消与事务回收)
+
 2026-12-12，SQLite 原生和 SQLx 均通过测试槽回收、进程终止回滚、HTTP／Artisan 播种和连接池生命周期验收。默认驱动切换继续推进。 [测试槽和连接池验收](audits/laravel-rust-v030-delta.md#sqlite-测试槽与连接池生命周期)
 
 2026-12-12，SQLite 原生连接已接入生产配置并通过真实 HTTP、独立 Artisan、并发任务账本和 Schema 快照验收。 [原生连接验收](audits/laravel-rust-v030-delta.md#sqlite-原生连接)
