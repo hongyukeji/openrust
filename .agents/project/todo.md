@@ -170,7 +170,7 @@ URL 域名空标签已通过真实 HTTP、经典规则及字符串助手回归�
 
 ### 3. LR-03 数据库、模型、Redis 与搜索
 
-直接子关系存在和最值投影已通过三库单条 SQL 验收。仍需核对连接表存在投影及 `load_exists`、`load_min`、`load_max` 的对应相关子查询。 [关系聚合验收](audits/laravel-rust-v030-delta.md#直接子关系的聚合投影)
+直接子关系、连接表存在投影及 `load_exists`、`load_min`、`load_max` 的相关子查询已通过三库、HTTP、独立 Artisan 和三语文档验收。 [关系聚合验收](audits/laravel-rust-v030-delta.md#连接表存在投影和独立加载)
 
 PostgreSQL 混合文本与全文搜索已验证 GIN 执行计划及真实 HTTP 的模型筛选、去重与分页，SQLite 和 MySQL 搜索回归通过。 [混合文本搜索验收](audits/laravel-rust-v030-delta.md#postgresql-混合文本搜索)
 

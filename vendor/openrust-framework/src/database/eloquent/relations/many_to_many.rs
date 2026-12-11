@@ -519,6 +519,16 @@ impl<D: NestedRelation> NestedRelation for ManyToMany<D> {
         self.0.aggregate_source(parents)
     }
 
+    fn __aggregate_subquery(
+        &self,
+        connection: &crate::database::Connection,
+        parent_table: &str,
+        operation: super::super::RelationAggregate<'_>,
+    ) -> DatabaseResult<Option<crate::database::query::Builder<'static>>> {
+        self.descriptor()
+            .__aggregate_subquery(connection, parent_table, operation)
+    }
+
     fn resolve_route_child<'a>(
         &'a self,
         parent: &'a Self::Parent,

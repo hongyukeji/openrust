@@ -985,7 +985,9 @@ The framework reads the parents first and groups related rows by their matching 
 
 Use `with_sum`, `with_avg`, `with_min`, and `with_max` with a relation method and a typed column. The results are model attributes such as `posts_sum_score` and `posts_max_published`. A sum is zero when there are no matching values. An average, minimum, or maximum is `Null` in that case. Integer sums are `i64`, averages are `f64`, and decimal sums use the model's decimal serialization. The related records remain available for a separate load.
 
-On the same connection, direct child relations can compute `with_exists`, `with_min` and `with_max` in the parent query. An explicit parent `select` retains its selected columns and adds the aggregate attributes.
+On the same connection, direct child relations can compute `with_exists`, `with_min`, and `with_max` in the parent query. `with_exists` can also use that query for many-to-many and through relations. An explicit parent `select` retains its selected columns and adds the aggregate attributes.
+
+After retrieving the parent models, `load_exists`, `load_min`, and `load_max` can query by a single relation key or batch several keys on the same connection. Cross-connection relations and query shapes that require grouping use the grouped loader.
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Collection};

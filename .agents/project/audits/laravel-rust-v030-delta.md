@@ -77,7 +77,7 @@
 | [`b8ed4bca`](https://github.com/laravel/rust-framework/commit/b8ed4bcabe1ff9c7cfb9b8f6760c39eb194c0f09) | Join grouped max or min directly for of_many without row_number() | 三库定向已验收 | [关系分组选行](#关系分组选行)以分组极值连接筛选候选，并保留外层关系的投影与写入入口。 |
 | [`512142a3`](https://github.com/laravel/rust-framework/commit/512142a38d56bb38b58f08d9849696429bcfa57a) | Add PendingRequest::redact_url and redact Slack webhook URLs | HTTP 定向已验收 | [出站 HTTP URL 脱敏](#出站-http-url-脱敏)覆盖出站事件、请求记录和 Slack 投递。 |
 | [`4c896dff`](https://github.com/laravel/rust-framework/commit/4c896dffdbdc54f56064eaf9bb067bbc2610336d) | Run a job the worker reserves as it stops | 本地 Worker 消费者已验收 | [数据库领取](#worker-关停时的数据库领取)、[Redis 领取](#worker-关停时的-redis-领取)、[SQS 与 Cloud Agent 领取](#worker-关停时的-sqs-与-cloud-agent-领取)、[Beanstalkd、故障转移和自定义领取](#worker-关停时的-beanstalkd故障转移和自定义领取)均有消费者证据。发布环境继续验收。 |
-| [`e4fc068e`](https://github.com/laravel/rust-framework/commit/e4fc068eb7d8ba1f5e0b851acd5fad854f0b7927) | Inline correlated subqueries for with_exists, with_max, and with_min | 直接子关系已通过三库验收 | [直接子关系的聚合投影](#直接子关系的聚合投影)。连接表存在投影及独立加载的对应 SQL 仍需对齐。 |
+| [`e4fc068e`](https://github.com/laravel/rust-framework/commit/e4fc068eb7d8ba1f5e0b851acd5fad854f0b7927) | Inline correlated subqueries for with_exists, with_max, and with_min | WSL2 三库定向已验收 | [直接子关系的聚合投影](#直接子关系的聚合投影)与[连接表存在投影和独立加载](#连接表存在投影和独立加载)。 |
 | [`d609a97c`](https://github.com/laravel/rust-framework/commit/d609a97cc6bb2977479cc0298a2c53b45630e61e) | Cleanliness and readability pass across the framework (#944) | 待核对 |  |
 | [`2c76f273`](https://github.com/laravel/rust-framework/commit/2c76f27360ce704e4f8b3064e70b8c52d8a9038e) | Replace sqlx with direct tokio-postgres, mysql_async, and rusqlite drivers (#956) | 缺实现 | 已定位公开 SQLx 消费者、迁移适配与三库连接入口。见[数据库接口迁移影响](#数据库接口迁移影响)。 |
 | [`73866f46`](https://github.com/laravel/rust-framework/commit/73866f4691b22aa61cc416da8e9a5d6c9fc8a580) | Polish internal database driver layer (#960) | 待核对 |  |
@@ -919,6 +919,12 @@ Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openr
 Rust 1.95.0／WSL2 Linux x86_64 执行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager`。SQLite、本机 Docker PostgreSQL 与 MySQL 共 11 项通过，含实际 SQLite HTTP 及独立 PostgreSQL Artisan。查询日志确认显式父投影的三个聚合由单条 SQL 返回，MySQL 两个最值子查询使用 `LIMIT 1`，正常和缺失关联值均经模型读回。三语内容检查、站点构建和六个浏览器入口通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/rel-aggregate-v030`。
 
 实现提交 `429abaebc8a11e44ae3b4c32fc8634c61352c18a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 连接表存在投影和独立加载
+
+基于 `a5e22967876ce151875061f36006242fd35e6b64` 对照 `e4fc068e`。同连接的多对多和穿透关系可使用父查询内的相关 `EXISTS`，并保留中间表筛选和关系作用域。独立 `load_exists`、`load_min`、`load_max` 按一个有效关系键直接查询，多个键从父表分批关联查询。内存中的父键未在父表匹配时补充分组查询。跨连接、选行关系、连接表最值和其他需要分组的聚合继续使用分组加载。
+
+Rust 1.95.0 下由构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager`，11 项通过。SQLite、Docker MySQL 和 PostgreSQL 的查询日志证明连接表存在投影共用一条父查询、单键存在读取最多一行、多键最小值使用相关子查询，同时核对空关系结果。SQLite TCP HTTP 消费者核对多对多和穿透存在值，以及集合最小值。PostgreSQL 独立 Artisan 进程执行同一模型契约。英文、简体中文、繁体中文关系页在 `/` 和 `/docs/` 构建并通过浏览器核对。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/rel-aggregate-load-v030-{build,docker,docs}.log`。
 
 ## 应用骨架发布差异
 

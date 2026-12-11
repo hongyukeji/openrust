@@ -3464,16 +3464,11 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             None => query,
         })
     }
-}
-
-impl<P: Model, R: Model> super::NestedRelation for BelongsToMany<P, R> {
-    type Related = R;
-
-    fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<super::RelationCountQuery> {
-        let connection = self.keys.eager_connection(parents)?;
-        let query = self
-            .keys
-            .configure(self.keys.eager_query_on(&connection, None))?;
+    fn aggregate_query(
+        &self,
+        query: Builder<'static, R>,
+    ) -> DatabaseResult<super::RelationCountQuery> {
+        let query = self.keys.configure(query)?;
         let related = query.qualify_column(self.keys.related);
         let pivot_related = format!("{}.{}", self.pivot.table, self.pivot.related);
         let pivot_foreign = format!("{}.{}", self.pivot.table, self.pivot.foreign);
@@ -3485,7 +3480,33 @@ impl<P: Model, R: Model> super::NestedRelation for BelongsToMany<P, R> {
             self.apply_pivot_query(query),
             self.keys.parent,
             pivot_foreign,
-        ))
+        )
+        .correlated(super::relation::Correlation::Exists))
+    }
+}
+
+impl<P: Model, R: Model> super::NestedRelation for BelongsToMany<P, R> {
+    type Related = R;
+
+    fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<super::RelationCountQuery> {
+        let connection = self.keys.eager_connection(parents)?;
+        self.aggregate_query(self.keys.eager_query_on(&connection, None))
+    }
+
+    fn __aggregate_subquery(
+        &self,
+        connection: &Connection,
+        parent_table: &str,
+        operation: super::super::RelationAggregate<'_>,
+    ) -> DatabaseResult<Option<query::Builder<'static>>> {
+        if !matches!(operation, super::super::RelationAggregate::Exists)
+            || parent_table == self.pivot.table
+            || !self.keys.can_correlate_on(connection)?
+        {
+            return Ok(None);
+        }
+        self.aggregate_query(self.keys.correlated_builder(connection, parent_table))?
+            .into_subquery(connection, parent_table, operation)
     }
 
     fn resolve_route_child<'a>(

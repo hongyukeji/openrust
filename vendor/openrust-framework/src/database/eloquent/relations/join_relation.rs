@@ -531,6 +531,20 @@ where
         self.relation.aggregate_source(parents)
     }
 
+    fn __aggregate_subquery(
+        &self,
+        connection: &crate::database::Connection,
+        parent_table: &str,
+        operation: super::super::RelationAggregate<'_>,
+    ) -> DatabaseResult<Option<crate::database::query::Builder<'static>>> {
+        super::NestedRelation::__aggregate_subquery(
+            &self.relation,
+            connection,
+            parent_table,
+            operation,
+        )
+    }
+
     fn resolve_route_child<'a>(
         &'a self,
         parent: &'a P,

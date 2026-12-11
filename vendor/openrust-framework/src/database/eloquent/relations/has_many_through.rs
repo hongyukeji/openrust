@@ -1046,20 +1046,60 @@ impl<P: Model, I: Model, R: Model> ExistenceRelation for HasManyThrough<P, I, R>
     }
 }
 
+impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
+    fn aggregate_query(
+        &self,
+        query: Builder<'static, R>,
+        parent_table: Option<&str>,
+        connection: &Connection,
+    ) -> DatabaseResult<super::RelationCountQuery> {
+        let query = self.configure_related(query)?;
+        let join = self.join(&query, parent_table, connection)?;
+        let query = self.select_one(query, &join, connection)?;
+        let key = join.match_key.clone();
+        let source =
+            super::RelationCountQuery::new(join.apply(query.scoped()?.0)?, self.keys.parent, key);
+        Ok(if self.selection.is_none() {
+            source.correlated(super::relation::Correlation::Exists)
+        } else {
+            source
+        })
+    }
+}
+
 impl<P: Model, I: Model, R: Model> super::NestedRelation for HasManyThrough<P, I, R> {
     type Related = R;
 
     fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<super::RelationCountQuery> {
         let connection = self.keys.eager_connection(parents)?;
-        let query = self.configure_related(self.keys.eager_query_on(&connection, None))?;
-        let join = self.join(&query, None, &connection)?;
-        let query = self.select_one(query, &join, &connection)?;
-        let key = join.match_key.clone();
-        Ok(super::RelationCountQuery::new(
-            join.apply(query.scoped()?.0)?,
-            self.keys.parent,
-            key,
-        ))
+        self.aggregate_query(
+            self.keys.eager_query_on(&connection, None),
+            None,
+            &connection,
+        )
+    }
+
+    fn __aggregate_subquery(
+        &self,
+        connection: &Connection,
+        parent_table: &str,
+        operation: super::super::RelationAggregate<'_>,
+    ) -> DatabaseResult<Option<query::Builder<'static>>> {
+        if !matches!(operation, super::super::RelationAggregate::Exists)
+            || self.selection.is_some()
+            || I::metadata()
+                .connection
+                .is_some_and(|name| name != connection.get_name())
+            || !self.keys.can_correlate_on(connection)?
+        {
+            return Ok(None);
+        }
+        self.aggregate_query(
+            self.keys.correlated_builder(connection, parent_table),
+            Some(parent_table),
+            connection,
+        )?
+        .into_subquery(connection, parent_table, operation)
     }
 
     fn resolve_route_child<'a>(

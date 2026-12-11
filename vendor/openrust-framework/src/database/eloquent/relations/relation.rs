@@ -186,6 +186,14 @@ pub struct RelationCountQuery {
     query: query::Builder<'static>,
     parent_key: &'static str,
     related_key: String,
+    correlation: Correlation,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Correlation {
+    Grouped,
+    Exists,
+    Direct,
 }
 
 impl RelationCountQuery {
@@ -198,37 +206,151 @@ impl RelationCountQuery {
             query,
             parent_key,
             related_key,
+            correlation: Correlation::Grouped,
         }
     }
 
-    pub(in crate::database::eloquent) async fn get<P: Model>(
+    pub(super) fn correlated(mut self, correlation: Correlation) -> Self {
+        self.correlation = correlation;
+        self
+    }
+
+    pub(super) fn into_subquery(
         self,
+        connection: &Connection,
+        parent_table: &str,
+        operation: RelationAggregate<'_>,
+    ) -> DatabaseResult<Option<query::Builder<'static>>> {
+        if !self.can_correlate(operation) {
+            return Ok(None);
+        }
+        let parent = format!("{parent_table}.{}", self.parent_key);
+        let query =
+            self.query
+                .relation_aggregate_source()
+                .where_column(&self.related_key, "=", &parent);
+        correlated_projection(query, connection, &self.related_key, operation).map(Some)
+    }
+
+    fn can_correlate(&self, operation: RelationAggregate<'_>) -> bool {
+        self.query.supports_correlated_aggregate()
+            && match (self.correlation, operation) {
+                (Correlation::Direct | Correlation::Exists, RelationAggregate::Exists) => true,
+                (Correlation::Direct, RelationAggregate::Min(_) | RelationAggregate::Max(_)) => {
+                    !self.query.has_relation_aggregate_joins()
+                }
+                _ => false,
+            }
+    }
+
+    pub(in crate::database::eloquent) async fn get<P: Model>(
+        mut self,
         parents: &[&P],
         projection: crate::database::eloquent::column_aggregate::AggregateProjection,
         mut transaction: Option<&mut Transaction>,
     ) -> DatabaseResult<Vec<Value>> {
         let keys = ParentKeys::new(parents, self.parent_key)?;
         let mut values = HashMap::new();
+        let connection = self.query.bind_connection()?;
+        let mut remaining = keys.bindings;
+        if projection.table.is_none()
+            && self.can_correlate(projection.operation)
+            && let Some(first) = parents.first()
+        {
+            let table = first.get_table();
+            let mut same_source = true;
+            for parent in parents {
+                same_source &= parent.get_table() == table
+                    && connection.same_query_source(&parent.get_connection()?);
+            }
+            if same_source && let [key] = remaining.as_slice() {
+                let query = self
+                    .query
+                    .eager_snapshot(Some(&connection))
+                    .relation_aggregate_source()
+                    .r#where(&self.related_key, "=", key.clone());
+                let mut query = correlated_projection(
+                    query,
+                    &connection,
+                    &self.related_key,
+                    projection.operation,
+                )?;
+                let existence = matches!(projection.operation, RelationAggregate::Exists);
+                if existence {
+                    query = query.limit(1);
+                }
+                let rows = query
+                    .get_with_transaction(transaction.as_deref_mut())
+                    .await?;
+                let value = if existence {
+                    Value::from(!rows.is_empty())
+                } else {
+                    rows.first()
+                        .and_then(|row| row.get_at(0))
+                        .cloned()
+                        .unwrap_or(Value::Null)
+                };
+                let key = dictionary_key(Some(key))?
+                    .ok_or(DatabaseError::InvalidQuery("关系聚合查询缺少父模型键"))?;
+                values.insert(key, projection.decode(value)?);
+                remaining.clear();
+            } else if same_source {
+                let alias = std::iter::once("orm_relation_parent".to_owned())
+                    .chain((1..).map(|index| format!("orm_relation_parent_{index}")))
+                    .find(|alias| !self.query.uses_relation_qualifier(alias))
+                    .expect("关系查询只能使用有限数量的别名");
+                let qualified = format!("{alias}.{}", self.parent_key);
+                let mut related = correlated_projection(
+                    self.query
+                        .eager_snapshot(Some(&connection))
+                        .relation_aggregate_source()
+                        .where_column(&self.related_key, "=", &qualified),
+                    &connection,
+                    &self.related_key,
+                    projection.operation,
+                )?;
+                let owner = connection
+                    .table(format!("{table} as {alias}"))
+                    .select([query::col(&qualified).alias("orm_relation_key")]);
+                let owner = if self.parent_key == first.get_key_name() {
+                    owner
+                } else {
+                    owner.distinct()
+                };
+                let owner = if matches!(projection.operation, RelationAggregate::Exists) {
+                    owner.select_exists(&mut related, "orm_relation_value")?
+                } else {
+                    owner.add_select_sub(&mut related, "orm_relation_value")?
+                };
+                for batch in remaining.chunks(500) {
+                    let rows = owner
+                        .eager_snapshot(Some(&connection))
+                        .where_in(&qualified, batch.to_vec())
+                        .get_with_transaction(transaction.as_deref_mut())
+                        .await?;
+                    store_aggregate_rows(rows, projection, &mut values)?;
+                }
+                // 只在内存中存在的键仍按已加载模型的关系键聚合。
+                let mut missing = Vec::new();
+                for key in remaining {
+                    if dictionary_key(Some(&key))?.is_none_or(|key| !values.contains_key(&key)) {
+                        missing.push(key);
+                    }
+                }
+                remaining = missing;
+            }
+        }
         let aggregate = projection.expression(self.query.source_qualifier());
-        let mut query = self
+        let query = self
             .query
             .grouped_relation_aggregate(&self.related_key, aggregate);
-        let connection = query.bind_connection()?;
-        for batch in keys.bindings.chunks(500) {
+        for batch in remaining.chunks(500) {
             let rows = query
                 .eager_snapshot(Some(&connection))
                 .where_in(&self.related_key, batch.to_vec())
                 .get_with_transaction(transaction.as_deref_mut())
                 .await?;
-            for row in rows {
-                let key = dictionary_key(row.get("orm_relation_key"))?
-                    .ok_or(DatabaseError::InvalidQuery("关系聚合结果缺少分组键"))?;
-                let value = row
-                    .get("orm_relation_value")
-                    .cloned()
-                    .ok_or(DatabaseError::InvalidQuery("关系聚合结果缺少聚合列"))?;
-                values.insert(key, projection.decode(value)?);
-            }
+            store_aggregate_rows(rows, projection, &mut values)?;
         }
         let missing = projection.decode(Value::Null)?;
         Ok(keys
@@ -242,6 +364,56 @@ impl RelationCountQuery {
             })
             .collect())
     }
+}
+
+fn store_aggregate_rows(
+    rows: Vec<crate::database::Row>,
+    projection: crate::database::eloquent::column_aggregate::AggregateProjection,
+    values: &mut HashMap<Vec<u8>, Value>,
+) -> DatabaseResult<()> {
+    for row in rows {
+        let key = dictionary_key(row.get("orm_relation_key"))?
+            .ok_or(DatabaseError::InvalidQuery("关系聚合结果缺少分组键"))?;
+        let value = row
+            .get("orm_relation_value")
+            .cloned()
+            .ok_or(DatabaseError::InvalidQuery("关系聚合结果缺少聚合列"))?;
+        values.insert(key, projection.decode(value)?);
+    }
+    Ok(())
+}
+
+fn correlated_projection(
+    query: query::Builder<'static>,
+    connection: &Connection,
+    related: &str,
+    operation: RelationAggregate<'_>,
+) -> DatabaseResult<query::Builder<'static>> {
+    Ok(match operation {
+        RelationAggregate::Exists => query.select([query::Expression::new("1")]),
+        RelationAggregate::Max(column) | RelationAggregate::Min(column)
+            if matches!(connection.get_driver_name(), "mysql" | "mariadb") =>
+        {
+            let column = query
+                .source_qualifier()
+                .map_or_else(|| column.to_owned(), |table| format!("{table}.{column}"));
+            let direction = if matches!(operation, RelationAggregate::Max(_)) {
+                "desc"
+            } else {
+                "asc"
+            };
+            query
+                .select([column.clone()])
+                .where_not_null(&column)
+                .order_by_column(related, direction)
+                .order_by_column(&column, direction)
+                .limit(1)
+        }
+        _ => {
+            let (function, column) = operation.function();
+            query.select_related_aggregate(function, column)?
+        }
+    })
 }
 
 /// A typed relation whose related query accepts additional constraints.
@@ -692,28 +864,40 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
         ))
     }
 
-    pub(super) fn aggregate_subquery(
+    pub(super) fn direct_aggregate_source(
+        &self,
+        parents: &[&P],
+    ) -> DatabaseResult<RelationCountQuery> {
+        let source = self.aggregate_source(parents)?;
+        Ok(if self.selection.is_none() {
+            source.correlated(Correlation::Direct)
+        } else {
+            source
+        })
+    }
+
+    pub(super) fn can_correlate_on(&self, connection: &Connection) -> DatabaseResult<bool> {
+        self.validate_declared_bindings()?;
+        if self.selection.is_some()
+            || R::from_state(Default::default())
+                .resolve_connection_name()?
+                .is_some_and(|name| name != connection.get_name())
+        {
+            return Ok(false);
+        }
+        let Some(query) = &self.eager_query else {
+            return Ok(true);
+        };
+        Ok(query
+            .specified_eager_connection()?
+            .is_none_or(|related| related.same_query_source(connection)))
+    }
+
+    pub(super) fn correlated_builder(
         &self,
         connection: &Connection,
         parent_table: &str,
-        operation: RelationAggregate<'_>,
-    ) -> DatabaseResult<Option<query::Builder<'static>>> {
-        self.validate_declared_bindings()?;
-        let related_model = R::from_state(Default::default());
-        if self.selection.is_some()
-            || related_model
-                .resolve_connection_name()?
-                .is_some_and(|name| name != connection.get_name())
-            || self.eager_query.as_ref().map_or(Ok(false), |query| {
-                Ok::<_, DatabaseError>(
-                    query
-                        .specified_eager_connection()?
-                        .is_some_and(|related| !related.same_query_source(connection)),
-                )
-            })?
-        {
-            return Ok(None);
-        }
+    ) -> Builder<'static, R> {
         let mut query = self.eager_query_on(connection, None);
         if query.table_name() == parent_table {
             let alias = if parent_table == "orm_reserved_0" {
@@ -723,44 +907,23 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
             };
             query = query.alias_relation(alias);
         }
-        let query = self.configure(query)?;
-        let related = query.qualify_column(self.related);
-        let parent = format!("{parent_table}.{}", self.parent);
-        let scoped = query.scoped()?.0;
-        if !scoped.supports_correlated_aggregate() {
+        query
+    }
+
+    pub(super) fn aggregate_subquery(
+        &self,
+        connection: &Connection,
+        parent_table: &str,
+        operation: RelationAggregate<'_>,
+    ) -> DatabaseResult<Option<query::Builder<'static>>> {
+        if !self.can_correlate_on(connection)? {
             return Ok(None);
         }
-        let scoped = scoped
-            .relation_aggregate_source()
-            .where_column(&related, "=", &parent);
-        let selected = match operation {
-            RelationAggregate::Exists => scoped.select([query::Expression::new("1")]),
-            RelationAggregate::Max(column) | RelationAggregate::Min(column)
-                if matches!(connection.get_driver_name(), "mysql" | "mariadb") =>
-            {
-                let column = format!(
-                    "{}.{}",
-                    scoped.source_qualifier().unwrap_or(R::metadata().table),
-                    column
-                );
-                let direction = if matches!(operation, RelationAggregate::Max(_)) {
-                    "desc"
-                } else {
-                    "asc"
-                };
-                scoped
-                    .select([column.clone()])
-                    .where_not_null(&column)
-                    .order_by(&related)
-                    .order_by_column(&column, direction)
-                    .limit(1)
-            }
-            _ => {
-                let (function, column) = operation.function();
-                scoped.select_related_aggregate(function, column)?
-            }
-        };
-        Ok(Some(selected))
+        let query = self.configure(self.correlated_builder(connection, parent_table))?;
+        let related = query.qualify_column(self.related);
+        RelationCountQuery::new(query.scoped()?.0, self.parent, related)
+            .correlated(Correlation::Direct)
+            .into_subquery(connection, parent_table, operation)
     }
 
     pub fn batch_connection(&self, parents: &[&P]) -> DatabaseResult<Connection> {

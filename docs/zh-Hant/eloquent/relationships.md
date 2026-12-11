@@ -985,7 +985,9 @@ pub async fn authors_with_aggregates() -> DatabaseResult<Collection<Author>> {
 
 `with_sum`、`with_avg`、`with_min` 和 `with_max` 接受關聯方法和型別化欄位。結果可透過 `posts_sum_score`、`posts_max_published` 等模型屬性讀取。沒有符合的值時，總和為零，平均值和極值為 `Null`。整數總和為 `i64`，平均值為 `f64`，十進位總和沿用模型的十進位序列化。可繼續個別載入關聯記錄。
 
-在同一連線上，直接子關聯的 `with_exists`、`with_min` 和 `with_max` 可以在父模型查詢中計算。父模型明確使用 `select` 時，結果會在所選欄位之外加入聚合屬性。
+在同一連線上，直接子關聯的 `with_exists`、`with_min` 和 `with_max` 可以在父模型查詢中計算。多對多和穿越關聯的 `with_exists` 也可在該查詢中計算。父模型明確使用 `select` 時，結果會在所選欄位之外加入聚合屬性。
+
+取得父模型後，`load_exists`、`load_min` 和 `load_max` 可以在同一連線上按單一關聯鍵查詢，或批次查詢多個鍵。跨連線關聯及需要分組的查詢使用分組載入。
 
 ```rust
 use openrust::database::{DatabaseResult, eloquent::Collection};

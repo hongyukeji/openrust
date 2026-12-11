@@ -4,7 +4,7 @@
 
 ## 主线接手点
 
-2026-12-11，直接子关系的 `with_exists`、`with_min` 和 `with_max` 已通过单条 SQL、三库模型、HTTP、独立 Artisan 与三语验收。下一批核对连接表存在投影及独立加载。 [关系聚合验收](audits/laravel-rust-v030-delta.md#直接子关系的聚合投影)
+2026-12-11，直接子关系、连接表存在投影及按单键和多键的独立聚合加载已通过三库查询、HTTP、独立 Artisan 和三语文档验收。 [关系聚合验收](audits/laravel-rust-v030-delta.md#连接表存在投影和独立加载)
 
 2026-12-11，原生字符串的缩写单复数与重复空格换行已通过应用 HTTP、19 项字符串回归和三语文档验收。 [原生字符串验收](audits/laravel-rust-v030-delta.md#原生字符串的缩写与换行)
 

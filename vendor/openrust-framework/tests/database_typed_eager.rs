@@ -9208,7 +9208,16 @@ async fn exercise_column_aggregate_loads(connection: &Connection) -> DatabaseRes
         Some(&Value::Real(3.5))
     );
     let mut selected = collection.into_iter().collect::<Vec<_>>();
+    connection.flush_query_log();
     selected[..2].load_min(Author::posts, Post::ID).await?;
+    let queries: Vec<_> = connection
+        .get_query_log()
+        .into_iter()
+        .map(|entry| entry.query)
+        .collect();
+    assert_eq!(queries.len(), 1, "{queries:?}");
+    assert!(queries[0].contains("orm_relation_parent"), "{queries:?}");
+    assert!(!queries[0].contains("group by"), "{queries:?}");
     assert_eq!(
         selected[1].get_attribute("posts_min_id"),
         Some(&Value::Integer(10))
@@ -9274,6 +9283,25 @@ async fn exercise_aggregate_loads(connection: &Connection) -> DatabaseResult<()>
         assert!(author.get_dirty()?.is_empty());
     }
 
+    connection.flush_query_log();
+    let joined = Author::query_on(connection)
+        .with_exists((Author::post_comments, Author::linked_posts))
+        .order_by("id")
+        .get_collection()
+        .await?;
+    let queries: Vec<_> = connection
+        .get_query_log()
+        .into_iter()
+        .map(|entry| entry.query)
+        .collect();
+    assert_eq!(queries.len(), 1, "{queries:?}");
+    assert!(!queries[0].contains("group by"), "{queries:?}");
+    for name in ["post_comments_exists", "linked_posts_exists"] {
+        assert!(queries[0].contains(name), "{queries:?}");
+        assert_eq!(joined[0].get_attribute(name), Some(&Value::Bool(true)));
+        assert_eq!(joined[2].get_attribute(name), Some(&Value::Bool(false)));
+    }
+
     let loaded = Author::query_on(connection)
         .with_count((Author::post_comments, Author::linked_posts))
         .with(Author::posts.query(|posts| posts.with_count(Post::comments)))
@@ -9304,7 +9332,16 @@ async fn exercise_aggregate_loads(connection: &Connection) -> DatabaseResult<()>
     );
     assert!(!posts(&cached)[0].relation_loaded("comments"));
 
+    connection.flush_query_log();
     cached.load_exists(Author::posts).await?;
+    let queries: Vec<_> = connection
+        .get_query_log()
+        .into_iter()
+        .map(|entry| entry.query)
+        .collect();
+    assert_eq!(queries.len(), 1, "{queries:?}");
+    assert!(queries[0].contains("limit 1"), "{queries:?}");
+    assert!(!queries[0].contains("group by"), "{queries:?}");
     assert_eq!(
         cached.get_attribute("posts_exists"),
         Some(&Value::Bool(true))
@@ -10365,9 +10402,12 @@ async fn sqlite_typed_eager_through_http() {
     }
 
     async fn with_column_aggregates() -> Result<ResponseJson<Json>, HttpError> {
-        Ok(ResponseJson(json!(
-            authors_with_column_aggregates().await?.to_array()?
-        )))
+        let mut authors = authors_with_column_aggregates().await?;
+        authors
+            .load_exists((Author::linked_posts, Author::post_comments))
+            .await?;
+        authors.load_min(Author::posts, Post::ID).await?;
+        Ok(ResponseJson(json!(authors.to_array()?)))
     }
 
     async fn with_memberships() -> Result<ResponseJson<Json>, HttpError> {
@@ -10692,6 +10732,10 @@ async fn sqlite_typed_eager_through_http() {
     assert_eq!(body[0]["posts_sum_score"], 0);
     assert_eq!(body[1]["posts_avg_score"], 3.5);
     assert_eq!(body[1]["linked_posts_max_post_id"], 20);
+    assert_eq!(body[0]["linked_posts_exists"], true);
+    assert_eq!(body[0]["post_comments_exists"], true);
+    assert_eq!(body[1]["posts_min_id"], 10);
+    assert_eq!(body[2]["linked_posts_exists"], false);
     assert!(body[2]["posts_min_score"].is_null());
     let response = client
         .get(format!("{url}/with-memberships"))

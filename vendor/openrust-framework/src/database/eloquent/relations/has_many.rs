@@ -965,7 +965,7 @@ impl<P: Model, R: Model> super::NestedRelation for HasMany<P, R> {
     type Related = R;
 
     fn aggregate_source(&self, parents: &[&P]) -> DatabaseResult<super::RelationCountQuery> {
-        self.0.aggregate_source(parents)
+        self.0.direct_aggregate_source(parents)
     }
 
     fn __aggregate_subquery(

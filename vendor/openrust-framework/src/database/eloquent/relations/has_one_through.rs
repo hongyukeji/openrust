@@ -455,6 +455,15 @@ impl<P: Model, I: Model, R: Model> super::NestedRelation for HasOneThrough<P, I,
         super::NestedRelation::aggregate_source(&self.0, parents)
     }
 
+    fn __aggregate_subquery(
+        &self,
+        connection: &crate::database::Connection,
+        parent_table: &str,
+        operation: super::super::RelationAggregate<'_>,
+    ) -> DatabaseResult<Option<crate::database::query::Builder<'static>>> {
+        super::NestedRelation::__aggregate_subquery(&self.0, connection, parent_table, operation)
+    }
+
     fn resolve_route_child<'a>(
         &'a self,
         parent: &'a P,

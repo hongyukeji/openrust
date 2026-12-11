@@ -1764,6 +1764,18 @@ impl<'connection> Builder<'connection> {
             && self.group_limit.is_none()
     }
 
+    pub(in crate::database) fn has_relation_aggregate_joins(&self) -> bool {
+        !self.joins.is_empty()
+    }
+
+    pub(in crate::database) fn uses_relation_qualifier(&self, qualifier: &str) -> bool {
+        self.source_qualifier() == Some(qualifier)
+            || self
+                .joins
+                .iter()
+                .any(|join| join.source.qualifier() == Some(qualifier))
+    }
+
     pub(in crate::database) fn relation_aggregate_source(mut self) -> Self {
         self.limit = None;
         self.offset = None;
