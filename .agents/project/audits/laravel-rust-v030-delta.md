@@ -918,6 +918,8 @@ Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openr
 
 Rust 1.95.0／WSL2 Linux x86_64 执行 `cargo test --locked --offline -p openrust-framework --test database_typed_eager`。SQLite、本机 Docker PostgreSQL 与 MySQL 共 11 项通过，含实际 SQLite HTTP 及独立 PostgreSQL Artisan。查询日志确认显式父投影的三个聚合由单条 SQL 返回，MySQL 两个最值子查询使用 `LIMIT 1`，正常和缺失关联值均经模型读回。三语内容检查、站点构建和六个浏览器入口通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/rel-aggregate-v030`。
 
+实现提交 `429abaebc8a11e44ae3b4c32fc8634c61352c18a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
