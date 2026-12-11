@@ -570,6 +570,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_query_writes --no-run`，随后用 SQLite、Docker MySQL 8.4 和 Docker PostgreSQL 18 执行 4 项定向测试，全部通过。限定查询未执行 SQL 且保留两条原记录。整表清空、主键序列重置、SQLite 与 PostgreSQL 事务回滚及 PostgreSQL 级联实测通过。SQL Server 运行时不在本批覆盖范围内。三语站点构建及两个部署路径共 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-truncate-v030`。
 
+实现提交 `7125f89980331f93595eafe114d1f7d8d7490a65` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
