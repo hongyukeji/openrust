@@ -213,6 +213,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust --test migrations --no-run`。七项定向实库验收通过。Docker PostgreSQL 18.7 分别通过原生和 SQLx 的独立 Artisan 验收，覆盖无确认和只读连接拒绝建库、授权后建库、导出、恢复账本、跳过已执行迁移与排除业务行。另将应用 URL 指向不可达端口，设定独立直连端口，实测 `schema:dump` 和 `migrate --schema-path` 经直连端点完成归档恢复。SQLite、Docker MySQL 及 PostgreSQL 的账本回归通过，SQLite 和独立 Docker MySQL 的快照恢复回归通过。三语文档构建和两个部署路径的六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-native-schema-v030-`。
 
+实现提交 `f32eb3e8964d78330abb4ca3d77099d2d6b5d400` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。
