@@ -504,6 +504,8 @@ WSL2 Linux x86_64 和 Rust 1.95.0 下，通过构建守卫运行 `cargo test --l
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫下执行 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test typed_nested_validation --test typed_query`，17 项通过。真实 HTTP 验证 `deserialize_with` 的完整请求和 Precognition 都接受带尾零的 `12.000` 及指数 `1e400`，拒绝不符合规则的指数拼写，按带点别名返回 422。相邻字段失败时合法数字不产生额外错误。三语内容检查和 `git diff --check` 通过。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/custom-serde-number-v030.log`。
 
+实现提交 `83b3b566e0fd95f342e1afcdb754a4be3f871b2a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
