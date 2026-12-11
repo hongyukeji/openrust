@@ -830,6 +830,8 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature。在本机回环 Meilise
 
 Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo build --locked --offline -p openrust --bin main`。隔离应用目录从 `.env.example` 初始化配置，以 Docker Compose 5.8.1 单独启动 PostgreSQL 服务并等待健康检查。实际应用的 Artisan 入口生成密钥、执行 3 项初始迁移并在 `migrate:status` 中确认结果。PostgreSQL 目录中确认 `users`、`sessions`、`cache` 和 `jobs` 表存在，启动应用后 `/up` 返回 HTTP 200。三语文档构建通过，根路径和 `/docs/` 下共 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/install-postgres-v030`。原生平台验收纳入 REL-V01。
 
+交付提交 `f34100aeac45dd2ba6cf53027de5ddfe9005a81c` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
