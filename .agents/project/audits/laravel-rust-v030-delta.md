@@ -822,6 +822,8 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，`cargo test --locked --
 
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature。在本机回环 Meilisearch 1.15.2 和 SQLite 下运行 `cargo test --locked --offline -p openrust-framework --test search_meilisearch --no-run` 生成的测试程序，4 项通过。Artisan 建立并导入索引，实际 Meilisearch 查询返回 HTTP 断言中的两组主键。其余用例覆盖数据库 Worker、应用向量和 REST 嵌入。三语站点构建与六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/meili-null-v030`。
 
+验收提交 `4ada0acee8356f691c8fc38fbd64e2be841285f4` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
