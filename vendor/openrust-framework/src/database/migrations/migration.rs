@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use crate::contracts::config::Repository;
-use crate::database::{Connection, DatabaseFuture, DatabaseResult, Transaction, Value, schema};
+use crate::database::{
+    Connection, DatabaseFuture, DatabaseResult, Transaction, Value, events::QueryRole, schema,
+};
 
 /// A compiled migration registered with the application.
 pub trait Migration: Send + Sync {
@@ -50,25 +52,56 @@ pub trait Migration: Send + Sync {
 
 type MigrationFunction =
     for<'a> fn(&'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>>;
+type ConnectionMigrationFunction =
+    for<'a> fn(&'a Connection) -> DatabaseFuture<'a, DatabaseResult<()>>;
+
+enum MigrationStep {
+    Context(MigrationFunction),
+    Connection(ConnectionMigrationFunction),
+}
+
+impl MigrationStep {
+    fn run<'a>(&self, context: &'a mut MigrationContext) -> DatabaseFuture<'a, DatabaseResult<()>> {
+        match *self {
+            Self::Context(step) => step(context),
+            Self::Connection(step) => Box::pin(context.run_on_connection(step)),
+        }
+    }
+}
 
 /// 将迁移函数注册为编译期迁移。需要撤销能力时显式提供反向操作。
 pub struct MigrationDefinition {
-    migrate: MigrationFunction,
-    rollback: Option<MigrationFunction>,
+    migrate: MigrationStep,
+    rollback: Option<MigrationStep>,
     transactional: bool,
 }
 
 impl MigrationDefinition {
     pub const fn new(migrate: MigrationFunction) -> Self {
         Self {
-            migrate,
+            migrate: MigrationStep::Context(migrate),
             rollback: None,
             transactional: true,
         }
     }
 
+    /// 在选定连接上执行迁移，由各条语句和显式事务控制提交。
+    pub const fn on_connection(
+        migrate: ConnectionMigrationFunction,
+        rollback: Option<ConnectionMigrationFunction>,
+    ) -> Self {
+        Self {
+            migrate: MigrationStep::Connection(migrate),
+            rollback: match rollback {
+                Some(step) => Some(MigrationStep::Connection(step)),
+                None => None,
+            },
+            transactional: false,
+        }
+    }
+
     pub const fn with_rollback(mut self, rollback: MigrationFunction) -> Self {
-        self.rollback = Some(rollback);
+        self.rollback = Some(MigrationStep::Context(rollback));
         self
     }
 
@@ -91,15 +124,15 @@ impl Migration for MigrationDefinition {
         &'a self,
         context: &'a mut MigrationContext,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
-        (self.migrate)(context)
+        self.migrate.run(context)
     }
 
     fn down<'a>(
         &'a self,
         context: &'a mut MigrationContext,
     ) -> DatabaseFuture<'a, DatabaseResult<()>> {
-        match self.rollback {
-            Some(rollback) => rollback(context),
+        match &self.rollback {
+            Some(rollback) => rollback.run(context),
             None => Box::pin(async {
                 Err(crate::database::DatabaseError::InvalidMigration(
                     "该迁移仅支持向前执行",
@@ -166,6 +199,18 @@ impl MigrationContext {
         match &mut self.transaction {
             Some(transaction) => transaction.statement(sql, bindings).await,
             None => self.connection.statement(sql, bindings).await,
+        }
+    }
+
+    async fn run_on_connection(&mut self, step: ConnectionMigrationFunction) -> DatabaseResult<()> {
+        let mut connection = self.connection.clone().outside_transaction();
+        connection.query_role = Some(QueryRole::Write);
+        if let Some(statements) = &mut self.statements {
+            let queries = connection.pretend(step).await?;
+            statements.extend(queries.into_iter().map(|entry| entry.query));
+            Ok(())
+        } else {
+            step(&connection).await
         }
     }
 

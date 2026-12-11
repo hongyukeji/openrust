@@ -21,8 +21,25 @@ pub use migration::{
 pub use openrust_routing_macros::{__migration_build, __package_migration_assets};
 
 /// 注册一个 `async fn migrate`，可显式提供撤销函数。
+/// 使用 `connection` 注册直接接收 `&Connection` 的非事务迁移。
 #[macro_export]
 macro_rules! migration {
+    (connection $migrate:path) => {
+        pub static MIGRATION: $crate::database::migrations::MigrationDefinition =
+            $crate::database::migrations::MigrationDefinition::on_connection(
+                |connection| Box::pin($migrate(connection)),
+                None,
+            );
+        pub use self::MIGRATION as Definition;
+    };
+    (connection $migrate:path, $rollback:path) => {
+        pub static MIGRATION: $crate::database::migrations::MigrationDefinition =
+            $crate::database::migrations::MigrationDefinition::on_connection(
+                |connection| Box::pin($migrate(connection)),
+                Some(|connection| Box::pin($rollback(connection))),
+            );
+        pub use self::MIGRATION as Definition;
+    };
     ($migrate:path) => {
         pub static MIGRATION: $crate::database::migrations::MigrationDefinition =
             $crate::database::migrations::MigrationDefinition::new(|context| {

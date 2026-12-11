@@ -1418,7 +1418,13 @@ impl Connection {
             let generation = self.pools.generation()?;
             self.establish_generation(&generation).await?;
             let (pool, role) = match &generation.reader {
-                Some(reader) if read && !self.reads_from_writer() => (reader, QueryRole::Read),
+                Some(reader)
+                    if read
+                        && self.query_role != Some(QueryRole::Write)
+                        && !self.reads_from_writer() =>
+                {
+                    (reader, QueryRole::Read)
+                }
                 _ => (&generation.writer, self.write_query_role()),
             };
             let start = Instant::now();

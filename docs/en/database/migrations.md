@@ -104,6 +104,24 @@ PostgreSQL, SQLite and SQL Server run a migration and its ledger change in one t
 
 SQLite alterations that rebuild a table need a dedicated schema session. Opt out for SQLite with `within_transaction_on` if a migration needs that session. For other operations requiring autocommit, override `within_transaction` or use `MigrationDefinition::without_transaction`. A later failure can leave committed changes in place. `--pretend` displays SQL without running the migration transaction.
 
+### Running a migration without a transaction {#non-transactional-migration}
+
+For a PostgreSQL concurrent index or a backfill that commits in batches, accept `&Connection` and register the function with `openrust::migration!(connection migrate)`. Use `openrust::migration!(connection migrate, rollback)` when you also supply a rollback function with the same connection signature. Statements use the write connection. After a failure, previously committed changes remain and Artisan reruns the migration from the beginning. Make the steps safe to repeat, for example with `IF NOT EXISTS`.
+
+```rust
+use openrust::database::{Connection, DatabaseResult};
+
+pub async fn migrate(connection: &Connection) -> DatabaseResult<()> {
+    connection.statement(
+        "CREATE INDEX CONCURRENTLY IF NOT EXISTS posts_title_idx ON posts (title)",
+        &[],
+    ).await?;
+    Ok(())
+}
+
+openrust::migration!(connection migrate);
+```
+
 ### Checking for Pending Migrations {#checking-pending-migrations}
 
 Use `--pending` to list only pending migrations. Use `--pending=17` to make the command return 17 when that list is nonempty. An empty list returns 0. The explicit exit code must be between 0 and 255. A missing migration ledger returns 1. Use `--path` and `--database` to scope the check.

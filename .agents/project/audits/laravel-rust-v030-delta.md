@@ -135,6 +135,12 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 
 PostgreSQL ENUM、语句缓存、事务池、扩展对象和 SQLite 配置、Decimal 的驱动改动各自保留逐项验收状态。
 
+### 迁移的 Connection 入口
+
+以 OpenRust `9543286a65d8907404885bd0b2c97c7f24abe1a8` 对照固定框架 `e67594d1` 的迁移步骤。使用 `migration!(connection migrate)` 或 `migration!(connection migrate, rollback)` 注册接收 `&Connection` 的函数。迁移器使用选定数据库的写连接，执行成功后记录账本。Artisan 预演沿用连接的 SQL 日志。自定义 `Migration`、旧模板与已有扩展仍可使用 `MigrationContext`。统一 `Transaction` 回调、用户表迁移、生成器与扩展入口的迁移仍待验收。 [固定上游迁移执行器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/migrations.rs)
+
+WSL2 Linux x86_64 与 Rust 1.95.0 下，构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_migrations`。SQLite、Docker MySQL 和 PostgreSQL 的 Artisan 迁移、失败重试、回滚和双向预演均通过。PostgreSQL 实际执行 `CREATE INDEX CONCURRENTLY`。SQLite 独立读副本和 `sticky=false` 验证迁移仍从写库读取。旧 PostgreSQL 迁移事务仍能在错误时撤销 Schema 与数据。SQL Server 条目因缺少测试服务未实测。三语站点构建及两个部署路径的 6 项浏览器检查通过。日志在 `target/tmp/rel-v01-wsl/lr03-transaction-migrations/`。
+
 ### PostgreSQL 语句缓存与事务池
 
 基于 OpenRust `3c588e072`。Laravel Rust v0.3.0 在缓存容量为零时使用 `tokio-postgres` 的 `query_typed_raw`，同一批协议消息发送无名 Parse、Bind 与 Execute。现有 OpenRust 的托管 `Query` 和位置参数查询使用 SQLx。SQLx 的无缓存设置控制客户端缓存，`prepare_with` 仍创建命名语句，且准备与执行之间有协议同步边界。旧版实现未找到对应的无名执行路径。 [固定上游驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs) · [PgBouncer 命名语句配置](https://www.pgbouncer.org/config.html#max_prepared_statements)

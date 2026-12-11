@@ -16,6 +16,8 @@ v0.3.0 差异优先。CSRF 403、默认后备路由、API JSON 404／405、正�
 
 ### 1. LR-01 骨架、容器与运行入口
 
+应用迁移的 `&Connection` 入口已通过三库 Artisan，根迁移和生成器的 `Transaction` 回调继续核对。 [迁移验收](audits/laravel-rust-v030-delta.md#迁移的-connection-入口)
+
 各检出的 Cargo 构建目录及守卫的中间产物锁、最终产物锁已通过 Windows 和 WSL2 实测。 [构建目录验收](audits/laravel-rust-v030-delta.md#分检出的-cargo-构建目录)
 
 三语安装指南已覆盖本地 PostgreSQL 的配置、启动和迁移，Docker Compose 与实际应用已在 WSL2 验收。 [本地 PostgreSQL 安装验收](audits/laravel-rust-v030-delta.md#本地-postgresql-安装)

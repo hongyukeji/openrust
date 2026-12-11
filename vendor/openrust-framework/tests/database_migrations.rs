@@ -25,6 +25,203 @@ fn migration_fixture_locale() -> (String, serde_json::Value) {
     )
 }
 
+mod connection_migration {
+    use super::{AtomicBool, DatabaseError, DatabaseResult, Ordering};
+    use openrust::database::Connection;
+
+    pub static FAIL: AtomicBool = AtomicBool::new(false);
+
+    async fn migrate(connection: &Connection) -> DatabaseResult<()> {
+        connection
+            .statement(
+                "CREATE TABLE IF NOT EXISTS connection_step (id BIGINT)",
+                &[],
+            )
+            .await?;
+        connection
+            .scalar("SELECT COUNT(*) FROM connection_step", &[])
+            .await?;
+        if connection.get_driver_name() == "pgsql" {
+            connection
+                .statement(
+                    "CREATE INDEX CONCURRENTLY IF NOT EXISTS connection_step_id ON connection_step (id)",
+                    &[],
+                )
+                .await?;
+        }
+        if !connection.pretending() && FAIL.swap(false, Ordering::SeqCst) {
+            return Err(DatabaseError::InvalidMigration("连接迁移测试失败"));
+        }
+        Ok(())
+    }
+
+    async fn rollback(connection: &Connection) -> DatabaseResult<()> {
+        connection
+            .get_schema_builder()
+            .drop_if_exists("connection_step")
+            .await
+    }
+
+    openrust::migration!(connection migrate, rollback);
+}
+
+#[tokio::test]
+async fn artisan_runs_connection_migrations_in_autocommit_and_previews_both_directions() {
+    static CONNECTION_ENTRIES: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_connection_step.rs",
+        &connection_migration::Definition,
+    )];
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder
+            .with_config(|root, _| {
+                let read_database = root.join("migration-read.sqlite");
+                std::fs::write(&read_database, []).unwrap();
+                let mut connections = serde_json::Map::from_iter([(
+                    "sqlite".into(),
+                    json!({
+                        "driver":"sqlite", "database":":memory:", "max_connections":1,
+                        "read":{"database":read_database}, "sticky":false
+                    }),
+                )]);
+                for (name, var, required) in [
+                    (
+                        "pgsql",
+                        "TEST_CONNECTION_MIGRATION_POSTGRES_URL",
+                        "REQUIRE_POSTGRES",
+                    ),
+                    (
+                        "mysql",
+                        "TEST_CONNECTION_MIGRATION_MYSQL_URL",
+                        "REQUIRE_MYSQL",
+                    ),
+                ] {
+                    match std::env::var(var) {
+                        Ok(url) => {
+                            connections.insert(name.into(), json!({"url":url}));
+                        }
+                        Err(_) => assert!(std::env::var_os(required).is_none(), "{var}"),
+                    }
+                }
+                Ok(BTreeMap::from([
+                    migration_fixture_locale(),
+                    (
+                        "database".into(),
+                        json!({
+                            "default": "sqlite",
+                            "connections": connections,
+                            "migrations": {"table":"connection_migration_history"}
+                        }),
+                    ),
+                ]))
+            })
+            .with_migrations(CONNECTION_ENTRIES)
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let manager = app.app().make::<DatabaseManager>().await.unwrap();
+    for name in ["sqlite", "pgsql", "mysql"] {
+        if name != "sqlite"
+            && std::env::var_os(if name == "pgsql" {
+                "TEST_CONNECTION_MIGRATION_POSTGRES_URL"
+            } else {
+                "TEST_CONNECTION_MIGRATION_MYSQL_URL"
+            })
+            .is_none()
+        {
+            continue;
+        }
+        let connection = manager.connection(Some(name)).unwrap();
+        let preview = app
+            .artisan(["migrate", "--database", name, "--pretend"])
+            .await;
+        preview.assert_successful();
+        assert!(
+            preview
+                .stdout
+                .contains("CREATE TABLE IF NOT EXISTS connection_step")
+        );
+        if name == "pgsql" {
+            assert!(preview.stdout.contains("CREATE INDEX CONCURRENTLY"));
+        }
+        assert!(
+            !connection
+                .get_schema_builder()
+                .has_table("connection_step")
+                .await
+                .unwrap()
+        );
+
+        connection_migration::FAIL.store(true, Ordering::SeqCst);
+        app.artisan(["migrate", "--database", name])
+            .await
+            .assert_exit_code(1);
+        assert!(
+            connection
+                .get_schema_builder()
+                .has_table("connection_step")
+                .await
+                .unwrap()
+        );
+        assert_eq!(
+            connection
+                .table("connection_migration_history")
+                .use_write_pdo()
+                .count_column("*")
+                .await
+                .unwrap(),
+            0
+        );
+        app.artisan(["migrate", "--database", name])
+            .await
+            .assert_successful();
+        assert_eq!(
+            connection
+                .table("connection_migration_history")
+                .use_write_pdo()
+                .count_column("*")
+                .await
+                .unwrap(),
+            1
+        );
+        let preview = app
+            .artisan(["migrate:rollback", "--database", name, "--pretend"])
+            .await;
+        preview.assert_successful();
+        assert!(
+            preview
+                .stdout
+                .to_ascii_lowercase()
+                .contains("drop table if exists")
+        );
+        assert!(
+            connection
+                .get_schema_builder()
+                .has_table("connection_step")
+                .await
+                .unwrap()
+        );
+        app.artisan(["migrate:rollback", "--database", name])
+            .await
+            .assert_successful();
+        assert!(
+            !connection
+                .get_schema_builder()
+                .has_table("connection_step")
+                .await
+                .unwrap()
+        );
+        assert_eq!(
+            connection
+                .table("connection_migration_history")
+                .use_write_pdo()
+                .count_column("*")
+                .await
+                .unwrap(),
+            0
+        );
+    }
+}
+
 #[tokio::test]
 async fn migrate_reports_an_invalid_locale_before_creating_the_repository() {
     let mut app = openrust::testing::TestApp::create(|builder| {

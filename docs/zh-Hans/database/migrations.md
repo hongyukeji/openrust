@@ -104,6 +104,24 @@ PostgreSQL、SQLite 和 SQL Server 在迁移与账本使用同一连接时，将
 
 SQLite 重建表需要专用 Schema 会话，可用 `within_transaction_on` 仅对 SQLite 退出迁移事务。其他需要自动提交的操作可覆盖 `within_transaction`，或使用 `MigrationDefinition::without_transaction`。后续失败仍可能留下已提交的变更。`--pretend` 显示 SQL，无需启动迁移事务。
 
+### 在事务外执行迁移 {#non-transactional-migration}
+
+PostgreSQL 并发创建索引或分批提交的回填可以使用 `&Connection`，通过 `openrust::migration!(connection migrate)` 注册。若提供接收相同连接类型的撤销函数，使用 `openrust::migration!(connection migrate, rollback)`。迁移语句使用写连接。某条语句失败后，已提交的改动仍生效，Artisan 会在下次执行时从头运行迁移。可用 `IF NOT EXISTS` 等写法使各步骤可重复执行。
+
+```rust
+use openrust::database::{Connection, DatabaseResult};
+
+pub async fn migrate(connection: &Connection) -> DatabaseResult<()> {
+    connection.statement(
+        "CREATE INDEX CONCURRENTLY IF NOT EXISTS posts_title_idx ON posts (title)",
+        &[],
+    ).await?;
+    Ok(())
+}
+
+openrust::migration!(connection migrate);
+```
+
 ### 检查待执行迁移 {#checking-pending-migrations}
 
 使用 `--pending` 只列出待执行的迁移。使用 `--pending=17` 时，有待执行迁移则返回 17，列表为空则返回 0。显式退出码范围为 0 到 255，迁移账本不存在时返回 1。可通过 `--path` 和 `--database` 限定检查范围。
