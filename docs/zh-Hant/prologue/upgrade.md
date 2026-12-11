@@ -10,6 +10,8 @@
 
 比對 `validation::InputValue` 的自訂驗證規則也需要處理其 `Number` 分支。規則需要讀取送出的數字位數時，使用 `as_exact_number()`。 [自訂驗證規則](../the-basics/validation.md)
 
+對於 PostgreSQL 查詢結果，將讀取 UUID、數值或日期時間欄位的 `String` 欄位改為對應的 Rust 型別。呼叫端需要文字時，在 SQL 中用 `::text` 轉換結果欄位。 [資料庫查詢](../database/getting-started.md#sql-templates)
+
 準備新的檢出目錄，對照目前的 `.env.example` 逐項遷移應用程式設定。依現有啟動結構接入應用程式路由、Provider 和設定。將 `APP_SERVER_HOST` 遷移為 `APP_HOST`，將 `SERVER_PORT` 遷移為 `APP_PORT`，並核對公開的 `APP_URL`。重新建置並部署 `main`。原始碼命令使用 `./artisan`，部署後使用 `./main artisan`。 [應用程式生命週期](../architecture-concepts/lifecycle.md)
 
 ## 保留應用程式資料

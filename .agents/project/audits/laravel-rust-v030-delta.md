@@ -86,7 +86,7 @@
 | [`5abd67db`](https://github.com/laravel/rust-framework/commit/5abd67db023d37f96e52bf5189cee572e17be3e3) | Ignore cross-origin referrers in Redirect::back() (#617) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
 | [`312d4b4b`](https://github.com/laravel/rust-framework/commit/312d4b4bc873fc76f9d5646eec289dda15b98f9e) | Keep acronyms together in str plural and singular | 待核对 |  |
 | [`4e628c2e`](https://github.com/laravel/rust-framework/commit/4e628c2eb7d02316bbbf653c366f68b03345bc68) | Keep PostgreSQL OIDs for typed NULLs and Decimal, and detect pinned test transactions (#1009) | PostgreSQL 参数类型已定向验收 | [PostgreSQL 类型化参数与语句缓存](#postgresql-类型化参数与语句缓存)。固定测试事务通过[失效计划验收](#postgresql-固定测试事务的失效计划)。[PostgreSQL 多义绑定和 MariaDB 空向量](#postgresql-多义绑定和-mariadb-空向量)及 [UUID 和 INET 字符串绑定](#postgresql-uuid-和-inet-字符串绑定)已通过定向验收。 |
-| [`e3798fb8`](https://github.com/laravel/rust-framework/commit/e3798fb8649ac3b934aecc65a6edd5057697620b) | Read only PostgreSQL text types as a String (#999) | 待核对 |  |
+| [`e3798fb8`](https://github.com/laravel/rust-framework/commit/e3798fb8649ac3b934aecc65a6edd5057697620b) | Read only PostgreSQL text types as a String (#999) | 已定向验收 | PostgreSQL 原生与 SQLx 的托管查询使用相同的字符串列类型边界。[PostgreSQL 字符串列解码](#postgresql-字符串列解码)。 |
 | [`6f0c7762`](https://github.com/laravel/rust-framework/commit/6f0c7762256583b611c2ad3949a8e709e4c32b2f) | Close connections that send no request (#437) | WSL2 定向已验收 | [HTTP 连接空闲超时](#http-连接空闲超时)。 |
 | [`8ce69635`](https://github.com/laravel/rust-framework/commit/8ce69635d22eb8f60131923089b6b7aa475aec03) | Mint a fresh session ID when the store has no entry (#1010) | WSL2 定向已验收 | [会话记录缺失时轮换 ID](#会话记录缺失时轮换-id)。 |
 | [`eb0a7abd`](https://github.com/laravel/rust-framework/commit/eb0a7abda9bb998232ab8f8dc0c409dfa711f904) | Return 403 TokenMismatch with X-CSRF-Error header instead of 419 | WSL2 定向已验收 | [CSRF 403 验收](#csrf-403)。专项和最终平台复验继续。 |
@@ -615,6 +615,12 @@ WSL2 Linux x86_64 使用 Rust 1.95.0，执行 `cargo test --locked --offline -p 
 模拟预备模式继续使用无名语句。实测可通过 `::text` 转为文本再转换到目标类型，`pg_prepared_statements` 计数为零。原始字符串在该模式下的自动二进制编码、真实 PgBouncer 环境中的本批回归与其他推断二进制类型另行核对。
 
 实现提交 `da6a8a7cd4ff71dd4bd68bc980696a1f0a1d9333` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### PostgreSQL 字符串列解码
+
+以 `a0acb73022ce7ed2718e07f67ad43080c358d1b2` 为修改基准，核对 `e3798fb8` 的原生驱动 `PgRow` 字符串解码及 `postgres_refuses_to_read_binary_types_as_strings`。本地托管查询的 `scalar::<String>`、`Row::try_get::<String>`、`Option<String>` 和派生 `String` 字段共享 `QueryDecode`，当前中立 `Value::Text` 同时承载 UUID、Decimal、时间和向量的规范化表示。对齐影响限于 PostgreSQL 托管查询的 `String` 目标。非文本列改用其公开 Rust 类型或 SQL `::text`，动态 `Value` 保持既有表示，SQLx 原生 `TypedQuery` 保持 SQLx 解码契约。历史 `origin/v0.x` 未找到可复用的同类托管查询结果解码。
+
+WSL2 Linux x86_64、Rust 1.95.0，`cargo test --locked --offline -p openrust-framework --test database_neutral_identifiers --test database_query_template --no-run` 构建后，经 `tests/build_guard.py` 执行两个测试程序，17 项通过。Docker PostgreSQL 18.7 覆盖普通 SQLx 和无缓存原生连接。实际标量、行及派生 `FromRow` 读取验证文本、域、原生枚举、citext、XML、JSON／JSONB、NULL、显式转换和列错误，INET、数组、hstore、ltree、UUID 及 NUMERIC 的字符串读取失败。UUID 与 Decimal 的类型化读取和动态表示通过回归。MySQL、MariaDB、SQLite 与 PostgreSQL Artisan 通过。三语内容和文档构建通过，数据库与升级指南在 `/` 和 `/docs/` 下共 12 项浏览器检查通过。日志在 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-string-v030*`。
 
 ## 应用骨架发布差异
 

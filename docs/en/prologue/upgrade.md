@@ -10,6 +10,8 @@ When migrating code that matches `http::RequestValue`, handle `RequestValue::Num
 
 Custom validation rules that match `validation::InputValue` must also handle its `Number` variant. Call `as_exact_number()` when the rule needs the submitted digits. [Custom validation rules](../the-basics/validation.md)
 
+For PostgreSQL query results, update any `String` fields that read UUID, numeric, or temporal columns to the corresponding Rust type. If a caller needs a textual projection, cast the column with `::text` in SQL. [Database queries](../database/getting-started.md#sql-templates)
+
 Prepare a new checkout and compare its `.env.example` with the application's settings. Move the application's route, provider and configuration code into the current bootstrap layout. Map `APP_SERVER_HOST` to `APP_HOST` and `SERVER_PORT` to `APP_PORT`, and check the public `APP_URL`. Build and deploy the new `main` executable. Source commands run through `./artisan`, and deployed commands run through `./main artisan`. [Application lifecycle](../architecture-concepts/lifecycle.md)
 
 ## Preserve application state

@@ -180,6 +180,8 @@ PostgreSQL infers the SQL type of string, ULID, JSON, and vector parameters from
 
 `Connection::query` and `query!` accept UUID strings and IPv4 or IPv6 addresses, with optional network prefixes, when PostgreSQL infers `uuid` or `inet`. With `emulate_prepares` enabled, cast the string through `text` before the destination type, for example `$1::text::inet` or `$1::text::uuid`.
 
+PostgreSQL query results can decode text types, enum labels, `citext`, `json`, and `jsonb` as Rust `String`. Read UUIDs as `Uuid` and exact decimals as `Decimal`. To read any other column as text, cast the result in SQL, for example `SELECT host::text AS host` for an `inet` column.
+
 Without a cache setting, `DB_POOLED=true` or a configured `direct` endpoint enables prepare emulation for pooled reads and writes. Set `emulate_prepares` on the connection or its `read`, `write`, or `direct` options to control emulation explicitly. Pooled endpoints using named prepared statements require PgBouncer’s named statement tracking. Keep the application and server `search_path` settings aligned and use the direct endpoint for migrations.
 
 #### Reconnecting and Purging Connections {#reconnecting-database-connections}

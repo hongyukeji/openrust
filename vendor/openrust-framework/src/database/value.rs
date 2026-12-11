@@ -349,6 +349,9 @@ impl Row {
             },
         };
         let value = match (&self.0, index) {
+            (RowStorage::Driver(row), Some(index)) if T::POSTGRES_TEXT => {
+                row.driver.read_text(index)
+            }
             (RowStorage::Driver(row), Some(index)) if T::RAW_JSON => row.driver.read_json(index),
             (RowStorage::Driver(row), Some(index)) => row.driver.read(index),
             (RowStorage::Materialized(columns, _), Some(index)) => Ok(columns[index].1.clone()),
@@ -505,6 +508,46 @@ decode_row!(
     CursorValueKind::postgres,
     false
 );
+
+pub(super) fn postgres_text(
+    oid: Option<u32>,
+    name: &str,
+    is_enum: bool,
+    binary: bool,
+    bytes: &[u8],
+) -> Result<String, sqlx::error::BoxDynError> {
+    use tokio_postgres::types::Type;
+
+    let ty = oid.and_then(Type::from_oid);
+    let text = matches!(
+        ty,
+        Some(
+            Type::TEXT
+                | Type::VARCHAR
+                | Type::BPCHAR
+                | Type::CHAR
+                | Type::NAME
+                | Type::JSON
+                | Type::JSONB
+                | Type::XML
+                | Type::UNKNOWN
+                | Type::CSTRING
+                | Type::REFCURSOR
+                | Type::PG_NODE_TREE
+        )
+    );
+    if !text && !is_enum && name != "citext" {
+        return Err(format!("Rust 类型 String 无法读取 PostgreSQL 类型 {name}").into());
+    }
+    let bytes = if binary && ty == Some(Type::JSONB) {
+        bytes
+            .strip_prefix(&[1])
+            .ok_or("不支持的 PostgreSQL JSONB 版本")?
+    } else {
+        bytes
+    };
+    Ok(std::str::from_utf8(bytes)?.to_owned())
+}
 
 pub(super) fn postgres_value(row: &PgRow, index: usize, kind: &str) -> DatabaseResult<Value> {
     if kind == "vector" {

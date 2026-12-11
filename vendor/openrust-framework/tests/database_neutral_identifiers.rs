@@ -116,10 +116,9 @@ async fn exercise(connection: &Connection, postgres: bool) -> DatabaseResult<()>
     );
     assert_eq!(
         query!(connection, "SELECT {uuid}")
-            .scalar::<String>()
-            .await?
-            .as_deref(),
-        Some(sample)
+            .scalar::<openrust::database::Value>()
+            .await?,
+        Some(openrust::database::Value::from(sample))
     );
     let missing = None::<Uuid>;
     if postgres {

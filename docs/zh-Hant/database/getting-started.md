@@ -180,6 +180,8 @@ PostgreSQL 根據所在運算式或目標欄位推斷字串、ULID、JSON 和向
 
 當 PostgreSQL 推斷出 `uuid` 或 `inet` 時，`Connection::query` 和 `query!` 可以繫結 UUID 字串，以及帶選用網路前綴的 IPv4 或 IPv6 位址。啟用 `emulate_prepares` 時，先將字串轉換為 `text`，再轉換為目標型別，例如 `$1::text::inet` 或 `$1::text::uuid`。
 
+PostgreSQL 查詢結果可以將文字型別、列舉標籤、`citext`、`json` 和 `jsonb` 解碼為 Rust 的 `String`。UUID 使用 `Uuid` 讀取，精確小數使用 `Decimal`。如需將其他欄位讀取為文字，在 SQL 中轉換結果，例如對 `inet` 欄位使用 `SELECT host::text AS host`。
+
 省略快取容量時，`DB_POOLED=true` 或設定 `direct` 端點會為池化讀寫連線啟用模擬預備陳述式。可在連線或其 `read`、`write`、`direct` 設定中用 `emulate_prepares` 明確控制模擬行為。池化端點使用具名預備陳述式時，啟用 PgBouncer 的具名陳述式追蹤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
 
 #### 中斷、重連及清除連線 {#reconnecting-database-connections}

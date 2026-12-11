@@ -373,7 +373,10 @@ async fn decimal_template_preserves_scale_on_database_roundtrip() -> DatabaseRes
             .select()
             .await?;
         for (row, expected) in rows.iter().zip(["0.00000000", "0.00000001", "3.05000000"]) {
-            assert_eq!(row.try_get::<String>("amount")?, expected);
+            assert_eq!(
+                row.try_get::<database::Value>("amount")?,
+                database::Value::from(expected)
+            );
             assert_eq!(
                 serde_json::to_value(row.try_get::<Decimal>("amount")?).unwrap(),
                 json!(expected)
@@ -641,6 +644,107 @@ async fn exercise_contextual_strings(db: &Connection) -> DatabaseResult<()> {
         .await;
     assert!(invalid_host.is_err());
     tx.roll_back(None).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn postgres_template_string_results_follow_the_column_type() -> DatabaseResult<()> {
+    #[derive(Debug, PartialEq, Eq, database::FromRow)]
+    struct TextProjection {
+        value: String,
+    }
+
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let directory = tempfile::tempdir().unwrap();
+    for cache in [100, 0] {
+        let config = Repository::new(BTreeMap::from([(
+            "database".into(),
+            json!({"default":"main","connections":{"main":{
+                "url":url,"statement_cache_capacity":cache,"max_connections":1
+            }}}),
+        )]));
+        let db = DatabaseManager::new(Arc::new(config), directory.path()).connection(None)?;
+        let mut tx = db.begin_transaction().await?;
+        for sql in [
+            "CREATE EXTENSION IF NOT EXISTS hstore",
+            "CREATE EXTENSION IF NOT EXISTS ltree",
+            "CREATE EXTENSION IF NOT EXISTS citext",
+            "CREATE TYPE template_text_state AS ENUM ('ready')",
+            "CREATE DOMAIN template_text_domain AS varchar(12)",
+        ] {
+            tx.query(sqlx::AssertSqlSafe(sql)).statement().await?;
+        }
+        for (sql, expected) in [
+            ("SELECT 'Taylor'::citext", "Taylor"),
+            ("SELECT 'ready'::template_text_state", "ready"),
+            ("SELECT 'domain'::template_text_domain", "domain"),
+            ("SELECT '<root/>'::xml", "<root/>"),
+            ("SELECT '[1]'::json", "[1]"),
+            ("SELECT '[1]'::jsonb", "[1]"),
+            ("SELECT inet '127.0.0.1'::text", "127.0.0.1/32"),
+        ] {
+            let text = tx
+                .query(sqlx::AssertSqlSafe(sql))
+                .scalar::<String>()
+                .await
+                .unwrap_or_else(|error| panic!("cache={cache}, {sql}: {error:?}"));
+            assert_eq!(text.as_deref(), Some(expected), "cache={cache}, {sql}");
+        }
+        for sql in [
+            "SELECT '127.0.0.1'::inet",
+            "SELECT ARRAY[1, 2]",
+            "SELECT 'a=>b'::hstore",
+            "SELECT 'a.b'::ltree",
+            "SELECT 12.50::numeric",
+            "SELECT '9eabbda8-1975-4c32-9d8d-68b3bf14823c'::uuid",
+        ] {
+            let row = tx
+                .query(sqlx::AssertSqlSafe(sql))
+                .select_one()
+                .await?
+                .unwrap();
+            assert!(
+                row.try_get::<Option<String>>(0usize).is_err(),
+                "cache={cache}, {sql}"
+            );
+            assert!(
+                tx.query(sqlx::AssertSqlSafe(sql))
+                    .scalar::<String>()
+                    .await
+                    .is_err(),
+                "cache={cache}, {sql}"
+            );
+        }
+        assert_eq!(
+            tx.query("SELECT NULL::text")
+                .scalar::<Option<String>>()
+                .await?,
+            Some(None)
+        );
+        assert_eq!(
+            tx.query("SELECT '127.0.0.1'::inet::text AS value")
+                .select_one_as::<TextProjection>()
+                .await?,
+            Some(TextProjection {
+                value: "127.0.0.1/32".into()
+            })
+        );
+        assert!(matches!(
+            tx.query("SELECT '127.0.0.1'::inet AS value")
+                .select_one_as::<TextProjection>()
+                .await,
+            Err(DatabaseError::ColumnDecode { column, .. }) if column == "value"
+        ));
+        let uuid = "9eabbda8-1975-4c32-9d8d-68b3bf14823c"
+            .parse::<uuid::Uuid>()
+            .unwrap();
+        let query = tx.query("SELECT $1::uuid").bind(uuid);
+        assert_eq!(query.scalar::<uuid::Uuid>().await?, Some(uuid));
+        tx.roll_back(None).await?;
+    }
     Ok(())
 }
 

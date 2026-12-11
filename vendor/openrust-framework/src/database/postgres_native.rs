@@ -449,6 +449,35 @@ pub(super) fn decode(row: &NativeRow, index: usize, raw_json: bool) -> DatabaseR
     decoded.map_err(|source| error("decode", source))
 }
 
+pub(super) fn decode_text(row: &NativeRow, index: usize) -> DatabaseResult<Value> {
+    row.try_get::<_, Option<PostgresText>>(index)
+        .map(|value| value.map_or(Value::Null, |value| Value::Text(value.0)))
+        .map_err(|source| error("decode", source))
+}
+
+struct PostgresText(String);
+
+impl<'a> FromSql<'a> for PostgresText {
+    fn accepts(_: &Type) -> bool {
+        // 让 Option 在非空值进入类型检查前处理 SQL NULL。
+        true
+    }
+
+    fn from_sql(mut ty: &Type, raw: &'a [u8]) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        while let Kind::Domain(base) = ty.kind() {
+            ty = base;
+        }
+        super::value::postgres_text(
+            Some(ty.oid()),
+            ty.name(),
+            matches!(ty.kind(), Kind::Enum(_)),
+            true,
+            raw,
+        )
+        .map(Self)
+    }
+}
+
 struct EnumLabel(String);
 
 impl<'a> FromSql<'a> for EnumLabel {

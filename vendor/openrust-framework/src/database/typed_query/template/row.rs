@@ -4,7 +4,9 @@ use std::{
 };
 
 use sqlx::{
-    Column as _, Row as SqlxRow, TypeInfo as _, ValueRef as _, mysql::MySqlRow, postgres::PgRow,
+    Column as _, Row as SqlxRow, TypeInfo as _, ValueRef as _,
+    mysql::MySqlRow,
+    postgres::{PgRow, PgTypeKind, PgValueFormat},
     sqlite::SqliteRow,
 };
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
@@ -94,6 +96,34 @@ impl DriverRow {
             }
             Self::MySql(row) => read_column(row, index, Value::Null, value::mysql_value),
             Self::Sqlite(row) => read_column(row, index, Value::Null, value::sqlite_value),
+        }
+    }
+
+    pub(in crate::database) fn read_text(&self, index: usize) -> DatabaseResult<Value> {
+        match self {
+            Self::Postgres(row) => read_column(row, index, Value::Null, |row, index, _| {
+                let raw = row
+                    .try_get_raw(index)
+                    .map_err(DatabaseError::driver("decode"))?;
+                let mut ty = row.columns()[index].type_info();
+                while let PgTypeKind::Domain(base) = ty.kind() {
+                    ty = base;
+                }
+                let bytes = raw
+                    .as_bytes()
+                    .map_err(|error| DatabaseError::driver("decode")(sqlx::Error::Decode(error)))?;
+                value::postgres_text(
+                    ty.oid().map(|oid| oid.0),
+                    ty.name(),
+                    matches!(ty.kind(), PgTypeKind::Enum(_)),
+                    raw.format() == PgValueFormat::Binary,
+                    bytes,
+                )
+                .map(Value::Text)
+                .map_err(|error| DatabaseError::driver("decode")(sqlx::Error::Decode(error)))
+            }),
+            Self::NativePostgres(row) => crate::database::postgres_native::decode_text(row, index),
+            _ => self.read(index),
         }
     }
 
@@ -241,6 +271,9 @@ pub trait QueryDecode: Sized {
     #[doc(hidden)]
     const RAW_JSON: bool = false;
 
+    #[doc(hidden)]
+    const POSTGRES_TEXT: bool = false;
+
     fn decode_query_value(value: Value) -> DatabaseResult<Self>;
 
     #[doc(hidden)]
@@ -274,6 +307,7 @@ fn invalid<T>() -> DatabaseError {
 impl<T: QueryDecode> QueryDecode for Option<T> {
     const NULLABLE: bool = true;
     const RAW_JSON: bool = T::RAW_JSON;
+    const POSTGRES_TEXT: bool = T::POSTGRES_TEXT;
 
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
         if value == Value::Null {
@@ -345,6 +379,8 @@ impl QueryDecode for f32 {
 }
 
 impl QueryDecode for String {
+    const POSTGRES_TEXT: bool = true;
+
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
         match value {
             Value::Text(text) => Ok(text),
