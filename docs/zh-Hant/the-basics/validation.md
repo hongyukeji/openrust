@@ -149,6 +149,8 @@ struct UpdateDevice {
 
 自訂解碼欄位可以省略時，使用 Serde 的 `default` 宣告預設值。
 
+欄位型別為 `InputNumber` 時，自訂解碼器可呼叫 `InputNumber::deserialize(source)` 讀取 JSON 數字原文。預驗證及相鄰欄位出錯後的欄位診斷也使用相同的數字寫法。
+
 ### 根據請求附加規則 {#adding-rules-from-the-request}
 
 在 `ValidatesRequest::rules` 中使用已解碼的表單和目前請求附加規則。下面的訂單表單查找實作了 `RouteModel` 的商品，並按庫存限制數量。處理器隨後呼叫 `request.model("product").await?` 會重用查找結果。授權失敗時不會執行此規則回呼。

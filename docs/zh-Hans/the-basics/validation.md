@@ -149,6 +149,8 @@ struct UpdateDevice {
 
 自定义解码字段允许省略时，使用 Serde 的 `default` 声明默认值。
 
+字段类型为 `InputNumber` 时，自定义解码器可调用 `InputNumber::deserialize(source)` 读取 JSON 数字原文。预验证和相邻字段出错后的字段诊断也使用相同的数字写法。
+
 ### 根据请求追加规则 {#adding-rules-from-the-request}
 
 在 `ValidatesRequest::rules` 中使用已解码的表单和当前请求追加规则。下面的订单表单查找实现了 `RouteModel` 的商品，并按库存限制数量。处理器随后调用 `request.model("product").await?` 会复用查找结果。授权失败时不会执行此规则回调。

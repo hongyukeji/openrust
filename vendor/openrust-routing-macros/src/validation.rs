@@ -616,7 +616,10 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 inspections.push(quote! {
                     probe.custom_field(
                         input, #name, &[#(#aliases),*], #default,
-                        |source| #decoder(source).map(|_: #ty| ()),
+                        (
+                            |source| #decoder(source).map(|_: #ty| ()),
+                            |source| #decoder(source).map(|_: #ty| ()),
+                        ),
                         |source| #decoder(source).map(|_: #ty| ()),
                     );
                 });

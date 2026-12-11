@@ -50,7 +50,10 @@ pub(super) fn decode_declared_json<T: DeserializeOwned>(
         .map_err(|error| json_failure(error.path(), error.inner()))
 }
 
-fn json_failure(location: &serde_path_to_error::Path, inner: &serde_json::Error) -> DecodeFailure {
+pub(super) fn json_failure(
+    location: &serde_path_to_error::Path,
+    inner: &serde_json::Error,
+) -> DecodeFailure {
     let message = inner.to_string();
     let suffix = format!(" at line {} column {}", inner.line(), inner.column());
     let message = message.strip_suffix(&suffix).unwrap_or(&message);
@@ -325,16 +328,17 @@ where
 pub(super) fn decode_custom<'de, D>(
     source: D,
     decode: impl FnOnce(serde_path_to_error::Deserializer<'_, '_, D>) -> Result<(), D::Error>,
+    failure: impl FnOnce(&serde_path_to_error::Path, &D::Error) -> DecodeFailure,
 ) -> Result<(), DecodeFailure>
 where
     D: de::Deserializer<'de>,
 {
     let mut track = serde_path_to_error::Track::new();
     decode(serde_path_to_error::Deserializer::new(source, &mut track))
-        .map_err(|error| failed_decode(&track.path(), &error.to_string()))
+        .map_err(|error| failure(&track.path(), &error))
 }
 
-fn failed_decode(value: &serde_path_to_error::Path, message: &str) -> DecodeFailure {
+pub(super) fn failed_decode(value: &serde_path_to_error::Path, message: &str) -> DecodeFailure {
     let mut path = Vec::new();
     let mut sequences = Vec::new();
     for segment in value {

@@ -7,7 +7,10 @@ use crate::http::UploadedFile;
 
 use super::{
     Data, Validate, ValidationError, ValidationResult,
-    decoded_input::{DecodeFailure, decode_custom, decode_declared_json, decode_detailed},
+    decoded_input::{
+        DecodeFailure, decode_custom, decode_declared_json, decode_detailed, failed_decode,
+        json_failure,
+    },
     error_budget::{MAX_ERROR_BYTES, MAX_FAILED_FIELDS},
     form_value::{FormValue, UploadTarget},
     json_decimal::DeclaredNumbers,
@@ -196,9 +199,18 @@ impl InputProbe {
         name: &str,
         aliases: &[&str],
         default: bool,
-        json_decoder: impl FnOnce(
-            serde_path_to_error::Deserializer<'_, '_, &Value>,
-        ) -> Result<(), serde_json::Error>,
+        json_decoders: (
+            impl FnOnce(
+                serde_path_to_error::Deserializer<'_, '_, &Value>,
+            ) -> Result<(), serde_json::Error>,
+            impl FnOnce(
+                serde_path_to_error::Deserializer<
+                    '_,
+                    '_,
+                    &mut serde_json::Deserializer<serde_json::de::StrRead<'_>>,
+                >,
+            ) -> Result<(), serde_json::Error>,
+        ),
         form_decoder: impl FnOnce(
             serde_path_to_error::Deserializer<'_, '_, FormValue<'_>>,
         ) -> Result<(), de::value::Error>,
@@ -223,9 +235,18 @@ impl InputProbe {
                 .any(|failure| failure.starts_with(&probe.prefix))
             {
                 let result = if probe.json {
-                    decode_custom(value, json_decoder)
+                    let (decode_value, decode_text) = json_decoders;
+                    match probe.numbers.encode(value, &probe.prefix) {
+                        Some(json) => {
+                            let mut source = serde_json::Deserializer::from_str(&json);
+                            decode_custom(&mut source, decode_text, json_failure)
+                        }
+                        None => decode_custom(value, decode_value, json_failure),
+                    }
                 } else {
-                    decode_custom(probe.form_input(value), form_decoder)
+                    decode_custom(probe.form_input(value), form_decoder, |path, error| {
+                        failed_decode(path, &error.to_string())
+                    })
                 };
                 if let Err(mut failure) = result {
                     failure.prepend(&probe.prefix);

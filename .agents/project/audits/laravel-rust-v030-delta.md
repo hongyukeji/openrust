@@ -498,6 +498,12 @@ WSL2 Linux x86_64 和 Rust 1.95.0 下，通过构建守卫运行 `cargo test --l
 
 实现提交 `7614625784027934bdde667968532aa51c44ba78` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
 
+### 自定义 Serde 解码的精确数字
+
+基于 OpenRust `cdb932d8de95fb8c4c829ab3db49f34dcda1d8d7` 补齐 `20df5f7f` 数字契约在本地 DTO 自定义解码入口的覆盖。旧版 `origin/v0.x` 未找到对应的类型化字段诊断。派生生成的自定义字段诊断按实际提交路径复用原始数字记录。预验证和相邻字段失败后的重读可将数字原文交给同一个 Serde 解码器。表单与普通 JSON 投影的既有解码测试一同复验。
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫下执行 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test typed_nested_validation --test typed_query`，17 项通过。真实 HTTP 验证 `deserialize_with` 的完整请求和 Precognition 都接受带尾零的 `12.000` 及指数 `1e400`，拒绝不符合规则的指数拼写，按带点别名返回 422。相邻字段失败时合法数字不产生额外错误。三语内容检查和 `git diff --check` 通过。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/custom-serde-number-v030.log`。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

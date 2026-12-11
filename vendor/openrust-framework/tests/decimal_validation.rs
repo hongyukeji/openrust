@@ -14,6 +14,7 @@ use openrust::{
         Field, InputNumber, InputValue, Rule, RuleError, Rules, Valid, Validate, ValidationRule,
     },
 };
+use serde::{Deserialize, Deserializer, de};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -168,6 +169,33 @@ async fn validate_number_document(Valid(input): Valid<NumberDocument>) -> Json<V
     number_document(input)
 }
 
+fn deserialize_reported_total<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<InputNumber, D::Error> {
+    let number = InputNumber::deserialize(deserializer)?;
+    match number.as_str() {
+        "12.000" | "1e400" => Ok(number),
+        _ => Err(de::Error::custom(
+            "The reported total must keep its submitted spelling.",
+        )),
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct ReportedTotal {
+    label: bool,
+    #[serde(
+        alias = "reported.total",
+        deserialize_with = "deserialize_reported_total"
+    )]
+    total: InputNumber,
+}
+
+async fn validate_reported_total(Valid(input): Valid<ReportedTotal>) -> Json<Value> {
+    Json(json!({"label": input.label, "total": input.total.as_str()}))
+}
+
 #[test]
 fn decimal_keeps_precision_scale_and_equality_across_arithmetic_and_serde() {
     let base: Decimal = "9007199254740993.25".parse().unwrap();
@@ -302,6 +330,9 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
             router.post("/number/buffered", buffered_number)?;
             router.post("/number/parse", parse_number_document)?;
             router.post("/number/validate", validate_number_document)?;
+            router
+                .post("/number/custom", validate_reported_total)?
+                .middleware_name("precognitive");
             Ok(())
         }))
         .create()
@@ -324,6 +355,59 @@ async fn exact_decimal_inputs_reach_real_http_handlers() {
             .post(format!("{url}/price"))
             .header("accept", "application/json")
     };
+    let post_custom = |body: &'static str| {
+        client
+            .post(format!("{url}/number/custom"))
+            .header("content-type", "application/json")
+            .header("accept", "application/json")
+            .body(body)
+    };
+    for (input, spelling) in [
+        (r#"{"label":true,"reported.total":12.000}"#, "12.000"),
+        (r#"{"label":true,"reported.total":1e400}"#, "1e400"),
+    ] {
+        let response = post_custom(input).send().await.unwrap();
+        let status = response.status();
+        let body = response.json::<Value>().await.unwrap();
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body, json!({"label":true,"total":spelling}));
+    }
+    for input in [
+        r#"{"label":"bad","reported.total":12.000}"#,
+        r#"{"label":"bad","reported.total":1e400}"#,
+    ] {
+        let response = post_custom(input).send().await.unwrap();
+        let status = response.status();
+        let body = response.json::<Value>().await.unwrap();
+        assert_eq!(status, 422, "{body}");
+        let errors = body["errors"].as_object().unwrap();
+        assert_eq!(errors.len(), 1, "{body}");
+        assert!(errors.contains_key("label"), "{body}");
+    }
+    for input in [
+        r#"{"reported.total":12.000}"#,
+        r#"{"reported.total":1e400}"#,
+    ] {
+        let response = post_custom(input)
+            .header("precognition", "true")
+            .header("precognition-validate-only", "total")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 204, "{response:?}");
+        assert_eq!(response.headers()["precognition-success"], "true");
+    }
+    let response = post_custom(r#"{"reported.total":1.0e400}"#)
+        .header("precognition", "true")
+        .header("precognition-validate-only", "total")
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = response.json::<Value>().await.unwrap();
+    assert_eq!(status, 422, "{body}");
+    assert!(body["errors"]["reported.total"].is_array(), "{body}");
+
     for path in ["number/parse", "number/validate"] {
         let post_document = |body: &'static str| {
             client

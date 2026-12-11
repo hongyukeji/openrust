@@ -149,6 +149,8 @@ struct UpdateDevice {
 
 Use Serde’s `default` when a field with a custom decoder may be omitted.
 
+For a field typed as `InputNumber`, a custom decoder can call `InputNumber::deserialize(source)` to read the original JSON number. Precognition and field decoding after a sibling error use the same number spelling.
+
 ### Adding rules from the request {#adding-rules-from-the-request}
 
 In `ValidatesRequest::rules`, use the decoded form and the current request to append rules. The order form below reads a product implementing `RouteModel` and limits the quantity to the available stock. A later `request.model("product").await?` in the handler uses the same lookup. If authorization fails, this rules hook never runs.
