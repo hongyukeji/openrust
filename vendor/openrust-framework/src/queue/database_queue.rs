@@ -336,7 +336,10 @@ impl Contract for DatabaseQueue {
         &'a self,
         queue: Option<&'a str>,
     ) -> QueueFuture<'a, QueueResult<Option<Box<dyn Job>>>> {
-        Box::pin(async move { self.reserve(queue_name(queue, &self.queue)?).await })
+        Box::pin(async move {
+            let queue = queue_name(queue, &self.queue)?;
+            super::job_popper::complete_claim(self.reserve(queue)).await
+        })
     }
 }
 

@@ -177,6 +177,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 ### 4. LR-04 核心服务与运行生命周期
 
+- [ ] **Worker 关停时的领取交接**。SQLite 已通过独立 Artisan Worker 的信号竞态和综合回归。继续 PostgreSQL、MySQL、Redis、SQS、Cloud Agent 及适用的跨平台验证。 [验收记录](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取)
+
 - [x] **类型化链内批次路由**。显式连接与队列继承、覆盖隔离及 `QueueFake` 嵌套视图已通过 SQLite 和 Docker MySQL／PostgreSQL 联用 Redis 的 Artisan Worker 验收。 [验收记录](audits/laravel-rust-v030-delta.md#类型化链内批次路由)
 - [x] **工作流批量取消筛选上限**。三库实际 Artisan 验证 `--limit` 仅计入符合筛选条件的未结束运行。 [验收记录](audits/laravel-rust-v030-delta.md#工作流批量取消的筛选上限)
 - [x] **工作流取消后的在途步骤**。三库 Worker 在取消跨越续期周期时完成两个在途步骤，并停止后续推进。 [验收记录](audits/laravel-rust-v030-delta.md#工作流取消后的在途步骤)

@@ -516,6 +516,8 @@ kill -s TERM "$WORKER_PID"
 
 Unix 上的 `SIGTERM`、`SIGQUIT` 和 `SIGINT` 請求正常停止，Windows 可用 Ctrl+C。常駐程序派發 `WorkerInterrupted`，等待目前工作完成，再派發 `WorkerStopping`。監聽器可讀取訊號編號、連線、佇列及 Worker 選項。已開始的驅動程式阻塞預約可能在暫停生效前傳回。
 
+正常停止期間，資料庫驅動程式會等待已開始的領取操作完成。如果領取成功，Worker 會處理該工作再結束。
+
 #### 通知執行中的工作 {#notifying-a-running-job}
 
 實作 `Interruptible`，並從 `JobHandler::interruptible` 傳回該實作，即可接收 Worker 的結束訊號。回呼在目前工作的應用程式與記錄上下文中執行，應儘快傳回，以便工作完成。回呼成功後，Worker 派發 `JobInterrupted`，帶有訊號編號與唯讀工作快照。

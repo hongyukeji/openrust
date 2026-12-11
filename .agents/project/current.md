@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-11，已通过独立 SQLite Artisan Worker 验证关停时完成已开始的数据库领取并执行任务。其他数据库和驱动的对应时序继续核对。 [Worker 关停验收](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取)
+
 2026-12-11，出站 HTTP URL 脱敏已通过事件、Fake 请求记录和 Slack 通知的回环网络验收。 [URL 脱敏验收](audits/laravel-rust-v030-delta.md#出站-http-url-脱敏)
 
 2026-12-11，HTTP 访问日志的耗时格式已通过 TCP 和 Artisan 验收。URL 校验的查询方括号已通过经典规则、声明式输入、字符串助手及真实 JSON 和表单请求验收。 [耗时验收](audits/laravel-rust-v030-delta.md#耗时单位舍入) [URL 校验验收](audits/laravel-rust-v030-delta.md#url-校验的查询方括号)

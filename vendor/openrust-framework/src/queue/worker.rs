@@ -37,7 +37,7 @@ use super::{
         WorkerStopping, attempt_duration, attempt_exception_message,
     },
     failed::{FailedJob, FailedJobProviderInterface},
-    job_popper::WorkerReservationGuard,
+    job_popper::{WorkerReservationGuard, poll_reservation},
     worker_attempt_marker::AttemptMarker,
     worker_options::MEBIBYTE,
     worker_signals::WorkerSignalState,
@@ -362,6 +362,11 @@ impl Worker {
                     paused = observed;
                 }
                 for queue in queues {
+                    if shutdown.is_cancelled()
+                        || deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline)
+                    {
+                        break;
+                    }
                     if paused.contains(queue) {
                         continue;
                     }
@@ -371,11 +376,9 @@ impl Worker {
                 }
                 Ok((true, None))
             };
-            let reservation = tokio::select! {
-                biased;
-                () = shutdown.cancelled() => break WorkerStopReason::Interrupted,
-                () = wait_until(deadline) => break WorkerStopReason::MaxTimeExceeded,
-                result = reservation => result,
+            let reservation = match poll_reservation(reservation, shutdown, deadline).await {
+                Ok(result) => result,
+                Err(reason) => break reason,
             };
             let (polled, job) = match reservation {
                 Ok(reservation) => reservation,

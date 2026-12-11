@@ -516,6 +516,8 @@ kill -s TERM "$WORKER_PID"
 
 On Unix, `SIGTERM`, `SIGQUIT`, and `SIGINT` request a graceful stop. On Windows, Ctrl+C requests the same stop. The daemon emits `WorkerInterrupted` before `WorkerStopping` and lets its current job finish. The signal number, connection, queues, and worker options are available to listeners. A blocking driver reservation that has already begun can return before a pause takes effect.
 
+The database driver lets an in-progress claim finish during a graceful stop. If the claim returns a job, the worker processes that job before exiting.
+
 #### Notifying a running job {#notifying-a-running-job}
 
 Implement `Interruptible` and return the implementation from `JobHandler::interruptible` to receive the worker's shutdown signal. The hook runs in the current job's application and logging context. Keep it brief so the current job can finish. After a successful hook call, the worker dispatches `JobInterrupted` with the signal and a read-only job snapshot.

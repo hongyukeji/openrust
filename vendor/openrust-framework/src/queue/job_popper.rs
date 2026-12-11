@@ -1,6 +1,12 @@
-use std::sync::Arc;
+use std::{
+    cell::Cell,
+    future::{Future, poll_fn},
+    sync::Arc,
+    task::Poll,
+};
 
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 
 use crate::contracts::queue::{Job, Queue};
 
@@ -18,6 +24,63 @@ pub(super) type WorkerReservationGuard =
 
 tokio::task_local! {
     static RESERVATION_GUARD: WorkerReservationGuard;
+    static CLAIMS_IN_PROGRESS: Cell<usize>;
+}
+
+pub(super) async fn complete_claim<T>(claim: impl Future<Output = T>) -> T {
+    struct Claim;
+    impl Drop for Claim {
+        fn drop(&mut self) {
+            let _ = CLAIMS_IN_PROGRESS.try_with(|claims| claims.set(claims.get() - 1));
+        }
+    }
+    let _claim = CLAIMS_IN_PROGRESS
+        .try_with(|claims| claims.set(claims.get() + 1))
+        .ok()
+        .map(|()| Claim);
+    claim.await
+}
+
+/// 先交付已就绪的领取结果。底层已开始变更任务所有权时，等待领取完成。
+pub(super) async fn poll_reservation<T>(
+    reservation: impl Future<Output = T>,
+    shutdown: &CancellationToken,
+    deadline: Option<Instant>,
+) -> Result<T, super::WorkerStopReason> {
+    use super::WorkerStopReason;
+
+    let mut reservation = std::pin::pin!(reservation);
+    let mut stop = std::pin::pin!(shutdown.cancelled());
+    let mut elapsed = std::pin::pin!(async move {
+        match deadline {
+            Some(deadline) => tokio::time::sleep_until(deadline).await,
+            None => std::future::pending().await,
+        }
+    });
+    let mut reason = None;
+    CLAIMS_IN_PROGRESS
+        .scope(
+            Cell::new(0),
+            poll_fn(|context| {
+                if let Poll::Ready(result) = reservation.as_mut().poll(context) {
+                    return Poll::Ready(Ok(result));
+                }
+                if reason.is_none() {
+                    if stop.as_mut().poll(context).is_ready() {
+                        reason = Some(WorkerStopReason::Interrupted);
+                    } else if elapsed.as_mut().poll(context).is_ready() {
+                        reason = Some(WorkerStopReason::MaxTimeExceeded);
+                    }
+                }
+                if let Some(reason) = reason
+                    && CLAIMS_IN_PROGRESS.with(|claims| claims.get() == 0)
+                {
+                    return Poll::Ready(Err(reason));
+                }
+                Poll::Pending
+            }),
+        )
+        .await
 }
 
 /// Redis 等待结束及领取成功后，重新核对当前 Worker 能否领取任务。

@@ -1153,9 +1153,53 @@ fn attempt_hook(
 }
 
 struct Providers;
+#[cfg(unix)]
+struct PauseDatabaseClaim(PathBuf);
+
+#[cfg(unix)]
+impl JobHandler for PauseDatabaseClaim {
+    fn handle<'a>(
+        &'a self,
+        _: &'a mut JobContext<'_>,
+        _: &'a Payload,
+    ) -> QueueFuture<'a, QueueResult<()>> {
+        Box::pin(
+            async move { std::fs::write(self.0.join("claim-processed"), []).map_err(execution) },
+        )
+    }
+}
+
+#[cfg(unix)]
+impl Listener for PauseDatabaseClaim {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn PayloadEvent,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            if let Some(query) = event.downcast_ref::<openrust::database::events::QueryExecuted>()
+                && query.sql.starts_with("update ")
+                && query.sql.contains("attempts = attempts + 1")
+            {
+                std::fs::write(self.0.join("claim-ready"), []).unwrap();
+                while !self.0.join("claim-release").exists() {
+                    sleep(Duration::from_millis(10)).await;
+                }
+            }
+            Ok(None)
+        })
+    }
+}
+
 impl ServiceProvider for Providers {
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
+            #[cfg(unix)]
+            if std::env::var_os("QUEUE_WORKER_HOLD_DATABASE_CLAIM").is_some() {
+                let gate = Arc::new(PauseDatabaseClaim(app.base_path().into()));
+                Db::connection(None)?.listen(gate.clone())?;
+                Queue::register("claim-shutdown", gate)?;
+            }
             if std::env::var_os("QUEUE_WORKER_TEST_CUSTOM_DETECTOR").is_some() {
                 app.container()
                     .instance::<dyn LostConnectionDetector>(Arc::new(
@@ -4082,6 +4126,68 @@ async fn artisan_worker_rate_limits_use_real_redis_cluster() {
 #[tokio::test]
 async fn artisan_worker_database_retries_failures_and_hydrates_context() {
     exercise(None, None).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn artisan_worker_finishes_a_database_claim_during_shutdown() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::File::create(root.path().join("fixture.sqlite")).unwrap();
+    std::fs::write(
+        root.path().join("queue-fixture.json"),
+        json!({
+            "app": {"locale":"en"},
+            "database": {"default":"worker","connections":{"worker":{"driver":"sqlite","database":"fixture.sqlite"}}},
+            "cache": {"default":"file","stores":{"file":{"driver":"file","path":"control-cache"}}},
+            "queue": {"default":"database","connections":{"database":{"driver":"database","retry_after":30}},
+                "failed":{"driver":"database-uuids","database":"worker","table":"failed_jobs"}}
+        }).to_string(),
+    ).unwrap();
+    let mut app = application(root.path());
+    app.boot().await.unwrap();
+    let db = app
+        .container()
+        .make::<DatabaseManager>()
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    prepare_worker_tables(&db).await;
+    let manager = app.container().make::<QueueManager>().unwrap();
+    let queue = manager.connection(None).unwrap();
+    let payload = Payload::new("claim-shutdown", json!({})).unwrap();
+    for _ in 0..2 {
+        queue.push(&payload, None).await.unwrap();
+    }
+    let worker = artisan(root.path(), &["queue:work", "--json", "--sleep=0"])
+        .env("QUEUE_WORKER_HOLD_DATABASE_CLAIM", "1")
+        .kill_on_drop(true)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    timeout(Duration::from_secs(5), async {
+        while !root.path().join("claim-ready").exists() {
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let pid = rustix::process::Pid::from_raw(worker.id().unwrap().try_into().unwrap()).unwrap();
+    rustix::process::kill_process(pid, rustix::process::Signal::TERM).unwrap();
+    sleep(Duration::from_millis(150)).await;
+    assert!(!root.path().join("claim-processed").exists());
+    std::fs::write(root.path().join("claim-release"), []).unwrap();
+    let output = timeout(Duration::from_secs(5), worker.wait_with_output())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(root.path().join("claim-processed").exists(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let rows = json_lines(&stdout);
+    assert_eq!(rows.last().unwrap()["reason"], "interrupted", "{stdout}");
+    assert_eq!(rows.last().unwrap()["jobs_processed"], 1, "{stdout}");
+    assert_eq!(queue.size(None).await.unwrap(), 1);
+    assert_eq!(queue.reserved_size(None).await.unwrap(), Some(0));
 }
 
 async fn verify_declared_updated_event(url: Option<&str>) {
