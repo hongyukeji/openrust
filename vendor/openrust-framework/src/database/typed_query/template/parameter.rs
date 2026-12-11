@@ -7,11 +7,11 @@ use std::{
 use bigdecimal::BigDecimal;
 use serde_json::Value as Json;
 use sqlx::{
-    Database, Encode, MySql, Postgres, Sqlite, Type,
+    Arguments as _, Database, Encode, MySql, Postgres, Sqlite, Type,
     encode::IsNull,
     error::BoxDynError,
-    postgres::{PgArgumentBuffer, PgTypeInfo, types::Oid},
-    types::Json as SqlJson,
+    postgres::{PgArgumentBuffer, PgArguments, PgTypeInfo, PgTypeKind, types::Oid},
+    types::{Json as SqlJson, ipnet::IpNet},
 };
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 use ulid::Ulid;
@@ -30,6 +30,7 @@ use super::{Query, QueryState, TypedQuery};
 
 /// 由驱动编码的查询参数。每个分支保留空值所对应的 SQL 类型。
 #[non_exhaustive]
+#[derive(Debug)]
 pub enum QueryValue<'a> {
     Bool(Option<bool>),
     SmallInteger(Option<i16>),
@@ -340,7 +341,7 @@ fn uuid_text(value: Option<Uuid>) -> Option<String> {
     value.map(|id| id.to_string())
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct PgInferred<T>(T);
 
 impl<T> Type<Postgres> for PgInferred<T> {
@@ -360,24 +361,114 @@ impl<'v, T: Encode<'v, Postgres>> Encode<'v, Postgres> for PgInferred<T> {
     }
 }
 
-#[derive(Debug)]
-struct PgVector<'a>(&'a [f32]);
+#[derive(Clone, Debug)]
+struct PgVector<T>(T);
 
-impl Type<Postgres> for PgVector<'_> {
+impl<T> Type<Postgres> for PgVector<T> {
     fn type_info() -> PgTypeInfo {
         PgTypeInfo::with_oid(Oid(0))
     }
 }
 
-impl Encode<'_, Postgres> for PgVector<'_> {
+impl<T: AsRef<[f32]>> Encode<'_, Postgres> for PgVector<T> {
     fn encode_by_ref(&self, buffer: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
-        validate_components(self.0)?;
-        buffer.extend_from_slice(&u16::try_from(self.0.len())?.to_be_bytes());
+        let components = self.0.as_ref();
+        validate_components(components)?;
+        buffer.extend_from_slice(&u16::try_from(components.len())?.to_be_bytes());
         buffer.extend_from_slice(&[0, 0]);
-        for component in self.0 {
+        for component in components {
             buffer.extend_from_slice(&component.to_be_bytes());
         }
         Ok(IsNull::No)
+    }
+}
+
+type PostgresEncoder =
+    dyn Fn(&mut PgArguments, Option<&PgTypeInfo>) -> Result<(), BoxDynError> + Send + Sync;
+
+pub(in crate::database) struct PostgresParameter {
+    pub(super) hint: PgTypeInfo,
+    pub(in crate::database) needs_context: bool,
+    encoder: Box<PostgresEncoder>,
+}
+
+impl PostgresParameter {
+    fn typed<T>(value: T) -> Self
+    where
+        T: for<'v> Encode<'v, Postgres> + Type<Postgres> + Clone + Send + Sync + 'static,
+    {
+        Self {
+            hint: value.produces().unwrap_or_else(T::type_info),
+            needs_context: false,
+            encoder: Box::new(move |arguments, _| arguments.add(value.clone())),
+        }
+    }
+
+    pub(super) fn new(value: QueryValue<'_>) -> Result<Self, BoxDynError> {
+        Ok(match value {
+            QueryValue::Bool(value) => Self::typed(value),
+            QueryValue::SmallInteger(value) => Self::typed(value),
+            QueryValue::Integer(value) => Self::typed(value),
+            QueryValue::BigInteger(value) => Self::typed(value),
+            QueryValue::Unsigned(value) => Self::typed(value.map(i64::try_from).transpose()?),
+            QueryValue::Float(value) => Self::typed(value),
+            QueryValue::Double(value) => Self::typed(value),
+            QueryValue::Text(Some(value)) => {
+                let value = value.to_owned();
+                Self {
+                    hint: PgTypeInfo::with_oid(Oid(0)),
+                    needs_context: true,
+                    encoder: Box::new(move |arguments, kind| {
+                        let mut kind = kind;
+                        while let Some(PgTypeKind::Domain(base)) = kind.map(PgTypeInfo::kind) {
+                            kind = Some(base);
+                        }
+                        match kind.and_then(PgTypeInfo::oid) {
+                            oid if oid == <Uuid as Type<Postgres>>::type_info().oid() => {
+                                arguments.add(PgInferred(Uuid::parse_str(&value)?))
+                            }
+                            oid if oid == <IpNet as Type<Postgres>>::type_info().oid() => arguments
+                                .add(PgInferred(
+                                    value
+                                        .parse::<IpNet>()
+                                        .or_else(|_| value.parse::<IpAddr>().map(IpNet::from))?,
+                                )),
+                            _ => arguments.add(PgInferred(value.as_str())),
+                        }
+                    }),
+                }
+            }
+            QueryValue::Text(None) => Self::typed(None::<PgInferred<String>>),
+            QueryValue::OwnedText(value) => Self::typed(value),
+            QueryValue::Ulid(value) | QueryValue::Enum(value) => Self::typed(value.map(PgInferred)),
+            QueryValue::Bytes(value) => Self::typed(value.map(<[u8]>::to_vec)),
+            QueryValue::Json(value) => {
+                Self::typed(value.map(|value| PgInferred(SqlJson(value.into_owned()))))
+            }
+            QueryValue::RawJson(value) => Self::typed(PgInferred(SqlJson(value.0))),
+            QueryValue::Decimal(value) => Self::typed(value),
+            QueryValue::Date(value) => Self::typed(value),
+            QueryValue::Time(value) => Self::typed(value),
+            QueryValue::DateTime(value) => Self::typed(value),
+            QueryValue::Timestamp(value) => Self::typed(value),
+            QueryValue::Uuid(value) => Self::typed(value),
+            QueryValue::Vector(value) => {
+                if let Some(components) = value {
+                    validate_components(components)?;
+                    u16::try_from(components.len())?;
+                }
+                Self::typed(value.map(|value| PgVector(value.to_vec())))
+            }
+            QueryValue::Invalid(error) => return Err(error),
+        })
+    }
+
+    pub(in crate::database) fn encode(
+        &self,
+        arguments: &mut PgArguments,
+        kind: Option<&PgTypeInfo>,
+    ) -> Result<(), BoxDynError> {
+        (self.encoder)(arguments, kind)
     }
 }
 

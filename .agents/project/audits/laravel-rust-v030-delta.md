@@ -85,7 +85,7 @@
 | [`3cfdf445`](https://github.com/laravel/rust-framework/commit/3cfdf445d309813c0ad27412a21fbec8bec2b908) | Read queued models again from the connection they were read from (#941) | 待核对 |  |
 | [`5abd67db`](https://github.com/laravel/rust-framework/commit/5abd67db023d37f96e52bf5189cee572e17be3e3) | Ignore cross-origin referrers in Redirect::back() (#617) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
 | [`312d4b4b`](https://github.com/laravel/rust-framework/commit/312d4b4bc873fc76f9d5646eec289dda15b98f9e) | Keep acronyms together in str plural and singular | 待核对 |  |
-| [`4e628c2e`](https://github.com/laravel/rust-framework/commit/4e628c2eb7d02316bbbf653c366f68b03345bc68) | Keep PostgreSQL OIDs for typed NULLs and Decimal, and detect pinned test transactions (#1009) | PostgreSQL 参数类型已定向验收 | [PostgreSQL 类型化参数与语句缓存](#postgresql-类型化参数与语句缓存)。固定测试事务通过[失效计划验收](#postgresql-固定测试事务的失效计划)。[PostgreSQL 多义绑定和 MariaDB 空向量](#postgresql-多义绑定和-mariadb-空向量)已通过定向验收。SQLx 的扩展类型编码继续逐项核对。 |
+| [`4e628c2e`](https://github.com/laravel/rust-framework/commit/4e628c2eb7d02316bbbf653c366f68b03345bc68) | Keep PostgreSQL OIDs for typed NULLs and Decimal, and detect pinned test transactions (#1009) | PostgreSQL 参数类型已定向验收 | [PostgreSQL 类型化参数与语句缓存](#postgresql-类型化参数与语句缓存)。固定测试事务通过[失效计划验收](#postgresql-固定测试事务的失效计划)。[PostgreSQL 多义绑定和 MariaDB 空向量](#postgresql-多义绑定和-mariadb-空向量)及 [UUID 和 INET 字符串绑定](#postgresql-uuid-和-inet-字符串绑定)已通过定向验收。 |
 | [`e3798fb8`](https://github.com/laravel/rust-framework/commit/e3798fb8649ac3b934aecc65a6edd5057697620b) | Read only PostgreSQL text types as a String (#999) | 待核对 |  |
 | [`6f0c7762`](https://github.com/laravel/rust-framework/commit/6f0c7762256583b611c2ad3949a8e709e4c32b2f) | Close connections that send no request (#437) | WSL2 定向已验收 | [HTTP 连接空闲超时](#http-连接空闲超时)。 |
 | [`8ce69635`](https://github.com/laravel/rust-framework/commit/8ce69635d22eb8f60131923089b6b7aa475aec03) | Mint a fresh session ID when the store has no entry (#1010) | WSL2 定向已验收 | [会话记录缺失时轮换 ID](#会话记录缺失时轮换-id)。 |
@@ -605,6 +605,14 @@ WSL2 Linux x86_64、Rust 1.95.0、Docker PostgreSQL 18。构建守卫执行 `car
 WSL2 Linux x86_64、Rust 1.95.0，`cargo test --locked --offline -p openrust-framework --test database_query_template --test database_neutral_identifiers --no-run` 构建后执行两个测试程序，共 15 项通过。Docker PostgreSQL 18 与 pgvector 0.8.2 覆盖缓存和无缓存原生连接的枚举、citext、CHAR、JSON、JSONB 和向量实际读写，另跑 PostgreSQL Artisan、SQLite 与 Docker MySQL 回归。MariaDB 11.8.10 读取具体向量与 NULL，并实测 `Com_stmt_prepare` 不增加。三语内容和 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/polymorphic-db-v030`。SQLx 字符串推断到需要二进制编码的扩展类型仍待逐项核对，包括原始字符串的 inet 和 UUID 语境。
 
 实现提交 `83f40dd0c624552011dd105eb0ec68279d2e57cf` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### PostgreSQL UUID 和 INET 字符串绑定
+
+以 `abd28d98455b46ff3b0e82168aa70e4eaf7e9e3b` 为修改基准。在 Docker PostgreSQL 18 通过 `query!` 复现原始字符串写入 UUID 列时的 `22P03`。普通 SQLx 连接根据预备语句返回的参数类型选择 UUID 或 INET 编码，继续按参数类型签名复用缓存。实际消费者覆盖 `Connection::query`、`query!` 和事务游标，核对带前缀的 IPv4／IPv6、裸 IPv4、UUID 比较、NULL 和无效网络前缀。无缓存原生连接通过同一套场景。
+
+WSL2 Linux x86_64 使用 Rust 1.95.0，执行 `cargo test --locked --offline -p openrust-framework --test database_neutral_identifiers --test database_query_template --no-run`，再使用 `tests/build_guard.py` 运行两个测试程序，16 项通过。范围包括 PostgreSQL 18、pgvector 0.8.2、MySQL、MariaDB 11.8.10、SQLite 与 PostgreSQL Artisan。三语内容检查、站点构建及 `/` 与 `/docs/` 下 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-context-v030`。
+
+模拟预备模式继续使用无名语句。实测可通过 `::text` 转为文本再转换到目标类型，`pg_prepared_statements` 计数为零。原始字符串在该模式下的自动二进制编码、真实 PgBouncer 环境中的本批回归与其他推断二进制类型另行核对。
 
 ## 应用骨架发布差异
 

@@ -542,6 +542,109 @@ async fn postgres_templates_infer_polymorphic_parameters_from_sql_context() -> D
 }
 
 #[tokio::test]
+async fn postgres_template_encodes_contextual_inet_and_uuid_strings() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let directory = tempfile::tempdir().unwrap();
+    for (cache, emulate) in [(100, false), (0, false), (0, true)] {
+        let config = Repository::new(BTreeMap::from([(
+            "database".into(),
+            json!({"default":"main","connections":{"main":{
+                "url":url,"statement_cache_capacity":cache,"emulate_prepares":emulate,
+                "max_connections":1
+            }}}),
+        )]));
+        let db = DatabaseManager::new(Arc::new(config), directory.path()).connection(None)?;
+        if emulate {
+            assert_eq!(
+                db.query("SELECT host($1::text::inet)")
+                    .bind("192.0.2.17/24")
+                    .scalar::<String>()
+                    .await?
+                    .as_deref(),
+                Some("192.0.2.17")
+            );
+            assert_eq!(
+                db.query("SELECT count(*) FROM pg_prepared_statements")
+                    .scalar::<i64>()
+                    .await?,
+                Some(0)
+            );
+        } else {
+            exercise_contextual_strings(&db).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn exercise_contextual_strings(db: &Connection) -> DatabaseResult<()> {
+    let id = "9eabbda8-1975-4c32-9d8d-68b3bf14823c";
+    let plain_host = "192.0.2.17";
+    assert_eq!(
+        db.query("SELECT host($1::inet)")
+            .bind(plain_host)
+            .scalar::<String>()
+            .await?
+            .as_deref(),
+        Some(plain_host)
+    );
+    let mut tx = db.begin_transaction().await?;
+    tx.query("CREATE TEMP TABLE contextual_values (id UUID, host INET, label TEXT)")
+        .statement()
+        .await?;
+    for (host, label) in [("192.0.2.17/24", "v4"), ("2001:db8::17/64", "v6")] {
+        database::query!(
+            tx,
+            "INSERT INTO contextual_values VALUES ({id}, {host}, {label})"
+        )
+        .insert()
+        .await?;
+    }
+    let missing: Option<&str> = None;
+    database::query!(
+        tx,
+        "INSERT INTO contextual_values VALUES ({missing}, {missing}, 'missing')"
+    )
+    .insert()
+    .await?;
+    let rows = database::query!(
+        tx,
+        "SELECT id::text AS id, host::text AS host, label FROM contextual_values WHERE id = {id} ORDER BY label"
+    )
+    .select()
+    .await?;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].try_get::<String>("id")?, id);
+    assert_eq!(rows[0].try_get::<String>("host")?, "192.0.2.17/24");
+    assert_eq!(rows[1].try_get::<String>("host")?, "2001:db8::17/64");
+    let mut cursor = tx
+        .query("SELECT label FROM contextual_values WHERE id = $1 ORDER BY label")
+        .bind(id)
+        .cursor();
+    let mut labels = Vec::new();
+    while let Some(row) = cursor.try_next().await? {
+        labels.push(row.try_get::<String>("label")?);
+    }
+    drop(cursor);
+    assert_eq!(labels, ["v4", "v6"]);
+    let row = tx
+        .query("SELECT id IS NULL AND host IS NULL FROM contextual_values WHERE label = 'missing'")
+        .scalar::<bool>()
+        .await?;
+    assert_eq!(row, Some(true));
+    let invalid_host = tx
+        .query("SELECT $1::inet::text")
+        .bind("192.0.2.17/33")
+        .scalar::<String>()
+        .await;
+    assert!(invalid_host.is_err());
+    tx.roll_back(None).await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn mariadb_template_reuses_the_vector_statement_for_present_and_null() -> DatabaseResult<()> {
     async fn exercise() -> DatabaseResult<()> {
         use openrust::database::Vector;

@@ -178,6 +178,8 @@ PostgreSQL retains the parameter types of nullable primitives and `Decimal` when
 
 PostgreSQL infers the SQL type of string, ULID, JSON, and vector parameters from the surrounding expression or target column. When the expression leaves the type ambiguous, cast the placeholder in SQL, for example `concat($1::text, $2::text)`.
 
+`Connection::query` and `query!` accept UUID strings and IPv4 or IPv6 addresses, with optional network prefixes, when PostgreSQL infers `uuid` or `inet`. With `emulate_prepares` enabled, cast the string through `text` before the destination type, for example `$1::text::inet` or `$1::text::uuid`.
+
 Without a cache setting, `DB_POOLED=true` or a configured `direct` endpoint enables prepare emulation for pooled reads and writes. Set `emulate_prepares` on the connection or its `read`, `write`, or `direct` options to control emulation explicitly. Pooled endpoints using named prepared statements require PgBouncer’s named statement tracking. Keep the application and server `search_path` settings aligned and use the direct endpoint for migrations.
 
 #### Reconnecting and Purging Connections {#reconnecting-database-connections}

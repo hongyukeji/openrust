@@ -10,6 +10,7 @@ use super::{
     Bindings, DatabaseResult, Row, Transaction, TransactionLease,
     session::{Level, Session},
 };
+use crate::database::typed_query::PostgresContext;
 
 pub(in crate::database) const BATCH_SIZE: usize = 1_000;
 
@@ -32,6 +33,7 @@ pub(in crate::database) struct PostgresCursor {
 
 pub(in crate::database) enum CursorBindings<'a> {
     Dynamic(Bindings<'a>),
+    Contextual(sqlx::SqlStr, PostgresContext<'a>),
     Native(sqlx::postgres::PgArguments),
 }
 
@@ -61,6 +63,11 @@ impl PostgresCursor {
             CursorBindings::Dynamic(bindings) => {
                 lease
                     .try_declare_postgres_cursor(&name, sql, bindings)
+                    .await?
+            }
+            CursorBindings::Contextual(sql, context) => {
+                lease
+                    .try_declare_contextual_postgres_cursor(&name, sql, context)
                     .await?
             }
             CursorBindings::Native(arguments) => {

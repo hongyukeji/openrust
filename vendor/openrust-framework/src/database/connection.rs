@@ -39,6 +39,7 @@ use super::{
     test_events,
     test_transaction::{self, QueryPhysical},
     transaction::{self, BeginCallback},
+    typed_query::PostgresContext,
     value,
 };
 
@@ -673,6 +674,42 @@ async fn compile_postgres_positional(
     Ok((sql.to_owned(), arguments))
 }
 
+async fn encode_postgres_context(
+    lease: &mut Lease<Postgres>,
+    sql: sqlx::SqlStr,
+    context: PostgresContext<'_>,
+    emulate: bool,
+) -> DatabaseResult<sqlx::postgres::PgArguments> {
+    // SQLx 的 prepare_with 使用命名语句。模拟预备模式沿用无名语句。
+    let statement = if !emulate && context.parameters.iter().any(|value| value.needs_context) {
+        lease.start()?;
+        let prepared = lease.connection.prepare_with(sql, context.hints).await;
+        let statement = lease
+            .finish(prepared)
+            .map_err(DatabaseError::driver("prepare"))?;
+        validate_bindings(&statement, context.parameters.len())?;
+        Some(statement)
+    } else {
+        None
+    };
+    let types = match statement
+        .as_ref()
+        .and_then(|statement| statement.parameters())
+    {
+        Some(sqlx::Either::Left(types)) => types,
+        _ => &[],
+    };
+    let mut arguments = sqlx::postgres::PgArguments::default();
+    for (index, parameter) in context.parameters.iter().enumerate() {
+        parameter
+            .encode(&mut arguments, types.get(index))
+            .map_err(|error| {
+                DatabaseError::driver("bind query parameter")(sqlx::Error::Encode(error))
+            })?;
+    }
+    Ok(arguments)
+}
+
 impl PhysicalConnection {
     pub(super) async fn clear_postgres_statements(&mut self) -> DatabaseResult<()> {
         let Self::Postgres(lease, _) = self else {
@@ -878,6 +915,37 @@ impl PhysicalConnection {
             .control("begin cursor savepoint", TransactionCommand::Begin)
             .await?;
         let declaration = declare_postgres_cursor(lease, name, sql, arguments).await;
+        finish_postgres_cursor_declaration(lease, declaration).await
+    }
+
+    pub(super) async fn encode_postgres_context(
+        &mut self,
+        sql: sqlx::SqlStr,
+        context: PostgresContext<'_>,
+    ) -> DatabaseResult<sqlx::postgres::PgArguments> {
+        let Self::Postgres(lease, emulate) = self else {
+            return Err(DatabaseError::InvalidQuery("需要 PostgreSQL 查询连接"));
+        };
+        encode_postgres_context(lease, sql, context, *emulate).await
+    }
+
+    pub(super) async fn try_declare_contextual_postgres_cursor(
+        &mut self,
+        name: &str,
+        sql: sqlx::SqlStr,
+        context: PostgresContext<'_>,
+    ) -> DatabaseResult<bool> {
+        let Self::Postgres(lease, emulate) = self else {
+            return Ok(false);
+        };
+        lease
+            .control("begin cursor savepoint", TransactionCommand::Begin)
+            .await?;
+        let declaration = async {
+            let arguments = encode_postgres_context(lease, sql.clone(), context, *emulate).await?;
+            declare_postgres_cursor(lease, name, sql.as_str(), arguments).await
+        }
+        .await;
         finish_postgres_cursor_declaration(lease, declaration).await
     }
 

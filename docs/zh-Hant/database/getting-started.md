@@ -178,6 +178,8 @@ PgBouncer 交易池使用 `max_prepared_statements=0` 時，在 PostgreSQL URL �
 
 PostgreSQL 根據所在運算式或目標欄位推斷字串、ULID、JSON 和向量參數的 SQL 型別。運算式有型別歧義時，在 SQL 中明確轉換預留位置，例如 `concat($1::text, $2::text)`。
 
+當 PostgreSQL 推斷出 `uuid` 或 `inet` 時，`Connection::query` 和 `query!` 可以繫結 UUID 字串，以及帶選用網路前綴的 IPv4 或 IPv6 位址。啟用 `emulate_prepares` 時，先將字串轉換為 `text`，再轉換為目標型別，例如 `$1::text::inet` 或 `$1::text::uuid`。
+
 省略快取容量時，`DB_POOLED=true` 或設定 `direct` 端點會為池化讀寫連線啟用模擬預備陳述式。可在連線或其 `read`、`write`、`direct` 設定中用 `emulate_prepares` 明確控制模擬行為。池化端點使用具名預備陳述式時，啟用 PgBouncer 的具名陳述式追蹤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
 
 #### 中斷、重連及清除連線 {#reconnecting-database-connections}

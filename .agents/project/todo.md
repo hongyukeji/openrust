@@ -55,7 +55,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **PostgreSQL 类型化 NULL 和 Decimal 参数**。实测原生和 SQLx 模板的参数类型、事务内外行为与缓存。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-类型化参数与语句缓存)
 - [x] **PostgreSQL 固定测试事务的失效计划**。Docker PostgreSQL 实测 `ALTER TABLE` 后保留 `0A000`，普通和类型化查询及游标恢复。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-固定测试事务的失效计划)
 - [x] **PostgreSQL 多义绑定和 MariaDB 空向量**。PostgreSQL 实测枚举、citext、CHAR、JSON、JSONB 和向量。MariaDB 实测具体值与 NULL 共用预备语句。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-多义绑定和-mariadb-空向量)
-- [ ] **PostgreSQL SQLx 多义字符串参数的二进制编码**。核对原始字符串在 inet、UUID 等推断语境中的编码和实际消费者。
+- [x] **PostgreSQL 查询模板的 UUID 和 INET 字符串绑定**。普通 SQLx 与无缓存原生连接已通过实际查询、事务游标、NULL 和无效地址验收。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-uuid-和-inet-字符串绑定)
+- [ ] **PostgreSQL 模拟预备模式的上下文二进制参数**。现有 SQLx 无名语句路径使用 `::text::inet` 或 `::text::uuid` 显式转换。继续核对无名语句的参数描述和其他二进制类型。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-uuid-和-inet-字符串绑定)
 - [x] **验证路径遍历**。通配规则展开、`for_each` 和上传投影已通过路径边界和真实 HTTP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#验证路径遍历)
 - [x] **验证错误报告上限**。真实 TCP 验证字段数、UTF-8 字节、首条错误保留和后置排除。 [验收记录](audits/laravel-rust-v030-delta.md#验证错误报告上限)
 - [x] **声明式序列诊断**。已通过真实 HTTP 验证成功前缀不再被诊断重复解码，错误继续使用提交下标。 [验收记录](audits/laravel-rust-v030-delta.md#声明式序列诊断)
