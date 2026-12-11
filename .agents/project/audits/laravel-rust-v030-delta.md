@@ -902,6 +902,8 @@ Rust 1.95.0／WSL2 Linux x86_64，执行 `cargo test --locked --offline -p openr
 
 Rust 1.95.0／WSL2 Linux x86_64 执行 `cargo test --locked --offline -p openrust-framework --test typed_queue_job`，49 项通过，2 个进程夹具由消费者测试启动。SQLite、本机 Docker PostgreSQL 和 MySQL 均通过独立 Artisan Worker 用例，覆盖同号主键、任务作用域连接、具名读取、队列替身、列表顺序、重复项、删除后的缺失处理与队列事件监听。三语站点构建及 6 个浏览器页面通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/queued-connections-v030`。
 
+实现提交 `0c5b1307821f6ccacf2c8ae7bb9154447d36a43f` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
