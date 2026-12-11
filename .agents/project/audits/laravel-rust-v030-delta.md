@@ -25,7 +25,7 @@
 | [`c3aa9e73`](https://github.com/laravel/rust-framework/commit/c3aa9e7399cd2fb52c007a8fe1ef2727ad1536ed) | Index handler names for route() in templates (#516) | WSL2 定向已验收 | 路由表按活动处理器建立完整路径和分段后缀索引。见 [MiniJinja 处理器索引](#minijinja-处理器索引)。 |
 | [`caee03f5`](https://github.com/laravel/rust-framework/commit/caee03f56721e01976db8b5727d526d89f69edfe) | Write decimals without an exponent (#432) | 待核对 |  |
 | [`9c7cb180`](https://github.com/laravel/rust-framework/commit/9c7cb18009ed2a8fafc4b51c96bb70d45b15704c) | Refuse to truncate a query that chooses rows (#423) | 待核对 |  |
-| [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | HTTP、类型化数据库 JSON 与 MiniJinja 数值定向已验收 | [重复键下的精确 JSON 数值](#重复键下的精确-json-数值)、[原始 JSON 数字输入](#原始-json-数字输入)、[类型化数据库 JSON 数值](#类型化数据库-json-数值)和 [MiniJinja 视图数据数值](#minijinja-视图数据数值)。完整请求输入树继续核对。 |
+| [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | HTTP、类型化数据库 JSON 与 MiniJinja 数值定向已验收 | [重复键下的精确 JSON 数值](#重复键下的精确-json-数值)、[原始 JSON 数字输入](#原始-json-数字输入)、[类型化数据库 JSON 数值](#类型化数据库-json-数值)、[MiniJinja 视图数据数值](#minijinja-视图数据数值)和[请求输入树的 JSON 数值](#请求输入树的-json-数值)。自定义验证规则的完整输入树继续核对。 |
 | [`4e35870b`](https://github.com/laravel/rust-framework/commit/4e35870b510064a0027b36390e2f11fc577f9cef) | Pick of-many rows with a grouped max or min join (#614) | 待核对 |  |
 | [`414adcfd`](https://github.com/laravel/rust-framework/commit/414adcfda84582721248254fdd5732a65d50867c) | Match percent-encoded paths in Request::resembles (#608) | 待核对 |  |
 | [`d8b968f1`](https://github.com/laravel/rust-framework/commit/d8b968f10ad6458eaba85518a6345f877099e10d) | Keep the lock on aggregates of locked queries (#615) | 待核对 |  |
@@ -473,6 +473,12 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --o
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫下各运行一次 `cargo test --locked --offline -p openrust-framework --test handler_urls`，其中一轮使用 `--features minijinja`。两轮各 4 项通过。实际 TCP 请求读取负整数、参与运算的小数和 `u64::MAX`，确认最大无符号整数在模板里仍属于数字，且进入处理器路由时保留全部十进制数位。关闭 feature 时返回 HTML 原文。现有 Artisan URL 和实际路由跳转回归通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/jinja-json-number-v030`。
 
 验收提交 `535e78b384230089703c3efa785e337a671559fd` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 请求输入树的 JSON 数值
+
+基于 OpenRust `8d38395720702d3ec61e73729a47d78508c338ab` 对照 `20df5f7f`。旧版 `origin/v0.x` 未发现可复用的精确请求数字树。OpenRust 通过已公开的 `RequestValue` 保留有序键与上传文件，在 `Request::all`、`only` 和 `field` 的 JSON 正文字段返回 `RequestValue::Number(InputNumber)`。底层复用类型化 JSON 解码的原始数字追踪，依据最后出现的重复键及显式更新路径恢复字面量。添加枚举分支会影响下游穷尽匹配，三语升级指南给出迁移方式。常规 `Request::input` 仍提供 Serde JSON 投影，自定义验证规则的完整输入树继续核对。
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test request_input --test decimal_validation --test validated_input_tutorial`，53 项通过。实际 TCP 请求验证嵌套数组、重复键覆盖、超范围 `1e400`、带引号数字、查询文本、显式字段更新与序列化回写。上传合并、请求限额、类型化 Decimal 与验证输入教程用例通过。三语请求页、升级指南的内容检查及 `git diff --check` 通过。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/exact-request-tree-v030.log`。
 
 ## 应用骨架发布差异
 

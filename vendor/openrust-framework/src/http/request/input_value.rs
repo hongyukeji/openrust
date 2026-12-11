@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
 
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -10,6 +10,7 @@ use crate::{
         ArrayKey, Collection, DATA_MAX_DEPTH, Fluent, FluentError, data_check_depth,
         data_path_segments,
     },
+    validation::InputNumber,
 };
 
 /// A dynamic request field or the bound object resolved from its route parameter.
@@ -19,10 +20,11 @@ pub enum RequestField {
     RouteModel(ParameterValue),
 }
 
-/// A request field containing a JSON scalar, an ordered array, or a received file.
+/// 包含标量、精确 JSON 数字、有序集合或上传文件的请求字段。
 #[derive(Clone)]
 pub enum RequestValue {
     Value(Value),
+    Number(InputNumber),
     Array(IndexMap<ArrayKey, Self>),
     File(UploadedFile),
 }
@@ -31,6 +33,7 @@ impl fmt::Debug for RequestValue {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Value(_) => formatter.write_str("Value([redacted])"),
+            Self::Number(_) => formatter.write_str("Number([redacted])"),
             Self::Array(fields) => formatter.debug_tuple("Array").field(&fields.len()).finish(),
             Self::File(_) => formatter.write_str("File([redacted])"),
         }
@@ -38,6 +41,14 @@ impl fmt::Debug for RequestValue {
 }
 
 impl RequestValue {
+    /// 读取 JSON 数字并保留客户端提交的精度、尾零和指数写法。
+    pub const fn as_number(&self) -> Option<&InputNumber> {
+        match self {
+            Self::Number(number) => Some(number),
+            _ => None,
+        }
+    }
+
     /// Reads an exact field key before attempting to resolve a dotted path.
     pub fn get(&self, key: &str) -> Option<&Self> {
         self.direct(key).or_else(|| {
@@ -141,24 +152,47 @@ impl RequestValue {
                 .values()
                 .try_for_each(|field| field.check_depth(depth + 1)),
             Self::Value(value) => Ok(data_check_depth(value, depth)?),
-            Self::File(_) => Ok(()),
+            Self::Number(_) | Self::File(_) => Ok(()),
         }
     }
 
     pub(crate) fn from_input(input: Value) -> Self {
+        Self::from_input_at(input, None, &mut Vec::new())
+    }
+
+    fn from_input_at(
+        input: Value,
+        numbers: Option<&BTreeMap<Vec<String>, InputNumber>>,
+        path: &mut Vec<String>,
+    ) -> Self {
+        if let Some(number) = numbers.and_then(|numbers| numbers.get(path.as_slice())) {
+            return Self::Number(number.clone());
+        }
+        let mut child = |key: ArrayKey, item| {
+            let value = if numbers.is_some() {
+                path.push(key.to_string());
+                let value = Self::from_input_at(item, numbers, path);
+                path.pop();
+                value
+            } else {
+                Self::from_input(item)
+            };
+            (key, value)
+        };
         match input {
             Value::Array(items) => Self::Array(
                 (0_i64..)
                     .zip(items)
-                    .map(|(index, item)| (ArrayKey::Integer(index), Self::from_input(item)))
+                    .map(|(index, item)| child(ArrayKey::Integer(index), item))
                     .collect(),
             ),
             Value::Object(fields) => Self::Array(
                 fields
                     .into_iter()
-                    .map(|(key, item)| (ArrayKey::from(key), Self::from_input(item)))
+                    .map(|(key, item)| child(ArrayKey::from(key), item))
                     .collect(),
             ),
+            Value::Number(number) if numbers.is_some() => Self::Number(number.into()),
             value => Self::Value(value),
         }
     }
@@ -251,12 +285,12 @@ impl Request {
 
     /// Combines normal input and uploaded files, preserving input precedence and key order.
     pub async fn all(&mut self) -> Result<RequestValue, HttpError> {
-        let values = self
-            .input(None)
-            .await?
-            .unwrap_or_else(|| Value::Array(Vec::new()));
-        let mut input = RequestValue::from_input(values);
-        input.merge_files(self.all_files().await?);
+        let (values, numbers) = self.values_for_input_tree().await?;
+        let mut input = RequestValue::from_input_at(values, numbers.as_ref(), &mut Vec::new());
+        // JSON 正文已经读取。只有其他输入来源可能带有 multipart 文件。
+        if numbers.is_none() {
+            input.merge_files(self.all_files().await?);
+        }
         Ok(input)
     }
 
@@ -331,6 +365,7 @@ impl serde::Serialize for RequestValue {
         use serde::ser::{SerializeMap as _, SerializeSeq as _};
         match self {
             Self::Value(value) => serde::Serialize::serialize(value, serializer),
+            Self::Number(value) => serde::Serialize::serialize(value, serializer),
             Self::File(_) => serializer.serialize_none(),
             Self::Array(fields) => {
                 let sequential=fields.keys().enumerate().all(|(index,key)|matches!(key,ArrayKey::Integer(key)if usize::try_from(*key)==Ok(index)));

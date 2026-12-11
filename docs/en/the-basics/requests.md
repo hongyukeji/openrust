@@ -67,6 +67,8 @@ Only an exact parameter name or its bracketed descendants match. Unchanged param
 
 Use `request.all().await?` to retrieve ordinary input and uploaded files together. `RequestValue` holds JSON scalars, ordered groups with integer or string keys, and typed `UploadedFile` objects.
 
+JSON numbers in this input tree use `RequestValue::Number`. For example, `input.get("items.0.amount").and_then(RequestValue::as_number)` returns an `InputNumber` whose `as_str()` retains the submitted precision, trailing zeros, and exponent. Query and form text keep their string type. Exhaustive matches on `RequestValue` must handle the `Number` variant.
+
 When a regular input value and an upload share a key, the input value wins, including explicit null. Nested groups retain fields supplied on either side. The upload is still available through the file bag.
 
 Use `request.all_only(&["items.1.photo", "name"]).await?` to select paths and retain missing fields as null. Use `request.keys().await?` to list input keys followed by file keys. A name supplied by both sources appears twice.

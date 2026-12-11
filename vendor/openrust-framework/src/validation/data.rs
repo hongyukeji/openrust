@@ -791,6 +791,7 @@ fn request_values(
     }
     match value {
         RequestValue::Value(value) => Ok((value.clone(), Value::Null)),
+        RequestValue::Number(number) => Ok((number.json_value(), Value::Null)),
         RequestValue::File(file) => {
             uploads.insert(prefix.to_owned(), file.clone());
             Ok((Value::Null, Value::Bool(true)))

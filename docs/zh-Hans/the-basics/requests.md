@@ -67,6 +67,8 @@ async fn query_links(request: Request) -> Json<Value> {
 
 用 `request.all().await?` 一起读取普通输入和上传文件。`RequestValue` 表示 JSON 标量、带整数或字符串键的有序集合，以及类型化的 `UploadedFile`。
 
+输入树中的 JSON 数字使用 `RequestValue::Number`。例如，`input.get("items.0.amount").and_then(RequestValue::as_number)` 返回 `InputNumber`，通过 `as_str()` 可读取原有精度、尾零和指数写法。查询参数和表单文本保留字符串类型。对 `RequestValue` 做穷尽匹配时，需要处理 `Number` 分支。
+
 普通输入与上传文件同名时，优先使用普通输入，显式 null 同样优先。嵌套集合保留两边各自独有的字段。上传文件仍可从文件集合读取。
 
 用 `request.all_only(&["items.1.photo", "name"]).await?` 按路径选取字段，缺失字段保留为 null。用 `request.keys().await?` 依次列出普通输入键和文件键。两边都提供的键会出现两次。

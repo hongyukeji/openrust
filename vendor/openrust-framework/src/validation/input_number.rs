@@ -28,8 +28,15 @@ impl InputNumber {
             .filter(|number| number.is_finite())
     }
 
-    fn from_valid_number(text: String) -> Self {
+    pub(super) fn from_valid_number(text: String) -> Self {
         Self(RawValue::from_string(text).expect("数字格式化结果应是有效的 JSON"))
+    }
+
+    pub(crate) fn json_value(&self) -> serde_json::Value {
+        serde_json::from_str::<Number>(self.as_str()).map_or_else(
+            |_| self.as_str().to_owned().into(),
+            serde_json::Value::Number,
+        )
     }
 }
 

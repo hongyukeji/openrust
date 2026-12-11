@@ -67,6 +67,8 @@ async fn query_links(request: Request) -> Json<Value> {
 
 用 `request.all().await?` 一起讀取一般輸入和上傳檔案。`RequestValue` 表示 JSON 純量、帶整數或字串鍵的有序集合，以及型別化的 `UploadedFile`。
 
+輸入樹中的 JSON 數字使用 `RequestValue::Number`。例如，`input.get("items.0.amount").and_then(RequestValue::as_number)` 回傳 `InputNumber`，透過 `as_str()` 可讀取原有精度、尾端零和指數寫法。查詢參數和表單文字保留字串型別。對 `RequestValue` 做窮舉比對時，需要處理 `Number` 分支。
+
 一般輸入與上傳檔案同名時，優先使用一般輸入，明確的 null 也優先。巢狀集合保留兩邊各自獨有的欄位。上傳檔案仍可從檔案集合讀取。
 
 用 `request.all_only(&["items.1.photo", "name"]).await?` 依路徑選取欄位，缺少的欄位保留為 null。用 `request.keys().await?` 依序列出一般輸入鍵和檔案鍵。兩邊都提供的鍵會出現兩次。

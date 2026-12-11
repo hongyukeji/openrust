@@ -1,5 +1,6 @@
 use std::{
     borrow::Cow,
+    collections::BTreeMap,
     io,
     sync::{Arc, OnceLock},
 };
@@ -17,6 +18,7 @@ use crate::support::{
     Arr, ArrayKey, BackedEnum, Collection, EnumBacking as _, Fluent, InputDate, Stringable,
     calendar, data_get, facades::Config, frozen_utc_now, input_scalars,
 };
+use crate::validation::{InputNumber, request_input_numbers};
 
 use super::{query, variables::VariableBag};
 
@@ -449,6 +451,34 @@ impl Request {
         } else {
             Ok(lookup(&query, &segments))
         }
+    }
+
+    pub(super) async fn values_for_input_tree(
+        &mut self,
+    ) -> Result<(Value, Option<BTreeMap<Vec<String>, InputNumber>>), HttpError> {
+        if !matches!(self.input_source()?, InputSource::Json) {
+            return Ok((self.input(None).await?.unwrap_or_else(empty), None));
+        }
+
+        let query = self.query(None)?.unwrap_or_else(empty);
+        let (body, numbers) = match self.json_document().await {
+            Ok(document) => {
+                let body = document.input_value()?.clone();
+                let numbers = request_input_numbers(&body, self.original_json());
+                (body, numbers)
+            }
+            Err(HttpError::InvalidRequest) => {
+                // 宽数字在普通 JSON 值中以字符串占位，输入树恢复其数字类型。
+                let input = self.json_decode_input().await?;
+                if !input.value.is_object() && !input.value.is_array() {
+                    return Err(HttpError::InvalidRequest);
+                }
+                let numbers = request_input_numbers(&input.value, input.original);
+                (input.value.into_owned(), numbers)
+            }
+            Err(error) => return Err(error),
+        };
+        Ok((union(body, query), Some(numbers)))
     }
 
     /// Reads the body parameter bag or an exact top-level key without query fallback.

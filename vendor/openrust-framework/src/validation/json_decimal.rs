@@ -9,7 +9,7 @@ use serde_json::{Number, Value};
 
 use crate::http::{HttpError, Request};
 
-use super::{Validate, decoded_input, json_password_trace::PasswordPaths};
+use super::{InputNumber, Validate, decoded_input, json_password_trace::PasswordPaths};
 
 struct DecimalField<'body> {
     number: Number,
@@ -154,6 +154,18 @@ fn exact_numbers<'a>(
         numbers.clear();
     }
     numbers
+}
+
+pub(crate) fn request_input_numbers(
+    value: &Value,
+    original: Option<(&[u8], &[Vec<String>])>,
+) -> BTreeMap<Vec<String>, InputNumber> {
+    original.map_or_else(BTreeMap::new, |(raw, updated)| {
+        exact_numbers(value, raw, updated)
+            .into_iter()
+            .map(|(path, number)| (path, InputNumber::from_valid_number(number.text.to_owned())))
+            .collect()
+    })
 }
 
 fn remove_shadowed<T>(values: &mut BTreeMap<Vec<String>, T>, path: &[String]) {

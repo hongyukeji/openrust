@@ -39,6 +39,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **原始 JSON 数字输入**。真实 HTTP 验证 `InputNumber` 通过 JSON 提取器和缓冲请求保留数字原文。 [验收记录](audits/laravel-rust-v030-delta.md#原始-json-数字输入)
 - [x] **类型化数据库 JSON 数值**。SQLite、Docker MySQL 和 PostgreSQL 验证精确 JSON 绑定与类型化读回，独立 PostgreSQL Artisan 覆盖原生连接及编码失败。 [验收记录](audits/laravel-rust-v030-delta.md#类型化数据库-json-数值)
 - [x] **MiniJinja 视图数据数值**。真实 HTTP 验证模板数值运算、最大无符号整数构造路由以及关闭 feature 后返回原文。 [验收记录](audits/laravel-rust-v030-delta.md#minijinja-视图数据数值)
+- [x] **请求输入树的 JSON 数值**。真实 HTTP 验证 `RequestValue::Number` 的精确读取、更新和序列化。 [验收记录](audits/laravel-rust-v030-delta.md#请求输入树的-json-数值)
+- [ ] **自定义规则输入树**。追踪 `Field::value`、`RuleInput` 和提交快照的数字原文、嵌套结构与上传值，覆盖类型化规则和普通请求验证。
 - [x] **验证路径遍历**。通配规则展开、`for_each` 和上传投影已通过路径边界和真实 HTTP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#验证路径遍历)
 - [x] **验证错误报告上限**。真实 TCP 验证字段数、UTF-8 字节、首条错误保留和后置排除。 [验收记录](audits/laravel-rust-v030-delta.md#验证错误报告上限)
 - [x] **声明式序列诊断**。已通过真实 HTTP 验证成功前缀不再被诊断重复解码，错误继续使用提交下标。 [验收记录](audits/laravel-rust-v030-delta.md#声明式序列诊断)

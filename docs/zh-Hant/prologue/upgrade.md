@@ -6,6 +6,8 @@
 
 ## 從 v0.x 原始碼遷移
 
+遷移比對 `http::RequestValue` 的程式碼時，為 `Request::all`、`Request::only` 或 `Request::field` 讀取的 JSON 數值欄位處理 `RequestValue::Number` 分支。使用 `as_number()` 讀取精確數字並進行整數或浮點轉換。 [請求輸入](../the-basics/requests.md#retrieving-all-input-data)
+
 準備新的檢出目錄，對照目前的 `.env.example` 逐項遷移應用程式設定。依現有啟動結構接入應用程式路由、Provider 和設定。將 `APP_SERVER_HOST` 遷移為 `APP_HOST`，將 `SERVER_PORT` 遷移為 `APP_PORT`，並核對公開的 `APP_URL`。重新建置並部署 `main`。原始碼命令使用 `./artisan`，部署後使用 `./main artisan`。 [應用程式生命週期](../architecture-concepts/lifecycle.md)
 
 ## 保留應用程式資料

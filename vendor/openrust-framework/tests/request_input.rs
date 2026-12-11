@@ -179,6 +179,8 @@ fn uploads(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
 fn visible_input(input: &RequestValue) -> Value {
     match input {
         RequestValue::Value(value) => value.clone(),
+        RequestValue::Number(number) => serde_json::from_str(number.as_str())
+            .unwrap_or_else(|_| Value::String(number.as_str().to_owned())),
         RequestValue::File(file) => json!({"file": file.get_client_original_name()}),
         RequestValue::Array(fields) => Value::Object(
             fields
@@ -187,6 +189,40 @@ fn visible_input(input: &RequestValue) -> Value {
                 .collect(),
         ),
     }
+}
+
+fn numeric_input_tree(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let original = request.all().await?;
+        if request.query(Some("edit"))?.is_some() {
+            request.merge(json!({"items.0": 12.0})).await?;
+        }
+        let selected = request
+            .only(&["items.0", "items.1", "nested.value"])
+            .await?;
+        let field = request.field("items.0").await?;
+        let field = match &field {
+            Some(RequestField::Value(value)) => value.as_number(),
+            _ => None,
+        };
+        let number = |tree: &RequestValue, path| {
+            tree.get(path)
+                .and_then(RequestValue::as_number)
+                .map(|value| value.as_str().to_owned())
+        };
+        Response::json(
+            StatusCode::OK,
+            json!({
+                "original": number(&original, "items.0"),
+                "current": field.map(|number| number.as_str()),
+                "huge": number(&selected, "items.1"),
+                "duplicate": number(&selected, "nested.value"),
+                "query": number(&original, "id"),
+                "quoted": number(&original, "quoted"),
+                "serialized": serde_json::to_string(&selected).unwrap(),
+            }),
+        )
+    })
 }
 
 fn all_input(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -898,6 +934,7 @@ async fn start_with(
             Route::post("/upload-count", upload_count)?;
             Route::post("/upload-path", upload_path)?;
             Route::r#match(&[Method::GET, Method::POST], "/all-input", all_input)?;
+            Route::post("/numeric-input-tree", numeric_input_tree)?;
             Route::r#match(
                 &[Method::GET, Method::POST, Method::PATCH],
                 "/body-input",
@@ -1854,6 +1891,47 @@ async fn real_http_reads_grouped_uploads_without_reindexing_empty_slots() {
             "empty": true, "skipped": true, "single": [],
             "has_list": true, "has_nested": false, "has_direct": true, "has_wildcard": true,
         }),
+    );
+    server.abort();
+}
+
+#[tokio::test]
+async fn real_http_input_tree_preserves_exact_number_fields() {
+    let (address, server) = start("numeric-input-tree").await;
+    let (_, body) = send(
+        address,
+        "POST",
+        "/numeric-input-tree?id=12.00",
+        "application/json",
+        br#"{"items":[12.000,1e400],"nested":{"value":1e500},"nested":{"value":2.50e1},"quoted":"1e400"}"#,
+        200,
+    )
+    .await;
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        json!({
+            "original": "12.000", "current": "12.000", "huge": "1e400",
+            "duplicate": "2.50e1", "query": null, "quoted": null,
+            "serialized": r#"{"items":[12.000,1e400],"nested":{"value":2.50e1}}"#
+        })
+    );
+
+    let (_, body) = send(
+        address,
+        "POST",
+        "/numeric-input-tree?edit=1",
+        "application/json",
+        br#"{"items":[12.000,9007199254740993.2500],"nested":{"value":2.50e1}}"#,
+        200,
+    )
+    .await;
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        json!({
+            "original": "12.000", "current": "12.0", "huge": "9007199254740993.2500",
+            "duplicate": "2.50e1", "query": null, "quoted": null,
+            "serialized": r#"{"items":[12.0,9007199254740993.2500],"nested":{"value":2.50e1}}"#
+        })
     );
     server.abort();
 }
