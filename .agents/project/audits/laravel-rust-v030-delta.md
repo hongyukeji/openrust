@@ -546,6 +546,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 完整 `database_typed_eager` 曾运行 10 项，5 项通过，5 项在关系游标分页相关的后续路径失败。三库和 Artisan 报 `invalid pagination cursor or cursor column`，HTTP 的 `/api/declared-filter-defaults` 返回 500。关系分页及其完整回归仍待处理，由下一批接续。
 
+实现提交 `6cc849a2d4e9197f90e8ae1de2a7faf07ef5186c` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
