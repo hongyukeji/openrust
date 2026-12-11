@@ -622,6 +622,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0，执行 `cargo test --locked --offline -p 
 
 WSL2 Linux x86_64、Rust 1.95.0，`cargo test --locked --offline -p openrust-framework --test database_neutral_identifiers --test database_query_template --no-run` 构建后，经 `tests/build_guard.py` 执行两个测试程序，17 项通过。Docker PostgreSQL 18.7 覆盖普通 SQLx 和无缓存原生连接。实际标量、行及派生 `FromRow` 读取验证文本、域、原生枚举、citext、XML、JSON／JSONB、NULL、显式转换和列错误，INET、数组、hstore、ltree、UUID 及 NUMERIC 的字符串读取失败。UUID 与 Decimal 的类型化读取和动态表示通过回归。MySQL、MariaDB、SQLite 与 PostgreSQL Artisan 通过。三语内容和文档构建通过，数据库与升级指南在 `/` 和 `/docs/` 下共 12 项浏览器检查通过。日志在 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-string-v030*`。
 
+实现提交 `bc49c37d901fc6906ccba49af665a6ebe53c879e` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
