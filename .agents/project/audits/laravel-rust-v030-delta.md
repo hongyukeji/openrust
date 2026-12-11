@@ -678,6 +678,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫运行 `cargo test --locked --offline -p openrust-framework --test native_streamed_response --test native_event_stream --test stream_response_scope --test middleware_lifecycle`，16 项通过。实际响应消费者从两种生产者在异步让出后读取 tracing span。既有 TCP、正文丢弃、异常报告、背压和关停回归通过。三语响应页在 `/` 和 `/docs/` 通过 6 项浏览器检查。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/stream-producer-v030-{build,docs}.log`。
 
+实现提交 `af11ba3add08c02056cc8bcb5880656ed0f48b86` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ### 内建错误页 CSP nonce
 
 以 `4d748303843385dcd1d0d79b9b08321f4dd39904` 为修改基准，对照 `cda4ae61` 的简版状态页与详细调试页。OpenRust 的简版状态页和内建 Blade 状态页只输出静态标记，调试页含内联样式表。调试页读取请求作用域内 Vite 已有的 nonce，并以 HTML 转义写入 `style` 元素属性。
