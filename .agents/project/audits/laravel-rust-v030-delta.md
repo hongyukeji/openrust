@@ -157,6 +157,8 @@ WSL2 Linux x86_64 与 Rust 1.95.0，经构建守卫以 `--locked --offline` 运�
 
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline -p openrust --test migrations artisan_generate`。3 项通过，实际生成的建表、改表、空白、通知表和旧自定义模板均编译。独立 SQLite 应用通过 `stub:publish`、重新构建、Artisan 预演及执行两份生成的迁移，通知表回滚后验证表和账本记录均已移除。三语文档构建及两个部署路径的 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr03-transaction-migrations/`。
 
+实现提交 `2cd0e34e09715b09c907a901b4a915bb4f0f8b1a` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### PostgreSQL 语句缓存与事务池
 
 基于 OpenRust `3c588e072`。Laravel Rust v0.3.0 在缓存容量为零时使用 `tokio-postgres` 的 `query_typed_raw`，同一批协议消息发送无名 Parse、Bind 与 Execute。现有 OpenRust 的托管 `Query` 和位置参数查询使用 SQLx。SQLx 的无缓存设置控制客户端缓存，`prepare_with` 仍创建命名语句，且准备与执行之间有协议同步边界。旧版实现未找到对应的无名执行路径。 [固定上游驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/postgres.rs) · [PgBouncer 命名语句配置](https://www.pgbouncer.org/config.html#max_prepared_statements)
