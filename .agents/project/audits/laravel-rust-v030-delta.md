@@ -814,6 +814,8 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --lo
 
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，`cargo test --locked --offline -p openrust-framework --test cookies --test cookie_value_prefix --test csrf --test testing_request_cookies` 共 15 项通过。实际 TCP 覆盖编码、加密往返、篡改拒绝、密钥轮换、过期及重定向。测试客户端覆盖请求回放和 CSRF 保护。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/cookie-wire-v030`。
 
+实现提交 `0b3003cac62ae57f544b70a65db05d21dadafc79` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
