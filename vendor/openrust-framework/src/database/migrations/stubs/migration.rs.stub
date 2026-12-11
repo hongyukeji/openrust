@@ -1,7 +1,7 @@
-use openrust::database::{DatabaseResult, migrations::MigrationContext};
+use openrust::database::{DatabaseResult, Transaction};
 
-pub async fn migrate({{connection}}: &mut MigrationContext) -> DatabaseResult<()> {
+pub async fn migrate({{connection}}: &mut Transaction) -> DatabaseResult<()> {
     {{up}}
 }
-{{rollback}}
-{{registration}}
+{{transaction_rollback}}
+{{transaction_registration}}

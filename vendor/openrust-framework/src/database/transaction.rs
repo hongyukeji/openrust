@@ -391,6 +391,11 @@ impl Transaction {
     }
 
     pub fn get_schema_builder(&mut self) -> super::schema::Builder<'_> {
+        self.schema()
+    }
+
+    /// 返回绑定到当前事务的 Schema 构建器。
+    pub fn schema(&mut self) -> super::schema::Builder<'_> {
         if self.connection.pretending() {
             return self.connection.get_schema_builder();
         }

@@ -8,7 +8,9 @@ Use `make:migration` to create a timestamped Rust source file in `database/migra
 ./artisan make:migration create_flights_table
 ```
 
-The built-in `make:migration` templates generate forward-only migrations. For a migration that explicitly supports reversal, define a rollback function and register it with `openrust::migration!(migrate, rollback)`. To undo a change in a deployed database, use a new forward migration.
+The built-in `make:migration` templates generate forward-only functions that take `&mut Transaction`. To support reversal, define a rollback function with the same signature and register it with `openrust::migration!(transaction migrate, rollback)`. To undo a change in a deployed database, use a new forward migration.
+
+You can publish the current templates with `./artisan stub:publish`. Custom templates that use `MigrationContext` continue to support the existing <code v-pre>{{registration}}</code> and <code v-pre>{{rollback}}</code> placeholders. For a template that uses `Transaction`, use <code v-pre>{{transaction_registration}}</code> and <code v-pre>{{transaction_rollback}}</code>.
 
 The default application declares its migration directory at module level in `database/migrations/mod.rs`.
 

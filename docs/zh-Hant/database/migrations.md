@@ -8,7 +8,9 @@
 ./artisan make:migration create_flights_table
 ```
 
-`make:migration` 內建範本產生的遷移只支援向前執行。確需支援回滾時，編寫撤銷函式，再用 `openrust::migration!(migrate, rollback)` 註冊。需要撤銷正式資料庫變更時，編寫新的前向遷移。
+`make:migration` 的內建範本產生接收 `&mut Transaction` 的前向遷移函式。需要支援回滾時，編寫相同簽章的回滾函式，再用 `openrust::migration!(transaction migrate, rollback)` 註冊。需要撤銷正式資料庫變更時，編寫新的前向遷移。
+
+可用 `./artisan stub:publish` 發布目前的範本。使用 `MigrationContext` 的自訂範本可繼續使用 <code v-pre>{{registration}}</code> 和 <code v-pre>{{rollback}}</code>。使用 `Transaction` 的範本可用 <code v-pre>{{transaction_registration}}</code> 和 <code v-pre>{{transaction_rollback}}</code>。
 
 預設應用程式在 `database/migrations/mod.rs` 中以模組層級宣告遷移目錄。
 

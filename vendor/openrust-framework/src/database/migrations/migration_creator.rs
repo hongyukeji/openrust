@@ -85,24 +85,38 @@ impl MigrationCreator {
             None => std::borrow::Cow::Borrowed(stub.file().1),
         };
         static PLACEHOLDER: LazyLock<regex::Regex> = LazyLock::new(|| {
-            regex::Regex::new(r"\{\{(connection|up|down|registration|rollback)\}\}")
-                .expect("valid placeholder pattern")
+            regex::Regex::new(
+                r"\{\{(connection|up|down|(?:transaction_)?(?:registration|rollback))\}\}",
+            )
+            .expect("valid placeholder pattern")
         });
         let connection = if table.is_some() {
             "connection"
         } else {
             "_connection"
         };
-        let (registration, rollback) = if reversible {
+        let (registration, transaction_registration) = if reversible {
             (
                 "openrust::migration!(migrate, rollback);",
-                format!(
-                    "\nasync fn rollback({connection}: &mut MigrationContext) -> DatabaseResult<()> {{\n    {down}\n}}\n"
-                ),
+                "openrust::migration!(transaction migrate, rollback);",
             )
         } else {
-            ("openrust::migration!(migrate);", String::new())
+            (
+                "openrust::migration!(migrate);",
+                "openrust::migration!(transaction migrate);",
+            )
         };
+        let rollback = |callback_type| {
+            if reversible {
+                format!(
+                    "\nasync fn rollback({connection}: &mut {callback_type}) -> DatabaseResult<()> {{\n    {down}\n}}\n"
+                )
+            } else {
+                String::new()
+            }
+        };
+        let transaction_rollback = rollback("Transaction");
+        let rollback = rollback("MigrationContext");
         let code =
             PLACEHOLDER.replace_all(&template, |capture: &regex::Captures<'_>| {
                 match &capture[1] {
@@ -111,6 +125,8 @@ impl MigrationCreator {
                     "down" => &down,
                     "registration" => registration,
                     "rollback" => &rollback,
+                    "transaction_registration" => transaction_registration,
+                    "transaction_rollback" => &transaction_rollback,
                     _ => unreachable!("known placeholder"),
                 }
             });

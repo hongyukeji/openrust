@@ -8,7 +8,9 @@
 ./artisan make:migration create_flights_table
 ```
 
-`make:migration` 内置模板生成的迁移只支持向前执行。确需支持回滚时，编写撤销函数，再用 `openrust::migration!(migrate, rollback)` 注册。需要撤销生产库变更时，编写新的前向迁移。
+`make:migration` 的内置模板生成接收 `&mut Transaction` 的前向迁移函数。需要支持回滚时，编写相同签名的撤销函数，再用 `openrust::migration!(transaction migrate, rollback)` 注册。需要撤销生产库变更时，编写新的前向迁移。
+
+可用 `./artisan stub:publish` 发布当前模板。使用 `MigrationContext` 的自定义模板可继续使用 <code v-pre>{{registration}}</code> 和 <code v-pre>{{rollback}}</code>。使用 `Transaction` 的模板可用 <code v-pre>{{transaction_registration}}</code> 和 <code v-pre>{{transaction_rollback}}</code>。
 
 默认应用在 `database/migrations/mod.rs` 中按模块声明迁移目录。
 

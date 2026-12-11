@@ -730,7 +730,7 @@ fn artisan_generates_a_migration_without_overwriting_it() {
     let path = files.into_iter().next().unwrap().unwrap().path();
     let original = fs::read_to_string(&path).unwrap();
     assert!(original.contains("create(\"inventory\""));
-    assert!(original.contains("openrust::migration!(migrate);"));
+    assert!(original.contains("openrust::migration!(transaction migrate);"));
     assert!(!original.contains("drop_if_exists"));
     #[cfg(unix)]
     assert_generated_migration_compiles(&root.0);
@@ -1836,9 +1836,29 @@ fn assert_generated_migration_compiles(root: &std::path::Path) {
 #[cfg(unix)]
 #[test]
 fn artisan_generated_update_and_empty_migrations_compile() {
+    let root = Root::new();
     for name in ["AddStatusToAccountsTable", "ReconcileAccounts"] {
-        let root = Root::new();
         success(root.run("local", None, &["make:migration", name]));
-        assert_generated_migration_compiles(&root.0);
     }
+    success(root.run("local", None, &["make:notifications-table"]));
+    let stubs = root.0.join("stubs");
+    fs::create_dir_all(&stubs).unwrap();
+    fs::write(
+        stubs.join("migration.create.rs.stub"),
+        concat!(
+            "use openrust::database::{DatabaseResult, migrations::MigrationContext};\n",
+            "pub async fn migrate({{connection}}: &mut MigrationContext) -> DatabaseResult<()> {\n",
+            "    {{up}}\n",
+            "}\n",
+            "{{rollback}}\n",
+            "{{registration}}\n",
+        ),
+    )
+    .unwrap();
+    success(root.run(
+        "local",
+        None,
+        &["make:migration", "create_legacy_accounts_table"],
+    ));
+    assert_generated_migration_compiles(&root.0);
 }
