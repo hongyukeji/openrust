@@ -578,6 +578,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test database_query_template --no-run`。数据库模板 8 项和小数验证 5 项均通过。通过 SQLite TEXT、Docker MySQL 8.4 和 Docker PostgreSQL 18 验证零、小数与尾随零在绑定、读回和 JSON 中的表示。PostgreSQL 覆盖 SQLx 缓存、模拟预处理和无缓存原生连接。真实 TCP HTTP 覆盖 JSON 中带尾随零的零和指数输入。三语站点构建、内容检查和两个部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/decimal-scale-v030`。
 
+实现提交 `b8ca528194d5c9513852decb6135921ce1ac44b4` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
