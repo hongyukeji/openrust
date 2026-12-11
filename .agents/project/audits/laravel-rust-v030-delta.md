@@ -488,6 +488,8 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫下运行 `cargo test --locked --offline -p openrust-framework --test native_custom_validation --test validation_aware_tutorial --test decimal_validation`，12 项通过。实际 HTTP 验证类型化规则读取带字面点的别名、小数尾零、嵌套指数，以及普通规则对 `1e400` 和带引号值的区分。提交快照、上传句柄保留、动态规则及 Decimal 回归通过。三语内容检查和 `git diff --check` 通过。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/exact-rule-input-v030.log`。
 
+实现提交 `60d3e3bcc4a07393344f8f0470a166eeabaf62b8` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
