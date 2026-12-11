@@ -42,6 +42,8 @@ These methods always read standard `Accept-Language`, independently of `app.loca
 
 `origin()` returns the effective scheme and authority with any explicit port. `url()` appends the original encoded path, and `full_url()` also preserves the original query order and encoding. Both return `String`. Use `normalized_url()?` and `normalized_full_url()?` for the application URL with its trusted proxy base path and normalized query. The request facade, Blade request helpers and `full_url_is(patterns)?` use this application URL. Signature verification uses the original request target.
 
+For `resembles`, write the pattern as readable path text. `resembles("café/*")` matches `/caf%C3%A9/menu`. Existing percent escapes in the pattern are preserved.
+
 ### Building Query URLs {#building-query-urls}
 
 Pass an ordered list of key–value pairs to add or replace query parameters. Pass a list of raw parameter names to remove them. Both helpers return a `String`.

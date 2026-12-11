@@ -18,7 +18,7 @@
 | [`a748eb4f`](https://github.com/laravel/rust-framework/commit/a748eb4faf53635607e94fae70a7c8ba3c5cc66a) | Optimise builds by compiling drivers once (#549) | 待核对 |  |
 | [`b012bad0`](https://github.com/laravel/rust-framework/commit/b012bad0dbd780eea28bb48a3fa18e1d6ab40b9f) | Rebuild SQLite tables whose definitions have comments (#603) | 待核对 |  |
 | [`337a0881`](https://github.com/laravel/rust-framework/commit/337a0881bfc79e8b6c2588027274e5dd66e92d15) | Round elapsed times before choosing their unit (#600) | 待核对 |  |
-| [`c495292f`](https://github.com/laravel/rust-framework/commit/c495292f1e114af7e9fffb2c38c64c99befdb42b) | Percent-encode redirect fragments so non-ASCII anchors don't fail (#599) | 待核对 |  |
+| [`c495292f`](https://github.com/laravel/rust-framework/commit/c495292f1e114af7e9fffb2c38c64c99befdb42b) | Percent-encode redirect fragments so non-ASCII anchors don't fail (#599) | HTTP 已验收 | [路径和片段的百分号编码](#路径和片段的百分号编码)。 |
 | [`43428a0d`](https://github.com/laravel/rust-framework/commit/43428a0d7cc1e92cf40fe3979568822218ea4703) | Keep Faker::between and Faker::future within their bounds (#598) | 待核对 |  |
 | [`79b28182`](https://github.com/laravel/rust-framework/commit/79b28182b09e0e64c883181cfb28ee8d0b200118) | Keep belongs_to_many from slowing compilation in relation cycles (#552) | 待核对 |  |
 | [`a0dc51c5`](https://github.com/laravel/rust-framework/commit/a0dc51c56e2edc79411b04ff41a6d99d8e9a596c) | Send IS NULL and IS NOT NULL for null filters on Meilisearch (#539) | 待核对 |  |
@@ -27,7 +27,7 @@
 | [`9c7cb180`](https://github.com/laravel/rust-framework/commit/9c7cb18009ed2a8fafc4b51c96bb70d45b15704c) | Refuse to truncate a query that chooses rows (#423) | 待核对 |  |
 | [`20df5f7f`](https://github.com/laravel/rust-framework/commit/20df5f7f96c9ee43983e887d1261363924e1ddec) | Drop serde_json arbitrary_precision in favor of raw_value (#493) | HTTP、类型化数据库 JSON 与 MiniJinja 数值定向已验收 | [重复键下的精确 JSON 数值](#重复键下的精确-json-数值)、[原始 JSON 数字输入](#原始-json-数字输入)、[类型化数据库 JSON 数值](#类型化数据库-json-数值)、[MiniJinja 视图数据数值](#minijinja-视图数据数值)和[请求输入树的 JSON 数值](#请求输入树的-json-数值)。[自定义规则的精确数字](#自定义规则的精确数字)已通过真实 HTTP 验收。[声明式 DTO 的精确数字](#声明式-dto-的精确数字)已通过真实 HTTP 验收。 |
 | [`4e35870b`](https://github.com/laravel/rust-framework/commit/4e35870b510064a0027b36390e2f11fc577f9cef) | Pick of-many rows with a grouped max or min join (#614) | 待核对 |  |
-| [`414adcfd`](https://github.com/laravel/rust-framework/commit/414adcfda84582721248254fdd5732a65d50867c) | Match percent-encoded paths in Request::resembles (#608) | 待核对 |  |
+| [`414adcfd`](https://github.com/laravel/rust-framework/commit/414adcfda84582721248254fdd5732a65d50867c) | Match percent-encoded paths in Request::resembles (#608) | HTTP 已验收 | [路径和片段的百分号编码](#路径和片段的百分号编码)。 |
 | [`d8b968f1`](https://github.com/laravel/rust-framework/commit/d8b968f10ad6458eaba85518a6345f877099e10d) | Keep the lock on aggregates of locked queries (#615) | 待核对 |  |
 | [`52348ff3`](https://github.com/laravel/rust-framework/commit/52348ff3c66c20aed8e082886511d9b6e456c10f) | Create ULID columns as varchar(26) on PostgreSQL (#569) | 待核对 |  |
 | [`5052144d`](https://github.com/laravel/rust-framework/commit/5052144da8c2ac5f82e7d390dce1e54e129cfa74) | Optimize HTTP request hot path and eliminate unused tracing overhead (#443) | 待核对 |  |
@@ -505,6 +505,12 @@ WSL2 Linux x86_64 和 Rust 1.95.0 下，通过构建守卫运行 `cargo test --l
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫下执行 `cargo test --locked --offline -p openrust-framework --test decimal_validation --test typed_nested_validation --test typed_query`，17 项通过。真实 HTTP 验证 `deserialize_with` 的完整请求和 Precognition 都接受带尾零的 `12.000` 及指数 `1e400`，拒绝不符合规则的指数拼写，按带点别名返回 422。相邻字段失败时合法数字不产生额外错误。三语内容检查和 `git diff --check` 通过。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/custom-serde-number-v030.log`。
 
 实现提交 `83b3b566e0fd95f342e1afcdb754a4be3f871b2a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 路径和片段的百分号编码
+
+基于 OpenRust `31fc3ea0e3c7be5ccb0df86691baae64c99ff9af` 对照 `414adcfd` 和 `c495292f`。旧版 `origin/v0.x` 只有 URI 片段构造入口。请求匹配复用路由目标路径的编码规则，保留通配符和已有转义。两种重定向入口共用片段编码，保留路径、查询和已有转义，沿用对原始控制字符的拒绝。CORS 和 CSRF 的现有规则从解码后的应用路径匹配可读模式。
+
+WSL2 Linux x86_64 和 Rust 1.95.0 下，构建守卫执行 `cargo test --locked --offline -p openrust-framework --test request_input --test urls --test middleware_lifecycle --test csrf`，63 项通过。实际 TCP 请求覆盖非 ASCII 路径、空格、编码后的斜杠、CORS 预检和配置的 CSRF 排除路径，以及重定向响应头与 HTML 链接的片段编码、已有转义和非法片段。三语内容检查及 `git diff --check` 通过。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/url-percent-encoding-v030-final.log`。
 
 ## 应用骨架发布差异
 

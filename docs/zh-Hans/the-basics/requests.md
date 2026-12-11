@@ -42,6 +42,8 @@ let preferred = request.get_preferred_language(Some(&["en", "fr-FR"]))?;
 
 `origin()` 返回生效的协议和主机，并保留显式端口。`url()` 加上原始编码路径，`full_url()` 还保留原始查询串的顺序和编码，均返回 `String`。需要包含可信代理基础路径及规范化查询的应用 URL 时，使用 `normalized_url()?` 和 `normalized_full_url()?`。请求门面、Blade 请求助手及 `full_url_is(patterns)?` 使用这种应用 URL。签名验证使用原始请求目标。
 
+`resembles` 的模式可以写成可读路径。`resembles("café/*")` 匹配 `/caf%C3%A9/menu`，模式中已有的百分号编码会原样保留。
+
 ### 构建查询 URL {#building-query-urls}
 
 传入有序键值对可添加或替换查询参数，传入原始参数名称列表可移除参数。两种调用均返回 `String`。

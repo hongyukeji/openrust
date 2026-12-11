@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{borrow::Cow, collections::HashMap};
 
 use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 
@@ -44,6 +44,10 @@ const DESTINATION_PATH_ENCODE: &AsciiSet = &CONTROLS
 enum Parameters {
     NamedRoute,
     Handler,
+}
+
+pub(crate) fn encode_path_text(path: &str) -> Cow<'_, str> {
+    utf8_percent_encode(path, DESTINATION_PATH_ENCODE).into()
 }
 
 pub(crate) fn append_segment(output: &mut String, segment: &str) {
@@ -138,7 +142,7 @@ impl RouteUrlGenerator {
         } else {
             origin.to_owned()
         };
-        let mut path = utf8_percent_encode(&path, DESTINATION_PATH_ENCODE).to_string();
+        let mut path = encode_path_text(&path).into_owned();
         let mut query = ::url::form_urlencoded::Serializer::new(String::new());
         for parameter in remaining {
             if let RouteParameter::Named(name, value) = parameter {

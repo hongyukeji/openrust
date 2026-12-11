@@ -758,6 +758,8 @@ Set a different status with `status(StatusCode)`, or use `permanent()` for 301. 
 
 Call `with_fragment("details")` to replace the current fragment, or `without_fragment()` to remove it. Both keep the URL path and query, and update the `Location` header and the HTML fallback together. Each returns a `Result` so an invalid redirect target can be handled.
 
+Spaces and non-ASCII characters in fragments are percent-encoded in the redirect URL. Existing escapes such as `%20` are preserved.
+
 ### Same-origin redirects {#same-origin-redirects}
 
 Call `redirect.enforce_same_origin(request, "/fallback", true, true)` to compare the target with the current request. The host must match. The two flags also require the scheme and port to match, respectively. The comparison uses the effective request origin, including trusted proxy settings, and treats an explicit default port like an omitted one. A relative target has no host, so it selects the fallback. Supply a trusted fallback such as a fixed application path.

@@ -145,7 +145,12 @@ fn redirect_variant(request: &mut Request) -> HttpFuture<'_, Result<Response, Ht
             "fragment-remove" => Redirect::away("/next?x=%23#old", options)?.without_fragment()?,
             "fragment-empty" => Redirect::away("/next#old", options)?.with_fragment("")?,
             "fragment-unchanged" => Redirect::away("/next?x=%23", options)?.without_fragment()?,
-            "fragment-unicode" => Redirect::away("/next", options)?.with_fragment("#章节")?,
+            "fragment-unicode" => {
+                Redirect::away("/next?x=%23#old", options)?.with_fragment("#章节 3")?
+            }
+            "fragment-encoded" => {
+                Redirect::away("/next", options)?.with_fragment("caf%C3%A9-menu")?
+            }
             "fragment-invalid" => {
                 assert!(matches!(
                     Redirect::away("/next", options)?.with_fragment("bad\r\nX: value"),
@@ -321,6 +326,9 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/bound/{article:slug}", article)?.name("bound");
     router.get("/request-links/{locale?}", request_links)?;
     router.get("/redirect-variant/{variant}", redirect_variant)?;
+    router.get("/redirect-fragment", || async {
+        openrust::http::Redirect::to("/next?x=%23#old").with_fragment("#café 3")
+    })?;
     router.get("/redirect-origin/{mode}", redirect_same_origin)?;
     router.redirect("/optional-old/{id?}", "/new/{id?}")?;
     router.permanent_redirect("/old/{id}", "/new/{id}")?;
@@ -640,7 +648,16 @@ async fn signs_and_redirects_over_real_http() {
         ("fragment-remove", "/next?x=%23", "/next?x=%23"),
         ("fragment-empty", "/next#", "/next#"),
         ("fragment-unchanged", "/next?x=%23", "/next?x=%23"),
-        ("fragment-unicode", "/next#章节", "/next#章节"),
+        (
+            "fragment-unicode",
+            "/next?x=%23#%E7%AB%A0%E8%8A%82%203",
+            "/next?x=%23#%E7%AB%A0%E8%8A%82%203",
+        ),
+        (
+            "fragment-encoded",
+            "/next#caf%C3%A9-menu",
+            "/next#caf%C3%A9-menu",
+        ),
     ] {
         let response = exchange(address, &format!("/redirect-variant/{variant}"), &host, 307).await;
         assert!(
@@ -654,6 +671,11 @@ async fn signs_and_redirects_over_real_http() {
         );
     }
     exchange(address, "/redirect-variant/fragment-invalid", &host, 204).await;
+    let response = exchange(address, "/redirect-fragment", &host, 302).await;
+    assert!(
+        response.contains("location: /next?x=%23#caf%C3%A9%203\r\n"),
+        "{response}"
+    );
     for (mode, request_host, target, keep) in [
         (
             "strict",

@@ -635,9 +635,10 @@ impl Request {
         matches_pattern(&self.decoded_path(), pattern)
     }
 
-    /// 按原始路径匹配通配符，路径和模式两端的斜杠不影响结果。
+    /// 按原始路径匹配通配符。模式中的空格和非 ASCII 字符会进行百分号编码。
     pub fn resembles(&self, pattern: &str) -> bool {
-        matches_pattern(self.path().trim_matches('/'), pattern.trim_matches('/'))
+        let pattern = crate::routing::encode_path_text(pattern.trim_matches('/'));
+        matches_pattern(self.path().trim_matches('/'), &pattern)
     }
 
     /// 检查请求是否匹配 API 路由，或命中应用配置的非空 API 前缀。

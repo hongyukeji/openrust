@@ -758,6 +758,8 @@ async fn jump() -> Redirect {
 
 用 `with_fragment("details")` 替换当前片段，或用 `without_fragment()` 移除片段。两者都保留 URL 路径和查询参数，并同步更新 `Location` 响应头与 HTML 跳转链接。方法返回 `Result`，以便处理无效的重定向目标。
 
+重定向 URL 会对片段中的空格和非 ASCII 字符进行百分号编码。`%20` 等已有编码会原样保留。
+
 ### 同源重定向 {#same-origin-redirects}
 
 调用 `redirect.enforce_same_origin(request, "/fallback", true, true)`，将目标与当前请求比对。主机必须一致，两个布尔参数分别控制是否校验协议和端口。比较采用请求生效的实际来源，包含可信代理配置，并将显式默认端口和省略端口视为相同。相对目标没有主机，因此会使用回退地址。请传入受信任的回退地址，例如固定的应用路径。

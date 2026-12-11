@@ -45,6 +45,7 @@ fn web() -> Result<(), RoutingError> {
         spoofed_update,
     )?;
     Route::post("/hooks/inbound", update)?;
+    Route::post("/café/menu", update)?;
     Ok(())
 }
 
@@ -129,7 +130,7 @@ fn app(root: PathBuf, origin_only: bool, same_site: bool) -> Application {
             |_, _| Ok(config("staging-view"))
         })
         .with_middleware(move |middleware| {
-            middleware.prevent_request_forgery(["hooks/*"], origin_only, same_site);
+            middleware.prevent_request_forgery(["hooks/*", "café/*"], origin_only, same_site);
         })
         .with_exceptions(|exceptions| {
             exceptions.render_async::<TokenMismatch>(|_, request| {
@@ -317,6 +318,7 @@ async fn default_web_group_protects_writes_before_binding_and_preserves_request_
         200,
     );
     status(&send(address, "POST", "/hooks/inbound", "", "").await, 200);
+    status(&send(address, "POST", "/caf%C3%A9/menu", "", "").await, 200);
     let api = send(address, "POST", "/api/probe", "", "").await;
     status(&api, 204);
     assert!(!api.contains("set-cookie:"));

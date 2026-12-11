@@ -760,6 +760,7 @@ async fn start_with(
         .with_routing(Routing::default().routes(|| {
             Route::get("/negotiation", negotiate)?;
             Route::get("/path-encoding/{value}", path_encoding)?;
+            Route::get("/path-match/{category}/{value}", path_match)?;
             Route::get_with("/path-number/{value}", path_encoding, |route| {
                 route.where_number("value")?;
                 Ok(())
@@ -1029,11 +1030,39 @@ fn path_encoding(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
     Box::pin(async move { Response::json(StatusCode::OK, json!(request.decoded_path())) })
 }
 
+fn path_match(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        Response::json(
+            StatusCode::OK,
+            json!({
+                "unicode": request.resembles("/path-match/café/*/"),
+                "space": request.resembles("path-match/my files/*"),
+                "encoded": request.resembles("path-match/caf%C3%A9/a%2Fb"),
+                "split": request.resembles("path-match/café/a/b"),
+                "decoded": request.is("path-match/café/a/b"),
+            }),
+        )
+    })
+}
+
 #[tokio::test]
 async fn real_http_checks_path_encoding_and_both_body_size_boundaries() {
     use std::time::Duration;
 
     let (address, server) = start("transport-validation").await;
+    for (path, expected) in [
+        (
+            "/path-match/caf%C3%A9/a%2Fb?query=ignored",
+            json!({"unicode": true, "space": false, "encoded": true, "split": false, "decoded": true}),
+        ),
+        (
+            "/path-match/my%20files/readme",
+            json!({"unicode": false, "space": true, "encoded": false, "split": false, "decoded": false}),
+        ),
+    ] {
+        let (_, body) = send(address, "GET", path, "", b"", 200).await;
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), expected);
+    }
     for (path, expected) in [
         ("caf%C3%A9", "path-encoding/café"),
         ("literal%ZZ", "path-encoding/literal%ZZ"),

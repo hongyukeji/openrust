@@ -78,6 +78,7 @@ pub use table::{Group, RouteInfo, RouteTable};
 pub use view_controller::{ViewController, ViewRouteOptions};
 
 pub use route_url_generator::RouteUrlGenerator;
+pub(crate) use route_url_generator::encode_path_text;
 pub use url_generator::{
     RouteParameter, RouteParameters, SignatureMode, SignatureQueryFilter, UrlError, UrlGenerator,
     UrlResult, UrlValue,

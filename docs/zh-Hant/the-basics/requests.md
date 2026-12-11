@@ -42,6 +42,8 @@ let preferred = request.get_preferred_language(Some(&["en", "fr-FR"]))?;
 
 `origin()` 傳回生效的通訊協定和主機，並保留明確指定的連接埠。`url()` 加上原始編碼路徑，`full_url()` 也保留原始查詢字串的順序和編碼，兩者皆傳回 `String`。需要包含可信代理基底路徑及正規化查詢的應用程式 URL 時，使用 `normalized_url()?` 和 `normalized_full_url()?`。請求門面、Blade 請求輔助函式與 `full_url_is(patterns)?` 使用這種應用程式 URL。簽名驗證使用原始請求目標。
 
+`resembles` 的模式可寫成可讀路徑。`resembles("café/*")` 比對 `/caf%C3%A9/menu`，模式中已有的百分號編碼會原樣保留。
+
 ### 建構查詢 URL {#building-query-urls}
 
 傳入有序鍵值對可新增或取代查詢參數，傳入原始參數名稱清單可移除參數。兩種呼叫均傳回 `String`。

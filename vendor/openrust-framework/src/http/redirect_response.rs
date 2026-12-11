@@ -4,6 +4,7 @@ use ::http::{
     HeaderName, HeaderValue,
     header::{CONTENT_TYPE, LOCATION},
 };
+use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 use serde_json::{Map, Value};
 
 use crate::{
@@ -16,6 +17,7 @@ use crate::{
 use super::{Body, HeaderMap, HttpError, Request, Response, StatusCode};
 
 const INERTIA_LOCATION: HeaderName = HeaderName::from_static("x-inertia-location");
+const FRAGMENT_ENCODE: &AsciiSet = &CONTROLS.add(b' ').add(b'"').add(b'<').add(b'>').add(b'`');
 
 #[derive(Clone, Copy)]
 pub(super) struct RedirectMarker;
@@ -107,7 +109,7 @@ impl RedirectResponse {
             .map(Self)
     }
 
-    /// Replaces the target's fragment, keeping its path and query.
+    /// 替换 URL 片段并对其编码，保留路径和查询参数。
     pub fn with_fragment(self, fragment: &str) -> UrlResult<Self> {
         let current = self.target()?;
         let base = current.split_once('#').map_or(current, |(base, _)| base);
@@ -117,6 +119,10 @@ impl RedirectResponse {
         let fragment = fragment
             .split_once('#')
             .map_or(fragment, |(_, fragment)| fragment);
+        if fragment.bytes().any(|byte| byte.is_ascii_control()) {
+            return Err(UrlError::InvalidRedirect);
+        }
+        let fragment = utf8_percent_encode(fragment, FRAGMENT_ENCODE);
         let target = format!("{base}#{fragment}");
         self.with_target(&target)
     }

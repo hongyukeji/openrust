@@ -83,7 +83,7 @@ async fn cors_uses_host_paths_and_wraps_real_http_errors() {
                 (
                     "cors".into(),
                     json!({
-                        "paths": {"0": "api/*", "restricted.test": ["/private/*"]},
+                        "paths": {"0": "api/*", "restricted.test": ["/private/*", "café/*"]},
                         "allowed_origins": ["https://client.test", "https://*.apps.test"],
                         "allowed_origins_patterns": ["#^https://preview[0-9]+\\.test$#"],
                         "allowed_methods": ["POST", "GET"],
@@ -151,6 +151,9 @@ async fn cors_uses_host_paths_and_wraps_real_http_errors() {
     let host_match = send(address, "OPTIONS /private/endpoint HTTP/1.1\r\nHost: restricted.test:9000\r\nOrigin: https://client.test\r\nAccess-Control-Request-Method: POST\r\nConnection: close\r\n\r\n").await;
     assert!(host_match.starts_with("HTTP/1.1 204 "));
     assert!(host_match.contains("access-control-allow-origin: https://client.test"));
+    let encoded_path = send(address, "OPTIONS /caf%C3%A9/menu HTTP/1.1\r\nHost: restricted.test:9000\r\nOrigin: https://client.test\r\nAccess-Control-Request-Method: GET\r\nConnection: close\r\n\r\n").await;
+    assert!(encoded_path.starts_with("HTTP/1.1 204 "), "{encoded_path}");
+    assert!(encoded_path.contains("access-control-allow-origin: https://client.test"));
 
     let callbacks = Arc::new(AtomicUsize::new(0));
     let calls = callbacks.clone();
