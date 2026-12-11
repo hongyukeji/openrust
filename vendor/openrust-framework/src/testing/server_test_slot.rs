@@ -5,9 +5,10 @@ use std::{
 };
 
 use serde::{Serialize, de::DeserializeOwned};
-use sqlx::{mysql::MySqlConnectOptions, postgres::PgConnectOptions};
+use sqlx::mysql::MySqlConnectOptions;
 
 use crate::database::{
+    NativePostgresConnectOptions,
     test_mysql::{MySqlTestDatabase, MySqlTestIdentity},
     test_owners::{ServerTestOwner, TestDatabaseReopen},
     test_postgres::{PostgresTestDatabase, PostgresTestIdentity},
@@ -18,7 +19,7 @@ use super::test_slot_lease::{TestSlotLease, regular_file_or_missing};
 #[derive(Clone)]
 pub(super) enum ServerTestSource {
     Mysql(Box<MySqlConnectOptions>),
-    Postgres(Box<PgConnectOptions>),
+    Postgres(Box<NativePostgresConnectOptions>),
 }
 
 pub(super) enum ServerTestDatabase {
@@ -55,9 +56,9 @@ impl ServerTestSource {
             Self::Mysql(options) => ServerTestDatabase::Mysql(Box::new(
                 MySqlTestDatabase::create_from_options(options.as_ref().clone()).await?,
             )),
-            Self::Postgres(options) => ServerTestDatabase::Postgres(Box::new(
-                PostgresTestDatabase::create(options.as_ref().clone()).await?,
-            )),
+            Self::Postgres(options) => {
+                ServerTestDatabase::Postgres(Box::new(PostgresTestDatabase::create(options).await?))
+            }
         })
     }
 
@@ -85,7 +86,7 @@ impl ServerTestSource {
                 if !proof.is_valid() {
                     return Err(invalid());
                 }
-                PostgresTestDatabase::reopen(options.as_ref().clone(), proof)
+                PostgresTestDatabase::reopen(options, proof)
                     .await?
                     .map(|database| ServerTestDatabase::Postgres(Box::new(database)))
             }

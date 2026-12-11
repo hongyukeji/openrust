@@ -15,6 +15,7 @@ use tokio_postgres_rustls::MakeRustlsConnect;
 
 use crate::database::{DatabaseError, DatabaseResult};
 
+#[derive(Clone)]
 pub(in crate::database) enum Tls {
     Disabled,
     Enabled(MakeRustlsConnect),

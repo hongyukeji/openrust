@@ -480,28 +480,8 @@ fn postgres(
     let init_sql = config.init_sql()?;
     let preparation = PostgresPreparation::from_config(config)?;
     if preparation.native {
-        let (sslmode, tls) = super::super::postgres_native::Tls::new(
-            postgres_ssl_mode(config)?,
-            postgres_ssl_ca(config, root)?.as_deref(),
-        )?;
-        let mut native = tokio_postgres::Config::new();
-        let path = postgres_search_path(config)?
-            .into_iter()
-            .map(|schema| Grammar::postgres("").quote(&schema))
-            .collect::<DatabaseResult<Vec<_>>>()?
-            .join(",")
-            .replace(' ', "\\ ");
-        native
-            .host(config.string("host", "127.0.0.1")?)
-            .port(u16::try_from(config.integer("port", 5432)?).map_err(|_| invalid("port"))?)
-            .user(config.string("username", "root")?)
-            .password(config.string("password", "")?)
-            .dbname(&database)
-            .options(format!("-c search_path={path}"))
-            .ssl_mode(sslmode);
         let mut pool = super::super::postgres_native::Pool::new(
-            native,
-            tls,
+            native_postgres_options(config, root)?,
             max,
             timeout,
             lifetime,
@@ -556,6 +536,35 @@ fn postgres(
     Ok((database, Pool::Postgres(pool, preparation.emulate)))
 }
 
+fn native_postgres_options(
+    config: &Options,
+    root: &Path,
+) -> DatabaseResult<super::super::NativePostgresConnectOptions> {
+    let (sslmode, tls) = super::super::postgres_native::Tls::new(
+        postgres_ssl_mode(config)?,
+        postgres_ssl_ca(config, root)?.as_deref(),
+    )?;
+    let mut native = tokio_postgres::Config::new();
+    let path = postgres_quoted_search_path(config)?.replace(' ', "\\ ");
+    native
+        .host(config.string("host", "127.0.0.1")?)
+        .port(u16::try_from(config.integer("port", 5432)?).map_err(|_| invalid("port"))?)
+        .user(config.string("username", "root")?)
+        .password(config.string("password", "")?)
+        .dbname(config.string("database", "openrust")?)
+        .options(format!("-c search_path={path}"))
+        .ssl_mode(sslmode);
+    Ok(super::super::NativePostgresConnectOptions::new(native, tls))
+}
+
+fn postgres_quoted_search_path(config: &Options) -> DatabaseResult<String> {
+    Ok(postgres_search_path(config)?
+        .into_iter()
+        .map(|schema| Grammar::postgres("").quote(&schema))
+        .collect::<DatabaseResult<Vec<_>>>()?
+        .join(","))
+}
+
 fn postgres_connect_options(
     config: &Options,
     root: &Path,
@@ -565,11 +574,7 @@ fn postgres_connect_options(
     let host = config.string("host", "127.0.0.1")?;
     let port = u16::try_from(config.integer("port", 5432)?).map_err(|_| invalid("port"))?;
     let sslmode = postgres_ssl_mode(config)?;
-    let path = postgres_search_path(config)?
-        .into_iter()
-        .map(|schema| Grammar::postgres("").quote(&schema))
-        .collect::<DatabaseResult<Vec<_>>>()?
-        .join(",");
+    let path = postgres_quoted_search_path(config)?;
     let mut options = PgConnectOptions::new()
         .host(host)
         .port(port)
@@ -951,7 +956,10 @@ fn mysql_connect_options(config: &Options, root: &Path) -> DatabaseResult<MySqlC
 pub(crate) enum TestDatabaseConfiguration {
     Sqlite(Map<String, Value>),
     Mysql(Map<String, Value>, Box<MySqlConnectOptions>),
-    Postgres(Map<String, Value>, Box<PgConnectOptions>),
+    Postgres(
+        Map<String, Value>,
+        Box<super::super::NativePostgresConnectOptions>,
+    ),
 }
 
 pub(crate) fn test_database_configuration(
@@ -987,8 +995,8 @@ pub(crate) fn test_database_configuration(
         if config.string("database", "")?.is_empty() {
             return Err(invalid("database"));
         }
-        let preparation = PostgresPreparation::from_config(&config)?;
-        let options = postgres_connect_options(&config, root, &preparation)?;
+        PostgresPreparation::from_config(&config)?;
+        let options = native_postgres_options(&config, root)?;
         return Ok(Some(TestDatabaseConfiguration::Postgres(
             config.0,
             Box::new(options),

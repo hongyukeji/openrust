@@ -30,11 +30,43 @@ mod tls;
 pub(super) use tls::Tls;
 
 #[derive(Clone)]
+pub(crate) struct ConnectOptions {
+    config: Config,
+    tls: Tls,
+}
+
+impl ConnectOptions {
+    pub(super) fn new(config: Config, tls: Tls) -> Self {
+        Self { config, tls }
+    }
+
+    pub(super) async fn connect(
+        &self,
+        session_guard: impl Clone + Send + 'static,
+    ) -> Result<(Client, JoinHandle<Result<(), tokio_postgres::Error>>), tokio_postgres::Error>
+    {
+        match &self.tls {
+            Tls::Disabled => connect_with(&self.config, NoTls, session_guard).await,
+            Tls::Enabled(tls) => connect_with(&self.config, tls.clone(), session_guard).await,
+            Tls::Allow(tls) => {
+                let mut plain = self.config.clone();
+                plain.ssl_mode(tokio_postgres::config::SslMode::Disable);
+                match connect_with(&plain, NoTls, session_guard.clone()).await {
+                    Err(error) if error.code() == Some(&tokio_postgres::error::SqlState::INVALID_AUTHORIZATION_SPECIFICATION) => {
+                        connect_with(&self.config, tls.clone(), session_guard).await
+                    }
+                    result => result,
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
 pub(super) struct Pool(Arc<PoolState>);
 
 struct PoolState {
-    config: Config,
-    tls: Tls,
+    options: ConnectOptions,
     permits: Arc<Semaphore>,
     idle: Mutex<Vec<IdleSession>>,
     timeout: Duration,
@@ -48,7 +80,7 @@ struct PoolState {
 
 struct Session {
     client: Client,
-    task: JoinHandle<()>,
+    task: JoinHandle<Result<(), tokio_postgres::Error>>,
     created_at: PoolTime,
     statements: IndexMap<(Box<str>, Vec<u32>), Statement>,
 }
@@ -117,8 +149,7 @@ impl Drop for Session {
 
 impl Pool {
     pub(super) fn new(
-        config: Config,
-        tls: Tls,
+        options: ConnectOptions,
         max: u32,
         timeout: Duration,
         lifetime: PoolLifetime,
@@ -126,8 +157,7 @@ impl Pool {
         cache_capacity: usize,
     ) -> Self {
         Self(Arc::new(PoolState {
-            config,
-            tls,
+            options,
             permits: Arc::new(Semaphore::new(max as usize)),
             idle: Mutex::default(),
             timeout,
@@ -234,21 +264,17 @@ impl PoolState {
         if self.permits.is_closed() {
             return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
         }
-        let session = match &self.tls {
-            Tls::Disabled => connect_with(&self.config, NoTls, session_guard).await,
-            Tls::Enabled(tls) => connect_with(&self.config, tls.clone(), session_guard).await,
-            Tls::Allow(tls) => {
-                let mut plain = self.config.clone();
-                plain.ssl_mode(tokio_postgres::config::SslMode::Disable);
-                let session_guard = Arc::new(session_guard);
-                match connect_with(&plain, NoTls, session_guard.clone()).await {
-                    Err(error) if error.code() == Some(&tokio_postgres::error::SqlState::INVALID_AUTHORIZATION_SPECIFICATION) => {
-                        connect_with(&self.config, tls.clone(), session_guard).await
-                    }
-                    result => result,
-                }
-            }
-        }.map_err(|source| error("connect", source))?;
+        let (client, task) = self
+            .options
+            .connect(Arc::new(session_guard))
+            .await
+            .map_err(|source| error("connect", source))?;
+        let session = Session {
+            client,
+            task,
+            created_at: PoolTime::now(),
+            statements: IndexMap::new(),
+        };
         if let Some(owner) = &self.test_owner {
             let owner = owner
                 .upgrade()
@@ -270,7 +296,7 @@ async fn connect_with<T>(
     config: &Config,
     tls: T,
     session_guard: impl Send + 'static,
-) -> Result<Session, tokio_postgres::Error>
+) -> Result<(Client, JoinHandle<Result<(), tokio_postgres::Error>>), tokio_postgres::Error>
 where
     T: tokio_postgres::tls::MakeTlsConnect<tokio_postgres::Socket> + Send + 'static,
     T::Stream: Send + 'static,
@@ -279,15 +305,11 @@ where
 {
     let (client, connection) = config.connect(tls).await?;
     let task = tokio::spawn(async move {
-        let _ = connection.await;
+        let result = connection.await;
         drop(session_guard);
+        result
     });
-    Ok(Session {
-        client,
-        task,
-        created_at: PoolTime::now(),
-        statements: IndexMap::new(),
-    })
+    Ok((client, task))
 }
 
 pub(super) struct Lease {

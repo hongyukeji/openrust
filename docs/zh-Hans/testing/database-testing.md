@@ -251,7 +251,7 @@ async fn recover_test_schema(admin_url: &str, receipt: &Path) -> std::io::Result
 
 在测试 URL 中加入 `native_driver=true`，可使用原生 PostgreSQL 驱动执行查询。框架会在每个新建原生会话上核对数据库身份，并在释放测试槽位前关闭连接。逐语句保存点也覆盖流式查询。
 
-迁移具有编译标识且 Provider 尚未解析连接时，`refresh_database()` 可复用 PostgreSQL 测试槽位。槽位使用期间，框架持有文件锁，并通过专用管理连接持有 PostgreSQL 咨询锁。复用前会核对已分配数据库的 OID 和所有权标记，并跳过仍有活跃连接的数据库。测试写入在结束后回滚，缺失或过期的基线在下次测试前重建。Provider 提前解析连接时，测试继续使用原本的独立库，结束后回收。可复用槽位在两次运行之间保留在测试服务器。
+迁移具有编译标识且 Provider 尚未解析连接时，`refresh_database()` 可复用 PostgreSQL 测试槽位。槽位使用期间，框架持有文件锁，并通过原生 PostgreSQL 专用管理连接持有咨询锁。复用前会核对已分配数据库的 OID 和所有权标记，并跳过仍有活跃连接的数据库。测试写入在结束后回滚，缺失或过期的基线在下次测试前重建。Provider 提前解析连接时，测试继续使用原本的独立库，结束后回收。可复用槽位在两次运行之间保留在测试服务器。
 
 在 PostgreSQL 测试事务中，预备执行的 `ALTER TABLE` 可能使缓存查询失效。查询失败时返回 PostgreSQL 原始 SQLSTATE。框架回滚该语句的保存点并清理失效语句，下一条查询按更新后的结构重新预备。测试结束时仍会回滚本次改动。
 

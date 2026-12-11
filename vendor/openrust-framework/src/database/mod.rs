@@ -37,6 +37,7 @@ pub mod migrations;
 pub use openrust_routing_macros::migrations;
 mod native;
 mod postgres_native;
+pub(crate) use postgres_native::ConnectOptions as NativePostgresConnectOptions;
 pub mod query;
 mod query_log;
 pub mod schema;

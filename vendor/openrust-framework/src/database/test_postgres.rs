@@ -7,11 +7,14 @@ use std::{
     time::Duration,
 };
 
-use sqlx::{
-    ConnectOptions as _, Connection as _, PgConnection, PgPool, postgres::PgConnectOptions,
-};
+use sqlx::{PgConnection, PgPool};
+use tokio::task::JoinHandle;
+use tokio_postgres::Client;
 
-use super::{DatabaseError, DatabaseResult, postgres_native, test_owners::TestDatabaseReopen};
+use super::{
+    DatabaseError, DatabaseResult, NativePostgresConnectOptions, postgres_native,
+    test_owners::TestDatabaseReopen,
+};
 
 const MANAGEMENT_TIMEOUT: Duration = Duration::from_secs(5);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -125,12 +128,12 @@ impl PostgresTestOwner {
 
 pub(crate) struct PostgresTestDatabase {
     pub(crate) owner: Arc<PostgresTestOwner>,
-    admin: Option<PgConnection>,
+    admin: Option<AdminSession>,
     retained: bool,
 }
 
 impl PostgresTestDatabase {
-    pub(crate) async fn create(options: PgConnectOptions) -> io::Result<Self> {
+    pub(crate) async fn create(options: &NativePostgresConnectOptions) -> io::Result<Self> {
         let random = || {
             crate::support::Str::uuid()
                 .map(|id| id.simple().to_string())
@@ -138,19 +141,19 @@ impl PostgresTestDatabase {
         };
         let name = format!("test_db_{}", random()?);
         let marker = random()?;
-        let mut admin = connect_admin(options, &name).await?;
+        let admin = AdminSession::connect(options, &name).await?;
         // 库名及所有权标记由十六进制标识生成，不使用配置中的文本作为 SQL 片段。
-        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE \"{name}\"")))
-            .execute(&mut admin)
+        admin
+            .client
+            .batch_execute(&format!("CREATE DATABASE \"{name}\""))
             .await
             .map_err(|_| failure(&name, "无法确认创建测试库"))?;
-        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-            "COMMENT ON DATABASE \"{name}\" IS '{marker}'"
-        )))
-        .execute(&mut admin)
-        .await
-        .map_err(|_| failure(&name, "无法设置所有权标记"))?;
-        let (oid, stored_marker) = identity(&mut admin, &name)
+        admin
+            .client
+            .batch_execute(&format!("COMMENT ON DATABASE \"{name}\" IS '{marker}'"))
+            .await
+            .map_err(|_| failure(&name, "无法设置所有权标记"))?;
+        let (oid, stored_marker) = identity(&admin.client, &name)
             .await?
             .ok_or_else(|| failure(&name, "无法读取测试库标识"))?;
         if stored_marker.as_deref() != Some(&marker) {
@@ -163,7 +166,7 @@ impl PostgresTestDatabase {
         ))
     }
 
-    fn owned(admin: PgConnection, identity: PostgresTestIdentity, retained: bool) -> Self {
+    fn owned(admin: AdminSession, identity: PostgresTestIdentity, retained: bool) -> Self {
         Self {
             owner: Arc::new(PostgresTestOwner {
                 name: identity.name,
@@ -186,43 +189,47 @@ impl PostgresTestDatabase {
     }
 
     pub(crate) async fn reopen(
-        options: PgConnectOptions,
+        options: &NativePostgresConnectOptions,
         proof: PostgresTestIdentity,
     ) -> io::Result<TestDatabaseReopen<Self>> {
-        let mut admin = connect_admin(options, &proof.name).await?;
-        let Some((oid, marker)) = identity(&mut admin, &proof.name).await? else {
+        let admin = AdminSession::connect(options, &proof.name).await?;
+        let Some((oid, marker)) = identity(&admin.client, &proof.name).await? else {
             return Ok(TestDatabaseReopen::Missing);
         };
         if oid != proof.oid || marker.as_deref() != Some(&proof.marker) {
             return Err(failure(&proof.name, "所有权标记已改变"));
         }
-        let mut database = Self::owned(admin, proof, true);
+        let database = Self::owned(admin, proof, true);
         if !database.try_lease().await? {
             return Ok(TestDatabaseReopen::Busy);
         }
         Ok(TestDatabaseReopen::Ready(database))
     }
 
-    async fn try_lease(&mut self) -> io::Result<bool> {
+    async fn try_lease(&self) -> io::Result<bool> {
         let name = &self.owner.name;
-        let admin = self.admin.as_mut().expect("PostgreSQL 租约缺少管理会话");
-        let acquired: bool = sqlx::query_scalar(
-            "SELECT pg_catalog.pg_try_advisory_lock(pg_catalog.hashtextextended($1, 0))",
-        )
-        .bind(name)
-        .fetch_one(&mut *admin)
-        .await
-        .map_err(|_| failure(name, "无法取得测试槽位租约"))?;
+        let client = &self
+            .admin
+            .as_ref()
+            .expect("PostgreSQL 租约缺少管理会话")
+            .client;
+        let acquired = client
+            .query_one(
+                "SELECT pg_catalog.pg_try_advisory_lock(pg_catalog.hashtextextended($1, 0))",
+                &[name],
+            )
+            .await
+            .and_then(|row| row.try_get::<_, bool>(0))
+            .map_err(|_| failure(name, "无法取得测试槽位租约"))?;
         if !acquired {
             return Ok(false);
         }
-        sqlx::query_scalar(
+        client.query_one(
             "SELECT NOT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity WHERE datid::bigint = $1)",
-        )
-        .bind(self.owner.oid)
-        .fetch_one(admin)
-        .await
-        .map_err(|_| failure(name, "无法核对测试槽位活动连接"))
+            &[&self.owner.oid],
+        ).await
+            .and_then(|row| row.try_get(0))
+            .map_err(|_| failure(name, "无法核对测试槽位活动连接"))
     }
 
     pub(crate) async fn lock_slot(&mut self) -> io::Result<()> {
@@ -245,10 +252,7 @@ impl PostgresTestDatabase {
         if let Some(admin) = self.admin.take() {
             if self.retained {
                 close_pools(self.name(), pools).await?;
-                admin
-                    .close()
-                    .await
-                    .map_err(|_| failure(self.name(), "无法结束测试槽位租约"))?;
+                admin.close(self.name()).await?;
             } else {
                 cleanup(admin, &self.owner, pools).await?;
             }
@@ -294,31 +298,51 @@ impl PostgresTestIdentity {
     }
 }
 
-async fn connect_admin(options: PgConnectOptions, name: &str) -> io::Result<PgConnection> {
-    let mut admin = tokio::time::timeout(MANAGEMENT_TIMEOUT, options.connect())
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .ok_or_else(|| io::Error::other("无法连接 PostgreSQL 测试库管理端"))?;
-    sqlx::query("SET lock_timeout = '5s'")
-        .execute(&mut admin)
-        .await
-        .map_err(|_| failure(name, "无法配置管理会话"))?;
-    Ok(admin)
+struct AdminSession {
+    client: Client,
+    task: JoinHandle<Result<(), tokio_postgres::Error>>,
 }
 
-async fn identity(
-    admin: &mut PgConnection,
-    name: &str,
-) -> io::Result<Option<(i64, Option<String>)>> {
-    sqlx::query_as(
-        "SELECT oid::bigint, pg_catalog.shobj_description(oid, 'pg_database')
+impl AdminSession {
+    async fn connect(options: &NativePostgresConnectOptions, name: &str) -> io::Result<Self> {
+        let (client, task) = tokio::time::timeout(MANAGEMENT_TIMEOUT, options.connect(()))
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .ok_or_else(|| io::Error::other("无法连接 PostgreSQL 测试库管理端"))?;
+        client
+            .batch_execute("SET lock_timeout = '5s'")
+            .await
+            .map_err(|_| failure(name, "无法配置管理会话"))?;
+        Ok(Self { client, task })
+    }
+
+    async fn close(self, name: &str) -> io::Result<()> {
+        drop(self.client);
+        let mut task = self.task;
+        match tokio::time::timeout(CLOSE_TIMEOUT, &mut task).await {
+            Ok(Ok(Ok(()))) => Ok(()),
+            _ => {
+                task.abort();
+                Err(failure(name, "无法结束测试槽位租约"))
+            }
+        }
+    }
+}
+
+async fn identity(client: &Client, name: &str) -> io::Result<Option<(i64, Option<String>)>> {
+    client
+        .query_opt(
+            "SELECT oid::bigint, pg_catalog.shobj_description(oid, 'pg_database')
          FROM pg_catalog.pg_database WHERE datname = $1",
-    )
-    .bind(name)
-    .fetch_optional(admin)
-    .await
-    .map_err(|_| failure(name, "无法核验所有权标记"))
+            &[&name],
+        )
+        .await
+        .and_then(|row| {
+            row.map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
+                .transpose()
+        })
+        .map_err(|_| failure(name, "无法核验所有权标记"))
 }
 
 async fn close_pools(name: &str, pools: Vec<TestPool>) -> io::Result<()> {
@@ -332,25 +356,23 @@ async fn close_pools(name: &str, pools: Vec<TestPool>) -> io::Result<()> {
 }
 
 async fn cleanup(
-    mut admin: PgConnection,
+    admin: AdminSession,
     owner: &PostgresTestOwner,
     pools: Vec<TestPool>,
 ) -> io::Result<()> {
     close_pools(&owner.name, pools).await?;
-    let identity = identity(&mut admin, &owner.name).await?;
+    let identity = identity(&admin.client, &owner.name).await?;
     match identity {
-        None => return Ok(()),
+        None => return admin.close(&owner.name).await,
         Some((oid, marker)) if oid == owner.oid && marker.as_deref() == Some(&owner.marker) => {}
         _ => return Err(failure(&owner.name, "所有权标记已改变")),
     }
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "DROP DATABASE \"{}\"",
-        owner.name
-    )))
-    .execute(&mut admin)
-    .await
-    .map_err(|_| failure(&owner.name, "无法回收测试库"))?;
-    Ok(())
+    admin
+        .client
+        .batch_execute(&format!("DROP DATABASE \"{}\"", owner.name))
+        .await
+        .map_err(|_| failure(&owner.name, "无法回收测试库"))?;
+    admin.close(&owner.name).await
 }
 
 fn failure(name: &str, reason: &str) -> io::Error {
