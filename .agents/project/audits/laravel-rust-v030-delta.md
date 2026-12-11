@@ -128,7 +128,7 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 
 | 公开契约 | 当前入口与影响 | 待执行的实际消费者 |
 | --- | --- | --- |
-| 模块级迁移声明与扩展交付 | `build.rs` 生成根应用的编译条目，经 `database::migrations::entries()` 交给 `ApplicationBuilder::with_migrations`。根用户迁移使用 `MigrationContext`。扩展 Provider 有 `load_migrations_from` 和编译资源入口，Webhook 与内容审核复用 `compiled_migration_assets!`。迁移声明、安装发布和生成文件需一起核对。 | 根应用 Artisan 创建、执行、回滚和 Schema dump。安装后的独立扩展重新发现并执行 Rust 迁移。 |
+| 模块级迁移声明与扩展交付 | `build.rs` 生成根应用的编译条目，经 `database::migrations::entries()` 交给 `ApplicationBuilder::with_migrations`。根用户迁移、生成器及 Webhook 服务端和内容审核包的迁移使用 `Transaction`。两个扩展通过 `compiled_migration_assets!` 共用编译与发布入口。 | 根应用 Artisan 创建、执行、回滚和 Schema dump。安装后的独立扩展重新发现并执行 Rust 迁移。 |
 | 执行与结果类型 | `Connection::query`、`Transaction::query`、托管连接上的 `query!` 与 `into_query` 使用不带驱动参数的 `Query`。语句返回 `QueryResult`，结果集返回 `ResultSet`。普通查询、托管查询和模型装配统一使用 `Row`。 | [统一查询执行类型](#统一查询执行类型)及[统一数据库行](#统一数据库行)已通过三库。原生入口迁移后复验 `database_sql`、类型化游标和 eager load。 |
 | 原生连接、选项与错误 | `database::sqlx`、`Db::connection_for`、`Connection::typed`、`TypedConnection::acquire` 和 `Transaction::native` 公开 SQLx 类型。框架连接池和测试库分配使用各驱动选项。钱包工具的独立 SQLx 依赖按该应用自己的接口核对。 | `database_testing`、`database_seeding`、原生连接租借和失败释放。用 SQLite 文件及 Docker PostgreSQL、MySQL 验证池与事务行为。 |
 | 读写路由 | 连接工厂以 `true` 作为 `sticky` 省略值。`first_or_create` 和 `update_or_create` 在写库查找。 | [读写路由与模型创查](#读写路由与模型创查)已覆盖显式关闭 sticky、作用域切换、事务内外和副本滞后。 |
@@ -275,6 +275,12 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-fra
 基于 `c3c6504e1`，Webhook 服务端和内容审核用模块级声明读取各自的 `database/migrations`。同一目录生成编译迁移和发布源码，移除 Provider 的手工文件映射。发布保留文件名和账本标识，按包路径选择迁移时也能使用重新编译的同名应用覆盖。包的构建脚本跟踪目录的新增、修改和删除。`origin/v0.x` 未找到对应的两套 Provider 迁移目录。 [固定上游声明](https://github.com/laravel/rust-framework/commit/3056676606216513a1e74292c9f072ffb1e806d7)
 
 WSL2 Linux x86_64、Rust 1.95.0。组合 `cargo test --locked --offline -p openrust --features webhook-client,webhook-server,content-moderation --test webhooks_app -j 2 --no-run` 通过。真实 Artisan 用 SQLite、Docker MySQL 和 PostgreSQL 验证 Webhook 8 份、内容审核 9 份迁移及按包隔离回滚。SQLite 的资源发布、重复发布保留修改和重新构建后的真实应用覆盖通过。组合夹具的接收回归另通过 18 个真实 HTTP 请求与 6 个独立 Artisan Worker。 使用 `cargo check --locked --offline -p openrust --bin main --no-default-features -j 2` 验证两个包均关闭，再分别追加 `--features webhook-server` 和 `--features content-moderation` 验证单独启用，三组均通过。三语站点构建、两种部署路径共 12 项浏览器检查及格式检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/package-migrations-v030-`。
+
+### Webhook 服务端和内容审核的 Transaction 迁移
+
+以 OpenRust `29babc79230c9b3dda4ac6ec7970ec0cad724876` 对照固定框架的事务迁移步骤。Webhook 服务端 8 份和内容审核 9 份迁移由 `MigrationDefinition::in_transaction` 注册。迁移函数使用 `&mut Transaction` 访问 Schema 和回滚前的数据检查。预演打印 DDL，实际回滚检查存量业务记录。两包的文件名继续作为发布和账本的标识。 [固定上游迁移执行器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/migrations.rs)
+
+WSL2 Linux x86_64 与 Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust --features webhook-client,webhook-server,content-moderation --test webhooks_app --no-run`，用该程序在 SQLite、Docker MySQL 和 PostgreSQL 分别运行两包 Artisan 迁移、双向预演和按包回滚。实测 Webhook 限额与内容审核墓碑有记录时拒绝回滚，对应表和账本记录仍存在。SQLite 实测资源发布、重复发布保留编辑，以及重新编译后按包路径使用应用的同名迁移。Webhook 接收回归通过 18 个真实 HTTP 请求与 6 个独立 Artisan Worker。两包关闭与分别启用通过三组 `cargo check --locked --offline -p openrust --bin main --no-default-features` 检查。三语文档构建、两个部署路径的 12 项浏览器检查和差异检查通过。日志位于 `target/tmp/rel-v01-wsl/lr03-transaction-migrations/`，前缀为 `package-transaction-`。
 
 ### 根应用模块级迁移声明
 

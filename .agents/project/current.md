@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-12，Webhook 服务端及内容审核共 17 份迁移使用 `Transaction`，通过三库 Artisan、回滚保护、资源发布重编、Webhook HTTP 和 Worker、feature 组合与三语文档验收。 [扩展事务迁移验收](audits/laravel-rust-v030-delta.md#webhook-服务端和内容审核的-transaction-迁移)
+
 2026-12-12，Artisan 迁移与通知表生成器已改用 `&mut Transaction`。旧自定义模板编译通过，独立 SQLite 应用实测发布模板、重编、预演、执行及通知表回滚。 [迁移生成验收](audits/laravel-rust-v030-delta.md#生成-transaction-迁移)
 
 2026-12-12，根用户迁移已使用 `&mut Transaction`，通过三库 Artisan、SQLite／PostgreSQL 账本故障回滚及三语文档验收。下一批接续生成器与扩展迁移入口。 [事务迁移验收](audits/laravel-rust-v030-delta.md#迁移的-transaction-回调)

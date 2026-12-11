@@ -14,7 +14,7 @@
 ./artisan vendor:publish --tag=webhook-server-config
 ```
 
-需要在应用中维护迁移时，运行 `./artisan vendor:publish --tag=webhook-server-migrations`，再重新构建。应用的模块级迁移声明会发现已发布的源码。保留发布时的文件名，以沿用现有迁移账本和执行顺序。已经执行的迁移以账本为准。普通重复发布会保留本地修改。
+需要在应用中维护迁移时，运行 `./artisan vendor:publish --tag=webhook-server-migrations`，再重新构建。应用的模块级迁移声明会发现已发布的源码。发布的迁移函数接收 `&mut Transaction`。保留发布时的文件名，以沿用现有迁移账本和执行顺序。已经执行的迁移以账本为准。普通重复发布会保留本地修改。
 
 同一应用使用两个包时，在 HTTP 和 Artisan 共用的 Provider 注册投递策略及发送 Worker。让发送 Worker 监听配置的出站队列。即使应用加载了配置缓存，签名凭据也由该 Worker 在实际发送时解析。
 

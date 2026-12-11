@@ -222,7 +222,7 @@ Check the requested modalities with `Assessment::decision`. Review and block can
 
 ## Persisting a video review {#video-review-storage}
 
-Run `./artisan migrate` after enabling the package. To maintain a migration in the application, run `./artisan vendor:publish --tag=moderation-migrations` and rebuild. The application's module-level migration declaration discovers the published source. The existing migration ledger still determines which steps have already run.
+Run `./artisan migrate` after enabling the package. To maintain a migration in the application, run `./artisan vendor:publish --tag=moderation-migrations` and rebuild. The application's module-level migration declaration discovers the published source. The published migration functions receive a `&mut Transaction`. The existing migration ledger still determines which steps have already run.
 
 Create a `ModerationStore` with the database connection and stable application and tenant identifiers shared by HTTP and worker processes. Build a `VideoReviewRequest` from an idempotency key, the business content ID and revision, the original `StoredMedia`, a pinned profile, and a timeout in seconds. Call `stage_video` to record the pending review and its video check in one transaction. Repeating the same request returns the original record. Reusing the key within the same scope for different inputs produces a conflict. Use `find` to load the record by review ID from the same scope.
 
