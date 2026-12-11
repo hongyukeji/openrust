@@ -758,6 +758,8 @@ Rust 1.95.0／WSL2 Linux x86_64 以框架默认 feature 执行 `cargo test --loc
 
 Rust 1.95.0／WSL2 Linux x86_64、框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test queue_worker --no-run`。真实 Beanstalkd 1.13 返回 `RESERVED` 响应行后，由回环夹具暂缓正文并向独立 Artisan Worker 发送 SIGTERM。直接连接和故障转移连接均执行并删除第一条任务，第二条保持待领且第一次领取计数为 1。经 `QueueManager::extend` 注册的两个自定义连接使用真实 `Worker::daemon`，同轮触发停止信号。就绪任务执行一次，挂起领取及时结束且执行零次。SQLite、Docker Redis 关停用例及三语文档六项浏览器检查通过。WSL 项目构建卷曾空间不足，释放前一批已验收的 Cloud 测试可执行文件后重新构建通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/worker-claim-beanstalk-v030`。实际 AWS、托管 Agent 与发布平台仍待最终验收。
 
+实现提交 `090442afe30e788bac54ddb15ccc73d811d28808` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
