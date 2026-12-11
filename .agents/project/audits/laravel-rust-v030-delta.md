@@ -870,6 +870,8 @@ Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --lo
 
 Rust 1.95.0／WSL2 Linux x86_64，框架默认 feature，执行 `cargo test --locked --offline -p openrust-framework --test validation_password_input --test typed_request_validation --test typed_nested_validation --test typed_query`，共 21 项通过。实际 HTTP 覆盖表单和严格查询的稀疏列表排序、前导零拒绝、表单规则和查询解码的原始错误路径以及 multipart 文件顺序。三语内容检查、站点构建与 6 个浏览器页面均通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/input-indexed-v030`。
 
+实现提交 `138d79d9dea2d1cbae30067f53e72d75d7d66829` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ## 应用骨架发布差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
