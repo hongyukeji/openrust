@@ -515,6 +515,8 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_raw_expression --no-run`，随后分数据库运行 15 次测试。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 的原生及 SQLx 路径均通过实际事务查询和日志核对。既有回归覆盖 PostgreSQL 数组及原生操作符、MySQL 和 MariaDB 二进制参数、查询构造器追加绑定及 SQLite 类型化查询。三语文档构建通过，数据库与升级指南在 `/` 和 `/docs/` 下通过 12 项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-binding-diagnostics-v030-`。
 
+实现及验收提交 `d9467e903705877cb5a271124a2c9a0e1ffe8bc8` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
