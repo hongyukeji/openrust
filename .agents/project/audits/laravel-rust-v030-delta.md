@@ -467,6 +467,8 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p openrust-framework --test eloquent_models --no-run`。完整模型回归在 SQLite、Docker MySQL 8.4.13 和 MariaDB 11.8.10 上通过，两个服务端引擎均测试原生和 SQLx。实测连接自增主键、事务内生成 `9223372036854775808`、回滚后记录消失、显式主键，以及两种服务端各自的 `FOR UPDATE NOWAIT` 错误码与锁释放。三语站点构建及六项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-generated-key-v030-`。
 
+实现及验收提交 `c264b853b2bdd96f22dc1edd647af63873c719a4` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
