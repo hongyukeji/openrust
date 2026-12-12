@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use mysql_async::prelude::Queryable as _;
 use sqlx::{
     ConnectOptions as _, Connection as _, MySqlConnection, MySqlPool, mysql::MySqlConnectOptions,
 };
@@ -25,6 +26,80 @@ const ROUTINE_MARKER: &str = "SELECT ROUTINE_COMMENT FROM information_schema.ROU
      WHERE BINARY ROUTINE_SCHEMA = BINARY ? AND ROUTINE_NAME = ?
      AND ROUTINE_TYPE = 'PROCEDURE' AND SECURITY_TYPE = 'INVOKER'";
 const POOL_IDENTITY: &str = "SELECT @@server_uuid, DATABASE(), IS_USED_LOCK(?)";
+
+#[derive(Clone)]
+pub(crate) enum MySqlTestConnectOptions {
+    Sqlx(MySqlConnectOptions),
+    Native(mysql_async::Opts),
+}
+
+enum AdminSession {
+    Sqlx(MySqlConnection),
+    Native(mysql_async::Conn),
+}
+
+impl AdminSession {
+    async fn first<R>(&mut self, sql: &str, values: &[&str]) -> DatabaseResult<Option<R>>
+    where
+        R: for<'row> sqlx::FromRow<'row, sqlx::mysql::MySqlRow>
+            + mysql_async::prelude::FromRow
+            + Send
+            + Unpin,
+    {
+        match self {
+            Self::Sqlx(connection) => {
+                let mut query = sqlx::query_as(sqlx::AssertSqlSafe(sql));
+                for value in values {
+                    query = query.bind(*value);
+                }
+                query
+                    .fetch_optional(connection)
+                    .await
+                    .map_err(DatabaseError::driver("query test database"))
+            }
+            Self::Native(connection) => {
+                let values = mysql_async::Params::Positional(
+                    values.iter().map(|value| (*value).into()).collect(),
+                );
+                connection
+                    .exec_first::<mysql_async::Row, _, _>(sql, values)
+                    .await
+                    .map_err(mysql_admin_error)?
+                    .map(mysql_async::from_row_opt)
+                    .transpose()
+                    .map_err(|_| DatabaseError::InvalidQuery("无法读取 MySQL 测试库管理结果"))
+            }
+        }
+    }
+
+    async fn execute(&mut self, sql: &str) -> DatabaseResult<()> {
+        match self {
+            Self::Sqlx(connection) => sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+                .execute(connection)
+                .await
+                .map(|_| ())
+                .map_err(DatabaseError::driver("execute test database statement")),
+            Self::Native(connection) => connection.query_drop(sql).await.map_err(mysql_admin_error),
+        }
+    }
+
+    async fn close(self) -> DatabaseResult<()> {
+        match self {
+            Self::Sqlx(connection) => connection
+                .close()
+                .await
+                .map_err(DatabaseError::driver("close test database")),
+            Self::Native(connection) => connection.disconnect().await.map_err(mysql_admin_error),
+        }
+    }
+}
+
+fn mysql_admin_error(source: mysql_async::Error) -> DatabaseError {
+    DatabaseError::Mysql {
+        operation: "manage test database",
+        source,
+    }
+}
 
 pub(super) enum TestPool {
     Sqlx(MySqlPool),
@@ -99,6 +174,11 @@ impl MySqlTestOwner {
         Ok(marker.as_deref() == Some(&self.token))
     }
 
+    async fn owns_admin(&self, admin: &mut AdminSession) -> DatabaseResult<bool> {
+        let marker: Option<(String,)> = admin.first(ROUTINE_MARKER, &[&self.name, MARKER]).await?;
+        Ok(marker.as_ref().map(|(marker,)| marker.as_str()) == Some(&self.token))
+    }
+
     pub(crate) async fn verify_pool(
         &self,
         connection: &mut MySqlConnection,
@@ -127,8 +207,6 @@ impl MySqlTestOwner {
         &self,
         connection: &mut mysql_async::Conn,
     ) -> DatabaseResult<()> {
-        use mysql_async::prelude::Queryable as _;
-
         let rejected =
             || DatabaseError::InvalidConfiguration("test MySQL schema verification failed");
         if !self.active() {
@@ -158,7 +236,7 @@ impl MySqlTestOwner {
 
 pub(crate) struct MySqlTestDatabase {
     pub(crate) owner: Arc<MySqlTestOwner>,
-    admin: Option<MySqlConnection>,
+    admin: Option<AdminSession>,
     receipt: Option<PathBuf>,
     retained: bool,
 }
@@ -177,7 +255,7 @@ impl MySqlTestDatabase {
         Ok((database, url.into()))
     }
 
-    pub(crate) async fn create_from_options(options: MySqlConnectOptions) -> io::Result<Self> {
+    pub(crate) async fn create_from_options(options: &MySqlTestConnectOptions) -> io::Result<Self> {
         Self::allocate(connect_options(options).await?, None).await
     }
 
@@ -190,7 +268,7 @@ impl MySqlTestDatabase {
     }
 
     pub(crate) async fn reopen(
-        options: MySqlConnectOptions,
+        options: &MySqlTestConnectOptions,
         proof: MySqlTestIdentity,
     ) -> io::Result<TestDatabaseReopen<Self>> {
         let mut admin = connect_options(options).await?;
@@ -213,7 +291,7 @@ impl MySqlTestDatabase {
             active: AtomicBool::new(true),
             pools: Mutex::default(),
         });
-        if !owner.owns(&mut admin).await.unwrap_or(false) {
+        if !owner.owns_admin(&mut admin).await.unwrap_or(false) {
             return Err(failure(&owner.name, "测试槽位所有权标记已改变"));
         }
         if !is_idle(&mut admin, &owner.name).await? {
@@ -235,7 +313,7 @@ impl MySqlTestDatabase {
         &self.owner.name
     }
 
-    async fn allocate(mut admin: MySqlConnection, journal: Option<&Path>) -> io::Result<Self> {
+    async fn allocate(mut admin: AdminSession, journal: Option<&Path>) -> io::Result<Self> {
         let random = || {
             crate::support::Str::uuid()
                 .map(|id| id.simple().to_string())
@@ -250,17 +328,17 @@ impl MySqlTestDatabase {
             .map(|directory| Receipt::publish(directory, &name, &server, &token))
             .transpose()?;
         // Both the schema name and the marker token use generated hexadecimal identifiers.
-        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE `{name}`")))
-            .execute(&mut admin)
+        admin
+            .execute(&format!("CREATE DATABASE `{name}`"))
             .await
             .map_err(|_| failure(&name, "database creation was not confirmed"))?;
-        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-            "CREATE PROCEDURE `{name}`.`{MARKER}`() COMMENT '{token}'
+        admin
+            .execute(&format!(
+                "CREATE PROCEDURE `{name}`.`{MARKER}`() COMMENT '{token}'
              SQL SECURITY INVOKER BEGIN END"
-        )))
-        .execute(&mut admin)
-        .await
-        .map_err(|_| failure(&name, "could not install the ownership marker"))?;
+            ))
+            .await
+            .map_err(|_| failure(&name, "could not install the ownership marker"))?;
         Ok(Self {
             owner: Arc::new(MySqlTestOwner {
                 name,
@@ -360,22 +438,35 @@ impl MySqlTestIdentity {
     }
 }
 
-async fn connect_options(options: MySqlConnectOptions) -> io::Result<MySqlConnection> {
-    tokio::time::timeout(SESSION_TIMEOUT, options.connect())
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .ok_or_else(|| io::Error::other("无法连接 MySQL 测试库管理端"))
+async fn connect_options(options: &MySqlTestConnectOptions) -> io::Result<AdminSession> {
+    tokio::time::timeout(SESSION_TIMEOUT, async {
+        match options {
+            MySqlTestConnectOptions::Sqlx(options) => options
+                .connect()
+                .await
+                .map(AdminSession::Sqlx)
+                .map_err(DatabaseError::driver("connect test database")),
+            MySqlTestConnectOptions::Native(options) => mysql_native::connect(options.clone())
+                .await
+                .map(AdminSession::Native)
+                .map_err(mysql_admin_error),
+        }
+    })
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .ok_or_else(|| io::Error::other("无法连接 MySQL 测试库管理端"))
 }
 
-async fn select_recorded_schema(admin: &mut MySqlConnection, name: &str) -> io::Result<bool> {
+async fn select_recorded_schema(admin: &mut AdminSession, name: &str) -> io::Result<bool> {
     // 权限不足也可能使信息架构隐藏数据库，因此直接核对 USE 的服务器结果。
-    match sqlx::raw_sql(sqlx::AssertSqlSafe(format!("USE `{name}`")))
-        .execute(admin)
-        .await
-    {
+    match admin.execute(&format!("USE `{name}`")).await {
         Ok(_) => Ok(true),
-        Err(error)
+        Err(DatabaseError::Mysql {
+            source: mysql_async::Error::Server(error),
+            ..
+        }) if error.code == 1049 => Ok(false),
+        Err(DatabaseError::Driver { source: error, .. })
             if error
                 .as_database_error()
                 .and_then(|error| error.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
@@ -387,7 +478,7 @@ async fn select_recorded_schema(admin: &mut MySqlConnection, name: &str) -> io::
     }
 }
 
-async fn connect(admin_url: &str) -> io::Result<MySqlConnection> {
+async fn connect(admin_url: &str) -> io::Result<AdminSession> {
     if !url::Url::parse(admin_url).is_ok_and(|url| url.scheme() == "mysql") {
         return Err(io::Error::other("expected a MySQL test server URL"));
     }
@@ -395,30 +486,32 @@ async fn connect(admin_url: &str) -> io::Result<MySqlConnection> {
         .await
         .ok()
         .and_then(Result::ok)
+        .map(AdminSession::Sqlx)
         .ok_or_else(|| io::Error::other("could not connect to the MySQL test server"))
 }
 
-async fn identity(admin: &mut MySqlConnection, name: &str) -> io::Result<(String, u64)> {
-    sqlx::query_as("SELECT @@server_uuid, CONNECTION_ID()")
-        .fetch_one(admin)
+async fn identity(admin: &mut AdminSession, name: &str) -> io::Result<(String, u64)> {
+    admin
+        .first("SELECT @@server_uuid, CONNECTION_ID()", &[])
         .await
+        .and_then(|result| result.ok_or(DatabaseError::InvalidQuery("MySQL 管理会话未返回身份")))
         .map_err(|_| failure(name, "could not verify the management session"))
 }
 
-async fn lease(admin: &mut MySqlConnection, name: &str) -> io::Result<()> {
+async fn lease(admin: &mut AdminSession, name: &str) -> io::Result<()> {
     if try_lease(admin, name).await? {
         return Ok(());
     }
     Err(failure(name, "the lease is already held"))
 }
 
-async fn try_lease(admin: &mut MySqlConnection, name: &str) -> io::Result<bool> {
-    let held: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, 0)")
-        .bind(name)
-        .fetch_one(admin)
+async fn try_lease(admin: &mut AdminSession, name: &str) -> io::Result<bool> {
+    let held: Option<(Option<i64>,)> = admin
+        .first("SELECT GET_LOCK(?, 0)", &[name])
         .await
         .map_err(|_| failure(name, "could not acquire the lease"))?;
-    held.map(|value| value == 1)
+    held.and_then(|(value,)| value)
+        .map(|value| value == 1)
         .ok_or_else(|| failure(name, "could not acquire the lease"))
 }
 
@@ -433,7 +526,7 @@ async fn close_pools(name: &str, pools: Vec<TestPool>) -> io::Result<()> {
 }
 
 async fn cleanup(
-    mut admin: MySqlConnection,
+    mut admin: AdminSession,
     owner: &MySqlTestOwner,
     pools: Vec<TestPool>,
 ) -> io::Result<()> {
@@ -441,19 +534,22 @@ async fn cleanup(
     close_pools(name, pools).await?;
     let verify = async {
         loop {
-            let (server, connection_id, holder): (String, u64, Option<u64>) =
-                sqlx::query_as("SELECT @@server_uuid, CONNECTION_ID(), IS_USED_LOCK(?)")
-                    .bind(name)
-                    .fetch_one(&mut admin)
-                    .await
-                    .map_err(|_| failure(name, "could not verify the management session"))?;
+            let identity: Option<(String, u64, Option<u64>)> = admin
+                .first(
+                    "SELECT @@server_uuid, CONNECTION_ID(), IS_USED_LOCK(?)",
+                    &[name],
+                )
+                .await
+                .map_err(|_| failure(name, "could not verify the management session"))?;
+            let (server, connection_id, holder) =
+                identity.ok_or_else(|| failure(name, "could not verify the management session"))?;
             if server != owner.server
                 || connection_id != owner.session
                 || holder != Some(owner.session)
             {
                 return Err(failure(name, "the management lease changed"));
             }
-            if !owner.owns(&mut admin).await.unwrap_or(false) {
+            if !owner.owns_admin(&mut admin).await.unwrap_or(false) {
                 return Err(failure(name, "the ownership marker changed"));
             }
             if is_idle(&mut admin, name).await? {
@@ -465,35 +561,40 @@ async fn cleanup(
     tokio::time::timeout(CLOSE_TIMEOUT, verify)
         .await
         .map_err(|_| failure(name, "database is busy or the ownership check timed out"))??;
-    let drop_schema =
-        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE `{name}`"))).execute(&mut admin);
-    tokio::time::timeout(CLOSE_TIMEOUT, drop_schema)
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .ok_or_else(|| failure(name, "database cleanup was not confirmed"))?;
+    tokio::time::timeout(
+        CLOSE_TIMEOUT,
+        admin.execute(&format!("DROP DATABASE `{name}`")),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .ok_or_else(|| failure(name, "database cleanup was not confirmed"))?;
     Ok(())
 }
 
-async fn is_idle(admin: &mut MySqlConnection, name: &str) -> io::Result<bool> {
-    let lost: Option<String> = sqlx::query_scalar(
-        "SELECT VARIABLE_VALUE FROM performance_schema.global_status
+async fn is_idle(admin: &mut AdminSession, name: &str) -> io::Result<bool> {
+    let lost: Option<(String,)> = admin
+        .first(
+            "SELECT VARIABLE_VALUE FROM performance_schema.global_status
          WHERE VARIABLE_NAME = 'Performance_schema_thread_instances_lost'",
-    )
-    .fetch_optional(&mut *admin)
-    .await
-    .map_err(|_| failure(name, "could not verify server activity"))?;
-    let (observer, users): (i64, i64) = sqlx::query_as(
-        "SELECT CAST(COUNT(CASE WHEN PROCESSLIST_ID = CONNECTION_ID() THEN 1 END) AS SIGNED),
+            &[],
+        )
+        .await
+        .map_err(|_| failure(name, "could not verify server activity"))?;
+    let threads: Option<(i64, i64)> = admin
+        .first(
+            "SELECT CAST(COUNT(CASE WHEN PROCESSLIST_ID = CONNECTION_ID() THEN 1 END) AS SIGNED),
          CAST(COUNT(CASE WHEN BINARY PROCESSLIST_DB = BINARY ?
          AND PROCESSLIST_ID <> CONNECTION_ID() THEN 1 END) AS SIGNED)
          FROM performance_schema.threads WHERE TYPE = 'FOREGROUND'",
-    )
-    .bind(name)
-    .fetch_one(admin)
-    .await
-    .map_err(|_| failure(name, "could not verify database activity"))?;
-    if lost.as_deref() != Some("0") || observer != 1 {
+            &[name],
+        )
+        .await
+        .map_err(|_| failure(name, "could not verify database activity"))?;
+    let Some((1, users)) = threads else {
+        return Err(failure(name, "server activity information is incomplete"));
+    };
+    if lost.as_ref().map(|(lost,)| lost.as_str()) != Some("0") {
         return Err(failure(name, "server activity information is incomplete"));
     }
     Ok(users == 0)

@@ -76,7 +76,7 @@ pub(super) fn connect_options(
         .init(vec![charset]))
 }
 
-async fn connect(options: mysql_async::Opts) -> mysql_async::Result<Conn> {
+pub(super) async fn connect(options: mysql_async::Opts) -> mysql_async::Result<Conn> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }

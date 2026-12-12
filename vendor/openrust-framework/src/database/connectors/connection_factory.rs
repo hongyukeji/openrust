@@ -20,7 +20,7 @@ use super::super::{
     events::QueryRole,
     query::grammars::Grammar,
     schema::{SqliteJsonTypes, TableOptions},
-    test_mysql::{MySqlTestOwner, TestPool as MySqlTestPool},
+    test_mysql::{MySqlTestConnectOptions, MySqlTestOwner, TestPool as MySqlTestPool},
     test_owners::ServerTestOwner,
     test_postgres::{PostgresTestOwner, TestPool as PostgresTestPool},
 };
@@ -1059,7 +1059,7 @@ fn mysql_connect_options(config: &Options, root: &Path) -> DatabaseResult<MySqlC
 
 pub(crate) enum TestDatabaseConfiguration {
     Sqlite(Map<String, Value>),
-    Mysql(Map<String, Value>, Box<MySqlConnectOptions>),
+    Mysql(Map<String, Value>, Box<MySqlTestConnectOptions>),
     Postgres(
         Map<String, Value>,
         Box<super::super::NativePostgresConnectOptions>,
@@ -1111,6 +1111,19 @@ pub(crate) fn test_database_configuration(
     if options.get_database().is_none() {
         return Err(invalid("database"));
     }
+    let options = if config.boolean("native_driver", false)?
+        && super::super::mysql_native::supports_native(&options)
+    {
+        let credentials = super::super::migrations::SchemaCredentials {
+            password: config.string("password", "")?.to_owned(),
+            ssl_ca: mysql_ssl_ca(&config, root)?,
+        };
+        let mysql = super::super::mysql_native::connect_options(&options, &credentials)?
+            .db_name(options.get_database());
+        MySqlTestConnectOptions::Native(mysql.into())
+    } else {
+        MySqlTestConnectOptions::Sqlx(options)
+    };
     let host = host.to_owned();
     let Options(mut source) = config;
     source.insert("host".into(), host.into());
