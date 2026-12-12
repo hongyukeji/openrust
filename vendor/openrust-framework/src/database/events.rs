@@ -116,9 +116,97 @@ impl From<Bindings<'_>> for QueryBindings {
                     .collect(),
             ),
             Bindings::Typed(values) => Self::Typed(values.to_vec()),
-            Bindings::NativePostgres(_) | Bindings::NativeSqlite(..) => {
+            Bindings::NativePostgres(_) | Bindings::NativeSqlite(..) | Bindings::Observed(..) => {
                 unreachable!("诊断参数已转换")
             }
+        }
+    }
+}
+
+/// 托管查询的连接、参数和执行信息。
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct QueryInfo {
+    pub connection: String,
+    pub driver: &'static str,
+    pub sql: String,
+    pub bindings: Vec<TypedQueryBinding>,
+    /// 查询从读取方法执行，包括显式走写库的读取。
+    pub read: bool,
+    /// 查询经连接入口加入已有事务。
+    pub joined_transaction: bool,
+    /// 驱动执行耗时，排除连接池等待和游标调用方的处理时间。
+    pub elapsed: crate::time::ExactDuration,
+    /// 应用创建查询的位置。
+    pub location: &'static Location<'static>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ExecutionInfo {
+    pub read: bool,
+    pub joined_transaction: bool,
+    pub elapsed: Duration,
+    pub location: &'static Location<'static>,
+}
+
+impl ExecutionInfo {
+    pub(super) fn query(
+        self,
+        connection: &Connection,
+        sql: &str,
+        bindings: Vec<TypedQueryBinding>,
+    ) -> QueryInfo {
+        QueryInfo {
+            connection: connection.get_name().into(),
+            driver: connection.get_driver_name(),
+            sql: sql.into(),
+            bindings,
+            read: self.read,
+            joined_transaction: self.joined_transaction,
+            elapsed: self.elapsed.into(),
+            location: self.location,
+        }
+    }
+}
+
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct QueryExecution {
+    location: &'static Location<'static>,
+    read: bool,
+    joined_transaction: bool,
+    elapsed: AtomicU64,
+}
+
+impl QueryExecution {
+    pub(super) fn new(
+        location: &'static Location<'static>,
+        read: bool,
+        joined_transaction: bool,
+    ) -> Self {
+        Self {
+            location,
+            read,
+            joined_transaction,
+            elapsed: AtomicU64::new(0),
+        }
+    }
+
+    pub(super) fn record(&self, time: Duration) {
+        let nanos = u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
+        let _ = self
+            .elapsed
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |elapsed| {
+                Some(elapsed.saturating_add(nanos))
+            });
+    }
+
+    pub(super) fn info(&self) -> ExecutionInfo {
+        ExecutionInfo {
+            read: self.read,
+            joined_transaction: self.joined_transaction,
+            elapsed: Duration::from_nanos(self.elapsed.load(Ordering::Relaxed)),
+            location: self.location,
         }
     }
 }
@@ -132,6 +220,7 @@ pub struct QueryExecuted {
     pub read_write_type: QueryRole,
     /// 已捕获的查询入口调用位置，最近的入口在前。
     pub callers: Vec<&'static Location<'static>>,
+    pub(super) execution: Option<ExecutionInfo>,
 }
 
 #[derive(Clone, Copy)]
@@ -265,6 +354,26 @@ impl QueryExecuted {
     pub fn to_raw_sql(&self) -> DatabaseResult<String> {
         render_query(&self.sql, &self.bindings, !self.connection.is_sqlite())
     }
+
+    /// 读取托管查询的执行信息。
+    pub fn query_info(&self) -> Option<QueryInfo> {
+        let execution = self.execution?;
+        let bindings = match &self.bindings {
+            QueryBindings::Typed(bindings) => bindings.clone(),
+            QueryBindings::Positional(values) => hidden_bindings(values.len()),
+            QueryBindings::Named(values) => hidden_bindings(values.len()),
+        };
+        Some(execution.query(&self.connection, &self.sql, bindings))
+    }
+}
+
+pub(super) fn hidden_bindings(count: usize) -> Vec<TypedQueryBinding> {
+    (0..count)
+        .map(|_| TypedQueryBinding {
+            type_name: std::any::type_name::<Value>(),
+            value: None,
+        })
+        .collect()
 }
 
 impl Event for QueryExecuted {

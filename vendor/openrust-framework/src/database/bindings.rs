@@ -8,7 +8,7 @@ use sqlx::Either;
 
 use super::{
     DatabaseError, DatabaseResult, Value,
-    events::{QueryBindings, TypedQueryBinding},
+    events::{ExecutionInfo, QueryBindings, QueryExecution, TypedQueryBinding, hidden_bindings},
 };
 
 /// Parameters for a prepared SQL statement.
@@ -24,6 +24,8 @@ pub enum Bindings<'a> {
     NativePostgres(&'a NativePostgresBindings<'a>),
     #[doc(hidden)]
     NativeSqlite(&'a [Value], &'a [TypedQueryBinding]),
+    #[doc(hidden)]
+    Observed(&'a Bindings<'a>, &'a QueryExecution),
 }
 
 pub struct NativePostgresBindings<'a> {
@@ -78,7 +80,32 @@ impl<'a> Bindings<'a> {
         match self {
             Self::NativePostgres(bindings) => Self::Typed(bindings.diagnostic),
             Self::NativeSqlite(_, diagnostic) => Self::Typed(diagnostic),
+            Self::Observed(bindings, _) => bindings.diagnostic(),
             bindings => bindings,
+        }
+    }
+
+    pub(super) fn execution(self) -> Option<ExecutionInfo> {
+        match self {
+            Self::Observed(_, execution) => Some(execution.info()),
+            _ => None,
+        }
+    }
+
+    pub(super) fn record_execution(self, elapsed: std::time::Duration) {
+        if let Self::Observed(_, execution) = self {
+            execution.record(elapsed);
+        }
+    }
+
+    pub(super) fn diagnostic_parameters(self) -> Vec<TypedQueryBinding> {
+        match self.diagnostic() {
+            Self::Positional(values) => hidden_bindings(values.len()),
+            Self::Named(values) => hidden_bindings(values.len()),
+            Self::Typed(bindings) => bindings.to_vec(),
+            Self::NativePostgres(_) | Self::NativeSqlite(..) | Self::Observed(..) => {
+                unreachable!("诊断参数已转换")
+            }
         }
     }
 
@@ -103,6 +130,7 @@ impl<'a> Bindings<'a> {
             Self::Typed(_) => Err(DatabaseError::InvalidQuery(
                 "类型化参数需要通过原有查询执行",
             )),
+            Self::Observed(bindings, _) => bindings.prepare(sql, mysql),
         }
     }
 
@@ -121,6 +149,7 @@ impl<'a> Bindings<'a> {
             Self::Typed(_) => Err(DatabaseError::InvalidQuery(
                 "类型化参数需要通过原有查询执行",
             )),
+            Self::Observed(bindings, _) => bindings.prepare_postgres(sql),
         }
     }
 }

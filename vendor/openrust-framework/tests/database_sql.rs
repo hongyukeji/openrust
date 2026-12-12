@@ -1040,8 +1040,9 @@ async fn managed_query_failures_report_query_context_and_preserve_driver_errors(
             .await
             .unwrap();
         let mut tx = db.begin_transaction().await.unwrap();
-        let error = tx
-            .query(sql)
+        let line = line!() + 1;
+        let query = tx.query(sql);
+        let error = query
             .bind_visible(Some(17i64))
             .bind(hidden)
             .insert()
@@ -1053,6 +1054,9 @@ async fn managed_query_failures_report_query_context_and_preserve_driver_errors(
         assert_eq!(context.connection, "probe");
         assert_eq!(context.driver, db.get_driver_name());
         assert_eq!(context.sql, sql);
+        assert_eq!(context.location.line(), line);
+        assert!(!context.read && !context.joined_transaction);
+        assert!(!context.elapsed.is_zero());
         let [visible, masked] = context.bindings.as_slice() else {
             panic!("查询错误应包含两个参数");
         };
@@ -1069,6 +1073,7 @@ async fn managed_query_failures_report_query_context_and_preserve_driver_errors(
         let context = error.query_error().unwrap();
         assert_eq!(context.connection, "probe");
         assert_eq!(context.sql, sql);
+        assert!(context.read && !context.joined_transaction);
         assert!(context.bindings.is_empty());
         db.unprepared("drop table query_error_probe").await.unwrap();
     }

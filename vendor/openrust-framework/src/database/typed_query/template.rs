@@ -5,7 +5,9 @@ use sqlx::{Database, MySql, Postgres, SqlSafeStr, Sqlite};
 
 use crate::database::{
     Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseResult, Db, Row, Transaction,
-    TypedConnection, Value, bindings::NativePostgresBindings, events::TypedQueryBinding,
+    TypedConnection, Value,
+    bindings::NativePostgresBindings,
+    events::{QueryExecution, TypedQueryBinding},
 };
 
 use super::{Source, TypedQuery};
@@ -605,6 +607,7 @@ struct NativeParameters {
     types: Vec<Option<tokio_postgres::types::Type>>,
     diagnostics: Vec<TypedQueryBinding>,
     report_positional: bool,
+    execution: QueryExecution,
 }
 
 impl NativeParameters {
@@ -631,7 +634,11 @@ impl NativeParameters {
 impl<'a, DB: Database> TypedQuery<'a, DB> {
     fn into_native_parts(
         self,
+        read: bool,
     ) -> DatabaseResult<(Source<'a>, sqlx::SqlStr, NativeParameters, bool)> {
+        let joined = matches!(&self.source, Source::Connection(connection)
+            if super::transaction::joined(Some(connection)).is_ok_and(|transaction| transaction.is_some()));
+        let execution = QueryExecution::new(self.caller, read, joined);
         self.arguments.map_err(|error| {
             let bindings = super::diagnostic_bindings(
                 self.report_positional,
@@ -641,7 +648,7 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
             DatabaseError::driver("bind typed query")(error).with_query(
                 self.source.connection(),
                 self.sql.as_str(),
-                bindings,
+                Bindings::Observed(&bindings, &execution),
             )
         })?;
         Ok((
@@ -652,6 +659,7 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
                 types: self.native_postgres_types,
                 diagnostics: self.bindings,
                 report_positional: self.report_positional,
+                execution,
             },
             self.force_writer,
         ))
@@ -660,8 +668,9 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
 
 impl<'a> TypedQuery<'a, Sqlite> {
     async fn select_native_positional(self, returning: bool) -> DatabaseResult<Vec<Row>> {
-        let (source, sql, parameters, force_writer) = self.into_native_parts()?;
-        let values = parameters.positional_bindings();
+        let (source, sql, parameters, force_writer) = self.into_native_parts(!returning)?;
+        let bindings = parameters.positional_bindings();
+        let values = Bindings::Observed(&bindings, &parameters.execution);
         let sql = sql.as_str();
         let connection = source.connection().clone();
         match source {
@@ -681,8 +690,9 @@ impl<'a> TypedQuery<'a, Sqlite> {
     }
 
     async fn select_one_native_positional(self) -> DatabaseResult<Option<Row>> {
-        let (source, sql, parameters, force_writer) = self.into_native_parts()?;
-        let values = parameters.positional_bindings();
+        let (source, sql, parameters, force_writer) = self.into_native_parts(true)?;
+        let bindings = parameters.positional_bindings();
+        let values = Bindings::Observed(&bindings, &parameters.execution);
         let connection = source.connection().clone();
         match source {
             Source::Connection(connection) => {
@@ -696,8 +706,9 @@ impl<'a> TypedQuery<'a, Sqlite> {
     }
 
     async fn column_names_native_positional(self) -> DatabaseResult<Vec<String>> {
-        let (source, sql, parameters, force_writer) = self.into_native_parts()?;
-        let values = parameters.positional_bindings();
+        let (source, sql, parameters, force_writer) = self.into_native_parts(true)?;
+        let bindings = parameters.positional_bindings();
+        let values = Bindings::Observed(&bindings, &parameters.execution);
         let connection = source.connection().clone();
         match source {
             Source::Connection(connection) => {
@@ -715,18 +726,23 @@ impl<'a> TypedQuery<'a, Sqlite> {
     }
 
     async fn execute_native_positional(self, unprepared: bool) -> DatabaseResult<QueryResult> {
-        let (source, sql, parameters, _) = self.into_native_parts()?;
+        let (source, sql, parameters, _) = self.into_native_parts(false)?;
         let sql = sql.as_str();
         let connection = source.connection().clone();
-        let values = parameters.positional_bindings();
+        let bindings = parameters.positional_bindings();
+        let values = Bindings::Observed(&bindings, &parameters.execution);
         let context = |error: DatabaseError| error.with_query(&connection, sql, values);
         if unprepared {
             if !parameters.values.is_empty() {
                 return Err(DatabaseError::InvalidQuery("非预备查询不接受绑定参数"));
             }
             match source {
-                Source::Connection(connection) => connection.unprepared(sql).await,
-                Source::Transaction(transaction) => transaction.unprepared(sql).await,
+                Source::Connection(connection) => {
+                    connection.unprepared_with_bindings(sql, values).await
+                }
+                Source::Transaction(transaction) => {
+                    transaction.unprepared_with_bindings(sql, values).await
+                }
             }
             .map_err(context)?;
             return Ok(QueryResult::default());
@@ -742,8 +758,9 @@ impl<'a> TypedQuery<'a, Sqlite> {
     }
 
     async fn result_sets_native_positional(self) -> DatabaseResult<Vec<ResultSet>> {
-        let (source, sql, parameters, force_writer) = self.into_native_parts()?;
-        let values = parameters.positional_bindings();
+        let (source, sql, parameters, force_writer) = self.into_native_parts(true)?;
+        let bindings = parameters.positional_bindings();
+        let values = Bindings::Observed(&bindings, &parameters.execution);
         let connection = source.connection().clone();
         let sets = match source {
             Source::Connection(connection) => {
@@ -769,8 +786,9 @@ impl<'a> TypedQuery<'a, Sqlite> {
 
     fn cursor_native_positional(self) -> DatabaseCursor<'a, Row> {
         Box::pin(async_stream::try_stream! {
-            let (mut source, sql, parameters, force_writer) = self.into_native_parts()?;
-            let values = parameters.positional_bindings();
+            let (mut source, sql, parameters, force_writer) = self.into_native_parts(true)?;
+            let bindings = parameters.positional_bindings();
+            let values = Bindings::Observed(&bindings, &parameters.execution);
             let connection = source.connection().clone();
             let mut cursor = match &mut source {
                 Source::Connection(connection) => connection.cursor_with_mode(sql.as_str(), values, force_writer),
@@ -786,9 +804,10 @@ impl<'a> TypedQuery<'a, Sqlite> {
 
 impl<'a> TypedQuery<'a, Postgres> {
     async fn select_native_postgres(self, returning: bool) -> DatabaseResult<Vec<Row>> {
-        let (source, sql, parameters, force_writer) = self.into_native_parts()?;
+        let (source, sql, parameters, force_writer) = self.into_native_parts(!returning)?;
         let arguments = parameters.arguments();
-        let values = parameters.bindings(&arguments);
+        let bindings = parameters.bindings(&arguments);
+        let values = Bindings::Observed(&bindings, &parameters.execution);
         let sql = sql.as_str();
         let connection = source.connection().clone();
         match source {
@@ -808,9 +827,10 @@ impl<'a> TypedQuery<'a, Postgres> {
     }
 
     async fn select_one_native_postgres(self) -> DatabaseResult<Option<Row>> {
-        let (source, sql, parameters, force_writer) = self.into_native_parts()?;
+        let (source, sql, parameters, force_writer) = self.into_native_parts(true)?;
         let arguments = parameters.arguments();
-        let values = parameters.bindings(&arguments);
+        let bindings = parameters.bindings(&arguments);
+        let values = Bindings::Observed(&bindings, &parameters.execution);
         let sql = sql.as_str();
         let connection = source.connection().clone();
         match source {
@@ -825,9 +845,10 @@ impl<'a> TypedQuery<'a, Postgres> {
     }
 
     async fn column_names_native_postgres(self) -> DatabaseResult<Vec<String>> {
-        let (source, sql, parameters, force_writer) = self.into_native_parts()?;
+        let (source, sql, parameters, force_writer) = self.into_native_parts(true)?;
         let arguments = parameters.arguments();
-        let values = parameters.bindings(&arguments);
+        let bindings = parameters.bindings(&arguments);
+        let values = Bindings::Observed(&bindings, &parameters.execution);
         let sql = sql.as_str();
         let connection = source.connection().clone();
         match source {
@@ -844,22 +865,29 @@ impl<'a> TypedQuery<'a, Postgres> {
     }
 
     async fn execute_native_postgres(self, unprepared: bool) -> DatabaseResult<QueryResult> {
-        let (source, sql, parameters, _) = self.into_native_parts()?;
+        let (source, sql, parameters, _) = self.into_native_parts(false)?;
         if unprepared && !parameters.values.is_empty() {
             return Err(DatabaseError::InvalidQuery("非预备查询不接受绑定参数"));
         }
         let arguments = parameters.arguments();
-        let values = parameters.bindings(&arguments);
+        let bindings = parameters.bindings(&arguments);
+        let values = Bindings::Observed(&bindings, &parameters.execution);
         let sql = sql.as_str();
         let connection = source.connection().clone();
         let context = |error: DatabaseError| error.with_query(&connection, sql, values);
         let affected = match source {
             Source::Connection(connection) if unprepared => {
-                connection.unprepared(sql).await.map_err(context)?;
+                connection
+                    .unprepared_with_bindings(sql, values)
+                    .await
+                    .map_err(context)?;
                 0
             }
             Source::Transaction(transaction) if unprepared => {
-                transaction.unprepared(sql).await.map_err(context)?;
+                transaction
+                    .unprepared_with_bindings(sql, values)
+                    .await
+                    .map_err(context)?;
                 0
             }
             Source::Connection(connection) => connection
@@ -876,9 +904,10 @@ impl<'a> TypedQuery<'a, Postgres> {
 
     fn cursor_native_postgres(self) -> DatabaseCursor<'a, Row> {
         Box::pin(async_stream::try_stream! {
-            let (source, sql, parameters, force_writer) = self.into_native_parts()?;
+            let (source, sql, parameters, force_writer) = self.into_native_parts(true)?;
             let arguments = parameters.arguments();
-            let values = parameters.bindings(&arguments);
+            let bindings = parameters.bindings(&arguments);
+            let values = Bindings::Observed(&bindings, &parameters.execution);
             let sql = sql.as_str();
             let connection = source.connection().clone();
             let mut source = source;

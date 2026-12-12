@@ -1385,7 +1385,9 @@ macro_rules! observed_query {
                     let result = $physical
                         .finish_postgres_test_statement(savepoint, result)
                         .await;
-                    elapsed += wait + start.elapsed();
+                    let executed = start.elapsed();
+                    $values.record_execution(executed);
+                    elapsed += wait + executed;
                     drop($physical);
                     match result {
                         Ok(result) => {
@@ -1886,6 +1888,7 @@ impl Connection {
                         time,
                         read_write_type,
                         callers: super::events::query_callers(),
+                        execution: bindings.execution(),
                     }),
                     record_after_dispatch: !record_now,
                 };
@@ -2155,7 +2158,9 @@ impl Connection {
                         loop {
                             let start = Instant::now();
                             let next = rows.try_next().await;
-                            elapsed += start.elapsed();
+                            let executed = start.elapsed();
+                            elapsed += executed;
+                            bindings.record_execution(executed);
                             match next {
                                 Ok(Some(row)) => {
                                     delivered = true;
@@ -2485,21 +2490,29 @@ impl Connection {
     #[track_caller]
     pub fn unprepared(&self, sql: &str) -> impl Future<Output = DatabaseResult<bool>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            if test_transaction::active(self) {
-                return Err(DatabaseError::UnsupportedOperation(
-                    "test transaction requires a prepared transactional statement",
-                ));
-            }
-            observed_query!(
-                self,
-                sql,
-                &[],
-                false,
-                |physical, _bindings| physical.unprepared(sql),
-                true,
-                || (),
-                |_| self.set_record_modification_state(true)
-            )
+            self.unprepared_with_bindings(sql, (&[]).into()).await
         })
+    }
+
+    pub(super) async fn unprepared_with_bindings(
+        &self,
+        sql: &str,
+        bindings: Bindings<'_>,
+    ) -> DatabaseResult<bool> {
+        if test_transaction::active(self) {
+            return Err(DatabaseError::UnsupportedOperation(
+                "test transaction requires a prepared transactional statement",
+            ));
+        }
+        observed_query!(
+            self,
+            sql,
+            bindings,
+            false,
+            |physical, _bindings| physical.unprepared(sql),
+            true,
+            || (),
+            |_| self.set_record_modification_state(true)
+        )
     }
 }

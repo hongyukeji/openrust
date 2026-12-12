@@ -378,7 +378,10 @@ macro_rules! observed_transaction_query {
                     let mut physical = $transaction.physical().await?;
                     physical.validate($sql, true)?;
                     $before();
-                    physical.$operation($sql, bindings).await?
+                    let started = Instant::now();
+                    let result = physical.$operation($sql, bindings).await;
+                    bindings.record_execution(started.elapsed());
+                    result?
                 };
                 let elapsed = start.elapsed();
                 $after(&result);
@@ -1002,7 +1005,9 @@ impl Transaction {
                     self, &mut physical, sql, cursor::CursorBindings::Dynamic(bindings),
                 ).await? {
                     drop(physical);
-                    let mut rows = cursor.fetch().await?;
+                    let first = cursor.fetch().await;
+                    bindings.record_execution(started.elapsed());
+                    let mut rows = first?;
                     self.dispatch_query(sql, bindings, started.elapsed()).await?;
                     loop {
                         let last = rows.len() < cursor::BATCH_SIZE;
@@ -1012,7 +1017,10 @@ impl Transaction {
                         if last {
                             break;
                         }
-                        rows = cursor.fetch().await?;
+                        let started = Instant::now();
+                        let next = cursor.fetch().await;
+                        bindings.record_execution(started.elapsed());
+                        rows = next?;
                     }
                     cursor.close().await?;
                     return;
@@ -1024,9 +1032,11 @@ impl Transaction {
                     let mut rows = std::pin::pin!(physical.cursor(&prepared, true));
                     loop {
                         let started = Instant::now();
-                        let next = rows.try_next().await?;
-                        elapsed += started.elapsed();
-                        let Some(row) = next else { break };
+                        let next = rows.try_next().await;
+                        let executed = started.elapsed();
+                        elapsed += executed;
+                        bindings.record_execution(executed);
+                        let Some(row) = next? else { break };
                         yield row;
                     }
                 }
@@ -1259,10 +1269,17 @@ impl Transaction {
     }
 
     pub async fn unprepared(&mut self, sql: &str) -> DatabaseResult<bool> {
-        self.run_before_executing(sql, (&[]).into()).await?;
+        self.unprepared_with_bindings(sql, (&[]).into()).await
+    }
+
+    pub(super) async fn unprepared_with_bindings(
+        &mut self,
+        sql: &str,
+        bindings: Bindings<'_>,
+    ) -> DatabaseResult<bool> {
+        self.run_before_executing(sql, bindings).await?;
         if self.connection.pretending() {
-            self.dispatch_query(sql, (&[]).into(), Duration::ZERO)
-                .await?;
+            self.dispatch_query(sql, bindings, Duration::ZERO).await?;
             return Ok(true);
         }
         use crate::foundation::observability::{self, Outcome};
@@ -1277,11 +1294,14 @@ impl Transaction {
                 let result = {
                     let mut physical = self.physical().await?;
                     physical.validate(sql, false)?;
-                    physical.unprepared(sql).await?
+                    let started = Instant::now();
+                    let result = physical.unprepared(sql).await;
+                    bindings.record_execution(started.elapsed());
+                    result?
                 };
                 let elapsed = start.elapsed();
                 self.connection.set_record_modification_state(true);
-                self.dispatch_query(sql, (&[]).into(), elapsed).await?;
+                self.dispatch_query(sql, bindings, elapsed).await?;
                 Ok(result)
             },
             |result: &DatabaseResult<bool>| Outcome::Sql {

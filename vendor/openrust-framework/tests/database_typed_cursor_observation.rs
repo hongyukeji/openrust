@@ -2,7 +2,7 @@ use std::{
     collections::BTreeMap,
     path::Path,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
@@ -13,7 +13,7 @@ use openrust::{
     contracts::events::{Event, Listener},
     database::{
         Connection, DatabaseCursorExt as _, DatabaseError, DatabaseManager, DatabaseResult, Db,
-        events::QueryExecuted,
+        QueryInfo, events::QueryExecuted,
     },
     events::{EventContext, EventError, EventFuture, EventResult, ListenerResponse},
     foundation::Application,
@@ -28,11 +28,112 @@ fn settings(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, Config
         "database".into(),
         json!({
             "default": "main", "connections": {
-                "main": {"driver": "sqlite", "database": ":memory:", "max_connections": 1, "native_driver": false}
+                "main": {"driver": "sqlite", "database": ":memory:", "max_connections": 1, "native_driver": false},
+                "native": {"driver": "sqlite", "database": ":memory:", "max_connections": 1, "native_driver": true}
             }
         }),
     )]
     .into())
+}
+
+#[derive(Default)]
+struct ExecutionProbe(Mutex<Vec<QueryInfo>>);
+
+impl Listener for ExecutionProbe {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn Event,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            let event = event
+                .downcast_ref::<QueryExecuted>()
+                .ok_or(EventError::InvalidPayload)?;
+            if let Some(info) = event.query_info() {
+                self.0.lock().unwrap().push(info);
+            }
+            Ok(None)
+        })
+    }
+}
+
+#[tokio::test]
+async fn managed_query_events_report_build_site_and_transaction_ownership() -> DatabaseResult<()> {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(settings)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    app.scope(async {
+        for name in ["main", "native"] {
+            let db = Db::connection(Some(name))?;
+            let probe = Arc::new(ExecutionProbe::default());
+            db.listen(probe.clone())?;
+            db.transaction(
+                |tx| {
+                    let db = db.clone();
+                    let probe = probe.clone();
+                    Box::pin(async move {
+                        let line = line!() + 1;
+                        let query = db.query("select ?");
+                        let query = query.use_write_connection().bind_visible(Some(42i64));
+                        assert_eq!(query.scalar::<i64>().await?, Some(42));
+                        let location = line!() + 1;
+                        let query = tx.query("select 77");
+                        assert_eq!(query.scalar::<i64>().await?, Some(77));
+                        let entries = probe.0.lock().unwrap();
+                        let [implicit, explicit] = entries.as_slice() else {
+                            panic!("应记录两条托管查询");
+                        };
+                        assert_eq!(implicit.location.line(), line);
+                        assert_eq!(explicit.location.line(), location);
+                        assert!(implicit.read && explicit.read);
+                        assert!(implicit.joined_transaction && !explicit.joined_transaction);
+                        assert_eq!(implicit.connection, name);
+                        assert_eq!(implicit.driver, "sqlite");
+                        assert_eq!(implicit.bindings[0].value.as_deref(), Some("Some(42)"));
+                        assert!(!implicit.elapsed.is_zero() && !explicit.elapsed.is_zero());
+                        Ok(())
+                    })
+                },
+                1,
+            )
+            .await?;
+
+            let mut holder = db.begin_transaction().await?;
+            let waiting = Arc::new(tokio::sync::Notify::new());
+            db.before_executing({
+                let waiting = waiting.clone();
+                move |sql, _, _, _| {
+                    if sql == "select 99" {
+                        waiting.notify_one();
+                    }
+                    Box::pin(async { Ok(()) })
+                }
+            });
+            let delay = Duration::from_millis(80);
+            let started = std::time::Instant::now();
+            let (value, released) = tokio::time::timeout(Duration::from_secs(2), async {
+                tokio::join!(db.query("select 99").scalar::<i64>(), async {
+                    waiting.notified().await;
+                    tokio::time::sleep(delay).await;
+                    holder.roll_back(None).await
+                })
+            })
+            .await
+            .unwrap();
+            released?;
+            assert_eq!(value?, Some(99));
+            let total = started.elapsed();
+            let entries = probe.0.lock().unwrap();
+            let pooled = entries.last().unwrap();
+            assert!(!pooled.joined_transaction);
+            assert!(total.saturating_sub(pooled.elapsed.into()) >= delay);
+        }
+        Ok(())
+    })
+    .await
 }
 
 #[derive(Default)]

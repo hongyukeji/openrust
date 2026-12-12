@@ -541,6 +541,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offl
 
 实现及验收提交 `14b1b35c1fa13337199dcce3b51214902c52a5dc` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 托管查询的执行信息
+
+以 OpenRust `f3bf8ab1afe7cb1bf291549c4c1c7f52fac53730` 为基点。固定上游的 `QueryInfo` 同时服务成功事件及查询错误，包含查询构造位置、读取方法标记、隐式加入事务和驱动执行耗时。OpenRust 在 `QueryExecuted::query_info()` 及驱动错误的 `QueryError::query` 提供同一数据结构。读取方法即使指定写库仍记录为读取。计时排除连接池等待与应用处理游标的间隔。现有事件时长、读写连接角色和调用链继续供已有消费者使用。非驱动错误诊断、查询前回调的完整元数据及普通查询入口继续核对。旧 `origin/v0.x` 未找到对应的执行信息类型。 [固定上游查询信息](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/diagnostics.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --no-run`，随后 17 次实际测试通过。SQLite 两种驱动经应用的查询监听器验证构造行号、强制写库的读取、显式与隐式事务、单连接池等待以及游标释放。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 的事务与失败游标都验证驱动错误上下文，三个容器另实测类型化游标与驱动专用绑定回归。三语站点构建及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-info-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

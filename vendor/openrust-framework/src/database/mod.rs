@@ -273,12 +273,17 @@ pub enum DatabaseError {
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct QueryError {
-    pub connection: String,
-    pub driver: &'static str,
-    /// 保留占位符的 SQL。
-    pub sql: String,
-    /// 普通绑定仅记录类型，显式可见的绑定同时记录调试文本。
-    pub bindings: Vec<events::TypedQueryBinding>,
+    pub query: QueryInfo,
+}
+
+pub use events::QueryInfo;
+
+impl std::ops::Deref for QueryError {
+    type Target = QueryInfo;
+
+    fn deref(&self) -> &Self::Target {
+        &self.query
+    }
 }
 
 impl From<std::convert::Infallible> for DatabaseError {
@@ -337,26 +342,13 @@ impl DatabaseError {
         | Self::Mysql { query, .. }
         | Self::Sqlite { query, .. } = &mut self
         {
-            query.get_or_insert_with(|| {
-                let hidden = || events::TypedQueryBinding {
-                    type_name: std::any::type_name::<Value>(),
-                    value: None,
-                };
-                let bindings = match bindings.diagnostic() {
-                    Bindings::Positional(values) => values.iter().map(|_| hidden()).collect(),
-                    Bindings::Named(values) => values.iter().map(|_| hidden()).collect(),
-                    Bindings::Typed(bindings) => bindings.to_vec(),
-                    Bindings::NativePostgres(_) | Bindings::NativeSqlite(..) => {
-                        unreachable!("诊断参数已转换")
-                    }
-                };
-                Box::new(QueryError {
-                    connection: connection.get_name().to_owned(),
-                    driver: connection.get_driver_name(),
-                    sql: sql.to_owned(),
-                    bindings,
-                })
-            });
+            if query.is_none()
+                && let Some(info) = bindings.execution()
+            {
+                *query = Some(Box::new(QueryError {
+                    query: info.query(connection, sql, bindings.diagnostic_parameters()),
+                }));
+            }
         }
         self
     }

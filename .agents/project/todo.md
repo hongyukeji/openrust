@@ -115,7 +115,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **托管查询日志的参数诊断**。四种数据库均已验收驱动编码前的原始 Rust 类型、显式可见值和默认隐藏值。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询日志的参数诊断)
 - [x] **托管查询返回插入 ID**。已实测 SQLite 和 PostgreSQL 的单列整数 `RETURNING`，以及 MySQL 和 MariaDB 的自增 ID。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询返回插入-id)
 - [x] **托管查询的驱动错误诊断**。四种数据库均已实测连接名、SQL、参数类型、显式可见值和原始驱动错误。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询执行失败的诊断)
-- [ ] **查询观测元数据和非驱动错误**。继续核对调用位置、事务加入、执行耗时和其他框架错误的诊断契约。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询执行失败的诊断)
+- [x] **托管查询的执行信息**。成功事件及驱动错误已提供构造位置、事务加入状态和排除连接池等待的执行时间。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询的执行信息)
+- [ ] **非驱动错误及查询前观测**。继续核对框架错误、查询前回调的执行信息和普通查询入口。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询的执行信息)
 - [x] **MariaDB 模型创查并发回读**。原生和 SQLx 已实测快照冲突 `1020`、整笔事务回滚、按尝试次数恢复及完整创查回归。 [验收记录](audits/laravel-rust-v030-delta.md#mariadb-模型创查的快照冲突)
 - [ ] **驱动专用绑定**。继续对齐驱动专用 SQLx 泛型绑定。
 - [x] **PostgreSQL 预备语句配置优先级**。真实 PostgreSQL 核对 URL 配置、具名缓存、原生无名执行和模拟语句，PgBouncer 回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-预备语句配置优先级)

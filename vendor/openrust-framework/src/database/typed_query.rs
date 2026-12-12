@@ -24,8 +24,8 @@ use super::{
     Transaction, TypedConnection, Value,
     connection::{PhysicalConnection, QueryLease},
     events::{
-        QueryNotification, TypedQueryBinding, stream_in_query_scope, stream_with_query_caller,
-        with_query_caller,
+        QueryExecution, QueryNotification, TypedQueryBinding, stream_in_query_scope,
+        stream_with_query_caller, with_query_caller,
     },
     test_transaction::QueryPhysical,
     transaction::{
@@ -554,6 +554,7 @@ where
         Box::pin(async_stream::try_stream! {
             let execution_sql = self.execution_sql();
             let connection = self.source.connection().clone();
+            let implicit = matches!(&self.source, Source::Connection(_));
             let mut joined;
             let mut transaction = match self.source {
                 Source::Connection(_) => {
@@ -563,7 +564,9 @@ where
                 Source::Transaction(transaction) => Some(transaction),
             };
             let sql = self.sql.as_str();
-            let bindings = diagnostic_bindings(self.report_positional, self.positional.as_deref(), &self.bindings);
+            let parameters = diagnostic_bindings(self.report_positional, self.positional.as_deref(), &self.bindings);
+            let execution = QueryExecution::new(self.caller, true, implicit && transaction.is_some());
+            let bindings = Bindings::Observed(&parameters, &execution);
             let context = |error: DatabaseError| error.with_query(&connection, sql, bindings);
             let postgres_values = (DB::NAME == sqlx::Postgres::NAME).then_some(self.positional.as_deref()).flatten();
             let read = !self.force_writer;
@@ -593,12 +596,18 @@ where
                 };
                 let cursor = match cursor_bindings {
                     Some(bindings) if matches!(&***lease, PhysicalConnection::Postgres(..)) =>
-                        PostgresCursor::declare(transaction, lease, sql, bindings).await.map_err(context)?,
-                    _ => None,
+                        PostgresCursor::declare(transaction, lease, sql, bindings).await,
+                    _ => Ok(None),
                 };
+                if cursor.is_err() {
+                    execution.record(started.elapsed());
+                }
+                let cursor = cursor.map_err(context)?;
                 if let Some(cursor) = cursor {
                     drop(physical);
-                    let mut rows = cursor.fetch_native().await.map_err(context)?;
+                    let first = cursor.fetch_native().await;
+                    execution.record(started.elapsed());
+                    let mut rows = first.map_err(context)?;
                     transaction.dispatch_query(sql, bindings, started.elapsed()).await?;
                     loop {
                         let last = rows.len() < BATCH_SIZE;
@@ -609,7 +618,10 @@ where
                         if last {
                             break;
                         }
-                        rows = cursor.fetch_native().await.map_err(context)?;
+                        let started = Instant::now();
+                        let next = cursor.fetch_native().await;
+                        execution.record(started.elapsed());
+                        rows = next.map_err(context)?;
                     }
                     cursor.close().await.map_err(context)?;
                     return;
@@ -623,6 +635,7 @@ where
             let prepared = prepare_compiled_postgres::<DB>(
                 &mut physical, execution_sql, sql, postgres_values, arguments, true,
             ).await;
+            execution.record(started.elapsed());
             let result = match prepared {
                 Ok((execution_sql, arguments)) => {
                     let lease = physical.sqlx_lease::<DB>().ok_or(DatabaseError::UnsupportedOperation("连接与类型化游标的 SQLx 驱动不匹配"))?;
@@ -633,7 +646,9 @@ where
                         let query = sqlx::query_with(execution_sql, arguments).persistent(persistent);
                         let mut rows = query.fetch(driver_connection);
                         loop {
+                            let started = Instant::now();
                             let next = rows.try_next().await;
+                            execution.record(started.elapsed());
                             if !observed && next.is_ok() {
                                 observed = true;
                                 if resumable {
@@ -710,6 +725,7 @@ where
     ) -> DatabaseResult<T> {
         let execution_sql = self.execution_sql();
         let connection = self.source.connection().clone();
+        let implicit = matches!(&self.source, Source::Connection(_));
         let mut joined;
         let mut transaction = match self.source {
             Source::Connection(_) => {
@@ -719,11 +735,14 @@ where
             Source::Transaction(transaction) => Some(transaction),
         };
         let sql = self.sql.as_str();
-        let bindings = diagnostic_bindings(
+        let parameters = diagnostic_bindings(
             self.report_positional,
             self.positional.as_deref(),
             &self.bindings,
         );
+        let read = matches!(access, Access::Read);
+        let execution = QueryExecution::new(self.caller, read, implicit && transaction.is_some());
+        let bindings = Bindings::Observed(&parameters, &execution);
         let context = |error: DatabaseError| error.with_query(&connection, sql, bindings);
         let postgres_values = (DB::NAME == sqlx::Postgres::NAME)
             .then_some(self.positional.as_deref())
@@ -736,7 +755,7 @@ where
             .arguments
             .map_err(DatabaseError::driver("bind typed query"))
             .map_err(context)?;
-        let read = matches!(access, Access::Read) && !self.force_writer;
+        let read = read && !self.force_writer;
         if connection.pretending() {
             if let Some(transaction) = transaction {
                 transaction
@@ -805,7 +824,9 @@ where
                     let result = physical
                         .finish_postgres_test_statement(savepoint, result)
                         .await;
-                    elapsed += started.elapsed();
+                    let executed = started.elapsed();
+                    execution.record(executed);
+                    elapsed += executed;
                     drop(physical);
                     match result {
                         Ok(value) => {
