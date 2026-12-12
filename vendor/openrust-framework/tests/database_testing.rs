@@ -363,7 +363,7 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
                     (
                         "database".into(),
                         json!({
-                            "default": "mysql", "connections": {"mysql": {"url": url}},
+                            "default": "mysql", "connections": {"mysql": {"url": url, "native_driver": false}},
                         }),
                     ),
                 ]
@@ -517,8 +517,9 @@ fn write_item(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 fn mysql_fixture_admin_url(url: &str) -> Result<url::Url, url::ParseError> {
     let mut url = url::Url::parse(url)?;
-    if std::env::var("DB_MYSQL_NATIVE_DRIVER").as_deref() == Ok("true") {
-        url.query_pairs_mut().append_pair("native_driver", "true");
+    if let Ok(native_driver) = std::env::var("DB_MYSQL_NATIVE_DRIVER") {
+        url.query_pairs_mut()
+            .append_pair("native_driver", &native_driver);
     }
     Ok(url)
 }
@@ -548,6 +549,9 @@ async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
     second.assert_database_count("items", 0).await?;
     let first_db = first.database().await?;
     let second_db = second.database().await?;
+    let native_driver = std::env::var("DB_MYSQL_NATIVE_DRIVER").as_deref() != Ok("false");
+    assert_eq!(first_db.typed::<sqlx::MySql>().is_err(), native_driver);
+    assert_eq!(second_db.typed::<sqlx::MySql>().is_err(), native_driver);
     let first_name = first_db.get_database_name().to_owned();
     let second_name = second_db.get_database_name().to_owned();
     assert_ne!(first_name, second_name);

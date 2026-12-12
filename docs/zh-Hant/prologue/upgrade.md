@@ -30,6 +30,8 @@ PostgreSQL 預設使用原生驅動程式。使用 `TypedConnection<Postgres>` �
 
 SQLite 預設使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借用 SQLx 連線的程式碼應改用設定了 `native_driver=false` 的具名連線。原生 SQLite 錯誤可透過 `DatabaseError::Sqlite` 處理，常見約束錯誤可用與驅動程式無關的判斷方法。 [SQLite 設定](../database/getting-started.md#configuration)
 
+MySQL 和 MariaDB 的 TCP 連線預設使用 `mysql_async`，適用於 Artisan 遷移和受管理的 MySQL 測試資料庫。使用 `TypedConnection<MySql>` 或直接借用 SQLx 連線時，請使用設定了 `native_driver=false` 的具名連線。原生驅動程式錯誤可透過 `DatabaseError::Mysql` 處理，常見約束錯誤可用與驅動程式無關的判斷方法。 [MySQL 和 MariaDB 設定](../database/getting-started.md#configuration)
+
 準備新的檢出目錄，對照目前的 `.env.example` 逐項遷移應用程式設定。依現有啟動結構接入應用程式路由、Provider 和設定。將 `APP_SERVER_HOST` 遷移為 `APP_HOST`，將 `SERVER_PORT` 遷移為 `APP_PORT`，並核對公開的 `APP_URL`。重新建置並部署 `main`。原始碼命令使用 `./artisan`，部署後使用 `./main artisan`。 [應用程式生命週期](../architecture-concepts/lifecycle.md)
 
 ## 保留應用程式資料

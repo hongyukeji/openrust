@@ -26,9 +26,10 @@ pub(super) async fn create_database(
     credentials: &SchemaCredentials,
     timeout: Duration,
     sql: &str,
+    native_driver: bool,
 ) -> DatabaseResult<()> {
     tokio::time::timeout(timeout, async {
-        if !supports_native(selected) {
+        if !native_driver {
             return create_with_sqlx(selected, credentials, sql).await;
         }
         let options = connect_options(selected, credentials)?;
@@ -89,7 +90,6 @@ async fn create_with_sqlx(
     credentials: &SchemaCredentials,
     sql: &str,
 ) -> DatabaseResult<()> {
-    // mysql_async 的 TLS 升级仅支持 TCP，Unix 套接字使用 SQLx 握手。
     let mut options = MySqlConnectOptions::new()
         .host(selected.get_host())
         .port(selected.get_port())

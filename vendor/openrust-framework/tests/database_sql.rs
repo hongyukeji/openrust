@@ -17,13 +17,14 @@ use openrust::{
     console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::{
         container::Container as _,
+        database::LostConnectionDetector as _,
         events::{Dispatcher as _, Event as EventPayload, Listener},
         foundation::Application as _,
         http::Kernel as _,
     },
     database::{
-        Bindings, Connection, ConnectionInterface, DatabaseError, DatabaseManager, Transaction,
-        Value,
+        Bindings, Connection, ConnectionInterface, DatabaseError, DatabaseManager,
+        LostConnectionDetector, Transaction, Value,
         eloquent::{Model, ModelMetadata, ModelState},
         events::{
             ConnectionEstablished, QueryBindings, QueryExecuted, QueryRole, TransactionBeginning,
@@ -92,7 +93,7 @@ async fn refused_database_connections_report_the_endpoint_before_pool_timeout() 
             "typed_pgsql": {"driver":"pgsql","host":"127.0.0.1","port":endpoint.port(),
                       "acquire_timeout":12,"sslmode":"disable","native_driver":false,"password":"private-fixture"},
                 "mysql": {"driver":"mysql","host":"127.0.0.1","port":endpoint.port(),
-                          "acquire_timeout":12,"password":"private-fixture"}
+                          "acquire_timeout":12,"native_driver":false,"password":"private-fixture"}
             }
         }),
     );
@@ -540,7 +541,7 @@ async fn native_mysql_queries_and_transactions_use_the_selected_pool() {
         json!({
             "default": "main",
             "connections": {
-                "main": { "url": url, "native_driver": true, "max_connections": 1 },
+                "main": { "url": url, "max_connections": 1 },
             "compat": { "url": url, "native_driver": false },
             "mixed": { "url": url, "native_driver": true, "read": { "native_driver": false } }
             }
@@ -555,6 +556,18 @@ async fn native_mysql_queries_and_transactions_use_the_selected_pool() {
             .typed::<sqlx::MySql>()
             .is_ok()
     );
+    let bytes = Value::Bytes(vec![0, 255, 16]);
+    let row = connection
+        .select_one(
+            "SELECT '?' AS literal, :data AS data, :second AS repeated /* ? */",
+            Bindings::Named(&[("data", bytes.clone()), ("second", bytes.clone())]),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.get("literal"), Some(&"?".into()));
+    assert_eq!(row.get("data"), Some(&bytes));
+    assert_eq!(row.get("repeated"), Some(&bytes));
 
     connection
         .unprepared(
@@ -2158,14 +2171,24 @@ async fn mysql_retries_a_nested_deadlock_from_the_outer_transaction() {
                     })
                     .await;
                 if first {
-                    let Err(DatabaseError::Driver { source, .. }) = &nested else {
-                        panic!("the first nested write must hit a database deadlock");
+                    let code = match &nested {
+                        Err(DatabaseError::Mysql {
+                            source: mysql_async::Error::Server(error),
+                            ..
+                        }) => Some(error.code),
+                        Err(DatabaseError::Driver { source, .. }) => source
+                            .as_database_error()
+                            .and_then(|error| {
+                                error.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
+                            })
+                            .map(sqlx::mysql::MySqlDatabaseError::number),
+                        _ => None,
                     };
-                    let error = source
-                        .as_database_error()
-                        .unwrap()
-                        .downcast_ref::<sqlx::mysql::MySqlDatabaseError>();
-                    assert_eq!(error.number(), 1213);
+                    assert_eq!(
+                        code,
+                        Some(1213),
+                        "the first nested write must hit a database deadlock"
+                    );
                 }
                 nested
             })
@@ -4043,7 +4066,7 @@ async fn mysql_replays_running_reads_and_writes_once_and_preserves_transaction_b
             .with_config(|_, _| {
                 let url = std::env::var("TEST_MYSQL_URL").unwrap();
                 Ok([("database".into(), json!({"default":"main","connections":{
-            "main":{"url":url,"read":{"url":url},"max_connections":1,"acquire_timeout":5},
+            "main":{"url":url,"read":{"url":url},"max_connections":1,"acquire_timeout":5,"sticky":false},
                 "parallel":{"url":url,"max_connections":2,"acquire_timeout":5}
         }}))].into())
             })
@@ -4125,7 +4148,7 @@ async fn mysql_replays_running_reads_and_writes_once_and_preserves_transaction_b
     })
     .await
     .unwrap();
-    assert!(matches!(transaction, Err(DatabaseError::Driver { .. })));
+    assert!(LostConnectionDetector.caused_by_lost_connection(&transaction.unwrap_err()));
     assert!(matches!(
         tx.commit().await,
         Err(DatabaseError::TransactionInterrupted)
@@ -4151,7 +4174,7 @@ async fn mysql_replays_running_reads_and_writes_once_and_preserves_transaction_b
     })
     .await
     .unwrap();
-    assert!(matches!(failed, Err(DatabaseError::Driver { .. })));
+    assert!(LostConnectionDetector.caused_by_lost_connection(&failed.unwrap_err()));
     assert_eq!(listener.calls.load(Ordering::SeqCst), 4);
     assert!(
         db.get_query_log()
@@ -4232,7 +4255,7 @@ async fn mysql_cursor_only_replays_before_delivering_a_row() {
     let failed = tokio::time::timeout(Duration::from_secs(5), cursor.try_next())
         .await
         .unwrap();
-    assert!(matches!(failed, Err(DatabaseError::Driver { .. })));
+    assert!(LostConnectionDetector.caused_by_lost_connection(&failed.unwrap_err()));
     drop(cursor);
     assert!(db.get_query_log().iter().all(|entry| entry.query != sql));
     assert_eq!(db.scalar("SELECT 1", &[]).await.unwrap(), 1.into());

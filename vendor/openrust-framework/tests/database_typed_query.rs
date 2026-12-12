@@ -251,7 +251,10 @@ async fn mysql_typed_queries_preserve_native_binary_arguments_and_rows() -> Data
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
-    let manager = manager(root.path(), json!({"url": url, "max_connections": 1}));
+    let manager = manager(
+        root.path(),
+        json!({"url": url, "max_connections": 1, "native_driver": false}),
+    );
     let db = manager.connection(None)?.typed::<MySql>()?;
     let data = [0_u8, 0xff, 0x80, 7];
     let result = db

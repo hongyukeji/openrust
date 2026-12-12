@@ -235,7 +235,9 @@ async fn mysql_typed_cursor_records_first_response_after_an_early_drop() -> Data
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
-    let db = live_connection(root.path(), url)?.typed::<MySql>()?;
+    let mut url = url::Url::parse(&url).unwrap();
+    url.query_pairs_mut().append_pair("native_driver", "false");
+    let db = live_connection(root.path(), url.into())?.typed::<MySql>()?;
     db.enable_query_log();
     let mut rows = db.query(QUERY).cursor();
     assert!(rows.try_next_with_source().await?.is_some());

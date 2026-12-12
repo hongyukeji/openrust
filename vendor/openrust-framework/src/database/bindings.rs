@@ -140,6 +140,34 @@ impl<'a> PreparedBindings<'a> {
         self.numbered("@P", false)
     }
 
+    pub(super) fn mysql_binary(mut self) -> Self {
+        if !self.values().any(|value| matches!(value, Value::Bytes(_))) {
+            return self;
+        }
+        // mysql_async 将字节参数编码为 VAR_STRING。显式指定二进制表达式，保留任意字节和结果列类型。
+        let bytes = self.sql.as_bytes();
+        let mut sql = String::with_capacity(bytes.len());
+        let mut start = 0;
+        let mut offset = 0;
+        let mut values = self.values();
+        while let Some(&byte) = bytes.get(offset) {
+            if let Some(len) = skip_sql(&bytes[offset..], true) {
+                offset += len;
+                continue;
+            }
+            if byte == b'?' && matches!(values.next(), Some(Value::Bytes(_))) {
+                sql.push_str(&self.sql[start..offset]);
+                sql.push_str("CAST(? AS BINARY)");
+                start = offset + 1;
+            }
+            offset += 1;
+        }
+        drop(values);
+        sql.push_str(&self.sql[start..]);
+        self.sql = Cow::Owned(sql);
+        self
+    }
+
     fn numbered(mut self, prefix: &str, postgres: bool) -> Self {
         let has_values = self.values().len() != 0;
         let has_escaped_operator = postgres && self.sql.contains("??");

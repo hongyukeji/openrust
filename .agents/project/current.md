@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，MySQL 和 MariaDB 的 TCP 连接默认使用 `mysql_async`。默认连接、SQLx 显式选择、Artisan 缺库创建和 MySQL 托管测试库已通过实际验收。原生查询的二进制绑定和 DECIMAL 返回值已通过回归。后续继续核对统一数据库公开入口及 REL-V01。 [默认驱动验收](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-默认原生驱动)
+
 2026-12-13，MySQL 和 MariaDB 的原生 TCP 连接支持 `verify_ca`。已通过可信与不可信 CA、主机名验证、查询事务和实际 Artisan 建库验收。继续核对 Unix 套接字的 TLS 契约及默认驱动。 [证书验收](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-原生证书验证)
 
 2026-12-13，MySQL `TestApp` 管理 URL 可显式启用原生驱动，已验收实际 Artisan 与进程终止后的安全回收。继续核对 TLS 兼容选项和默认驱动。 [管理 URL 验收](audits/laravel-rust-v030-delta.md#mysql-testapp-管理-url)

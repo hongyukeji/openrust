@@ -148,7 +148,7 @@ async fn populate(
 
 用 `TestApp::mysql` 在專用 MySQL 測試伺服器上分配獨立資料庫。在 Builder 中註冊遷移和 Seeder，再透過 Artisan 執行。帳號需要建立與刪除測試資料庫、建立歸屬標記預存程序，以及讀取 `performance_schema` 伺服器活動資料表的權限。
 
-在管理 URL 中加入 `native_driver=true`，即可透過原生 TCP 驅動程式準備測試資料庫並執行應用程式查詢。使用 `TestApp::recover_mysql` 時，在回收 URL 中傳入相同的驅動程式選項。
+MySQL 測試資料庫的準備和應用程式查詢預設使用原生 TCP 驅動程式。在管理 URL 中加入 `native_driver=false` 即可使用 SQLx。使用 `TestApp::recover_mysql` 回收測試資料庫時，傳入相同的驅動程式選項。
 
 ```rust
 use openrust::testing::TestApp;

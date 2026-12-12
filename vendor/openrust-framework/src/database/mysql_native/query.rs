@@ -215,6 +215,9 @@ fn decode_value(
             ColumnType::MYSQL_TYPE_JSON => {
                 Value::Json(serde_json::from_slice(&bytes).map_err(|_| invalid())?)
             }
+            ColumnType::MYSQL_TYPE_DECIMAL | ColumnType::MYSQL_TYPE_NEWDECIMAL => {
+                Value::Text(String::from_utf8(bytes).map_err(|_| invalid())?)
+            }
             ColumnType::MYSQL_TYPE_BIT if bytes.len() <= 8 => Value::Unsigned(
                 bytes
                     .into_iter()

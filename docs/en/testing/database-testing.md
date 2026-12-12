@@ -148,7 +148,7 @@ async fn populate(
 
 Use `TestApp::mysql` to allocate a private schema on a dedicated MySQL test server. Register migrations and seeders in the builder, then run them through Artisan. The account needs permission to create and drop test schemas, install an ownership routine, and read the server activity tables in `performance_schema`.
 
-Add `native_driver=true` to the administration URL to use the native TCP driver for both setup and application queries. When using `TestApp::recover_mysql`, pass the same driver option in the recovery URL.
+MySQL test database setup and application queries use the native TCP driver by default. Add `native_driver=false` to the administration URL to use SQLx. Pass the same driver option to `TestApp::recover_mysql` when recovering the schema.
 
 ```rust
 use openrust::testing::TestApp;

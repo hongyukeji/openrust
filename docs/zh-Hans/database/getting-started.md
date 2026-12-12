@@ -12,7 +12,7 @@ SQLite 默认通过 `rusqlite` 执行框架查询、事务和迁移。使用 `Ty
 
 MySQL 使用 `DB_CONNECTION=mysql`，并配置 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。应用配置通过 `DB_URL` 设置连接的 `url`，由其提供驱动和连接凭据。MySQL 要求 TLS。可用 `MYSQL_ATTR_SSL_CA` 启用证书与主机名验证，也可在连接配置中指定 `ssl_mode` 和 `ssl_ca`。 `verify_identity` 校验证书链和服务器名称。`verify_ca` 校验证书链。
 
-在应用中设置 `DB_MYSQL_NATIVE_DRIVER=true`，或在 MySQL、MariaDB 的具名连接中配置 `native_driver=true`，即可在使用 `required`、`verify_ca` 或 `verify_identity` TLS 的 TCP 连接上通过 `mysql_async` 执行框架查询和事务。托管 MySQL 测试库的应用查询使用配置的驱动。通过 `TypedConnection<MySql>` 直接调用 SQLx 时，请使用 `native_driver=false` 的连接。Unix 套接字连接使用 SQLx。
+MySQL 和 MariaDB 默认通过 `mysql_async` 在使用 `required`、`verify_ca` 或 `verify_identity` TLS 的 TCP 连接上执行框架查询、事务和迁移。应用连接可用 `DB_MYSQL_NATIVE_DRIVER=false` 切换到 SQLx，也可在具名连接或其 URL 中设置 `native_driver=false`。通过 `TypedConnection<MySql>` 直接访问时需要 SQLx 连接。Unix 套接字连接使用 SQLx。
 
 ### MariaDB {#mariadb}
 

@@ -278,7 +278,7 @@ async fn mysql_pool_replaces_expired_connections() -> DatabaseResult<()> {
     };
     let directory = tempfile::tempdir().unwrap();
     let idle = lifetime_connection(
-        json!({"url":url, "max_connections":1, "idle_timeout":1, "max_lifetime":null}),
+        json!({"url":url, "max_connections":1, "idle_timeout":1, "max_lifetime":null,"native_driver":false}),
         directory.path(),
     )?;
     let mut lifetime_url = url::Url::parse(&url).unwrap();
@@ -286,7 +286,7 @@ async fn mysql_pool_replaces_expired_connections() -> DatabaseResult<()> {
         .query_pairs_mut()
         .append_pair("max_lifetime", "1");
     let lifetime = lifetime_connection(
-        json!({"url":lifetime_url.as_str(), "max_connections":1, "idle_timeout":null}),
+        json!({"url":lifetime_url.as_str(), "max_connections":1, "idle_timeout":null,"native_driver":false}),
         directory.path(),
     )?;
     let idle_id = idle

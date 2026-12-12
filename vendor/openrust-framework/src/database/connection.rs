@@ -722,6 +722,8 @@ impl PhysicalConnection {
             bindings.prepare(sql, matches!(self, Self::Mysql(_) | Self::NativeMysql(_)))?;
         Ok(if matches!(self, Self::SqlServer(_)) {
             prepared.sql_server()
+        } else if matches!(self, Self::NativeMysql(_)) {
+            prepared.mysql_binary()
         } else {
             prepared
         })

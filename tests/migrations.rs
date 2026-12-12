@@ -1555,6 +1555,16 @@ async fn mysql_artisan_creates_only_confirmed_missing_databases() {
             .await
             .unwrap()
     );
+    // 测试先后使用默认驱动和 SQLx 时，各自从缺库状态开始。
+    for name in [name, fresh_name, existing_name] {
+        assert!(
+            admin
+                .get_schema_builder()
+                .drop_database_if_exists(name)
+                .await
+                .unwrap()
+        );
+    }
 }
 
 #[test]

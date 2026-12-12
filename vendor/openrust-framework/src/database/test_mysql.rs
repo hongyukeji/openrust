@@ -483,21 +483,20 @@ async fn connect(admin_url: &str) -> io::Result<AdminSession> {
         .ok()
         .filter(|url| url.scheme() == "mysql")
         .ok_or_else(|| io::Error::other("expected a MySQL test server URL"))?;
-    if let Some((_, value)) = url
+    let native_driver = url
         .query_pairs()
         .filter(|(key, _)| key == "native_driver")
         .last()
-    {
-        match value.as_ref() {
-            "true" => {
-                let root = std::env::current_dir()?;
-                let options = super::connectors::mysql_test_url_options(admin_url, &root)
-                    .map_err(io::Error::other)?;
-                return connect_options(&options).await;
-            }
-            "false" => {}
-            _ => return Err(io::Error::other("invalid database option native_driver")),
+        .map(|(_, value)| value);
+    match native_driver.as_deref() {
+        None | Some("true") => {
+            let root = std::env::current_dir()?;
+            let options = super::connectors::mysql_test_url_options(admin_url, &root)
+                .map_err(io::Error::other)?;
+            return connect_options(&options).await;
         }
+        Some("false") => {}
+        _ => return Err(io::Error::other("invalid database option native_driver")),
     }
     tokio::time::timeout(SESSION_TIMEOUT, MySqlConnection::connect(admin_url))
         .await

@@ -902,7 +902,7 @@ fn mysql(
     };
     let mut hosts = mysql_hosts(config)?;
     fastrand::shuffle(&mut hosts);
-    if config.boolean("native_driver", false)?
+    if config.boolean("native_driver", true)?
         && super::super::mysql_native::supports_native(&options)
     {
         let credentials = super::super::migrations::SchemaCredentials {
@@ -1142,7 +1142,7 @@ fn mysql_test_options(
     root: &Path,
     options: MySqlConnectOptions,
 ) -> DatabaseResult<MySqlTestConnectOptions> {
-    if config.boolean("native_driver", false)?
+    if config.boolean("native_driver", true)?
         && super::super::mysql_native::supports_native(&options)
     {
         let credentials = super::super::migrations::SchemaCredentials {
