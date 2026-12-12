@@ -507,6 +507,8 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_query_template --no-run`。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 的原生与 SQLx 均通过定向查询和事务消费者。实测 PostgreSQL 类型推断、SQLite 与 PostgreSQL 拒绝后继续同一事务、MySQL 和 MariaDB 读回 `u64::MAX`，以及 PostgreSQL 显式 SQLx 数组和 MySQL 系 SQLx 二进制模板回归。三语构建及六项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-unsigned-v030-`。
 
+实现及验收提交 `938bcd0bd6dc93da13b655ac450cf986a354f1fb` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
