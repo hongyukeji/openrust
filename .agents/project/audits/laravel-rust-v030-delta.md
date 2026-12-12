@@ -483,6 +483,8 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 WSL2 Linux x86_64、Rust 1.95.0，根应用默认 feature，`Cargo.lock` SHA-256 为 `c3f53b0b1ad8e0e36c5b19886e720ef2a43f5f42058d714d41baa0260d6c2552`。构建守卫执行 `cargo test --locked --offline -p openrust --test configuration --test init` 的两个套件。配置四项通过。安装器 19 项通过，包含进程 URL 覆盖与失败时保留源文件。空 `API_PREFIX` 的启动路由冲突使一项原有预检回归失败，继续单独跟踪。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 均使用独立程序通过 `route:list`、迁移、迁移状态、无效连接预检和 HTTP 数据库会话。三语站点构建和 12 项页面检查通过。品牌扫描涉及文件无发现，全仓仍报告 64 处既有告警。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/skeleton-database-v030-`。实际托管平台及完整发布组合归 REL-V01。
 
+实现及验收提交 `48866c6d27b623780a35f8bfe65112ae8d941662` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
