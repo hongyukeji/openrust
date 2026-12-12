@@ -88,7 +88,7 @@ pub(crate) fn parse(config: Value) -> DatabaseResult<Map<String, Value>> {
                     .parse::<bool>()
                     .map_err(|_| DatabaseError::InvalidConfiguration("url query"))?,
             ),
-            "native_driver" if driver == "pgsql" => Value::from(
+            "native_driver" if matches!(driver, "pgsql" | "mysql" | "mariadb") => Value::from(
                 value
                     .parse::<bool>()
                     .map_err(|_| DatabaseError::InvalidConfiguration("native_driver"))?,

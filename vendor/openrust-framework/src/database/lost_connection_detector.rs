@@ -23,6 +23,9 @@ impl Detector for LostConnectionDetector {
                                 .code()
                                 .is_some_and(|code| postgres_connection_lost(code.code()))
                     })
+                || error
+                    .downcast_ref::<mysql_async::Error>()
+                    .is_some_and(mysql_connection_lost)
             {
                 return true;
             }
@@ -59,4 +62,23 @@ fn sql_connection_lost(error: &sqlx::Error) -> bool {
 
 fn postgres_connection_lost(code: &str) -> bool {
     code.starts_with("08") || matches!(code, "57P01" | "57P02" | "57P03")
+}
+
+fn mysql_connection_lost(error: &mysql_async::Error) -> bool {
+    match error {
+        mysql_async::Error::Server(error) => matches!(error.code, 1053 | 1927 | 2006 | 2013),
+        mysql_async::Error::Io(mysql_async::IoError::Io(error)) => matches!(
+            error.kind(),
+            ErrorKind::BrokenPipe
+                | ErrorKind::ConnectionAborted
+                | ErrorKind::ConnectionRefused
+                | ErrorKind::ConnectionReset
+                | ErrorKind::NetworkUnreachable
+                | ErrorKind::NotConnected
+                | ErrorKind::TimedOut
+                | ErrorKind::UnexpectedEof
+        ),
+        mysql_async::Error::Driver(mysql_async::DriverError::ConnectionClosed) => true,
+        _ => false,
+    }
 }

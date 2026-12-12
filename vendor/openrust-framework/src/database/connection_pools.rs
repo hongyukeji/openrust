@@ -47,26 +47,16 @@ enum MysqlEndpoint {
 
 impl PoolGeneration {
     fn mysql_endpoints(&self) -> Option<BTreeSet<MysqlEndpoint>> {
-        let Pool::Mysql(writer) = &self.writer else {
-            return None;
-        };
+        let writer = self.writer.mysql_options()?;
         let reader = match &self.reader {
-            Some(Pool::Mysql(reader)) => reader.as_ref(),
-            Some(
-                Pool::Sqlite(_)
-                | Pool::NativeSqlite(_)
-                | Pool::Postgres(..)
-                | Pool::NativePostgres(_)
-                | Pool::SqlServer(_),
-            ) => return None,
-            None => &[],
+            Some(reader) => reader.mysql_options()?,
+            None => Vec::new(),
         };
         Some(
             writer
-                .iter()
+                .into_iter()
                 .chain(reader)
-                .map(|pool| {
-                    let options = pool.connect_options();
+                .map(|options| {
                     if let Some(path) = options.get_socket() {
                         MysqlEndpoint::Socket(path.clone())
                     } else {
@@ -84,6 +74,21 @@ impl PoolGeneration {
         self.writer.retire();
         if let Some(reader) = &self.reader {
             reader.retire();
+        }
+    }
+}
+
+impl Pool {
+    fn mysql_options(&self) -> Option<Vec<Arc<sqlx::mysql::MySqlConnectOptions>>> {
+        match self {
+            Self::Mysql(pools) => Some(pools.iter().map(sqlx::Pool::connect_options).collect()),
+            Self::NativeMysql(pools) => Some(
+                pools
+                    .iter()
+                    .map(super::mysql_native::Pool::connect_options)
+                    .collect(),
+            ),
+            _ => None,
         }
     }
 }
@@ -132,7 +137,8 @@ impl ConnectionPools {
     ) -> DatabaseResult<Option<(String, String)>> {
         let left = self.generation()?;
         let right = other.generation()?;
-        let (Pool::Mysql(left_writer), Pool::Mysql(right_writer)) = (&left.writer, &right.writer)
+        let (Some(left_writer), Some(right_writer)) =
+            (left.writer.mysql_options(), right.writer.mysql_options())
         else {
             return Ok(None);
         };
@@ -142,8 +148,8 @@ impl ConnectionPools {
         {
             return Ok(None);
         }
-        let left = left_writer.first().map(|pool| pool.connect_options());
-        let right = right_writer.first().map(|pool| pool.connect_options());
+        let left = left_writer.first();
+        let right = right_writer.first();
         Ok(left
             .as_ref()
             .and_then(|options| options.get_database())

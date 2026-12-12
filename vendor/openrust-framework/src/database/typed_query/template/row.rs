@@ -24,6 +24,7 @@ pub(in crate::database) enum DriverRow {
     Postgres(PgRow),
     NativePostgres(tokio_postgres::Row),
     MySql(MySqlRow),
+    NativeMysql(mysql_async::Row),
     Sqlite(SqliteRow),
 }
 
@@ -37,7 +38,12 @@ macro_rules! driver_rows {
     };
 }
 
-driver_rows!(Postgres(PgRow), MySql(MySqlRow), Sqlite(SqliteRow));
+driver_rows!(
+    Postgres(PgRow),
+    MySql(MySqlRow),
+    NativeMysql(mysql_async::Row),
+    Sqlite(SqliteRow)
+);
 
 /// 结果行的列名或从零开始的列序号。
 #[derive(Debug)]
@@ -71,20 +77,37 @@ macro_rules! dispatch_row {
             DriverRow::NativePostgres($row) => $operation,
             DriverRow::MySql($row) => $operation,
             DriverRow::Sqlite($row) => $operation,
+            DriverRow::NativeMysql(_) => unreachable!("原生 MySQL 由调用方读取"),
         }
     };
 }
 
 impl DriverRow {
     pub(in crate::database) fn len(&self) -> usize {
+        if let Self::NativeMysql(row) = self {
+            return row.len();
+        }
         dispatch_row!(self, row => row.len())
     }
 
     pub(in crate::database) fn column_names(&self) -> Vec<&str> {
+        if let Self::NativeMysql(row) = self {
+            return row
+                .columns_ref()
+                .iter()
+                .map(|column| std::str::from_utf8(column.name_ref()).unwrap_or_default())
+                .collect();
+        }
         dispatch_row!(self, row => row.columns().iter().map(|column| column.name()).collect())
     }
 
     pub(in crate::database) fn index_of(&self, name: &str) -> Option<usize> {
+        if let Self::NativeMysql(row) = self {
+            return row
+                .columns_ref()
+                .iter()
+                .position(|column| column.name_ref() == name.as_bytes());
+        }
         dispatch_row!(self, row => row.columns().iter().position(|column| column.name() == name))
     }
 
@@ -95,6 +118,7 @@ impl DriverRow {
                 crate::database::postgres_native::decode(row, index, false)
             }
             Self::MySql(row) => read_column(row, index, Value::Null, value::mysql_value),
+            Self::NativeMysql(row) => crate::database::mysql_native::decode(row, index, false),
             Self::Sqlite(row) => read_column(row, index, Value::Null, value::sqlite_value),
         }
     }
@@ -142,6 +166,7 @@ impl DriverRow {
                 })
             }
             Self::NativePostgres(row) => crate::database::postgres_native::decode(row, index, true),
+            Self::NativeMysql(row) => crate::database::mysql_native::decode(row, index, true),
             Self::MySql(row) => {
                 read_column(row, index, Value::Null, |row, index, kind| match kind {
                     "JSON" => row
@@ -214,6 +239,29 @@ impl DriverRow {
                     CursorValueKind::mysql(kind),
                 ))
             }),
+            Self::NativeMysql(row) => {
+                let missing = || crate::pagination::PaginationError::MissingCursorOrder;
+                let index = match position {
+                    Some(index) => index,
+                    None => {
+                        let mut matches = row
+                            .columns_ref()
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, column)| column.name_ref() == name.as_bytes());
+                        matches
+                            .next()
+                            .filter(|_| matches.next().is_none())
+                            .map(|(index, _)| index)
+                            .ok_or_else(missing)?
+                    }
+                };
+                let column = row.columns_ref().get(index).ok_or_else(missing)?;
+                Ok((
+                    crate::database::mysql_native::decode(row, index, false)?,
+                    crate::database::mysql_native::cursor_kind(column),
+                ))
+            }
             Self::Sqlite(row) => read_cursor_column(row, name, position, |row, index, kind| {
                 value::sqlite_value(row, index, kind).map(|value| (value, None))
             }),

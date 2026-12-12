@@ -115,7 +115,7 @@ enum QueryState<'a> {
     NativePostgres(TypedQuery<'a, Postgres>),
     MySql(TypedQuery<'a, MySql>),
     Sqlite(TypedQuery<'a, Sqlite>),
-    NativeSqlite(TypedQuery<'a, Sqlite>),
+    NativePositional(TypedQuery<'a, Sqlite>),
     Failed(DatabaseError),
 }
 
@@ -142,7 +142,7 @@ macro_rules! dispatch {
         match $source {
             QueryState::Postgres($query) | QueryState::NativePostgres($query) => $run,
             QueryState::MySql($query) => $run,
-            QueryState::Sqlite($query) | QueryState::NativeSqlite($query) => $run,
+            QueryState::Sqlite($query) | QueryState::NativePositional($query) => $run,
             QueryState::Failed($error) => $failure,
         }
     };
@@ -162,12 +162,12 @@ impl<'a> Query<'a> {
                 Self(QueryState::NativePostgres(query))
             }
             "pgsql" => TypedQuery::<Postgres>::new(source, sql).into(),
-            "mysql" | "mariadb" => TypedQuery::<MySql>::new(source, sql).into(),
-            "sqlite" if source.connection().uses_native_sqlite() => {
+            "sqlite" | "mysql" | "mariadb" if source.connection().uses_native_positional() => {
                 let mut query = TypedQuery::<Sqlite>::new(source, sql);
                 query.positional = Some(Vec::new());
-                Self(QueryState::NativeSqlite(query))
+                Self(QueryState::NativePositional(query))
             }
+            "mysql" | "mariadb" => TypedQuery::<MySql>::new(source, sql).into(),
             "sqlite" => TypedQuery::<Sqlite>::new(source, sql).into(),
             _ => Self::failed(UNSUPPORTED_DRIVER),
         }
@@ -182,7 +182,9 @@ impl<'a> Query<'a> {
         let mut query = Self::new(source, sqlx::AssertSqlSafe(sql));
         if !matches!(
             query.0,
-            QueryState::Postgres(_) | QueryState::NativePostgres(_) | QueryState::NativeSqlite(_)
+            QueryState::Postgres(_)
+                | QueryState::NativePostgres(_)
+                | QueryState::NativePositional(_)
         ) {
             for value in &values {
                 query = query.bind(value);
@@ -229,7 +231,7 @@ impl<'a> Query<'a> {
         visible: bool,
     ) -> Self {
         let native = matches!(self.0, QueryState::NativePostgres(_));
-        if let QueryState::NativeSqlite(query) = &mut self.0 {
+        if let QueryState::NativePositional(query) = &mut self.0 {
             let values = query.positional.as_mut().expect("原生查询持有中立参数");
             if query.report_positional {
                 query
@@ -322,7 +324,7 @@ impl<'a> Query<'a> {
     #[doc(hidden)]
     pub fn __finish_template(self, sql: impl SqlSafeStr, empty: bool) -> Self {
         match self.0 {
-            QueryState::NativeSqlite(query) => Self(QueryState::NativeSqlite(
+            QueryState::NativePositional(query) => Self(QueryState::NativePositional(
                 query.__finish_template(sql, empty),
             )),
             QueryState::NativePostgres(query) => Self(QueryState::NativePostgres(
@@ -336,8 +338,8 @@ impl<'a> Query<'a> {
 
     pub fn use_write_connection(self) -> Self {
         match self.0 {
-            QueryState::NativeSqlite(query) => {
-                Self(QueryState::NativeSqlite(query.use_write_connection()))
+            QueryState::NativePositional(query) => {
+                Self(QueryState::NativePositional(query.use_write_connection()))
             }
             QueryState::NativePostgres(query) => {
                 Self(QueryState::NativePostgres(query.use_write_connection()))
@@ -350,9 +352,9 @@ impl<'a> Query<'a> {
 
     pub fn retry_on_lost_connection(self) -> Self {
         match self.0 {
-            QueryState::NativeSqlite(query) => {
-                Self(QueryState::NativeSqlite(query.retry_on_lost_connection()))
-            }
+            QueryState::NativePositional(query) => Self(QueryState::NativePositional(
+                query.retry_on_lost_connection(),
+            )),
             QueryState::NativePostgres(query) => {
                 Self(QueryState::NativePostgres(query.retry_on_lost_connection()))
             }
@@ -364,7 +366,7 @@ impl<'a> Query<'a> {
 
     pub async fn select(self) -> DatabaseResult<Vec<Row>> {
         match self.0 {
-            QueryState::NativeSqlite(query) => query.select_native_sqlite(false).await,
+            QueryState::NativePositional(query) => query.select_native_positional(false).await,
             QueryState::NativePostgres(query) => query.select_native_postgres(false).await,
             state => {
                 dispatch!(state, query => Ok(query.select().await?.into_iter().map(Row::from_driver).collect()), error => Err(error))
@@ -374,7 +376,7 @@ impl<'a> Query<'a> {
 
     pub(in crate::database) async fn column_names(self) -> DatabaseResult<Vec<String>> {
         match self.0 {
-            QueryState::NativeSqlite(query) => query.column_names_native_sqlite().await,
+            QueryState::NativePositional(query) => query.column_names_native_positional().await,
             QueryState::NativePostgres(query) => query.column_names_native_postgres().await,
             state => dispatch!(state, query => query.column_names().await, error => Err(error)),
         }
@@ -382,7 +384,7 @@ impl<'a> Query<'a> {
 
     pub async fn select_one(self) -> DatabaseResult<Option<Row>> {
         match self.0 {
-            QueryState::NativeSqlite(query) => query.select_one_native_sqlite().await,
+            QueryState::NativePositional(query) => query.select_one_native_positional().await,
             QueryState::NativePostgres(query) => query.select_one_native_postgres().await,
             state => {
                 dispatch!(state, query => Ok(query.select_one().await?.map(Row::from_driver)), error => Err(error))
@@ -396,7 +398,7 @@ impl<'a> Query<'a> {
 
     pub async fn statement(self) -> DatabaseResult<QueryResult> {
         match self.0 {
-            QueryState::NativeSqlite(query) => query.execute_native_sqlite(false).await,
+            QueryState::NativePositional(query) => query.execute_native_positional(false).await,
             QueryState::NativePostgres(query) => query.execute_native_postgres(false).await,
             state => {
                 dispatch!(state, query => query.statement().await.map(Into::into), error => Err(error))
@@ -406,7 +408,7 @@ impl<'a> Query<'a> {
 
     pub async fn unprepared(self) -> DatabaseResult<QueryResult> {
         match self.0 {
-            QueryState::NativeSqlite(query) => query.execute_native_sqlite(true).await,
+            QueryState::NativePositional(query) => query.execute_native_positional(true).await,
             QueryState::NativePostgres(query) => query.execute_native_postgres(true).await,
             state => {
                 dispatch!(state, query => query.unprepared().await.map(Into::into), error => Err(error))
@@ -416,7 +418,7 @@ impl<'a> Query<'a> {
 
     pub async fn insert(self) -> DatabaseResult<QueryResult> {
         match self.0 {
-            QueryState::NativeSqlite(query) => query.execute_native_sqlite(false).await,
+            QueryState::NativePositional(query) => query.execute_native_positional(false).await,
             QueryState::NativePostgres(query) => query.execute_native_postgres(false).await,
             state => {
                 dispatch!(state, query => query.insert().await.map(Into::into), error => Err(error))
@@ -426,9 +428,10 @@ impl<'a> Query<'a> {
 
     pub async fn insert_returning_id(self) -> DatabaseResult<Option<i64>> {
         match self.0 {
-            QueryState::NativeSqlite(query) => {
-                query.execute_native_sqlite(false).await?.last_insert_id()
-            }
+            QueryState::NativePositional(query) => query
+                .execute_native_positional(false)
+                .await?
+                .last_insert_id(),
             QueryState::NativePostgres(query) => query
                 .select_native_postgres(true)
                 .await?
@@ -443,9 +446,10 @@ impl<'a> Query<'a> {
 
     pub async fn update(self) -> DatabaseResult<u64> {
         match self.0 {
-            QueryState::NativeSqlite(query) => {
-                Ok(query.execute_native_sqlite(false).await?.rows_affected())
-            }
+            QueryState::NativePositional(query) => Ok(query
+                .execute_native_positional(false)
+                .await?
+                .rows_affected()),
             QueryState::NativePostgres(query) => {
                 Ok(query.execute_native_postgres(false).await?.rows_affected())
             }
@@ -455,9 +459,10 @@ impl<'a> Query<'a> {
 
     pub async fn delete(self) -> DatabaseResult<u64> {
         match self.0 {
-            QueryState::NativeSqlite(query) => {
-                Ok(query.execute_native_sqlite(false).await?.rows_affected())
-            }
+            QueryState::NativePositional(query) => Ok(query
+                .execute_native_positional(false)
+                .await?
+                .rows_affected()),
             QueryState::NativePostgres(query) => {
                 Ok(query.execute_native_postgres(false).await?.rows_affected())
             }
@@ -466,8 +471,8 @@ impl<'a> Query<'a> {
     }
 
     pub async fn select_result_sets(self) -> DatabaseResult<Vec<ResultSet>> {
-        if let QueryState::NativeSqlite(query) = self.0 {
-            return query.result_sets_native_sqlite().await;
+        if let QueryState::NativePositional(query) = self.0 {
+            return query.result_sets_native_positional().await;
         }
         if let QueryState::NativePostgres(query) = self.0 {
             let rows = query.select_native_postgres(false).await?;
@@ -484,7 +489,7 @@ impl<'a> Query<'a> {
 
     pub fn cursor(self) -> DatabaseCursor<'a, Row> {
         match self.0 {
-            QueryState::NativeSqlite(query) => query.cursor_native_sqlite(),
+            QueryState::NativePositional(query) => query.cursor_native_positional(),
             QueryState::NativePostgres(query) => query.cursor_native_postgres(),
             state => {
                 dispatch!(state, query => Box::pin(query.cursor().map_ok(Row::from_driver)), error => Box::pin(futures_util::stream::once(async { Err(error) })))
@@ -534,7 +539,7 @@ macro_rules! rows {
             $(
                 pub async fn $first(self) -> DatabaseResult<Option<Row>> {
                     match self.0 {
-                        QueryState::NativeSqlite(query) => Ok(query.select_native_sqlite(true).await?.into_iter().next()),
+                        QueryState::NativePositional(query) => Ok(query.select_native_positional(true).await?.into_iter().next()),
                         QueryState::NativePostgres(query) => Ok(query.select_native_postgres(true).await?.into_iter().next()),
                         state => dispatch!(state, query => Ok(query.$first().await?.map(Row::from_driver)), error => Err(error)),
                     }
@@ -542,7 +547,7 @@ macro_rules! rows {
 
                 pub async fn $all(self) -> DatabaseResult<Vec<Row>> {
                     match self.0 {
-                        QueryState::NativeSqlite(query) => query.select_native_sqlite(true).await,
+                        QueryState::NativePositional(query) => query.select_native_positional(true).await,
                         QueryState::NativePostgres(query) => query.select_native_postgres(true).await,
                         state => dispatch!(state, query => Ok(query.$all().await?.into_iter().map(Row::from_driver).collect()), error => Err(error)),
                     }
@@ -603,7 +608,7 @@ struct NativeParameters {
 }
 
 impl NativeParameters {
-    fn sqlite_bindings(&self) -> Bindings<'_> {
+    fn positional_bindings(&self) -> Bindings<'_> {
         if self.report_positional {
             Bindings::Positional(&self.values)
         } else {
@@ -624,7 +629,7 @@ impl NativeParameters {
 }
 
 impl<'a> TypedQuery<'a, Sqlite> {
-    fn into_native_sqlite_parts(
+    fn into_native_positional_parts(
         self,
     ) -> DatabaseResult<(Source<'a>, sqlx::SqlStr, NativeParameters, bool)> {
         self.arguments
@@ -642,9 +647,9 @@ impl<'a> TypedQuery<'a, Sqlite> {
         ))
     }
 
-    async fn select_native_sqlite(self, returning: bool) -> DatabaseResult<Vec<Row>> {
-        let (source, sql, parameters, force_writer) = self.into_native_sqlite_parts()?;
-        let values = parameters.sqlite_bindings();
+    async fn select_native_positional(self, returning: bool) -> DatabaseResult<Vec<Row>> {
+        let (source, sql, parameters, force_writer) = self.into_native_positional_parts()?;
+        let values = parameters.positional_bindings();
         let sql = sql.as_str();
         match source {
             Source::Connection(connection) if returning => {
@@ -661,9 +666,9 @@ impl<'a> TypedQuery<'a, Sqlite> {
         }
     }
 
-    async fn select_one_native_sqlite(self) -> DatabaseResult<Option<Row>> {
-        let (source, sql, parameters, force_writer) = self.into_native_sqlite_parts()?;
-        let values = parameters.sqlite_bindings();
+    async fn select_one_native_positional(self) -> DatabaseResult<Option<Row>> {
+        let (source, sql, parameters, force_writer) = self.into_native_positional_parts()?;
+        let values = parameters.positional_bindings();
         match source {
             Source::Connection(connection) => {
                 connection
@@ -674,25 +679,25 @@ impl<'a> TypedQuery<'a, Sqlite> {
         }
     }
 
-    async fn column_names_native_sqlite(self) -> DatabaseResult<Vec<String>> {
-        let (source, sql, parameters, force_writer) = self.into_native_sqlite_parts()?;
-        let values = parameters.sqlite_bindings();
+    async fn column_names_native_positional(self) -> DatabaseResult<Vec<String>> {
+        let (source, sql, parameters, force_writer) = self.into_native_positional_parts()?;
+        let values = parameters.positional_bindings();
         match source {
             Source::Connection(connection) => {
                 connection
-                    .sqlite_projection_names(sql.as_str(), values, !force_writer)
+                    .positional_projection_names(sql.as_str(), values, !force_writer)
                     .await
             }
             Source::Transaction(transaction) => {
                 transaction
-                    .sqlite_projection_names(sql.as_str(), values)
+                    .positional_projection_names(sql.as_str(), values)
                     .await
             }
         }
     }
 
-    async fn execute_native_sqlite(self, unprepared: bool) -> DatabaseResult<QueryResult> {
-        let (source, sql, parameters, _) = self.into_native_sqlite_parts()?;
+    async fn execute_native_positional(self, unprepared: bool) -> DatabaseResult<QueryResult> {
+        let (source, sql, parameters, _) = self.into_native_positional_parts()?;
         let sql = sql.as_str();
         if unprepared {
             if !parameters.values.is_empty() {
@@ -704,42 +709,46 @@ impl<'a> TypedQuery<'a, Sqlite> {
             };
             return Ok(QueryResult::default());
         }
-        let values = parameters.sqlite_bindings();
+        let values = parameters.positional_bindings();
         let result = match source {
-            Source::Connection(connection) => connection.sqlite_query_result(sql, values).await?,
+            Source::Connection(connection) => {
+                connection.positional_query_result(sql, values).await?
+            }
             Source::Transaction(transaction) => {
-                transaction.sqlite_query_result(sql, values).await?
+                transaction.positional_query_result(sql, values).await?
             }
         };
-        Ok(sqlite_result(result))
+        Ok(positional_result(result))
     }
 
-    async fn result_sets_native_sqlite(self) -> DatabaseResult<Vec<ResultSet>> {
-        let (source, sql, parameters, force_writer) = self.into_native_sqlite_parts()?;
-        let values = parameters.sqlite_bindings();
+    async fn result_sets_native_positional(self) -> DatabaseResult<Vec<ResultSet>> {
+        let (source, sql, parameters, force_writer) = self.into_native_positional_parts()?;
+        let values = parameters.positional_bindings();
         let sets = match source {
             Source::Connection(connection) => {
                 connection
-                    .sqlite_result_sets(sql.as_str(), values, !force_writer)
+                    .positional_result_sets(sql.as_str(), values, !force_writer)
                     .await?
             }
             Source::Transaction(transaction) => {
-                transaction.sqlite_result_sets(sql.as_str(), values).await?
+                transaction
+                    .positional_result_sets(sql.as_str(), values)
+                    .await?
             }
         };
         Ok(sets
             .into_iter()
             .map(|(result, rows)| ResultSet {
-                result: sqlite_result(result),
+                result: positional_result(result),
                 rows,
             })
             .collect())
     }
 
-    fn cursor_native_sqlite(self) -> DatabaseCursor<'a, Row> {
+    fn cursor_native_positional(self) -> DatabaseCursor<'a, Row> {
         Box::pin(async_stream::try_stream! {
-            let (mut source, sql, parameters, force_writer) = self.into_native_sqlite_parts()?;
-            let values = parameters.sqlite_bindings();
+            let (mut source, sql, parameters, force_writer) = self.into_native_positional_parts()?;
+            let values = parameters.positional_bindings();
             let mut cursor = match &mut source {
                 Source::Connection(connection) => connection.cursor_with_mode(sql.as_str(), values, force_writer),
                 Source::Transaction(transaction) => transaction.cursor(sql.as_str(), values),
@@ -865,11 +874,12 @@ impl<'a> TypedQuery<'a, Postgres> {
     }
 }
 
-fn sqlite_result(result: super::super::connection::StatementResult) -> QueryResult {
+fn positional_result(result: super::super::connection::StatementResult) -> QueryResult {
     QueryResult {
         rows_affected: result.affected,
         last_insert_id: match result.insert_id {
             Value::Integer(id) => Some(LastInsertId::Signed(id)),
+            Value::Unsigned(id) => Some(LastInsertId::Unsigned(id)),
             _ => None,
         },
     }

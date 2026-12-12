@@ -30,6 +30,10 @@ impl MissingDatabase {
             return (source.code() == Some(&tokio_postgres::error::SqlState::INVALID_CATALOG_NAME))
                 .then_some(Self::Postgres);
         }
+        if let DatabaseError::Mysql { source, .. } = error {
+            return matches!(source, mysql_async::Error::Server(error) if error.code == 1049)
+                .then_some(Self::Mysql);
+        }
         let DatabaseError::Driver { source, .. } = error else {
             return None;
         };
@@ -72,7 +76,7 @@ impl MissingDatabase {
                     _ => None,
                 });
             }
-            (Self::Mysql, Pool::Mysql(_)) => "create database if not exists",
+            (Self::Mysql, Pool::Mysql(_) | Pool::NativeMysql(_)) => "create database if not exists",
             (Self::Postgres, Pool::Postgres(..) | Pool::NativePostgres(_))
                 if connection.get_database_name() != "postgres" =>
             {
@@ -146,23 +150,28 @@ async fn create_sqlite_database(path: PathBuf) -> DatabaseResult<()> {
 }
 
 async fn create_mysql_database(generation: &PoolGeneration, sql: &str) -> DatabaseResult<()> {
-    let (Pool::Mysql(pools), Some(credentials)) =
-        (&generation.writer, generation.schema_credentials.as_ref())
-    else {
+    let Some(credentials) = generation.schema_credentials.as_ref() else {
         return Err(DatabaseError::UnsupportedSchema(
             "creating a missing MySQL database",
         ));
     };
     // Pool::acquire reports the last endpoint's error when every attempt fails.
-    let pool = pools.last().expect("configured MySQL write pools");
-    let selected = pool.connect_options();
-    crate::database::mysql_native::create_database(
-        &selected,
-        credentials,
-        pool.options().get_acquire_timeout(),
-        sql,
-    )
-    .await
+    let (selected, timeout) = match &generation.writer {
+        Pool::Mysql(pools) => {
+            let pool = pools.last().expect("configured MySQL write pools");
+            (pool.connect_options(), pool.options().get_acquire_timeout())
+        }
+        Pool::NativeMysql(pools) => {
+            let pool = pools.last().expect("configured MySQL write pools");
+            (pool.connect_options(), pool.timeout())
+        }
+        _ => {
+            return Err(DatabaseError::UnsupportedSchema(
+                "creating a missing MySQL database",
+            ));
+        }
+    };
+    crate::database::mysql_native::create_database(&selected, credentials, timeout, sql).await
 }
 
 #[cfg(test)]

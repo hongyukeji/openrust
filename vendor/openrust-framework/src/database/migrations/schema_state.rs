@@ -157,6 +157,24 @@ impl<'a> SchemaState<'a> {
         credentials: &'a SchemaCredentials,
         mariadb: bool,
     ) -> DatabaseResult<Self> {
+        if let Pool::NativeMysql(pools) = pool {
+            let (last, others) = pools.split_last().expect("configured MySQL pools");
+            for pool in others {
+                if pool.acquire().await.is_ok() {
+                    return Ok(Self {
+                        options: pool.connect_options(),
+                        credentials,
+                        mariadb,
+                    });
+                }
+            }
+            last.acquire().await?;
+            return Ok(Self {
+                options: last.connect_options(),
+                credentials,
+                mariadb,
+            });
+        }
         let Pool::Mysql(pools) = pool else {
             return Err(UNSUPPORTED);
         };

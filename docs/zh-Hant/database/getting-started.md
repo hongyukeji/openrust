@@ -12,6 +12,8 @@ SQLite 預設透過 `rusqlite` 執行框架查詢、交易和遷移。使用 `Ty
 
 MySQL 使用 `DB_CONNECTION=mysql`，並設定 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。應用程式透過 `DB_URL` 設定連線的 `url`，由它提供驅動及連線憑證。MySQL 要求 TLS。可用 `MYSQL_ATTR_SSL_CA` 啟用憑證及主機名稱驗證，也可在連線設定中指定 `ssl_mode` 和 `ssl_ca`。 `verify_identity` 驗證憑證鏈及伺服器名稱。`verify_ca` 驗證憑證鏈。
 
+在應用程式中設定 `DB_MYSQL_NATIVE_DRIVER=true`，或在 MySQL、MariaDB 的具名連線中設定 `native_driver=true`，即可在使用 `required` 或 `verify_identity` TLS 的 TCP 連線上透過 `mysql_async` 執行框架查詢和交易。透過 `TypedConnection<MySql>` 直接呼叫 SQLx 時，請使用 `native_driver=false` 的連線。使用 `verify_ca`、Unix 通訊端或受管理資料庫測試槽的連線仍使用 SQLx。
+
 ### MariaDB {#mariadb}
 
 設定 `DB_CONNECTION=mariadb`，主機、資料庫、憑證及 TLS 設定與 MySQL 相同。透過 `DB_URL` 設定時使用 `mariadb://`。若要驗證伺服器憑證及名稱，請將 `MYSQL_ATTR_SSL_CA` 指向伺服器 CA 憑證，並讓 `DB_HOST` 使用憑證所涵蓋的名稱或位址。

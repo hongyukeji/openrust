@@ -58,6 +58,7 @@ pub(super) enum Pool {
     Sqlite(SqlitePool),
     NativeSqlite(super::sqlite_native::Pool),
     Mysql(Arc<[MySqlPool]>),
+    NativeMysql(Arc<[super::mysql_native::Pool]>),
     Postgres(PgPool, bool),
     NativePostgres(super::postgres_native::Pool),
     SqlServer(super::sql_server::Pool),
@@ -134,6 +135,7 @@ pub(super) enum PhysicalConnection {
     Sqlite(Lease<Sqlite>),
     NativeSqlite(Box<super::sqlite_native::Lease>),
     Mysql(Lease<MySql>),
+    NativeMysql(Box<super::mysql_native::Lease>),
     Postgres(Lease<Postgres>, bool),
     NativePostgres(Box<super::postgres_native::Lease>),
     SqlServer(Box<super::sql_server::Lease>),
@@ -258,6 +260,7 @@ impl Pool {
             Self::NativePostgres(pool) => pool.retire(),
             Self::SqlServer(pool) => pool.retire(),
             Self::Mysql(pools) => pools.iter().for_each(retire),
+            Self::NativeMysql(pools) => pools.iter().for_each(super::mysql_native::Pool::retire),
         }
     }
 
@@ -282,6 +285,17 @@ impl Pool {
                 .map(Lease::new)
                 .map(PhysicalConnection::Mysql)
                 .map_err(DatabaseError::driver("connect")),
+            Self::NativeMysql(pools) => {
+                let (last, alternatives) = pools.split_last().expect("至少配置了一个写库池");
+                for pool in alternatives {
+                    if let Ok(lease) = Box::pin(pool.acquire()).await {
+                        return Ok(PhysicalConnection::NativeMysql(Box::new(lease)));
+                    }
+                }
+                Ok(PhysicalConnection::NativeMysql(Box::new(
+                    Box::pin(last.acquire()).await?,
+                )))
+            }
         }
     }
 }
@@ -628,6 +642,7 @@ macro_rules! query {
                 $map(result, $sqlite_map)
             }
             Self::NativeSqlite(lease) => Box::pin(lease.$method($sql, $bindings)).await,
+            Self::NativeMysql(lease) => Box::pin(lease.$method($sql, $bindings)).await,
             Self::Mysql(lease) => {
                 let result =
                     execute_query!(lease, $sql, $bindings, mysql, $method, $operation, true);
@@ -703,7 +718,8 @@ impl PhysicalConnection {
         if matches!(self, Self::Postgres(..) | Self::NativePostgres(_)) {
             return bindings.prepare_postgres(sql);
         }
-        let prepared = bindings.prepare(sql, matches!(self, Self::Mysql(_)))?;
+        let prepared =
+            bindings.prepare(sql, matches!(self, Self::Mysql(_) | Self::NativeMysql(_)))?;
         Ok(if matches!(self, Self::SqlServer(_)) {
             prepared.sql_server()
         } else {
@@ -720,6 +736,7 @@ impl PhysicalConnection {
             Self::Sqlite(lease) => lease.control(operation, command).await,
             Self::NativeSqlite(lease) => Box::pin(lease.control(command)).await,
             Self::Mysql(lease) => lease.control(operation, command).await,
+            Self::NativeMysql(lease) => Box::pin(lease.control(command)).await,
             Self::Postgres(lease, _) => lease.control(operation, command).await,
             Self::NativePostgres(lease) => Box::pin(lease.control(command)).await,
             Self::SqlServer(lease) => Box::pin(lease.control(command)).await,
@@ -731,6 +748,7 @@ impl PhysicalConnection {
             Self::Sqlite(lease) => lease.retire = retire,
             Self::NativeSqlite(lease) => lease.retire = retire,
             Self::Mysql(lease) => lease.retire = retire,
+            Self::NativeMysql(lease) => lease.retire = retire,
             Self::Postgres(lease, _) => lease.retire = retire,
             Self::NativePostgres(lease) => lease.retire = retire,
             Self::SqlServer(lease) => lease.retire = retire,
@@ -753,6 +771,7 @@ impl PhysicalConnection {
                     > 0
             }
             Self::NativePostgres(lease) => lease.depth > 0,
+            Self::NativeMysql(lease) => lease.depth > 0,
             Self::SqlServer(lease) => lease.depth > 0,
         }
     }
@@ -762,6 +781,7 @@ impl PhysicalConnection {
             Self::Sqlite(lease) => lease.dirty,
             Self::NativeSqlite(lease) => lease.dirty,
             Self::Mysql(lease) => lease.dirty,
+            Self::NativeMysql(lease) => lease.dirty,
             Self::Postgres(lease, _) => lease.dirty,
             Self::NativePostgres(lease) => lease.dirty,
             Self::SqlServer(lease) => lease.dirty,
@@ -834,6 +854,9 @@ impl PhysicalConnection {
             ))),
             Self::NativeSqlite(lease) => Either::Right(Either::Right(Either::Right(Either::Left(
                 lease.cursor(sql, bindings, resumable),
+            )))),
+            Self::NativeMysql(lease) => Either::Right(Either::Right(Either::Right(Either::Right(
+                lease.cursor(sql, bindings),
             )))),
             Self::SqlServer(lease) => Either::Right(Either::Right(Either::Right(Either::Right(
                 Box::pin(lease.cursor(sql, bindings)) as super::DatabaseCursor<'_, Row>,
@@ -973,6 +996,10 @@ impl PhysicalConnection {
         sql: &str,
         bindings: &[Value],
     ) -> DatabaseResult<Vec<String>> {
+        if let Self::NativeMysql(lease) = self {
+            let prepared = Bindings::from(bindings).prepare(sql, true)?;
+            return Box::pin(lease.column_names(&prepared.sql)).await;
+        }
         let Self::Mysql(lease) = self else {
             return Err(DatabaseError::InvalidQuery("需要 MySQL 投影元数据"));
         };
@@ -1011,11 +1038,26 @@ impl PhysicalConnection {
         }
     }
 
-    pub(super) async fn sqlite_projection_names(
+    pub(super) async fn positional_projection_names(
         &mut self,
         sql: &str,
         bindings: Bindings<'_>,
     ) -> DatabaseResult<Vec<String>> {
+        if let Self::NativeMysql(lease) = self {
+            let prepared = bindings.prepare(sql, true)?;
+            return Box::pin(lease.column_names(&prepared.sql)).await;
+        }
+        if let Self::Mysql(lease) = self {
+            let prepared = bindings.prepare(sql, true)?;
+            let sql = prepared.sql.as_ref();
+            let values = prepared.values();
+            let statement = prepare_query!(lease, sql, values);
+            return Ok(statement
+                .columns()
+                .iter()
+                .map(|column| sqlx::Column::name(column).to_owned())
+                .collect());
+        }
         let prepared = bindings.prepare(sql, false)?;
         match self {
             Self::NativeSqlite(lease) => lease.column_names(&prepared.sql).await,
@@ -1033,11 +1075,18 @@ impl PhysicalConnection {
         }
     }
 
-    pub(super) async fn sqlite_result_sets(
+    pub(super) async fn positional_result_sets(
         &mut self,
         sql: &str,
         bindings: Bindings<'_>,
     ) -> DatabaseResult<Vec<(StatementResult, Vec<Row>)>> {
+        if let Self::NativeMysql(lease) = self {
+            let prepared = bindings.prepare(sql, true)?;
+            return Box::pin(lease.result_sets(&prepared.sql, prepared.values())).await;
+        }
+        if let Self::Mysql(lease) = self {
+            return mysql_result_sets(lease, bindings.prepare(sql, true)?).await;
+        }
         let prepared = bindings.prepare(sql, false)?;
         let sql = prepared.sql.as_ref();
         let values = prepared.values();
@@ -1106,32 +1155,25 @@ impl PhysicalConnection {
             let prepared = bindings.into().prepare(sql, false)?.sql_server();
             return Box::pin(lease.select(&prepared.sql, prepared.values())).await;
         }
+        if let Self::NativeMysql(lease) = self {
+            let prepared = bindings.into().prepare(sql, true)?;
+            return Ok(
+                Box::pin(lease.result_sets(&prepared.sql, prepared.values()))
+                    .await?
+                    .into_iter()
+                    .map(|(_, rows)| rows)
+                    .collect(),
+            );
+        }
         let Self::Mysql(lease) = self else {
             return Err(DatabaseError::UnsupportedOperation("selectResultSets"));
         };
         let prepared = bindings.into().prepare(sql, true)?;
-        let sql = prepared.sql.as_ref();
-        let bindings = prepared.values();
-        let statement = prepare_query!(lease, sql, bindings);
-        let query = bind!(statement.query(), bindings, Ok::<u64, DatabaseError>);
-        lease.start()?;
-        let mut sets = Vec::new();
-        let mut rows = Vec::new();
-        let result = {
-            let mut packets = (&mut *lease.connection).fetch_many(query);
-            loop {
-                match packets.try_next().await {
-                    Ok(Some(sqlx::Either::Right(row))) => rows.push(value::mysql(row)?),
-                    // Both row-set delimiters and MySQL's final CALL status produce a PDO rowset.
-                    Ok(Some(sqlx::Either::Left(_))) => sets.push(std::mem::take(&mut rows)),
-                    Ok(None) => break Ok(sets),
-                    Err(error) => break Err(error),
-                }
-            }
-        };
-        lease
-            .finish(result)
-            .map_err(DatabaseError::driver("select result sets"))
+        Ok(mysql_result_sets(lease, prepared)
+            .await?
+            .into_iter()
+            .map(|(_, rows)| rows)
+            .collect())
     }
 
     pub(super) async fn affecting_statement<'a>(
@@ -1192,11 +1234,49 @@ impl PhysicalConnection {
             Self::Sqlite(lease) => execute(lease, sql).await,
             Self::NativeSqlite(lease) => Box::pin(lease.raw(sql)).await,
             Self::Mysql(lease) => execute(lease, sql).await,
+            Self::NativeMysql(lease) => Box::pin(lease.raw(sql)).await,
             Self::Postgres(lease, _) => execute(lease, sql).await,
             Self::NativePostgres(lease) => Box::pin(lease.raw(sql)).await,
             Self::SqlServer(lease) => Box::pin(lease.raw(sql)).await,
         }
     }
+}
+
+async fn mysql_result_sets(
+    lease: &mut Lease<MySql>,
+    prepared: PreparedBindings<'_>,
+) -> DatabaseResult<Vec<(StatementResult, Vec<Row>)>> {
+    let sql = prepared.sql.as_ref();
+    let bindings = prepared.values();
+    let statement = prepare_query!(lease, sql, bindings);
+    let query = bind!(statement.query(), bindings, Ok::<u64, DatabaseError>);
+    lease.start()?;
+    let mut sets = Vec::new();
+    let mut rows = Vec::new();
+    let result = {
+        let mut packets = (&mut *lease.connection).fetch_many(query);
+        loop {
+            match packets.try_next().await {
+                Ok(Some(sqlx::Either::Right(row))) => rows.push(value::mysql(row)?),
+                Ok(Some(sqlx::Either::Left(result))) => sets.push((
+                    StatementResult {
+                        affected: result.rows_affected(),
+                        insert_id: if result.last_insert_id() == 0 {
+                            Value::Null
+                        } else {
+                            Value::Unsigned(result.last_insert_id())
+                        },
+                    },
+                    std::mem::take(&mut rows),
+                )),
+                Ok(None) => break Ok(sets),
+                Err(error) => break Err(error),
+            }
+        }
+    };
+    lease
+        .finish(result)
+        .map_err(DatabaseError::driver("select result sets"))
 }
 
 async fn declare_postgres_cursor(
@@ -1330,10 +1410,13 @@ macro_rules! observed_query {
 }
 
 impl Connection {
-    pub(super) fn uses_native_sqlite(&self) -> bool {
+    pub(super) fn uses_native_positional(&self) -> bool {
         self.pools.generation().is_ok_and(|pools| {
-            matches!(pools.writer, Pool::NativeSqlite(_))
-                || matches!(pools.reader, Some(Pool::NativeSqlite(_)))
+            matches!(pools.writer, Pool::NativeSqlite(_) | Pool::NativeMysql(_))
+                || matches!(
+                    pools.reader,
+                    Some(Pool::NativeSqlite(_) | Pool::NativeMysql(_))
+                )
         })
     }
 
@@ -2167,7 +2250,7 @@ impl Connection {
         )
     }
 
-    pub(super) async fn sqlite_projection_names<'a>(
+    pub(super) async fn positional_projection_names<'a>(
         &self,
         sql: &str,
         bindings: Bindings<'a>,
@@ -2178,14 +2261,14 @@ impl Connection {
             sql,
             bindings,
             read,
-            |physical, values| physical.sqlite_projection_names(sql, values),
+            |physical, values| physical.positional_projection_names(sql, values),
             Vec::new(),
             || (),
             |_| ()
         )
     }
 
-    pub(super) async fn sqlite_query_result<'a>(
+    pub(super) async fn positional_query_result<'a>(
         &self,
         sql: &str,
         bindings: Bindings<'a>,
@@ -2205,7 +2288,7 @@ impl Connection {
         )
     }
 
-    pub(super) async fn sqlite_result_sets<'a>(
+    pub(super) async fn positional_result_sets<'a>(
         &self,
         sql: &str,
         bindings: Bindings<'a>,
@@ -2216,7 +2299,7 @@ impl Connection {
             sql,
             bindings,
             read,
-            |physical, values| physical.sqlite_result_sets(sql, values),
+            |physical, values| physical.positional_result_sets(sql, values),
             Vec::new(),
             || (),
             |_| ()

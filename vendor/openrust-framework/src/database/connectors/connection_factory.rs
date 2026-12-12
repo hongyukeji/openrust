@@ -150,10 +150,14 @@ fn resolve(
         .transpose()?;
     let prefix = write_options.string("prefix", "")?;
     let grammar = match &writer {
-        Pool::Mysql(_) if write_options.string("driver", "")? == "mariadb" => {
+        Pool::Mysql(_) | Pool::NativeMysql(_)
+            if write_options.string("driver", "")? == "mariadb" =>
+        {
             Grammar::mariadb(prefix)
         }
-        Pool::Mysql(_) => Grammar::mysql(prefix, write_options.boolean("use_upsert_alias", false)?),
+        Pool::Mysql(_) | Pool::NativeMysql(_) => {
+            Grammar::mysql(prefix, write_options.boolean("use_upsert_alias", false)?)
+        }
         Pool::Sqlite(_) | Pool::NativeSqlite(_) => Grammar::sqlite(prefix),
         Pool::Postgres(..) | Pool::NativePostgres(_) => Grammar::postgres(prefix)
             .with_truncate_cascade(write_options.boolean("cascade_on_truncate", true)?),
@@ -174,7 +178,7 @@ fn resolve(
         Ok((!value.is_empty()).then(|| value.to_owned()))
     };
     let table_options = match &writer {
-        Pool::Mysql(_) => TableOptions {
+        Pool::Mysql(_) | Pool::NativeMysql(_) => TableOptions {
             charset: configured("charset")?,
             collation: configured("collation")?,
             engine: configured("engine")?,
@@ -187,10 +191,12 @@ fn resolve(
     };
     let schema_credentials = match (&writer, role) {
         (_, Some(QueryRole::Read)) => None,
-        (Pool::Mysql(_), _) => Some(super::super::migrations::SchemaCredentials {
-            password: write_options.string("password", "")?.to_owned(),
-            ssl_ca: mysql_ssl_ca(&write_options, root)?,
-        }),
+        (Pool::Mysql(_) | Pool::NativeMysql(_), _) => {
+            Some(super::super::migrations::SchemaCredentials {
+                password: write_options.string("password", "")?.to_owned(),
+                ssl_ca: mysql_ssl_ca(&write_options, root)?,
+            })
+        }
         (Pool::Postgres(..) | Pool::NativePostgres(_), _) => {
             Some(super::super::migrations::SchemaCredentials {
                 password: write_options.string("password", "")?.to_owned(),
@@ -234,7 +240,7 @@ fn resolve(
             let url = write_options.string("sqlite_url", "")?;
             !sqlite_read_only(url)
         }
-        Pool::Mysql(_) | Pool::Postgres(..) | Pool::NativePostgres(_) => {
+        Pool::Mysql(_) | Pool::NativeMysql(_) | Pool::Postgres(..) | Pool::NativePostgres(_) => {
             base.get("database").and_then(Value::as_str) == Some(database.as_str())
         }
         _ => false,
@@ -896,6 +902,37 @@ fn mysql(
     };
     let mut hosts = mysql_hosts(config)?;
     fastrand::shuffle(&mut hosts);
+    if config.boolean("native_driver", false)?
+        && mysql_test_owner.is_none()
+        && super::super::mysql_native::supports_native(&options)
+    {
+        let credentials = super::super::migrations::SchemaCredentials {
+            password: config.string("password", "")?.to_owned(),
+            ssl_ca: mysql_ssl_ca(config, root)?,
+        };
+        let found_rows = config.boolean("found_rows", false)?;
+        let mut pools = Vec::with_capacity(hosts.len());
+        for host in hosts {
+            let selected = options.clone().host(host);
+            let native = super::super::mysql_native::connect_options(&selected, &credentials)?
+                .db_name(selected.get_database())
+                .client_found_rows(found_rows)
+                .setup(
+                    std::iter::once("SET time_zone = '+00:00'".to_owned())
+                        .chain(std::iter::once(format!("SET SESSION sql_mode = '{mode}'")))
+                        .chain(init_sql.iter().cloned())
+                        .collect::<Vec<_>>(),
+                );
+            pools.push(super::super::mysql_native::Pool::new(
+                native.into(),
+                selected,
+                max,
+                timeout,
+                lifetime,
+            ));
+        }
+        return Ok((database.to_owned(), Pool::NativeMysql(pools.into())));
+    }
     let pools = hosts
         .into_iter()
         .map(|host| {

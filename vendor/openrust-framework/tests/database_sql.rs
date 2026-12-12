@@ -529,6 +529,112 @@ async fn sqlite_connection_applies_url_and_default_pragmas() {
 }
 
 #[tokio::test]
+async fn native_mysql_queries_and_transactions_use_the_selected_pool() {
+    let Ok(url) = std::env::var("TEST_MYSQL_NATIVE_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL_NATIVE").is_none());
+        return;
+    };
+    let root = Root::new();
+    let databases = manager(
+        &root,
+        json!({
+            "default": "main",
+            "connections": {
+                "main": { "url": url, "native_driver": true, "max_connections": 1 },
+            "compat": { "url": url, "native_driver": false },
+            "mixed": { "url": url, "native_driver": true, "read": { "native_driver": false } }
+            }
+        }),
+    );
+    let connection = databases.connection(None).unwrap();
+    assert!(connection.typed::<sqlx::MySql>().is_err());
+    assert!(
+        databases
+            .connection(Some("compat"))
+            .unwrap()
+            .typed::<sqlx::MySql>()
+            .is_ok()
+    );
+
+    connection
+        .unprepared(
+            "CREATE TABLE native_pool_probe (id BIGINT UNSIGNED PRIMARY KEY, title VARCHAR(64))",
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        connection
+            .query("INSERT INTO native_pool_probe VALUES (?, ?)")
+            .bind(u64::MAX)
+            .bind("已提交")
+            .insert()
+            .await
+            .unwrap()
+            .rows_affected(),
+        1
+    );
+    let mut transaction = connection.begin_transaction().await.unwrap();
+    transaction.begin_transaction().await.unwrap();
+    transaction
+        .query("INSERT INTO native_pool_probe VALUES (?, ?)")
+        .bind(42_u64)
+        .bind("撤销")
+        .insert()
+        .await
+        .unwrap();
+    transaction.roll_back(Some(1)).await.unwrap();
+    transaction.commit().await.unwrap();
+    let rows = connection
+        .query("SELECT id FROM native_pool_probe ORDER BY id")
+        .cursor()
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].try_get::<u64>("id").unwrap(), u64::MAX);
+    let mixed = databases.connection(Some("mixed")).unwrap();
+    let sets = mixed
+        .query("SELECT title FROM native_pool_probe WHERE id = ?")
+        .bind(u64::MAX)
+        .select_result_sets()
+        .await
+        .unwrap();
+    assert_eq!(sets.len(), 1);
+    assert_eq!(
+        sets[0].rows[0].try_get::<String>("title").unwrap(),
+        "已提交"
+    );
+    let before = connection
+        .query("SELECT CONNECTION_ID()")
+        .scalar::<u64>()
+        .await
+        .unwrap();
+    assert!(
+        tokio::time::timeout(
+            Duration::from_millis(100),
+            connection.query("SELECT SLEEP(2)").scalar::<i32>()
+        )
+        .await
+        .is_err()
+    );
+    let after = connection
+        .query("SELECT CONNECTION_ID()")
+        .scalar::<u64>()
+        .await
+        .unwrap();
+    assert_ne!(before, after);
+    assert_eq!(
+        connection
+            .query("SELECT title FROM native_pool_probe")
+            .scalar::<String>()
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("已提交")
+    );
+}
+
+#[tokio::test]
 async fn real_mysql_executes_prepared_queries_and_retires_cancelled_connections() {
     let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
         assert!(

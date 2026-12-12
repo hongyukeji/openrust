@@ -1,0 +1,253 @@
+use std::{
+    sync::{Arc, Mutex, Once, Weak},
+    time::{Duration, Instant},
+};
+
+use mysql_async::{Conn, Opts, prelude::Queryable as _};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+
+use super::{connect, error};
+use crate::database::{
+    DatabaseError, DatabaseResult,
+    connection::TransactionCommand,
+    connection_pools::{CHECKOUT_PING_TIMEOUT, PoolLifetime},
+};
+
+#[derive(Clone)]
+pub(in crate::database) struct Pool(Arc<PoolState>);
+
+struct PoolState {
+    options: Opts,
+    selected: Arc<sqlx::mysql::MySqlConnectOptions>,
+    permits: Arc<Semaphore>,
+    idle: Mutex<Vec<Idle>>,
+    timeout: Duration,
+    lifetime: PoolLifetime,
+    reaper: Once,
+}
+
+struct Session {
+    connection: Conn,
+    created_at: Instant,
+}
+
+struct Idle {
+    session: Session,
+    idle_since: Instant,
+}
+
+impl Idle {
+    fn expired(&self, now: Instant, lifetime: PoolLifetime) -> bool {
+        lifetime
+            .idle_timeout
+            .is_some_and(|limit| now.duration_since(self.idle_since) >= limit)
+            || lifetime
+                .max_lifetime
+                .is_some_and(|limit| now.duration_since(self.session.created_at) >= limit)
+    }
+}
+
+impl Pool {
+    pub(in crate::database) fn new(
+        options: Opts,
+        selected: sqlx::mysql::MySqlConnectOptions,
+        max_connections: u32,
+        timeout: Duration,
+        lifetime: PoolLifetime,
+    ) -> Self {
+        Self(Arc::new(PoolState {
+            options,
+            selected: Arc::new(selected),
+            permits: Arc::new(Semaphore::new(max_connections as usize)),
+            idle: Mutex::default(),
+            timeout,
+            lifetime,
+            reaper: Once::new(),
+        }))
+    }
+
+    pub(in crate::database) fn connect_options(&self) -> Arc<sqlx::mysql::MySqlConnectOptions> {
+        self.0.selected.clone()
+    }
+
+    pub(in crate::database) fn timeout(&self) -> Duration {
+        self.0.timeout
+    }
+
+    pub(in crate::database) fn retire(&self) {
+        self.0.permits.close();
+        self.0
+            .idle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+    }
+
+    pub(in crate::database) async fn acquire(&self) -> DatabaseResult<Lease> {
+        self.0.reaper.call_once(|| {
+            if let Some(limit) = [self.0.lifetime.idle_timeout, self.0.lifetime.max_lifetime]
+                .into_iter()
+                .flatten()
+                .min()
+            {
+                let interval =
+                    (limit / 2).clamp(Duration::from_millis(500), Duration::from_secs(30));
+                tokio::spawn(reap_idle(Arc::downgrade(&self.0), interval));
+            }
+        });
+        tokio::time::timeout(self.0.timeout, async {
+            let permit = self
+                .0
+                .permits
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolClosed))?;
+            let session = loop {
+                let idle = self
+                    .0
+                    .idle
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .pop();
+                let Some(mut idle) = idle else {
+                    let connection = connect(self.0.options.clone())
+                        .await
+                        .map_err(error("connect"))?;
+                    break Session {
+                        connection,
+                        created_at: Instant::now(),
+                    };
+                };
+                if !idle.expired(Instant::now(), self.0.lifetime)
+                    && tokio::time::timeout(CHECKOUT_PING_TIMEOUT, idle.session.connection.ping())
+                        .await
+                        .is_ok_and(|result| result.is_ok())
+                {
+                    break idle.session;
+                }
+            };
+            if self.0.permits.is_closed() {
+                return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+            }
+            Ok(Lease {
+                session: Some(session),
+                pool: self.clone(),
+                _permit: permit,
+                dirty: false,
+                retire: false,
+                depth: 0,
+            })
+        })
+        .await
+        .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolTimedOut))?
+    }
+}
+
+async fn reap_idle(pool: Weak<PoolState>, interval: Duration) {
+    loop {
+        tokio::time::sleep(interval).await;
+        let Some(pool) = pool.upgrade() else { break };
+        if pool.permits.is_closed() {
+            break;
+        }
+        let now = Instant::now();
+        pool.idle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|idle| !idle.expired(now, pool.lifetime));
+    }
+}
+
+pub(in crate::database) struct Lease {
+    session: Option<Session>,
+    pool: Pool,
+    _permit: OwnedSemaphorePermit,
+    pub(in crate::database) dirty: bool,
+    pub(in crate::database) retire: bool,
+    pub(in crate::database) depth: usize,
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        if self.dirty || self.retire || self.depth != 0 {
+            return;
+        }
+        let mut idle = self
+            .pool
+            .0
+            .idle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !self.pool.0.permits.is_closed()
+            && let Some(session) = self.session.take()
+        {
+            idle.push(Idle {
+                session,
+                idle_since: Instant::now(),
+            });
+        }
+    }
+}
+
+impl Lease {
+    pub(super) fn start(&mut self) -> DatabaseResult<&mut Conn> {
+        if self.dirty {
+            return Err(DatabaseError::TransactionInterrupted);
+        }
+        self.dirty = true;
+        Ok(&mut self.session.as_mut().expect("连接租约持有会话").connection)
+    }
+
+    pub(super) fn finish<T>(
+        &mut self,
+        operation: &'static str,
+        result: mysql_async::Result<T>,
+    ) -> DatabaseResult<T> {
+        self.dirty = result.as_ref().err().is_some_and(|source| {
+            source.is_fatal()
+                || matches!(source, mysql_async::Error::Server(error)
+                    if matches!(error.code, 1053 | 1927 | 2006 | 2013)
+                        || (self.depth != 0 && error.code == 1213))
+        });
+        result.map_err(error(operation))
+    }
+
+    pub(in crate::database) async fn raw(&mut self, sql: &str) -> DatabaseResult<bool> {
+        let result = self.start()?.query_drop(sql).await;
+        self.finish("execute", result).map(|()| true)
+    }
+
+    pub(in crate::database) async fn control(
+        &mut self,
+        command: TransactionCommand,
+    ) -> DatabaseResult<()> {
+        let sql = match (command, self.depth) {
+            (TransactionCommand::Begin, 0) => "START TRANSACTION".into(),
+            (TransactionCommand::Begin, depth) => format!("SAVEPOINT framework_savepoint_{depth}"),
+            (TransactionCommand::Commit | TransactionCommand::RollBack, 0) => return Ok(()),
+            (TransactionCommand::Commit, 1) => "COMMIT".into(),
+            (TransactionCommand::RollBack, 1) => "ROLLBACK".into(),
+            (TransactionCommand::Commit, depth) => {
+                format!("RELEASE SAVEPOINT framework_savepoint_{}", depth - 1)
+            }
+            (TransactionCommand::RollBack, depth) => {
+                let name = format!("framework_savepoint_{}", depth - 1);
+                self.raw(&format!("ROLLBACK TO SAVEPOINT {name}")).await?;
+                format!("RELEASE SAVEPOINT {name}")
+            }
+            (TransactionCommand::BeginImmediate, _) => {
+                return Err(DatabaseError::UnsupportedOperation(
+                    "MySQL immediate transaction",
+                ));
+            }
+        };
+        self.raw(&sql).await?;
+        if matches!(command, TransactionCommand::Begin) {
+            self.depth += 1;
+        } else {
+            self.depth -= 1;
+        }
+        Ok(())
+    }
+}

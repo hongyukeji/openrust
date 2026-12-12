@@ -194,6 +194,7 @@ fn mysql_connection(
     Ok(json!({
         "driver": driver,
         "url": url,
+        "native_driver": get(env, "DB_MYSQL_NATIVE_DRIVER", false)?,
         "host": get(env, "DB_HOST", "127.0.0.1")?,
         "port": get(env, "DB_PORT", 3306)?,
         "database": database,

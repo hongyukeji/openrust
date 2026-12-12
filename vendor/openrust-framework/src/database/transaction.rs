@@ -115,6 +115,9 @@ pub(super) fn mysql_deadlock(error: &sqlx::Error) -> bool {
 }
 
 fn concurrency_error(error: &DatabaseError) -> bool {
+    if let DatabaseError::Mysql { source, .. } = error {
+        return matches!(source, mysql_async::Error::Server(error) if matches!(error.code, 1205 | 1213) || error.state == "40001");
+    }
     if let DatabaseError::Sqlite { source, .. } = error {
         return matches!(
             source.sqlite_error_code(),
@@ -858,7 +861,9 @@ impl Transaction {
                     active.close();
                 }
             }
-            if matches!(&error, DatabaseError::Driver { source, .. } if mysql_deadlock(source)) {
+            if matches!(&error, DatabaseError::Driver { source, .. } if mysql_deadlock(source))
+                || matches!(&error, DatabaseError::Mysql { source: mysql_async::Error::Server(source), .. } if source.code == 1213)
+            {
                 self.session.callbacks.rollback(0).await?;
             } else {
                 self.session.callbacks.discard_after(0);
@@ -1056,7 +1061,7 @@ impl Transaction {
         )
     }
 
-    pub(super) async fn sqlite_projection_names<'a>(
+    pub(super) async fn positional_projection_names<'a>(
         &mut self,
         sql: &str,
         bindings: Bindings<'a>,
@@ -1065,14 +1070,14 @@ impl Transaction {
             self,
             sql,
             bindings,
-            sqlite_projection_names,
+            positional_projection_names,
             Vec::new(),
             || (),
             |_| ()
         )
     }
 
-    pub(super) async fn sqlite_query_result<'a>(
+    pub(super) async fn positional_query_result<'a>(
         &mut self,
         sql: &str,
         bindings: Bindings<'a>,
@@ -1091,7 +1096,7 @@ impl Transaction {
         )
     }
 
-    pub(super) async fn sqlite_result_sets<'a>(
+    pub(super) async fn positional_result_sets<'a>(
         &mut self,
         sql: &str,
         bindings: Bindings<'a>,
@@ -1100,7 +1105,7 @@ impl Transaction {
             self,
             sql,
             bindings,
-            sqlite_result_sets,
+            positional_result_sets,
             Vec::new(),
             || (),
             |_| ()

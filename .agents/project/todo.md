@@ -91,6 +91,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **SQLite 游标取消与事务回收**。两种驱动均验证提前释放游标和放弃事务后保留已提交的内存数据库数据，并回滚未提交写入。 [验收记录](audits/laravel-rust-v030-delta.md#sqlite-游标取消与事务回收)
 - [x] **SQLite 默认原生驱动**。实际 HTTP、Artisan、迁移账本及类型化 SQLx 兼容入口通过验收，三语升级指南已验证。 [验收记录](audits/laravel-rust-v030-delta.md#sqlite-默认原生驱动)
 - [x] **MySQL 和 MariaDB 缺库创建**。实际 Artisan 验证 TLS、确认、权限拒绝、迁移账本及已有库保留。 [验收记录](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-缺库创建)
+- [x] **MySQL 和 MariaDB 原生连接池的显式启用**。两种数据库真实验证查询、事务、取消重连、混合驱动和 Artisan。默认驱动、托管测试库与其余 TLS 选项继续验收。 [验收记录](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-原生连接池)
 - [x] **PostgreSQL 预备语句配置优先级**。真实 PostgreSQL 核对 URL 配置、具名缓存、原生无名执行和模拟语句，PgBouncer 回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-预备语句配置优先级)
 - [x] **PostgreSQL 多义绑定和 MariaDB 空向量**。PostgreSQL 实测枚举、citext、CHAR、JSON、JSONB 和向量。MariaDB 实测具体值与 NULL 共用预备语句。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-多义绑定和-mariadb-空向量)
 - [x] **PostgreSQL 查询模板的 UUID 和 INET 字符串绑定**。普通 SQLx 与无缓存原生连接已通过实际查询、事务游标、NULL 和无效地址验收。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-uuid-和-inet-字符串绑定)

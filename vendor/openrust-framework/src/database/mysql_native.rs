@@ -6,7 +6,20 @@ use sqlx::{
     mysql::{MySqlConnectOptions, MySqlConnection, MySqlSslMode},
 };
 
-use super::{DatabaseError, DatabaseResult, migrations::SchemaCredentials};
+use super::{DatabaseError, DatabaseResult, Row, Value, migrations::SchemaCredentials};
+
+mod pool;
+pub(super) use pool::{Lease, Pool};
+mod query;
+pub(super) use query::{cursor_kind, decode};
+
+pub(super) fn supports_native(selected: &MySqlConnectOptions) -> bool {
+    selected.get_socket().is_none()
+        && matches!(
+            selected.get_ssl_mode(),
+            MySqlSslMode::Required | MySqlSslMode::VerifyIdentity
+        )
+}
 
 pub(super) async fn create_database(
     selected: &MySqlConnectOptions,
@@ -15,16 +28,11 @@ pub(super) async fn create_database(
     sql: &str,
 ) -> DatabaseResult<()> {
     tokio::time::timeout(timeout, async {
-        if matches!(selected.get_ssl_mode(), MySqlSslMode::VerifyCa)
-            || selected.get_socket().is_some()
-        {
+        if !supports_native(selected) {
             return create_with_sqlx(selected, credentials, sql).await;
         }
         let options = connect_options(selected, credentials)?;
-        if rustls::crypto::CryptoProvider::get_default().is_none() {
-            let _ = rustls::crypto::ring::default_provider().install_default();
-        }
-        let mut session = Conn::new(options)
+        let mut session = connect(options.into())
             .await
             .map_err(error("connect without database"))?;
         session
@@ -36,7 +44,7 @@ pub(super) async fn create_database(
     .map_err(|_| DatabaseError::driver("create database")(sqlx::Error::PoolTimedOut))?
 }
 
-fn connect_options(
+pub(super) fn connect_options(
     selected: &MySqlConnectOptions,
     credentials: &SchemaCredentials,
 ) -> DatabaseResult<OptsBuilder> {
@@ -66,6 +74,13 @@ fn connect_options(
         .prefer_socket(false)
         .ssl_opts(Some(ssl))
         .init(vec![charset]))
+}
+
+async fn connect(options: mysql_async::Opts) -> mysql_async::Result<Conn> {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    Conn::new(options).await
 }
 
 async fn create_with_sqlx(
