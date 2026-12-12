@@ -459,6 +459,8 @@ WSL2 Linux x86_64、Rust 1.95.0。通过守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p openrust-framework --test config_section_replacement --test eloquent_models --no-run`。配置段四项通过，实际 SQLite HTTP 覆盖未绑定连接的模型保存纪元前时间、磁盘读取、批量插入和精度以下的脏值比较，Artisan 覆盖配置加载。Docker MySQL 8.4.13 和 MariaDB 11.8.10 的定向消费者均通过，各覆盖原生及 SQLx 驱动的模型保存、数据库读取及脏值比较。两项本地常规模型回归、三语文档构建和六项浏览器检查通过。MySQL 完整模型回归在 SQLx 下通过，原生驱动在无时间精度配置的回归用例中返回无符号生成主键，用例期望有符号整数，该项保持开放。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-precision-v030-`。
 
+实现及验收提交 `f3f42b464d8db073194648277740a2e1dc07e667` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
