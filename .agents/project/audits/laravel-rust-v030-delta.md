@@ -525,6 +525,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 实现及验收提交 `9ff13b46e1d974b0c059f23446cdea7d6e7a04ec` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 托管查询执行失败的诊断
+
+以 OpenRust `1ce21364e478a2799ea9348a4fab4e58c1fbf592` 为基点。固定上游的 `QueryError` 携带连接、驱动、SQL 与绑定诊断。OpenRust 的既有 `DatabaseResult` 保留四种驱动错误变体、底层 `source()` 及唯一约束判断，通过 `query_error()` 访问新增的查询诊断。错误文本保留执行摘要和带占位符的 SQL。驱动原文可从错误链读取，显式公开的值可从结构化绑定读取。原生与 SQLx 执行及游标使用同一套诊断表示。旧 `origin/v0.x` 的数据库会话使用 SeaORM 错误分类，未找到可复用的结构化查询诊断。三语升级指南记录了精确枚举模式需增加 `..`。统一成功查询与失败查询的完整观测元数据及非驱动错误上下文继续核对。 [固定上游故障诊断](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/diagnostics.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_query_template --test database_typed_eager --no-run`。15 次定向及模型回归通过。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 各实测原生和 SQLx 的事务重复键、底层错误、绑定遮盖和游标失败。另通过 SQLite 真实 HTTP、SQLite／MySQL／PostgreSQL 的完整类型化模型回归及 PostgreSQL 缓存语句恢复。模型测试按原生驱动返回的唯一约束类型和 MariaDB 的 upsert 行数修正。MariaDB 扩展运行完整模型回归时仍在 `first_or_create` 并发冲突的共享锁回读失败。服务端日志已确认重复插入、保存点回滚和后续 `LOCK IN SHARE MODE` 查询，原始错误码及恢复条件继续核对。三语文档构建及 12 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-error-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

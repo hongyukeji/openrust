@@ -495,6 +495,8 @@ SQLite、MySQL 以及 PostgreSQL 中無法宣告游標的陳述式（例如修�
 
 受管理查詢的 `bind` 在查詢診斷中記錄參數的 Rust 型別。`bind_visible` 還會記錄原始參數的 `Debug` 文字。敏感值使用 `bind`。
 
+受管理查詢傳回驅動程式錯誤時，可透過 `DatabaseError::query_error()` 讀取連線名稱、驅動程式、含預留位置的 SQL 和依序排列的參數診斷。明確公開的值可從 `QueryError::bindings` 讀取。錯誤文字會顯示連線名稱、驅動程式和 SQL。原始驅動程式錯誤仍可透過錯誤的 `source()` 讀取。
+
 SQLite 和 PostgreSQL 上的 `Query::insert_returning_id` 從單欄整數 `RETURNING` 讀取 ID。陳述式沒有傳回資料列時得到 `None`。MySQL 和 MariaDB 省略 `RETURNING`，由驅動程式讀取產生的自動遞增 ID。
 
 受管理的查詢可繫結 `u8`、`u16`、`u32`、`u64` 和 `usize` 無號參數。PostgreSQL 以 `bigint` 繫結這些型別與其型別化 `NULL`。PostgreSQL 和 SQLite 在執行查詢前拒絕超過 `i64::MAX` 的值。MySQL 和 MariaDB 接受完整的 `u64` 範圍。

@@ -564,10 +564,11 @@ where
             };
             let sql = self.sql.as_str();
             let bindings = diagnostic_bindings(self.report_positional, self.positional.as_deref(), &self.bindings);
+            let context = |error: DatabaseError| error.with_query(&connection, sql, bindings);
             let postgres_values = (DB::NAME == sqlx::Postgres::NAME).then_some(self.positional.as_deref()).flatten();
             let read = !self.force_writer;
             connection.run_before_executing(sql, bindings, transaction.as_deref_mut()).await?;
-            let arguments = self.arguments.map_err(DatabaseError::driver("bind typed cursor"))?;
+            let arguments = self.arguments.map_err(DatabaseError::driver("bind typed cursor")).map_err(context)?;
             if connection.pretending() {
                 if let Some(transaction) = transaction {
                     transaction.dispatch_query(sql, bindings, Duration::ZERO).await?;
@@ -579,7 +580,7 @@ where
 
             // 先声明监听任务，丢弃游标时先释放物理租约。
             let mut pending_notification = None;
-            let QueryLease { mut physical, generation, role, .. } = connection.acquire_query(read, transaction.as_deref()).await?;
+            let QueryLease { mut physical, generation, role, .. } = connection.acquire_query(read, transaction.as_deref()).await.map_err(context)?;
             physical.validate(sql, true)?;
             let started = Instant::now();
             if let QueryPhysical::Joined(lease) = &mut physical {
@@ -592,12 +593,12 @@ where
                 };
                 let cursor = match cursor_bindings {
                     Some(bindings) if matches!(&***lease, PhysicalConnection::Postgres(..)) =>
-                        PostgresCursor::declare(transaction, lease, sql, bindings).await?,
+                        PostgresCursor::declare(transaction, lease, sql, bindings).await.map_err(context)?,
                     _ => None,
                 };
                 if let Some(cursor) = cursor {
                     drop(physical);
-                    let mut rows = cursor.fetch_native().await?;
+                    let mut rows = cursor.fetch_native().await.map_err(context)?;
                     transaction.dispatch_query(sql, bindings, started.elapsed()).await?;
                     loop {
                         let last = rows.len() < BATCH_SIZE;
@@ -608,9 +609,9 @@ where
                         if last {
                             break;
                         }
-                        rows = cursor.fetch_native().await?;
+                        rows = cursor.fetch_native().await.map_err(context)?;
                     }
-                    cursor.close().await?;
+                    cursor.close().await.map_err(context)?;
                     return;
                 }
                 transaction.hold_cursor(lease);
@@ -664,7 +665,7 @@ where
                 Some(pending) => pending.finish().await,
                 None => Ok(()),
             };
-            result?;
+            result.map_err(context)?;
             dispatch?;
         })
     }
@@ -723,6 +724,7 @@ where
             self.positional.as_deref(),
             &self.bindings,
         );
+        let context = |error: DatabaseError| error.with_query(&connection, sql, bindings);
         let postgres_values = (DB::NAME == sqlx::Postgres::NAME)
             .then_some(self.positional.as_deref())
             .flatten();
@@ -732,7 +734,8 @@ where
 
         let mut arguments = self
             .arguments
-            .map_err(DatabaseError::driver("bind typed query"))?;
+            .map_err(DatabaseError::driver("bind typed query"))
+            .map_err(context)?;
         let read = matches!(access, Access::Read) && !self.force_writer;
         if connection.pretending() {
             if let Some(transaction) = transaction {
@@ -842,6 +845,7 @@ where
             },
         )
         .await
+        .map_err(context)
     }
 }
 

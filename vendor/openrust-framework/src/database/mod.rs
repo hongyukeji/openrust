@@ -246,23 +246,39 @@ pub enum DatabaseError {
     Driver {
         operation: &'static str,
         source: sqlx::Error,
+        query: Option<Box<QueryError>>,
     },
     Postgres {
         operation: &'static str,
         source: tokio_postgres::Error,
+        query: Option<Box<QueryError>>,
     },
     Mysql {
         operation: &'static str,
         source: mysql_async::Error,
+        query: Option<Box<QueryError>>,
     },
     Sqlite {
         operation: &'static str,
         source: rusqlite::Error,
+        query: Option<Box<QueryError>>,
     },
     SqlServer {
         operation: &'static str,
         source: tiberius::error::Error,
     },
+}
+
+/// 执行失败的查询及其诊断参数。
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct QueryError {
+    pub connection: String,
+    pub driver: &'static str,
+    /// 保留占位符的 SQL。
+    pub sql: String,
+    /// 普通绑定仅记录类型，显式可见的绑定同时记录调试文本。
+    pub bindings: Vec<events::TypedQueryBinding>,
 }
 
 impl From<std::convert::Infallible> for DatabaseError {
@@ -297,7 +313,52 @@ impl DatabaseError {
     }
 
     fn driver(operation: &'static str) -> impl FnOnce(sqlx::Error) -> Self {
-        move |source| Self::Driver { operation, source }
+        move |source| Self::Driver {
+            operation,
+            source,
+            query: None,
+        }
+    }
+
+    /// 读取数据库操作附带的查询诊断。
+    pub fn query_error(&self) -> Option<&QueryError> {
+        match self {
+            Self::Driver { query, .. }
+            | Self::Postgres { query, .. }
+            | Self::Mysql { query, .. }
+            | Self::Sqlite { query, .. } => query.as_deref(),
+            _ => None,
+        }
+    }
+
+    fn with_query(mut self, connection: &Connection, sql: &str, bindings: Bindings<'_>) -> Self {
+        if let Self::Driver { query, .. }
+        | Self::Postgres { query, .. }
+        | Self::Mysql { query, .. }
+        | Self::Sqlite { query, .. } = &mut self
+        {
+            query.get_or_insert_with(|| {
+                let hidden = || events::TypedQueryBinding {
+                    type_name: std::any::type_name::<Value>(),
+                    value: None,
+                };
+                let bindings = match bindings.diagnostic() {
+                    Bindings::Positional(values) => values.iter().map(|_| hidden()).collect(),
+                    Bindings::Named(values) => values.iter().map(|_| hidden()).collect(),
+                    Bindings::Typed(bindings) => bindings.to_vec(),
+                    Bindings::NativePostgres(_) | Bindings::NativeSqlite(..) => {
+                        unreachable!("诊断参数已转换")
+                    }
+                };
+                Box::new(QueryError {
+                    connection: connection.get_name().to_owned(),
+                    driver: connection.get_driver_name(),
+                    sql: sql.to_owned(),
+                    bindings,
+                })
+            });
+        }
+        self
     }
 }
 
@@ -309,6 +370,26 @@ impl std::fmt::Debug for DatabaseError {
 
 impl std::fmt::Display for DatabaseError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.fmt_reason(formatter)?;
+        if let Some(query) = self.query_error() {
+            write!(formatter, " ({query})")?;
+        }
+        Ok(())
+    }
+}
+
+impl std::fmt::Display for QueryError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "连接：{}，驱动：{}，SQL：{}",
+            self.connection, self.driver, self.sql,
+        )
+    }
+}
+
+impl DatabaseError {
+    fn fmt_reason(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::UnknownConnection(name) => {
                 write!(formatter, "database connection {name:?} is not configured")
@@ -473,6 +554,7 @@ impl std::fmt::Display for DatabaseError {
             Self::Driver {
                 operation,
                 source: sqlx::Error::Io(source),
+                ..
             } if let Some(endpoint) = source
                 .get_ref()
                 .and_then(|source| source.downcast_ref::<native::RefusedEndpoint>()) =>

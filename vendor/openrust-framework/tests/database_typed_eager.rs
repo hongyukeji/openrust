@@ -446,8 +446,9 @@ async fn exercise_declared_find_create(connection: &Connection) -> DatabaseResul
     )
     .await;
     assert!(
-        matches!(conflicting, Err(DatabaseError::Driver { source, .. })
-        if source.as_database_error().is_some_and(|error| error.is_unique_violation()))
+        matches!(&conflicting, Err(error) if error.is_unique_violation()),
+        "{:?}",
+        conflicting.as_ref().err()
     );
 
     // 分别结束两个请求的事务，让 MySQL 释放第一次回读持有的锁。
@@ -775,7 +776,7 @@ async fn exercise_generated_rows(
     .await?;
     assert_eq!(
         affected,
-        if connection.get_driver_name() == "mysql" {
+        if matches!(connection.get_driver_name(), "mysql" | "mariadb") {
             3
         } else {
             2
@@ -2143,10 +2144,18 @@ mod static_model_reads {
 
         let mut broken = author_with_unavailable_posts().await?;
         broken.mentor_id = Some(91);
-        assert!(matches!(
-            broken.refresh().await,
-            Err(DatabaseError::Driver { .. })
-        ));
+        let failure = broken.refresh().await;
+        assert!(
+            matches!(
+                failure,
+                Err(DatabaseError::Driver { .. }
+                    | DatabaseError::Sqlite { .. }
+                    | DatabaseError::Postgres { .. }
+                    | DatabaseError::Mysql { .. })
+            ),
+            "{:?}",
+            failure.as_ref().err()
+        );
         assert_eq!(broken.mentor_id, Some(91));
         assert!(broken.unavailable_posts.is_loaded());
         assert_eq!(
@@ -2180,7 +2189,16 @@ mod static_model_reads {
         saved
             .update_values(openrust::database::values! { mentor_id: 1 })
             .await?;
-        assert!(matches!(result, Err(DatabaseError::Driver { .. })));
+        assert!(
+            matches!(
+                result,
+                Err(DatabaseError::Driver { .. }
+                    | DatabaseError::Sqlite { .. }
+                    | DatabaseError::Postgres { .. }
+                    | DatabaseError::Mysql { .. })
+            ),
+            "{result:?}"
+        );
         assert_eq!(persisted, Some(92));
         assert_eq!(broken.mentor_id, Some(91));
         assert!(broken.unavailable_posts.is_loaded());
@@ -5890,7 +5908,11 @@ async fn exercise_nested_owner_creates(connection: &Connection) -> DatabaseResul
         }
     })
     .await;
-    assert!(matches!(failed, Err(DatabaseError::Driver { .. })));
+    assert!(
+        matches!(&failed, Err(error) if error.is_unique_violation()),
+        "{:?}",
+        failed.as_ref().err()
+    );
     let batch = create!([
         NestedNote {
             title: "rollback first note",
@@ -5906,7 +5928,11 @@ async fn exercise_nested_owner_creates(connection: &Connection) -> DatabaseResul
         },
     ])
     .await;
-    assert!(matches!(batch, Err(DatabaseError::Driver { .. })));
+    assert!(
+        matches!(&batch, Err(error) if error.is_unique_violation()),
+        "{:?}",
+        batch.as_ref().err()
+    );
     assert!(
         NestedNote::query()
             .filter(NestedNote::title.eq("rollback first note"))
@@ -6172,7 +6198,7 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
         .expect("数据库中的未知多态别名必须导致解码错误");
     assert!(matches!(
         error,
-        DatabaseError::Driver { operation: "解码多态类型列", source }
+        DatabaseError::Driver { operation: "解码多态类型列", source, .. }
             if source.to_string().contains("unlisted") && source.to_string().contains("clip")
     ));
 
@@ -6482,7 +6508,11 @@ async fn exercise_typed_morph_edges(
         ],
     })
     .await;
-    assert!(matches!(failure, Err(DatabaseError::Driver { .. })));
+    assert!(
+        matches!(&failure, Err(error) if error.is_unique_violation()),
+        "{:?}",
+        failure.as_ref().err()
+    );
     assert!(EagerArticle::query().find(9400).await?.is_none());
     assert!(EagerMediaLabel::query().find(8910).await?.is_none());
     Ok(())
@@ -6614,7 +6644,11 @@ async fn exercise_typed_morph_owner_writes(
         },
     })
     .await;
-    assert!(matches!(failure, Err(DatabaseError::Driver { .. })));
+    assert!(
+        matches!(&failure, Err(error) if error.is_unique_violation()),
+        "{:?}",
+        failure.as_ref().err()
+    );
     assert!(EagerArticle::query().find(9452).await?.is_none());
     assert!(EagerVideo::query().find(9452).await?.is_none());
 
@@ -7178,7 +7212,11 @@ async fn exercise_morph_factory_owner(
             .parent_attribute("id", ancestor(9462_i64, "Factory ancestor rolls back")),
     })
     .await;
-    assert!(matches!(failed, Err(DatabaseError::Driver { .. })));
+    assert!(
+        matches!(&failed, Err(error) if error.is_unique_violation()),
+        "{:?}",
+        failed.as_ref().err()
+    );
     assert!(EagerVideo::query().find(9462).await?.is_none());
     assert!(EagerArticle::query().find(9462).await?.is_none());
 
@@ -7350,7 +7388,11 @@ async fn exercise_nested_child_creates(
         },
     ])
     .await;
-    assert!(matches!(batch, Err(DatabaseError::Driver { .. })));
+    assert!(
+        matches!(&batch, Err(error) if error.is_unique_violation()),
+        "{:?}",
+        batch.as_ref().err()
+    );
 
     let mixed = create!(NestedOwner {
         name: "rollback cross connection graph",
@@ -7532,7 +7574,17 @@ async fn exercise_declared_many_to_many_creates(
     );
     let raw_missing =
         create!(author.raw_linked_posts().with_timestamps() { id: 9462, author_id: 1 }).await;
-    assert!(matches!(raw_missing, Err(DatabaseError::Driver { .. })));
+    assert!(
+        matches!(
+            raw_missing,
+            Err(DatabaseError::Driver { .. }
+                | DatabaseError::Sqlite { .. }
+                | DatabaseError::Postgres { .. }
+                | DatabaseError::Mysql { .. })
+        ),
+        "{:?}",
+        raw_missing.as_ref().err()
+    );
     let first = author.linked_posts().with_create_values(defaults)?;
     let batch = create!([
         (first) { id: 9463, author_id: 1 },
@@ -7827,7 +7879,11 @@ async fn exercise_nested_many_to_many_creates(connection: &Connection) -> Databa
         ],
     })
     .await;
-    assert!(matches!(failed, Err(DatabaseError::Driver { .. })));
+    assert!(
+        matches!(&failed, Err(error) if error.is_unique_violation()),
+        "{:?}",
+        failed.as_ref().err()
+    );
     let batch = create!([
         NestedPivotArticle {
             title: "rollback first pivot graph",
@@ -7851,7 +7907,11 @@ async fn exercise_nested_many_to_many_creates(connection: &Connection) -> Databa
         },
     ])
     .await;
-    assert!(matches!(batch, Err(DatabaseError::Driver { .. })));
+    assert!(
+        matches!(&batch, Err(error) if error.is_unique_violation()),
+        "{:?}",
+        batch.as_ref().err()
+    );
     for (table, expected) in tables.into_iter().zip(before) {
         assert_eq!(connection.table(table).count_column("*").await?, expected);
     }
@@ -8290,7 +8350,11 @@ async fn exercise_factory_join_has(
             }),
     )
     .await;
-    assert!(matches!(invalid, Err(DatabaseError::Driver { .. })));
+    assert!(
+        matches!(&invalid, Err(error) if error.is_unique_violation()),
+        "{:?}",
+        invalid.as_ref().err()
+    );
     assert!(
         NestedPivotArticle::query()
             .filter(NestedPivotArticle::title.eq("Factory duplicate weight"))

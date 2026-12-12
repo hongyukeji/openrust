@@ -495,6 +495,8 @@ SQLite、MySQL 以及 PostgreSQL 中无法声明游标的语句（例如修改�
 
 托管查询的 `bind` 在查询诊断中记录参数的 Rust 类型。`bind_visible` 还会记录原始参数的 `Debug` 文本。敏感值使用 `bind`。
 
+托管查询返回驱动错误时，可通过 `DatabaseError::query_error()` 读取连接名、驱动、带占位符的 SQL 和按顺序排列的参数诊断。显式公开的值可从 `QueryError::bindings` 读取。错误文本显示连接名、驱动和 SQL。原始驱动错误仍可通过错误的 `source()` 读取。
+
 SQLite 和 PostgreSQL 上的 `Query::insert_returning_id` 从单列整数 `RETURNING` 读取 ID。语句没有返回行时得到 `None`。MySQL 和 MariaDB 省略 `RETURNING`，由驱动读取生成的自增 ID。
 
 托管查询可绑定 `u8`、`u16`、`u32`、`u64` 和 `usize` 无符号参数。PostgreSQL 按 `bigint` 绑定这些类型及其类型化 `NULL`。PostgreSQL 和 SQLite 在执行查询前拒绝超过 `i64::MAX` 的值。MySQL 和 MariaDB 接受完整的 `u64` 范围。

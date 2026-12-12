@@ -99,6 +99,7 @@ fn mysql_admin_error(source: mysql_async::Error) -> DatabaseError {
     DatabaseError::Mysql {
         operation: "manage test database",
         source,
+        query: None,
     }
 }
 

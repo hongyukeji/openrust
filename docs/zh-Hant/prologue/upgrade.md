@@ -40,6 +40,8 @@ MySQL 和 MariaDB 的 TCP 連線預設使用 `mysql_async`，適用於 Artisan �
 
 將自訂 `QueryParameter` 傳入受管理查詢的 `Query::bind_visible` 時，該型別須實作 `Debug`。參數的除錯文字可記錄時，可為該型別實作 `Debug`。使用 `bind` 時只記錄 Rust 型別。 [SQL 範本](../database/getting-started.md#sql-templates)
 
+`DatabaseError` 的 `Driver`、`Postgres`、`Mysql` 和 `Sqlite` 變體含有選用的查詢診斷。只讀取 `operation` 和 `source` 的比對模式需加上 `..`。用 `DatabaseError::query_error()` 讀取查詢診斷。 [SQL 範本](../database/getting-started.md#sql-templates)
+
 原生 SQLite 呼叫 `Query::insert_returning_id` 時，在插入陳述式加入 `RETURNING id`。需要 SQLite 連線最近一次插入資料列編號的程式碼可呼叫 `insert()` 並讀取 `QueryResult::last_insert_id()`。 [SQL 範本](../database/getting-started.md#sql-templates)
 
 準備新的檢出目錄，對照目前的 `.env.example` 逐項遷移應用程式設定。依現有啟動結構接入應用程式路由、Provider 和設定。將 `APP_SERVER_HOST` 遷移為 `APP_HOST`，將 `SERVER_PORT` 遷移為 `APP_PORT`，並核對公開的 `APP_URL`。重新建置並部署 `main`。原始碼命令使用 `./artisan`，部署後使用 `./main artisan`。 [應用程式生命週期](../architecture-concepts/lifecycle.md)

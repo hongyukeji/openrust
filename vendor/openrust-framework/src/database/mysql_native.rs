@@ -140,5 +140,9 @@ async fn create_with_sqlx(
 }
 
 fn error(operation: &'static str) -> impl FnOnce(mysql_async::Error) -> DatabaseError {
-    move |source| DatabaseError::Mysql { operation, source }
+    move |source| DatabaseError::Mysql {
+        operation,
+        source,
+        query: None,
+    }
 }

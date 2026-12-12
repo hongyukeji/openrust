@@ -495,6 +495,8 @@ Canceling a fetch before the database replies interrupts the transaction.
 
 In managed queries, `bind` records the argument’s Rust type in query diagnostics. `bind_visible` also records the original argument’s `Debug` output. Use `bind` for sensitive values.
 
+For a managed query’s driver error, `DatabaseError::query_error()` provides the connection name, driver, SQL with placeholders, and ordered binding diagnostics. Read explicitly visible values from `QueryError::bindings`. The formatted error shows the connection, driver and SQL. The underlying driver error is available through the error’s `source()`.
+
 Use `Query::insert_returning_id` with a single integer `RETURNING` column on SQLite and PostgreSQL. The method returns `None` when the statement returns no row. On MySQL and MariaDB, omit `RETURNING` to read the generated auto-increment ID.
 
 Managed queries accept `u8`, `u16`, `u32`, `u64`, and `usize` as unsigned parameters. PostgreSQL binds these as `bigint`, including typed `NULL` values. PostgreSQL and SQLite reject values above `i64::MAX` before executing the query. MySQL and MariaDB accept the full `u64` range.

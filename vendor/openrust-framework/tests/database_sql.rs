@@ -1006,6 +1006,75 @@ async fn managed_binding_diagnostics_keep_caller_types_and_visibility() {
 }
 
 #[tokio::test]
+async fn managed_query_failures_report_query_context_and_preserve_driver_errors() {
+    use openrust::config::database::ConnectionConfig;
+
+    let url = std::env::var("TEST_DATABASE_PRECISION_URL").unwrap_or_else(|_| {
+        assert!(std::env::var_os("REQUIRE_DATABASE_PRECISION").is_none());
+        "sqlite:database/database.sqlite?mode=rwc".to_owned()
+    });
+    let root = Root::new();
+    for native in [true, false] {
+        let mut settings =
+            serde_json::Value::try_from(ConnectionConfig::new(&url).max_connections(1)).unwrap();
+        settings["native_driver"] = native.into();
+        let db = manager(
+            &root,
+            json!({"default": "probe", "connections": {"probe": settings}}),
+        )
+        .connection(None)
+        .unwrap();
+        let hidden = "private-probe-label";
+        let sql = if db.get_driver_name() == "pgsql" {
+            "insert into query_error_probe (id, label) values ($1, $2)"
+        } else {
+            "insert into query_error_probe (id, label) values (?, ?)"
+        };
+        db.unprepared("create table query_error_probe (id bigint primary key, label varchar(64))")
+            .await
+            .unwrap();
+        db.query(sql)
+            .bind(17i64)
+            .bind("first")
+            .insert()
+            .await
+            .unwrap();
+        let mut tx = db.begin_transaction().await.unwrap();
+        let error = tx
+            .query(sql)
+            .bind_visible(Some(17i64))
+            .bind(hidden)
+            .insert()
+            .await
+            .unwrap_err();
+        assert!(error.is_unique_violation());
+        assert!(std::error::Error::source(&error).is_some());
+        let context = error.query_error().unwrap();
+        assert_eq!(context.connection, "probe");
+        assert_eq!(context.driver, db.get_driver_name());
+        assert_eq!(context.sql, sql);
+        let [visible, masked] = context.bindings.as_slice() else {
+            panic!("查询错误应包含两个参数");
+        };
+        assert_eq!(visible.type_name, std::any::type_name::<Option<i64>>());
+        assert_eq!(visible.value.as_deref(), Some("Some(17)"));
+        assert_eq!(masked.type_name, std::any::type_name::<&str>());
+        assert!(masked.value.is_none());
+        assert!(error.to_string().contains(sql));
+        assert!(!format!("{error:?} {context:?}").contains(hidden));
+        tx.roll_back(None).await.unwrap();
+
+        let sql = "select id from query_error_missing_table";
+        let error = db.query(sql).cursor().try_next().await.unwrap_err();
+        let context = error.query_error().unwrap();
+        assert_eq!(context.connection, "probe");
+        assert_eq!(context.sql, sql);
+        assert!(context.bindings.is_empty());
+        db.unprepared("drop table query_error_probe").await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn managed_insert_id_follows_returning_and_auto_increment_contracts() {
     use openrust::config::database::ConnectionConfig;
 

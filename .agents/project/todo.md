@@ -114,7 +114,9 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **托管查询的无符号整数参数**。已实测 `usize`、类型化 NULL、跨驱动范围和失败后事务继续执行。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询的无符号整数参数)
 - [x] **托管查询日志的参数诊断**。四种数据库均已验收驱动编码前的原始 Rust 类型、显式可见值和默认隐藏值。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询日志的参数诊断)
 - [x] **托管查询返回插入 ID**。已实测 SQLite 和 PostgreSQL 的单列整数 `RETURNING`，以及 MySQL 和 MariaDB 的自增 ID。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询返回插入-id)
-- [ ] **托管查询的执行错误诊断**。继续核对连接名、SQL、参数类型、显式可见值和原始驱动错误的保留。 [查询日志契约](audits/laravel-rust-v030-delta.md#托管查询日志的参数诊断)
+- [x] **托管查询的驱动错误诊断**。四种数据库均已实测连接名、SQL、参数类型、显式可见值和原始驱动错误。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询执行失败的诊断)
+- [ ] **查询观测元数据和非驱动错误**。继续核对调用位置、事务加入、执行耗时和其他框架错误的诊断契约。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询执行失败的诊断)
+- [ ] **MariaDB 模型创查并发回读**。完整类型化模型回归在重复插入及保存点回滚后共享锁回读失败。继续提取服务端错误码并核定事务恢复语义。 [复现记录](audits/laravel-rust-v030-delta.md#托管查询执行失败的诊断)
 - [ ] **驱动专用绑定**。继续对齐驱动专用 SQLx 泛型绑定。
 - [x] **PostgreSQL 预备语句配置优先级**。真实 PostgreSQL 核对 URL 配置、具名缓存、原生无名执行和模拟语句，PgBouncer 回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-预备语句配置优先级)
 - [x] **PostgreSQL 多义绑定和 MariaDB 空向量**。PostgreSQL 实测枚举、citext、CHAR、JSON、JSONB 和向量。MariaDB 实测具体值与 NULL 共用预备语句。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-多义绑定和-mariadb-空向量)
