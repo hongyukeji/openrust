@@ -782,6 +782,101 @@ async fn configured_time_precision_truncates_typed_values_and_sets_schema_defaul
 }
 
 #[tokio::test]
+async fn framework_time_types_bind_across_database_drivers() {
+    use openrust::{
+        config::database::ConnectionConfig,
+        database,
+        time::{Timestamp, ZonedDateTime, civil},
+    };
+
+    let url = std::env::var("TEST_DATABASE_PRECISION_URL").unwrap_or_else(|_| {
+        assert!(std::env::var_os("REQUIRE_DATABASE_PRECISION").is_none());
+        "sqlite:database/database.sqlite?mode=rwc".to_owned()
+    });
+    let root = Root::new();
+    for native in [true, false] {
+        let mut settings = serde_json::Value::try_from(
+            ConnectionConfig::new(&url)
+                .time_precision(3)
+                .max_connections(1),
+        )
+        .unwrap();
+        settings["native_driver"] = native.into();
+        let db = manager(
+            &root,
+            json!({"default": "probe", "connections": {"probe": settings}}),
+        )
+        .connection(None)
+        .unwrap();
+        db.statement("drop table if exists time_binding_probe", &[])
+            .await
+            .unwrap();
+        let instant_type = if db.get_driver_name() == "pgsql" {
+            "timestamp(3) with time zone"
+        } else {
+            "datetime(3)"
+        };
+        let sql = format!(
+            "create table time_binding_probe (day date, clock time(3), civil_time datetime(3), instant {instant_type}, missing {instant_type})"
+        );
+        let sql = if db.get_driver_name() == "pgsql" {
+            sql.replace("datetime(3)", "timestamp(3)")
+        } else {
+            sql
+        };
+        db.statement(&sql, &[]).await.unwrap();
+        let day = "2003-02-01".parse::<civil::Date>().unwrap();
+        let clock = "04:05:06.987999999".parse::<civil::Time>().unwrap();
+        let civil_time = civil::DateTime::from_parts(day, clock);
+        let instant = "2003-02-01T00:05:06.987999999+05:30[Asia/Kolkata]"
+            .parse::<ZonedDateTime>()
+            .unwrap();
+        let missing = None::<ZonedDateTime>;
+        let mut tx = db.begin_transaction().await.unwrap();
+        database::query!(tx, "insert into time_binding_probe values ({day}, {clock}, {civil_time}, {instant}, {missing})")
+            .statement().await.unwrap();
+        tx.commit().await.unwrap();
+        let row = db
+            .query("select day, clock, civil_time, instant, missing from time_binding_probe")
+            .select_one()
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.try_get::<civil::Date>("day").unwrap(), day);
+        assert_eq!(
+            row.try_get::<civil::Time>("clock")
+                .unwrap()
+                .subsec_nanosecond(),
+            987_000_000
+        );
+        assert_eq!(
+            row.try_get::<civil::DateTime>("civil_time").unwrap(),
+            "2003-02-01T04:05:06.987".parse().unwrap()
+        );
+        assert_eq!(
+            row.try_get::<Timestamp>("instant").unwrap(),
+            "2003-01-31T18:35:06.987Z".parse().unwrap()
+        );
+        assert_eq!(row.try_get::<Option<Timestamp>>("missing").unwrap(), None);
+
+        if db.get_driver_name() == "pgsql" {
+            assert_eq!(
+                db.query("select pg_typeof($1)::text")
+                    .bind(None::<Timestamp>)
+                    .scalar::<String>()
+                    .await
+                    .unwrap()
+                    .as_deref(),
+                Some("timestamp with time zone")
+            );
+        }
+        db.statement("drop table time_binding_probe", &[])
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
 async fn server_endpoint_candidates_fail_over_within_the_requested_role() {
     use openrust::config::database::{ConnectionConfig, Endpoint, Host};
 

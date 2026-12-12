@@ -458,7 +458,25 @@ macro_rules! decode_text {
 }
 
 decode_text!(Uuid, Ulid, IpAddr, Ipv4Addr, Ipv6Addr);
-decode_text!(jiff::civil::Date, jiff::civil::DateTime, jiff::civil::Time);
+decode_text!(jiff::civil::Date, jiff::civil::DateTime);
+
+impl QueryDecode for jiff::civil::Time {
+    fn decode_query_value(value: Value) -> DatabaseResult<Self> {
+        let text = String::decode_query_value(value)?;
+        if let Ok(time) = text.parse() {
+            return Ok(time);
+        }
+        // MySQL 系驱动可返回单数字小时，沿用托管查询的时间解析。
+        let time = decode_time(&text).ok_or_else(invalid::<Self>)?;
+        Self::new(
+            time.hour() as i8,
+            time.minute() as i8,
+            time.second() as i8,
+            time.nanosecond() as i32,
+        )
+        .map_err(|_| invalid::<Self>())
+    }
+}
 
 impl QueryDecode for jiff::Timestamp {
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
@@ -552,18 +570,22 @@ impl QueryDecode for Date {
 impl QueryDecode for Time {
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
         let text = String::decode_query_value(value)?;
-        Self::parse(
-            &text,
-            time::macros::format_description!("[hour padding:none]:[minute]:[second].[subsecond]"),
-        )
-        .or_else(|_| {
-            Self::parse(
-                &text,
-                time::macros::format_description!("[hour padding:none]:[minute]:[second]"),
-            )
-        })
-        .map_err(|_| invalid::<Self>())
+        decode_time(&text).ok_or_else(invalid::<Self>)
     }
+}
+
+fn decode_time(text: &str) -> Option<Time> {
+    Time::parse(
+        text,
+        time::macros::format_description!("[hour padding:none]:[minute]:[second].[subsecond]"),
+    )
+    .or_else(|_| {
+        Time::parse(
+            text,
+            time::macros::format_description!("[hour padding:none]:[minute]:[second]"),
+        )
+    })
+    .ok()
 }
 
 impl QueryDecode for PrimitiveDateTime {

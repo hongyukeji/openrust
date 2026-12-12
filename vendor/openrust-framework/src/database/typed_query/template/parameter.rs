@@ -13,7 +13,7 @@ use sqlx::{
     postgres::{PgArgumentBuffer, PgTypeInfo, types::Oid},
     types::Json as SqlJson,
 };
-use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
+use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 use ulid::Ulid;
 use uuid::Uuid;
 
@@ -199,6 +199,80 @@ copy_parameters!(
     Uuid => Uuid,
 );
 
+impl QueryParameter for jiff::civil::Date {
+    fn query_value(&self) -> QueryValue<'_> {
+        QueryValue::Date(Some(driver_date(*self)))
+    }
+
+    fn null_query_value() -> QueryValue<'static> {
+        QueryValue::Date(None)
+    }
+}
+
+impl QueryParameter for jiff::civil::Time {
+    fn query_value(&self) -> QueryValue<'_> {
+        QueryValue::Time(Some(driver_time(*self)))
+    }
+
+    fn null_query_value() -> QueryValue<'static> {
+        QueryValue::Time(None)
+    }
+}
+
+impl QueryParameter for jiff::civil::DateTime {
+    fn query_value(&self) -> QueryValue<'_> {
+        QueryValue::DateTime(Some(PrimitiveDateTime::new(
+            driver_date(self.date()),
+            driver_time(self.time()),
+        )))
+    }
+
+    fn null_query_value() -> QueryValue<'static> {
+        QueryValue::DateTime(None)
+    }
+}
+
+impl QueryParameter for jiff::Timestamp {
+    fn query_value(&self) -> QueryValue<'_> {
+        QueryValue::Timestamp(Some(driver_timestamp(*self)))
+    }
+
+    fn null_query_value() -> QueryValue<'static> {
+        QueryValue::Timestamp(None)
+    }
+}
+
+impl QueryParameter for jiff::Zoned {
+    fn query_value(&self) -> QueryValue<'_> {
+        QueryValue::Timestamp(Some(driver_timestamp(self.timestamp())))
+    }
+
+    fn null_query_value() -> QueryValue<'static> {
+        QueryValue::Timestamp(None)
+    }
+}
+
+fn driver_date(date: jiff::civil::Date) -> Date {
+    let month = Month::try_from(date.month() as u8).expect("日历月份在 1 到 12 之间");
+    Date::from_calendar_date(i32::from(date.year()), month, date.day() as u8)
+        .expect("Jiff 日历日期在驱动日期范围内")
+}
+
+fn driver_time(time: jiff::civil::Time) -> Time {
+    Time::from_hms_nano(
+        time.hour() as u8,
+        time.minute() as u8,
+        time.second() as u8,
+        time.subsec_nanosecond() as u32,
+    )
+    .expect("Jiff 日历时间在驱动时间范围内")
+}
+
+fn driver_timestamp(timestamp: jiff::Timestamp) -> OffsetDateTime {
+    OffsetDateTime::from_unix_timestamp_nanos(timestamp.as_nanosecond())
+        .expect("Jiff 时间戳在驱动时间戳范围内")
+}
+
 macro_rules! text_parameters {
     ($($rust:ty),+ $(,)?) => {
         $(impl QueryParameter for $rust {
@@ -349,7 +423,7 @@ fn bind_invalid<DB: Database>(
     query
 }
 
-fn mysql_timestamp(value: Option<OffsetDateTime>) -> Option<PrimitiveDateTime> {
+pub(super) fn mysql_timestamp(value: Option<OffsetDateTime>) -> Option<PrimitiveDateTime> {
     value.map(|value| {
         let utc = value.to_offset(UtcOffset::UTC);
         PrimitiveDateTime::new(utc.date(), utc.time())

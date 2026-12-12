@@ -493,6 +493,8 @@ SQLite、MySQL 以及 PostgreSQL 中無法宣告游標的陳述式（例如修�
 
 ### SQL 範本 {#sql-templates}
 
+受管理的 `Connection::query`、`Transaction::query` 和 `query!` 可繫結 `openrust::time::civil::{Date, Time, DateTime}`、`Timestamp` 和 `ZonedDateTime`。`ZonedDateTime` 依其 UTC 時刻繫結。可選值為空時繫結對應參數型別的 SQL `NULL`，連線精度適用於小數秒。
+
 `Connection::query`、`Transaction::query` 以及在受管理的連線或交易上呼叫的 `database::query!` 傳回 `Query`。`statement`、`insert` 和 `unprepared` 傳回 `QueryResult`。用 `rows_affected()` 讀取影響列數，用 `last_insert_id()` 讀取驅動程式回傳的 ID。PostgreSQL 用 `RETURNING` 讀取插入的 ID。`select_result_sets()` 為每組結果傳回一個 `ResultSet`，包括空結果集。用 `each_as` 串流讀取實作 `FromRow` 的紀錄。
 
 `database::query!` 接收 SQL 字串常值。巨集依選定的驅動程式，將 `{id}`、`{user.profile.email}` 等擷取值繫結為參數。只傳入 SQL 常值時，建立查詢會保留應用程式當時的預設連線。需要明確選擇連線時，將連線作為第一個參數傳入。

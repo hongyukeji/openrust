@@ -238,6 +238,7 @@ impl<'a> Query<'a> {
         };
         let native = matches!(self.0, QueryState::NativePostgres(_));
         if let QueryState::NativePositional(query) = &mut self.0 {
+            let driver = query.source.connection().get_driver_name();
             let values = query.positional.as_mut().expect("原生查询持有中立参数");
             if query.report_positional {
                 query
@@ -250,6 +251,15 @@ impl<'a> Query<'a> {
             }
             let positional = match value {
                 QueryValue::Invalid(error) => Err(error),
+                QueryValue::Timestamp(value) if matches!(driver, "mysql" | "mariadb") => {
+                    QueryValue::DateTime(parameter::mysql_timestamp(value))
+                        .into_positional()
+                        .map_err(Into::into)
+                }
+                QueryValue::Timestamp(Some(value)) if driver == "sqlite" => value
+                    .format(&time::format_description::well_known::Rfc3339)
+                    .map(Value::Text)
+                    .map_err(Into::into),
                 value => value.into_positional().map_err(Into::into),
             };
             match positional {

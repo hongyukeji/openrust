@@ -493,6 +493,8 @@ Canceling a fetch before the database replies interrupts the transaction.
 
 ### SQL templates {#sql-templates}
 
+Managed `Connection::query`, `Transaction::query`, and `query!` accept `openrust::time::civil::{Date, Time, DateTime}`, `Timestamp`, and `ZonedDateTime` as parameters. `ZonedDateTime` binds its UTC instant. Optional values bind SQL `NULL` with the corresponding parameter type, and configured connection precision applies to fractional seconds.
+
 `Connection::query`, `Transaction::query`, and `database::query!` on a managed connection or transaction return `Query`. `statement`, `insert`, and `unprepared` return `QueryResult`. Call `rows_affected()` for the count and `last_insert_id()` for the driver-supplied ID. On PostgreSQL use `RETURNING` to read an inserted ID. `select_result_sets()` returns a `ResultSet` for each set, including empty sets. Use `each_as` to stream records that implement `FromRow`.
 
 Use `database::query!` with a SQL string literal. The macro binds captures such as `{id}` and `{user.profile.email}` as parameters for the selected driver. With only the SQL literal, the query captures the application's current default connection when you construct it. Pass a connection as the first argument to select it explicitly.

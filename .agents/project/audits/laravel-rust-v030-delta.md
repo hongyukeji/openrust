@@ -493,6 +493,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 实现及验收提交 `70c45272ada3f7668df90894ba32ff53094dc165` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 框架日期时间参数
+
+以 OpenRust `0df5d5067` 为基点。上游托管查询接收 Jiff 日历日期、时间、本地日期时间、时间戳和带时区时间。OpenRust 在现有 `QueryParameter` 入口接收同类框架类型，沿用连接精度，并将带时区值按 UTC 时刻写入。SQLite 的原生执行使用与 SQLx 一致的时间戳表示，MySQL 系原生执行按 UTC 日期时间写入。框架时间解码复用已有的单数字小时解析。 [固定上游参数](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/value.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_query_template --no-run`。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 的实际事务 SQL 模板和读回定向用例全部通过，每种引擎覆盖原生及 SQLx。用例验证了跨日的 UTC 转换、三位小数秒和 PostgreSQL 类型化 NULL。原有连接时间精度回归在四种引擎通过，SQLite 查询模板三项通过。三语构建及六项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-time-types-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

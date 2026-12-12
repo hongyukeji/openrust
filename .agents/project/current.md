@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，托管查询和 SQL 模板已接入框架原生日期时间参数。SQLite、Docker PostgreSQL、MySQL 和 MariaDB 的原生与 SQLx 写入和读回均已验收。 [时间参数验收](audits/laravel-rust-v030-delta.md#框架日期时间参数)
+
 2026-12-13，安装器在路由装配前检查网页用户套件和通行密钥预设的空 API 前缀。进程环境与显式环境文件均已通过 Artisan 回归。 [安装器验收](audits/laravel-rust-v030-delta.md#安装器的-api-前缀预检)
 
 2026-12-13，根骨架及安装器已使用 `DATABASE_URL`，同时接入类型化默认连接设置。SQLite、Docker PostgreSQL、MySQL 和 MariaDB 已通过独立 Artisan 迁移、无效连接预检和真实 HTTP 数据库会话。安装器仍有一项空 API 前缀的报错顺序回归。 [骨架数据库验收](audits/laravel-rust-v030-delta.md#骨架数据库连接环境)
