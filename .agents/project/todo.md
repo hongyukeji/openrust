@@ -107,7 +107,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **数据库连接时间精度**。已实测 `DB_TIME_PRECISION`、框架查询时间参数截断、Schema 列精度及 Eloquent 自动时间戳。 [验收记录](audits/laravel-rust-v030-delta.md#数据库连接时间精度)
 - [x] **Eloquent 日期转换的连接精度**。已实测模型保存、批量插入和脏值比较。 [验收记录](audits/laravel-rust-v030-delta.md#eloquent-日期转换的连接精度)
 - [x] **MySQL 与 MariaDB 的生成主键**。原生及 SQLx 均验证了连接和事务中的生成主键、超出 `i64` 的主键、显式主键保留和完整模型回归。 [验收记录](audits/laravel-rust-v030-delta.md#mysql-与-mariadb-的生成主键)
-- [ ] **驱动绑定和应用骨架接入**。继续对齐驱动专用 SQLx 泛型绑定、云服务 URL 规范化及应用骨架入口。
+- [x] **托管数据库 URL 凭据**。类型化数据库配置已通过 Docker PostgreSQL、MySQL、MariaDB HTTP 认证及三语文档验收。实际托管环境归 REL-V01。 [验收记录](audits/laravel-rust-v030-delta.md#托管数据库-url-凭据)
+- [ ] **驱动绑定和应用骨架接入**。继续对齐驱动专用 SQLx 泛型绑定及应用骨架入口。
 - [x] **PostgreSQL 预备语句配置优先级**。真实 PostgreSQL 核对 URL 配置、具名缓存、原生无名执行和模拟语句，PgBouncer 回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-预备语句配置优先级)
 - [x] **PostgreSQL 多义绑定和 MariaDB 空向量**。PostgreSQL 实测枚举、citext、CHAR、JSON、JSONB 和向量。MariaDB 实测具体值与 NULL 共用预备语句。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-多义绑定和-mariadb-空向量)
 - [x] **PostgreSQL 查询模板的 UUID 和 INET 字符串绑定**。普通 SQLx 与无缓存原生连接已通过实际查询、事务游标、NULL 和无效地址验收。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-uuid-和-inet-字符串绑定)

@@ -469,6 +469,12 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 实现及验收提交 `c264b853b2bdd96f22dc1edd647af63873c719a4` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 托管数据库 URL 凭据
+
+以 OpenRust `11f620dd0` 为基点。类型化 `Database::apply_env` 识别托管服务环境变量 `LARAVEL_CLOUD=true`，将 `DATABASE_URL` 的 PostgreSQL、MySQL 和 MariaDB 凭据中原样出现的加号转换为 URL 编码的空格。测试覆盖已转义的加号、带加号的数据库名和查询参数，以及独立的写库 URL。保留托管平台环境变量的正式名称，六处使用位置均在品牌记录逐项列明。根应用骨架接入单独验收。 [固定上游配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/database.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p openrust-framework --test config_section_replacement --no-run`。Docker PostgreSQL 18.7 的配置段套件六项通过，Docker MySQL 8.4.13 和 MariaDB 11.8.10 各通过 HTTP 定向用例。每个服务端均以原生驱动和 SQLx 验证环境标记开启后认证成功、关闭后认证失败。三语站点构建及六项页面检查通过。品牌检查在变动文件中无发现，仓库其余文件仍有 64 处既有告警。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-cloud-v030-`。实际托管平台纳入 REL-V01。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

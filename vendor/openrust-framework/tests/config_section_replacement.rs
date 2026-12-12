@@ -1,7 +1,7 @@
 use openrust::{
     config::{
         ConfigError, Environment,
-        database::{ConnectionConfig, Database, SqliteOptions},
+        database::{ConnectionConfig, Database, Host, Source, SqliteOptions},
     },
     contracts::foundation::Application as _,
     database::eloquent::{CreateBuilder, Model, ModelMetadata, ModelState, casts::AttributeCast},
@@ -211,6 +211,86 @@ fn typed_database_environment_validates_before_changing_the_default_connection()
     section.apply_env(&valid).unwrap();
     assert_eq!(section.connections["postgres"].max_connections, 3);
     assert!(!format!("{section:?}").contains("fixture-secret"));
+}
+
+#[test]
+fn typed_database_normalizes_only_cloud_url_credentials() {
+    for scheme in ["postgres", "postgresql", "mysql", "mariadb", "sqlsrv"] {
+        let input = format!("{scheme}://new+user:a%2Bb+c@localhost/db+name?app=tag+name");
+        let expected = if scheme == "sqlsrv" {
+            input.clone()
+        } else {
+            format!("{scheme}://new%20user:a%2Bb%20c@localhost/db+name?app=tag+name")
+        };
+        for (enabled, expected) in [("true", expected.as_str()), ("false", input.as_str())] {
+            let environment = [
+                ("LARAVEL_CLOUD", enabled),
+                ("DATABASE_URL", input.as_str()),
+                ("DB_WRITE_URL", input.as_str()),
+            ]
+            .into_iter()
+            .collect();
+            let section = Database::from_env(&environment).unwrap();
+            let connection = &section.connections["postgres"];
+            assert!(matches!(&connection.source, Source::Url(url) if url == expected));
+            assert!(matches!(
+                connection.write.as_ref().unwrap().hosts.as_slice(),
+                [Host::Url(url)] if url == &input
+            ));
+        }
+    }
+}
+
+#[tokio::test]
+async fn typed_database_cloud_url_authenticates_over_http() {
+    let Ok(url) = std::env::var("TEST_DATABASE_CLOUD_URL") else {
+        assert!(std::env::var_os("REQUIRE_DATABASE_CLOUD").is_none());
+        return;
+    };
+    for native in [true, false] {
+        for cloud in [true, false] {
+            let mut app = TestApp::create(|builder| {
+                builder
+                    .with_config(|_, _| {
+                        Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+                    })
+                    .discover_services(env!("CARGO_CRATE_NAME"))
+                    .with_routing(Routing::default().api(|| {
+                        Route::get("/cloud-database", || async {
+                            let db = Db::default_connection().unwrap();
+                            let (sql, expected) = if db.get_driver_name() == "pgsql" {
+                                (
+                                    "select current_database() || '/' || current_setting('application_name')",
+                                    "fixture+cloud/cloud+consumer",
+                                )
+                            } else {
+                                ("select database()", "fixture+cloud")
+                            };
+                            match db.scalar(sql, &[]).await {
+                                Ok(name) => {
+                                    assert_eq!(name, expected.into());
+                                    "cloud database connected"
+                                }
+                                Err(_) => "cloud database rejected",
+                            }
+                        })?;
+                        Ok(())
+                    }))
+            })
+            .unwrap();
+            std::fs::write(
+                app.root().join(".env"),
+                format!("LARAVEL_CLOUD={cloud}\nDATABASE_URL={url}&native_driver={native}\n"),
+            )
+            .unwrap();
+            let result = app.get("/v2/cloud-database").await.unwrap();
+            result.assert_see_html(if cloud {
+                "cloud database connected"
+            } else {
+                "cloud database rejected"
+            });
+        }
+    }
 }
 
 #[tokio::test]

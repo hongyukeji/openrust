@@ -236,6 +236,8 @@ Set `DB_READ_HOSTS` to a comma-separated list of addresses or complete URLs, and
 
 A custom application can return `Database` from a `#[openrust::config::section(key = "database")]` function. Add named connections using `add_connection`. `Database::from_env` reads the default name from `DB_CONNECTION` and uses `postgres` when the variable is absent. Call `apply_env` after adding connections so `DATABASE_URL`, `DB_MAX_CONNECTIONS` and `DB_STICKY` can override settings on the default connection.
 
+When Laravel Cloud sets `LARAVEL_CLOUD=true`, the typed configuration interprets a literal `+` in the credentials of a PostgreSQL, MySQL or MariaDB `DATABASE_URL` as a space. Use `%2B` for a plus sign in a credential.
+
 #### Pool Timeouts and Session Initialization {#database-pool-timeouts-and-initialization}
 
 For SQLite, PostgreSQL, MySQL, and MariaDB, set `acquire_timeout`, `idle_timeout`, and `max_lifetime` on a `ConnectionConfig` using durations such as `Duration::from_millis(250)`. The acquire timeout covers both checkout and opening a session. Set `idle_timeout` or `max_lifetime` to `None` to disable that limit.

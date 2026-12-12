@@ -1,6 +1,7 @@
 //! 应用数据库连接的类型化配置。
 
 use std::{
+    borrow::Cow,
     collections::BTreeMap,
     convert::Infallible,
     fmt,
@@ -45,7 +46,13 @@ impl Database {
 
     /// 覆盖默认连接中由环境显式提供的设置。
     pub fn apply_env(&mut self, env: &Environment) -> Result<&mut Self, ConfigError> {
-        let url = env.get_utf8("DATABASE_URL")?;
+        let url = env.get_utf8("DATABASE_URL")?.map(|url| {
+            if env.get("LARAVEL_CLOUD") == Some("true") {
+                normalize_cloud_credentials(url)
+            } else {
+                Cow::Borrowed(url)
+            }
+        });
         let max_connections = __read_section_env::<u32>(env, &["DB_MAX_CONNECTIONS"])?;
         if max_connections == Some(0) {
             return Err(super::typed::invalid(
@@ -65,9 +72,12 @@ impl Database {
         let write = env.get_utf8("DB_WRITE_URL")?.map(Endpoint::new);
 
         match (self.connections.get_mut(&self.default), url) {
-            (Some(connection), Some(url)) => connection.source = Source::Url(url.into()),
+            (Some(connection), Some(url)) => connection.source = Source::Url(url.into_owned()),
             (None, Some(url)) => {
-                self.add_connection(self.default.clone(), ConnectionConfig::new(url));
+                self.add_connection(
+                    self.default.clone(),
+                    ConnectionConfig::new(url.into_owned()),
+                );
             }
             (_, None) => {}
         }
@@ -100,6 +110,29 @@ impl Database {
         self.connections.insert(name.into(), connection);
         self
     }
+}
+
+fn normalize_cloud_credentials(url: &str) -> Cow<'_, str> {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return Cow::Borrowed(url);
+    };
+    if !matches!(scheme, "postgres" | "postgresql" | "mysql" | "mariadb") {
+        return Cow::Borrowed(url);
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let Some((credentials, _)) = authority.rsplit_once('@') else {
+        return Cow::Borrowed(url);
+    };
+    if !credentials.contains('+') {
+        return Cow::Borrowed(url);
+    }
+    let start = scheme.len() + "://".len();
+    let mut normalized = url.to_owned();
+    normalized.replace_range(
+        start..start + credentials.len(),
+        &credentials.replace('+', "%20"),
+    );
+    Cow::Owned(normalized)
 }
 
 /// 数据库连接的来源。调试输出隐藏 URL 中的凭据。

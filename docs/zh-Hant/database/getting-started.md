@@ -236,6 +236,8 @@ PostgreSQL 查詢結果可以將文字型別、列舉標籤、`citext`、`json` 
 
 應用程式可在 `#[openrust::config::section(key = "database")]` 函式中回傳 `Database`，並透過 `add_connection` 新增具名連線。`Database::from_env` 從 `DB_CONNECTION` 讀取預設連線名稱，變數缺少時使用 `postgres`。新增連線後呼叫 `apply_env`，即可用 `DATABASE_URL`、`DB_MAX_CONNECTIONS` 和 `DB_STICKY` 覆寫預設連線的對應設定。
 
+Laravel Cloud 設定 `LARAVEL_CLOUD=true` 時，型別化設定會將 PostgreSQL、MySQL 或 MariaDB 的 `DATABASE_URL` 憑證中直接寫出的 `+` 解讀為空格。憑證中的加號以 `%2B` 表示。
+
 #### 連線池逾時和工作階段初始化 {#database-pool-timeouts-and-initialization}
 
 SQLite、PostgreSQL、MySQL 和 MariaDB 可透過 `ConnectionConfig` 的 `acquire_timeout`、`idle_timeout` 和 `max_lifetime` 設定時長，例如 `Duration::from_millis(250)`。取得逾時涵蓋等待連線和建立工作階段。將 `idle_timeout` 或 `max_lifetime` 欄位設為 `None` 可關閉對應限制。

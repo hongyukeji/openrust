@@ -9,7 +9,7 @@ audits = root / '.agents/project/audits'
 records = (
     json.loads((audits / filename).read_text(encoding='utf-8'))['retained']
     for filename in ('branding-2026-11-23.json', 'brand-neutrality-2026-11-23.json',
-                     'brand-retentions-2026-11-28.json')
+                     'brand-retentions-2026-11-28.json', 'brand-retentions-2026-12-13.json')
 )
 allowed = {(entry['file'].removeprefix('./'), ' '.join(entry['text'].split()))
            for record in records for entry in record}
@@ -24,7 +24,7 @@ retired_names = re.compile(
     r'|\bopenrust-(?:stream-|file-|key-probe-|mail-|test-|compact-v1\.|bedrock-v1\.|bedrock-chat-v1\b)'
     r'|\bopenrust_webhook_server\.|\bopenrust-webhook-client:verified:|\bopenrust:(?:pulse|reverb):'
     r'|\bOpenRust (?:Foundation|(?:gRPC )?listening on)\b|\bOpenRust-Socialite/\d'
-    r'|\bLARAVEL_(?:CLOUD|PARALLEL_TESTING)(?:_|\b)'
+    r'|\bLARAVEL_PARALLEL_TESTING(?:_|\b)'
     r'|\blaravel_(?:unique_job|maintenance|throttles_exceptions)\b'
     r'|\blaravel-(?:errors|mail|notifications|pagination|sail)\b'
     r'|\blaravel(?:-queue-overlap|:sqs-payloads):|\bset_laravel_session\b',

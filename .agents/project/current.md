@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，类型化数据库配置已支持托管环境的 URL 凭据编码，并通过三种 Docker 数据库的原生和 SQLx HTTP 认证回归。根应用骨架接入与实际云平台发布验收继续跟踪。 [托管数据库 URL 验收](audits/laravel-rust-v030-delta.md#托管数据库-url-凭据)
+
 2026-12-13，MySQL 和 MariaDB 的查询构造器与模型保存已对齐生成主键表示，原生与 SQLx 的完整模型回归均已通过。下一段核对托管数据库 URL、应用骨架入口和驱动专用绑定。 [生成主键验收](audits/laravel-rust-v030-delta.md#mysql-与-mariadb-的生成主键)
 
 2026-12-13，Eloquent 日期转换已按连接精度截断小数秒，SQLite HTTP 验证了未绑定连接的模型、批量插入及脏值比较，Docker MySQL 和 MariaDB 定向覆盖原生及 SQLx 驱动。MySQL 原生完整模型回归另有生成主键表示差异，待核对模型公开契约。 [日期转换验收](audits/laravel-rust-v030-delta.md#eloquent-日期转换的连接精度)

@@ -1,0 +1,34 @@
+{
+  "retained": [
+    {
+      "file": "vendor/openrust-framework/src/config/database.rs",
+      "text": "if env.get(\"LARAVEL_CLOUD\") == Some(\"true\") {",
+      "reason": "固定上游的托管平台环境标识，保留原名供数据库连接配置使用"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/config_section_replacement.rs",
+      "text": "(\"LARAVEL_CLOUD\", enabled),",
+      "reason": "固定上游的托管平台环境标识，保留原名供数据库连接配置使用"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/config_section_replacement.rs",
+      "text": "format!(\"LARAVEL_CLOUD={cloud}\\nDATABASE_URL={url}&native_driver={native}\\n\"),",
+      "reason": "固定上游的托管平台环境标识，保留原名供数据库连接配置使用"
+    },
+    {
+      "file": "docs/en/database/getting-started.md",
+      "text": "When Laravel Cloud sets `LARAVEL_CLOUD=true`, the typed configuration interprets a literal `+` in the credentials of a PostgreSQL, MySQL or MariaDB `DATABASE_URL` as a space. Use `%2B` for a plus sign in a credential.",
+      "reason": "固定上游的托管平台环境标识，保留原名供数据库连接配置使用"
+    },
+    {
+      "file": "docs/zh-Hans/database/getting-started.md",
+      "text": "Laravel Cloud 设置 `LARAVEL_CLOUD=true` 时，类型化配置将 PostgreSQL、MySQL 或 MariaDB 的 `DATABASE_URL` 凭据中直接写出的 `+` 解释为空格。凭据中的加号用 `%2B` 表示。",
+      "reason": "固定上游的托管平台环境标识，保留原名供数据库连接配置使用"
+    },
+    {
+      "file": "docs/zh-Hant/database/getting-started.md",
+      "text": "Laravel Cloud 設定 `LARAVEL_CLOUD=true` 時，型別化設定會將 PostgreSQL、MySQL 或 MariaDB 的 `DATABASE_URL` 憑證中直接寫出的 `+` 解讀為空格。憑證中的加號以 `%2B` 表示。",
+      "reason": "固定上游的托管平台环境标识，保留原名供数据库连接配置使用"
+    }
+  ]
+}
