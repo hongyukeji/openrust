@@ -389,6 +389,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offl
 
 实现提交 `76d6138b8cbcb4f0ce1f79844c8cb6ca968f252a` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### SQLite 类型化连接选项
+
+以 OpenRust `574bae6c4` 为基点。通过 `config::database` 的 `ConnectionConfig::sqlite` 和 `SqliteOptions` 构造连接。类型化值经应用配置仓库交给现有连接工厂，相对路径由应用根目录解析。读写标志、缓存、日志、同步、超时和外键复用现有选项校验与驱动入口；显式只读连接禁止缺库创建。SQLite 锁等待用整毫秒表达，配置转换拒绝超出范围和亚毫秒值。旧版 `origin/v0.x` 提供 SeaORM 驱动的 `DatabaseInstanceConfig`。通用池配置以及 PostgreSQL、MySQL 和 MariaDB 类型化选项分别继续核对。 [固定上游连接配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/database.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test testing_sqlite_slots --no-run`。SQLite 连接、URL 和查询套件 18 项通过，含带空格和井号的应用相对路径、禁用自动建库的失败、允许创建、只读拒绝、内存与连接参数。实际 HTTP 与独立 Artisan 在默认驱动和显式 SQLx 模式均通过，测试槽两种模式各通过五项。三语站点构建和两种部署前缀的 12 项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-typed-config-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

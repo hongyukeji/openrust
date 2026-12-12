@@ -10,6 +10,24 @@ The application bundles SQLite 3.54.1. Writable SQLite files use WAL by default.
 
 SQLite uses `rusqlite` by default for managed queries, transactions and migrations. For direct SQLx access through `TypedConnection<Sqlite>`, use a named connection configured with `native_driver=false`. Set `DB_SQLITE_NATIVE_DRIVER=false` to use SQLx for the application's `sqlite` connection, or add `native_driver=false` to the SQLite URL.
 
+For programmatic SQLite configuration, import `ConnectionConfig` and `SqliteOptions` from `openrust::config::database`. Convert the result to `openrust::config::Value` and place it under `database.connections`. Relative filenames resolve from the application root. `SqliteOptions::new()` selects a private in-memory database. Call `create_if_missing(true)` to let the connection create a file and `read_only(true)` to open a file for reads.
+
+```rust
+use openrust::config::{
+    ConfigError, Value,
+    database::{ConnectionConfig, SqliteOptions},
+};
+
+fn reporting_connection() -> Result<Value, ConfigError> {
+    ConnectionConfig::sqlite(
+        SqliteOptions::new()
+            .filename("database/reporting.sqlite")
+            .create_if_missing(true),
+    )
+    .try_into()
+}
+```
+
 For MySQL, set `DB_CONNECTION=mysql` and configure `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. A connection's `url`, populated by `DB_URL` in the application configuration, can supply the driver and credentials. MySQL requires TLS. Set `MYSQL_ATTR_SSL_CA` for certificate and host verification, or configure `ssl_mode` and `ssl_ca` on the connection. `verify_identity` checks the certificate chain and server name. `verify_ca` checks the certificate chain.
 
 MySQL and MariaDB use `mysql_async` by default for framework queries, transactions and migrations over TCP with `required`, `verify_ca`, or `verify_identity` TLS. Set `DB_MYSQL_NATIVE_DRIVER=false` for the application connections or set `native_driver=false` on a named connection or in its URL to use SQLx. Direct access through `TypedConnection<MySql>` requires a SQLx connection. Unix socket connections use SQLx.

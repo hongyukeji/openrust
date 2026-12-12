@@ -10,6 +10,24 @@
 
 SQLite 預設透過 `rusqlite` 執行框架查詢、交易和遷移。使用 `TypedConnection<Sqlite>` 直接呼叫 SQLx 時，請使用設定了 `native_driver=false` 的具名連線。應用程式的 `sqlite` 連線可透過 `DB_SQLITE_NATIVE_DRIVER=false` 切換至 SQLx，也可在 SQLite URL 中加入 `native_driver=false`。
 
+在程式碼中設定 SQLite 時，從 `openrust::config::database` 匯入 `ConnectionConfig` 和 `SqliteOptions`。將結果轉為 `openrust::config::Value`，放入 `database.connections`。相對檔名以應用程式根目錄為基準。`SqliteOptions::new()` 使用獨立的記憶體資料庫。用 `create_if_missing(true)` 允許連線建立檔案，用 `read_only(true)` 以唯讀方式開啟檔案。
+
+```rust
+use openrust::config::{
+    ConfigError, Value,
+    database::{ConnectionConfig, SqliteOptions},
+};
+
+fn reporting_connection() -> Result<Value, ConfigError> {
+    ConnectionConfig::sqlite(
+        SqliteOptions::new()
+            .filename("database/reporting.sqlite")
+            .create_if_missing(true),
+    )
+    .try_into()
+}
+```
+
 MySQL 使用 `DB_CONNECTION=mysql`，並設定 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。應用程式透過 `DB_URL` 設定連線的 `url`，由它提供驅動及連線憑證。MySQL 要求 TLS。可用 `MYSQL_ATTR_SSL_CA` 啟用憑證及主機名稱驗證，也可在連線設定中指定 `ssl_mode` 和 `ssl_ca`。 `verify_identity` 驗證憑證鏈及伺服器名稱。`verify_ca` 驗證憑證鏈。
 
 MySQL 和 MariaDB 預設透過 `mysql_async` 在使用 `required`、`verify_ca` 或 `verify_identity` TLS 的 TCP 連線上執行框架查詢、交易和遷移。應用程式連線可用 `DB_MYSQL_NATIVE_DRIVER=false` 切換至 SQLx，也可在具名連線或其 URL 中設定 `native_driver=false`。透過 `TypedConnection<MySql>` 直接存取時需要 SQLx 連線。Unix 通訊端連線使用 SQLx。

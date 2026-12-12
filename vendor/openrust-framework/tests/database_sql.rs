@@ -526,6 +526,89 @@ async fn sqlite_connection_applies_url_and_default_pragmas() {
 }
 
 #[tokio::test]
+async fn sqlite_typed_options_open_files_and_enforce_read_only() {
+    use openrust::config::database::{
+        ConnectionConfig, SqliteJournalMode, SqliteOptions, SqliteSynchronous,
+    };
+
+    let root = Root::new();
+    let path = "database/typed # settings.sqlite";
+    let options = SqliteOptions::new()
+        .filename(path)
+        .journal_mode(SqliteJournalMode::Delete)
+        .synchronous(SqliteSynchronous::Full)
+        .busy_timeout(Duration::from_millis(1500))
+        .foreign_keys(false)
+        .statement_cache_capacity(0);
+    let settings = |options: SqliteOptions| {
+        serde_json::Value::try_from(ConnectionConfig::sqlite(options)).unwrap()
+    };
+    let mut sqlx = settings(options.clone().read_only(true));
+    sqlx["native_driver"] = false.into();
+    let databases = manager(
+        &root,
+        json!({"connections": {
+            "missing": settings(options.clone()),
+            "writer": settings(options.clone().create_if_missing(true)),
+            "reader": settings(options.read_only(true)),
+            "sqlx": sqlx,
+            "memory": settings(SqliteOptions::new().shared_cache(true)),
+        }}),
+    );
+    assert!(
+        databases
+            .connection(Some("missing"))
+            .unwrap()
+            .scalar("SELECT 1", &[])
+            .await
+            .is_err()
+    );
+    assert!(!root.0.join(path).exists());
+    let writer = databases.connection(Some("writer")).unwrap();
+    for (sql, expected) in [
+        ("PRAGMA journal_mode", "delete".into()),
+        ("PRAGMA synchronous", 2.into()),
+        ("PRAGMA busy_timeout", 1500.into()),
+        ("PRAGMA foreign_keys", 0.into()),
+    ] {
+        assert_eq!(writer.scalar(sql, &[]).await.unwrap(), expected);
+    }
+    writer
+        .statement("CREATE TABLE typed_settings (id INTEGER)", &[])
+        .await
+        .unwrap();
+    assert!(root.0.join(path).is_file());
+    for name in ["reader", "sqlx"] {
+        let reader = databases.connection(Some(name)).unwrap();
+        assert_eq!(
+            reader
+                .scalar("SELECT count(*) FROM typed_settings", &[])
+                .await
+                .unwrap(),
+            0.into()
+        );
+        assert!(
+            reader
+                .statement("INSERT INTO typed_settings VALUES (1)", &[])
+                .await
+                .is_err()
+        );
+    }
+    let memory = databases.connection(Some("memory")).unwrap();
+    assert_eq!(memory.get_database_name(), ":memory:");
+    assert_eq!(
+        memory.scalar("PRAGMA foreign_keys", &[]).await.unwrap(),
+        1.into()
+    );
+    assert!(
+        serde_json::Value::try_from(ConnectionConfig::sqlite(
+            SqliteOptions::new().busy_timeout(Duration::from_nanos(1))
+        ))
+        .is_err()
+    );
+}
+
+#[tokio::test]
 async fn native_mysql_queries_and_transactions_use_the_selected_pool() {
     let Ok(url) = std::env::var("TEST_MYSQL_NATIVE_URL") else {
         assert!(std::env::var_os("REQUIRE_MYSQL_NATIVE").is_none());
@@ -748,19 +831,22 @@ async fn real_mysql_executes_prepared_queries_and_retires_cancelled_connections(
 }
 
 fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, serde_json::Value>, ConfigError> {
+    use openrust::config::database::{ConnectionConfig, SqliteOptions};
+
     let native = std::env::var("DB_SQLITE_NATIVE_DRIVER")
         .ok()
         .map(|value| value == "true");
+    let mut writer = serde_json::Value::try_from(ConnectionConfig::sqlite(
+        SqliteOptions::new().filename("database/database.sqlite"),
+    ))?;
+    writer["native_driver"] = json!(native);
+    writer["read"] = json!({"database":"database/reader.sqlite"});
     Ok(BTreeMap::from([
         ("app".into(), json!({"locale":"en"})),
         (
             "database".into(),
             json!({"default":"split","connections":{
-                "split":{
-                    "driver":"sqlite","database":"database/database.sqlite",
-                    "native_driver":native,
-                    "read":{"database":"database/reader.sqlite"}
-                },
+                "split":writer,
                 "reporting":{"driver":"sqlite","database":"database/reader.sqlite","native_driver":native}
             }}),
         ),

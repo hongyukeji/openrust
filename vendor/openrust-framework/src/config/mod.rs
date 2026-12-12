@@ -1,6 +1,7 @@
 //! Environment snapshot and application configuration repository.
 
 pub(crate) mod cache;
+pub mod database;
 mod environment;
 mod environment_file;
 mod error;

@@ -238,7 +238,7 @@ fn resolve(
     let can_create = match &writer {
         Pool::Sqlite(_) | Pool::NativeSqlite(_) if database != ":memory:" => {
             let url = write_options.string("sqlite_url", "")?;
-            !sqlite_read_only(url)
+            !sqlite_read_only(&write_options, url)?
         }
         Pool::Mysql(_) | Pool::NativeMysql(_) | Pool::Postgres(..) | Pool::NativePostgres(_) => {
             base.get("database").and_then(Value::as_str) == Some(database.as_str())
@@ -732,14 +732,23 @@ fn sqlite(
     } else {
         SqliteConnectOptions::from_str(url).map_err(|_| invalid("url"))?
     };
+    let read_only = sqlite_read_only(config, url)?;
+    if url.is_empty() {
+        options = options
+            .read_only(read_only)
+            .create_if_missing(config.boolean("create_if_missing", false)?)
+            .shared_cache(config.boolean("shared_cache", false)?);
+    }
     let path = options.get_filename();
     let memory = sqlite_in_memory(url, declared);
     let database = if memory {
-        let shared = url.split_once('?').is_some_and(|(_, query)| {
-            url::form_urlencoded::parse(query.as_bytes())
-                .any(|(key, value)| key == "cache" && value == "shared")
-        });
-        options = options.shared_cache(shared);
+        if !url.is_empty() {
+            let shared = url.split_once('?').is_some_and(|(_, query)| {
+                url::form_urlencoded::parse(query.as_bytes())
+                    .any(|(key, value)| key == "cache" && value == "shared")
+            });
+            options = options.shared_cache(shared);
+        }
         ":memory:".to_owned()
     } else {
         let path = root.join(path);
@@ -767,7 +776,7 @@ fn sqlite(
                 .parse::<SqliteJournalMode>()
                 .map_err(|_| invalid("journal_mode"))?,
         );
-    } else if !memory && !sqlite_read_only(url) {
+    } else if !memory && !read_only {
         options = options.journal_mode(SqliteJournalMode::Wal);
     }
     let synchronous = match config.string("synchronous", "")? {
@@ -872,15 +881,18 @@ fn sqlite_in_memory(url: &str, declared: &str) -> bool {
     }
 }
 
-fn sqlite_read_only(url: &str) -> bool {
-    url.split_once('?').is_some_and(|(_, query)| {
+fn sqlite_read_only(config: &Options, url: &str) -> DatabaseResult<bool> {
+    if url.is_empty() {
+        return config.boolean("read_only", false);
+    }
+    Ok(url.split_once('?').is_some_and(|(_, query)| {
         url::form_urlencoded::parse(query.as_bytes()).any(|(key, value)| {
             matches!(
                 (key.as_ref(), value.as_ref()),
                 ("mode", "ro") | ("immutable", "true" | "1")
             )
         })
-    })
+    }))
 }
 
 fn mysql(
