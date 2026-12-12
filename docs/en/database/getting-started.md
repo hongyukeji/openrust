@@ -28,9 +28,9 @@ fn reporting_connection() -> Result<Value, ConfigError> {
 }
 ```
 
-For MySQL, set `DB_CONNECTION=mysql` and configure `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. A connection's `url`, populated by `DB_URL` in the application configuration, can supply the driver and credentials. MySQL requires TLS. Set `MYSQL_ATTR_SSL_CA` for certificate and host verification, or configure `ssl_mode` and `ssl_ca` on the connection. `verify_identity` checks the certificate chain and server name. `verify_ca` checks the certificate chain.
+For MySQL, set `DB_CONNECTION=mysql` and configure `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. A connection's `url`, populated by `DB_URL` in the application configuration, can supply the driver and credentials. The application’s MySQL connection requires TLS by default. Set `MYSQL_ATTR_SSL_CA` for certificate and host verification, or configure `ssl_mode` and `ssl_ca` on the connection. `verify_identity` checks the certificate chain and server name. `verify_ca` checks the certificate chain.
 
-MySQL and MariaDB use `mysql_async` by default for framework queries, transactions and migrations over TCP with `required`, `verify_ca`, or `verify_identity` TLS. Set `DB_MYSQL_NATIVE_DRIVER=false` for the application connections or set `native_driver=false` on a named connection or in its URL to use SQLx. Direct access through `TypedConnection<MySql>` requires a SQLx connection. Unix socket connections use SQLx.
+MySQL and MariaDB use `mysql_async` by default for framework queries, transactions and migrations over TCP. Set `DB_MYSQL_NATIVE_DRIVER=false` for the application connections or set `native_driver=false` on a named connection or in its URL to use SQLx. Direct access through `TypedConnection<MySql>` requires a SQLx connection. Unix socket connections use SQLx.
 
 ### MariaDB {#mariadb}
 
@@ -219,6 +219,12 @@ Outside a transaction, the PostgreSQL driver prepares a cached statement again a
 PostgreSQL query results can decode text types, enum labels, `citext`, `json`, and `jsonb` as Rust `String`. Read UUIDs as `Uuid` and exact decimals as `Decimal`. To read any other column as text, cast the result in SQL, for example `SELECT host::text AS host` for an `inet` column.
 
 `DB_POOLED=true` or a configured `direct` endpoint makes the default native connection use unnamed statements on the pooled endpoint. A positive `statement_cache_capacity` or an explicit `native_driver=true` with the default capacity enables named statements. Configure PgBouncer’s named statement tracking in that case. Set `emulate_prepares=true` to select SQLx emulation, or `native_driver=false` to opt into SQLx. On pooled SQLx connections with a positive cache capacity, emulation is the default. Combining `emulate_prepares=true` with `native_driver=true` returns a configuration error. Keep the application and server `search_path` settings aligned and use the direct endpoint for migrations.
+
+#### Configuring MySQL and MariaDB {#mysql-and-mariadb-connection-options}
+
+Use `ConnectionConfig::mysql(MySqlOptions::new())` or `ConnectionConfig::mariadb(MySqlOptions::new())` from `openrust::config::database`. Convert the configuration to `openrust::config::Value` and add it to `database.connections`. Use `charset` and `statement_cache_capacity` to configure each physical connection. A cache capacity of zero disables prepared statement caching. Use `socket` with the Unix socket file path.
+
+`MySqlOptions` defaults to `SslMode::Prefer`. Use `SslMode::VerifyFull` to verify the server’s identity. For mutual TLS, set the client certificate and private key together. Relative certificate paths resolve from the application root. Artisan also passes those credentials to the MySQL and MariaDB snapshot clients.
 
 #### Reconnecting and Purging Connections {#reconnecting-database-connections}
 

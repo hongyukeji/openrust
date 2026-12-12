@@ -28,9 +28,9 @@ fn reporting_connection() -> Result<Value, ConfigError> {
 }
 ```
 
-MySQL 使用 `DB_CONNECTION=mysql`，並設定 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。應用程式透過 `DB_URL` 設定連線的 `url`，由它提供驅動及連線憑證。MySQL 要求 TLS。可用 `MYSQL_ATTR_SSL_CA` 啟用憑證及主機名稱驗證，也可在連線設定中指定 `ssl_mode` 和 `ssl_ca`。 `verify_identity` 驗證憑證鏈及伺服器名稱。`verify_ca` 驗證憑證鏈。
+MySQL 使用 `DB_CONNECTION=mysql`，並設定 `DB_HOST`、`DB_PORT`、`DB_DATABASE`、`DB_USERNAME` 和 `DB_PASSWORD`。應用程式透過 `DB_URL` 設定連線的 `url`，由它提供驅動及連線憑證。應用程式的 MySQL 連線預設要求 TLS。可用 `MYSQL_ATTR_SSL_CA` 啟用憑證及主機名稱驗證，也可在連線設定中指定 `ssl_mode` 和 `ssl_ca`。 `verify_identity` 驗證憑證鏈及伺服器名稱。`verify_ca` 驗證憑證鏈。
 
-MySQL 和 MariaDB 預設透過 `mysql_async` 在使用 `required`、`verify_ca` 或 `verify_identity` TLS 的 TCP 連線上執行框架查詢、交易和遷移。應用程式連線可用 `DB_MYSQL_NATIVE_DRIVER=false` 切換至 SQLx，也可在具名連線或其 URL 中設定 `native_driver=false`。透過 `TypedConnection<MySql>` 直接存取時需要 SQLx 連線。Unix 通訊端連線使用 SQLx。
+MySQL 和 MariaDB 預設透過 `mysql_async` 在 TCP 連線上執行框架查詢、交易和遷移。應用程式連線可用 `DB_MYSQL_NATIVE_DRIVER=false` 切換至 SQLx，也可在具名連線或其 URL 中設定 `native_driver=false`。透過 `TypedConnection<MySql>` 直接存取時需要 SQLx 連線。Unix 通訊端連線使用 SQLx。
 
 ### MariaDB {#mariadb}
 
@@ -219,6 +219,12 @@ Artisan 會將所選連線的 TLS 憑證傳給 PostgreSQL 用戶端。`schema:du
 PostgreSQL 查詢結果可以將文字型別、列舉標籤、`citext`、`json` 和 `jsonb` 解碼為 Rust 的 `String`。UUID 使用 `Uuid` 讀取，精確小數使用 `Decimal`。如需將其他欄位讀取為文字，在 SQL 中轉換結果，例如對 `inet` 欄位使用 `SELECT host::text AS host`。
 
 `DB_POOLED=true` 或設定 `direct` 端點時，預設原生連線在集區端點使用無名陳述式。設定正數 `statement_cache_capacity`，或明確設定 `native_driver=true` 並沿用預設快取容量時，連線使用具名陳述式，須啟用 PgBouncer 的具名陳述式追蹤。設定 `emulate_prepares=true` 可採用 SQLx 模擬陳述式，設定 `native_driver=false` 可選擇 SQLx。快取容量為正數的 SQLx 集區預設使用模擬。兩項同時設為 `true` 會回傳設定錯誤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
+
+#### 設定 MySQL 和 MariaDB {#mysql-and-mariadb-connection-options}
+
+使用 `openrust::config::database` 的 `ConnectionConfig::mysql(MySqlOptions::new())` 或 `ConnectionConfig::mariadb(MySqlOptions::new())`。將設定轉為 `openrust::config::Value` 後加入 `database.connections`。可設定每個實體連線的字元集和陳述式快取容量，容量為零時停用預備陳述式快取。使用明確的 Unix 通訊端時，將通訊端檔案路徑傳給 `socket`。
+
+`MySqlOptions` 預設使用 `SslMode::Prefer`。使用 `SslMode::VerifyFull` 驗證伺服器身分。啟用雙向 TLS 時同時設定用戶端憑證和私密金鑰。憑證相對路徑以應用程式根目錄為基準。Artisan 執行 MySQL 和 MariaDB 快照用戶端時也會傳遞這些憑證。
 
 #### 中斷、重連及清除連線 {#reconnecting-database-connections}
 

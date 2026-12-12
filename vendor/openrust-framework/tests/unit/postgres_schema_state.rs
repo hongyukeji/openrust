@@ -18,6 +18,7 @@ fn postgres_snapshot_clients_preserve_the_selected_endpoint_and_stop_on_restore_
     let credentials = SchemaCredentials {
         password: "synthetic password".into(),
         ssl_ca: Some(PathBuf::from("database/ca.pem")),
+        ssl_identity: None,
     };
     let export = dump_command(&target, &credentials);
     let native = export.as_std();

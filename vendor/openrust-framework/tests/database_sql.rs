@@ -824,6 +824,258 @@ fn postgres_typed_options_config(
 }
 
 #[tokio::test]
+async fn mysql_typed_options_reach_queries_and_artisan_over_mutual_tls() {
+    let Ok(url) = std::env::var("TEST_MYSQL_TYPED_TLS_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL_TYPED_TLS").is_none());
+        return;
+    };
+    let root = Root::new();
+    let create = || {
+        Application::configure(root.0.clone())
+            .with_config(mysql_typed_tls_config)
+            .create()
+            .unwrap()
+    };
+    let mut app = create();
+    app.boot().await.unwrap();
+    let driver = url::Url::parse(&url).unwrap().scheme().to_owned();
+    app.scope(async {
+        for (name, cached, native) in [
+            ("native", "native_cached", true),
+            ("compat", "compat_cached", false),
+        ] {
+            let db = Db::connection(Some(name)).unwrap();
+            assert_eq!(db.get_driver_name(), driver);
+            assert_eq!(db.typed::<sqlx::MySql>().is_err(), native);
+            assert_eq!(
+                db.scalar("SELECT @@character_set_connection", &[])
+                    .await
+                    .unwrap(),
+                "latin1".into()
+            );
+            assert_mysql_tls(&db, true).await;
+            let cached = Db::connection(Some(cached)).unwrap();
+            let uncached_prepares = mysql_prepares_for_three_queries(&db).await;
+            let cached_prepares = mysql_prepares_for_three_queries(&cached).await;
+            assert!(uncached_prepares >= cached_prepares + 2, "{name}");
+        }
+        assert!(matches!(
+            Db::connection(Some("incomplete")),
+            Err(DatabaseError::InvalidConfiguration("ssl_cert/ssl_key"))
+        ));
+        for name in ["no_identity", "wrong_host"] {
+            assert!(
+                Db::connection(Some(name))
+                    .unwrap()
+                    .scalar("SELECT 1", &[])
+                    .await
+                    .is_err(),
+                "{name}"
+            );
+        }
+    })
+    .await;
+
+    let run = async |command: &str, database: &str| {
+        assert_eq!(
+            create()
+                .handle_command(&[
+                    command.into(),
+                    format!("--database={database}").into(),
+                    "--force".into(),
+                    "--no-interaction".into()
+                ])
+                .await
+                .unwrap(),
+            0,
+            "{command} {database}",
+        );
+    };
+    for name in ["create_native", "create_compat"] {
+        run("migrate", name).await;
+        let db = app
+            .scope(async { Db::connection(Some(name)).unwrap() })
+            .await;
+        assert!(
+            db.get_schema_builder()
+                .has_table("migrations")
+                .await
+                .unwrap()
+        );
+    }
+
+    let db = app.scope(async { Db::default_connection().unwrap() }).await;
+    db.unprepared("CREATE TABLE snapshot_probe (id integer PRIMARY KEY)")
+        .await
+        .unwrap();
+    assert_eq!(
+        create()
+            .handle_command(&["schema:dump".into()])
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(root.0.join("database/schema/native-schema.sql").is_file());
+    run("db:wipe", "native").await;
+    assert!(
+        !db.get_schema_builder()
+            .has_table("snapshot_probe")
+            .await
+            .unwrap()
+    );
+    run("migrate", "native").await;
+    assert!(
+        db.get_schema_builder()
+            .has_table("snapshot_probe")
+            .await
+            .unwrap()
+    );
+}
+
+fn mysql_typed_tls_config(
+    _: &Path,
+    _: &Environment,
+) -> Result<BTreeMap<String, serde_json::Value>, ConfigError> {
+    use openrust::config::database::SslMode;
+    let raw = std::env::var("TEST_MYSQL_TYPED_TLS_URL").unwrap();
+    let (driver, options) = mysql_typed_options(&raw);
+    let path = |name| PathBuf::from(std::env::var_os(name).unwrap());
+    let options = options
+        .ssl_mode(SslMode::VerifyFull)
+        .ssl_root_cert(path("TEST_MYSQL_TYPED_CA"))
+        .charset("latin1")
+        .statement_cache_capacity(0);
+    let cert = options
+        .clone()
+        .ssl_client_cert(path("TEST_MYSQL_TYPED_CERT"));
+    let identity = cert.clone().ssl_client_key(path("TEST_MYSQL_TYPED_KEY"));
+    let config = |options, native| mysql_typed_config(driver, options, native);
+    Ok(BTreeMap::from([
+        ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+        (
+            "database".into(),
+            json!({"default":"native","connections":{
+                "native": config(identity.clone(), true)?,
+                "compat": config(identity.clone(), false)?,
+                "native_cached": config(identity.clone().statement_cache_capacity(8), true)?,
+                "compat_cached": config(identity.clone().statement_cache_capacity(8), false)?,
+                "no_identity": config(options, true)?,
+                "wrong_host": config(identity.clone().host("localhost"), true)?,
+                "incomplete": config(cert, true)?,
+                "create_native": config(identity.clone().database("typed_creation_native"), true)?,
+                "create_compat": config(identity.database("typed_creation_compat"), false)?,
+            }}),
+        ),
+    ]))
+}
+
+#[tokio::test]
+async fn mysql_typed_tls_preference_falls_back_only_when_tls_is_unavailable() {
+    use openrust::config::database::SslMode;
+    let Ok(url) = std::env::var("TEST_MYSQL_TYPED_PLAIN_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL_TYPED_PLAIN").is_none());
+        return;
+    };
+    let (driver, options) = mysql_typed_options(&url);
+    let root = Root::new();
+    let config =
+        |mode, native| mysql_typed_config(driver, options.clone().ssl_mode(mode), native).unwrap();
+    let mut connections = json!({
+            "native": config(SslMode::Prefer, true),
+            "compat": config(SslMode::Prefer, false),
+            "disabled": config(SslMode::Disable, true),
+            "required": config(SslMode::Require, true),
+    });
+    let socket = std::env::var_os("TEST_MYSQL_TYPED_SOCKET");
+    if let Some(path) = socket.as_ref() {
+        let options = options
+            .clone()
+            .port(1)
+            .socket(PathBuf::from(path))
+            .ssl_mode(SslMode::Disable);
+        connections["socket"] = mysql_typed_config(driver, options, true).unwrap();
+    }
+    let db = manager(&root, json!({"connections": connections}));
+    for name in ["native", "compat", "disabled"] {
+        assert_mysql_tls(&db.connection(Some(name)).unwrap(), false).await;
+    }
+    if socket.is_some() {
+        assert_mysql_tls(&db.connection(Some("socket")).unwrap(), false).await;
+    }
+    assert!(
+        db.connection(Some("required"))
+            .unwrap()
+            .scalar("SELECT 1", &[])
+            .await
+            .is_err()
+    );
+}
+
+async fn assert_mysql_tls(db: &Connection, encrypted: bool) {
+    let row = db
+        .select_one("SHOW SESSION STATUS LIKE 'Ssl_cipher'", &[])
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(row.get("Value"), Some(Value::Text(cipher)) if cipher.is_empty() != encrypted)
+    );
+}
+
+async fn mysql_prepares_for_three_queries(db: &Connection) -> u64 {
+    let count_prepares = async || {
+        let row = db
+            .select_one("SHOW SESSION STATUS LIKE 'Com_stmt_prepare'", &[])
+            .await
+            .unwrap()
+            .unwrap();
+        let Some(Value::Text(count)) = row.get("Value") else {
+            panic!("未返回预备语句计数");
+        };
+        count.parse::<u64>().unwrap()
+    };
+    let before = count_prepares().await;
+    for id in [1_i64, 2, 3] {
+        assert_eq!(
+            db.scalar("SELECT CAST(? AS SIGNED)", &[id.into()])
+                .await
+                .unwrap(),
+            id.into()
+        );
+    }
+    count_prepares().await - before
+}
+
+fn mysql_typed_options(raw: &str) -> (&str, openrust::config::database::MySqlOptions) {
+    use openrust::config::database::MySqlOptions;
+    let url = url::Url::parse(raw).unwrap();
+    let options = MySqlOptions::new()
+        .host(url.host_str().unwrap())
+        .port(url.port().unwrap())
+        .username(url.username())
+        .password(url.password().unwrap())
+        .database(url.path().trim_start_matches('/'));
+    assert!(!format!("{options:?}").contains(url.password().unwrap()));
+    (raw.split_once(':').unwrap().0, options)
+}
+
+fn mysql_typed_config(
+    driver: &str,
+    options: openrust::config::database::MySqlOptions,
+    native: bool,
+) -> Result<serde_json::Value, ConfigError> {
+    use openrust::config::database::ConnectionConfig;
+    let config = match driver {
+        "mysql" => ConnectionConfig::mysql(options),
+        "mariadb" => ConnectionConfig::mariadb(options),
+        _ => panic!("未配置验收数据库驱动"),
+    };
+    let mut value = serde_json::Value::try_from(config.max_connections(1))?;
+    value["native_driver"] = native.into();
+    Ok(value)
+}
+
+#[tokio::test]
 async fn native_mysql_queries_and_transactions_use_the_selected_pool() {
     let Ok(url) = std::env::var("TEST_MYSQL_NATIVE_URL") else {
         assert!(std::env::var_os("REQUIRE_MYSQL_NATIVE").is_none());

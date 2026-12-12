@@ -17,6 +17,8 @@ pub enum Source {
     Url(String),
     Sqlite(SqliteOptions),
     Postgres(PostgresOptions),
+    MySql(MySqlOptions),
+    MariaDb(MySqlOptions),
 }
 
 impl fmt::Debug for Source {
@@ -25,6 +27,8 @@ impl fmt::Debug for Source {
             Self::Url(_) => formatter.write_str("Url([redacted])"),
             Self::Sqlite(options) => formatter.debug_tuple("Sqlite").field(options).finish(),
             Self::Postgres(options) => formatter.debug_tuple("Postgres").field(options).finish(),
+            Self::MySql(options) => formatter.debug_tuple("MySql").field(options).finish(),
+            Self::MariaDb(options) => formatter.debug_tuple("MariaDb").field(options).finish(),
         }
     }
 }
@@ -63,6 +67,22 @@ impl ConnectionConfig {
         }
     }
 
+    pub const fn mysql(options: MySqlOptions) -> Self {
+        Self {
+            source: Source::MySql(options),
+            max_connections: 10,
+            sticky: true,
+        }
+    }
+
+    pub const fn mariadb(options: MySqlOptions) -> Self {
+        Self {
+            source: Source::MariaDb(options),
+            max_connections: 10,
+            sticky: true,
+        }
+    }
+
     #[must_use]
     pub const fn max_connections(mut self, maximum: u32) -> Self {
         self.max_connections = maximum;
@@ -83,6 +103,8 @@ impl TryFrom<ConnectionConfig> for Value {
         let mut config = match connection.source {
             Source::Url(url) => json!({"url": url}),
             Source::Postgres(options) => options.into_config()?,
+            Source::MySql(options) => options.into_config("mysql")?,
+            Source::MariaDb(options) => options.into_config("mariadb")?,
             Source::Sqlite(options) => {
                 let filename = if options.in_memory {
                     ":memory:"
@@ -311,34 +333,185 @@ impl PostgresOptions {
     }
 
     fn into_config(self) -> Result<Value, ConfigError> {
-        fn path<'a>(value: Option<&'a Path>, key: &str) -> Result<Option<&'a str>, ConfigError> {
-            value
-                .map(|value| {
-                    value.to_str().ok_or_else(|| ConfigError::InvalidType {
-                        key: format!("database.connections.*.{key}"),
-                        expected: "a UTF-8 path",
-                    })
-                })
-                .transpose()
-        }
-
         Ok(json!({
             "driver": "pgsql",
             "host": self.host,
             "port": self.port,
-            "unix_socket": path(self.socket.as_deref(), "unix_socket")?,
+            "unix_socket": config_path(self.socket.as_deref(), "unix_socket")?,
             "username": self.username,
             "password": self.password,
             "database": self.database.as_deref().unwrap_or(&self.username),
             "sslmode": self.ssl_mode.as_str(),
-            "sslrootcert": path(self.ssl_root_cert.as_deref(), "sslrootcert")?,
-            "sslcert": path(self.ssl_client_cert.as_deref(), "sslcert")?,
-            "sslkey": path(self.ssl_client_key.as_deref(), "sslkey")?,
+            "sslrootcert": config_path(self.ssl_root_cert.as_deref(), "sslrootcert")?,
+            "sslcert": config_path(self.ssl_client_cert.as_deref(), "sslcert")?,
+            "sslkey": config_path(self.ssl_client_key.as_deref(), "sslkey")?,
             "application_name": self.application_name,
             "startup_options": self.options,
             "statement_cache_capacity": self.statement_cache_capacity,
         }))
     }
+}
+
+/// MySQL 和 MariaDB 的驱动无关连接选项。
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct MySqlOptions {
+    pub host: String,
+    pub port: u16,
+    pub socket: Option<PathBuf>,
+    pub username: String,
+    pub password: Option<String>,
+    pub database: Option<String>,
+    pub ssl_mode: SslMode,
+    pub ssl_root_cert: Option<PathBuf>,
+    pub ssl_client_cert: Option<PathBuf>,
+    pub ssl_client_key: Option<PathBuf>,
+    pub charset: String,
+    pub statement_cache_capacity: usize,
+}
+
+impl Default for MySqlOptions {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl fmt::Debug for MySqlOptions {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("MySqlOptions")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("socket", &self.socket)
+            .field("username", &self.username)
+            .field("password", &self.password.as_ref().map(|_| "[redacted]"))
+            .field("database", &self.database)
+            .field("ssl_mode", &self.ssl_mode)
+            .field("charset", &self.charset)
+            .field("statement_cache_capacity", &self.statement_cache_capacity)
+            .finish_non_exhaustive()
+    }
+}
+
+impl MySqlOptions {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            host: "localhost".into(),
+            port: 3306,
+            socket: None,
+            username: "root".into(),
+            password: None,
+            database: None,
+            ssl_mode: SslMode::Prefer,
+            ssl_root_cert: None,
+            ssl_client_cert: None,
+            ssl_client_key: None,
+            charset: "utf8mb4".into(),
+            statement_cache_capacity: 100,
+        }
+    }
+
+    #[must_use]
+    pub fn host(mut self, host: impl Into<String>) -> Self {
+        self.host = host.into();
+        self
+    }
+
+    #[must_use]
+    pub const fn port(mut self, port: u16) -> Self {
+        self.port = port;
+        self
+    }
+
+    #[must_use]
+    pub fn socket(mut self, path: impl AsRef<Path>) -> Self {
+        self.socket = Some(path.as_ref().into());
+        self
+    }
+
+    #[must_use]
+    pub fn username(mut self, username: impl Into<String>) -> Self {
+        self.username = username.into();
+        self
+    }
+
+    #[must_use]
+    pub fn password(mut self, password: impl Into<String>) -> Self {
+        self.password = Some(password.into());
+        self
+    }
+
+    #[must_use]
+    pub fn database(mut self, database: impl Into<String>) -> Self {
+        self.database = Some(database.into());
+        self
+    }
+
+    #[must_use]
+    pub const fn ssl_mode(mut self, mode: SslMode) -> Self {
+        self.ssl_mode = mode;
+        self
+    }
+
+    #[must_use]
+    pub fn ssl_root_cert(mut self, path: impl AsRef<Path>) -> Self {
+        self.ssl_root_cert = Some(path.as_ref().into());
+        self
+    }
+
+    #[must_use]
+    pub fn ssl_client_cert(mut self, path: impl AsRef<Path>) -> Self {
+        self.ssl_client_cert = Some(path.as_ref().into());
+        self
+    }
+
+    #[must_use]
+    pub fn ssl_client_key(mut self, path: impl AsRef<Path>) -> Self {
+        self.ssl_client_key = Some(path.as_ref().into());
+        self
+    }
+
+    #[must_use]
+    pub fn charset(mut self, charset: impl Into<String>) -> Self {
+        self.charset = charset.into();
+        self
+    }
+
+    #[must_use]
+    pub const fn statement_cache_capacity(mut self, capacity: usize) -> Self {
+        self.statement_cache_capacity = capacity;
+        self
+    }
+
+    fn into_config(self, driver: &str) -> Result<Value, ConfigError> {
+        Ok(json!({
+            "driver": driver,
+            "host": self.host,
+            "port": self.port,
+            "unix_socket": config_path(self.socket.as_deref(), "unix_socket")?,
+            "username": self.username,
+            "password": self.password,
+            "database": self.database,
+            "ssl_mode": self.ssl_mode.as_str(),
+            "ssl_ca": config_path(self.ssl_root_cert.as_deref(), "ssl_ca")?,
+            "ssl_cert": config_path(self.ssl_client_cert.as_deref(), "ssl_cert")?,
+            "ssl_key": config_path(self.ssl_client_key.as_deref(), "ssl_key")?,
+            "charset": self.charset,
+            "statement_cache_capacity": self.statement_cache_capacity,
+        }))
+    }
+}
+
+fn config_path<'a>(value: Option<&'a Path>, key: &str) -> Result<Option<&'a str>, ConfigError> {
+    value
+        .map(|value| {
+            value.to_str().ok_or_else(|| ConfigError::InvalidType {
+                key: format!("database.connections.*.{key}"),
+                expected: "a UTF-8 path",
+            })
+        })
+        .transpose()
 }
 
 /// SQLite 的日志模式。

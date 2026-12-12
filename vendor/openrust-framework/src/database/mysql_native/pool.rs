@@ -135,9 +135,10 @@ impl Pool {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .pop();
                 let Some(mut idle) = idle else {
-                    let mut connection = connect(self.0.options.clone())
-                        .await
-                        .map_err(error("connect"))?;
+                    let mut connection =
+                        connect(self.0.options.clone(), self.0.selected.get_ssl_mode())
+                            .await
+                            .map_err(error("connect"))?;
                     if let Some(owner) = &owner {
                         owner.verify_native(&mut connection).await?;
                     }

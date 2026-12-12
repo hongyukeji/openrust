@@ -12,7 +12,8 @@ use std::{
 
 use mysql_async::prelude::Queryable as _;
 use sqlx::{
-    ConnectOptions as _, Connection as _, MySqlConnection, MySqlPool, mysql::MySqlConnectOptions,
+    ConnectOptions as _, Connection as _, MySqlConnection, MySqlPool,
+    mysql::{MySqlConnectOptions, MySqlSslMode},
 };
 
 use receipt::{Receipt, valid_hex};
@@ -30,7 +31,7 @@ const POOL_IDENTITY: &str = "SELECT @@server_uuid, DATABASE(), IS_USED_LOCK(?)";
 #[derive(Clone)]
 pub(crate) enum MySqlTestConnectOptions {
     Sqlx(MySqlConnectOptions),
-    Native(mysql_async::Opts),
+    Native(mysql_async::Opts, MySqlSslMode),
 }
 
 enum AdminSession {
@@ -446,10 +447,12 @@ async fn connect_options(options: &MySqlTestConnectOptions) -> io::Result<AdminS
                 .await
                 .map(AdminSession::Sqlx)
                 .map_err(DatabaseError::driver("connect test database")),
-            MySqlTestConnectOptions::Native(options) => mysql_native::connect(options.clone())
-                .await
-                .map(AdminSession::Native)
-                .map_err(mysql_admin_error),
+            MySqlTestConnectOptions::Native(options, ssl_mode) => {
+                mysql_native::connect(options.clone(), *ssl_mode)
+                    .await
+                    .map(AdminSession::Native)
+                    .map_err(mysql_admin_error)
+            }
         }
     })
     .await

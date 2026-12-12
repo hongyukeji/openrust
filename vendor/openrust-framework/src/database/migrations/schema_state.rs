@@ -34,6 +34,7 @@ pub(super) fn ensure_supported(connection: &Connection) -> DatabaseResult<()> {
 pub(in crate::database) struct SchemaCredentials {
     pub password: String,
     pub ssl_ca: Option<PathBuf>,
+    pub ssl_identity: Option<(PathBuf, PathBuf)>,
 }
 
 /// The selected MySQL or MariaDB write endpoint for the native schema tools.
@@ -241,6 +242,13 @@ impl<'a> SchemaState<'a> {
             .kill_on_drop(true);
         if let Some(ca) = &self.credentials.ssl_ca {
             command.arg("--ssl-ca").arg(ca);
+        }
+        if let Some((cert, key)) = &self.credentials.ssl_identity {
+            command
+                .arg("--ssl-cert")
+                .arg(cert)
+                .arg("--ssl-key")
+                .arg(key);
         }
         command
     }

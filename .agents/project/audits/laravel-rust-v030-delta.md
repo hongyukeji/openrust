@@ -411,6 +411,14 @@ WSL2 Linux x86_64、Rust 1.95.0。通过守卫构建 `cargo test --locked --offl
 
 验收提交 `6892e19473858ae428700d996dd28e66a6b7ffb3` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。文档构建后触发 32 GB 停线，构建守卫在 Windows 和项目 WSL 验收卷分别持锁清理 Cargo 产物、文档产物及登记的测试输出。D 盘可用空间由 31.96 GB 增至 36.60 GB，净增 4.64 GB。WSL 验收卷由 1.19 GB 增至 21.97 GB，净增 20.77 GB。两次守卫记录均确认 Cargo 锁 inode 保留。
 
+### MySQL 和 MariaDB 类型化连接选项
+
+以 OpenRust `e05f64b70` 为基点。新增 `ConnectionConfig::mysql(MySqlOptions)`，并提供 `ConnectionConfig::mariadb(MySqlOptions)` 以选择 MariaDB 语法和快照客户端。连接池、Artisan 建库及快照采用所选端点的证书配置。类型化连接的 TLS 默认值和语句缓存容量遵循固定上游。Unix 套接字经 SQLx，既有键值配置保留其默认 TLS、语句缓存和驱动选择。旧版 `origin/v0.x` 使用通用 `DatabaseInstanceConfig`。 [固定上游连接配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/database.rs) · [固定上游驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/mysql.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0，通过守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --no-run`。Docker MySQL 8.4.13 和 MariaDB 11.8.10 分别运行 `mysql_typed_options_reach_queries_and_artisan_over_mutual_tls`、`mysql_typed_tls_preference_falls_back_only_when_tls_is_unavailable`，共 4 项通过。实库核对了原生和 SQLx 的字符集、服务端预备计数、客户端证书成功与缺失拒绝、服务器名称校验、缺库批准和快照恢复。隔离无 TLS 实例验证 `Prefer` 回退、`Disable` 明文连接、`Require` 拒绝和显式 Unix 套接字。MySQL 8.4 用空 `tls_version` 禁用服务器 TLS。MariaDB 使用 `--skip-ssl`。快照使用 `VerifyFull`。MariaDB 快照仍按现有客户端规则要求 `Require`，或配置 CA 的 `VerifyFull`。 SQLite 18 项及 Docker PostgreSQL 18.7 的 3 项配置与快照回归通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/mysql-typed-v030-`。 [MySQL 8.4 TLS 配置](https://dev.mysql.com/doc/refman/8.4/en/using-encrypted-connections.html) · [MariaDB 服务端参数](https://mariadb.com/docs/server/server-management/starting-and-stopping-mariadb/mariadbd-options)
+
+三语文档站构建与内容检查通过，`/` 和 `/docs/` 共六项数据库指南浏览器检查通过。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

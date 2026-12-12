@@ -192,15 +192,13 @@ fn resolve(
     let schema_credentials = match (&writer, role) {
         (_, Some(QueryRole::Read)) => None,
         (Pool::Mysql(_) | Pool::NativeMysql(_), _) => {
-            Some(super::super::migrations::SchemaCredentials {
-                password: write_options.string("password", "")?.to_owned(),
-                ssl_ca: mysql_ssl_ca(&write_options, root)?,
-            })
+            Some(mysql_credentials(&write_options, root)?)
         }
         (Pool::Postgres(..) | Pool::NativePostgres(_), _) => {
             Some(super::super::migrations::SchemaCredentials {
                 password: write_options.string("password", "")?.to_owned(),
                 ssl_ca: postgres_ssl_ca(&write_options, root)?,
+                ssl_identity: None,
             })
         }
         _ => None,
@@ -978,16 +976,16 @@ fn mysql(
     if config.boolean("native_driver", true)?
         && super::super::mysql_native::supports_native(&options)
     {
-        let credentials = super::super::migrations::SchemaCredentials {
-            password: config.string("password", "")?.to_owned(),
-            ssl_ca: mysql_ssl_ca(config, root)?,
-        };
+        let credentials = mysql_credentials(config, root)?;
+        let cache_capacity =
+            mysql_statement_cache_capacity(config, mysql_async::DEFAULT_STMT_CACHE_SIZE as u64)?;
         let found_rows = config.boolean("found_rows", false)?;
         let mut pools = Vec::with_capacity(hosts.len());
         for host in hosts {
             let selected = options.clone().host(host);
-            let native = super::super::mysql_native::connect_options(&selected, &credentials)?
+            let native = super::super::mysql_native::connect_options(&selected, &credentials)
                 .db_name(selected.get_database())
+                .stmt_cache_size(cache_capacity)
                 .client_found_rows(found_rows)
                 .setup(
                     std::iter::once("SET time_zone = '+00:00'".to_owned())
@@ -1094,10 +1092,14 @@ fn mysql_connect_options(config: &Options, root: &Path) -> DatabaseResult<MySqlC
             "verify_identity"
         },
     )?;
-    let ssl_mode = match ssl {
-        "required" => MySqlSslMode::Required,
-        "verify_ca" => MySqlSslMode::VerifyCa,
-        "verify_identity" => MySqlSslMode::VerifyIdentity,
+    let ssl_mode = match ssl.to_ascii_lowercase().as_str() {
+        "disable" | "disabled" => MySqlSslMode::Disabled,
+        "prefer" | "preferred" => MySqlSslMode::Preferred,
+        "require" | "required" => MySqlSslMode::Required,
+        "verify-ca" | "verify_ca" => MySqlSslMode::VerifyCa,
+        "verify-full" | "verify_full" | "verify-identity" | "verify_identity" => {
+            MySqlSslMode::VerifyIdentity
+        }
         _ => return Err(invalid("ssl_mode")),
     };
     let mut options = MySqlConnectOptions::new()
@@ -1106,6 +1108,7 @@ fn mysql_connect_options(config: &Options, root: &Path) -> DatabaseResult<MySqlC
         .password(config.string("password", "")?)
         .charset(charset)
         .found_rows(config.boolean("found_rows", false)?)
+        .statement_cache_capacity(mysql_statement_cache_capacity(config, 100)?)
         .pipes_as_concat(false)
         .ssl_mode(ssl_mode);
     if !database.is_empty() {
@@ -1116,6 +1119,9 @@ fn mysql_connect_options(config: &Options, root: &Path) -> DatabaseResult<MySqlC
     }
     if let Some(ca) = ca {
         options = options.ssl_ca(ca);
+    }
+    if let Some((cert, key)) = mysql_ssl_identity(config, root)? {
+        options = options.ssl_client_cert(cert).ssl_client_key(key);
     }
     let socket = config.string("unix_socket", "")?;
     if !socket.is_empty() {
@@ -1218,15 +1224,48 @@ fn mysql_test_options(
     if config.boolean("native_driver", true)?
         && super::super::mysql_native::supports_native(&options)
     {
-        let credentials = super::super::migrations::SchemaCredentials {
-            password: config.string("password", "")?.to_owned(),
-            ssl_ca: mysql_ssl_ca(config, root)?,
-        };
-        let mysql = super::super::mysql_native::connect_options(&options, &credentials)?
-            .db_name(options.get_database());
-        Ok(MySqlTestConnectOptions::Native(mysql.into()))
+        let credentials = mysql_credentials(config, root)?;
+        let mysql = super::super::mysql_native::connect_options(&options, &credentials)
+            .db_name(options.get_database())
+            .stmt_cache_size(mysql_statement_cache_capacity(
+                config,
+                mysql_async::DEFAULT_STMT_CACHE_SIZE as u64,
+            )?);
+        Ok(MySqlTestConnectOptions::Native(
+            mysql.into(),
+            options.get_ssl_mode(),
+        ))
     } else {
         Ok(MySqlTestConnectOptions::Sqlx(options))
+    }
+}
+
+fn mysql_statement_cache_capacity(config: &Options, default: u64) -> DatabaseResult<usize> {
+    usize::try_from(config.integer("statement_cache_capacity", default)?)
+        .map_err(|_| invalid("statement_cache_capacity"))
+}
+
+fn mysql_credentials(
+    config: &Options,
+    root: &Path,
+) -> DatabaseResult<super::super::migrations::SchemaCredentials> {
+    Ok(super::super::migrations::SchemaCredentials {
+        password: config.string("password", "")?.to_owned(),
+        ssl_ca: mysql_ssl_ca(config, root)?,
+        ssl_identity: mysql_ssl_identity(config, root)?,
+    })
+}
+
+fn mysql_ssl_identity(
+    config: &Options,
+    root: &Path,
+) -> DatabaseResult<Option<(std::path::PathBuf, std::path::PathBuf)>> {
+    let cert = config.string("ssl_cert", "")?;
+    let key = config.string("ssl_key", "")?;
+    match (cert, key) {
+        ("", "") => Ok(None),
+        ("", _) | (_, "") => Err(invalid("ssl_cert/ssl_key")),
+        (cert, key) => Ok(Some((root.join(cert), root.join(key)))),
     }
 }
 

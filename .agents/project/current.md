@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，MySQL 和 MariaDB 类型化连接已通过 Docker 中的双向 TLS、字符集、预备语句缓存、Artisan 建库和快照恢复验收。两个引擎也已验证关闭 TLS 时的回退、拒绝和显式 Unix 套接字。继续核对统一连接配置及其实际消费者。 [MySQL 和 MariaDB 配置验收](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-类型化连接选项)
+
 2026-12-13，Docker PostgreSQL 18.7 已实测原生和 SQLx 的双向 TLS、启动参数、拒绝路径及显式 Unix 套接字。Artisan 通过客户端证书导出和恢复 SQL 快照、恢复自定义归档，并在缺少客户端证书时拒绝导出。下一批核对 MySQL 和 MariaDB 的类型化选项。 [PostgreSQL 配置验收](audits/laravel-rust-v030-delta.md#postgresql-类型化连接选项)
 
 2026-12-13，SQLite 可通过 `ConnectionConfig::sqlite(SqliteOptions)` 配置应用连接。WSL2 已实测文件创建、只读限制、连接参数和默认及兼容驱动的真实 HTTP 与 Artisan。继续处理 PostgreSQL、MySQL、MariaDB 类型化选项及通用连接配置。 [类型化配置验收](audits/laravel-rust-v030-delta.md#sqlite-类型化连接选项)

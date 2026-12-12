@@ -60,6 +60,8 @@ pub(crate) fn parse(config: Value) -> DatabaseResult<Map<String, Value>> {
     if !database.is_empty() {
         config.insert("database".into(), decode(database)?);
     }
+    let mysql = matches!(driver, "mysql" | "mariadb");
+    let configurable_cache = driver == "pgsql" || mysql;
     for (key, value) in url.query_pairs() {
         let key = match key.as_ref() {
             "ssl_mode" | "ssl-mode" if driver == "pgsql" => "sslmode".into(),
@@ -69,8 +71,10 @@ pub(crate) fn parse(config: Value) -> DatabaseResult<Map<String, Value>> {
             "options" if driver == "pgsql" => "startup_options".into(),
             "ssl-mode" => "ssl_mode".into(),
             "ssl-ca" => "ssl_ca".into(),
+            "ssl-cert" if mysql => "ssl_cert".into(),
+            "ssl-key" if mysql => "ssl_key".into(),
             "socket" => "unix_socket".into(),
-            "statement-cache-capacity" if driver == "pgsql" => "statement_cache_capacity".into(),
+            "statement-cache-capacity" if configurable_cache => "statement_cache_capacity".into(),
             _ => key,
         };
         let value = match key.as_ref() {
@@ -81,7 +85,7 @@ pub(crate) fn parse(config: Value) -> DatabaseResult<Map<String, Value>> {
                         .map_err(|_| DatabaseError::InvalidConfiguration("url query"))?,
                 )
             }
-            "statement_cache_capacity" if driver == "pgsql" => Value::from(
+            "statement_cache_capacity" if configurable_cache => Value::from(
                 value
                     .parse::<u64>()
                     .map_err(|_| DatabaseError::InvalidConfiguration("statement_cache_capacity"))?,
