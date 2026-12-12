@@ -491,6 +491,8 @@ WSL2 Linux x86_64、Rust 1.95.0，根应用默认 feature，`Cargo.lock` SHA-256
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust --test init --test configuration -- --test-threads=1`，安装器 21 项和配置 4 项均通过。独立 Artisan 进程覆盖环境变量注入、前置和后置 `--env`、网页完整预设及 API 通行密钥预设，核实退出码为 1 且原环境和用户配置文件保留。三语安装指南站点构建及六项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/init-api-prefix-v030`。
 
+实现及验收提交 `70c45272ada3f7668df90894ba32ff53094dc165` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
