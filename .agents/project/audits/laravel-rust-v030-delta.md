@@ -475,6 +475,8 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p openrust-framework --test config_section_replacement --no-run`。Docker PostgreSQL 18.7 的配置段套件六项通过，Docker MySQL 8.4.13 和 MariaDB 11.8.10 各通过 HTTP 定向用例。每个服务端均以原生驱动和 SQLx 验证环境标记开启后认证成功、关闭后认证失败。三语站点构建及六项页面检查通过。品牌检查在变动文件中无发现，仓库其余文件仍有 64 处既有告警。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-cloud-v030-`。实际托管平台纳入 REL-V01。
 
+实现及验收提交 `2c69de31d160c44741dff32266f7af3ce63d324a` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
