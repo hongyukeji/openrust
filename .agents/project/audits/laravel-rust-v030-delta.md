@@ -523,6 +523,8 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --no-run`，随后运行 5 次定向测试。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 均通过原生和 SQLx 事务验收。SQLite 与 PostgreSQL 验证返回表达式、跳过冲突、多列、NULL、文本和失败后的同一事务查询，MySQL 与 MariaDB 验证自增 ID。SQLite 原生事务和游标回归通过。三语文档构建及两个部署路径的 12 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-insert-id-v030-`。
 
+实现及验收提交 `9ff13b46e1d974b0c059f23446cdea7d6e7a04ec` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
