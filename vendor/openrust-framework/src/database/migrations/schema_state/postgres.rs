@@ -1,4 +1,9 @@
-use std::{fs::File, io, path::Path, process::Stdio};
+use std::{
+    fs::File,
+    io,
+    path::{Path, PathBuf},
+    process::Stdio,
+};
 
 use tokio::process::Command;
 
@@ -12,6 +17,7 @@ pub(in crate::database) struct PostgresSchemaTarget {
     pub username: String,
     pub database: String,
     pub sslmode: &'static str,
+    pub identity: Option<(PathBuf, PathBuf)>,
 }
 
 pub(super) async fn dump(
@@ -126,9 +132,14 @@ fn command(
         .env_remove("PGHOSTADDR")
         .env_remove("PGOPTIONS")
         .env_remove("PGSERVICE")
+        .env_remove("PGSSLCERT")
+        .env_remove("PGSSLKEY")
         .kill_on_drop(true);
     if let Some(ca) = &credentials.ssl_ca {
         command.env("PGSSLROOTCERT", ca);
+    }
+    if let Some((cert, key)) = &target.identity {
+        command.env("PGSSLCERT", cert).env("PGSSLKEY", key);
     }
     command
 }

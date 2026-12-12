@@ -609,6 +609,90 @@ async fn sqlite_typed_options_open_files_and_enforce_read_only() {
 }
 
 #[tokio::test]
+async fn postgres_typed_options_apply_tls_and_startup_settings() {
+    if std::env::var_os("TEST_POSTGRES_TYPED_OPTIONS_URL").is_none() {
+        assert!(std::env::var_os("REQUIRE_POSTGRES_TYPED_OPTIONS").is_none());
+        return;
+    }
+    let root = Root::new();
+    let mut app = Application::configure(root.0.clone())
+        .with_config(postgres_typed_options_config)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    app.scope(async {
+        for native in [true, false] {
+            let db = if native {
+                Db::default_connection().unwrap()
+            } else {
+                Db::connection(Some("compat")).unwrap()
+            };
+            assert_eq!(db.typed::<sqlx::Postgres>().is_err(), native);
+            let sql = "SELECT current_setting('application_name') AS name, current_setting('statement_timeout') AS timeout, current_schema()::text AS schema, ssl, client_dn FROM pg_stat_ssl WHERE pid = pg_backend_pid()";
+            let row = db.select_one(sql, &[]).await.unwrap().unwrap();
+            assert_eq!(row.get("name"), Some(&"typed connection".into()));
+            assert_eq!(row.get("timeout"), Some(&"1300ms".into()));
+            assert_eq!(row.get("schema"), Some(&"pg_catalog".into()));
+            assert_eq!(row.get("ssl"), Some(&true.into()));
+            assert_eq!(row.get("client_dn"), Some(&"/CN=typed-client".into()));
+        }
+        assert!(matches!(
+            Db::connection(Some("no_key")),
+            Err(DatabaseError::InvalidConfiguration("sslcert/sslkey"))
+        ));
+        for name in ["no_identity", "wrong_name"] {
+            assert!(Db::connection(Some(name)).unwrap().scalar("SELECT 1", &[]).await.is_err());
+        }
+    })
+    .await;
+}
+
+fn postgres_typed_options_config(
+    _: &Path,
+    _: &Environment,
+) -> Result<BTreeMap<String, serde_json::Value>, ConfigError> {
+    use openrust::config::database::{ConnectionConfig, PostgresOptions, SslMode};
+
+    let url = std::env::var("TEST_POSTGRES_TYPED_OPTIONS_URL").unwrap();
+    let url = url::Url::parse(&url).unwrap();
+    let fixture_path = |name| PathBuf::from(std::env::var_os(name).unwrap());
+    let options = PostgresOptions::new()
+        .host(url.host_str().unwrap())
+        .port(url.port().unwrap())
+        .username(url.username())
+        .password(url.password().unwrap())
+        .database(url.path().trim_start_matches('/'))
+        .ssl_mode(SslMode::VerifyFull)
+        .ssl_root_cert(fixture_path("TEST_POSTGRES_TYPED_CA"))
+        .ssl_client_cert(fixture_path("TEST_POSTGRES_TYPED_CERT"))
+        .ssl_client_key(fixture_path("TEST_POSTGRES_TYPED_KEY"))
+        .application_name("typed connection")
+        .options("-c statement_timeout=1300 -c search_path=pg_catalog")
+        .statement_cache_capacity(0);
+    assert!(!format!("{options:?}").contains(url.password().unwrap()));
+    let config = |options, native| {
+        let mut value = serde_json::Value::try_from(ConnectionConfig::postgres(options)).unwrap();
+        value["native_driver"] = serde_json::Value::Bool(native);
+        value
+    };
+    let mut no_key = options.clone();
+    no_key.ssl_client_key = None;
+    let mut no_identity = no_key.clone();
+    no_identity.ssl_client_cert = None;
+    let wrong_name = options.clone().host("localhost");
+    Ok(BTreeMap::from([(
+        "database".into(),
+        json!({"default":"native","connections":{
+            "native": config(options.clone(), true),
+            "compat": config(options, false),
+            "no_key": config(no_key, true),
+            "no_identity": config(no_identity, true),
+            "wrong_name": config(wrong_name, true),
+        }}),
+    )]))
+}
+
+#[tokio::test]
 async fn native_mysql_queries_and_transactions_use_the_selected_pool() {
     let Ok(url) = std::env::var("TEST_MYSQL_NATIVE_URL") else {
         assert!(std::env::var_os("REQUIRE_MYSQL_NATIVE").is_none());

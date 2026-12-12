@@ -16,6 +16,7 @@ use super::ConfigError;
 pub enum Source {
     Url(String),
     Sqlite(SqliteOptions),
+    Postgres(PostgresOptions),
 }
 
 impl fmt::Debug for Source {
@@ -23,6 +24,7 @@ impl fmt::Debug for Source {
         match self {
             Self::Url(_) => formatter.write_str("Url([redacted])"),
             Self::Sqlite(options) => formatter.debug_tuple("Sqlite").field(options).finish(),
+            Self::Postgres(options) => formatter.debug_tuple("Postgres").field(options).finish(),
         }
     }
 }
@@ -53,6 +55,14 @@ impl ConnectionConfig {
         }
     }
 
+    pub const fn postgres(options: PostgresOptions) -> Self {
+        Self {
+            source: Source::Postgres(options),
+            max_connections: 10,
+            sticky: true,
+        }
+    }
+
     #[must_use]
     pub const fn max_connections(mut self, maximum: u32) -> Self {
         self.max_connections = maximum;
@@ -72,6 +82,7 @@ impl TryFrom<ConnectionConfig> for Value {
     fn try_from(connection: ConnectionConfig) -> Result<Self, Self::Error> {
         let mut config = match connection.source {
             Source::Url(url) => json!({"url": url}),
+            Source::Postgres(options) => options.into_config()?,
             Source::Sqlite(options) => {
                 let filename = if options.in_memory {
                     ":memory:"
@@ -109,6 +120,224 @@ impl TryFrom<ConnectionConfig> for Value {
         config["max_connections"] = connection.max_connections.into();
         config["sticky"] = connection.sticky.into();
         Ok(config)
+    }
+}
+
+/// PostgreSQL 和 MySQL 连接的 TLS 策略。
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum SslMode {
+    Disable,
+    #[default]
+    Prefer,
+    Require,
+    VerifyCa,
+    VerifyFull,
+}
+
+impl SslMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Disable => "disable",
+            Self::Prefer => "prefer",
+            Self::Require => "require",
+            Self::VerifyCa => "verify-ca",
+            Self::VerifyFull => "verify-full",
+        }
+    }
+}
+
+impl fmt::Display for SslMode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+impl std::str::FromStr for SslMode {
+    type Err = ConfigError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value.to_ascii_lowercase().as_str() {
+            "disable" | "disabled" => Ok(Self::Disable),
+            "allow" | "prefer" | "preferred" => Ok(Self::Prefer),
+            "require" | "required" => Ok(Self::Require),
+            "verify-ca" | "verify_ca" => Ok(Self::VerifyCa),
+            "verify-full" | "verify_full" | "verify-identity" | "verify_identity" => {
+                Ok(Self::VerifyFull)
+            }
+            _ => Err(ConfigError::InvalidType {
+                key: "database.connections.*.sslmode".into(),
+                expected: "a PostgreSQL TLS mode",
+            }),
+        }
+    }
+}
+
+/// PostgreSQL 的驱动无关连接选项。
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct PostgresOptions {
+    pub host: String,
+    pub port: u16,
+    pub socket: Option<PathBuf>,
+    pub username: String,
+    pub password: Option<String>,
+    pub database: Option<String>,
+    pub ssl_mode: SslMode,
+    pub ssl_root_cert: Option<PathBuf>,
+    pub ssl_client_cert: Option<PathBuf>,
+    pub ssl_client_key: Option<PathBuf>,
+    pub application_name: Option<String>,
+    pub options: Option<String>,
+    pub statement_cache_capacity: usize,
+}
+
+impl Default for PostgresOptions {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl fmt::Debug for PostgresOptions {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("PostgresOptions")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("socket", &self.socket)
+            .field("username", &self.username)
+            .field("password", &self.password.as_ref().map(|_| "[redacted]"))
+            .field("database", &self.database)
+            .field("ssl_mode", &self.ssl_mode)
+            .field("statement_cache_capacity", &self.statement_cache_capacity)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PostgresOptions {
+    pub fn new() -> Self {
+        Self {
+            host: "localhost".into(),
+            port: 5432,
+            socket: None,
+            username: "postgres".into(),
+            password: None,
+            database: None,
+            ssl_mode: SslMode::Prefer,
+            ssl_root_cert: None,
+            ssl_client_cert: None,
+            ssl_client_key: None,
+            application_name: None,
+            options: None,
+            statement_cache_capacity: 100,
+        }
+    }
+
+    #[must_use]
+    pub fn host(mut self, host: impl Into<String>) -> Self {
+        self.host = host.into();
+        self
+    }
+
+    #[must_use]
+    pub const fn port(mut self, port: u16) -> Self {
+        self.port = port;
+        self
+    }
+
+    #[must_use]
+    pub fn socket(mut self, path: impl AsRef<Path>) -> Self {
+        self.socket = Some(path.as_ref().into());
+        self
+    }
+
+    #[must_use]
+    pub fn username(mut self, username: impl Into<String>) -> Self {
+        self.username = username.into();
+        self
+    }
+
+    #[must_use]
+    pub fn password(mut self, password: impl Into<String>) -> Self {
+        self.password = Some(password.into());
+        self
+    }
+
+    #[must_use]
+    pub fn database(mut self, database: impl Into<String>) -> Self {
+        self.database = Some(database.into());
+        self
+    }
+
+    #[must_use]
+    pub const fn ssl_mode(mut self, mode: SslMode) -> Self {
+        self.ssl_mode = mode;
+        self
+    }
+
+    #[must_use]
+    pub fn ssl_root_cert(mut self, path: impl AsRef<Path>) -> Self {
+        self.ssl_root_cert = Some(path.as_ref().into());
+        self
+    }
+
+    #[must_use]
+    pub fn ssl_client_cert(mut self, path: impl AsRef<Path>) -> Self {
+        self.ssl_client_cert = Some(path.as_ref().into());
+        self
+    }
+
+    #[must_use]
+    pub fn ssl_client_key(mut self, path: impl AsRef<Path>) -> Self {
+        self.ssl_client_key = Some(path.as_ref().into());
+        self
+    }
+
+    #[must_use]
+    pub fn application_name(mut self, name: impl Into<String>) -> Self {
+        self.application_name = Some(name.into());
+        self
+    }
+
+    #[must_use]
+    pub fn options(mut self, options: impl Into<String>) -> Self {
+        self.options = Some(options.into());
+        self
+    }
+
+    #[must_use]
+    pub const fn statement_cache_capacity(mut self, capacity: usize) -> Self {
+        self.statement_cache_capacity = capacity;
+        self
+    }
+
+    fn into_config(self) -> Result<Value, ConfigError> {
+        fn path<'a>(value: Option<&'a Path>, key: &str) -> Result<Option<&'a str>, ConfigError> {
+            value
+                .map(|value| {
+                    value.to_str().ok_or_else(|| ConfigError::InvalidType {
+                        key: format!("database.connections.*.{key}"),
+                        expected: "a UTF-8 path",
+                    })
+                })
+                .transpose()
+        }
+
+        Ok(json!({
+            "driver": "pgsql",
+            "host": self.host,
+            "port": self.port,
+            "unix_socket": path(self.socket.as_deref(), "unix_socket")?,
+            "username": self.username,
+            "password": self.password,
+            "database": self.database.as_deref().unwrap_or(&self.username),
+            "sslmode": self.ssl_mode.as_str(),
+            "sslrootcert": path(self.ssl_root_cert.as_deref(), "sslrootcert")?,
+            "sslcert": path(self.ssl_client_cert.as_deref(), "sslcert")?,
+            "sslkey": path(self.ssl_client_key.as_deref(), "sslkey")?,
+            "application_name": self.application_name,
+            "startup_options": self.options,
+            "statement_cache_capacity": self.statement_cache_capacity,
+        }))
     }
 }
 

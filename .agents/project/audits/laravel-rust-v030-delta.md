@@ -397,6 +397,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 实现提交 `c05a5c08a4e20df5bd61ce5b04afe25168513f61` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### PostgreSQL 类型化连接选项
+
+以 OpenRust `2232295e9` 为基点。新增 `ConnectionConfig::postgres`、`PostgresOptions` 和 `SslMode`。应用配置仓库将类型化选项传给原生和 SQLx 连接工厂。两种驱动支持读取基础路径下的信任根和客户端证书、设置应用名及追加启动选项。客户端证书与私钥成对配置。快照客户端命令采用所选的套接字或主机和客户端证书。旧版 `origin/v0.x` 使用通用 `DatabaseInstanceConfig`。 [固定上游连接配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/database.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。通过守卫构建 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_query_template --no-run`。Docker PostgreSQL 18.7 的应用配置消费者经原生和 SQLx 两种连接完成双向 TLS，实际读取应用名、语句超时、搜索路径和服务端记录的客户端证书。缺私钥、缺客户端证书和服务器名称不匹配均被拒绝。同版本独立实例通过 HTTP、Artisan、URL 预备选项及 SQLx 数组三项回归。SQLite 18 项通过。快照客户端参数单测通过，带客户端证书的实际快照及 Unix 套接字仍待验。三语站点构建和两个部署前缀的 12 项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-typed-config-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

@@ -1,7 +1,7 @@
 use crate::error::Error;
 use crate::{PgConnectOptions, PgSslMode};
-use sqlx_core::percent_encoding::{percent_decode_str, utf8_percent_encode, NON_ALPHANUMERIC};
 use sqlx_core::Url;
+use sqlx_core::percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use std::net::IpAddr;
 use std::str::FromStr;
 
@@ -89,14 +89,7 @@ impl PgConnectOptions {
 
                 "application_name" => options = options.application_name(&value),
 
-                "options" => {
-                    if let Some(options) = options.options.as_mut() {
-                        options.push(' ');
-                        options.push_str(&value);
-                    } else {
-                        options.options = Some(value.to_string());
-                    }
-                }
+                "options" => options = options.options_raw(&value),
 
                 k if k.starts_with("options[") => {
                     if let Some(key) = k.strip_prefix("options[").unwrap().strip_suffix(']') {

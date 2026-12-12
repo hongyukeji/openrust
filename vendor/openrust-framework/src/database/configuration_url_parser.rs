@@ -64,6 +64,9 @@ pub(crate) fn parse(config: Value) -> DatabaseResult<Map<String, Value>> {
         let key = match key.as_ref() {
             "ssl_mode" | "ssl-mode" if driver == "pgsql" => "sslmode".into(),
             "ssl_ca" | "ssl-ca" if driver == "pgsql" => "sslrootcert".into(),
+            "ssl-cert" if driver == "pgsql" => "sslcert".into(),
+            "ssl-key" if driver == "pgsql" => "sslkey".into(),
+            "options" if driver == "pgsql" => "startup_options".into(),
             "ssl-mode" => "ssl_mode".into(),
             "ssl-ca" => "ssl_ca".into(),
             "socket" => "unix_socket".into(),

@@ -7,7 +7,7 @@ use rustls::{
         danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
     },
     crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature},
-    pki_types::{CertificateDer, ServerName, UnixTime, pem::PemObject as _},
+    pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime, pem::PemObject as _},
 };
 use sqlx::postgres::PgSslMode;
 use tokio_postgres::config::SslMode;
@@ -26,6 +26,7 @@ impl Tls {
     pub(in crate::database) fn new(
         mode: PgSslMode,
         ca: Option<&Path>,
+        identity: Option<(&Path, &Path)>,
     ) -> DatabaseResult<(SslMode, Self)> {
         if matches!(mode, PgSslMode::Disable) {
             return Ok((SslMode::Disable, Self::Disabled));
@@ -53,7 +54,19 @@ impl Tls {
                 .dangerous()
                 .with_custom_certificate_verifier(Arc::new(VerifySignature(provider))),
         };
-        let connector = MakeRustlsConnect::new(builder.with_no_client_auth());
+        let client = match identity {
+            Some((cert, key)) => {
+                let chain = CertificateDer::pem_file_iter(cert)
+                    .and_then(Iterator::collect::<Result<Vec<_>, _>>)
+                    .map_err(tls_setup_error)?;
+                let key = PrivateKeyDer::from_pem_file(key).map_err(tls_setup_error)?;
+                builder
+                    .with_client_auth_cert(chain, key)
+                    .map_err(tls_setup_error)?
+            }
+            None => builder.with_no_client_auth(),
+        };
+        let connector = MakeRustlsConnect::new(client);
         Ok(match mode {
             PgSslMode::Allow => (SslMode::Require, Self::Allow(connector)),
             PgSslMode::Prefer => (SslMode::Prefer, Self::Enabled(connector)),

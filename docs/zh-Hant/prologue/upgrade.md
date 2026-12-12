@@ -32,6 +32,8 @@ SQLite 預設使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借�
 
 SQLite 可透過 `ConnectionConfig::sqlite` 接收型別化的 `SqliteOptions`。將連線轉為設定值，放入 `database.connections`。 [SQLite 設定](../database/getting-started.md#configuration)
 
+PostgreSQL 可使用 `ConnectionConfig::postgres` 和 `PostgresOptions` 設定連線。將結果轉為連線設定值後放入 `database.connections`。 [PostgreSQL 設定](../database/getting-started.md#configuration)
+
 MySQL 和 MariaDB 的 TCP 連線預設使用 `mysql_async`，適用於 Artisan 遷移和受管理的 MySQL 測試資料庫。使用 `TypedConnection<MySql>` 或直接借用 SQLx 連線時，請使用設定了 `native_driver=false` 的具名連線。原生驅動程式錯誤可透過 `DatabaseError::Mysql` 處理，常見約束錯誤可用與驅動程式無關的判斷方法。 [MySQL 和 MariaDB 設定](../database/getting-started.md#configuration)
 
 資料庫 facade 的受管理查詢使用 `Db::default_connection()` 和 `Db::connection(Some(name))`。將 `default_connection_for` 和 `connection_for` 呼叫移轉到這些入口。直接使用 SQLx 的應用程式從自己的 SQLx 依賴匯入型別，在設定為 SQLx 的連線上呼叫 `typed::<DB>()`。 [直接存取 SQLx](../database/getting-started.md#native-sqlx-access)

@@ -216,13 +216,19 @@ fn resolve(
             PgSslMode::VerifyCa => "verify-ca",
             PgSslMode::VerifyFull => "verify-full",
         };
+        let socket = postgres_socket(&write_options, root)?;
+        let host = match socket.as_deref() {
+            Some(socket) => socket.to_str().ok_or_else(|| invalid("unix_socket"))?,
+            None => write_options.string("host", "127.0.0.1")?,
+        };
         Some(super::super::migrations::PostgresSchemaTarget {
-            host: write_options.string("host", "127.0.0.1")?.to_owned(),
+            host: host.to_owned(),
             port: u16::try_from(write_options.integer("port", 5432)?)
                 .map_err(|_| invalid("port"))?,
             username: write_options.string("username", "root")?.to_owned(),
             database: database.clone(),
             sslmode,
+            identity: postgres_identity(&write_options, root)?,
         })
     } else {
         None
@@ -579,20 +585,45 @@ fn native_postgres_options(
     config: &Options,
     root: &Path,
 ) -> DatabaseResult<super::super::NativePostgresConnectOptions> {
+    let identity = postgres_identity(config, root)?;
     let (sslmode, tls) = super::super::postgres_native::Tls::new(
         postgres_ssl_mode(config)?,
         postgres_ssl_ca(config, root)?.as_deref(),
+        identity
+            .as_ref()
+            .map(|(cert, key)| (cert.as_path(), key.as_path())),
     )?;
     let mut native = tokio_postgres::Config::new();
-    let path = postgres_quoted_search_path(config)?.replace(' ', "\\ ");
+    match postgres_socket(config, root)? {
+        #[cfg(unix)]
+        Some(socket) => native.host_path(socket),
+        #[cfg(not(unix))]
+        Some(_) => return Err(invalid("unix_socket")),
+        None => native.host(config.string("host", "127.0.0.1")?),
+    };
+    let path = postgres_quoted_search_path(config)?
+        .replace('\\', "\\\\")
+        .replace(' ', "\\ ");
+    let mut startup = format!("-c search_path={path}");
+    let extra = config.string("startup_options", "")?;
+    if !extra.is_empty() {
+        startup.push(' ');
+        startup.push_str(extra);
+    }
     native
-        .host(config.string("host", "127.0.0.1")?)
         .port(u16::try_from(config.integer("port", 5432)?).map_err(|_| invalid("port"))?)
         .user(config.string("username", "root")?)
         .password(config.string("password", "")?)
         .dbname(config.string("database", "openrust")?)
-        .options(format!("-c search_path={path}"))
+        .options(startup)
         .ssl_mode(sslmode);
+    if let Some(name) = config
+        .0
+        .get("application_name")
+        .filter(|value| !value.is_null())
+    {
+        native.application_name(name.as_str().ok_or_else(|| invalid("application_name"))?);
+    }
     Ok(super::super::NativePostgresConnectOptions::new(native, tls))
 }
 
@@ -621,9 +652,24 @@ fn postgres_connect_options(
         .password(config.string("password", "")?)
         .database(database)
         .ssl_mode(sslmode)
-        .options([("search_path", path)]);
+        .options([("search_path", path)])
+        .options_raw(config.string("startup_options", "")?);
+    if let Some(socket) = postgres_socket(config, root)? {
+        options = options.socket(socket);
+    }
+    if let Some(name) = config
+        .0
+        .get("application_name")
+        .filter(|value| !value.is_null())
+    {
+        options =
+            options.application_name(name.as_str().ok_or_else(|| invalid("application_name"))?);
+    }
     if let Some(certificate) = postgres_ssl_ca(config, root)? {
         options = options.ssl_root_cert(certificate);
+    }
+    if let Some((cert, key)) = postgres_identity(config, root)? {
+        options = options.ssl_client_cert(cert).ssl_client_key(key);
     }
     if preparation.emulate {
         // Framework query events retain the original statement and separate bindings.
@@ -706,6 +752,21 @@ fn parse_postgres_search_path(mut path: &str) -> Option<Vec<String>> {
 fn postgres_ssl_ca(options: &Options, root: &Path) -> DatabaseResult<Option<PathBuf>> {
     let certificate = options.string("sslrootcert", "")?;
     Ok((!certificate.is_empty()).then(|| root.join(certificate)))
+}
+
+fn postgres_socket(options: &Options, root: &Path) -> DatabaseResult<Option<PathBuf>> {
+    let socket = options.string("unix_socket", "")?;
+    Ok((!socket.is_empty()).then(|| root.join(socket)))
+}
+
+fn postgres_identity(options: &Options, root: &Path) -> DatabaseResult<Option<(PathBuf, PathBuf)>> {
+    let cert = options.string("sslcert", "")?;
+    let key = options.string("sslkey", "")?;
+    match (cert.is_empty(), key.is_empty()) {
+        (true, true) => Ok(None),
+        (false, false) => Ok(Some((root.join(cert), root.join(key)))),
+        _ => Err(invalid("sslcert/sslkey")),
+    }
 }
 
 fn postgres_ssl_mode(options: &Options) -> DatabaseResult<PgSslMode> {

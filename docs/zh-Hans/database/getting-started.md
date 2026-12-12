@@ -210,6 +210,8 @@ PostgreSQL 根据所在表达式或目标列推断字符串、ULID、JSON 和向
 
 PostgreSQL 默认使用原生驱动。直连的语句缓存容量默认为 100，每个物理连接按 SQL 文本和参数类型缓存语句。使用 `TypedConnection<Postgres>` 等 SQLx 专用接口时，在具名直连的配置中设置 `native_driver=false`。
 
+在代码中使用 `openrust::config::database` 的 `ConnectionConfig::postgres(PostgresOptions::new())` 构造 PostgreSQL 连接。可在 `PostgresOptions` 中配置地址、数据库、TLS 凭据及启动参数。启用双向 TLS 时同时设置客户端证书和私钥。将连接转换为 `openrust::config::Value` 后加入 `database.connections`。证书的相对路径以应用根目录为基准。显式使用 Unix 套接字时，传入套接字所在目录。
+
 在事务外，如果 PostgreSQL 在执行前拒绝缓存的结果列结构，或报告预备语句已释放，驱动会重新预备并重试一次。在事务内，调用方会收到 PostgreSQL 错误。
 
 PostgreSQL 查询结果可以将文本类型、枚举标签、`citext`、`json` 和 `jsonb` 解码为 Rust 的 `String`。UUID 使用 `Uuid` 读取，精确小数使用 `Decimal`。如需将其他列读取为文本，在 SQL 中转换结果，例如对 `inet` 列使用 `SELECT host::text AS host`。

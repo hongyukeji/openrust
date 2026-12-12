@@ -452,6 +452,18 @@ impl PgConnectOptions {
         self
     }
 
+    /// Appends an already escaped PostgreSQL startup options string.
+    pub fn options_raw(mut self, options: &str) -> Self {
+        if !options.is_empty() {
+            let startup = self.options.get_or_insert_with(String::new);
+            if !startup.is_empty() {
+                startup.push(' ');
+            }
+            startup.push_str(options);
+        }
+        self
+    }
+
     /// We try using a socket if hostname starts with `/` or if socket parameter
     /// is specified.
     pub(crate) fn fetch_socket(&self) -> Option<String> {

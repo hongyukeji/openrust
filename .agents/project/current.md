@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，PostgreSQL 类型化连接可设置地址、证书、启动选项和语句缓存。Docker PostgreSQL 18 已实测原生和 SQLx 的双向 TLS、启动参数与拒绝路径，继续核对 Unix 套接字、实际快照进程、MySQL 和 MariaDB 的类型化选项。 [PostgreSQL 配置验收](audits/laravel-rust-v030-delta.md#postgresql-类型化连接选项)
+
 2026-12-13，SQLite 可通过 `ConnectionConfig::sqlite(SqliteOptions)` 配置应用连接。WSL2 已实测文件创建、只读限制、连接参数和默认及兼容驱动的真实 HTTP 与 Artisan。继续处理 PostgreSQL、MySQL、MariaDB 类型化选项及通用连接配置。 [类型化配置验收](audits/laravel-rust-v030-delta.md#sqlite-类型化连接选项)
 
 2026-12-13，数据库门面以 `Db::default_connection()` 和 `Db::connection(Some(name))` 返回统一连接。旧类型化门面与 `database::sqlx` 重导出已移除，显式 SQLx 兼容调用从独立依赖导入。三库已复验托管入口、兼容租约和 JSON 绑定错误。继续核对仍暴露驱动类型的连接选项和错误。 [门面验收](audits/laravel-rust-v030-delta.md#统一数据库连接门面)

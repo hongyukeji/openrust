@@ -10,6 +10,10 @@ fn postgres_snapshot_clients_preserve_the_selected_endpoint_and_stop_on_restore_
         username: "schema-owner".into(),
         database: "db'\\name".into(),
         sslmode: "verify-full",
+        identity: Some((
+            "database/client.pem".into(),
+            "database/client-key.pem".into(),
+        )),
     };
     let credentials = SchemaCredentials {
         password: "synthetic password".into(),
@@ -38,6 +42,14 @@ fn postgres_snapshot_clients_preserve_the_selected_endpoint_and_stop_on_restore_
         Some("database/ca.pem".as_ref())
     );
     assert_eq!(env[std::ffi::OsStr::new("PGHOSTADDR")], None);
+    assert_eq!(
+        env[std::ffi::OsStr::new("PGSSLCERT")],
+        Some("database/client.pem".as_ref())
+    );
+    assert_eq!(
+        env[std::ffi::OsStr::new("PGSSLKEY")],
+        Some("database/client-key.pem".as_ref())
+    );
 
     let (program, restore) = restore_command(&target, &credentials, Path::new("db.sql"));
     assert_eq!(program, "psql");

@@ -32,6 +32,8 @@ SQLite now uses `rusqlite` by default. Move code using `TypedConnection<Sqlite>`
 
 The SQLite connection accepts typed `SqliteOptions` via `ConnectionConfig::sqlite`. Convert the connection to a configuration value and insert it under `database.connections`. [SQLite configuration](../database/getting-started.md#configuration)
 
+PostgreSQL connection configuration can use `ConnectionConfig::postgres` and `PostgresOptions` instead of a driver-specific options type. Convert the result to a connection value under `database.connections`. [PostgreSQL configuration](../database/getting-started.md#configuration)
+
 MySQL and MariaDB TCP connections now use `mysql_async` by default, including Artisan migrations and managed MySQL test databases. Use a named connection with `native_driver=false` for `TypedConnection<MySql>` or raw SQLx leases. Use `DatabaseError::Mysql` for native driver errors or the driver-independent predicates for common constraints. [MySQL and MariaDB configuration](../database/getting-started.md#configuration)
 
 The database facade now exposes `Db::default_connection()` and `Db::connection(Some(name))` for managed execution. Replace `default_connection_for` and `connection_for` with these entry points. Direct SQLx callers should import from their own SQLx dependency and call `typed::<DB>()` on a connection configured for SQLx. [Direct SQLx access](../database/getting-started.md#native-sqlx-access)
