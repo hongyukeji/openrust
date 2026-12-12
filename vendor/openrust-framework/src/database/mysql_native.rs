@@ -17,7 +17,7 @@ pub(super) fn supports_native(selected: &MySqlConnectOptions) -> bool {
     selected.get_socket().is_none()
         && matches!(
             selected.get_ssl_mode(),
-            MySqlSslMode::Required | MySqlSslMode::VerifyIdentity
+            MySqlSslMode::Required | MySqlSslMode::VerifyCa | MySqlSslMode::VerifyIdentity
         )
 }
 
@@ -52,6 +52,7 @@ pub(super) fn connect_options(
         MySqlSslMode::Required => SslOpts::default()
             .with_danger_accept_invalid_certs(true)
             .with_danger_skip_domain_validation(true),
+        MySqlSslMode::VerifyCa => SslOpts::default().with_danger_skip_domain_validation(true),
         MySqlSslMode::VerifyIdentity => SslOpts::default(),
         _ => return Err(DatabaseError::InvalidConfiguration("ssl_mode")),
     };
@@ -88,7 +89,7 @@ async fn create_with_sqlx(
     credentials: &SchemaCredentials,
     sql: &str,
 ) -> DatabaseResult<()> {
-    // mysql_async 0.37.1 的 Rustls 路径依赖主机名错误的文本，且不升级 Unix 套接字。
+    // mysql_async 的 TLS 升级仅支持 TCP，Unix 套接字使用 SQLx 握手。
     let mut options = MySqlConnectOptions::new()
         .host(selected.get_host())
         .port(selected.get_port())

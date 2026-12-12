@@ -2348,22 +2348,22 @@ async fn mysql_tls_distinguishes_ca_and_server_identity() {
     };
     // The fixture presents a certificate with an IP SAN for 127.0.0.1 only.
     let root = Root::new();
-    let connect = |url: &str| {
+    let connect = |url: &str, native_driver: bool| {
         manager(
             &root,
-            json!({"default":"mysql","connections":{"mysql":{"url":url}}}),
+            json!({"default":"mysql","connections":{"mysql":{"url":url,"native_driver":native_driver}}}),
         )
         .connection(None)
         .unwrap()
     };
     assert_eq!(
-        connect(&url).scalar("SELECT 1", &[]).await.unwrap(),
+        connect(&url, false).scalar("SELECT 1", &[]).await.unwrap(),
         1.into()
     );
 
     let mut mismatch = url::Url::parse(&url).unwrap();
     mismatch.set_host(Some("localhost")).unwrap();
-    let error = connect(mismatch.as_str())
+    let error = connect(mismatch.as_str(), false)
         .scalar("SELECT 1", &[])
         .await
         .unwrap_err();
@@ -2384,16 +2384,42 @@ async fn mysql_tls_distinguishes_ca_and_server_identity() {
         ))
     ));
 
+    let matching_identity = connect(&url, true);
+    assert!(matching_identity.typed::<sqlx::MySql>().is_err());
+    assert_eq!(
+        matching_identity.scalar("SELECT 1", &[]).await.unwrap(),
+        1.into()
+    );
+    assert!(matches!(
+        connect(mismatch.as_str(), true)
+            .scalar("SELECT 1", &[])
+            .await,
+        Err(DatabaseError::Mysql { .. })
+    ));
+
     mismatch
         .query_pairs_mut()
         .append_pair("ssl-mode", "verify_ca");
     assert_eq!(
-        connect(mismatch.as_str())
+        connect(mismatch.as_str(), false)
             .scalar("SELECT 1", &[])
             .await
             .unwrap(),
         1.into()
     );
+    let ca_only = connect(mismatch.as_str(), true);
+    assert!(ca_only.typed::<sqlx::MySql>().is_err());
+    assert_eq!(ca_only.scalar("SELECT 1", &[]).await.unwrap(), 1.into());
+
+    let wrong_ca = std::env::var("TEST_MYSQL_TLS_WRONG_CA")
+        .expect("the MySQL TLS fixture must supply an unrelated CA");
+    mismatch.query_pairs_mut().append_pair("ssl-ca", &wrong_ca);
+    assert!(matches!(
+        connect(mismatch.as_str(), true)
+            .scalar("SELECT 1", &[])
+            .await,
+        Err(DatabaseError::Mysql { .. })
+    ));
 }
 
 #[derive(Default)]

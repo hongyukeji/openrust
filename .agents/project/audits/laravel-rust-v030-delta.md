@@ -307,6 +307,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 实现提交 `3383c12d5999247a19b4aa2dd4222b873e3d0069` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### MySQL 和 MariaDB 原生证书验证
+
+以 OpenRust `4ecd49f4a` 为基点。原生 TCP 连接加入 `verify_ca`，验证证书链并允许证书名称与连接地址不同。按当前固定依赖 `mysql_async 0.37.1` 回移 Rustls 证书名称错误的类型匹配。工作区仍显式选择原生驱动，Unix 套接字由 SQLx 握手，默认驱动切换需另行验收。 [上游修复](https://github.com/blackbeam/mysql_async/pull/408)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework -p openrust --test database_sql --test migrations --no-run`。强制 TLS 的 Docker MySQL 8.4.13 和 MariaDB 11.8.10 各通过 `mysql_tls_distinguishes_ca_and_server_identity` 与 `native_mysql_queries_and_transactions_use_the_selected_pool`。覆盖匹配主机名、错误主机名、错误 CA、混用驱动读取、游标、保存点和取消后重连。实际 Artisan 在两种服务用可信 CA 和不同主机名创建缺失数据库并迁移，错误 CA 被拒且未创建数据库。SQLite 17 项数据库回归和 4 项迁移回归通过。三语站点构建和两个部署前缀的六项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/mysql-native-v030-tls-`。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。

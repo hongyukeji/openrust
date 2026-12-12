@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，MySQL 和 MariaDB 的原生 TCP 连接支持 `verify_ca`。已通过可信与不可信 CA、主机名验证、查询事务和实际 Artisan 建库验收。继续核对 Unix 套接字的 TLS 契约及默认驱动。 [证书验收](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-原生证书验证)
+
 2026-12-13，MySQL `TestApp` 管理 URL 可显式启用原生驱动，已验收实际 Artisan 与进程终止后的安全回收。继续核对 TLS 兼容选项和默认驱动。 [管理 URL 验收](audits/laravel-rust-v030-delta.md#mysql-testapp-管理-url)
 
 2026-12-13，托管 MySQL 测试库的管理路径支持原生创建、认领和回收。原生与 SQLx 各通过五项实际测试槽回归。继续核对直接管理 URL、TLS 兼容选项和默认驱动。 [管理连接验收](audits/laravel-rust-v030-delta.md#mysql-托管测试库管理连接)
