@@ -395,6 +395,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test testing_sqlite_slots --no-run`。SQLite 连接、URL 和查询套件 18 项通过，含带空格和井号的应用相对路径、禁用自动建库的失败、允许创建、只读拒绝、内存与连接参数。实际 HTTP 与独立 Artisan 在默认驱动和显式 SQLx 模式均通过，测试槽两种模式各通过五项。三语站点构建和两种部署前缀的 12 项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-typed-config-v030-`。
 
+实现提交 `c05a5c08a4e20df5bd61ce5b04afe25168513f61` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
