@@ -451,7 +451,7 @@ async fn exercise_declared_find_create(connection: &Connection) -> DatabaseResul
         conflicting.as_ref().err()
     );
 
-    // 分别结束两个请求的事务，让 MySQL 释放第一次回读持有的锁。
+    // 分别结束两次创查持有的锁。MariaDB 快照冲突需要重试外层事务。
     for (update, continuation) in [(false, "查找冲突后继续写入"), (true, "更新冲突后继续写入")]
     {
         if connection.get_driver_name() == "sqlite" {
@@ -460,7 +460,11 @@ async fn exercise_declared_find_create(connection: &Connection) -> DatabaseResul
             connection
                 .transaction(
                     move |_| Box::pin(verify_find_create_race(update, continuation)),
-                    1,
+                    if connection.get_driver_name() == "mariadb" {
+                        2
+                    } else {
+                        1
+                    },
                 )
                 .await?;
         }

@@ -418,6 +418,8 @@ async fn inspect_value() -> DatabaseResult<Vec<RawQueryLogEntry>> {
 
 預設連線使用 `Db::transaction`，具名連線直接呼叫 `transaction`。回呼內使用同一連線的原生 SQL、查詢建構器和模型共用交易的寫入工作階段。其他連線使用各自的工作階段。Rust 用裝箱的 Future 在非同步查詢期間借用交易控制代碼。第二個參數是總嘗試次數，傳 `1` 表示執行一次。並行錯誤可能重跑外層回呼，請將外部副作用放在交易之外，或確保可安全重複執行。
 
+MariaDB 啟用 InnoDB 快照隔離時，`first_or_create` 或 `update_or_create` 的鎖定讀取遇到快照之後提交的紀錄，可能傳回錯誤 `1020`。MariaDB 會復原整筆交易。仍有嘗試次數時，OpenRust 會開啟新的外層交易並重跑回呼。只設定一次嘗試時會傳回原始資料庫錯誤。
+
 ```rust
 use openrust::database::{Connection, DatabaseResult, Value};
 

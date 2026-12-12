@@ -106,17 +106,22 @@ impl Drop for Savepoint<'_> {
     }
 }
 
-pub(super) fn mysql_deadlock(error: &sqlx::Error) -> bool {
+pub(super) fn mysql_aborts_transaction(code: u16, mariadb: bool) -> bool {
+    // MariaDB 的 ER_CHECKREAD 与死锁一样回滚整个事务。
+    code == 1213 || (mariadb && code == 1020)
+}
+
+pub(super) fn sqlx_mysql_aborts_transaction(error: &sqlx::Error, mariadb: bool) -> bool {
     error.as_database_error().is_some_and(|error| {
         error
             .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-            .is_some_and(|error| error.number() == 1213)
+            .is_some_and(|error| mysql_aborts_transaction(error.number(), mariadb))
     })
 }
 
-fn concurrency_error(error: &DatabaseError) -> bool {
+fn concurrency_error(error: &DatabaseError, mariadb: bool) -> bool {
     if let DatabaseError::Mysql { source, .. } = error {
-        return matches!(source, mysql_async::Error::Server(error) if matches!(error.code, 1205 | 1213) || error.state == "40001");
+        return matches!(source, mysql_async::Error::Server(error) if mysql_aborts_transaction(error.code, mariadb) || error.code == 1205 || error.state == "40001");
     }
     if let DatabaseError::Sqlite { source, .. } = error {
         return matches!(
@@ -135,7 +140,7 @@ fn concurrency_error(error: &DatabaseError) -> bool {
     let DatabaseError::Driver { source, .. } = error else {
         return false;
     };
-    mysql_deadlock(source)
+    sqlx_mysql_aborts_transaction(source, mariadb)
         || source.as_database_error().is_some_and(|error| {
             matches!(error.code().as_deref(), Some("40001" | "40P01"))
                 || error
@@ -338,7 +343,11 @@ impl Connection {
                     .await;
                 remaining -= 1;
                 match result {
-                    Err(ref error) if remaining > 0 && concurrency_error(error) => continue,
+                    Err(ref error)
+                        if remaining > 0 && concurrency_error(error, self.is_mariadb()) =>
+                    {
+                        continue;
+                    }
                     result => return result,
                 }
             }
@@ -861,8 +870,9 @@ impl Transaction {
                     active.close();
                 }
             }
-            if matches!(&error, DatabaseError::Driver { source, .. } if mysql_deadlock(source))
-                || matches!(&error, DatabaseError::Mysql { source: mysql_async::Error::Server(source), .. } if source.code == 1213)
+            let mariadb = self.connection.is_mariadb();
+            if matches!(&error, DatabaseError::Driver { source, .. } if sqlx_mysql_aborts_transaction(source, mariadb))
+                || matches!(&error, DatabaseError::Mysql { source: mysql_async::Error::Server(source), .. } if mysql_aborts_transaction(source.code, mariadb))
             {
                 self.session.callbacks.rollback(0).await?;
             } else {

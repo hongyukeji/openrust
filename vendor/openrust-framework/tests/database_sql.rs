@@ -3363,6 +3363,109 @@ async fn mysql_retries_a_nested_deadlock_from_the_outer_transaction() {
     );
 }
 
+#[tokio::test]
+async fn mariadb_snapshot_conflict_retries_only_the_outer_transaction() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let Ok(url) = std::env::var("TEST_MARIADB_SNAPSHOT_URL") else {
+        assert!(std::env::var_os("REQUIRE_MARIADB_SNAPSHOT").is_none());
+        return;
+    };
+    let root = Root::new();
+    for native in [true, false] {
+        let databases = manager(
+            &root,
+            json!({"default":"writer","connections":{
+                "writer":{"url":url,"native_driver":native,"max_connections":1},
+                "competitor":{"url":url,"native_driver":native,"max_connections":1}
+            }}),
+        );
+        let writer = databases.connection(None).unwrap();
+        let competitor = databases.connection(Some("competitor")).unwrap();
+        assert_eq!(writer.get_driver_name(), "mariadb");
+        assert_eq!(
+            writer
+                .query("select @@innodb_snapshot_isolation")
+                .scalar::<i64>()
+                .await
+                .unwrap(),
+            Some(1)
+        );
+        writer
+            .unprepared("create table snapshot_retry_probe (id bigint primary key)")
+            .await
+            .unwrap();
+        for (id, attempts) in [(10_i64, 1), (20, 2)] {
+            let runs = Arc::new(AtomicUsize::new(0));
+            let rollbacks = Arc::new(AtomicUsize::new(0));
+            let result = writer.transaction(
+                |tx| {
+                    let competitor = competitor.clone();
+                    let rollbacks = rollbacks.clone();
+                    let count = runs.clone();
+                    Box::pin(async move {
+                        tx.after_roll_back(move || Box::pin(async move {
+                            rollbacks.fetch_add(1, Ordering::SeqCst);
+                            Ok(())
+                        }))?;
+                        let first = count.fetch_add(1, Ordering::SeqCst) == 0;
+                        let initial = tx.query("select id from snapshot_retry_probe where id = ?")
+                            .bind(id).scalar::<i64>().await?;
+                        assert_eq!(initial, (!first).then_some(id));
+                        tx.query("insert into snapshot_retry_probe values (?)")
+                            .bind(id + 1).insert().await?;
+                        if first {
+                            competitor.query("insert into snapshot_retry_probe values (?)")
+                                .bind(id).insert().await?;
+                        }
+                        let result = tx.transaction(|nested| Box::pin(async move {
+                            nested.query("select id from snapshot_retry_probe where id = ? lock in share mode")
+                                .bind(id).scalar::<i64>().await
+                        })).await;
+                        if first {
+                            let code = match &result {
+                                Err(DatabaseError::Mysql { source: mysql_async::Error::Server(error), .. }) => Some(error.code),
+                                Err(DatabaseError::Driver { source, .. }) => source
+                                    .as_database_error()
+                                    .and_then(|error| error.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
+                                    .map(sqlx::mysql::MySqlDatabaseError::number),
+                                _ => None,
+                            };
+                            assert_eq!(code, Some(1020), "{result:?}");
+                            assert!(matches!(
+                                tx.query("select 1").scalar::<i64>().await,
+                                Err(DatabaseError::TransactionInterrupted | DatabaseError::TransactionClosed)
+                            ));
+                        }
+                        result
+                    })
+                },
+                attempts,
+            ).await;
+            if attempts == 1 {
+                assert!(result.is_err());
+            } else {
+                assert_eq!(result.unwrap(), Some(id));
+            }
+            assert_eq!(runs.load(Ordering::SeqCst), attempts as usize);
+            assert_eq!(rollbacks.load(Ordering::SeqCst), 1);
+            assert_eq!(
+                writer
+                    .query("select id from snapshot_retry_probe where id = ?")
+                    .bind(id + 1)
+                    .scalar::<i64>()
+                    .await
+                    .unwrap(),
+                (attempts == 2).then_some(id + 1)
+            );
+        }
+        writer
+            .unprepared("drop table snapshot_retry_probe")
+            .await
+            .unwrap();
+    }
+}
+
 async fn verify_named_bindings(db: &Connection) {
     db.statement("DROP TABLE IF EXISTS named_binding_items", &[])
         .await

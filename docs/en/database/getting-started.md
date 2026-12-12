@@ -418,6 +418,8 @@ async fn inspect_value() -> DatabaseResult<Vec<RawQueryLogEntry>> {
 
 Use `Db::transaction` for the default connection or call `transaction` on a named connection. Within the callback, raw SQL, query builders and models that use the same connection share the transaction's write session. Queries on other connections use their own sessions. The boxed future lets Rust borrow the transaction handle across asynchronous queries. The second argument specifies total attempts. Use `1` for a single attempt. Concurrency failures can rerun the outer callback, so keep side effects outside it or make them safe to repeat.
 
+MariaDB with InnoDB snapshot isolation can return error `1020` when the locking read in `first_or_create` or `update_or_create` encounters a row committed after the transaction's snapshot. MariaDB rolls back the whole transaction. With attempts remaining, OpenRust starts a new outer transaction and reruns the callback. A single attempt returns the original database error.
+
 ```rust
 use openrust::database::{Connection, DatabaseResult, Value};
 

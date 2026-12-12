@@ -153,6 +153,7 @@ pub(super) struct Lease<D: Database> {
     pub(super) connection: PoolConnection<D>,
     dirty: bool,
     retire: bool,
+    mariadb: bool,
 }
 
 impl<D: Database> Lease<D> {
@@ -168,6 +169,7 @@ impl<D: Database> Lease<D> {
             connection,
             dirty: false,
             retire: false,
+            mariadb: false,
         }
     }
 
@@ -175,7 +177,7 @@ impl<D: Database> Lease<D> {
         self.dirty = result.as_ref().err().is_some_and(|error| {
             !matches!(error, sqlx::Error::Database(_))
                 || (D::NAME == "MySQL"
-                    && (super::transaction::mysql_deadlock(error)
+                    && (super::transaction::sqlx_mysql_aborts_transaction(error, self.mariadb)
                         || LostConnectionDetector.caused_by_lost_connection(error)))
         });
         result
@@ -1647,11 +1649,20 @@ impl Connection {
                     ..
                 }) if !Arc::ptr_eq(&generation, &self.pools.generation()?) => continue,
                 result => {
-                    return result.map(|physical| QueryLease {
-                        physical,
-                        role,
-                        wait,
-                        generation: Some(generation),
+                    return result.map(|mut physical| {
+                        if self.is_mariadb() {
+                            match &mut physical {
+                                PhysicalConnection::Mysql(lease) => lease.mariadb = true,
+                                PhysicalConnection::NativeMysql(lease) => lease.mariadb = true,
+                                _ => {}
+                            }
+                        }
+                        QueryLease {
+                            physical,
+                            role,
+                            wait,
+                            generation: Some(generation),
+                        }
                     });
                 }
             }

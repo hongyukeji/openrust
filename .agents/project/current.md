@@ -4,7 +4,9 @@
 
 ## 主线接手点
 
-2026-12-13，托管查询的驱动错误已提供结构化诊断。四种数据库的原生和 SQLx 定向验收及 SQLite 真实 HTTP 均通过。MariaDB 完整类型化模型回归的并发共享锁回读继续排查。 [驱动错误验收](audits/laravel-rust-v030-delta.md#托管查询执行失败的诊断)
+2026-12-13，MariaDB 模型创查的快照冲突已通过原生和 SQLx 验收。返回 `1020` 后旧事务失效，并按调用方的剩余次数重试外层事务。四种数据库的模型回归通过。 [快照冲突验收](audits/laravel-rust-v030-delta.md#mariadb-模型创查的快照冲突)
+
+2026-12-13，托管查询的驱动错误已提供结构化诊断。四种数据库的原生和 SQLx 定向验收及 SQLite 真实 HTTP 均通过。 [驱动错误验收](audits/laravel-rust-v030-delta.md#托管查询执行失败的诊断)
 
 2026-12-13，托管 `insert_returning_id` 已统一 SQLite 和 PostgreSQL 的单列整数 `RETURNING` 语义，四种数据库的原生与 SQLx 事务均已通过。 [返回插入 ID 验收](audits/laravel-rust-v030-delta.md#托管查询返回插入-id)
 

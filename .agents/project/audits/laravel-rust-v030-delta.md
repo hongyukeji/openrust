@@ -533,6 +533,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 实现及验收提交 `89d1763ba281dcbd004e59687ae7953f633d1b36` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### MariaDB 模型创查的快照冲突
+
+以 OpenRust `71e1d7f6bc5719d7313548123f9d52ca7010471f` 为基点。固定上游模型创查在插入冲突后执行写库共享锁回读。MariaDB 11.8 默认启用 InnoDB 快照隔离，锁定快照中不可见的行时会回滚整个事务。用 Docker MariaDB 的 `performance_schema.events_statements_history_long` 复现 `1062` 重复键后回读返回 `1020/HY000`。在 MariaDB 连接的原生和 SQLx 路径中，`1020` 现在和死锁一样使旧事务失效并执行回滚回调。外层连接有剩余尝试次数时开始新事务，保存点内无需重新执行原回调。MySQL 同名错误的分类沿用原规则。旧版未找到可复用的创查或错误分类。 [固定上游模型创查](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/write.rs#L692) · [MariaDB 快照隔离](https://mariadb.com/docs/server/server-usage/storage-engines/innodb/innodb-system-variables#innodb_snapshot_isolation)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_eager --no-run`，随后九次测试执行通过。Docker MariaDB 11.8.10 的原生与 SQLx 事务各实测单次尝试、保存点中的错误保留、事务失效、回滚回调只执行一次、失败写入撤销及第二次尝试提交。完整模型回归在 MariaDB 两条路径通过 `first_or_create` 和 `update_or_create` 的并发恢复。MySQL 8.4.13 的两条路径通过既有死锁测试，MySQL、PostgreSQL 18.7 和 SQLite 的完整模型回归通过，SQLite 另通过真实 HTTP。三语站点构建及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/mariadb-find-create-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

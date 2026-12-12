@@ -166,6 +166,7 @@ impl Pool {
                 dirty: false,
                 retire: false,
                 depth: 0,
+                mariadb: false,
             })
         })
         .await
@@ -196,6 +197,7 @@ pub(in crate::database) struct Lease {
     pub(in crate::database) dirty: bool,
     pub(in crate::database) retire: bool,
     pub(in crate::database) depth: usize,
+    pub(in crate::database) mariadb: bool,
 }
 
 impl Drop for Lease {
@@ -238,7 +240,7 @@ impl Lease {
             source.is_fatal()
                 || matches!(source, mysql_async::Error::Server(error)
                     if matches!(error.code, 1053 | 1927 | 2006 | 2013)
-                        || (self.depth != 0 && error.code == 1213))
+                        || (self.depth != 0 && crate::database::transaction::mysql_aborts_transaction(error.code, self.mariadb)))
         });
         result.map_err(error(operation))
     }
