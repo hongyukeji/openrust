@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，数据库门面以 `Db::default_connection()` 和 `Db::connection(Some(name))` 返回统一连接。旧类型化门面与 `database::sqlx` 重导出已移除，显式 SQLx 兼容调用从独立依赖导入。三库已复验托管入口、兼容租约和 JSON 绑定错误。继续核对仍暴露驱动类型的连接选项和错误。 [门面验收](audits/laravel-rust-v030-delta.md#统一数据库连接门面)
+
 2026-12-13，MySQL 和 MariaDB 的 TCP 连接默认使用 `mysql_async`。默认连接、SQLx 显式选择、Artisan 缺库创建和 MySQL 托管测试库已通过实际验收。原生查询的二进制绑定和 DECIMAL 返回值已通过回归。后续继续核对统一数据库公开入口及 REL-V01。 [默认驱动验收](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-默认原生驱动)
 
 2026-12-13，MySQL 和 MariaDB 的原生 TCP 连接支持 `verify_ca`。已通过可信与不可信 CA、主机名验证、查询事务和实际 Artisan 建库验收。继续核对 Unix 套接字的 TLS 契约及默认驱动。 [证书验收](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-原生证书验证)

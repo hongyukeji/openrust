@@ -32,6 +32,8 @@ SQLite 默认使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借�
 
 MySQL 和 MariaDB 的 TCP 连接默认使用 `mysql_async`，适用于 Artisan 迁移和托管 MySQL 测试库。使用 `TypedConnection<MySql>` 或直接借用 SQLx 连接时，请使用配置了 `native_driver=false` 的具名连接。原生驱动错误可通过 `DatabaseError::Mysql` 处理，常见约束错误可用与驱动无关的判断方法。 [MySQL 和 MariaDB 配置](../database/getting-started.md#configuration)
 
+数据库 facade 的托管查询使用 `Db::default_connection()` 和 `Db::connection(Some(name))`。将 `default_connection_for` 和 `connection_for` 调用迁移到这些入口。直接使用 SQLx 的应用从自己的 SQLx 依赖导入类型，在配置为 SQLx 的连接上调用 `typed::<DB>()`。 [直接访问 SQLx](../database/getting-started.md#native-sqlx-access)
+
 准备新的检出目录，对照当前的 `.env.example` 逐项迁移应用设置。按现有启动结构接入应用路由、Provider 和配置。将 `APP_SERVER_HOST` 迁移为 `APP_HOST`，将 `SERVER_PORT` 迁移为 `APP_PORT`，并核对公开的 `APP_URL`。重新构建并部署 `main`。源码命令使用 `./artisan`，部署后使用 `./main artisan`。 [应用生命周期](../architecture-concepts/lifecycle.md)
 
 ## 保留应用数据

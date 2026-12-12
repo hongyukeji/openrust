@@ -153,7 +153,7 @@ async fn exercise(
                     );
                     let error = write.insert().await.unwrap_err();
                     let DatabaseError::Driver {
-                        source: database::sqlx::Error::Encode(source),
+                        source: sqlx::Error::Encode(source),
                         ..
                     } = error
                     else {

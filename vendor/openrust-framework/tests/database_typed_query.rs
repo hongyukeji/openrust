@@ -7,12 +7,10 @@ use std::{
 use futures_util::TryStreamExt as _;
 use openrust::{
     config::Repository,
-    database::{
-        Bindings, DatabaseError, DatabaseManager, DatabaseResult, TypedConnection,
-        sqlx::{MySql, Postgres, Row as _, Sqlite},
-    },
+    database::{Bindings, DatabaseError, DatabaseManager, DatabaseResult, TypedConnection},
 };
 use serde_json::{Value, json};
+use sqlx::{MySql, Postgres, Row as _, Sqlite};
 
 fn manager(root: &Path, connection: Value) -> DatabaseManager {
     DatabaseManager::new(

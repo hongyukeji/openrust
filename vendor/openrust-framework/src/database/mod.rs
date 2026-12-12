@@ -117,7 +117,6 @@ pub use query::Expression as Raw;
 pub use query::{Search, Values, Vector, excluded, search, vector};
 pub use query_log::{QueryLogEntry, RawQueryLogEntry};
 pub use seeder::Seeders;
-pub use sqlx;
 pub use sqlx::AssertSqlSafe;
 pub(crate) use value::CursorValueKind;
 #[doc(hidden)]

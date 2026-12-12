@@ -242,7 +242,11 @@ impl<'a> Query<'a> {
                     }));
                 query.report_positional = false;
             }
-            match value.into_positional() {
+            let positional = match value {
+                QueryValue::Invalid(error) => Err(error),
+                value => value.into_positional().map_err(Into::into),
+            };
+            match positional {
                 Ok(value) => {
                     query.bindings.push(TypedQueryBinding {
                         type_name,
@@ -251,7 +255,7 @@ impl<'a> Query<'a> {
                     values.push(value);
                 }
                 Err(error) if query.arguments.is_ok() => {
-                    query.arguments = Err(sqlx::Error::Encode(Box::new(error)));
+                    query.arguments = Err(sqlx::Error::Encode(error));
                 }
                 Err(_) => {}
             }

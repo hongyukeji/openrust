@@ -9,10 +9,10 @@ use openrust::{
         events::{QueryBindings, QueryRole},
         query::{Conditions, UpdateValue, col},
         raw,
-        sqlx::AssertSqlSafe,
     },
 };
 use serde_json::json;
+use sqlx::AssertSqlSafe;
 
 #[openrust::model::model(table = "raw_orders")]
 struct RawOrder {
@@ -568,7 +568,10 @@ async fn verify_native_chunks(connection: &Connection) -> DatabaseResult<()> {
         .chunk_by_id::<PageLabel>(1, "orders.id");
     assert!(matches!(
         invalid_projection.try_next().await,
-        Err(DatabaseError::Driver { .. })
+        Err(DatabaseError::Driver { .. }
+            | DatabaseError::Sqlite { .. }
+            | DatabaseError::Mysql { .. }
+            | DatabaseError::Postgres { .. })
     ));
     assert!(invalid_projection.try_next().await?.is_none());
 

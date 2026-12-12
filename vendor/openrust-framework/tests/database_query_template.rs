@@ -6,13 +6,13 @@ use openrust::{
     database::{
         self, Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, Query, QueryResult,
         ResultSet, Row,
-        sqlx::{Postgres, Row as _},
     },
     foundation::Application,
     model::{Model, model},
     numeric::Decimal,
 };
 use serde_json::{Value, json};
+use sqlx::{Postgres, Row as _};
 
 async fn exercise_query_contract(connection: &Connection) -> DatabaseResult<()> {
     let mut tx = connection.begin_transaction().await?;
@@ -741,11 +741,7 @@ async fn postgres_url_preparation_options_select_the_effective_driver() -> Datab
         ("statement_cache_capacity=0&emulate_prepares=true", 0, true),
     ] {
         let db = connection(options)?;
-        assert_eq!(
-            db.typed::<database::sqlx::Postgres>().is_ok(),
-            sqlx,
-            "{options}"
-        );
+        assert_eq!(db.typed::<sqlx::Postgres>().is_ok(), sqlx, "{options}");
         assert_eq!(db.query(sql).bind(42_i64).scalar::<i64>().await?, Some(42));
         let statements = db
             .query("SELECT statement FROM pg_prepared_statements")
@@ -1151,7 +1147,7 @@ async fn sqlite_template_uses_bound_values_and_captures_the_default_connection()
                 .delete()
                 .await,
             Err(DatabaseError::Driver {
-                source: database::sqlx::Error::Encode(_),
+                source: sqlx::Error::Encode(_),
                 ..
             })
         ));

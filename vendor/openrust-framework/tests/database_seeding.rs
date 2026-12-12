@@ -917,7 +917,7 @@ async fn verify_postgres_cursor_scope(connection: Connection) -> DatabaseResult<
 
 #[tokio::test]
 async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResult<()> {
-    use openrust::database::sqlx::{self, Postgres, Sqlite};
+    use sqlx::{self, Postgres, Sqlite};
 
     if std::env::var_os("TEST_POSTGRES_URL").is_none() {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
@@ -938,9 +938,9 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
         .unwrap();
     app.boot().await.unwrap();
     app.scope(async {
-        let connection = Db::default_connection_for::<Postgres>()?;
-        let named = Db::connection_for::<Postgres>("primary")?;
-        assert!(Db::connection_for::<Sqlite>("primary").is_err());
+        let connection = Db::default_connection()?.typed::<Postgres>()?;
+        let named = Db::connection(Some("primary"))?.typed::<Postgres>()?;
+        assert!(Db::connection(Some("primary"))?.typed::<Sqlite>().is_err());
         let pool: sqlx::PgPool = connection.native_pool().await?;
         assert!(!pool.is_closed());
 
@@ -1019,12 +1019,10 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
 }
 
 pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
-    use openrust::database::{
-        Db,
-        sqlx::{self, Postgres},
-    };
+    use openrust::database::Db;
+    use sqlx::Postgres;
 
-    let connection = Db::default_connection_for::<Postgres>()?;
+    let connection = Db::default_connection()?.typed::<Postgres>()?;
     let mut transaction = connection.begin_transaction().await?;
     {
         let mut native = transaction.native::<Postgres>().await?;
@@ -1039,7 +1037,7 @@ pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
 
 #[tokio::test]
 async fn sqlite_native_access_rejects_active_cursors_and_closed_pools() -> DatabaseResult<()> {
-    use openrust::database::sqlx::{self, Sqlite};
+    use sqlx::{self, Sqlite};
 
     let config = Repository::new(BTreeMap::from([(
         "database".into(),

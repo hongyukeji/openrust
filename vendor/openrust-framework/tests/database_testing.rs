@@ -412,7 +412,7 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
     test.assert_database_missing("items", &[("name", "http".into())])
         .await?;
 
-    use openrust::database::sqlx::MySql;
+    use sqlx::MySql;
 
     let typed = external.typed::<MySql>()?;
     let mut pooled = typed.acquire().await?;

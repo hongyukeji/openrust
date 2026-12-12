@@ -381,6 +381,12 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-fra
 
 本簇提交 `248cd6bfb581c77cf1f7ae90c7a20be4a3b6b341` 已推送，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 统一数据库连接门面
+
+以 OpenRust `858dd3b90` 为基点。`Db::default_connection()` 和 `Db::connection(Some(name))` 返回统一的 `Connection`。移除 `Db::default_connection_for`、`Db::connection_for` 和 `database::sqlx` 重导出。原生 SQLx 调用显式导入独立依赖，通过 `Connection::typed` 进入兼容连接。SQLite 与 MySQL 的托管 JSON 参数编码失败现在保留序列化错误，与 PostgreSQL 一致。公开连接选项和错误继续按驱动边界核对。 [固定升级指引](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/upgrade.md#unified-database-api-and-removal-of-laraveldbsqlx)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_seeding --test database_testing --test database_typed_cursor_observation --test database_typed_eager --test testing_sqlite_slots --test database_neutral_json --test database_query_template --test database_typed_query --test database_raw_expression --no-run`。SQLite 15 项、Docker MySQL 8.4.13 五项、Docker PostgreSQL 18.7 六项实际通过，覆盖实际 HTTP、Artisan、连接作用域、显式租约、游标、查询模板以及 JSON 编码错误后的事务查询。`database_typed_eager` 完成编译。三语站点构建和两种部署前缀的 12 项页面检查通过。记录位于 `target/tmp/rel-v01-wsl/lr02-route-stack/database-facade-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

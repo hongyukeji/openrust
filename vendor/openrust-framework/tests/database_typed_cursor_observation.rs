@@ -14,12 +14,12 @@ use openrust::{
     database::{
         Connection, DatabaseCursorExt as _, DatabaseError, DatabaseManager, DatabaseResult, Db,
         events::QueryExecuted,
-        sqlx::{MySql, Postgres, Sqlite},
     },
     events::{EventContext, EventError, EventFuture, EventResult, ListenerResponse},
     foundation::Application,
 };
 use serde_json::{Value, json};
+use sqlx::{MySql, Postgres, Sqlite};
 
 const QUERY: &str = "SELECT 1 UNION ALL SELECT 2";
 
@@ -87,7 +87,7 @@ async fn typed_cursor_records_first_response_and_allows_pooled_listener_reentry(
         .unwrap();
     app.boot().await.unwrap();
     app.scope(async {
-        let connection = Db::default_connection_for::<Sqlite>()?;
+        let connection = Db::default_connection()?.typed::<Sqlite>()?;
         let probe = Arc::new(ListenerProbe::default());
         connection.listen(probe.clone())?;
         connection.enable_query_log();
@@ -132,7 +132,7 @@ async fn typed_cursor_observes_joined_and_empty_results_at_the_first_response() 
         .unwrap();
     app.boot().await.unwrap();
     app.scope(async {
-        let connection = Db::default_connection_for::<Sqlite>()?;
+        let connection = Db::default_connection()?.typed::<Sqlite>()?;
         let probe = Arc::new(ListenerProbe::default());
         connection.listen(probe.clone())?;
         connection.enable_query_log();
@@ -189,7 +189,7 @@ async fn dropping_a_typed_cursor_resumes_its_pending_pooled_listener() -> Databa
         .unwrap();
     app.boot().await.unwrap();
     app.scope(async {
-        let connection = Db::default_connection_for::<Sqlite>()?;
+        let connection = Db::default_connection()?.typed::<Sqlite>()?;
         let probe = Arc::new(ListenerProbe::default());
         connection.listen(probe.clone())?;
         connection.enable_query_log();
@@ -267,7 +267,9 @@ async fn postgres_fallback_typed_cursor_records_first_response_in_a_transaction(
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
-    let db = live_connection(root.path(), url)?;
+    let mut url = url::Url::parse(&url).unwrap();
+    url.query_pairs_mut().append_pair("native_driver", "false");
+    let db = live_connection(root.path(), url.into())?;
     let mut tx = db.begin_transaction().await?;
     tx.typed_query::<Postgres>(
         "CREATE TEMPORARY TABLE typed_cursor_probe (id BIGINT) ON COMMIT DROP",

@@ -77,7 +77,7 @@ fn manager(root: &Root, config: serde_json::Value) -> DatabaseManager {
 
 #[tokio::test]
 async fn refused_database_connections_report_the_endpoint_before_pool_timeout() {
-    use openrust::database::sqlx::{Error, MySql, Postgres};
+    use sqlx::{Error, MySql, Postgres};
 
     // 已绑定而未开始监听，因此不会抢占其他服务的端口。
     let socket = tokio::net::TcpSocket::new_v4().unwrap();
@@ -135,7 +135,7 @@ async fn refused_database_connections_report_the_endpoint_before_pool_timeout() 
 
 #[tokio::test]
 async fn saturated_network_pools_wait_for_an_existing_lease() {
-    use openrust::database::sqlx::{Database, MySql, Postgres};
+    use sqlx::{Database, MySql, Postgres};
 
     async fn verify<DB: Database>(url: &str) {
         let root = Root::new();
@@ -194,7 +194,7 @@ async fn sqlite_uses_default_file_and_rejects_bad_connections_and_driver_errors(
     );
     let conn = db.connection(None).unwrap();
     assert_eq!(conn.get_name(), "sqlite");
-    assert!(conn.typed::<openrust::database::sqlx::Sqlite>().is_err());
+    assert!(conn.typed::<sqlx::Sqlite>().is_err());
     assert_eq!(
         conn.get_database_name(),
         root.0.join("database/database.sqlite").to_str().unwrap()
@@ -382,15 +382,11 @@ async fn sqlite_native_query_transactions_cursor_and_bindings() {
         }}),
     );
     let connection = databases.connection(None).unwrap();
-    assert!(
-        connection
-            .typed::<openrust::database::sqlx::Sqlite>()
-            .is_err()
-    );
+    assert!(connection.typed::<sqlx::Sqlite>().is_err());
     let sqlx_connection = databases
         .connection(Some("sqlx"))
         .unwrap()
-        .typed::<openrust::database::sqlx::Sqlite>()
+        .typed::<sqlx::Sqlite>()
         .unwrap();
     assert_eq!(
         sqlx_connection
@@ -792,7 +788,7 @@ async fn probe_value() -> Result<Value, DatabaseError> {
         1,
     )
     .await?;
-    let mut connection = Db::connection(None)?;
+    let mut connection = Db::default_connection()?;
     assert_eq!(interface_probe(&mut connection).await?, id);
     let lookup = connection
         .table("probe")
@@ -1291,7 +1287,7 @@ async fn transaction_cursor_probe() -> Result<u64, DatabaseError> {
                     &[],
                 )
                 .await?;
-                let connection = Db::connection(None)?;
+                let connection = Db::default_connection()?;
                 let mut abandoned = connection.cursor("SELECT generate_series(1, 2)", &[]);
                 assert!(abandoned.try_next().await?.is_some());
                 drop(abandoned);
@@ -1317,9 +1313,9 @@ async fn transaction_cursor_probe() -> Result<u64, DatabaseError> {
 }
 
 async fn native_sqlx_probe() -> openrust::Result<i64> {
-    use openrust::database::sqlx::{self, Postgres};
+    use sqlx::{self, Postgres};
 
-    let connection = Db::connection_for::<Postgres>("pg_sqlx")?;
+    let connection = Db::connection(Some("pg_sqlx"))?.typed::<Postgres>()?;
     let mut transaction = connection.begin_transaction().await?;
     transaction
         .statement(

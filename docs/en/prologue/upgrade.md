@@ -32,6 +32,8 @@ SQLite now uses `rusqlite` by default. Move code using `TypedConnection<Sqlite>`
 
 MySQL and MariaDB TCP connections now use `mysql_async` by default, including Artisan migrations and managed MySQL test databases. Use a named connection with `native_driver=false` for `TypedConnection<MySql>` or raw SQLx leases. Use `DatabaseError::Mysql` for native driver errors or the driver-independent predicates for common constraints. [MySQL and MariaDB configuration](../database/getting-started.md#configuration)
 
+The database facade now exposes `Db::default_connection()` and `Db::connection(Some(name))` for managed execution. Replace `default_connection_for` and `connection_for` with these entry points. Direct SQLx callers should import from their own SQLx dependency and call `typed::<DB>()` on a connection configured for SQLx. [Direct SQLx access](../database/getting-started.md#native-sqlx-access)
+
 Prepare a new checkout and compare its `.env.example` with the application's settings. Move the application's route, provider and configuration code into the current bootstrap layout. Map `APP_SERVER_HOST` to `APP_HOST` and `SERVER_PORT` to `APP_PORT`, and check the public `APP_URL`. Build and deploy the new `main` executable. Source commands run through `./artisan`, and deployed commands run through `./main artisan`. [Application lifecycle](../architecture-concepts/lifecycle.md)
 
 ## Preserve application state

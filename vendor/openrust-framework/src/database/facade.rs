@@ -4,7 +4,7 @@ use crate::{container::ServiceKey, support::facades::Facade};
 
 use super::{
     Bindings, Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult,
-    QueryLogEntry, RawQueryLogEntry, Row, Transaction, TypedConnection, Value,
+    QueryLogEntry, RawQueryLogEntry, Row, Transaction, Value,
 };
 
 /// Executes queries on the current application's database connections.
@@ -129,14 +129,9 @@ impl Db {
         Self::get_facade_root()?.connection(name)
     }
 
-    /// 返回当前应用作用域内与指定 SQLx 驱动匹配的默认连接。
-    pub fn default_connection_for<DB: sqlx::Database>() -> DatabaseResult<TypedConnection<DB>> {
-        Self::connection(None)?.typed()
-    }
-
-    /// 返回当前应用作用域内与指定 SQLx 驱动匹配的具名连接。
-    pub fn connection_for<DB: sqlx::Database>(name: &str) -> DatabaseResult<TypedConnection<DB>> {
-        Self::connection(Some(name))?.typed()
+    /// 返回当前应用作用域内的默认数据库连接。
+    pub fn default_connection() -> DatabaseResult<Connection> {
+        Self::connection(None)
     }
 
     /// 返回当前执行作用域中应用的默认连接名称。

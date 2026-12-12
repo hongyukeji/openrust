@@ -4793,7 +4793,7 @@ async fn exercise_bound_enum_keys(
     assert!(matches!(
         members.attach([PendingReview, Invalid]).await,
         Err(DatabaseError::Driver {
-            source: openrust::database::sqlx::Error::Encode(_),
+            source: sqlx::Error::Encode(_),
             ..
         })
     ));
@@ -5268,7 +5268,7 @@ async fn exercise_direct_enum_queries() -> DatabaseResult<()> {
     assert!(matches!(
         EnumSyncMember::query().find_or_fail(Invalid).await,
         Err(DatabaseError::Driver {
-            source: openrust::database::sqlx::Error::Encode(_),
+            source: sqlx::Error::Encode(_),
             ..
         })
     ));
@@ -5281,7 +5281,7 @@ async fn exercise_direct_enum_queries() -> DatabaseResult<()> {
     assert!(matches!(
         member.refresh().await,
         Err(DatabaseError::Driver {
-            source: openrust::database::sqlx::Error::Encode(_),
+            source: sqlx::Error::Encode(_),
             ..
         })
     ));
@@ -5304,7 +5304,7 @@ async fn exercise_direct_enum_queries() -> DatabaseResult<()> {
     let query = || EnumSyncMember::query().filter(invalid_filter.clone());
     assert!(
         matches!(query().first().await, Err(DatabaseError::QueryBinding(source)) if matches!(
-            source.as_ref(), DatabaseError::Driver { source: openrust::database::sqlx::Error::Encode(_), .. }
+            source.as_ref(), DatabaseError::Driver { source: sqlx::Error::Encode(_), .. }
         ))
     );
     assert!(matches!(
@@ -5362,7 +5362,7 @@ async fn exercise_enum_column_comparisons(connection: &Connection) -> DatabaseRe
     assert!(matches!(
         query().find_many([Active, Invalid]).await,
         Err(DatabaseError::Driver {
-            source: openrust::database::sqlx::Error::Encode(_),
+            source: sqlx::Error::Encode(_),
             ..
         })
     ));

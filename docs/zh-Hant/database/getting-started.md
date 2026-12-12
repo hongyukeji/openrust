@@ -568,7 +568,8 @@ pub async fn load_model_note(
 透過 `TypedConnection::query` 在框架查詢中使用 SQLx 參數與驅動程式資料列。在明確交易中呼叫 `transaction.query::<DB>(sql)`。透過型別化連線送出查詢時，同一邏輯連線的查詢也會加入進行中的交易。`bind` 在查詢診斷中只記錄參數的 Rust 型別。可公開的值可以用 `bind_visible` 繫結。
 
 ```rust
-use openrust::database::{DatabaseResult, TypedConnection, sqlx::Postgres};
+use openrust::database::{DatabaseResult, TypedConnection};
+use sqlx::Postgres;
 
 pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<Vec<String>>> {
     db.query("SELECT $1::text[]")
@@ -586,7 +587,7 @@ pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<
 
 在受管理的交易中，用 `transaction.typed_query::<DB>(sql)` 繫結 SQLx 原生參數。
 
-用 `Db::default_connection_for::<DB>()` 取得目前的預設連線，或以 `Db::connection_for::<DB>(name)` 取得具名連線。現有連線也可呼叫 `connection.typed::<DB>()`。驅動程式型別須與設定的 SQLite、MySQL、MariaDB 或 PostgreSQL 連線相符。MariaDB 使用 `MySql` 型別。
+使用 `Db::default_connection()` 取得目前的連線，或以 `Db::connection(Some(name))` 取得具名連線。直接使用 SQLx 的應用程式需宣告 SQLx 依賴並從該 crate 匯入驅動程式型別，再對設定為 SQLx 的連線呼叫 `connection.typed::<DB>()`。MariaDB 使用 `MySql` 型別。
 
 `acquire().await?` 從寫入集區借用原生連線。在進行中的交易內，以 `transaction.native::<DB>()` 借用同一工作階段。需要獨立的集區連線時，明確呼叫 `connection.outside_transaction().acquire()`。在同一交易中繼續執行框架查詢前，請先釋放原生連線守衛。
 
@@ -594,12 +595,10 @@ pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<
 
 ```rust
 pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
-    use openrust::database::{
-        Db,
-        sqlx::{self, Postgres},
-    };
+    use openrust::database::Db;
+    use sqlx::Postgres;
 
-    let connection = Db::default_connection_for::<Postgres>()?;
+    let connection = Db::default_connection()?.typed::<Postgres>()?;
     let mut transaction = connection.begin_transaction().await?;
     {
         let mut native = transaction.native::<Postgres>().await?;

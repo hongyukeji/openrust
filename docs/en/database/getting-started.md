@@ -568,7 +568,8 @@ The model keeps the connection that read it. Changing a field and calling `Model
 Use `TypedConnection::query` for SQLx parameters and driver rows in framework queries. On an explicit transaction, use `transaction.query::<DB>(sql)`. Through the typed connection, queries on the same logical connection also join the active transaction. `bind` records only the argument's Rust type in query diagnostics. Use `bind_visible` for values that can appear in diagnostics.
 
 ```rust
-use openrust::database::{DatabaseResult, TypedConnection, sqlx::Postgres};
+use openrust::database::{DatabaseResult, TypedConnection};
+use sqlx::Postgres;
 
 pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<Vec<String>>> {
     db.query("SELECT $1::text[]")
@@ -586,7 +587,7 @@ A typed cursor records its query on the first driver response, including an empt
 
 Call `transaction.typed_query::<DB>(sql)` to use native SQLx bindings within a managed transaction.
 
-Use `Db::default_connection_for::<DB>()` for the current default connection or `Db::connection_for::<DB>(name)` for a named connection. You can also call `connection.typed::<DB>()` on an existing handle. The driver must match the configured SQLite, MySQL, MariaDB, or PostgreSQL connection. Use `MySql` for MariaDB.
+Get the current connection with `Db::default_connection()` or a named connection with `Db::connection(Some(name))`. If you use direct SQLx access, add SQLx to your application dependencies and import the driver type from that crate. Call `connection.typed::<DB>()` on a connection configured for SQLx. Use `MySql` for MariaDB.
 
 `acquire().await?` checks out a native connection from the write pool. In an active transaction, use `transaction.native::<DB>()` for the same session, or explicitly call `connection.outside_transaction().acquire()` for a separate one. Drop the native transaction guard before running another framework query on that transaction.
 
@@ -594,12 +595,10 @@ This example assumes PostgreSQL and a `native_access_probe` table with a `tags t
 
 ```rust
 pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
-    use openrust::database::{
-        Db,
-        sqlx::{self, Postgres},
-    };
+    use openrust::database::Db;
+    use sqlx::Postgres;
 
-    let connection = Db::default_connection_for::<Postgres>()?;
+    let connection = Db::default_connection()?.typed::<Postgres>()?;
     let mut transaction = connection.begin_transaction().await?;
     {
         let mut native = transaction.native::<Postgres>().await?;
