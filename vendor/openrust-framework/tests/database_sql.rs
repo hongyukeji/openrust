@@ -877,6 +877,81 @@ async fn framework_time_types_bind_across_database_drivers() {
 }
 
 #[tokio::test]
+async fn managed_unsigned_bindings_follow_driver_integer_limits() {
+    use openrust::{config::database::ConnectionConfig, database};
+
+    let url = std::env::var("TEST_DATABASE_PRECISION_URL").unwrap_or_else(|_| {
+        assert!(std::env::var_os("REQUIRE_DATABASE_PRECISION").is_none());
+        "sqlite:database/database.sqlite?mode=rwc".to_owned()
+    });
+    let root = Root::new();
+    for native in [true, false] {
+        let mut settings =
+            serde_json::Value::try_from(ConnectionConfig::new(&url).max_connections(1)).unwrap();
+        settings["native_driver"] = native.into();
+        let db = manager(
+            &root,
+            json!({"default": "probe", "connections": {"probe": settings}}),
+        )
+        .connection(None)
+        .unwrap();
+        let driver = db.get_driver_name();
+        let sql = match driver {
+            "pgsql" => "select $1::numeric::text",
+            "sqlite" => "select cast(? as text)",
+            _ => "select cast(? as char)",
+        };
+        let mut tx = db.begin_transaction().await.unwrap();
+        let upper = u64::MAX;
+        let result = tx.query(sql).bind(upper).scalar::<String>().await;
+        if matches!(driver, "mysql" | "mariadb") {
+            assert_eq!(result.unwrap(), Some(upper.to_string()));
+        } else {
+            let error = result.unwrap_err();
+            assert!(
+                std::error::Error::source(&error).is_some_and(|source| source
+                    .to_string()
+                    .contains("无符号参数超出驱动的有符号整数范围")),
+                "{error:?}"
+            );
+        }
+
+        let word = 65_537usize;
+        let missing = None::<usize>;
+        let row = database::query!(tx, "select {word} as word, {missing} as missing")
+            .select_one()
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.try_get::<usize>("word").unwrap(), word);
+        assert_eq!(row.try_get::<Option<usize>>("missing").unwrap(), None);
+        assert_eq!(
+            tx.query(sql)
+                .bind(i64::MAX as u64)
+                .scalar::<String>()
+                .await
+                .unwrap(),
+            Some(i64::MAX.to_string())
+        );
+        if driver == "pgsql" {
+            let types = tx
+                .query("select pg_typeof($1)::text as small_type, pg_typeof($2)::text as medium_type, pg_typeof($3)::text as wide_type")
+                .bind(None::<u8>)
+                .bind(1u16)
+                .bind(1u32)
+                .select_one()
+                .await
+                .unwrap()
+                .unwrap();
+            for column in ["small_type", "medium_type", "wide_type"] {
+                assert_eq!(types.try_get::<String>(column).unwrap(), "bigint");
+            }
+        }
+        tx.roll_back(None).await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn server_endpoint_candidates_fail_over_within_the_requested_role() {
     use openrust::config::database::{ConnectionConfig, Endpoint, Host};
 

@@ -191,10 +191,10 @@ macro_rules! copy_parameters {
 
 copy_parameters!(
     bool => Bool,
-    i8 => SmallInteger as i16, u8 => SmallInteger as i16, i16 => SmallInteger,
-    u16 => Integer as i32, i32 => Integer,
-    u32 => BigInteger as i64, i64 => BigInteger,
-    u64 => Unsigned, f32 => Float, f64 => Double,
+    i8 => SmallInteger as i16, i16 => SmallInteger, i32 => Integer, i64 => BigInteger,
+    u8 => Unsigned as u64, u16 => Unsigned as u64, u32 => Unsigned as u64,
+    u64 => Unsigned, usize => Unsigned as u64,
+    f32 => Float, f64 => Double,
     Date => Date, Time => Time, PrimitiveDateTime => DateTime, OffsetDateTime => Timestamp,
     Uuid => Uuid,
 );
@@ -398,6 +398,8 @@ where
     }
 }
 
+pub(super) const UNSIGNED_OVERFLOW: &str = "无符号参数超出驱动的有符号整数范围";
+
 fn bind_signed<'a, DB>(
     query: TypedQuery<'a, DB>,
     value: Option<u64>,
@@ -409,7 +411,7 @@ where
 {
     match value.map(i64::try_from).transpose() {
         Ok(signed) => bind_value(query, signed, visible),
-        Err(_) => bind_invalid(query, "无符号参数超出驱动的有符号整数范围".into()),
+        Err(_) => bind_invalid(query, UNSIGNED_OVERFLOW.into()),
     }
 }
 

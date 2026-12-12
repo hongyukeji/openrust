@@ -22,7 +22,7 @@ async fn exercise_query_contract(connection: &Connection) -> DatabaseResult<()> 
             "INSERT INTO unified_query_probe (note) VALUES (?)",
             Some(1),
         ),
-        "mysql" => (
+        "mysql" | "mariadb" => (
             "CREATE TEMPORARY TABLE unified_query_probe (id BIGINT AUTO_INCREMENT PRIMARY KEY, note TEXT)",
             "INSERT INTO unified_query_probe (note) VALUES (?)",
             Some(1),

@@ -230,15 +230,23 @@ impl<'a> Query<'a> {
         type_name: &'static str,
         visible: bool,
     ) -> Self {
-        let precision =
-            dispatch!(&self.0, query => query.source.connection().time_precision, _error => None);
-        let value = match precision {
-            Some(precision) => value.truncate_time(precision),
-            None => value,
+        let (driver, precision) = dispatch!(&self.0, query => {
+            let connection = query.source.connection();
+            (connection.get_driver_name(), connection.time_precision)
+        }, _error => ("", None));
+        let value = match value {
+            QueryValue::Unsigned(Some(value))
+                if matches!(driver, "pgsql" | "sqlite") && i64::try_from(value).is_err() =>
+            {
+                QueryValue::Invalid(parameter::UNSIGNED_OVERFLOW.into())
+            }
+            value => match precision {
+                Some(precision) => value.truncate_time(precision),
+                None => value,
+            },
         };
         let native = matches!(self.0, QueryState::NativePostgres(_));
         if let QueryState::NativePositional(query) = &mut self.0 {
-            let driver = query.source.connection().get_driver_name();
             let values = query.positional.as_mut().expect("原生查询持有中立参数");
             if query.report_positional {
                 query

@@ -493,6 +493,8 @@ Canceling a fetch before the database replies interrupts the transaction.
 
 ### SQL templates {#sql-templates}
 
+Managed queries accept `u8`, `u16`, `u32`, `u64`, and `usize` as unsigned parameters. PostgreSQL binds these as `bigint`, including typed `NULL` values. PostgreSQL and SQLite reject values above `i64::MAX` before executing the query. MySQL and MariaDB accept the full `u64` range.
+
 Managed `Connection::query`, `Transaction::query`, and `query!` accept `openrust::time::civil::{Date, Time, DateTime}`, `Timestamp`, and `ZonedDateTime` as parameters. `ZonedDateTime` binds its UTC instant. Optional values bind SQL `NULL` with the corresponding parameter type, and configured connection precision applies to fractional seconds.
 
 `Connection::query`, `Transaction::query`, and `database::query!` on a managed connection or transaction return `Query`. `statement`, `insert`, and `unprepared` return `QueryResult`. Call `rows_affected()` for the count and `last_insert_id()` for the driver-supplied ID. On PostgreSQL use `RETURNING` to read an inserted ID. `select_result_sets()` returns a `ResultSet` for each set, including empty sets. Use `each_as` to stream records that implement `FromRow`.

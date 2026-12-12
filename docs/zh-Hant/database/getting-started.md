@@ -493,6 +493,8 @@ SQLite、MySQL 以及 PostgreSQL 中無法宣告游標的陳述式（例如修�
 
 ### SQL 範本 {#sql-templates}
 
+受管理的查詢可繫結 `u8`、`u16`、`u32`、`u64` 和 `usize` 無號參數。PostgreSQL 以 `bigint` 繫結這些型別與其型別化 `NULL`。PostgreSQL 和 SQLite 在執行查詢前拒絕超過 `i64::MAX` 的值。MySQL 和 MariaDB 接受完整的 `u64` 範圍。
+
 受管理的 `Connection::query`、`Transaction::query` 和 `query!` 可繫結 `openrust::time::civil::{Date, Time, DateTime}`、`Timestamp` 和 `ZonedDateTime`。`ZonedDateTime` 依其 UTC 時刻繫結。可選值為空時繫結對應參數型別的 SQL `NULL`，連線精度適用於小數秒。
 
 `Connection::query`、`Transaction::query` 以及在受管理的連線或交易上呼叫的 `database::query!` 傳回 `Query`。`statement`、`insert` 和 `unprepared` 傳回 `QueryResult`。用 `rows_affected()` 讀取影響列數，用 `last_insert_id()` 讀取驅動程式回傳的 ID。PostgreSQL 用 `RETURNING` 讀取插入的 ID。`select_result_sets()` 為每組結果傳回一個 `ResultSet`，包括空結果集。用 `each_as` 串流讀取實作 `FromRow` 的紀錄。

@@ -501,6 +501,12 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 实现及验收提交 `911eca1510f94fda72d4ad1fdfdcac5ca80324c4` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 托管查询的无符号整数参数
+
+以 OpenRust `b0aa30af8` 为基点。托管查询将 `u8`、`u16`、`u32`、`u64` 和 `usize` 统一按无符号参数处理。PostgreSQL 使用 `bigint`，包括对应的 SQL NULL。PostgreSQL 和 SQLite 在执行前拒绝超过 `i64::MAX` 的参数，MySQL 和 MariaDB 使用完整的 `u64` 范围。旧版 `origin/v0.x` 的通用数据值已区分有符号和无符号整数。 [固定上游参数类型](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/value.rs) · [固定上游参数校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/query.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_query_template --no-run`。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 的原生与 SQLx 均通过定向查询和事务消费者。实测 PostgreSQL 类型推断、SQLite 与 PostgreSQL 拒绝后继续同一事务、MySQL 和 MariaDB 读回 `u64::MAX`，以及 PostgreSQL 显式 SQLx 数组和 MySQL 系 SQLx 二进制模板回归。三语构建及六项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-unsigned-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
