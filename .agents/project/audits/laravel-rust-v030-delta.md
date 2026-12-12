@@ -299,6 +299,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 实现提交 `9b9d1c91682ffb7c8e6272fc8dd7eced6875b2f4` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### MySQL TestApp 管理 URL
+
+以 OpenRust `ce7a6101e` 为基点。直接传给 `TestApp::mysql`、其回收变体及 `TestApp::recover_mysql` 的管理 URL 可用 `native_driver=true` 选择 TCP 原生连接。管理端和派生出的测试库连接共用该选项。恢复仍校验服务器和例程标记，持有租约或外部会话占用时保留数据库及回收记录。
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_testing --no-run`。强制 TLS 的 Docker MySQL 8.4.13 上，原生和 SQLx 各通过两项。测试经实际 Artisan 迁移和播种，覆盖并行夹具、篡改标记、其他服务器、权限不足、强制终止、忙库拒绝、成功回收和记录重放。三语站点构建及两个部署前缀的六项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/mysql-native-v030-fixture-`。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。

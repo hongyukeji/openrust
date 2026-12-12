@@ -1111,19 +1111,7 @@ pub(crate) fn test_database_configuration(
     if options.get_database().is_none() {
         return Err(invalid("database"));
     }
-    let options = if config.boolean("native_driver", false)?
-        && super::super::mysql_native::supports_native(&options)
-    {
-        let credentials = super::super::migrations::SchemaCredentials {
-            password: config.string("password", "")?.to_owned(),
-            ssl_ca: mysql_ssl_ca(&config, root)?,
-        };
-        let mysql = super::super::mysql_native::connect_options(&options, &credentials)?
-            .db_name(options.get_database());
-        MySqlTestConnectOptions::Native(mysql.into())
-    } else {
-        MySqlTestConnectOptions::Sqlx(options)
-    };
+    let options = mysql_test_options(&config, root, options)?;
     let host = host.to_owned();
     let Options(mut source) = config;
     source.insert("host".into(), host.into());
@@ -1131,6 +1119,42 @@ pub(crate) fn test_database_configuration(
         source,
         Box::new(options),
     )))
+}
+
+pub(in crate::database) fn mysql_test_url_options(
+    url: &str,
+    root: &Path,
+) -> DatabaseResult<MySqlTestConnectOptions> {
+    let mut config = configuration_url_parser::parse(Value::String(url.into()))?;
+    for (alias, option) in [("sslmode", "ssl_mode"), ("sslca", "ssl_ca")] {
+        if let Some(value) = config.remove(alias) {
+            config.entry(option.to_owned()).or_insert(value);
+        }
+    }
+    let config = Options(config);
+    let host = mysql_hosts(&config)?[0];
+    let options = mysql_connect_options(&config, root)?.host(host);
+    mysql_test_options(&config, root, options)
+}
+
+fn mysql_test_options(
+    config: &Options,
+    root: &Path,
+    options: MySqlConnectOptions,
+) -> DatabaseResult<MySqlTestConnectOptions> {
+    if config.boolean("native_driver", false)?
+        && super::super::mysql_native::supports_native(&options)
+    {
+        let credentials = super::super::migrations::SchemaCredentials {
+            password: config.string("password", "")?.to_owned(),
+            ssl_ca: mysql_ssl_ca(config, root)?,
+        };
+        let mysql = super::super::mysql_native::connect_options(&options, &credentials)?
+            .db_name(options.get_database());
+        Ok(MySqlTestConnectOptions::Native(mysql.into()))
+    } else {
+        Ok(MySqlTestConnectOptions::Sqlx(options))
+    }
 }
 
 fn mysql_ssl_ca(config: &Options, root: &Path) -> DatabaseResult<Option<std::path::PathBuf>> {

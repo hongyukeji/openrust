@@ -515,6 +515,13 @@ fn write_item(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     })
 }
 
+fn mysql_fixture_admin_url(url: &str) -> Result<url::Url, url::ParseError> {
+    let mut url = url::Url::parse(url)?;
+    if std::env::var("DB_MYSQL_NATIVE_DRIVER").as_deref() == Ok("true") {
+        url.query_pairs_mut().append_pair("native_driver", "true");
+    }
+    Ok(url)
+}
 #[tokio::test]
 async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
 -> Result<(), Box<dyn Error + Send + Sync>> {
@@ -522,12 +529,13 @@ async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
+    let admin_url = mysql_fixture_admin_url(&url)?;
     let configure =
         |builder: ApplicationBuilder| builder.with_providers(vec![Box::new(InventoryProvider)]);
     let mut server = MySqlConnection::connect(&url).await?;
     let (first, second) = tokio::join!(
-        TestApp::mysql(&url, configure),
-        TestApp::mysql(&url, configure)
+        TestApp::mysql(admin_url.as_str(), configure),
+        TestApp::mysql(admin_url.as_str(), configure)
     );
     let mut first = first?;
     let mut second = second?;
@@ -568,7 +576,7 @@ async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
     assert!(schema_exists(&mut server, &second_name).await?);
     foreign.close().await?;
 
-    let mut changed = TestApp::mysql(&url, configure).await?;
+    let mut changed = TestApp::mysql(admin_url.as_str(), configure).await?;
     let connection = changed.database().await?;
     let name = connection.get_database_name().to_owned();
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
@@ -595,12 +603,14 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
+    let admin_url = mysql_fixture_admin_url(&url)?;
     let configure =
         |builder: ApplicationBuilder| builder.with_providers(vec![Box::new(InventoryProvider)]);
     const CHILD_DIRECTORY: &str = "TEST_MYSQL_RECOVERY_CHILD";
     if let Some(directory) = std::env::var_os(CHILD_DIRECTORY) {
         let directory = Path::new(&directory);
-        let mut fixture = TestApp::mysql_with_recovery(&url, directory, configure).await?;
+        let mut fixture =
+            TestApp::mysql_with_recovery(admin_url.as_str(), directory, configure).await?;
         fixture
             .artisan(["migrate", "--seed"])
             .await
@@ -647,7 +657,9 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
     let original = fs::read(&receipt)?;
     let mut server = MySqlConnection::connect(&url).await?;
     assert!(schema_exists(&mut server, &name).await?);
-    let held = TestApp::recover_mysql(&url, &receipt).await.unwrap_err();
+    let held = TestApp::recover_mysql(admin_url.as_str(), &receipt)
+        .await
+        .unwrap_err();
     assert!(held.to_string().contains("lease is already held"), "{held}");
 
     let mut selected = url::Url::parse(&url)?;
@@ -668,7 +680,9 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
         }
     })
     .await??;
-    let busy = TestApp::recover_mysql(&url, &receipt).await.unwrap_err();
+    let busy = TestApp::recover_mysql(admin_url.as_str(), &receipt)
+        .await
+        .unwrap_err();
     assert!(busy.to_string().contains("busy"), "{busy}");
     foreign.close().await?;
     assert_eq!(fs::read(&receipt)?, original);
@@ -677,7 +691,7 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
     sqlx::raw_sql("CREATE USER 'fixture_no_schema'@'%' IDENTIFIED BY 'test-only'")
         .execute(&mut server)
         .await?;
-    let mut restricted = url::Url::parse(&url)?;
+    let mut restricted = admin_url.clone();
     restricted.set_username("fixture_no_schema").unwrap();
     restricted.set_password(Some("test-only")).unwrap();
     restricted.set_path("/");
@@ -696,24 +710,29 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
     let mut altered: serde_json::Value = serde_json::from_slice(&original)?;
     altered["server"] = json!("00000000-0000-0000-0000-000000000000");
     fs::write(&receipt, serde_json::to_vec(&altered)?)?;
-    let other = TestApp::recover_mysql(&url, &receipt).await.unwrap_err();
+    let other = TestApp::recover_mysql(admin_url.as_str(), &receipt)
+        .await
+        .unwrap_err();
     assert!(other.to_string().contains("another server"), "{other}");
     altered = serde_json::from_slice(&original)?;
     altered["token"] = json!("00000000000000000000000000000000");
     fs::write(&receipt, serde_json::to_vec(&altered)?)?;
-    let rejected = TestApp::recover_mysql(&url, &receipt).await.unwrap_err();
+    let rejected = TestApp::recover_mysql(admin_url.as_str(), &receipt)
+        .await
+        .unwrap_err();
     assert!(
         rejected.to_string().contains("ownership marker"),
         "{rejected}"
     );
     assert!(receipt.exists() && schema_exists(&mut server, &name).await?);
 
-    let mut independent = TestApp::mysql_with_recovery(&url, journal.path(), configure).await?;
+    let mut independent =
+        TestApp::mysql_with_recovery(admin_url.as_str(), journal.path(), configure).await?;
     let other_name = independent.database().await?.get_database_name().to_owned();
     let independent_receipt = journal.path().join(format!("{other_name}.json"));
     assert!(independent_receipt.exists());
     fs::write(&receipt, &original)?;
-    TestApp::recover_mysql(&url, &receipt).await?;
+    TestApp::recover_mysql(admin_url.as_str(), &receipt).await?;
     assert!(!receipt.exists() && !schema_exists(&mut server, &name).await?);
     assert!(schema_exists(&mut server, &other_name).await?);
     // Replay a receipt left behind after the database was already dropped.
@@ -723,8 +742,8 @@ async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Err
         use std::os::unix::fs::PermissionsExt as _;
         fs::set_permissions(&receipt, fs::Permissions::from_mode(0o600))?;
     }
-    TestApp::recover_mysql(&url, &receipt).await?;
-    TestApp::recover_mysql(&url, &receipt).await?;
+    TestApp::recover_mysql(admin_url.as_str(), &receipt).await?;
+    TestApp::recover_mysql(admin_url.as_str(), &receipt).await?;
     assert!(!receipt.exists());
     independent.close().await?;
     assert!(!independent_receipt.exists() && !schema_exists(&mut server, &other_name).await?);

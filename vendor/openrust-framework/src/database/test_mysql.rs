@@ -479,8 +479,25 @@ async fn select_recorded_schema(admin: &mut AdminSession, name: &str) -> io::Res
 }
 
 async fn connect(admin_url: &str) -> io::Result<AdminSession> {
-    if !url::Url::parse(admin_url).is_ok_and(|url| url.scheme() == "mysql") {
-        return Err(io::Error::other("expected a MySQL test server URL"));
+    let url = url::Url::parse(admin_url)
+        .ok()
+        .filter(|url| url.scheme() == "mysql")
+        .ok_or_else(|| io::Error::other("expected a MySQL test server URL"))?;
+    if let Some((_, value)) = url
+        .query_pairs()
+        .filter(|(key, _)| key == "native_driver")
+        .last()
+    {
+        match value.as_ref() {
+            "true" => {
+                let root = std::env::current_dir()?;
+                let options = super::connectors::mysql_test_url_options(admin_url, &root)
+                    .map_err(io::Error::other)?;
+                return connect_options(&options).await;
+            }
+            "false" => {}
+            _ => return Err(io::Error::other("invalid database option native_driver")),
+        }
     }
     tokio::time::timeout(SESSION_TIMEOUT, MySqlConnection::connect(admin_url))
         .await
