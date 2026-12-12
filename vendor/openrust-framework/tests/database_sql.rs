@@ -952,6 +952,60 @@ async fn managed_unsigned_bindings_follow_driver_integer_limits() {
 }
 
 #[tokio::test]
+async fn managed_binding_diagnostics_keep_caller_types_and_visibility() {
+    use openrust::{config::database::ConnectionConfig, database::events::QueryBindings};
+
+    let url = std::env::var("TEST_DATABASE_PRECISION_URL").unwrap_or_else(|_| {
+        assert!(std::env::var_os("REQUIRE_DATABASE_PRECISION").is_none());
+        "sqlite:database/database.sqlite?mode=rwc".to_owned()
+    });
+    let root = Root::new();
+    for native in [true, false] {
+        let mut settings =
+            serde_json::Value::try_from(ConnectionConfig::new(&url).max_connections(1)).unwrap();
+        settings["native_driver"] = native.into();
+        let db = manager(
+            &root,
+            json!({"default": "probe", "connections": {"probe": settings}}),
+        )
+        .connection(None)
+        .unwrap();
+        let sql = if db.get_driver_name() == "pgsql" {
+            "select $1::bigint as shown, $2::text as hidden"
+        } else {
+            "select ? as shown, ? as hidden"
+        };
+        db.enable_query_log();
+        let mut tx = db.begin_transaction().await.unwrap();
+        let hidden = "private probe value";
+        let row = tx
+            .query(sql)
+            .bind_visible(Some(17u16))
+            .bind(hidden)
+            .select_one()
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.try_get::<u16>("shown").unwrap(), 17);
+        assert_eq!(row.try_get::<String>("hidden").unwrap(), hidden);
+        tx.roll_back(None).await.unwrap();
+
+        let log = db.get_query_log();
+        let entry = log.iter().find(|entry| entry.query == sql).unwrap();
+        let QueryBindings::Typed(bindings) = &entry.bindings else {
+            panic!("托管查询应记录类型化参数诊断");
+        };
+        let [shown, hidden] = bindings.as_slice() else {
+            panic!("查询日志应包含两个位置参数");
+        };
+        assert_eq!(shown.type_name, std::any::type_name::<Option<u16>>());
+        assert_eq!(shown.value.as_deref(), Some("Some(17)"));
+        assert_eq!(hidden.type_name, std::any::type_name::<&str>());
+        assert!(hidden.value.is_none());
+    }
+}
+
+#[tokio::test]
 async fn server_endpoint_candidates_fail_over_within_the_requested_role() {
     use openrust::config::database::{ConnectionConfig, Endpoint, Host};
 

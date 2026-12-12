@@ -509,6 +509,12 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 实现及验收提交 `938bcd0bd6dc93da13b655ac450cf986a354f1fb` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 托管查询日志的参数诊断
+
+以 OpenRust `8b78257c4343b0bec01d84576fe31b0d6f580a87` 为基点。托管查询在驱动编码前统一记录调用者的 Rust 类型。普通 `bind` 只记录类型，`bind_visible` 同时记录输入的 `Debug` 文本。查询构造器已绑定的参数仍在前面，追加绑定时保留原来的参数顺序。自定义 `QueryParameter` 调用 `bind_visible` 需要实现 `Debug`，三语升级指南已记录迁移方式。上游执行错误也带有查询诊断，异常类型及错误呈现继续单独核对。 [固定上游 Query 契约](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/query.rs#L340)
+
+WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_raw_expression --no-run`，随后分数据库运行 15 次测试。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 的原生及 SQLx 路径均通过实际事务查询和日志核对。既有回归覆盖 PostgreSQL 数组及原生操作符、MySQL 和 MariaDB 二进制参数、查询构造器追加绑定及 SQLite 类型化查询。三语文档构建通过，数据库与升级指南在 `/` 和 `/docs/` 下通过 12 项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-binding-diagnostics-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

@@ -145,6 +145,10 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
             type_name: std::any::type_name::<T>(),
             value: shown,
         });
+        self.encode(value)
+    }
+
+    fn encode<'value, T: Encode<'value, DB> + Type<DB>>(mut self, value: T) -> Self {
         if let Ok(arguments) = &mut self.arguments {
             let result = if DB::NAME == sqlx::Postgres::NAME {
                 let ty = value.produces().unwrap_or_else(T::type_info);

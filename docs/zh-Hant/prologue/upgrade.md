@@ -38,6 +38,8 @@ MySQL 和 MariaDB 的 TCP 連線預設使用 `mysql_async`，適用於 Artisan �
 
 資料庫 facade 的受管理查詢使用 `Db::default_connection()` 和 `Db::connection(Some(name))`。將 `default_connection_for` 和 `connection_for` 呼叫移轉到這些入口。直接使用 SQLx 的應用程式從自己的 SQLx 依賴匯入型別，在設定為 SQLx 的連線上呼叫 `typed::<DB>()`。 [直接存取 SQLx](../database/getting-started.md#native-sqlx-access)
 
+將自訂 `QueryParameter` 傳入受管理查詢的 `Query::bind_visible` 時，該型別須實作 `Debug`。參數的除錯文字可記錄時，可為該型別實作 `Debug`。使用 `bind` 時只記錄 Rust 型別。 [SQL 範本](../database/getting-started.md#sql-templates)
+
 準備新的檢出目錄，對照目前的 `.env.example` 逐項遷移應用程式設定。依現有啟動結構接入應用程式路由、Provider 和設定。將 `APP_SERVER_HOST` 遷移為 `APP_HOST`，將 `SERVER_PORT` 遷移為 `APP_PORT`，並核對公開的 `APP_URL`。重新建置並部署 `main`。原始碼命令使用 `./artisan`，部署後使用 `./main artisan`。 [應用程式生命週期](../architecture-concepts/lifecycle.md)
 
 升級後可用 `DATABASE_URL` 設定預設資料庫。更新部署環境中衝突的 `DB_URL`，遷移前用 Artisan 核對選取的連線。 [設定](../database/getting-started.md)

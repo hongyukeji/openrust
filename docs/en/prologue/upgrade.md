@@ -38,6 +38,8 @@ MySQL and MariaDB TCP connections now use `mysql_async` by default, including Ar
 
 The database facade now exposes `Db::default_connection()` and `Db::connection(Some(name))` for managed execution. Replace `default_connection_for` and `connection_for` with these entry points. Direct SQLx callers should import from their own SQLx dependency and call `typed::<DB>()` on a connection configured for SQLx. [Direct SQLx access](../database/getting-started.md#native-sqlx-access)
 
+Managed `Query::bind_visible` requires `Debug` for custom `QueryParameter` types. Implement `Debug` when the parameter’s debug output can be logged, or use `bind` to record only its Rust type. [SQL templates](../database/getting-started.md#sql-templates)
+
 Prepare a new checkout and compare its `.env.example` with the application's settings. Move the application's route, provider and configuration code into the current bootstrap layout. Map `APP_SERVER_HOST` to `APP_HOST` and `SERVER_PORT` to `APP_PORT`, and check the public `APP_URL`. Build and deploy the new `main` executable. Source commands run through `./artisan`, and deployed commands run through `./main artisan`. [Application lifecycle](../architecture-concepts/lifecycle.md)
 
 Set `DATABASE_URL` in the upgraded application to configure the default database. Update any conflicting `DB_URL` in the deployment environment and verify the selected connection with Artisan before migrating. [Configuration](../database/getting-started.md)

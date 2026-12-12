@@ -216,19 +216,23 @@ impl<'a> Query<'a> {
 
     /// 绑定下一个位置参数，诊断中只记录参数类型。
     pub fn bind<T: QueryParameter>(self, value: T) -> Self {
-        self.bind_parameter(value.query_value(), std::any::type_name::<T>(), false)
+        self.bind_parameter(value.query_value(), std::any::type_name::<T>(), None)
     }
 
     /// 绑定下一个位置参数，并在查询诊断中记录该值。
-    pub fn bind_visible<T: QueryParameter>(self, value: T) -> Self {
-        self.bind_parameter(value.query_value(), std::any::type_name::<T>(), true)
+    pub fn bind_visible<T: QueryParameter + std::fmt::Debug>(self, value: T) -> Self {
+        self.bind_parameter(
+            value.query_value(),
+            std::any::type_name::<T>(),
+            Some(format!("{value:?}")),
+        )
     }
 
     fn bind_parameter(
         mut self,
         value: QueryValue<'_>,
         type_name: &'static str,
-        visible: bool,
+        shown: Option<String>,
     ) -> Self {
         let (driver, precision) = dispatch!(&self.0, query => {
             let connection = query.source.connection();
@@ -245,18 +249,24 @@ impl<'a> Query<'a> {
                 None => value,
             },
         };
+        dispatch!(&mut self.0, query => {
+            if query.report_positional {
+                if let Some(values) = &query.positional {
+                    query.bindings.resize_with(values.len(), || TypedQueryBinding {
+                        type_name: std::any::type_name::<Value>(),
+                        value: None,
+                    });
+                }
+                query.report_positional = false;
+            }
+            query.bindings.push(TypedQueryBinding {
+                type_name,
+                value: shown,
+            });
+        }, _error => {});
         let native = matches!(self.0, QueryState::NativePostgres(_));
         if let QueryState::NativePositional(query) = &mut self.0 {
             let values = query.positional.as_mut().expect("原生查询持有中立参数");
-            if query.report_positional {
-                query
-                    .bindings
-                    .extend(values.iter().map(|_| TypedQueryBinding {
-                        type_name: std::any::type_name::<Value>(),
-                        value: None,
-                    }));
-                query.report_positional = false;
-            }
             let positional = match value {
                 QueryValue::Invalid(error) => Err(error),
                 QueryValue::Timestamp(value) if matches!(driver, "mysql" | "mariadb") => {
@@ -271,13 +281,7 @@ impl<'a> Query<'a> {
                 value => value.into_positional().map_err(Into::into),
             };
             match positional {
-                Ok(value) => {
-                    query.bindings.push(TypedQueryBinding {
-                        type_name,
-                        value: visible.then(|| format!("{value:?}")),
-                    });
-                    values.push(value);
-                }
+                Ok(value) => values.push(value),
                 Err(error) if query.arguments.is_ok() => {
                     query.arguments = Err(sqlx::Error::Encode(error));
                 }
@@ -288,15 +292,6 @@ impl<'a> Query<'a> {
         if let QueryState::Postgres(query) | QueryState::NativePostgres(query) = &mut self.0
             && let Some(values) = &mut query.positional
         {
-            if query.report_positional {
-                query
-                    .bindings
-                    .extend(values.iter().map(|_| TypedQueryBinding {
-                        type_name: std::any::type_name::<Value>(),
-                        value: None,
-                    }));
-                query.report_positional = false;
-            }
             let postgres_type = native.then(|| value.postgres_type()).flatten();
             let positional = match value {
                 QueryValue::Invalid(error) => Err(error),
@@ -304,14 +299,6 @@ impl<'a> Query<'a> {
             };
             match positional {
                 Ok(value) => {
-                    query.bindings.push(TypedQueryBinding {
-                        type_name: if native {
-                            type_name
-                        } else {
-                            std::any::type_name::<Value>()
-                        },
-                        value: visible.then(|| format!("{value:?}")),
-                    });
                     if native {
                         query.native_postgres_types.resize(values.len(), None);
                         query.native_postgres_types.push(postgres_type);
@@ -325,22 +312,7 @@ impl<'a> Query<'a> {
             }
             return self;
         }
-        dispatch!(&mut self.0, query => query.report_positional = false, _error => {});
-        if let QueryState::Postgres(query) = &self.0 {
-            let count = query.bindings.len();
-            let shown = visible.then(|| format!("{value:?}"));
-            let mut bound = parameter::bind(self, value, false);
-            if let QueryState::Postgres(query) = &mut bound.0
-                && let Some(binding) = query.bindings.get_mut(count)
-            {
-                *binding = TypedQueryBinding {
-                    type_name,
-                    value: shown,
-                };
-            }
-            return bound;
-        }
-        parameter::bind(self, value, visible)
+        parameter::bind(self, value)
     }
 
     #[doc(hidden)]

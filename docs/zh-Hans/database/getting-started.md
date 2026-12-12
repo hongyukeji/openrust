@@ -493,6 +493,8 @@ SQLite、MySQL 以及 PostgreSQL 中无法声明游标的语句（例如修改�
 
 ### SQL 模板 {#sql-templates}
 
+托管查询的 `bind` 在查询诊断中记录参数的 Rust 类型。`bind_visible` 还会记录原始参数的 `Debug` 文本。敏感值使用 `bind`。
+
 托管查询可绑定 `u8`、`u16`、`u32`、`u64` 和 `usize` 无符号参数。PostgreSQL 按 `bigint` 绑定这些类型及其类型化 `NULL`。PostgreSQL 和 SQLite 在执行查询前拒绝超过 `i64::MAX` 的值。MySQL 和 MariaDB 接受完整的 `u64` 范围。
 
 托管的 `Connection::query`、`Transaction::query` 和 `query!` 可绑定 `openrust::time::civil::{Date, Time, DateTime}`、`Timestamp` 和 `ZonedDateTime`。`ZonedDateTime` 按其 UTC 时刻绑定。可选值为空时绑定对应参数类型的 SQL `NULL`，连接精度适用于小数秒。

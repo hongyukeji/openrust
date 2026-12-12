@@ -1,6 +1,5 @@
 use std::{
     borrow::Cow,
-    fmt::Debug,
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
 };
 
@@ -382,35 +381,15 @@ impl QueryParameter for Value {
     }
 }
 
-fn bind_value<'q, 'v, DB, T>(
-    query: TypedQuery<'q, DB>,
-    value: T,
-    visible: bool,
-) -> TypedQuery<'q, DB>
-where
-    DB: Database,
-    T: Encode<'v, DB> + Type<DB> + Debug,
-{
-    if visible {
-        query.bind_visible(value)
-    } else {
-        query.bind(value)
-    }
-}
-
 pub(super) const UNSIGNED_OVERFLOW: &str = "无符号参数超出驱动的有符号整数范围";
 
-fn bind_signed<'a, DB>(
-    query: TypedQuery<'a, DB>,
-    value: Option<u64>,
-    visible: bool,
-) -> TypedQuery<'a, DB>
+fn bind_signed<'a, DB>(query: TypedQuery<'a, DB>, value: Option<u64>) -> TypedQuery<'a, DB>
 where
     DB: Database,
     for<'v> Option<i64>: Encode<'v, DB> + Type<DB>,
 {
     match value.map(i64::try_from).transpose() {
-        Ok(signed) => bind_value(query, signed, visible),
+        Ok(signed) => query.encode(signed),
         Err(_) => bind_invalid(query, UNSIGNED_OVERFLOW.into()),
     }
 }
@@ -496,15 +475,13 @@ impl<T: AsRef<[f32]>> Encode<'_, Postgres> for PgVector<T> {
 fn bind_postgres_vector<'a>(
     query: TypedQuery<'a, Postgres>,
     value: Option<&[f32]>,
-    visible: bool,
 ) -> TypedQuery<'a, Postgres> {
-    bind_value(query, value.map(PgVector), visible)
+    query.encode(value.map(PgVector))
 }
 
 fn bind_mariadb_vector<'a>(
     query: TypedQuery<'a, MySql>,
     value: Option<&[f32]>,
-    visible: bool,
 ) -> TypedQuery<'a, MySql> {
     if !query.source.connection().is_mariadb() {
         return bind_invalid(query, "向量参数需要 PostgreSQL 或 MariaDB".into());
@@ -521,7 +498,7 @@ fn bind_mariadb_vector<'a>(
         })
         .transpose();
     match encoded {
-        Ok(value) => bind_value(query, value, visible),
+        Ok(value) => query.encode(value),
         Err(error) => bind_invalid(query, error.into()),
     }
 }
@@ -529,59 +506,49 @@ fn bind_mariadb_vector<'a>(
 fn reject_sqlite_vector<'a>(
     query: TypedQuery<'a, Sqlite>,
     _value: Option<&[f32]>,
-    _visible: bool,
 ) -> TypedQuery<'a, Sqlite> {
     bind_invalid(query, "向量参数需要 PostgreSQL 或 MariaDB".into())
 }
 
 macro_rules! driver_value {
-    ($query:expr, $value:expr, $visible:expr, $integer:expr, $decimal:expr, $timestamp:expr, $uuid:expr, $enum:expr, $vector:expr) => {
+    ($query:expr, $value:expr, $integer:expr, $decimal:expr, $timestamp:expr, $uuid:expr, $enum:expr, $vector:expr) => {
         match $value {
-            QueryValue::Bool(value) => bind_value($query, value, $visible),
-            QueryValue::SmallInteger(value) => bind_value($query, value, $visible),
-            QueryValue::Integer(value) => bind_value($query, value, $visible),
-            QueryValue::BigInteger(value) => bind_value($query, value, $visible),
-            QueryValue::Unsigned(value) => ($integer)($query, value, $visible),
-            QueryValue::Float(value) => bind_value($query, value, $visible),
-            QueryValue::Double(value) => bind_value($query, value, $visible),
-            QueryValue::Text(value) => bind_value($query, value, $visible),
-            QueryValue::OwnedText(value) | QueryValue::Ulid(value) => {
-                bind_value($query, value, $visible)
-            }
-            QueryValue::Enum(value) => bind_value($query, ($enum)(value), $visible),
-            QueryValue::Bytes(value) => bind_value($query, value, $visible),
-            QueryValue::Json(value) => bind_value($query, value.map(SqlJson), $visible),
-            QueryValue::RawJson(value) => bind_value($query, SqlJson(value.0), $visible),
-            QueryValue::Decimal(value) => bind_value($query, ($decimal)(value), $visible),
-            QueryValue::Date(value) => bind_value($query, value, $visible),
-            QueryValue::Time(value) => bind_value($query, value, $visible),
-            QueryValue::DateTime(value) => bind_value($query, value, $visible),
-            QueryValue::Timestamp(value) => bind_value($query, ($timestamp)(value), $visible),
-            QueryValue::Uuid(value) => bind_value($query, ($uuid)(value), $visible),
-            QueryValue::Vector(value) => ($vector)($query, value, $visible),
+            QueryValue::Bool(value) => ($query).encode(value),
+            QueryValue::SmallInteger(value) => ($query).encode(value),
+            QueryValue::Integer(value) => ($query).encode(value),
+            QueryValue::BigInteger(value) => ($query).encode(value),
+            QueryValue::Unsigned(value) => ($integer)($query, value),
+            QueryValue::Float(value) => ($query).encode(value),
+            QueryValue::Double(value) => ($query).encode(value),
+            QueryValue::Text(value) => ($query).encode(value),
+            QueryValue::OwnedText(value) | QueryValue::Ulid(value) => ($query).encode(value),
+            QueryValue::Enum(value) => ($query).encode(($enum)(value)),
+            QueryValue::Bytes(value) => ($query).encode(value),
+            QueryValue::Json(value) => ($query).encode(value.map(SqlJson)),
+            QueryValue::RawJson(value) => ($query).encode(SqlJson(value.0)),
+            QueryValue::Decimal(value) => ($query).encode(($decimal)(value)),
+            QueryValue::Date(value) => ($query).encode(value),
+            QueryValue::Time(value) => ($query).encode(value),
+            QueryValue::DateTime(value) => ($query).encode(value),
+            QueryValue::Timestamp(value) => ($query).encode(($timestamp)(value)),
+            QueryValue::Uuid(value) => ($query).encode(($uuid)(value)),
+            QueryValue::Vector(value) => ($vector)($query, value),
             QueryValue::Invalid(error) => bind_invalid($query, error),
         }
     };
 }
 
-pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>, visible: bool) -> Query<'a> {
+pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>) -> Query<'a> {
     match query.0 {
         QueryState::NativePostgres(_) => unreachable!("原生查询使用中立参数"),
         QueryState::Postgres(query) => match value {
-            QueryValue::Text(value) => bind_value(query, value.map(PgText), visible),
-            QueryValue::Ulid(value) | QueryValue::Enum(value) => {
-                bind_value(query, value.map(PgText), visible)
-            }
-            QueryValue::Json(value) => bind_value(
-                query,
-                value.map(|value| PgInferred(SqlJson(value))),
-                visible,
-            ),
-            QueryValue::RawJson(value) => bind_value(query, PgInferred(SqlJson(value.0)), visible),
+            QueryValue::Text(value) => query.encode(value.map(PgText)),
+            QueryValue::Ulid(value) | QueryValue::Enum(value) => query.encode(value.map(PgText)),
+            QueryValue::Json(value) => query.encode(value.map(|value| PgInferred(SqlJson(value)))),
+            QueryValue::RawJson(value) => query.encode(PgInferred(SqlJson(value.0))),
             value => driver_value!(
                 query,
                 value,
-                visible,
                 bind_signed,
                 std::convert::identity,
                 std::convert::identity,
@@ -594,8 +561,7 @@ pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>, visible: bool) -
         QueryState::MySql(query) => driver_value!(
             query,
             value,
-            visible,
-            bind_value,
+            TypedQuery::encode,
             std::convert::identity,
             mysql_timestamp,
             uuid_text,
@@ -606,7 +572,6 @@ pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>, visible: bool) -
         QueryState::Sqlite(query) => driver_value!(
             query,
             value,
-            visible,
             bind_signed,
             |value: Option<BigDecimal>| value
                 .map(|value| Decimal::from_bigdecimal(value).to_string()),

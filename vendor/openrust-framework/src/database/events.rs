@@ -96,10 +96,10 @@ pub enum QueryBindings {
     Typed(Vec<TypedQueryBinding>),
 }
 
-/// A native SQLx binding as seen by query listeners.
+/// 查询监听器收到的类型化参数诊断。
 #[derive(Clone, Debug)]
 pub struct TypedQueryBinding {
-    /// Rust type encoded by SQLx for this argument.
+    /// 调用绑定方法时传入的 Rust 类型。
     pub type_name: &'static str,
     /// Debug value only when the caller used `bind_visible`.
     pub value: Option<String>,

@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，托管查询日志已统一参数类型和显式可见值，SQLite、PostgreSQL、MySQL 和 MariaDB 的原生及 SQLx 路径均通过事务验收。查询执行错误的诊断继续核对。 [查询日志验收](audits/laravel-rust-v030-delta.md#托管查询日志的参数诊断)
+
 2026-12-13，托管查询已支持 `usize` 并统一无符号参数范围。SQLite、PostgreSQL、MySQL 和 MariaDB 的原生及 SQLx 路径均已实测。 [无符号参数验收](audits/laravel-rust-v030-delta.md#托管查询的无符号整数参数)
 
 2026-12-13，托管查询和 SQL 模板已接入框架原生日期时间参数。SQLite、Docker PostgreSQL、MySQL 和 MariaDB 的原生与 SQLx 写入和读回均已验收。 [时间参数验收](audits/laravel-rust-v030-delta.md#框架日期时间参数)
