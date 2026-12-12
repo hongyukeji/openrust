@@ -461,6 +461,12 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 实现及验收提交 `f3f42b464d8db073194648277740a2e1dc07e667` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### MySQL 与 MariaDB 的生成主键
+
+以 OpenRust `b9333c758` 为基点。固定上游的查询构造器 `insert_get_id` 返回 `i64`。OpenRust 保留现有 `Value` 返回类型，在 MySQL 系连接和事务上将 `i64` 范围内的生成主键表示为 `Value::Integer`，更大的值使用 `Value::Unsigned`。原生驱动返回空值或 SQLx 返回零时，模型保存保留显式提供的主键。连接级语句结果继续使用原有驱动表示。 [固定上游查询构造器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/builder/execute.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p openrust-framework --test eloquent_models --no-run`。完整模型回归在 SQLite、Docker MySQL 8.4.13 和 MariaDB 11.8.10 上通过，两个服务端引擎均测试原生和 SQLx。实测连接自增主键、事务内生成 `9223372036854775808`、回滚后记录消失、显式主键，以及两种服务端各自的 `FOR UPDATE NOWAIT` 错误码与锁释放。三语站点构建及六项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-generated-key-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

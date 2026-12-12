@@ -761,6 +761,8 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
 
 `insert` accepts one or more `Record` values. Each record in a batch has the same columns. `insert_or_ignore` returns the driver's affected-row count and uses its native ignore behavior. `insert_using` takes a column list and a select query. `insert_get_id` returns the key from the same execution result.
 
+On MySQL and MariaDB, `insert_get_id` returns generated IDs as `Value::Integer` when they fit in `i64`. Larger IDs use `Value::Unsigned`. This applies to both connections and transactions.
+
 ### Generated IDs and inserted rows {#insert-results}
 
 Use `insert_get_id_for(record, "item_key")` to return a named key column on PostgreSQL. Other drivers keep their native generated ID behavior. PostgreSQL also uses `ON CONFLICT DO NOTHING` for `insert_or_ignore` and `insert_or_ignore_using`. SQL Server reports that these ignore operations are unsupported.

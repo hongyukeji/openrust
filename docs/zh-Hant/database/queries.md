@@ -761,6 +761,8 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
 
 `insert` 接受一個或多個 `Record`，批次資料使用相同的欄位。`insert_or_ignore` 使用驅動程式原生的忽略行為，並傳回受影響的資料列數。`insert_using` 接受目標欄位與選擇查詢。`insert_get_id` 從同一次執行結果取得主鍵。
 
+在 MySQL 和 MariaDB 中，`insert_get_id` 將 `i64` 範圍內產生的 ID 傳回為 `Value::Integer`，更大的 ID 使用 `Value::Unsigned`。連線和交易皆採用此規則。
+
 ### 產生的主索引鍵與插入資料列 {#insert-results}
 
 在 PostgreSQL 上使用 `insert_get_id_for(record, "item_key")` 傳回指定主索引鍵欄位。其他驅動沿用原生產生 ID 的方式。PostgreSQL 的 `insert_or_ignore` 與 `insert_or_ignore_using` 使用 `ON CONFLICT DO NOTHING`。SQL Server 對這兩種忽略衝突寫入傳回不支援。

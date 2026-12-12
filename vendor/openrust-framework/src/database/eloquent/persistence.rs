@@ -937,8 +937,8 @@ async fn save_model<M: Model>(
             let id = query
                 .insert_get_id_for(attributes.clone(), metadata.primary_key)
                 .await?;
-            // MySQL reports zero for an explicitly supplied non-generated key.
-            if !matches!(id, Value::Integer(0) | Value::Unsigned(0))
+            // MySQL 驱动用空值或零表示数据库没有生成主键。
+            if !matches!(id, Value::Null | Value::Integer(0) | Value::Unsigned(0))
                 || !attributes.contains_key(metadata.primary_key)
             {
                 attributes.insert(metadata.primary_key.into(), id);

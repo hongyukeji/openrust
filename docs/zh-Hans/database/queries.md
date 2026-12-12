@@ -761,6 +761,8 @@ pub async fn second_per_category(connection: &Connection) -> DatabaseResult<Vec<
 
 `insert` 接收一个或多个 `Record`，批量记录使用相同的列。`insert_or_ignore` 使用驱动原生的忽略行为，并返回影响行数。`insert_using` 接收目标列和选择查询。`insert_get_id` 从同一次执行结果取得主键。
 
+在 MySQL 和 MariaDB 中，`insert_get_id` 将 `i64` 范围内的生成 ID 返回为 `Value::Integer`，更大的 ID 使用 `Value::Unsigned`。连接和事务均采用这一规则。
+
 ### 生成的主键与插入行 {#insert-results}
 
 在 PostgreSQL 上使用 `insert_get_id_for(record, "item_key")` 返回指定主键列。其他驱动沿用原生生成 ID 的方式。PostgreSQL 的 `insert_or_ignore` 和 `insert_or_ignore_using` 使用 `ON CONFLICT DO NOTHING`。SQL Server 对这两种忽略冲突写入返回不支持。

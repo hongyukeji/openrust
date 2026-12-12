@@ -1565,15 +1565,26 @@ async fn verify_locked_reload(db: &Connection, model: &mut Article, mysql: bool)
             let sql = "SELECT article_id FROM articles WHERE article_id = ? FOR UPDATE NOWAIT";
             let bindings = std::slice::from_ref(&key);
             let blocked = contender.select_one(sql, bindings).await.unwrap_err();
-            let DatabaseError::Driver { source, .. } = blocked else {
-                panic!("expected MySQL row lock error");
-            };
-            assert_eq!(
-                source
+            let number = match &blocked {
+                DatabaseError::Mysql {
+                    source: mysql_async::Error::Server(error),
+                    ..
+                } => Some(error.code),
+                DatabaseError::Driver { source, .. } => source
                     .as_database_error()
                     .and_then(|error| error.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
                     .map(sqlx::mysql::MySqlDatabaseError::number),
-                Some(3572)
+                _ => None,
+            };
+            let expected = if db.get_driver_name() == "mariadb" {
+                1205
+            } else {
+                3572
+            };
+            assert_eq!(
+                number,
+                Some(expected),
+                "FOR UPDATE NOWAIT must report a row lock conflict: {blocked:?}"
             );
             if commit {
                 owner.commit().await.unwrap();
@@ -1802,6 +1813,20 @@ async fn verify(db: Connection, mysql: bool) {
     assert_eq!(query().get_collection().await.unwrap().len(), 1);
     Box::pin(verify_locked_reload(&db, &mut hydrated, mysql)).await;
     Box::pin(verify_model_reload(&db, &mut hydrated)).await;
+    let mut assigned = query()
+        .make(attrs([
+            ("title", "Assigned key".into()),
+            ("account", 1.into()),
+            ("status", "published".into()),
+        ]))
+        .unwrap();
+    assigned.set_attribute("article_id", 731);
+    assert!(assigned.save().await.unwrap());
+    assert_eq!(assigned.get_key(), Some(&731.into()));
+    assert_eq!(
+        query().find_or_fail(731).await.unwrap().get_key(),
+        assigned.get_key()
+    );
     db.statement("DROP TABLE articles", &[]).await.unwrap();
 
     db.statement("DROP TABLE IF EXISTS labels", &[])
@@ -1895,6 +1920,47 @@ async fn model_persistence_and_scopes_on_mysql_8_4() {
     let url = std::env::var("TEST_ELOQUENT_MYSQL_URL").ok();
     assert!(url.is_some() || std::env::var_os("REQUIRE_ELOQUENT_MYSQL").is_none());
     if let Some(url) = url {
-        verify(connect(json!({"url":url})), true).await;
+        let db = connect(json!({"url":url}));
+        db.statement("DROP TABLE IF EXISTS generated_keys", &[])
+            .await
+            .unwrap();
+        db.statement(
+            "CREATE TABLE generated_keys (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(20))",
+            &[],
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            db.table("generated_keys")
+                .insert_get_id(attrs([("name", "signed".into())]))
+                .await
+                .unwrap(),
+            Value::Integer(1)
+        );
+        db.statement(
+            "ALTER TABLE generated_keys AUTO_INCREMENT = 9223372036854775808",
+            &[],
+        )
+        .await
+        .unwrap();
+        let mut tx = db.begin_transaction().await.unwrap();
+        assert_eq!(
+            tx.table("generated_keys")
+                .insert_get_id(attrs([("name", "unsigned".into())]))
+                .await
+                .unwrap(),
+            Value::Unsigned(i64::MAX as u64 + 1)
+        );
+        tx.roll_back(None).await.unwrap();
+        assert_eq!(
+            db.scalar("SELECT CAST(COUNT(*) AS SIGNED) FROM generated_keys", &[])
+                .await
+                .unwrap(),
+            Value::Integer(1)
+        );
+        db.statement("DROP TABLE generated_keys", &[])
+            .await
+            .unwrap();
+        verify(db, true).await;
     }
 }

@@ -201,20 +201,28 @@ impl Builder<'_> {
     pub async fn insert_get_id_for(mut self, values: Record, key: &str) -> DatabaseResult<Value> {
         self.prepare_execution()?;
         let (mut sql, bindings) = self.compile_insert(&[values], false)?;
-        if self.grammar()?.is_postgres() {
+        let grammar = self.grammar()?;
+        let mysql = grammar.is_mysql() || grammar.is_mariadb();
+        if grammar.is_postgres() {
             sql.push_str(" returning ");
-            sql.push_str(&self.grammar()?.column(key)?);
-        } else if self.grammar()?.is_sql_server() {
+            sql.push_str(&grammar.column(key)?);
+        } else if grammar.is_sql_server() {
             sql.push_str("; select cast(scope_identity() as bigint)");
         }
-        match &mut self.executor {
+        let id = match &mut self.executor {
             Executor::Connection(connection) => connection.insert_get_id(&sql, &bindings).await,
             Executor::Transaction(transaction, _) => {
                 transaction.insert_get_id(&sql, &bindings).await
             }
             Executor::Detached(..) => Err(DatabaseError::InvalidQuery("detached subquery")),
             Executor::Deferred(_) => Err(DatabaseError::InvalidQuery("查询连接尚未解析")),
-        }
+        }?;
+        Ok(match id {
+            Value::Unsigned(id) if mysql => {
+                i64::try_from(id).map_or(Value::Unsigned(id), Value::Integer)
+            }
+            id => id,
+        })
     }
 
     pub async fn insert_using(
