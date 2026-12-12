@@ -435,6 +435,8 @@ WSL2 Linux x86_64、Rust 1.95.0。通过守卫构建 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p openrust-framework --test config_section_replacement`，3 项通过。实际 HTTP 路由查询默认 SQLite 和独立具名库，验证设置覆盖范围、URL 指定的文件和会话初始化。Artisan `config:show database` 读取同一配置段。失败路径验证默认连接缺失时仍校验环境变量，并核对配置未部分变更。另通过 `database_sql` 的 18 项 SQLite 回归，以及三语文档站构建、内容检查和六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-section-v030-`。
 
+实现及验收提交 `ca1b33576c947b3d94f2098fb67d612e8508b6df` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
