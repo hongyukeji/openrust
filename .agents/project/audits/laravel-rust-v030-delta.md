@@ -539,6 +539,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_eager --no-run`，随后九次测试执行通过。Docker MariaDB 11.8.10 的原生与 SQLx 事务各实测单次尝试、保存点中的错误保留、事务失效、回滚回调只执行一次、失败写入撤销及第二次尝试提交。完整模型回归在 MariaDB 两条路径通过 `first_or_create` 和 `update_or_create` 的并发恢复。MySQL 8.4.13 的两条路径通过既有死锁测试，MySQL、PostgreSQL 18.7 和 SQLite 的完整模型回归通过，SQLite 另通过真实 HTTP。三语站点构建及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/mariadb-find-create-v030-`。
 
+实现及验收提交 `14b1b35c1fa13337199dcce3b51214902c52a5dc` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
