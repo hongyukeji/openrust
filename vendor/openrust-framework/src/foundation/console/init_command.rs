@@ -17,11 +17,47 @@ use crate::{
 };
 use std::{
     collections::BTreeMap,
+    ffi::{OsStr, OsString},
     fs,
     io::{self, IsTerminal as _},
     path::{Path, PathBuf},
     process::Command as Process,
 };
+
+/// 在路由装配前检查会使网页和 API 路由冲突的安装配置。
+pub(super) fn api_prefix_startup_error(
+    app: &Application,
+    arguments: &[OsString],
+    selected_env: Option<&str>,
+) -> Option<ConsoleError> {
+    if !arguments
+        .iter()
+        .any(|argument| argument == "init" || argument == "init:full")
+    {
+        return None;
+    }
+    let mut artisan = Artisan::new();
+    register(&mut artisan).ok()?;
+    let matches = artisan
+        .parsing_syntax(app.version())
+        .try_get_matches_from(
+            std::iter::once(OsStr::new("artisan")).chain(arguments.iter().map(OsString::as_os_str)),
+        )
+        .ok()?;
+    let (command, matches) = matches.subcommand()?;
+    let full = match command {
+        "init" => false,
+        "init:full" => true,
+        _ => return None,
+    };
+    let extensions = Extensions::selected(matches, full).ok()?;
+    let root = app.base_path();
+    let env_path = init_environment_path(root, selected_env, full).ok()?;
+    let source = read_init_environment(root, &env_path).ok()?;
+    let mut values = parse_environment(&source).ok()?;
+    full::process_overrides(&mut values).ok()?;
+    extensions.validate_api_prefix(&values).err()
+}
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     let mut syntax =
@@ -115,26 +151,7 @@ impl Command for InitCommand {
             } else {
                 matches.get_one::<String>("starter-kit").map(String::as_str)
             };
-            let mut extensions = if full {
-                Extensions::complete()?
-            } else {
-                let selection = matches
-                    .get_one::<String>("extensions")
-                    .map(String::as_str)
-                    .or_else(|| starter.map(|_| "api,fortify"));
-                Extensions::parse(selection)?
-            };
-            if let Some(starter) = starter {
-                extensions.names.push(
-                    if starter == "full" {
-                        "user-web"
-                    } else {
-                        "user-api"
-                    }
-                    .into(),
-                );
-                extensions = Extensions::parse(Some(&extensions.names.join(",")))?;
-            }
+            let mut extensions = Extensions::selected(matches, full)?;
             let interactive =
                 !full && !matches.get_flag("no-interaction") && io::stdin().is_terminal() && !dry;
             for file in [
@@ -152,37 +169,8 @@ impl Command for InitCommand {
                 .get_many::<String>("env")
                 .and_then(|mut values| values.next())
                 .cloned();
-            if environment.as_ref().is_some_and(|name| {
-                name.is_empty()
-                    || !name
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-            }) {
-                return Err(ConsoleError::new("Invalid environment file suffix."));
-            }
-            let mut env_path = root.join(
-                environment
-                    .as_ref()
-                    .map(|name| format!(".env.{name}"))
-                    .unwrap_or_else(|| ".env".to_owned()),
-            );
-            if full && environment.is_none() {
-                env_path = crate::foundation::bootstrap::LoadEnvironmentVariables::snapshot(
-                    &root, None, false,
-                )
-                .map_err(|_| ConsoleError::new("无法选择初始化环境文件，请检查 APP_ENV"))?
-                .file;
-            }
-            if env_path.is_symlink() {
-                return Err(ConsoleError::new(
-                    "Refusing to replace a symlinked .env file.",
-                ));
-            }
-            let source = if env_path.exists() {
-                read(&env_path)?
-            } else {
-                read(&root.join(".env.example"))?
-            };
+            let env_path = init_environment_path(&root, environment.as_deref(), full)?;
+            let source = read_init_environment(&root, &env_path)?;
             let mut values = parse_environment(&source)?;
             let overrides = if full {
                 full::configure(&mut values, env_path.exists())?
@@ -556,6 +544,28 @@ struct Extensions {
 }
 
 impl Extensions {
+    fn selected(matches: &clap::ArgMatches, full: bool) -> Result<Self, ConsoleError> {
+        if full {
+            return Self::complete();
+        }
+        let starter = matches.get_one::<String>("starter-kit").map(String::as_str);
+        let selection = matches
+            .get_one::<String>("extensions")
+            .map(String::as_str)
+            .or_else(|| starter.map(|_| "api,fortify"));
+        let mut extensions = Self::parse(selection)?;
+        if let Some(starter) = starter {
+            let profile = if starter == "full" {
+                "user-web"
+            } else {
+                "user-api"
+            };
+            extensions.names.push(profile.into());
+            extensions = Self::parse(Some(&extensions.names.join(",")))?;
+        }
+        Ok(extensions)
+    }
+
     fn complete() -> Result<Self, ConsoleError> {
         let mut extensions = Self::parse(Some("all"))?;
         extensions.names.push("user-web".into());
@@ -623,12 +633,7 @@ impl Extensions {
         Ok(Self { names })
     }
 
-    fn validate_application(
-        &self,
-        root: &Path,
-        force: bool,
-        env: &BTreeMap<String, String>,
-    ) -> Result<(), ConsoleError> {
+    fn validate_api_prefix(&self, env: &BTreeMap<String, String>) -> Result<(), ConsoleError> {
         if self.has("user-web") || self.has("user-api") {
             let passkeys = self.has("passkeys")
                 || matches!(
@@ -644,6 +649,18 @@ impl Extensions {
                     "API_PREFIX 不能在网页或通行密钥用户套件中留空；尚未修改文件",
                 ));
             }
+        }
+        Ok(())
+    }
+
+    fn validate_application(
+        &self,
+        root: &Path,
+        force: bool,
+        env: &BTreeMap<String, String>,
+    ) -> Result<(), ConsoleError> {
+        self.validate_api_prefix(env)?;
+        if self.has("user-web") || self.has("user-api") {
             for key in [
                 "USER_REGISTRATION",
                 "USER_EMAIL_VERIFICATION",
@@ -803,6 +820,43 @@ impl Extensions {
 fn value<'a>(env: &'a BTreeMap<String, String>, key: &str, default: &'a str) -> &'a str {
     env.get(key).map(String::as_str).unwrap_or(default)
 }
+fn init_environment_path(
+    root: &Path,
+    selected: Option<&str>,
+    full: bool,
+) -> Result<PathBuf, ConsoleError> {
+    match selected {
+        Some(name)
+            if name.is_empty()
+                || !name.bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
+                }) =>
+        {
+            Err(ConsoleError::new("Invalid environment file suffix."))
+        }
+        Some(name) => Ok(root.join(format!(".env.{name}"))),
+        None if full => {
+            crate::foundation::bootstrap::LoadEnvironmentVariables::snapshot(root, None, false)
+                .map(|snapshot| snapshot.file)
+                .map_err(|_| ConsoleError::new("无法选择初始化环境文件，请检查 APP_ENV"))
+        }
+        None => Ok(root.join(".env")),
+    }
+}
+
+fn read_init_environment(root: &Path, env_path: &Path) -> Result<String, ConsoleError> {
+    if env_path.is_symlink() {
+        return Err(ConsoleError::new(
+            "Refusing to replace a symlinked .env file.",
+        ));
+    }
+    if env_path.exists() {
+        read(env_path)
+    } else {
+        read(&root.join(".env.example"))
+    }
+}
+
 fn parse_environment(source: &str) -> Result<BTreeMap<String, String>, ConsoleError> {
     dotenvy::from_read_iter(source.trim_start_matches('\u{feff}').as_bytes())
         .map(|entry| {

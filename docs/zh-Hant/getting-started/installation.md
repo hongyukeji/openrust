@@ -8,6 +8,8 @@ Cargo 預設將建置產物存放在各簽出的 `target/` 目錄。覆寫 Cargo
 
 ## 完整初始化 {#complete-initialization}
 
+安裝網頁使用者套件或為使用者套件啟用通行密鑰前，請將 `API_PREFIX` 設為非空路徑，例如 `api` 或 `api/admin`。安裝程式會在註冊路由前檢查選取的環境。前綴為空時，命令會結束並保留原始碼。
+
 先準備 MySQL 資料庫和 Redis 服務，再透過程序環境或應用程式環境檔提供連線。MySQL 使用 `DB_URL`，或提供 `DB_DATABASE` 和 `DB_USERNAME`。Redis 使用 `REDIS_URL` 或 `REDIS_HOST`。依實際服務補充主機、連接埠、密碼和 TLS 設定。
 
 ```sh

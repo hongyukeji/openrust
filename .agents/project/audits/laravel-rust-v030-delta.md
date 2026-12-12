@@ -485,6 +485,12 @@ WSL2 Linux x86_64、Rust 1.95.0，根应用默认 feature，`Cargo.lock` SHA-256
 
 实现及验收提交 `48866c6d27b623780a35f8bfe65112ae8d941662` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 安装器的 API 前缀预检
+
+以 OpenRust `3b584b3ee` 为基点。固定上游 Console 在应用上下文内执行命令。OpenRust 的源代码安装器在路由装配前复用正常的 Artisan 参数、预设和环境文件解析，检查网页用户套件与通行密钥预设的空 `API_PREFIX`。发现空前缀时直接报告配置项并退出。正常命令继续进入完整应用启动。 [固定上游 Console](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/console.md)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust --test init --test configuration -- --test-threads=1`，安装器 21 项和配置 4 项均通过。独立 Artisan 进程覆盖环境变量注入、前置和后置 `--env`、网页完整预设及 API 通行密钥预设，核实退出码为 1 且原环境和用户配置文件保留。三语安装指南站点构建及六项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/init-api-prefix-v030`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

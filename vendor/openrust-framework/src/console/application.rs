@@ -415,7 +415,7 @@ impl Application {
             }))
     }
 
-    fn parsing_syntax(&self, version: &'static str) -> Syntax {
+    pub(crate) fn parsing_syntax(&self, version: &'static str) -> Syntax {
         let mut syntax = self.syntax(version);
         for (name, entry) in &self.commands {
             if let Entry::Command(command, _) = entry

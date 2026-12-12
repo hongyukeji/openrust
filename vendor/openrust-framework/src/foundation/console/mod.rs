@@ -637,6 +637,23 @@ impl console::Kernel for Kernel {
                         return 1;
                     }
                 };
+                if self.register_planned
+                    && let Some(error) = init_command::api_prefix_startup_error(
+                        &self.application,
+                        arguments,
+                        selected,
+                    )
+                {
+                    if !arguments
+                        .iter()
+                        .take_while(|argument| *argument != "--")
+                        .any(|argument| argument == "--silent")
+                    {
+                        output.stderr.push_str(&error.to_string());
+                        output.stderr.push('\n');
+                    }
+                    return 1;
+                }
                 if let Err(error) = self.bootstrap_with_environment(selected).await {
                     output.stderr.push_str("Application startup failed: ");
                     self.application

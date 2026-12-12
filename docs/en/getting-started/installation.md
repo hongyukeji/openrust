@@ -8,6 +8,8 @@ Cargo stores build output in each checkout's `target/` directory by default. Giv
 
 ## Full initialization {#complete-initialization}
 
+Before installing the web starter kit or enabling passkeys in a user starter kit, set `API_PREFIX` to a nonempty path such as `api` or `api/admin`. The installer checks the selected environment before registering routes and exits before making source changes if the prefix is empty.
+
 With an existing MySQL database and Redis service, export the connection settings or put them in the application environment file. Supply `DB_URL` or `DB_DATABASE` and `DB_USERNAME`, plus `REDIS_URL` or `REDIS_HOST`. Set host, port, password and TLS configuration as required by your services.
 
 ```sh

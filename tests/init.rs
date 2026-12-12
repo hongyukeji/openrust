@@ -601,3 +601,39 @@ fn user_starter_process_feature_configuration_is_checked_before_writes() {
         assert!(!root.path().join("config/user.rs").exists());
     }
 }
+
+#[test]
+fn user_starter_validates_the_selected_api_prefix_before_loading_routes() {
+    for arguments in [
+        vec!["--env", "acceptance", "init:full", "--dry-run"],
+        vec![
+            "init",
+            "--env=acceptance",
+            "--starter-kit=api",
+            "--extensions=passkeys",
+            "--dry-run",
+        ],
+    ] {
+        let root = user_project();
+        let env_file = root.path().join(".env.acceptance");
+        let base = fs::read_to_string(root.path().join(".env")).unwrap();
+        let selected = base.replace("API_PREFIX=api/admin", "API_PREFIX=//");
+        fs::write(&env_file, &selected).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_main"))
+            .arg("artisan")
+            .args(arguments)
+            .env("APP_BASE_PATH", root.path())
+            .env_remove("API_PREFIX")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            error.contains("API_PREFIX") && error.contains("尚未修改文件"),
+            "{error}"
+        );
+        assert_eq!(fs::read_to_string(&env_file).unwrap(), selected);
+        assert_eq!(fs::read_to_string(root.path().join(".env")).unwrap(), base);
+        assert!(!root.path().join("config/user.rs").exists());
+    }
+}
