@@ -212,6 +212,8 @@ PostgreSQL uses the native driver by default. Direct connections default to a st
 
 Use `ConnectionConfig::postgres(PostgresOptions::new())` from `openrust::config::database` to build a PostgreSQL connection in code. Configure the address, database, TLS credentials, and startup settings on `PostgresOptions`. For mutual TLS, set both the client certificate and the client key. Convert the connection to `openrust::config::Value` and put it under `database.connections`. Relative certificate paths resolve from the application root. For an explicit Unix socket connection, supply the socket directory.
 
+Artisan passes the selected connection's TLS credentials to `pg_dump` for `schema:dump`, to `psql` when loading a SQL snapshot, and to `pg_restore` when loading a custom archive. Install the PostgreSQL client programs on the host that runs Artisan.
+
 Outside a transaction, the PostgreSQL driver prepares a cached statement again and retries once if PostgreSQL rejects its result shape or reports that the prepared statement has been deallocated before execution. In a transaction, the caller receives the PostgreSQL error.
 
 PostgreSQL query results can decode text types, enum labels, `citext`, `json`, and `jsonb` as Rust `String`. Read UUIDs as `Uuid` and exact decimals as `Decimal`. To read any other column as text, cast the result in SQL, for example `SELECT host::text AS host` for an `inet` column.

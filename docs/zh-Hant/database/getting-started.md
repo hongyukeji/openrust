@@ -212,6 +212,8 @@ PostgreSQL 預設使用原生驅動程式。直連的陳述式快取容量預設
 
 在程式碼中使用 `openrust::config::database` 的 `ConnectionConfig::postgres(PostgresOptions::new())` 建立 PostgreSQL 連線。可在 `PostgresOptions` 設定位址、資料庫、TLS 憑證及啟動參數。啟用雙向 TLS 時同時設定客戶端憑證和私密金鑰。將連線轉為 `openrust::config::Value` 後加入 `database.connections`。憑證相對路徑以應用程式根目錄為基準。明確使用 Unix 通訊端時，傳入通訊端所在目錄。
 
+Artisan 會將所選連線的 TLS 憑證傳給 PostgreSQL 用戶端。`schema:dump` 呼叫 `pg_dump`，載入 SQL 快照時呼叫 `psql`，載入自訂封存檔時呼叫 `pg_restore`。請在執行 Artisan 的主機上安裝這些 PostgreSQL 用戶端程式。
+
 在交易外，如果 PostgreSQL 在執行前拒絕快取的結果欄位結構，或回報預備陳述式已釋放，驅動程式會重新預備並重試一次。在交易內，呼叫端會收到 PostgreSQL 錯誤。
 
 PostgreSQL 查詢結果可以將文字型別、列舉標籤、`citext`、`json` 和 `jsonb` 解碼為 Rust 的 `String`。UUID 使用 `Uuid` 讀取，精確小數使用 `Decimal`。如需將其他欄位讀取為文字，在 SQL 中轉換結果，例如對 `inet` 欄位使用 `SELECT host::text AS host`。

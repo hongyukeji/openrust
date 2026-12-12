@@ -405,6 +405,10 @@ WSL2 Linux x86_64、Rust 1.95.0。通过守卫构建 `cargo test --locked --offl
 
 实现提交 `06b4a91c762d4ed839ff300200a75409de31171f` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+以 `a0ed26b7f` 为基点完成实地验收。WSL2 Linux x86_64、Rust 1.95.0 通过守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --no-run`，将测试可执行文件置于隔离的 Docker PostgreSQL 18.7 容器内运行 `database_sql postgres_typed_options --nocapture`，3 项通过。原生和 SQLx 查询 `inet_client_addr() IS NULL` 确认两种连接使用显式 Unix 套接字。TCP 要求客户端证书，Artisan 通过 `pg_dump` 导出 SQL，清库后调用 `psql` 恢复表结构和迁移账本，再次清库后调用 `pg_restore` 恢复自定义归档记录。缺少客户端证书时 `pg_dump` 失败且没有生成快照。复跑需设置 `TEST_POSTGRES_TYPED_OPTIONS_URL`、`TEST_POSTGRES_TYPED_CA`、`TEST_POSTGRES_TYPED_CERT`、`TEST_POSTGRES_TYPED_KEY`、`TEST_POSTGRES_TYPED_SOCKET_DIR`，并将含 `snapshot_archive_probe` 表和 `id = 42` 记录的自定义归档路径传给 `TEST_POSTGRES_TYPED_SNAPSHOT_ARCHIVE`。`REQUIRE_POSTGRES_TYPED_OPTIONS=1`、`REQUIRE_POSTGRES_TYPED_SOCKET=1` 和 `REQUIRE_POSTGRES_TYPED_SNAPSHOT=1` 确保缺失夹具时失败。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-snapshot-v030-`。
+
+三语文档站构建、内容检查及 `/` 和 `/docs/` 下的 12 项浏览器检查通过，内容包含 PostgreSQL 快照客户端的安装与凭据传递说明。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

@@ -4,7 +4,7 @@
 
 ## 主线接手点
 
-2026-12-13，PostgreSQL 类型化连接可设置地址、证书、启动选项和语句缓存。Docker PostgreSQL 18 已实测原生和 SQLx 的双向 TLS、启动参数与拒绝路径，继续核对 Unix 套接字、实际快照进程、MySQL 和 MariaDB 的类型化选项。 [PostgreSQL 配置验收](audits/laravel-rust-v030-delta.md#postgresql-类型化连接选项)
+2026-12-13，Docker PostgreSQL 18.7 已实测原生和 SQLx 的双向 TLS、启动参数、拒绝路径及显式 Unix 套接字。Artisan 通过客户端证书导出和恢复 SQL 快照、恢复自定义归档，并在缺少客户端证书时拒绝导出。下一批核对 MySQL 和 MariaDB 的类型化选项。 [PostgreSQL 配置验收](audits/laravel-rust-v030-delta.md#postgresql-类型化连接选项)
 
 2026-12-13，SQLite 可通过 `ConnectionConfig::sqlite(SqliteOptions)` 配置应用连接。WSL2 已实测文件创建、只读限制、连接参数和默认及兼容驱动的真实 HTTP 与 Artisan。继续处理 PostgreSQL、MySQL、MariaDB 类型化选项及通用连接配置。 [类型化配置验收](audits/laravel-rust-v030-delta.md#sqlite-类型化连接选项)
 

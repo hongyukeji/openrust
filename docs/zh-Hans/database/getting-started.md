@@ -212,6 +212,8 @@ PostgreSQL 默认使用原生驱动。直连的语句缓存容量默认为 100�
 
 在代码中使用 `openrust::config::database` 的 `ConnectionConfig::postgres(PostgresOptions::new())` 构造 PostgreSQL 连接。可在 `PostgresOptions` 中配置地址、数据库、TLS 凭据及启动参数。启用双向 TLS 时同时设置客户端证书和私钥。将连接转换为 `openrust::config::Value` 后加入 `database.connections`。证书的相对路径以应用根目录为基准。显式使用 Unix 套接字时，传入套接字所在目录。
 
+Artisan 将所选连接的 TLS 凭据传给 PostgreSQL 客户端。`schema:dump` 调用 `pg_dump`，加载 SQL 快照时调用 `psql`，加载自定义归档时调用 `pg_restore`。请在运行 Artisan 的主机上安装这些 PostgreSQL 客户端程序。
+
 在事务外，如果 PostgreSQL 在执行前拒绝缓存的结果列结构，或报告预备语句已释放，驱动会重新预备并重试一次。在事务内，调用方会收到 PostgreSQL 错误。
 
 PostgreSQL 查询结果可以将文本类型、枚举标签、`citext`、`json` 和 `jsonb` 解码为 Rust 的 `String`。UUID 使用 `Uuid` 读取，精确小数使用 `Decimal`。如需将其他列读取为文本，在 SQL 中转换结果，例如对 `inet` 列使用 `SELECT host::text AS host`。

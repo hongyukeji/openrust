@@ -647,6 +647,121 @@ async fn postgres_typed_options_apply_tls_and_startup_settings() {
     .await;
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn postgres_typed_options_use_the_configured_unix_socket() {
+    if std::env::var_os("TEST_POSTGRES_TYPED_SOCKET_DIR").is_none() {
+        assert!(std::env::var_os("REQUIRE_POSTGRES_TYPED_SOCKET").is_none());
+        return;
+    }
+    let root = Root::new();
+    let mut app = Application::configure(root.0.clone())
+        .with_config(postgres_typed_options_config)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    app.scope(async {
+        for name in ["socket_native", "socket_compat"] {
+            let db = Db::connection(Some(name)).unwrap();
+            assert_eq!(
+                db.typed::<sqlx::Postgres>().is_err(),
+                name == "socket_native"
+            );
+            assert_eq!(
+                db.scalar("SELECT inet_client_addr() IS NULL", &[])
+                    .await
+                    .unwrap(),
+                true.into()
+            );
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn postgres_typed_options_restore_an_artisan_snapshot_over_mutual_tls() {
+    let Some(archive) = std::env::var_os("TEST_POSTGRES_TYPED_SNAPSHOT_ARCHIVE") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES_TYPED_SNAPSHOT").is_none());
+        return;
+    };
+    let root = Root::new();
+    let create = || {
+        Application::configure(root.0.clone())
+            .with_config(postgres_typed_options_config)
+            .create()
+            .unwrap()
+    };
+    let run = async |command: &str| {
+        assert_eq!(
+            create()
+                .handle_command(&[command.into(), "--database=snapshot".into()])
+                .await
+                .unwrap(),
+            0,
+            "{command}"
+        );
+    };
+    run("migrate:install").await;
+    let mut app = create();
+    app.boot().await.unwrap();
+    let db = app
+        .scope(async { Db::connection(Some("snapshot")).unwrap() })
+        .await;
+    db.unprepared(
+        "CREATE TABLE snapshot_probe (id integer PRIMARY KEY);
+         INSERT INTO snapshot_probe VALUES (1);
+         INSERT INTO migrations (migration, batch) VALUES ('snapshot_ledger_probe', 1);",
+    )
+    .await
+    .unwrap();
+    let rejected = root.0.join("database/schema/rejected-schema.sql");
+    assert_eq!(
+        create()
+            .handle_command(&[
+                "schema:dump".into(),
+                "--database=no_identity".into(),
+                "--without-migration-data".into(),
+                "--path=database/schema/rejected-schema.sql".into(),
+            ])
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(!rejected.exists());
+    run("schema:dump").await;
+    let sql = fs::read_to_string(root.0.join("database/schema/snapshot-schema.sql")).unwrap();
+    assert!(sql.contains("CREATE TABLE public.snapshot_probe"));
+    run("db:wipe").await;
+    assert!(
+        !db.get_schema_builder()
+            .has_table("snapshot_probe")
+            .await
+            .unwrap()
+    );
+    run("migrate").await;
+    assert_eq!(
+        db.table("snapshot_probe").count_column("*").await.unwrap(),
+        0
+    );
+    assert_eq!(
+        db.table("migrations")
+            .r#where("migration", "=", "snapshot_ledger_probe")
+            .count_column("*")
+            .await
+            .unwrap(),
+        1
+    );
+    run("db:wipe").await;
+    fs::copy(archive, root.0.join("database/schema/snapshot-schema.dump")).unwrap();
+    run("migrate").await;
+    assert_eq!(
+        db.scalar("SELECT id FROM snapshot_archive_probe", &[])
+            .await
+            .unwrap(),
+        42.into()
+    );
+}
+
 fn postgres_typed_options_config(
     _: &Path,
     _: &Environment,
@@ -680,16 +795,32 @@ fn postgres_typed_options_config(
     let mut no_identity = no_key.clone();
     no_identity.ssl_client_cert = None;
     let wrong_name = options.clone().host("localhost");
-    Ok(BTreeMap::from([(
-        "database".into(),
-        json!({"default":"native","connections":{
-            "native": config(options.clone(), true),
-            "compat": config(options, false),
-            "no_key": config(no_key, true),
-            "no_identity": config(no_identity, true),
-            "wrong_name": config(wrong_name, true),
-        }}),
-    )]))
+    let mut connections = json!({
+        "native": config(options.clone(), true),
+        "compat": config(options.clone(), false),
+        "no_key": config(no_key, true),
+        "no_identity": config(no_identity, true),
+        "wrong_name": config(wrong_name, true),
+        "snapshot": config(options.clone().options("-c statement_timeout=1300"), true),
+    });
+    if let Some(socket) = std::env::var_os("TEST_POSTGRES_TYPED_SOCKET_DIR") {
+        let options = PostgresOptions::new()
+            .host("127.0.0.1")
+            .port(url.port().unwrap())
+            .socket(PathBuf::from(socket))
+            .username(url.username())
+            .database(url.path().trim_start_matches('/'))
+            .ssl_mode(SslMode::Disable);
+        connections["socket_native"] = config(options.clone(), true);
+        connections["socket_compat"] = config(options, false);
+    }
+    Ok(BTreeMap::from([
+        ("app".into(), json!({"locale":"en", "fallback_locale":"en"})),
+        (
+            "database".into(),
+            json!({"default":"native", "connections":connections}),
+        ),
+    ]))
 }
 
 #[tokio::test]
