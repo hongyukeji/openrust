@@ -36,11 +36,16 @@ pub(super) fn read(
         .into())
 }
 
-pub(super) fn store(raw: Value, timezone: TimeZone, format: &str) -> DatabaseResult<Value> {
+pub(super) fn store(
+    raw: &Value,
+    timezone: TimeZone,
+    format: &str,
+    precision: Option<u8>,
+) -> DatabaseResult<Value> {
     if matches!(raw, Value::Null) {
-        return Ok(raw);
+        return Ok(Value::Null);
     }
-    format_for_storage(parse(&raw, timezone, format)?, format)
+    format_for_connection(parse(raw, timezone, format)?, format, precision)
 }
 
 pub(super) fn equivalent(
@@ -48,11 +53,39 @@ pub(super) fn equivalent(
     original: &Value,
     timezone: TimeZone,
     format: &str,
+    precision: Option<u8>,
 ) -> DatabaseResult<bool> {
-    Ok(
-        format_for_storage(parse(current, timezone.clone(), format)?, format)?
-            == format_for_storage(parse(original, timezone, format)?, format)?,
-    )
+    Ok(store(current, timezone.clone(), format, precision)?
+        == store(original, timezone, format, precision)?)
+}
+
+pub(super) fn normalize_storage(
+    raw: &Value,
+    timezone: TimeZone,
+    format: &str,
+    precision: u8,
+) -> DatabaseResult<Option<Value>> {
+    // 自定义格式可以只保留部分日期信息，无法从已格式化的值还原完整时间。
+    let Ok(date) = parse(raw, timezone, format) else {
+        return Ok(None);
+    };
+    format_for_connection(date, format, Some(precision)).map(Some)
+}
+
+pub(in crate::database::eloquent) fn format_for_connection(
+    mut date: Zoned,
+    format: &str,
+    precision: Option<u8>,
+) -> DatabaseResult<Value> {
+    if let Some(precision) = precision {
+        let nanos = date.timestamp().as_nanosecond();
+        let fraction = nanos.rem_euclid(1_000_000_000) as u32;
+        let truncated = crate::database::truncate_time_fraction(fraction, precision);
+        let instant = Timestamp::from_nanosecond(nanos - i128::from(fraction - truncated))
+            .expect("截断后仍在同一秒内");
+        date = instant.to_zoned(date.time_zone().clone());
+    }
+    format_for_storage(date, format)
 }
 
 pub(in crate::database::eloquent) fn format_for_storage(

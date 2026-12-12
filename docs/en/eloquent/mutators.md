@@ -46,6 +46,8 @@ pub fn adjust_amount(record: &mut impl Model, amount: &str) -> DatabaseResult<(O
 
 Use `AttributeCast::DateTime` for a date-time, `Date` for the start of the local day, and `Timestamp` to read Unix seconds. Date and date-time reads produce UTC RFC 3339 strings with microseconds. Date assignments use the application connection’s `app.timezone` and the model’s `date_format` storage format, expressed in Chrono syntax. The default storage format is `%Y-%m-%d %H:%M:%S`.
 
+When a connection specifies `time_precision`, saving a model truncates fractional seconds before rendering the storage format. Dirty tracking compares date casts at that same precision.
+
 ```rust
 use openrust::database::{DatabaseResult, Value, eloquent::Model};
 

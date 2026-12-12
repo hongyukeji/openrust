@@ -1846,6 +1846,51 @@ async fn model_persistence_and_scopes_on_sqlite() {
 }
 
 #[tokio::test]
+async fn model_date_casts_use_the_mysql_connection_precision() {
+    use openrust::config::database::ConnectionConfig;
+
+    let Ok(url) = std::env::var("TEST_ELOQUENT_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_ELOQUENT_MYSQL").is_none());
+        return;
+    };
+    for native in [true, false] {
+        let mut settings = Json::try_from(ConnectionConfig::new(&url).time_precision(3)).unwrap();
+        settings["native_driver"] = native.into();
+        let db = connect_with_timezone(settings, "UTC");
+        assert_eq!(db.typed::<sqlx::MySql>().is_err(), native);
+        db.statement("DROP TABLE IF EXISTS cast_records", &[])
+            .await
+            .unwrap();
+        db.statement("CREATE TABLE cast_records (id BIGINT AUTO_INCREMENT PRIMARY KEY, occurred_at DATETIME(6))", &[]).await.unwrap();
+        let mut model = CastRecord::query_on(&db)
+            .create(attrs([(
+                "occurred_at",
+                "2003-02-01T04:05:06.987999Z".into(),
+            )]))
+            .await
+            .unwrap();
+        assert_eq!(
+            model.get_raw_original("occurred_at"),
+            Some(&"2003-02-01 04:05:06.987000".into())
+        );
+        assert_eq!(
+            db.scalar(
+                "SELECT DATE_FORMAT(occurred_at, '%f') FROM cast_records",
+                &[]
+            )
+            .await
+            .unwrap(),
+            "987000".into()
+        );
+        model
+            .set_attribute_value("occurred_at", "2003-02-01T04:05:06.987111Z")
+            .unwrap();
+        assert!(!model.is_dirty().unwrap());
+        db.statement("DROP TABLE cast_records", &[]).await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn model_persistence_and_scopes_on_mysql_8_4() {
     let url = std::env::var("TEST_ELOQUENT_MYSQL_URL").ok();
     assert!(url.is_some() || std::env::var_os("REQUIRE_ELOQUENT_MYSQL").is_none());

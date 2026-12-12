@@ -490,6 +490,7 @@ pub(super) async fn prepare_declared_model<M: Model>(
         }
     }
     require_declared_columns(model.get_table(), required, &attributes)?;
+    casts::normalize_dates_for_storage::<M>(&mut attributes, &model.state().casts, connection)?;
     casts::validate_encrypted_values::<M>(&attributes, &model.state().casts, Some(connection))?;
     Ok(attributes)
 }
@@ -837,6 +838,7 @@ async fn save_model<M: Model>(
     if exists && attributes.is_empty() {
         return finish_save(model, &connection, transaction).await;
     }
+    casts::normalize_dates_for_storage::<M>(&mut attributes, &model.state().casts, &connection)?;
     super::casts::validate_encrypted_values::<M>(
         &attributes,
         &model.state().casts,

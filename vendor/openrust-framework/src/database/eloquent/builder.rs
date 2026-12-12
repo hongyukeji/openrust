@@ -4212,8 +4212,9 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             return Ok(Vec::new());
         }
         let metadata = M::metadata();
+        let connection = self.source_connection()?;
         let time = if metadata.created_at.is_some() || metadata.updated_at.is_some() {
-            Some(timestamp(&self.source_connection()?, metadata.date_format)?)
+            Some(timestamp(&connection, metadata.date_format)?)
         } else {
             None
         };
@@ -4231,6 +4232,11 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
                         .or_insert_with(|| time.clone());
                 }
             }
+            super::casts::normalize_dates_for_storage::<M>(
+                &mut attributes,
+                &model.state().casts,
+                &connection,
+            )?;
             prepared.push(attributes);
         }
         Ok(prepared)

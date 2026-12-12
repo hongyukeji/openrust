@@ -453,6 +453,12 @@ WSL2 Linux x86_64、Rust 1.95.0。通过守卫执行 `cargo test --locked --offl
 
 实现及验收提交 `0daf628f03c2220ec3a99720732231638954a023` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### Eloquent 日期转换的连接精度
+
+以 OpenRust `1f9381d1c` 为基点。普通 `Date`、`DateTime` 和带格式的日期转换使用连接精度，普通保存和批量插入在取得连接后也处理此前赋值的日期。脏值比较沿用写入精度。小数秒向所在秒的起点截断，覆盖 Unix 纪元前的时间。无法从自定义格式还原完整日期时保留已格式化的值，自定义设置器继续控制其输出。 [固定上游时间截断规则](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/temporal.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p openrust-framework --test config_section_replacement --test eloquent_models --no-run`。配置段四项通过，实际 SQLite HTTP 覆盖未绑定连接的模型保存纪元前时间、磁盘读取、批量插入和精度以下的脏值比较，Artisan 覆盖配置加载。Docker MySQL 8.4.13 和 MariaDB 11.8.10 的定向消费者均通过，各覆盖原生及 SQLx 驱动的模型保存、数据库读取及脏值比较。两项本地常规模型回归、三语文档构建和六项浏览器检查通过。MySQL 完整模型回归在 SQLx 下通过，原生驱动在无时间精度配置的回归用例中返回无符号生成主键，用例期望有符号整数，该项保持开放。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-precision-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

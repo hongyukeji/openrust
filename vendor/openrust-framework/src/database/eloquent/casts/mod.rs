@@ -123,6 +123,39 @@ pub(super) fn validate_encrypted<M: Model>(state: &ModelState) -> DatabaseResult
     validate_encrypted_values::<M>(&state.attributes, &state.casts, state.connection.as_ref())
 }
 
+pub(super) fn normalize_dates_for_storage<M: Model>(
+    attributes: &mut Attributes,
+    casts: &CastOverrides,
+    connection: &Connection,
+) -> DatabaseResult<()> {
+    let Some(precision) = connection.time_precision else {
+        return Ok(());
+    };
+    for (name, value) in attributes {
+        if matches!(
+            cast_for::<M>(name, casts),
+            Some(
+                AttributeCast::Date
+                    | AttributeCast::DateTime
+                    | AttributeCast::DateWithFormat(_)
+                    | AttributeCast::DateTimeWithFormat(_)
+            )
+        ) && M::attribute(name)
+            .and_then(|attribute| attribute.set)
+            .is_none()
+            && let Some(normalized) = date::normalize_storage(
+                value,
+                connection.model_timezone.clone(),
+                M::metadata().date_format,
+                precision,
+            )?
+        {
+            *value = normalized;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn validate_encrypted_values<M: Model>(
     attributes: &Attributes,
     casts: &CastOverrides,
@@ -496,7 +529,13 @@ pub(super) fn equivalent<M: Model>(
             | AttributeCast::DateTime
             | AttributeCast::DateWithFormat(_)
             | AttributeCast::DateTimeWithFormat(_),
-        ) => date::equivalent(current, original, timezone(connection), format),
+        ) => date::equivalent(
+            current,
+            original,
+            timezone(connection),
+            format,
+            connection.and_then(|connection| connection.time_precision),
+        ),
         Some(cast @ AttributeCast::Timestamp) => {
             let timezone = timezone(connection);
             Ok(date::read(cast, current, timezone.clone(), format)?
@@ -556,7 +595,12 @@ pub(super) fn write<M: Model>(
                 | AttributeCast::DateTime
                 | AttributeCast::DateWithFormat(_)
                 | AttributeCast::DateTimeWithFormat(_),
-            ) => date::store(value, timezone(connection), M::metadata().date_format)?,
+            ) => date::store(
+                &value,
+                timezone(connection),
+                M::metadata().date_format,
+                connection.and_then(|connection| connection.time_precision),
+            )?,
             Some(cast) => cast.write(value, connection)?,
             None => value,
         };

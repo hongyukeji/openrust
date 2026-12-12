@@ -4,7 +4,7 @@ use openrust::{
         database::{ConnectionConfig, Database, SqliteOptions},
     },
     contracts::foundation::Application as _,
-    database::eloquent::{CreateBuilder, Model, ModelMetadata, ModelState},
+    database::eloquent::{CreateBuilder, Model, ModelMetadata, ModelState, casts::AttributeCast},
     foundation::configuration::Routing,
     support::facades::{Db, Route},
     testing::TestApp,
@@ -33,6 +33,10 @@ impl Model for PrecisionModel {
 
     fn state_mut(&mut self) -> &mut ModelState {
         &mut self.0
+    }
+
+    fn casts() -> &'static [(&'static str, AttributeCast)] {
+        &[("published_at", AttributeCast::DateTime)]
     }
 }
 
@@ -92,6 +96,7 @@ async fn typed_database_section_drives_http_and_artisan() {
                         .create("precision_models", |table| {
                             table.id();
                             table.timestamps();
+                            table.date_time("published_at", Some(6)).nullable();
                         })
                         .await
                         .unwrap();
@@ -105,6 +110,41 @@ async fn typed_database_section_drives_http_and_artisan() {
                             .await
                             .unwrap(),
                         "2024-03-02 04:05:06.987000".into()
+                    );
+                    let mut detached = PrecisionModel::from_state(ModelState::default());
+                    detached
+                        .set_attribute_value("published_at", "1969-12-31T23:59:59.999999Z")
+                        .unwrap();
+                    assert!(detached.save().await.unwrap());
+                    assert_eq!(
+                        detached.get_raw_original("published_at"),
+                        Some(&"1969-12-31 23:59:59.999000".into())
+                    );
+                    detached
+                        .set_attribute_value("published_at", "1969-12-31T23:59:59.999999Z")
+                        .unwrap();
+                    assert!(!detached.is_dirty().unwrap());
+                    let rows = PrecisionModel::query_on(&primary)
+                        .fill_for_insert(vec![
+                            [("published_at".into(), "2003-02-01T04:05:06.987999Z".into())].into(),
+                        ])
+                        .await
+                        .unwrap();
+                    primary
+                        .table("precision_models")
+                        .insert(&rows)
+                        .await
+                        .unwrap();
+                    let dates = primary
+                        .table("precision_models")
+                        .r#where_not_null("published_at")
+                        .order_by("id")
+                        .pluck::<String>("published_at")
+                        .await
+                        .unwrap();
+                    assert_eq!(
+                        dates.as_slice(),
+                        ["1969-12-31 23:59:59.999000", "2003-02-01 04:05:06.987000"]
                     );
                     assert_eq!(
                         primary.scalar("PRAGMA user_version", &[]).await.unwrap(),

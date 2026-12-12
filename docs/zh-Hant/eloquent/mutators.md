@@ -74,6 +74,8 @@ pub fn adjust_amount(record: &mut impl Model, amount: &str) -> DatabaseResult<(O
 
 用 `AttributeCast::DateTime` 讀取日期時間、用 `Date` 讀取本地日期的起點、用 `Timestamp` 讀取 Unix 秒數。日期與日期時間讀為帶微秒的 UTC RFC 3339 字串。寫入日期屬性時，使用應用程式連線的 `app.timezone` 和模型 `date_format` 指定的 Chrono 儲存格式，預設格式為 `%Y-%m-%d %H:%M:%S`。
 
+連線設定 `time_precision` 後，模型儲存時會先截斷小數秒，再依儲存格式輸出。異動屬性偵測使用相同精度比較日期轉換值。
+
 ```rust
 use openrust::database::{DatabaseResult, Value, eloquent::Model};
 
