@@ -73,6 +73,11 @@ pub use typed_query::{TypedQuery, TypedQueryBackend, TypedResultSet};
 use std::{future::Future, pin::Pin};
 
 pub use bindings::Bindings;
+
+fn truncate_time_fraction(nanoseconds: u32, precision: u8) -> u32 {
+    let unit = 10_u32.pow(9 - u32::from(precision));
+    nanoseconds - nanoseconds % unit
+}
 pub use connection::Connection;
 pub use connection_interface::ConnectionInterface;
 pub use connection_resolver_interface::ConnectionResolverInterface;

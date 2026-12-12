@@ -29,6 +29,7 @@ pub struct Builder<'connection> {
     executor: Executor<'connection>,
     grammar: Grammar,
     schema_defaults: Arc<RwLock<SchemaDefaults>>,
+    time_precision: Option<u8>,
     blueprint_resolver: Option<BlueprintResolver>,
 }
 
@@ -37,6 +38,7 @@ impl<'connection> Builder<'connection> {
         let grammar = Grammar::new(&connection);
         Builder {
             schema_defaults: connection.schema_defaults.clone(),
+            time_precision: connection.time_precision,
             executor: Executor::Connection(connection),
             grammar,
             blueprint_resolver: None,
@@ -53,6 +55,7 @@ impl<'connection> Builder<'connection> {
             grammar,
             blueprint_resolver: None,
             schema_defaults: connection.schema_defaults.clone(),
+            time_precision: connection.time_precision,
         }
     }
 
@@ -60,11 +63,13 @@ impl<'connection> Builder<'connection> {
         let connection = transaction.query_connection();
         let grammar = Grammar::new(connection);
         let schema_defaults = connection.schema_defaults.clone();
+        let time_precision = connection.time_precision;
         Self {
             executor: Executor::Transaction(transaction),
             grammar,
             blueprint_resolver: None,
             schema_defaults,
+            time_precision,
         }
     }
 
@@ -72,11 +77,13 @@ impl<'connection> Builder<'connection> {
         let connection = session.connection();
         let grammar = Grammar::new(connection);
         let schema_defaults = connection.schema_defaults.clone();
+        let time_precision = connection.time_precision;
         Self {
             executor: Executor::Session(session),
             grammar,
             blueprint_resolver: None,
             schema_defaults,
+            time_precision,
         }
     }
 
@@ -120,14 +127,18 @@ impl<'connection> Builder<'connection> {
     }
 
     fn blueprint(&self, table: &str, creating: bool) -> Blueprint {
+        let mut defaults = *self
+            .schema_defaults
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(precision) = self.time_precision {
+            defaults.time_precision = precision;
+        }
         let mut blueprint = Blueprint {
             table: table.to_owned(),
             prefix: Arc::clone(self.grammar.table_prefix()),
             creating,
-            defaults: *self
-                .schema_defaults
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            defaults,
             ..Blueprint::default()
         };
         if let Some(resolve) = &self.blueprint_resolver {

@@ -69,6 +69,7 @@ pub(super) enum Pool {
 pub struct Connection {
     pub(super) name: Arc<str>,
     pub(super) config: Arc<serde_json::Value>,
+    pub(super) time_precision: Option<u8>,
     pub(super) prefix_indexes: bool,
     pub(super) sqlite_json_types: super::schema::SqliteJsonTypes,
     pub(super) table_options: Arc<super::schema::TableOptions>,

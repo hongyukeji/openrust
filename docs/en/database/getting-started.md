@@ -220,6 +220,12 @@ PostgreSQL query results can decode text types, enum labels, `citext`, `json`, a
 
 `DB_POOLED=true` or a configured `direct` endpoint makes the default native connection use unnamed statements on the pooled endpoint. A positive `statement_cache_capacity` or an explicit `native_driver=true` with the default capacity enables named statements. Configure PgBouncer’s named statement tracking in that case. Set `emulate_prepares=true` to select SQLx emulation, or `native_driver=false` to opt into SQLx. On pooled SQLx connections with a positive cache capacity, emulation is the default. Combining `emulate_prepares=true` with `native_driver=true` returns a configuration error. Keep the application and server `search_path` settings aligned and use the direct endpoint for migrations.
 
+#### Setting Connection Time Precision {#database-connection-time-precision}
+
+Set `ConnectionConfig::time_precision` to `0` through `6` to control fractional seconds. Typed connections default to `6`. `DB_TIME_PRECISION` overrides the default connection when using `Database::apply_env`.
+
+Framework queries truncate typed time and date-time parameters to the configured precision before encoding them. Schema time columns use the connection precision when they omit a width. An explicit column width takes precedence for the column definition.
+
 #### Configuring Read and Write Endpoints {#typed-database-endpoints}
 
 Use `ConnectionConfig::read` and `ConnectionConfig::write` with an `Endpoint`. An address such as `replica:5432` inherits the source connection’s database, credentials, and options. A complete URL supplies its own connection settings for the same database driver. Read and write endpoints share pool limits and session initialization.

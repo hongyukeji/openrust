@@ -230,6 +230,12 @@ impl<'a> Query<'a> {
         type_name: &'static str,
         visible: bool,
     ) -> Self {
+        let precision =
+            dispatch!(&self.0, query => query.source.connection().time_precision, _error => None);
+        let value = match precision {
+            Some(precision) => value.truncate_time(precision),
+            None => value,
+        };
         let native = matches!(self.0, QueryState::NativePostgres(_));
         if let QueryState::NativePositional(query) = &mut self.0 {
             let values = query.positional.as_mut().expect("原生查询持有中立参数");

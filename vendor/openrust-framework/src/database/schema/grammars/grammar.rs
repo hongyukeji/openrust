@@ -1512,8 +1512,12 @@ impl Grammar {
                 ColumnType::Json => Some("json"),
                 ColumnType::Jsonb => Some("jsonb"),
                 ColumnType::Double => Some("double precision"),
-                ColumnType::Timestamp(precision) | ColumnType::DateTime(precision) => {
+                ColumnType::Timestamp(precision @ 0..=6)
+                | ColumnType::DateTime(precision @ 0..=6) => {
                     return Ok(format!("timestamp({precision}) without time zone"));
+                }
+                ColumnType::Time(precision @ 0..=6) => {
+                    return Ok(format!("time({precision}) without time zone"));
                 }
                 _ => None,
             };

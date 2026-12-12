@@ -445,6 +445,12 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 实现及验收提交 `6232dbb7f02eb8e3138748b2128135154eeff7fb` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 数据库连接时间精度
+
+以 OpenRust `f8db3d257` 为基点。类型化连接默认保留六位小数秒，`DB_TIME_PRECISION` 可覆盖默认连接并校验 0 至 6。框架 `Query` 将类型化时间参数在编码前截断，模型自动时间戳在套用日期格式前截断。Schema 按显式列精度、连接精度、应用级 Schema 默认值的顺序选择。PostgreSQL `TIME` 生成显式精度。MySQL 与 MariaDB 的 SQLx 查询可解码驱动返回的单数字小时。旧版 `origin/v0.x` 连接配置无对应字段。驱动专用 SQLx 泛型参数、普通模型日期 cast 和骨架入口待后续验收。 [固定上游连接配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/database.rs) · [时间截断规则](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/temporal.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。通过守卫执行 `cargo test --locked --offline -p openrust-framework --test config_section_replacement --test database_sql --no-run`。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 均通过定向用例，每个引擎覆盖原生与 SQLx。验证事务写入将 `.987999999` 截断到 `.987`，并在三个服务端核实 Schema 的默认三位和显式六位列精度。配置段四项通过，包含实际 HTTP 写入 Eloquent 自动时间戳和 Artisan 配置读取。另有 18 项 SQLite 回归和六项三语文档浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-precision-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

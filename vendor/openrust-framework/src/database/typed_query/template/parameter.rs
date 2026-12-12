@@ -59,6 +59,25 @@ pub enum QueryValue<'a> {
 }
 
 impl QueryValue<'_> {
+    pub(super) fn truncate_time(self, precision: u8) -> Self {
+        let nanos = |fraction| super::super::super::truncate_time_fraction(fraction, precision);
+        match self {
+            Self::Time(value) => Self::Time(value.map(|time| {
+                time.replace_nanosecond(nanos(time.nanosecond()))
+                    .expect("截断后仍在同一秒内")
+            })),
+            Self::DateTime(value) => Self::DateTime(value.map(|date| {
+                date.replace_nanosecond(nanos(date.nanosecond()))
+                    .expect("截断后仍在同一秒内")
+            })),
+            Self::Timestamp(value) => Self::Timestamp(value.map(|date| {
+                date.replace_nanosecond(nanos(date.nanosecond()))
+                    .expect("截断后仍在同一秒内")
+            })),
+            value => value,
+        }
+    }
+
     pub(super) fn postgres_type(&self) -> Option<tokio_postgres::types::Type> {
         use tokio_postgres::types::Type;
         Some(match self {

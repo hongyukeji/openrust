@@ -679,6 +679,109 @@ async fn postgres_typed_options_use_the_configured_unix_socket() {
 }
 
 #[tokio::test]
+async fn configured_time_precision_truncates_typed_values_and_sets_schema_defaults() {
+    use openrust::config::database::ConnectionConfig;
+    use time::{
+        PrimitiveDateTime, Time,
+        macros::{datetime, time},
+    };
+
+    let url = std::env::var("TEST_DATABASE_PRECISION_URL").unwrap_or_else(|_| {
+        assert!(std::env::var_os("REQUIRE_DATABASE_PRECISION").is_none());
+        "sqlite:database/database.sqlite?mode=rwc".to_owned()
+    });
+    let root = Root::new();
+    let make = |native| {
+        let mut configuration = serde_json::Value::try_from(
+            ConnectionConfig::new(&url)
+                .time_precision(3)
+                .max_connections(1),
+        )
+        .unwrap();
+        configuration["native_driver"] = serde_json::Value::Bool(native);
+        configuration
+    };
+    let manager = manager(
+        &root,
+        json!({"connections": {
+            "native": make(true), "compat": make(false),
+            "invalid": {"url":url,"time_precision":7},
+        }}),
+    );
+    assert!(matches!(
+        manager.connection(Some("invalid")),
+        Err(DatabaseError::InvalidConfiguration("time_precision"))
+    ));
+    assert!(serde_json::Value::try_from(ConnectionConfig::new(&url).time_precision(7)).is_err());
+    for name in ["native", "compat"] {
+        let db = manager.connection(Some(name)).unwrap();
+        let mut schema = db.get_schema_builder();
+        schema.drop_if_exists("precision_probe").await.unwrap();
+        schema
+            .create("precision_probe", |table| {
+                table.time("wall_clock", None);
+                table.date_time("civil_time", None);
+                table.date_time("explicit_width", Some(6));
+            })
+            .await
+            .unwrap();
+        let wall_clock = time!(04:05:06.987999999);
+        let civil_time = datetime!(2003-02-01 04:05:06.987999999);
+        let sql = if db.get_driver_name() == "pgsql" {
+            "insert into precision_probe (wall_clock, civil_time, explicit_width) values ($1, $2, $3)"
+        } else {
+            "insert into precision_probe (wall_clock, civil_time, explicit_width) values (?, ?, ?)"
+        };
+        let mut transaction = db.begin_transaction().await.unwrap();
+        transaction
+            .query(sql)
+            .bind(wall_clock)
+            .bind(civil_time)
+            .bind(civil_time)
+            .statement()
+            .await
+            .unwrap();
+        transaction.commit().await.unwrap();
+        assert_eq!(
+            db.query("select wall_clock from precision_probe")
+                .scalar::<Time>()
+                .await
+                .unwrap()
+                .unwrap()
+                .nanosecond(),
+            987_000_000
+        );
+        for field in ["civil_time", "explicit_width"] {
+            let sql = format!("select {field} from precision_probe");
+            assert_eq!(
+                db.query(openrust::database::AssertSqlSafe(sql))
+                    .scalar::<PrimitiveDateTime>()
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .nanosecond(),
+                987_000_000
+            );
+        }
+        if db.get_driver_name() != "sqlite" {
+            let columns = db.query("select cast(datetime_precision as bigint) as width from information_schema.columns where table_name = 'precision_probe' and table_schema = current_schema() order by column_name");
+            let rows = if db.get_driver_name() == "pgsql" {
+                columns.select().await.unwrap()
+            } else {
+                db.query("select cast(datetime_precision as signed) as width from information_schema.columns where table_name = 'precision_probe' and table_schema = database() order by column_name").select().await.unwrap()
+            };
+            assert_eq!(
+                rows.iter()
+                    .map(|row| row.try_get::<i64>("width").unwrap())
+                    .collect::<Vec<_>>(),
+                [3, 6, 3]
+            );
+        }
+        schema.drop_if_exists("precision_probe").await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn server_endpoint_candidates_fail_over_within_the_requested_role() {
     use openrust::config::database::{ConnectionConfig, Endpoint, Host};
 

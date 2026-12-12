@@ -220,6 +220,12 @@ PostgreSQL 查询结果可以将文本类型、枚举标签、`citext`、`json` 
 
 `DB_POOLED=true` 或配置 `direct` 端点时，默认原生连接在池化端点使用无名语句。设置正数 `statement_cache_capacity`，或显式设置 `native_driver=true` 并沿用缓存默认值时，连接使用具名语句，需启用 PgBouncer 的具名语句跟踪。设置 `emulate_prepares=true` 可使用 SQLx 模拟语句，设置 `native_driver=false` 可选择 SQLx。缓存容量为正数的池化 SQLx 默认启用模拟。两项同时设为 `true` 会返回配置错误。保持应用和服务器的 `search_path` 一致，迁移使用直连端点。
 
+#### 设置连接的时间精度 {#database-connection-time-precision}
+
+将 `ConnectionConfig::time_precision` 设为 `0` 到 `6`，可控制小数秒位数。类型化连接默认使用 `6`。调用 `Database::apply_env` 时，`DB_TIME_PRECISION` 覆盖默认连接的精度。
+
+框架查询在编码前按配置精度截断类型化时间和日期时间参数。Schema 时间列省略精度时使用连接精度。显式指定的列精度优先用于列定义。
+
 #### 配置读写端点 {#typed-database-endpoints}
 
 使用 `ConnectionConfig::read` 和 `ConnectionConfig::write` 指定 `Endpoint`。类似 `replica:5432` 的地址继承来源连接的数据库、凭据和选项。完整 URL 为同一数据库驱动提供独立的连接设置。读写端点共用连接池限制和会话初始化。

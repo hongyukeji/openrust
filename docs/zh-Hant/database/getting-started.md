@@ -220,6 +220,12 @@ PostgreSQL 查詢結果可以將文字型別、列舉標籤、`citext`、`json` 
 
 `DB_POOLED=true` 或設定 `direct` 端點時，預設原生連線在集區端點使用無名陳述式。設定正數 `statement_cache_capacity`，或明確設定 `native_driver=true` 並沿用預設快取容量時，連線使用具名陳述式，須啟用 PgBouncer 的具名陳述式追蹤。設定 `emulate_prepares=true` 可採用 SQLx 模擬陳述式，設定 `native_driver=false` 可選擇 SQLx。快取容量為正數的 SQLx 集區預設使用模擬。兩項同時設為 `true` 會回傳設定錯誤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
 
+#### 設定連線的時間精度 {#database-connection-time-precision}
+
+將 `ConnectionConfig::time_precision` 設為 `0` 到 `6`，可控制小數秒位數。型別化連線預設使用 `6`。呼叫 `Database::apply_env` 時，`DB_TIME_PRECISION` 會覆寫預設連線的精度。
+
+框架查詢在編碼前依設定精度截斷型別化時間及日期時間參數。Schema 時間欄位省略精度時會使用連線精度。欄位定義優先使用明確指定的精度。
+
 #### 設定讀寫端點 {#typed-database-endpoints}
 
 使用 `ConnectionConfig::read` 和 `ConnectionConfig::write` 指定 `Endpoint`。像是 `replica:5432` 的位址會繼承來源連線的資料庫、憑證和選項。完整 URL 可為同一資料庫驅動提供獨立的連線設定。讀寫端點共用連線池限制及工作階段初始化。

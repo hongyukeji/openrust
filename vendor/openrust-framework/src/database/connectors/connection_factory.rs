@@ -53,6 +53,7 @@ impl ConnectionFactory {
         Ok(Connection {
             name: name.into(),
             config: options.config,
+            time_precision: options.time_precision,
             prefix_indexes: options.prefix_indexes,
             sqlite_json_types: options.sqlite_json_types,
             table_options: options.table_options,
@@ -95,6 +96,7 @@ impl ConnectionFactory {
 
 struct ConnectionOptions {
     config: Arc<Value>,
+    time_precision: Option<u8>,
     database: Arc<str>,
     grammar: Grammar,
     prefix_indexes: bool,
@@ -183,6 +185,15 @@ fn resolve(
         Some(QueryRole::Direct) | None => {}
     }
     let write_options = &writers[0];
+    let time_precision = match write_options.0.get("time_precision") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(
+            value
+                .as_u64()
+                .filter(|value| *value <= 6)
+                .ok_or_else(|| invalid("time_precision"))? as u8,
+        ),
+    };
     let configured = |key| -> DatabaseResult<Option<String>> {
         let value = write_options.string(key, "")?;
         Ok((!value.is_empty()).then(|| value.to_owned()))
@@ -265,6 +276,7 @@ fn resolve(
     };
     Ok(ConnectionOptions {
         config: Arc::new(Value::Object(write_options.0.clone())),
+        time_precision,
         database: database.into(),
         grammar,
         prefix_indexes: write_options.boolean("prefix_indexes", false)?,

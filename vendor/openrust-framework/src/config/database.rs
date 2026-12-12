@@ -53,6 +53,13 @@ impl Database {
                 "a positive integer",
             ));
         }
+        let time_precision = __read_section_env::<u8>(env, &["DB_TIME_PRECISION"])?;
+        if time_precision.is_some_and(|value| value > 6) {
+            return Err(super::typed::invalid(
+                "DB_TIME_PRECISION",
+                "an integer from 0 to 6",
+            ));
+        }
         let sticky = __read_section_env::<bool>(env, &["DB_STICKY"])?;
         let read = __read_section_env::<Endpoint>(env, &["DB_READ_HOSTS"])?;
         let write = env.get_utf8("DB_WRITE_URL")?.map(Endpoint::new);
@@ -67,6 +74,9 @@ impl Database {
         if let Some(connection) = self.connections.get_mut(&self.default) {
             if let Some(maximum) = max_connections {
                 connection.max_connections = maximum;
+            }
+            if let Some(precision) = time_precision {
+                connection.time_precision = precision;
             }
             if let Some(sticky) = sticky {
                 connection.sticky = sticky;
@@ -122,6 +132,7 @@ pub struct ConnectionConfig {
     pub source: Source,
     pub init_sql: Vec<SqlStr>,
     pub max_connections: u32,
+    pub time_precision: u8,
     pub acquire_timeout: ExactDuration,
     pub idle_timeout: Option<ExactDuration>,
     pub max_lifetime: Option<ExactDuration>,
@@ -156,6 +167,7 @@ impl ConnectionConfig {
             source,
             init_sql: Vec::new(),
             max_connections: 10,
+            time_precision: 6,
             acquire_timeout: ExactDuration::new(Duration::from_secs(30)),
             idle_timeout: Some(ExactDuration::new(Duration::from_secs(600))),
             max_lifetime: Some(ExactDuration::new(Duration::from_secs(1800))),
@@ -197,6 +209,12 @@ impl ConnectionConfig {
     }
 
     #[must_use]
+    pub const fn time_precision(mut self, precision: u8) -> Self {
+        self.time_precision = precision;
+        self
+    }
+
+    #[must_use]
     pub fn read(mut self, endpoint: Endpoint) -> Self {
         self.read = Some(endpoint);
         self
@@ -222,6 +240,7 @@ impl fmt::Debug for ConnectionConfig {
             .field("source", &self.source)
             .field("init_sql", &"[redacted]")
             .field("max_connections", &self.max_connections)
+            .field("time_precision", &self.time_precision)
             .field("acquire_timeout", &self.acquire_timeout)
             .field("idle_timeout", &self.idle_timeout)
             .field("max_lifetime", &self.max_lifetime)
@@ -244,6 +263,12 @@ impl TryFrom<ConnectionConfig> for Value {
     type Error = ConfigError;
 
     fn try_from(connection: ConnectionConfig) -> Result<Self, Self::Error> {
+        if connection.time_precision > 6 {
+            return Err(super::typed::invalid(
+                "database.connections.*.time_precision",
+                "an integer from 0 to 6",
+            ));
+        }
         let mut config = match connection.source {
             Source::Url(url) => json!({"url": url}),
             Source::Postgres(options) => options.into_config()?,
@@ -291,6 +316,7 @@ impl TryFrom<ConnectionConfig> for Value {
                 .collect::<Vec<_>>()
         );
         config["max_connections"] = connection.max_connections.into();
+        config["time_precision"] = connection.time_precision.into();
         config["acquire_timeout"] = pool_duration(connection.acquire_timeout);
         config["idle_timeout"] = connection
             .idle_timeout

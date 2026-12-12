@@ -554,12 +554,12 @@ impl QueryDecode for Time {
         let text = String::decode_query_value(value)?;
         Self::parse(
             &text,
-            time::macros::format_description!("[hour]:[minute]:[second].[subsecond]"),
+            time::macros::format_description!("[hour padding:none]:[minute]:[second].[subsecond]"),
         )
         .or_else(|_| {
             Self::parse(
                 &text,
-                time::macros::format_description!("[hour]:[minute]:[second]"),
+                time::macros::format_description!("[hour padding:none]:[minute]:[second]"),
             )
         })
         .map_err(|_| invalid::<Self>())

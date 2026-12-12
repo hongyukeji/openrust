@@ -4,11 +4,37 @@ use openrust::{
         database::{ConnectionConfig, Database, SqliteOptions},
     },
     contracts::foundation::Application as _,
+    database::eloquent::{CreateBuilder, Model, ModelMetadata, ModelState},
     foundation::configuration::Routing,
     support::facades::{Db, Route},
     testing::TestApp,
 };
 use serde_json::{Value, json};
+
+struct PrecisionModel(ModelState);
+
+impl Model for PrecisionModel {
+    type Key = i64;
+    type Create = CreateBuilder<Self>;
+
+    fn metadata() -> &'static ModelMetadata {
+        static METADATA: ModelMetadata =
+            ModelMetadata::new("precision_models").date_format("%Y-%m-%d %H:%M:%S%.6f");
+        &METADATA
+    }
+
+    fn from_state(state: ModelState) -> Self {
+        Self(state)
+    }
+
+    fn state(&self) -> &ModelState {
+        &self.0
+    }
+
+    fn state_mut(&mut self) -> &mut ModelState {
+        &mut self.0
+    }
+}
 
 #[openrust::config::section(key = "api")]
 fn api(environment: &Environment) -> Result<Value, ConfigError> {
@@ -57,8 +83,29 @@ async fn typed_database_section_drives_http_and_artisan() {
                     assert_eq!(primary.get_name(), "primary");
                     assert_eq!(primary.get_config("max_connections"), Some(json!(2)));
                     assert_eq!(primary.get_config("sticky"), Some(json!(false)));
+                    assert_eq!(primary.get_config("time_precision"), Some(json!(3)));
                     assert_eq!(reporting.get_config("max_connections"), Some(json!(4)));
                     assert_eq!(reporting.get_config("sticky"), Some(json!(true)));
+                    assert_eq!(reporting.get_config("time_precision"), Some(json!(6)));
+                    let mut schema = primary.get_schema_builder();
+                    schema
+                        .create("precision_models", |table| {
+                            table.id();
+                            table.timestamps();
+                        })
+                        .await
+                        .unwrap();
+                    PrecisionModel::query_on(&primary)
+                        .create(Default::default())
+                        .await
+                        .unwrap();
+                    assert_eq!(
+                        primary
+                            .scalar("select created_at from precision_models", &[])
+                            .await
+                            .unwrap(),
+                        "2024-03-02 04:05:06.987000".into()
+                    );
                     assert_eq!(
                         primary.scalar("PRAGMA user_version", &[]).await.unwrap(),
                         37.into()
@@ -73,8 +120,12 @@ async fn typed_database_section_drives_http_and_artisan() {
             }))
     })
     .unwrap();
+    app.travel_to(openrust::support::Date::from_utc(
+        "2024-03-02T04:05:06.987999999Z".parse().unwrap(),
+        openrust::support::Date::timezone("UTC").unwrap(),
+    ));
     std::fs::write(app.root().join(".env"),
-        "DB_CONNECTION=primary\nDATABASE_URL=sqlite:override.sqlite?mode=rwc\nDB_MAX_CONNECTIONS=2\nDB_STICKY=false\n",
+        "DB_CONNECTION=primary\nDATABASE_URL=sqlite:override.sqlite?mode=rwc\nDB_MAX_CONNECTIONS=2\nDB_STICKY=false\nDB_TIME_PRECISION=3\n",
     ).unwrap();
     app.get("/v2/database-probe")
         .await
