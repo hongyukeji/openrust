@@ -531,6 +531,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_query_template --test database_typed_eager --no-run`。15 次定向及模型回归通过。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 各实测原生和 SQLx 的事务重复键、底层错误、绑定遮盖和游标失败。另通过 SQLite 真实 HTTP、SQLite／MySQL／PostgreSQL 的完整类型化模型回归及 PostgreSQL 缓存语句恢复。模型测试按原生驱动返回的唯一约束类型和 MariaDB 的 upsert 行数修正。MariaDB 扩展运行完整模型回归时仍在 `first_or_create` 并发冲突的共享锁回读失败。服务端日志已确认重复插入、保存点回滚和后续 `LOCK IN SHARE MODE` 查询，原始错误码及恢复条件继续核对。三语文档构建及 12 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-error-v030-`。
 
+实现及验收提交 `89d1763ba281dcbd004e59687ae7953f633d1b36` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
