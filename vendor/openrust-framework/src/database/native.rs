@@ -12,6 +12,7 @@ use sqlx::{ConnectOptions as _, Connection as _, Database, pool::PoolConnection}
 use super::{
     Connection, DatabaseError, DatabaseResult, Transaction,
     connection::{Lease, PhysicalConnection, Pool},
+    connection_pools::PoolGroup,
     test_transaction,
     transaction::{self, TransactionLease},
 };
@@ -79,7 +80,7 @@ impl<DB: Database> TypedConnection<DB> {
             let generation = self.pools.generation()?;
             self.establish_generation(&generation).await?;
             let pools = generation.writer.native_pools::<DB>()?;
-            match checkout_pools(pools).await {
+            match checkout_pools(&pools).await {
                 Err(sqlx::Error::PoolClosed)
                     if !Arc::ptr_eq(&generation, &self.pools.generation()?) =>
                 {
@@ -108,6 +109,16 @@ impl<DB: Database> TypedConnection<DB> {
             ));
         }
         Ok(())
+    }
+}
+
+impl PoolGroup {
+    fn native_pools<DB: Database>(&self) -> DatabaseResult<Vec<sqlx::Pool<DB>>> {
+        let mut pools = Vec::new();
+        for pool in self.pools() {
+            pools.extend(pool.native_pools::<DB>()?.iter().cloned());
+        }
+        Ok(pools)
     }
 }
 

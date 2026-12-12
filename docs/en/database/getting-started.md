@@ -220,6 +220,12 @@ PostgreSQL query results can decode text types, enum labels, `citext`, `json`, a
 
 `DB_POOLED=true` or a configured `direct` endpoint makes the default native connection use unnamed statements on the pooled endpoint. A positive `statement_cache_capacity` or an explicit `native_driver=true` with the default capacity enables named statements. Configure PgBouncer’s named statement tracking in that case. Set `emulate_prepares=true` to select SQLx emulation, or `native_driver=false` to opt into SQLx. On pooled SQLx connections with a positive cache capacity, emulation is the default. Combining `emulate_prepares=true` with `native_driver=true` returns a configuration error. Keep the application and server `search_path` settings aligned and use the direct endpoint for migrations.
 
+#### Configuring Read and Write Endpoints {#typed-database-endpoints}
+
+Use `ConnectionConfig::read` and `ConnectionConfig::write` with an `Endpoint`. An address such as `replica:5432` inherits the source connection’s database, credentials, and options. A complete URL supplies its own connection settings for the same database driver. Read and write endpoints share pool limits and session initialization.
+
+Set `DB_READ_HOSTS` to a comma-separated list of addresses or complete URLs, and `DB_WRITE_URL` to the writer URL. When a reader is configured, a read that exhausts its candidates returns the reader error. Transactions and sticky reads after a successful write use the write endpoint.
+
 #### Defining a Database Configuration Section {#typed-database-configuration-section}
 
 A custom application can return `Database` from a `#[openrust::config::section(key = "database")]` function. Add named connections using `add_connection`. `Database::from_env` reads the default name from `DB_CONNECTION` and uses `postgres` when the variable is absent. Call `apply_env` after adding connections so `DATABASE_URL`, `DB_MAX_CONNECTIONS` and `DB_STICKY` can override settings on the default connection.

@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，类型化读写端点及其环境变量已通过 SQLite HTTP／Artisan 和 Docker PostgreSQL、MySQL、MariaDB 验收。已实测候选连接切换、读库不可用时返回错误，以及 PostgreSQL 快照的写库凭据。继续实现连接时间精度、云服务 URL 规范化及骨架接入。 [读写端点验收](audits/laravel-rust-v030-delta.md#类型化数据库读写端点)
+
 2026-12-13，类型化 `Database` 配置段已通过真实 HTTP 和 Artisan 验收，环境变量可覆盖默认连接的 URL、连接池上限和写后读策略。继续对齐读写端点、时间精度及相关环境变量。 [数据库配置段验收](audits/laravel-rust-v030-delta.md#类型化数据库配置段)
 
 2026-12-13，类型化连接的亚秒级连接池时长与可信 SQL 初始化已通过 SQLite、Docker PostgreSQL、MySQL 和 MariaDB 的原生及 SQLx 验收。MySQL 和 MariaDB 的原生连接按配置顺序执行初始化。继续处理统一配置段、读写端点和时间精度。 [连接池配置验收](audits/laravel-rust-v030-delta.md#类型化连接池时长与会话初始化)

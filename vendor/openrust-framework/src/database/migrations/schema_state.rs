@@ -24,7 +24,14 @@ const UNSUPPORTED: DatabaseError = DatabaseError::UnsupportedSchema(
 
 pub(super) fn ensure_supported(connection: &Connection) -> DatabaseResult<()> {
     if connection.query_role == Some(crate::database::events::QueryRole::Read)
-        || (!connection.is_sqlite() && connection.pools.generation()?.schema_credentials.is_none())
+        || (!connection.is_sqlite()
+            && connection
+                .pools
+                .generation()?
+                .writer
+                .first()
+                .schema_credentials
+                .is_none())
     {
         return Err(UNSUPPORTED);
     }
@@ -59,20 +66,23 @@ pub(super) async fn dump(
     let mut staging = tempfile::NamedTempFile::new_in(parent).map_err(DatabaseError::SchemaIo)?;
     if connection.is_sqlite() {
         sqlite::dump(connection, path, migration_table, staging.as_file_mut()).await?;
-    } else if let Some(target) = &generation.postgres_schema_target {
-        postgres::dump(
-            connection,
-            target,
-            generation.schema_credentials.as_ref().ok_or(UNSUPPORTED)?,
-            migration_table,
-            staging.as_file_mut(),
-        )
-        .await?;
     } else {
-        let credentials = generation.schema_credentials.as_ref().ok_or(UNSUPPORTED)?;
-        let state =
-            SchemaState::resolve(&generation.writer, credentials, connection.is_mariadb()).await?;
-        dump_mysql(connection, &state, migration_table, staging.as_file_mut()).await?;
+        let endpoint = generation.writer.schema_endpoint().await?;
+        let credentials = endpoint.schema_credentials.as_ref().ok_or(UNSUPPORTED)?;
+        if let Some(target) = &endpoint.postgres_schema_target {
+            postgres::dump(
+                connection,
+                target,
+                credentials,
+                migration_table,
+                staging.as_file_mut(),
+            )
+            .await?;
+        } else {
+            let state =
+                SchemaState::resolve(&endpoint.pool, credentials, connection.is_mariadb()).await?;
+            dump_mysql(connection, &state, migration_table, staging.as_file_mut()).await?;
+        }
     }
     staging
         .as_file()
@@ -135,12 +145,12 @@ pub(super) async fn load(
         return sqlite::load(connection, source, empty_ledger).await;
     }
     let generation = connection.pools.generation()?;
-    let credentials = generation.schema_credentials.as_ref().ok_or(UNSUPPORTED)?;
-    if let Some(target) = &generation.postgres_schema_target {
+    let endpoint = generation.writer.schema_endpoint().await?;
+    let credentials = endpoint.schema_credentials.as_ref().ok_or(UNSUPPORTED)?;
+    if let Some(target) = &endpoint.postgres_schema_target {
         return postgres::load(target, credentials, source).await;
     }
-    let state =
-        SchemaState::resolve(&generation.writer, credentials, connection.is_mariadb()).await?;
+    let state = SchemaState::resolve(&endpoint.pool, credentials, connection.is_mariadb()).await?;
     let program = if state.mariadb { "mariadb" } else { "mysql" };
     state.check_client(program).await?;
     let file = source.open()?;

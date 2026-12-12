@@ -1414,18 +1414,19 @@ macro_rules! observed_query {
 impl Connection {
     pub(super) fn uses_native_positional(&self) -> bool {
         self.pools.generation().is_ok_and(|pools| {
-            matches!(pools.writer, Pool::NativeSqlite(_) | Pool::NativeMysql(_))
-                || matches!(
-                    pools.reader,
-                    Some(Pool::NativeSqlite(_) | Pool::NativeMysql(_))
-                )
+            std::iter::once(&pools.writer)
+                .chain(&pools.reader)
+                .flat_map(super::connection_pools::PoolGroup::pools)
+                .any(|pool| matches!(pool, Pool::NativeSqlite(_) | Pool::NativeMysql(_)))
         })
     }
 
     pub(super) fn uses_native_postgres(&self) -> bool {
         self.pools.generation().is_ok_and(|pools| {
-            matches!(pools.writer, Pool::NativePostgres(_))
-                || matches!(pools.reader, Some(Pool::NativePostgres(_)))
+            std::iter::once(&pools.writer)
+                .chain(&pools.reader)
+                .flat_map(super::connection_pools::PoolGroup::pools)
+                .any(|pool| matches!(pool, Pool::NativePostgres(_)))
         })
     }
 

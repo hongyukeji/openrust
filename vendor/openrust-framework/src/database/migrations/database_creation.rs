@@ -66,7 +66,7 @@ impl MissingDatabase {
         if generation.creation_database.as_deref() != Some(connection.get_database_name()) {
             return Ok(None);
         }
-        let verb = match (self, &generation.writer) {
+        let verb = match (self, &generation.writer.last().pool) {
             (Self::Sqlite, Pool::Sqlite(_) | Pool::NativeSqlite(_)) => {
                 let path = PathBuf::from(connection.get_database_name());
                 return Ok(match fs::symlink_metadata(&path) {
@@ -106,10 +106,10 @@ impl DatabaseCreation {
             Self::Sqlite(path) => return create_sqlite_database(path).await,
             Self::Server { generation, sql } => (generation, sql),
         };
-        if let Pool::NativePostgres(pool) = &generation.writer {
+        if let Pool::NativePostgres(pool) = &generation.writer.last().pool {
             return pool.create_database(&sql).await;
         }
-        if let Pool::Postgres(pool, _) = &generation.writer {
+        if let Pool::Postgres(pool, _) = &generation.writer.last().pool {
             let options = pool.connect_options().as_ref().clone().database("postgres");
             return tokio::time::timeout(pool.options().get_acquire_timeout(), async {
                 let mut session =
@@ -150,13 +150,14 @@ async fn create_sqlite_database(path: PathBuf) -> DatabaseResult<()> {
 }
 
 async fn create_mysql_database(generation: &PoolGeneration, sql: &str) -> DatabaseResult<()> {
-    let Some(credentials) = generation.schema_credentials.as_ref() else {
+    let writer = generation.writer.last();
+    let Some(credentials) = writer.schema_credentials.as_ref() else {
         return Err(DatabaseError::UnsupportedSchema(
             "creating a missing MySQL database",
         ));
     };
     // Pool::acquire reports the last endpoint's error when every attempt fails.
-    let (selected, timeout, native_driver) = match &generation.writer {
+    let (selected, timeout, native_driver) = match &writer.pool {
         Pool::Mysql(pools) => {
             let pool = pools.last().expect("configured MySQL write pools");
             (

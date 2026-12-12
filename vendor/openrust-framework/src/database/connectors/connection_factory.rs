@@ -16,7 +16,10 @@ use sqlx::{
 use super::super::{
     Connection, DatabaseError, DatabaseResult, configuration_url_parser,
     connection::Pool,
-    connection_pools::{ConnectionPools, PoolGeneration, PoolLifetime, ping_sqlx_connection},
+    connection_pools::{
+        ConnectionPools, PoolEndpoint, PoolGeneration, PoolGroup, PoolLifetime,
+        ping_sqlx_connection,
+    },
     events::QueryRole,
     query::grammars::Grammar,
     schema::{SqliteJsonTypes, TableOptions},
@@ -43,7 +46,7 @@ impl ConnectionFactory {
     ) -> DatabaseResult<Connection> {
         let options = resolve(reload()?, root, role, server_test_owner.as_ref())?;
         let sqlite = matches!(
-            options.pools.writer,
+            options.pools.writer.first().pool,
             Pool::Sqlite(_) | Pool::NativeSqlite(_)
         );
         let root = root.to_owned();
@@ -62,7 +65,11 @@ impl ConnectionFactory {
                 server_test_owner.clone(),
                 move || {
                     let fresh = resolve(reload()?, &root, role, server_test_owner.as_ref())?.pools;
-                    if matches!(fresh.writer, Pool::Sqlite(_) | Pool::NativeSqlite(_)) != sqlite {
+                    if matches!(
+                        fresh.writer.first().pool,
+                        Pool::Sqlite(_) | Pool::NativeSqlite(_)
+                    ) != sqlite
+                    {
                         return Err(invalid("reconnecting with a different database driver"));
                     }
                     Ok(fresh)
@@ -129,38 +136,39 @@ fn resolve(
         base.insert("pooled".into(), Value::Bool(true));
     }
     let sticky = Options(base.clone()).boolean("sticky", true)?;
-    let write_options = if use_direct {
+    let mut writers = if use_direct {
         let mut options = merge(&base, direct, "direct")?;
         options.0.remove("pooled");
         if options.string("driver", "")? != "pgsql" {
             return Err(invalid("direct driver"));
         }
-        options
+        vec![options]
     } else {
-        merge(&base, write, "write")?
+        endpoint_options(&base, write, "write")?
     };
-    let (mut database, mut writer) = make_pool(&write_options, root, server_test_owner)?;
-    let read_options = read
+    let mut readers = read
         .filter(|value| !value.is_null() && role != Some(QueryRole::Direct))
-        .map(|read| merge(&base, Some(read), "read"))
+        .map(|read| endpoint_options(&base, Some(read), "read"))
         .transpose()?;
-    let mut reader = read_options
+    let (mut database, mut writer) = build_endpoint_group(&writers, root, server_test_owner, true)?;
+    let mut reader = readers
         .as_ref()
-        .map(|options| make_pool(options, root, server_test_owner))
+        .map(|options| build_endpoint_group(options, root, server_test_owner, false))
         .transpose()?;
-    let prefix = write_options.string("prefix", "")?;
-    let grammar = match &writer {
+    let primary_write = &writers[0];
+    let prefix = primary_write.string("prefix", "")?;
+    let grammar = match &writer.first().pool {
         Pool::Mysql(_) | Pool::NativeMysql(_)
-            if write_options.string("driver", "")? == "mariadb" =>
+            if primary_write.string("driver", "")? == "mariadb" =>
         {
             Grammar::mariadb(prefix)
         }
         Pool::Mysql(_) | Pool::NativeMysql(_) => {
-            Grammar::mysql(prefix, write_options.boolean("use_upsert_alias", false)?)
+            Grammar::mysql(prefix, primary_write.boolean("use_upsert_alias", false)?)
         }
         Pool::Sqlite(_) | Pool::NativeSqlite(_) => Grammar::sqlite(prefix),
         Pool::Postgres(..) | Pool::NativePostgres(_) => Grammar::postgres(prefix)
-            .with_truncate_cascade(write_options.boolean("cascade_on_truncate", true)?),
+            .with_truncate_cascade(primary_write.boolean("cascade_on_truncate", true)?),
         Pool::SqlServer(_) => Grammar::sql_server(prefix),
     };
     match role {
@@ -168,16 +176,18 @@ fn resolve(
             if let Some((read_database, read_pool)) = reader.take() {
                 database = read_database;
                 writer = read_pool;
+                writers = readers.take().expect("已配置读库端点");
             }
         }
         Some(QueryRole::Write) => reader = None,
         Some(QueryRole::Direct) | None => {}
     }
+    let write_options = &writers[0];
     let configured = |key| -> DatabaseResult<Option<String>> {
         let value = write_options.string(key, "")?;
         Ok((!value.is_empty()).then(|| value.to_owned()))
     };
-    let table_options = match &writer {
+    let table_options = match &writer.first().pool {
         Pool::Mysql(_) | Pool::NativeMysql(_) => TableOptions {
             charset: configured("charset")?,
             collation: configured("collation")?,
@@ -189,68 +199,33 @@ fn resolve(
         },
         _ => TableOptions::default(),
     };
-    let schema_credentials = match (&writer, role) {
-        (_, Some(QueryRole::Read)) => None,
-        (Pool::Mysql(_) | Pool::NativeMysql(_), _) => {
-            Some(mysql_credentials(&write_options, root)?)
-        }
-        (Pool::Postgres(..) | Pool::NativePostgres(_), _) => {
-            Some(super::super::migrations::SchemaCredentials {
-                password: write_options.string("password", "")?.to_owned(),
-                ssl_ca: postgres_ssl_ca(&write_options, root)?,
-                ssl_identity: None,
-            })
-        }
-        _ => None,
-    };
-    let postgres_schema_target = if role != Some(QueryRole::Read)
-        && matches!(writer, Pool::Postgres(..) | Pool::NativePostgres(_))
-    {
-        let sslmode = match postgres_ssl_mode(&write_options)? {
-            PgSslMode::Disable => "disable",
-            PgSslMode::Allow => "allow",
-            PgSslMode::Prefer => "prefer",
-            PgSslMode::Require => "require",
-            PgSslMode::VerifyCa => "verify-ca",
-            PgSslMode::VerifyFull => "verify-full",
+    let sqlite_json_types =
+        if matches!(writer.first().pool, Pool::Sqlite(_) | Pool::NativeSqlite(_)) {
+            SqliteJsonTypes {
+                json: write_options.boolean("use_native_json", false)?,
+                jsonb: write_options.boolean("use_native_jsonb", false)?,
+            }
+        } else {
+            SqliteJsonTypes::default()
         };
-        let socket = postgres_socket(&write_options, root)?;
-        let host = match socket.as_deref() {
-            Some(socket) => socket.to_str().ok_or_else(|| invalid("unix_socket"))?,
-            None => write_options.string("host", "127.0.0.1")?,
-        };
-        Some(super::super::migrations::PostgresSchemaTarget {
-            host: host.to_owned(),
-            port: u16::try_from(write_options.integer("port", 5432)?)
-                .map_err(|_| invalid("port"))?,
-            username: write_options.string("username", "root")?.to_owned(),
-            database: database.clone(),
-            sslmode,
-            identity: postgres_identity(&write_options, root)?,
-        })
-    } else {
-        None
-    };
-    let sqlite_json_types = if matches!(writer, Pool::Sqlite(_) | Pool::NativeSqlite(_)) {
-        SqliteJsonTypes {
-            json: write_options.boolean("use_native_json", false)?,
-            jsonb: write_options.boolean("use_native_jsonb", false)?,
-        }
-    } else {
-        SqliteJsonTypes::default()
-    };
-    let can_create = match &writer {
+    let can_create = match &writer.first().pool {
         Pool::Sqlite(_) | Pool::NativeSqlite(_) if database != ":memory:" => {
             let url = write_options.string("sqlite_url", "")?;
-            !sqlite_read_only(&write_options, url)?
+            writers.len() == 1 && !sqlite_read_only(write_options, url)?
         }
         Pool::Mysql(_) | Pool::NativeMysql(_) | Pool::Postgres(..) | Pool::NativePostgres(_) => {
             base.get("database").and_then(Value::as_str) == Some(database.as_str())
+                && writers.iter().all(|options| {
+                    options.0.get("database").and_then(Value::as_str) == Some(database.as_str())
+                })
         }
         _ => false,
     };
     let creation_database = (role != Some(QueryRole::Read) && can_create).then(|| database.clone());
-    let postgres_dont_drop = if matches!(writer, Pool::Postgres(..) | Pool::NativePostgres(_)) {
+    let postgres_dont_drop = if matches!(
+        writer.first().pool,
+        Pool::Postgres(..) | Pool::NativePostgres(_)
+    ) {
         match write_options.0.get("dont_drop") {
             None | Some(Value::Null) => vec!["spatial_ref_sys".into()].into(),
             Some(Value::Array(tables)) => tables
@@ -268,12 +243,11 @@ fn resolve(
     } else {
         Arc::default()
     };
-    let postgres_schemas = if matches!(writer, Pool::Postgres(..) | Pool::NativePostgres(_)) {
-        let options = if role == Some(QueryRole::Read) {
-            read_options.as_ref().unwrap_or(&write_options)
-        } else {
-            &write_options
-        };
+    let postgres_schemas = if matches!(
+        writer.first().pool,
+        Pool::Postgres(..) | Pool::NativePostgres(_)
+    ) {
+        let options = write_options;
         let username = options.string("username", "root")?;
         postgres_search_path(options)?
             .into_iter()
@@ -302,12 +276,165 @@ fn resolve(
         has_direct_connection,
         pools: PoolGeneration {
             writer,
-            schema_credentials,
-            postgres_schema_target,
             creation_database,
             reader: reader.map(|(_, pool)| pool),
             established: Default::default(),
         },
+    })
+}
+
+fn endpoint_options(
+    base: &Map<String, Value>,
+    input: Option<Value>,
+    role: &'static str,
+) -> DatabaseResult<Vec<Options>> {
+    use crate::config::database::{Endpoint, Host};
+
+    let input = match input {
+        Some(input) if input.get("hosts").is_some() => input,
+        legacy => return merge(base, legacy, role).map(|options| vec![options]),
+    };
+    let mut endpoint: Endpoint = serde_json::from_value(input).map_err(|_| invalid(role))?;
+    if endpoint.hosts.is_empty() {
+        return Ok(vec![Options(base.clone())]);
+    }
+    fastrand::shuffle(&mut endpoint.hosts);
+    endpoint
+        .hosts
+        .into_iter()
+        .map(|host| match host {
+            Host::Address(address) => {
+                let driver = base.get("driver").and_then(Value::as_str);
+                if !matches!(driver, Some("mysql" | "mariadb" | "pgsql" | "sqlsrv")) {
+                    return Err(invalid(role));
+                }
+                let (host, port) = parse_endpoint_address(&address).ok_or_else(|| invalid(role))?;
+                let mut options = base.clone();
+                options.remove("unix_socket");
+                options.insert("host".into(), host.into());
+                if let Some(port) = port {
+                    options.insert("port".into(), port.into());
+                }
+                Ok(Options(options))
+            }
+            Host::Url(url) => {
+                let mut options = configuration_url_parser::parse(Value::String(url))?;
+                if options.get("driver") != base.get("driver") {
+                    return Err(invalid(role));
+                }
+                for key in [
+                    "max_connections",
+                    "acquire_timeout",
+                    "idle_timeout",
+                    "max_lifetime",
+                    "init_sql",
+                    "sticky",
+                    "native_driver",
+                    "pooled",
+                    "emulate_prepares",
+                    "prefix",
+                    "prefix_indexes",
+                    "mask_bindings",
+                    "time_precision",
+                ] {
+                    if let Some(value) = base.get(key) {
+                        options.insert(key.into(), value.clone());
+                    }
+                }
+                Ok(Options(options))
+            }
+        })
+        .collect()
+}
+
+fn parse_endpoint_address(address: &str) -> Option<(String, Option<u16>)> {
+    let (host, port) = if let Some(bracketed) = address.strip_prefix('[') {
+        let (host, suffix) = bracketed.split_once(']')?;
+        let ip = host.parse::<std::net::Ipv6Addr>().ok()?;
+        let port = if suffix.is_empty() {
+            None
+        } else {
+            Some(suffix.strip_prefix(':')?.parse::<u16>().ok()?)
+        };
+        (ip.to_string(), port)
+    } else if let Ok(ip) = address.parse::<std::net::Ipv6Addr>() {
+        (ip.to_string(), None)
+    } else {
+        let (name, port) = match address.rsplit_once(':') {
+            Some((name, port)) => (name, Some(port.parse::<u16>().ok()?)),
+            None => (address, None),
+        };
+        (url::Host::parse(name).ok()?.to_string(), port)
+    };
+    (port != Some(0)).then_some((host, port))
+}
+
+fn build_endpoint_group(
+    options: &[Options],
+    root: &Path,
+    owner: Option<&ServerTestOwner>,
+    writer: bool,
+) -> DatabaseResult<(String, PoolGroup)> {
+    let mut endpoints = Vec::with_capacity(options.len());
+    let mut database = String::new();
+    for options in options {
+        let (name, pool) = make_pool(options, root, owner)?;
+        let mut endpoint = PoolEndpoint {
+            pool,
+            schema_credentials: None,
+            postgres_schema_target: None,
+        };
+        if writer {
+            match &endpoint.pool {
+                Pool::Mysql(_) | Pool::NativeMysql(_) => {
+                    endpoint.schema_credentials = Some(mysql_credentials(options, root)?);
+                }
+                Pool::Postgres(..) | Pool::NativePostgres(_) => {
+                    endpoint.schema_credentials =
+                        Some(super::super::migrations::SchemaCredentials {
+                            password: options.string("password", "")?.to_owned(),
+                            ssl_ca: postgres_ssl_ca(options, root)?,
+                            ssl_identity: None,
+                        });
+                    endpoint.postgres_schema_target =
+                        Some(postgres_schema_endpoint(options, root, &name)?);
+                }
+                _ => {}
+            }
+        }
+        if endpoints.is_empty() {
+            database = name;
+        }
+        endpoints.push(endpoint);
+    }
+    Ok((database, PoolGroup(endpoints)))
+}
+
+fn postgres_schema_endpoint(
+    options: &Options,
+    root: &Path,
+    database: &str,
+) -> DatabaseResult<super::super::migrations::PostgresSchemaTarget> {
+    let sslmode = match postgres_ssl_mode(options)? {
+        PgSslMode::Disable => "disable",
+        PgSslMode::Allow => "allow",
+        PgSslMode::Prefer => "prefer",
+        PgSslMode::Require => "require",
+        PgSslMode::VerifyCa => "verify-ca",
+        PgSslMode::VerifyFull => "verify-full",
+    };
+    let socket = postgres_socket(options, root)?;
+    let host = match socket.as_deref() {
+        Some(socket) => socket.to_str().ok_or_else(|| invalid("unix_socket"))?,
+        None => options.string("host", "127.0.0.1")?,
+    };
+    Ok(super::super::migrations::PostgresSchemaTarget {
+        host: host.to_owned(),
+        port: u16::try_from(options.integer("port", 5432)?).map_err(|_| invalid("port"))?,
+        username: options.string("username", "root")?.to_owned(),
+        database: database.to_owned(),
+        sslmode,
+        identity: postgres_identity(options, root)?,
     })
 }
 

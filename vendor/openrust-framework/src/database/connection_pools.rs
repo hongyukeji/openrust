@@ -7,7 +7,12 @@ use std::{
 
 use tokio::sync::OnceCell;
 
-use super::{DatabaseError, DatabaseResult, connection::Pool, test_owners::ServerTestOwner};
+use super::{
+    DatabaseError, DatabaseResult,
+    connection::{PhysicalConnection, Pool},
+    migrations::{PostgresSchemaTarget, SchemaCredentials},
+    test_owners::ServerTestOwner,
+};
 
 pub(super) const CHECKOUT_PING_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -31,12 +36,68 @@ pub(super) async fn ping_sqlx_connection<DB: sqlx::Database>(
 
 /// The physical pools for one generation of a logical connection.
 pub(super) struct PoolGeneration {
-    pub writer: Pool,
-    pub schema_credentials: Option<super::migrations::SchemaCredentials>,
-    pub postgres_schema_target: Option<super::migrations::PostgresSchemaTarget>,
+    pub writer: PoolGroup,
     pub creation_database: Option<String>,
-    pub reader: Option<Pool>,
+    pub reader: Option<PoolGroup>,
     pub established: OnceCell<()>,
+}
+
+pub(super) struct PoolEndpoint {
+    pub pool: Pool,
+    pub schema_credentials: Option<SchemaCredentials>,
+    pub postgres_schema_target: Option<PostgresSchemaTarget>,
+}
+
+pub(super) struct PoolGroup(pub Vec<PoolEndpoint>);
+
+impl PoolGroup {
+    pub fn first(&self) -> &PoolEndpoint {
+        self.0.first().expect("至少配置了一个连接池")
+    }
+
+    pub fn last(&self) -> &PoolEndpoint {
+        self.0.last().expect("至少配置了一个连接池")
+    }
+
+    pub async fn acquire(&self) -> DatabaseResult<PhysicalConnection> {
+        self.checkout().await.map(|(_, connection)| connection)
+    }
+
+    pub async fn schema_endpoint(&self) -> DatabaseResult<&PoolEndpoint> {
+        if self.0.len() == 1 {
+            return Ok(self.first());
+        }
+        self.checkout().await.map(|(endpoint, _)| endpoint)
+    }
+
+    async fn checkout(&self) -> DatabaseResult<(&PoolEndpoint, PhysicalConnection)> {
+        let (last, alternatives) = self.0.split_last().expect("至少配置了一个连接池");
+        for endpoint in alternatives {
+            if let Ok(connection) = endpoint.pool.acquire().await {
+                return Ok((endpoint, connection));
+            }
+        }
+        last.pool
+            .acquire()
+            .await
+            .map(|connection| (last, connection))
+    }
+
+    pub fn pools(&self) -> impl Iterator<Item = &Pool> {
+        self.0.iter().map(|endpoint| &endpoint.pool)
+    }
+
+    fn mysql_options(&self) -> Option<Vec<Arc<sqlx::mysql::MySqlConnectOptions>>> {
+        let mut options = Vec::new();
+        for pool in self.pools() {
+            options.extend(pool.mysql_options()?);
+        }
+        Some(options)
+    }
+
+    fn retire(&self) {
+        self.pools().for_each(Pool::retire);
+    }
 }
 
 #[derive(Eq, Ord, PartialEq, PartialOrd)]
@@ -173,6 +234,7 @@ impl ConnectionPools {
         current
             .iter()
             .flat_map(|generation| std::iter::once(&generation.writer).chain(&generation.reader))
+            .flat_map(PoolGroup::pools)
             .filter(|pool| matches!(pool, Pool::Sqlite(_) | Pool::NativeSqlite(_)))
             .cloned()
             .collect()

@@ -437,6 +437,12 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 实现及验收提交 `ca1b33576c947b3d94f2098fb67d612e8508b6df` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 类型化数据库读写端点
+
+以 OpenRust `36f9f3bb5` 为基点。新增 `Endpoint`、`Host` 与 `ConnectionConfig::read/write`，并从默认连接的环境读取 `DB_READ_HOSTS` 和 `DB_WRITE_URL`。地址继承来源连接的配置，完整 URL 为同一 SQL 方言提供各自端点选项。候选连接在建立连接世代时随机排序，读库全部失败时返回读取错误。写入和事务使用写库候选组。Artisan 快照采用实际选中的写库端点凭据。原有键值覆盖保留其解析路径。旧版 `origin/v0.x` 使用 `read_replicas`。 [固定上游连接配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/database.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p openrust-framework --test config_section_replacement --test database_sql --no-run`。SQLite 配置段 4 项和数据库回归 18 项通过，通过真实 HTTP 获取两个角色的文件路径，并通过 Artisan 读取端点配置。Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 分别通过端点集成测试，覆盖原生、SQLx、事务、不可达候选及仅读库失败时的行为。PostgreSQL 双向 TLS 快照套件 3 项通过，覆盖备选写库配置下的 SQL 和自定义归档恢复。三语文档构建及六项浏览器检查通过。SQL Server 独立验收继续跟踪。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-endpoint-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

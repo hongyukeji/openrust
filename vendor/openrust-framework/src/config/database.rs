@@ -2,6 +2,7 @@
 
 use std::{
     collections::BTreeMap,
+    convert::Infallible,
     fmt,
     path::{Path, PathBuf},
     time::Duration,
@@ -53,6 +54,8 @@ impl Database {
             ));
         }
         let sticky = __read_section_env::<bool>(env, &["DB_STICKY"])?;
+        let read = __read_section_env::<Endpoint>(env, &["DB_READ_HOSTS"])?;
+        let write = env.get_utf8("DB_WRITE_URL")?.map(Endpoint::new);
 
         match (self.connections.get_mut(&self.default), url) {
             (Some(connection), Some(url)) => connection.source = Source::Url(url.into()),
@@ -67,6 +70,12 @@ impl Database {
             }
             if let Some(sticky) = sticky {
                 connection.sticky = sticky;
+            }
+            if let Some(read) = read {
+                connection.read = Some(read);
+            }
+            if let Some(write) = write {
+                connection.write = Some(write);
             }
         }
         Ok(self)
@@ -116,6 +125,8 @@ pub struct ConnectionConfig {
     pub acquire_timeout: ExactDuration,
     pub idle_timeout: Option<ExactDuration>,
     pub max_lifetime: Option<ExactDuration>,
+    pub read: Option<Endpoint>,
+    pub write: Option<Endpoint>,
     pub sticky: bool,
 }
 
@@ -148,6 +159,8 @@ impl ConnectionConfig {
             acquire_timeout: ExactDuration::new(Duration::from_secs(30)),
             idle_timeout: Some(ExactDuration::new(Duration::from_secs(600))),
             max_lifetime: Some(ExactDuration::new(Duration::from_secs(1800))),
+            read: None,
+            write: None,
             sticky: true,
         }
     }
@@ -184,6 +197,18 @@ impl ConnectionConfig {
     }
 
     #[must_use]
+    pub fn read(mut self, endpoint: Endpoint) -> Self {
+        self.read = Some(endpoint);
+        self
+    }
+
+    #[must_use]
+    pub fn write(mut self, endpoint: Endpoint) -> Self {
+        self.write = Some(endpoint);
+        self
+    }
+
+    #[must_use]
     pub const fn sticky(mut self, sticky: bool) -> Self {
         self.sticky = sticky;
         self
@@ -200,6 +225,8 @@ impl fmt::Debug for ConnectionConfig {
             .field("acquire_timeout", &self.acquire_timeout)
             .field("idle_timeout", &self.idle_timeout)
             .field("max_lifetime", &self.max_lifetime)
+            .field("read", &self.read)
+            .field("write", &self.write)
             .field("sticky", &self.sticky)
             .finish()
     }
@@ -273,8 +300,75 @@ impl TryFrom<ConnectionConfig> for Value {
             .max_lifetime
             .map(pool_duration)
             .unwrap_or(Value::Null);
+        if let Some(endpoint) = connection.read {
+            config["read"] = json!(endpoint);
+        }
+        if let Some(endpoint) = connection.write {
+            config["write"] = json!(endpoint);
+        }
         config["sticky"] = connection.sticky.into();
         Ok(config)
+    }
+}
+
+/// 供读库或写库使用的一组候选地址。
+#[derive(Clone, Debug, Default, Serialize, serde::Deserialize)]
+pub struct Endpoint {
+    pub hosts: Vec<Host>,
+}
+
+impl Endpoint {
+    pub fn new(url: impl Into<String>) -> Self {
+        Self {
+            hosts: vec![Host::Url(url.into())],
+        }
+    }
+
+    pub fn hosts(addresses: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self {
+            hosts: addresses
+                .into_iter()
+                .map(|address| Host::Address(address.into()))
+                .collect(),
+        }
+    }
+}
+
+impl std::str::FromStr for Endpoint {
+    type Err = Infallible;
+
+    fn from_str(list: &str) -> Result<Self, Self::Err> {
+        Ok(Self {
+            hosts: list
+                .split(',')
+                .map(str::trim)
+                .filter(|entry| !entry.is_empty())
+                .map(|entry| {
+                    if entry.contains("://") {
+                        Host::Url(entry.into())
+                    } else {
+                        Host::Address(entry.into())
+                    }
+                })
+                .collect(),
+        })
+    }
+}
+
+/// 完整连接 URL 或从来源连接继承凭据与设置的地址。
+#[derive(Clone, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Host {
+    Address(String),
+    Url(String),
+}
+
+impl fmt::Debug for Host {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Address(address) => formatter.debug_tuple("Address").field(address).finish(),
+            Self::Url(_) => formatter.write_str("Url([redacted])"),
+        }
     }
 }
 

@@ -679,6 +679,105 @@ async fn postgres_typed_options_use_the_configured_unix_socket() {
 }
 
 #[tokio::test]
+async fn server_endpoint_candidates_fail_over_within_the_requested_role() {
+    use openrust::config::database::{ConnectionConfig, Endpoint, Host};
+
+    let Ok(url) = std::env::var("TEST_DATABASE_ENDPOINT_URL") else {
+        assert!(std::env::var_os("REQUIRE_DATABASE_ENDPOINT").is_none());
+        return;
+    };
+    let mut base = url::Url::parse(&url).unwrap();
+    let endpoint = format!("{}:{}", base.host_str().unwrap(), base.port().unwrap());
+    let refused = tokio::net::TcpSocket::new_v4().unwrap();
+    refused.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let invalid = refused.local_addr().unwrap().to_string();
+    let mut good_write = base.clone();
+    let postgres = base.scheme() == "postgres";
+    if postgres {
+        base.query_pairs_mut()
+            .append_pair("application_name", "endpoint-reader");
+        good_write
+            .query_pairs_mut()
+            .append_pair("application_name", "endpoint-writer");
+    }
+    let root = Root::new();
+    let make = |native, read| {
+        let configuration = ConnectionConfig::new(base.as_str())
+            .acquire_timeout(Duration::from_millis(450))
+            .sticky(false)
+            .read(read)
+            .write(Endpoint {
+                hosts: vec![
+                    Host::Address(invalid.clone()),
+                    Host::Url(good_write.to_string()),
+                ],
+            });
+        let mut value = serde_json::Value::try_from(configuration).unwrap();
+        value["native_driver"] = serde_json::Value::Bool(native);
+        value
+    };
+    let read = Endpoint::hosts([invalid.clone(), endpoint]);
+    let manager = manager(
+        &root,
+        json!({"connections": {
+            "native": make(true, read.clone()),
+            "compat": make(false, read),
+            "unavailable": make(true, Endpoint::hosts([invalid.clone()])),
+        }}),
+    );
+    for (name, native) in [("native", true), ("compat", false)] {
+        let write_selector = format!("{name}::write");
+        let writer = manager.connection(Some(&write_selector)).unwrap();
+        let connection = manager.connection(Some(name)).unwrap();
+        assert_eq!(writer.scalar("SELECT 1", &[]).await.unwrap(), 1.into());
+        assert_eq!(connection.scalar("SELECT 1", &[]).await.unwrap(), 1.into());
+        assert!(
+            connection
+                .begin_transaction()
+                .await
+                .unwrap()
+                .roll_back(None)
+                .await
+                .is_ok()
+        );
+        if postgres {
+            let sql = "SELECT current_setting('application_name')";
+            assert_eq!(
+                writer.scalar(sql, &[]).await.unwrap(),
+                "endpoint-writer".into()
+            );
+            assert_eq!(
+                connection.scalar(sql, &[]).await.unwrap(),
+                "endpoint-reader".into()
+            );
+            if !native {
+                let typed = writer.typed::<sqlx::Postgres>().unwrap();
+                assert!(typed.acquire().await.is_ok());
+            }
+        } else if !native {
+            let typed = writer.typed::<sqlx::MySql>().unwrap();
+            assert!(typed.acquire().await.is_ok());
+        }
+    }
+    assert!(
+        manager
+            .connection(Some("unavailable"))
+            .unwrap()
+            .scalar("SELECT 1", &[])
+            .await
+            .is_err()
+    );
+    assert!(
+        manager
+            .connection(Some("unavailable::write"))
+            .unwrap()
+            .scalar("SELECT 1", &[])
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
 async fn postgres_typed_options_restore_an_artisan_snapshot_over_mutual_tls() {
     let Some(archive) = std::env::var_os("TEST_POSTGRES_TYPED_SNAPSHOT_ARCHIVE") else {
         assert!(std::env::var_os("REQUIRE_POSTGRES_TYPED_SNAPSHOT").is_none());
@@ -766,7 +865,7 @@ fn postgres_typed_options_config(
     _: &Path,
     _: &Environment,
 ) -> Result<BTreeMap<String, serde_json::Value>, ConfigError> {
-    use openrust::config::database::{ConnectionConfig, PostgresOptions, SslMode};
+    use openrust::config::database::{ConnectionConfig, Endpoint, PostgresOptions, SslMode};
 
     let url = std::env::var("TEST_POSTGRES_TYPED_OPTIONS_URL").unwrap();
     let url = url::Url::parse(&url).unwrap();
@@ -795,13 +894,24 @@ fn postgres_typed_options_config(
     let mut no_identity = no_key.clone();
     no_identity.ssl_client_cert = None;
     let wrong_name = options.clone().host("localhost");
+    let snapshot = ConnectionConfig::postgres(options.clone().options("-c statement_timeout=1300"))
+        .acquire_timeout(Duration::from_millis(400));
+    let snapshot = if let Ok(refused) = std::env::var("TEST_POSTGRES_TYPED_REFUSED_PORT") {
+        let host = url.host_str().unwrap();
+        snapshot.write(Endpoint::hosts([
+            format!("{host}:{refused}"),
+            format!("{host}:{}", url.port().unwrap()),
+        ]))
+    } else {
+        snapshot
+    };
     let mut connections = json!({
         "native": config(options.clone(), true),
         "compat": config(options.clone(), false),
         "no_key": config(no_key, true),
         "no_identity": config(no_identity, true),
         "wrong_name": config(wrong_name, true),
-        "snapshot": config(options.clone().options("-c statement_timeout=1300"), true),
+        "snapshot": serde_json::Value::try_from(snapshot).unwrap(),
     });
     if let Some(socket) = std::env::var_os("TEST_POSTGRES_TYPED_SOCKET_DIR") {
         let options = PostgresOptions::new()

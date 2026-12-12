@@ -123,6 +123,55 @@ fn typed_database_environment_validates_before_changing_the_default_connection()
 }
 
 #[tokio::test]
+async fn typed_database_endpoint_environment_drives_http_and_artisan() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+            })
+            .discover_services(env!("CARGO_CRATE_NAME"))
+            .with_routing(Routing::default().api(|| {
+                Route::get("/endpoint-probe", || async {
+                    let connection = Db::default_connection().unwrap();
+                    let writer = Db::connection(Some("primary::write")).unwrap();
+                    for (connection, expected) in
+                        [(connection, "reader.sqlite"), (writer, "writer.sqlite")]
+                    {
+                        let file = connection
+                            .scalar(
+                                "select file from pragma_database_list where name = 'main'",
+                                &[],
+                            )
+                            .await
+                            .unwrap();
+                        let openrust::database::Value::Text(file) = file else {
+                            panic!("未返回 SQLite 文件路径");
+                        };
+                        assert_eq!(file.rsplit(['/', '\\']).next(), Some(expected));
+                    }
+                    "read and write"
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    std::fs::write(app.root().join(".env"),
+        "DB_CONNECTION=primary\nDATABASE_URL=sqlite:base.sqlite?mode=rwc\nDB_READ_HOSTS=sqlite://reader.sqlite?mode=rwc\nDB_WRITE_URL=sqlite:writer.sqlite?mode=rwc\n",
+    ).unwrap();
+    app.get("/v2/endpoint-probe")
+        .await
+        .unwrap()
+        .assert_see_html("read and write");
+    assert!(app.root().join("reader.sqlite").is_file());
+    assert!(app.root().join("writer.sqlite").is_file());
+    assert!(!app.root().join("base.sqlite").exists());
+    let output = app.artisan(["config:show", "database"]).await;
+    output.assert_successful();
+    assert!(output.stdout.contains("reader.sqlite"));
+    assert!(output.stdout.contains("writer.sqlite"));
+}
+
+#[tokio::test]
 async fn section_replacement_updates_http_routing_and_artisan_configuration() {
     let mut app = TestApp::create(|builder| {
         builder
