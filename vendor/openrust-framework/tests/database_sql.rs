@@ -1303,9 +1303,11 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, serde_json::Valu
     let native = std::env::var("DB_SQLITE_NATIVE_DRIVER")
         .ok()
         .map(|value| value == "true");
-    let mut writer = serde_json::Value::try_from(ConnectionConfig::sqlite(
-        SqliteOptions::new().filename("database/database.sqlite"),
-    ))?;
+    let mut writer = serde_json::Value::try_from(
+        ConnectionConfig::sqlite(SqliteOptions::new().filename("database/database.sqlite"))
+            .initialize("create temp table connection_initialized (id integer)")
+            .initialize("insert into connection_initialized values (37)"),
+    )?;
     writer["native_driver"] = json!(native);
     writer["read"] = json!({"database":"database/reader.sqlite"});
     Ok(BTreeMap::from([
@@ -1342,6 +1344,13 @@ async fn probe_value() -> Result<Value, DatabaseError> {
     )
     .await?;
     let mut connection = Db::default_connection()?;
+    assert_eq!(
+        connection
+            .query("select id from connection_initialized")
+            .scalar::<i64>()
+            .await?,
+        Some(37)
+    );
     assert_eq!(interface_probe(&mut connection).await?, id);
     let lookup = connection
         .table("probe")

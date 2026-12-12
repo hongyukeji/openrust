@@ -7,6 +7,9 @@ use std::{
 };
 
 use serde_json::{Value, json};
+use sqlx::{SqlSafeStr, SqlStr};
+
+use crate::time::{ExactDuration, ZonedDateTimeArithmetic};
 
 use super::ConfigError;
 
@@ -34,53 +37,74 @@ impl fmt::Debug for Source {
 }
 
 /// 可放入应用配置仓库的具名连接设置。
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 #[non_exhaustive]
 pub struct ConnectionConfig {
     pub source: Source,
+    pub init_sql: Vec<SqlStr>,
     pub max_connections: u32,
+    pub acquire_timeout: ExactDuration,
+    pub idle_timeout: Option<ExactDuration>,
+    pub max_lifetime: Option<ExactDuration>,
     pub sticky: bool,
 }
 
 impl ConnectionConfig {
     pub fn new(url: impl Into<String>) -> Self {
-        Self {
-            source: Source::Url(url.into()),
-            max_connections: 10,
-            sticky: true,
-        }
+        Self::from_source(Source::Url(url.into()))
     }
 
     pub const fn sqlite(options: SqliteOptions) -> Self {
-        Self {
-            source: Source::Sqlite(options),
-            max_connections: 10,
-            sticky: true,
-        }
+        Self::from_source(Source::Sqlite(options))
     }
 
     pub const fn postgres(options: PostgresOptions) -> Self {
-        Self {
-            source: Source::Postgres(options),
-            max_connections: 10,
-            sticky: true,
-        }
+        Self::from_source(Source::Postgres(options))
     }
 
     pub const fn mysql(options: MySqlOptions) -> Self {
+        Self::from_source(Source::MySql(options))
+    }
+
+    pub const fn mariadb(options: MySqlOptions) -> Self {
+        Self::from_source(Source::MariaDb(options))
+    }
+
+    const fn from_source(source: Source) -> Self {
         Self {
-            source: Source::MySql(options),
+            source,
+            init_sql: Vec::new(),
             max_connections: 10,
+            acquire_timeout: ExactDuration::new(Duration::from_secs(30)),
+            idle_timeout: Some(ExactDuration::new(Duration::from_secs(600))),
+            max_lifetime: Some(ExactDuration::new(Duration::from_secs(1800))),
             sticky: true,
         }
     }
 
-    pub const fn mariadb(options: MySqlOptions) -> Self {
-        Self {
-            source: Source::MariaDb(options),
-            max_connections: 10,
-            sticky: true,
-        }
+    /// 在每次建立物理连接后按配置顺序执行可信 SQL。
+    #[must_use]
+    pub fn initialize(mut self, sql: impl SqlSafeStr) -> Self {
+        self.init_sql.push(sql.into_sql_str());
+        self
+    }
+
+    #[must_use]
+    pub fn acquire_timeout(mut self, timeout: impl Into<ZonedDateTimeArithmetic>) -> Self {
+        self.acquire_timeout = crate::task::exact_duration(timeout).into();
+        self
+    }
+
+    #[must_use]
+    pub fn idle_timeout(mut self, timeout: impl Into<ZonedDateTimeArithmetic>) -> Self {
+        self.idle_timeout = Some(crate::task::exact_duration(timeout).into());
+        self
+    }
+
+    #[must_use]
+    pub fn max_lifetime(mut self, lifetime: impl Into<ZonedDateTimeArithmetic>) -> Self {
+        self.max_lifetime = Some(crate::task::exact_duration(lifetime).into());
+        self
     }
 
     #[must_use]
@@ -93,6 +117,21 @@ impl ConnectionConfig {
     pub const fn sticky(mut self, sticky: bool) -> Self {
         self.sticky = sticky;
         self
+    }
+}
+
+impl fmt::Debug for ConnectionConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ConnectionConfig")
+            .field("source", &self.source)
+            .field("init_sql", &"[redacted]")
+            .field("max_connections", &self.max_connections)
+            .field("acquire_timeout", &self.acquire_timeout)
+            .field("idle_timeout", &self.idle_timeout)
+            .field("max_lifetime", &self.max_lifetime)
+            .field("sticky", &self.sticky)
+            .finish()
     }
 }
 
@@ -139,9 +178,33 @@ impl TryFrom<ConnectionConfig> for Value {
                 })
             }
         };
+        config["init_sql"] = json!(
+            connection
+                .init_sql
+                .iter()
+                .map(SqlStr::as_str)
+                .collect::<Vec<_>>()
+        );
         config["max_connections"] = connection.max_connections.into();
+        config["acquire_timeout"] = pool_duration(connection.acquire_timeout);
+        config["idle_timeout"] = connection
+            .idle_timeout
+            .map(pool_duration)
+            .unwrap_or(Value::Null);
+        config["max_lifetime"] = connection
+            .max_lifetime
+            .map(pool_duration)
+            .unwrap_or(Value::Null);
         config["sticky"] = connection.sticky.into();
         Ok(config)
+    }
+}
+
+fn pool_duration(duration: ExactDuration) -> Value {
+    if duration.subsec_nanos() == 0 {
+        duration.as_secs().into()
+    } else {
+        json!(duration)
     }
 }
 

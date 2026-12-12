@@ -220,6 +220,12 @@ PostgreSQL query results can decode text types, enum labels, `citext`, `json`, a
 
 `DB_POOLED=true` or a configured `direct` endpoint makes the default native connection use unnamed statements on the pooled endpoint. A positive `statement_cache_capacity` or an explicit `native_driver=true` with the default capacity enables named statements. Configure PgBouncer’s named statement tracking in that case. Set `emulate_prepares=true` to select SQLx emulation, or `native_driver=false` to opt into SQLx. On pooled SQLx connections with a positive cache capacity, emulation is the default. Combining `emulate_prepares=true` with `native_driver=true` returns a configuration error. Keep the application and server `search_path` settings aligned and use the direct endpoint for migrations.
 
+#### Pool Timeouts and Session Initialization {#database-pool-timeouts-and-initialization}
+
+For SQLite, PostgreSQL, MySQL, and MariaDB, set `acquire_timeout`, `idle_timeout`, and `max_lifetime` on a `ConnectionConfig` using durations such as `Duration::from_millis(250)`. The acquire timeout covers both checkout and opening a session. Set `idle_timeout` or `max_lifetime` to `None` to disable that limit.
+
+Use `initialize` to run trusted SQL in order whenever the pool opens a physical connection. A failed initializer prevents the connection from serving queries. Pass a SQL literal or an explicitly trusted `AssertSqlSafe` statement.
+
 #### Configuring MySQL and MariaDB {#mysql-and-mariadb-connection-options}
 
 Use `ConnectionConfig::mysql(MySqlOptions::new())` or `ConnectionConfig::mariadb(MySqlOptions::new())` from `openrust::config::database`. Convert the configuration to `openrust::config::Value` and add it to `database.connections`. Use `charset` and `statement_cache_capacity` to configure each physical connection. A cache capacity of zero disables prepared statement caching. Use `socket` with the Unix socket file path.

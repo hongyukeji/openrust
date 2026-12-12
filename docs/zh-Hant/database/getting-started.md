@@ -220,6 +220,12 @@ PostgreSQL 查詢結果可以將文字型別、列舉標籤、`citext`、`json` 
 
 `DB_POOLED=true` 或設定 `direct` 端點時，預設原生連線在集區端點使用無名陳述式。設定正數 `statement_cache_capacity`，或明確設定 `native_driver=true` 並沿用預設快取容量時，連線使用具名陳述式，須啟用 PgBouncer 的具名陳述式追蹤。設定 `emulate_prepares=true` 可採用 SQLx 模擬陳述式，設定 `native_driver=false` 可選擇 SQLx。快取容量為正數的 SQLx 集區預設使用模擬。兩項同時設為 `true` 會回傳設定錯誤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
 
+#### 連線池逾時和工作階段初始化 {#database-pool-timeouts-and-initialization}
+
+SQLite、PostgreSQL、MySQL 和 MariaDB 可透過 `ConnectionConfig` 的 `acquire_timeout`、`idle_timeout` 和 `max_lifetime` 設定時長，例如 `Duration::from_millis(250)`。取得逾時涵蓋等待連線和建立工作階段。將 `idle_timeout` 或 `max_lifetime` 欄位設為 `None` 可關閉對應限制。
+
+使用 `initialize` 在每次建立實體連線時依序執行可信任的 SQL。初始化失敗的連線無法用於查詢。傳入 SQL 字面值或透過 `AssertSqlSafe` 明確宣告為可信任的陳述式。
+
 #### 設定 MySQL 和 MariaDB {#mysql-and-mariadb-connection-options}
 
 使用 `openrust::config::database` 的 `ConnectionConfig::mysql(MySqlOptions::new())` 或 `ConnectionConfig::mariadb(MySqlOptions::new())`。將設定轉為 `openrust::config::Value` 後加入 `database.connections`。可設定每個實體連線的字元集和陳述式快取容量，容量為零時停用預備陳述式快取。使用明確的 Unix 通訊端時，將通訊端檔案路徑傳給 `socket`。

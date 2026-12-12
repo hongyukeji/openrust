@@ -1,8 +1,11 @@
 use std::{collections::BTreeMap, net::SocketAddr, sync::Arc, time::Duration};
 
 use openrust::{
-    config::Repository,
-    database::{Connection, DatabaseError, DatabaseManager, DatabaseResult, sqlx},
+    config::{
+        Repository,
+        database::{ConnectionConfig, SqliteOptions},
+    },
+    database::{AssertSqlSafe, Connection, DatabaseError, DatabaseManager, DatabaseResult},
 };
 use serde_json::json;
 use tokio::{
@@ -461,7 +464,11 @@ async fn observe_initialization_timeout(
         connection.query("select 1").scalar::<i64>(),
         tokio::time::timeout(Duration::from_millis(1500), wait_for_session),
     );
-    observed.expect("服务器未进入初始化语句")?;
+    assert!(
+        observed.is_ok(),
+        "服务器未进入初始化语句，查询结果 {result:?}"
+    );
+    observed.unwrap()?;
     assert!(matches!(
         result,
         Err(DatabaseError::Driver {
@@ -483,24 +490,33 @@ async fn postgres_session_initialization_shares_the_acquire_deadline() -> Databa
     let observer = lifetime_connection(json!({"url":url}), root.path())?;
     observer.query("select 1").scalar::<i64>().await?;
     for cache in [100, 0] {
-        let sql = format!("select pg_sleep(8) /* session initialization {cache} */");
-        let blocked = lifetime_connection(
-            json!({"url":url,"statement_cache_capacity":cache,"acquire_timeout":2,"init_sql":[sql]}),
-            root.path(),
-        )?;
+        let marker = format!("pool_init_{}_{cache}", std::process::id());
+        let sql = format!("select pg_sleep(8) /* {marker} */");
+        let mut blocked = serde_json::Value::try_from(
+            ConnectionConfig::new(&url)
+                .acquire_timeout(Duration::from_millis(1750))
+                .initialize(AssertSqlSafe(sql.clone())),
+        )
+        .unwrap();
+        blocked["statement_cache_capacity"] = cache.into();
+        let blocked = lifetime_connection(blocked, root.path())?;
         observe_initialization_timeout(&blocked, async {
             loop {
-                if observer.query("select count(*) from pg_stat_activity where pid <> pg_backend_pid() and state = 'active' and query = $1")
-                    .bind(&sql).scalar::<i64>().await? == Some(1) {
+                if observer.query("select count(*) from pg_stat_activity where pid <> pg_backend_pid() and state = 'active' and query like $1")
+                    .bind(format!("%{marker}%")).scalar::<i64>().await? == Some(1) {
                     return Ok(());
                 }
                 tokio::time::sleep(Duration::from_millis(30)).await;
             }
         }).await?;
-        let initialized = lifetime_connection(
-            json!({"url":url,"statement_cache_capacity":cache,"init_sql":["set application_name = 'init_probe'", "set application_name = 'init_probe_ready'"]}),
-            root.path(),
-        )?;
+        let mut initialized = serde_json::Value::try_from(
+            ConnectionConfig::new(&url)
+                .initialize("set application_name = 'init_probe'")
+                .initialize("set application_name = 'init_probe_ready'"),
+        )
+        .unwrap();
+        initialized["statement_cache_capacity"] = cache.into();
+        let initialized = lifetime_connection(initialized, root.path())?;
         assert_eq!(
             initialized
                 .query("show application_name")
@@ -523,7 +539,12 @@ async fn mysql_session_initialization_shares_the_acquire_deadline() -> DatabaseR
     let observer = lifetime_connection(json!({"url":url}), root.path())?;
     observer.query("select 1").scalar::<i64>().await?;
     let blocked = lifetime_connection(
-        json!({"url":url,"acquire_timeout":2,"init_sql":["do sleep(8)"]}),
+        serde_json::Value::try_from(
+            ConnectionConfig::new(&url)
+                .acquire_timeout(Duration::from_millis(1750))
+                .initialize("do sleep(8)"),
+        )
+        .unwrap(),
         root.path(),
     )?;
     observe_initialization_timeout(&blocked, async {
@@ -538,7 +559,12 @@ async fn mysql_session_initialization_shares_the_acquire_deadline() -> DatabaseR
     })
     .await?;
     let initialized = lifetime_connection(
-        json!({"url":url,"init_sql":["set @probe_counter = 8", "set @probe_counter = @probe_counter + 1"]}),
+        serde_json::Value::try_from(
+            ConnectionConfig::new(&url)
+                .initialize("set @probe_counter = 8")
+                .initialize("set @probe_counter = @probe_counter + 1"),
+        )
+        .unwrap(),
         root.path(),
     )?;
     assert_eq!(
@@ -554,10 +580,47 @@ async fn mysql_session_initialization_shares_the_acquire_deadline() -> DatabaseR
 #[tokio::test]
 async fn sqlite_initialization_runs_in_configuration_order() -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
-    let initialized = lifetime_connection(
-        json!({"driver":"sqlite","database":":memory:","native_driver":sqlite_native_driver(),"init_sql":["create temp table init_probe (id integer)", "insert into init_probe values (9)"]}),
-        root.path(),
-    )?;
+    let mut config = ConnectionConfig::sqlite(
+        SqliteOptions::new()
+            .filename("pool.sqlite")
+            .create_if_missing(true),
+    )
+    .max_connections(1)
+    .acquire_timeout(Duration::from_millis(175))
+    .idle_timeout(Duration::from_millis(250))
+    .max_lifetime(Duration::from_millis(350))
+    .initialize("create temp table init_probe (id integer)")
+    .initialize("insert into init_probe values (9)");
+    assert!(!format!("{config:?}").contains("init_probe"));
+    config.idle_timeout = None;
+    let mut configured = serde_json::Value::try_from(config).unwrap();
+    assert!(configured["idle_timeout"].is_null());
+    configured["native_driver"] = sqlite_native_driver().into();
+    let initialized = lifetime_connection(configured, root.path())?;
+    assert_eq!(
+        initialized
+            .query("select id from init_probe")
+            .scalar::<i64>()
+            .await?,
+        Some(9)
+    );
+    let mut first = initialized.begin_transaction().await?;
+    first
+        .query("update init_probe set id = 12")
+        .statement()
+        .await?;
+    assert!(matches!(
+        initialized
+            .query("select id from init_probe")
+            .scalar::<i64>()
+            .await,
+        Err(DatabaseError::Driver {
+            source: sqlx::Error::PoolTimedOut,
+            ..
+        })
+    ));
+    tokio::time::sleep(Duration::from_millis(425)).await;
+    first.commit().await?;
     assert_eq!(
         initialized
             .query("select id from init_probe")

@@ -15,6 +15,12 @@ use super::{SignedDuration, Span, ZonedDateTimeArithmetic, clock_timestamp, tz::
 #[serde(transparent)]
 pub struct ExactDuration(Duration);
 
+impl ExactDuration {
+    pub const fn new(duration: Duration) -> Self {
+        Self(duration)
+    }
+}
+
 impl Deref for ExactDuration {
     type Target = Duration;
     fn deref(&self) -> &Duration {

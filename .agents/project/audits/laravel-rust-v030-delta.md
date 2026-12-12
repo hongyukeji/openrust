@@ -421,6 +421,12 @@ WSL2 Linux x86_64、Rust 1.95.0，通过守卫执行 `cargo test --locked --offl
 
 实现及验收提交 `9355d15b322c0dff59d488bb6b01f7ab83534c9f` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 类型化连接池时长与会话初始化
+
+以 OpenRust `dd36a559b` 为基点。为 `ConnectionConfig` 增加 `acquire_timeout`、`idle_timeout`、`max_lifetime` 及 `initialize`，沿用现有连接池配置和可信 SQL 接口。原有整数秒配置和 URL 参数继续生效，类型化配置保留亚秒值。调试输出隐藏初始化 SQL。Docker 验收发现 `mysql_async 0.37.1` 从末尾执行 setup 列表，适配器据此调整传入顺序，使实际执行符合配置顺序。SQL Server 的连接池和会话初始化属于 OpenRust 扩展范围。 [固定上游连接配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/database.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。通过守卫构建 `cargo test --locked --offline -p openrust-framework --test database_pool_health --test database_sql --no-run`。SQLite 原生与 SQLx 各 4 项通过，验证连接获取超时、语句顺序和达到寿命后替换连接并重建会话状态。Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 分别运行原生与 SQLx 初始化测试，共 6 次通过。数据库会话观察确认初始化实际执行并占用获取时限。SQLite 数据库消费回归 18 项通过，包含真实 HTTP 与 Artisan。三语文档构建、内容检查及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/connection-config-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

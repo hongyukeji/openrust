@@ -220,6 +220,12 @@ PostgreSQL 查询结果可以将文本类型、枚举标签、`citext`、`json` 
 
 `DB_POOLED=true` 或配置 `direct` 端点时，默认原生连接在池化端点使用无名语句。设置正数 `statement_cache_capacity`，或显式设置 `native_driver=true` 并沿用缓存默认值时，连接使用具名语句，需启用 PgBouncer 的具名语句跟踪。设置 `emulate_prepares=true` 可使用 SQLx 模拟语句，设置 `native_driver=false` 可选择 SQLx。缓存容量为正数的池化 SQLx 默认启用模拟。两项同时设为 `true` 会返回配置错误。保持应用和服务器的 `search_path` 一致，迁移使用直连端点。
 
+#### 连接池超时和会话初始化 {#database-pool-timeouts-and-initialization}
+
+SQLite、PostgreSQL、MySQL 和 MariaDB 可通过 `ConnectionConfig` 的 `acquire_timeout`、`idle_timeout` 和 `max_lifetime` 设置时长，例如 `Duration::from_millis(250)`。获取超时涵盖等待连接和建立会话。将 `idle_timeout` 或 `max_lifetime` 字段设为 `None` 可关闭对应限制。
+
+使用 `initialize` 在每次建立物理连接时依次执行可信 SQL。初始化失败的连接无法用于查询。传入 SQL 字面量或通过 `AssertSqlSafe` 显式声明为可信的语句。
+
 #### 配置 MySQL 和 MariaDB {#mysql-and-mariadb-connection-options}
 
 使用 `openrust::config::database` 的 `ConnectionConfig::mysql(MySqlOptions::new())` 或 `ConnectionConfig::mariadb(MySqlOptions::new())`。将配置转换为 `openrust::config::Value` 后加入 `database.connections`。可配置每个物理连接的字符集和语句缓存容量，容量为零时关闭预备语句缓存。使用显式 Unix 套接字时，向 `socket` 传入套接字文件路径。

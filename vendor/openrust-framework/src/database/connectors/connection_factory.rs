@@ -351,11 +351,9 @@ fn make_pool(
         .ok()
         .filter(|value| *value > 0)
         .ok_or_else(|| invalid("max_connections"))?;
-    let timeout = config.integer("acquire_timeout", 30)?;
-    if timeout == 0 {
-        return Err(invalid("acquire_timeout"));
-    }
-    let timeout = Duration::from_secs(timeout);
+    let timeout = config
+        .duration("acquire_timeout", 30)?
+        .unwrap_or(Duration::from_secs(30));
     match driver {
         "sqlite" => sqlite(config, root, max, timeout),
         "mysql" | "mariadb" => {
@@ -431,25 +429,26 @@ impl Options {
     }
 
     fn pool_lifetime(&self) -> DatabaseResult<PoolLifetime> {
-        fn limit(
-            config: &Options,
-            key: &'static str,
-            seconds: u64,
-        ) -> DatabaseResult<Option<Duration>> {
-            match config.0.get(key) {
-                None => Ok(Some(Duration::from_secs(seconds))),
-                Some(Value::Null) => Ok(None),
-                Some(value) => value
-                    .as_u64()
-                    .filter(|seconds| *seconds > 0)
-                    .map(|seconds| Some(Duration::from_secs(seconds)))
-                    .ok_or_else(|| invalid(key)),
-            }
-        }
         Ok(PoolLifetime {
-            idle_timeout: limit(self, "idle_timeout", 600)?,
-            max_lifetime: limit(self, "max_lifetime", 1800)?,
+            idle_timeout: self.duration("idle_timeout", 600)?,
+            max_lifetime: self.duration("max_lifetime", 1800)?,
         })
+    }
+
+    fn duration(&self, key: &'static str, seconds: u64) -> DatabaseResult<Option<Duration>> {
+        let duration = match self.0.get(key) {
+            None => Duration::from_secs(seconds),
+            Some(Value::Null) => return Ok(None),
+            Some(Value::Number(number)) => number
+                .as_u64()
+                .map(Duration::from_secs)
+                .ok_or_else(|| invalid(key))?,
+            Some(value) => serde::Deserialize::deserialize(value).map_err(|_| invalid(key))?,
+        };
+        if duration.is_zero() || std::time::Instant::now().checked_add(duration).is_none() {
+            return Err(invalid(key));
+        }
+        Ok(Some(duration))
     }
 
     fn string<'a>(&'a self, key: &'static str, default: &'a str) -> DatabaseResult<&'a str> {
@@ -991,6 +990,8 @@ fn mysql(
                     std::iter::once("SET time_zone = '+00:00'".to_owned())
                         .chain(std::iter::once(format!("SET SESSION sql_mode = '{mode}'")))
                         .chain(init_sql.iter().cloned())
+                        // mysql_async 0.37 从列表末尾取出并执行 setup 语句。
+                        .rev()
                         .collect::<Vec<_>>(),
                 );
             let mut pool = super::super::mysql_native::Pool::new(

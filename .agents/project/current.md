@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，类型化连接的亚秒级连接池时长与可信 SQL 初始化已通过 SQLite、Docker PostgreSQL、MySQL 和 MariaDB 的原生及 SQLx 验收。MySQL 和 MariaDB 的原生连接按配置顺序执行初始化。继续处理统一配置段、读写端点和时间精度。 [连接池配置验收](audits/laravel-rust-v030-delta.md#类型化连接池时长与会话初始化)
+
 2026-12-13，MySQL 和 MariaDB 类型化连接已通过 Docker 中的双向 TLS、字符集、预备语句缓存、Artisan 建库和快照恢复验收。两个引擎也已验证关闭 TLS 时的回退、拒绝和显式 Unix 套接字。继续核对统一连接配置及其实际消费者。 [MySQL 和 MariaDB 配置验收](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-类型化连接选项)
 
 2026-12-13，Docker PostgreSQL 18.7 已实测原生和 SQLx 的双向 TLS、启动参数、拒绝路径及显式 Unix 套接字。Artisan 通过客户端证书导出和恢复 SQL 快照、恢复自定义归档，并在缺少客户端证书时拒绝导出。下一批核对 MySQL 和 MariaDB 的类型化选项。 [PostgreSQL 配置验收](audits/laravel-rust-v030-delta.md#postgresql-类型化连接选项)
