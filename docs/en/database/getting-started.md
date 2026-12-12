@@ -495,6 +495,8 @@ Canceling a fetch before the database replies interrupts the transaction.
 
 In managed queries, `bind` records the argument’s Rust type in query diagnostics. `bind_visible` also records the original argument’s `Debug` output. Use `bind` for sensitive values.
 
+Use `Query::insert_returning_id` with a single integer `RETURNING` column on SQLite and PostgreSQL. The method returns `None` when the statement returns no row. On MySQL and MariaDB, omit `RETURNING` to read the generated auto-increment ID.
+
 Managed queries accept `u8`, `u16`, `u32`, `u64`, and `usize` as unsigned parameters. PostgreSQL binds these as `bigint`, including typed `NULL` values. PostgreSQL and SQLite reject values above `i64::MAX` before executing the query. MySQL and MariaDB accept the full `u64` range.
 
 Managed `Connection::query`, `Transaction::query`, and `query!` accept `openrust::time::civil::{Date, Time, DateTime}`, `Timestamp`, and `ZonedDateTime` as parameters. `ZonedDateTime` binds its UTC instant. Optional values bind SQL `NULL` with the corresponding parameter type, and configured connection precision applies to fractional seconds.

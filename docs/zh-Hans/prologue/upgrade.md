@@ -40,6 +40,8 @@ MySQL 和 MariaDB 的 TCP 连接默认使用 `mysql_async`，适用于 Artisan �
 
 向托管查询的 `Query::bind_visible` 传入自定义 `QueryParameter` 时，该类型须实现 `Debug`。参数的调试文本可记录时，可为该类型实现 `Debug`。使用 `bind` 时只记录 Rust 类型。 [SQL 模板](../database/getting-started.md#sql-templates)
 
+原生 SQLite 调用 `Query::insert_returning_id` 时，在插入语句添加 `RETURNING id`。需要 SQLite 连接最近一次插入行号的代码可调用 `insert()` 并读取 `QueryResult::last_insert_id()`。 [SQL 模板](../database/getting-started.md#sql-templates)
+
 准备新的检出目录，对照当前的 `.env.example` 逐项迁移应用设置。按现有启动结构接入应用路由、Provider 和配置。将 `APP_SERVER_HOST` 迁移为 `APP_HOST`，将 `SERVER_PORT` 迁移为 `APP_PORT`，并核对公开的 `APP_URL`。重新构建并部署 `main`。源码命令使用 `./artisan`，部署后使用 `./main artisan`。 [应用生命周期](../architecture-concepts/lifecycle.md)
 
 升级后的应用可用 `DATABASE_URL` 配置默认数据库。更新部署环境中冲突的 `DB_URL`，迁移前用 Artisan 核对所选连接。 [配置](../database/getting-started.md)

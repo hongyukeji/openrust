@@ -426,22 +426,22 @@ impl<'a> Query<'a> {
         }
     }
 
+    /// 在写连接执行插入并读取整数 ID。SQLite 和 PostgreSQL 需要单列 `RETURNING`。
     pub async fn insert_returning_id(self) -> DatabaseResult<Option<i64>> {
-        match self.0 {
-            QueryState::NativePositional(query) => query
-                .execute_native_positional(false)
-                .await?
-                .last_insert_id(),
-            QueryState::NativePostgres(query) => query
-                .select_native_postgres(true)
-                .await?
-                .first()
-                .map(|row| row.try_get(0_usize))
-                .transpose(),
-            state => {
-                dispatch!(state, query => query.insert_returning_id().await, error => Err(error))
-            }
+        let driver = dispatch!(&self.0, query => query.source.connection().get_driver_name(),
+            _error => "");
+        if matches!(driver, "mysql" | "mariadb") {
+            return self.insert().await?.last_insert_id();
         }
+        self.insert_returning()
+            .await?
+            .map(|row| {
+                if row.len() != 1 {
+                    return Err(DatabaseError::InvalidScalar);
+                }
+                row.try_get(0_usize)
+            })
+            .transpose()
     }
 
     pub async fn update(self) -> DatabaseResult<u64> {

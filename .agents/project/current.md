@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，托管 `insert_returning_id` 已统一 SQLite 和 PostgreSQL 的单列整数 `RETURNING` 语义，四种数据库的原生与 SQLx 事务均已通过。 [返回插入 ID 验收](audits/laravel-rust-v030-delta.md#托管查询返回插入-id)
+
 2026-12-13，托管查询日志已统一参数类型和显式可见值，SQLite、PostgreSQL、MySQL 和 MariaDB 的原生及 SQLx 路径均通过事务验收。查询执行错误的诊断继续核对。 [查询日志验收](audits/laravel-rust-v030-delta.md#托管查询日志的参数诊断)
 
 2026-12-13，托管查询已支持 `usize` 并统一无符号参数范围。SQLite、PostgreSQL、MySQL 和 MariaDB 的原生及 SQLx 路径均已实测。 [无符号参数验收](audits/laravel-rust-v030-delta.md#托管查询的无符号整数参数)

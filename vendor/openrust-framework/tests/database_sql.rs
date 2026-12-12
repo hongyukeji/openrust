@@ -406,7 +406,7 @@ async fn sqlite_native_query_transactions_cursor_and_bindings() {
     let flag = true;
     let first = openrust::database::query!(
         connection,
-        "insert into native_rows(label, flag) values ({label}, {flag})"
+        "insert into native_rows(label, flag) values ({label}, {flag}) returning id"
     )
     .insert_returning_id()
     .await
@@ -1002,6 +1002,93 @@ async fn managed_binding_diagnostics_keep_caller_types_and_visibility() {
         assert_eq!(shown.value.as_deref(), Some("Some(17)"));
         assert_eq!(hidden.type_name, std::any::type_name::<&str>());
         assert!(hidden.value.is_none());
+    }
+}
+
+#[tokio::test]
+async fn managed_insert_id_follows_returning_and_auto_increment_contracts() {
+    use openrust::config::database::ConnectionConfig;
+
+    let url = std::env::var("TEST_DATABASE_PRECISION_URL").unwrap_or_else(|_| {
+        assert!(std::env::var_os("REQUIRE_DATABASE_PRECISION").is_none());
+        "sqlite:database/database.sqlite?mode=rwc".to_owned()
+    });
+    let root = Root::new();
+    for native in [true, false] {
+        let mut settings =
+            serde_json::Value::try_from(ConnectionConfig::new(&url).max_connections(1)).unwrap();
+        settings["native_driver"] = native.into();
+        let db = manager(
+            &root,
+            json!({"default": "probe", "connections": {"probe": settings}}),
+        )
+        .connection(None)
+        .unwrap();
+        let driver = db.get_driver_name();
+        let setup = match driver {
+            "pgsql" => {
+                "create temporary table insert_id_probe (id smallint primary key, label text not null)"
+            }
+            "sqlite" => {
+                "create temporary table insert_id_probe (id integer primary key, label text not null)"
+            }
+            _ => {
+                "create temporary table insert_id_probe (id bigint unsigned auto_increment primary key, label varchar(32) not null)"
+            }
+        };
+        let mut tx = db.begin_transaction().await.unwrap();
+        tx.unprepared(setup).await.unwrap();
+        if matches!(driver, "mysql" | "mariadb") {
+            let sql = "insert into insert_id_probe (label) values (?)";
+            assert_eq!(
+                tx.query(sql)
+                    .bind("auto")
+                    .insert_returning_id()
+                    .await
+                    .unwrap(),
+                Some(1)
+            );
+        } else {
+            // 返回投影与写入行的主键不同，验证 SQLite 没有读取连接缓存的行号。
+            let sql = "insert into insert_id_probe values (9, 'first') returning id + 100";
+            assert_eq!(
+                tx.query(sql).insert_returning_id().await.unwrap(),
+                Some(109)
+            );
+            assert_eq!(
+                tx.query("insert into insert_id_probe values (9, 'ignored') on conflict do nothing returning id")
+                    .insert_returning_id().await.unwrap(),
+                None
+            );
+            assert!(matches!(
+                tx.query("insert into insert_id_probe values (10, 'multiple') returning id, label")
+                    .insert_returning_id()
+                    .await,
+                Err(DatabaseError::InvalidScalar)
+            ));
+            for sql in [
+                "insert into insert_id_probe values (11, 'null') returning null",
+                "insert into insert_id_probe values (12, 'text') returning label",
+            ] {
+                assert!(tx.query(sql).insert_returning_id().await.is_err());
+            }
+            // 直接返回 smallint 主键时仍能解码为 i64。
+            assert_eq!(
+                tx.query("insert into insert_id_probe values (13, 'last') returning id")
+                    .insert_returning_id()
+                    .await
+                    .unwrap(),
+                Some(13)
+            );
+            assert_eq!(
+                tx.query("select count(*) from insert_id_probe")
+                    .scalar::<i64>()
+                    .await
+                    .unwrap(),
+                Some(5)
+            );
+        }
+        tx.roll_back(None).await.unwrap();
     }
 }
 

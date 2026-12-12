@@ -40,6 +40,8 @@ The database facade now exposes `Db::default_connection()` and `Db::connection(S
 
 Managed `Query::bind_visible` requires `Debug` for custom `QueryParameter` types. Implement `Debug` when the parameter’s debug output can be logged, or use `bind` to record only its Rust type. [SQL templates](../database/getting-started.md#sql-templates)
 
+When calling `Query::insert_returning_id` on native SQLite, add `RETURNING id` to the insert. Code that needs SQLite’s connection-level last insert row ID can call `insert()` and read `QueryResult::last_insert_id()`. [SQL templates](../database/getting-started.md#sql-templates)
+
 Prepare a new checkout and compare its `.env.example` with the application's settings. Move the application's route, provider and configuration code into the current bootstrap layout. Map `APP_SERVER_HOST` to `APP_HOST` and `SERVER_PORT` to `APP_PORT`, and check the public `APP_URL`. Build and deploy the new `main` executable. Source commands run through `./artisan`, and deployed commands run through `./main artisan`. [Application lifecycle](../architecture-concepts/lifecycle.md)
 
 Set `DATABASE_URL` in the upgraded application to configure the default database. Update any conflicting `DB_URL` in the deployment environment and verify the selected connection with Artisan before migrating. [Configuration](../database/getting-started.md)

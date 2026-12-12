@@ -517,6 +517,12 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --o
 
 实现及验收提交 `d9467e903705877cb5a271124a2c9a0e1ffe8bc8` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 托管查询返回插入 ID
+
+以 OpenRust `0ba3e40be4fb6cbfd5c19a53af8e64f952521318` 为基点。SQLite 和 PostgreSQL 的托管 `Query::insert_returning_id` 从单列 `RETURNING` 读取整数。语句返回零行时得到 `None`，结果含多列、空值或非整数时返回错误。MySQL 和 MariaDB 读取驱动提供的自增 ID。现有 SQLite 消费者已添加 `RETURNING id`，三语升级指南也记录了继续读取连接上一次插入行号的入口。 [固定上游 Query 契约](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/query.rs#L680)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --no-run`，随后运行 5 次定向测试。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 均通过原生和 SQLx 事务验收。SQLite 与 PostgreSQL 验证返回表达式、跳过冲突、多列、NULL、文本和失败后的同一事务查询，MySQL 与 MariaDB 验证自增 ID。SQLite 原生事务和游标回归通过。三语文档构建及两个部署路径的 12 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-insert-id-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
