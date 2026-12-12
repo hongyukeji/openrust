@@ -451,6 +451,8 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 WSL2 Linux x86_64、Rust 1.95.0。通过守卫执行 `cargo test --locked --offline -p openrust-framework --test config_section_replacement --test database_sql --no-run`。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 均通过定向用例，每个引擎覆盖原生与 SQLx。验证事务写入将 `.987999999` 截断到 `.987`，并在三个服务端核实 Schema 的默认三位和显式六位列精度。配置段四项通过，包含实际 HTTP 写入 Eloquent 自动时间戳和 Artisan 配置读取。另有 18 项 SQLite 回归和六项三语文档浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-precision-v030-`。
 
+实现及验收提交 `0daf628f03c2220ec3a99720732231638954a023` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
