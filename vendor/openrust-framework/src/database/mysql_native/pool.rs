@@ -4,13 +4,14 @@ use std::{
 };
 
 use mysql_async::{Conn, Opts, prelude::Queryable as _};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{OwnedRwLockReadGuard, OwnedSemaphorePermit, RwLock, Semaphore};
 
 use super::{connect, error};
 use crate::database::{
     DatabaseError, DatabaseResult,
     connection::TransactionCommand,
     connection_pools::{CHECKOUT_PING_TIMEOUT, PoolLifetime},
+    test_mysql::MySqlTestOwner,
 };
 
 #[derive(Clone)]
@@ -24,6 +25,8 @@ struct PoolState {
     timeout: Duration,
     lifetime: PoolLifetime,
     reaper: Once,
+    test_owner: Option<Weak<MySqlTestOwner>>,
+    leases: Arc<RwLock<()>>,
 }
 
 struct Session {
@@ -63,7 +66,16 @@ impl Pool {
             timeout,
             lifetime,
             reaper: Once::new(),
+            test_owner: None,
+            leases: Arc::default(),
         }))
+    }
+
+    pub(in crate::database) fn with_test_owner(mut self, owner: &Arc<MySqlTestOwner>) -> Self {
+        Arc::get_mut(&mut self.0)
+            .expect("测试库连接池尚未共享")
+            .test_owner = Some(Arc::downgrade(owner));
+        self
     }
 
     pub(in crate::database) fn connect_options(&self) -> Arc<sqlx::mysql::MySqlConnectOptions> {
@@ -81,6 +93,10 @@ impl Pool {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
+    }
+
+    pub(in crate::database) async fn wait_closed(&self) {
+        let _leases = self.0.leases.write().await;
     }
 
     pub(in crate::database) async fn acquire(&self) -> DatabaseResult<Lease> {
@@ -103,6 +119,14 @@ impl Pool {
                 .acquire_owned()
                 .await
                 .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolClosed))?;
+            let lease_guard = self.0.leases.clone().read_owned().await;
+            let owner = self.0.test_owner.as_ref().and_then(Weak::upgrade);
+            if self.0.permits.is_closed()
+                || (self.0.test_owner.is_some()
+                    && !owner.as_ref().is_some_and(|owner| owner.active()))
+            {
+                return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+            }
             let session = loop {
                 let idle = self
                     .0
@@ -111,9 +135,12 @@ impl Pool {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .pop();
                 let Some(mut idle) = idle else {
-                    let connection = connect(self.0.options.clone())
+                    let mut connection = connect(self.0.options.clone())
                         .await
                         .map_err(error("connect"))?;
+                    if let Some(owner) = &owner {
+                        owner.verify_native(&mut connection).await?;
+                    }
                     break Session {
                         connection,
                         created_at: Instant::now(),
@@ -134,6 +161,7 @@ impl Pool {
                 session: Some(session),
                 pool: self.clone(),
                 _permit: permit,
+                _lease_guard: lease_guard,
                 dirty: false,
                 retire: false,
                 depth: 0,
@@ -163,6 +191,7 @@ pub(in crate::database) struct Lease {
     session: Option<Session>,
     pool: Pool,
     _permit: OwnedSemaphorePermit,
+    _lease_guard: OwnedRwLockReadGuard<()>,
     pub(in crate::database) dirty: bool,
     pub(in crate::database) retire: bool,
     pub(in crate::database) depth: usize,

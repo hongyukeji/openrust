@@ -16,11 +16,36 @@ use sqlx::{
 
 use receipt::{Receipt, valid_hex};
 
-use super::test_owners::TestDatabaseReopen;
+use super::{DatabaseError, DatabaseResult, mysql_native, test_owners::TestDatabaseReopen};
 
 const MARKER: &str = "fixture_owner";
 const SESSION_TIMEOUT: Duration = Duration::from_secs(5);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
+const ROUTINE_MARKER: &str = "SELECT ROUTINE_COMMENT FROM information_schema.ROUTINES
+     WHERE BINARY ROUTINE_SCHEMA = BINARY ? AND ROUTINE_NAME = ?
+     AND ROUTINE_TYPE = 'PROCEDURE' AND SECURITY_TYPE = 'INVOKER'";
+const POOL_IDENTITY: &str = "SELECT @@server_uuid, DATABASE(), IS_USED_LOCK(?)";
+
+pub(super) enum TestPool {
+    Sqlx(MySqlPool),
+    Native(mysql_native::Pool),
+}
+
+impl TestPool {
+    fn retire(&self) {
+        match self {
+            Self::Sqlx(pool) => drop(pool.close()),
+            Self::Native(pool) => pool.retire(),
+        }
+    }
+
+    async fn close(&self) {
+        match self {
+            Self::Sqlx(pool) => pool.close().await,
+            Self::Native(pool) => pool.wait_closed().await,
+        }
+    }
+}
 
 pub(crate) struct MySqlTestOwner {
     name: String,
@@ -28,7 +53,7 @@ pub(crate) struct MySqlTestOwner {
     server: String,
     session: u64,
     active: AtomicBool,
-    pools: Mutex<Vec<MySqlPool>>,
+    pools: Mutex<Vec<TestPool>>,
 }
 
 impl MySqlTestOwner {
@@ -40,19 +65,19 @@ impl MySqlTestOwner {
         self.active() && self.name == name
     }
 
-    pub(crate) fn attach(&self, pool: &MySqlPool) {
+    pub(super) fn attach(&self, pool: TestPool) {
         let mut pools = self
             .pools
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.active() {
-            pools.push(pool.clone());
+            pools.push(pool);
         } else {
-            drop(pool.close());
+            pool.retire();
         }
     }
 
-    fn deactivate(&self) -> Vec<MySqlPool> {
+    fn deactivate(&self) -> Vec<TestPool> {
         self.active.store(false, Ordering::Release);
         let mut registered = self
             .pools
@@ -60,21 +85,17 @@ impl MySqlTestOwner {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let pools = std::mem::take(&mut *registered);
         for pool in &pools {
-            drop(pool.close());
+            pool.retire();
         }
         pools
     }
 
     async fn owns(&self, connection: &mut MySqlConnection) -> Result<bool, sqlx::Error> {
-        let marker: Option<String> = sqlx::query_scalar(
-            "SELECT ROUTINE_COMMENT FROM information_schema.ROUTINES
-             WHERE BINARY ROUTINE_SCHEMA = BINARY ? AND ROUTINE_NAME = ?
-             AND ROUTINE_TYPE = 'PROCEDURE' AND SECURITY_TYPE = 'INVOKER'",
-        )
-        .bind(&self.name)
-        .bind(MARKER)
-        .fetch_optional(connection)
-        .await?;
+        let marker: Option<String> = sqlx::query_scalar(ROUTINE_MARKER)
+            .bind(&self.name)
+            .bind(MARKER)
+            .fetch_optional(connection)
+            .await?;
         Ok(marker.as_deref() == Some(&self.token))
     }
 
@@ -86,18 +107,49 @@ impl MySqlTestOwner {
         if !self.active() {
             return Err(rejected());
         }
-        let identity: (String, Option<String>, Option<u64>) =
-            sqlx::query_as("SELECT @@server_uuid, DATABASE(), IS_USED_LOCK(?)")
-                .bind(&self.name)
-                .fetch_one(&mut *connection)
-                .await
-                .map_err(|_| rejected())?;
+        let identity: (String, Option<String>, Option<u64>) = sqlx::query_as(POOL_IDENTITY)
+            .bind(&self.name)
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(|_| rejected())?;
         if identity.0 != self.server
             || identity.1.as_deref() != Some(&self.name)
             || identity.2 != Some(self.session)
             || !self.owns(connection).await.map_err(|_| rejected())?
             || !self.active()
         {
+            return Err(rejected());
+        }
+        Ok(())
+    }
+
+    pub(super) async fn verify_native(
+        &self,
+        connection: &mut mysql_async::Conn,
+    ) -> DatabaseResult<()> {
+        use mysql_async::prelude::Queryable as _;
+
+        let rejected =
+            || DatabaseError::InvalidConfiguration("test MySQL schema verification failed");
+        if !self.active() {
+            return Err(rejected());
+        }
+        let identity: Option<(String, Option<String>, Option<u64>)> = connection
+            .exec_first(POOL_IDENTITY, (&self.name,))
+            .await
+            .map_err(|_| rejected())?;
+        if !identity.is_some_and(|(server, schema, holder)| {
+            server == self.server
+                && schema.as_deref() == Some(&self.name)
+                && holder == Some(self.session)
+        }) {
+            return Err(rejected());
+        }
+        let marker: Option<String> = connection
+            .exec_first(ROUTINE_MARKER, (&self.name, MARKER))
+            .await
+            .map_err(|_| rejected())?;
+        if !self.active() || marker.as_deref() != Some(&self.token) {
             return Err(rejected());
         }
         Ok(())
@@ -370,10 +422,10 @@ async fn try_lease(admin: &mut MySqlConnection, name: &str) -> io::Result<bool> 
         .ok_or_else(|| failure(name, "could not acquire the lease"))
 }
 
-async fn close_pools(name: &str, pools: Vec<MySqlPool>) -> io::Result<()> {
+async fn close_pools(name: &str, pools: Vec<TestPool>) -> io::Result<()> {
     tokio::time::timeout(
         CLOSE_TIMEOUT,
-        futures_util::future::join_all(pools.iter().map(MySqlPool::close)),
+        futures_util::future::join_all(pools.iter().map(TestPool::close)),
     )
     .await
     .map_err(|_| failure(name, "application pools are still busy"))?;
@@ -383,7 +435,7 @@ async fn close_pools(name: &str, pools: Vec<MySqlPool>) -> io::Result<()> {
 async fn cleanup(
     mut admin: MySqlConnection,
     owner: &MySqlTestOwner,
-    pools: Vec<MySqlPool>,
+    pools: Vec<TestPool>,
 ) -> io::Result<()> {
     let name = &owner.name;
     close_pools(name, pools).await?;

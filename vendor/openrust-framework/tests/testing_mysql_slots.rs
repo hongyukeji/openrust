@@ -75,12 +75,21 @@ async fn seed_items() -> ProviderResult {
 }
 
 fn fixture(root: &Path, url: &str, migrations: &'static [MigrationEntry]) -> ApplicationBuilder {
+    let native = std::env::var("DB_MYSQL_NATIVE_DRIVER").as_deref() == Ok("true");
     Application::configure(root.to_path_buf())
-        .replace_env(Env::from_iter([("APP_ENV", "testing"), ("TEST_DATABASE_URL", url)]))
+        .replace_env(Env::from_iter([
+            ("APP_ENV", "testing"),
+            ("TEST_DATABASE_URL", url),
+            ("DB_MYSQL_NATIVE_DRIVER", if native { "true" } else { "false" }),
+        ]))
         .with_config(|_, env| {
             Ok([
                 ("app".into(), json!({"env":"testing","locale":"en"})),
-                ("database".into(), json!({"default":"slot","connections":{"slot":{"driver":"mysql","url":env.get_utf8("TEST_DATABASE_URL")?}}})),
+                ("database".into(), json!({"default":"slot","connections":{"slot":{
+                    "driver":"mysql",
+                    "url":env.get_utf8("TEST_DATABASE_URL")?,
+                    "native_driver":env.get_utf8("DB_MYSQL_NATIVE_DRIVER")?.as_deref() == Some("true")
+                }}})),
             ].into())
         })
         .with_routing(Routing::default().routes(|router: &mut Router| {
@@ -117,6 +126,10 @@ async fn run_slot(root: &Path, url: &str, migrations: &'static [MigrationEntry])
                 .await
                 .assert_json_exact(1);
             let db = connection(&app);
+            assert_eq!(
+                db.typed::<sqlx::MySql>().is_err(),
+                std::env::var("DB_MYSQL_NATIVE_DRIVER").as_deref() == Ok("true")
+            );
             db.statement("INSERT INTO slot_items (id) VALUES (2)", &[])
                 .await
                 .unwrap();

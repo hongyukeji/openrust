@@ -12,7 +12,7 @@ SQLite uses `rusqlite` by default for managed queries, transactions and migratio
 
 For MySQL, set `DB_CONNECTION=mysql` and configure `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. A connection's `url`, populated by `DB_URL` in the application configuration, can supply the driver and credentials. MySQL requires TLS. Set `MYSQL_ATTR_SSL_CA` for certificate and host verification, or configure `ssl_mode` and `ssl_ca` on the connection. `verify_identity` checks the certificate chain and server name. `verify_ca` checks the certificate chain.
 
-Set `DB_MYSQL_NATIVE_DRIVER=true` in the application or `native_driver=true` on a named MySQL or MariaDB connection to use `mysql_async` for managed queries and transactions over TCP with `required` or `verify_identity` TLS. Use a connection with `native_driver=false` for direct SQLx access through `TypedConnection<MySql>`. Connections using `verify_ca`, Unix sockets or managed database test slots use SQLx.
+Set `DB_MYSQL_NATIVE_DRIVER=true` in the application or `native_driver=true` on a named MySQL or MariaDB connection to use `mysql_async` for managed queries and transactions over TCP with `required` or `verify_identity` TLS. Managed MySQL test databases use the configured driver for application queries. Use a connection with `native_driver=false` for direct SQLx access through `TypedConnection<MySql>`. Connections using `verify_ca` or Unix sockets use SQLx.
 
 ### MariaDB {#mariadb}
 

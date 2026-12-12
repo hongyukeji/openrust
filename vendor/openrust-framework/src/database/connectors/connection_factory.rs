@@ -20,7 +20,7 @@ use super::super::{
     events::QueryRole,
     query::grammars::Grammar,
     schema::{SqliteJsonTypes, TableOptions},
-    test_mysql::MySqlTestOwner,
+    test_mysql::{MySqlTestOwner, TestPool as MySqlTestPool},
     test_owners::ServerTestOwner,
     test_postgres::{PostgresTestOwner, TestPool as PostgresTestPool},
 };
@@ -903,7 +903,6 @@ fn mysql(
     let mut hosts = mysql_hosts(config)?;
     fastrand::shuffle(&mut hosts);
     if config.boolean("native_driver", false)?
-        && mysql_test_owner.is_none()
         && super::super::mysql_native::supports_native(&options)
     {
         let credentials = super::super::migrations::SchemaCredentials {
@@ -923,13 +922,18 @@ fn mysql(
                         .chain(init_sql.iter().cloned())
                         .collect::<Vec<_>>(),
                 );
-            pools.push(super::super::mysql_native::Pool::new(
+            let mut pool = super::super::mysql_native::Pool::new(
                 native.into(),
                 selected,
                 max,
                 timeout,
                 lifetime,
-            ));
+            );
+            if let Some(owner) = mysql_test_owner {
+                pool = pool.with_test_owner(owner);
+                owner.attach(MySqlTestPool::Native(pool.clone()));
+            }
+            pools.push(pool);
         }
         return Ok((database.to_owned(), Pool::NativeMysql(pools.into())));
     }
@@ -975,7 +979,7 @@ fn mysql(
                 })
                 .connect_lazy_with(options.clone().host(host));
             if let Some(owner) = mysql_test_owner {
-                owner.attach(&pool);
+                owner.attach(MySqlTestPool::Sqlx(pool.clone()));
             }
             pool
         })

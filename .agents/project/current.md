@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，托管 MySQL 测试库的原生应用连接通过真实 HTTP、并发隔离、所有权变化、进程终止与回收验收。继续核对测试库管理连接、TLS 兼容选项和默认驱动。 [原生测试槽验收](audits/laravel-rust-v030-delta.md#mysql-原生测试槽连接)
+
 2026-12-13，MySQL 和 MariaDB 的 TCP 原生池已通过框架查询、保存点、游标、驱动混用和实际 Artisan 定向验收。连接需显式启用。继续处理托管测试库、TLS 兼容选项和默认驱动切换。 [原生连接池验收](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-原生连接池)
 
 2026-12-13，MySQL 和 MariaDB 的 Artisan 缺库创建已接入原生维护连接。强制 TLS、建库授权、拒绝及迁移账本已在两种数据库实测。连接池、一般查询和事务继续推进。 [缺库创建验收](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-缺库创建)
