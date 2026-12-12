@@ -289,6 +289,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫分别执行 `cargo test --locked 
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test testing_mysql_slots --no-run`。强制 TLS 的 Docker MySQL 8.4.13 上，原生和 SQLx 最终各通过五项，实际 HTTP 使用测试数据库。覆盖所有权变更拒绝、并行隔离、外部连接占用、隐式提交及进程终止后的回滚与槽位复用。SQLx 首轮并行槽位用例曾报 Schema I/O 错误，同一增量构建在两次全量重跑中通过，首次错误原因未确认。三语站点构建和六项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/mysql-native-v030-slots-`。
 
+实现提交 `749c8bc24c0043f4456ad600eaad736f4a0e5ef9` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。
