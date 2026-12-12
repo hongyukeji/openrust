@@ -2,7 +2,7 @@ use std::{fs, io, path::PathBuf, sync::Arc};
 
 use sqlx::{
     Connection as _,
-    mysql::{MySqlConnectOptions, MySqlConnection, MySqlDatabaseError},
+    mysql::MySqlDatabaseError,
     postgres::{PgConnection, PgDatabaseError},
     sqlite::SqliteError,
 };
@@ -156,34 +156,13 @@ async fn create_mysql_database(generation: &PoolGeneration, sql: &str) -> Databa
     // Pool::acquire reports the last endpoint's error when every attempt fails.
     let pool = pools.last().expect("configured MySQL write pools");
     let selected = pool.connect_options();
-    let mut options = MySqlConnectOptions::new()
-        .host(selected.get_host())
-        .port(selected.get_port())
-        .username(selected.get_username())
-        .password(&credentials.password)
-        .charset(selected.get_charset())
-        .ssl_mode(selected.get_ssl_mode());
-    if let Some(socket) = selected.get_socket() {
-        options = options.socket(socket);
-    }
-    if let Some(ca) = &credentials.ssl_ca {
-        options = options.ssl_ca(ca);
-    }
-    if let Some(collation) = selected.get_collation() {
-        options = options.collation(collation);
-    }
-    tokio::time::timeout(pool.options().get_acquire_timeout(), async {
-        let mut session = MySqlConnection::connect_with(&options)
-            .await
-            .map_err(DatabaseError::driver("connect without database"))?;
-        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
-            .execute(&mut session)
-            .await
-            .map_err(DatabaseError::driver("create database"))?;
-        Ok(())
-    })
+    crate::database::mysql_native::create_database(
+        &selected,
+        credentials,
+        pool.options().get_acquire_timeout(),
+        sql,
+    )
     .await
-    .map_err(|_| DatabaseError::driver("create database")(sqlx::Error::PoolTimedOut))?
 }
 
 #[cfg(test)]

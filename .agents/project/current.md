@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，MySQL 和 MariaDB 的 Artisan 缺库创建已接入原生维护连接。强制 TLS、建库授权、拒绝及迁移账本已在两种数据库实测。连接池、一般查询和事务继续推进。 [缺库创建验收](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-缺库创建)
+
 2026-12-12，SQLite 默认使用原生驱动，实际 HTTP、Artisan、数据库迁移和显式 SQLx 兼容入口通过验收。原生查询与诊断 SQL 对混合占位符使用同一位置参数规则。继续 MySQL／MariaDB 原生驱动和数据库公开接口迁移。 [默认驱动验收](audits/laravel-rust-v030-delta.md#sqlite-默认原生驱动)
 
 2026-12-12，原生 SQLite 提前释放游标或放弃事务后可继续使用内存数据库。原生与 SQLx 各通过 15 项连接池、测试槽和数据库刷新回归。 [取消与回收验收](audits/laravel-rust-v030-delta.md#sqlite-游标取消与事务回收)

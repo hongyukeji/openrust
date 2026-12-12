@@ -17,6 +17,7 @@ macro_rules! query_callers {
 }
 
 mod lost_connection_detector;
+mod mysql_native;
 pub use lost_connection_detector::LostConnectionDetector;
 mod bindings;
 pub(crate) mod configuration_url_parser;
@@ -246,6 +247,10 @@ pub enum DatabaseError {
         operation: &'static str,
         source: tokio_postgres::Error,
     },
+    Mysql {
+        operation: &'static str,
+        source: mysql_async::Error,
+    },
     Sqlite {
         operation: &'static str,
         source: rusqlite::Error,
@@ -271,6 +276,9 @@ impl DatabaseError {
                 .is_some_and(|error| error.is_unique_violation()),
             Self::Postgres { source, .. } => {
                 source.code() == Some(&tokio_postgres::error::SqlState::UNIQUE_VIOLATION)
+            }
+            Self::Mysql { source, .. } => {
+                matches!(source, mysql_async::Error::Server(error) if error.code == 1062)
             }
             Self::Sqlite { source, .. } => source.sqlite_error().is_some_and(|error| {
                 matches!(
@@ -473,6 +481,7 @@ impl std::fmt::Display for DatabaseError {
             }
             Self::Driver { operation, .. }
             | Self::Postgres { operation, .. }
+            | Self::Mysql { operation, .. }
             | Self::Sqlite { operation, .. }
             | Self::SqlServer { operation, .. } => {
                 write!(formatter, "database {operation} failed")
@@ -499,6 +508,7 @@ impl std::error::Error for DatabaseError {
             Self::CompiledSeederFailed { source, .. } => Some(source.as_ref()),
             Self::Driver { source, .. } => Some(source),
             Self::Postgres { source, .. } => Some(source),
+            Self::Mysql { source, .. } => Some(source),
             Self::Sqlite { source, .. } => Some(source),
             Self::SqlServer { source, .. } => Some(source),
             Self::FakerIo(source) => Some(source),
