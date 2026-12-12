@@ -193,6 +193,7 @@ async fn sqlite_uses_default_file_and_rejects_bad_connections_and_driver_errors(
     );
     let conn = db.connection(None).unwrap();
     assert_eq!(conn.get_name(), "sqlite");
+    assert!(conn.typed::<openrust::database::sqlx::Sqlite>().is_err());
     assert_eq!(
         conn.get_database_name(),
         root.0.join("database/database.sqlite").to_str().unwrap()
@@ -251,7 +252,7 @@ async fn sqlite_uses_default_file_and_rejects_bad_connections_and_driver_errors(
         .insert("INSERT INTO links VALUES (?)", &[123.into()])
         .await
         .unwrap_err();
-    assert!(matches!(failed, DatabaseError::Driver { .. }));
+    assert!(matches!(failed, DatabaseError::Sqlite { .. }));
     assert!(!format!("{failed:?}").contains("INSERT INTO"));
     assert_eq!(
         conn.update(
@@ -297,7 +298,7 @@ async fn sqlite_uses_default_file_and_rejects_bad_connections_and_driver_errors(
     let missing = url_db.connection(Some("missing_file")).unwrap();
     assert!(matches!(
         missing.scalar("SELECT 1", &[]).await,
-        Err(DatabaseError::Driver { .. })
+        Err(DatabaseError::Sqlite { .. })
     ));
     assert!(!root.0.join("missing.sqlite").exists());
     assert!(matches!(
@@ -316,7 +317,7 @@ async fn sqlite_uses_default_file_and_rejects_bad_connections_and_driver_errors(
         .unwrap();
     assert!(matches!(
         second.scalar("SELECT COUNT(*) FROM app_local", &[]).await,
-        Err(DatabaseError::Driver { .. })
+        Err(DatabaseError::Sqlite { .. })
     ));
 }
 
@@ -336,7 +337,7 @@ async fn sqlite_framework_and_rusqlite_share_the_bundled_engine() {
         &root,
         json!({
             "default": "sqlite",
-            "connections": {"sqlite": {"driver": "sqlite", "database": path}}
+            "connections": {"sqlite": {"driver": "sqlite", "database": path, "native_driver": false}}
         }),
     );
     let connection = databases.connection(None).unwrap();
@@ -375,7 +376,8 @@ async fn sqlite_native_query_transactions_cursor_and_bindings() {
     let databases = manager(
         &root,
         json!({"default":"native","connections":{
-            "native":"sqlite::memory:?native_driver=true"
+            "native":"sqlite::memory:",
+            "sqlx":{"url":"sqlite::memory:?native_driver=false","native_driver":true}
         }}),
     );
     let connection = databases.connection(None).unwrap();
@@ -383,6 +385,19 @@ async fn sqlite_native_query_transactions_cursor_and_bindings() {
         connection
             .typed::<openrust::database::sqlx::Sqlite>()
             .is_err()
+    );
+    let sqlx_connection = databases
+        .connection(Some("sqlx"))
+        .unwrap()
+        .typed::<openrust::database::sqlx::Sqlite>()
+        .unwrap();
+    assert_eq!(
+        sqlx_connection
+            .query("select 42")
+            .scalar::<i64>()
+            .await
+            .unwrap(),
+        Some(42)
     );
     connection
         .unprepared(
@@ -618,7 +633,9 @@ async fn real_mysql_executes_prepared_queries_and_retires_cancelled_connections(
 }
 
 fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, serde_json::Value>, ConfigError> {
-    let native = std::env::var("DB_SQLITE_NATIVE_DRIVER").as_deref() == Ok("true");
+    let native = std::env::var("DB_SQLITE_NATIVE_DRIVER")
+        .ok()
+        .map(|value| value == "true");
     Ok(BTreeMap::from([
         ("app".into(), json!({"locale":"en"})),
         (
@@ -1503,13 +1520,7 @@ async fn sqlite_manual_transactions_savepoints_and_cancellation_keep_the_writer_
         )
         .await
         .unwrap_err();
-    assert!(matches!(
-        error,
-        DatabaseError::Driver {
-            operation: "execute",
-            ..
-        }
-    ));
+    assert!(error.is_unique_violation());
     let mut transaction = connection.begin_transaction().await.unwrap();
     transaction
         .insert("INSERT INTO txn VALUES (5)", &[])
@@ -3377,9 +3388,18 @@ async fn verify_query_diagnostics(mut app: Application, mysql: bool) {
                 &log[3],
             ),
         ] {
+            let rendered = db.select(&entry.raw_query, &[]).await.unwrap();
+            assert_eq!(db.select(statement, values).await.unwrap(), rendered);
             assert_eq!(
-                db.select(statement, values).await.unwrap(),
-                db.select(&entry.raw_query, &[]).await.unwrap(),
+                db.select_one(statement, values).await.unwrap().as_ref(),
+                rendered.first(),
+            );
+            assert_eq!(
+                db.cursor(statement, values)
+                    .try_collect::<Vec<_>>()
+                    .await
+                    .unwrap(),
+                rendered,
             );
         }
     }
@@ -3841,7 +3861,7 @@ async fn sqlite_schema_rollback_callbacks_observe_restored_session_settings() {
     )
     .await
     .expect("the callback must not wait on the SQLite schema transaction's lease");
-    assert!(matches!(failed, Err(DatabaseError::Driver { .. })));
+    assert!(matches!(failed, Err(DatabaseError::Sqlite { .. })));
     assert_eq!(*observed.lock().unwrap(), [(1.into(), 0.into())]);
     assert_eq!(
         db.scalar("SELECT count(*) FROM callback_schema", &[])

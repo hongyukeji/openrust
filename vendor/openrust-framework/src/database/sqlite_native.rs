@@ -10,7 +10,6 @@ use futures_util::stream::BoxStream;
 use rusqlite::{
     Connection as NativeConnection, InterruptHandle, OpenFlags, Statement,
     fallible_iterator::FallibleIterator,
-    params_from_iter,
     types::{Value as Parameter, ValueRef},
 };
 use tokio::sync::{OwnedRwLockReadGuard, OwnedSemaphorePermit, RwLock, Semaphore, mpsc, oneshot};
@@ -373,9 +372,7 @@ impl Lease {
         self.call(move |connection| {
             let mut statement = prepare(connection, &sql, &params)?;
             let columns = columns(&statement);
-            let mut rows = statement
-                .query(params_from_iter(&params))
-                .map_err(sqlite_error("select"))?;
+            let mut rows = statement.raw_query();
             let mut result = Vec::new();
             while let Some(row) = rows.next().map_err(sqlite_error("select"))? {
                 result.push(decode_row(row, &columns)?);
@@ -395,9 +392,7 @@ impl Lease {
         self.call(move |connection| {
             let mut statement = prepare(connection, &sql, &params)?;
             let columns = columns(&statement);
-            let mut rows = statement
-                .query(params_from_iter(&params))
-                .map_err(sqlite_error("select"))?;
+            let mut rows = statement.raw_query();
             rows.next()
                 .map_err(sqlite_error("select"))?
                 .map(|row| decode_row(row, &columns))
@@ -416,9 +411,7 @@ impl Lease {
         self.call(move |connection| {
             let before = connection.total_changes();
             let mut statement = prepare(connection, &sql, &params)?;
-            let mut rows = statement
-                .query(params_from_iter(&params))
-                .map_err(sqlite_error("execute"))?;
+            let mut rows = statement.raw_query();
             while rows.next().map_err(sqlite_error("execute"))?.is_some() {}
             Ok(StatementResult {
                 affected: if before == connection.total_changes() {
@@ -459,27 +452,7 @@ impl Lease {
             let mut sets = Vec::new();
             let mut offset = 0;
             while let Some(mut statement) = batch.next().map_err(sqlite_error("prepare"))? {
-                for index in 1..=statement.parameter_count() {
-                    let position = match statement.parameter_name(index) {
-                        Some(name) => name
-                            .strip_prefix(['?', '$'])
-                            .and_then(|name| name.parse::<usize>().ok())
-                            .and_then(|number| number.checked_sub(1))
-                            .ok_or(DatabaseError::InvalidQuery(
-                                "SQLite 批量参数须使用位置占位符",
-                            ))?,
-                        None => {
-                            let position = offset;
-                            offset += 1;
-                            position
-                        }
-                    };
-                    if let Some(value) = params.get(position) {
-                        statement
-                            .raw_bind_parameter(index, value)
-                            .map_err(sqlite_error("bind"))?;
-                    }
-                }
+                offset = bind_parameters(&mut statement, &params, offset)?;
                 let before = connection.total_changes();
                 let columns = columns(&statement);
                 let mut cursor = statement.raw_query();
@@ -521,7 +494,7 @@ impl Lease {
                 let result: DatabaseResult<()> = (|| {
                     let mut statement = prepare(connection, &sql, &params)?;
                     let columns = columns(&statement);
-                    let mut rows = statement.query(params_from_iter(&params)).map_err(sqlite_error("cursor"))?;
+                    let mut rows = statement.raw_query();
                     while !out.is_closed() {
                         let Some(row) = rows.next().map_err(sqlite_error("cursor"))? else { break };
                         if out.blocking_send(Ok(decode_row(row, &columns)?)).is_err() {
@@ -569,7 +542,7 @@ fn prepare<'a>(
     sql: &str,
     values: &[Parameter],
 ) -> DatabaseResult<rusqlite::CachedStatement<'a>> {
-    let statement = connection
+    let mut statement = connection
         .prepare_cached(sql)
         .map_err(sqlite_error("prepare"))?;
     let expected = statement.parameter_count();
@@ -579,7 +552,37 @@ fn prepare<'a>(
             actual: values.len(),
         });
     }
+    bind_parameters(&mut statement, values, 0)?;
     Ok(statement)
+}
+
+fn bind_parameters(
+    statement: &mut Statement<'_>,
+    values: &[Parameter],
+    mut offset: usize,
+) -> DatabaseResult<usize> {
+    for index in 1..=statement.parameter_count() {
+        // 编号占位符直接读取指定参数，只有匿名槽位推进顺序偏移。
+        let position = match statement.parameter_name(index) {
+            Some(name) => name
+                .strip_prefix(['?', '$'])
+                .and_then(|name| name.parse::<usize>().ok())
+                .and_then(|number| number.checked_sub(1))
+                .ok_or(DatabaseError::InvalidQuery("SQLite 参数须使用位置占位符"))?,
+            None => {
+                let position = offset;
+                offset += 1;
+                position
+            }
+        };
+        let Some(value) = values.get(position) else {
+            break;
+        };
+        statement
+            .raw_bind_parameter(index, value)
+            .map_err(sqlite_error("bind"))?;
+    }
+    Ok(offset)
 }
 
 fn columns(statement: &Statement<'_>) -> Vec<(String, bool)> {

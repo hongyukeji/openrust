@@ -28,6 +28,8 @@ For PostgreSQL query results, update any `String` fields that read UUID, numeric
 
 PostgreSQL now uses the native driver by default. Move code using `TypedConnection<Postgres>` or raw SQLx leases to a named connection with `native_driver=false`. Pooled connections use unnamed statements by default. When handling PostgreSQL-specific server errors with the native driver, read the SQLSTATE from `DatabaseError::Postgres`. [PostgreSQL connections](../database/getting-started.md#direct-connection-alias)
 
+SQLite now uses `rusqlite` by default. Move code using `TypedConnection<Sqlite>` or raw SQLx leases to a named connection with `native_driver=false`. Handle native SQLite errors through `DatabaseError::Sqlite` or use the driver-independent error predicates for common constraints. [SQLite configuration](../database/getting-started.md#configuration)
+
 Prepare a new checkout and compare its `.env.example` with the application's settings. Move the application's route, provider and configuration code into the current bootstrap layout. Map `APP_SERVER_HOST` to `APP_HOST` and `SERVER_PORT` to `APP_PORT`, and check the public `APP_URL`. Build and deploy the new `main` executable. Source commands run through `./artisan`, and deployed commands run through `./main artisan`. [Application lifecycle](../architecture-concepts/lifecycle.md)
 
 ## Preserve application state

@@ -33,7 +33,7 @@ async fn sqlite_typed_queries_follow_read_write_routing_and_sticky_updates() -> 
     std::fs::File::create(&reader).unwrap();
     let manager = manager(
         root.path(),
-        json!({"driver": "sqlite", "database": writer, "read": {"database": reader}}),
+        json!({"driver": "sqlite", "database": writer, "read": {"database": reader}, "native_driver": false}),
     );
     let connection = manager.connection(None)?.typed::<Sqlite>()?;
     let replica = manager.connection(Some("main::read"))?.typed::<Sqlite>()?;
@@ -77,7 +77,7 @@ async fn sqlite_typed_queries_follow_read_write_routing_and_sticky_updates() -> 
     assert_eq!(connection.query(sql).scalar::<i64>().await?, Some(11));
     let read_through = self::manager(
         root.path(),
-        json!({"driver": "sqlite", "database": writer, "read": {"database": reader}, "sticky": false}),
+        json!({"driver": "sqlite", "database": writer, "read": {"database": reader}, "sticky": false, "native_driver": false}),
     );
     let read_through = read_through.connection(None)?.typed::<Sqlite>()?;
     read_through
@@ -94,7 +94,7 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
     let root = tempfile::tempdir().unwrap();
     let manager = manager(
         root.path(),
-        json!({"driver": "sqlite", "database": ":memory:", "max_connections": 1}),
+        json!({"driver": "sqlite", "database": ":memory:", "max_connections": 1, "native_driver": false}),
     );
     let db = manager.connection(None)?.typed::<Sqlite>()?;
     db.query("CREATE TABLE typed_probe (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")

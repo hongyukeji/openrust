@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-12，SQLite 默认使用原生驱动，实际 HTTP、Artisan、数据库迁移和显式 SQLx 兼容入口通过验收。原生查询与诊断 SQL 对混合占位符使用同一位置参数规则。继续 MySQL／MariaDB 原生驱动和数据库公开接口迁移。 [默认驱动验收](audits/laravel-rust-v030-delta.md#sqlite-默认原生驱动)
+
 2026-12-12，原生 SQLite 提前释放游标或放弃事务后可继续使用内存数据库。原生与 SQLx 各通过 15 项连接池、测试槽和数据库刷新回归。 [取消与回收验收](audits/laravel-rust-v030-delta.md#sqlite-游标取消与事务回收)
 
 2026-12-12，SQLite 原生和 SQLx 均通过测试槽回收、进程终止回滚、HTTP／Artisan 播种和连接池生命周期验收。默认驱动切换继续推进。 [测试槽和连接池验收](audits/laravel-rust-v030-delta.md#sqlite-测试槽与连接池生命周期)

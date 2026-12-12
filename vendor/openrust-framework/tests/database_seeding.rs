@@ -1044,7 +1044,7 @@ async fn sqlite_native_access_rejects_active_cursors_and_closed_pools() -> Datab
     let config = Repository::new(BTreeMap::from([(
         "database".into(),
         json!({"default":"notes","connections":{"notes":{
-            "driver":"sqlite", "database":":memory:", "max_connections":1
+            "driver":"sqlite", "database":":memory:", "max_connections":1, "native_driver":false
         }}}),
     )]));
     let connection = DatabaseManager::new(Arc::new(config), ".")

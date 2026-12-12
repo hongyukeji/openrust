@@ -259,6 +259,12 @@ WSL2 Linux x86_64、Rust 1.95.0。通过构建守卫运行 `cargo test --locked 
 
 修复提交 `c0e1d36d821924350366952450420bcc9ef2117a` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### SQLite 默认原生驱动
+
+以 OpenRust `edecfcca3` 为基点。应用配置与框架连接工厂省略 `native_driver` 时均选用 `rusqlite`。通过环境、具名连接或 SQLite URL 可为直接使用 SQLx 的消费者显式选择兼容连接。默认驱动回归发现编号与匿名占位符混用时，查询结果和诊断 SQL 不一致。原生查询、游标和多结果集统一按框架原有的位置参数规则绑定。三语升级指南已登记 `TypedConnection<Sqlite>` 与 `DatabaseError::Sqlite` 的迁移方式。 [固定上游驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/driver/sqlite.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offline -p openrust-framework -p openrust --test database_sql --test migrations --test database_typed_query --test database_typed_cursor_observation --test database_seeding --test database_pool_health --no-run`。默认配置批次通过 31 项，显式 SQLx 批次通过 9 项。实际 HTTP 和独立 Artisan 覆盖读写路由、事务、迁移账本、快照恢复和失败回滚。直接 SQLx 消费者验证类型化查询、游标重入、事务租借失败及 URL 覆盖。三语站点构建和两个部署前缀的 12 项浏览器检查通过。源码快照抽取的 2,400 个应用、框架和 SQLite 相关路径与工作树一致。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlite-default-v030-`。
+
 ### 数据库队列按序领取
 
 基于 OpenRust `dfbf9cd36`。默认队列迁移按固定上游生成 `(queue, id)` 索引。PostgreSQL 与 SQLite 用单条 `UPDATE … RETURNING` 更新预约并读取新尝试次数。PostgreSQL 按 ID 选择首条可执行任务，并以 `FOR UPDATE SKIP LOCKED` 跳过锁定行。MySQL 与 MariaDB 保留锁内选择与更新路径。旧版 `origin/v0.x` 已有行锁跳过逻辑，当时使用独立的领取排序和字段。原子领取用写连接、保留修改标记，结果不明时交给租约过期与后续轮询。

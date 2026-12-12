@@ -91,7 +91,7 @@ impl Root {
         let config = mysql.map_or_else(
             || json!({
                 "driver":"sqlite","database":"database/database.sqlite",
-                "native_driver": std::env::var("DB_SQLITE_NATIVE_DRIVER").as_deref() == Ok("true")
+                "native_driver": std::env::var("DB_SQLITE_NATIVE_DRIVER").ok().map(|value| value == "true")
             }),
             |url| json!({"url":url}),
         );

@@ -28,7 +28,7 @@ fn settings(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, Config
         "database".into(),
         json!({
             "default": "main", "connections": {
-                "main": {"driver": "sqlite", "database": ":memory:", "max_connections": 1}
+                "main": {"driver": "sqlite", "database": ":memory:", "max_connections": 1, "native_driver": false}
             }
         }),
     )]

@@ -792,7 +792,7 @@ fn sqlite(
     }
     let lifetime = config.pool_lifetime()?;
     let init_sql = config.init_sql()?;
-    if config.boolean("native_driver", false)? {
+    if config.boolean("native_driver", true)? {
         let (filename, flags, busy_timeout, cache_capacity, pragmas) = options
             .native_connection_settings()
             .map_err(|_| invalid("database path encoding"))?;
