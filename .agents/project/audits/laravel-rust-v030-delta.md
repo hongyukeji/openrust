@@ -409,6 +409,8 @@ WSL2 Linux x86_64、Rust 1.95.0。通过守卫构建 `cargo test --locked --offl
 
 三语文档站构建、内容检查及 `/` 和 `/docs/` 下的 12 项浏览器检查通过，内容包含 PostgreSQL 快照客户端的安装与凭据传递说明。
 
+验收提交 `6892e19473858ae428700d996dd28e66a6b7ffb3` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。文档构建后触发 32 GB 停线，构建守卫在 Windows 和项目 WSL 验收卷分别持锁清理 Cargo 产物、文档产物及登记的测试输出。D 盘可用空间由 31.96 GB 增至 36.60 GB，净增 4.64 GB。WSL 验收卷由 1.19 GB 增至 21.97 GB，净增 20.77 GB。两次守卫记录均确认 Cargo 锁 inode 保留。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
