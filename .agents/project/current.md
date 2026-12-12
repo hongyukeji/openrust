@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，类型化 `Database` 配置段已通过真实 HTTP 和 Artisan 验收，环境变量可覆盖默认连接的 URL、连接池上限和写后读策略。继续对齐读写端点、时间精度及相关环境变量。 [数据库配置段验收](audits/laravel-rust-v030-delta.md#类型化数据库配置段)
+
 2026-12-13，类型化连接的亚秒级连接池时长与可信 SQL 初始化已通过 SQLite、Docker PostgreSQL、MySQL 和 MariaDB 的原生及 SQLx 验收。MySQL 和 MariaDB 的原生连接按配置顺序执行初始化。继续处理统一配置段、读写端点和时间精度。 [连接池配置验收](audits/laravel-rust-v030-delta.md#类型化连接池时长与会话初始化)
 
 2026-12-13，MySQL 和 MariaDB 类型化连接已通过 Docker 中的双向 TLS、字符集、预备语句缓存、Artisan 建库和快照恢复验收。两个引擎也已验证关闭 TLS 时的回退、拒绝和显式 Unix 套接字。继续核对统一连接配置及其实际消费者。 [MySQL 和 MariaDB 配置验收](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-类型化连接选项)

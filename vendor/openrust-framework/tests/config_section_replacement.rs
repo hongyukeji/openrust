@@ -1,8 +1,11 @@
 use openrust::{
-    config::{ConfigError, Environment},
+    config::{
+        ConfigError, Environment,
+        database::{ConnectionConfig, Database, SqliteOptions},
+    },
     contracts::foundation::Application as _,
     foundation::configuration::Routing,
-    support::facades::Route,
+    support::facades::{Db, Route},
     testing::TestApp,
 };
 use serde_json::{Value, json};
@@ -10,6 +13,113 @@ use serde_json::{Value, json};
 #[openrust::config::section(key = "api")]
 fn api(environment: &Environment) -> Result<Value, ConfigError> {
     Ok(json!({ "prefix": environment.get_utf8("SECTION_REPLACEMENT_PREFIX")?.unwrap_or("v2") }))
+}
+
+#[openrust::config::section(key = "database")]
+fn database(environment: &Environment) -> Result<Database, ConfigError> {
+    let mut section = Database::from_env(environment)?;
+    section
+        .add_connection(
+            "primary",
+            ConnectionConfig::sqlite(SqliteOptions::new())
+                .initialize("PRAGMA user_version = 37")
+                .max_connections(1),
+        )
+        .add_connection(
+            "reporting",
+            ConnectionConfig::new("sqlite:report.sqlite?mode=rwc")
+                .initialize("PRAGMA user_version = 12")
+                .max_connections(4),
+        )
+        .apply_env(environment)?;
+    Ok(section)
+}
+
+#[tokio::test]
+async fn typed_database_section_drives_http_and_artisan() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+                    (
+                        "database".into(),
+                        json!({"default":"obsolete","connections":{}}),
+                    ),
+                ]
+                .into())
+            })
+            .discover_services(env!("CARGO_CRATE_NAME"))
+            .with_routing(Routing::default().api(|| {
+                Route::get("/database-probe", || async {
+                    let primary = Db::default_connection().unwrap();
+                    let reporting = Db::connection(Some("reporting")).unwrap();
+                    assert_eq!(primary.get_name(), "primary");
+                    assert_eq!(primary.get_config("max_connections"), Some(json!(2)));
+                    assert_eq!(primary.get_config("sticky"), Some(json!(false)));
+                    assert_eq!(reporting.get_config("max_connections"), Some(json!(4)));
+                    assert_eq!(reporting.get_config("sticky"), Some(json!(true)));
+                    assert_eq!(
+                        primary.scalar("PRAGMA user_version", &[]).await.unwrap(),
+                        37.into()
+                    );
+                    assert_eq!(
+                        reporting.scalar("PRAGMA user_version", &[]).await.unwrap(),
+                        12.into()
+                    );
+                    "typed database"
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    std::fs::write(app.root().join(".env"),
+        "DB_CONNECTION=primary\nDATABASE_URL=sqlite:override.sqlite?mode=rwc\nDB_MAX_CONNECTIONS=2\nDB_STICKY=false\n",
+    ).unwrap();
+    app.get("/v2/database-probe")
+        .await
+        .unwrap()
+        .assert_see_html("typed database");
+    assert!(app.root().join("override.sqlite").is_file());
+    assert!(app.root().join("report.sqlite").is_file());
+    let output = app.artisan(["config:show", "database"]).await;
+    output.assert_successful();
+    assert!(output.stdout.contains("primary"));
+    assert!(output.stdout.contains("reporting"));
+}
+
+#[test]
+fn typed_database_environment_validates_before_changing_the_default_connection() {
+    let empty: Environment = std::iter::empty::<(&str, &str)>().collect();
+    let mut section = Database::from_env(&empty).unwrap();
+    assert_eq!(section.default, "postgres");
+    assert!(section.connections.is_empty());
+    let overridden: Environment = [
+        (
+            "DATABASE_URL",
+            "postgres://user:fixture-secret@localhost/app",
+        ),
+        ("DB_MAX_CONNECTIONS", "0"),
+    ]
+    .into_iter()
+    .collect();
+    assert!(matches!(
+        section.apply_env(&overridden),
+        Err(ConfigError::InvalidType { key, .. }) if key == "DB_MAX_CONNECTIONS"
+    ));
+    assert!(section.connections.is_empty());
+    let valid: Environment = [
+        (
+            "DATABASE_URL",
+            "postgres://user:fixture-secret@localhost/app",
+        ),
+        ("DB_MAX_CONNECTIONS", "3"),
+    ]
+    .into_iter()
+    .collect();
+    section.apply_env(&valid).unwrap();
+    assert_eq!(section.connections["postgres"].max_connections, 3);
+    assert!(!format!("{section:?}").contains("fixture-secret"));
 }
 
 #[tokio::test]

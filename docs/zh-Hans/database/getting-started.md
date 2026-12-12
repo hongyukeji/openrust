@@ -220,6 +220,10 @@ PostgreSQL 查询结果可以将文本类型、枚举标签、`citext`、`json` 
 
 `DB_POOLED=true` 或配置 `direct` 端点时，默认原生连接在池化端点使用无名语句。设置正数 `statement_cache_capacity`，或显式设置 `native_driver=true` 并沿用缓存默认值时，连接使用具名语句，需启用 PgBouncer 的具名语句跟踪。设置 `emulate_prepares=true` 可使用 SQLx 模拟语句，设置 `native_driver=false` 可选择 SQLx。缓存容量为正数的池化 SQLx 默认启用模拟。两项同时设为 `true` 会返回配置错误。保持应用和服务器的 `search_path` 一致，迁移使用直连端点。
 
+#### 定义数据库配置段 {#typed-database-configuration-section}
+
+应用可在 `#[openrust::config::section(key = "database")]` 函数中返回 `Database`，并通过 `add_connection` 添加具名连接。`Database::from_env` 从 `DB_CONNECTION` 读取默认连接名，变量缺失时使用 `postgres`。添加连接后调用 `apply_env`，即可用 `DATABASE_URL`、`DB_MAX_CONNECTIONS` 和 `DB_STICKY` 覆盖默认连接中的对应设置。
+
 #### 连接池超时和会话初始化 {#database-pool-timeouts-and-initialization}
 
 SQLite、PostgreSQL、MySQL 和 MariaDB 可通过 `ConnectionConfig` 的 `acquire_timeout`、`idle_timeout` 和 `max_lifetime` 设置时长，例如 `Duration::from_millis(250)`。获取超时涵盖等待连接和建立会话。将 `idle_timeout` 或 `max_lifetime` 字段设为 `None` 可关闭对应限制。

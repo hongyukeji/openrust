@@ -220,6 +220,10 @@ PostgreSQL query results can decode text types, enum labels, `citext`, `json`, a
 
 `DB_POOLED=true` or a configured `direct` endpoint makes the default native connection use unnamed statements on the pooled endpoint. A positive `statement_cache_capacity` or an explicit `native_driver=true` with the default capacity enables named statements. Configure PgBouncer’s named statement tracking in that case. Set `emulate_prepares=true` to select SQLx emulation, or `native_driver=false` to opt into SQLx. On pooled SQLx connections with a positive cache capacity, emulation is the default. Combining `emulate_prepares=true` with `native_driver=true` returns a configuration error. Keep the application and server `search_path` settings aligned and use the direct endpoint for migrations.
 
+#### Defining a Database Configuration Section {#typed-database-configuration-section}
+
+A custom application can return `Database` from a `#[openrust::config::section(key = "database")]` function. Add named connections using `add_connection`. `Database::from_env` reads the default name from `DB_CONNECTION` and uses `postgres` when the variable is absent. Call `apply_env` after adding connections so `DATABASE_URL`, `DB_MAX_CONNECTIONS` and `DB_STICKY` can override settings on the default connection.
+
 #### Pool Timeouts and Session Initialization {#database-pool-timeouts-and-initialization}
 
 For SQLite, PostgreSQL, MySQL, and MariaDB, set `acquire_timeout`, `idle_timeout`, and `max_lifetime` on a `ConnectionConfig` using durations such as `Duration::from_millis(250)`. The acquire timeout covers both checkout and opening a session. Set `idle_timeout` or `max_lifetime` to `None` to disable that limit.

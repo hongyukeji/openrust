@@ -1,17 +1,87 @@
 //! 应用数据库连接的类型化配置。
 
 use std::{
+    collections::BTreeMap,
     fmt,
     path::{Path, PathBuf},
     time::Duration,
 };
 
+use serde::{Serialize, Serializer, ser::Error as _};
 use serde_json::{Value, json};
 use sqlx::{SqlSafeStr, SqlStr};
 
 use crate::time::{ExactDuration, ZonedDateTimeArithmetic};
 
-use super::ConfigError;
+use super::{__read_section_env, ConfigError, Environment};
+
+/// 应用的默认数据库和具名连接配置。
+#[derive(Clone, Debug, Serialize)]
+pub struct Database {
+    pub default: String,
+    pub connections: BTreeMap<String, ConnectionConfig>,
+}
+
+impl Default for Database {
+    fn default() -> Self {
+        Self {
+            default: "postgres".into(),
+            connections: BTreeMap::new(),
+        }
+    }
+}
+
+impl Database {
+    /// 从应用的环境快照读取配置。建立连接仍由消费者触发。
+    pub fn from_env(env: &Environment) -> Result<Self, ConfigError> {
+        let mut database = Self::default();
+        if let Some(name) = env.get_utf8("DB_CONNECTION")? {
+            database.default = name.into();
+        }
+        database.apply_env(env)?;
+        Ok(database)
+    }
+
+    /// 覆盖默认连接中由环境显式提供的设置。
+    pub fn apply_env(&mut self, env: &Environment) -> Result<&mut Self, ConfigError> {
+        let url = env.get_utf8("DATABASE_URL")?;
+        let max_connections = __read_section_env::<u32>(env, &["DB_MAX_CONNECTIONS"])?;
+        if max_connections == Some(0) {
+            return Err(super::typed::invalid(
+                "DB_MAX_CONNECTIONS",
+                "a positive integer",
+            ));
+        }
+        let sticky = __read_section_env::<bool>(env, &["DB_STICKY"])?;
+
+        match (self.connections.get_mut(&self.default), url) {
+            (Some(connection), Some(url)) => connection.source = Source::Url(url.into()),
+            (None, Some(url)) => {
+                self.add_connection(self.default.clone(), ConnectionConfig::new(url));
+            }
+            (_, None) => {}
+        }
+        if let Some(connection) = self.connections.get_mut(&self.default) {
+            if let Some(maximum) = max_connections {
+                connection.max_connections = maximum;
+            }
+            if let Some(sticky) = sticky {
+                connection.sticky = sticky;
+            }
+        }
+        Ok(self)
+    }
+
+    /// 添加连接，已有同名连接时替换其配置。
+    pub fn add_connection(
+        &mut self,
+        name: impl Into<String>,
+        connection: ConnectionConfig,
+    ) -> &mut Self {
+        self.connections.insert(name.into(), connection);
+        self
+    }
+}
 
 /// 数据库连接的来源。调试输出隐藏 URL 中的凭据。
 #[derive(Clone)]
@@ -132,6 +202,14 @@ impl fmt::Debug for ConnectionConfig {
             .field("max_lifetime", &self.max_lifetime)
             .field("sticky", &self.sticky)
             .finish()
+    }
+}
+
+impl Serialize for ConnectionConfig {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Value::try_from(self.clone())
+            .map_err(S::Error::custom)?
+            .serialize(serializer)
     }
 }
 

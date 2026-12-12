@@ -220,6 +220,10 @@ PostgreSQL 查詢結果可以將文字型別、列舉標籤、`citext`、`json` 
 
 `DB_POOLED=true` 或設定 `direct` 端點時，預設原生連線在集區端點使用無名陳述式。設定正數 `statement_cache_capacity`，或明確設定 `native_driver=true` 並沿用預設快取容量時，連線使用具名陳述式，須啟用 PgBouncer 的具名陳述式追蹤。設定 `emulate_prepares=true` 可採用 SQLx 模擬陳述式，設定 `native_driver=false` 可選擇 SQLx。快取容量為正數的 SQLx 集區預設使用模擬。兩項同時設為 `true` 會回傳設定錯誤。讓應用程式和伺服器的 `search_path` 保持一致，遷移使用直連端點。
 
+#### 定義資料庫設定區段 {#typed-database-configuration-section}
+
+應用程式可在 `#[openrust::config::section(key = "database")]` 函式中回傳 `Database`，並透過 `add_connection` 新增具名連線。`Database::from_env` 從 `DB_CONNECTION` 讀取預設連線名稱，變數缺少時使用 `postgres`。新增連線後呼叫 `apply_env`，即可用 `DATABASE_URL`、`DB_MAX_CONNECTIONS` 和 `DB_STICKY` 覆寫預設連線的對應設定。
+
 #### 連線池逾時和工作階段初始化 {#database-pool-timeouts-and-initialization}
 
 SQLite、PostgreSQL、MySQL 和 MariaDB 可透過 `ConnectionConfig` 的 `acquire_timeout`、`idle_timeout` 和 `max_lifetime` 設定時長，例如 `Duration::from_millis(250)`。取得逾時涵蓋等待連線和建立工作階段。將 `idle_timeout` 或 `max_lifetime` 欄位設為 `None` 可關閉對應限制。

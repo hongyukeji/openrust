@@ -429,6 +429,12 @@ WSL2 Linux x86_64、Rust 1.95.0。通过守卫构建 `cargo test --locked --offl
 
 实现及验收提交 `6024f84388b777168e3c0f6427cbc8c58b552f55` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 类型化数据库配置段
+
+以 OpenRust `a130bb6ba` 为基点。新增 `Database`、`from_env`、`add_connection` 和 `apply_env`，由现有 `config::section` 入口加载。采用本地配置段约定，通过 `Result<_, ConfigError>` 报告环境变量解析错误。配置段默认连接名为 `postgres`。环境变量在变更配置前集中校验，`DATABASE_URL` 可创建默认连接或替换其来源，`DB_MAX_CONNECTIONS`、`DB_STICKY` 更新默认连接的各自字段。旧版 `origin/v0.x` 使用 `DatabaseConfig` 和 `DatabaseInstanceConfig`。读写端点、时间精度、云服务 URL 规范化及骨架接入另行跟踪。 [固定上游连接配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/database.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p openrust-framework --test config_section_replacement`，3 项通过。实际 HTTP 路由查询默认 SQLite 和独立具名库，验证设置覆盖范围、URL 指定的文件和会话初始化。Artisan `config:show database` 读取同一配置段。失败路径验证默认连接缺失时仍校验环境变量，并核对配置未部分变更。另通过 `database_sql` 的 18 项 SQLite 回归，以及三语文档站构建、内容检查和六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-section-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

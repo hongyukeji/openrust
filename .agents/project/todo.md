@@ -102,7 +102,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **PostgreSQL 类型化连接选项**。已实测两种驱动的 TCP 双向 TLS、启动参数、拒绝路径和显式 Unix 套接字，以及使用客户端证书的 Artisan 快照导出和恢复。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-类型化连接选项)
 - [x] **MySQL 和 MariaDB 类型化连接选项**。已实测原生及 SQLx 的双向 TLS、字符集、预备语句缓存、Artisan 建库和快照恢复，以及关闭 TLS 后的回退、拒绝和显式 Unix 套接字。 [验收记录](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-类型化连接选项)
 - [x] **类型化连接池时长与会话初始化**。已实测亚秒级连接获取时限、连接替换、初始化顺序和实际 HTTP 与 Artisan。 [验收记录](audits/laravel-rust-v030-delta.md#类型化连接池时长与会话初始化)
-- [ ] **统一数据库配置段和端点**。继续对齐 `Database`、`Endpoint`、`Host`、默认连接的环境变量覆盖和时间精度，补齐实际读写及 Schema 消费者。
+- [x] **类型化数据库配置段**。实测 `Database` 配置段、具名连接、`DATABASE_URL`、`DB_MAX_CONNECTIONS` 和 `DB_STICKY`。 [验收记录](audits/laravel-rust-v030-delta.md#类型化数据库配置段)
+- [ ] **统一数据库读写端点和时间精度**。继续对齐 `Endpoint`、`Host`、`DB_READ_HOSTS`、`DB_WRITE_URL`、`DB_TIME_PRECISION` 和云服务 URL 规范化，补齐实际读写及 Schema 消费者。
 - [x] **PostgreSQL 预备语句配置优先级**。真实 PostgreSQL 核对 URL 配置、具名缓存、原生无名执行和模拟语句，PgBouncer 回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-预备语句配置优先级)
 - [x] **PostgreSQL 多义绑定和 MariaDB 空向量**。PostgreSQL 实测枚举、citext、CHAR、JSON、JSONB 和向量。MariaDB 实测具体值与 NULL 共用预备语句。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-多义绑定和-mariadb-空向量)
 - [x] **PostgreSQL 查询模板的 UUID 和 INET 字符串绑定**。普通 SQLx 与无缓存原生连接已通过实际查询、事务游标、NULL 和无效地址验收。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-uuid-和-inet-字符串绑定)
