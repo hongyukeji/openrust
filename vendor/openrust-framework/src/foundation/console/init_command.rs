@@ -987,7 +987,7 @@ fn validate_choices(env: &BTreeMap<String, String>) -> Result<(), ConsoleError> 
         (
             "DB_CONNECTION",
             "sqlite",
-            &["sqlite", "mysql", "mariadb", "pgsql"][..],
+            &["sqlite", "mysql", "mariadb", "pgsql", "postgres"][..],
         ),
         (
             "CACHE_STORE",
@@ -1126,6 +1126,35 @@ async fn verify_connections(
     use sqlx::Connection as _;
     let driver = value(env, "DB_CONNECTION", "sqlite");
     let query = async {
+        if env.get("DATABASE_URL").is_some_and(|url| !url.is_empty()) {
+            let environment = env
+                .iter()
+                .map(|(key, value)| (key.as_str(), value.as_str()))
+                .collect();
+            let mut database =
+                crate::config::database::Database::from_env(&environment).map_err(|_| ())?;
+            let settings = database.connections.remove(&database.default).ok_or(())?;
+            let config = serde_json::Value::try_from(settings).map_err(|_| ())?;
+            let connection = crate::database::connectors::ConnectionFactory
+                .make(&database.default, config, root)
+                .map_err(|_| ())?;
+            connection.use_write_connection_when_reading(true);
+            if full {
+                if connection.get_driver_name() != "mysql" {
+                    return Err(());
+                }
+                let selected = connection
+                    .scalar("SELECT DATABASE()", &[])
+                    .await
+                    .map_err(|_| ())?;
+                return match selected {
+                    crate::database::Value::Text(name) => Ok(Some(name)),
+                    _ => Err(()),
+                };
+            }
+            connection.scalar("SELECT 1", &[]).await.map_err(|_| ())?;
+            return Ok(None);
+        }
         let mut selected_database = None;
         match driver {
             "mysql" | "mariadb" => {
@@ -1164,7 +1193,7 @@ async fn verify_connections(
                 }
                 c.close().await.map_err(|_| ())?;
             }
-            "pgsql" => {
+            "pgsql" | "postgres" => {
                 let port = value(env, "DB_PORT", "5432")
                     .parse::<u16>()
                     .map_err(|_| ())?;

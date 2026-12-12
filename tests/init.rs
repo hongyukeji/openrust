@@ -107,6 +107,27 @@ fn init_connection_failure_preserves_existing_configuration() {
 }
 
 #[test]
+fn init_checks_the_process_database_url_before_mutating_source() {
+    let root = project();
+    let original = "APP_ENV=local\nAPP_KEY=01234567890123456789012345678901\nDB_CONNECTION=sqlite\nDB_URL=sqlite:legacy.sqlite\n";
+    fs::write(root.path().join(".env"), original).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_main"))
+        .args(["artisan", "init", "--no-interaction", "--without-migration"])
+        .env("APP_BASE_PATH", root.path())
+        .env("DATABASE_URL", "sqlite:missing.sqlite?mode=ro")
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Database connection"));
+    assert_eq!(
+        fs::read_to_string(root.path().join(".env")).unwrap(),
+        original
+    );
+    assert!(!root.path().join("legacy.sqlite").exists());
+    assert!(!root.path().join("routes/api.rs").exists());
+}
+
+#[test]
 fn init_validates_project_and_exposes_help() {
     let root = project();
     fs::write(root.path().join("Cargo.toml"), "[broken").unwrap();

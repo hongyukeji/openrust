@@ -2,6 +2,8 @@
 
 ## 配置
 
+应用骨架从 `DATABASE_URL` 读取默认连接地址。两个变量都已设置时，默认连接优先使用 `DATABASE_URL`。现有配置可继续使用 `DB_URL`。默认连接也读取 `DB_MAX_CONNECTIONS`、`DB_TIME_PRECISION`、`DB_STICKY`、`DB_READ_HOSTS` 和 `DB_WRITE_URL`。用 `DB_CONNECTION` 选择具名连接。未设置时，非空 `DATABASE_URL` 使用 `postgres` 作为连接名，无 URL 的应用使用 SQLite。
+
 未设置 `DB_DATABASE` 时，MySQL、MariaDB、PostgreSQL 和 SQL Server 从应用名称派生默认库名。配置中的 `database_name` 方法复用 ASCII 转写，将字母转为小写，并将连续空格或特殊字符合并为下划线。去掉开头的数字及下划线，例如 `123 Store` 转为 `store`；结果为空时返回配置错误，提示显式设置 `DB_DATABASE`。显式 `DB_DATABASE` 或非空 `DB_URL` 优先于默认库名派生。结果最多保留 63 个 ASCII 字节，并移除尾部下划线。例如，`ExampleStore` 转为 `examplestore`，`My Shop-V2` 转为 `my_shop_v2`。显式 `DB_DATABASE` 原样使用。SQLite 继续使用文件路径默认值。连接前创建对应数据库，已有数据库可用 `DB_DATABASE` 明确指定。
 
 应用从 `config/database.rs` 读取数据库配置，默认连接为 `sqlite`。请先创建 `database/database.sqlite`，也可设定 `DB_DATABASE=:memory:` 使用临时数据库。相对 SQLite 路径以应用根目录为基准。内存库使用单个物理连接，默认使用私有缓存，可在 URL 中显式启用共享缓存。

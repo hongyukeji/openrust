@@ -2,7 +2,7 @@ use std::{fs, path::Path};
 
 use openrust::contracts::config::Repository as _;
 use openrust::{
-    config::{ConfigError, Value},
+    config::{ConfigError, Environment, Value},
     foundation::bootstrap::{LoadConfiguration, LoadEnvironmentVariables},
 };
 use serde_json::json;
@@ -12,6 +12,60 @@ mod app;
 
 #[path = "../config/mod.rs"]
 mod config;
+
+#[test]
+fn application_database_environment_configures_only_the_default_connection() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let env = [
+        ("DB_CONNECTION", "sqlite"),
+        ("DB_URL", "sqlite:legacy.sqlite"),
+        ("DATABASE_URL", "sqlite:primary.sqlite"),
+        ("DB_MAX_CONNECTIONS", "3"),
+        ("DB_TIME_PRECISION", "2"),
+        ("DB_STICKY", "false"),
+        ("DB_READ_HOSTS", "sqlite://reader.sqlite"),
+        ("DB_WRITE_URL", "sqlite:writer.sqlite"),
+        ("DB_PREFIX", "test_"),
+    ]
+    .into_iter()
+    .collect();
+    let values = config::load(root, &env).unwrap();
+    let database = &values["database"];
+    assert_eq!(database["default"], "sqlite");
+    let primary = &database["connections"]["sqlite"];
+    assert_eq!(primary["url"], "sqlite:primary.sqlite");
+    assert_eq!(primary["max_connections"], 3);
+    assert_eq!(primary["time_precision"], 2);
+    assert_eq!(primary["sticky"], false);
+    assert_eq!(primary["prefix"], "test_");
+    assert!(primary.get("read").is_some() && primary.get("write").is_some());
+    assert_eq!(
+        database["connections"]["mysql"]["url"],
+        "sqlite:legacy.sqlite"
+    );
+    assert!(database["connections"]["mysql"].get("read").is_none());
+    assert_eq!(database["migrations"]["table"], "migrations");
+
+    let env: Environment = [("DATABASE_URL", "postgres://postgres@localhost/app")]
+        .into_iter()
+        .collect();
+    let values = config::load(root, &env).unwrap();
+    assert_eq!(values["database"]["default"], "postgres");
+    assert_eq!(
+        values["database"]["connections"]["postgres"]["driver"],
+        "pgsql"
+    );
+    assert_eq!(
+        values["database"]["connections"]["postgres"]["url"],
+        "postgres://postgres@localhost/app"
+    );
+
+    let env = [("DB_TIME_PRECISION", "7")].into_iter().collect();
+    assert!(matches!(
+        config::load(root, &env),
+        Err(ConfigError::InvalidType { key, .. }) if key == "DB_TIME_PRECISION"
+    ));
+}
 
 #[test]
 fn application_configuration_loads_all_sections_and_typed_overrides() {

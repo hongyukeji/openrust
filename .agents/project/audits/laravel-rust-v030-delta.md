@@ -477,6 +477,12 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 实现及验收提交 `2c69de31d160c44741dff32266f7af3ce63d324a` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 骨架数据库连接环境
+
+以 OpenRust `5cc23032b` 为基点，根应用复用 `Database::apply_env`，`DATABASE_URL` 覆盖默认连接的地址，已有 `DB_URL` 继续为各声明连接提供基本 URL。默认连接读取池上限、时间精度、sticky 和读写端点，并保留骨架中的驱动配置。显式 `DB_CONNECTION` 优先，非空 `DATABASE_URL` 可按上游默认选择 `postgres`，未设置新地址的本地骨架仍默认 SQLite。安装器读取进程注入的 URL，并用框架连接预检写库。 [固定骨架环境样例](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/.env.example) · [固定框架配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/database.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0，根应用默认 feature，`Cargo.lock` SHA-256 为 `c3f53b0b1ad8e0e36c5b19886e720ef2a43f5f42058d714d41baa0260d6c2552`。构建守卫执行 `cargo test --locked --offline -p openrust --test configuration --test init` 的两个套件。配置四项通过。安装器 19 项通过，包含进程 URL 覆盖与失败时保留源文件。空 `API_PREFIX` 的启动路由冲突使一项原有预检回归失败，继续单独跟踪。SQLite、Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 均使用独立程序通过 `route:list`、迁移、迁移状态、无效连接预检和 HTTP 数据库会话。三语站点构建和 12 项页面检查通过。品牌扫描涉及文件无发现，全仓仍报告 64 处既有告警。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/skeleton-database-v030-`。实际托管平台及完整发布组合归 REL-V01。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

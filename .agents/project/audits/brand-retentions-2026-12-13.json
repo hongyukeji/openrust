@@ -2,7 +2,7 @@
   "retained": [
     {
       "file": "vendor/openrust-framework/src/config/database.rs",
-      "text": "if env.get(\"LARAVEL_CLOUD\") == Some(\"true\") {",
+      "text": "pub(crate) const CLOUD_ENV: &str = \"LARAVEL_CLOUD\";",
       "reason": "固定上游的托管平台环境标识，保留原名供数据库连接配置使用"
     },
     {

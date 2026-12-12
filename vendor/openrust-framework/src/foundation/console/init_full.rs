@@ -86,26 +86,27 @@ pub(super) fn process_overrides(
     let mut overrides = BTreeMap::new();
     for (key, value) in std::env::vars_os() {
         let Some(key) = key.to_str() else { continue };
-        if ![
-            "APP_",
-            "API_",
-            "DB_",
-            "REDIS_",
-            "CACHE_",
-            "SESSION_",
-            "QUEUE_",
-            "MAIL_",
-            "SMS_",
-            "USER_",
-            "REVERB_",
-            "BROADCAST_",
-            "PASSPORT_",
-            "FORTIFY_",
-            "HORIZON_",
-            "FILESYSTEM_",
-        ]
-        .iter()
-        .any(|prefix| key.starts_with(prefix))
+        if !matches!(key, "DATABASE_URL" | crate::config::database::CLOUD_ENV)
+            && ![
+                "APP_",
+                "API_",
+                "DB_",
+                "REDIS_",
+                "CACHE_",
+                "SESSION_",
+                "QUEUE_",
+                "MAIL_",
+                "SMS_",
+                "USER_",
+                "REVERB_",
+                "BROADCAST_",
+                "PASSPORT_",
+                "FORTIFY_",
+                "HORIZON_",
+                "FILESYSTEM_",
+            ]
+            .iter()
+            .any(|prefix| key.starts_with(prefix))
         {
             continue;
         }
@@ -129,9 +130,12 @@ pub(super) fn require_connections(values: &BTreeMap<String, String>) -> Result<(
             && !value.eq_ignore_ascii_case("null")
             && !value.eq_ignore_ascii_case("(null)")
     };
-    if !(present("DB_URL") || (present("DB_DATABASE") && present("DB_USERNAME"))) {
+    if !(present("DATABASE_URL")
+        || present("DB_URL")
+        || (present("DB_DATABASE") && present("DB_USERNAME")))
+    {
         return Err(ConsoleError::new(
-            "请提供现有 MySQL 库的 DB_URL，或配置 DB_DATABASE 和 DB_USERNAME",
+            "请提供现有 MySQL 库的 DATABASE_URL 或 DB_URL，或配置 DB_DATABASE 和 DB_USERNAME",
         ));
     }
     if !present("REDIS_URL") && !present("REDIS_HOST") {

@@ -17,6 +17,8 @@ use crate::time::{ExactDuration, ZonedDateTimeArithmetic};
 
 use super::{__read_section_env, ConfigError, Environment};
 
+pub(crate) const CLOUD_ENV: &str = "LARAVEL_CLOUD";
+
 /// 应用的默认数据库和具名连接配置。
 #[derive(Clone, Debug, Serialize)]
 pub struct Database {
@@ -47,7 +49,7 @@ impl Database {
     /// 覆盖默认连接中由环境显式提供的设置。
     pub fn apply_env(&mut self, env: &Environment) -> Result<&mut Self, ConfigError> {
         let url = env.get_utf8("DATABASE_URL")?.map(|url| {
-            if env.get("LARAVEL_CLOUD") == Some("true") {
+            if env.get(CLOUD_ENV) == Some("true") {
                 normalize_cloud_credentials(url)
             } else {
                 Cow::Borrowed(url)

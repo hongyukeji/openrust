@@ -1,6 +1,9 @@
 use std::path::Path;
 
-use openrust::config::{ConfigError, Environment, Value};
+use openrust::config::{
+    ConfigError, Environment, Value,
+    database::{ConnectionConfig, Database},
+};
 use openrust::support::Str;
 use serde_json::json;
 
@@ -13,12 +16,26 @@ pub(super) fn load(
 ) -> Result<Value, ConfigError> {
     let sqlite = base_path.join("database/database.sqlite");
     let url = get(env, "DB_URL", Value::Null)?;
+    let database_url = env.get_utf8("DATABASE_URL")?;
+    let default = env.get_utf8("DB_CONNECTION")?.unwrap_or_else(|| {
+        if database_url.is_some_and(|url| !url.is_empty()) {
+            "postgres"
+        } else {
+            "sqlite"
+        }
+    });
     let mask_bindings = get(env, "DB_MASK_BINDINGS", false)?;
     let database = match env.get_utf8("DB_DATABASE")? {
         Some(database) => json!(database),
         None => match database_name(app_name) {
             Ok(database) => json!(database),
-            Err(_) if url.as_str().is_some_and(|url| !url.is_empty()) => Value::Null,
+            Err(_)
+                if database_url
+                    .or(url.as_str())
+                    .is_some_and(|url| !url.is_empty()) =>
+            {
+                Value::Null
+            }
             Err(error) => return Err(error),
         },
     };
@@ -45,16 +62,16 @@ pub(super) fn load(
     .map(|(key, value)| (key.to_owned(), value))
     .collect::<serde_json::Map<_, _>>();
 
-    Ok(json!({
+    let mut config = json!({
         /*
         |--------------------------------------------------------------------------
         | 默认数据库连接
         |--------------------------------------------------------------------------
         |
-        | DB_CONNECTION 选择下方连接。DB_URL 可提供连接地址，DB_PREFIX 设置表名前缀。
+        | DB_CONNECTION 选择连接。DATABASE_URL 覆盖默认连接，DB_PREFIX 设置表前缀。
         |
         */
-        "default": get(env, "DB_CONNECTION", "sqlite")?,
+        "default": default,
 
         /*
         |--------------------------------------------------------------------------
@@ -144,7 +161,42 @@ pub(super) fn load(
             "default": redis_connection(env, "REDIS_DB", 0)?,
             "cache": redis_connection(env, "REDIS_CACHE_DB", get(env, "REDIS_DB", 0)?)?,
         },
-    }))
+    });
+    let connections = config["connections"].as_object_mut().unwrap();
+    if default == "postgres" {
+        connections.insert(default.into(), connections["pgsql"].clone());
+    }
+    let mut typed = Database {
+        default: default.into(),
+        ..Database::default()
+    };
+    if connections.contains_key(default) {
+        // 复用框架的默认连接环境配置。驱动及应用专用选项由骨架提供。
+        typed.add_connection(default, ConnectionConfig::new(""));
+    }
+    typed.apply_env(env)?;
+    if let Some(connection) = typed.connections.remove(default) {
+        let mut overrides = Value::try_from(connection)?;
+        if let Some(connection) = connections.get_mut(default) {
+            if database_url.is_some() {
+                connection["url"] = overrides["url"].take();
+            }
+            for key in [
+                "max_connections",
+                "time_precision",
+                "sticky",
+                "read",
+                "write",
+            ] {
+                if let Some(value) = overrides.get_mut(key) {
+                    connection[key] = value.take();
+                }
+            }
+        } else {
+            connections.insert(default.into(), overrides);
+        }
+    }
+    Ok(config)
 }
 
 /*

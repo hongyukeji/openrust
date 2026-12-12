@@ -40,6 +40,8 @@ MySQL 和 MariaDB 的 TCP 连接默认使用 `mysql_async`，适用于 Artisan �
 
 准备新的检出目录，对照当前的 `.env.example` 逐项迁移应用设置。按现有启动结构接入应用路由、Provider 和配置。将 `APP_SERVER_HOST` 迁移为 `APP_HOST`，将 `SERVER_PORT` 迁移为 `APP_PORT`，并核对公开的 `APP_URL`。重新构建并部署 `main`。源码命令使用 `./artisan`，部署后使用 `./main artisan`。 [应用生命周期](../architecture-concepts/lifecycle.md)
 
+升级后的应用可用 `DATABASE_URL` 配置默认数据库。更新部署环境中冲突的 `DB_URL`，迁移前用 Artisan 核对所选连接。 [配置](../database/getting-started.md)
+
 ## 保留应用数据
 
 备份数据库和持久化存储。现有数据依赖生产密钥时保留该密钥。用旧环境的副本验证加密数据、Cookie 和会话。对照当前迁移核对数据库结构和迁移账本，在副本先执行迁移及应用自己的数据转换。 [迁移](../database/migrations.md) · [加密](../security/encryption.md)

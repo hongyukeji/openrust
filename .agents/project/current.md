@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，根骨架及安装器已使用 `DATABASE_URL`，同时接入类型化默认连接设置。SQLite、Docker PostgreSQL、MySQL 和 MariaDB 已通过独立 Artisan 迁移、无效连接预检和真实 HTTP 数据库会话。安装器仍有一项空 API 前缀的报错顺序回归。 [骨架数据库验收](audits/laravel-rust-v030-delta.md#骨架数据库连接环境)
+
 2026-12-13，类型化数据库配置已支持托管环境的 URL 凭据编码，并通过三种 Docker 数据库的原生和 SQLx HTTP 认证回归。根应用骨架接入与实际云平台发布验收继续跟踪。 [托管数据库 URL 验收](audits/laravel-rust-v030-delta.md#托管数据库-url-凭据)
 
 2026-12-13，MySQL 和 MariaDB 的查询构造器与模型保存已对齐生成主键表示，原生与 SQLx 的完整模型回归均已通过。下一段核对托管数据库 URL、应用骨架入口和驱动专用绑定。 [生成主键验收](audits/laravel-rust-v030-delta.md#mysql-与-mariadb-的生成主键)

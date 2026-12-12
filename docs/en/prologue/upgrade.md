@@ -40,6 +40,8 @@ The database facade now exposes `Db::default_connection()` and `Db::connection(S
 
 Prepare a new checkout and compare its `.env.example` with the application's settings. Move the application's route, provider and configuration code into the current bootstrap layout. Map `APP_SERVER_HOST` to `APP_HOST` and `SERVER_PORT` to `APP_PORT`, and check the public `APP_URL`. Build and deploy the new `main` executable. Source commands run through `./artisan`, and deployed commands run through `./main artisan`. [Application lifecycle](../architecture-concepts/lifecycle.md)
 
+Set `DATABASE_URL` in the upgraded application to configure the default database. Update any conflicting `DB_URL` in the deployment environment and verify the selected connection with Artisan before migrating. [Configuration](../database/getting-started.md)
+
 ## Preserve application state
 
 Back up the database and persistent storage. Keep the production application key when existing data depends on it. Validate encrypted data, cookies and sessions using a copy of the old environment. Verify the database schema and migration ledger against the current migrations before running them on production data. Run migrations and application-specific data conversions against the copy first. [Migrations](../database/migrations.md) · [Encryption](../security/encryption.md)
