@@ -427,6 +427,8 @@ WSL2 Linux x86_64、Rust 1.95.0，通过守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。通过守卫构建 `cargo test --locked --offline -p openrust-framework --test database_pool_health --test database_sql --no-run`。SQLite 原生与 SQLx 各 4 项通过，验证连接获取超时、语句顺序和达到寿命后替换连接并重建会话状态。Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 分别运行原生与 SQLx 初始化测试，共 6 次通过。数据库会话观察确认初始化实际执行并占用获取时限。SQLite 数据库消费回归 18 项通过，包含真实 HTTP 与 Artisan。三语文档构建、内容检查及六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/connection-config-v030-`。
 
+实现及验收提交 `6024f84388b777168e3c0f6427cbc8c58b552f55` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
