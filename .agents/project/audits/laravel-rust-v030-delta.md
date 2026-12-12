@@ -387,6 +387,8 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust-fra
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_seeding --test database_testing --test database_typed_cursor_observation --test database_typed_eager --test testing_sqlite_slots --test database_neutral_json --test database_query_template --test database_typed_query --test database_raw_expression --no-run`。SQLite 15 项、Docker MySQL 8.4.13 五项、Docker PostgreSQL 18.7 六项实际通过，覆盖实际 HTTP、Artisan、连接作用域、显式租约、游标、查询模板以及 JSON 编码错误后的事务查询。`database_typed_eager` 完成编译。三语站点构建和两种部署前缀的 12 项页面检查通过。记录位于 `target/tmp/rel-v01-wsl/lr02-route-stack/database-facade-v030-`。
 
+实现提交 `76d6138b8cbcb4f0ce1f79844c8cb6ca968f252a` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
