@@ -403,6 +403,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。通过守卫构建 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_query_template --no-run`。Docker PostgreSQL 18.7 的应用配置消费者经原生和 SQLx 两种连接完成双向 TLS，实际读取应用名、语句超时、搜索路径和服务端记录的客户端证书。缺私钥、缺客户端证书和服务器名称不匹配均被拒绝。同版本独立实例通过 HTTP、Artisan、URL 预备选项及 SQLx 数组三项回归。SQLite 18 项通过。快照客户端参数单测通过，带客户端证书的实际快照及 Unix 套接字仍待验。三语站点构建和两个部署前缀的 12 项页面检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-typed-config-v030-`。
 
+实现提交 `06b4a91c762d4ed839ff300200a75409de31171f` 已推送到 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
