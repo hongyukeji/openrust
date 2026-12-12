@@ -443,6 +443,8 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p
 
 WSL2 Linux x86_64、Rust 1.95.0。守卫执行 `cargo test --locked --offline -p openrust-framework --test config_section_replacement --test database_sql --no-run`。SQLite 配置段 4 项和数据库回归 18 项通过，通过真实 HTTP 获取两个角色的文件路径，并通过 Artisan 读取端点配置。Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 分别通过端点集成测试，覆盖原生、SQLx、事务、不可达候选及仅读库失败时的行为。PostgreSQL 双向 TLS 快照套件 3 项通过，覆盖备选写库配置下的 SQL 和自定义归档恢复。三语文档构建及六项浏览器检查通过。SQL Server 独立验收继续跟踪。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-endpoint-v030-`。
 
+实现及验收提交 `6232dbb7f02eb8e3138748b2128135154eeff7fb` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
