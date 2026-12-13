@@ -45,6 +45,8 @@
 
 - WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework -p openrust --test time_travel --test application_prelude --test request_date_clock`，14 项通过。实际 HTTP 覆盖普通日期上下限、芝加哥时区下无法表示的差值、时长的正负越界及 `Moment` 转换。已有 Blade、Artisan、队列延迟转换和请求时钟消费者通过回归。三语站点构建及两种部署前缀的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/date-range-tests-final.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/date-range-v030-docs.log`。macOS 本机与 REL-V01 复验保持开放。
 
+- 2026-12-14，交付提交 `1fa0798a435def0ad688066c3f624b4302fcfc58` 已推送，`git ls-remote --exit-code origin refs/heads/master` 返回同一提交。
+
 ### 应用原生时间位移
 
 - 从 `4c3a3944445d4725464e1890f5e2b836d78eba65` 接续。`Application` 接入 `travel`、`travel_to`、`freeze_time`、`freeze_second` 和 `travel_back`，应用创建时初始化共享时钟，TestApp 获取同一实例。原生入口在 UTC 计算日历位移并检查固定上游的时间范围。 [固定应用接口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/testing.rs)
