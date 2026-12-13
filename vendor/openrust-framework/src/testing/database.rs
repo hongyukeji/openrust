@@ -23,7 +23,7 @@ use crate::{
 };
 
 use super::{
-    RefreshDatabase, TestApp, TestCommand,
+    RefreshDatabase, TestApp, TestCommandResult,
     database_migrations::{finish_database_work, fresh_migration_arguments},
 };
 
@@ -47,7 +47,7 @@ pub struct RefreshDatabaseOptions {
 pub(super) enum RefreshState {
     Preparing(
         RefreshDatabaseOptions,
-        tokio::task::JoinHandle<DatabaseResult<TestCommand>>,
+        tokio::task::JoinHandle<DatabaseResult<TestCommandResult>>,
     ),
     Ready(RefreshDatabaseOptions),
 }

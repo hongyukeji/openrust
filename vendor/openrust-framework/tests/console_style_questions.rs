@@ -251,6 +251,7 @@ async fn real_http_style_helpers_and_runtime_failure_recovery() {
     }
     let root = tempfile::tempdir().unwrap();
     let app = Application::configure(root.path().into())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_routing(
             Routing::default()
                 .commands(register_style_question_helpers)

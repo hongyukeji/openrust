@@ -11,10 +11,10 @@ use tokio::task::JoinHandle;
 
 use crate::database::{Connection, DatabaseFuture, DatabaseResult, test_transaction};
 
-use super::{TestApp, TestCommand};
+use super::{TestApp, TestCommandResult};
 
 pub(super) type TestResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
-type MigrationTask = JoinHandle<DatabaseResult<TestCommand>>;
+type MigrationTask = JoinHandle<DatabaseResult<TestCommandResult>>;
 
 /// Options for rebuilding the managed test schema before a migration test.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -157,7 +157,7 @@ pub(super) fn migration_arguments(command: &str, connection: &Connection) -> Vec
     ]
 }
 
-pub(super) fn migration_command_result(command: &str, result: TestCommand) -> TestResult<()> {
+pub(super) fn migration_command_result(command: &str, result: TestCommandResult) -> TestResult<()> {
     if result.status == 0 {
         return Ok(());
     }

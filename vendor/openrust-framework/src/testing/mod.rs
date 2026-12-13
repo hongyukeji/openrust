@@ -44,7 +44,7 @@ mod workflow;
 pub use crate::queue::test_run::{RunsJobs, TestCallback, TestJob, TestJobResult};
 pub use app::{ResponseCaptureOptions, TestApp};
 pub use assertable_json::AssertableJson;
-pub use command::{MakesConsoleRequests, TestCommand};
+pub use command::{MakesConsoleRequests, TestCommand, TestCommandResult};
 pub use database::RefreshDatabaseOptions;
 pub use database_assertions::{DatabaseAssertion, InteractsWithDatabase};
 pub use database_migrations::DatabaseMigrationsOptions;
@@ -130,7 +130,7 @@ pub use parallel::{
 pub mod prelude {
     pub use super::{
         InteractsWithDatabase, MakesConsoleRequests, MakesHttpRequests, RunsJobs, RunsWorkflows,
-        TestApp, TestCommand, TestRequest, TestResponse,
+        TestApp, TestCommand, TestCommandResult, TestRequest, TestResponse,
     };
     pub use crate::prelude::*;
     pub use crate::queue::Job as _;

@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-14，Artisan 测试命令接受交互应答和测试信号。显式结果类型改为 `TestCommandResult`，三语升级指南已同步。 [Artisan 交互测试](audits/00-02/lr-01-macos-skeleton.md#artisan-交互测试)
+
 2026-12-14，测试 Prelude 提供 `Application` 数据库断言和具名写连接选择，复用现有测试事务。Artisan 交互提示与信号继续核对。 [数据库断言验收](audits/00-02/lr-01-macos-skeleton.md#测试-prelude-的数据库断言)
 
 2026-12-14，测试 Prelude 导入 `MakesConsoleRequests`，支持从应用调用实际 Artisan，捕获退出状态和输出。后续核对交互测试入口与数据库测试 trait。 [测试 Prelude 的 Artisan 调用](audits/00-02/lr-01-macos-skeleton.md#测试-prelude-的-artisan-调用)

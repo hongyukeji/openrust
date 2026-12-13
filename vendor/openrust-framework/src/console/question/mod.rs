@@ -363,7 +363,7 @@ impl Question {
         }
         self
     }
-    async fn default_answer(&self) -> Result<Value, ConsoleError> {
+    pub(super) async fn default_answer(&self) -> Result<Value, ConsoleError> {
         let default = self.default.clone().unwrap_or(Value::Null);
         if default.is_null() {
             return Ok(default);
@@ -374,6 +374,69 @@ impl Question {
             Ok(choice.unchecked_default(default, self.trimmable))
         } else {
             Ok(default)
+        }
+    }
+
+    pub(super) async fn answer_for_test(
+        &self,
+        answer: super::testing::Answer,
+    ) -> Result<Value, ConsoleError> {
+        use super::testing::Answer;
+        let value = match answer {
+            Answer::Text(value) => self.answer_from_text(value),
+            Answer::Password(mut value) => self.answer_from_text(std::mem::take(&mut *value)),
+            Answer::Confirmation(value) => Value::Bool(value),
+            Answer::Choice(value) => return self.answer_scripted_choices(&[value]).await,
+            Answer::Multiple(values) => return self.answer_scripted_choices(&values).await,
+        };
+        self.validate_answer(value).await
+    }
+
+    async fn answer_scripted_choices(&self, values: &[Value]) -> Result<Value, ConsoleError> {
+        let choice = self
+            .choice
+            .as_ref()
+            .ok_or_else(|| configuration("测试问题缺少选项"))?;
+        let entries = choice.scripted_answers(values)?;
+        if choice.default_validator && self.normalizer.is_none() {
+            if choice.multiple {
+                return Ok(Value::Array(
+                    entries
+                        .into_iter()
+                        .map(|entry| choice.scripted_result(entry))
+                        .collect(),
+                ));
+            }
+            return Ok(choice.scripted_result(entries[0]));
+        }
+        let keys = entries
+            .into_iter()
+            .map(|(key, _)| key.to_string())
+            .collect::<Vec<_>>();
+        self.validate_answer(Value::String(keys.join(","))).await
+    }
+
+    fn answer_from_text(&self, mut answer: String) -> Value {
+        if self.trimmable {
+            answer = answer
+                .trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b'])
+                .to_owned();
+        }
+        if answer.is_empty() {
+            self.default.clone().unwrap_or(Value::Null)
+        } else {
+            Value::String(answer)
+        }
+    }
+
+    async fn validate_answer(&self, answer: Value) -> Result<Value, ConsoleError> {
+        let answer = match &self.normalizer {
+            Some(normalizer) => normalizer.call(answer).await?,
+            None => answer,
+        };
+        match &self.validator {
+            Some(validator) => validator.call(answer).await,
+            None => Ok(answer),
         }
     }
 }
@@ -427,6 +490,9 @@ pub(super) async fn ask(
     lifecycle: bool,
     styled_output: bool,
 ) -> Result<Value, ConsoleError> {
+    if let Some(answer) = super::testing::scripted_answer(question).await {
+        return answer;
+    }
     if !style.question_input().is_interactive() {
         return question.default_answer().await;
     }
@@ -456,7 +522,7 @@ pub(super) async fn ask(
             }
         };
         drop(session);
-        let mut answer = match result {
+        let answer = match result {
             Ok(Some(answer)) => answer,
             Ok(None) => {
                 return exhausted(
@@ -479,31 +545,9 @@ pub(super) async fn ask(
         if question.hidden {
             style.writeln("", super::OutputOptions::default())?;
         }
-        if question.trimmable {
-            answer = answer
-                .trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b'])
-                .to_owned();
-        }
-        let answer = if answer.is_empty() {
-            question.default.clone().unwrap_or(Value::Null)
-        } else {
-            Value::String(answer)
-        };
-        let answer = if let Some(normalizer) = &question.normalizer {
-            normalizer.call(answer).await
-        } else {
-            Ok(answer)
-        };
-        let answer = match answer {
-            Ok(answer) => {
-                if let Some(validator) = &question.validator {
-                    validator.call(answer).await
-                } else {
-                    Ok(answer)
-                }
-            }
-            Err(error) => Err(error),
-        };
+        let answer = question
+            .validate_answer(question.answer_from_text(answer))
+            .await;
         match answer {
             Ok(answer) => {
                 if lifecycle && style.question_input().is_interactive() {

@@ -78,6 +78,35 @@ pub(super) struct ChoiceState {
     pub trimmable: Arc<AtomicBool>,
 }
 impl ChoiceState {
+    pub(super) fn scripted_answers(
+        &self,
+        values: &[Value],
+    ) -> Result<Vec<&(ChoiceKey, Value)>, ConsoleError> {
+        let mut selected = Vec::with_capacity(values.len());
+        for value in values {
+            let mut entries = self.entries.iter().filter(|(_, option)| option == value);
+            let entry = entries
+                .next()
+                .ok_or_else(|| ConsoleError::new("测试应答未匹配任何选项"))?;
+            if entries.next().is_some() {
+                return Err(ConsoleError::new("测试应答匹配多个选项"));
+            }
+            if selected.contains(&entry) {
+                return Err(ConsoleError::new("测试应答重复选择了同一个选项"));
+            }
+            selected.push(entry);
+        }
+        Ok(selected)
+    }
+
+    pub(super) fn scripted_result(&self, entry: &(ChoiceKey, Value)) -> Value {
+        if self.validator_associative {
+            Value::String(entry.0.to_string())
+        } else {
+            entry.1.clone()
+        }
+    }
+
     pub fn clone_for_question(&self) -> Self {
         let mut state = self.clone();
         state.trimmable = Arc::new(AtomicBool::new(self.trimmable.load(Ordering::Relaxed)));

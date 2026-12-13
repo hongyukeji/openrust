@@ -20,7 +20,7 @@ use crate::{
 };
 
 use super::{
-    FacadeSpy, TestCommand, TestResponse, database::RefreshState,
+    FacadeSpy, TestCommandResult, TestResponse, database::RefreshState,
     database_migrations::MigrationRun, database_truncation::TruncationState,
 };
 
@@ -160,7 +160,7 @@ impl TestApp {
     pub async fn artisan(
         &mut self,
         arguments: impl IntoIterator<Item = impl Into<OsString>>,
-    ) -> TestCommand {
+    ) -> TestCommandResult {
         match self.try_artisan(arguments).await {
             Ok(command) => command,
             Err(error) => std::panic::panic_any(error),
@@ -171,7 +171,7 @@ impl TestApp {
     pub async fn try_artisan(
         &mut self,
         arguments: impl IntoIterator<Item = impl Into<OsString>>,
-    ) -> Result<TestCommand, crate::contracts::debug::SharedException> {
+    ) -> Result<TestCommandResult, crate::contracts::debug::SharedException> {
         let arguments: Vec<_> = arguments.into_iter().map(Into::into).collect();
         super::command::try_run_artisan(self.app.share(), arguments).await
     }
@@ -181,7 +181,7 @@ impl TestApp {
         connection: Connection,
         muted: Vec<Connection>,
         arguments: Vec<OsString>,
-    ) -> JoinHandle<DatabaseResult<TestCommand>> {
+    ) -> JoinHandle<DatabaseResult<TestCommandResult>> {
         let app = self.app.share();
         tokio::spawn(test_events::without_connections(muted, async move {
             // Open the owned pool before Artisan can consider missing-database creation.
@@ -319,12 +319,13 @@ impl Drop for TestApp {
     }
 }
 
-pub(super) async fn run_artisan(app: Application, arguments: Vec<OsString>) -> TestCommand {
+pub(super) async fn run_artisan(app: Application, arguments: Vec<OsString>) -> TestCommandResult {
     let mut output = Output::default();
     let status = app.run_console(&arguments, &mut output).await;
-    TestCommand {
+    TestCommandResult {
         status,
         stdout: output.stdout,
         stderr: output.stderr,
+        questions: Vec::new(),
     }
 }

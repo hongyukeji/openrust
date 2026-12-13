@@ -27,6 +27,6 @@ Prelude 也导入 `DatabaseRules`。从 `openrust::validation` 导入 `Rule`，�
 
 ## 测试常用导入
 
-集成测试使用 `openrust::testing::prelude::*`，它包含应用常用导入，以及 `TestApp`、`TestResponse`、`TestCommand` 和 `json!`。对已配置的 `TestApp`，用 `app.get("/hello").await?` 发送请求，用 `app.artisan(["route:list"]).await` 调用 Artisan。
+集成测试使用 `openrust::testing::prelude::*`，它包含应用常用导入，以及 `TestApp`、`TestResponse`、`TestCommandResult` 和 `json!`。对已配置的 `TestApp`，用 `app.get("/hello").await?` 发送请求，用 `app.artisan(["route:list"]).await` 调用 Artisan。
 
-`MakesConsoleRequests` 为 `Application` 提供 `app.command("route:list --json").await` 和 `app.command_args(["route:list", "--json"]).await`。从 `TestApp` 可通过 `app.app()` 获取应用。字符串形式处理引号和转义，无需启动 Shell。需要原样传递带空格或引号的参数时，使用 `command_args`。两种方法都返回包含退出状态、标准输出和标准错误的 `TestCommand`。
+`MakesConsoleRequests` 为 `Application` 提供 `app.command("route:list --json").await` 和 `app.command_args(["route:list", "--json"]).await`。从 `TestApp` 可通过 `app.app()` 获取应用。字符串形式处理引号和转义，无需启动 Shell。需要原样传递带空格或引号的参数时，使用 `command_args`。两种方法都返回包含退出状态、标准输出和标准错误的 `TestCommandResult`。

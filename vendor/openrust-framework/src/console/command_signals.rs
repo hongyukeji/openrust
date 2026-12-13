@@ -1,4 +1,6 @@
 use std::{
+    cell::RefCell,
+    collections::VecDeque,
     future::{Future, poll_fn},
     io,
     sync::{Arc, Mutex},
@@ -28,6 +30,7 @@ pub enum CommandSignal {
 // 根命令轮询 OS 订阅，嵌套命令共享同一组订阅并拥有自己的注册作用域。
 tokio::task_local! {
     static CURRENT: Scope;
+    static SCRIPTED: RefCell<VecDeque<CommandSignal>>;
 }
 
 type Callback = Arc<dyn Fn(CommandSignal) + Send + Sync>;
@@ -42,7 +45,7 @@ type Registry = Arc<Mutex<Vec<Subscription>>>;
 
 struct Subscription {
     number: i32,
-    receiver: Receiver,
+    receiver: Option<Receiver>,
     handlers: Vec<Handler>,
 }
 
@@ -75,6 +78,7 @@ impl Scope {
             .map_err(ConsoleError::from_source)?;
         let mut subscriptions = self.registry.lock().expect("信号注册表未在回调中持锁");
         let mut additions = Vec::new();
+        let scripted = SCRIPTED.try_with(|_| ()).is_ok();
         for &(number, _) in &signals {
             if subscriptions
                 .iter()
@@ -83,7 +87,11 @@ impl Scope {
             {
                 additions.push(Subscription {
                     number,
-                    receiver: Receiver::new(number).map_err(ConsoleError::from_source)?,
+                    receiver: if scripted {
+                        None
+                    } else {
+                        Some(Receiver::new(number).map_err(ConsoleError::from_source)?)
+                    },
                     handlers: Vec::new(),
                 });
             }
@@ -152,21 +160,47 @@ pub(super) async fn scope<T>(future: impl Future<Output = T>) -> T {
     }
 }
 
+pub(crate) async fn script_signals<T>(
+    signals: Vec<CommandSignal>,
+    command: impl Future<Output = T>,
+) -> (T, Vec<CommandSignal>) {
+    SCRIPTED
+        .scope(RefCell::new(signals.into()), async {
+            let result = command.await;
+            let unmatched = SCRIPTED.with(|signals| signals.borrow_mut().drain(..).collect());
+            (result, unmatched)
+        })
+        .await
+}
+
 fn poll_event(registry: &Registry, cx: &mut Context<'_>) -> Poll<Event> {
     let mut subscriptions = registry.lock().expect("信号注册表未在回调中持锁");
+    if let Ok(event) = SCRIPTED.try_with(|signals| {
+        let mut signals = signals.borrow_mut();
+        let number = signals.front()?.number().ok()?;
+        let subscription = subscriptions.iter().find(|entry| entry.number == number)?;
+        signals.pop_front();
+        Some(callbacks(subscription))
+    }) {
+        return event.map_or(Poll::Pending, Poll::Ready);
+    }
     for subscription in subscriptions.iter_mut() {
-        if let Poll::Ready(Some(())) = subscription.receiver.poll_recv(cx) {
-            return Poll::Ready(
-                subscription
-                    .handlers
-                    .iter()
-                    .rev()
-                    .map(|handler| (handler.signal, handler.callback.clone()))
-                    .collect(),
-            );
+        if let Some(receiver) = &mut subscription.receiver
+            && let Poll::Ready(Some(())) = receiver.poll_recv(cx)
+        {
+            return Poll::Ready(callbacks(subscription));
         }
     }
     Poll::Pending
+}
+
+fn callbacks(subscription: &Subscription) -> Event {
+    subscription
+        .handlers
+        .iter()
+        .rev()
+        .map(|handler| (handler.signal, handler.callback.clone()))
+        .collect()
 }
 
 impl CommandSignal {

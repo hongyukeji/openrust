@@ -11,6 +11,7 @@ pub(crate) mod command_arguments;
 mod command_input;
 mod command_io;
 mod command_signals;
+pub(crate) use command_signals::script_signals;
 pub mod contracts;
 mod descriptor;
 pub mod events;
@@ -35,6 +36,7 @@ mod signature;
 mod table;
 pub(crate) mod task_command;
 mod terminal;
+pub(crate) mod testing;
 #[doc(hidden)]
 pub mod theme;
 mod tree;
