@@ -4,6 +4,8 @@
 
 ## Inertia 骨架静态检查
 
+- 修复及验收提交 `83450badf7f9c5b2e631e508f04072c69a164db6` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `324d39fa98b1eb50d2c3b78f167700f67eaa976c`。骨架检查允许首页控制器、HTTP 中间件和 Web 路由现有的 `cfg(feature = "inertia")`。根 Provider 和业务目录仍检查独立扩展 crate 引用及直接的 feature 条件装配。隔离副本在允许 Inertia 的文件中分别加入带空白的 Settings `cfg` 与 `cfg_attr`，两次均被拒绝。
 - WSL2 Linux x86_64、Rust 1.95.0 经构建守卫执行 `cargo test --locked --offline --no-default-features -p openrust --test application_skeleton --test starter_testing`，5 项通过。增加 `--features inertia --test welcome` 后 45 项通过。实际 HTTP 核对了 `INERTIA_HOME=false` 的 Blade 首页，以及 `true` 时使用当前资源版本访问 Welcome、Web 404 的 Error 组件和 API JSON 404。日志前缀为 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/inertia-skeleton-guard-`。macOS 和 REL-V01 矩阵待复验。
 
