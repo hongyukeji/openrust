@@ -388,6 +388,7 @@ enum OperationKind {
     Dispatch,
     JobExecution,
     Command,
+    ScheduledTask,
     Job,
 }
 
@@ -477,12 +478,28 @@ impl Observer for Recorder {
                     None,
                 )
             }
-            Operation::Command { name } => (
+            Operation::Command { name } | Operation::CommandWithParent { name, .. } => (
                 SpanBuilder::from_name(format!("artisan {name}"))
                     .with_attributes([KeyValue::new("artisan.command", name.to_owned())]),
-                local(),
+                match operation {
+                    Operation::CommandWithParent { parent, .. }
+                        if !local().span().span_context().is_valid() =>
+                    {
+                        TraceContextPropagator::new().extract_with_context(
+                            &Context::new(),
+                            &HeaderExtractor(&parent.headers()),
+                        )
+                    }
+                    _ => local(),
+                },
                 OperationKind::Command,
                 Some((name.to_owned(), self.command_duration.clone())),
+            ),
+            Operation::ScheduledTask { name } => (
+                SpanBuilder::from_name(format!("schedule {name}")),
+                local(),
+                OperationKind::ScheduledTask,
+                None,
             ),
             Operation::JobDispatch { destination, trace } => {
                 // 已带创建上下文的任务保持原有关联。

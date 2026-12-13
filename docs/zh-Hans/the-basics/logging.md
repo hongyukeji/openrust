@@ -535,6 +535,8 @@ Artisan 命令在 `sentry.name` 记录注册名称，在 `sentry.op` 记录 `con
 
 `queue:work`、`queue:listen` 和 `schedule:work` 等长驻命令按每个队列任务或调度任务记录跨度。自定义命令定义或已注册的闭包可调用 `long_running()`，省略覆盖整次命令执行的跨度。
 
+启用追踪时，后台调度命令通过 `TRACEPARENT` 和 `TRACESTATE` 延续调度链路。调度进程可先退出，子进程记录自己的任务跨度和退出状态。调度启动的外部程序也可从环境读取同一链路上下文。
+
 ### 邮件与短信跨度 {#mail-and-sms-spans}
 
 在 DEBUG 级别，邮件预览和组装使用 `mail.render`，邮件和短信发送分别使用 `mail.send` 和 `sms.send`。每个跨度的 `sentry.name` 和 `sentry.op` 使用相同的值。发送跨度记录配置的邮件器或短信发送方名称，失败时将 `otel.status_code` 设为 `ERROR`。字段省略收件人、消息内容、凭据和错误文本。

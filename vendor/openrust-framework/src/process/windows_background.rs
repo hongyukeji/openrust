@@ -28,6 +28,7 @@ pub(crate) fn spawn(
     base_path: &Path,
     args: &[String],
     input: Option<File>,
+    extra_environment: &[(String, String)],
 ) -> io::Result<()> {
     let program = wide(executable.as_os_str())?;
     let directory = wide(base_path.as_os_str())?;
@@ -39,7 +40,7 @@ pub(crate) fn spawn(
         append_argument(&mut command, &arg[..arg.len() - 1]);
     }
     command.push(0);
-    let environment = environment_block(&directory[..directory.len() - 1]);
+    let environment = environment_block(&directory[..directory.len() - 1], extra_environment);
     let output = input
         .as_ref()
         .map(|file| {
@@ -206,16 +207,25 @@ fn append_argument(command: &mut Vec<u16>, argument: &[u16]) {
     command.push(QUOTE);
 }
 
-fn environment_block(base_path: &[u16]) -> Vec<u16> {
+fn environment_block(base_path: &[u16], extra: &[(String, String)]) -> Vec<u16> {
     let base_key: Vec<_> = "APP_BASE_PATH".encode_utf16().collect();
-    let mut vars: Vec<_> = std::env::vars_os()
-        .map(|(key, value)| (key.encode_wide().collect::<Vec<_>>(), value))
-        .filter(|(key, _)| compare_keys(key, &base_key) != Ordering::Equal)
+    let mut overrides: Vec<_> = extra
+        .iter()
+        .map(|(key, value)| (key.encode_utf16().collect::<Vec<_>>(), value.into()))
         .collect();
-    vars.push((
+    overrides.push((
         base_key,
         std::os::windows::ffi::OsStringExt::from_wide(base_path),
     ));
+    let mut vars: Vec<_> = std::env::vars_os()
+        .map(|(key, value)| (key.encode_wide().collect::<Vec<_>>(), value))
+        .filter(|(key, _)| {
+            overrides
+                .iter()
+                .all(|(other, _)| compare_keys(key, other) != Ordering::Equal)
+        })
+        .collect();
+    vars.extend(overrides);
     vars.sort_by(|(left, _), (right, _)| compare_keys(left, right));
 
     let mut block = Vec::new();

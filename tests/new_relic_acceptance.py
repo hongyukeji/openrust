@@ -276,6 +276,51 @@ def web(binary, env, root, collector, upstream):
                 raise
 
 
+def scheduled_processes(binary, env, root, collector):
+    service = "acceptance-schedule"
+    trace_id = "9" * 32
+    trace_state = "example=value"
+    marker = root / "release-scheduled"
+    start = len(collector.requests)
+    try:
+        cli(binary, env | {
+            "NEW_RELIC_TEST_SCHEDULE": "1",
+            "NEW_RELIC_APP_NAME": service,
+            "TRACEPARENT": f"00-{trace_id}-0123456789012345-01",
+            "TRACESTATE": trace_state,
+        }, "schedule:run")
+        spans, _, _ = decode(collector.requests[start:])
+        scheduled = [span for name, span in spans if name == service]
+        assert [span.name for span in scheduled] == ["artisan schedule:run"], scheduled
+        parent = scheduled[0]
+        assert parent.trace_id.hex() == trace_id and parent.parent_span_id.hex() == "0123456789012345"
+        assert parent.trace_state == trace_state
+    finally:
+        marker.touch()
+    deadline = time.monotonic() + 10
+    while True:
+        spans, _, _ = decode(collector.requests[start:])
+        scheduled = [span for name, span in spans if name == service]
+        children = [span for span in scheduled if span.name == "artisan schedule:finish"]
+        if len(children) == 2:
+            break
+        assert time.monotonic() < deadline, scheduled
+        time.sleep(0.05)
+    assert len(scheduled) == 7, scheduled
+    for name, code in (("telemetry-background-ok", 0), ("telemetry-background-fail", 7)):
+        task = next(span for span in scheduled if span.name == f"schedule {name}")
+        child = next(span for span in children if span.span_id == task.parent_span_id)
+        command = next(span for span in scheduled if span.parent_span_id == task.span_id)
+        assert child.parent_span_id == parent.span_id
+        assert command.name == "artisan telemetry:scheduled"
+        for span in (child, task, command):
+            assert span.trace_id == parent.trace_id
+            assert span.trace_state == trace_state
+            assert attrs(span.attributes)["process.exit.code"] == code
+            assert span.status.code == (2 if code else 0)
+    print("后台调度父进程先完成，子进程沿用链路并记录各自退出状态", flush=True)
+
+
 def main(binary, driver, queue):
     (ROOT / "target/tmp").mkdir(parents=True, exist_ok=True)
     with collector_server() as collector, collector_server() as other, tempfile.TemporaryDirectory(
@@ -421,6 +466,8 @@ def main(binary, driver, queue):
         assert any(point.get("http.route") == "/api/probe/{id}" and point.get("error.type") == "500"
                    for point in points), points
         print("HTTP 路由模板、W3C 父链路、5xx、Delta 指标与 503 重试通过", flush=True)
+
+        scheduled_processes(binary, enabled, root, collector)
 
         start = len(collector.requests)
         collector.responses["/v1/traces"] = [400]

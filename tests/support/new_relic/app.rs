@@ -102,6 +102,20 @@ impl Command for Probe {
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
             let failed = input.matches().get_flag("fail");
+            if self.0.name() == "telemetry:scheduled" {
+                use openrust::contracts::foundation::Application as _;
+                let marker = application.base_path().join("release-scheduled");
+                tokio::time::timeout(Duration::from_secs(10), async {
+                    while !tokio::fs::try_exists(&marker).await? {
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                    Ok::<_, io::Error>(())
+                })
+                .await
+                .map_err(ConsoleError::from_source)?
+                .map_err(ConsoleError::from_source)?;
+                return Ok(if failed { 7 } else { 0 });
+            }
             if self.0.name() == "telemetry:overload" {
                 use openrust::contracts::{
                     container::Container as _, foundation::Application as _,
@@ -209,6 +223,7 @@ fn commands(artisan: &mut Artisan) -> Result<(), ConsoleError> {
         "telemetry:batch",
         "telemetry:lifecycle",
         "telemetry:overload",
+        "telemetry:scheduled",
     ] {
         let command = clap::Command::new(name).arg(clap::Arg::new("input")).arg(
             clap::Arg::new("fail")
@@ -500,6 +515,21 @@ async fn main() -> ExitCode {
             .with_packages(packages::manifest())
             .with_providers(vec![Box::new(FixtureProvider)])
             .with_commands(commands)
+            .with_schedule(|schedule| {
+                if std::env::var_os("NEW_RELIC_TEST_SCHEDULE").is_some() {
+                    schedule
+                        .command("telemetry:scheduled", [])
+                        .every_minute()
+                        .name("telemetry-background-ok")
+                        .run_in_background();
+                    schedule
+                        .command("telemetry:scheduled", ["--fail".into()])
+                        .every_minute()
+                        .name("telemetry-background-fail")
+                        .run_in_background();
+                }
+                Ok(())
+            })
             .with_migrations(migrations::entries())
             .with_routing(Routing::default().api(|| {
                 Route::get("/probe/{id}", probe)?;

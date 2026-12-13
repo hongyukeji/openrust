@@ -26,6 +26,7 @@ pub(super) async fn run_as_user(
     root: &Path,
     invocation: &[OsString],
     destination: Option<&Destination>,
+    trace: &[(String, String)],
 ) -> io::Result<Output> {
     let mut command = sudo(user, root);
     // 重定向在目标用户下打开文件，路径和参数由子进程读取。
@@ -38,7 +39,12 @@ pub(super) async fn run_as_user(
     if let Some(destination) = destination {
         command.arg(root.join(&destination.path));
     }
-    command.args(invocation).output().await
+    command
+        .arg("/usr/bin/env")
+        .args(trace.iter().map(|(name, value)| format!("{name}={value}")))
+        .args(invocation)
+        .output()
+        .await
 }
 
 pub(super) async fn spawn_background_as_user(
@@ -46,6 +52,7 @@ pub(super) async fn spawn_background_as_user(
     root: &Path,
     executable: &Path,
     args: &[String],
+    trace: &[(String, String)],
 ) -> io::Result<()> {
     // 等待 sudo 返回授权或启动结果，后台 Artisan 自己完成任务并释放锁。
     let script = r#""$@" </dev/null >/dev/null 2>&1 &"#;
@@ -58,6 +65,7 @@ pub(super) async fn spawn_background_as_user(
             "/usr/bin/env",
         ])
         .arg(application_environment(root))
+        .args(trace.iter().map(|(name, value)| format!("{name}={value}")))
         .arg(executable)
         .args(args)
         .output()

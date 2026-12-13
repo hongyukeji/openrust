@@ -59,6 +59,13 @@ pub enum Operation<'a> {
     Command {
         name: &'a str,
     },
+    CommandWithParent {
+        name: &'a str,
+        parent: &'a TraceContext,
+    },
+    ScheduledTask {
+        name: &'a str,
+    },
     Sql {
         system: &'static str,
         operation: Option<&'static str>,
@@ -91,6 +98,30 @@ pub struct TraceContext {
 }
 
 impl TraceContext {
+    pub(crate) fn from_environment() -> Option<Self> {
+        let mut headers = http::HeaderMap::new();
+        for (variable, header) in [("TRACEPARENT", "traceparent"), ("TRACESTATE", "tracestate")] {
+            if let Ok(value) = std::env::var(variable)
+                && let Ok(value) = http::HeaderValue::from_str(&value)
+            {
+                headers.insert(header, value);
+            }
+        }
+        Self::from_headers(&headers)
+    }
+
+    pub(crate) fn environment(&self) -> Vec<(String, String)> {
+        self.headers()
+            .iter()
+            .filter_map(|(name, value)| {
+                Some((
+                    name.as_str().to_ascii_uppercase(),
+                    value.to_str().ok()?.to_owned(),
+                ))
+            })
+            .collect()
+    }
+
     pub fn from_headers(headers: &http::HeaderMap) -> Option<Self> {
         let traceparent = headers.get("traceparent")?.to_str().ok()?;
         if traceparent.len() > 512 {

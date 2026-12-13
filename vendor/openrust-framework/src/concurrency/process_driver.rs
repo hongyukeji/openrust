@@ -53,6 +53,7 @@ impl ProcessDriver {
                 &self.base_path,
                 &args,
                 Some(stdin),
+                &[],
             )
             .map_err(Error::Io)
         }

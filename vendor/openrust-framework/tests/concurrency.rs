@@ -326,6 +326,7 @@ async fn defer_runs_after_the_actual_http_response_and_respects_failure() {
     let (started, mut observed) = mpsc::unbounded_channel();
     let release = Arc::new(Notify::new());
     let application = Application::configure(root.0.clone())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_providers(vec![Box::new(DeferredWorker {
             started,
             release: release.clone(),
@@ -353,7 +354,12 @@ async fn defer_runs_after_the_actual_http_response_and_respects_failure() {
         .get(&format!("{url}/ok"))
         .await
         .unwrap();
-    assert!(response.ok());
+    assert!(
+        response.ok(),
+        "{}: {:?}",
+        response.status(),
+        response.body()
+    );
     assert_eq!(response.json::<Value>().unwrap(), json!({"sent": true}));
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(2), observed.recv())

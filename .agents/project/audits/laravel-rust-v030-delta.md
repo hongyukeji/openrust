@@ -621,7 +621,7 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 | [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 获取与初始化期限已定向验收 | [空闲连接探活](#空闲连接探活和获取超时)与[会话初始化期限](#会话初始化期限)。 |
 | [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
 | [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 待核对 |  |
-| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 邮件和短信、Redis、数据库、缓存、HTTP 客户端与服务端、队列、周期任务、工作流、Console、调度及输出字段已定向验收 | 见[出站 HTTP 流式正文跨度](#出站-http-流式正文跨度)、[HTTP 响应正文跨度](#http-响应正文跨度)、[日志与 OTLP 输出](#日志与-otlp-输出)、[邮件与短信跨度](#邮件与短信跨度)、[Redis 命令跨度](#redis-命令跨度)、[数据库查询跨度](#数据库查询跨度)、[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)及[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。长生命周期及外部 Sentry 接收按对应范围继续核对。 |
+| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 邮件和短信、Redis、数据库、缓存、HTTP 客户端与服务端、队列、周期任务、工作流、Console、调度及输出字段已定向验收 | 见[出站 HTTP 流式正文跨度](#出站-http-流式正文跨度)、[HTTP 响应正文跨度](#http-响应正文跨度)、[日志与 OTLP 输出](#日志与-otlp-输出)、[邮件与短信跨度](#邮件与短信跨度)、[Redis 命令跨度](#redis-命令跨度)、[数据库查询跨度](#数据库查询跨度)、[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)、[Artisan 与调度任务跨度](#artisan-与调度任务跨度)、[长驻 Artisan 命令跨度](#长驻-artisan-命令跨度)及[后台调度子进程跨度](#后台调度子进程跨度)。托管 Sentry 接收归发布复验。 |
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
@@ -1601,7 +1601,7 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test console_artisan_exit_codes --test console_artisan_nested_call --test schedule_clock`，15 项通过，独立 Artisan 和追踪订阅器夹具由父测试执行。覆盖实际 HTTP 嵌套命令、三语错误、非零退出、失败回调、过滤跳过和 `schedule:test`。补齐两个旧 Artisan 夹具的应用语言配置。修复 `schedule:list` 对未开启互斥的任务查询锁，1970 年前时钟和亚分钟任务通过回归。另执行 `--test scheduling` 的 `artisan_runs_due_tasks_and_reports_failures_without_stopping_the_schedule` 及 `artisan_clears_redis_schedule_mutexes_for_registered_tasks`，独立 Artisan 和 Docker Redis 8.12.0 验收通过。三语日志指南通过站点构建和两种前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/console-spans-v030-`。
 
-长驻命令见[长驻 Artisan 命令跨度](#长驻-artisan-命令跨度)。调度后台子进程的订阅器及外部采集按对应范围继续核对。
+长驻命令及后台调度子进程见[长驻 Artisan 命令跨度](#长驻-artisan-命令跨度)和[后台调度子进程跨度](#后台调度子进程跨度)。
 
 #### 长驻 Artisan 命令跨度
 
@@ -1614,6 +1614,12 @@ WSL2 Linux x86_64、Rust 1.95.0，通过构建守卫运行 `cargo test --locked 
 框架默认组合构建并运行 `schedule_clock`、`scheduling` 和 `console_artisan_exit_codes`，31 项通过。原生订阅器分别调用直接注册和门面注册的长驻闭包，核对命令实际输出且省略整程跨度。真实 `schedule:work` 在 SIGTERM 后完成在途任务并退出，普通 Artisan 的退出码和失败事件断言通过。
 
 实现及验收提交 `625a067c931aa71d518d97bdcb901a52bd3bea0d` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+#### 后台调度子进程跨度
+
+以 OpenRust `1e3f6f5dd391b76269ead216fa49a1a351060ea4` 为基点。终端 Artisan 命令从 `TRACEPARENT` 和 `TRACESTATE` 读取远程父上下文。调度器通过这两个变量向后台 `schedule:finish` 及外部可执行文件传递当前上下文。`schedule:run` 可以先结束，子进程在任务结束时分别记录调度跨度和命令退出码。观察器保留原有 `Operation::Command { name }`，新增携带远程父上下文的命令和调度任务操作。 [固定上游调度入口](https://github.com/laravel/rust-framework/blob/fd92a5b76dab25a47380cf17b54190d990d608be/crates/schedule/src/schedule/task.rs#L594-L622) · [固定上游进程上下文](https://github.com/laravel/rust-framework/blob/fd92a5b76dab25a47380cf17b54190d990d608be/crates/core/src/foundation/telemetry.rs#L61-L89)
+
+WSL2 Linux x86_64、Rust 1.95.0。经构建守卫运行 `cargo test --locked --offline -p openrust --features new-relic --test new_relic_app --no-run` 和 `python3 -B tests/new_relic_acceptance.py <binary>`。实际 `schedule:run` 启动两个 `schedule:finish` 进程，释放测试门闩前收集器只收到父命令跨度，释放后核对同一追踪 ID、`TRACESTATE`、逐层父跨度和退出码 `0`／`7`。实际 HTTP、Artisan 和 SQLite Worker 的现有 OTLP 回归通过。框架默认组合的 `scheduling`、`schedule_clock`、`concurrency` 共 32 项通过，覆盖 Docker Redis 8.12.0 互斥和中断、sudo 切换用户、外部命令及独立工作进程。补齐并发 HTTP 夹具的应用语言后，该回归套件全部通过。Windows x86_64 的独立测试消费者直接调用 `CreateProcessW` 启动器，实测覆盖大小写不同的继承变量并传递 `APP_BASE_PATH`。三语日志指南通过站点构建及两种前缀的六项浏览器检查。Windows 完整发布制品与托管监控服务仍待发布复验。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/background-schedule-spans-v030-`。
 
 ### 出站 HTTP 跨度
 

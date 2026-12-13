@@ -29,7 +29,10 @@ use crate::{
     container::EnvironmentResult,
     contracts::cache::Repository as _,
     contracts::{container::Container as _, foundation::Application as _},
-    foundation::Application,
+    foundation::{
+        Application,
+        observability::{self, Operation as ObservedOperation, Outcome as ObservedOutcome},
+    },
     queue::DispatchOptions,
     support::facades::{Cache, Event as Events, Queue},
 };
@@ -50,6 +53,7 @@ enum TaskOutcome {
 }
 
 async fn trace_task(
+    app: &Application,
     event: &Event,
     task: impl Future<Output = Result<TaskOutcome, ConsoleError>>,
 ) -> Result<TaskOutcome, ConsoleError> {
@@ -70,7 +74,17 @@ async fn trace_task(
         sentry.name = name.as_ref(),
         sentry.op = "schedule.task",
     );
-    let result = task.instrument(span.clone()).await;
+    let result = observability::begin(
+        app.container(),
+        ObservedOperation::ScheduledTask { name: &name },
+    )
+    .run(task, |result| match result {
+        Ok(TaskOutcome::Succeeded) => ObservedOutcome::Command(0),
+        Ok(TaskOutcome::NonZeroExit(code, _)) => ObservedOutcome::Command(*code),
+        Err(_) => ObservedOutcome::Failed,
+    })
+    .instrument(span.clone())
+    .await;
     if !matches!(result, Ok(TaskOutcome::Succeeded)) {
         span.record("otel.status_code", "ERROR");
     }
@@ -781,7 +795,7 @@ impl ScheduleRunCommand {
         recorded_timezone: Option<&TimeZone>,
         scheduler_command: &'static str,
     ) -> Result<TaskOutcome, ConsoleError> {
-        trace_task(event, async {
+        trace_task(app, event, async {
             event.call_before_hooks(app, output).await?;
             self.invoke_with_after_hooks(app, output, event, recorded_timezone, scheduler_command)
                 .await
@@ -871,6 +885,7 @@ impl ScheduleRunCommand {
                 let mut command = tokio::process::Command::new(&arguments[0]);
                 command
                     .args(&arguments[1..])
+                    .envs(trace_environment(app))
                     .current_dir(app.base_path())
                     .kill_on_drop(true);
                 if destination.is_some() || capture {
@@ -965,6 +980,7 @@ impl ScheduleRunCommand {
             app.base_path(),
             &invocation,
             event.destination.as_ref(),
+            &trace_environment(app),
         )
         .await
         .map_err(error)?;
@@ -1051,12 +1067,19 @@ impl ScheduleRunCommand {
         if let Some(owner) = &owner {
             args.extend(["--owner".into(), owner.clone()]);
         }
+        let trace = trace_environment(app);
         let launched = match event.execution_user() {
             Some(user) => {
-                task_process::spawn_background_as_user(user, app.base_path(), &executable, &args)
-                    .await
+                task_process::spawn_background_as_user(
+                    user,
+                    app.base_path(),
+                    &executable,
+                    &args,
+                    &trace,
+                )
+                .await
             }
-            None => spawn_background(&executable, app.base_path(), &args),
+            None => spawn_background(&executable, app.base_path(), &args, &trace),
         };
         match launched {
             Ok(()) => Ok(TaskOutcome::Succeeded),
@@ -1096,6 +1119,7 @@ impl ScheduleRunCommand {
                 let fallback = configured_recording_timezone(app);
                 let recorded_timezone = task.zone.as_ref().or(fallback.as_ref());
                 trace_task(
+                    app,
                     task,
                     self.invoke_with_after_hooks(
                         app,
@@ -1159,17 +1183,32 @@ fn selected_environment(app: &Application) -> Result<Option<String>, ConsoleErro
         .map(str::to_owned))
 }
 
+fn trace_environment(app: &Application) -> Vec<(String, String)> {
+    observability::current_trace(app.container()).map_or_else(Vec::new, |trace| trace.environment())
+}
+
 #[cfg(windows)]
-fn spawn_background(executable: &Path, base_path: &Path, args: &[String]) -> io::Result<()> {
-    crate::process::windows_background::spawn(executable, base_path, args, None)
+fn spawn_background(
+    executable: &Path,
+    base_path: &Path,
+    args: &[String],
+    trace: &[(String, String)],
+) -> io::Result<()> {
+    crate::process::windows_background::spawn(executable, base_path, args, None, trace)
 }
 
 #[cfg(not(windows))]
-fn spawn_background(executable: &Path, base_path: &Path, args: &[String]) -> io::Result<()> {
+fn spawn_background(
+    executable: &Path,
+    base_path: &Path,
+    args: &[String],
+    trace: &[(String, String)],
+) -> io::Result<()> {
     let mut command = tokio::process::Command::new(executable);
     command
         .args(args)
         .env("APP_BASE_PATH", base_path)
+        .envs(trace.iter().map(|(name, value)| (name, value)))
         .current_dir(base_path)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

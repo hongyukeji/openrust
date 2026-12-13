@@ -535,6 +535,8 @@ Artisan 命令在 `sentry.name` 記錄註冊名稱，在 `sentry.op` 記錄 `con
 
 `queue:work`、`queue:listen` 和 `schedule:work` 等常駐命令按每個佇列任務或排程任務記錄跨度。自訂命令定義或已註冊的閉包可呼叫 `long_running()`，省略涵蓋整次命令執行的跨度。
 
+啟用追蹤時，背景排程命令透過 `TRACEPARENT` 和 `TRACESTATE` 延續排程鏈路。排程程序可先結束，子程序記錄自己的任務跨度和結束狀態。排程啟動的外部程式也可從環境讀取同一鏈路的上下文。
+
 ### 郵件與簡訊跨度 {#mail-and-sms-spans}
 
 在 DEBUG 層級，郵件預覽與組裝使用 `mail.render`，郵件和簡訊傳送分別使用 `mail.send` 和 `sms.send`。每個跨度的 `sentry.name` 和 `sentry.op` 使用相同的值。傳送跨度記錄設定的郵件器或簡訊傳送方名稱，失敗時將 `otel.status_code` 設為 `ERROR`。欄位省略收件人、訊息內容、憑證與錯誤訊息。

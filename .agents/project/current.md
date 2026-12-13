@@ -4,7 +4,9 @@
 
 ## 主线接手点
 
-2026-12-13，长驻 Artisan 命令已按固定上游省略整程跨度，实际 SQLite Worker 继续导出单项作业、嵌套命令和隔离任务跨度。接续核对后台调度子进程。 [长驻 Artisan 命令跨度](audits/laravel-rust-v030-delta.md#长驻-artisan-命令跨度)
+2026-12-13，后台 `schedule:run` 与 `schedule:finish` 已通过实际子进程和本地 OTLP 验收，Windows 启动器也已实测传递追踪上下文。接续核对发布后剩余的 HTTP 中间件差异。 [后台调度子进程跨度](audits/laravel-rust-v030-delta.md#后台调度子进程跨度)
+
+2026-12-13，长驻 Artisan 命令已按固定上游省略整程跨度，实际 SQLite Worker 继续导出单项作业、嵌套命令和隔离任务跨度。 [长驻 Artisan 命令跨度](audits/laravel-rust-v030-delta.md#长驻-artisan-命令跨度)
 
 2026-12-13，Redis Cluster 的真实 ASK 和 MOVED、队列阻塞等待的收尾、普通与模式订阅已通过 Redis 8.12.0 的原生订阅器验收。接续核对长驻命令和后台子进程的跨度。 [Redis 集群重定向与阻塞消费者](audits/laravel-rust-v030-delta.md#redis-集群重定向与阻塞消费者)
 

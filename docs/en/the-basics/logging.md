@@ -535,6 +535,8 @@ Artisan commands use the registered name in `sentry.name` and `console.command` 
 
 Long-running commands such as `queue:work`, `queue:listen`, and `schedule:work` emit spans for individual jobs and scheduled tasks. Use `long_running()` on a custom command definition or registered closure to omit the command-wide span.
 
+When tracing is enabled, background scheduled commands continue the scheduler trace through `TRACEPARENT` and `TRACESTATE`. The scheduler can finish before the child. The child records its own task span and exit status. Scheduled external executables can read the same trace context from their environment.
+
 ### Mail and SMS Spans {#mail-and-sms-spans}
 
 At DEBUG level, mail previews and composition use `mail.render`. Mail and SMS delivery use `mail.send` and `sms.send`. Each span uses the same value for `sentry.name` and `sentry.op`. Delivery spans include the configured mailer or SMS sender name, and a failure sets `otel.status_code` to `ERROR`. The fields omit recipients, message contents, credentials, and error text.

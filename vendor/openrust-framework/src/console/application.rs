@@ -989,8 +989,20 @@ impl Application {
             return execution.await;
         }
         let name = entry.definition().name();
-        let observation =
-            observability::begin(application.container(), Operation::Command { name });
+        let parent = if matches!(invocation.execution, super::CommandExecution::Application)
+            && TERMINAL_ROOT
+                .try_with(std::cell::Cell::get)
+                .unwrap_or(false)
+        {
+            observability::TraceContext::from_environment()
+        } else {
+            None
+        };
+        let operation = match &parent {
+            Some(parent) => Operation::CommandWithParent { name, parent },
+            None => Operation::Command { name },
+        };
+        let observation = observability::begin(application.container(), operation);
         trace_command(
             name,
             observation.run(execution, |result| match result {
