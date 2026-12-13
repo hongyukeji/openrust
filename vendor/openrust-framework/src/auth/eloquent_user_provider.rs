@@ -7,7 +7,7 @@ use crate::{
     },
     database::{
         Connection, Value,
-        eloquent::{Attributes, Model, ModelState, save_guarded_update},
+        eloquent::{Attributes, Model, ModelState, UpdateGuard, save_guarded_update},
     },
 };
 
@@ -273,7 +273,11 @@ impl<M: Model + Authenticatable> UserProvider for EloquentUserProvider<M> {
                     expected.insert(column, version);
                 }
                 model.set_attribute(&field, Value::from(hash));
-                Box::pin(save_guarded_update(&mut model, before, &expected)).await?
+                let guard = UpdateGuard {
+                    expected: &expected,
+                    exact_text: None,
+                };
+                Box::pin(save_guarded_update(&mut model, before, guard)).await?
             };
             if !saved {
                 return Err(crate::http::HttpError::Unauthenticated.into());

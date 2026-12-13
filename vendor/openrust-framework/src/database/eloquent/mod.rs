@@ -119,12 +119,12 @@ pub use morph_type::{__distinct_morphs, __find_morph, MorphModel, Variant};
 pub use morph_type::{Morph, MorphType};
 pub use named_relations::{MissingRelation, NamedRelations};
 pub use observer::Observer;
-#[doc(hidden)]
-pub(crate) use persistence::save_guarded_update;
 pub use persistence::{
     __BindDeclaredKey, __CompareDeclaredKey, __DeclaredKey, __delete_declared, __destroy,
     __fresh_declared, __refresh_declared, __same_declared_connection, __update_declared_values,
 };
+#[doc(hidden)]
+pub(crate) use persistence::{UpdateGuard, save_guarded_update};
 pub use queueable::{ModelCollectionIdentifier, ModelIdentifier, QueueablePivot};
 pub use related_batch::{RelatedBatch, RelatedCollection, RelatedModels};
 pub use relation_count::{CountOperand, RelationCount, RelationCountSource};

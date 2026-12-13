@@ -20,7 +20,7 @@ use openrust::{
     },
     hash::{HashOptions, Password},
     http::{Body, HttpError, HttpFuture, Json, Request, Response},
-    model::Users,
+    model::{Changes, Hooks, Users, model},
     routing::Router,
     testing::{TestApp, TestResponse},
     validation::Valid,
@@ -188,6 +188,85 @@ fn base(builder: ApplicationBuilder) -> ApplicationBuilder {
                 .middleware_name("auth:legacy");
             Ok(())
         }))
+}
+
+#[model(hooks, table = "hook_users")]
+#[derive(openrust::auth::Authenticatable)]
+struct HookUser {
+    id: u64,
+    email: String,
+    #[serde(skip)]
+    password: openrust::hash::PasswordHash,
+    #[serde(skip)]
+    remember_token: Option<openrust::auth::RememberToken>,
+    marker: String,
+    updated_at: Option<openrust::time::Timestamp>,
+}
+
+impl Hooks for HookUser {
+    async fn updating(&mut self, changes: &Changes<Self>) -> DatabaseResult<()> {
+        assert!(changes.has(Self::password));
+        if self.marker == "blocked" {
+            return Err(openrust::database::DatabaseError::InvalidQuery("禁止改密"));
+        }
+        self.marker = "changed".into();
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn password_updates_respect_model_hooks() {
+    let mut app = TestApp::create(|builder| {
+        base(builder).with_auth(|auth, _| {
+            auth.session::<Users<HookUser>>();
+        })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let container = app.app().container();
+    let connection = container
+        .make::<DatabaseManager>()
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    connection.statement(
+        "CREATE TABLE hook_users (id INTEGER PRIMARY KEY, email VARCHAR(191), password VARCHAR(128), remember_token VARCHAR(128), marker VARCHAR(32), updated_at TIMESTAMP NULL)",
+        &[],
+    ).await.unwrap();
+    let hasher = container.make::<dyn Hasher>().unwrap();
+    let old = hasher.make(b"old", &HashOptions::default()).await.unwrap();
+    let new = hasher.make(b"new", &HashOptions::default()).await.unwrap();
+    connection.statement(
+        "INSERT INTO hook_users (id, email, password, marker) VALUES (7, 'a@example.test', ?, 'active'), (8, 'b@example.test', ?, 'blocked')",
+        &[old.clone().into(), old.clone().into()],
+    ).await.unwrap();
+    let provider = container
+        .make::<AuthManager>()
+        .unwrap()
+        .create_user_provider("users")
+        .unwrap();
+    for id in [7_u64, 8] {
+        let user = provider.retrieve_by_id(&id.into()).await.unwrap().unwrap();
+        let result = provider.update_password_hash(user.as_ref(), &new).await;
+        if id == 7 {
+            assert_eq!(
+                result.unwrap().unwrap().get_auth_password(),
+                Some(new.as_str())
+            );
+        } else {
+            assert!(result.is_err());
+        }
+    }
+    assert_eq!(
+        connection
+            .scalar(
+                "SELECT COUNT(*) FROM hook_users WHERE (id = 7 AND marker = 'changed' AND password = ? AND updated_at IS NOT NULL) OR (id = 8 AND marker = 'blocked' AND password = ? AND updated_at IS NULL)",
+                &[new.into(), old.into()],
+            )
+            .await
+            .unwrap(),
+        Value::Integer(2)
+    );
 }
 
 #[tokio::test]

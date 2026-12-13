@@ -1,5 +1,11 @@
 # LR-02 认证契约验收
 
+### 改密钩子和邮箱验证
+
+基点 `511dadea6`，对照固定框架 `7837d40d8` 的 `src/model/users.rs` 和 `tests/model_users.rs`。公开签名不变。声明式模型验证邮箱从写库单独读取，执行更新生命周期，更新条件包括主键、精确邮箱与空验证时间。旧邮箱或重复操作不发 `Updated`，不保存调用者未提交的姓名修改。撤销验证及非声明式模型仍直接条件更新。独立 `Users<HookUser>` 实测改密钩子改写附加字段、拒绝时保留旧哈希与空时间戳。
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features content-moderation,webhook-client --test typed_auth_configuration --test email_verification_persistence --test password_reset_http -- --skip http_authentication_links_from_real_smtp --skip mysql_verification_requires_current_email_and_emits_once`，SQLite 10 项通过，含真实 HTTP。Docker 验收脚本分别在 PostgreSQL 18.7 和 MySQL 8.4.13 运行改密钩子与指定连接邮箱竞争，均通过；MySQL 另通过 `mysql_verification_requires_current_email_and_emits_once`。三语内容与格式通过。未运行真实 SMTP、macOS 或最终交付组合。
+
 ### 凭据版本竞争
 
 基点 `7f29ff004`。首次 SQLite 复验发现声明式模型默认投影未含额外的凭据版本，导致旧快照报配置错误。认证提供器按已有作用域配置为声明式模型补选版本列，普通查询不变。通过 `Updating` 监听器在读取和改密 SQL 之间仅推进版本，旧快照改密返回未认证，哈希保持原值且未触发 `Updated`。刷新后成功，仅发一次 `Updated`。

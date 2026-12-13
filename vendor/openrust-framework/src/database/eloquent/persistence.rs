@@ -342,7 +342,7 @@ pub(super) async fn save<M: Model>(
 
 enum WriteMode<'a> {
     Normal,
-    UpdateDeclared(&'a mut bool, Option<&'a Attributes>),
+    UpdateDeclared(&'a mut bool, Option<UpdateGuard<'a>>),
     Ignore(Option<&'a [&'a str]>),
     CreateDeclared {
         columns: &'static [&'static str],
@@ -555,11 +555,16 @@ pub(super) async fn save_declared_update<M: Model>(
     .await
 }
 
+pub(crate) struct UpdateGuard<'a> {
+    pub expected: &'a Attributes,
+    pub exact_text: Option<(&'a str, &'a str)>,
+}
+
 /// 保留声明式更新生命周期，将旧值校验合并到同一条更新语句。
 pub(crate) async fn save_guarded_update<M: Model>(
     model: &mut M,
     before: M,
-    expected: &Attributes,
+    expected: UpdateGuard<'_>,
 ) -> DatabaseResult<bool> {
     let mut before = Some(before);
     if !model.state().exists || !run_declared_update_hook(model, &mut before).await? {
@@ -945,7 +950,10 @@ async fn save_model<M: Model>(
             };
             if let WriteMode::UpdateDeclared(_, Some(expected)) = &mode {
                 let mut query = query;
-                for (column, value) in *expected {
+                if let Some((column, text)) = expected.exact_text {
+                    query = query.where_exact_text(column, text);
+                }
+                for (column, value) in expected.expected {
                     query = if value == &Value::Null {
                         query.where_null(column)
                     } else {
