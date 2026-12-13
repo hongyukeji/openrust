@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，自定义引擎的 Template 分层数据、只读会话、旧输入、邮件格式和调试诊断已通过 HTTP、邮件及三语验收。接续核对延迟 Provider 优先级和自带 MiniJinja 的模板助手。 [模板引擎上下文验收](audits/00-02/lr-02-routing.md#自定义模板引擎的渲染上下文)
+
 2026-12-13，自定义视图引擎和 `embed!` 命名空间已通过两种 MiniJinja feature 组合、真实 HTTP 及三语验收。继续核对 Template 的分层数据、会话、邮件与诊断，以及延迟 Provider 优先级。 [视图引擎与嵌入验收](audits/00-02/lr-02-routing.md#自定义视图引擎与嵌入命名空间)
 
 2026-12-13，`with_views` 与 `Registrar::views()` 的共享数据、目录和 MiniJinja 配置已通过两种 feature 组合的 HTTP 内核与三语验收。自定义引擎、嵌入命名空间和延迟 Provider 优先级继续核对。 [视图配置验收](audits/00-02/lr-02-routing.md#应用与套件的视图配置)

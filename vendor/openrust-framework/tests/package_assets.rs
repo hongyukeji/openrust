@@ -6,7 +6,7 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     prelude::*,
     url::vendor_asset,
-    view::{Engine, Html, Template},
+    view::{Engine, Format, Html, Template, TemplateError},
 };
 use serde_json::{Value, json};
 use tokio::{net::TcpListener, task::JoinHandle};
@@ -32,6 +32,157 @@ impl Engine for TextEngine {
             template.extension(),
             source
         )))
+    }
+}
+
+struct ContextEngine;
+
+impl Engine for ContextEngine {
+    fn render(&self, template: &Template<'_>) -> openrust::Result<Html> {
+        let data = template.data();
+        if data.contains_key("broken") {
+            return Err(TemplateError::new("模板引擎的诊断", "embedded/probe.ctx")
+                .line(2)
+                .contents("first line\n<problem>")
+                .into());
+        }
+        match template.format() {
+            Format::PlainText => {
+                assert!(template.is_plain_text());
+                assert!(template.session().is_none());
+                return Ok(Html::raw("plain mail body"));
+            }
+            Format::TextVersion => {
+                assert!(!template.is_plain_text());
+                return Ok(Html::raw("generated markdown text"));
+            }
+            Format::Html => {}
+        }
+        if data.contains_key("mail") {
+            assert!(template.session().is_none());
+            return Ok(Html::raw("<b>HTML mail body</b>"));
+        }
+        assert_eq!(template.config().get("app.locale"), Some(json!("en")));
+        let layers = template.data_layers();
+        assert_eq!(layers.shared["label"], "global");
+        if let Some(session) = template.session() {
+            assert_eq!(session.get("status"), Some(&json!("Saved")));
+            assert_eq!(layers.request["label"], "request");
+            assert_eq!(layers.view["label"], "view");
+            assert_eq!(data["label"], "view");
+            assert_eq!(layers.markup[0].0, "mark");
+            assert_eq!(data["mark"], "<b>safe</b>");
+            assert_eq!(template.old_input().unwrap()["name"], "prior");
+            return Ok(Html::raw("request layers and session"));
+        }
+        assert!(!layers.request.contains_key("label"));
+        assert!(template.old_input().is_none());
+        Ok(Html::raw("sessionless and isolated"))
+    }
+}
+
+enum ContextMail {
+    Plain,
+    Html,
+    Markdown,
+}
+
+impl openrust::mail::Mailable for ContextMail {
+    fn envelope(&self) -> openrust::mail::MailResult<openrust::mail::mailables::Envelope> {
+        unreachable!("预览不发送邮件")
+    }
+
+    fn content(&self) -> openrust::mail::MailResult<openrust::mail::mailables::Content> {
+        let mut content = openrust::mail::mailables::Content::default();
+        match self {
+            Self::Plain => content.text_view = Some("probe".into()),
+            Self::Html => content.view = Some("probe".into()),
+            Self::Markdown => content.markdown = Some("probe".into()),
+        }
+        content.with.insert("mail".into(), true.into());
+        Ok(content)
+    }
+}
+
+#[tokio::test]
+async fn template_context_is_preserved_by_http_and_mail_consumers() {
+    use openrust::{
+        contracts::{foundation::Application as _, session::Session as _},
+        mail::Mailable as _,
+        support::facades::{Route, View as ViewFacade},
+    };
+
+    for debug in [true, false] {
+        let mut app = openrust::testing::TestApp::create(|builder| {
+            builder
+                .registered(move |app| {
+                    let config = app.config()?;
+                    config.set("app.debug", debug.into())?;
+                    config.set("app.key", "t".repeat(32).into())?;
+                    config.set("session.driver", "array".into())?;
+                    Ok(())
+                })
+                .with_views(|views, _| {
+                    views.engine("ctx", ContextEngine).share("label", "global");
+                })
+                .with_routing(
+                    Routing::default()
+                        .web(|| {
+                            Route::get("/context", |mut request: Request| async move {
+                                request.session_mut()?.put("status", json!("Saved"))?;
+                                ViewFacade::share("label", "request")?;
+                                Ok::<_, HttpError>(
+                                    view("probe", ())
+                                        .with("label", "view")
+                                        .with_html("mark", Html::raw("<b>safe</b>"))
+                                        .with_input(
+                                            [("name".into(), json!("prior"))].into_iter().collect(),
+                                        ),
+                                )
+                            })?;
+                            Ok(())
+                        })
+                        .routes(|router: &mut Router| {
+                            router.get("/sessionless", || view("probe", ()))?;
+                            router.get("/mail-text", || async {
+                                ContextMail::Plain.to_response().await
+                            })?;
+                            router.get("/mail-html", || async {
+                                ContextMail::Html.to_response().await
+                            })?;
+                            router.get("/mail-markdown", || async {
+                                ContextMail::Markdown
+                                    .assert_see_in_text("generated markdown text")
+                                    .await;
+                                "generated mail body checked"
+                            })?;
+                            router.get("/broken", || view("probe", ()).with("broken", true))?;
+                            Ok(())
+                        }),
+                )
+        })
+        .unwrap();
+        let directory = app.app().base_path().join("resources/views");
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("probe.ctx"), "fixture").unwrap();
+        for (uri, expected) in [
+            ("/context", "request layers and session"),
+            ("/sessionless", "sessionless and isolated"),
+            ("/mail-text", "plain mail body"),
+            ("/mail-html", "<b>HTML mail body</b>"),
+            ("/mail-markdown", "generated mail body checked"),
+        ] {
+            app.get(uri)
+                .await
+                .unwrap()
+                .assert_ok()
+                .assert_content(expected);
+        }
+        let failure = app.get("/broken").await.unwrap();
+        failure.assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+        let body = failure.text();
+        assert_eq!(body.contains("embedded/probe.ctx:2"), debug, "{body}");
+        assert_eq!(body.contains("&lt;problem&gt;"), debug, "{body}");
     }
 }
 

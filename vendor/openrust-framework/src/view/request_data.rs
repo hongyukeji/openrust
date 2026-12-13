@@ -1,7 +1,4 @@
-use std::{
-    collections::BTreeMap,
-    sync::{Arc, Mutex},
-};
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
@@ -14,7 +11,7 @@ use crate::{
     support::facades::{Auth, Gate},
 };
 
-use super::{ViewError, ViewResult, ViewValue, rendering::render_error};
+use super::{TemplateSession, ViewError, ViewResult, ViewValue, rendering::render_error};
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum AuthorizationMode {
@@ -180,8 +177,7 @@ pub(super) struct ViewRequestData {
 
 #[derive(Default)]
 struct RequestSnapshot {
-    csrf_token: Option<Arc<str>>,
-    session: BTreeMap<String, serde_json::Value>,
+    session: Option<TemplateSession>,
     context: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
@@ -189,8 +185,10 @@ impl RequestSnapshot {
     fn capture(request: &Request) -> Self {
         let session = request.session().ok();
         Self {
-            csrf_token: session.and_then(|session| session.token()).map(Arc::from),
-            session: session.map_or_else(BTreeMap::new, |session| session.all().clone()),
+            session: session.map(|session| TemplateSession {
+                attributes: session.all().clone(),
+                token: session.token().map(Arc::from),
+            }),
             context: Context::all().ok(),
         }
     }
@@ -205,14 +203,29 @@ impl ViewRequestData {
     }
 
     pub fn csrf_token(&self) -> Option<Arc<str>> {
-        self.snapshot.lock().unwrap().csrf_token.clone()
+        self.snapshot
+            .lock()
+            .unwrap()
+            .session
+            .as_ref()?
+            .token
+            .clone()
     }
 
     pub fn session(&self, name: &str) -> Option<ViewValue> {
-        crate::session::get_attribute(&self.snapshot.lock().unwrap().session, name)
+        self.snapshot
+            .lock()
+            .unwrap()
+            .session
+            .as_ref()?
+            .get(name)
             .filter(|value| !value.is_null())
             .cloned()
             .map(Into::into)
+    }
+
+    pub(super) fn template_session(&self) -> Option<TemplateSession> {
+        self.snapshot.lock().unwrap().session.clone()
     }
 
     pub fn context(&self, name: &str) -> Option<ViewValue> {

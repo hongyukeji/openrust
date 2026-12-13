@@ -29,6 +29,7 @@ pub(super) struct RenderContext<'a> {
     component_data: Vec<Arc<ViewData>>,
     pub(super) gate_arguments: HashMap<String, Arc<crate::auth::access::Argument>>,
     pub(super) request: Arc<ViewRequestData>,
+    pub(super) format: super::Format,
     pub(super) extensions: Arc<BladeExtensions>,
     shared: Rc<RefCell<RenderState>>,
 }
@@ -93,6 +94,7 @@ impl<'a> RenderContext<'a> {
             component_data: Vec::new(),
             gate_arguments: HashMap::new(),
             request: super::request_data::current().unwrap_or_default(),
+            format: super::Format::Html,
             extensions: Arc::default(),
             shared: Rc::default(),
         }
@@ -101,6 +103,7 @@ impl<'a> RenderContext<'a> {
     pub(super) fn fresh_tree(&self) -> Self {
         let mut render = Self::new(self.factory);
         render.request = self.request.clone();
+        render.format = self.format;
         render.component_renderer = self.component_renderer;
         render.escaped_echo = self.escaped_echo;
         render.gate_arguments.clone_from(&self.gate_arguments);
@@ -359,6 +362,7 @@ impl<'a> RenderContext<'a> {
                 component_data: self.component_data.clone(),
                 gate_arguments: self.gate_arguments.clone(),
                 request: self.request.clone(),
+                format: self.format,
                 extensions: self.extensions.clone(),
                 shared: self.shared.clone(),
                 factory: Some(factory),

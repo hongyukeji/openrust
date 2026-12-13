@@ -44,7 +44,7 @@ pub use file_view_finder::{FileViewFinder, ViewFile, ViewSource};
 pub use native::{FromViewValue, NativeBlock, NativeContext, NativeResult, NativeTemplate};
 pub use object::{ObjectValue, ViewObject};
 pub(crate) use rendering::{ComponentRenderer, EscapedEcho};
-pub use template::{Engine, Template};
+pub use template::{DataLayers, Engine, Format, Template, TemplateError, TemplateSession};
 pub use view_exception::ViewException;
 pub use view_finder::ViewFinder;
 pub use view_service_provider::ViewServiceProvider;
@@ -287,6 +287,7 @@ struct ViewOptions {
     headers: HeaderMap,
     cookies: Vec<Cookie>,
     header_error: Option<crate::http::InvalidResponseHeader>,
+    old_input: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 #[derive(Clone)]
@@ -372,6 +373,12 @@ impl View {
             key,
             ViewValue::from_object(Arc::new(object::TrustedMarkup(markup))),
         )
+    }
+
+    /// 将旧输入单独附加给渲染引擎。
+    pub fn with_input(mut self, input: serde_json::Map<String, serde_json::Value>) -> Self {
+        self.options.get_or_insert_default().old_input = Some(input);
+        self
     }
 
     /// 为视图生成的 HTTP 响应设置状态码。

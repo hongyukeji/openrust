@@ -2,7 +2,7 @@ use std::{fmt::Write as _, sync::Arc};
 
 use lettre::message::{Mailbox, MultiPart, SinglePart, header};
 
-use crate::view::Factory;
+use crate::view::{Factory, Format};
 
 use super::{
     MailResult, Markdown, MessageDraft, composition, inline_attachment,
@@ -239,6 +239,7 @@ pub(super) fn render_bodies(
         content.text_view.as_deref(),
         &content.with,
         views,
+        Format::PlainText,
     )?;
     let html = render_html(&mut content, views, markdown)?;
     let text = match (explicit_text, content.markdown.as_deref()) {
@@ -296,6 +297,7 @@ impl Preview {
             content.text_view.as_deref(),
             &content.with,
             views,
+            Format::PlainText,
         )?
         .map(Self::Text)
         .ok_or_else(|| composition("The mailable has no content."))
@@ -316,6 +318,7 @@ fn render_html(
             content.view.as_deref(),
             &content.with,
             views,
+            Format::Html,
         ),
     }
 }
@@ -325,9 +328,13 @@ fn render(
     view: Option<&str>,
     data: &crate::view::ViewData,
     views: &Factory,
+    format: Format,
 ) -> MailResult<Option<String>> {
     match view {
-        Some(view) => views.render(view, data).map(Some).map_err(composition),
+        Some(view) => views
+            .render_as(view, data, format)
+            .map(Some)
+            .map_err(composition),
         None => Ok(literal),
     }
 }

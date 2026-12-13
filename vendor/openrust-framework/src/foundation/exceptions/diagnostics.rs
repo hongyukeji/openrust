@@ -1,4 +1,4 @@
-use std::{fmt::Write as _, fs::File, io::Read as _, path::Path};
+use std::{borrow::Cow, fmt::Write as _, fs::File, io::Read as _, path::Path};
 
 use serde_json::{Value, json};
 
@@ -13,7 +13,7 @@ use crate::{
         facades::{App, Vite},
         source_path::display_source_path,
     },
-    view::ViewException,
+    view::{TemplateError, ViewException},
 };
 
 pub(super) struct Diagnostics<'a> {
@@ -21,7 +21,8 @@ pub(super) struct Diagnostics<'a> {
     kind: Option<&'static str>,
     location: Option<(&'a str, u32)>,
     causes: Vec<String>,
-    template: Option<&'a Path>,
+    template: Option<&'a ViewException>,
+    template_error: Option<&'a TemplateError>,
 }
 
 impl<'a> Diagnostics<'a> {
@@ -53,6 +54,13 @@ impl<'a> Diagnostics<'a> {
             }
         };
 
+        let template = ViewException::from_exception(exception);
+        let template_error = template.and_then(|exception| {
+            let previous: &(dyn std::error::Error + 'static) = exception.previous();
+            std::iter::successors(Some(previous), |error| error.source())
+                .take(16)
+                .find_map(|error| error.downcast_ref::<TemplateError>())
+        });
         Self {
             error,
             kind: error
@@ -60,7 +68,8 @@ impl<'a> Diagnostics<'a> {
                 .or_else(|| exception.type_name()),
             location,
             causes,
-            template: ViewException::from_exception(exception).map(ViewException::path),
+            template,
+            template_error,
         }
     }
 
@@ -118,11 +127,28 @@ impl<'a> Diagnostics<'a> {
                 label,
                 base.as_deref(),
                 Path::new(file),
-                Some(line),
+                Some(line as usize),
+                None,
             );
         }
-        if let Some(template) = self.template {
-            source_panel(&mut page, "视图模板", base.as_deref(), template, None);
+        if let Some(error) = self.template_error {
+            source_panel(
+                &mut page,
+                "视图模板",
+                base.as_deref(),
+                error.path(),
+                error.line_number(),
+                error.file_contents(),
+            );
+        } else if let Some(template) = self.template {
+            source_panel(
+                &mut page,
+                "视图模板",
+                base.as_deref(),
+                template.path(),
+                None,
+                None,
+            );
         }
         if !self.causes.is_empty() {
             page.push_str("<h2>异常来源</h2><ol>");
@@ -224,7 +250,8 @@ fn source_panel(
     label: &str,
     base: Option<&Path>,
     file: &Path,
-    line: Option<u32>,
+    line: Option<usize>,
+    contents: Option<&str>,
 ) {
     let shown = base
         .and_then(|base| file.strip_prefix(base).ok())
@@ -236,15 +263,19 @@ fn source_panel(
     }
     page.push_str("</code></p>");
 
-    let Some(contents) = base.and_then(|base| read_source(base, file)) else {
+    let contents = contents.map(Cow::Borrowed).or_else(|| {
+        base.and_then(|base| read_source(base, file))
+            .map(Cow::Owned)
+    });
+    let Some(contents) = contents else {
         page.push_str("<p>源码不可用。</p>");
         return;
     };
     page.push_str("<pre><code>");
-    let first = line.unwrap_or(1).saturating_sub(5).max(1) as usize;
+    let first = line.unwrap_or(1).saturating_sub(5).max(1);
     for (index, text) in contents.lines().enumerate().skip(first - 1).take(17) {
         let number = index + 1;
-        let current = if line == Some(number as u32) {
+        let current = if line == Some(number) {
             " aria-current=\"true\""
         } else {
             ""

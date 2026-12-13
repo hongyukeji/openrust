@@ -84,6 +84,12 @@ builder.with_views(|views, config| {
 
 使用 `views.namespace("reports", openrust::embed!("resources/reports"))` 将目录编译进二进制文件。`resources/views/vendor/reports` 中的文件优先。应用启用调试模式且原目录存在时，实时读取原目录。启用 MiniJinja 时，嵌入的 HTML 可以按命名空间名称引用其他模板。
 
+### 自定义引擎的数据与错误 {#custom-engine-context}
+
+用 `template.data()` 读取合并值。`template.data_layers()` 分别提供应用默认值、请求数据、视图数据和可信 HTML，后一层覆盖前一层。请求存在会话时，可用 `template.session()` 读取。引擎可通过 `template.old_input()` 读取显式传入的旧输入，通过 `template.is_plain_text()` 识别纯文本邮件。生成 Markdown 邮件的文本版本时，可通过 `template.format()` 获取输出格式。
+
+返回 `TemplateError::new(message, template.path()).line(number).contents(template.source()?)`，开发环境的错误页会显示失败行。源码可以来自嵌入模板。
+
 ## 视图组合器
 
 在服务提供者的 `boot` 方法中注册组合器。它会在匹配的视图渲染前执行，视图名称可使用 `*` 通配符。需要在创建视图时执行回调，可以使用 `View::creator`。

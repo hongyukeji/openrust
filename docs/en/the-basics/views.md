@@ -84,6 +84,12 @@ Implement `openrust::view::Engine` and register it with `views.engine("md", Mark
 
 Use `views.namespace("reports", openrust::embed!("resources/reports"))` to bundle the directory with the binary. Files in `resources/views/vendor/reports` take precedence. With application debug mode enabled and the original directory present, the app reads it live. With MiniJinja enabled, embedded HTML supports named includes within the namespace.
 
+### Data and errors in a custom engine {#custom-engine-context}
+
+Use `template.data()` for the merged values. `template.data_layers()` keeps application defaults, request data, view data, and trusted markup separate. Each layer overrides the preceding ones. Read a request session with `template.session()` when the request has one. Engines can read explicit old input from `template.old_input()` and distinguish plain-text mail with `template.is_plain_text()`. Use `template.format()` when generating the text version of a Markdown mail.
+
+Return `TemplateError::new(message, template.path()).line(number).contents(template.source()?)` to show the failing line in the development error page. The source can come from an embedded template.
+
 ## View Composers
 
 Register a composer in the service provider's `boot` method. It runs immediately before the matching view renders. The name can contain a `*` wildcard. Use `View::creator` when the callback should run as the view is created.

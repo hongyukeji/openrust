@@ -2,7 +2,7 @@ use std::{
     borrow::Cow,
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, RwLock},
+    sync::{Arc, LazyLock, RwLock},
 };
 
 use crate::{
@@ -16,8 +16,8 @@ use crate::{
 };
 
 use super::{
-    Component, ComponentOutput, Engine, FileViewFinder, FragmentSelection, Template, View,
-    ViewBinding, ViewData, ViewError, ViewFile, ViewFinder, ViewResult, ViewValue,
+    Component, ComponentOutput, DataLayers, Engine, FileViewFinder, Format, FragmentSelection,
+    Template, View, ViewBinding, ViewData, ViewError, ViewFile, ViewFinder, ViewResult, ViewValue,
     compilers::BladeCompiler,
     component::ResolvedComponent,
     engines::EngineResolver,
@@ -234,9 +234,7 @@ impl Factory {
                 .entry(Arc::as_ptr(&self.events) as usize)
                 .or_insert_with(|| SharedViewEntry {
                     _events: self.events.clone(),
-                    data: Arc::new(std::sync::Mutex::new(
-                        self.events.read().unwrap().shared.clone(),
-                    )),
+                    data: Arc::default(),
                 })
                 .data
                 .clone(),
@@ -244,10 +242,11 @@ impl Factory {
     }
 
     pub fn get_shared(&self) -> ViewData {
-        self.shared_data().map_or_else(
-            || self.events.read().unwrap().shared.clone(),
-            |data| data.lock().unwrap().clone(),
-        )
+        let mut data = self.events.read().unwrap().shared.clone();
+        if let Some(request) = self.shared_data() {
+            data.extend(request.lock().unwrap().clone());
+        }
+        data
     }
 
     pub fn exists(&self, name: &str) -> bool {
@@ -483,6 +482,17 @@ impl Factory {
         self.render_view(self.make(name.to_owned(), data.clone())?)
     }
 
+    pub(crate) fn render_as(
+        &self,
+        name: &str,
+        data: &ViewData,
+        format: Format,
+    ) -> ViewResult<String> {
+        let mut context = RenderContext::new(Some(self));
+        context.format = format;
+        self.render_view_in_context(self.make(name.to_owned(), data.clone())?, &mut context)
+    }
+
     pub fn render_view(&self, view: View) -> ViewResult<String> {
         self.render_view_in_context(view, &mut RenderContext::new(Some(self)))
     }
@@ -491,10 +501,12 @@ impl Factory {
         &self,
         name: &str,
         data: &ViewData,
+        format: Format,
         render: &super::ComponentRenderer<'_>,
         escaped_echo: Option<&super::EscapedEcho<'_>>,
     ) -> ViewResult<String> {
         let mut context = RenderContext::new(Some(self));
+        context.format = format;
         context.component_renderer = Some(render);
         context.escaped_echo = escaped_echo;
         self.render_view_in_context(self.make(name.to_owned(), data.clone())?, &mut context)
@@ -619,30 +631,109 @@ impl Factory {
         block: Option<&str>,
         source_path: Option<&mut PathBuf>,
     ) -> ViewResult<String> {
-        let mut data = self.prepare_view(view)?;
+        self.call_creator(view)?;
+        self.call_events(view, |events| &events.composers)?;
+        let source = self.view_source(view)?;
+        if let ResolvedSource::File(file) = &source {
+            let engine = self
+                .events
+                .read()
+                .unwrap()
+                .engines
+                .get(&file.extension)
+                .cloned();
+            if let Some(engine) = engine {
+                if let Some(path) = source_path {
+                    path.clone_from(&file.path);
+                }
+                return self.render_custom(engine.as_ref(), view, file, block, context);
+            }
+        }
+        let mut data = self.get_shared();
+        if let Some(errors) = super::middleware::shared_errors() {
+            data.insert("errors".into(), errors);
+        }
         data.extend(
             view.data
                 .iter()
                 .map(|(key, value)| (key.clone(), value.clone())),
         );
-        let source = self.view_source(view)?;
         if let Some(path) = source_path {
             match &source {
                 ResolvedSource::File(source) => path.clone_from(&source.path),
                 ResolvedSource::Embedded { name, .. } => *path = Path::new("embedded").join(name),
             }
         }
-        self.render_contents(&view.name, source, &data, block, context)
+        self.render_contents(source, &data, context)
     }
 
-    fn prepare_view(&self, view: &mut View) -> ViewResult<ViewData> {
-        self.call_creator(view)?;
-        self.call_events(view, |events| &events.composers)?;
-        let mut data = self.get_shared();
+    fn render_custom(
+        &self,
+        engine: &dyn Engine,
+        view: &View,
+        file: &ViewFile,
+        block: Option<&str>,
+        context: &RenderContext<'_>,
+    ) -> ViewResult<String> {
+        let shared = json_data(&self.events.read().unwrap().shared.clone())?;
+        let mut request = self
+            .shared_data()
+            .map_or_else(ViewData::new, |data| data.lock().unwrap().clone());
         if let Some(errors) = super::middleware::shared_errors() {
-            data.insert("errors".into(), errors);
+            request.insert("errors".into(), errors);
         }
-        Ok(data)
+        let request = json_data(&request)?;
+        let mut local = serde_json::Map::new();
+        let mut markup = Vec::new();
+        for (key, value) in &view.data {
+            if let ViewValue::Instance(object) = value
+                && let Some(html) = object.trusted_markup()
+            {
+                markup.push((key.clone(), super::Html::raw(html)));
+            } else {
+                local.insert(
+                    key.clone(),
+                    value
+                        .to_json()
+                        .map_err(|error| ViewError::RenderFailed(Box::new(error)))?,
+                );
+            }
+        }
+        let session = context.request.template_session();
+        static EMPTY_CONFIG: LazyLock<crate::config::Repository> =
+            LazyLock::new(|| crate::config::Repository::new(Default::default()));
+        let config = self
+            .owner
+            .upgrade()
+            .map(|owner| owner.config())
+            .transpose()?;
+        let config = config.as_deref().unwrap_or(&*EMPTY_CONFIG);
+        let template = Template {
+            name: &view.name,
+            file,
+            layers: DataLayers {
+                shared: &shared,
+                request: &request,
+                view: &local,
+                markup: &markup,
+            },
+            block,
+            finder: &self.finder,
+            debug: self.finder.debug(),
+            format: context.format,
+            session: session.as_ref(),
+            old_input: view
+                .options
+                .as_ref()
+                .and_then(|options| options.old_input.as_ref()),
+            config,
+        };
+        engine
+            .render(&template)
+            .map(super::Html::into_string)
+            .map_err(|error| {
+                super::ViewException::wrap(&file.path, ViewError::RenderFailed(error.into()))
+            })
     }
 
     fn view_source(&self, view: &View) -> ViewResult<ResolvedSource<'_>> {
@@ -659,10 +750,8 @@ impl Factory {
 
     fn render_contents(
         &self,
-        name: &str,
         source: ResolvedSource<'_>,
         data: &ViewData,
-        block: Option<&str>,
         context: &mut RenderContext<'_>,
     ) -> ViewResult<String> {
         let source = match source {
@@ -676,32 +765,6 @@ impl Factory {
                 );
             }
         };
-        let custom = self
-            .events
-            .read()
-            .unwrap()
-            .engines
-            .get(&source.extension)
-            .cloned();
-        if let Some(engine) = custom {
-            let data = data
-                .iter()
-                .map(|(key, value)| value.to_json().map(|value| (key.clone(), value)))
-                .collect::<Result<_, _>>()
-                .map_err(|error| ViewError::RenderFailed(Box::new(error)))?;
-            let template = Template {
-                name,
-                file: &source,
-                data,
-                block,
-                finder: &self.finder,
-                debug: self.finder.debug(),
-            };
-            return engine
-                .render(&template)
-                .map(super::Html::into_string)
-                .map_err(|error| ViewError::RenderFailed(error.into()));
-        }
         #[cfg(feature = "minijinja")]
         if source.extension == "html" {
             let config = self.events.read().unwrap().minijinja.clone();
@@ -874,6 +937,13 @@ pub(super) fn is_blade_path(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.ends_with(".blade.html"))
+}
+
+fn json_data(data: &ViewData) -> ViewResult<serde_json::Map<String, serde_json::Value>> {
+    data.iter()
+        .map(|(key, value)| value.to_json().map(|value| (key.clone(), value)))
+        .collect::<Result<_, _>>()
+        .map_err(|error| ViewError::RenderFailed(Box::new(error)))
 }
 
 fn matches_view(pattern: &str, name: &str) -> bool {

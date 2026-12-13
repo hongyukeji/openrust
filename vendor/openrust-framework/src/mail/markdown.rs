@@ -158,6 +158,10 @@ impl Markdown {
             .render_with_components(
                 view,
                 data,
+                match format {
+                    Format::Html => crate::view::Format::Html,
+                    Format::Text => crate::view::Format::TextVersion,
+                },
                 &|name, properties, slots| render.component(name, properties, slots),
                 self.secured_encoding
                     .then_some(&escaped_echo as &crate::view::EscapedEcho<'_>),
