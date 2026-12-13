@@ -20,7 +20,7 @@
 | [`337a0881`](https://github.com/laravel/rust-framework/commit/337a0881bfc79e8b6c2588027274e5dd66e92d15) | Round elapsed times before choosing their unit (#600) | HTTP 与 Artisan 定向已验收 | [耗时单位舍入](#耗时单位舍入)覆盖毫秒、秒、分钟进位及日志消息。 |
 | [`c495292f`](https://github.com/laravel/rust-framework/commit/c495292f1e114af7e9fffb2c38c64c99befdb42b) | Percent-encode redirect fragments so non-ASCII anchors don't fail (#599) | HTTP 已验收 | [路径和片段的百分号编码](#路径和片段的百分号编码)。 |
 | [`43428a0d`](https://github.com/laravel/rust-framework/commit/43428a0d7cc1e92cf40fe3979568822218ea4703) | Keep Faker::between and Faker::future within their bounds (#598) | WSL2 定向已验收 | [Faker 时间区间](#faker-时间区间)覆盖 HTTP 时钟、负 Unix 时间和亚秒区间。 |
-| [`79b28182`](https://github.com/laravel/rust-framework/commit/79b28182b09e0e64c883181cfb28ee8d0b200118) | Keep belongs_to_many from slowing compilation in relation cycles (#552) | 待核对 |  |
+| [`79b28182`](https://github.com/laravel/rust-framework/commit/79b28182b09e0e64c883181cfb28ee8d0b200118) | Keep belongs_to_many from slowing compilation in relation cycles (#552) | 循环关系编译及三库已验收 | [循环多对多关系](#循环多对多关系)。 |
 | [`a0dc51c5`](https://github.com/laravel/rust-framework/commit/a0dc51c56e2edc79411b04ff41a6d99d8e9a596c) | Send IS NULL and IS NOT NULL for null filters on Meilisearch (#539) | 已等价且实测 | [Meilisearch 空值筛选](#meilisearch-空值筛选)覆盖模型条件、HTTP 和实际索引。 |
 | [`c3aa9e73`](https://github.com/laravel/rust-framework/commit/c3aa9e7399cd2fb52c007a8fe1ef2727ad1536ed) | Index handler names for route() in templates (#516) | WSL2 定向已验收 | 路由表按活动处理器建立完整路径和分段后缀索引。见 [MiniJinja 处理器索引](#minijinja-处理器索引)。 |
 | [`caee03f5`](https://github.com/laravel/rust-framework/commit/caee03f56721e01976db8b5727d526d89f69edfe) | Write decimals without an exponent (#432) | HTTP 与三库已验收 | [Decimal 的十进制文本与零值小数位](#decimal-的十进制文本与零值小数位)。 |
@@ -1560,6 +1560,12 @@ WSL2 Linux x86_64、Rust 1.95.0，二十个模型形成含单条和集合字段�
 WSL2 Linux x86_64、Rust 1.95.0。含十六个模型的环同时使用必填及可选 `MorphTo`。构建守卫执行 `cargo check --locked --offline -p openrust-framework --test model_morph_cycles`，基点出现 E0275 以及宏局部变量解析错误，候选通过。执行 `cargo test --locked --offline -p openrust-framework --test model_morph_cycles --test database_typed_eager --no-run` 后，循环模型一项、SQLite 两项、Docker PostgreSQL 18.7 两项和 MySQL 8.4.13 一项通过，覆盖真实 HTTP 和独立 Artisan。三语关系指南通过站点构建及两种前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-morph-cycles-v030-`。
 
 实现及验收提交 `e26fa4365d1ac22499a04966aa0f1c3be3c656d9` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### 循环多对多关系
+
+以 OpenRust `c5966b38ab8daf4040da02262f1f3e2075c67932` 为基点。固定上游先把线程安全约束移到关系填充位置，再以 `Model` 和关联负载的约束为依据实现关系字段的 `Send` 和 `Sync`。OpenRust 的 `ManyFieldRows<R>` 约束已通过 `Model`、`RelatedCollection` 与 `JoinedCollection` 覆盖普通和类型化中间表，字段的显式实现见[循环模型关系](#循环模型关系的-send-和-sync)。本轮加入同时含两种多对多字段及反向单条关系的八模型循环回归。 [固定上游变更](https://github.com/laravel/rust-framework/commit/79b28182b09e0e64c883181cfb28ee8d0b200118)
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫运行 `cargo test --locked --offline -p openrust-framework --test model_join_cycles --test database_typed_eager --no-run`。默认递归限制下八模型和两种多对多字段的线程安全断言通过。SQLite 两项、Docker PostgreSQL 18.7 两项、MySQL 8.4.13 一项通过，覆盖实际预加载、HTTP 及独立 Artisan。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-join-cycles-v030-`。
 
 ### 分检出的 Cargo 构建目录
 
