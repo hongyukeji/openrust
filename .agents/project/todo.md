@@ -40,6 +40,8 @@ P0、P1、P2 的定向验收已归档。[LR-01 验收入口](audits/completed-to
 
 Inertia 中间件公开签名和原生 Html 根视图、默认 Web/API 中间件组 append/prepend/remove/replace 及配置期 contains/names 已通过 HTTP，已实测 React/Vite 骨架、Inertia 首页选择、Blade 默认路径、Web 404 错误页及共享应用名称和会话状态。WSL2 已实测开发 SSR、CSS 热更新、生产 SSR 和渲染进程失联回退。原生 macOS 与发布组合继续核对。 [根视图验收](audits/00-02/lr-02-http-testing.md#inertia-根-blade-请求作用域)
 
+Inertia 欢迎卡片、版本、本地化文档和部署入口已通过真实 HTTP、四种语言的浏览器布局、SSR 回退和三语文档检查。 [欢迎页验收](audits/laravel-rust-v030-delta.md#inertia-欢迎页)
+
 LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统 Registrar 访问器与聚合发现随对应领域继续核对。后续主线按计划进入 LR-02，Linux 64 位生产验收与 Windows 发布验收归 REL-V01。
 
 - [ ] **Prelude**。原生 `data!`、`View::with_data` 已通过 HTTP 及三语验收，ModelList 和 Job 导入专项通过 SQLite 与同步任务验收。任意 Serialize 的整组视图数据、data 宏混合输入及渲染期错误通过 HTTP，固定上游双参数视图函数已迁移并通过框架消费者。DatabaseRules 导入及构造器迁移已通过 HTTP，其他剩余契约继续核对。Unique::ignore 单参数及数据库规则公开类型已通过 HTTP 验收。数据库验证 filter 接收 IntoCondition，已通过 HTTP。 [Prelude 验收](audits/00-02/lr-01-macos-skeleton.md#lr-01-prelude-原生视图数据) [验证验收](audits/00-02/lr-02-validation.md#类型化模型列的数据库规则)

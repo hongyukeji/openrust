@@ -30,7 +30,121 @@ body {
     font-weight: 600;
 }
 
+.welcome-home {
+    max-width: 66rem;
+    padding: clamp(1rem, 4vw, 2rem);
+}
+
+.welcome-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    border: 1px solid #d8d4ce;
+    border-radius: 1.25rem;
+    overflow: hidden;
+    background: #fff;
+}
+
+.welcome-content {
+    padding: clamp(1.5rem, 6vw, 4rem);
+    overflow-wrap: anywhere;
+}
+
+.welcome-content p {
+    line-height: 1.6;
+}
+
+.welcome-links {
+    display: grid;
+    gap: .65rem;
+    margin: 1.5rem 0;
+    padding-inline-start: 1.25rem;
+}
+
+.welcome .welcome-deployment {
+    display: inline-block;
+    padding: .65rem 1rem;
+    border: 1px solid currentColor;
+    border-radius: .4rem;
+    text-decoration: none;
+}
+
+.welcome .welcome-deployment:hover {
+    text-decoration: underline;
+}
+
+.welcome-artwork {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 14rem;
+    padding: 2rem 1rem 3.5rem;
+    overflow: hidden;
+    isolation: isolate;
+    color: #f5ebe3;
+    background: radial-gradient(ellipse at 45% 30%, #42403b, #201f1d 72%);
+}
+
+.welcome-artwork::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: radial-gradient(ellipse at 45% 30%, #a14931, #44251c 72%);
+    content: "";
+    opacity: 0;
+    transition: opacity .45s ease-out;
+}
+
+.welcome-wordmark {
+    font-size: clamp(3.5rem, 12vw, 8rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -.07em;
+    text-shadow: 0 .06em #130e0c;
+    transition: transform .45s ease-out;
+}
+
+.welcome-artwork:hover::before,
+.welcome-card:focus-within .welcome-artwork::before {
+    opacity: 1;
+}
+
+.welcome-artwork:hover .welcome-wordmark,
+.welcome-card:focus-within .welcome-wordmark {
+    transform: translateY(-.08em);
+}
+
+.welcome-version {
+    position: absolute;
+    inset-inline: 1rem;
+    inset-block-end: 1rem;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 45rem) {
+    .welcome-home {
+        margin-block: 1.5rem;
+    }
+
+    .welcome-card {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .welcome-artwork::before,
+    .welcome-wordmark {
+        transition: none;
+    }
+
+    .welcome-artwork:hover .welcome-wordmark,
+    .welcome-card:focus-within .welcome-wordmark {
+        transform: none;
+    }
+}
+
 @media (prefers-color-scheme: dark) {
     :root { color: #ededeb; background: #191918; }
     .brand, .welcome a { color: #ff947e; }
+    .welcome-card { border-color: #514c46; background: #242321; }
 }

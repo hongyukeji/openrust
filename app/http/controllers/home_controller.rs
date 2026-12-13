@@ -57,7 +57,9 @@ impl HomeController {
         headers.insert("content-language", locale.parse()?);
         #[cfg(feature = "inertia")]
         if Config::get("inertia.home")?.and_then(|value| value.as_bool()) == Some(true) {
-            use openrust::{contracts::support::Responsable, inertia, support::facades::Lang};
+            use openrust::{
+                Application, contracts::support::Responsable, inertia, support::facades::Lang,
+            };
             let name = Config::string_or("app.name", "OpenRust");
             let heading = Lang::get("welcome.heading", &Default::default(), None)?;
             let description = Lang::get(
@@ -65,12 +67,38 @@ impl HomeController {
                 &[("name".to_owned(), name)].into(),
                 None,
             )?;
-            let documentation = Lang::get("welcome.documentation", &Default::default(), None)?;
-            let docs_locale = Lang::get("welcome.documentation_locale", &Default::default(), None)?;
-            let page = inertia::render("Welcome", inertia::props! {
-                locale => locale.clone(), heading, description, documentation,
-                documentationUrl => format!("{}/blob/master/docs/{docs_locale}/README.md", openrust::foundation::Application::REPOSITORY),
-            }).with_view_data("locale", &locale);
+            let translate = |key| Lang::get(key, &Default::default(), None);
+            let docs_locale =
+                if Lang::has_for_locale("welcome.documentation_locale", Some(&locale))? {
+                    translate("welcome.documentation_locale")?
+                } else {
+                    "en".to_owned()
+                };
+            let direction = if Lang::has_for_locale("languages.direction", Some(&locale))?
+                && translate("languages.direction")? == "rtl"
+            {
+                "rtl"
+            } else {
+                "ltr"
+            };
+            let repository = Application::REPOSITORY;
+            let docs_root = format!("{repository}/blob/master/docs/{docs_locale}");
+            let page = inertia::render(
+                "Welcome",
+                inertia::props! {
+                    locale => locale.clone(), direction, heading, description,
+                    read => translate("welcome.read")?,
+                    documentation => translate("welcome.documentation")?,
+                    documentationUrl => format!("{docs_root}/README.md"),
+                    explore => translate("welcome.explore")?,
+                    source => translate("welcome.source")?,
+                    sourceUrl => repository,
+                    deployment => translate("welcome.deployment")?,
+                    deploymentUrl => format!("{docs_root}/getting-started/deployment.md"),
+                    frameworkVersion => Application::VERSION,
+                },
+            )
+            .with_view_data("locale", &locale);
             return Ok(page.to_response(request).await?.with_headers(headers));
         }
         let page = view("welcome", ());

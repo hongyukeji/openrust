@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，Inertia 欢迎页已对齐响应式卡片、版本和本地化入口。根应用 43 项回归通过，真实 HTTP 与浏览器覆盖四种语言布局和生产 SSR 回退。 [欢迎页验收](audits/laravel-rust-v030-delta.md#inertia-欢迎页)
+
 2026-12-13，重复序列字段的解码诊断已复用接受过的占位文本。真实 HTTP 在原重读预算内报告 250 个缺失 UUID 的原始下标，完整请求输入回归通过。 [解码验收](audits/laravel-rust-v030-delta.md#重复序列字段的占位文本)
 
 2026-12-13，根应用二进制已用 12 个真实 TCP 请求复核六种方法的 Web 和 API 缺页行为，API 缺页保持 JSON 且未设置会话 Cookie。 [骨架后备验收](audits/laravel-rust-v030-delta.md#后备路由和-api-错误)

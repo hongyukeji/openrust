@@ -267,6 +267,7 @@ async fn send_status(
 ) -> (openrust::http::HeaderMap, String) {
     let raw = axum::extract::Request::builder()
         .uri(path)
+        .header("host", "localhost")
         .body(Body::empty())
         .unwrap();
     let (parts, body) = raw.into_parts();
@@ -994,10 +995,14 @@ async fn preference_request(
     cookies: &str,
     body: &str,
 ) -> (StatusCode, openrust::http::HeaderMap, String) {
+    let uri = path.parse::<axum::http::Uri>().unwrap();
+    let host = uri
+        .authority()
+        .map_or("localhost", |authority| authority.as_str());
     let mut raw = axum::extract::Request::builder()
         .method(method)
-        .uri(path)
-        .header("host", "localhost")
+        .header("host", host)
+        .uri(uri)
         .header("accept-language", header);
     if !cookies.is_empty() {
         raw = raw.header("cookie", cookies);
@@ -1244,7 +1249,7 @@ async fn query_disabled_still_allows_cookie_controls_and_cookie_disabled_preserv
 #[tokio::test]
 async fn renamed_cookie_reuses_https_path_domain_and_same_site_on_save_and_delete() {
     let root = Root::new("en");
-    fs::write(root.0.join(".env"),"APP_LOCALE=en\nAPP_FALLBACK_LOCALE=en\nAPP_LOCALE_COOKIE=language-preference\nSESSION_PATH=/portal\nSESSION_DOMAIN=example.test\nSESSION_SECURE_COOKIE=true\nSESSION_SAME_SITE=strict\n").unwrap();
+    fs::write(root.0.join(".env"),"APP_LOCALE=en\nAPP_FALLBACK_LOCALE=en\nAPP_URL=https://example.test\nAPP_LOCALE_COOKIE=language-preference\nSESSION_PATH=/portal\nSESSION_DOMAIN=example.test\nSESSION_SECURE_COOKIE=true\nSESSION_SAME_SITE=strict\n").unwrap();
     let kernel = root.kernel().await;
     let (_, headers, html) =
         preference_request(&kernel, "GET", "https://example.test/", "en", "", "").await;

@@ -1514,22 +1514,28 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 | [`102518df`](https://github.com/laravel/rust/commit/102518df000ba2208077d7a97eb9369a894276a6) | Revise security vulnerability reporting process (#116) | 待核对 |  |
 | [`2a5d2132`](https://github.com/laravel/rust/commit/2a5d2132cd7c325bf03c65df2d8365f98d4d6f3d) | Watch migrations and schema dumps in npm run dev (#111) | WSL2 开发进程已验收 | [开发进程与迁移监听](#开发进程与迁移监听)记录实际 npm、Artisan、HTTP 和 Vite 消费者。 |
 | [`a34cc21e`](https://github.com/laravel/rust/commit/a34cc21edf8a6c8ddbebcad7e8aa8522d7e05c28) | Find the framework docs when the app is named laravel-rust (#108) | 应用及依赖别名已验收 | 从根应用的直接依赖定位框架。见[三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
-| [`2a1c9028`](https://github.com/laravel/rust/commit/2a1c90281a04db562c24ebca8bfadf565c4dedbc) | Use a valid Tailwind shade for the documentation link (#106) | 待核对 |  |
+| [`2a1c9028`](https://github.com/laravel/rust/commit/2a1c90281a04db562c24ebca8bfadf565c4dedbc) | Use a valid Tailwind shade for the documentation link (#106) | 浏览器已验收 | 开发文档链接的浅色和深色前景已核对。 |
 | [`00a043a8`](https://github.com/laravel/rust/commit/00a043a8a1b213e648ad20d4b30cc67990c9af8e) | Fix agent skill examples that do not compile (#105) | 待核对 |  |
-| [`53c0ea15`](https://github.com/laravel/rust/commit/53c0ea15446e62fa719844c8b0a7426e72fc8baa) | Guard Welcome WebGPU terrain against early unmount and init leaks (#107) | 待核对 |  |
+| [`53c0ea15`](https://github.com/laravel/rust/commit/53c0ea15446e62fa719844c8b0a7426e72fc8baa) | Guard Welcome WebGPU terrain against early unmount and init leaks (#107) | 不适用 | 固定发布骨架已移除 WebGPU 地形，本项目首页使用 CSS。 |
 | [`b18bf91f`](https://github.com/laravel/rust/commit/b18bf91fba93decc00511d3e89de3e9dc859964a) | Declare migrations at module level in src/app.rs | 根应用定向已验收 | 根应用在 `database/migrations/mod.rs` 声明并由 `bootstrap/app.rs` 接入。[根应用模块级迁移声明](#根应用模块级迁移声明)。 |
 | [`b44399df`](https://github.com/laravel/rust/commit/b44399dfe290d5cb36bc305a63a5e1b04ade07c6) | Add upgrading-laravel-rust agent skill | 源码升级技能已验收 | [三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
 | [`46f28287`](https://github.com/laravel/rust/commit/46f28287150d7de2e8f39238d78473f697d6ed86) | Require laravel-rust 0.2 | 待核对 |  |
 | [`3014aa6d`](https://github.com/laravel/rust/commit/3014aa6de24f4e9fdca2d032a42352b58302261c) | Use Node for docs-path skill script | Windows 与 WSL2 已验收 | [三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
-| [`f2eaf784`](https://github.com/laravel/rust/commit/f2eaf7842a6619ba8df8a2d7d4795bf33aab0219) | Remove the Welcome card from the terrain shader's comment (#142) | 待核对 |  |
+| [`f2eaf784`](https://github.com/laravel/rust/commit/f2eaf7842a6619ba8df8a2d7d4795bf33aab0219) | Remove the Welcome card from the terrain shader's comment (#142) | 不适用 | 固定发布骨架已移除地形着色器。 |
 | [`c0898899`](https://github.com/laravel/rust/commit/c089889973c7fb52d9c3579aac33d193c7dfece3) | Fix post creation in agent skill examples (#138) | 待核对 |  |
 | [`8ffff6ca`](https://github.com/laravel/rust/commit/8ffff6ca89ea592c4cc4afe086c0ae99715f9e10) | Ignore generated file-backed sessions (#135) | 现有规则已验收 | [骨架检出与本地文件忽略](#骨架检出与本地文件忽略)。 |
 | [`1f0686d5`](https://github.com/laravel/rust/commit/1f0686d53a8ee50dceb6c6f858cf2a3d5909cd40) | Ignore .env variants, editor folders, and OS files | Windows Git 已验收 | [骨架检出与本地文件忽略](#骨架检出与本地文件忽略)。 |
 | [`512cd521`](https://github.com/laravel/rust/commit/512cd521b257ad16b81d60acba84300e070cf78d) | Drop the fallback workarounds the framework now covers (#166) | WSL2 定向已验收 | Inertia 后备移除专用 CSRF 排除，根 API 使用框架的默认后备。见[后备路由和 API 错误验收](#后备路由和-api-错误)。 |
-| [`bdd8da11`](https://github.com/laravel/rust/commit/bdd8da111d2c869d88f8a69e694fbeaa124cc75c) | Redesign welcome page with card layout and Rust hover animation | 待核对 |  |
+| [`bdd8da11`](https://github.com/laravel/rust/commit/bdd8da111d2c869d88f8a69e694fbeaa124cc75c) | Redesign welcome page with card layout and Rust hover animation | 已实现，HTTP 与浏览器验收通过 | [Inertia 欢迎页](#inertia-欢迎页)。 |
 | [`43632260`](https://github.com/laravel/rust/commit/436322600d3171a138559a9b3f37b4893772dbb2) | Update users migration for unified db::Transaction (#178) | 三库 Artisan 已验收 | [迁移的 Transaction 回调](#迁移的-transaction-回调)。 |
 | [`88696771`](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) | Give each checkout its own build directory (#176) | Windows 与 WSL2 已验收 | [分检出的 Cargo 构建目录](#分检出的-cargo-构建目录)。 |
 | [`fbfe5334`](https://github.com/laravel/rust/commit/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2) | Require laravel-rust 0.3 | 待核对 |  |
+
+### Inertia 欢迎页
+
+基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫运行 `cargo test --locked --offline -p openrust --features inertia --test starter_testing --test welcome`，43 项通过。Blade 旧夹具按实际请求提供符合生产校验的 Host，HTTPS Cookie 夹具配置对应的应用域名。Node 24.15.0 的 `npm run types:check` 和 `npm run build:ssr` 通过。实际 TCP 和 Edge 核验英文桌面、两种中文移动布局和阿拉伯语从右到左布局，覆盖链接、版本、浅色和深色、减少动态效果、Inertia JSON 及 SSR 渲染器退出后的客户端回退。三语文档通过站点构建和两种部署前缀共六项浏览器检查。日志位于 `target/tmp/rel-v01-wsl/lr01-inertia-skeleton/`，文档日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/inertia-welcome-v030-docs.log`。最终平台和交付组合归 REL-V01。
 
 ### 应用骨架用户主键
 

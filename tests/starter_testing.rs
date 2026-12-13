@@ -61,6 +61,48 @@ async fn starter_inertia_pages_share_the_application_name_and_session_status() {
     }
 }
 
+#[cfg(feature = "inertia")]
+#[tokio::test]
+async fn starter_inertia_welcome_localizes_links_and_reports_the_framework_version() {
+    let public = std::env::temp_dir().join(openrust::support::Str::random(20));
+    let app = app::testing::configure()
+        .with_envs([
+            ("APP_PUBLIC_PATH", public.to_str().unwrap()),
+            ("APP_FALLBACK_LOCALE", "zh-Hans"),
+            ("INERTIA_HOME", "true"),
+        ])
+        .create()
+        .unwrap();
+    let repository = Application::REPOSITORY;
+
+    for (locale, docs_locale, direction, deployment) in [
+        ("zh-Hans", "zh-Hans", "ltr", "部署指南"),
+        ("ar", "en", "rtl", "دليل النشر"),
+    ] {
+        let response = MakesHttpRequests::get(&app, "/")
+            .header("x-inertia", "true")
+            .header("accept", "text/html")
+            .header("accept-language", locale)
+            .await;
+        response
+            .assert_ok()
+            .assert_header("content-language", locale);
+        let page = response.json();
+        assert_eq!(page["component"], "Welcome");
+        let props = &page["props"];
+        assert_eq!(props["direction"], direction);
+        assert_eq!(props["deployment"], deployment);
+        assert_eq!(props["sourceUrl"], repository);
+        assert_eq!(props["frameworkVersion"], Application::VERSION);
+        let docs_root = format!("{repository}/blob/master/docs/{docs_locale}");
+        assert_eq!(props["documentationUrl"], format!("{docs_root}/README.md"));
+        assert_eq!(
+            props["deploymentUrl"],
+            format!("{docs_root}/getting-started/deployment.md")
+        );
+    }
+}
+
 #[openrust::test]
 async fn starter_factory_shares_the_http_and_artisan_application(app: Application) {
     assert_eq!(Config::string("app.env").unwrap(), "testing");

@@ -8,6 +8,8 @@
 
 运行 `npm run dev` 同时启动 HTTP 服务、队列 Worker 和 Vite。应用源码、`.env`、Cargo 文件、迁移或 Schema 转储变更时，HTTP 服务和 Worker 会自动重启。启动使用数据库的 Worker 前，请先运行应用迁移。单独启动 Vite 使用 `npm run dev:vite`。例如，同时运行 `cargo run --locked --features inertia` 并在 `.env` 设置 `INERTIA_HOME=true`，即可在 `/` 使用内置的 `Welcome` 页面。
 
+欢迎卡片显示框架版本，并提供项目源码、开发文档与部署指南入口。文档优先使用当前语言，缺少对应译本时链接到英文版。图案遵循浏览器的减少动态效果偏好。
+
 设置 `INERTIA_HOME=true` 后，骨架也使用 `resources/js/pages/Error.tsx` 呈现 Web 错误，包括未匹配的页面。响应保留 HTTP 错误状态码，API 错误继续使用 JSON。
 
 应用的 Inertia 中间件为 Web 页面共享 `name` 和 `status`，分别读取 `APP_NAME` 和当前会话。可将字符串闪存到 `status` 键，供下一次请求的页面读取。会话没有字符串状态时，页面会收到 `null`。

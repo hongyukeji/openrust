@@ -8,6 +8,8 @@ The application skeleton includes a React and Vite entry at `resources/js/app.ts
 
 Run `npm run dev` to start the HTTP server, queue worker, and Vite together. The server and worker restart when application source, `.env`, Cargo files, migrations, or schema dumps change. Run the application's migrations before starting a database-backed worker. Run `npm run dev:vite` to start only Vite. For example, use it alongside `cargo run --locked --features inertia` and set `INERTIA_HOME=true` in `.env` to use the included `Welcome` page at `/`.
 
+The welcome card displays the bundled framework version and links to the project source, documentation, and deployment guide. The links use translated guides where available and English otherwise. The artwork follows the browser’s reduced-motion preference.
+
 With `INERTIA_HOME=true`, the skeleton also uses `resources/js/pages/Error.tsx` for Web errors, including unmatched pages. The response preserves the HTTP error status. API errors continue to use JSON.
 
 The application’s Inertia middleware shares `name` from `APP_NAME` and `status` from the current session with Web pages. Flash a string under the `status` key to pass a one-request message to the next page. Pages receive `null` when there is no string status.
