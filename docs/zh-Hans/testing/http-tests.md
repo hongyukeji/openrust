@@ -341,7 +341,7 @@ assert_eq!(response.text(), "id,name\n");
 
 ### 按处理器断言重定向 {#native-handler-redirect-assertions}
 
-向 `assert_redirect_to_route` 传入已登记的函数和路由参数。签名链接用 `assert_redirect_to_signed_route` 核对处理器路由、参数、签名和应用时钟下的到期时间。相对 `Location` 以产生该响应的请求地址为基准。检查具名路由或显式相对签名时，使用 `assert_redirect_to_named_signed_route`。
+向 `assert_redirect_to_route` 传入已登记的函数和路由参数。签名链接用 `assert_redirect_to_signed_route` 核对处理器路由、参数、签名和应用时钟下的到期时间。相对 `Location` 以产生该响应的请求地址为基准。检查具名路由或显式相对签名时，使用 `assert_redirect_to_named_signed_route`。 目标由路由名指定时，使用 `assert_redirect_to_named_route`。
 
 ```rust
 let response = app.get("/api/redirect/handler").await?;
@@ -394,7 +394,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 ## 重定向、流、Cookie 与视图断言
 
-`assert_location(uri)` 通过应用 URL 生成器规范化双方地址。`assert_redirect_contains(text)` 匹配区分大小写的子串。发送请求时用 `.from("/form")` 设置 `Referer`，再用 `assert_redirect_back()` 检查目标。`assert_redirect_back_with_errors(&["email"])` 也检查指定字段的验证错误，`assert_redirect_back_without_errors()` 检查默认错误包和 JSON 均无验证错误。需要检查具名会话错误包时，可链式调用 `assert_session_has_errors`。 `assert_redirect_to_route`、`assert_redirect_to_action` 接受显式路由参数。`assert_redirect_to_named_signed_route(name, parameters, absolute)` 检查真实签名和过期时间；`name=None` 时不比较具名路由。
+`assert_location(uri)` 通过应用 URL 生成器规范化双方地址。`assert_redirect_contains(text)` 匹配区分大小写的子串。发送请求时用 `.from("/form")` 设置 `Referer`，再用 `assert_redirect_back()` 检查目标。`assert_redirect_back_with_errors(&["email"])` 也检查指定字段的验证错误，`assert_redirect_back_without_errors()` 检查默认错误包和 JSON 均无验证错误。需要检查具名会话错误包时，可链式调用 `assert_session_has_errors`。 `assert_redirect_to_named_route`、`assert_redirect_to_action` 接受显式路由参数。`assert_redirect_to_named_signed_route(name, parameters, absolute)` 检查真实签名和过期时间；`name=None` 时不比较具名路由。
 
 `assert_header(name, value)` 精确比较第一个头字段值。`assert_header_contains(name, text)` 匹配区分大小写的子串，允许传入空字符串。两种断言都要求头值可以读作 ASCII 文本。头名称不区分大小写，`x-probe` 和 `x_probe` 是不同字段。`assert_header_missing(name)` 检查是否缺少可读值。`assert_header_present(name)` 检查字段是否存在，含空值和不可读值。
 

@@ -30,6 +30,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 原先傳入可選參數的 `assert_cookie(name, expected)` 和 `assert_download(expected)` 呼叫，分別改用 `assert_encrypted_cookie(name, expected)` 和 `assert_download_php(expected)`。原生 `assert_cookie` 和 `assert_download` 接收字串切片。 [HTTP 測試](../testing/http-tests.md)
 
+原先透過 `assert_redirect_to_route(name, parameters)` 依路由名稱斷言重新導向的呼叫，改用 `assert_redirect_to_named_route(name, parameters)`。`assert_redirect_to_route` 接收已登記的處理器。 [HTTP 測試](../testing/http-tests.md#native-handler-redirect-assertions)
+
 將比對 `app.encrypter()` 錯誤的 Rust 程式碼遷移至 `openrust::encryption::KeyError`。`APP_KEY` 與 `APP_PREVIOUS_KEYS` 中以 `base64:` 開頭的金鑰須使用標準 Base64，並在需要時保留填補字元。修正編碼時應保留既有資料使用的解碼後金鑰位元組。 [應用程式加密](../security/encryption.md#application-encrypter)
 
 應用程式 Builder 的 `with_schedule` 現在接收排程物件與最終設定。既有接收單一參數且傳回 `Result` 的回呼改用 `with_schedule_fallible`。 [任務排程](../digging-deeper/scheduling.md)

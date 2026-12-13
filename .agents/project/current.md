@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-14，`assert_redirect_to_route` 对齐上游的处理器泛型签名，具名路由断言迁到 `assert_redirect_to_named_route`。实际 HTTP、Artisan 与三语验收通过。 [路由断言验收](audits/00-02/lr-02-http-testing.md#处理器与具名路由断言的公开签名)
+
 2026-12-14，`TestResponse` 的 Cookie 和下载断言对齐 `&str` 签名，`status` 和 `headers` 支持常量函数。实际 HTTP 和三语迁移说明已验收。 [响应断言签名验收](audits/00-02/lr-02-http-testing.md#cookie-和下载断言的公开签名)
 
 2026-12-14，`TestResponse::view_data(&str)` 对齐上游签名，读取完整原生视图数据的调用迁到 `view_snapshot`。实际 Blade 响应与三语示例验收通过。 [视图数据签名验收](audits/00-02/lr-02-http-testing.md#testresponse-视图数据签名)

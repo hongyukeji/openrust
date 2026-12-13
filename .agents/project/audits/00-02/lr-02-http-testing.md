@@ -135,6 +135,12 @@ WSL2 Linux x86_64／Rust 1.95.0 基础框架六组套件通过 19 项。真实 H
 
 WSL2 Linux x86_64、Rust 1.95.0，使用构建守卫执行 `cargo test --locked --offline -p openrust-framework --no-default-features --test test_response_metadata --test handler_urls`，16 项通过。覆盖实际内核的目录相对 Location、重复查询键的保留和顺序不匹配、签名过期、具名签名和现有重定向断言。TCP 与 Artisan 消费者覆盖生产签名链接生成及回访。三语站点构建、两种挂载路径的 6 项浏览器检查、作用域格式及 Git 差异检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-signed-route-assertion/`。macOS 本机及最终特性组合留待对应平台验收。
 
+### 处理器与具名路由断言的公开签名
+
+从 `d1b59a1e211887945bdd5c232ae3acd0a8b5a2d5` 接续 Laravel Rust v0.3.0。`assert_redirect_to_route` 采用 `H: RouteHandler<Arguments>` 和 `impl RouteParams`，支持向库的泛型辅助函数传入上游声明的处理器类型。移除本地 `RedirectRoute` 及其重载标记。原具名调用迁至 `assert_redirect_to_named_route`，沿用请求作用域内的 URL 生成器和原有位置比较。处理器和签名入口继续通过已登记处理器查找路由。 [固定上游处理器断言](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing/response.rs#L473-L501)
+
+WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework --test test_response_metadata --test handler_urls --test testing_request_cookies`，22 项通过。实际 HTTP 和 Artisan 覆盖处理器泛型调用、具名路由、参数不匹配、缺少或重复处理器登记、签名与过期、客户端 Cookie 回传。三语同一示例通过最低工具链编译，三语站点构建及 12 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/route-assertion-tests.log`、`route-assertion-doc-snippet.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/route-assertion-v030-docs.log`。macOS 本机和 REL-V01 仍待复验。
+
 ### 无参数重定向断言
 
 固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/response.rs` 和 Testing 文档将 `assert_redirect()` 定义为 3xx 且含可读取的 Location，并在认证、上传和模型应用测试直接调用。旧版 `origin/v0.x` 的 `vendor/openrust/framework/src/testing/response.rs` 提供状态和响应头检查。当前框架复用 `status.is_redirection()`、`header("location")` 及响应摘要，让通用断言、目标断言和签名断言共用状态与头字段门禁。

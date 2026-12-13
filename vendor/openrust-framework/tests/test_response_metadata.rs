@@ -3,9 +3,10 @@ use openrust::{
     database::eloquent::{Collection, Model, ModelMetadata, ModelState},
     foundation::configuration::Routing,
     http::{Body, HttpError, HttpFuture, Request, Response, StatusCode, StreamedJson},
-    routing::{RouteGroup, RouteParameter, SignatureMode},
+    routing::{RouteGroup, RouteHandler, RouteParameter, SignatureMode},
     support::facades::{Route, Url},
     testing::{ResponseCaptureOptions, ResponseOffset, TestApp, TestResponse, ViewExpectation},
+    url::RouteParams,
     view::ViewValue,
 };
 use serde_json::json;
@@ -365,7 +366,7 @@ async fn redirect_assertions_use_actual_route_action_parameters_and_signatures()
     type RedirectCheck = fn(&TestResponse);
     let checks: [(&str, RedirectCheck); 2] = [
         ("无法生成预期路由", |response| {
-            response.assert_redirect_to_route("missing", &[]);
+            response.assert_redirect_to_named_route("missing", &[]);
         }),
         ("无法生成预期动作地址", |response| {
             response.assert_redirect_to_action("MissingController@show", &[]);
@@ -384,7 +385,7 @@ async fn redirect_assertions_use_actual_route_action_parameters_and_signatures()
         response
             .assert_redirect_contains("/api/target/")
             .assert_redirect_contains("")
-            .assert_redirect_to_route("target", &params)
+            .assert_redirect_to_named_route("target", &params)
             .assert_redirect_to_action("TargetController@show", &params)
             .assert_location("http://example.test/api/target/a%20b");
         for uri in ["/API/target/", "wrong"] {
@@ -393,7 +394,8 @@ async fn redirect_assertions_use_actual_route_action_parameters_and_signatures()
             });
         }
         fails(&response, |response| {
-            response.assert_redirect_to_route("target", &[RouteParameter::named("id", "wrong")]);
+            response
+                .assert_redirect_to_named_route("target", &[RouteParameter::named("id", "wrong")]);
         });
     }
     app.get("/api/redirect/signed")
@@ -438,7 +440,7 @@ async fn redirect_assertions_use_actual_route_action_parameters_and_signatures()
     }
     let response = app.get("/api/target/1").await.unwrap();
     fails(&response, |response| {
-        response.assert_redirect_to_route("target", &params);
+        response.assert_redirect_to_named_route("target", &params);
     });
 }
 
@@ -1343,11 +1345,18 @@ async fn fragment_assertion_checks_the_actual_selected_block() {
 
 #[tokio::test]
 async fn redirect_assertions_accept_registered_handlers_and_verify_signed_targets() {
+    fn assert_handler<H, Arguments>(response: &TestResponse, handler: H, params: impl RouteParams)
+    where
+        H: RouteHandler<Arguments>,
+    {
+        response.assert_redirect_to_route::<H, Arguments>(handler, params);
+    }
+
     let mut app = app();
     app.freeze_second().await.unwrap();
     for mode in ["handler", "handler-relative"] {
         let response = app.get(&format!("/api/redirect/{mode}")).await.unwrap();
-        response.assert_redirect_to_route(handler_target, [("id", "a b")]);
+        assert_handler(&response, handler_target, [("id", "a b")]);
         fails(&response, |response| {
             response.assert_redirect_to_route(handler_target, "wrong");
         });

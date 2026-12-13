@@ -1,5 +1,3 @@
-use std::marker::PhantomData;
-
 use crate::{
     contracts::routing::UrlGenerator as _,
     routing::{HandlerId, RouteHandler, RouteParameter, SignatureMode},
@@ -8,61 +6,36 @@ use crate::{
 
 use super::{TestResponse, response_metadata::resolve_url};
 
-/// 已命名路由的参数类型标记，由断言入口推断。
-#[doc(hidden)]
-pub struct ByName<'params>(PhantomData<&'params ()>);
-
-/// 已登记处理器的签名类型标记，由断言入口推断。
-#[doc(hidden)]
-pub struct ByHandler<Arguments>(PhantomData<fn() -> Arguments>);
-
-/// 根据路由名称或已登记处理器生成测试所需的重定向目标。
-pub trait RedirectRoute<Parameters, Kind> {
-    #[doc(hidden)]
-    fn assert_redirect(self, response: &TestResponse, parameters: Parameters) -> &TestResponse;
-}
-
-impl<'params, Name, Parameters> RedirectRoute<Parameters, ByName<'params>> for Name
-where
-    Name: AsRef<str>,
-    Parameters: AsRef<[RouteParameter<'params>]>,
-{
+impl TestResponse {
+    /// 按路由名称和参数断言重定向目标。
     #[track_caller]
-    fn assert_redirect(self, response: &TestResponse, parameters: Parameters) -> &TestResponse {
-        let target = response.redirect_url(
-            response
-                .urls()
-                .route(self.as_ref(), parameters.as_ref(), true),
+    pub fn assert_redirect_to_named_route<'params>(
+        &self,
+        name: impl AsRef<str>,
+        parameters: impl AsRef<[RouteParameter<'params>]>,
+    ) -> &Self {
+        let target = self.redirect_url(
+            self.urls().route(name.as_ref(), parameters.as_ref(), true),
             "无法生成预期路由",
         );
-        response.assert_redirect().assert_location(&target)
+        self.assert_redirect().assert_location(&target)
     }
-}
 
-impl<H, Arguments, Parameters> RedirectRoute<Parameters, ByHandler<Arguments>> for H
-where
-    H: RouteHandler<Arguments>,
-    Parameters: RouteParams,
-{
+    /// 按已登记的处理器和参数断言重定向目标。
     #[track_caller]
-    fn assert_redirect(self, response: &TestResponse, parameters: Parameters) -> &TestResponse {
-        let target = response.redirect_url(
-            route_from(response.urls(), HandlerId::of(self), parameters),
+    pub fn assert_redirect_to_route<H, Arguments>(
+        &self,
+        handler: H,
+        parameters: impl RouteParams,
+    ) -> &Self
+    where
+        H: RouteHandler<Arguments>,
+    {
+        let target = self.redirect_url(
+            route_from(self.urls(), HandlerId::of(handler), parameters),
             "无法生成预期处理器路由",
         );
-        response.assert_redirect_to(target)
-    }
-}
-
-impl TestResponse {
-    /// 按已登记的处理器或路由名断言重定向目标。
-    #[track_caller]
-    pub fn assert_redirect_to_route<Parameters, Kind>(
-        &self,
-        route: impl RedirectRoute<Parameters, Kind>,
-        parameters: Parameters,
-    ) -> &Self {
-        route.assert_redirect(self, parameters)
+        self.assert_redirect_to(target)
     }
 
     /// 核对处理器签名路由的地址、参数、绝对签名与到期时间。

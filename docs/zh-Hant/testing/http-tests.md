@@ -341,7 +341,7 @@ assert_eq!(response.text(), "id,name\n");
 
 ### 依處理器斷言重新導向 {#native-handler-redirect-assertions}
 
-向 `assert_redirect_to_route` 傳入已登記的函式和路由參數。簽章連結用 `assert_redirect_to_signed_route` 核對處理器路由、參數、簽章和應用程式時鐘下的到期時間。相對 `Location` 以產生該回應的請求位址為基準。檢查具名路由或明確的相對簽章時，使用 `assert_redirect_to_named_signed_route`。
+向 `assert_redirect_to_route` 傳入已登記的函式和路由參數。簽章連結用 `assert_redirect_to_signed_route` 核對處理器路由、參數、簽章和應用程式時鐘下的到期時間。相對 `Location` 以產生該回應的請求位址為基準。檢查具名路由或明確的相對簽章時，使用 `assert_redirect_to_named_signed_route`。 目標由路由名稱指定時，使用 `assert_redirect_to_named_route`。
 
 ```rust
 let response = app.get("/api/redirect/handler").await?;
@@ -394,7 +394,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 ## 重新導向、串流、Cookie 與檢視斷言
 
-`assert_location(uri)` 透過應用程式 URL 產生器正規化雙方位址。`assert_redirect_contains(text)` 比對區分大小寫的子字串。送出請求時用 `.from("/form")` 設定 `Referer`，再用 `assert_redirect_back()` 檢查目標。`assert_redirect_back_with_errors(&["email"])` 也檢查指定欄位的驗證錯誤，`assert_redirect_back_without_errors()` 檢查預設錯誤包和 JSON 均無驗證錯誤。需要檢查具名工作階段錯誤包時，可鏈式呼叫 `assert_session_has_errors`。 `assert_redirect_to_route`、`assert_redirect_to_action` 接受明確的路由參數。`assert_redirect_to_named_signed_route(name, parameters, absolute)` 檢查真實簽章及到期時間；`name=None` 時不比較具名路由。
+`assert_location(uri)` 透過應用程式 URL 產生器正規化雙方位址。`assert_redirect_contains(text)` 比對區分大小寫的子字串。送出請求時用 `.from("/form")` 設定 `Referer`，再用 `assert_redirect_back()` 檢查目標。`assert_redirect_back_with_errors(&["email"])` 也檢查指定欄位的驗證錯誤，`assert_redirect_back_without_errors()` 檢查預設錯誤包和 JSON 均無驗證錯誤。需要檢查具名工作階段錯誤包時，可鏈式呼叫 `assert_session_has_errors`。 `assert_redirect_to_named_route`、`assert_redirect_to_action` 接受明確的路由參數。`assert_redirect_to_named_signed_route(name, parameters, absolute)` 檢查真實簽章及到期時間；`name=None` 時不比較具名路由。
 
 `assert_header(name, value)` 精確比對第一個標頭值。`assert_header_contains(name, text)` 比對區分大小寫的子字串，允許傳入空字串。兩種斷言都要求標頭值可以讀作 ASCII 文字。標頭名稱不區分大小寫，`x-probe` 和 `x_probe` 是不同欄位。`assert_header_missing(name)` 檢查是否缺少可讀值。`assert_header_present(name)` 檢查欄位是否存在，包含空值和不可讀值。
 

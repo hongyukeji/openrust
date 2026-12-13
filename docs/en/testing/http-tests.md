@@ -341,7 +341,7 @@ assert_eq!(response.text(), "id,name\n");
 
 ### Redirecting to a registered handler {#native-handler-redirect-assertions}
 
-Pass the registered function and route parameters to `assert_redirect_to_route`. For a signed URL, `assert_redirect_to_signed_route` checks the route, parameters, signature, and expiry against the application's clock. Relative `Location` values resolve against the URL of the request that produced the response. Use `assert_redirect_to_named_signed_route` to check a named route or an explicit relative signature.
+Pass the registered function and route parameters to `assert_redirect_to_route`. For a signed URL, `assert_redirect_to_signed_route` checks the route, parameters, signature, and expiry against the application's clock. Relative `Location` values resolve against the URL of the request that produced the response. Use `assert_redirect_to_named_signed_route` to check a named route or an explicit relative signature. Use `assert_redirect_to_named_route` when the target is identified by name.
 
 ```rust
 let response = app.get("/api/redirect/handler").await?;
@@ -394,7 +394,7 @@ These are capture limits for the in-process test tool. Use a running listener an
 
 ## Redirect, stream, cookie and view assertions
 
-`assert_location(uri)` normalizes both addresses through the application URL generator. `assert_redirect_contains(text)` matches a case-sensitive substring. Send the request with `.from("/form")` to set its `Referer`, then use `assert_redirect_back()` to check the destination. `assert_redirect_back_with_errors(&["email"])` also checks validation errors, and `assert_redirect_back_without_errors()` checks that the default error bag and JSON contain no validation errors. Chain `assert_session_has_errors` for a specific session error bag. `assert_redirect_to_route` and `assert_redirect_to_action` accept explicit route parameters. `assert_redirect_to_named_signed_route(name, parameters, absolute)` checks the actual signature and expiration; pass `None` to omit the named-route comparison.
+`assert_location(uri)` normalizes both addresses through the application URL generator. `assert_redirect_contains(text)` matches a case-sensitive substring. Send the request with `.from("/form")` to set its `Referer`, then use `assert_redirect_back()` to check the destination. `assert_redirect_back_with_errors(&["email"])` also checks validation errors, and `assert_redirect_back_without_errors()` checks that the default error bag and JSON contain no validation errors. Chain `assert_session_has_errors` for a specific session error bag. `assert_redirect_to_named_route` and `assert_redirect_to_action` accept explicit route parameters. `assert_redirect_to_named_signed_route(name, parameters, absolute)` checks the actual signature and expiration; pass `None` to omit the named-route comparison.
 
 `assert_header(name, value)` compares the first value exactly. `assert_header_contains(name, text)` matches a case-sensitive substring, including empty text. Both require a readable ASCII header value. Header names are case-insensitive, and `x-probe` and `x_probe` name separate fields. `assert_header_missing(name)` checks for the absence of a readable value. `assert_header_present(name)` checks whether the field exists, including when its value is empty or unreadable.
 

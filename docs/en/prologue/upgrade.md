@@ -30,6 +30,8 @@ Use `response.view_snapshot(Some(key))` or `response.view_snapshot(None)` to rea
 
 Rename optional-argument calls from `assert_cookie(name, expected)` to `assert_encrypted_cookie(name, expected)` and from `assert_download(expected)` to `assert_download_php(expected)`. Pass a string slice to the native `assert_cookie` and `assert_download` methods. [HTTP tests](../testing/http-tests.md)
 
+Replace `assert_redirect_to_route(name, parameters)` calls that pass a route name with `assert_redirect_to_named_route(name, parameters)`. Pass a registered route handler to `assert_redirect_to_route`. [HTTP tests](../testing/http-tests.md#native-handler-redirect-assertions)
+
 Update code that matches errors from `app.encrypter()` to use `openrust::encryption::KeyError`. For `APP_KEY` and `APP_PREVIOUS_KEYS` values prefixed with `base64:`, use standard Base64 with padding where required. Correct malformed encodings without changing the decoded key bytes used by existing data. [Application encryption](../security/encryption.md#application-encrypter)
 
 The application builder now calls `with_schedule` with the schedule and final configuration. Rename existing one-argument callbacks that return `Result` to `with_schedule_fallible`. [Task scheduling](../digging-deeper/scheduling.md)
