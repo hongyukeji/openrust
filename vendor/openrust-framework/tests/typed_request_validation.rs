@@ -491,6 +491,16 @@ struct FixedSequenceInput {
     values: FixedSequence,
 }
 
+#[derive(Deserialize)]
+struct TicketBatch {
+    tickets: Vec<TicketInput>,
+}
+
+#[derive(Deserialize)]
+struct TicketInput {
+    event_id: uuid::Uuid,
+}
+
 struct FixedSequence(Vec<u32>);
 
 impl<'de> Deserialize<'de> for FixedSequence {
@@ -548,6 +558,18 @@ fn decode_fixed_sequence(request: &mut Request) -> HttpFuture<'_, Result<Json<Va
     Box::pin(async move {
         let FixedSequenceInput { values } = request.json_as().await?;
         Ok(Json(json!(values.0)))
+    })
+}
+
+fn decode_ticket_batch(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let batch = request.json_as::<TicketBatch>().await?;
+        let ids: Vec<_> = batch
+            .tickets
+            .into_iter()
+            .map(|ticket| ticket.event_id)
+            .collect();
+        Ok(Json(json!(ids)))
     })
 }
 
@@ -609,6 +631,7 @@ fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/decode/tracked-sequence", parse_tracked_sequence)?;
     router.post("/decode/json-sequence", decode_tracked_sequence)?;
     router.post("/decode/fixed-sequence", decode_fixed_sequence)?;
+    router.post("/decode/tickets", decode_ticket_batch)?;
     router.post("/budget/rules/{mode}", rule_error_budget)?;
     router
         .post("/borrow/{id}", borrow_request)?
@@ -799,6 +822,38 @@ async fn typed_parse_skips_settled_sequence_items_and_preserves_submitted_indice
     assert_eq!(json_body(&response), json!([1, 2, 3, 4]));
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn json_sequence_reuses_successful_placeholder_text_for_repeated_fields() {
+    let root = tempfile::tempdir().unwrap();
+    let app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let route = "/api/decode/tickets";
+
+    let body = json!({"tickets": vec![json!({}); 250]}).to_string();
+    let response = post(address, route, "application/json", &body, "", 422).await;
+    let document = json_body(&response);
+    let errors = document["errors"].as_object().unwrap();
+    assert_eq!(errors.len(), 250);
+    for index in 0..250 {
+        assert!(errors.contains_key(&format!("tickets.{index}.event_id")));
+    }
+
+    let id = "37504000-0000-4000-8000-000000000001";
+    let body = json!({"tickets": [{"event_id": id}]}).to_string();
+    let response = post(address, route, "application/json", &body, "", 200).await;
+    assert_eq!(json_body(&response), json!([id]));
+    server.abort();
 }
 
 #[tokio::test]

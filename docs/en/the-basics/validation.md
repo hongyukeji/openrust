@@ -520,6 +520,8 @@ For a declared list, the first decoding failure identifies which elements have a
 
 JSON decoding can also skip an already-read prefix during diagnostic retries. New errors and recovered values are checked against the complete sequence. If a custom Serde visitor rejects the shortened sequence, subsequent reads use the complete sequence.
 
+When a text placeholder lets diagnostics continue past a list field, later occurrences of the same field can try that text first. This gives the decoder more of its retry budget to report errors at the original list positions.
+
 `Request::parse` checks declared fields first and ends diagnostic reads once the error report is full. When validation needs values from successfully decoded sibling fields, it can recover those values for rule evaluation. The request handler receives a value only when the original input decodes successfully.
 
 ### Text, choices, and digit counts {#typed-text-rules}

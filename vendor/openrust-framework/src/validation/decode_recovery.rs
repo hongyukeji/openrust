@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
@@ -129,14 +129,21 @@ pub(super) fn recover_with<T>(
     let mut replaced = HashSet::new();
     let mut failure = first.clone();
     let mut full_sequences = HashSet::<Vec<String>>::new();
+    let mut accepted_texts = HashMap::new();
     while replaced.len() < MAX_REPLACED_FIELDS && replaced.insert(failure.path().to_vec()) {
         let remove_unknown = failure.is_unknown_field();
+        let repeated_field = (!remove_unknown)
+            .then(|| failure.repeated_field())
+            .flatten();
+        let preferred = repeated_field
+            .as_ref()
+            .and_then(|field| accepted_texts.get(field).copied());
         let mut sequence = failure.settled_sequence().filter(|(prefix, _)| {
             skip_sequences && !remove_unknown && !full_sequences.contains(*prefix)
         });
         failure = 'retry: loop {
             let probed_candidates = sequence.is_some();
-            for value in candidates() {
+            for (value, text) in candidates(preferred) {
                 let (removed, inserted) = update(
                     &mut input,
                     failure.path(),
@@ -175,6 +182,10 @@ pub(super) fn recover_with<T>(
                 match result {
                     Ok(value) => return Some(Recovered { value, replaced }),
                     Err(next) if !next.path().is_empty() && !replaced.contains(next.path()) => {
+                        // 仅在完整候选成功读过该字段后，记下同一序列字段可用的占位文本。
+                        if let (Some(field), Some(text)) = (&repeated_field, text) {
+                            accepted_texts.entry(field.clone()).or_insert(text);
+                        }
                         if !report(next.clone()) {
                             return None;
                         }
@@ -221,33 +232,41 @@ fn remove_sequence_prefix(input: &mut Value, path: &[String], len: usize) -> Opt
     (len < values.len()).then(|| values.drain(..len).collect())
 }
 
-fn candidates() -> impl Iterator<Item = Value> {
+fn candidates(
+    preferred: Option<&'static str>,
+) -> impl Iterator<Item = (Value, Option<&'static str>)> {
+    fn text(value: &'static str) -> (Value, Option<&'static str>) {
+        (Value::from(value), Some(value))
+    }
     // 按输入类型提供零值，包括固定基线使用的日期、标识符和地址。
-    [
+    let values = [
         Value::Null,
         Value::from(0),
         Value::from(false),
         Value::Array(Vec::new()),
         Value::Object(Map::new()),
         Value::from(1),
-    ]
-    .into_iter()
-    .chain(
-        [
-            "",
-            "0",
-            "1970-01-01",
-            "1970-01-01T00:00:00Z",
-            "00:00:00",
-            "1970-01-01T00:00:00",
-            "00000000-0000-0000-0000-000000000000",
-            "00000000000000000000000000",
-            "0.0.0.0",
-            "::",
-            "PT0S",
-        ]
-        .into_iter()
-        .map(Value::from),
+    ];
+    let texts = [
+        "",
+        "0",
+        "1970-01-01",
+        "1970-01-01T00:00:00Z",
+        "00:00:00",
+        "1970-01-01T00:00:00",
+        "00000000-0000-0000-0000-000000000000",
+        "00000000000000000000000000",
+        "0.0.0.0",
+        "::",
+        "PT0S",
+    ];
+    preferred.into_iter().map(text).chain(
+        values.into_iter().map(|value| (value, None)).chain(
+            texts
+                .into_iter()
+                .filter(move |value| Some(*value) != preferred)
+                .map(text),
+        ),
     )
 }
 

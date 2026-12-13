@@ -42,7 +42,7 @@
 | [`7e1ad76a`](https://github.com/laravel/rust-framework/commit/7e1ad76a9cefbfe39f0fade31560c33253ab5c1b) | Release 0.1.6 | 待核对 |  |
 | [`5f884f0f`](https://github.com/laravel/rust-framework/commit/5f884f0f7664235008e75046fc16d2a8eb98cd33) | Make typed input decoding about 6x faster (#743) | 路径复用已验收 | [类型化请求的密码路径复用](#类型化请求的密码路径复用)记录 OpenRust 的对应实现和剩余测量。 |
 | [`bafec364`](https://github.com/laravel/rust-framework/commit/bafec36470de8f2823bf9988886192edff41d09b) | Sort a list sent as an object keyed by index once per decode instead of once per reading. (#704) | WSL2 定向已验收 | [JSON 数字键列表与排序复用](#json-数字键列表与排序复用)。 |
-| [`6e9fbe65`](https://github.com/laravel/rust-framework/commit/6e9fbe6530c6adac94f2f06605bfdece777a815f) | Offer a placeholder the text that first decoded its type so each later value of it costs no extra reading. (#707) | 待核对 |  |
+| [`6e9fbe65`](https://github.com/laravel/rust-framework/commit/6e9fbe6530c6adac94f2f06605bfdece777a815f) | Offer a placeholder the text that first decoded its type so each later value of it costs no extra reading. (#707) | Rust 适配，真实 HTTP 已验收 | [重复序列字段的占位文本](#重复序列字段的占位文本)。 |
 | [`ab97e272`](https://github.com/laravel/rust-framework/commit/ab97e27297bcc61aff83cf34a8501bda3bba340d) | Skip settled sequence items and bound retry work in typed decoder (#756) | WSL2 定向已验收 | [声明式序列诊断](#声明式序列诊断)、[类型化解码重读预算](#类型化解码重读预算)及 [Serde 序列跳读与回退](#serde-序列跳读与回退)。 |
 | [`abdcdee3`](https://github.com/laravel/rust-framework/commit/abdcdee392f4ab827f102318965c7d58a727ff26) | Index jobs on (queue, id) for ordered PostgreSQL queue polling | WSL2 定向已验收 | [数据库队列按序领取](#数据库队列按序领取)。 |
 | [`ac8c82a4`](https://github.com/laravel/rust-framework/commit/ac8c82a429f430254b21cc0119b1091a3a7dc809) | Scale JSON key budget with LimitBody, remove quadratic validation path walks, and cap error bytes | WSL2 定向已验收 | [JSON 键预算](#json-键预算)、[验证路径遍历](#验证路径遍历)及[验证错误报告上限](#验证错误报告上限)。 |
@@ -871,6 +871,12 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在守卫下执行 `car
 WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在构建守卫下执行 `cargo test --locked --offline -p openrust-framework --test typed_request_validation --test typed_nested_validation --test request_input`，62 项通过。密集错误场景在 512 次总读取预算内返回 171 个错误，已读前缀仅解码 171 次。固定长度的自定义 Serde 访问器触发完整序列回退，原始下标和合法响应均获验证。三语文档同步。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/validation-serde-sequences-v030.log`。
 
 实现提交 `ec7433a90334a88159ca6d774078baf73f4e7c75` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 重复序列字段的占位文本
+
+以 OpenRust `490d0d5610d10c2281f8e78be0dd3d3c6ed79ffd` 为基点。固定上游按 Serde 访问器的输出类型记住已接受的文本。OpenRust 的解码器以完整候选输入重读，按 Serde 标明的序列位置归一化字段路径。一次恢复内，同一序列字段优先尝试前一个元素完整解码时使用的文本，候选失败时继续尝试其他值。映射键和字段名参与匹配，诊断仍使用提交下标。旧 `origin/v0.x` 未找到对应恢复缓存。 [固定上游差异](https://github.com/laravel/rust-framework/commit/6e9fbe6530c6adac94f2f06605bfdece777a815f)
+
+WSL2 Linux x86_64 与 Rust 1.95.0 在构建守卫下执行 `cargo test --locked --offline -p openrust-framework --test typed_request_validation --test typed_nested_validation --test request_input`，64 项通过。`Request::json_as` 通过真实 TCP 返回 250 个缺失 UUID 的原始字段路径，合法请求回传提交的 UUID。既有密集数字错误预算、固定序列回退、嵌套验证和请求输入回归通过。三语验证页在 `/` 和 `/docs/` 下通过六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/validation-placeholder-v030`。
 
 ### JSON 转换路径和路由预算
 

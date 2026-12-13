@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，重复序列字段的解码诊断已复用接受过的占位文本。真实 HTTP 在原重读预算内报告 250 个缺失 UUID 的原始下标，完整请求输入回归通过。 [解码验收](audits/laravel-rust-v030-delta.md#重复序列字段的占位文本)
+
 2026-12-13，根应用二进制已用 12 个真实 TCP 请求复核六种方法的 Web 和 API 缺页行为，API 缺页保持 JSON 且未设置会话 Cookie。 [骨架后备验收](audits/laravel-rust-v030-delta.md#后备路由和-api-错误)
 
 2026-12-13，出站 TLS 默认优先混合密钥交换。实际 HTTPS 验证混合组和经典回退，PostgreSQL、MySQL、Redis 和 gRPC 定向验收通过。 [出站 TLS 验收](audits/laravel-rust-v030-delta.md#出站-tls-密钥交换)

@@ -150,6 +150,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **验证错误报告上限**。真实 TCP 验证字段数、UTF-8 字节、首条错误保留和后置排除。 [验收记录](audits/laravel-rust-v030-delta.md#验证错误报告上限)
 - [x] **声明式序列诊断**。已通过真实 HTTP 验证成功前缀不再被诊断重复解码，错误继续使用提交下标。 [验收记录](audits/laravel-rust-v030-delta.md#声明式序列诊断)
 - [x] **类型化解码重读预算**。仅错误报告、恢复值、重读调用次数和已满报告的提前退出已定向验收。 [验收记录](audits/laravel-rust-v030-delta.md#类型化解码重读预算)
+- [x] **重复序列字段的占位文本**。真实 HTTP 验证 250 个缺失 UUID 的原始下标及合法请求回传。 [验收记录](audits/laravel-rust-v030-delta.md#重复序列字段的占位文本)
 - [x] **通用 JSON 解码序列跳读**。实际 HTTP 验证已读前缀的解码次数、原始下标和固定长度访问器的完整序列回退。 [验收记录](audits/laravel-rust-v030-delta.md#serde-序列跳读与回退)
 
 - [x] **声明式模型直接提取及嵌套关系绑定**。实际 HTTP 验证主键、`route_key`、单路由字段覆盖、嵌套关系作用域及查询复用，SQLite、MySQL、PostgreSQL 和三语站点已验。 [声明式绑定验收](audits/00-02/lr-02-routing.md#声明式模型嵌套路由绑定)

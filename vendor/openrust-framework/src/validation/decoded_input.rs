@@ -243,6 +243,17 @@ impl DecodeFailure {
         Some((&self.path[..depth], index))
     }
 
+    pub(super) fn repeated_field(&self) -> Option<Vec<Option<String>>> {
+        if self.sequences.is_empty() {
+            return None;
+        }
+        let mut field = self.path.iter().cloned().map(Some).collect::<Vec<_>>();
+        for &(depth, _) in &self.sequences {
+            field[depth] = None;
+        }
+        Some(field)
+    }
+
     pub(super) fn restore_sequence_index(&mut self, prefix: &[String], start: usize) -> bool {
         if !self.path.starts_with(prefix) {
             return false;
