@@ -65,6 +65,8 @@
 
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework --test test_response_metadata --test blade_facade`，21 项通过。实际 Blade 和 HTTP 验证独立参数生命周期的公开函数签名、点路径借用、显式空值、共享数据边界、原生模型及片段。缺视图或键时，JSON 读取返回 `None`，快照按原契约让测试失败。三语相同示例通过最低工具链编译。三语站点构建及两种部署前缀共 12 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/view-data-tests.log`、`view-data-doc-snippet.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/view-data-v030-docs.log`。macOS 本机及 REL-V01 复验仍开放。
 
+2026-12-14，交付提交 `df2fd27d9453e881f6492126b28b9a61d668cd03` 已推送，`git ls-remote --exit-code origin refs/heads/master` 返回同一提交。
+
 ## 结构化 JSON 断言
 
 对照固定 Laravel Rust v0.1.3 Testing「JSON assertions」、`TestResponse::assert_json_matches` 以及 `AssertableJson` 的 13 个断言和读取入口。沿用响应 JSON 解码缓存和原生点路径。根和每个子范围均核对直属对象键或数组索引，`etc()` 只影响当前层；类型谓词按 Serde 读取。回归确认旧解码入口拒绝 null 和 false。新入口允许这两个合法根值，旧入口保持原行为，即使新入口已缓存该值。
