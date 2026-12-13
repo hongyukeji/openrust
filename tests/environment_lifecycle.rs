@@ -86,7 +86,7 @@ impl ServiceProvider for Provider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             let config = app
-                .get::<dyn openrust::contracts::config::Repository>("config")
+                .make_named::<dyn openrust::contracts::config::Repository>("config")
                 .await?;
             config.set("app.env", Value::String(self.0.into()))?;
             app.container()

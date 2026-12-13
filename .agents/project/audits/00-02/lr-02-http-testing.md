@@ -239,6 +239,14 @@ WSL2 Linux x86_64／Rust 1.95.0 下，根应用、框架及 AI、AI 网关、Hor
 
 在 WSL2 Linux x86_64、Rust 1.95.0 上运行 `cargo test --locked --offline -p openrust-framework --test test_response_metadata --test testing_request_cookies --test session_authentication`，通过 25 项实际回归，MySQL 条件用例未连接数据库。HTTP 消费者覆盖绝对与相对到期、等于边界和超过边界、测试时钟推进后的断言失败、空 Cookie、加密回传及重定向删除。SQLite 会话认证、三语站点构建及 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-cookie-assertions/`。macOS 本机和 REL-V01 待平台验收。
 
+## 应用实例的 GET 测试请求
+
+从 `9a5f59d3df95fbc8250295e6dcdda30a3d3a4d76` 接续。固定 Laravel Rust v0.3.0 从 `MakesHttpRequests` 向 `Application` 提供 `app.get(...).await`。OpenRust 原有同名容器固有方法优先参与方法解析，使上下游调用形态不同。应用实例命名解析迁移至 `Application::make_named`，沿用 `make_with_named` 的命名并保留 `ServiceKey` 和原异步解析路径。门面调用继续经 `App::get` 访问。迁移影响覆盖框架、Artisan 和扩展测试调用点。 [固定测试请求](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing/request.rs#L22-L95)
+
+WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework -p openrust --test testing_request_builder --test test_response_json_matches --test starter_testing --test deferred_lifecycle --test container_process`。32 项 Rust 测试和 16 项独立 Artisan 进程检查通过。实际应用覆盖 GET 正常与流失败、启动时服务解析、并发延迟 Provider、命名服务及作用域。首轮编译发现 `factory_named` 仍调用旧入口，迁移后通过。三语相同 HTTP 示例通过最低工具链编译，站点构建和 30 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/application-test-get-tests-final.log`、`application-test-get-doc-snippet.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/application-test-get-v030-docs.log`。
+
+同一环境执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework -p openrust --test environment_file --test environment_lifecycle`，35 项通过，含真实 Artisan 的环境文件与配置缓存检查。使用 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-webhook-client -p openrust-webhook-server -p openrust-cashier -p openrust-horizon -p openrust-pay -p openrust-framework --test provider --test factories --test configuration --test protocol --test sms_manager --test sms_vonage`，64 项通过。短信独立 Worker 由父用例启动，Horizon 的专用 Redis 8 用例继续按其专项执行。扩展首轮链接时 WSL2 镜像空间耗尽，持锁回收八个旧测试程序后重跑。支付回调夹具缺少 `app.locale`，补齐后 204 和失败路径均通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/application-test-get-extensions-verified.log` 和 `application-test-get-environment.log`。macOS 本机与 REL-V01 复验仍开放。
+
 ## 应用级测试请求的构建与分发
 
 对照固定基线 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/request.rs` 与 Testing「Making requests」。`MakesHttpRequests` 为应用提供按方法构建请求、请求头、Bearer 令牌、来源地址、指定对端 IP、JSON、URL 编码表单和原始正文。由于 `Application::get` 已是容器服务解析入口，显式使用 `MakesHttpRequests::get(app, uri)`；其余方法可在应用上直接调用。默认相对 URL 使用应用设置，Host 头可选另一来源，模拟对端为 127.0.0.1，请求标记同源。预设来源页按最终请求的来源解析。

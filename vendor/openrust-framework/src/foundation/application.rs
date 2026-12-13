@@ -977,7 +977,8 @@ impl Application {
         }
     }
 
-    pub async fn get<T: ?Sized + Send + Sync + 'static>(
+    /// 按服务键解析实例，在应用就绪后等待延迟 Provider 启动。
+    pub async fn make_named<T: ?Sized + Send + Sync + 'static>(
         &self,
         key: impl Into<ServiceKey> + Send,
     ) -> Result<Arc<T>, crate::contracts::container::BindingResolutionError> {
@@ -1024,7 +1025,7 @@ impl Application {
         &'a self,
         key: ServiceKey,
     ) -> impl Fn() -> crate::container::FactoryFuture<'a, T> + Send + Sync {
-        move || Box::pin(self.get::<T>(key.clone()))
+        move || Box::pin(self.make_named::<T>(key.clone()))
     }
 
     /// Defer repeated calls, establishing this application's Facade context each time.

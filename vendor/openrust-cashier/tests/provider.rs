@@ -30,7 +30,7 @@ async fn provider_discovery_is_lazy_preserves_custom_profiles_and_facade_uses_ap
     let manager = app.make::<CashierManager>().await.unwrap();
     assert_eq!(manager.get_default_driver().unwrap(), "custom");
     let repo = app
-        .get::<dyn openrust::contracts::config::Repository>("config")
+        .make_named::<dyn openrust::contracts::config::Repository>("config")
         .await
         .unwrap();
     repo.set("cashier.drivers.custom.endpoint", json!(server.url))
@@ -133,7 +133,7 @@ async fn package_environment_defaults_load_only_after_provider_registration() {
         .unwrap();
     app.boot().await.unwrap();
     let config = app
-        .get::<dyn openrust::contracts::config::Repository>("config")
+        .make_named::<dyn openrust::contracts::config::Repository>("config")
         .await
         .unwrap();
     let values = config.get("cashier").unwrap();

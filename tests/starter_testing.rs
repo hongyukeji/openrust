@@ -48,7 +48,8 @@ async fn starter_inertia_pages_share_the_application_name_and_session_status() {
         ("/", 200, "Welcome", json!({"status": 123}), Value::Null),
         ("/", 200, "Welcome", json!({}), Value::Null),
     ] {
-        let response = MakesHttpRequests::get(&app, path)
+        let response = app
+            .get(path)
             .header("x-inertia", "true")
             .header("accept", "text/html")
             .with_session(session)
@@ -79,7 +80,8 @@ async fn starter_inertia_welcome_localizes_links_and_reports_the_framework_versi
         ("zh-Hans", "zh-Hans", "ltr", "部署指南"),
         ("ar", "en", "rtl", "دليل النشر"),
     ] {
-        let response = MakesHttpRequests::get(&app, "/")
+        let response = app
+            .get("/")
             .header("x-inertia", "true")
             .header("accept", "text/html")
             .header("accept-language", locale)
@@ -120,7 +122,7 @@ async fn starter_factory_shares_the_http_and_artisan_application(app: Applicatio
             .is_null()
     );
 
-    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    app.get("/up").await.assert_ok();
     for table in ["users", "cache", "jobs"] {
         assert!(
             database(&app)

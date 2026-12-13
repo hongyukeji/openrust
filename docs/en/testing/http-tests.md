@@ -20,7 +20,7 @@ async fn health_route_responds() -> Result<(), Box<dyn std::error::Error + Send 
 
 ## Building application requests {#native-request-builder}
 
-Import `MakesHttpRequests` on the application to build a test request, then await it to get a `TestResponse`. Use `get`, `head`, `post`, `put`, `patch` and `delete`, or `request(method, uri)` for another method. Use `MakesHttpRequests::get(app, uri)` for GET. The application’s inherent `get` resolves a container service.
+Import `MakesHttpRequests` or the testing prelude to build a test request on an application instance. Await the request to get a `TestResponse`. Use `get`, `head`, `post`, `put`, `patch` and `delete`, or call `request(method, uri)` for other methods.
 
 ```rust
 use openrust::{
@@ -35,7 +35,7 @@ async fn test_health_requests() {
     }).unwrap();
     let app = fixture.app();
 
-    MakesHttpRequests::get(app, "up")
+    app.get("up")
         .header("accept", "application/json")
         .with_ip([203, 0, 113, 7])
         .await
@@ -60,7 +60,7 @@ use openrust::{Application, testing::MakesHttpRequests};
 pub async fn check_cookie_round_trip(app: &Application) {
     let response = app.post("/cookies/start").follow_redirects().await;
     response.assert_ok();
-    MakesHttpRequests::get(app, "/cookies/current")
+    app.get("/cookies/current")
         .with_cookies_from(&response)
         .cookie("theme", "dark")
         .await
@@ -82,7 +82,7 @@ use serde_json::json;
 use crate::app::models::Member;
 
 pub async fn check_cart(app: &Application, member: &Member) {
-    MakesHttpRequests::get(app, "/identity/web")
+    app.get("/identity/web")
         .acting_as(member)
         .with_session(json!({"cart.quantity": 2}))
         .await
@@ -118,7 +118,7 @@ use openrust::{Application, testing::MakesHttpRequests};
 
 #[openrust::test]
 async fn probes_the_same_application_twice(app: Application) {
-    let request = MakesHttpRequests::get(&app, "/up");
+    let request = app.get("/up");
     request.clone().header("x-test-probe", "first").await.assert_ok();
     request.header("x-test-probe", "second").await.assert_ok();
 }
@@ -298,7 +298,7 @@ fn assert_users(json: &AssertableJson) -> &AssertableJson {
         .scope("meta", |meta| meta.equals("total", 2).has("cursor"))
 }
 
-MakesHttpRequests::get(app, "/api/users").await.assert_json_matches(assert_users);
+app.get("/api/users").await.assert_json_matches(assert_users);
 ```
 
 ### Comparing serialized values {#serialized-assertions}
@@ -359,7 +359,7 @@ With the `inertia` feature enabled, `assert_inertia()` can send a full or partia
 use openrust::{foundation::Application, testing::MakesHttpRequests};
 
 pub async fn check_page(app: &Application) {
-    let response = MakesHttpRequests::get(app, "/pages").await;
+    let response = app.get("/pages").await;
     let page = response.assert_ok().assert_inertia();
     page.component("Pages/Index").equals("name", "Ada");
 

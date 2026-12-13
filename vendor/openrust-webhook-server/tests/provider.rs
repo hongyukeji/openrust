@@ -8,7 +8,7 @@ async fn provider_merges_fixed_defaults_without_database_or_network_access() {
         .create()
         .unwrap();
     app.boot().await.unwrap();
-    let config = app.get::<dyn Repository>("config").await.unwrap();
+    let config = app.make_named::<dyn Repository>("config").await.unwrap();
     assert_eq!(config.get("webhook-server.http_verb").unwrap(), "post");
     assert_eq!(
         config.get("webhook-server.headers.Content-Type").unwrap(),

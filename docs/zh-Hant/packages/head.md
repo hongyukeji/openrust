@@ -20,7 +20,7 @@ fn application() -> Application {
 
 #[openrust::test(app = application)]
 async fn welcome_includes_page_metadata(app: Application) {
-    MakesHttpRequests::get(&app, "/")
+    app.get("/")
         .await
         .assert_ok()
         .assert_head()
@@ -69,7 +69,7 @@ fn application_with_head() -> Application {
 
 #[openrust::test(app = application_with_head)]
 async fn article_has_metadata(app: Application) {
-    MakesHttpRequests::get(&app, "/article")
+    app.get("/article")
         .await
         .assert_ok()
         .assert_head()
@@ -136,7 +136,7 @@ fn catalog_application() -> Application {
 
 #[openrust::test(app = catalog_application)]
 async fn catalog_uses_application_defaults(app: Application) {
-    MakesHttpRequests::get(&app, "/catalog")
+    app.get("/catalog")
         .await
         .assert_ok()
         .assert_head()

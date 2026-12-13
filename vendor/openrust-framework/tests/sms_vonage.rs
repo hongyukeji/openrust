@@ -51,7 +51,7 @@ async fn vonage_profiles_own_credentials_and_refresh_with_the_manager() {
         .create()
         .unwrap();
     app.boot().await.unwrap();
-    let config = app.get::<dyn Repository>("config").await.unwrap();
+    let config = app.make_named::<dyn Repository>("config").await.unwrap();
     config.set("vonage", json!({"api_key":"wrong-global-key","api_secret":"wrong-global-secret","sms_from":"Wrong"})).unwrap();
     config.set("sms", json!({"default":"alpha","drivers":{
         "alpha":{"driver":"vonage","api_key":"key-a","api_secret":"secret-a","from":"BrandA","endpoint":endpoint,"client_reference":"profile-ref","status_callback":"https://example.test/sms-status"},

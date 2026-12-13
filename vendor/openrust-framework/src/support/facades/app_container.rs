@@ -32,7 +32,7 @@ impl App {
     pub async fn get<T: ?Sized + Send + Sync + 'static>(
         key: impl Into<ServiceKey> + Send,
     ) -> Result<Arc<T>, BindingResolutionError> {
-        Self::get_facade_root()?.get::<T>(key).await
+        Self::get_facade_root()?.make_named::<T>(key).await
     }
     pub async fn make_with<T: ?Sized + Send + Sync + 'static>(
         parameters: ParameterOverrides,
@@ -395,7 +395,7 @@ impl App {
         Ok(move || {
             let app = app.clone();
             let key = key.clone();
-            Box::pin(async move { app.get::<T>(key).await })
+            Box::pin(async move { app.make_named::<T>(key).await })
                 as crate::container::FactoryFuture<'static, T>
         })
     }

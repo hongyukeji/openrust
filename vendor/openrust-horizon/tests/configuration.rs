@@ -245,7 +245,7 @@ async fn environment_defaults_and_provider_routes_follow_configuration_without_r
     app.boot().await.unwrap();
     let config = app
         .app()
-        .get::<dyn openrust::contracts::config::Repository>("config")
+        .make_named::<dyn openrust::contracts::config::Repository>("config")
         .await
         .unwrap();
     assert_eq!(config.get("horizon.prefix"), Some(json!("shop_queue:")));
@@ -355,7 +355,7 @@ async fn application_name_derives_prefix_and_empty_path_mounts_at_root() {
     app.boot().await.unwrap();
     let config = app
         .app()
-        .get::<dyn openrust::contracts::config::Repository>("config")
+        .make_named::<dyn openrust::contracts::config::Repository>("config")
         .await
         .unwrap();
     assert_eq!(

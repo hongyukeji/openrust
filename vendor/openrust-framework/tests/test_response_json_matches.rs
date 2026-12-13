@@ -63,7 +63,8 @@ fn assert_users(json: &AssertableJson) -> &AssertableJson {
 #[tokio::test]
 async fn native_chain_matches_the_actual_json_response() {
     let mut app = app();
-    MakesHttpRequests::get(app.app(), "/api/users")
+    app.app()
+        .get("/api/users")
         .await
         .assert_ok()
         .assert_json_matches(assert_users)
@@ -90,7 +91,7 @@ async fn native_chain_matches_the_actual_json_response() {
 #[tokio::test]
 async fn object_scopes_use_literal_keys_from_the_http_response() {
     let fixture = app();
-    let response = MakesHttpRequests::get(fixture.app(), "/api/dictionary").await;
+    let response = fixture.app().get("/api/dictionary").await;
     let mut names = Vec::new();
     response.assert_ok().assert_json_matches(|json| {
         json.first("data", |first: &openrust::testing::json::AssertableJson| {

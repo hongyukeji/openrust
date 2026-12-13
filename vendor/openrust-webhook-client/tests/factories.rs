@@ -468,13 +468,13 @@ async fn constructing_and_running_a_second_application_restores_the_first_facade
     let trace = Trace::default();
     register(&second, &trace, true, false, false);
     first
-        .get::<dyn openrust::contracts::config::Repository>("config")
+        .make_named::<dyn openrust::contracts::config::Repository>("config")
         .await
         .unwrap()
         .set("fixture.tag", json!("first"))
         .unwrap();
     second
-        .get::<dyn openrust::contracts::config::Repository>("config")
+        .make_named::<dyn openrust::contracts::config::Repository>("config")
         .await
         .unwrap()
         .set("fixture.tag", json!("second"))

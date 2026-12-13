@@ -58,11 +58,11 @@ async fn application_binding_snapshot_and_next_boot_are_independent() {
     let file = EnvironmentFile::for_application(&app).unwrap();
     assert_eq!(file.path(), path.canonicalize().unwrap());
     let config = app
-        .get::<dyn openrust::contracts::config::Repository>("config")
+        .make_named::<dyn openrust::contracts::config::Repository>("config")
         .await
         .unwrap();
     let snapshot = app
-        .get::<Environment>(openrust::container::ServiceKey::typed::<Environment>())
+        .make_named::<Environment>(openrust::container::ServiceKey::typed::<Environment>())
         .await
         .unwrap();
     file.set("EDITOR_APP_NAME", "second").unwrap();
@@ -76,7 +76,7 @@ async fn application_binding_snapshot_and_next_boot_are_independent() {
     let mut next = create();
     next.boot().await.unwrap();
     assert_eq!(
-        next.get::<dyn openrust::contracts::config::Repository>("config")
+        next.make_named::<dyn openrust::contracts::config::Repository>("config")
             .await
             .unwrap()
             .get("app.name"),

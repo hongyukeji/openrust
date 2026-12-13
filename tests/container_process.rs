@@ -88,7 +88,7 @@ impl FrameworkCommand for AsyncProbeCommand {
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
             let value = app
-                .get::<u32>("async-sum")
+                .make_named::<u32>("async-sum")
                 .await
                 .map_err(|error| ConsoleError::new(error.to_string()))?;
             output.stdout.push_str(&value.to_string());
@@ -115,7 +115,7 @@ impl FrameworkCommand for ParametersProbeCommand {
                 .await
                 .map_err(|e| ConsoleError::new(e.to_string()))?;
             let cached = app
-                .get::<u32>("parameter-number")
+                .make_named::<u32>("parameter-number")
                 .await
                 .map_err(|e| ConsoleError::new(e.to_string()))?;
             output.stdout.push_str(&format!("{value}:{cached}"));
@@ -168,7 +168,7 @@ impl FrameworkCommand for ConstructionCommand {
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
             let value = app
-                .get::<dyn CompiledProbeView>("compiled.probe")
+                .make_named::<dyn CompiledProbeView>("compiled.probe")
                 .await
                 .map_err(|e| ConsoleError::new(e.to_string()))?;
             let event = app

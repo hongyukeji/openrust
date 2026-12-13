@@ -76,7 +76,7 @@ fn app() -> TestApp {
 async fn request_builder_uses_the_app_origin_and_preserves_explicit_transport_values() {
     let mut fixture = app();
     let app = fixture.app();
-    MakesHttpRequests::get(app, "request-info?query=yes")
+    app.get("request-info?query=yes")
         .header("x-forwarded-for", "198.51.100.19")
         .await
         .assert_ok()
@@ -87,7 +87,7 @@ async fn request_builder_uses_the_app_origin_and_preserves_explicit_transport_va
         )
         .assert_json_path("origin", json!("same-origin"))
         .assert_json_path("ip", json!("127.0.0.1"));
-    MakesHttpRequests::get(app, "/request-info")
+    app.get("/request-info")
         .header("host", "other.example.test:9443")
         .with_ip([203, 0, 113, 7])
         .from("/earlier")
@@ -98,18 +98,18 @@ async fn request_builder_uses_the_app_origin_and_preserves_explicit_transport_va
         .assert_json_path("referer", json!("https://other.example.test:9443/earlier"))
         .assert_json_path("ip", json!("203.0.113.7"))
         .assert_json_path("token", json!("test-token"));
-    MakesHttpRequests::get(app, "http://outside.example.test:8080/request-info")
+    app.get("http://outside.example.test:8080/request-info")
         .from("/earlier")
         .header("referer", "https://elsewhere.example.test/path")
         .await
         .assert_ok()
         .assert_json_path("host", json!("outside.example.test:8080"))
         .assert_json_path("referer", json!("https://elsewhere.example.test/path"));
-    MakesHttpRequests::get(app, "/request-info?old=1")
+    app.get("/request-info?old=1")
         .from("?new=2")
         .await
         .assert_json_path("referer", json!("https://example.test:8843/?new=2"));
-    MakesHttpRequests::get(app, "/request-info?prefix=one/&next=/")
+    app.get("/request-info?prefix=one/&next=/")
         .await
         .assert_json_path("uri", json!("/request-info?prefix=one/&next=/"));
     app.head("/request-info")
@@ -117,7 +117,8 @@ async fn request_builder_uses_the_app_origin_and_preserves_explicit_transport_va
         .assert_ok()
         .assert_content("");
 
-    let left = MakesHttpRequests::get(app, "/request-info?probe=1")
+    let left = app
+        .get("/request-info?probe=1")
         .with_ip([203, 0, 113, 8])
         .from("/original")
         .token("original");
@@ -192,7 +193,7 @@ async fn verbs_inputs_and_same_origin_behavior_pass_the_real_web_middleware() {
 #[tokio::test]
 async fn native_requests_capture_body_errors_without_changing_legacy_calls() {
     let mut fixture = app();
-    let response = MakesHttpRequests::get(fixture.app(), "/broken").await;
+    let response = fixture.app().get("/broken").await;
     let failure =
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| response.json())).unwrap_err();
     let message = failure.downcast_ref::<String>().unwrap();

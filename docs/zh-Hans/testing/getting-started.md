@@ -118,7 +118,7 @@ fn test_application() -> Application {
 
 #[openrust::test(app = test_application)]
 async fn health_check(app: Application) {
-    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    app.get("/up").await.assert_ok();
 }
 ```
 
@@ -129,7 +129,7 @@ use openrust::{Application, testing::MakesHttpRequests};
 
 #[openrust::test]
 async fn health_check(app: Application) {
-    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    app.get("/up").await.assert_ok();
 }
 ```
 
@@ -162,7 +162,7 @@ fn test_application() -> Application {
 async fn configured_application(app: Application) {
     assert_eq!(Config::string("app.name").unwrap(), "Billing");
     assert_eq!(Config::string("app.env").unwrap(), "testing");
-    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    app.get("/up").await.assert_ok();
 }
 ```
 

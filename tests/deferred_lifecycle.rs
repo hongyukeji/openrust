@@ -183,7 +183,7 @@ async fn first_lookup_waits_for_boot_and_concurrent_readers_share_one_attempt() 
         app.container().make::<Service>(),
         Err(BindingResolutionError::DeferredServiceRequiresAsync { .. })
     ));
-    let mut second = Box::pin(app.get::<Service>("lazy"));
+    let mut second = Box::pin(app.make_named::<Service>("lazy"));
     std::future::poll_fn(|cx| {
         assert!(second.as_mut().poll(cx).is_pending());
         std::task::Poll::Ready(())
@@ -481,7 +481,7 @@ async fn compiled_factories_are_lazy_and_retry_fresh_instances_only_for_unconsum
         ("retry.second", 2),
         ("retry.second", 2),
     ] {
-        assert!(app.get::<u16>(key).await.is_err());
+        assert!(app.make_named::<u16>(key).await.is_err());
         assert!(!app.is_deferred_service(key));
         assert_eq!(constructions.load(Ordering::SeqCst), count);
         assert_eq!(*app.make::<u16>().await.unwrap(), count as u16);
@@ -519,10 +519,10 @@ async fn loading_one_key_retains_other_manifest_keys_until_explicit_load_all() {
         .create()
         .unwrap();
     app.boot().await.unwrap();
-    assert_eq!(*app.get::<u8>("multiple.first").await.unwrap(), 1);
+    assert_eq!(*app.make_named::<u8>("multiple.first").await.unwrap(), 1);
     assert!(!app.is_deferred_service("multiple.first"));
     assert!(app.is_deferred_service("multiple.second"));
-    assert_eq!(*app.get::<u8>("multiple.second").await.unwrap(), 2);
+    assert_eq!(*app.make_named::<u8>("multiple.second").await.unwrap(), 2);
     assert!(app.is_deferred_service("multiple.second"));
     app.load_deferred_providers().await.unwrap();
     assert!(!app.is_deferred_service("multiple.second"));
@@ -749,7 +749,7 @@ async fn deferred_factory_type_deduplication_keeps_the_first_registration() {
         .create()
         .unwrap();
     app.boot().await.unwrap();
-    assert_eq!(*app.get::<u8>("multiple.first").await.unwrap(), 1);
+    assert_eq!(*app.make_named::<u8>("multiple.first").await.unwrap(), 1);
 }
 
 struct OnSignal {

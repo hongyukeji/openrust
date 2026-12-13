@@ -110,11 +110,11 @@ async fn provider_is_lazy_scoped_and_keeps_credential_references_out_of_configur
     let mut second = create(b.path().into());
     first.boot().await.unwrap();
     second.boot().await.unwrap();
-    let config = first.get::<dyn Repository>("config").await.unwrap();
+    let config = first.make_named::<dyn Repository>("config").await.unwrap();
     let value = json!({"configs":[{"name":"one","signing_secret":{"env":env_name}},{"name":"one","revision":"two","signing_secret":{"env":env_name}}]});
     config.set("webhook-client", value.clone()).unwrap();
     second
-        .get::<dyn Repository>("config")
+        .make_named::<dyn Repository>("config")
         .await
         .unwrap()
         .set("webhook-client", value)

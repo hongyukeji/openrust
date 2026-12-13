@@ -42,7 +42,7 @@ async fn starts_with_a_writable_test_file(app: Application) -> ProviderResult {
     let connection = Db::connection(None)?;
     assert!(std::path::Path::new(connection.get_database_name()).is_file());
     assert!(Schema::has_table("users").await?);
-    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    app.get("/up").await.assert_ok();
     Ok(())
 }
 ```
@@ -71,7 +71,7 @@ fn application_with_author() -> Application {
 #[openrust::test(app = application_with_author)]
 async fn starts_with_an_author(app: Application) -> ProviderResult {
     assert_eq!(Db::connection(None)?.table("users").count().await?, 1);
-    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    app.get("/up").await.assert_ok();
     Ok(())
 }
 
@@ -115,7 +115,7 @@ fn application_with_baseline() -> Application {
 async fn starts_from_seeded_baseline(app: Application) -> ProviderResult {
     app.seed(baseline_author).await?;
     assert_eq!(Db::connection(None)?.table("users").count().await?, 1);
-    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    app.get("/up").await.assert_ok();
     Ok(())
 }
 ```
@@ -184,7 +184,7 @@ fn mysql_test_application() -> Application {
 #[openrust::test(app = mysql_test_application)]
 async fn starts_from_a_separate_mysql_schema(app: Application) -> ProviderResult {
     assert!(Schema::has_table("users").await?);
-    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    app.get("/up").await.assert_ok();
     Ok(())
 }
 ```
@@ -271,7 +271,7 @@ fn postgres_test_application() -> Application {
 #[openrust::test(app = postgres_test_application)]
 async fn starts_from_a_separate_postgres_database(app: Application) -> ProviderResult {
     assert!(Schema::has_table("users").await?);
-    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    app.get("/up").await.assert_ok();
     Ok(())
 }
 ```

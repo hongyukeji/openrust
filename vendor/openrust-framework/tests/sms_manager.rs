@@ -180,7 +180,11 @@ async fn native_sms_resolves_sender_defaults_before_recording_and_validates_cont
 
     let mut app = TestApp::create(|builder| builder.with_config(native_sms_config)).unwrap();
     app.boot().await.unwrap();
-    let config = app.app().get::<dyn Repository>("config").await.unwrap();
+    let config = app
+        .app()
+        .make_named::<dyn Repository>("config")
+        .await
+        .unwrap();
     config.set("sms.from", json!("Global")).unwrap();
     config
         .set(
@@ -318,7 +322,11 @@ async fn native_telnyx_worker_reuses_message_id_across_retry_and_skips_accepted_
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
-    let config = app.app().get::<dyn Repository>("config").await.unwrap();
+    let config = app
+        .app()
+        .make_named::<dyn Repository>("config")
+        .await
+        .unwrap();
     config.set("sms.drivers.tele", json!({"driver":"telnyx","key":"fixture-api-key","from":"+15555550199","endpoint":endpoint})).unwrap();
     let (ticket, payload) = app
         .app()
@@ -597,7 +605,7 @@ async fn application() -> (
         .create()
         .unwrap();
     app.boot().await.unwrap();
-    let config = app.get::<dyn Repository>("config").await.unwrap();
+    let config = app.make_named::<dyn Repository>("config").await.unwrap();
     config.set("sms", json!({"default":"primary","drivers":{
         "primary":{"driver":"example","token":"first","templates":{"code":{"text":"Code {code}"}}},
         "secondary":{"driver":"example","token":"second"}

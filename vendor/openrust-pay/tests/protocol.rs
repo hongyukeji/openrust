@@ -338,17 +338,20 @@ async fn provider_facade_http_callbacks_are_application_local_and_http_observati
     let server = Server::new().await;
     let mut app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| {
-            Ok(BTreeMap::from([(
-                "pay".into(),
-                json!({"default":"main","drivers":{"main":profile("wechat","https://example.test/")}}),
-            )]))
+            Ok(BTreeMap::from([
+                ("app".into(), json!({"locale":"en"})),
+                (
+                    "pay".into(),
+                    json!({"default":"main","drivers":{"main":profile("wechat","https://example.test/")}}),
+                ),
+            ]))
         })
         .with_providers(vec![Box::new(openrust_pay::PayServiceProvider)])
         .with_routing(Routing::default().api(payment_routes))
         .create()
         .unwrap();
     app.boot().await.unwrap();
-    app.get::<dyn openrust::contracts::config::Repository>("config")
+    app.make_named::<dyn openrust::contracts::config::Repository>("config")
         .await
         .unwrap()
         .set("pay.drivers.main.endpoint", json!(server.endpoint))
@@ -369,7 +372,7 @@ async fn provider_facade_http_callbacks_are_application_local_and_http_observati
         assert!(response.unwrap().body().unwrap().is_empty());
     }
     let config = app
-        .get::<dyn openrust::contracts::config::Repository>("config")
+        .make_named::<dyn openrust::contracts::config::Repository>("config")
         .await
         .unwrap();
     config
