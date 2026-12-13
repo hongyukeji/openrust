@@ -247,6 +247,8 @@ WSL2 Linux x86_64／Rust 1.95.0 下，根应用、框架及 AI、AI 网关、Hor
 
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework --test test_response_metadata --test native_file_response --test generated_download --test testing_request_cookies --test alignment_http --test request_route_limits`。42 项通过，覆盖真实 HTTP 的有效及删除 Cookie、加密回传、Tower 层、流式文件、Unicode 下载和错误文件名。首轮具名绑定测试误用 PHP 的单引号去除规则，按固定原生解析保留字面单引号后复验通过。三语示例通过最低工具链编译，三语站点构建及两种部署前缀的 12 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/response-cookie-download-tests-final.log`、`response-cookie-download-doc-snippet.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/response-cookie-download-v030-docs.log`。macOS 本机与 REL-V01 复验仍开放。
 
+2026-12-14，交付提交 `f1ad9c64c78ab088eb758cfcde637eb7e75a9993` 已推送，`git ls-remote --exit-code origin refs/heads/master` 返回同一提交。
+
 ### Cookie 删除断言与回传时间
 
 以 OpenRust `ff6464da758818c77bf1371234e5138fbb5504f9` 为父快照核对固定 Laravel Rust `7837d40d8` 的 `TestResponse::removes`、`has_expired`、`assert_cookie_expired` 及测试请求回传。删除断言使用响应接收时间。现有 `assert_cookie_not_expired` 和回传请求使用应用的测试时钟。非正数 Max-Age 立即删除，正数 Max-Age 覆盖 Expires，单独的 Expires 在超出指定时间后失效。缺少头和显式删除各有断言入口。
