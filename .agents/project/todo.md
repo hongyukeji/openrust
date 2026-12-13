@@ -402,7 +402,7 @@ SES v2 发件人显示名已通过实际 AWS SDK 和独立 Artisan 的回环协�
 
 ## 内容安全与内容审核（实施中）
 
-- [ ] **恢复调度稳定性**。在 Linux 默认栈复现并定位调试版 `schedule:run` 栈溢出；复核并发运行时阿里云进度通知首次补派待重试的原因。 [回调调度复验](audits/laravel-rust-v030-delta.md#内容审核恢复调度)
+- [ ] **恢复调度稳定性**。Linux 默认主线程栈的回调恢复已通过；继续定位 `schedule_clock` 默认测试线程溢出，复核并发运行时阿里云进度通知首次补派待重试的原因。 [调度复验](audits/laravel-rust-v030-delta.md#调度任务作用域栈占用)
 
 - [x] **Sightengine 回调在当前框架上的复验**。三库通过验签、凭据轮换、Worker、提前回调关联和自动唤醒。 [本地复验](audits/laravel-rust-v030-delta.md#内容审核回调消费者复验)
 

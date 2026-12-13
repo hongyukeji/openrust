@@ -934,14 +934,15 @@ impl ScheduleRunCommand {
                     task_output.set_verbosity(output.verbosity());
                     task_output.set_decorated(output.is_decorated());
                     task_output.set_progress_decorated(output.progress_is_decorated());
-                    running.push(app.scope(async move {
+                    // 避免作用域的多层包装在调试构建中反复搬运完整任务状态。
+                    running.push(app.scope(Box::pin(async move {
                         let result = if paused_task {
                             dispatch_skipped(attempt.event).await
                         } else {
                             self.run_event(app, &mut task_output, &mut attempt, time, overlap, election).await
                         };
                         (slot, attempt.election, task_output, result)
-                    }));
+                    })));
                 }
                 () = sleep_until(wake), if !stopped && blocking.is_none() && initial == due.len() => {}
             }

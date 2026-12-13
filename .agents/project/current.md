@@ -4,7 +4,7 @@
 
 ## 主线接手点
 
-2026-12-14，内容审核回调夹具改用 `command_args`，三家供应商共 12 组本地回调验收通过。接续排查调试版默认栈溢出及阿里云首次补派重试。 [回调调度复验](audits/laravel-rust-v030-delta.md#内容审核恢复调度)
+2026-12-14，内容审核回调夹具改用 `command_args`，三家供应商共 12 组本地回调验收通过。调度任务进入作用域前装箱后，阿里云 Redis 在默认 Linux 主线程栈通过。接续排查默认测试线程栈溢出及阿里云首次补派重试。 [调度复验](audits/laravel-rust-v030-delta.md#调度任务作用域栈占用)
 
 2026-12-14，`assert_redirect_to_route` 对齐上游的处理器泛型签名，具名路由断言迁到 `assert_redirect_to_named_route`。实际 HTTP、Artisan 与三语验收通过。 [路由断言验收](audits/00-02/lr-02-http-testing.md#处理器与具名路由断言的公开签名)
 

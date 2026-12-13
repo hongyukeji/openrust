@@ -696,6 +696,12 @@ WSL2 Linux，构建守卫下用 `tests/moderation_callback_association_acceptanc
 
 阿里云 Redis 首轮在主动断连前的进度通知补派有一条待重试；独立复跑未复现，另在调试版默认栈触发 `schedule:run` 主线程栈溢出。以 `prlimit --stack=67108864:67108864`、`RUST_MIN_STACK=16777216`、Redis 8.10.3、SeaweedFS 4.53 连续两次通过，不能据此判定两个问题已修复。
 
+#### 调度任务作用域栈占用
+
+2026-12-14，基点 `e8d2b6c34`。WSL2 Linux x86_64，Rust 1.95.0，隔离快照通过构建守卫运行 `cargo test --locked --offline -p openrust --features content-moderation,webhook-client --test driver_extensions_app --no-run`（未优化，关闭调试符号）。阿里云 SQLite + Redis 8.10.3 的 `moderation_callback_association_acceptance.py --auto-wake --redis-recovery` 在默认 8192 KiB 主线程栈的 `schedule:run` 复现溢出。将事件 Future 在进入应用作用域前固定到堆上，保留原有并发集合与取消语义。相同命令不设 `RUST_MIN_STACK` 通过 HTTP、断连补派、恢复调度与 Worker 查单。对照 objdump，调度循环轮询函数序言的整页栈分配从 `0x91000` 降至 `0x31000` 字节。
+
+同组合加入 `-p openrust-framework --test schedule_clock --test scheduling`，替换上述消费者测试和 `--no-run`，以 `RUST_MIN_STACK=16777216` 通过两套回归。默认测试线程仍在 `active_sub_minute_task_skips_repeats_and_finishes_after_the_deadline` 溢出，不能外推为所有栈大小通过。无公开用法变化。
+
 #### 首轮验签与关联
 
 以 OpenRust `628264bc0845c92e65fd50be3055393ce2d0a6bf` 为基准，修复独立驱动验收夹具的异步布局编译限制。验签和关联脚本使用构建守卫的项目内临时目录，WSL2 凭据夹具在 ext4 上实测文件权限。超过已配置的 2048 字节正文上限时，验收断言 HTTP 413。
