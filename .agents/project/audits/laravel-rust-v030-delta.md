@@ -714,6 +714,12 @@ WSL2 Linux x86_64，Rust 1.95.0，构建守卫、隔离源码、未优化且关�
 
 腾讯云与阿里云各追加一次 `--interrupt-fragment`：实际签名 HTTP 接收后首次补派断连，Artisan 返回失败并保留原路由意图，恢复后租约内预演可派发零条。夹具令租约到期后补派一条，Worker 标记进度已处理，不提前查单或关联，随后终态通知仍能延期、唤醒与完成原任务查单。缺少 `--redis-recovery` 时参数校验拒绝。仅验证故障恢复，未复现先前非注入失败；现有 `recover_dispatches` 将授权、路由解码及入队错误合并计数，不能据此判定原因为 Redis。
 
+#### 补派失败阶段诊断
+
+2026-12-14，基点 `575c0df5d`。沿用 Webhook 客户端专项恢复租约契约，公开 `recover_dispatches` 和报告结构不变。真实补派失败时 Artisan 追加重放授权、路由解码、队列派发计数；预演、积压 JSON、退出码及租约不变。阶段不代表底层故障原因。
+
+WSL2 Linux x86_64，Rust 1.95.0，构建守卫隔离运行 `cargo test --locked --offline -p openrust --features content-moderation,webhook-client,webhook-server --test driver_extensions_app --test webhooks_app --no-run`。SQLite 的 `tests/webhooks_routes_acceptance.py` 通过，含公开路由 148 个 HTTP、89 个 Worker，以及重放拒绝、损坏路由、独立队列故障和恢复；损坏路由的标记及接收 ID 未出现在命令输出。阿里云 `tests/moderation_callback_association_acceptance.py` 加 `--auto-wake --redis-recovery --redis-server <redis-server> --interrupt-fragment` 通过，Redis 8.10.3 断连只计队列派发失败。三语 `node docs/tests/check_content.mjs` 与定向 rustfmt 通过。本轮未重验 MySQL、PostgreSQL、文档浏览器或真实供应商；原非注入失败原因仍未知。
+
 #### 首轮验签与关联
 
 以 OpenRust `628264bc0845c92e65fd50be3055393ce2d0a6bf` 为基准，修复独立驱动验收夹具的异步布局编译限制。验签和关联脚本使用构建守卫的项目内临时目录，WSL2 凭据夹具在 ext4 上实测文件权限。超过已配置的 2048 字节正文上限时，验收断言 HTTP 413。

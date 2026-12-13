@@ -1486,11 +1486,24 @@ def check_dispatch_recovery(binary, env, root, port, driver, sql):
         failure = subprocess.run([str(binary), "artisan", *sweep], env=current | broken,
                                  capture_output=True, text=True, timeout=25)
     assert failure.returncode != 0 and "1 条待重试" in failure.stdout, failure
+    assert "重放授权 0，路由解码 0，队列派发 1" in failure.stdout
     assert sql("SELECT COUNT(claim_token) FROM webhook_dispatch_intents") == "1"
     assert "可派发 0 条" in command(binary, current, *sweep, "--pretend")
     assert json.loads(command(binary, current, *sweep, "--pretend", "--backlog")) == {
         "ready": 0, "oldest_ready_at": None, "has_more": False,
     }
+    expire_claim()
+
+    # 路由损坏只报告阶段计数；修复快照后原记录仍可恢复。
+    route = sql(f"SELECT route FROM webhook_dispatch_intents WHERE call_id='{receipt}'")
+    write_database(driver, sql, f"""UPDATE webhook_dispatch_intents SET route='{{"private":"fixture-canary"}}'
+                       WHERE call_id='{receipt}'""")
+    invalid = subprocess.run([str(binary), "artisan", *sweep], env=current,
+                             capture_output=True, text=True, timeout=25)
+    assert invalid.returncode == 1 and "重放授权 0，路由解码 1，队列派发 0" in invalid.stdout
+    assert all(value not in invalid.stdout + invalid.stderr for value in ("fixture-canary", receipt))
+    escaped = route.replace("'", "''")
+    write_database(driver, sql, f"UPDATE webhook_dispatch_intents SET route='{escaped}' WHERE call_id='{receipt}'")
     expire_claim()
 
     if redis:
@@ -1626,6 +1639,7 @@ def check_dispatch_recovery(binary, env, root, port, driver, sql):
     assert not prior.exists() and not prior_hook.exists() and pending_count() == 0
     denied = replay_result(current, *sweep)
     assert denied.returncode != 0 and "1 条待重试" in denied.stdout, denied
+    assert "重放授权 1，路由解码 0，队列派发 0" in denied.stdout
     assert pending_count() == 0
     expire_claim()
     deadline = int(sql(f"SELECT expires_at FROM webhook_replays WHERE call_id='{receipt}'"))

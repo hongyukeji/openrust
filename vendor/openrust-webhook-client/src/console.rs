@@ -242,9 +242,10 @@ impl Command for Recover {
                 .make::<QueueManager>()
                 .await
                 .map_err(ConsoleError::from_source)?;
-            let report = QueuedWebhookJob::recover_dispatches(&store, &queue, limit, pretend)
-                .await
-                .map_err(ConsoleError::from_source)?;
+            let (report, failures) =
+                QueuedWebhookJob::recover_with_diagnostics(&store, &queue, limit, pretend)
+                    .await
+                    .map_err(ConsoleError::from_source)?;
             if pretend {
                 output.info(&format!("可派发 {} 条 Webhook 接收记录", report.candidates));
             } else {
@@ -252,6 +253,12 @@ impl Command for Recover {
                     "已派发 {} 条 Webhook 接收记录，{} 条待重试",
                     report.dispatched, report.failed
                 ));
+                if report.failed > 0 {
+                    output.info(&format!(
+                        "失败阶段：重放授权 {}，路由解码 {}，队列派发 {}",
+                        failures.authorization, failures.route, failures.enqueue
+                    ));
+                }
             }
             Ok(i32::from(report.failed > 0))
         })

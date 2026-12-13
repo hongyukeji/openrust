@@ -23,6 +23,13 @@ pub struct DispatchRecoveryReport {
     pub failed: usize,
 }
 
+#[derive(Default)]
+pub(crate) struct DispatchFailures {
+    pub(crate) authorization: usize,
+    pub(crate) route: usize,
+    pub(crate) enqueue: usize,
+}
+
 impl QueuedWebhookJob {
     /// 注册可恢复派发的数据库租约处理器，接收节点、恢复进程与 Worker 使用同名注册。
     pub fn register_with_database_recovery(
@@ -95,13 +102,25 @@ impl QueuedWebhookJob {
         limit: u32,
         pretend: bool,
     ) -> Result<DispatchRecoveryReport> {
+        Self::recover_with_diagnostics(store, queue, limit, pretend)
+            .await
+            .map(|(report, _)| report)
+    }
+
+    pub(crate) async fn recover_with_diagnostics(
+        store: &DatabaseWebhookStore,
+        queue: &QueueManager,
+        limit: u32,
+        pretend: bool,
+    ) -> Result<(DispatchRecoveryReport, DispatchFailures)> {
+        let mut failures = DispatchFailures::default();
         let rows = store.due_dispatch_intents(limit).await?;
         let mut report = DispatchRecoveryReport {
             candidates: rows.len(),
             ..Default::default()
         };
         if pretend {
-            return Ok(report);
+            return Ok((report, failures));
         }
         store.expire_deferred_dispatches(limit).await?;
         store.prune_settled_dispatches(limit).await?;
@@ -125,16 +144,22 @@ impl QueuedWebhookJob {
                 revision: &metadata.revision,
                 replay_generation: metadata.replay_generation,
             };
-            let queued = async {
-                let replay_until =
-                    crate::replay::authorize_generation(store, id, metadata.replay_generation)
-                        .await?;
-                let route = RecoveryDispatch(QueueRoute::decode(text(&row, "route")?)?);
-                route.enqueue(queue, receipt, replay_until).await
-            }
-            .await;
-            if queued.is_err() {
-                report.failed += 1;
+            let Ok(replay_until) =
+                crate::replay::authorize_generation(store, id, metadata.replay_generation).await
+            else {
+                failures.authorization += 1;
+                continue;
+            };
+            let Ok(route) = text(&row, "route").and_then(QueueRoute::decode) else {
+                failures.route += 1;
+                continue;
+            };
+            if RecoveryDispatch(route)
+                .enqueue(queue, receipt, replay_until)
+                .await
+                .is_err()
+            {
+                failures.enqueue += 1;
                 continue;
             }
             store
@@ -142,7 +167,8 @@ impl QueuedWebhookJob {
                 .await?;
             report.dispatched += 1;
         }
-        Ok(report)
+        report.failed = failures.authorization + failures.route + failures.enqueue;
+        Ok((report, failures))
     }
 }
 

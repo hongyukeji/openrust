@@ -442,7 +442,8 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
                                 assert fragment
                                 assert_retained_intent(fragment)
                                 with gate.interrupted():
-                                    assert "1 条待重试" in artisan(*recovery_command, successful=False)
+                                    failed = artisan(*recovery_command, successful=False)
+                                    assert "1 条待重试" in failed and "重放授权 0，路由解码 0，队列派发 1" in failed
                                 assert_retained_intent(fragment)
                                 assert "可派发 0 条" in artisan(*recovery_command, "--pretend")
                                 resume_dispatch(fragment)
