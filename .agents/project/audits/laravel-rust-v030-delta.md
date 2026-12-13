@@ -620,7 +620,7 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 | [`788f4ace`](https://github.com/laravel/rust-framework/commit/788f4ace9ae85028df0be3f812fc5cd421a3a64d) | Reschedule early workflow wake-ups and round delayed queue timestamps up (#1029) | WSL2 本地已验收 | 已验[提前唤醒重新入队](#工作流提前唤醒重新入队)、[Redis 延迟取整](#redis-延迟取整)和 [SQS 多段延迟](#sqs-多段延迟)。真实 AWS 和托管平台复验归 REL-V01。 |
 | [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 获取与初始化期限已定向验收 | [空闲连接探活](#空闲连接探活和获取超时)与[会话初始化期限](#会话初始化期限)。 |
 | [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
-| [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 待核对 |  |
+| [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 已等价，复用真实 TCP 验收 | 普通 `OPTIONS` 的 `Allow: GET, HEAD` 已由 [CORS 预检响应](#cors-预检响应)验收。 |
 | [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 邮件和短信、Redis、数据库、缓存、HTTP 客户端与服务端、队列、周期任务、工作流、Console、调度及输出字段已定向验收 | 见[出站 HTTP 流式正文跨度](#出站-http-流式正文跨度)、[HTTP 响应正文跨度](#http-响应正文跨度)、[日志与 OTLP 输出](#日志与-otlp-输出)、[邮件与短信跨度](#邮件与短信跨度)、[Redis 命令跨度](#redis-命令跨度)、[数据库查询跨度](#数据库查询跨度)、[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)、[Artisan 与调度任务跨度](#artisan-与调度任务跨度)、[长驻 Artisan 命令跨度](#长驻-artisan-命令跨度)及[后台调度子进程跨度](#后台调度子进程跨度)。托管 Sentry 接收归发布复验。 |
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
@@ -1441,6 +1441,8 @@ WSL2 Linux x86_64、Rust 1.95.0，由构建守卫执行 `cargo test --locked --o
 WSL2 Linux x86_64、Rust 1.95.0，通过构建守卫执行 `cargo test --locked --offline -p openrust-framework -p openrust --test middleware_lifecycle --test startup`，7 项框架测试和 28 项骨架测试通过。真实 TCP 覆盖允许及拒绝来源、空允许列表、通配请求头、主机和编码路径、普通 `OPTIONS` 的路由 `Allow` 头，以及跳过回调。骨架测试更新了已有空 API 前缀的 JSON 404 断言。三语路由页在 `/` 与 `/docs/` 的 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr02-route-stack/cors-preflight-v030-{build,docs}.log`。
 
 实现提交 `586284e41658cb7fd8d5e21691001498556e0ba2` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+复核发布后 `cfe00530`。该提交只修正上游测试对普通 `OPTIONS` 的 `Allow` 枚举分隔格式。本地 `middleware_lifecycle` 在真实 TCP 请求上断言 `Allow: GET, HEAD`，同时核对普通请求直接进入路由、缺失资源由 CORS 预检分支响应。以 `1cdee086c` 核对断言和既有运行记录，复用上述 7 项框架验收和三语路由页。 [固定上游测试修正](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d)
 
 ### Inertia 已解析页面观察
 

@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，普通 `OPTIONS` 的 `Allow` 格式已核对固定上游修正，现有真实 TCP 断言覆盖相同行为。接续核对 Laravel Cloud 的默认主机策略和显式配置的作用边界。 [CORS 验收](audits/laravel-rust-v030-delta.md#cors-预检响应)
+
 2026-12-13，后台 `schedule:run` 与 `schedule:finish` 已通过实际子进程和本地 OTLP 验收，Windows 启动器也已实测传递追踪上下文。接续核对发布后剩余的 HTTP 中间件差异。 [后台调度子进程跨度](audits/laravel-rust-v030-delta.md#后台调度子进程跨度)
 
 2026-12-13，长驻 Artisan 命令已按固定上游省略整程跨度，实际 SQLite Worker 继续导出单项作业、嵌套命令和隔离任务跨度。 [长驻 Artisan 命令跨度](audits/laravel-rust-v030-delta.md#长驻-artisan-命令跨度)
