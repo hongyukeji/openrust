@@ -16,6 +16,12 @@
 - 基点 `88f0aac136b333e85be94a936c1c3376900dc446`。新增 `Application::into_router()`，返回可交给调用方监听器的 `axum::Router`。首个请求通过既有 HTTP 内核启动，所有并发请求共享启动结果。成功后沿用现有传输、路由和中间件。启动错误在日志中记录，HTTP 返回不带诊断详情的 500。自建服务器负责连接、监听和进程关闭。旧版只有内部路由组装入口。 [固定上游方法](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L329-L335) · [固定上游启动测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/boot.rs#L31-L62)
 - WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust --test application_resolve --test starter_testing --test application_skeleton`，11 项通过。实际 Axum 监听器接收并发健康和业务请求，验证应用只启动一次、启动与请求作用域及请求 ID。配置的启动钩子失败时，两次 TCP 请求均返回 500，钩子仅执行一次。默认骨架的 HTTP 和独立 Artisan 迁移也通过。三语站点构建和两种部署前缀的 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/application-axum-tests-final.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/application-axum-v030-docs.log`。最终平台组合待复验。
 
+## 应用加密器
+
+- 基点 `9bd33c8839546aaa87cbff9ac2fbedfe71ae3bc7`。增加 `Application::encrypter()`，解析容器现有的加密器单例，与请求及 `Crypt` 共用当前密钥和历史密钥配置。OpenRust 在启动阶段配置并注册加密服务，访问器返回 `Result<Arc<Encrypter>, EncryptException>`。固定上游在构建时解析密钥，返回 `Result<&Encrypter, KeyError>`。启动前访问及上游错误枚举细分继续跟踪。 [固定上游方法](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L321-L327) · [固定上游配置测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/config.rs#L200-L236)
+
+- WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust -p openrust-framework --test encryption --test application_resolve --test starter_testing`，14 项通过。真实 TCP 处理器比较请求、应用及门面返回的加密器实例，覆盖密钥轮换、跨应用隔离及无密钥 HTTP 行为。Artisan 内核运行实际命令并使用同一加密器完成加解密，独立应用验证未启动、缺密钥、无效密钥和不支持的算法。三语站点构建及两种部署前缀的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/application-encrypter-tests.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/application-encrypter-v030-docs.log`。
+
 ## HTTP 与 Artisan 共用路由
 
 先用 Prelude 消费者复现，实际 HTTP 请求已能命中 `/hello`，随后同一应用的 `route:list --json` 退出 0 并返回空数组。原因为 HTTP Kernel 转移了应用中的路由表，Artisan 仍从转移前的位置读取。现在由应用持有待装配或活动的路由表，HTTP 内核复用活动表。中间件配置成功后再切换；失败保留待装配表供既有错误路径处理。

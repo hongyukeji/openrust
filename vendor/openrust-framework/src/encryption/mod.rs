@@ -17,6 +17,7 @@ pub use encrypter::Encrypter;
 pub use encryption_service_provider::EncryptionServiceProvider;
 pub(crate) use encryption_service_provider::{configured_cipher, resolve as resolve_encrypter};
 pub use facade::Crypt;
+pub(crate) use facade::encrypter_error;
 
 /// Cipher profiles supported by the application encrypter.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

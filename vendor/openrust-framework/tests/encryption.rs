@@ -2,11 +2,12 @@ use std::{net::SocketAddr, sync::Arc};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use openrust::{
-    contracts::{foundation::Application as _, http::Kernel as _},
+    console::Output,
+    contracts::{console::Kernel as _, foundation::Application as _, http::Kernel as _},
     encryption::{Cipher, Crypt, DecryptException, EncryptException, Encrypter},
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{Body, HttpError, Request, Response, StatusCode},
-    support::facades::{Facade as _, Request as RequestFacade, Route},
+    support::facades::{App, Facade as _, Request as RequestFacade, Route},
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -246,8 +247,66 @@ fn seal(encrypter: &Encrypter, status: StatusCode) -> Result<Response, HttpError
 
 async fn seal_request(request: Request) -> Result<Response, HttpError> {
     let encrypter = request.encrypter()?;
+    let app_encrypter = App::get_facade_root().unwrap().encrypter().unwrap();
+    assert!(std::ptr::eq(encrypter, app_encrypter.as_ref()));
     assert!(std::ptr::eq(encrypter, Crypt::get_facade_root()?.as_ref()));
     seal(encrypter, StatusCode::OK)
+}
+
+#[tokio::test]
+async fn application_encrypter_shares_artisan_keys_and_reports_configuration_errors() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().into())
+        .registered(|app| {
+            let config = app.config()?;
+            config.set("app.key", json!(null))?;
+            config.set("app.previous_keys", json!([]))?;
+            config.set("app.cipher", json!("AES-256-CBC"))?;
+            Ok(())
+        })
+        .with_commands(|artisan| {
+            artisan.command("encryption:probe", |output| {
+                let app = App::get_facade_root().unwrap();
+                let encrypter = app.encrypter().unwrap();
+                assert!(Arc::ptr_eq(&encrypter, &Crypt::get_facade_root().unwrap()));
+                let payload = encrypter.encrypt_string(b"Artisan").unwrap();
+                output.stdout =
+                    String::from_utf8(Crypt::decrypt_string(&payload).unwrap()).unwrap();
+            })?;
+            Ok(())
+        })
+        .create()
+        .unwrap();
+    assert!(matches!(
+        app.encrypter(),
+        Err(EncryptException::Unavailable(_))
+    ));
+    app.boot().await.unwrap();
+    assert!(matches!(app.encrypter(), Err(EncryptException::MissingKey)));
+    let config = app.config().unwrap();
+    config.set("app.key", json!("short")).unwrap();
+    assert!(matches!(app.encrypter(), Err(EncryptException::InvalidKey)));
+    config.set("app.key", json!("b".repeat(32))).unwrap();
+    config.set("app.cipher", json!("unsupported")).unwrap();
+    assert!(matches!(
+        app.encrypter(),
+        Err(EncryptException::UnsupportedCipher)
+    ));
+    config.set("app.cipher", json!("AES-256-CBC")).unwrap();
+
+    let encrypter = app.encrypter().unwrap();
+    assert!(Arc::ptr_eq(&encrypter, &app.encrypter().unwrap()));
+    let mut kernel =
+        openrust::foundation::console::Kernel::new(app, openrust::console::Application::new());
+    let mut output = Output::default();
+    assert_eq!(
+        kernel
+            .handle(&["encryption:probe".into()], &mut output)
+            .await,
+        0
+    );
+    assert_eq!(output.stdout, "Artisan");
+    assert!(output.stderr.is_empty());
 }
 
 async fn seal_facade() -> Result<Response, HttpError> {

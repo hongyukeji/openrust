@@ -48,6 +48,8 @@ LR-01 的 `Application::scope` 已支持惰性启动和异步闭包，现有 Fut
 
 LR-01 的 `Application::into_router()` 已通过自建 Axum 监听器、并发启动、启动失败响应、默认骨架及三语验收。最终平台组合归 REL-V01。 [Axum 承载验收](audits/00-02/lr-01-macos-skeleton.md#通过-axum-承载应用)
 
+- [ ] **应用加密器**。`Application::encrypter()` 已通过 HTTP、Artisan 和三语验收。固定上游的启动前访问和错误类型差异仍开放。 [应用加密器验收](audits/00-02/lr-01-macos-skeleton.md#应用加密器)
+
 LR-01 的 `Application::providers().names()` 和 Builder 闭包注册已通过包发现、延迟 Provider、HTTP、Artisan 和三语验收。闭包入口采用 `with_providers_config`。Inertia 条件编译冲突已通过默认和启用组合的定向复验，最终平台组合待验。 [Provider 清单验收](audits/06-04/lr-04-workflows.md#应用-provider-清单) · [Builder 注册验收](audits/06-04/lr-04-workflows.md#builder-闭包注册-provider) · [Inertia 骨架静态检查](audits/00-02/lr-01-macos-skeleton.md#inertia-骨架静态检查)
 
 - [ ] **Prelude**。原生 `data!`、`View::with_data` 已通过 HTTP 及三语验收，ModelList 和 Job 导入专项通过 SQLite 与同步任务验收。任意 Serialize 的整组视图数据、data 宏混合输入及渲染期错误通过 HTTP，固定上游双参数视图函数已迁移并通过框架消费者。DatabaseRules 导入及构造器迁移已通过 HTTP，其他剩余契约继续核对。Unique::ignore 单参数及数据库规则公开类型已通过 HTTP 验收。数据库验证 filter 接收 IntoCondition，已通过 HTTP。 [Prelude 验收](audits/00-02/lr-01-macos-skeleton.md#lr-01-prelude-原生视图数据) [验证验收](audits/00-02/lr-02-validation.md#类型化模型列的数据库规则)

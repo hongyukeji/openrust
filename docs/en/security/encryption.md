@@ -40,6 +40,10 @@ pub fn decrypt_token(payload: &str) -> Result<Vec<u8>, DecryptException> {
 }
 ```
 
+### The application's encrypter {#application-encrypter}
+
+Use `app.encrypter()?` to get a shared handle to the same encrypter used by HTTP requests and Artisan commands. When creating the application yourself, call `app.boot().await?` before accessing the encrypter. The accessor returns an `EncryptException` if the service is unavailable or the key or cipher configuration is invalid.
+
 ### The current request's encrypter {#request-encrypter}
 
 Use `request.encrypter()?` in a handler or exception renderer to borrow the encrypter registered by that request's application. It reads the application's current and previous keys when first used. A standalone request that has never entered the HTTP kernel has no application encrypter. Within a request, `openrust::support::facades::Request::encrypter()?` returns a shared handle for consumers without a request argument.

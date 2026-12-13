@@ -40,6 +40,10 @@ pub fn decrypt_token(payload: &str) -> Result<Vec<u8>, DecryptException> {
 }
 ```
 
+### 获取应用的加密器 {#application-encrypter}
+
+使用 `app.encrypter()?` 获取 HTTP 请求和 Artisan 命令共用的加密器。自行创建应用时，先调用 `app.boot().await?` 完成启动。服务不可用、密钥配置有误或密码算法不受支持时，此方法返回 `EncryptException`。
+
 ### 获取当前请求的加密器 {#request-encrypter}
 
 在处理器或异常渲染器中，用 `request.encrypter()?` 借用当前请求所属应用注册的加密器。首次使用时解析应用的当前密钥和历史密钥。未经 HTTP 内核处理的独立请求没有应用加密器。请求范围内没有请求参数的消费者可以用 `openrust::support::facades::Request::encrypter()?` 获取共享句柄。

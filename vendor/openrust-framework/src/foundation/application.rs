@@ -35,6 +35,7 @@ use crate::{
         debug::{Exception, ExceptionHandler},
         foundation,
     },
+    encryption::{EncryptException, Encrypter, encrypter_error},
     grpc,
     routing::{RouteTable, Router, route_cache::RouteCache},
     support::ServiceProvider,
@@ -253,6 +254,14 @@ impl Application {
             .get()
             .copied()
             .unwrap_or_default()
+    }
+
+    /// 解析当前应用容器的共享加密器。直接使用应用实例时，请先启动应用。
+    pub fn encrypter(&self) -> Result<Arc<Encrypter>, EncryptException> {
+        self.shared
+            .container
+            .get("encrypter")
+            .map_err(encrypter_error)
     }
 
     /// Runs the HTTP kernel and any configured companion services.

@@ -41,7 +41,7 @@ impl Crypt {
     }
 }
 
-fn encrypter_error(error: BindingResolutionError) -> EncryptException {
+pub(crate) fn encrypter_error(error: BindingResolutionError) -> EncryptException {
     match error {
         BindingResolutionError::FactoryFailed {
             service: "encrypter",
