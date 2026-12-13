@@ -968,6 +968,23 @@ impl Transaction {
         .await
     }
 
+    async fn dispatch_cursor_response(
+        &mut self,
+        sql: &str,
+        bindings: Bindings<'_>,
+        elapsed: Duration,
+    ) -> DatabaseResult<()> {
+        if let Some(notification) = self.connection.observe_cursor_response(
+            sql,
+            bindings,
+            elapsed,
+            self.connection.write_query_role(),
+        )? {
+            self.dispatch_query_notification(notification).await?;
+        }
+        Ok(())
+    }
+
     /// 在事务连接上读取结果。PostgreSQL 支持声明为游标的查询逐批读取并释放批次之间的租约。
     #[track_caller]
     pub fn cursor<'a>(
@@ -1017,9 +1034,10 @@ impl Transaction {
                 ).await? {
                     drop(physical);
                     let first = cursor.fetch().await;
-                    bindings.record_execution(started.elapsed());
+                    let elapsed = started.elapsed();
+                    bindings.record_execution(elapsed);
                     let mut rows = first?;
-                    self.dispatch_query(sql, bindings, started.elapsed()).await?;
+                    self.dispatch_cursor_response(sql, bindings, elapsed).await?;
                     loop {
                         let last = rows.len() < cursor::BATCH_SIZE;
                         for row in rows {
@@ -1037,22 +1055,21 @@ impl Transaction {
                     return;
                 }
                 self.hold_cursor(&mut physical);
-                let mut elapsed = Duration::ZERO;
-                {
-                    let prepared = physical.prepare(sql, bindings)?;
-                    let mut rows = std::pin::pin!(physical.cursor(&prepared, true));
-                    loop {
-                        let started = Instant::now();
-                        let next = rows.try_next().await;
-                        let executed = started.elapsed();
-                        elapsed += executed;
-                        bindings.record_execution(executed);
-                        let Some(row) = next? else { break };
-                        yield row;
+                let prepared = physical.prepare(sql, bindings)?;
+                let mut rows = std::pin::pin!(physical.cursor(&prepared, true));
+                let mut observed = false;
+                loop {
+                    let started = Instant::now();
+                    let next = rows.try_next().await?;
+                    let elapsed = started.elapsed();
+                    if !observed {
+                        observed = true;
+                        bindings.record_execution(elapsed);
+                        self.dispatch_cursor_response(sql, bindings, elapsed).await?;
                     }
+                    let Some(row) = next else { break };
+                    yield row;
                 }
-                drop(physical);
-                self.dispatch_query(sql, bindings, elapsed).await?;
             },
         ))
     }

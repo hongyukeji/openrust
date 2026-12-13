@@ -33,7 +33,7 @@ use super::{
     connection_pools::{ConnectionPools, PoolGeneration},
     events::{
         BeforeQueryCallback, ConnectionEstablished, QueryDuration, QueryDurationHandler,
-        QueryExecuted, QueryExecution, QueryNotification, QueryRole,
+        QueryExecuted, QueryExecution, QueryNotification, QueryRole, start_cursor_notification,
     },
     query_log::{PreviewScope, QueryLog},
     test_events,
@@ -2196,8 +2196,10 @@ impl Connection {
                 }
                 let mut replayed = false;
                 let mut elapsed = Duration::ZERO;
-                let mut delivered = false;
+                let mut observed = false;
                 loop {
+                    // 丢弃游标时先归还租约，再让等待连接的监听器继续。
+                    let mut pending_notification = None;
                     let QueryLease { mut physical, role, wait, generation } = self.acquire_unjoined_query(!write).await?;
                     physical.validate(sql, true)?;
                     let prepared = physical.prepare(sql, bindings)?;
@@ -2211,11 +2213,14 @@ impl Connection {
                             let executed = start.elapsed();
                             elapsed += executed;
                             bindings.record_execution(executed);
-                            match next {
-                                Ok(Some(row)) => {
-                                    delivered = true;
-                                    yield row;
+                            if !observed && next.is_ok() {
+                                observed = true;
+                                if let Some(notification) = self.observe_cursor_response(sql, bindings, elapsed, role)? {
+                                    pending_notification = start_cursor_notification(notification, None).await?;
                                 }
+                            }
+                            match next {
+                                Ok(Some(row)) => yield row,
                                 Ok(None) => break Ok(()),
                                 Err(error) => break Err(error),
                             }
@@ -2223,14 +2228,18 @@ impl Connection {
                     };
                     let result = physical.finish_postgres_test_statement(savepoint, result).await;
                     drop(physical);
-                    match result {
-                        Ok(()) => {
-                            self.dispatch_query(sql, bindings, elapsed, role).await?;
-                            break;
-                        }
-                        Err(error) if !delivered && self.retry_lost_connection(generation.as_ref(), &error, &mut replayed) => {}
-                        Err(error) => Err(error)?,
+                    if !observed && let Err(error) = &result
+                        && self.retry_lost_connection(generation.as_ref(), error, &mut replayed)
+                    {
+                        continue;
                     }
+                    let dispatch = match pending_notification {
+                        Some(pending) => pending.finish().await,
+                        None => Ok(()),
+                    };
+                    result?;
+                    dispatch?;
+                    break;
                 }
             },
         ))

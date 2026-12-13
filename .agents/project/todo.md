@@ -118,7 +118,9 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **托管查询的执行信息**。成功事件及驱动错误已提供构造位置、事务加入状态和排除连接池等待的执行时间。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询的执行信息)
 - [x] **查询前回调的执行信息**。管理器和连接回调已实测托管查询、普通 SQL、事务、游标和拒绝。 [验收记录](audits/laravel-rust-v030-delta.md#查询执行前的结构化信息)
 - [x] **普通 SQL 的成功事件**。连接、事务、普通游标和 Schema 会话已实测结构化执行信息。 [验收记录](audits/laravel-rust-v030-delta.md#普通-sql-的执行信息)
-- [ ] **非驱动错误定位与普通游标事件时机**。核对拒绝执行、获取连接及准备阶段的错误定位，并验证首响应触发事件对流式查询和监听器的影响。 [验收记录](audits/laravel-rust-v030-delta.md#普通-sql-的执行信息)
+- [x] **普通游标的首响应事件**。四种数据库已实测首响应、空结果、连接池监听器及失败处理。 [验收记录](audits/laravel-rust-v030-delta.md#普通游标的首响应事件)
+- [ ] **非驱动错误定位**。核对拒绝执行、获取连接及准备阶段的错误定位。 [验收记录](audits/laravel-rust-v030-delta.md#普通-sql-的执行信息)
+- [ ] **原生 MySQL 和 MariaDB 事务游标释放**。对齐提前丢弃游标后同一事务的可复用性，并验收读取失败和连接中断。 [验收记录](audits/laravel-rust-v030-delta.md#普通游标的首响应事件)
 - [x] **MariaDB 模型创查并发回读**。原生和 SQLx 已实测快照冲突 `1020`、整笔事务回滚、按尝试次数恢复及完整创查回归。 [验收记录](audits/laravel-rust-v030-delta.md#mariadb-模型创查的快照冲突)
 - [ ] **驱动专用绑定**。继续对齐驱动专用 SQLx 泛型绑定。
 - [x] **PostgreSQL 预备语句配置优先级**。真实 PostgreSQL 核对 URL 配置、具名缓存、原生无名执行和模拟语句，PgBouncer 回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-预备语句配置优先级)

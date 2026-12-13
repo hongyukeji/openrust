@@ -563,13 +563,21 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offl
 
 以 OpenRust `612235bc70cb3c9eeff1fda08d303e540e057009` 为基点。连接、事务、游标与 Schema 会话中已进入成功事件的普通 SQL 使用 `QueryExecuted::query_info()` 提供调用位置、逻辑读写用途、隐式事务归属和驱动执行耗时。普通位置和命名绑定在结构化信息里隐藏值，现有日志仍可读取原始参数。旧 `origin/v0.x` 未发现对应的结构化执行信息。 [固定上游查询信息](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/diagnostics.rs)
 
-沿用各驱动的现有普通游标事件时机，连接池普通游标在耗尽时触发事件。上游首次响应时观测的差异及非驱动错误定位继续跟踪。 [固定上游游标执行](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/query.rs)
+本批保留了连接池普通游标在耗尽时触发事件的历史行为，首响应语义见[普通游标的首响应事件](#普通游标的首响应事件)。非驱动错误定位继续跟踪。
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --no-run`，随后 SQLite 12 项、Docker PostgreSQL 18.7 四项、MySQL 8.4.13 五项、MariaDB 11.8.10 五项实际通过。应用监听器覆盖强制写库的读取、具名参数、单连接池等待、游标处理间隔、显式和隐式事务、Schema 读取。SQLite 的现有日志回归验证连接池角色和累计耗时。三语站点构建及两种部署路径的六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/ordinary-query-info-v030-`。
 
 构建守卫分别执行 `cargo test --locked --offline -p openrust-pulse -p openrust-telescope --test storage --test watchers --no-run` 和同一扩展组合的 `--test provider --no-run`。Pulse 的 SQLite 聚合、慢查询位置与 SQL 筛选，以及 Telescope 的嵌套查询来源四项通过。
 
 实现及验收提交 `b805cf746475c3a118c5951fb62eb426c52de598` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### 普通游标的首响应事件
+
+以 OpenRust `53b50c52ebd9aa0dacb6653ee6d7db30ca6ff26c` 为基点。Laravel Rust v0.3.0 在首次成功读取或空结果时记录一次查询。连接池流式路径与事务流式路径使用首响应计时，PostgreSQL 声明游标在首次批次后派发。连接池游标提前释放后，已开始的监听任务可以拿到连接并完成。游标首响应之前的错误没有成功事件，首响应之后的错误继续由游标返回。旧 `origin/v0.x` 未发现可复用的首响应监听处理。 [固定上游游标执行](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/query.rs) · [固定上游数据库测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_queries.rs)
+
+实测原生 MySQL 和 MariaDB 在事务内提前丢弃游标后返回 `TransactionInterrupted`。两者本批覆盖事务内读取完成。上游 MySQL 测试在流式回调因事务连接被占用而退出后继续使用原事务，登记为原生驱动的后续差异。 [固定上游事务游标测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_joining.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --no-run`。SQLite 两种驱动 12 项、Docker PostgreSQL 18.7 五项、MySQL 8.4.13 和 MariaDB 11.8.10 各六项实际通过。应用监听器验证首行之前登记事件、空结果、单连接池监听器在提前丢弃后完成、事务上下文和首响应之前的错误。SQLite 另验证已有首行后溢出错误仍从流返回且日志只有一条。构建守卫运行 `cargo test --locked --offline -p openrust-pulse -p openrust-telescope --test storage --test watchers --no-run`，Pulse 聚合及 Telescope 嵌套查询来源各一项通过。三语开发指南及升级页在两种部署路径完成 12 项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/ordinary-cursor-v030-`。
 
 ## 框架发布后差异
 

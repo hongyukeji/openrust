@@ -7,6 +7,7 @@ use std::{
         Arc, Mutex, Weak,
         atomic::{AtomicU64, Ordering},
     },
+    task::Poll,
     time::Duration,
 };
 
@@ -18,8 +19,8 @@ use crate::{
 };
 
 use super::{
-    Bindings, Connection, DatabaseError, DatabaseResult, QueryLogEntry, Value,
-    bindings::render_query,
+    Bindings, Connection, DatabaseError, DatabaseFuture, DatabaseResult, QueryLogEntry,
+    Transaction, Value, bindings::render_query,
 };
 
 pub struct ModelPruningStarting {
@@ -423,6 +424,62 @@ impl QueryNotification {
             time: event.time,
             read_write_type: event.read_write_type,
         });
+    }
+}
+
+pub(super) async fn start_cursor_notification(
+    notification: QueryNotification,
+    transaction: Option<&mut Transaction>,
+) -> DatabaseResult<Option<PendingCursorNotification>> {
+    if let Some(transaction) = transaction {
+        transaction
+            .dispatch_query_notification(notification)
+            .await?;
+        return Ok(None);
+    }
+    let mut delivery: DatabaseFuture<'static, DatabaseResult<()>> =
+        Box::pin(async move { notification.dispatch(&mut EventContext::new()).await });
+    // 连接池监听器可能执行查询。让需要等待的回调在游标归还租约后继续。
+    let first_poll =
+        std::future::poll_fn(|context| Poll::Ready(delivery.as_mut().poll(context))).await;
+    match first_poll {
+        Poll::Ready(result) => result.map(|()| None),
+        Poll::Pending => {
+            let delivery = match crate::task::CapturedScope::capture() {
+                Some(scope) => Box::pin(scope.bind(delivery)),
+                None => delivery,
+            };
+            Ok(Some(PendingCursorNotification {
+                delivery: Some(delivery),
+                runtime: tokio::runtime::Handle::current(),
+            }))
+        }
+    }
+}
+
+pub(super) struct PendingCursorNotification {
+    delivery: Option<DatabaseFuture<'static, DatabaseResult<()>>>,
+    runtime: tokio::runtime::Handle,
+}
+
+impl PendingCursorNotification {
+    pub(super) async fn finish(mut self) -> DatabaseResult<()> {
+        let result = self.delivery.as_mut().expect("监听任务尚未完成").await;
+        self.delivery = None;
+        result
+    }
+}
+
+impl Drop for PendingCursorNotification {
+    fn drop(&mut self) {
+        if let Some(delivery) = self.delivery.take() {
+            // 首个响应已经发生。游标即使提前停止，已开始的监听任务仍需完成。
+            self.runtime.spawn(async move {
+                if let Err(error) = delivery.await {
+                    tracing::warn!(%error, "游标的查询监听失败");
+                }
+            });
+        }
     }
 }
 

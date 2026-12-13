@@ -357,7 +357,7 @@ async fn subscribe() -> Result<(), Box<dyn Error + Send + Sync>> {
 
 ### 监听查询事件 {#listening-for-query-events}
 
-使用 `Db::listen` 监听应用连接的成功查询。`QueryExecuted` 包含原始 SQL、绑定参数、读写角色、连接和 `Duration` 耗时。游标在成功耗尽后派发，计时排除调用方在两行之间处理数据的时间。
+使用 `Db::listen` 监听应用连接的成功查询。`QueryExecuted` 包含原始 SQL、绑定参数、读写角色、连接和 `Duration` 耗时。游标在首次成功响应时派发一次，包括空结果。耗时截至该响应。等待连接池连接的监听器可在游标释放连接后继续执行，包括调用方提前丢弃游标时。
 
 ### 监控累计查询耗时 {#monitoring-cumulative-query-time}
 
@@ -488,7 +488,7 @@ pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<
 }
 ```
 
-SQLite、MySQL 以及 PostgreSQL 中无法声明游标的语句（例如修改数据的 CTE）会在流式读取期间占用连接。读完或释放游标后再执行其他查询。提前丢弃的 PostgreSQL 服务端游标会在下次声明时清理。保存点结束后，在该保存点中打开的游标无法继续取数。
+SQLite、MySQL 以及 PostgreSQL 中无法声明游标的语句（例如修改数据的 CTE）会在流式读取期间占用连接。使用 MySQL 或 MariaDB 原生驱动时，应在读完游标后再在同一事务中执行查询。提前丢弃游标会中断事务。提前丢弃的 PostgreSQL 服务端游标会在下次声明时清理。保存点结束后，在该保存点中打开的游标无法继续取数。
 
 在数据库响应前取消取数会中断事务。
 

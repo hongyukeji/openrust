@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，普通游标在首次成功响应时派发一次事件。SQLite 两种驱动与 Docker PostgreSQL、MySQL、MariaDB 已通过流式和监听器回归。原生 MySQL 和 MariaDB 提前丢弃事务游标后仍会中断同一事务，已登记上游差异。 [普通游标验收](audits/laravel-rust-v030-delta.md#普通游标的首响应事件)
+
 2026-12-13，连接、事务、游标与 Schema 会话的普通 SQL 已在成功事件提供 `QueryInfo`。SQLite 两种驱动和 Docker PostgreSQL、MySQL、MariaDB 验证了调用位置、连接池等待与应用处理游标的耗时分离、命名绑定值隐藏及事务归属。普通游标的首响应事件和非驱动错误定位仍待收口。 [普通 SQL 执行信息验收](audits/laravel-rust-v030-delta.md#普通-sql-的执行信息)
 
 2026-12-13，管理器、连接和门面的查询前回调已接入 `QueryInfo`。SQLite 两种驱动验证回调顺序、连接池占用期间拒绝执行、绑定遮盖及游标首次轮询。旧四参数回调迁移到 `before_executing_with_transaction`。 [查询前回调验收](audits/laravel-rust-v030-delta.md#查询执行前的结构化信息)

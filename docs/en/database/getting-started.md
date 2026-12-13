@@ -357,7 +357,7 @@ async fn subscribe() -> Result<(), Box<dyn Error + Send + Sync>> {
 
 ### Listening for Query Events {#listening-for-query-events}
 
-Use `Db::listen` to observe successful queries on the application's connections. `QueryExecuted` carries the original SQL and bindings, the read or write role, the connection and the elapsed `Duration`. A cursor emits after successful exhaustion and excludes time spent by the caller between rows.
+Use `Db::listen` to observe successful queries on the application's connections. `QueryExecuted` carries the original SQL and bindings, the read or write role, the connection and the elapsed `Duration`. A cursor emits once at the first successful response, including an empty result. The event measures time up to that response. A pooled listener waiting for a connection can resume when the cursor releases its connection, including when the caller drops the cursor early.
 
 ### Monitoring Cumulative Query Time {#monitoring-cumulative-query-time}
 
@@ -488,7 +488,7 @@ pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<
 }
 ```
 
-SQLite, MySQL and queries that PostgreSQL cannot declare as a cursor, such as a data-modifying CTE, keep the connection while streaming. Finish or drop that cursor before issuing another query. If a PostgreSQL cursor was dropped early, the next declaration cleans it up. A cursor opened in a savepoint cannot fetch again after that savepoint ends.
+SQLite, MySQL and queries that PostgreSQL cannot declare as a cursor, such as a data-modifying CTE, keep the connection while streaming. With the native MySQL and MariaDB driver, read the cursor to completion before running another query in the same transaction. Dropping it early interrupts the transaction. If a PostgreSQL cursor was dropped early, the next declaration cleans it up. A cursor opened in a savepoint cannot fetch again after that savepoint ends.
 
 Canceling a fetch before the database replies interrupts the transaction.
 

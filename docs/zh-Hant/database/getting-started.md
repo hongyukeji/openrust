@@ -357,7 +357,7 @@ async fn subscribe() -> Result<(), Box<dyn Error + Send + Sync>> {
 
 ### 監聽查詢事件 {#listening-for-query-events}
 
-使用 `Db::listen` 監聽應用程式連線的成功查詢。`QueryExecuted` 包含原始 SQL、繫結參數、讀寫角色、連線和 `Duration` 耗時。資料游標在成功耗盡後派送，計時排除呼叫端在兩列之間處理資料的時間。
+使用 `Db::listen` 監聽應用程式連線的成功查詢。`QueryExecuted` 包含原始 SQL、繫結參數、讀寫角色、連線和 `Duration` 耗時。游標在首次成功回應時派送一次，包括空結果。計時截至該回應。等候連線集區連線的監聽器可在游標釋放連線後繼續執行，包括呼叫端提前捨棄游標時。
 
 ### 監控累計查詢耗時 {#monitoring-cumulative-query-time}
 
@@ -488,7 +488,7 @@ pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<
 }
 ```
 
-SQLite、MySQL 以及 PostgreSQL 中無法宣告游標的陳述式（例如修改資料的 CTE）會在串流讀取期間占用連線。讀完或釋放游標後再執行其他查詢。提前捨棄的 PostgreSQL 伺服器端游標會在下次宣告時清理。儲存點結束後，在該儲存點中開啟的游標無法繼續取資料。
+SQLite、MySQL 以及 PostgreSQL 中無法宣告游標的陳述式（例如修改資料的 CTE）會在串流讀取期間占用連線。使用 MySQL 或 MariaDB 原生驅動程式時，應在讀完游標後再在同一交易中執行查詢。提前捨棄游標會中斷交易。提前捨棄的 PostgreSQL 伺服器端游標會在下次宣告時清理。儲存點結束後，在該儲存點中開啟的游標無法繼續取資料。
 
 在資料庫回應前取消取資料會中斷交易。
 

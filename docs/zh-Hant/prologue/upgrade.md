@@ -44,6 +44,8 @@ MySQL 和 MariaDB 的 TCP 連線預設使用 `mysql_async`，適用於 Artisan �
 
 將原有四參數的 `before_executing` 回呼移至 `before_executing_with_transaction`。`before_executing` 回呼現在接收 `&QueryInfo`，`Db::before_executing` 向應用程式的所有連線註冊該回呼。 [查詢回呼](../database/getting-started.md#before-executing)
 
+一般 SQL 游標現在在首次成功回應時派送一次 `QueryExecuted`，包括空結果。依賴讀取全部資料的程式碼應在游標讀取結束後才執行下一步。 [查詢事件](../database/getting-started.md#listening-for-query-events)
+
 原生 SQLite 呼叫 `Query::insert_returning_id` 時，在插入陳述式加入 `RETURNING id`。需要 SQLite 連線最近一次插入資料列編號的程式碼可呼叫 `insert()` 並讀取 `QueryResult::last_insert_id()`。 [SQL 範本](../database/getting-started.md#sql-templates)
 
 準備新的檢出目錄，對照目前的 `.env.example` 逐項遷移應用程式設定。依現有啟動結構接入應用程式路由、Provider 和設定。將 `APP_SERVER_HOST` 遷移為 `APP_HOST`，將 `SERVER_PORT` 遷移為 `APP_PORT`，並核對公開的 `APP_URL`。重新建置並部署 `main`。原始碼命令使用 `./artisan`，部署後使用 `./main artisan`。 [應用程式生命週期](../architecture-concepts/lifecycle.md)

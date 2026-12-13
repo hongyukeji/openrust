@@ -256,6 +256,7 @@ async fn managed_query_events_report_build_site_and_transaction_ownership() -> D
 
 #[derive(Default)]
 struct ListenerProbe {
+    connection_name: Option<String>,
     started: AtomicUsize,
     completed: AtomicUsize,
     completion: tokio::sync::Notify,
@@ -326,11 +327,12 @@ async fn ordinary_query_events_preserve_timing_and_transaction_context() -> Data
             let mut stream = db.cursor(QUERY, &[]);
             let cursor_started = std::time::Instant::now();
             assert!(stream.try_next_with_source().await?.is_some());
+            let cursor = probe.0.lock().unwrap().last().unwrap().clone();
+            assert_eq!(cursor.sql, QUERY);
             tokio::time::sleep(delay).await;
             assert!(stream.try_next_with_source().await?.is_some());
             assert!(stream.try_next_with_source().await?.is_none());
             drop(stream);
-            let cursor = probe.0.lock().unwrap().last().unwrap().clone();
             let log = db.get_query_log();
             let entry = log.iter().find(|item| item.query == QUERY).unwrap();
             assert!(cursor.read && !cursor.joined_transaction);
@@ -400,22 +402,22 @@ impl Listener for ListenerProbe {
             let event = event
                 .downcast_ref::<QueryExecuted>()
                 .ok_or(EventError::InvalidPayload)?;
-            if event.sql == QUERY {
+            if event.sql == QUERY
+                && self
+                    .connection_name
+                    .as_deref()
+                    .is_none_or(|name| name == event.connection.get_name())
+            {
                 self.started.fetch_add(1, Ordering::SeqCst);
-                let response = event
-                    .connection
-                    .typed::<Sqlite>()
-                    .map_err(EventError::Transaction)?
-                    .query("SELECT 77")
-                    .scalar::<i64>()
-                    .await;
-                if context.transaction().is_some() {
+                let response = event.connection.select("SELECT 77", &[]).await;
+                if context.transaction().is_some() && event.connection.get_driver_name() != "pgsql"
+                {
                     assert!(matches!(
                         response,
                         Err(DatabaseError::TransactionCursorActive)
                     ));
                 } else {
-                    assert_eq!(response.map_err(EventError::Transaction)?, Some(77));
+                    assert_eq!(response.map_err(EventError::Transaction)?.len(), 1);
                 }
                 self.completed.fetch_add(1, Ordering::SeqCst);
                 self.completion.notify_one();
@@ -423,6 +425,109 @@ impl Listener for ListenerProbe {
             Ok(None)
         })
     }
+}
+
+#[tokio::test]
+async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> DatabaseResult<()> {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(ordinary_query_settings)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    let names = if std::env::var_os("TEST_DATABASE_PRECISION_URL").is_some() {
+        &["external"][..]
+    } else {
+        &["main", "native"][..]
+    };
+    app.scope(async {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            for name in names {
+                let connection = Db::connection(Some(name))?;
+                let probe = Arc::new(ListenerProbe {
+                    connection_name: Some((*name).into()),
+                    ..ListenerProbe::default()
+                });
+                connection.listen(probe.clone())?;
+                connection.enable_query_log();
+                let mut cursor = connection.cursor(QUERY, &[]);
+                assert!(cursor.try_next_with_source().await?.is_some());
+                assert_eq!(connection.get_query_log()[0].query, QUERY);
+                assert_eq!(probe.started.load(Ordering::SeqCst), 1);
+                assert_eq!(probe.completed.load(Ordering::SeqCst), 0);
+                drop(cursor);
+                probe.completion.notified().await;
+                assert_eq!(probe.completed.load(Ordering::SeqCst), 1);
+
+                connection
+                    .transaction(
+                        |_| {
+                            let connection = connection.clone();
+                            let probe = probe.clone();
+                            Box::pin(async move {
+                                let mut cursor = connection.cursor(QUERY, &[]);
+                                assert!(cursor.try_next_with_source().await?.is_some());
+                                assert_eq!(probe.completed.load(Ordering::SeqCst), 2);
+                                if matches!(connection.get_driver_name(), "mysql" | "mariadb") {
+                                    while cursor.try_next_with_source().await?.is_some() {}
+                                }
+                                drop(cursor);
+                                assert_eq!(connection.select("SELECT 85", &[]).await?.len(), 1);
+                                Ok(())
+                            })
+                        },
+                        1,
+                    )
+                    .await?;
+
+                let empty = "SELECT 1 WHERE 1 = 0";
+                assert!(
+                    connection
+                        .cursor(empty, &[])
+                        .try_next_with_source()
+                        .await?
+                        .is_none()
+                );
+                let missing = "SELECT * FROM missing_cursor_observation_table";
+                assert!(
+                    connection
+                        .cursor(missing, &[])
+                        .try_next_with_source()
+                        .await
+                        .is_err()
+                );
+                let entries = connection.get_query_log();
+                assert_eq!(
+                    entries.iter().filter(|entry| entry.query == QUERY).count(),
+                    2
+                );
+                assert_eq!(
+                    entries.iter().filter(|entry| entry.query == empty).count(),
+                    1
+                );
+                assert!(entries.iter().all(|entry| entry.query != missing));
+
+                if connection.get_driver_name() == "sqlite" {
+                    let overflow = "SELECT 1 UNION ALL SELECT abs(-9223372036854775808)";
+                    let mut cursor = connection.cursor(overflow, &[]);
+                    assert!(cursor.try_next_with_source().await?.is_some());
+                    assert!(cursor.try_next_with_source().await.is_err());
+                    assert_eq!(
+                        connection
+                            .get_query_log()
+                            .iter()
+                            .filter(|entry| entry.query == overflow)
+                            .count(),
+                        1
+                    );
+                }
+            }
+            Ok(())
+        })
+        .await
+        .expect("游标与查询监听器应在五秒内完成")
+    })
+    .await
 }
 
 #[tokio::test]

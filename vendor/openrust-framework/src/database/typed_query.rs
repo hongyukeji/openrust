@@ -3,7 +3,6 @@ use std::{
     fmt::{self, Write as _},
     ops::Deref as _,
     panic::Location,
-    task::Poll,
     time::{Duration, Instant},
 };
 
@@ -14,17 +13,14 @@ use sqlx::{
     database::HasStatementCache,
 };
 
-use crate::{
-    events::EventContext,
-    foundation::observability::{self, Execution, Outcome},
-};
+use crate::foundation::observability::{self, Execution, Outcome};
 
 use super::{
     Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
     Transaction, TypedConnection, Value,
     connection::{PhysicalConnection, QueryLease},
     events::{
-        QueryExecution, QueryNotification, TypedQueryBinding, stream_in_query_scope,
+        QueryExecution, TypedQueryBinding, start_cursor_notification, stream_in_query_scope,
         stream_with_query_caller, with_query_caller,
     },
     test_transaction::QueryPhysical,
@@ -906,60 +902,4 @@ async fn prepare_compiled_postgres<DB: Database>(
         .downcast_mut::<sqlx::postgres::PgArguments>()
         .expect("已编译的绑定使用 PostgreSQL 驱动") = positional;
     Ok((sqlx::AssertSqlSafe(sql).into_sql_str(), arguments))
-}
-
-async fn start_cursor_notification(
-    notification: QueryNotification,
-    transaction: Option<&mut Transaction>,
-) -> DatabaseResult<Option<PendingCursorNotification>> {
-    if let Some(transaction) = transaction {
-        transaction
-            .dispatch_query_notification(notification)
-            .await?;
-        return Ok(None);
-    }
-    let mut delivery: DatabaseFuture<'static, DatabaseResult<()>> =
-        Box::pin(async move { notification.dispatch(&mut EventContext::new()).await });
-    // 连接池监听器可能执行查询。让需要等待的回调在游标归还租约后继续。
-    let first_poll =
-        std::future::poll_fn(|context| Poll::Ready(delivery.as_mut().poll(context))).await;
-    match first_poll {
-        Poll::Ready(result) => result.map(|()| None),
-        Poll::Pending => {
-            let delivery = match crate::task::CapturedScope::capture() {
-                Some(scope) => Box::pin(scope.bind(delivery)),
-                None => delivery,
-            };
-            Ok(Some(PendingCursorNotification {
-                delivery: Some(delivery),
-                runtime: tokio::runtime::Handle::current(),
-            }))
-        }
-    }
-}
-
-struct PendingCursorNotification {
-    delivery: Option<DatabaseFuture<'static, DatabaseResult<()>>>,
-    runtime: tokio::runtime::Handle,
-}
-
-impl PendingCursorNotification {
-    async fn finish(mut self) -> DatabaseResult<()> {
-        let result = self.delivery.as_mut().expect("监听任务尚未完成").await;
-        self.delivery = None;
-        result
-    }
-}
-
-impl Drop for PendingCursorNotification {
-    fn drop(&mut self) {
-        if let Some(delivery) = self.delivery.take() {
-            // 首个响应已经发生。游标即使提前停止，已开始的监听任务仍需完成。
-            self.runtime.spawn(async move {
-                if let Err(error) = delivery.await {
-                    tracing::warn!(%error, "类型化游标的查询监听失败");
-                }
-            });
-        }
-    }
 }
