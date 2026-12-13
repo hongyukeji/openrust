@@ -124,13 +124,13 @@ async fn missing_service_panics_after_boot() {
     let _ = app.resolve::<Service>().await;
 }
 
-async fn fetch(address: std::net::SocketAddr, path: &str) -> String {
+async fn fetch(address: std::net::SocketAddr, method: &str, path: &str) -> String {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
     let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
     socket
         .write_all(
-            format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
                 .as_bytes(),
         )
         .await
@@ -174,7 +174,10 @@ async fn custom_axum_server_boots_the_application_once_and_uses_its_http_kernel(
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    let (probe, health) = tokio::join!(fetch(address, "/probe"), fetch(address, "/up"));
+    let (probe, health) = tokio::join!(
+        fetch(address, "GET", "/probe"),
+        fetch(address, "GET", "/up")
+    );
     assert!(probe.starts_with("HTTP/1.1 200"), "{probe}");
     assert!(probe.ends_with("embedded-router-response"), "{probe}");
     assert!(probe.contains("x-request-id:"), "{probe}");
@@ -185,28 +188,53 @@ async fn custom_axum_server_boots_the_application_once_and_uses_its_http_kernel(
 
 #[tokio::test]
 async fn custom_axum_server_rejects_requests_after_boot_failure() {
-    let boots = Arc::new(AtomicUsize::new(0));
-    let counters = boots.clone();
-    let application = Application::configure(std::env::current_dir().unwrap())
-        .booted_sync(move |_| {
+    use openrust::foundation::configuration::Routing;
+
+    for early_failure in [true, false] {
+        let boots = Arc::new(AtomicUsize::new(0));
+        let counters = boots.clone();
+        let fail = move |_: &Application| {
             counters.fetch_add(1, Ordering::SeqCst);
             Err(std::io::Error::other("private startup diagnostic").into())
-        })
-        .create()
-        .unwrap();
+        };
+        let builder = Application::configure(std::env::current_dir().unwrap());
+        let builder = if early_failure {
+            builder
+                .with_routing(Routing::default().health("ready/"))
+                .registered(fail)
+        } else {
+            builder
+                .with_routing_config(|_| Routing::default().health("ready/"))
+                .booted_sync(fail)
+        };
+        let application = builder.create().unwrap();
 
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        axum::serve(listener, application.into_router())
-            .await
-            .unwrap();
-    });
-    for _ in 0..2 {
-        let response = fetch(address, "/probe").await;
-        assert!(response.starts_with("HTTP/1.1 500"), "{response}");
-        assert!(!response.contains("private startup diagnostic"));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, application.into_router())
+                .await
+                .unwrap();
+        });
+        let (get, head) = tokio::join!(
+            fetch(address, "GET", "/ready?probe=1"),
+            fetch(address, "HEAD", "/ready"),
+        );
+        for response in [&get, &head] {
+            assert!(response.starts_with("HTTP/1.1 503"), "{response}");
+            assert!(response.contains("x-request-id:"), "{response}");
+            assert!(!response.contains("private startup diagnostic"));
+        }
+        assert!(get.contains("<title>Application down</title>"), "{get}");
+        assert!(head.split_once("\r\n\r\n").unwrap().1.is_empty(), "{head}");
+
+        for (method, path) in [("GET", "/probe"), ("POST", "/ready")] {
+            let response = fetch(address, method, path).await;
+            assert!(response.starts_with("HTTP/1.1 500"), "{response}");
+            assert!(!response.contains("private startup diagnostic"));
+        }
+        assert_eq!(boots.load(Ordering::SeqCst), 1);
+        server.abort();
+        assert!(server.await.unwrap_err().is_cancelled());
     }
-    assert_eq!(boots.load(Ordering::SeqCst), 1);
-    server.abort();
 }

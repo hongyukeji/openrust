@@ -132,6 +132,11 @@ impl Routing {
         self.health.as_deref()
     }
 
+    pub(in crate::foundation) fn normalized_health_path(&self) -> Option<String> {
+        self.health_path()
+            .map(|path| format!("/{}", path.trim_matches('/')))
+    }
+
     pub(crate) fn resolve_api_prefix(
         &self,
         config: &dyn Repository,

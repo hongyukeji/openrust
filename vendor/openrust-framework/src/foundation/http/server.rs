@@ -4,7 +4,7 @@ use axum::{
     Router,
     body::Body,
     extract::{Request as TransportRequest, State},
-    response::{IntoResponse as _, Response as TransportResponse},
+    response::{Html, IntoResponse as _, Response as TransportResponse},
 };
 use futures_util::FutureExt as _;
 use hyper::{body::Incoming, server::conn::http1};
@@ -37,10 +37,10 @@ impl Kernel {
                     })
                 });
             match result {
-                Ok(()) => Some(Arc::new(self)),
+                Ok(()) => Ok(Arc::new(self)),
                 Err(error) => {
                     tracing::error!(%error, "HTTP 应用启动失败");
-                    None
+                    Err(self.application.shared.health_path.get().cloned())
                 }
             }
         })
@@ -49,8 +49,26 @@ impl Kernel {
             let kernel = kernel.clone();
             async move {
                 match kernel.await {
-                    Some(kernel) => kernel.handle_transport(request).await,
-                    None => http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+                    Ok(kernel) => kernel.handle_transport(request).await,
+                    Err(health_path)
+                        if matches!(*request.method(), http::Method::GET | http::Method::HEAD)
+                            && health_path.as_deref() == Some(request.uri().path()) =>
+                    {
+                        let body = if request.method() == http::Method::HEAD {
+                            ""
+                        } else {
+                            "<!DOCTYPE html><html lang=\"en\"><title>Application down</title></html>"
+                        };
+                        let mut response =
+                            (http::StatusCode::SERVICE_UNAVAILABLE, Html(body)).into_response();
+                        let id = RequestId::of(request.headers());
+                        response.headers_mut().insert(
+                            crate::http::request_id::HEADER_NAME,
+                            http::HeaderValue::from_str(id.as_str()).expect("请求 ID 已验证"),
+                        );
+                        response
+                    }
+                    Err(_) => http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
                 }
             }
         })

@@ -46,7 +46,7 @@ LR-01 的 Registrar 聚合发现已通过 HTTP、Artisan 和三语验收。显�
 
 LR-01 的 `Application::scope` 已支持惰性启动和异步闭包，现有 Future 调用继续可用。并发首次启动、处理器路由链接、Registrar 服务和失败门禁通过实际应用与三语验收。 [应用作用域验收](audits/06-04/lr-04-workflows.md#application-作用域的惰性启动)
 
-LR-01 的 `Application::into_router()` 已通过自建 Axum 监听器、并发启动、启动失败响应、默认骨架及三语验收。最终平台组合归 REL-V01。 [Axum 承载验收](audits/00-02/lr-01-macos-skeleton.md#通过-axum-承载应用)
+LR-01 的 `Application::into_router()` 已通过自建 Axum 监听器、并发启动、启动失败响应、默认骨架及三语验收。已配置的探活在启动失败时返回 503，经真实 TCP 验收。最终平台组合归 REL-V01。 [Axum 承载验收](audits/00-02/lr-01-macos-skeleton.md#通过-axum-承载应用)
 
 - [ ] **应用加密器**。`Application::encrypter()` 已通过 HTTP、Artisan 和三语验收。固定上游的启动前访问和错误类型差异仍开放。 [应用加密器验收](audits/00-02/lr-01-macos-skeleton.md#应用加密器)
 

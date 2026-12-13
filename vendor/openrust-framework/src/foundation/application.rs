@@ -270,6 +270,7 @@ impl Application {
     }
 
     /// 将应用交给调用方的 Axum 服务器。首个请求完成 HTTP 内核启动。
+    /// 如果启动失败，已配置的探活入口返回 503。
     ///
     /// 监听地址、连接空闲超时和进程关闭由调用方管理。
     pub fn into_router(self) -> axum::Router {
@@ -727,6 +728,11 @@ impl Application {
         let command_routes = command_routes
             .map(|register| OnceLock::from(Some(register)))
             .unwrap_or_default();
+        let health_path = routing
+            .as_ref()
+            .and_then(Routing::normalized_health_path)
+            .map(OnceLock::from)
+            .unwrap_or_default();
         let mut seen = HashSet::new();
         let base_providers: Vec<Box<dyn ServiceProvider>> = if console_only {
             vec![
@@ -811,7 +817,7 @@ impl Application {
             booting_started: AtomicBool::new(false),
             routing: Mutex::new(routing),
             routing_configurator: Mutex::new(None),
-            health_path: OnceLock::new(),
+            health_path,
             api_prefix: OnceLock::new(),
             grpc_registrar: Mutex::new(None),
             package_routes: Mutex::new(Some(Vec::new())),
@@ -1577,6 +1583,12 @@ impl Application {
         if let Some(configure) = configure {
             let config = self.configuration_repository()?;
             let routing = configure(config.as_ref());
+            if let Some(path) = routing.normalized_health_path() {
+                self.shared
+                    .health_path
+                    .set(path)
+                    .expect("健康路径只配置一次");
+            }
             self.shared
                 .command_routes
                 .set(routing.command_routes)
@@ -1631,9 +1643,7 @@ impl Application {
         let api_prefix = routing
             .resolve_api_prefix(routing_config.as_ref())
             .map_err(configuration_failed)?;
-        let health = routing
-            .health_path()
-            .map(|path| format!("/{}", path.trim_matches('/')));
+        let health = self.shared.health_path.get();
         let mut routes = routing
             .register(self, &api_prefix)
             .map_err(routing_failed)?;
@@ -1659,18 +1669,14 @@ impl Application {
         crate::workflow::register_routes(&mut routes).map_err(routing_failed)?;
         routes.validate_unique_routes().map_err(routing_failed)?;
         if let Some(uri) = health {
-            if routes.has_health_route_conflict(&uri) {
+            if routes.has_health_route_conflict(uri) {
                 return Err(routing_failed(
-                    crate::routing::RoutingError::ConflictingHealthRoute { uri },
+                    crate::routing::RoutingError::ConflictingHealthRoute { uri: uri.clone() },
                 ));
             }
             routes
-                .get(&uri, super::http::HealthCheck::new(self.container_handle()))
+                .get(uri, super::http::HealthCheck::new(self.container_handle()))
                 .map_err(routing_failed)?;
-            self.shared
-                .health_path
-                .set(uri)
-                .expect("健康路径只配置一次");
         }
         let loaded = routes.load_cache(&route_cache_path);
         self.shared

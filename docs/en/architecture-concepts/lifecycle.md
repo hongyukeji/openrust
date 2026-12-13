@@ -22,6 +22,8 @@ Deferred providers are loaded by first service resolution. The Console Kernel lo
 
 Use `Application::into_router()` to serve an OpenRust application from your own Axum listener. The first request boots the HTTP kernel. You can call `app.boot().await` before converting the application to surface provider or configuration errors before listening. The HTTP kernel still runs the application's routes and middleware. Your server manages its listener, connection timeouts, and shutdown.
 
+If startup fails, the configured health endpoint responds with 503 to GET and HEAD requests. Other requests receive 500. The startup error is written to the server log.
+
 ```rust
 let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
 axum::serve(listener, app.into_router()).await?;

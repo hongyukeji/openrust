@@ -22,6 +22,8 @@ HTTP 核心執行[中介軟體](../the-basics/middleware.md)，並透過框架[�
 
 透過 `Application::into_router()` 將 OpenRust 應用程式交給自建的 Axum 監聽器。第一個請求完成 HTTP 核心啟動。如需在監聽前取得 Provider 或設定錯誤，可在轉換前呼叫 `app.boot().await`。HTTP 核心會執行應用程式路由和中介軟體。監聽器、連線逾時和關閉由你的伺服器管理。
 
+啟動失敗時，已設定的健康檢查端點會對 GET 和 HEAD 傳回 503，其他請求傳回 500。啟動錯誤會寫入伺服器日誌。
+
 ```rust
 let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
 axum::serve(listener, app.into_router()).await?;
