@@ -130,6 +130,8 @@
 
 ## Prelude 的类型化查询
 
+- 实现及验收提交 `999d9f7fd78e39a80a2955b75c172cbe9c74990a` 已推送，远端 `refs/heads/master` 已核实。
+
 - WSL2 Linux x86_64、Rust 1.95.0，由构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust -p openrust-framework --test application_prelude --test typed_query --test routing_extractors`，7 项通过。真实 HTTP 验证 `http::Query` 与 Prelude 类型一致、哈希和默认值行为、严格输入拒绝禁用字段，以及查询抽取后正文和其他提取器可用。三语站点构建和 6 项浏览器检查通过。首轮 WSL 镜像空间不足，构建终止后锁定目录并回收 8 个已验收的闲置测试程序，释放 1,694,179,328 字节，复验通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/query-prelude-tests-verified.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/query-prelude-v030-docs.log`。
 
 - 基点 `f69105a171b54c92d3cd75431f7bd676e2a9be04`。`http::Query<T>` 与 Prelude 共同导出原有类型化提取器，对齐上游的条件 `Clone`、`Copy`、`Default`、比较及 `Hash`。原始查询键值读取和类型化 `query_as` 分别承担既有入参契约。旧版 `origin/v0.x:vendor/openrust/framework/src/http/extract.rs` 只有基于反序列化的提取器，当前复用验证感知的 `QueryInput` 实现。条件编译禁用字段同时移除默认值恢复元数据，严格结构继续拒绝被禁用的参数。恢复循环每次重试都删除至少一个当前字段，遵循上游直到无法继续恢复的行为。 [固定框架 Query](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/query.rs#L51-L107) · [固定框架查询恢复](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/request.rs#L212-L282)
