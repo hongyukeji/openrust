@@ -708,6 +708,12 @@ WSL2 Linux，构建守卫下用 `tests/moderation_callback_association_acceptanc
 
 WSL2 Linux x86_64，Rust 1.95.0，构建守卫、隔离源码、未优化且关闭调试符号，未设置 `RUST_MIN_STACK`。运行 `cargo test --locked --offline -p openrust -p openrust-framework --features content-moderation,webhook-client --test scheduling --test schedule_clock`，分别通过 20 和 14 项，另有 3 个由父测试启动的夹具。覆盖 `TestApp::artisan`、独立 Artisan、字面参数、追踪、失败后继续、任务钩子与跨分钟运行。本轮不计作外部 Redis 联测或其他平台验收。
 
+#### 进度通知首次补派
+
+2026-12-14，基点 `2ec8a17d4`。WSL2 Linux 默认栈，构建守卫重建 `driver_extensions_app`（Rust 1.95.0，`content-moderation,webhook-client`）。SQLite、独立 Redis 8.10.3、SeaweedFS 4.53，`moderation_callback_association_acceptance.py <binary> --auto-wake --redis-recovery --redis-server <redis-server>`，Sightengine、腾讯云、阿里云两轮并发均通过。第二轮包含新增进度记录处理断言，日志在 `target/tmp/callback-concurrent-*.log`。
+
+腾讯云与阿里云各追加一次 `--interrupt-fragment`：实际签名 HTTP 接收后首次补派断连，Artisan 返回失败并保留原路由意图，恢复后租约内预演可派发零条。夹具令租约到期后补派一条，Worker 标记进度已处理，不提前查单或关联，随后终态通知仍能延期、唤醒与完成原任务查单。缺少 `--redis-recovery` 时参数校验拒绝。仅验证故障恢复，未复现先前非注入失败；现有 `recover_dispatches` 将授权、路由解码及入队错误合并计数，不能据此判定原因为 Redis。
+
 #### 首轮验签与关联
 
 以 OpenRust `628264bc0845c92e65fd50be3055393ce2d0a6bf` 为基准，修复独立驱动验收夹具的异步布局编译限制。验签和关联脚本使用构建守卫的项目内临时目录，WSL2 凭据夹具在 ext4 上实测文件权限。超过已配置的 2048 字节正文上限时，验收断言 HTTP 413。

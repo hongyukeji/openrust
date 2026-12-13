@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-14，三家回调两轮并发通过，腾讯云及阿里云进度通知首次补派断连后均恢复。原始非注入失败未复现，接续按派发阶段补充脱敏诊断。 [进度通知复验](audits/laravel-rust-v030-delta.md#进度通知首次补派)
+
 2026-12-14，内容审核回调夹具改用 `command_args`，三家供应商共 12 组本地回调验收通过。阿里云 Redis 在默认 Linux 主线程栈通过，调度两套回归在默认测试线程栈通过。接续排查阿里云首次补派重试。 [调度复验](audits/laravel-rust-v030-delta.md#默认测试线程调度复验)
 
 2026-12-14，`assert_redirect_to_route` 对齐上游的处理器泛型签名，具名路由断言迁到 `assert_redirect_to_named_route`。实际 HTTP、Artisan 与三语验收通过。 [路由断言验收](audits/00-02/lr-02-http-testing.md#处理器与具名路由断言的公开签名)

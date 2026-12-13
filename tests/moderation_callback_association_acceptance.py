@@ -98,7 +98,8 @@ def native_database_query(client, driver, url):
 
 
 def exercise(binary, driver, url, root, storage_env, storage, mode, *,
-             test_late=False, test_purge=False, recovery=None, sql_client=None, auto_wake=False):
+             test_late=False, test_purge=False, recovery=None, sql_client=None, auto_wake=False,
+             interrupt_fragment=False):
     version, _, original, _ = VIDEO["versioned_clips"](root, storage)
     tencent, aliyun = mode == "tencent", mode == "aliyun"
     cloud = tencent or aliyun
@@ -436,7 +437,17 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *,
                                 callback(finish, "tampered", fault=defect)
                             assert sql("SELECT COUNT(*) FROM webhook_calls") == "0"
                             callback("RUNNING" if tencent else 280, "fragment")
+                            if interrupt_fragment:
+                                fragment = sql("SELECT id FROM webhook_calls WHERE processed_at IS NULL")
+                                assert fragment
+                                assert_retained_intent(fragment)
+                                with gate.interrupted():
+                                    assert "1 条待重试" in artisan(*recovery_command, successful=False)
+                                assert_retained_intent(fragment)
+                                assert "可派发 0 条" in artisan(*recovery_command, "--pretend")
+                                resume_dispatch(fragment)
                             consume()
+                            assert sql("SELECT COUNT(*) FROM webhook_calls WHERE processed_at IS NOT NULL") == "1"
                             assert queried() == [] and read(early)["callback_receipt"] is None
                         with gate.interrupted() if gate is not None else nullcontext():
                             callback(finish, "early", previous=cloud)
@@ -571,6 +582,7 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("--auto-wake", action="store_true", help="从提交结果落库自动定位并唤醒延期记录")
     parser.add_argument("--redis-recovery", action="store_true", help="验证独立 Redis 队列与回调补派")
+    parser.add_argument("--interrupt-fragment", action="store_true", help="在进度通知首次补派时断开 Redis")
     parser.add_argument("--redis-server", type=Path, help="可选的本机 Redis 8 夹具程序")
     parser.add_argument("--sql-client", type=Path, help="可选的环回数据库 psql 或 mysql 客户端")
     args = parser.parse_args()
@@ -584,6 +596,8 @@ if __name__ == "__main__":
     test_purge = os.environ.get("MODERATION_TEST_PURGE_CALLBACK") == "1"
     if args.redis_server and not args.redis_recovery:
         parser.error("--redis-server 用于 --redis-recovery")
+    if args.interrupt_fragment and (not args.redis_recovery or mode == "sightengine"):
+        parser.error("--interrupt-fragment 仅用于腾讯云或阿里云的 --redis-recovery")
     if args.redis_recovery and (test_late or test_purge):
         parser.error("独立队列夹具使用提前回调和关联场景")
     if ((test_late or test_purge) and mode != "sightengine") or (test_late and test_purge):
@@ -595,7 +609,8 @@ if __name__ == "__main__":
         recovery = redis_fixture(stack, root, args.redis_server) if args.redis_recovery else None
         exercise(args.binary.resolve(), driver, url, root, env, storage, mode,
                  test_late=test_late, test_purge=test_purge, recovery=recovery,
-                 sql_client=args.sql_client, auto_wake=args.auto_wake)
+                 sql_client=args.sql_client, auto_wake=args.auto_wake,
+                 interrupt_fragment=args.interrupt_fragment)
     provider = {"tencent": "腾讯云", "aliyun": "阿里云", "sightengine": "Sightengine"}[mode]
     if args.redis_recovery:
         print(f"{driver}: {provider} 签名接收、Redis 断连、延期唤醒、补派和原任务查单通过")
