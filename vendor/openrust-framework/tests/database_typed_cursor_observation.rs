@@ -468,9 +468,6 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
                                 let mut cursor = connection.cursor(QUERY, &[]);
                                 assert!(cursor.try_next_with_source().await?.is_some());
                                 assert_eq!(probe.completed.load(Ordering::SeqCst), 2);
-                                if matches!(connection.get_driver_name(), "mysql" | "mariadb") {
-                                    while cursor.try_next_with_source().await?.is_some() {}
-                                }
                                 drop(cursor);
                                 assert_eq!(connection.select("SELECT 85", &[]).await?.len(), 1);
                                 Ok(())

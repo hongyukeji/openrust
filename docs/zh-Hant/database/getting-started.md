@@ -488,7 +488,7 @@ pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<
 }
 ```
 
-SQLite、MySQL 以及 PostgreSQL 中無法宣告游標的陳述式（例如修改資料的 CTE）會在串流讀取期間占用連線。使用 MySQL 或 MariaDB 原生驅動程式時，應在讀完游標後再在同一交易中執行查詢。提前捨棄游標會中斷交易。提前捨棄的 PostgreSQL 伺服器端游標會在下次宣告時清理。儲存點結束後，在該儲存點中開啟的游標無法繼續取資料。
+SQLite、MySQL 以及 PostgreSQL 中無法宣告游標的陳述式（例如修改資料的 CTE）會在串流讀取期間占用連線。讀完或捨棄游標後再執行其他查詢。MySQL 或 MariaDB 原生游標在傳回一列後被捨棄時，下一個命令會在原交易連線上清理剩餘結果。讀取期間發生斷線會中斷交易。提前捨棄的 PostgreSQL 伺服器端游標會在下次宣告時清理。儲存點結束後，在該儲存點中開啟的游標無法繼續取資料。
 
 在資料庫回應前取消取資料會中斷交易。
 

@@ -488,7 +488,7 @@ pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<
 }
 ```
 
-SQLite, MySQL and queries that PostgreSQL cannot declare as a cursor, such as a data-modifying CTE, keep the connection while streaming. With the native MySQL and MariaDB driver, read the cursor to completion before running another query in the same transaction. Dropping it early interrupts the transaction. If a PostgreSQL cursor was dropped early, the next declaration cleans it up. A cursor opened in a savepoint cannot fetch again after that savepoint ends.
+SQLite, MySQL and queries that PostgreSQL cannot declare as a cursor, such as a data-modifying CTE, keep the connection while streaming. Finish or drop that cursor before issuing another query. When a native MySQL or MariaDB cursor is dropped after yielding a row, the next command drains the remaining results on the same transaction connection. A read that loses its connection interrupts the transaction. If a PostgreSQL cursor was dropped early, the next declaration cleans it up. A cursor opened in a savepoint cannot fetch again after that savepoint ends.
 
 Canceling a fetch before the database replies interrupts the transaction.
 

@@ -112,15 +112,23 @@ impl Lease {
         &'a mut self,
         sql: &'a str,
         bindings: impl Iterator<Item = &'a Value> + Send + 'a,
+        resumable: bool,
     ) -> BoxStream<'a, DatabaseResult<Row>> {
         Box::pin(async_stream::try_stream! {
             let arguments = parameters(bindings);
-            let connection = self.start()?;
+            let (connection, dirty) = self.start_with_state()?;
             let result = {
                 match connection.exec_iter(sql, arguments).await {
                     Ok(mut rows) => 'rows: loop {
                         match rows.next().await {
-                            Ok(Some(row)) => yield Row::from_driver(row),
+                            Ok(Some(row)) => {
+                                if resumable {
+                                    // 已完整读取行包。下一条驱动命令会清理未读取的结果。
+                                    *dirty = false;
+                                }
+                                yield Row::from_driver(row);
+                                *dirty = true;
+                            }
                             Ok(None) if rows.is_empty() => break 'rows Ok(()),
                             Ok(None) => {}
                             Err(error) => break 'rows Err(error),

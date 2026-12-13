@@ -488,7 +488,7 @@ pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<
 }
 ```
 
-SQLite、MySQL 以及 PostgreSQL 中无法声明游标的语句（例如修改数据的 CTE）会在流式读取期间占用连接。使用 MySQL 或 MariaDB 原生驱动时，应在读完游标后再在同一事务中执行查询。提前丢弃游标会中断事务。提前丢弃的 PostgreSQL 服务端游标会在下次声明时清理。保存点结束后，在该保存点中打开的游标无法继续取数。
+SQLite、MySQL 以及 PostgreSQL 中无法声明游标的语句（例如修改数据的 CTE）会在流式读取期间占用连接。读完或丢弃游标后再执行其他查询。MySQL 或 MariaDB 原生游标在返回一行后被丢弃时，下一条命令会在原事务连接上清理剩余结果。读取期间发生断线会中断事务。提前丢弃的 PostgreSQL 服务端游标会在下次声明时清理。保存点结束后，在该保存点中打开的游标无法继续取数。
 
 在数据库响应前取消取数会中断事务。
 

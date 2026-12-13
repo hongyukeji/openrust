@@ -868,7 +868,7 @@ impl PhysicalConnection {
                 lease.cursor(sql, bindings, resumable),
             )))),
             Self::NativeMysql(lease) => Either::Right(Either::Right(Either::Right(Either::Right(
-                lease.cursor(sql, bindings),
+                lease.cursor(sql, bindings, resumable),
             )))),
             Self::SqlServer(lease) => Either::Right(Either::Right(Either::Right(Either::Right(
                 Box::pin(lease.cursor(sql, bindings)) as super::DatabaseCursor<'_, Row>,

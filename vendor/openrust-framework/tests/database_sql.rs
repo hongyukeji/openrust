@@ -5466,6 +5466,63 @@ async fn mysql_replays_running_reads_and_writes_once_and_preserves_transaction_b
 }
 
 #[tokio::test]
+async fn mysql_abandoned_transaction_cursor_drains_remaining_result_sets() {
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
+        return;
+    };
+    let root = Root::new();
+    let db = manager(
+        &root,
+        json!({"default":"fixture","connections":{
+            "fixture":{"url":url,"max_connections":1,"native_driver":true}
+        }}),
+    )
+    .connection(None)
+    .unwrap();
+    db.unprepared("CREATE PROCEDURE fixture_abandoned_cursor() BEGIN SELECT 17; SELECT 18; END")
+        .await
+        .unwrap();
+    db.unprepared(
+        "CREATE PROCEDURE fixture_cursor_drain_error() BEGIN SELECT 19; SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'cursor drain fixture'; END",
+    )
+    .await
+    .unwrap();
+
+    let mut tx = db.begin_transaction().await.unwrap();
+    let id = tx.scalar("SELECT CONNECTION_ID()", &[]).await.unwrap();
+    let mut stream = tx.cursor("CALL fixture_abandoned_cursor()", &[]);
+    assert_eq!(
+        stream.try_next().await.unwrap().unwrap().get_at(0),
+        Some(&17.into())
+    );
+    drop(stream);
+    assert_eq!(tx.scalar("SELECT CONNECTION_ID()", &[]).await.unwrap(), id);
+
+    let mut stream = tx.cursor("CALL fixture_cursor_drain_error()", &[]);
+    assert_eq!(
+        stream.try_next().await.unwrap().unwrap().get_at(0),
+        Some(&19.into())
+    );
+    drop(stream);
+    let error = tx.select("SELECT 20", &[]).await.unwrap_err();
+    assert!(matches!(
+        error,
+        DatabaseError::Mysql { source: mysql_async::Error::Server(error), .. }
+            if error.code == 1644
+    ));
+    assert_eq!(tx.scalar("SELECT CONNECTION_ID()", &[]).await.unwrap(), id);
+    tx.commit().await.unwrap();
+
+    db.unprepared("DROP PROCEDURE fixture_cursor_drain_error")
+        .await
+        .unwrap();
+    db.unprepared("DROP PROCEDURE fixture_abandoned_cursor")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn mysql_cursor_only_replays_before_delivering_a_row() {
     let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
@@ -5516,6 +5573,34 @@ async fn mysql_cursor_only_replays_before_delivering_a_row() {
         .unwrap();
     assert!(LostConnectionDetector.caused_by_lost_connection(&failed.unwrap_err()));
     drop(cursor);
-    assert!(db.get_query_log().iter().all(|entry| entry.query != sql));
+    assert_eq!(
+        db.get_query_log()
+            .iter()
+            .filter(|entry| entry.query == sql)
+            .count(),
+        1
+    );
     assert_eq!(db.scalar("SELECT 1", &[]).await.unwrap(), 1.into());
+
+    let mut tx = db.begin_transaction().await.unwrap();
+    let sql = "SELECT REPEAT('a', 262144) UNION ALL SELECT CONCAT('b', SLEEP(20)) /* fixture_transaction_cursor_disconnect */";
+    let mut cursor = tx.cursor(sql, &[]);
+    assert!(
+        tokio::time::timeout(Duration::from_secs(5), cursor.try_next())
+            .await
+            .unwrap()
+            .unwrap()
+            .is_some()
+    );
+    terminate_running_query(&control, "fixture_transaction_cursor_disconnect").await;
+    let failure = tokio::time::timeout(Duration::from_secs(5), cursor.try_next())
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert!(LostConnectionDetector.caused_by_lost_connection(&failure));
+    drop(cursor);
+    assert!(matches!(
+        tx.select("SELECT 1", &[]).await,
+        Err(DatabaseError::TransactionInterrupted)
+    ));
 }

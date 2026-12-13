@@ -575,11 +575,17 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 以 OpenRust `53b50c52ebd9aa0dacb6653ee6d7db30ca6ff26c` 为基点。Laravel Rust v0.3.0 在首次成功读取或空结果时记录一次查询。连接池流式路径与事务流式路径使用首响应计时，PostgreSQL 声明游标在首次批次后派发。连接池游标提前释放后，已开始的监听任务可以拿到连接并完成。游标首响应之前的错误没有成功事件，首响应之后的错误继续由游标返回。旧 `origin/v0.x` 未发现可复用的首响应监听处理。 [固定上游游标执行](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/query.rs) · [固定上游数据库测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_queries.rs)
 
-实测原生 MySQL 和 MariaDB 在事务内提前丢弃游标后返回 `TransactionInterrupted`。两者本批覆盖事务内读取完成。上游 MySQL 测试在流式回调因事务连接被占用而退出后继续使用原事务，登记为原生驱动的后续差异。 [固定上游事务游标测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_joining.rs)
+本批曾实测原生 MySQL 和 MariaDB 在事务内提前丢弃游标后返回 `TransactionInterrupted`，两者覆盖了事务内读取完成。后续收口见[原生 MySQL 和 MariaDB 的事务游标释放](#原生-mysql-和-mariadb-的事务游标释放)。
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --no-run`。SQLite 两种驱动 12 项、Docker PostgreSQL 18.7 五项、MySQL 8.4.13 和 MariaDB 11.8.10 各六项实际通过。应用监听器验证首行之前登记事件、空结果、单连接池监听器在提前丢弃后完成、事务上下文和首响应之前的错误。SQLite 另验证已有首行后溢出错误仍从流返回且日志只有一条。构建守卫运行 `cargo test --locked --offline -p openrust-pulse -p openrust-telescope --test storage --test watchers --no-run`，Pulse 聚合及 Telescope 嵌套查询来源各一项通过。三语开发指南及升级页在两种部署路径完成 12 项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/ordinary-cursor-v030-`。
 
 实现及验收提交 `31eb98eb9a384919b4412be0fa00c1ae61056421` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### 原生 MySQL 和 MariaDB 的事务游标释放
+
+以 OpenRust `df016e5b22d08c749dc25fd0e4a0b9c05281ec8d` 为基点。Laravel Rust v0.3.0 的 MySQL 用例在流式回调提前退出后继续使用原事务。OpenRust 原生驱动在事务游标完整读取一行后允许释放游标，下一命令通过现有 mysql_async 协议路径清理剩余结果。在等待行包及处理连接中断时继续标记租约为不可复用。旧 `origin/v0.x` 未找到可复用的原生事务游标处理。 [固定上游事务游标测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/database_joining.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --no-run`。SQLite 两种驱动 12 项、Docker PostgreSQL 18.7 五项、MySQL 8.4.13 与 MariaDB 11.8.10 各八项实际通过。应用监听器验证事务游标提前释放后可以查询。两种服务器通过存储过程验证剩余结果集清理、连接 ID 一致、服务器错误 1644 及清理失败后继续并提交原事务。实际终止数据库连接验证首响应之前重试、首行之后返回原始断线且事件只记录一次，以及活动事务断线后禁止继续查询。三语文档构建及两种部署路径的六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/mysql-resume-cursor-v030-`。
 
 ## 框架发布后差异
 

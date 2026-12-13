@@ -224,11 +224,16 @@ impl Drop for Lease {
 
 impl Lease {
     pub(super) fn start(&mut self) -> DatabaseResult<&mut Conn> {
+        self.start_with_state().map(|(connection, _)| connection)
+    }
+
+    pub(super) fn start_with_state(&mut self) -> DatabaseResult<(&mut Conn, &mut bool)> {
         if self.dirty {
             return Err(DatabaseError::TransactionInterrupted);
         }
         self.dirty = true;
-        Ok(&mut self.session.as_mut().expect("连接租约持有会话").connection)
+        let connection = &mut self.session.as_mut().expect("连接租约持有会话").connection;
+        Ok((connection, &mut self.dirty))
     }
 
     pub(super) fn finish<T>(
