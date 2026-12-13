@@ -138,6 +138,8 @@
 
 ## Prelude 的处理器重定向
 
+- 实现及验收提交 `47fd4cd2ff25d9a68f6e70217dc00bdad9c58c0c` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `83945925bc4ce7821d7da1a9f25ad572d80d6ccf`。`http::redirect!` 与 Prelude 导出同一宏，可按具名或位置参数生成重定向。`http::Redirect` 复用框架响应头验证，支持 `with_header` 和 `with_headers`，同名值以后写入者为准。类型化 `with_fragment` 按固定上游仅消化开头的 `#`，编码片段中的空格和非 ASCII 字符，并保留片段内的 `#`。PHP 适配的 `RedirectResponse` 继续支持从带前缀的值提取片段。旧版 `origin/v0.x` 对照为 `support/uri.rs` 的 URI 片段方法。 [固定框架重定向](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/http/redirect.rs)
 - WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust -p openrust-framework --test application_prelude --test handler_urls --test typed_redirect_navigation --test urls`，15 项通过。真实 TCP 验证宏的具名参数、响应头覆盖与非法头的 500 响应，以及 `Location` 和 HTML 回退链接使用相同的片段编码。原有回跳、预期目的地、会话闪存及 Artisan 生成链接通过复验。旧 URL 测试夹具起初被默认主机策略拦截，随后显式允许夹具使用的主机并通过复验。三语站点构建及两种路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/redirect-prelude-tests-final.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/redirect-prelude-v030-docs.log`。
 
