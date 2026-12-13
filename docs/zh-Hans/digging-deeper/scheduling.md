@@ -43,7 +43,18 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
 }
 ```
 
-用 `call` 登记异步回调，用 `command` 调用已注册的 Artisan 命令，用 `exec` 运行外部程序，用 `job` 分派队列载荷。程序与参数分别传入。`exec` 从应用根目录启动。回调接收应用和命令输出对象。每次调度分派都生成新的任务 ID。
+用 `call` 登记可重复执行的异步函数或闭包，返回 `()` 或 `openrust::Result<()>`。回调可接收 `Inject<T>` 和 `Section<T>`，调度器在每次执行时从应用解析参数。接收 `&Application` 和 `&mut Output` 的回调使用 `call_with_output`。
+
+```rust
+use openrust::schedule::{self, Schedule};
+
+#[schedule::tasks]
+fn define_heartbeat(schedule: &mut Schedule) {
+    schedule.call(|| async {}).name("heartbeat").every_minute();
+}
+```
+
+用 `command` 调用已注册的 Artisan 命令，用 `exec` 运行外部程序，用 `job` 分派队列载荷。程序与参数分别传入。`exec` 从应用根目录启动。每次调度分派都生成新的任务 ID。
 
 用 `cron` 设置五字段表达式，用 `daily_at` 设置每日的本地时间，用 `every_minute` 或 `every_ten_seconds` 等子分钟频率运行重复任务。调度时区依次取 `app.schedule_timezone`、`app.timezone`、UTC。用 `timezone` 覆盖单个任务的时区。用 `environments`、`when` 和 `skip` 限制执行条件。夏令时切换时，同一本地时间可能出现两次，也可能被跳过。
 
@@ -135,7 +146,7 @@ async fn runs_a_task_with_a_frozen_clock() -> Result<(), Box<dyn std::error::Err
     let mut app = TestApp::create(|builder| {
         builder.with_commands(|_| Schedule::configure(|schedule| {
             schedule.do_not_allow_pausing();
-            schedule.call(|_, output| Box::pin(async move {
+            schedule.call_with_output(|_, output| Box::pin(async move {
                 output.stdout.push_str("scheduled task ran\n");
                 Ok(())
             })).every_minute();

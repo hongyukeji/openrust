@@ -43,7 +43,18 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
 }
 ```
 
-用 `call` 登記非同步回呼，用 `command` 呼叫已註冊的 Artisan 命令，用 `exec` 執行外部程式，用 `job` 派送佇列酬載。程式與參數分開傳入。`exec` 從應用程式根目錄啟動。回呼接收應用程式與命令輸出物件。每次排程派送都會產生新的任務 ID。
+用 `call` 登記可重複執行的非同步函式或閉包，傳回 `()` 或 `openrust::Result<()>`。回呼可接收 `Inject<T>` 和 `Section<T>`，排程器在每次執行時從應用程式解析參數。接收 `&Application` 和 `&mut Output` 的回呼使用 `call_with_output`。
+
+```rust
+use openrust::schedule::{self, Schedule};
+
+#[schedule::tasks]
+fn define_heartbeat(schedule: &mut Schedule) {
+    schedule.call(|| async {}).name("heartbeat").every_minute();
+}
+```
+
+用 `command` 呼叫已註冊的 Artisan 命令，用 `exec` 執行外部程式，用 `job` 派送佇列酬載。程式與參數分開傳入。`exec` 從應用程式根目錄啟動。每次排程派送都會產生新的任務 ID。
 
 用 `cron` 設定五欄位運算式，用 `daily_at` 設定每日的本地時間，用 `every_minute` 或 `every_ten_seconds` 等子分鐘頻率執行重複任務。排程時區依序取 `app.schedule_timezone`、`app.timezone`、UTC。用 `timezone` 覆寫單個任務的時區。用 `environments`、`when` 和 `skip` 限制執行條件。日光節約時間切換時，同一本地時間可能出現兩次，也可能被跳過。
 
@@ -135,7 +146,7 @@ async fn runs_a_task_with_a_frozen_clock() -> Result<(), Box<dyn std::error::Err
     let mut app = TestApp::create(|builder| {
         builder.with_commands(|_| Schedule::configure(|schedule| {
             schedule.do_not_allow_pausing();
-            schedule.call(|_, output| Box::pin(async move {
+            schedule.call_with_output(|_, output| Box::pin(async move {
                 output.stdout.push_str("scheduled task ran\n");
                 Ok(())
             })).every_minute();

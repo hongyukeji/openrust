@@ -18,6 +18,8 @@ pub use discovery::Inject;
 pub(crate) use discovery::discover_services;
 mod registrar;
 pub use registrar::Registrar;
+mod typed_callback;
+pub use typed_callback::{CallbackResult, TypedCallback};
 
 /// 在当前应用作用域内异步解析一个类型化服务。
 ///

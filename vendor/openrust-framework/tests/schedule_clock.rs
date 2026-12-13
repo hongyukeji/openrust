@@ -18,11 +18,76 @@ use serde_json::{Value, json};
 
 type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 
+#[tokio::test]
+async fn typed_schedule_callbacks_resolve_services_and_configuration() -> TestResult {
+    use std::sync::{Arc, Mutex};
+
+    use openrust::{
+        config::{ConfigSection, Section},
+        container::Inject,
+    };
+
+    #[derive(serde::Deserialize)]
+    struct SchedulingConfig {
+        schedule_timezone: String,
+    }
+
+    impl ConfigSection for SchedulingConfig {
+        const KEY: &'static str = "app";
+    }
+
+    #[derive(Default)]
+    struct Runs(Mutex<Vec<String>>);
+
+    async fn record(runs: Inject<Runs>, config: Section<SchedulingConfig>) -> openrust::Result<()> {
+        runs.0
+            .lock()
+            .unwrap()
+            .push(config.schedule_timezone.clone());
+        Ok(())
+    }
+
+    let runs = Arc::new(Runs::default());
+    let create = |enabled| {
+        TestApp::create(|builder| {
+            let builder = configure(builder).with_schedule(|schedule, _| {
+                schedule.call(record).every_minute();
+                schedule.call(|| async {}).name("heartbeat").every_minute();
+            });
+            if enabled {
+                let runs = runs.clone();
+                builder.with_services(move |registrar| {
+                    registrar.instance_as(runs.clone());
+                })
+            } else {
+                builder
+            }
+        })
+    };
+
+    let mut app = create(true)?;
+    app.travel_to(date("2024-01-01T00:30:00Z"));
+    let listed = app.artisan(["schedule:list", "--json"]).await;
+    listed.assert_successful();
+    assert!(listed.stdout.contains("::record"));
+    assert!(listed.stdout.contains("heartbeat"));
+    assert!(runs.0.lock().unwrap().is_empty());
+    app.artisan(["schedule:run"]).await.assert_successful();
+    app.artisan(["schedule:run"]).await.assert_successful();
+    assert_eq!(*runs.0.lock().unwrap(), ["Asia/Tokyo", "Asia/Tokyo"]);
+
+    let mut missing = create(false)?;
+    let rejected = missing.artisan(["schedule:list", "--json"]).await;
+    assert_ne!(rejected.status, 0);
+    assert!(rejected.stderr.contains("::Runs"), "{}", rejected.stderr);
+    Ok(())
+}
+
 #[schedule::tasks]
 fn declared_clock_tasks(schedule: &mut schedule::Schedule, config: &dyn Repository) {
     let zone = config.string("app.schedule_timezone").unwrap();
     schedule
-        .call(move |_, output| {
+        .call_with_output(move |_, output| {
             let zone = zone.clone();
             Box::pin(async move {
                 output.stdout.push_str(&format!("configured: {zone}\n"));
@@ -36,7 +101,7 @@ fn declared_clock_tasks(schedule: &mut schedule::Schedule, config: &dyn Reposito
 #[schedule::tasks]
 fn declared_static_tasks(schedule: &mut schedule::Schedule) {
     schedule
-        .call(|_, output| {
+        .call_with_output(|_, output| {
             Box::pin(async move {
                 output.stdout.push_str("static task ran\n");
                 Ok(())
@@ -60,7 +125,7 @@ impl ServiceProvider for PackageSchedule {
             let zone = registrar.config().string("app.schedule_timezone").unwrap();
             registrar
                 .schedule()
-                .call(move |_, output| {
+                .call_with_output(move |_, output| {
                     let zone = zone.clone();
                     Box::pin(async move {
                         output.stdout.push_str(&format!("provider: {zone}\n"));
@@ -83,7 +148,7 @@ async fn artisan_discovers_tasks_in_selected_crates_once_per_application() -> Te
             .with_schedule(move |schedule, config| {
                 let zone = config.string("app.schedule_timezone").unwrap();
                 schedule
-                    .call(move |_, output| {
+                    .call_with_output(move |_, output| {
                         let zone = zone.clone();
                         Box::pin(async move {
                             output.stdout.push_str(&format!("builder: {zone}\n"));
@@ -95,7 +160,7 @@ async fn artisan_discovers_tasks_in_selected_crates_once_per_application() -> Te
             })
             .with_schedule_fallible(|schedule| {
                 schedule
-                    .call(|_, _| Box::pin(async { Ok(()) }))
+                    .call_with_output(|_, _| Box::pin(async { Ok(()) }))
                     .name("explicit-task")
                     .every_minute();
                 Ok(())
@@ -171,7 +236,7 @@ fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
 
 fn daily(schedule: &mut openrust::console::scheduling::Schedule) -> Result<(), ConsoleError> {
     schedule
-        .call(|_, output| {
+        .call_with_output(|_, output| {
             Box::pin(async move {
                 output.stdout.push_str("clock task ran\n");
                 Ok(())
@@ -196,7 +261,7 @@ fn custom(_: &mut Artisan) -> Result<(), ConsoleError> {
 fn repeating(_: &mut Artisan) -> Result<(), ConsoleError> {
     Schedule::configure(|schedule| {
         schedule
-            .call(|_, output| {
+            .call_with_output(|_, output| {
                 Box::pin(async move {
                     output.stdout.push_str("tick\n");
                     Ok(())
@@ -205,7 +270,7 @@ fn repeating(_: &mut Artisan) -> Result<(), ConsoleError> {
             .name("Clock repeat")
             .every_second();
         schedule
-            .call(|_, _| Box::pin(async { Ok(()) }))
+            .call_with_output(|_, _| Box::pin(async { Ok(()) }))
             .name("Five-second repeat")
             .every_five_seconds();
         Ok(())
@@ -298,10 +363,12 @@ async fn console_span_subscriber_fixture() -> TestResult {
             schedule.command("span:pass", ["private-argument".into()]);
             schedule.command("span:fail", []).name("selected task");
             schedule
-                .call(|_, _| Box::pin(async { Err(ConsoleError::new("private-error")) }))
+                .call_with_output(|_, _| {
+                    Box::pin(async { Err(ConsoleError::new("private-error")) })
+                })
                 .name("failing callback");
             schedule
-                .call(|_, _| Box::pin(async { panic!("跳过的任务不应执行") }))
+                .call_with_output(|_, _| Box::pin(async { panic!("跳过的任务不应执行") }))
                 .name("skipped task")
                 .when(|_| false);
             Ok(())
@@ -526,7 +593,7 @@ fn list_json(_: &mut Artisan) -> Result<(), ConsoleError> {
             }
         }
         schedule
-            .call(|_, _| Box::pin(async { Ok(()) }))
+            .call_with_output(|_, _| Box::pin(async { Ok(()) }))
             .every_five_seconds();
         Ok(())
     })

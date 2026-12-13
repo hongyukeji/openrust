@@ -180,12 +180,12 @@ fn routes() -> Result<(), ConsoleError> {
                 return Ok(());
             }
             if profile == "window-snapshot" {
-                schedule.call(move |_, _| {
+                schedule.call_with_output(move |_, _| {
                     clock.fetch_add(60, Ordering::Relaxed);
                     Box::pin(async { Ok(()) })
                 });
                 schedule
-                    .call(|_, output| {
+                    .call_with_output(|_, output| {
                         output.comment("snapshot marker");
                         Box::pin(async { Ok(()) })
                     })
@@ -193,7 +193,7 @@ fn routes() -> Result<(), ConsoleError> {
                     .timezone(jiff::tz::TimeZone::UTC)
                     .daily_at("08:00")?;
                 schedule
-                    .call(|_, output| {
+                    .call_with_output(|_, output| {
                         output.comment("unexpected next minute");
                         Box::pin(async { Ok(()) })
                     })
@@ -202,21 +202,21 @@ fn routes() -> Result<(), ConsoleError> {
                 return Ok(());
             }
             schedule
-                .call(|_, output| {
+                .call_with_output(|_, output| {
                     output.comment("night marker");
                     Box::pin(async { Ok(()) })
                 })
                 .between("23:00", "04:00")
                 .timezone(jiff::tz::TimeZone::get("Asia/Shanghai").unwrap());
             schedule
-                .call(|_, output| {
+                .call_with_output(|_, output| {
                     output.comment("day marker");
                     Box::pin(async { Ok(()) })
                 })
                 .unless_between("23:00", "04:00");
             schedule.between("23:00", "04:00").group(|schedule| {
                 schedule
-                    .call(|_, output| {
+                    .call_with_output(|_, output| {
                         output.comment("group marker");
                         Box::pin(async { Ok(()) })
                     })
@@ -400,7 +400,7 @@ fn routes() -> Result<(), ConsoleError> {
         if profile == "basic" {
             schedule.command("fixture:hello", []).daily_at("17:00")?;
             schedule
-                .call(|_, output| {
+                .call_with_output(|_, output| {
                     Box::pin(async move {
                         output.comment("local timezone and cron day OR");
                         Ok(())
@@ -409,7 +409,7 @@ fn routes() -> Result<(), ConsoleError> {
                 .cron("0 3 31 * MON")?
                 .timezone(openrust::support::Date::timezone("America/New_York").unwrap());
             schedule
-                .call(|_, output| {
+                .call_with_output(|_, output| {
                     Box::pin(async move {
                         output.comment("calendar should not run");
                         Ok(())
@@ -417,7 +417,7 @@ fn routes() -> Result<(), ConsoleError> {
                 })
                 .daily_at("08:00")?;
             schedule
-                .call(|_, output| {
+                .call_with_output(|_, output| {
                     Box::pin(async move {
                         output.comment("environment should not run");
                         Ok(())
@@ -425,7 +425,7 @@ fn routes() -> Result<(), ConsoleError> {
                 })
                 .environments(&["production"]);
             schedule
-                .call(|_, output| {
+                .call_with_output(|_, output| {
                     Box::pin(async move {
                         output.comment("condition should not run");
                         Ok(())
@@ -444,7 +444,9 @@ fn routes() -> Result<(), ConsoleError> {
                 ],
             );
             schedule
-                .call(|_, _| Box::pin(async { Err(ConsoleError::new("scheduled callback error")) }))
+                .call_with_output(|_, _| {
+                    Box::pin(async { Err(ConsoleError::new("scheduled callback error")) })
+                })
                 .name("failing callback");
             schedule.job(
                 Payload::new("fixture.job", json!({"id":1})).unwrap(),
@@ -480,7 +482,7 @@ fn routes() -> Result<(), ConsoleError> {
                     })?;
                     schedule.command("fixture:missing", []).name("hook-nonzero");
                     schedule
-                        .call(|_, _| {
+                        .call_with_output(|_, _| {
                             Box::pin(async { Err(ConsoleError::new("scheduled callback error")) })
                         })
                         .name("hook-callback-error");
@@ -501,7 +503,9 @@ fn routes() -> Result<(), ConsoleError> {
             schedule.command("fixture:hello", []).name("success");
             schedule.command("fixture:missing", []).name("nonzero");
             schedule
-                .call(|_, _| Box::pin(async { Err(ConsoleError::new("scheduled callback error")) }))
+                .call_with_output(|_, _| {
+                    Box::pin(async { Err(ConsoleError::new("scheduled callback error")) })
+                })
                 .name("exception");
             schedule
                 .exec("fixture-executable-that-does-not-exist", [])
@@ -588,7 +592,7 @@ fn routes() -> Result<(), ConsoleError> {
             }
             for (name, exempt) in [("ordinary", false), ("exempt", true)] {
                 let waits = profile == "pause-repeat" && !exempt;
-                let event = schedule.call(move |app, output| {
+                let event = schedule.call_with_output(move |app, output| {
                     Box::pin(async move {
                         let mut receipt = tokio::fs::OpenOptions::new()
                             .create(true)
@@ -627,7 +631,7 @@ fn routes() -> Result<(), ConsoleError> {
         }
 
         let event = schedule
-            .call(move |app, output| {
+            .call_with_output(move |app, output| {
                 let repeat = profile == "repeat";
                 let fail = profile == "overlap";
                 Box::pin(async move {
@@ -697,7 +701,7 @@ fn group_task<'a>(
     schedule: &'a mut openrust::console::scheduling::Schedule,
     name: &'static str,
 ) -> &'a mut openrust::console::scheduling::CallbackEvent {
-    let task = schedule.call(move |_, output| {
+    let task = schedule.call_with_output(move |_, output| {
         Box::pin(async move {
             output.comment(name);
             Ok(())
@@ -784,6 +788,7 @@ fn artisan(root: &Path, profile: &str, at: u64, args: &[&str]) -> Command {
             "scheduler_artisan_fixture",
             "--ignored",
             "--nocapture",
+            "--format=terse",
         ])
         .env("SCHEDULING_ROOT", root)
         .env("SCHEDULING_PROFILE", profile)
@@ -857,14 +862,7 @@ fn assert_success(output: &Output) {
 }
 
 fn schedule_json_rows(output: &str) -> Vec<Value> {
-    let json = output
-        .lines()
-        .map(|line| {
-            line.strip_prefix("test scheduler_artisan_fixture ... ")
-                .unwrap_or(line)
-        })
-        .find(|line| line.starts_with('['))
-        .unwrap();
+    let json = output.lines().find(|line| line.starts_with('[')).unwrap();
     serde_json::from_str(json).unwrap()
 }
 
@@ -1541,13 +1539,7 @@ async fn artisan_schedule_groups_inherit_and_restore_attributes() {
     run(&root, profile, MONDAY, &["schedule:pause"]).await;
     let run_output = run(&root, profile, MONDAY, &["schedule:run"]).await;
     let stdout = String::from_utf8_lossy(&run_output.stdout);
-    let task_lines = || {
-        stdout.lines().map(|line| {
-            line.strip_prefix("test scheduler_artisan_fixture ... ")
-                .unwrap_or(line)
-                .trim()
-        })
-    };
+    let task_lines = || stdout.lines().map(str::trim);
     for name in ["inherited", "nested-due", "sibling", "after-error"] {
         assert!(task_lines().any(|line| line == name), "{name}: {stdout}");
     }

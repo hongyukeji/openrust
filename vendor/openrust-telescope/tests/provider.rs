@@ -378,12 +378,12 @@ fn database_config(base: &std::path::Path) -> serde_json::Value {
 fn commands() -> Result<(), openrust::console::ConsoleError> {
     openrust::support::facades::Schedule::configure(|schedule| {
         schedule
-            .call(|_, _| Box::pin(async { Ok(()) }))
+            .call_with_output(|_, _| Box::pin(async { Ok(()) }))
             .name("observed callback")
             .user("diagnostic-callback")
             .timezone(jiff::tz::TimeZone::get("Asia/Shanghai").unwrap());
         schedule
-            .call(|_, _| {
+            .call_with_output(|_, _| {
                 Box::pin(async { Err(openrust::console::ConsoleError::new("observed failure")) })
             })
             .name("failing callback");

@@ -43,7 +43,18 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
 }
 ```
 
-Use `call` for an async callback, `command` for a registered Artisan command, `exec` for an external program, and `job` to dispatch a queue payload. Pass program and arguments separately. `exec` runs from the application base path. The callback receives the application and the command output. Each scheduled queue dispatch creates a fresh job ID.
+Use `call` with a reusable async function or closure that returns `()` or `openrust::Result<()>`. Its arguments can include `Inject<T>` and `Section<T>`. The scheduler resolves them from the application each time the task runs. Use `call_with_output` for callbacks that take `&Application` and `&mut Output`.
+
+```rust
+use openrust::schedule::{self, Schedule};
+
+#[schedule::tasks]
+fn define_heartbeat(schedule: &mut Schedule) {
+    schedule.call(|| async {}).name("heartbeat").every_minute();
+}
+```
+
+Use `command` for a registered Artisan command, `exec` for an external program, and `job` to dispatch a queue payload. Pass program and arguments separately. `exec` runs from the application base path. Each scheduled queue dispatch creates a fresh job ID.
 
 Use `cron` for a five-field expression, `daily_at` for a daily wall-clock time, and `every_minute` or a sub-minute frequency such as `every_ten_seconds` for repeated tasks. The scheduler uses `app.schedule_timezone`, then `app.timezone`, then UTC. Use `timezone` to override it for one task. `environments`, `when` and `skip` filter execution. At daylight-saving transitions a local time can occur twice or be skipped.
 
@@ -135,7 +146,7 @@ async fn runs_a_task_with_a_frozen_clock() -> Result<(), Box<dyn std::error::Err
     let mut app = TestApp::create(|builder| {
         builder.with_commands(|_| Schedule::configure(|schedule| {
             schedule.do_not_allow_pausing();
-            schedule.call(|_, output| Box::pin(async move {
+            schedule.call_with_output(|_, output| Box::pin(async move {
                 output.stdout.push_str("scheduled task ran\n");
                 Ok(())
             })).every_minute();

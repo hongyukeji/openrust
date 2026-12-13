@@ -847,7 +847,7 @@ mod acceptance {
             Schedule::configure(|schedule| {
                 schedule.use_clock(|| SystemTime::UNIX_EPOCH + Duration::from_millis(59_950));
                 schedule.use_cache("file");
-                let task = schedule.call(|app, _| {
+                let task = schedule.call_with_output(|app, _| {
                     Box::pin(async move {
                         let root = app.base_path();
                         std::fs::write(

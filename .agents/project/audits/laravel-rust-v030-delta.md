@@ -1559,6 +1559,14 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 实现及验收提交 `5dd887497138d3d48a759f6f9bbeb380257011e4` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 类型化调度回调
+
+固定上游在 `Schedule::call` 接收可重复执行的异步函数和闭包，以 `Inject<T>` 和 `Section<T>` 注入参数。OpenRust 现有同名方法给闭包传入 `&Application` 和 `&mut Output`，已在框架、骨架和 Telescope 测试中使用。迁移把原有签名保留为 `call_with_output`，将类型化签名放到 `call`。现有 `container::Callback` 是 `Application::call` 的显式参数描述，可在认证、Webhook 和配置消费者中看到。类型化 trait 使用 `container::TypedCallback`，避免破坏这一独立契约。调度钩子、队列任务和类型化命令另有对应公开签名。 [固定上游调度](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/mod.rs#L179)
+
+以 `9848f17e24655e5d030f5400e9c871c9cb2b87cc` 为基点，在 WSL2 Linux x86_64 用 Rust 1.95.0 通过构建守卫运行 `cargo test --locked --offline -p openrust -p openrust-framework --test container_registrar --test scheduling --test schedule_clock`，32 项通过。类型化用例覆盖异步闭包、函数路径、重复执行、服务与配置注入及缺少绑定时登记失败。两个事件顺序用例发现 Rust 测试运行器把夹具名称置于首行，改用简洁输出格式后通过。另用 Docker Redis 运行两项互斥及协调回归，Telescope 通过四项调度用例。
+
+独立骨架二进制编译三语示例，通过 `artisan schedule:list --json` 与 `artisan schedule:test --name=typed-probe` 验证任务登记和配置注入。Worker 夹具的 Artisan 实际执行迁移后的 `call_with_output` 并写出完成标记。三语调度与升级文档通过内容检查、站点构建和两个部署前缀的 12 项浏览器检查。Rust 改动通过定向 `rustfmt --check`，差异通过 `git diff --check`。日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/typed-callback-*.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/typed-schedule-callback-v030-docs.log`。原生 macOS 和最终发布组合归 REL-V01。
+
 ### Inertia 欢迎页
 
 基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)

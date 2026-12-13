@@ -2,6 +2,7 @@ use std::{cell::RefCell, ffi::OsString, sync::Arc, time::SystemTime};
 
 use crate::{
     console::{ConsoleError, ConsoleFuture, Output},
+    container::{CallbackResult, Container, TypedCallback},
     foundation::Application,
     queue::{DispatchOptions, Payload},
     support::frozen_utc_now,
@@ -87,8 +88,35 @@ impl Schedule {
         })
     }
 
+    /// 运行一个可注入 `Inject<T>` 和 `Section<T>` 的异步回调。
     #[track_caller]
-    pub fn call(
+    pub fn call<H, Args>(&mut self, callback: H) -> &mut CallbackEvent
+    where
+        H: TypedCallback<Args>,
+        H::Output: CallbackResult,
+    {
+        let callback = Arc::new(callback);
+        let event = self.call_with_output(move |_, _| {
+            let callback = Arc::clone(&callback);
+            Box::pin(async move {
+                let result = callback.call().await.and_then(CallbackResult::into_result);
+                result.map_err(|source| {
+                    let source: Box<dyn std::error::Error + Send + Sync> = source.into();
+                    ConsoleError(crate::console::ConsoleFailure::Source(source.into()))
+                })
+            })
+        });
+        let name = std::any::type_name::<H>();
+        if event.description.is_none() && !name.ends_with("{{closure}}") {
+            event.name(name);
+        }
+        event.missing_dependency = Some(H::missing_dependency);
+        event
+    }
+
+    /// 运行直接使用应用和 Artisan 输出流的回调。
+    #[track_caller]
+    pub fn call_with_output(
         &mut self,
         callback: impl for<'a> Fn(
             &'a Application,
@@ -715,6 +743,7 @@ impl Schedule {
 
     pub(crate) fn collect(
         seed: Self,
+        container: &Container,
         register: impl FnOnce() -> Result<(), ConsoleError>,
     ) -> Result<Self, ConsoleError> {
         REGISTRATION.sync_scope(RefCell::new(seed), || {
@@ -723,6 +752,12 @@ impl Schedule {
             for event in schedule.events() {
                 if let Some(error) = &event.invalid_configuration {
                     return Err(ConsoleError::new(error.to_string()));
+                }
+                if let Some(service) = event.missing_dependency.and_then(|required| required(container)) {
+                    return Err(ConsoleError::new(format!(
+                        "计划任务 {} 缺少已注册的服务 {service}",
+                        event.get_summary_for_display(),
+                    )));
                 }
                 if matches!(event.action, Action::Callback(..) | Action::Job(..))
                     && (event.one_server || event.overlap.is_some())

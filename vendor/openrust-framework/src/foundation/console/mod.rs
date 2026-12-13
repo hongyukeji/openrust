@@ -472,7 +472,8 @@ impl Kernel {
                     .lock()
                     .expect("调度注册锁中毒")
                     .registration_snapshot();
-                let schedule = scheduling::Schedule::collect(seed, || {
+                let container = self.application.container_handle();
+                let schedule = scheduling::Schedule::collect(seed, &container, || {
                     let package_commands = self
                         .application
                         .shared

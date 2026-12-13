@@ -97,7 +97,7 @@ async fn discovery_named() -> u8 {
 #[openrust::schedule::tasks]
 fn discovered_task(schedule: &mut openrust::schedule::Schedule) {
     schedule
-        .call(|_, output| {
+        .call_with_output(|_, output| {
             Box::pin(async move {
                 output.stdout.push_str("discovered schedule\n");
                 Ok(())
