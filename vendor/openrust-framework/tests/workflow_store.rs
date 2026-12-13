@@ -334,7 +334,7 @@ impl TimedWorkflow {
 }
 
 #[test]
-fn tick_and_artisan_workflow_spans_expose_sentry_names() {
+fn tick_queue_and_workflow_spans_expose_sentry_names() {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--ignored", "--exact", "workflow_span_subscriber_fixture"])
         .output()
@@ -352,15 +352,18 @@ fn tick_and_artisan_workflow_spans_expose_sentry_names() {
 #[ignore = "由独立进程安装全局追踪订阅器"]
 async fn workflow_span_subscriber_fixture() {
     use openrust::{
-        database::migrations::MigrationEntry, time::ToSpan, workflow, workflow::Workflow,
+        contracts::queue::JobHandler,
+        database::migrations::MigrationEntry,
+        queue::{DispatchOptions, JobContext, Payload, QueueError, QueueFuture},
+        support::facades::Queue,
+        time::ToSpan,
+        workflow,
+        workflow::Workflow,
     };
     use std::{
         collections::BTreeMap,
         fmt::Debug,
-        sync::{
-            Arc, Mutex,
-            atomic::{AtomicU64, Ordering},
-        },
+        sync::{Arc, Mutex},
     };
     use tracing::{
         Event, Metadata, Subscriber,
@@ -381,14 +384,8 @@ async fn workflow_span_subscriber_fixture() {
         }
     }
 
-    #[derive(Default)]
-    struct Capture {
-        next: AtomicU64,
-        names: Mutex<Vec<(String, String)>>,
-    }
-
-    #[derive(Clone)]
-    struct Collector(Arc<Capture>);
+    #[derive(Clone, Default)]
+    struct Collector(Arc<Mutex<Vec<Fields>>>);
 
     impl Subscriber for Collector {
         fn enabled(&self, _: &Metadata<'_>) -> bool {
@@ -398,19 +395,38 @@ async fn workflow_span_subscriber_fixture() {
         fn new_span(&self, attributes: &Attributes<'_>) -> Id {
             let mut fields = Fields::default();
             attributes.record(&mut fields);
-            if let (Some(name), Some(operation)) =
-                (fields.0.remove("sentry.name"), fields.0.remove("sentry.op"))
-            {
-                self.0.names.lock().unwrap().push((name, operation));
-            }
-            Id::from_u64(self.0.next.fetch_add(1, Ordering::Relaxed) + 1)
+            let mut spans = self.0.lock().unwrap();
+            spans.push(fields);
+            Id::from_u64(spans.len() as u64)
         }
 
-        fn record(&self, _: &Id, _: &Record<'_>) {}
+        fn record(&self, span: &Id, values: &Record<'_>) {
+            values.record(&mut self.0.lock().unwrap()[span.into_u64() as usize - 1]);
+        }
         fn record_follows_from(&self, _: &Id, _: &Id) {}
         fn event(&self, _: &Event<'_>) {}
         fn enter(&self, _: &Id) {}
         fn exit(&self, _: &Id) {}
+    }
+
+    struct TracedJob(bool);
+
+    impl JobHandler for TracedJob {
+        fn handle<'a>(
+            &'a self,
+            _: &'a mut JobContext<'_>,
+            payload: &'a Payload,
+        ) -> QueueFuture<'a, openrust::queue::QueueResult<()>> {
+            Box::pin(async move {
+                assert_eq!(payload.data()["value"], "private-argument");
+                if self.0 {
+                    return Err(QueueError::execution(std::io::Error::other(
+                        "private-error",
+                    )));
+                }
+                Ok(())
+            })
+        }
     }
 
     static MIGRATIONS: &[MigrationEntry] = &[
@@ -423,9 +439,24 @@ async fn workflow_span_subscriber_fixture() {
             &workflow_migration::Definition,
         ),
     ];
+    fn redis_port() -> Option<u16> {
+        std::env::var("TEST_JOB_SPAN_REDIS_PORT")
+            .ok()
+            .map(|port| port.parse().unwrap())
+    }
     let mut app = TestApp::create(|builder| {
         builder
-            .with_config(workflow_worker_config)
+            .with_config(|root, env| {
+                let mut config = workflow_worker_config(root, env)?;
+                config.get_mut("queue").unwrap()["connections"]["sync"] = json!({"driver":"sync"});
+                if let Some(port) = redis_port() {
+                    config.get_mut("database").unwrap()["redis"] =
+                        json!({"default":{"port":port},"options":{"prefix":"job-span:"}});
+                    config.get_mut("queue").unwrap()["connections"]["redis"] =
+                        json!({"driver":"redis","block_for":1});
+                }
+                Ok(config)
+            })
             .with_migrations(MIGRATIONS)
             .with_ticks(|ticks, _| {
                 ticks.every(1.minutes(), || async {}).name("heartbeat");
@@ -440,8 +471,8 @@ async fn workflow_span_subscriber_fixture() {
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
-    let capture = Arc::new(Capture::default());
-    tracing::subscriber::set_global_default(Collector(Arc::clone(&capture))).unwrap();
+    let capture = Collector::default();
+    tracing::subscriber::set_global_default(capture.clone()).unwrap();
     {
         app.app().tick("heartbeat").await.unwrap();
         let error = app.app().tick("broken-heartbeat").await.unwrap_err();
@@ -482,7 +513,52 @@ async fn workflow_span_subscriber_fixture() {
             .await;
     }
 
-    let names = capture.names.lock().unwrap();
+    let mut connections = vec!["sync", "database"];
+    if redis_port().is_some() {
+        connections.push("redis");
+    }
+    app.app()
+        .scope(async {
+            Queue::register("span-job.ok", Arc::new(TracedJob(false))).unwrap();
+            Queue::register("span-job.fail", Arc::new(TracedJob(true))).unwrap();
+            for &connection in &connections {
+                for name in ["span-job.ok", "span-job.fail"] {
+                    let result = Queue::dispatch(
+                        Payload::new(name, json!({"value":"private-argument"})).unwrap(),
+                        DispatchOptions {
+                            connection: Some(connection.into()),
+                            queue: Some("span-test".into()),
+                            ..DispatchOptions::default()
+                        },
+                        None,
+                    )
+                    .await;
+                    assert_eq!(
+                        result.is_err(),
+                        connection == "sync" && name == "span-job.fail"
+                    );
+                }
+            }
+        })
+        .await;
+    for &connection in &connections[1..] {
+        app.artisan([
+            "queue:work",
+            connection,
+            "--queue=span-test",
+            "--max-jobs=2",
+            "--stop-when-empty",
+            "--force",
+        ])
+        .await
+        .assert_successful();
+    }
+
+    let spans = capture.0.lock().unwrap();
+    let names: Vec<_> = spans
+        .iter()
+        .filter_map(|fields| Some((fields.0.get("sentry.name")?, fields.0.get("sentry.op")?)))
+        .collect();
     for (name, operation) in [
         ("heartbeat", "tick"),
         ("broken-heartbeat", "tick"),
@@ -494,10 +570,34 @@ async fn workflow_span_subscriber_fixture() {
         assert!(
             names
                 .iter()
-                .any(|(recorded_name, recorded_op)| recorded_name == name
+                .any(|&(recorded_name, recorded_op)| recorded_name == name
                     && recorded_op == operation),
             "缺少 {operation} {name}: {names:?}",
         );
+    }
+    let job_spans: Vec<_> = spans
+        .iter()
+        .map(|span| &span.0)
+        .filter(|fields| {
+            fields
+                .get("queue")
+                .is_some_and(|queue| queue == "span-test")
+                && fields
+                    .get("sentry.op")
+                    .is_some_and(|op| op == "queue.process")
+        })
+        .collect();
+    assert_eq!(job_spans.len(), connections.len() * 2);
+    for connection in connections {
+        for (name, status) in [("span-job.ok", None), ("span-job.fail", Some("ERROR"))] {
+            let fields = job_spans
+                .iter()
+                .find(|fields| fields["connection"] == connection && fields["sentry.name"] == name)
+                .unwrap();
+            assert_eq!(fields["attempt"], "1");
+            assert_eq!(fields.get("otel.status_code").map(String::as_str), status);
+            assert!(fields.values().all(|value| !value.contains("private-")));
+        }
     }
 }
 

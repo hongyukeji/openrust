@@ -500,3 +500,7 @@ fn register_own_formatter(manager: &LogManager) {
 ### 週期任務與工作流程跨度 {#tick-and-workflow-spans}
 
 `tracing` 訂閱器可以讀取週期任務與工作流程跨度的 `sentry.name` 和 `sentry.op` 欄位。週期任務使用註冊名稱，操作為 `tick`。未指定名稱時使用回呼型別。工作流程每次推進使用 `workflow <名稱>`，操作為 `workflow`。步驟每次嘗試使用 `step <名稱>`，操作為 `workflow.step`，傳回錯誤的嘗試也會記錄這兩個欄位。
+
+### 佇列任務跨度 {#queue-job-spans}
+
+框架執行已註冊的佇列處理器時會建立跨度，在 `sentry.name` 記錄任務註冊名稱，在 `sentry.op` 記錄 `queue.process`。跨度包含連線、佇列與嘗試次數，涵蓋同步派送與 Worker 執行。執行傳回錯誤時，`otel.status_code` 為 `ERROR`。跨度省略任務參數。

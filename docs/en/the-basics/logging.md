@@ -500,3 +500,7 @@ An application `tracing` subscriber receives HTTP request spans with the `http.s
 ### Tick and Workflow Spans {#tick-and-workflow-spans}
 
 A `tracing` subscriber can read `sentry.name` and `sentry.op` on periodic tasks and workflow spans. A named tick uses its registered name and the operation `tick`. If the tick has no name, the framework uses the callback type. Workflow advances use `workflow <name>` with the operation `workflow`. Step attempts use `step <name>` with the operation `workflow.step`, including attempts that return an error.
+
+### Queue Job Spans {#queue-job-spans}
+
+When the framework executes a registered queue handler, it creates a span with the registered job name in `sentry.name` and `queue.process` in `sentry.op`. The span includes the connection, queue and attempt. It covers synchronous dispatch and jobs handled by a worker. If execution returns an error, `otel.status_code` is set to `ERROR`. Job arguments are omitted.

@@ -3,6 +3,8 @@ use std::{
     sync::{Arc, RwLock, Weak},
 };
 
+use tracing::Instrument as _;
+
 use crate::{
     container::Container,
     contracts::{container::Container as _, queue::JobHandler},
@@ -185,6 +187,35 @@ impl Queue {
     }
 
     pub(super) async fn fire(
+        &self,
+        context: &mut JobContext<'_>,
+        payload: &Payload,
+    ) -> QueueResult<()> {
+        let job = payload.name();
+        let span = tracing::info_span!(
+            target: "queue",
+            "job",
+            job,
+            connection = context.connection(),
+            queue = context.queue(),
+            attempt = context.attempts(),
+            otel.name = job,
+            otel.kind = "consumer",
+            otel.status_code = tracing::field::Empty,
+            sentry.name = job,
+            sentry.op = "queue.process",
+        );
+        let result = self
+            .run_handler(context, payload)
+            .instrument(span.clone())
+            .await;
+        if result.is_err() {
+            span.record("otel.status_code", "ERROR");
+        }
+        result
+    }
+
+    async fn run_handler(
         &self,
         context: &mut JobContext<'_>,
         payload: &Payload,

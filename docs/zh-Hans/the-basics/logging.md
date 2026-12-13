@@ -500,3 +500,7 @@ fn register_own_formatter(manager: &LogManager) {
 ### 周期任务和工作流跨度 {#tick-and-workflow-spans}
 
 `tracing` 订阅器可以读取周期任务和工作流跨度的 `sentry.name` 和 `sentry.op` 字段。周期任务使用注册名称，操作为 `tick`。未指定名称时使用回调类型。工作流每次推进使用 `workflow <名称>`，操作为 `workflow`。步骤每次尝试使用 `step <名称>`，操作为 `workflow.step`，返回错误的尝试也会记录这两个字段。
+
+### 队列任务跨度 {#queue-job-spans}
+
+框架执行已注册的队列处理器时会创建跨度，在 `sentry.name` 记录任务注册名称，在 `sentry.op` 记录 `queue.process`。跨度包含连接、队列和尝试次数，覆盖同步派发与 Worker 执行。执行返回错误时，`otel.status_code` 为 `ERROR`。跨度省略任务参数。
