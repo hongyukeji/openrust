@@ -38,6 +38,13 @@
 - 从 `db3ee82fb64bb22da626d888cd147aea7e5ceb60` 接续。添加 `ExactDuration` 的标准库时长兼容、日历区间转换、比较、运算及序列化，并提供 `Moment` 的相对和绝对时间转换。现有队列延迟 `Delay` 支持显式从 `Moment` 转换。 [固定时长](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/time/exact.rs) · [固定时间点](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/time/moment.rs)
 - Rust 1.95.0／WSL2 执行 `cargo test --locked --offline -p openrust-framework --features inertia --test time_travel`，六项通过。HTTP 验证应用 UTC 时钟下的一月末、精确时长和相对／绝对时间点对应。消费者另验证标准时长序列化、负值归零、过期时间点及两种队列延迟转换。三语 VitePress 构建与六项定向浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-native-duration/`。队列实际持久派发、签名链接等上游时间参数的接入与应用原生时间位移仍待继续核对。
 
+### 日期与时长的取值边界
+
+- 从 `8b53ce42d502ad4997f7741ec79aa41756eee6d7` 接续 Laravel Rust v0.3.0。两端的 `ToSpan` 都是 Jiff 的原生 trait，Prelude 已导出。带时区时间的相对格式化沿用上游在差值计算失败时返回空字符串的行为。普通日期直接做日历差值，覆盖 Jiff 的 `civil::Date` 范围。项目锁定的 Jiff 0.2.46 无法将 `Date::MIN` 的 UTC 午夜转换为 `Timestamp`，该输入在旧实现会 panic。 [固定 Dates 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/time/dates.rs#L413-L455)
+- `ExactDuration::from(Span)` 按固定 `clock::exact_duration` 的实际行为处理边界。正常的负区间为零，日历加法失败时饱和为 `Duration::MAX`，包括超出范围的负区间。固定上游 `ExactDuration` 的文字说明概括为负区间归零，此处以实际转换结果为准。`Moment::from(Span)` 复用同一转换。 [固定时长转换](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/clock.rs#L48-L55)
+
+- WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework -p openrust --test time_travel --test application_prelude --test request_date_clock`，14 项通过。实际 HTTP 覆盖普通日期上下限、芝加哥时区下无法表示的差值、时长的正负越界及 `Moment` 转换。已有 Blade、Artisan、队列延迟转换和请求时钟消费者通过回归。三语站点构建及两种部署前缀的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/date-range-tests-final.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/date-range-v030-docs.log`。macOS 本机与 REL-V01 复验保持开放。
+
 ### 应用原生时间位移
 
 - 从 `4c3a3944445d4725464e1890f5e2b836d78eba65` 接续。`Application` 接入 `travel`、`travel_to`、`freeze_time`、`freeze_second` 和 `travel_back`，应用创建时初始化共享时钟，TestApp 获取同一实例。原生入口在 UTC 计算日历位移并检查固定上游的时间范围。 [固定应用接口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/testing.rs)

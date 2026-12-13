@@ -54,7 +54,6 @@ impl From<Span> for ExactDuration {
         let duration = match start.checked_add(span) {
             Ok(end) => Duration::try_from(end.timestamp().duration_since(start.timestamp()))
                 .unwrap_or(Duration::ZERO),
-            Err(_) if span.is_negative() => Duration::ZERO,
             Err(_) => Duration::MAX,
         };
         Self(duration)

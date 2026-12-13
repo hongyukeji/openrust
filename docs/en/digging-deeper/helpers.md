@@ -124,7 +124,9 @@ In an application or its managed task, `openrust::now()` returns a UTC `time::Zo
 
 Import `openrust::time::Dates` or the prelude for `is_today()`, `is_between()`, `plus()`, `minus()`, `diff_in_days()`, `format()`, `for_humans()` and `compact_for_humans()`. A zoned date uses its own timezone for calendar comparisons. Timestamps and civil dates use UTC. Calendar days include daylight-saving changes, and the hour difference reports elapsed hours.
 
-Use `openrust::time::ExactDuration` for a nonnegative elapsed duration. It accepts a `std::time::Duration` or a Jiff span and resolves calendar units from the current UTC clock. Use `openrust::time::Moment` for relative delays or absolute timestamps. Convert it into a queue `Delay` with `.into()`.
+For civil dates, relative formatting uses calendar arithmetic across the full `civil::Date` range. If the difference between two zoned times cannot be represented, relative formatting returns an empty string.
+
+Use `openrust::time::ExactDuration` for a nonnegative elapsed duration. It accepts a `std::time::Duration` or a Jiff span and resolves calendar units from the current UTC clock. A representable negative span becomes `Duration::ZERO`. A span that moves the clock outside the supported range becomes `Duration::MAX`. Use `openrust::time::Moment` for relative delays or absolute timestamps. Convert it into a queue `Delay` with `.into()`.
 
 `now` and `today` read the application timezone when passed `None`. Pass a `DateTimezone` to choose an IANA timezone explicitly. `today` starts at local midnight.
 

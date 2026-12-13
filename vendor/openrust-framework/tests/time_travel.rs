@@ -64,12 +64,17 @@ async fn native_duration() -> openrust::http::Json<serde_json::Value> {
     let month: ExactDuration = 1.month().into();
     let delay = Moment::from(5.minutes());
     let deadline = Moment::from(openrust::now().checked_add(5.minutes()).unwrap());
+    let earlier_out_of_range = (-15_000).years();
     openrust::http::Json(serde_json::json!({
         "month_seconds": month.as_secs(),
         "relative_seconds": delay.remaining().as_secs(),
         "absolute_seconds": deadline.remaining().as_secs(),
         "same_deadline": delay.time() == deadline.time(),
-        "format": ExactDuration::from(5.minutes()).to_string()
+        "format": ExactDuration::from(5.minutes()).to_string(),
+        "negative_is_zero": ExactDuration::from((-1).day()) == Duration::ZERO,
+        "underflow_saturates": ExactDuration::from(earlier_out_of_range) == Duration::MAX,
+        "overflow_saturates": ExactDuration::from(15_000.years()) == Duration::MAX,
+        "moment_underflow_saturates": Moment::from(earlier_out_of_range).remaining() == Duration::MAX
     }))
 }
 
@@ -89,7 +94,10 @@ async fn native_date_view() -> openrust::Result<openrust::http::Html> {
 
 async fn native_dates() -> openrust::http::Json<serde_json::Value> {
     use openrust::prelude::*;
-    use openrust::time::{Timestamp, civil::date};
+    use openrust::time::{
+        Timestamp,
+        civil::{Date, date},
+    };
 
     let previous: Timestamp = "2026-10-04T23:00:00Z".parse().unwrap();
     let now = openrust::now();
@@ -100,6 +108,7 @@ async fn native_dates() -> openrust::http::Json<serde_json::Value> {
         .in_tz("America/Chicago")
         .unwrap();
     let after_dst = before_dst.plus(1.day());
+    let zoned_limit = Timestamp::MAX.in_tz("America/Chicago").unwrap();
     openrust::http::Json(serde_json::json!({
         "utc_yesterday": previous.is_yesterday(),
         "local_today": local.is_today(),
@@ -116,6 +125,10 @@ async fn native_dates() -> openrust::http::Json<serde_json::Value> {
         "relative": previous.for_humans(),
         "compact": previous.compact_for_humans(),
         "calendar_relative": today.minus(7.days()).for_humans(),
+        "minimum_date": Date::MIN.for_humans(),
+        "maximum_date_compact": Date::MAX.compact_for_humans(),
+        "unrepresentable_relative": zoned_limit.for_humans(),
+        "unrepresentable_compact": zoned_limit.compact_for_humans(),
         "formatted": previous.format("%Y-%m-%d"),
         "date_format": today.format("%Y-%m-%d")
     }))
@@ -221,7 +234,9 @@ async fn exact_duration_and_moment_use_calendar_clock_and_native_queue_delay() -
         .assert_ok()
         .assert_exact_json(serde_json::json!({
             "month_seconds":2419200, "relative_seconds":300, "absolute_seconds":300,
-            "same_deadline":true, "format":"5m"
+            "same_deadline":true, "format":"5m", "negative_is_zero":true,
+            "underflow_saturates":true, "overflow_saturates":true,
+            "moment_underflow_saturates":true
         }));
     fixture.app().scope(async {
         let duration = ExactDuration::from(Duration::from_secs(300));
@@ -255,7 +270,9 @@ async fn native_date_helpers_use_application_clock_and_calendar_timezone() -> Te
             "utc_yesterday":true, "local_today":true, "local_weekend":true, "today":true,
             "future":true,"past":true,"same_day":true,"inclusive":true,"seconds":14400,
             "days":1,"hours":23,"minutes":1380,"relative":"4 hours ago","compact":"4h ago",
-            "calendar_relative":"1 week ago","formatted":"2026-10-04","date_format":"2026-10-05"
+            "calendar_relative":"1 week ago","minimum_date":"12025 years ago",
+            "maximum_date_compact":"in 7973y","unrepresentable_relative":"",
+            "unrepresentable_compact":"","formatted":"2026-10-04","date_format":"2026-10-05"
         }));
     use openrust::time::{Dates, ToSpan, civil::date};
     assert_eq!(date(2026, 1, 31).plus(1.month()), date(2026, 2, 28));

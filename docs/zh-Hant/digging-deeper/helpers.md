@@ -124,7 +124,9 @@ assert_eq!(Arr::flatten(&json!([1,[2,[3]]]), Some(1))?, [json!(1),json!(2),json!
 
 匯入 `openrust::time::Dates` 或 Prelude 可使用 `is_today()`、`is_between()`、`plus()`、`minus()`、`diff_in_days()`、`format()`、`for_humans()` 和 `compact_for_humans()`。帶時區的日期依自身時區比較日曆日期，時間戳記和一般日期使用 UTC。日曆天數依夏令時間變化計算，小時差為實際經過的小時。
 
-用 `openrust::time::ExactDuration` 表示非負精確時長，可從 `std::time::Duration` 或 Jiff 區間轉換，日曆單位依目前 UTC 時鐘計算。用 `openrust::time::Moment` 表示相對延遲或絕對時間點，可透過 `.into()` 轉換為佇列 `Delay`。
+一般日期的相對時間文字透過日曆運算產生，涵蓋 `civil::Date` 的完整取值範圍。帶時區的兩個時間無法表示其差值時，相對時間文字會回傳空字串。
+
+用 `openrust::time::ExactDuration` 表示非負精確時長，可從 `std::time::Duration` 或 Jiff 區間轉換，日曆單位依目前 UTC 時鐘計算。可表示的負區間會轉換為 `Duration::ZERO`，使時鐘超出支援範圍的區間會轉換為 `Duration::MAX`。用 `openrust::time::Moment` 表示相對延遲或絕對時間點，可透過 `.into()` 轉換為佇列 `Delay`。
 
 `now` 和 `today` 傳入 `None` 時讀取應用時區。傳入 `DateTimezone` 可明確選擇 IANA 時區。`today` 取當地零點。
 

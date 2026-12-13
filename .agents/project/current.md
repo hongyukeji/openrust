@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-14，Prelude 日期的相对格式化和原生时长转换的取值边界已通过 HTTP、Artisan 回归和三语文档验收。 [日期与时长验收](audits/07-01/README.md#日期与时长的取值边界)
+
 2026-12-14，`route!` 和 `redirect!` 现在接受已组装的路由参数集合，真实 HTTP、Artisan 和三语文档已验收。 [路由参数集合验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的路由参数集合)
 
 2026-12-14，Prelude 的 `Authenticated<U>` 和 `Valid<T>` 已接入 Axum 的部件和正文提取接口，通过独立 Axum、OpenRust 原生守卫和三语验收。 [Axum 请求提取验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的-axum-请求提取)

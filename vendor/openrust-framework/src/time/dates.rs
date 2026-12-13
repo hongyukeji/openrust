@@ -47,7 +47,13 @@ fn relative(value: &ZonedDateTime, current: &ZonedDateTime, compact: bool) -> St
     } else {
         (value, current)
     };
-    let span = difference(start, end, Unit::Year);
+    let Ok(span) = start.until((Unit::Year, end)) else {
+        return String::new();
+    };
+    format_relative(span, future, compact)
+}
+
+fn format_relative(span: Span, future: bool, compact: bool) -> String {
     let units = [
         (i64::from(span.get_years()), "year", "y"),
         (i64::from(span.get_months()), "month", "mo"),
@@ -195,8 +201,16 @@ fn date_relative(value: Date, compact: bool) -> String {
     if value == current {
         return "today".into();
     }
-    let midnight = |date: Date| date.to_zoned(TimeZone::UTC).expect("UTC 日期应有零点");
-    relative(&midnight(value), &midnight(current), compact)
+    let future = value > current;
+    let (start, end) = if future {
+        (current, value)
+    } else {
+        (value, current)
+    };
+    let Ok(span) = start.until((Unit::Year, end)) else {
+        return String::new();
+    };
+    format_relative(span, future, compact)
 }
 
 impl Dates for Date {
