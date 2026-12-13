@@ -40,6 +40,11 @@
 - 配置密钥使用标准 Base64 校验，覆盖含多余字符的原本有效密钥，错误只提供类别、长度或历史密钥位置。升级指南说明如何保留已有数据使用的密钥字节。启动前访问仍开放。OpenRust 在启动时选择 `--env`、测试环境和配置缓存，并执行应用的配置与 Provider 回调，启动前与实际入口应使用一致的配置规则。
 - WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust -p openrust-framework --test encryption --test application_resolve --test starter_testing`，14 项通过。独立 Artisan 进程生成密钥并保护选定的环境文件。Artisan 内核和真实 TCP 分别核对容器共享加密器、历史密钥轮换与多个应用的密钥隔离。三语站点构建、两种部署前缀下的加密指南及升级指南共 12 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/encryption-key-errors-tests.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/encryption-key-errors-v030-docs.log`。
 
+### 启动前访问应用加密器
+
+- 基点 `1977fbe068c38e466c876a8f63e2ae780a1c7ef5`。创建应用后可在启动前读取初始配置并解析密钥，按与启动一致的配置缓存、环境覆盖和编译配置段规则读取。普通启动复用成功加载的配置，Artisan 显式 `--env`、忽略缓存的配置命令及测试环境切换重新选择输入。OpenRust 保留 `Arc<Encrypter>` 以便调用方持有加密器，启动后由容器解析实际服务并反映 Provider 装配。上游的构建期借用见固定方法与配置测试。 [固定框架配置测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/config.rs#L200-L236)
+- WSL2 Linux x86_64、Rust 1.95.0，由构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust -p openrust-framework --test encryption --test config_cache --test environment_lifecycle --test testing_environment_builder --test application_resolve`，21 项通过。验证损坏缓存修复、缓存密钥、生成的测试密钥、Artisan 环境切换、无效密钥后由 Provider 配置、真实 HTTP 与独立 Artisan。首轮环境生命周期的 HTTP 夹具缺少 `app.locale`，补齐后全部通过。三语站点构建及两种部署前缀的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/early-encrypter-tests-verified.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/early-encrypter-v030-docs.log`。
+
 ## HTTP 与 Artisan 共用路由
 
 先用 Prelude 消费者复现，实际 HTTP 请求已能命中 `/hello`，随后同一应用的 `route:list --json` 退出 0 并返回空数组。原因为 HTTP Kernel 转移了应用中的路由表，Artisan 仍从转移前的位置读取。现在由应用持有待装配或活动的路由表，HTTP 内核复用活动表。中间件配置成功后再切换；失败保留待装配表供既有错误路径处理。

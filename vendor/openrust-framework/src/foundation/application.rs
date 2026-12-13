@@ -1,6 +1,6 @@
 use std::{
     any::{TypeId, type_name},
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     error::Error,
     ffi::OsString,
     future::Future,
@@ -25,7 +25,9 @@ use super::{
 };
 use crate::{
     auth::{configuration::AuthPageCrates, pages::AuthPages},
-    config::{ConfigError, EnvironmentOptions, Repository, Value, cache::ConfigurationCache},
+    config::{
+        ConfigError, Environment, EnvironmentOptions, Repository, Value, cache::ConfigurationCache,
+    },
     console::{Application as Artisan, ConsoleError, Output, task_command::TaskCommand},
     container::{Container, EnvironmentQuery, EnvironmentResult, ServiceKey},
     contracts::{
@@ -35,7 +37,7 @@ use crate::{
         debug::{Exception, ExceptionHandler},
         foundation,
     },
-    encryption::{Encrypter, KeyError, encrypter_key_error},
+    encryption::{Encrypter, KeyError, encrypter_key_error, resolve_encrypter},
     grpc,
     routing::{RouteTable, Router, route_cache::RouteCache},
     support::ServiceProvider,
@@ -112,6 +114,7 @@ pub(super) struct ApplicationState {
     paths: Arc<super::Paths>,
     load_config: ConfigLoader,
     pub(super) environment_input: Mutex<EnvironmentOptions>,
+    prepared_configuration: Mutex<Option<PreparedConfiguration>>,
     testing_environment: AtomicBool,
     pub(super) container: Arc<Container>,
     providers: Mutex<Vec<Box<dyn ServiceProvider>>>,
@@ -143,6 +146,14 @@ pub(super) struct ApplicationState {
     pub(super) command_routes: OnceLock<Option<CommandRoutes>>,
     routes: Mutex<ApplicationRoutes>,
     route_table: OnceLock<RouteTable>,
+}
+
+struct PreparedConfiguration {
+    path: PathBuf,
+    environment: Environment,
+    repository: Repository,
+    testing: bool,
+    cached: bool,
 }
 
 #[derive(Default)]
@@ -256,8 +267,48 @@ impl Application {
             .unwrap_or_default()
     }
 
-    /// 解析当前应用容器的共享加密器。直接使用应用实例时，请先启动应用。
+    /// 启动前使用应用的初始配置，启动后解析容器中的共享加密器。
     pub fn encrypter(&self) -> Result<Arc<Encrypter>, KeyError> {
+        if self.shared.state.load(Ordering::Acquire) == PENDING {
+            let mut prepared = self
+                .shared
+                .prepared_configuration
+                .lock()
+                .expect("应用配置准备锁已损坏");
+            if self.shared.state.load(Ordering::Acquire) == PENDING {
+                let testing = self.shared.testing_environment.load(Ordering::Relaxed);
+                if prepared
+                    .as_ref()
+                    .is_none_or(|config| config.testing != testing)
+                {
+                    let environment_input = self
+                        .shared
+                        .environment_input
+                        .lock()
+                        .expect("环境配置锁已损坏")
+                        .clone();
+                    let ConfigurationCache {
+                        path,
+                        environment,
+                        values,
+                    } = self
+                        .read_boot_configuration(None, true, testing, environment_input)
+                        .map_err(KeyError::Configuration)?;
+                    let cached = values.is_some();
+                    let repository = self
+                        .load_repository(&environment, values)
+                        .map_err(KeyError::Configuration)?;
+                    *prepared = Some(PreparedConfiguration {
+                        path,
+                        environment,
+                        repository,
+                        testing,
+                        cached,
+                    });
+                }
+                return resolve_encrypter(&prepared.as_ref().unwrap().repository).map(Arc::new);
+            }
+        }
         self.shared
             .container
             .get("encrypter")
@@ -341,7 +392,15 @@ impl Application {
         path: impl Into<PathBuf>,
     ) -> Result<&Self, crate::contracts::container::BindingResolutionError> {
         let path = path.into();
-        self.shared.paths.use_storage_path(path.clone());
+        {
+            let mut prepared = self
+                .shared
+                .prepared_configuration
+                .lock()
+                .expect("应用配置准备锁已损坏");
+            self.shared.paths.use_storage_path(path.clone());
+            *prepared = None;
+        }
         self.shared
             .container
             .instance_named("path.storage", Arc::new(path))?;
@@ -804,6 +863,7 @@ impl Application {
             paths,
             load_config,
             environment_input: Mutex::default(),
+            prepared_configuration: Mutex::default(),
             testing_environment: AtomicBool::new(false),
             container,
             providers: Mutex::new(providers),
@@ -1316,6 +1376,43 @@ impl Application {
             .await
     }
 
+    fn read_boot_configuration(
+        &self,
+        selected: Option<&str>,
+        use_cache: bool,
+        testing: bool,
+        environment_input: EnvironmentOptions,
+    ) -> Result<ConfigurationCache, ConfigError> {
+        let mut configuration = ConfigurationCache::bootstrap(
+            &self.shared.base_path,
+            selected,
+            use_cache && !self.shared.console_only,
+            testing,
+            environment_input,
+        )?;
+        configuration.environment.paths = Arc::downgrade(&self.shared.paths);
+        Ok(configuration)
+    }
+
+    fn load_repository(
+        &self,
+        environment: &Environment,
+        cached: Option<BTreeMap<String, Value>>,
+    ) -> Result<Repository, ConfigError> {
+        if let Some(values) = cached {
+            return Ok(Repository::new(values));
+        }
+        let repository = LoadConfiguration::bootstrap(
+            &self.shared.base_path,
+            environment,
+            self.shared.load_config,
+        )?;
+        if let Some(crates) = self.shared.service_crates.get() {
+            crate::config::load_sections(&repository, environment, crates)?;
+        }
+        Ok(repository)
+    }
+
     async fn boot_application(
         &mut self,
         selected: Option<&str>,
@@ -1334,6 +1431,13 @@ impl Application {
         }
 
         let configuration_failed = |source| BootstrapError::ConfigurationFailed { source };
+        let prepared = self
+            .shared
+            .prepared_configuration
+            .lock()
+            .expect("应用配置准备锁已损坏")
+            .take();
+        let testing = self.shared.testing_environment.load(Ordering::Relaxed);
         let environment_input = std::mem::take(
             &mut *self
                 .shared
@@ -1341,19 +1445,27 @@ impl Application {
                 .lock()
                 .expect("环境配置锁已损坏"),
         );
-        let ConfigurationCache {
-            path: cache_path,
-            mut environment,
-            values: cached,
-        } = ConfigurationCache::bootstrap(
-            &self.shared.base_path,
-            selected,
-            use_cache && !self.shared.console_only,
-            self.shared.testing_environment.load(Ordering::Relaxed),
-            environment_input,
-        )
-        .map_err(configuration_failed)?;
-        environment.paths = Arc::downgrade(&self.shared.paths);
+        let (cache_path, environment, from_cache, cached, prepared_repository) =
+            if let Some(prepared) = prepared
+                .filter(|config| selected.is_none() && use_cache && config.testing == testing)
+            {
+                (
+                    prepared.path,
+                    prepared.environment,
+                    prepared.cached,
+                    None,
+                    Some(prepared.repository),
+                )
+            } else {
+                let ConfigurationCache {
+                    path,
+                    environment,
+                    values,
+                } = self
+                    .read_boot_configuration(selected, use_cache, testing, environment_input)
+                    .map_err(configuration_failed)?;
+                (path, environment, values.is_some(), values, None)
+            };
         let environment = Arc::new(environment);
         self.shared.paths.environment(environment.clone());
         let package_cache = self.shared.base_path.join(
@@ -1390,7 +1502,7 @@ impl Application {
             .instance_named("config.cache.path", Arc::new(cache_path))?;
         self.shared
             .container
-            .instance_named("config_loaded_from_cache", Arc::new(cached.is_some()))?;
+            .instance_named("config_loaded_from_cache", Arc::new(from_cache))?;
         self.shared
             .container
             .scoped::<crate::config::LocaleOverrides, _>(|_| Ok(Arc::default()))?;
@@ -1412,21 +1524,11 @@ impl Application {
             .instance_named::<dyn config::Repository>("config", config.clone())?;
         let grpc_options = Arc::new(grpc::GrpcServerOptions::default());
         self.shared.container.instance(grpc_options.clone())?;
-        let loaded = match cached {
-            Some(values) => Repository::new(values),
-            None => {
-                let repository = LoadConfiguration::bootstrap(
-                    &self.shared.base_path,
-                    &environment,
-                    self.shared.load_config,
-                )
-                .map_err(configuration_failed)?;
-                if let Some(crates) = self.shared.service_crates.get() {
-                    crate::config::load_sections(&repository, &environment, crates)
-                        .map_err(configuration_failed)?;
-                }
-                repository
-            }
+        let loaded = match prepared_repository {
+            Some(repository) => repository,
+            None => self
+                .load_repository(&environment, cached)
+                .map_err(configuration_failed)?,
         };
         config.replace_with(loaded);
         self.shared

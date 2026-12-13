@@ -45,7 +45,7 @@ impl Drop for Root {
 fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
     Ok(BTreeMap::from([(
         "app".into(),
-        serde_json::json!({"host":"127.0.0.1","port":0}),
+        serde_json::json!({"host":"127.0.0.1","port":0,"locale":"en"}),
     )]))
 }
 
@@ -312,7 +312,7 @@ async fn configured_environment_is_available_to_providers_and_isolated_across_ht
         .with_config(|_, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
-                serde_json::json!({"host":"127.0.0.1","port":0,"env":"qa.部署"}),
+                serde_json::json!({"host":"127.0.0.1","port":0,"locale":"en","env":"qa.部署"}),
             )]))
         })
         .create()

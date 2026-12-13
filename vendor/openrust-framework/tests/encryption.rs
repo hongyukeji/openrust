@@ -277,7 +277,7 @@ async fn application_encrypter_shares_artisan_keys_and_reports_configuration_err
         })
         .create()
         .unwrap();
-    assert!(matches!(app.encrypter(), Err(KeyError::Unavailable(_))));
+    assert!(matches!(app.encrypter(), Err(KeyError::Missing)));
     app.boot().await.unwrap();
     assert!(matches!(app.encrypter(), Err(KeyError::Missing)));
     let config = app.config().unwrap();
@@ -334,6 +334,125 @@ async fn application_encrypter_shares_artisan_keys_and_reports_configuration_err
     );
     assert_eq!(output.stdout, "Artisan");
     assert!(output.stderr.is_empty());
+}
+
+fn encryption_config(
+    _: &std::path::Path,
+    env: &openrust::config::Environment,
+) -> Result<std::collections::BTreeMap<String, Value>, openrust::config::ConfigError> {
+    Ok([(
+        "app".into(),
+        json!({
+            "key": env.get_utf8("PREBOOT_STAGE_KEY")?.or(env.get_utf8("APP_KEY")?),
+            "locale": "en",
+            "previous_keys": env.get("APP_PREVIOUS_KEYS").into_iter().collect::<Vec<_>>()
+        }),
+    )]
+    .into())
+}
+
+#[tokio::test]
+async fn preboot_encrypter_uses_cached_and_testing_keys_and_respects_artisan_env() {
+    use openrust::testing::prelude::MakesConsoleRequests;
+
+    let root = tempfile::tempdir().unwrap();
+    let cache = root.path().join("storage/framework/config.json");
+    std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
+    std::fs::write(&cache, "invalid").unwrap();
+    let mut cached = Application::configure(root.path().into())
+        .with_config(encryption_config)
+        .create()
+        .unwrap();
+    assert!(matches!(
+        cached.encrypter(),
+        Err(KeyError::Configuration(_))
+    ));
+    std::fs::write(&cache, json!({"app": {"key": "c".repeat(32)}}).to_string()).unwrap();
+    let ciphertext = cached
+        .encrypter()
+        .unwrap()
+        .encrypt_string(b"cached")
+        .unwrap();
+    cached.boot().await.unwrap();
+    assert!(cached.configuration_is_cached());
+    assert_eq!(
+        cached
+            .encrypter()
+            .unwrap()
+            .decrypt_string(&ciphertext)
+            .unwrap(),
+        b"cached"
+    );
+
+    let mut testing = Application::configure(root.path().into())
+        .for_testing(root.path())
+        .with_config(encryption_config)
+        .create()
+        .unwrap();
+    let ciphertext = testing
+        .encrypter()
+        .unwrap()
+        .encrypt_string(b"testing")
+        .unwrap();
+    testing.boot().await.unwrap();
+    assert!(!testing.configuration_is_cached());
+    assert_eq!(
+        testing
+            .encrypter()
+            .unwrap()
+            .decrypt_string(&ciphertext)
+            .unwrap(),
+        b"testing"
+    );
+
+    std::fs::remove_file(cache).unwrap();
+    std::fs::write(
+        root.path().join(".env"),
+        format!("PREBOOT_STAGE_KEY={}\n", "d".repeat(32)),
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join(".env.preboot"),
+        format!("PREBOOT_STAGE_KEY={}\n", "s".repeat(32)),
+    )
+    .unwrap();
+    let app = Application::configure(root.path().into())
+        .with_config(encryption_config)
+        .with_env("APP_PREVIOUS_KEYS", "p".repeat(32))
+        .with_commands(|artisan| {
+            artisan.command("encryption:stage", |output| {
+                let payload = Crypt::encrypt_string("stage").unwrap();
+                output.stdout = payload;
+            })?;
+            Ok(())
+        })
+        .create()
+        .unwrap();
+    assert_eq!(app.encrypter().unwrap().get_key(), &[b'd'; 32]);
+    let selected = app
+        .command_args(["encryption:stage", "--env=preboot"])
+        .await;
+    selected.assert_successful();
+    let key = Encrypter::new([b's'; 32], Cipher::Aes256Cbc).unwrap();
+    assert_eq!(key.decrypt_string(&selected.stdout).unwrap(), b"stage");
+}
+
+#[tokio::test]
+async fn invalid_preboot_key_does_not_prevent_provider_from_configuring_encryption() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().into())
+        .replace_env([("APP_KEY", "base64:invalid!")].into_iter().collect())
+        .with_config(encryption_config)
+        .registered(|app| {
+            app.config()?.set("app.key", json!("r".repeat(32)))?;
+            Ok(())
+        })
+        .create()
+        .unwrap();
+    assert!(matches!(app.encrypter(), Err(KeyError::InvalidEncoding)));
+    assert!(!app.is_booted());
+    app.boot().await.unwrap();
+    assert_eq!(app.encrypter().unwrap().get_key(), &[b'r'; 32]);
 }
 
 async fn seal_facade() -> Result<Response, HttpError> {

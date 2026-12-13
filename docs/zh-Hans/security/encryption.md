@@ -42,9 +42,9 @@ pub fn decrypt_token(payload: &str) -> Result<Vec<u8>, DecryptException> {
 
 ### 获取应用的加密器 {#application-encrypter}
 
-使用 `app.encrypter()?` 获取 HTTP 请求和 Artisan 命令共用的加密器。自行创建应用时，先调用 `app.boot().await?` 完成启动。
+创建应用后即可调用 `app.encrypter()?`，从初始配置读取密钥。随后使用相同环境设置启动会复用该配置。启动后，访问器解析 HTTP 请求和 Artisan 命令共用的加密器，并采用 Provider 设置的配置。Artisan 显式指定 `--env` 时会加载对应环境的配置。
 
-此方法通过 `openrust::encryption::KeyError` 报告缺少密钥、Base64 编码无效、密钥长度错误、历史密钥无效、密码算法不受支持和服务解析失败。`InvalidPreviousKey` 给出错误密钥在 `APP_PREVIOUS_KEYS` 中的位置，从 1 开始。`base64:` 密钥使用标准 Base64，并在需要时保留填充字符。
+此方法通过 `openrust::encryption::KeyError` 报告缺少密钥、Base64 编码无效、密钥长度错误、历史密钥无效、密码算法不受支持、配置读取或服务解析失败。`InvalidPreviousKey` 给出错误密钥在 `APP_PREVIOUS_KEYS` 中的位置，从 1 开始。`base64:` 密钥使用标准 Base64，并在需要时保留填充字符。
 
 ### 获取当前请求的加密器 {#request-encrypter}
 

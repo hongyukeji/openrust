@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-14，`Application::encrypter()` 支持启动前访问，已复验配置缓存、测试密钥、Provider 与 Artisan 环境选择。 [启动前访问验收](audits/00-02/lr-01-macos-skeleton.md#启动前访问应用加密器)
+
 2026-12-14，Artisan 测试命令接受交互应答和测试信号。显式结果类型改为 `TestCommandResult`，三语升级指南已同步。 [Artisan 交互测试](audits/00-02/lr-01-macos-skeleton.md#artisan-交互测试)
 
 2026-12-14，测试 Prelude 提供 `Application` 数据库断言和具名写连接选择，复用现有测试事务。Artisan 交互提示与信号继续核对。 [数据库断言验收](audits/00-02/lr-01-macos-skeleton.md#测试-prelude-的数据库断言)

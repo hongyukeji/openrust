@@ -8,6 +8,7 @@ use std::{
 use super::ConfigError;
 
 /// The immutable environment snapshot for one application bootstrap.
+#[derive(Clone)]
 pub struct Environment {
     pub(crate) paths: Weak<crate::foundation::Paths>,
     pub(crate) file: PathBuf,
@@ -27,13 +28,13 @@ impl<K: Into<String>, V: Into<OsString>> FromIterator<(K, V)> for Environment {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct EnvironmentOptions {
     pub(crate) source: EnvironmentSource,
     pub(crate) overrides: HashMap<String, OsString>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) enum EnvironmentSource {
     #[default]
     Inherited,
@@ -51,7 +52,7 @@ impl Environment {
                     .get("APP_STORAGE_PATH")
                     .map_or_else(|| base.join("storage"), PathBuf::from)
             },
-            |paths| paths.storage_path(""),
+            |paths| paths.storage_path_for(self, ""),
         );
         crate::foundation::paths::join(&root, path)
     }

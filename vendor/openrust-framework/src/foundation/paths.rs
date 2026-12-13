@@ -38,22 +38,34 @@ impl Paths {
             .state
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let override_path = state
+        let configured = match &state.environment {
+            Some(environment) => environment.values.get("APP_STORAGE_PATH"),
+            None => self.initial_storage.as_ref(),
+        };
+        self.storage_path_from(&state, configured, path)
+    }
+
+    pub(crate) fn storage_path_for(&self, environment: &Environment, path: &str) -> PathBuf {
+        let state = self
+            .state
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.storage_path_from(&state, environment.values.get("APP_STORAGE_PATH"), path)
+    }
+
+    fn storage_path_from(
+        &self,
+        state: &State,
+        configured: Option<&OsString>,
+        path: &str,
+    ) -> PathBuf {
+        let base = state
             .storage_path
             .as_ref()
-            .filter(|value| !value.as_os_str().is_empty() && value.as_os_str() != "0");
-        let base = match override_path {
-            Some(path) => path.clone(),
-            None => {
-                let value = match &state.environment {
-                    Some(environment) => environment.values.get("APP_STORAGE_PATH"),
-                    None => self.initial_storage.as_ref(),
-                };
-                value
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| self.base.join("storage"))
-            }
-        };
+            .filter(|value| !value.as_os_str().is_empty() && value.as_os_str() != "0")
+            .cloned()
+            .or_else(|| configured.map(PathBuf::from))
+            .unwrap_or_else(|| self.base.join("storage"));
         join(&base, path)
     }
 

@@ -42,9 +42,9 @@ pub fn decrypt_token(payload: &str) -> Result<Vec<u8>, DecryptException> {
 
 ### The application's encrypter {#application-encrypter}
 
-Use `app.encrypter()?` to get a shared handle to the same encrypter used by HTTP requests and Artisan commands. When creating the application yourself, call `app.boot().await?` before accessing the encrypter.
+Use `app.encrypter()?` after creating the application to read the keys from its initial configuration. A subsequent boot with the same environment selection reuses that configuration. After boot, the accessor resolves the encrypter shared by HTTP requests and Artisan commands, including any configuration set by a provider. Artisan's explicit `--env` selection loads its own configuration.
 
-The accessor returns `openrust::encryption::KeyError` for missing keys, invalid Base64, incorrect key lengths, invalid previous keys, unsupported ciphers, and service resolution failures. `InvalidPreviousKey` gives the key's position in `APP_PREVIOUS_KEYS`, counted from 1. `base64:` keys must use standard Base64 with padding where required.
+The accessor returns `openrust::encryption::KeyError` for missing keys, invalid Base64, incorrect key lengths, invalid previous keys, unsupported ciphers, and configuration or service resolution failures. `InvalidPreviousKey` gives the key's position in `APP_PREVIOUS_KEYS`, counted from 1. `base64:` keys must use standard Base64 with padding where required.
 
 ### The current request's encrypter {#request-encrypter}
 

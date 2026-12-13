@@ -46,6 +46,7 @@ pub enum KeyError {
     UnsupportedCipher(String),
     /// 配置值的类型不符合加密器要求。
     InvalidConfiguration(&'static str),
+    Configuration(crate::config::ConfigError),
     Unavailable(crate::contracts::container::BindingResolutionError),
 }
 
@@ -64,6 +65,7 @@ impl std::fmt::Display for KeyError {
             }
             Self::UnsupportedCipher(_) => f.write_str("应用配置的加密算法不受支持。"),
             Self::InvalidConfiguration(key) => write!(f, "加密配置项 {key} 的类型无效。"),
+            Self::Configuration(_) => f.write_str("无法读取应用加密配置。"),
             Self::Unavailable(_) => f.write_str("应用加密器不可用。"),
         }
     }
@@ -72,6 +74,7 @@ impl std::fmt::Display for KeyError {
 impl std::error::Error for KeyError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
+            Self::Configuration(error) => Some(error),
             Self::Unavailable(error) => Some(error),
             _ => None,
         }
