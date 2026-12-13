@@ -878,6 +878,8 @@ WSL2 Linux x86_64、Rust 1.95.0、框架默认 feature，在构建守卫下执�
 
 WSL2 Linux x86_64 与 Rust 1.95.0 在构建守卫下执行 `cargo test --locked --offline -p openrust-framework --test typed_request_validation --test typed_nested_validation --test request_input`，64 项通过。`Request::json_as` 通过真实 TCP 返回 250 个缺失 UUID 的原始字段路径，合法请求回传提交的 UUID。既有密集数字错误预算、固定序列回退、嵌套验证和请求输入回归通过。三语验证页在 `/` 和 `/docs/` 下通过六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/validation-placeholder-v030`。
 
+实现提交 `c08999c98f7af3dc8969e02487596578b5cd5c72` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ### JSON 转换路径和路由预算
 
 基于 OpenRust `25657db10983f3e03a30d9de8956a6a0921d841b` 对照 `c2e5fa1b` 和 `ac8c82a4`。在既有共享路径缓冲区上直接写入数组下标，退出子节点时恢复父路径。去掉两个字符串转换中间件的固定路径预算，JSON 键预算由请求解析按有效的 `LimitBody` 检查。固定预算原先会在路由提高或关闭预算后拒绝输入。
