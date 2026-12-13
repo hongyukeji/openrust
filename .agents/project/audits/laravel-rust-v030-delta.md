@@ -1557,6 +1557,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 独立骨架二进制编译三语文档中的命令示例，实际 Artisan 进程通过名称、选项、帮助、非法参数退出以及 `&Application` 和 `Section<T>` 注入验收。全仓品牌检查仍报告已有条目，涉及本批文件的三处报告与基点逐行一致。日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/discovery-*-verified.log` 与 `target/tmp/rel-v01-wsl/lr02-route-stack/registrar-discovery-v030-docs-verified.log`。原生 macOS 和发布组合归 REL-V01。
 
+实现及验收提交 `5dd887497138d3d48a759f6f9bbeb380257011e4` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### Inertia 欢迎页
 
 基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)
