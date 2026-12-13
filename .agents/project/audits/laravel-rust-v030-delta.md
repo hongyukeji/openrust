@@ -595,6 +595,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。通过构建守卫编译 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --test error_conversions --test http_observation --no-run`。SQLite 两种驱动 12 项、Docker PostgreSQL 18.7 五项、MySQL 8.4.13 和 MariaDB 11.8.10 各八项通过。SQLite 覆盖前置回调拒绝、占满连接池超时、非法使用参数、原始错误与真实调用行号。29 项通用错误转换和一项真实 TCP HTTP 验证通过。HTTP 调试响应包含查询构造行号和源文件，并隐藏绑定值。三语站点构建及两个部署路径的 12 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-error-location-v030-`。
 
+实现及验收提交 `c5dea2b3ad607cc8a5774b42f33b540d1079a8fc` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
