@@ -587,6 +587,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --no-run`。SQLite 两种驱动 12 项、Docker PostgreSQL 18.7 五项、MySQL 8.4.13 与 MariaDB 11.8.10 各八项实际通过。应用监听器验证事务游标提前释放后可以查询。两种服务器通过存储过程验证剩余结果集清理、连接 ID 一致、服务器错误 1644 及清理失败后继续并提交原事务。实际终止数据库连接验证首响应之前重试、首行之后返回原始断线且事件只记录一次，以及活动事务断线后禁止继续查询。三语文档构建及两种部署路径的六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/mysql-resume-cursor-v030-`。
 
+实现及验收提交 `def2f44c7c00d58d81c41c4e7fb734579b63d6a3` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
