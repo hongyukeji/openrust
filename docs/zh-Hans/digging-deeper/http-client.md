@@ -202,6 +202,8 @@ let response = Http::with_user_agent("OpenRust/1.0")?.get(url).await?;
 let response = Http::without_verifying()?.get(test_https_url).await?;
 ```
 
+TLS 默认通过 rustls 使用 AWS-LC。TLS 1.3 优先协商混合组 `X25519MLKEM768`。服务端仅提供经典组时可协商 `X25519`。应用可以在创建 HTTP 客户端前安装自己的 rustls 提供方。
+
 TLS 校验默认开启。`without_verifying()` 仅为当前构建的请求关闭证书链与主机名校验，不更改共享 Factory 或之后的默认请求；它也可与 `connect_timeout` 组合。该入口用于显式接受未受信任证书的受控端点。当前传输未集成 NTLM 认证握手，尚未提供 `withNtlmAuth`；它不能由 Basic、Digest 或直接拼接 Authorization 头替代。
 
 ## Multipart 字段值

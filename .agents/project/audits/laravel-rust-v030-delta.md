@@ -610,7 +610,7 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 | 提交 | 上游主题 | 状态 | 本地核对 |
 | --- | --- | --- | --- |
 | [`463d7c7c`](https://github.com/laravel/rust-framework/commit/463d7c7c89c3a5b5b49f8ed4e00b67b6271208a1) | Accept brackets in a URL's query, as Laravel does (#958) | HTTP 定向已验收 | [URL 校验的查询方括号](#url-校验的查询方括号)覆盖经典规则、声明式输入及字符串助手。 |
-| [`c5f3f187`](https://github.com/laravel/rust-framework/commit/c5f3f187d67bc3ae7c72a6de720a04222b854aa0) | Use aws-lc-rs for TLS so connections prefer post-quantum key exchange (#1023) | 待核对 |  |
+| [`c5f3f187`](https://github.com/laravel/rust-framework/commit/c5f3f187d67bc3ae7c72a6de720a04222b854aa0) | Use aws-lc-rs for TLS so connections prefer post-quantum key exchange (#1023) | WSL2 定向已验收 | [出站 TLS 密钥交换](#出站-tls-密钥交换)。托管 AWS、SQL Server 与最终制品仍待实测。 |
 | [`036f0ce9`](https://github.com/laravel/rust-framework/commit/036f0ce912beb838be9a4eeb7cb818bcd80f89bb) | Read a JSON null at a MySQL path as NULL (#985) | 已定向验收 | [MySQL 与 MariaDB 的 JSON 路径空值](#mysql-与-mariadb-的-json-路径空值)。 |
 | [`30cb7ff4`](https://github.com/laravel/rust-framework/commit/30cb7ff44291613bbb81ffa0123633b8927b9d00) | Ignore cross-origin referrers in Inertia::back() (#1012) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
 | [`0c56f955`](https://github.com/laravel/rust-framework/commit/0c56f9558006056585a39312b091346365095e14) | Log sent files with their status instead of 499 (#1014) | WSL2 定向已验收 | [响应传输访问日志](#响应传输访问日志)覆盖文件、范围、HEAD、分块、正文出错和提前取消。 |
@@ -709,6 +709,14 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust --t
 基于 `89597b849`，将 `trust_proxies` 和 `trustedproxy.proxies` 中的 `*`、`**` 定义为仅信任当前连接的代理。通配符优先于同时配置的地址及 CIDR，沿用现有 `REMOTE_ADDR` 的对端匹配机制。客户端地址取最近的非可信转发节点，无转发地址时使用传输对端。对照了 `origin/v0.x` 的 `vendor/openrust/framework/src/http/proxy.rs`。 [固定上游差异](https://github.com/laravel/rust-framework/commit/3d0c025b14871085b1e098b354c0d29e1c98aa46)
 
 WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust -p openrust-framework --test trusted_proxies --test request_facade --test urls -j 2` 通过 25 项。根应用经真实 TCP 验证两种通配符、`Forwarded` 与 `X-Forwarded-For`、无转发头、显式配置优先级、异常响应和 URL 来源。三语站点构建、两种部署路径共 6 项浏览器检查及 Rust 格式检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/proxy-peer-v030-`。最终平台复验归 REL-V01。
+
+### 出站 TLS 密钥交换
+
+基点 `1b52333405b23a611102afc6cd731a92aa36871f`。框架启用 rustls `prefer-post-quantum`。HTTP 客户端、Redis 和原生 MySQL 使用统一的 AWS-LC 默认提供方，原生 PostgreSQL 和 SQLx 兼容连接同样启用 AWS-LC。gRPC 和 SQL Server 的 TLS 入口使用同一进程默认配置。进程级安装尊重应用已安装的提供方。旧 `origin/v0.x` 的 gRPC TLS 入口显式安装 `ring`。 [固定上游实现](https://github.com/laravel/rust-framework/blob/c5f3f187d67bc3ae7c72a6de720a04222b854aa0/crates/core/src/tls.rs)
+
+锁定的 AWS SDK 通过 `aws-smithy-runtime 1.16.4` 的 `default-https-client` 启用 `aws-smithy-http-client 1.5.3` 的 `rustls-aws-lc`，连接器显式选择 `AwsLc`。S3、SQS、SES 和 DynamoDB 沿用该 SDK 连接器，锁定依赖保持一致。AWS SDK 路径的提供方依据锁定构建图及连接器源码确认，托管服务互操作随 REL-V01 核对。 [锁定 SDK 连接器](https://docs.rs/aws-smithy-http-client/1.5.3/src/aws_smithy_http_client/client.rs.html#89-116)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust -p openrust-framework --test http_client_options --test database_sql --test grpc --test redis --no-run`，按入口运行 32 项。真实 HTTPS 验证服务端协商 `X25519MLKEM768` 及仅支持经典组时协商 `X25519`。gRPC 覆盖实际 HTTP 和 Artisan 的双向 TLS、缺少客户端证书及错误证书拒绝。Docker PostgreSQL 18.7 验证原生与 SQLx 双向 TLS，MySQL 8.4.13 验证证书与主机校验并运行独立 Artisan 迁移，Redis 8.12.0 验证受信与不受信 CA 及跨节点重定向。SQLite 18 项通过，修正旧夹具对游标首个成功响应的事件计数。三语 HTTP 客户端页通过两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/aws-lc-tls-v030-`。
 
 ### Laravel Cloud 默认主机策略
 

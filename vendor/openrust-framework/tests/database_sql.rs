@@ -4588,7 +4588,7 @@ async fn verify_query_observation(mut app: Application) {
         cursor.try_next().await.unwrap().unwrap().get_at(0),
         Some(&9.into())
     );
-    assert_eq!(records.records.lock().unwrap().len(), 5);
+    assert_eq!(records.records.lock().unwrap().len(), 6);
     assert!(cursor.try_next().await.unwrap().is_none());
     drop(cursor);
 

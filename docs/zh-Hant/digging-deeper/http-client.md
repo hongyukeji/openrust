@@ -202,6 +202,8 @@ let response = Http::with_user_agent("OpenRust/1.0")?.get(url).await?;
 let response = Http::without_verifying()?.get(test_https_url).await?;
 ```
 
+TLS 預設透過 rustls 使用 AWS-LC。TLS 1.3 優先協商混合群組 `X25519MLKEM768`。伺服器僅提供傳統群組時可協商 `X25519`。應用程式可以在建立 HTTP 用戶端前安裝自己的 rustls 提供者。
+
 TLS 驗證預設開啟。`without_verifying()` 僅為目前建構的請求關閉憑證鏈與主機名稱驗證，不變更共享 Factory 或之後的預設請求；也可與 `connect_timeout` 組合。此入口用於明確接受不受信任憑證的受控端點。目前傳輸未整合 NTLM 驗證交握，尚未提供 `withNtlmAuth`；不能以 Basic、Digest 或直接組合 Authorization 標頭取代。
 
 ## Multipart 欄位值

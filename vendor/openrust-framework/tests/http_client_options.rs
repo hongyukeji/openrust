@@ -132,15 +132,22 @@ async fn certificate_verification_is_disabled_only_for_the_selected_request() {
         .collect::<Result<Vec<_>, _>>()
         .unwrap();
     let key = PrivateKeyDer::from_pem_file(&key).unwrap();
-    let configuration = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .unwrap()
-    .with_no_client_auth()
-    .with_single_cert(certificates, key)
-    .unwrap();
-    let configuration = Arc::new(configuration);
+    let server_config = |provider| {
+        Arc::new(
+            rustls::ServerConfig::builder_with_provider(Arc::new(provider))
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(certificates.clone(), key.clone_key())
+                .unwrap(),
+        )
+    };
+    let hybrid = server_config(rustls::crypto::aws_lc_rs::default_provider());
+    let mut classical = rustls::crypto::aws_lc_rs::default_provider();
+    classical
+        .kx_groups
+        .retain(|group| group.name() == rustls::NamedGroup::X25519);
+    let classical = server_config(classical);
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let url = format!("https://{address}/");
@@ -148,11 +155,13 @@ async fn certificate_verification_is_disabled_only_for_the_selected_request() {
     let server = std::thread::spawn(move || {
         let mut successes = 0;
         let mut verified_sni = 0;
+        let mut negotiated = Vec::new();
         for _ in 0..8 {
             let (tcp, _) = listener.accept().unwrap();
             tcp.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
             tcp.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
-            let connection = rustls::ServerConnection::new(configuration.clone()).unwrap();
+            let config = if successes == 0 { &hybrid } else { &classical };
+            let connection = rustls::ServerConnection::new(config.clone()).unwrap();
             let mut stream = rustls::StreamOwned::new(connection, tcp);
             let mut request = Vec::new();
             let mut chunk = [0u8; 1024];
@@ -162,6 +171,7 @@ async fn certificate_verification_is_disabled_only_for_the_selected_request() {
                     Ok(length) => request.extend_from_slice(&chunk[..length]),
                 }
                 if request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    negotiated.push(stream.conn.negotiated_key_exchange_group().unwrap().name());
                     stream
                         .write_all(
                             b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
@@ -175,7 +185,7 @@ async fn certificate_verification_is_disabled_only_for_the_selected_request() {
                 }
             }
         }
-        (successes, verified_sni)
+        (successes, verified_sni, negotiated)
     });
     let factory = Factory::new().unwrap();
     assert!(matches!(
@@ -258,7 +268,17 @@ async fn certificate_verification_is_disabled_only_for_the_selected_request() {
             .as_ref(),
         b"ok"
     );
-    assert_eq!(server.join().unwrap(), (4, 1));
+    let (successes, verified_sni, negotiated) = server.join().unwrap();
+    assert_eq!((successes, verified_sni), (4, 1));
+    assert_eq!(
+        negotiated,
+        [
+            rustls::NamedGroup::X25519MLKEM768,
+            rustls::NamedGroup::X25519,
+            rustls::NamedGroup::X25519,
+            rustls::NamedGroup::X25519,
+        ]
+    );
 }
 
 #[tokio::test]

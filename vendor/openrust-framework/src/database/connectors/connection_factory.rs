@@ -541,9 +541,7 @@ fn sql_server(
     if !ca.is_empty() {
         config.trust_cert_ca(root.join(ca).to_str().ok_or_else(|| invalid("ssl_ca"))?);
     }
-    if rustls::crypto::CryptoProvider::get_default().is_none() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    }
+    crate::tls::install_crypto_provider();
     Ok((
         database.into(),
         Pool::SqlServer(super::super::sql_server::Pool::new(config, max, timeout)),
@@ -1268,11 +1266,9 @@ fn mysql_connect_options(config: &Options, root: &Path) -> DatabaseResult<MySqlC
     if !socket.is_empty() {
         options = options.socket(root.join(socket));
     }
-    if matches!(ssl_mode, MySqlSslMode::VerifyCa)
-        && rustls::crypto::CryptoProvider::get_default().is_none()
-    {
-        // SQLx's CA-only verifier uses the process provider. Choose the same backend as SQLx.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+    if matches!(ssl_mode, MySqlSslMode::VerifyCa) {
+        // SQLx 的 CA 校验读取进程级提供方。
+        crate::tls::install_crypto_provider();
     }
     Ok(options)
 }

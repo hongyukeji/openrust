@@ -254,6 +254,7 @@ pub(super) fn build_client_with_socket(
 }
 
 fn client_builder(connect_timeout: Duration, verify_tls: bool) -> reqwest::ClientBuilder {
+    crate::tls::install_crypto_provider();
     reqwest::Client::builder()
         .connect_timeout(connect_timeout)
         .tls_danger_accept_invalid_certs(!verify_tls)

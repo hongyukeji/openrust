@@ -124,9 +124,7 @@ impl Runner {
         let mut server = Server::builder();
         let tls = credentials.is_some();
         if let Some(credentials) = credentials {
-            if rustls::crypto::CryptoProvider::get_default().is_none() {
-                let _ = rustls::crypto::ring::default_provider().install_default();
-            }
+            crate::tls::install_crypto_provider();
             server = server.tls_config(credentials)?;
         }
         let listener = if host.matches(':').count() == 1 || host.contains("]:") {

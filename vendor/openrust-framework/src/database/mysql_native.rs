@@ -90,9 +90,7 @@ pub(super) async fn connect(
     options: mysql_async::Opts,
     ssl_mode: MySqlSslMode,
 ) -> mysql_async::Result<Conn> {
-    if rustls::crypto::CryptoProvider::get_default().is_none() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    }
+    crate::tls::install_crypto_provider();
     if matches!(ssl_mode, MySqlSslMode::Preferred) {
         match Conn::new(options.clone()).await {
             Err(mysql_async::Error::Driver(DriverError::NoClientSslFlagFromServer)) => {

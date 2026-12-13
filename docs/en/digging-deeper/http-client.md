@@ -202,6 +202,8 @@ let response = Http::with_user_agent("OpenRust/1.0")?.get(url).await?;
 let response = Http::without_verifying()?.get(test_https_url).await?;
 ```
 
+The default TLS provider is AWS-LC through rustls. For TLS 1.3, the client prefers the hybrid `X25519MLKEM768` group and can negotiate `X25519` with servers that offer only the classical group. An application can install its own rustls provider before creating the HTTP client.
+
 TLS verification is enabled by default. `without_verifying()` disables certificate-chain and hostname checks only for the request being built; it does not change the shared Factory or later default requests. It also works with `connect_timeout`. Use it for controlled endpoints whose untrusted certificates you explicitly accept. The transport does not implement an NTLM authentication handshake and does not provide `withNtlmAuth`; Basic, Digest or a manually assembled Authorization header cannot substitute for that handshake.
 
 ## Multipart Field Values

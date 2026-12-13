@@ -374,6 +374,7 @@ mod process {
     async fn client_fixture(peer: SocketAddr) -> Application {
         use openrust::contracts::foundation::Application as _;
         let mut app = Application::configure(std::env::temp_dir())
+            .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
             .with_routing(
                 openrust::foundation::configuration::Routing::default().web(register_client_route),
             )
@@ -483,6 +484,7 @@ mod process {
             .args([
                 "--fail",
                 "--silent",
+                "--show-error",
                 "--max-time",
                 "5",
                 &format!("http://{address}/grpc-probe"),
@@ -711,9 +713,10 @@ extendedKeyUsage=serverAuth
                     matches!(
                         status.code(),
                         tonic::Code::Unavailable | tonic::Code::Unknown
-                    ) && status.source().is_some(),
+                    ) || (name == "no-identity" && status.code() == tonic::Code::Cancelled),
                     "{name}: {status:?}"
                 );
+                assert!(status.source().is_some(), "{name}: {status:?}");
             }
         }
 

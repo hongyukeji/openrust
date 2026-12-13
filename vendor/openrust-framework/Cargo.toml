@@ -114,7 +114,7 @@ regex-syntax = "0.8"
 syn = { version = "=2.0.119", default-features = false, features = ["full", "parsing", "extra-traits"] }
 ravif = { version = "=0.13.0", default-features = false }
 redis = { version = "=1.8.0", default-features = false, features = ["cluster-async", "connection-manager", "tokio-rustls-comp"] }
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
+rustls = { version = "0.23", default-features = false, features = ["prefer-post-quantum", "std"] }
 rustls-native-certs = "0.8"
 serde = { version = "1.0", features = ["derive", "rc"] }
 serde-save = "=0.1.1"
@@ -123,9 +123,9 @@ serde_json = { version = "1.0", features = ["float_roundtrip", "preserve_order",
 serde_path_to_error = "0.1"
 serde_urlencoded = "0.7"
 shlex = "2.0.1"
-sqlx = { version = "=0.9.0", default-features = false, features = ["runtime-tokio", "mysql", "postgres", "sqlite-bundled", "tls-rustls-ring", "time", "json", "bigdecimal", "uuid", "ipnet"] }
+sqlx = { version = "=0.9.0", default-features = false, features = ["runtime-tokio", "mysql", "postgres", "sqlite-bundled", "tls-rustls-aws-lc-rs", "time", "json", "bigdecimal", "uuid", "ipnet"] }
 rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "cache", "column_decltype"] }
-mysql_async = { version = "=0.37.1", default-features = false, features = ["minimal-rust", "rustls-tls", "ring"] }
+mysql_async = { version = "=0.37.1", default-features = false, features = ["minimal-rust", "rustls-tls", "aws-lc-rs"] }
 sqlx-core = { version = "=0.9.0", default-features = false }
 subtle = "2.6.1"
 tempfile = "3.27.0"
@@ -134,13 +134,13 @@ url = { version = "2.5.8", features = ["serde"] }
 tokio = { version = "1.54.1", features = ["fs", "io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
 tokio-stream = { version = "0.1", features = ["net"] }
 tokio-postgres = { version = "=0.7.18", default-features = false, features = ["runtime", "with-serde_json-1", "with-time-0_3", "with-uuid-1"] }
-tokio-postgres-rustls = { version = "=0.14.0", default-features = false, features = ["ring"] }
+tokio-postgres-rustls = { version = "=0.14.0", default-features = false, features = ["aws-lc-rs"] }
 tiberius = { version = "=0.13.0", default-features = false, features = ["tds73", "time", "rustls"] }
 tokio-util = { version = "0.7.20", features = ["compat", "io", "rt"] }
 tower = { version = "0.5.3", features = ["util"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 
-tonic = { version = "~0.14.6", default-features = false, features = ["channel", "codegen", "router", "server", "tls-ring"] }
+tonic = { version = "~0.14.6", default-features = false, features = ["channel", "codegen", "router", "server", "tls-aws-lc"] }
 
 bigdecimal = "=0.4.11"
 time = { version = "0.3", features = ["formatting", "parsing", "large-dates", "macros"] }
