@@ -142,6 +142,8 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 ### 内置 MiniJinja 的模板上下文与助手
 
+- 实现与验收提交 `12c1998706745955999828ba132ad1a39b65d28b` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `e50bca48669d8cedefcf427fb99fcfac12a9f7ed`。内置 HTML 引擎使用与自定义引擎共用的 `Template`，支持应用和请求数据、可信 HTML、显式旧输入、请求会话、具名块及邮件转义模式。接入 `url`、`vendor_asset`、`vite`、`vite_react_refresh`、`csp_nonce`、`head`、`session`、`csrf_token`、`csrf_field`、`old` 和 `error`，保留既有 `route` 的原生处理器索引。模板解析和执行错误附带文件与行号。内置引擎的日期、JavaScript、属性助手及环境缓存仍待对照。 [固定上游 MiniJinja](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/view/jinja.rs)
 
 - WSL2 Linux x86_64、Rust 1.95.0 经构建守卫运行 `cargo test --locked --offline --no-default-features --features minijinja --no-fail-fast -p openrust-framework --test package_assets --test view_render_html`，9 项通过。关闭 `minijinja` 后运行 `package_assets`、`view_finder`、`view_render_html`，13 项通过。HTTP 内核实测会话及无会话的失败分支、CSRF 字段、两类旧输入、默认和具名错误包、可信标记、具名块、Vite 与 Head 助手，以及 HTML 和纯文本邮件的转义差异。关闭 feature 后通过真实 Axum 请求复验普通 HTML 原文。三语站点构建及双前缀的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/jinja-context-enabled-final.log`、同目录的 `jinja-context-disabled-final.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/jinja-context-v030-docs.log`。
