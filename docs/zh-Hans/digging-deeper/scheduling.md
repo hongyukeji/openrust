@@ -77,6 +77,18 @@ schedule.job(SendDigest { account_id: 42 })
 
 用 `cron` 设置五字段表达式，用 `daily_at` 设置每日的本地时间，用 `every_minute` 或 `every_ten_seconds` 等子分钟频率运行重复任务。调度时区依次取 `app.schedule_timezone`、`app.timezone`、UTC。用 `timezone` 覆盖单个任务的时区。用 `environments`、`when` 和 `skip` 限制执行条件。夏令时切换时，同一本地时间可能出现两次，也可能被跳过。
 
+### 异步调度条件
+
+`when` 的条件返回 `true` 时允许执行任务，`skip` 的条件返回 `true` 时跳过任务。两者接收返回 `bool` 或 `openrust::Result<bool>` 的异步谓词，并从应用解析 `Inject<T>` 和 `Section<T>`。调度器依次检查时间窗口、`when` 和 `skip`。条件错误会在任务启动前报告失败，调度器继续处理其他任务。
+
+```rust
+schedule.command("reports:daily")
+    .when(|| async { true })
+    .skip(|| async { false });
+```
+
+接收 `&Application` 的同步条件用 `when_app` 或 `skip_app`。
+
 用 `between("23:00", "04:00")` 限制任务在包含端点的 UTC 时间窗口内运行，用 `unless_between("23:00", "04:00")` 跳过窗口内的运行。窗口可以跨午夜，以 `schedule:run` 启动时的分钟为准，子分钟重复执行也沿用该分钟。调度组内条件累积。无效的窗口时间会导致 Artisan 调度注册失败。
 
 使用 `every_two_minutes()` 至 `every_thirty_minutes()`、`hourly()`、`hourly_at(15)` 或 `every_two_hours()` 至 `every_six_hours()` 设置常用分钟和小时频率。`weekdays()`、`weekends()`、`sundays()` 至 `saturdays()` 可与这些频率及子分钟重复执行组合。例如 `weekdays().hourly_at(15)` 在工作日的每小时第 15 分钟运行。这些频率和星期方法也可作为调度组属性。

@@ -19,6 +19,114 @@ use serde_json::{Value, json};
 type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
+async fn typed_filters_order_injection_and_failures_in_artisan() -> TestResult {
+    use std::sync::{Arc, Mutex};
+
+    use openrust::{
+        config::{ConfigSection, Section},
+        container::Inject,
+    };
+
+    #[derive(serde::Deserialize)]
+    struct AppSettings {
+        schedule_timezone: String,
+    }
+    impl ConfigSection for AppSettings {
+        const KEY: &'static str = "app";
+    }
+
+    #[derive(Default)]
+    struct Calls(Mutex<Vec<&'static str>>);
+
+    async fn admit(calls: Inject<Calls>, config: Section<AppSettings>) -> bool {
+        calls.0.lock().unwrap().push("when");
+        config.schedule_timezone == "Asia/Tokyo"
+    }
+    async fn decline(calls: Inject<Calls>) -> openrust::Result<bool> {
+        calls.0.lock().unwrap().push("skip");
+        Ok(true)
+    }
+    async fn fail_filter() -> openrust::Result<bool> {
+        Err(openrust::fail("filter rejected"))
+    }
+    async fn panic_filter() -> bool {
+        panic!("filter panicked");
+    }
+    async fn no_run() {
+        panic!("excluded task ran");
+    }
+    async fn run(calls: Inject<Calls>) {
+        calls.0.lock().unwrap().push("ran");
+    }
+
+    let calls = Arc::new(Calls::default());
+    let bound_calls = calls.clone();
+    let mut app = TestApp::create(|builder| {
+        configure(builder)
+            .with_services(move |services| {
+                services.instance_as(bound_calls);
+            })
+            .with_schedule_fallible(|schedule| {
+                schedule.skip(decline).when(admit).group(|group| {
+                    group.call(no_run).name("group excluded");
+                    Ok(())
+                })?;
+                schedule
+                    .call(no_run)
+                    .name("window excluded")
+                    .between("01:00", "02:00")
+                    .when(panic_filter);
+                schedule
+                    .call(no_run)
+                    .name("condition error")
+                    .when(fail_filter);
+                schedule
+                    .call(no_run)
+                    .name("predicate panic")
+                    .skip(panic_filter);
+                schedule
+                    .call(no_run)
+                    .name("short circuit")
+                    .when(|| async { false })
+                    .skip(panic_filter);
+                schedule
+                    .call(run)
+                    .name("continued")
+                    .skip(|| async { false });
+                Ok(())
+            })
+    })?;
+    app.travel_to(date("2024-01-01T00:30:00Z"));
+    let result = app.artisan(["schedule:run"]).await;
+    result.assert_successful();
+    assert!(
+        result
+            .stderr
+            .contains("Scheduled task 'condition error' failed: filter rejected"),
+        "{}",
+        result.stderr
+    );
+    assert!(
+        result
+            .stderr
+            .contains("Scheduled task 'predicate panic' failed:")
+    );
+    assert!(result.stderr.contains("filter panicked"));
+    assert!(!result.stderr.contains("excluded task ran"));
+    assert_eq!(*calls.0.lock().unwrap(), ["when", "skip", "ran"]);
+
+    let mut missing = TestApp::create(|builder| {
+        configure(builder).with_schedule(|schedule, _| {
+            schedule.call(no_run).when(admit);
+        })
+    })?;
+    let rejected = missing.artisan(["schedule:list", "--json"]).await;
+    assert_ne!(rejected.status, 0);
+    assert!(rejected.stderr.contains("::Calls"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn scheduled_command_line_and_literal_arguments_reach_artisan() -> TestResult {
     use openrust::console::AsyncCommandCallback;
 
@@ -595,7 +703,7 @@ async fn console_span_subscriber_fixture() -> TestResult {
             schedule
                 .call_with_output(|_, _| Box::pin(async { panic!("跳过的任务不应执行") }))
                 .name("skipped task")
-                .when(|_| false);
+                .when_app(|_| false);
             Ok(())
         })
     }

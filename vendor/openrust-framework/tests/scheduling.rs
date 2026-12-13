@@ -434,7 +434,7 @@ fn routes() -> Result<(), ConsoleError> {
                     })
                 })
                 .name("filtered task")
-                .skip(|_| true);
+                .skip_app(|_| true);
             schedule
                 .exec(std::env::current_exe().map_err(console_error)?)
                 .args([
@@ -516,7 +516,7 @@ fn routes() -> Result<(), ConsoleError> {
             schedule
                 .exec("fixture-executable-that-does-not-exist")
                 .name("spawn-error");
-            group_task(schedule, "filtered").skip(|_| true);
+            group_task(schedule, "filtered").skip_app(|_| true);
             group_task(schedule, "listener-error");
             group_task(schedule, "last");
             return Ok(());
@@ -554,7 +554,7 @@ fn routes() -> Result<(), ConsoleError> {
                             assert_eq!(event.attributes()["team"], json!(["outer", "inner"]));
                             Ok(())
                         })?;
-                    schedule.skip(|_| true);
+                    schedule.skip_app(|_| true);
                     group_task(schedule, "filtered");
                     schedule.daily_at("18:00")?;
                     group_task(schedule, "one-shot");
@@ -670,7 +670,7 @@ fn routes() -> Result<(), ConsoleError> {
                 })
             })
             .name("shared")
-            .when(|_| true);
+            .when_app(|_| true);
         match std::env::var("SCHEDULING_PROFILE").unwrap().as_str() {
             "overlap" => {
                 use openrust::time::ToSpan;

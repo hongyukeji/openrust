@@ -1599,6 +1599,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offl
 
 实现及验收提交 `b3a52345d2260419151b2e8acb52cdbb1a592579` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 类型化调度过滤条件
+
+以 `97b1384b5db5b22ae28a61b20fc4b2218912ba78` 为基点。固定上游的 `when`、`skip` 接收可注入的异步谓词，返回 `bool` 或应用 `Result<bool>`。现有接收 `&Application` 的同步谓词迁移至 `when_app`、`skip_app`。类型化条件沿用调度回调的依赖解析及启动校验。在窗口校验后先执行 `when`，再执行 `skip`。 [固定上游调度过滤条件](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/task.rs#L303)
+
+WSL2 Linux x86_64、Rust 1.95.0。在构建守卫下运行 `cargo test --locked --offline -p openrust -p openrust-framework -p openrust-telescope --test schedule_clock --test scheduling --test provider`，70 项通过。回归覆盖任务和调度组的注入条件、时间窗口、条件短路、缺少服务时登记失败，以及条件报错或 panic 后继续运行其他任务。独立骨架的 `artisan schedule:list --json` 与 `artisan schedule:run` 验证配置注入、跳过动作和失败报告，后续任务写出完成标记。Docker Redis 调度协调和 Telescope 消费者、三语站点内容和两种部署前缀的 12 项浏览器检查均已通过。日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/schedule-filter-*.log` 与 `target/tmp/rel-v01-wsl/lr02-route-stack/schedule-filter-v030-docs.log`。
+
 ### Inertia 欢迎页
 
 基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)

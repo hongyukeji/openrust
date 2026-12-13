@@ -28,6 +28,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 需要沿用进程内 Artisan 调度时，改用 `schedule.command_args(name, args)`。用 `schedule.command(line).args(args)` 调度命令，测试环境之外会启动独立进程。将 `schedule.exec(program, args)` 改为 `schedule.exec(program).args(args)`。
 
+已有接收 `&Application` 的同步调度条件改用 `when_app` 和 `skip_app`。`when` 和 `skip` 现在接收异步谓词。
+
 手工构造的载荷从 `schedule.job(payload, queue, connection)` 迁移到 `schedule.job_payload(payload, queue, connection)`。类型化任务用 `schedule.job(job)`，需要覆盖路由时链式调用 `on_queue` 或 `on_connection`。
 
 部署前，将 `APP_URL` 设置为公开 URL。默认主机策略接受该 URL 的主机及其子域。应用服务于其他域名时，请配置 `trust_hosts`，并通过 HTTP 验证反向代理和健康检查使用的主机名。 [可信主机](../the-basics/requests.md#configuring-trusted-hosts)

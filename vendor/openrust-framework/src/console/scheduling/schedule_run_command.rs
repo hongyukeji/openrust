@@ -814,9 +814,25 @@ impl ScheduleRunCommand {
         if let Some(interval) = event.interval {
             entry.next_run = Instant::now() + interval;
         }
-        if !event.filters_pass(app, Timestamp::try_from(time).map_err(error)?) {
-            dispatch_skipped(event).await?;
-            return Ok(false);
+        let minute = Timestamp::try_from(time).map_err(error)?;
+        let admission = crate::errors::panic::catch(false, event.filters_pass(app, minute))
+            .await
+            .unwrap_or_else(|panic| Err(panic.into_error()));
+        match admission {
+            Ok(true) => {}
+            Ok(false) => {
+                dispatch_skipped(event).await?;
+                return Ok(false);
+            }
+            Err(failure) => {
+                if let Err(listener_failure) =
+                    report_task_failure(app, output, event, Arc::new(console_error(failure)), None)
+                        .await
+                {
+                    let _ = app.report(&listener_failure).await;
+                }
+                return Ok(true);
+            }
         }
         if let Some(election) = election.filter(|_| event.one_server) {
             if entry.election.is_none() {
@@ -871,20 +887,7 @@ impl ScheduleRunCommand {
             Err(exception) => Some(Arc::new(exception)),
         };
         if let Some(error) = failure {
-            Events::dispatch(ScheduledTaskFailed {
-                task: event.clone(),
-                exception: error.clone(),
-                runtime: Some(runtime),
-            })
-            .await
-            .map_err(super::error)?;
-            writeln!(
-                output.stderr,
-                "Scheduled task '{}' failed: {error}",
-                event.get_summary_for_display()
-            )
-            .expect("writing to a String");
-            let _ = app.report(error.as_ref()).await;
+            report_task_failure(app, output, event, error, Some(runtime)).await?;
         }
         release?;
         Ok(true)
@@ -1501,6 +1504,29 @@ fn parse_timezone(zone: Option<serde_json::Value>) -> Result<TimeZone, ConsoleEr
         )
         .map_err(error),
     }
+}
+
+async fn report_task_failure(
+    app: &Application,
+    output: &mut Output,
+    event: &Arc<Event>,
+    failure: Arc<dyn Error + Send + Sync>,
+    runtime: Option<Duration>,
+) -> Result<(), ConsoleError> {
+    let dispatched = Events::dispatch(ScheduledTaskFailed {
+        task: event.clone(),
+        exception: failure.clone(),
+        runtime,
+    })
+    .await;
+    writeln!(
+        output.stderr,
+        "Scheduled task '{}' failed: {failure}",
+        event.get_summary_for_display()
+    )
+    .expect("writing to a String");
+    let _ = app.report(failure.as_ref()).await;
+    dispatched.map(|_| ()).map_err(error)
 }
 
 async fn dispatch_skipped(event: &Arc<Event>) -> Result<(), ConsoleError> {

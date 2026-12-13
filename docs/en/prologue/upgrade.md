@@ -28,6 +28,8 @@ Scheduling hooks that take the application and console output move to `before_io
 
 Use `schedule.command_args(name, args)` to retain the previous in-process scheduled Artisan call. Use `schedule.command(line).args(args)` for a scheduled command that runs in its own process outside the testing environment. Replace `schedule.exec(program, args)` with `schedule.exec(program).args(args)`.
 
+Synchronous scheduler predicates that take `&Application` move from `when` and `skip` to `when_app` and `skip_app`. The `when` and `skip` methods now accept async predicates.
+
 Replace `schedule.job(payload, queue, connection)` with `schedule.job_payload(payload, queue, connection)` for a manually constructed payload. Typed jobs use `schedule.job(job)` and chain `on_queue` or `on_connection` when needed.
 
 Before deploying, set `APP_URL` to the public URL. The default host policy accepts its host and subdomains. For other domains served by your application, configure `trust_hosts` and verify the proxy and health-check hostnames over HTTP. [Trusted hosts](../the-basics/requests.md#configuring-trusted-hosts)

@@ -77,6 +77,18 @@ schedule.job(SendDigest { account_id: 42 })
 
 用 `cron` 設定五欄位運算式，用 `daily_at` 設定每日的本地時間，用 `every_minute` 或 `every_ten_seconds` 等子分鐘頻率執行重複任務。排程時區依序取 `app.schedule_timezone`、`app.timezone`、UTC。用 `timezone` 覆寫單個任務的時區。用 `environments`、`when` 和 `skip` 限制執行條件。日光節約時間切換時，同一本地時間可能出現兩次，也可能被跳過。
 
+### 非同步排程條件
+
+`when` 的條件傳回 `true` 時允許執行任務，`skip` 的條件傳回 `true` 時略過任務。兩者接收傳回 `bool` 或 `openrust::Result<bool>` 的非同步述詞，並從應用程式解析 `Inject<T>` 和 `Section<T>`。排程器依序檢查時間窗口、`when` 和 `skip`。條件發生錯誤時，排程器會在任務啟動前回報失敗，並繼續處理其他任務。
+
+```rust
+schedule.command("reports:daily")
+    .when(|| async { true })
+    .skip(|| async { false });
+```
+
+接收 `&Application` 的同步條件使用 `when_app` 或 `skip_app`。
+
 用 `between("23:00", "04:00")` 限制任務在包含端點的 UTC 時間視窗內執行，用 `unless_between("23:00", "04:00")` 跳過視窗內的執行。視窗可以跨午夜，以 `schedule:run` 啟動時的分鐘為準，子分鐘重複執行也沿用該分鐘。排程群組內條件累積。無效的視窗時間會導致 Artisan 排程註冊失敗。
 
 使用 `every_two_minutes()` 至 `every_thirty_minutes()`、`hourly()`、`hourly_at(15)` 或 `every_two_hours()` 至 `every_six_hours()` 設定常用分鐘與小時頻率。`weekdays()`、`weekends()`、`sundays()` 至 `saturdays()` 可與這些頻率及子分鐘重複執行組合。例如 `weekdays().hourly_at(15)` 在工作日的每小時第 15 分鐘執行。這些頻率與星期方法也可作為排程群組屬性。

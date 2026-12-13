@@ -19,7 +19,11 @@ use crate::{
     queue::DispatchOptions,
 };
 
-use super::{TaskResult, scheduled_job::ScheduledJob};
+use super::{
+    FilterResult, TaskResult,
+    filter::{Predicate, boxed_filter},
+    scheduled_job::ScheduledJob,
+};
 
 /// 将调度重叠锁的租期转换为精确时长。
 pub trait IntoOverlapDuration {
@@ -108,8 +112,6 @@ enum AfterHook {
     },
 }
 
-type Condition = dyn Fn(&Application) -> bool + Send + Sync;
-
 struct TimeWindow {
     start: Time,
     end: Time,
@@ -161,7 +163,8 @@ pub struct Event {
     windows: Vec<TimeWindow>,
     pub(super) invalid_configuration: Option<ConsoleError>,
     pub(super) dependency_checks: Vec<DependencyCheck>,
-    filters: Vec<Box<Condition>>,
+    filters: Vec<Arc<Predicate>>,
+    skips: Vec<Arc<Predicate>>,
     attributes: Map<String, Value>,
     before_hooks: Vec<Arc<Callback>>,
     after_hooks: Vec<(HookKind, AfterHook)>,
@@ -189,6 +192,7 @@ impl Event {
             invalid_configuration: None,
             dependency_checks: Vec::new(),
             filters: Vec::new(),
+            skips: Vec::new(),
             attributes: Map::new(),
             before_hooks: Vec::new(),
             after_hooks: Vec::new(),
@@ -947,11 +951,46 @@ impl Event {
         self.even_when_paused
     }
 
-    pub fn when(
+    pub fn when<H, Args>(&mut self, condition: H) -> &mut Self
+    where
+        H: TypedCallback<Args>,
+        H::Output: FilterResult,
+    {
+        self.add_filter(boxed_filter(condition), H::missing_dependency, false)
+    }
+
+    pub fn skip<H, Args>(&mut self, condition: H) -> &mut Self
+    where
+        H: TypedCallback<Args>,
+        H::Output: FilterResult,
+    {
+        self.add_filter(boxed_filter(condition), H::missing_dependency, true)
+    }
+
+    pub(super) fn add_filter(
+        &mut self,
+        condition: Arc<Predicate>,
+        check: DependencyCheck,
+        skip: bool,
+    ) -> &mut Self {
+        self.dependency_checks.push(check);
+        if skip {
+            self.skips.push(condition);
+        } else {
+            self.filters.push(condition);
+        }
+        self
+    }
+
+    /// 使用接收应用引用的同步条件。
+    pub fn when_app(
         &mut self,
         condition: impl Fn(&Application) -> bool + Send + Sync + 'static,
     ) -> &mut Self {
-        self.filters.push(Box::new(condition));
+        self.filters.push(Arc::new(move |app| {
+            let met = condition(app);
+            Box::pin(std::future::ready(Ok(met)))
+        }));
         self
     }
 
@@ -973,11 +1012,11 @@ impl Event {
         self
     }
 
-    pub fn skip(
+    pub fn skip_app(
         &mut self,
         condition: impl Fn(&Application) -> bool + Send + Sync + 'static,
     ) -> &mut Self {
-        self.when(move |app| !condition(app))
+        self.when_app(move |app| !condition(app))
     }
 
     pub fn with_attributes(
@@ -1077,11 +1116,27 @@ impl Event {
         self.environments.is_empty() || self.environments.iter().any(|name| name == environment)
     }
 
-    pub(super) fn filters_pass(&self, app: &Application, minute: Timestamp) -> bool {
+    pub(super) async fn filters_pass(
+        &self,
+        app: &Application,
+        minute: Timestamp,
+    ) -> crate::Result<bool> {
         let utc = minute.to_zoned(TimeZone::UTC).time();
         let minute = jiff::civil::time(utc.hour(), utc.minute(), 0, 0);
-        self.windows.iter().all(|window| window.admits(minute))
-            && self.filters.iter().all(|condition| condition(app))
+        if !self.windows.iter().all(|window| window.admits(minute)) {
+            return Ok(false);
+        }
+        for condition in &self.filters {
+            if !condition(app).await? {
+                return Ok(false);
+            }
+        }
+        for condition in &self.skips {
+            if condition(app).await? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     pub(super) fn command_name(&self) -> String {

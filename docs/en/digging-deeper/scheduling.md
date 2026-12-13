@@ -77,6 +77,18 @@ schedule.job(SendDigest { account_id: 42 })
 
 Use `cron` for a five-field expression, `daily_at` for a daily wall-clock time, and `every_minute` or a sub-minute frequency such as `every_ten_seconds` for repeated tasks. The scheduler uses `app.schedule_timezone`, then `app.timezone`, then UTC. Use `timezone` to override it for one task. `environments`, `when` and `skip` filter execution. At daylight-saving transitions a local time can occur twice or be skipped.
 
+### Async task conditions
+
+Use `when` to run a task when a condition returns `true`. Use `skip` to exclude a task when its condition returns `true`. Both accept async predicates returning `bool` or `openrust::Result<bool>`, and resolve any `Inject<T>` and `Section<T>` arguments from the application. The scheduler checks time windows, then the `when` conditions, then the `skip` conditions. A condition error fails that task before it starts and leaves other tasks eligible to run.
+
+```rust
+schedule.command("reports:daily")
+    .when(|| async { true })
+    .skip(|| async { false });
+```
+
+Use `when_app` and `skip_app` for synchronous conditions taking `&Application`.
+
 Use `between("23:00", "04:00")` to run within an inclusive UTC time window and `unless_between("23:00", "04:00")` to skip it. Windows may cross midnight and use the minute in which `schedule:run` started, including sub-minute repetitions. Conditions accumulate within schedule groups. Invalid window times cause Artisan schedule registration to fail.
 
 Use `every_two_minutes()` through `every_thirty_minutes()`, `hourly()`, `hourly_at(15)`, or `every_two_hours()` through `every_six_hours()` for common minute and hour intervals. The weekday methods `weekdays()`, `weekends()`, and `sundays()` through `saturdays()` compose with these frequencies and with sub-minute repeats. For example, `weekdays().hourly_at(15)` runs at minute 15 on weekdays. The same frequency and weekday methods can be used as schedule group attributes.

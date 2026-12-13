@@ -10,11 +10,12 @@ use crate::{
 };
 
 use super::{
-    CallbackEvent, Event, IntoOverlapDuration, TaskResult,
+    CallbackEvent, Event, FilterResult, IntoOverlapDuration, TaskResult,
     event::{
         Action, Callback, HookKind, box_callback, box_listener, overlap_duration, parse_cron,
         parse_window_time, repeat_interval,
     },
+    filter::boxed_filter,
     pending_event_attributes::PendingEventAttributes,
     scheduled_job::ScheduledJob,
 };
@@ -682,22 +683,44 @@ impl Schedule {
         })
     }
 
-    pub fn when(
+    pub fn when<H, Args>(&mut self, condition: H) -> &mut Self
+    where
+        H: TypedCallback<Args>,
+        H::Output: FilterResult,
+    {
+        let condition = boxed_filter(condition);
+        self.with_pending(move |event| {
+            event.add_filter(condition.clone(), H::missing_dependency, false);
+        })
+    }
+
+    pub fn skip<H, Args>(&mut self, condition: H) -> &mut Self
+    where
+        H: TypedCallback<Args>,
+        H::Output: FilterResult,
+    {
+        let condition = boxed_filter(condition);
+        self.with_pending(move |event| {
+            event.add_filter(condition.clone(), H::missing_dependency, true);
+        })
+    }
+
+    pub fn when_app(
         &mut self,
         condition: impl Fn(&Application) -> bool + Send + Sync + 'static,
     ) -> &mut Self {
         let condition = Arc::new(condition);
         self.with_pending(move |event| {
             let condition = condition.clone();
-            event.when(move |app| condition(app));
+            event.when_app(move |app| condition(app));
         })
     }
 
-    pub fn skip(
+    pub fn skip_app(
         &mut self,
         condition: impl Fn(&Application) -> bool + Send + Sync + 'static,
     ) -> &mut Self {
-        self.when(move |app| !condition(app))
+        self.when_app(move |app| !condition(app))
     }
 
     pub fn between(&mut self, start: impl AsRef<str>, end: impl AsRef<str>) -> &mut Self {
