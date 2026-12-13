@@ -1,6 +1,6 @@
 use openrust::{
     container::Callback,
-    contracts::auth::MustVerifyEmail,
+    contracts::auth::{Authenticatable, MustVerifyEmail},
     database::{DatabaseManager, Value, eloquent::Model},
     testing::TestApp,
 };
@@ -47,8 +47,12 @@ async fn stock_user_keeps_conditional_verification_on_its_named_connection() {
         .get_schema_builder()
         .create("users", |table| {
             table.big_integer("id").primary();
+            table.string("name", 255);
             table.string("email", 255);
             table.timestamp("email_verified_at", None).nullable();
+            table.string("password", 255).nullable();
+            table.remember_token();
+            table.timestamp("created_at", None).nullable();
             table.timestamp("updated_at", None).nullable();
         })
         .await
@@ -57,6 +61,7 @@ async fn stock_user_keeps_conditional_verification_on_its_named_connection() {
         .table("users")
         .insert(&[[
             ("id".into(), Value::Integer(7)),
+            ("name".into(), "Member".into()),
             ("email".into(), "Member@example.test".into()),
         ]
         .into()])
@@ -67,21 +72,15 @@ async fn stock_user_keeps_conditional_verification_on_its_named_connection() {
         .app()
         .call(
             Callback::new(&[], |_| async {
-                let mut user =
-                    models::User::new_instance_on(&connection, Default::default()).unwrap();
-                user.force_fill(
-                    [
-                        (models::User::ID.name().into(), Value::Integer(7)),
-                        (
-                            models::User::EMAIL.name().into(),
-                            "Member@example.test".into(),
-                        ),
-                    ]
-                    .into(),
-                )
-                .unwrap();
-                use openrust::contracts::auth::Authenticatable as _;
+                let users = models::User::query_on(&connection);
+                let key: <models::User as Model>::Key = 7_u64;
+                let mut user = users.find(key).await.unwrap().unwrap();
+                assert!(users.find(99_u64).await.unwrap().is_none());
                 assert_eq!(openrust::auth::Authenticatable::auth_id(&user), 7);
+                assert_eq!(
+                    user.get_email_verification_identifier().unwrap(),
+                    user.get_auth_identifier()
+                );
                 assert_eq!(
                     user.get_auth_attribute("email").unwrap(),
                     Some("Member@example.test".into())

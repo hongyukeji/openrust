@@ -20,7 +20,7 @@ use openrust::{
 #[derive(openrust::auth::Authenticatable)]
 #[auth(manual_contract)]
 pub(crate) struct User {
-    pub id: i64,
+    pub id: u64,
     pub name: String,
     pub email: String,
     pub email_verified_at: Option<Timestamp>,

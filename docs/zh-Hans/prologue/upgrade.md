@@ -20,6 +20,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 ## 从 v0.x 源码迁移
 
+应用骨架在 `app/models/user.rs` 中将 `User.id` 声明为 `u64`。采用该模型时，引用其主键的 Rust 参数和字段也使用 `u64`。自定义输入提供的有符号值应先通过 `u64::try_from` 转换，再用作用户 ID。
+
 迁移匹配 `http::RequestValue` 的代码时，为 `Request::all`、`Request::only` 或 `Request::field` 读取的 JSON 数值字段处理 `RequestValue::Number` 分支。使用 `as_number()` 读取精确数字并进行整数或浮点转换。 [请求输入](../the-basics/requests.md#retrieving-all-input-data)
 
 匹配 `validation::InputValue` 的自定义验证规则也需要处理其 `Number` 分支。规则需要读取提交的数位时，使用 `as_exact_number()`。 [自定义验证规则](../the-basics/validation.md)

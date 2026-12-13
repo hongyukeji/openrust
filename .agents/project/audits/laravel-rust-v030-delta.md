@@ -1475,7 +1475,7 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 | 提交 | 上游主题 | 状态 | 本地核对 |
 | --- | --- | --- | --- |
 | [`af5a71e6`](https://github.com/laravel/rust/commit/af5a71e6cc376e17101377af2498388d3012c1b6) | Return 404 for missing routes instead of 419 (#96) | 待核对 |  |
-| [`d70ae467`](https://github.com/laravel/rust/commit/d70ae46776432c30e4933d9b2eb38ae992a4cd23) | database id's should be an unsigned integer (#129) | 待核对 |  |
+| [`d70ae467`](https://github.com/laravel/rust/commit/d70ae46776432c30e4933d9b2eb38ae992a4cd23) | database id's should be an unsigned integer (#129) | 三库定向已验收 | [应用骨架用户主键](#应用骨架用户主键)。 |
 | [`5cddf480`](https://github.com/laravel/rust/commit/5cddf480e045acc91d794481633e6a6551145753) | Check out text files with LF line endings (#126) | 待核对 |  |
 | [`5e34c44c`](https://github.com/laravel/rust/commit/5e34c44c443fd4ffd2e69c4d0d56fe7ba090961b) | Fix latest call in agent skill example (#125) | 待核对 |  |
 | [`5d37e78c`](https://github.com/laravel/rust/commit/5d37e78cb282fb7617b5f41e691e01e066187bec) | Fix acting_as chaining order in testing-laravel-rust-apps skill (#118) | 待核对 |  |
@@ -1498,6 +1498,16 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 | [`43632260`](https://github.com/laravel/rust/commit/436322600d3171a138559a9b3f37b4893772dbb2) | Update users migration for unified db::Transaction (#178) | 三库 Artisan 已验收 | [迁移的 Transaction 回调](#迁移的-transaction-回调)。 |
 | [`88696771`](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) | Give each checkout its own build directory (#176) | Windows 与 WSL2 已验收 | [分检出的 Cargo 构建目录](#分检出的-cargo-构建目录)。 |
 | [`fbfe5334`](https://github.com/laravel/rust/commit/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2) | Require laravel-rust 0.3 | 待核对 |  |
+
+### 应用骨架用户主键
+
+基于 OpenRust `b91a866c9b007f8c8a98972dde7cec059c3af12f` 对照骨架 `d70ae467`。根应用 `User.id` 和派生的 `Model::Key` 采用 `u64`。上游改动涉及 Rust 模型和技能示例。OpenRust 的骨架没有对应的上游技能文件，现有用户表迁移继续使用 `table.id()`，认证及验证标识读取实际数据库值。三语升级指南说明采用骨架模型时引用主键的类型及有符号输入的转换。 [固定上游改动](https://github.com/laravel/rust/commit/d70ae46776432c30e4933d9b2eb38ae992a4cd23)
+
+WSL2 Linux x86_64、Rust 1.95.0，在构建守卫下运行 `cargo test --locked --offline -p openrust --test email_verification_persistence --test starter_testing`，SQLite 四项通过。Docker PostgreSQL 18.7 和 MySQL 8.4.13 分别执行一项根模型用例。用例覆盖具名带前缀连接上的 `find(u64)`、不存在的主键、认证和验证标识一致、条件更新、过期邮箱、缺失记录与数据库错误。应用默认配置实测 HTTP 健康页和 Artisan 迁移状态。WSL2 的 `cargo fmt --all --check`、三语文档内容检查、Windows 站点构建及两种部署路径共六项浏览器检查通过。
+
+同一命令加 `--features inertia,sanctum,fortify` 后五项通过，包括实际应用的 Inertia 首页和后备页。扩大回归时，`auth_models` 三项模型注册测试和 `password_reset_http` 两项 HTTP 测试失败。将隔离源码的模型恢复到基点的 `i64` 后，逐项复现相同失败。认证套件仍待排查。验收和基线复跑日志使用 `target/tmp/rel-v01-wsl/lr02-route-stack/skeleton-user-key-v030-` 前缀。
+
+严格工作区 Clippy 在本批未改动的框架代码报出三项诊断，分别是 `sqlite_native.rs` 两项迭代器转换和 `test_mysql.rs` 的枚举大小差异。
 
 ### 分检出的 Cargo 构建目录
 

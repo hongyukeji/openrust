@@ -20,6 +20,8 @@ Update application and extension Rust calls to native names such as `with_routin
 
 ## Moving from the v0.x source line
 
+The starter application's `app/models/user.rs` declares `User.id` as `u64`. When adopting the starter model, use `u64` for Rust parameters and fields that reference its primary key. Convert signed values from custom inputs with `u64::try_from` before using them as user IDs.
+
 When migrating code that matches `http::RequestValue`, handle `RequestValue::Number` for JSON numeric fields read through `Request::all`, `Request::only`, or `Request::field`. Use `as_number()` to access the exact number and its integer or floating-point conversions. [Request input](../the-basics/requests.md#retrieving-all-input-data)
 
 Custom validation rules that match `validation::InputValue` must also handle its `Number` variant. Call `as_exact_number()` when the rule needs the submitted digits. [Custom validation rules](../the-basics/validation.md)

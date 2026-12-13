@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，根应用 `User.id` 已对齐为 `u64`，三库定向用例及 Inertia、Sanctum、Fortify 组合通过。主分支基点可复现五项认证回归，接续核对模型注册和 HTTP 认证。 [用户主键与基线回归](audits/laravel-rust-v030-delta.md#应用骨架用户主键)
+
 2026-12-13，SQLx 连接池已接入双时钟，取用时直接剔除过期会话。真实连接回收、活动事务和挂起模拟已验收，实际主机挂起与唤醒仍待独立验证。 [SQLx 连接池验收](audits/laravel-rust-v030-delta.md#sqlx-连接池的挂起时间计算)
 
 2026-12-13，原生 PostgreSQL、MySQL、MariaDB 和文件型 SQLite 共用连接池双时钟。挂起与回拨模拟、真实连接回收及事务回归已通过。 [原生连接池验收](audits/laravel-rust-v030-delta.md#原生连接池的挂起时间计算)

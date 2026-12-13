@@ -20,6 +20,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 ## 從 v0.x 原始碼遷移
 
+應用程式骨架在 `app/models/user.rs` 中將 `User.id` 宣告為 `u64`。採用該模型時，參照其主鍵的 Rust 參數與欄位也使用 `u64`。自訂輸入提供的有號值應先透過 `u64::try_from` 轉換，再用作使用者 ID。
+
 遷移比對 `http::RequestValue` 的程式碼時，為 `Request::all`、`Request::only` 或 `Request::field` 讀取的 JSON 數值欄位處理 `RequestValue::Number` 分支。使用 `as_number()` 讀取精確數字並進行整數或浮點轉換。 [請求輸入](../the-basics/requests.md#retrieving-all-input-data)
 
 比對 `validation::InputValue` 的自訂驗證規則也需要處理其 `Number` 分支。規則需要讀取送出的數字位數時，使用 `as_exact_number()`。 [自訂驗證規則](../the-basics/validation.md)

@@ -16,6 +16,8 @@ v0.3.0 差异优先。CSRF 403、默认后备路由、API JSON 404／405、正�
 
 ### 1. LR-01 骨架、容器与运行入口
 
+根应用用户的 Rust 主键已对齐为 `u64`。三库通过实际读取和邮件验证持久化验收，默认与可选功能组合通过应用回归。 [用户主键验收](audits/laravel-rust-v030-delta.md#应用骨架用户主键)
+
 应用迁移的 `&Connection` 入口及根用户迁移的 `&mut Transaction` 回调均通过三库 Artisan，事务迁移生成器已通过实际编译和 SQLite Artisan。Webhook 服务端与内容审核事务迁移已通过三库、资源发布和重编。 [连接迁移验收](audits/laravel-rust-v030-delta.md#迁移的-connection-入口) · [事务迁移验收](audits/laravel-rust-v030-delta.md#迁移的-transaction-回调) · [迁移生成验收](audits/laravel-rust-v030-delta.md#生成-transaction-迁移) · [扩展迁移验收](audits/laravel-rust-v030-delta.md#webhook-服务端和内容审核的-transaction-迁移)
 
 Webhook 客户端九份事务迁移已通过三库、独立迁移入口、资源发布重编及接收 HTTP／Worker 验收。 [客户端迁移验收](audits/laravel-rust-v030-delta.md#webhook-客户端的-transaction-迁移)
@@ -41,6 +43,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [ ] **Prelude**。原生 `data!`、`View::with_data` 已通过 HTTP 及三语验收，ModelList 和 Job 导入专项通过 SQLite 与同步任务验收。任意 Serialize 的整组视图数据、data 宏混合输入及渲染期错误通过 HTTP，固定上游双参数视图函数已迁移并通过框架消费者。DatabaseRules 导入及构造器迁移已通过 HTTP，其他剩余契约继续核对。Unique::ignore 单参数及数据库规则公开类型已通过 HTTP 验收。数据库验证 filter 接收 IntoCondition，已通过 HTTP。 [Prelude 验收](audits/00-02/lr-01-macos-skeleton.md#lr-01-prelude-原生视图数据) [验证验收](audits/00-02/lr-02-validation.md#类型化模型列的数据库规则)
 
 ### 2. LR-02 HTTP、认证、验证与测试
+
+- [ ] **认证基线回归**。应用骨架主键批次在基点复现三项模型注册测试和两项密码重置／邮箱验证 HTTP 测试失败，继续核对失败调用链。 [复现记录](audits/laravel-rust-v030-delta.md#应用骨架用户主键)
 
 - [x] **流式响应通道取消**。Streamed 和 SSE 的客户端断开、未读取正文丢弃及发送端关闭信号已实测。 [验收记录](audits/laravel-rust-v030-delta.md#流式响应通道取消)
 - [x] **流式响应通道组合验收**。实际 HTTP 服务验证正常关停和强制截止，两种通道填满后丢弃正文均释放生产者。 [验收记录](audits/laravel-rust-v030-delta.md#流式响应通道取消)
