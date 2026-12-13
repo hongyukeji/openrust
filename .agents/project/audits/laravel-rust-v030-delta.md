@@ -1132,7 +1132,13 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 实现及验收提交 `d34abd0577cc0cb477906338f1ea8437caa5be47` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
-锁定的 SQLx 0.9.0 驱动池在内部使用单调时钟保存连接创建时间及闲置起点。SQLx 的挂起补偿及实际主机挂起与唤醒保留为独立验收项。
+本批所用的 SQLx 驱动池仍以单调时钟记录连接创建时间及闲置起点。后续实现见 [SQLx 连接池的挂起时间计算](#sqlx-连接池的挂起时间计算)。
+
+### SQLx 连接池的挂起时间计算
+
+以 OpenRust `e5346f4361df503d3a67a3445c69886c635b2d92` 为基点。按固定上游的双时钟规则，为锁定的 SQLx 0.9.0 增补连接年龄和空闲时间计算。异步取用与 `try_acquire` 均剔除过期会话，正常后台巡检保留原空闲起点。活跃事务持有租约直到结束。应用根工作区和独立扩展夹具使用同一 vendored 核心 crate。旧 `origin/v0.x` 无可复用的 SQLx 双时钟计算。 [固定上游挂起修复](https://github.com/laravel/rust-framework/commit/7905307e996532e1b2733238c35c08cbc5020a34) · [SQLx 源码来源](../../../vendor/sqlx-core/OPENRUST.md)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_pool_health --no-run` 后完成 16 次数据库定向测试。SQLite 在后台巡检尚未运行时验证异步和非阻塞入口均淘汰过期会话。PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 通过后台回收、活动事务、归还后更换及初始化时限回归。两项生产时钟计算模拟通过，覆盖单调时钟停走和系统时钟回拨。独立扩展夹具的 Linux Cargo 依赖解析确认同一 patched crate。三语站点构建及两个部署路径的六项浏览器检查通过。实际主机挂起与唤醒仍待验证。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlx-pool-clock-v030-`。
 
 ### 会话初始化期限
 

@@ -8,5 +8,6 @@ pcre2 = { path = "../../../../pcre2" }
 rav1e = { path = "../../../../rav1e" }
 imgalifier-avif = { path = "../../../../imgalifier-avif" }
 sqlx-sqlite = { path = "../../../../sqlx-sqlite" }
+sqlx-core = { path = "../../../../sqlx-core" }
 crypto-glue = { path = "../../../../crypto-glue" }
 sqlx-mysql = { path = "../../../../sqlx-mysql" }

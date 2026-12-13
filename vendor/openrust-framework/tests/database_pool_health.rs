@@ -349,6 +349,45 @@ async fn mysql_pool_lifetime(
 }
 
 #[tokio::test]
+async fn sqlite_sqlx_checkout_discards_expired_sessions_before_the_reaper() -> DatabaseResult<()> {
+    let limit = Duration::from_millis(300);
+    for try_first in [false, true] {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .max_lifetime(None)
+            .idle_timeout(Some(limit))
+            .test_before_acquire(false)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let mut idle = pool.acquire().await.unwrap();
+        sqlx::query("create temp table expired_session (id integer)")
+            .execute(&mut *idle)
+            .await
+            .unwrap();
+        drop(idle);
+        await_idle(|| pool.num_idle()).await;
+
+        // 暂停当前线程上的定时回收任务，直接检查取用连接时的到期处理。
+        std::thread::sleep(limit + Duration::from_millis(50));
+        if try_first {
+            assert!(pool.try_acquire().is_none());
+        }
+        let mut replacement = pool.acquire().await.unwrap();
+        let tables = sqlx::query_scalar::<_, i64>(
+            "select count(*) from sqlite_temp_master where name = 'expired_session'",
+        )
+        .fetch_one(&mut *replacement)
+        .await
+        .unwrap();
+        assert_eq!(tables, 0);
+        drop(replacement);
+        pool.close().await;
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn sqlite_memory_pool_keeps_its_data_past_configured_lifetime() -> DatabaseResult<()> {
     let directory = tempfile::tempdir().unwrap();
     let connection = lifetime_connection(

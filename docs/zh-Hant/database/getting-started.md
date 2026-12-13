@@ -93,7 +93,7 @@ MySQL、MariaDB 和 SQLx PostgreSQL 在借出重複使用的連線時檢查連�
 
 PostgreSQL、MySQL、MariaDB 和檔案型 SQLite 可在具名連線或連線 URL 中按秒設定 `idle_timeout` 和 `max_lifetime`，預設分別為 600 秒與 1800 秒。在連線設定中將欄位設為 `null` 即可停用對應限制。記憶體 SQLite 會保持連線開啟以保留資料庫內容。
 
-原生驅動程式會將主機休眠的時間計入這兩項限制。進行中的交易會保留連線，直到交易結束。
+原生驅動程式和 SQLx 驅動程式都會將主機休眠的時間計入這兩項限制。進行中的交易會保留連線，直到交易結束。
 
 在 PostgreSQL、MySQL、MariaDB 或 SQLite 的連線設定中設置 `init_sql`，可在每次建立實體連線時執行可信 SQL。依執行順序提供 SQL 字串陣列。所有陳述式成功後，連線池才會借出連線。等待連線、建立連線及執行這些陳述式共用同一個 `acquire_timeout`。
 

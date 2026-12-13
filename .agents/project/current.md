@@ -4,7 +4,9 @@
 
 ## 主线接手点
 
-2026-12-13，原生 PostgreSQL、MySQL、MariaDB 和文件型 SQLite 共用连接池双时钟。挂起与回拨模拟、真实连接回收及事务回归已通过。实际主机挂起和 SQLx 路径仍待验收。 [连接池验收](audits/laravel-rust-v030-delta.md#原生连接池的挂起时间计算)
+2026-12-13，SQLx 连接池已接入双时钟，取用时直接剔除过期会话。真实连接回收、活动事务和挂起模拟已验收，实际主机挂起与唤醒仍待独立验证。 [SQLx 连接池验收](audits/laravel-rust-v030-delta.md#sqlx-连接池的挂起时间计算)
+
+2026-12-13，原生 PostgreSQL、MySQL、MariaDB 和文件型 SQLite 共用连接池双时钟。挂起与回拨模拟、真实连接回收及事务回归已通过。 [原生连接池验收](audits/laravel-rust-v030-delta.md#原生连接池的挂起时间计算)
 
 2026-12-13，驱动专用 SQLx 绑定完成定向验收。PostgreSQL 直连和 PgBouncer 事务池通过区间、范围、数组与带类型空值，三语指南修正显式事务入口。 [绑定验收](audits/laravel-rust-v030-delta.md#驱动专用的-sqlx-绑定)
 
