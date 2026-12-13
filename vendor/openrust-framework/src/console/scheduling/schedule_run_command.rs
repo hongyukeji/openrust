@@ -21,7 +21,7 @@ use crate::{
     cache::{Repository, Ttl, Value},
     console::{
         Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Output, OutputVerbosity,
         events::{
             SchedulePaused, ScheduleResumed, ScheduledBackgroundTaskFinished, ScheduledTaskFailed,
             ScheduledTaskFinished, ScheduledTaskSkipped, ScheduledTaskStarting,
@@ -50,6 +50,13 @@ const PAUSED: &str = "illuminate:schedule:paused";
 enum TaskOutcome {
     Succeeded,
     NonZeroExit(Option<i32>, ConsoleError),
+}
+
+#[derive(PartialEq, Eq)]
+enum AttemptOutcome {
+    Skipped,
+    Succeeded,
+    Failed,
 }
 
 struct TaskCompletion {
@@ -253,8 +260,9 @@ pub(crate) fn register(artisan: &mut Artisan, schedule: Schedule) -> Result<(), 
         let mut syntax = clap::Command::new(name).about(description);
         if matches!(operation, Operation::Run) {
             syntax = syntax.arg(
-                Arg::new("whisper")
-                    .long("whisper")
+                Arg::new("silent-when-idle")
+                    .long("silent-when-idle")
+                    .alias("whisper")
                     .action(ArgAction::SetTrue)
                     .help("Suppress the message when no tasks run"),
             );
@@ -362,21 +370,44 @@ impl Command for ScheduleRunCommand {
                 }
                 Operation::Background => return self.finish_background(app, input, output).await,
                 Operation::Run | Operation::Work => {
-                    if let Some(shutdown) = input.shutdown() {
-                        self.work(app, output, shutdown).await?;
-                        return Ok(0);
+                    if matches!(self.operation, Operation::Work) {
+                        if let Some(shutdown) = input.shutdown() {
+                            // 统一应用运行器与 HTTP、队列共用本进程的应用实例。
+                            return self
+                                .work_in_application(app, output, shutdown)
+                                .await
+                                .map(|()| 0);
+                        }
+                        if !output.streams_to_terminal() {
+                            output.error(
+                                "schedule:work 需要应用程序的命令行入口。进程内测试请使用 schedule:run。",
+                            );
+                            return Ok(1);
+                        }
                     }
-                    let shutdown = CancellationToken::new();
-                    let signals =
-                        crate::console::monitor_signals(shutdown.clone()).map_err(error)?;
-                    let result = if matches!(self.operation, Operation::Run) {
-                        self.run(app, output, input.matches().get_flag("whisper"), &shutdown)
-                            .await
+                    let (shutdown, signals) = if let Some(shutdown) = input.shutdown() {
+                        (shutdown.clone(), None)
                     } else {
-                        self.work(app, output, &shutdown).await
+                        let shutdown = CancellationToken::new();
+                        let signals =
+                            crate::console::monitor_signals(shutdown.clone()).map_err(error)?;
+                        (shutdown, Some(signals))
                     };
-                    signals.abort();
-                    result?;
+                    let result = if matches!(self.operation, Operation::Run) {
+                        self.run(
+                            app,
+                            output,
+                            input.matches().get_flag("silent-when-idle"),
+                            &shutdown,
+                        )
+                        .await
+                    } else {
+                        self.work(app, output, &shutdown).await.map(|()| 0)
+                    };
+                    if let Some(signals) = signals {
+                        signals.abort();
+                    }
+                    return result;
                 }
             }
             Ok(0)
@@ -650,13 +681,78 @@ impl ScheduleRunCommand {
         output: &mut Output,
         shutdown: &CancellationToken,
     ) -> Result<(), ConsoleError> {
+        let executable = std::env::current_exe().map_err(error)?;
+        let environment = selected_environment(app)?;
+        output.info("正在每分钟运行调度任务。按 Ctrl+C 停止。");
+        let mut children = FuturesUnordered::new();
+        let timer = sleep_until(Instant::now() + remaining_in_minute(SystemTime::now()));
+        tokio::pin!(timer);
+        let mut last_minute = None;
+        let mut spawn_error = None;
+        loop {
+            tokio::select! {
+                biased;
+                () = shutdown.cancelled() => break,
+                Some(result) = children.next(), if !children.is_empty() => {
+                    if let Err(error) = result {
+                        output.error(&format!("等待调度子进程失败：{error}"));
+                    }
+                }
+                () = &mut timer => {
+                    let now = SystemTime::now();
+                    let minute = Timestamp::try_from(now).map_err(error)?.as_second().div_euclid(60);
+                    timer.as_mut().reset(Instant::now() + remaining_in_minute(now));
+                    if last_minute == Some(minute) {
+                        continue;
+                    }
+                    last_minute = Some(minute);
+                    let mut command = tokio::process::Command::new(&executable);
+                    command
+                        .args(["artisan", "schedule:run", "--no-interaction", "--silent-when-idle"])
+                        .current_dir(app.base_path())
+                        .env("APP_BASE_PATH", app.base_path())
+                        .stdin(Stdio::null())
+                        .kill_on_drop(true);
+                    if let Some(environment) = &environment {
+                        command.arg(format!("--env={environment}"));
+                    }
+                    match output.verbosity() {
+                        OutputVerbosity::Silent => { command.arg("--silent"); }
+                        OutputVerbosity::Quiet => { command.arg("--quiet"); }
+                        _ => {}
+                    }
+                    match command.spawn() {
+                        Ok(mut child) => children.push(async move { child.wait().await }),
+                        Err(error) => {
+                            spawn_error = Some(error);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        while let Some(result) = children.next().await {
+            if let Err(error) = result {
+                spawn_error.get_or_insert(error);
+            }
+        }
+        spawn_error.map_or(Ok(()), |failure| Err(error(failure)))
+    }
+
+    async fn work_in_application(
+        &self,
+        app: &Application,
+        output: &mut Output,
+        shutdown: &CancellationToken,
+    ) -> Result<(), ConsoleError> {
         loop {
             let time = self.schedule.current_time()?;
             tokio::select! {
-                _ = shutdown.cancelled() => return Ok(()),
-                _ = tokio::time::sleep(remaining_in_minute(time)) => {},
+                biased;
+                () = shutdown.cancelled() => return Ok(()),
+                () = tokio::time::sleep(remaining_in_minute(time)) => {},
             }
-            self.run(app, output, false, shutdown).await?;
+            self.run(app, output, true, shutdown).await?;
             io::stdout()
                 .write_all(std::mem::take(&mut output.stdout).as_bytes())
                 .map_err(error)?;
@@ -670,9 +766,9 @@ impl ScheduleRunCommand {
         &self,
         app: &Application,
         output: &mut Output,
-        whisper: bool,
+        silent_when_idle: bool,
         shutdown: &CancellationToken,
-    ) -> Result<(), ConsoleError> {
+    ) -> Result<i32, ConsoleError> {
         let start = Instant::now();
         let time = self.schedule.current_time()?;
         let deadline = start + remaining_in_minute(time);
@@ -720,6 +816,7 @@ impl ScheduleRunCommand {
         let overlap = store.clone().map(CacheEventMutex::new);
         let election = store.clone().map(CacheSchedulingMutex::new);
         let mut ran = false;
+        let mut failed = false;
         let mut paused = !due.is_empty() && self.is_paused().await?;
         let mut initial = 0;
         let mut repeat_cursor = 0;
@@ -789,7 +886,7 @@ impl ScheduleRunCommand {
                     }
                 }
                 Some(completed) = running.next(), if !running.is_empty() => {
-                    let (slot, election, task_output, result): (usize, Option<bool>, Output, Result<bool, ConsoleError>) = completed;
+                    let (slot, election, task_output, result): (usize, Option<bool>, Output, Result<AttemptOutcome, ConsoleError>) = completed;
                     due[slot].election = election;
                     due[slot].active = false;
                     if blocking == Some(slot) {
@@ -797,12 +894,11 @@ impl ScheduleRunCommand {
                     }
                     output.stdout.push_str(&task_output.stdout);
                     output.stderr.push_str(&task_output.stderr);
-                    match result {
-                        Ok(executed) => ran |= executed,
-                        Err(error) => {
-                            failure.get_or_insert(error);
-                            stopped = true;
-                        }
+                    ran |= !matches!(result, Ok(AttemptOutcome::Skipped));
+                    failed |= !matches!(result, Ok(AttemptOutcome::Skipped | AttemptOutcome::Succeeded));
+                    if let Err(failure) = result {
+                        let _ = app.report(&failure).await;
+                        output.error(&format!("调度任务 {} 失败：{failure}", due[slot].event.get_summary_for_display()));
                     }
                 }
                 () = std::future::ready(()), if candidate.is_some() => {
@@ -840,7 +936,7 @@ impl ScheduleRunCommand {
                     task_output.set_progress_decorated(output.progress_is_decorated());
                     running.push(app.scope(async move {
                         let result = if paused_task {
-                            dispatch_skipped(attempt.event).await.map(|()| false)
+                            dispatch_skipped(attempt.event).await
                         } else {
                             self.run_event(app, &mut task_output, &mut attempt, time, overlap, election).await
                         };
@@ -853,10 +949,10 @@ impl ScheduleRunCommand {
         if let Some(error) = failure {
             return Err(error);
         }
-        if !ran && !whisper {
+        if !ran && !silent_when_idle {
             output.info("No scheduled commands are ready to run.");
         }
-        Ok(())
+        Ok(i32::from(failed))
     }
 
     async fn run_event(
@@ -867,7 +963,7 @@ impl ScheduleRunCommand {
         time: SystemTime,
         overlap: Option<&CacheEventMutex>,
         election: Option<&CacheSchedulingMutex>,
-    ) -> Result<bool, ConsoleError> {
+    ) -> Result<AttemptOutcome, ConsoleError> {
         let event = entry.event;
         let minute = Timestamp::try_from(time).map_err(error)?;
         let admission = crate::errors::panic::catch(false, event.filters_pass(app, minute))
@@ -875,10 +971,7 @@ impl ScheduleRunCommand {
             .unwrap_or_else(|panic| Err(panic.into_error()));
         match admission {
             Ok(true) => {}
-            Ok(false) => {
-                dispatch_skipped(event).await?;
-                return Ok(false);
-            }
+            Ok(false) => return dispatch_skipped(event).await,
             Err(failure) => {
                 if let Err(listener_failure) =
                     report_task_failure(app, output, event, Arc::new(console_error(failure)), None)
@@ -886,7 +979,7 @@ impl ScheduleRunCommand {
                 {
                     let _ = app.report(&listener_failure).await;
                 }
-                return Ok(true);
+                return Ok(AttemptOutcome::Failed);
             }
         }
         if let Some(election) = election.filter(|_| event.one_server) {
@@ -894,39 +987,34 @@ impl ScheduleRunCommand {
                 entry.election = Some(election.create(event, time).await.map_err(error)?);
             }
             if entry.election == Some(false) {
-                dispatch_skipped(event).await?;
-                return Ok(false);
+                return dispatch_skipped(event).await;
             }
         }
         let overlap = overlap.filter(|_| event.overlap.is_some());
         if let Some(overlap) = overlap
             && !overlap.create(event).await.map_err(error)?
         {
-            dispatch_skipped(event).await?;
-            return Ok(false);
+            return dispatch_skipped(event).await;
         }
-        let execution = async {
-            Events::dispatch(ScheduledTaskStarting {
-                task: event.clone(),
-            })
-            .await
-            .map_err(error)?;
-            let start = Instant::now();
-            let result = if event.background {
-                self.launch_background(app, output, entry.index, event, overlap)
-                    .await
-            } else {
-                self.invoke_with_hooks(app, output, event, entry.recorded_timezone, "schedule:run")
-                    .await
-            };
-            Ok::<_, ConsoleError>((result, start.elapsed()))
-        }
-        .await;
+        let starting_failure = Events::dispatch(ScheduledTaskStarting {
+            task: event.clone(),
+        })
+        .await
+        .err()
+        .map(|error| Arc::new(error) as Arc<dyn Error + Send + Sync>);
+        let start = Instant::now();
+        let result = if event.background {
+            self.launch_background(app, output, entry.index, event, overlap)
+                .await
+        } else {
+            self.invoke_with_hooks(app, output, event, entry.recorded_timezone, "schedule:run")
+                .await
+        };
+        let runtime = start.elapsed();
         let release = match overlap {
             Some(overlap) => overlap.forget(event).await.map_err(error),
             None => Ok(()),
         };
-        let (result, runtime) = execution?;
         let failure: Option<Arc<dyn Error + Send + Sync>> = match result {
             Ok(outcome) => Events::dispatch(ScheduledTaskFinished {
                 task: event.clone(),
@@ -941,11 +1029,15 @@ impl ScheduleRunCommand {
             }),
             Err(exception) => Some(Arc::new(exception)),
         };
-        if let Some(error) = failure {
+        let failure = failure.or(starting_failure);
+        let outcome = if let Some(error) = failure {
             report_task_failure(app, output, event, error, Some(runtime)).await?;
-        }
+            AttemptOutcome::Failed
+        } else {
+            AttemptOutcome::Succeeded
+        };
         release?;
-        Ok(true)
+        Ok(outcome)
     }
 
     async fn invoke_with_hooks(
@@ -1584,13 +1676,13 @@ async fn report_task_failure(
     dispatched.map(|_| ()).map_err(error)
 }
 
-async fn dispatch_skipped(event: &Arc<Event>) -> Result<(), ConsoleError> {
+async fn dispatch_skipped(event: &Arc<Event>) -> Result<AttemptOutcome, ConsoleError> {
     Events::dispatch(ScheduledTaskSkipped {
         task: event.clone(),
     })
     .await
     .map_err(error)?;
-    Ok(())
+    Ok(AttemptOutcome::Skipped)
 }
 
 fn remaining_in_minute(now: SystemTime) -> Duration {

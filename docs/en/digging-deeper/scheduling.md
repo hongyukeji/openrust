@@ -141,7 +141,7 @@ All runners must use the same shared cache store and namespace for cross-server 
 
 ## Running the scheduler
 
-Call `./artisan schedule:run` each minute from your process scheduler, or use `./artisan schedule:work` to keep a scheduler process running. The worker lets tasks that have started finish on SIGTERM or Ctrl+C. Use `./artisan schedule:list` to see expressions and upcoming run times. `schedule:run --whisper` hides the message when no task runs.
+Call `./artisan schedule:run` each minute from your process scheduler, or run `./artisan schedule:work` from a terminal. The worker starts a fresh `schedule:run` process at the start of each minute, even when the previous process is still running. On SIGTERM or Ctrl+C it stops starting processes and waits for those already running. Use `./artisan schedule:list` to see expressions and upcoming run times. `schedule:run --silent-when-idle` hides the message when no task runs. `--whisper` is an alias.
 
 To filter the list, pass `--environment` once per environment. A task appears if it can run in any requested environment, and tasks without an environment restriction always appear. Use `--next` to sort by the next run. By default, times use `app.timezone`. Set `--timezone` to an IANA timezone to change the displayed timestamps. The list converts each cron expression using the timezone offset at the next cron occurrence. An expression can produce several rows when times cross a day boundary. When a conversion cannot preserve the calendar rules, the list keeps the original expression. The task itself still runs on its configured schedule.
 
@@ -161,7 +161,7 @@ The terminal list shows relative due times, repeat intervals, and whether a task
 ./artisan schedule:list -v --no-ansi
 ```
 
-Sub-minute tasks keep `schedule:run` active through the end of the current minute. `./artisan schedule:interrupt` signals repeat loops in that minute through the selected cache store. Task failures go to the exception reporter and remaining due tasks still run. The command exits successfully after processing task failures. Scheduler infrastructure errors exit with a failure status.
+Sub-minute tasks keep `schedule:run` active through the end of the current minute. `./artisan schedule:interrupt` signals repeat loops in that minute through the selected cache store. Task failures go to the exception reporter and remaining due tasks still run. `schedule:run` exits with status 1 if any task fails. A failed run leaves the standalone worker running for the next minute.
 
 Use `./artisan schedule:test --name=reports:daily` to run a selected task immediately in the foreground. With an interactive terminal, omit `--name` to select from the registered tasks. Use `./artisan schedule:clear-cache` to remove overlap locks for registered tasks, including locks in the shared Redis store.
 

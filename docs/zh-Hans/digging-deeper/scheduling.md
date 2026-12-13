@@ -141,7 +141,7 @@ schedule
 
 ## 运行调度器
 
-在系统调度器中每分钟调用 `./artisan schedule:run`，也可以用 `./artisan schedule:work` 常驻运行。常驻进程收到 SIGTERM 或 Ctrl+C 后会等待已启动的任务结束。用 `./artisan schedule:list` 查看表达式和下一次执行时间。`schedule:run --whisper` 隐藏没有任务运行时的提示。
+在系统调度器中每分钟调用 `./artisan schedule:run`，也可以在终端运行 `./artisan schedule:work`。常驻进程在每分钟开始时启动一个新的 `schedule:run` 进程，即使上一轮仍在运行。收到 SIGTERM 或 Ctrl+C 后停止启动新进程，并等待已启动的进程结束。用 `./artisan schedule:list` 查看表达式和下一次执行时间。`schedule:run --silent-when-idle` 隐藏没有任务运行时的提示，`--whisper` 是其别名。
 
 要筛选列表，可为每个环境传一次 `--environment`。能在任意指定环境运行的任务都会显示，未限制环境的任务也会显示。用 `--next` 按下次运行时间排序。时间默认按 `app.timezone` 显示，可用 `--timezone` 指定 IANA 时区。列表用任务下次 cron 触发时的时区偏移转换表达式。跨日时，一个表达式可能拆成多行。转换无法保留日历规则时，列表显示原表达式。任务仍按原调度配置触发。
 
@@ -161,7 +161,7 @@ schedule
 ./artisan schedule:list -v --no-ansi
 ```
 
-有子分钟任务时，`schedule:run` 持续到当前分钟结束。`./artisan schedule:interrupt` 通过所选缓存存储通知当前分钟的重复循环退出。任务错误交给异常报告器，后续到期任务继续执行，调度命令处理完后成功退出。调度基础设施发生错误时，命令以失败状态退出。
+有子分钟任务时，`schedule:run` 持续到当前分钟结束。`./artisan schedule:interrupt` 通过所选缓存存储通知当前分钟的重复循环退出。任务错误交给异常报告器，其他到期任务继续执行。只要有一个任务失败，`schedule:run` 就会以状态码 1 退出。独立的常驻调度器继续等待下一分钟。
 
 用 `./artisan schedule:test --name=reports:daily` 在前台立即运行选定任务。在交互式终端中可省略 `--name`，从已登记任务中选择。用 `./artisan schedule:clear-cache` 清理已登记任务的重叠锁，包括共享 Redis 中的锁。
 

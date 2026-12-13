@@ -72,6 +72,8 @@ MySQL 和 MariaDB 的 TCP 連線預設使用 `mysql_async`，適用於 Artisan �
 
 排程工作現在預設並行執行。如果後續工作依賴上一個工作的結果，請先登記前置工作並對它呼叫 `blocking()`。[依序執行工作](../digging-deeper/scheduling.md#running-tasks-in-order)
 
+`schedule:run` 遇到工作失敗時會先執行其餘到期工作，再以狀態碼 1 結束。請更新依賴該狀態碼的指令碼和監控。獨立的 `schedule:work` 每分鐘啟動新的 Artisan 程序。[執行排程器](../digging-deeper/scheduling.md)
+
 ## 保留應用程式資料
 
 備份資料庫與持久化儲存。現有資料依賴正式環境金鑰時保留該金鑰。用舊環境的副本驗證加密資料、Cookie 及工作階段。對照目前遷移核對資料庫結構和遷移紀錄，在副本先執行遷移及應用程式自己的資料轉換。 [遷移](../database/migrations.md) · [加密](../security/encryption.md)

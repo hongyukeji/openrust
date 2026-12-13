@@ -1613,9 +1613,15 @@ WSL2 Linux x86_64、Rust 1.95.0。在构建守卫下运行 `cargo test --locked 
 
 WSL2 Linux x86_64、Rust 1.95.0。在构建守卫下运行 `cargo test --locked --offline --no-fail-fast -p openrust -p openrust-framework -p openrust-telescope --test schedule_clock --test scheduling --test provider`，72 项通过，4 项标记忽略，其中 3 项由独立进程夹具调用，1 项需要单独的 Telescope Redis 配置。实测覆盖调度组继承、子分钟任务跳过重复触发并在截止后完成、Docker Redis 多进程互斥和中断，以及 `schedule:work` 收到 SIGTERM 后等待在途任务。独立骨架执行 `main artisan schedule:list --json` 和 `main artisan schedule:run`，以任务标记确认登记顺序、并发、成功钩子结束后放行以及任务全部结束。三语站点构建和两种部署前缀的 12 项浏览器检查通过。日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/schedule-blocking-*.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/schedule-blocking-v030-docs.log`。
 
-后续继续对照固定上游的 `schedule:run` 任务失败退出码以及 `schedule:work` 每分钟独立子进程行为。macOS、Windows 原生和最终交付组合随 REL-V01 复验。
+退出状态与常驻进程见[调度退出状态与每分钟进程](#调度退出状态与每分钟进程)。macOS、Windows 原生和最终交付组合随 REL-V01 复验。
 
 实现及验收提交 `17be063aabbb2a05bf26ef292f97992bc2d32341` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### 调度退出状态与每分钟进程
+
+以 `51ca276202e2cba5e2c1de313865cdb6a3ac38cf` 为基点。`schedule:run` 处理仍到期的任务后汇总失败状态，失败返回 1，全部成功或正常跳过返回 0。新增 `--silent-when-idle`，既有 `--whisper` 作为别名。独立 `schedule:work` 在每个分钟边界启动新的 Artisan 子进程，允许前一轮尚未结束，收到终止信号后等待已启动的子进程。进程内的测试入口提示使用 `schedule:run`。应用统一运行器沿用现有同进程生命周期。同级旧版工作树不存在，`origin/v0.x` 的 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 只有 Artisan 转发用例引用调度命令。 [固定上游失败退出码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/commands.rs#L200-L256) · [固定上游常驻调度](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/commands.rs#L637-L692)
+
+WSL2 Linux x86_64、Rust 1.95.0，在构建守卫下执行 `cargo test --locked --offline --no-fail-fast -p openrust -p openrust-framework -p openrust-telescope --test schedule_clock --test scheduling --test typed_queue_job --test provider`，修正 Telescope 的旧退出码断言后重跑 `--test provider`。四组共 122 项通过，5 项为子进程夹具，1 项单独的 Telescope Redis 命令测试未运行。真实 Artisan 模拟任务失败后确认退出码 1 和后续任务标记。连续三个分钟边界核对了独立子进程 PID，首轮失败后仍启动后两轮，发送 SIGTERM 后等待两轮完成。独立启动应用统一运行器，核对任务 PID 与应用相同，并在 SIGTERM 后确认在途任务完成、后续任务停止启动。Docker Redis 调度协调及三语站点构建与两种部署前缀的 12 项浏览器检查通过。日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/schedule-runtime-*.log` 与 `target/tmp/rel-v01-wsl/lr02-route-stack/schedule-runtime-v030-docs.log`。macOS、Windows 原生和最终发布平台组合列入 REL-V01。
 
 ### Inertia 欢迎页
 

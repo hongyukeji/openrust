@@ -670,7 +670,7 @@ async fn native_event_gate_notification_model_view_and_dump_sources_are_observed
     );
     assert!(dumps[0].content["dump"].as_str().unwrap().contains("real"));
     let scheduled = app.artisan(["schedule:run"]).await;
-    assert_eq!(scheduled.status, 0);
+    assert_eq!(scheduled.status, 1);
     let schedule = repository
         .get(Some(EntryType::ScheduledTask), EntryQueryOptions::default())
         .await
@@ -711,7 +711,7 @@ async fn scheduled_entries_record_the_explicit_or_effective_schedule_timezone_an
         if let Some(override_zone) = override_zone {
             config.set("app.schedule_timezone", override_zone).unwrap();
         }
-        app.artisan(["schedule:run"]).await.assert_successful();
+        app.artisan(["schedule:run"]).await.assert_exit_code(1);
         let scheduled = repository
             .get(Some(EntryType::ScheduledTask), EntryQueryOptions::default())
             .await
@@ -769,7 +769,7 @@ async fn schedule_test_keeps_its_command_entry_without_recording_a_scheduled_tas
             .iter()
             .any(|entry| entry.content["command"] == "schedule:test")
     );
-    app.artisan(["schedule:run"]).await.assert_successful();
+    app.artisan(["schedule:run"]).await.assert_exit_code(1);
     assert_eq!(
         repository
             .get(Some(EntryType::ScheduledTask), EntryQueryOptions::default())

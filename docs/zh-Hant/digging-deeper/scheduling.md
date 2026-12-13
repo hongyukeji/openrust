@@ -141,7 +141,7 @@ schedule
 
 ## 執行排程器
 
-在系統排程器中每分鐘呼叫 `./artisan schedule:run`，也可以用 `./artisan schedule:work` 常駐執行。常駐程序收到 SIGTERM 或 Ctrl+C 後會等待已啟動的工作結束。用 `./artisan schedule:list` 查看運算式和下一次執行時間。`schedule:run --whisper` 隱藏沒有任務執行時的提示。
+在系統排程器中每分鐘呼叫 `./artisan schedule:run`，也可以在終端機執行 `./artisan schedule:work`。常駐程序在每分鐘開始時啟動新的 `schedule:run` 程序，即使上一輪仍在執行。收到 SIGTERM 或 Ctrl+C 後停止啟動新程序，並等待已啟動的程序結束。用 `./artisan schedule:list` 查看運算式和下一次執行時間。`schedule:run --silent-when-idle` 隱藏沒有工作執行時的提示，`--whisper` 是它的別名。
 
 要篩選清單，可為每個環境傳一次 `--environment`。能在任一指定環境執行的任務均會顯示，未限制環境的任務也會顯示。用 `--next` 依下次執行時間排序。時間預設依 `app.timezone` 顯示，可用 `--timezone` 指定 IANA 時區。清單採用任務下次 cron 觸發時的時區偏移轉換運算式。跨日時，一個運算式可能拆成多列。轉換無法保留行事曆規則時，清單顯示原運算式。任務仍依原排程設定觸發。
 
@@ -161,7 +161,7 @@ schedule
 ./artisan schedule:list -v --no-ansi
 ```
 
-有子分鐘任務時，`schedule:run` 持續到當前分鐘結束。`./artisan schedule:interrupt` 透過所選快取儲存通知當前分鐘的重複迴圈結束。任務錯誤交由例外報告器處理，後續到期任務繼續執行，排程命令處理完後成功結束。排程基礎設施發生錯誤時，命令以失敗狀態結束。
+有子分鐘任務時，`schedule:run` 持續到當前分鐘結束。`./artisan schedule:interrupt` 透過所選快取儲存通知當前分鐘的重複迴圈結束。工作錯誤交由例外報告器處理，其他到期工作繼續執行。只要有一個工作失敗，`schedule:run` 就會以狀態碼 1 結束。獨立的常駐排程器繼續等待下一分鐘。
 
 用 `./artisan schedule:test --name=reports:daily` 在前景立即執行選定任務。在互動式終端中可省略 `--name`，從已登記的任務中選擇。用 `./artisan schedule:clear-cache` 清除已登記任務的重疊鎖，包含共用 Redis 中的鎖。
 

@@ -225,16 +225,7 @@ fn routes() -> Result<(), ConsoleError> {
             })?;
             return Ok(());
         }
-        let start = std::time::Instant::now();
-        let advances = profile == "work";
-        schedule.use_clock(move || {
-            let fixed = UNIX_EPOCH + Duration::from_secs(at);
-            if advances {
-                fixed + start.elapsed()
-            } else {
-                fixed
-            }
-        });
+        schedule.use_clock(move || UNIX_EPOCH + Duration::from_secs(at));
         if profile == "frequencies" {
             schedule
                 .command_args("fixture:hello", [])
@@ -688,7 +679,7 @@ fn routes() -> Result<(), ConsoleError> {
                 event.without_overlapping_for(1u32)?;
                 event.without_overlapping_for(90.seconds())?;
             }
-            "work" | "election" => {
+            "election" => {
                 event.on_one_server();
             }
             "repeat" => {
@@ -858,6 +849,10 @@ impl RunningScheduler {
 }
 
 async fn run(root: &Path, profile: &str, at: u64, args: &[&str]) -> Output {
+    run_with_code(root, profile, at, args, 0).await
+}
+
+async fn run_with_code(root: &Path, profile: &str, at: u64, args: &[&str], code: i32) -> Output {
     let output = timeout(
         Duration::from_secs(12),
         artisan(root, profile, at, args).output(),
@@ -865,7 +860,13 @@ async fn run(root: &Path, profile: &str, at: u64, args: &[&str]) -> Output {
     .await
     .unwrap()
     .unwrap();
-    assert_success(&output);
+    assert_eq!(
+        output.status.code(),
+        Some(code),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
     output
 }
 
@@ -914,8 +915,8 @@ async fn artisan_creates_scheduled_output_as_the_configured_linux_user() {
 #[tokio::test]
 async fn artisan_runs_due_tasks_and_reports_failures_without_stopping_the_schedule() {
     let root = root(None);
-    let first = run(&root, "basic", MONDAY, &["schedule:run"]).await;
-    let second = run(&root, "basic", MONDAY, &["schedule:run"]).await;
+    let first = run_with_code(&root, "basic", MONDAY, &["schedule:run"], 1).await;
+    let second = run_with_code(&root, "basic", MONDAY, &["schedule:run"], 1).await;
     let stdout = String::from_utf8(first.stdout).unwrap();
     let stderr = String::from_utf8(first.stderr).unwrap();
     for expected in [
@@ -1135,16 +1136,17 @@ async fn artisan_instances_coordinate_overlap_election_and_interrupt_on_redis() 
             .await
             .unwrap()
             .unwrap();
-        assert_success(&winner);
+        let code = i32::from(profile == "overlap");
+        assert_eq!(winner.status.code(), Some(code));
 
-        let after = run(&root, profile, MONDAY, &["schedule:run"]).await;
+        let after = run_with_code(&root, profile, MONDAY, &["schedule:run"], code).await;
         let stdout = String::from_utf8(after.stdout).unwrap();
         assert_eq!(stdout.contains("lock winner"), profile == "overlap");
         assert_eq!(
             stdout.contains("No scheduled commands"),
             profile == "election"
         );
-        run(&root, profile, MONDAY + 60, &["schedule:run"]).await;
+        run_with_code(&root, profile, MONDAY + 60, &["schedule:run"], code).await;
         let count = if profile == "overlap" { 3 } else { 2 };
         assert_eq!(
             std::fs::read_to_string(root.join("receipts"))
@@ -1174,38 +1176,6 @@ async fn artisan_instances_coordinate_overlap_election_and_interrupt_on_redis() 
             .lines()
             .count(),
         2
-    );
-    std::fs::remove_dir_all(root).unwrap();
-}
-
-#[cfg(unix)]
-#[tokio::test]
-async fn artisan_schedule_work_finishes_the_current_task_on_sigterm() {
-    let root = root(None);
-    let worker = RunningScheduler::start(artisan(&root, "work", MONDAY + 59, &["schedule:work"]));
-    wait_for_receipts(&root, 1).await;
-    assert!(
-        Command::new("kill")
-            .args(["-TERM", &worker.child.id().unwrap().to_string()])
-            .status()
-            .await
-            .unwrap()
-            .success()
-    );
-    std::fs::write(root.join("release"), "").unwrap();
-    let output = timeout(Duration::from_secs(4), worker.wait_with_output())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_success(&output);
-    assert!(
-        String::from_utf8(output.stdout)
-            .unwrap()
-            .contains("lock winner")
-    );
-    assert_eq!(
-        std::fs::read_to_string(root.join("receipts")).unwrap(),
-        "ran\n"
     );
     std::fs::remove_dir_all(root).unwrap();
 }
@@ -1598,8 +1568,8 @@ async fn artisan_dispatches_foreground_task_events_in_order() {
     let active = root(None);
     let isolated = root(None);
     let (with_events, without_events) = tokio::join!(
-        run(&active, "events", MONDAY, &["schedule:run"]),
-        run(&isolated, "events-isolated", MONDAY, &["schedule:run"]),
+        run_with_code(&active, "events", MONDAY, &["schedule:run"], 1),
+        run_with_code(&isolated, "events-isolated", MONDAY, &["schedule:run"], 1),
     );
     let stdout = String::from_utf8_lossy(&with_events.stdout);
     let events: Vec<_> = stdout
@@ -1648,7 +1618,7 @@ async fn artisan_dispatches_foreground_task_events_in_order() {
 #[tokio::test]
 async fn artisan_runs_task_hooks_in_order_with_group_inheritance() {
     let root = root(None);
-    let result = run(&root, "hooks", MONDAY, &["schedule:run"]).await;
+    let result = run_with_code(&root, "hooks", MONDAY, &["schedule:run"], 1).await;
     let stdout = String::from_utf8_lossy(&result.stdout);
     let trace: Vec<_> = stdout
         .lines()
@@ -1703,8 +1673,7 @@ async fn artisan_redirects_scheduled_output_and_passes_failed_output_to_hooks() 
         std::fs::write(root.join(name), b"existing\n").unwrap();
     }
     for _ in 0..2 {
-        let result = run(&root, "output", MONDAY, &["schedule:run"]).await;
-        assert!(result.status.success(), "{result:?}");
+        let result = run_with_code(&root, "output", MONDAY, &["schedule:run"], 1).await;
         assert!(!String::from_utf8_lossy(&result.stdout).contains("artisan command"));
     }
     assert_eq!(
@@ -1727,7 +1696,7 @@ async fn artisan_redirects_scheduled_output_and_passes_failed_output_to_hooks() 
 #[tokio::test]
 async fn artisan_emails_scheduled_output_and_manually_runs_selected_commands() {
     let root = root(None);
-    let scheduled = run(&root, "output-mail", MONDAY, &["schedule:run"]).await;
+    let scheduled = run_with_code(&root, "output-mail", MONDAY, &["schedule:run"], 1).await;
     let delivered = String::from_utf8_lossy(&scheduled.stderr);
     assert!(delivered.contains("success@example.test"), "{scheduled:?}");
     assert!(delivered.contains("failure@example.test"), "{scheduled:?}");
@@ -1789,8 +1758,8 @@ async fn artisan_clears_redis_schedule_mutexes_for_registered_tasks() {
         .await
         .unwrap()
         .unwrap();
-    assert_success(&winner);
-    run(&root, "overlap", MONDAY, &["schedule:run"]).await;
+    assert_eq!(winner.status.code(), Some(1));
+    run_with_code(&root, "overlap", MONDAY, &["schedule:run"], 1).await;
     wait_for_receipts(&root, 2).await;
     std::fs::remove_dir_all(root).unwrap();
 }

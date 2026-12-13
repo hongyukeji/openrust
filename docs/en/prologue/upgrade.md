@@ -72,6 +72,8 @@ Set `DATABASE_URL` in the upgraded application to configure the default database
 
 Scheduled tasks now run concurrently by default. If a later task depends on an earlier one, register the earlier task first and call `blocking()` on it. [Running tasks in order](../digging-deeper/scheduling.md#running-tasks-in-order)
 
+`schedule:run` now returns exit status 1 after running the remaining due tasks if any task fails. Update scripts and monitors that use its exit status. The standalone `schedule:work` starts a fresh Artisan process each minute. [Running the scheduler](../digging-deeper/scheduling.md)
+
 ## Preserve application state
 
 Back up the database and persistent storage. Keep the production application key when existing data depends on it. Validate encrypted data, cookies and sessions using a copy of the old environment. Verify the database schema and migration ledger against the current migrations before running them on production data. Run migrations and application-specific data conversions against the copy first. [Migrations](../database/migrations.md) · [Encryption](../security/encryption.md)

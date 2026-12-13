@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，调度失败退出码、独立常驻子进程和统一应用关停已通过实际 Artisan、Docker Redis、Telescope 和三语验收。继续核对 LR-04 运行生命周期及 REL-V01 平台组合。 [调度命令验收](audits/laravel-rust-v030-delta.md#调度退出状态与每分钟进程)
+
 2026-12-13，调度并发和 `blocking()` 已通过独立骨架的 Artisan、Docker Redis 多进程调度、Telescope 和三语验收。接续核对调度失败退出码、常驻调度的每分钟子进程和最终平台组合。 [调度运行验收](audits/laravel-rust-v030-delta.md#调度并发与阻塞任务)
 
 2026-12-13，类型化调度条件已通过真实 Artisan、Docker Redis 调度回归、Telescope 和三语文档验收。调度登记入口的本地改造已验收，接续核对调度运行机制和最终平台组合。 [类型化调度条件验收](audits/laravel-rust-v030-delta.md#类型化调度过滤条件)

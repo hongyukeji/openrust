@@ -143,7 +143,7 @@ async fn scheduled_typed_jobs_use_fresh_ids_and_the_selected_queue() {
 
     for _ in 0..2 {
         let run = app.artisan(["schedule:run"]).await;
-        run.assert_successful();
+        run.assert_exit_code(1);
         assert!(run.stderr.contains("missing"), "{}", run.stderr);
     }
     let recorded = app.app().make::<Recorded>().await.unwrap();

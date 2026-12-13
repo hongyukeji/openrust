@@ -19,6 +19,25 @@ use serde_json::{Value, json};
 type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
+async fn scheduler_work_requires_the_application_binary_and_run_can_suppress_idle_output()
+-> TestResult {
+    let mut app = TestApp::create(configure)?;
+    let worker = app.artisan(["schedule:work"]).await;
+    worker.assert_exit_code(1);
+    assert!(worker.stdout.contains("schedule:run"));
+
+    let idle = app.artisan(["schedule:run"]).await;
+    idle.assert_successful();
+    assert!(idle.stdout.contains("No scheduled commands"));
+    for flag in ["--silent-when-idle", "--whisper"] {
+        let silent = app.artisan(["schedule:run", flag]).await;
+        silent.assert_successful();
+        assert!(silent.stdout.is_empty());
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn blocking_task_delays_later_tasks_until_its_hooks_finish() -> TestResult {
     use std::sync::{Arc, Mutex};
 
@@ -217,7 +236,7 @@ async fn typed_filters_order_injection_and_failures_in_artisan() -> TestResult {
     })?;
     app.travel_to(date("2024-01-01T00:30:00Z"));
     let result = app.artisan(["schedule:run"]).await;
-    result.assert_successful();
+    result.assert_exit_code(1);
     assert!(
         result
             .stderr
@@ -534,7 +553,7 @@ async fn typed_task_hooks_keep_the_task_outcome_and_continue_after_hook_errors()
 
     app.travel_to(date("2024-01-01T00:30:00Z"));
     let command = app.artisan(["schedule:run"]).await;
-    command.assert_successful();
+    command.assert_exit_code(1);
     assert!(command.stderr.contains("stopped by before hook"));
     assert!(command.stderr.contains("Artisan exited with status 7"));
     assert!(command.stderr.contains("after error"));
@@ -858,7 +877,7 @@ async fn console_span_subscriber_fixture() -> TestResult {
         .expects_output("facade daemon ran");
     app.artisan(["schedule:run"])
         .await
-        .assert_successful()
+        .assert_exit_code(1)
         .expects_output("command ran");
     app.artisan(["schedule:test", "--name=span:fail"])
         .await
@@ -870,7 +889,13 @@ async fn console_span_subscriber_fixture() -> TestResult {
         ("console.command", "span:fail", Some("23"), Some("ERROR"), 3),
         ("console.command", "span:daemon", None, None, 0),
         ("console.command", "span:facade-daemon", None, None, 0),
-        ("console.command", "schedule:run", Some("0"), None, 1),
+        (
+            "console.command",
+            "schedule:run",
+            Some("1"),
+            Some("ERROR"),
+            1,
+        ),
         ("console.command", "schedule:test", Some("0"), None, 1),
         ("schedule.task", "span:pass", None, None, 1),
         ("schedule.task", "selected task", None, Some("ERROR"), 2),

@@ -72,6 +72,8 @@ MySQL 和 MariaDB 的 TCP 连接默认使用 `mysql_async`，适用于 Artisan �
 
 调度任务现在默认并发运行。如果后续任务依赖上一个任务的结果，请先登记前置任务并对其调用 `blocking()`。[按顺序运行任务](../digging-deeper/scheduling.md#running-tasks-in-order)
 
+`schedule:run` 遇到任务失败时会先执行其余到期任务，再以状态码 1 退出。请更新依赖该退出码的脚本和监控。独立的 `schedule:work` 每分钟启动新的 Artisan 进程。[运行调度器](../digging-deeper/scheduling.md)
+
 ## 保留应用数据
 
 备份数据库和持久化存储。现有数据依赖生产密钥时保留该密钥。用旧环境的副本验证加密数据、Cookie 和会话。对照当前迁移核对数据库结构和迁移账本，在副本先执行迁移及应用自己的数据转换。 [迁移](../database/migrations.md) · [加密](../security/encryption.md)
