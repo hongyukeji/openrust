@@ -20,6 +20,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 ## 從 v0.x 原始碼遷移
 
+將比對 `app.encrypter()` 錯誤的 Rust 程式碼遷移至 `openrust::encryption::KeyError`。`APP_KEY` 與 `APP_PREVIOUS_KEYS` 中以 `base64:` 開頭的金鑰須使用標準 Base64，並在需要時保留填補字元。修正編碼時應保留既有資料使用的解碼後金鑰位元組。 [應用程式加密](../security/encryption.md#application-encrypter)
+
 應用程式 Builder 的 `with_schedule` 現在接收排程物件與最終設定。既有接收單一參數且傳回 `Result` 的回呼改用 `with_schedule_fallible`。 [任務排程](../digging-deeper/scheduling.md)
 
 既有接收應用程式和 Artisan 輸出的 `schedule.call(|app, output| …)` 改用 `schedule.call_with_output(|app, output| …)`。使用型別化相依注入的非同步函式或閉包由 `schedule.call` 登記。 [任務排程](../digging-deeper/scheduling.md)

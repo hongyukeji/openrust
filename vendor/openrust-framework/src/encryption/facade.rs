@@ -2,7 +2,7 @@ use crate::{
     container::ServiceKey, contracts::container::BindingResolutionError, support::facades::Facade,
 };
 
-use super::{DecryptException, EncryptException, Encrypter};
+use super::{DecryptException, EncryptException, Encrypter, KeyError};
 
 /// Resolves the encrypter bound to the current application.
 pub struct Crypt;
@@ -41,18 +41,29 @@ impl Crypt {
     }
 }
 
-pub(crate) fn encrypter_error(error: BindingResolutionError) -> EncryptException {
+fn encrypter_error(error: BindingResolutionError) -> EncryptException {
+    match encrypter_key_error(error) {
+        KeyError::Missing => EncryptException::MissingKey,
+        KeyError::UnsupportedCipher(_) | KeyError::InvalidConfiguration("app.cipher") => {
+            EncryptException::UnsupportedCipher
+        }
+        KeyError::Unavailable(error) => EncryptException::Unavailable(error),
+        _ => EncryptException::InvalidKey,
+    }
+}
+
+pub(crate) fn encrypter_key_error(error: BindingResolutionError) -> KeyError {
     match error {
         BindingResolutionError::FactoryFailed {
             service: "encrypter",
             source,
-        } => match source.downcast::<EncryptException>() {
+        } => match source.downcast::<KeyError>() {
             Ok(error) => *error,
-            Err(source) => EncryptException::Unavailable(BindingResolutionError::FactoryFailed {
+            Err(source) => KeyError::Unavailable(BindingResolutionError::FactoryFailed {
                 service: "encrypter",
                 source,
             }),
         },
-        error => EncryptException::Unavailable(error),
+        error => KeyError::Unavailable(error),
     }
 }

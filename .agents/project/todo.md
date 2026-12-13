@@ -48,7 +48,7 @@ LR-01 的 `Application::scope` 已支持惰性启动和异步闭包，现有 Fut
 
 LR-01 的 `Application::into_router()` 已通过自建 Axum 监听器、并发启动、启动失败响应、默认骨架及三语验收。已配置的探活在启动失败时返回 503，经真实 TCP 验收。最终平台组合归 REL-V01。 [Axum 承载验收](audits/00-02/lr-01-macos-skeleton.md#通过-axum-承载应用)
 
-- [ ] **应用加密器**。`Application::encrypter()` 已通过 HTTP、Artisan 和三语验收。固定上游的启动前访问和错误类型差异仍开放。 [应用加密器验收](audits/00-02/lr-01-macos-skeleton.md#应用加密器)
+- [ ] **应用加密器**。完成 `Application::encrypter()` 的启动前访问契约，复核环境选择、配置缓存、测试密钥与 Provider 行为。错误类型与迁移指南见[加密密钥配置错误](audits/00-02/lr-01-macos-skeleton.md#加密密钥配置错误)。
 
 LR-01 的 `Application::providers().names()` 和 Builder 闭包注册已通过包发现、延迟 Provider、HTTP、Artisan 和三语验收。闭包入口采用 `with_providers_config`。Inertia 条件编译冲突已通过默认和启用组合的定向复验，最终平台组合待验。 [Provider 清单验收](audits/06-04/lr-04-workflows.md#应用-provider-清单) · [Builder 注册验收](audits/06-04/lr-04-workflows.md#builder-闭包注册-provider) · [Inertia 骨架静态检查](audits/00-02/lr-01-macos-skeleton.md#inertia-骨架静态检查)
 

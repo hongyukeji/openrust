@@ -4,7 +4,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use openrust::{
     console::Output,
     contracts::{console::Kernel as _, foundation::Application as _, http::Kernel as _},
-    encryption::{Cipher, Crypt, DecryptException, EncryptException, Encrypter},
+    encryption::{Cipher, Crypt, DecryptException, EncryptException, Encrypter, KeyError},
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{Body, HttpError, Request, Response, StatusCode},
     support::facades::{App, Facade as _, Request as RequestFacade, Route},
@@ -277,20 +277,47 @@ async fn application_encrypter_shares_artisan_keys_and_reports_configuration_err
         })
         .create()
         .unwrap();
-    assert!(matches!(
-        app.encrypter(),
-        Err(EncryptException::Unavailable(_))
-    ));
+    assert!(matches!(app.encrypter(), Err(KeyError::Unavailable(_))));
     app.boot().await.unwrap();
-    assert!(matches!(app.encrypter(), Err(EncryptException::MissingKey)));
+    assert!(matches!(app.encrypter(), Err(KeyError::Missing)));
     let config = app.config().unwrap();
     config.set("app.key", json!("short")).unwrap();
-    assert!(matches!(app.encrypter(), Err(EncryptException::InvalidKey)));
+    assert!(matches!(
+        app.encrypter(),
+        Err(KeyError::InvalidLength {
+            cipher: Cipher::Aes256Cbc,
+            length: 5
+        })
+    ));
+    config
+        .set(
+            "app.key",
+            json!(format!("base64:{}!", STANDARD.encode([b'b'; 32]))),
+        )
+        .unwrap();
+    assert!(matches!(app.encrypter(), Err(KeyError::InvalidEncoding)));
+
     config.set("app.key", json!("b".repeat(32))).unwrap();
+    config
+        .set("app.previous_keys", json!(["a".repeat(32), "base64:!"]))
+        .unwrap();
+    assert!(matches!(
+        app.encrypter(),
+        Err(KeyError::InvalidPreviousKey {
+            cipher: Cipher::Aes256Cbc,
+            position: 2
+        })
+    ));
+    config.set("app.previous_keys", json!([])).unwrap();
     config.set("app.cipher", json!("unsupported")).unwrap();
     assert!(matches!(
         app.encrypter(),
-        Err(EncryptException::UnsupportedCipher)
+        Err(KeyError::UnsupportedCipher(cipher)) if cipher == "unsupported"
+    ));
+    config.set("app.cipher", json!(false)).unwrap();
+    assert!(matches!(
+        app.encrypter(),
+        Err(KeyError::InvalidConfiguration("app.cipher"))
     ));
     config.set("app.cipher", json!("AES-256-CBC")).unwrap();
 

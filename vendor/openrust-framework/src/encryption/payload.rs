@@ -186,18 +186,6 @@ fn decrypt_gcm<'a>(
     Err(DecryptException::AuthenticationFailed)
 }
 
-pub(super) fn decode_key(encoded: &str) -> Result<Zeroizing<Vec<u8>>, EncryptException> {
-    if encoded.is_empty() {
-        return Err(EncryptException::MissingKey);
-    }
-    if let Some(encoded) = encoded.strip_prefix("base64:") {
-        return decode_php(encoded)
-            .map(Zeroizing::new)
-            .ok_or(EncryptException::InvalidKey);
-    }
-    Ok(Zeroizing::new(encoded.as_bytes().to_vec()))
-}
-
 fn cbc_mac(key: &[u8], iv: &str, value: &str) -> String {
     let key = hmac::Key::new(hmac::HMAC_SHA256, key);
     let mut context = hmac::Context::with_key(&key);

@@ -17,11 +17,23 @@ impl Encrypter {
         if !Self::supported(key, cipher) {
             return Err(EncryptException::InvalidKey);
         }
-        Ok(Self {
+        Ok(Self::from_validated_keys(
             cipher,
-            key: Zeroizing::new(key.to_vec()),
-            previous_keys: Zeroizing::default(),
-        })
+            Zeroizing::new(key.to_vec()),
+            Zeroizing::default(),
+        ))
+    }
+
+    pub(super) fn from_validated_keys(
+        cipher: Cipher,
+        key: Zeroizing<Vec<u8>>,
+        previous_keys: Zeroizing<Vec<Vec<u8>>>,
+    ) -> Self {
+        Self {
+            cipher,
+            key,
+            previous_keys,
+        }
     }
 
     pub fn supported(key: &[u8], cipher: Cipher) -> bool {

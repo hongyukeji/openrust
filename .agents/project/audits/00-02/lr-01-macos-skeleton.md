@@ -32,6 +32,12 @@
 
 - WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust -p openrust-framework --test encryption --test application_resolve --test starter_testing`，14 项通过。真实 TCP 处理器比较请求、应用及门面返回的加密器实例，覆盖密钥轮换、跨应用隔离及无密钥 HTTP 行为。Artisan 内核运行实际命令并使用同一加密器完成加解密，独立应用验证未启动、缺密钥、无效密钥和不支持的算法。三语站点构建及两种部署前缀的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/application-encrypter-tests.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/application-encrypter-v030-docs.log`。
 
+### 加密密钥配置错误
+
+- 基点 `ada5943bf462891af2dacbaebc7d564ca6574c57`。`Application::encrypter()` 现在返回 `Result<Arc<Encrypter>, KeyError>`。匹配错误的应用代码须迁移为 `openrust::encryption::KeyError`。与上游对齐缺少密钥、无效 Base64、密钥长度、历史密钥位置和不支持的算法。OpenRust 的动态配置及容器解析仍须表达配置值类型错误和服务解析失败。现有 `Crypt::encrypt*`、低级加密构造器和加密操作继续暴露 `EncryptException`。 [固定上游错误类型](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/crypt/mod.rs#L525-L561)
+- 配置密钥使用标准 Base64 校验，覆盖含多余字符的原本有效密钥，错误只提供类别、长度或历史密钥位置。升级指南说明如何保留已有数据使用的密钥字节。启动前访问仍开放。OpenRust 在启动时选择 `--env`、测试环境和配置缓存，并执行应用的配置与 Provider 回调，启动前与实际入口应使用一致的配置规则。
+- WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust -p openrust-framework --test encryption --test application_resolve --test starter_testing`，14 项通过。独立 Artisan 进程生成密钥并保护选定的环境文件。Artisan 内核和真实 TCP 分别核对容器共享加密器、历史密钥轮换与多个应用的密钥隔离。三语站点构建、两种部署前缀下的加密指南及升级指南共 12 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/encryption-key-errors-tests.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/encryption-key-errors-v030-docs.log`。
+
 ## HTTP 与 Artisan 共用路由
 
 先用 Prelude 消费者复现，实际 HTTP 请求已能命中 `/hello`，随后同一应用的 `route:list --json` 退出 0 并返回空数组。原因为 HTTP Kernel 转移了应用中的路由表，Artisan 仍从转移前的位置读取。现在由应用持有待装配或活动的路由表，HTTP 内核复用活动表。中间件配置成功后再切换；失败保留待装配表供既有错误路径处理。

@@ -20,6 +20,8 @@ Update application and extension Rust calls to native names such as `with_routin
 
 ## Moving from the v0.x source line
 
+Update code that matches errors from `app.encrypter()` to use `openrust::encryption::KeyError`. For `APP_KEY` and `APP_PREVIOUS_KEYS` values prefixed with `base64:`, use standard Base64 with padding where required. Correct malformed encodings without changing the decoded key bytes used by existing data. [Application encryption](../security/encryption.md#application-encrypter)
+
 The application builder now calls `with_schedule` with the schedule and final configuration. Rename existing one-argument callbacks that return `Result` to `with_schedule_fallible`. [Task scheduling](../digging-deeper/scheduling.md)
 
 Replace `schedule.call(|app, output| …)` with `schedule.call_with_output(|app, output| …)` when the callback uses the application or Artisan's output. Use `schedule.call` for async functions and closures with typed dependency injection. [Task scheduling](../digging-deeper/scheduling.md)

@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-14，`Application::encrypter()` 返回可区分密钥配置与服务解析失败的 `KeyError`，三语升级指南说明 Rust 调用迁移和 Base64 规则。下一步核对启动前访问与实际配置选择。 [加密密钥配置错误](audits/00-02/lr-01-macos-skeleton.md#加密密钥配置错误)
+
 2026-12-14，MiniJinja 环境缓存和延迟 Provider 的视图配置优先级已通过两种 feature 组合、HTTP、Artisan 与三语验收。应用的同名配置继续优先，延迟 Provider 可追加配置。 [缓存与 Provider 验收](audits/00-02/lr-02-routing.md#minijinja-环境缓存与延迟-provider-优先级)
 
 2026-12-13，MiniJinja 的日期、相对时间、JavaScript 和属性包已通过 HTTP、两种 feature 组合与三语验收。继续核对环境缓存和延迟 Provider 优先级。 [格式化助手验收](audits/00-02/lr-02-routing.md#minijinja-日期javascript-与属性包)

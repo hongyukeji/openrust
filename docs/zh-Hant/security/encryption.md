@@ -42,7 +42,9 @@ pub fn decrypt_token(payload: &str) -> Result<Vec<u8>, DecryptException> {
 
 ### 取得應用程式的加密器 {#application-encrypter}
 
-使用 `app.encrypter()?` 取得 HTTP 請求與 Artisan 命令共用的加密器。自行建立應用程式時，先呼叫 `app.boot().await?` 完成啟動。服務無法使用、金鑰設定有誤或密碼演算法不受支援時，此方法會傳回 `EncryptException`。
+使用 `app.encrypter()?` 取得 HTTP 請求與 Artisan 命令共用的加密器。自行建立應用程式時，先呼叫 `app.boot().await?` 完成啟動。
+
+此方法透過 `openrust::encryption::KeyError` 回報缺少金鑰、Base64 編碼無效、金鑰長度錯誤、舊金鑰無效、密碼演算法不受支援與服務解析失敗。`InvalidPreviousKey` 提供錯誤金鑰在 `APP_PREVIOUS_KEYS` 中的位置，從 1 開始。`base64:` 金鑰使用標準 Base64，並在需要時保留填補字元。
 
 ### 取得目前請求的加密器 {#request-encrypter}
 
