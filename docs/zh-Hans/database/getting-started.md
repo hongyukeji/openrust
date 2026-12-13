@@ -303,26 +303,25 @@ async fn preview_settings_update() -> DatabaseResult<Vec<QueryLogEntry>> {
 
 ### 查询执行前回调 {#before-executing}
 
-用 `Db::before_executing` 向默认连接注册，也可以在指定连接上调用 `before_executing`。回调按注册顺序、在数据库操作之前收到原始 SQL 和绑定值。回调返回错误会中止本次操作及后续回调。游标首次轮询时运行回调。驱动层重放同一次查询时跳过回调。
+用 `Db::before_executing` 或 `DatabaseManager::before_executing` 向所有连接注册，也可以在指定连接上调用 `before_executing`。回调收到耗时为零的 `&QueryInfo`。先运行管理器回调，再按注册顺序运行连接回调。回调返回错误会中止本次查询及后续回调。游标首次轮询时运行回调。驱动层重放同一次查询时跳过回调。
 
 ```rust
-use openrust::{database::{Bindings, DatabaseResult, Value}, support::facades::Db};
+use openrust::{database::DatabaseResult, support::facades::Db};
 
-async fn read_value() -> DatabaseResult<Value> {
-    Db::before_executing(|sql, bindings, _, _| {
-        Box::pin(async move {
-            if sql == "SELECT ? AS n" {
-                assert!(matches!(bindings, Bindings::Positional([Value::Integer(42)])));
-            }
-            Ok(())
-        })
+async fn read_value() -> DatabaseResult<Option<i64>> {
+    Db::before_executing(|query| {
+        if query.sql == "SELECT ? AS n" {
+            assert!(query.read);
+            assert_eq!(query.bindings.len(), 1);
+        }
+        Ok(())
     })?;
 
-    Db::scalar("SELECT ? AS n", &[42.into()]).await
+    Db::default_connection()?.query("SELECT ? AS n").bind(42_i64).scalar().await
 }
 ```
 
-最后一个参数是当前事务句柄。回调需要在同一事务中执行操作时，使用该句柄。
+需要在异步回调中访问 SQL、绑定、连接和活动事务句柄时，使用 `before_executing_with_transaction`。通过门面调用时会注册到默认连接。
 
 ### 连接建立事件 {#connection-established}
 

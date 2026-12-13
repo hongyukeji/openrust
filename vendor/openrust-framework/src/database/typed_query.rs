@@ -570,7 +570,7 @@ where
             let context = |error: DatabaseError| error.with_query(&connection, sql, bindings);
             let postgres_values = (DB::NAME == sqlx::Postgres::NAME).then_some(self.positional.as_deref()).flatten();
             let read = !self.force_writer;
-            connection.run_before_executing(sql, bindings, transaction.as_deref_mut()).await?;
+            connection.run_before_executing(sql, bindings, true, implicit && transaction.is_some(), transaction.as_deref_mut()).await?;
             let arguments = self.arguments.map_err(DatabaseError::driver("bind typed cursor")).map_err(context)?;
             if connection.pretending() {
                 if let Some(transaction) = transaction {
@@ -748,7 +748,13 @@ where
             .then_some(self.positional.as_deref())
             .flatten();
         connection
-            .run_before_executing(sql, bindings, transaction.as_deref_mut())
+            .run_before_executing(
+                sql,
+                bindings,
+                read,
+                implicit && transaction.is_some(),
+                transaction.as_deref_mut(),
+            )
             .await?;
 
         let mut arguments = self

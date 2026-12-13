@@ -303,26 +303,25 @@ async fn preview_settings_update() -> DatabaseResult<Vec<QueryLogEntry>> {
 
 ### 查詢執行前回呼 {#before-executing}
 
-用 `Db::before_executing` 向預設連線註冊，也可以在指定連線上呼叫 `before_executing`。回呼依註冊順序、在資料庫操作之前收到原始 SQL 和繫結值。回呼傳回錯誤會中止本次操作及後續回呼。游標第一次輪詢時執行回呼。驅動程式重播同一次查詢時會略過回呼。
+用 `Db::before_executing` 或 `DatabaseManager::before_executing` 向所有連線註冊，也可以在指定連線上呼叫 `before_executing`。回呼收到執行時間為零的 `&QueryInfo`。先執行管理器回呼，再依註冊順序執行連線回呼。回呼傳回錯誤會中止本次查詢及後續回呼。游標第一次輪詢時執行回呼。驅動程式重播同一次查詢時會略過回呼。
 
 ```rust
-use openrust::{database::{Bindings, DatabaseResult, Value}, support::facades::Db};
+use openrust::{database::DatabaseResult, support::facades::Db};
 
-async fn read_value() -> DatabaseResult<Value> {
-    Db::before_executing(|sql, bindings, _, _| {
-        Box::pin(async move {
-            if sql == "SELECT ? AS n" {
-                assert!(matches!(bindings, Bindings::Positional([Value::Integer(42)])));
-            }
-            Ok(())
-        })
+async fn read_value() -> DatabaseResult<Option<i64>> {
+    Db::before_executing(|query| {
+        if query.sql == "SELECT ? AS n" {
+            assert!(query.read);
+            assert_eq!(query.bindings.len(), 1);
+        }
+        Ok(())
     })?;
 
-    Db::scalar("SELECT ? AS n", &[42.into()]).await
+    Db::default_connection()?.query("SELECT ? AS n").bind(42_i64).scalar().await
 }
 ```
 
-最後一個參數是目前的交易控制代碼。回呼需要在同一筆交易內執行操作時，請使用該控制代碼。
+需要在非同步回呼中存取 SQL、繫結、連線和進行中的交易控制代碼時，使用 `before_executing_with_transaction`。透過門面呼叫時會註冊到預設連線。
 
 ### 連線建立事件 {#connection-established}
 

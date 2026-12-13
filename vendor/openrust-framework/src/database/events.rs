@@ -141,6 +141,8 @@ pub struct QueryInfo {
     pub location: &'static Location<'static>,
 }
 
+pub(super) type BeforeQueryCallback = Arc<dyn Fn(&QueryInfo) -> DatabaseResult<()> + Send + Sync>;
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ExecutionInfo {
     pub read: bool,

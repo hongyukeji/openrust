@@ -206,7 +206,7 @@ async fn exercise(connection: &Connection, cipher: Cipher) -> DatabaseResult<()>
     );
     let writes = Arc::new(AtomicUsize::new(0));
     let observed = writes.clone();
-    connection.before_executing(move |sql, _, _, _| {
+    connection.before_executing_with_transaction(move |sql, _, _, _| {
         if sql.starts_with("update ") {
             observed.fetch_add(1, Ordering::Relaxed);
         }

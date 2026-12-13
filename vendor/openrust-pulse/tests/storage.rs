@@ -427,7 +427,7 @@ async fn check_windows_atomicity_and_retention(connection: &Connection, now: i64
     storage.purge(None).await.unwrap();
     let reject = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let failure = reject.clone();
-    connection.before_executing(move |sql, _, _, _| {
+    connection.before_executing_with_transaction(move |sql, _, _, _| {
         let fail = sql.to_ascii_lowercase().contains("insert into")
             && sql.contains("pulse_aggregates")
             && failure.load(std::sync::atomic::Ordering::SeqCst);

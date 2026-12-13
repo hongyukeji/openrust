@@ -28,12 +28,12 @@ use crate::{
 
 use super::{
     Bindings, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
-    LostConnectionDetector, QueryLogEntry, RawQueryLogEntry, Row, Transaction, Value,
+    LostConnectionDetector, QueryInfo, QueryLogEntry, RawQueryLogEntry, Row, Transaction, Value,
     bindings::{PreparedBindings, render_query},
     connection_pools::{ConnectionPools, PoolGeneration},
     events::{
-        ConnectionEstablished, QueryDuration, QueryDurationHandler, QueryExecuted,
-        QueryNotification, QueryRole,
+        BeforeQueryCallback, ConnectionEstablished, ExecutionInfo, QueryDuration,
+        QueryDurationHandler, QueryExecuted, QueryNotification, QueryRole,
     },
     query_log::{PreviewScope, QueryLog},
     test_events,
@@ -52,6 +52,12 @@ pub(super) type BeforeExecutingCallback = Arc<
         + Send
         + Sync,
 >;
+
+#[derive(Clone)]
+pub(super) enum BeforeExecutingHook {
+    Info(BeforeQueryCallback),
+    Transaction(BeforeExecutingCallback),
+}
 
 #[derive(Clone)]
 pub(super) enum Pool {
@@ -91,7 +97,8 @@ pub struct Connection {
     pub(super) query_log: Arc<QueryLog>,
     pub(super) test_query_counts:
         Option<std::sync::Weak<super::test_query_counts::TestQueryCounts>>,
-    pub(super) before_executing: Arc<Mutex<Vec<BeforeExecutingCallback>>>,
+    pub(super) before_executing: Arc<Mutex<Vec<BeforeExecutingHook>>>,
+    pub(super) manager_before_executing: Arc<Mutex<Vec<BeforeQueryCallback>>>,
     pub(super) before_transaction: Arc<Mutex<Vec<BeginCallback>>>,
 }
 
@@ -1335,6 +1342,7 @@ macro_rules! observed_query {
             $sql,
             $bindings,
             $read,
+            $read,
             true,
             |$physical, $values| $operation,
             $preview,
@@ -1342,12 +1350,12 @@ macro_rules! observed_query {
             $after
         )
     };
-    ($connection:ident, $sql:ident, $bindings:expr, $read:expr, $retry:expr,
+    ($connection:ident, $sql:ident, $bindings:expr, $read:expr, $pool_read:expr, $retry:expr,
       |$physical:ident, $values:ident| $operation:expr, $preview:expr, $before:expr, $after:expr) => {{
         let $values: Bindings<'_> = $bindings.into();
         let mut joined = transaction::joined(Some($connection))?;
         $connection
-            .run_before_executing($sql, $values, joined.as_mut())
+            .run_before_executing($sql, $values, $read, joined.is_some(), joined.as_mut())
             .await?;
         if $connection.pretending() {
             match joined.as_mut() {
@@ -1356,7 +1364,7 @@ macro_rules! observed_query {
                         .dispatch_query($sql, $values, Duration::ZERO)
                         .await?
                 }
-                None => $connection.preview_query($sql, $values, $read).await?,
+                None => $connection.preview_query($sql, $values, $pool_read).await?,
             }
             return Ok($preview);
         }
@@ -1376,7 +1384,9 @@ macro_rules! observed_query {
                         role,
                         wait,
                         generation,
-                    } = $connection.acquire_query($read, joined.as_ref()).await?;
+                    } = $connection
+                        .acquire_query($pool_read, joined.as_ref())
+                        .await?;
                     let start = Instant::now();
                     $physical.validate($sql, true)?;
                     let savepoint = $physical.begin_postgres_test_statement().await?;
@@ -1444,8 +1454,20 @@ impl Connection {
         }
     }
 
-    /// Registers a hook before each logical SQL execution, including the first poll of a cursor.
+    /// 在此连接上注册接收结构化查询信息的执行前回调。
     pub fn before_executing(
+        &self,
+        callback: impl Fn(&QueryInfo) -> DatabaseResult<()> + Send + Sync + 'static,
+    ) -> &Self {
+        self.before_executing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(BeforeExecutingHook::Info(Arc::new(callback)));
+        self
+    }
+
+    /// 注册可访问原始绑定和活动事务的异步查询前回调。
+    pub fn before_executing_with_transaction(
         &self,
         callback: impl for<'a> Fn(
             &'a str,
@@ -1460,7 +1482,7 @@ impl Connection {
         self.before_executing
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(Arc::new(callback));
+            .push(BeforeExecutingHook::Transaction(Arc::new(callback)));
         self
     }
 
@@ -1468,6 +1490,8 @@ impl Connection {
         &self,
         sql: &str,
         bindings: Bindings<'_>,
+        read: bool,
+        joined_transaction: bool,
         mut transaction: Option<&mut Transaction>,
     ) -> DatabaseResult<()> {
         let callbacks = self
@@ -1475,13 +1499,41 @@ impl Connection {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        if callbacks.is_empty() {
+        let global = self
+            .manager_before_executing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if global.is_empty() && callbacks.is_empty() {
             return Ok(());
         }
         let work = async {
-            let bindings = bindings.diagnostic();
+            let mut info = None;
+            let make_info = || {
+                let execution = bindings.execution().unwrap_or_else(|| ExecutionInfo {
+                    read,
+                    joined_transaction,
+                    elapsed: Duration::ZERO,
+                    location: super::events::query_callers()
+                        .first()
+                        .copied()
+                        .unwrap_or_else(|| std::panic::Location::caller()),
+                });
+                execution.query(self, sql, bindings.diagnostic_parameters())
+            };
+            for callback in global {
+                callback(info.get_or_insert_with(&make_info))?;
+            }
             for callback in callbacks {
-                callback(sql, bindings, self, transaction.as_deref_mut()).await?;
+                match callback {
+                    BeforeExecutingHook::Info(callback) => {
+                        callback(info.get_or_insert_with(&make_info))?;
+                    }
+                    BeforeExecutingHook::Transaction(callback) => {
+                        callback(sql, bindings.diagnostic(), self, transaction.as_deref_mut())
+                            .await?;
+                    }
+                }
             }
             Ok(())
         };
@@ -2110,7 +2162,7 @@ impl Connection {
         Box::pin(async_stream::try_stream! {
             let mut joined = transaction::joined(Some(self))?;
             let mut rows = match joined.as_mut() {
-                Some(transaction) => transaction.cursor_inner(sql, bindings),
+                Some(transaction) => transaction.cursor_inner(sql, bindings, true),
                 None => self.pooled_cursor(sql, bindings, write),
             };
             while let Some(row) = rows.try_next().await? {
@@ -2139,7 +2191,7 @@ impl Connection {
         Box::pin(observability::sql_stream(
             start,
             async_stream::try_stream! {
-                self.run_before_executing(sql, bindings, None).await?;
+                self.run_before_executing(sql, bindings, true, false, None).await?;
                 if self.pretending() {
                     self.preview_query(sql, bindings, !write).await?;
                     return;
@@ -2217,7 +2269,9 @@ impl Connection {
                 self,
                 sql,
                 bindings,
+                true,
                 false,
+                true,
                 |physical, values| physical.select(sql, values),
                 Vec::new(),
                 || (),
@@ -2257,6 +2311,7 @@ impl Connection {
             sql,
             bindings,
             false,
+            false,
             // 连接中断时，预约可能已在服务端提交。重放可能再领取一条任务。
             false,
             |physical, values| physical.select_one(sql, values),
@@ -2280,7 +2335,9 @@ impl Connection {
             self,
             sql,
             bindings,
+            true,
             read,
+            true,
             |physical, values| physical.positional_projection_names(sql, values),
             Vec::new(),
             || (),
@@ -2318,7 +2375,9 @@ impl Connection {
             self,
             sql,
             bindings,
+            true,
             read,
+            true,
             |physical, values| physical.positional_result_sets(sql, values),
             Vec::new(),
             || (),
@@ -2336,7 +2395,9 @@ impl Connection {
             self,
             sql,
             bindings,
+            true,
             read,
+            true,
             |physical, values| physical.postgres_projection_names(sql, values),
             Vec::new(),
             || (),
@@ -2357,7 +2418,9 @@ impl Connection {
                 self,
                 sql,
                 bindings,
+                true,
                 use_read,
+                true,
                 |physical, values| physical.select_result_sets(sql, values),
                 Vec::new(),
                 || (),
@@ -2387,7 +2450,9 @@ impl Connection {
             self,
             sql,
             bindings,
+            true,
             use_read,
+            true,
             |physical, values| physical.select_one(sql, values),
             None,
             || (),

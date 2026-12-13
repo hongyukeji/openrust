@@ -247,7 +247,7 @@ impl SchemaSession {
         bindings: impl Into<Bindings<'a>>,
     ) -> DatabaseResult<Vec<Row>> {
         let bindings = bindings.into();
-        self.before_query(sql, bindings).await?;
+        self.before_query_with_access(sql, bindings, true).await?;
         let start = Instant::now();
         let rows = self.physical()?.select(sql, bindings).await?;
         self.after_query(sql, bindings, start).await?;
@@ -323,9 +323,18 @@ impl SchemaSession {
     }
 
     async fn before_query(&self, sql: &str, bindings: Bindings<'_>) -> DatabaseResult<()> {
+        self.before_query_with_access(sql, bindings, false).await
+    }
+
+    async fn before_query_with_access(
+        &self,
+        sql: &str,
+        bindings: Bindings<'_>,
+        read: bool,
+    ) -> DatabaseResult<()> {
         self.connection.ensure_real_operation()?;
         self.connection
-            .run_before_executing(sql, bindings, None)
+            .run_before_executing(sql, bindings, read, false, None)
             .await
     }
 

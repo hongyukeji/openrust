@@ -4168,7 +4168,7 @@ async fn verify_query_preview(connection: Connection) {
     connection.scalar("SELECT 1", &[]).await.unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
     let seen = calls.clone();
-    connection.before_executing(move |sql, _, _, _| {
+    connection.before_executing_with_transaction(move |sql, _, _, _| {
         let seen = seen.clone();
         Box::pin(async move {
             if sql.starts_with("INSERT INTO query_preview_probe") {
@@ -4365,7 +4365,7 @@ async fn verify_before_executing(connection: Connection) {
         .unwrap();
     let calls = Arc::new(Mutex::new(Vec::new()));
     let recorded = calls.clone();
-    connection.before_executing(move |sql, bindings, connection, transaction| {
+    connection.before_executing_with_transaction(move |sql, bindings, connection, transaction| {
         let recorded = recorded.clone();
         Box::pin(async move {
             assert_eq!(connection.get_name(), "fixture");
@@ -4394,7 +4394,7 @@ async fn verify_before_executing(connection: Connection) {
         })
     });
     let recorded = calls.clone();
-    connection.before_executing(move |sql, _, _, _| {
+    connection.before_executing_with_transaction(move |sql, _, _, _| {
         let recorded = recorded.clone();
         Box::pin(async move {
             recorded.lock().unwrap().push(format!("second {sql}"));
@@ -5345,7 +5345,7 @@ async fn mysql_replays_running_reads_and_writes_once_and_preserves_transaction_b
     let read_marker = "fixture_replay_running_read";
     let attempts = Arc::new(AtomicUsize::new(0));
     let count = attempts.clone();
-    db.before_executing(move |sql, _, _, _| {
+    db.before_executing_with_transaction(move |sql, _, _, _| {
         let count = count.clone();
         Box::pin(async move {
             if sql.contains(read_marker) {

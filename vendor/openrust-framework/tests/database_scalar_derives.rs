@@ -333,7 +333,7 @@ async fn postgres_uncached_queries_share_pgbouncer_backend() -> DatabaseResult<(
     const TYPES: &str = "SELECT pg_typeof($1)::text AS nullable_type, pg_typeof($2)::text AS visible_type, pg_typeof($3)::text AS decimal_type, $3 AS amount";
     let called = Arc::new(AtomicBool::new(false));
     let hook = called.clone();
-    writer.before_executing(move |sql, bindings, _, _| {
+    writer.before_executing_with_transaction(move |sql, bindings, _, _| {
         if sql == TYPES {
             let Bindings::Typed(arguments) = bindings else {
                 panic!("类型化查询钩子应只收到诊断参数");

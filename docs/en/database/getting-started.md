@@ -303,26 +303,25 @@ The preview applies to the connection in the current async scope. Independently 
 
 ### Callbacks Before Query Execution {#before-executing}
 
-Register `Db::before_executing` on the default connection or call `before_executing` on a named connection. The hooks receive the original SQL and bindings. They run in registration order before the database operation. An error stops the operation and the remaining hooks. A cursor calls the hooks on its first poll. Driver-level replay of the same query skips them.
+Register `Db::before_executing` or `DatabaseManager::before_executing` for all connections, or call `before_executing` on one connection. The callback receives `&QueryInfo` with zero elapsed time. Manager callbacks run first, followed by connection callbacks in registration order. A returned error stops the query and the remaining callbacks. A cursor runs the callbacks on its first poll. Driver-level replay of the same query skips them.
 
 ```rust
-use openrust::{database::{Bindings, DatabaseResult, Value}, support::facades::Db};
+use openrust::{database::DatabaseResult, support::facades::Db};
 
-async fn read_value() -> DatabaseResult<Value> {
-    Db::before_executing(|sql, bindings, _, _| {
-        Box::pin(async move {
-            if sql == "SELECT ? AS n" {
-                assert!(matches!(bindings, Bindings::Positional([Value::Integer(42)])));
-            }
-            Ok(())
-        })
+async fn read_value() -> DatabaseResult<Option<i64>> {
+    Db::before_executing(|query| {
+        if query.sql == "SELECT ? AS n" {
+            assert!(query.read);
+            assert_eq!(query.bindings.len(), 1);
+        }
+        Ok(())
     })?;
 
-    Db::scalar("SELECT ? AS n", &[42.into()]).await
+    Db::default_connection()?.query("SELECT ? AS n").bind(42_i64).scalar().await
 }
 ```
 
-The final parameter is the active transaction, when present. Use that handle for any work the hook needs to perform in the same transaction.
+Use `before_executing_with_transaction` for an async callback that needs the SQL, bindings, connection, and active transaction handle. The facade version registers on the default connection.
 
 ### Connection Established Event {#connection-established}
 

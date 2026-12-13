@@ -356,9 +356,11 @@ impl Connection {
 }
 
 macro_rules! observed_transaction_query {
-    ($transaction:ident, $sql:ident, $bindings:expr, $operation:ident, $preview:expr, $before:expr, $after:expr) => {{
+    ($transaction:ident, $sql:ident, $bindings:expr, $read:expr, $operation:ident, $preview:expr, $before:expr, $after:expr) => {{
         let bindings: Bindings<'_> = $bindings.into();
-        $transaction.run_before_executing($sql, bindings).await?;
+        $transaction
+            .run_before_executing($sql, bindings, $read, false)
+            .await?;
         if $transaction.connection.pretending() {
             $transaction
                 .dispatch_query($sql, bindings, Duration::ZERO)
@@ -501,6 +503,7 @@ impl Transaction {
                 self,
                 sql,
                 bindings,
+                false,
                 select_one,
                 Value::Null,
                 || self.connection.set_record_modification_state(true),
@@ -512,6 +515,7 @@ impl Transaction {
             self,
             sql,
             bindings,
+            false,
             execute_statement,
             Value::Null,
             || self.connection.set_record_modification_state(true),
@@ -911,17 +915,19 @@ impl Transaction {
         &mut self,
         sql: &str,
         bindings: Bindings<'_>,
+        read: bool,
+        joined_transaction: bool,
     ) -> DatabaseResult<()> {
         if self.levels.is_empty() && self.connection.pretending() {
             return self
                 .connection
-                .run_before_executing(sql, bindings, None)
+                .run_before_executing(sql, bindings, read, joined_transaction, None)
                 .await;
         }
         drop(self.physical().await?);
         self.connection
             .clone()
-            .run_before_executing(sql, bindings, Some(self))
+            .run_before_executing(sql, bindings, read, joined_transaction, Some(self))
             .await
     }
 
@@ -969,7 +975,7 @@ impl Transaction {
     ) -> DatabaseCursor<'a> {
         Box::pin(super::events::stream_with_query_caller(
             std::panic::Location::caller(),
-            self.cursor_inner(sql, bindings.into()),
+            self.cursor_inner(sql, bindings.into(), false),
         ))
     }
 
@@ -977,6 +983,7 @@ impl Transaction {
         &'a mut self,
         sql: &'a str,
         bindings: Bindings<'a>,
+        joined_transaction: bool,
     ) -> DatabaseCursor<'a> {
         use crate::foundation::observability::{self, Execution};
         let connection = self.connection.clone();
@@ -993,7 +1000,7 @@ impl Transaction {
         Box::pin(observability::sql_stream(
             start,
             async_stream::try_stream! {
-                self.run_before_executing(sql, bindings).await?;
+                self.run_before_executing(sql, bindings, true, joined_transaction).await?;
                 if self.connection.pretending() {
                     self.dispatch_query(sql, bindings, Duration::ZERO).await?;
                     return;
@@ -1057,7 +1064,16 @@ impl Transaction {
         bindings: impl Into<Bindings<'a>>,
     ) -> impl Future<Output = DatabaseResult<Vec<Row>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            observed_transaction_query!(self, sql, bindings, select, Vec::new(), || (), |_| ())
+            observed_transaction_query!(
+                self,
+                sql,
+                bindings,
+                true,
+                select,
+                Vec::new(),
+                || (),
+                |_| ()
+            )
         })
     }
 
@@ -1070,6 +1086,7 @@ impl Transaction {
             self,
             sql,
             bindings,
+            false,
             select,
             Vec::new(),
             || (),
@@ -1090,6 +1107,7 @@ impl Transaction {
             self,
             sql,
             bindings,
+            true,
             positional_projection_names,
             Vec::new(),
             || (),
@@ -1106,6 +1124,7 @@ impl Transaction {
             self,
             sql,
             bindings,
+            false,
             execute_statement,
             super::connection::StatementResult {
                 affected: 0,
@@ -1125,6 +1144,7 @@ impl Transaction {
             self,
             sql,
             bindings,
+            true,
             positional_result_sets,
             Vec::new(),
             || (),
@@ -1141,6 +1161,7 @@ impl Transaction {
             self,
             sql,
             bindings,
+            true,
             postgres_projection_names,
             Vec::new(),
             || (),
@@ -1160,6 +1181,7 @@ impl Transaction {
                 self,
                 sql,
                 bindings,
+                true,
                 select_result_sets,
                 Vec::new(),
                 || (),
@@ -1175,7 +1197,7 @@ impl Transaction {
         bindings: impl Into<Bindings<'a>>,
     ) -> impl Future<Output = DatabaseResult<Option<Row>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            observed_transaction_query!(self, sql, bindings, select_one, None, || (), |_| ())
+            observed_transaction_query!(self, sql, bindings, true, select_one, None, || (), |_| ())
         })
     }
 
@@ -1236,6 +1258,7 @@ impl Transaction {
                 self,
                 sql,
                 bindings,
+                false,
                 affecting_statement,
                 true,
                 || self.connection.set_record_modification_state(true),
@@ -1256,6 +1279,7 @@ impl Transaction {
                 self,
                 sql,
                 bindings,
+                false,
                 affecting_statement,
                 0,
                 || (),
@@ -1277,7 +1301,8 @@ impl Transaction {
         sql: &str,
         bindings: Bindings<'_>,
     ) -> DatabaseResult<bool> {
-        self.run_before_executing(sql, bindings).await?;
+        self.run_before_executing(sql, bindings, false, false)
+            .await?;
         if self.connection.pretending() {
             self.dispatch_query(sql, bindings, Duration::ZERO).await?;
             return Ok(true);

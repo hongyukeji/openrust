@@ -89,6 +89,7 @@ impl ConnectionFactory {
             query_log: Arc::default(),
             test_query_counts: None,
             before_executing: Arc::default(),
+            manager_before_executing: Arc::default(),
             before_transaction: Arc::default(),
         })
     }

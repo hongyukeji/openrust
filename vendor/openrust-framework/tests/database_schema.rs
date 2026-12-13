@@ -5671,7 +5671,7 @@ async fn mysql_bulk_drop_restores_the_leased_session_after_cancellation() {
     let release = Arc::new(tokio::sync::Notify::new());
     let hook_entered = entered.clone();
     let hook_release = release.clone();
-    db.before_executing(move |sql, _, _, _| {
+    db.before_executing_with_transaction(move |sql, _, _, _| {
         let entered = hook_entered.clone();
         let release = hook_release.clone();
         Box::pin(async move {

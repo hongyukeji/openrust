@@ -4,7 +4,7 @@ use crate::{container::ServiceKey, support::facades::Facade};
 
 use super::{
     Bindings, Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult,
-    QueryLogEntry, RawQueryLogEntry, Row, Transaction, Value,
+    QueryInfo, QueryLogEntry, RawQueryLogEntry, Row, Transaction, Value,
 };
 
 /// Executes queries on the current application's database connections.
@@ -253,7 +253,16 @@ impl Db {
         Ok(Self::connection(None)?.pretending())
     }
 
+    /// 在当前应用的所有数据库连接上注册查询前回调。
     pub fn before_executing(
+        callback: impl Fn(&QueryInfo) -> DatabaseResult<()> + Send + Sync + 'static,
+    ) -> DatabaseResult<()> {
+        Self::get_facade_root()?.before_executing(callback);
+        Ok(())
+    }
+
+    /// 在默认连接上注册可访问活动事务的查询前回调。
+    pub fn before_executing_with_transaction(
         callback: impl for<'a> Fn(
             &'a str,
             Bindings<'a>,
@@ -264,7 +273,7 @@ impl Db {
         + Sync
         + 'static,
     ) -> DatabaseResult<()> {
-        Self::connection(None)?.before_executing(callback);
+        Self::connection(None)?.before_executing_with_transaction(callback);
         Ok(())
     }
 

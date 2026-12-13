@@ -42,6 +42,8 @@ MySQL 和 MariaDB 的 TCP 连接默认使用 `mysql_async`，适用于 Artisan �
 
 `DatabaseError` 的 `Driver`、`Postgres`、`Mysql` 和 `Sqlite` 变体含有可选的查询诊断。只读取 `operation` 和 `source` 的匹配模式需加上 `..`。用 `DatabaseError::query_error()` 读取查询诊断。 [SQL 模板](../database/getting-started.md#sql-templates)
 
+将原有四参数的 `before_executing` 回调迁移到 `before_executing_with_transaction`。`before_executing` 回调现接收 `&QueryInfo`，`Db::before_executing` 向应用的所有连接注册该回调。 [查询回调](../database/getting-started.md#before-executing)
+
 原生 SQLite 调用 `Query::insert_returning_id` 时，在插入语句添加 `RETURNING id`。需要 SQLite 连接最近一次插入行号的代码可调用 `insert()` 并读取 `QueryResult::last_insert_id()`。 [SQL 模板](../database/getting-started.md#sql-templates)
 
 准备新的检出目录，对照当前的 `.env.example` 逐项迁移应用设置。按现有启动结构接入应用路由、Provider 和配置。将 `APP_SERVER_HOST` 迁移为 `APP_HOST`，将 `SERVER_PORT` 迁移为 `APP_PORT`，并核对公开的 `APP_URL`。重新构建并部署 `main`。源码命令使用 `./artisan`，部署后使用 `./main artisan`。 [应用生命周期](../architecture-concepts/lifecycle.md)

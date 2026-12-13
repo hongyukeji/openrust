@@ -176,7 +176,7 @@ async fn exercise(connection: &Connection, events: &AtomicUsize) -> DatabaseResu
     seed(connection).await?;
     let statements = Arc::new(AtomicUsize::new(0));
     let observed = statements.clone();
-    connection.before_executing(move |_, _, _, _| {
+    connection.before_executing_with_transaction(move |_, _, _, _| {
         observed.fetch_add(1, Ordering::Relaxed);
         Box::pin(async { Ok(()) })
     });

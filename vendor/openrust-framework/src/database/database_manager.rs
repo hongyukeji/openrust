@@ -23,9 +23,9 @@ use crate::{
 };
 
 use super::{
-    Connection, ConnectionResolverInterface, DatabaseError, DatabaseResult,
+    Connection, ConnectionResolverInterface, DatabaseError, DatabaseResult, QueryInfo,
     connectors::ConnectionFactory,
-    events::QueryRole,
+    events::{BeforeQueryCallback, QueryRole},
     schema::{MorphKeyType, SchemaDefaults},
     test_owners::{ServerTestOwner, ServerTestOwners},
     test_query_counts::TestQueryCounts,
@@ -77,6 +77,7 @@ pub struct DatabaseManager {
     destructive_commands_prohibited: AtomicBool,
     server_test_owners: Option<Arc<ServerTestOwners>>,
     test_query_counts: Option<Weak<TestQueryCounts>>,
+    before_executing: Arc<Mutex<Vec<BeforeQueryCallback>>>,
 }
 
 impl DatabaseManager {
@@ -92,6 +93,7 @@ impl DatabaseManager {
             destructive_commands_prohibited: AtomicBool::new(false),
             server_test_owners: None,
             test_query_counts: None,
+            before_executing: Arc::default(),
         }
     }
 
@@ -244,6 +246,17 @@ impl DatabaseManager {
     pub fn connection(&self, name: Option<&str>) -> DatabaseResult<Connection> {
         let name = self.resolve_name(name)?;
         self.connection_named(&name)
+    }
+
+    /// 在本管理器的所有连接上注册查询前回调。
+    pub fn before_executing(
+        &self,
+        callback: impl Fn(&QueryInfo) -> DatabaseResult<()> + Send + Sync + 'static,
+    ) {
+        self.before_executing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(Arc::new(callback));
     }
 
     pub(crate) fn can_refresh_test_database(
@@ -461,6 +474,9 @@ impl DatabaseManager {
                     .test_query_counts
                     .clone_from(&self.test_query_counts);
                 connection.schema_defaults.clone_from(&self.schema_defaults);
+                connection
+                    .manager_before_executing
+                    .clone_from(&self.before_executing);
                 connection.model_timezone = match self.config.get("app.timezone") {
                     None => jiff::tz::TimeZone::UTC,
                     Some(Value::String(zone)) => crate::support::Date::timezone(&zone)

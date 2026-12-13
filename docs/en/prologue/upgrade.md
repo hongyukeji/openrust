@@ -42,6 +42,8 @@ Managed `Query::bind_visible` requires `Debug` for custom `QueryParameter` types
 
 The `Driver`, `Postgres`, `Mysql`, and `Sqlite` variants of `DatabaseError` include an optional query diagnostic. Add `..` to patterns that read only `operation` and `source`. Use `DatabaseError::query_error()` to read the diagnostic. [SQL templates](../database/getting-started.md#sql-templates)
 
+Move four-argument `before_executing` callbacks to `before_executing_with_transaction`. The `before_executing` callback now takes `&QueryInfo`, and `Db::before_executing` registers it for all application connections. [Query callbacks](../database/getting-started.md#before-executing)
+
 When calling `Query::insert_returning_id` on native SQLite, add `RETURNING id` to the insert. Code that needs SQLite’s connection-level last insert row ID can call `insert()` and read `QueryResult::last_insert_id()`. [SQL templates](../database/getting-started.md#sql-templates)
 
 Prepare a new checkout and compare its `.env.example` with the application's settings. Move the application's route, provider and configuration code into the current bootstrap layout. Map `APP_SERVER_HOST` to `APP_HOST` and `SERVER_PORT` to `APP_PORT`, and check the public `APP_URL`. Build and deploy the new `main` executable. Source commands run through `./artisan`, and deployed commands run through `./main artisan`. [Application lifecycle](../architecture-concepts/lifecycle.md)

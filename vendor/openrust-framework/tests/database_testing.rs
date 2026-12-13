@@ -894,7 +894,7 @@ async fn mysql_database_truncation_preserves_schema_filters_and_reseeds()
     let started = entered.clone();
     let allowed = release.clone();
     let pause_once = AtomicBool::new(true);
-    mysql.before_executing(move |sql, _, _, _| {
+    mysql.before_executing_with_transaction(move |sql, _, _, _| {
         let pause = sql.starts_with("truncate table ") && pause_once.swap(false, Ordering::Relaxed);
         let started = started.clone();
         let allowed = allowed.clone();

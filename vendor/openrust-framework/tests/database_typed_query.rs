@@ -100,7 +100,7 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
         .await?;
 
     let seen = Arc::new(Mutex::new(Vec::new()));
-    db.before_executing({
+    db.before_executing_with_transaction({
         let seen = seen.clone();
         move |sql, bindings, _, transaction| {
             if sql.starts_with("INSERT INTO typed_probe") {

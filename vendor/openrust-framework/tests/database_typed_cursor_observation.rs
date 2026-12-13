@@ -58,6 +58,109 @@ impl Listener for ExecutionProbe {
 }
 
 #[tokio::test]
+async fn query_guards_run_before_acquisition_and_stop_on_rejection() -> DatabaseResult<()> {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(settings)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    app.scope(async {
+        let main = Db::default_connection()?;
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        Db::before_executing({
+            let calls = calls.clone();
+            move |info| {
+                assert!(info.elapsed.is_zero());
+                calls.lock().unwrap().push(("global", info.clone()));
+                if info.sql.starts_with("insert") {
+                    return Err(DatabaseError::InvalidQuery("测试回调拒绝写入"));
+                }
+                Ok(())
+            }
+        })?;
+        let native = Db::connection(Some("native"))?;
+        for db in [main, native] {
+            db.before_executing({
+                let calls = calls.clone();
+                move |info| {
+                    calls.lock().unwrap().push(("local", info.clone()));
+                    Ok(())
+                }
+            });
+            db.unprepared("create table guard_probe (id bigint)")
+                .await?;
+            let mut held = db.begin_transaction().await?;
+            db.enable_query_log();
+            calls.lock().unwrap().clear();
+            let line = line!() + 1;
+            let query = db.query("insert into guard_probe values (?)");
+            let result =
+                tokio::time::timeout(Duration::from_secs(2), query.bind("hidden probe").insert())
+                    .await
+                    .unwrap();
+            assert!(matches!(
+                result,
+                Err(DatabaseError::InvalidQuery("测试回调拒绝写入"))
+            ));
+            {
+                let calls = calls.lock().unwrap();
+                let [(phase, info)] = calls.as_slice() else {
+                    panic!("拒绝后应停止调用其余回调");
+                };
+                assert_eq!(*phase, "global");
+                assert_eq!(info.connection, db.get_name());
+                assert_eq!(info.location.line(), line);
+                assert!(!info.read && !info.joined_transaction);
+                assert_eq!(info.bindings[0].type_name, std::any::type_name::<&str>());
+                assert!(info.bindings[0].value.is_none());
+            }
+            assert!(db.get_query_log().is_empty());
+            held.roll_back(None).await?;
+
+            calls.lock().unwrap().clear();
+            db.transaction(
+                |tx| {
+                    let db = db.clone();
+                    let calls = calls.clone();
+                    Box::pin(async move {
+                        db.select_from_write_connection("select 19", &[]).await?;
+                        let mut cursor = tx.query("select 23").cursor();
+                        assert_eq!(calls.lock().unwrap().len(), 2);
+                        assert!(cursor.try_next_with_source().await?.is_some());
+                        assert!(cursor.try_next_with_source().await?.is_none());
+                        let calls = calls.lock().unwrap();
+                        let [
+                            ("global", implicit),
+                            ("local", _),
+                            ("global", explicit),
+                            ("local", _),
+                        ] = calls.as_slice()
+                        else {
+                            panic!("应先运行管理器回调，再运行连接回调");
+                        };
+                        assert!(implicit.read && implicit.joined_transaction);
+                        assert!(explicit.read && !explicit.joined_transaction);
+                        assert_eq!(explicit.sql, "select 23");
+                        Ok(())
+                    })
+                },
+                1,
+            )
+            .await?;
+            assert_eq!(
+                db.query("select count(*) from guard_probe")
+                    .scalar::<i64>()
+                    .await?,
+                Some(0)
+            );
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
 async fn managed_query_events_report_build_site_and_transaction_ownership() -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();
     let mut app = Application::configure(root.path().to_path_buf())
@@ -103,7 +206,7 @@ async fn managed_query_events_report_build_site_and_transaction_ownership() -> D
 
             let mut holder = db.begin_transaction().await?;
             let waiting = Arc::new(tokio::sync::Notify::new());
-            db.before_executing({
+            db.before_executing_with_transaction({
                 let waiting = waiting.clone();
                 move |sql, _, _, _| {
                     if sql == "select 99" {

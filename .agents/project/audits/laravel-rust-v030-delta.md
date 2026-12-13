@@ -549,6 +549,14 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offl
 
 实现及验收提交 `a365ba7cbdc87446f7b9f327f3b9e2415dbdd69b` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 查询执行前的结构化信息
+
+以 OpenRust `7168d8a70e01ba15e523d169b9903b64d6efbffc` 为基点。固定上游的 `DatabaseManager::before_executing` 与 `Connection::before_executing` 接收 `&QueryInfo`。管理器回调先运行，随后按顺序运行连接回调。OpenRust 已接入管理器、连接和门面入口，覆盖托管查询、普通 SQL、游标和 Schema 查询。原有四参数异步回调改用 `before_executing_with_transaction`，包括需要活动事务句柄的消费者。旧 `origin/v0.x` 未找到同类结构化回调。 [固定上游查询诊断](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/diagnostics.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --no-run`，随后 21 次实际测试通过。SQLite 原生及 SQLx 的应用入口验证管理器与具名连接回调、回调顺序、池已占满时拒绝执行、原始回调错误、无写入、构造位置、普通读取的隐式事务及游标首次轮询。Docker PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 验证事务、绑定和游标回归。三语站点构建和 12 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-guards-v030-`。
+
+扩展组合通过构建守卫编译 `cargo test --locked --offline -p openrust-pulse -p openrust-telescope --test storage --test watchers --no-run`。Pulse 的 SQLite 聚合与保留窗口测试、Telescope 的嵌套查询来源测试通过。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
