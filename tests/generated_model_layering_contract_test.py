@@ -23,6 +23,30 @@ def fortify(source=BASE):
 
 
 class LayeringContract(unittest.TestCase):
+    def test_first_fortify_install_in_the_shipped_user(self):
+        source = (Path(__file__).resolve().parents[1] / 'app/models/user.rs').read_text()
+        installed = source.replace(')]\n#[derive(openrust::auth::Authenticatable)]',
+                                   'hidden = ["two_factor_secret", "two_factor_recovery_codes"],)]\n#[derive(openrust::auth::Authenticatable)]')
+        installed += CAPABILITIES['fortify-2fa'] + CAPABILITIES['fortify-passkeys']
+        assert_installed_user(installed, 'fortify')
+        assert_user_delta(source, installed, 'fortify')
+        with self.assertRaises(AssertionError):
+            assert_user_delta(source, installed.replace('pub name: String', 'pub other: String'), 'fortify')
+
+    def test_declared_user_hidden_columns_belong_to_the_model(self):
+        source = '#[model(hidden = ["legacy"])] pub(crate) struct User { id: u64 }'
+        installed = source.replace('"legacy"', '"legacy", "two_factor_secret", "two_factor_recovery_codes"')
+        installed += CAPABILITIES['fortify-2fa'] + CAPABILITIES['fortify-passkeys']
+        assert_model(source, '声明式 User')
+        assert_user_delta(source, installed, 'fortify')
+        assert_installed_user(installed, 'fortify')
+        for invalid in [installed.replace('hidden', 'fillable'), installed.replace('struct User', 'struct Other'),
+                        installed.replace('hidden =', 'hidden = [], hidden =')]:
+            with self.assertRaises(AssertionError):
+                assert_installed_user(invalid, 'fortify')
+        with self.assertRaises(AssertionError):
+            assert_user_delta(source, installed.replace('legacy', 'other'), 'fortify')
+
     def test_shipped_default_model_stub_and_fortify_publication_paths(self):
         root = Path(__file__).resolve().parents[1]
         assert_model((root / 'app/models/user.rs').read_text(), '默认 User')

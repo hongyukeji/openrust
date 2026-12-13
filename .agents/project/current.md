@@ -4,7 +4,7 @@
 
 ## 主线接手点
 
-2026-12-14，三库通过自定义验证钩子拒绝、撤销和改写邮箱，改密钩子恢复旧哈希不再部分写入。接续生成应用 HTTP 与 Artisan 联合验收。 [钩子撤销认证写入](audits/00-02/lr-02-authentication.md#钩子撤销认证写入)
+2026-12-14，生成应用验收器支持声明式 User。接续迁移 `tests/generated_model_layering.py` 中旧元数据反例和生成应用 HTTP 与 Artisan 联合验收。 [生成应用模型检查](audits/00-02/lr-02-authentication.md#生成应用模型检查)
 
 2026-12-14，声明式用户显式改密的时间戳、模型事件和并发校验已通过三库。接续自定义钩子、版本竞争与邮箱验证写入。 [改密复验](audits/00-02/lr-02-authentication.md#显式改密的条件模型更新)
 

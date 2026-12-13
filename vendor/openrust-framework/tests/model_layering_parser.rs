@@ -142,6 +142,26 @@ fn flatten(stream: TokenStream, literals: bool, hidden: Option<&Range<usize>>) -
     }
     result
 }
+fn declared_user(file: &syn::File) -> Option<&syn::Attribute> {
+    file.items.iter().find_map(|item| {
+        let Item::Struct(user) = item else {
+            return None;
+        };
+        if user.ident != "User" || !matches!(user.fields, syn::Fields::Named(_)) {
+            return None;
+        }
+        user.attrs.iter().find(|attr| {
+            let path = attr.path();
+            path.is_ident("model")
+                || path
+                    .segments
+                    .iter()
+                    .map(|segment| segment.ident.to_string())
+                    .eq(["openrust", "model", "model"])
+        })
+    })
+}
+
 fn analyze(source: &str, parse_file: bool) -> Result<Value, String> {
     let stream: TokenStream = source
         .parse()
@@ -151,7 +171,45 @@ fn analyze(source: &str, parse_file: bool) -> Result<Value, String> {
     } else {
         None
     };
-    let hidden = file.as_ref().and_then(user_hidden);
+    let declared = file.as_ref().and_then(declared_user);
+    let mut options = None;
+    if let Some(attr) = declared
+        && matches!(attr.meta, syn::Meta::List(_))
+    {
+        options = Some(
+            attr.parse_args_with(
+                syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+            )
+            .map_err(|e| e.to_string())?,
+        );
+    }
+    let mut hidden = file.as_ref().and_then(user_hidden);
+    let mut inserted = None;
+    for option in options
+        .iter()
+        .flatten()
+        .filter(|option| option.path().is_ident("hidden"))
+    {
+        let syn::Meta::NameValue(value) = option else {
+            return Err("隐藏列必须是数组".into());
+        };
+        let Expr::Array(array) = &value.value else {
+            return Err("隐藏列必须是数组".into());
+        };
+        if hidden.replace(array).is_some() {
+            return Err("重复声明隐藏列".into());
+        }
+        // 默认骨架没有 hidden，安装器会在选项末尾追加整个数组。
+        if !array.elems.is_empty() && array.elems.iter().all(|expr| {
+            matches!(expr, Expr::Lit(value) if matches!(&value.lit, syn::Lit::Str(name) if SENSITIVE.contains(&name.value().as_str())))
+        }) {
+            let start = value.path.get_ident().unwrap().span().byte_range().start;
+            let end = array.bracket_token.span.close().byte_range().end;
+            let suffix = source[end..].trim_start();
+            let stripped = format!("{}{}", &source[..start], suffix.strip_prefix(',').unwrap_or(suffix));
+            inserted = Some(flatten(stripped.parse().map_err(|e: proc_macro2::LexError| e.to_string())?, true, None));
+        }
+    }
     let range = hidden.map(|array| {
         array.bracket_token.span.open().byte_range().start
             ..array.bracket_token.span.close().byte_range().end
@@ -169,7 +227,8 @@ fn analyze(source: &str, parse_file: bool) -> Result<Value, String> {
         .collect();
     Ok(
         json!({"tokens":flatten(stream.clone(), true, None), "code_tokens":flatten(stream.clone(), false, None),
-        "normalized":flatten(stream, true, range.as_ref()), "hidden":names, "hidden_found":range.is_some()}),
+        "normalized":flatten(stream, true, range.as_ref()), "without_inserted_hidden":inserted,
+        "declared_user":declared.is_some(), "hidden":names, "hidden_found":range.is_some()}),
     )
 }
 

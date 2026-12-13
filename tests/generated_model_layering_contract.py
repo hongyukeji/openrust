@@ -82,13 +82,15 @@ def assert_model(source, label):
                  r'\b(?:encrypt|decrypt|dispatch)\s*\(', r'\bHash\s*:\s*:\s*make\s*\(']
     for pattern in forbidden:
         assert not re.search(pattern, code), f'{label}：生成模型混入具体存储或业务编排：{pattern}'
-    assert 'ModelState' in code and 'impl Model for' in code, f'{label}：缺少模型映射'
+    assert inspect(source)['declared_user'] or ('ModelState' in code and 'impl Model for' in code), f'{label}：缺少模型映射'
 
 
 def assert_user_delta(before, after, phase):
     """只允许已确认的安装接入；任意旧实现保留，不要求用户代码关键词零命中。"""
     old_source, new_source = inspect(before), inspect(after)
     left, right = old_source['normalized'], new_source['normalized']
+    if not old_source['hidden_found'] and new_source['without_inserted_hidden'] is not None:
+        right = new_source['without_inserted_hidden']
     changes = set()
     old_hidden = [old_source['hidden'].count(key) for key in SENSITIVE]
     new_hidden = [new_source['hidden'].count(key) for key in SENSITIVE]
@@ -131,7 +133,8 @@ def assert_installed_user(source, phase):
         _, count = remove(sequence, tokens(CAPABILITIES[name]))
         assert count == 1, f'{phase}：缺少或重复模型能力：{name}'
     if phase == 'fortify':
-        _, count = remove(sequence, tokens('#[derive(Clone)] pub(crate) struct User(ModelState);'))
-        assert count == 1, 'Fortify：默认 User 缺少 Clone'
         metadata = inspect(source)
+        if not metadata['declared_user']:
+            _, count = remove(sequence, tokens('#[derive(Clone)] pub(crate) struct User(ModelState);'))
+            assert count == 1, 'Fortify：默认 User 缺少 Clone'
         assert metadata['hidden_found'] and all(metadata['hidden'].count(key) == 1 for key in SENSITIVE), 'Fortify：User 实际返回的 ModelMetadata.hidden 缺少双因素隐藏字段'

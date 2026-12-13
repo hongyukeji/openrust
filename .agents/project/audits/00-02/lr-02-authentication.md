@@ -1,5 +1,11 @@
 # LR-02 认证契约验收
 
+### 生成应用模型检查
+
+基点 `ce3c62929`。旧检查只识别手写 `ModelState` 和显式 Clone。语法桥接补充声明式 User 的模型属性及隐藏数组，核对安装前后允许的差异。覆盖骨架源码模拟首次新增隐藏配置、已有配置追加、误放 fillable、其他结构体、重复配置及无关字段修改。
+
+WSL2 Linux x86_64 Rust 1.95.0，守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features content-moderation,webhook-client --test model_layering_parser` 通过 2 项。以该二进制设置 `MODEL_LAYERING_PARSER` 运行 `python3 -B tests/generated_model_layering_contract_test.py -v` 通过 13 项。仅检查验收工具，未改变公开接口。联合脚本仍使用旧 fillable、hidden 语法，需迁移后执行真实安装流水线。
+
 ### 钩子撤销认证写入
 
 基点 `276973c23`。原条件只约束旧记录，钩子可在撤销目标修改后留下附加字段，或同时更换邮箱。现对声明式认证条件更新检查最终写入列，拒绝修改主键、改写受保护邮箱或缺失目标变更。公开签名不变。独立 `HookUser` 通过提供器尝试恢复旧哈希，通过 `MustVerifyEmail` 测试附加修改、拒绝、撤销验证时间及更换邮箱，重新查询确认无部分保存。
