@@ -2102,6 +2102,22 @@ async fn redirect_back_with_errors_uses_real_session_and_named_bags() {
 }
 
 #[tokio::test]
+async fn failed_assertions_include_named_session_errors_without_old_input() {
+    let mut app = app();
+    let response = app.get("/flash").await.unwrap();
+    response.assert_ok().assert_invalid_in("login", &["email"]);
+    let failure = catch_unwind(AssertUnwindSafe(|| {
+        response.assert_header_present("x-missing");
+    }))
+    .unwrap_err();
+    let message = failure.downcast_ref::<String>().unwrap();
+    for expected in ["响应的会话验证错误", "login", "email", "Invalid email."] {
+        assert!(message.contains(expected), "{message}");
+    }
+    assert!(!message.contains("ada@example.test"));
+}
+
+#[tokio::test]
 async fn native_session_and_errors_read_real_response_snapshots() {
     use serde_json::json;
 

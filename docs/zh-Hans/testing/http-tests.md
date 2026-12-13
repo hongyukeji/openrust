@@ -255,6 +255,8 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 `assert_invalid_in` 检查会话中的具名表单。传入空字段列表时，要求表单至少有一项错误。`assert_invalid_messages` 在 JSON 或默认表单中检查消息片段。同名字段优先使用 JSON 中的错误。
 
+断言失败时，即使响应不是重定向，响应诊断也会列出会话中具名表单的验证错误。
+
 ### 已渲染的异常和异常报告 {#native-response-errors}
 
 用 `error` 读取内核渲染响应时处理的异常。`assert_error` 检查类型，`assert_error_where` 检查该类型异常的具体值。断言沿异常来源链查找。用 `assert_reported` 和 `assert_not_reported` 检查请求期间的异常报告。请求可以报告异常后继续成功返回，渲染的异常也可以按配置省略报告。

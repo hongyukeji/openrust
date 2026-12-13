@@ -255,6 +255,8 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 `assert_invalid_in` selects a named form in the session. An empty field list checks that the form has at least one error. `assert_invalid_messages` checks message substrings in JSON or the default form. A field in the JSON errors takes precedence over the same session field.
 
+When an assertion fails, response diagnostics include validation errors from named session forms even if the response is not a redirect.
+
 ### Rendered errors and reports {#native-response-errors}
 
 Use `error` to inspect the error the HTTP kernel rendered. `assert_error` checks its type, and `assert_error_where` inspects an error of that type. These assertions follow the error source chain. Use `assert_reported` and `assert_not_reported` to check reports during the request. A request can report an error and still return successfully, and a configured reporting rule can suppress an error that was rendered.

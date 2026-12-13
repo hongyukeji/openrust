@@ -893,18 +893,13 @@ impl TestResponse {
         {
             append("响应处理的异常", error, error.source());
         }
-        if self.status.is_redirection()
-            && self.headers.contains_key(::http::header::LOCATION)
-            && let Some(value) = self.session.get("errors")
-            && let Ok(bags) = serde_json::from_value::<crate::support::ViewErrorBag>(value.clone())
-            && bags.any()
+        if let Some(errors) = self.session.get("errors")
+            && errors.as_object().is_some_and(|bags| {
+                bags.values()
+                    .any(|bag| bag.as_object().is_some_and(|fields| !fields.is_empty()))
+            })
         {
-            write!(
-                diagnostic,
-                "\n响应的会话验证错误\n{}",
-                bags.all(None).join("\n")
-            )
-            .expect("写入字符串");
+            write!(diagnostic, "\n响应的会话验证错误\n{errors:#}").expect("写入字符串");
         }
         if self.header("content-type") == Some("application/json")
             && let Ok(document) = self.decode_response_json()

@@ -1,5 +1,11 @@
 # LR-02 HTTP 测试应用与响应
 
+### 具名表单失败诊断
+
+2026-12-14，基点 `407a0a10d`。核对 Laravel Rust `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/response.rs` 中 `diagnose` 和 `has_errors`。响应诊断从会话快照的 `errors` 读取所有表单，任一表单含字段时显示错误对象，不再要求重定向或默认包非空。公开签名不变。
+
+WSL2 Linux x86_64、Rust 1.95.0，隔离快照经构建守卫执行 `cargo test --locked --offline -p openrust -p openrust-framework --features content-moderation,webhook-client --test test_response_assertions --test test_response_metadata`，37 + 14 项通过。应用 HTTP 入口 `GET /flash` 返回 200，故意断言缺失头，确认诊断包含 login 包、字段与错误，不输出旧输入邮箱。三语 HTTP 测试指南同步，未复验浏览器或其他平台。
+
 ## 默认测试语言
 
 固定 Laravel Rust v0.1.3 Testing 的实际应用消费者要求最小测试配置可直接分发 HTTP。本仓三语 HTTP 教程也直接使用 `TestApp::create`。此前测试应用只提供环境名，语言中间件及视图服务仍要求有效应用语言。默认夹具现提供 `en`，替换加载器的夹具继续明确配置语言。生产配置未改。

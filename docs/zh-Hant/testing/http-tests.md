@@ -255,6 +255,8 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 `assert_invalid_in` 檢查工作階段中的具名表單。傳入空欄位清單時，要求表單至少有一項錯誤。`assert_invalid_messages` 在 JSON 或預設表單中檢查訊息片段。同名欄位優先採用 JSON 中的錯誤。
 
+斷言失敗時，即使回應不是重新導向，回應診斷也會列出工作階段中具名表單的驗證錯誤。
+
 ### 已渲染的例外和例外報告 {#native-response-errors}
 
 用 `error` 讀取核心轉譯回應時處理的例外。`assert_error` 檢查型別，`assert_error_where` 檢查該型別例外的具體值。斷言沿例外來源鏈尋找。用 `assert_reported` 和 `assert_not_reported` 檢查請求期間的例外報告。請求可以報告例外後繼續成功回傳，轉譯的例外也可以依設定省略報告。
