@@ -504,6 +504,109 @@ async fn once_attribute_memoizes_arguments_patterns_and_associated_functions() {
 }
 
 #[tokio::test]
+async fn application_scope_boots_once_and_exposes_services_and_routes() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use openrust::{
+        context::{self, Context},
+        foundation::configuration::Routing,
+        support::facades::Route,
+    };
+
+    async fn status() -> &'static str {
+        "ready"
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let boots = Arc::new(AtomicUsize::new(0));
+    let boot_counter = boots.clone();
+    let app = Application::configure(root.path().to_owned())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                json!({"url":"https://scope.example.test","locale":"en"}),
+            )]
+            .into())
+        })
+        .with_services(|services| {
+            services.instance(42_u64);
+        })
+        .with_routing(Routing::default().web(|| {
+            Route::get("/status", status)?;
+            Ok(())
+        }))
+        .booted_sync(move |_| {
+            boot_counter.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        })
+        .create()
+        .unwrap();
+    assert!(!app.is_booted());
+
+    let mut borrowed = String::new();
+    let ((), value) = tokio::join!(
+        app.scope(async || {
+            assert!(!Context::current().unwrap().is_request());
+            context::add("partition", "callback");
+            tokio::task::yield_now().await;
+            assert_eq!(
+                context::get::<String>("partition").as_deref(),
+                Some("callback")
+            );
+            borrowed.push_str(&openrust::url::route(status, ()).unwrap());
+        }),
+        app.scope(async {
+            assert!(!context::has("partition"));
+            (
+                *openrust::resolve::<u64>().await.unwrap(),
+                openrust::url::to("/status"),
+            )
+        })
+    );
+    assert_eq!(value, (42, "https://scope.example.test/status".to_owned()));
+    assert_eq!(borrowed, value.1);
+    assert!(app.is_booted());
+    assert_eq!(boots.load(Ordering::SeqCst), 1);
+    assert!(Context::current().is_none());
+}
+
+#[tokio::test]
+async fn application_scope_does_not_invoke_its_callback_when_boot_fails() {
+    use futures_util::FutureExt as _;
+    use openrust::{config::ConfigError, foundation::BootstrapError};
+    use std::panic::AssertUnwindSafe;
+
+    let root = tempfile::tempdir().unwrap();
+    let create = || {
+        Application::configure(root.path().to_owned())
+            .with_config(|_, _| {
+                Err(ConfigError::UnknownMacro(
+                    "scope configuration probe".into(),
+                ))
+            })
+            .create()
+            .unwrap()
+    };
+    let app = create();
+    let mut entered = false;
+    let failure = AssertUnwindSafe(app.scope(async || entered = true))
+        .catch_unwind()
+        .await
+        .unwrap_err();
+    let message = failure.downcast_ref::<String>().unwrap();
+    assert!(message.contains("scope configuration probe"), "{message}");
+    assert!(!entered);
+    let mut second = create();
+    assert!(matches!(
+        second.boot().await,
+        Err(BootstrapError::ConfigurationFailed { .. })
+    ));
+}
+
+#[tokio::test]
 async fn application_scope_creates_a_fresh_context_and_restores_http_scope() {
     use openrust::{
         context,

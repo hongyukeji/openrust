@@ -74,6 +74,30 @@ pub struct Application {
     pub(super) shared: Arc<ApplicationState>,
 }
 
+/// `Application::scope` 接受异步回调和已有的 Future。
+#[doc(hidden)]
+pub trait ScopeCallback<Kind> {
+    type Output;
+
+    fn run(self) -> impl Future<Output = Self::Output>;
+}
+
+impl<F: Future> ScopeCallback<()> for F {
+    type Output = F::Output;
+
+    fn run(self) -> impl Future<Output = Self::Output> {
+        self
+    }
+}
+
+impl<F: AsyncFnOnce() -> T, T> ScopeCallback<((),)> for F {
+    type Output = T;
+
+    async fn run(self) -> T {
+        self().await
+    }
+}
+
 pub(super) struct ApplicationState {
     base_path: PathBuf,
     console_only: bool,
@@ -836,10 +860,18 @@ impl Application {
     ///
     /// 启动或服务解析失败时 panic。需要处理错误时，显式调用 `boot` 和 `make`。
     pub async fn resolve<T: ?Sized + Send + Sync + 'static>(&self) -> crate::container::Inject<T> {
+        self.boot_or_panic().await;
+        self.make()
+            .await
+            .map(crate::container::Inject::from)
+            .unwrap_or_else(|error| panic!("服务解析失败：{error}"))
+    }
+
+    async fn boot_or_panic(&self) {
         if !foundation::Application::is_booted(self) {
             let mut app = self.share();
             let boot = if BOOTSTRAPPING.try_with(|_| ()).is_ok() {
-                app.boot().await
+                Box::pin(app.boot()).await
             } else {
                 match tokio::spawn(async move { app.boot().await }).await {
                     Ok(result) => result,
@@ -849,10 +881,6 @@ impl Application {
             };
             boot.unwrap_or_else(|error| panic!("应用启动失败：{error}"));
         }
-        self.make()
-            .await
-            .map(crate::container::Inject::from)
-            .unwrap_or_else(|error| panic!("服务解析失败：{error}"))
     }
 
     pub async fn get<T: ?Sized + Send + Sync + 'static>(
@@ -1022,12 +1050,18 @@ impl Application {
         }
     }
 
-    /// 为每次异步操作创建独立的应用执行作用域。
-    pub fn scope<F: Future>(&self, future: F) -> impl Future<Output = F::Output> {
+    /// 启动应用，然后在独立的应用执行作用域中运行异步回调。
+    ///
+    /// # Panics
+    ///
+    /// 应用启动失败时会 panic。需要处理启动错误时，先调用 [Self::boot]。
+    pub async fn scope<T, Kind>(&self, callback: impl ScopeCallback<Kind, Output = T>) -> T {
+        self.boot_or_panic().await;
         crate::support::facades::isolated_scope(
             self.container_handle(),
-            crate::log::context::Origin::without(future),
+            crate::log::context::Origin::without(async move { callback.run().await }),
         )
+        .await
     }
 
     /// 停止接收普通后台任务，允许在途事务提交后派发。

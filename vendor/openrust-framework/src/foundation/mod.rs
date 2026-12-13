@@ -30,6 +30,8 @@ pub mod support;
 pub mod vite;
 
 pub use application::Application;
+#[doc(hidden)]
+pub use application::ScopeCallback;
 pub use bootstrap_error::BootstrapError;
 pub use dev_commands::{DevCommand, DevCommandMode, DevCommands, DevProcess};
 pub use entry::run_application;

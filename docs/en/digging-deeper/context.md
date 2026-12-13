@@ -19,7 +19,13 @@ async fn record_tenant() {
 
 `Context::current()` returns `None` outside the application. Cloned contexts share the execution scope, and `is_request()` identifies an HTTP request. The value helpers panic outside an application scope. `get` and `get_hidden` return `None` for missing values or values that cannot deserialize to the requested type. A stored JSON null can be read as `Some(None)` with `get::<Option<T>>`. A serialization failure is logged and preserves the previous value. `all` returns public values, and `forget` removes public keys.
 
-Each `Application::scope` call starts a fresh execution scope, including when called during an HTTP request. Its context values, memoized results and scoped services have independent lifetimes. To continue work in an existing context, capture `Context::current()` and use its `scope` method.
+`Application::scope` boots the application on first use and runs an async closure or a future in a fresh execution scope. It panics if startup fails. Call `boot().await` first when you need to handle the startup error. Each scope has independent context values, memoized results, and scoped services, including when opened during an HTTP request. Capture `Context::current()` and call its `scope` method to continue in an existing context.
+
+```rust
+let url = app.scope(async || {
+    openrust::url::to("/users")
+}).await;
+```
 
 ## Memoized values
 
