@@ -5,11 +5,13 @@ use std::{
 
 use jiff::Timestamp;
 use openrust::{
+    Application,
     console::{Application as Artisan, ConsoleError},
     contracts::config::Repository,
     foundation::configuration::ApplicationBuilder,
+    http::HttpFuture,
     schedule,
-    support::{Date, DateTimezone, facades::Schedule},
+    support::{Date, DateTimezone, ProviderResult, ServiceProvider, facades::Schedule},
     testing::TestApp,
 };
 use serde_json::{Value, json};
@@ -50,13 +52,48 @@ fn unavailable_task(_: &mut schedule::Schedule) {
     compile_error!("禁用的调度模块不应编译");
 }
 
+struct PackageSchedule;
+
+impl ServiceProvider for PackageSchedule {
+    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(app.register_services(|registrar| {
+            let zone = registrar.config().string("app.schedule_timezone").unwrap();
+            registrar
+                .schedule()
+                .call(move |_, output| {
+                    let zone = zone.clone();
+                    Box::pin(async move {
+                        output.stdout.push_str(&format!("provider: {zone}\n"));
+                        Ok(())
+                    })
+                })
+                .name("provider-task")
+                .every_minute();
+        }))
+    }
+}
+
 #[tokio::test]
 async fn artisan_discovers_tasks_in_selected_crates_once_per_application() -> TestResult {
     let mut app = TestApp::create(|builder| {
         configure(builder)
+            .with_providers(vec![Box::new(PackageSchedule)])
             .discover_services(env!("CARGO_CRATE_NAME"))
             .discover_services(env!("CARGO_CRATE_NAME"))
-            .with_schedule(|schedule| {
+            .with_schedule(move |schedule, config| {
+                let zone = config.string("app.schedule_timezone").unwrap();
+                schedule
+                    .call(move |_, output| {
+                        let zone = zone.clone();
+                        Box::pin(async move {
+                            output.stdout.push_str(&format!("builder: {zone}\n"));
+                            Ok(())
+                        })
+                    })
+                    .name("builder-task")
+                    .every_minute();
+            })
+            .with_schedule_fallible(|schedule| {
                 schedule
                     .call(|_, _| Box::pin(async { Ok(()) }))
                     .name("explicit-task")
@@ -75,13 +112,33 @@ async fn artisan_discovers_tasks_in_selected_crates_once_per_application() -> Te
         .collect();
     assert_eq!(
         descriptions,
-        ["configured-task", "static-task", "explicit-task"]
+        [
+            "provider-task",
+            "configured-task",
+            "static-task",
+            "builder-task",
+            "explicit-task",
+        ]
     );
 
     let run = app.artisan(["schedule:run"]).await;
     run.assert_successful();
     assert_eq!(run.stdout.matches("configured: Asia/Tokyo").count(), 1);
     assert_eq!(run.stdout.matches("static task ran").count(), 1);
+    let lines: Vec<_> = run
+        .stdout
+        .lines()
+        .filter(|line| line.contains("Asia/Tokyo") || *line == "static task ran")
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "provider: Asia/Tokyo",
+            "configured: Asia/Tokyo",
+            "static task ran",
+            "builder: Asia/Tokyo",
+        ]
+    );
 
     let mut unrelated =
         TestApp::create(|builder| configure(builder).discover_services("other_crate"))?;

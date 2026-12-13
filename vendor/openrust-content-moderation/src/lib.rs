@@ -1,6 +1,8 @@
 //! 具名内容审核驱动以及应用和供应商之间的审核契约。
 
 #![forbid(unsafe_code)]
+// 最低工具链需要为异步审核、存储及 Webhook 组合计算更深的 Future 布局。
+#![recursion_limit = "256"]
 
 #[cfg(feature = "webhooks")]
 mod aliyun_callback;

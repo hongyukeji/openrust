@@ -1539,6 +1539,14 @@ WSL2 Linux x86_64、Rust 1.95.0。守卫运行 `cargo test --locked --offline -p
 
 实现及验收提交 `1a08d105cf7a171eb20e5bb3558d289e1ec4aa5d` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### Provider 与 Builder 调度登记
+
+基点 `caff70862cc49117ac3da7d929786287c88c3d60`。Provider 通过现有的 `Application::register_services` 调用 `Registrar::schedule`。启动时先收集 Provider 任务，再发现应用 crate 的调度声明，最后以已装配的配置仓库调用两参数 `ApplicationBuilder::with_schedule`。原先单参数、返回 `Result` 的调用迁移至 `with_schedule_fallible`，继续在 Artisan 命令登记时传播配置错误。各入口归入同一份应用调度，现有路由式登记继续经过 Artisan 验证。聚合 `Registrar::discover` 和类型化调度回调仍待验收。 [固定上游 Registrar](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/container/registrar.rs#L389) · [固定上游 Builder](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L717)
+
+WSL2 Linux x86_64、Rust 1.95.0。三个框架测试套件 `schedule_clock`、`alignment_services` 和 `workflow_store` 共通过 46 项，包括独立 SQLite Artisan Worker。独立骨架的 `artisan schedule:list --json` 与 `artisan schedule:run` 确认 Provider、发现、Builder 和可失败回调的顺序。可失败登记报错时，独立进程以非零状态退出并显示原因。三语调度和升级指南通过站点构建及两种部署前缀的 12 项浏览器检查。
+
+最低工具链构建内容审核、Webhook 客户端与服务端、New Relic 的组合时，内容审核的异步布局触及编译查询深度上限。内容审核包将编译上限设为 256 后重建通过。三个独立扩展夹具均由 `artisan schedule:list --json` 列出任务。SQLite 配合数据库队列和 Docker Redis 队列，分别通过 Scheduler、HTTP、租约竞争和独立审核 Worker 验收。该 WSL2 调试进程在默认栈限制下溢出，`ulimit -s 16384` 复验通过，生产构建栈行为归 REL-V01。AI 网关的 `openai_cost_pull_retries_a_day_and_imports_corrections` 通过，覆盖迁移后的 Builder 登记和本地模拟账务请求。日志位于 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/`。
+
 ### Inertia 欢迎页
 
 基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)

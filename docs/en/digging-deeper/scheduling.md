@@ -13,7 +13,19 @@ fn define_tasks(schedule: &mut Schedule) {
 }
 ```
 
-Use `Schedule::configure` within the existing Artisan route registration when the registration itself returns an error.
+Use `with_schedule` on the application builder to read the final configuration while defining tasks. Providers can register tasks through `app.register_services` and `registrar.schedule()`. Artisan collects provider tasks first, followed by discovered application tasks and the builder callback.
+
+```rust
+use openrust::Application;
+
+let builder = Application::configure(".".into()).with_schedule(|schedule, config| {
+    if config.boolean("reports.enabled").unwrap_or_default() {
+        schedule.command("reports:send", []).hourly();
+    }
+});
+```
+
+Use `Schedule::configure` within the existing Artisan route registration, or `with_schedule_fallible` on the application builder, when task registration returns an error.
 
 ```rust
 use openrust::{console::ConsoleError, support::facades::Schedule};

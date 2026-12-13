@@ -13,7 +13,19 @@ fn define_tasks(schedule: &mut Schedule) {
 }
 ```
 
-如果注册过程本身需要返回错误，可在现有 Artisan 路由注册函数中调用 `Schedule::configure`。
+在应用 Builder 上调用 `with_schedule`，可以在定义任务时读取最终配置。Provider 可调用 `app.register_services`，再用 `registrar.schedule()` 登记任务。Artisan 依次收集 Provider 任务、自动发现的应用任务和 Builder 回调。
+
+```rust
+use openrust::Application;
+
+let builder = Application::configure(".".into()).with_schedule(|schedule, config| {
+    if config.boolean("reports.enabled").unwrap_or_default() {
+        schedule.command("reports:send", []).hourly();
+    }
+});
+```
+
+任务注册需要返回错误时，可以在现有 Artisan 路由注册函数中调用 `Schedule::configure`，也可以在应用 Builder 上调用 `with_schedule_fallible`。
 
 ```rust
 use openrust::{console::ConsoleError, support::facades::Schedule};

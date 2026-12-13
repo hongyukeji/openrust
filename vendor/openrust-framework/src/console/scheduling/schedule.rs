@@ -37,7 +37,7 @@ pub struct Schedule {
     groups: Vec<PendingEventAttributes>,
     pub(super) store: Option<String>,
     pub(super) pausable: bool,
-    clock: Option<Box<dyn Fn() -> SystemTime + Send + Sync>>,
+    clock: Option<Arc<dyn Fn() -> SystemTime + Send + Sync>>,
 }
 
 tokio::task_local! {
@@ -150,7 +150,7 @@ impl Schedule {
     }
 
     pub fn use_clock(&mut self, clock: impl Fn() -> SystemTime + Send + Sync + 'static) {
-        self.clock = Some(Box::new(clock));
+        self.clock = Some(Arc::new(clock));
     }
 
     pub(super) fn current_time(&self) -> Result<SystemTime, ConsoleError> {
@@ -689,10 +689,35 @@ impl Schedule {
         self.events.iter().map(Registration::event)
     }
 
+    pub(crate) fn append_registered(&mut self, mut registered: Self) {
+        self.events.append(&mut registered.events);
+        if let Some(store) = registered.store {
+            self.store = Some(store);
+        }
+        if let Some(clock) = registered.clock {
+            self.clock = Some(clock);
+        }
+        self.pausable &= registered.pausable;
+    }
+
+    pub(crate) fn registration_snapshot(&self) -> Self {
+        Self {
+            events: self
+                .event_handles()
+                .map(|event| Registration::Event(Arc::clone(event)))
+                .collect(),
+            store: self.store.clone(),
+            pausable: self.pausable,
+            clock: self.clock.clone(),
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn collect(
+        seed: Self,
         register: impl FnOnce() -> Result<(), ConsoleError>,
     ) -> Result<Self, ConsoleError> {
-        REGISTRATION.sync_scope(RefCell::new(Self::default()), || {
+        REGISTRATION.sync_scope(RefCell::new(seed), || {
             register()?;
             let schedule = REGISTRATION.with(|current| current.take());
             for event in schedule.events() {

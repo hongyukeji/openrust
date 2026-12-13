@@ -20,6 +20,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 ## 從 v0.x 原始碼遷移
 
+應用程式 Builder 的 `with_schedule` 現在接收排程物件與最終設定。既有接收單一參數且傳回 `Result` 的回呼改用 `with_schedule_fallible`。 [任務排程](../digging-deeper/scheduling.md)
+
 部署前，將 `APP_URL` 設定為公開 URL。預設主機原則接受該 URL 的主機及其子網域。應用程式服務於其他網域時，請設定 `trust_hosts`，並透過 HTTP 驗證反向代理及健康檢查使用的主機名稱。 [可信主機](../the-basics/requests.md#configuring-trusted-hosts)
 
 應用程式骨架在 `app/models/user.rs` 中將 `User.id` 宣告為 `u64`。採用該模型時，參照其主鍵的 Rust 參數與欄位也使用 `u64`。自訂輸入提供的有號值應先透過 `u64::try_from` 轉換，再用作使用者 ID。

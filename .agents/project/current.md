@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，调度 Provider、自动发现和 Builder 已通过独立 Artisan 的登记顺序、配置读取和注册失败回归。单参数且返回结果的 Builder 回调改用 `with_schedule_fallible`。接续核对聚合发现和类型化回调。 [调度登记验收](audits/laravel-rust-v030-delta.md#provider-与-builder-调度登记)
+
 2026-12-13，`#[schedule::tasks]` 已接入应用骨架发现。实际 Artisan 列出并运行文档示例和读取最终配置的调度回调，三语文档通过。接续核对调度 Registrar 和 Builder 的配置入口。 [调度声明验收](audits/laravel-rust-v030-delta.md#声明式任务调度)
 
 2026-12-13，Inertia 欢迎页已对齐响应式卡片、版本和本地化入口。根应用 43 项回归通过，真实 HTTP 与浏览器覆盖四种语言布局和生产 SSR 回退。 [欢迎页验收](audits/laravel-rust-v030-delta.md#inertia-欢迎页)

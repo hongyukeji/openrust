@@ -299,7 +299,22 @@ impl ApplicationBuilder {
             Ok(())
         })
     }
+    /// 使用最终应用配置声明计划任务。
     pub fn with_schedule(
+        self,
+        configure: impl FnOnce(&mut crate::schedule::Schedule, &dyn Repository) + Send + Sync + 'static,
+    ) -> Self {
+        self.registered(move |app| {
+            let config = app.configuration_repository()?;
+            let mut schedule = crate::schedule::Schedule::default();
+            configure(&mut schedule, config.as_ref());
+            app.append_schedule(schedule);
+            Ok(())
+        })
+    }
+
+    /// 在 Artisan 注册阶段声明任务，并传播配置错误。
+    pub fn with_schedule_fallible(
         mut self,
         callback: impl Fn(
             &mut crate::console::scheduling::Schedule,

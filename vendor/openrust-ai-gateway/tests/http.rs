@@ -6593,7 +6593,7 @@ fn background_app_with_schedule(
             builder
         };
         let builder = if schedule_cost_pull {
-            builder.with_schedule(|schedule| {
+            builder.with_schedule_fallible(|schedule| {
                 schedule
                     .command(
                         "ai:gateway:billing:pull-openai",

@@ -22,6 +22,7 @@ pub struct Registrar<'a> {
     social: Option<crate::auth::social::Drivers>,
     workflow: Option<crate::workflow::Drivers>,
     ticks: Option<crate::task::Ticks>,
+    schedule: Option<crate::schedule::Schedule>,
 }
 
 impl<'a> Registrar<'a> {
@@ -36,6 +37,7 @@ impl<'a> Registrar<'a> {
             social: None,
             workflow: None,
             ticks: None,
+            schedule: None,
         }
     }
 
@@ -77,6 +79,11 @@ impl<'a> Registrar<'a> {
 
     pub fn ticks(&mut self) -> &mut crate::task::Ticks {
         self.ticks.get_or_insert_with(Default::default)
+    }
+
+    /// 为当前应用登记计划任务。
+    pub fn schedule(&mut self) -> &mut crate::schedule::Schedule {
+        self.schedule.get_or_insert_with(Default::default)
     }
 
     pub fn instance<T: Send + Sync + 'static>(&mut self, service: T) -> &mut Self {
@@ -149,7 +156,10 @@ impl<'a> Registrar<'a> {
         self
     }
 
-    pub(crate) async fn register(self, container: &Container) -> ProviderResult {
+    pub(crate) async fn register(
+        self,
+        container: &Container,
+    ) -> Result<Option<crate::schedule::Schedule>, Box<dyn std::error::Error + Send + Sync>> {
         for register in self.registrations {
             register(container).await?;
         }
@@ -174,6 +184,6 @@ impl<'a> Registrar<'a> {
         if let Some(ticks) = self.ticks {
             ticks.install(container)?;
         }
-        Ok(())
+        Ok(self.schedule)
     }
 }

@@ -454,7 +454,14 @@ impl Kernel {
                     crate::database::console::prune_command::register(&mut self.artisan)?;
                     crate::database::console::seeds::register(&mut self.artisan)?;
                 }
-                let schedule = scheduling::Schedule::collect(|| {
+                let seed = self
+                    .application
+                    .shared
+                    .registered_schedule
+                    .lock()
+                    .expect("调度注册锁中毒")
+                    .registration_snapshot();
+                let schedule = scheduling::Schedule::collect(seed, || {
                     let package_commands = self
                         .application
                         .shared
@@ -479,16 +486,6 @@ impl Kernel {
                         .flatten()
                     {
                         facades::Artisan::register(&mut self.artisan, register)?;
-                    }
-                    if let Some(crates) = self.application.shared.service_crates.get() {
-                        let config = self
-                            .application
-                            .configuration_repository()
-                            .map_err(ConsoleError::from_source)?;
-                        scheduling::ScheduleFacade::configure(|schedule| {
-                            crate::schedule::discover(schedule, crates, config.as_ref());
-                            Ok(())
-                        })?;
                     }
                     for configure in self
                         .application

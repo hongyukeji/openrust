@@ -515,7 +515,7 @@ async fn main() -> ExitCode {
             .with_packages(packages::manifest())
             .with_providers(vec![Box::new(FixtureProvider)])
             .with_commands(commands)
-            .with_schedule(|schedule| {
+            .with_schedule_fallible(|schedule| {
                 if std::env::var_os("NEW_RELIC_TEST_SCHEDULE").is_some() {
                     schedule
                         .command("telemetry:scheduled", [])

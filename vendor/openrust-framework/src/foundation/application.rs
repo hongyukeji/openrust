@@ -80,6 +80,7 @@ pub(super) struct ApplicationState {
     pub(super) lifecycle: Mutex<[Vec<LifecycleCallback>; 4]>,
     pub(super) prefer_json: AtomicBool,
     pub(super) schedule_configurators: Mutex<Vec<ScheduleConfigurator>>,
+    pub(super) registered_schedule: Mutex<crate::schedule::Schedule>,
     pub(super) service_crates: OnceLock<Vec<&'static str>>,
     public_path: RwLock<Option<PathBuf>>,
     paths: Arc<super::Paths>,
@@ -508,7 +509,18 @@ impl Application {
         let config = self.configuration_repository()?;
         let mut registrar = crate::container::Registrar::new(config.as_ref());
         configure(&mut registrar);
-        registrar.register(&self.shared.container).await
+        if let Some(schedule) = registrar.register(&self.shared.container).await? {
+            self.append_schedule(schedule);
+        }
+        Ok(())
+    }
+
+    pub(super) fn append_schedule(&self, schedule: crate::schedule::Schedule) {
+        self.shared
+            .registered_schedule
+            .lock()
+            .expect("调度注册锁中毒")
+            .append_registered(schedule);
     }
 
     pub(crate) fn exception_handler(
@@ -710,6 +722,7 @@ impl Application {
             lifecycle: Mutex::new(Default::default()),
             prefer_json: AtomicBool::new(false),
             schedule_configurators: Mutex::new(Vec::new()),
+            registered_schedule: Mutex::new(crate::schedule::Schedule::default()),
             service_crates: OnceLock::new(),
             base_path,
             console_only,
@@ -1429,6 +1442,14 @@ impl Application {
             crate::container::discover_services(&self.shared.container, crates)
                 .await
                 .map_err(|source| BootstrapError::ServiceDiscoveryFailed { source })?;
+            let config = self.configuration_repository().map_err(|source| {
+                BootstrapError::ServiceDiscoveryFailed {
+                    source: Box::new(source),
+                }
+            })?;
+            let mut schedule = crate::schedule::Schedule::default();
+            crate::schedule::discover(&mut schedule, crates, config.as_ref());
+            self.append_schedule(schedule);
         }
         self.run_lifecycle(0).await?;
         self.run_lifecycle(1).await?;

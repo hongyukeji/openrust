@@ -637,7 +637,7 @@ async fn builder_schedule_registers_lazily_and_long_task_thresholds_cover_succes
     let configured = Arc::new(AtomicUsize::new(0));
     let registered = configured.clone();
     let mut app = TestApp::create(|builder| {
-        builder.with_schedule(move |schedule| {
+        builder.with_schedule_fallible(move |schedule| {
             registered.fetch_add(1, Ordering::SeqCst);
             let captured = captured.clone();
             schedule

@@ -13,7 +13,19 @@ fn define_tasks(schedule: &mut Schedule) {
 }
 ```
 
-如果註冊過程本身需要傳回錯誤，可在既有 Artisan 路由註冊函式中呼叫 `Schedule::configure`。
+在應用程式 Builder 上呼叫 `with_schedule`，可在定義任務時讀取最終設定。Provider 可呼叫 `app.register_services`，再透過 `registrar.schedule()` 登記任務。Artisan 依序收集 Provider 任務、自動探索的應用程式任務和 Builder 回呼。
+
+```rust
+use openrust::Application;
+
+let builder = Application::configure(".".into()).with_schedule(|schedule, config| {
+    if config.boolean("reports.enabled").unwrap_or_default() {
+        schedule.command("reports:send", []).hourly();
+    }
+});
+```
+
+任務註冊需要傳回錯誤時，可在既有 Artisan 路由註冊函式中呼叫 `Schedule::configure`，也可在應用程式 Builder 上呼叫 `with_schedule_fallible`。
 
 ```rust
 use openrust::{console::ConsoleError, support::facades::Schedule};
