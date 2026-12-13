@@ -746,6 +746,13 @@ impl Schedule {
         })
     }
 
+    /// 让组内任务逐个完成后再启动下一项。
+    pub fn blocking(&mut self) -> &mut Self {
+        self.with_pending(|event| {
+            event.blocking();
+        })
+    }
+
     pub fn with_attributes(
         &mut self,
         attributes: impl IntoIterator<Item = (String, serde_json::Value)>,

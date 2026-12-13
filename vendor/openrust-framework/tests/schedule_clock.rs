@@ -19,6 +19,125 @@ use serde_json::{Value, json};
 type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
+async fn blocking_task_delays_later_tasks_until_its_hooks_finish() -> TestResult {
+    use std::sync::{Arc, Mutex};
+
+    use openrust::{container::Inject, event::Event, schedule::TaskResult};
+    use tokio::sync::Notify;
+
+    #[derive(Default)]
+    struct Tasks {
+        order: Mutex<Vec<&'static str>>,
+        blocking_started: Notify,
+        first_confirmed: Notify,
+        last_started: Notify,
+    }
+
+    let tasks = Arc::new(Tasks::default());
+    let bound_tasks = tasks.clone();
+    let mut app = TestApp::create(|builder| {
+        configure(builder)
+            .with_services(move |services| {
+                services.instance_as(bound_tasks);
+            })
+            .with_schedule_fallible(|schedule| {
+                schedule.call(|tasks: Inject<Tasks>| async move {
+                    tasks.order.lock().unwrap().push("first started");
+                    tasks.blocking_started.notified().await;
+                    tasks.order.lock().unwrap().push("first confirmed");
+                    tasks.first_confirmed.notify_one();
+                    tasks.last_started.notified().await;
+                    tasks.order.lock().unwrap().push("first ended");
+                });
+                schedule.blocking().group(|group| {
+                    group
+                        .call(|tasks: Inject<Tasks>| async move {
+                            tasks.order.lock().unwrap().push("blocking started");
+                            tasks.blocking_started.notify_one();
+                            tasks.first_confirmed.notified().await;
+                            tasks.order.lock().unwrap().push("blocking action ended");
+                        })
+                        .after(|_: Event<TaskResult>, tasks: Inject<Tasks>| async move {
+                            tokio::task::yield_now().await;
+                            tasks.order.lock().unwrap().push("blocking hook ended");
+                        });
+                    Ok(())
+                })?;
+                schedule.call(|tasks: Inject<Tasks>| async move {
+                    tasks.order.lock().unwrap().push("last started");
+                    tasks.last_started.notify_one();
+                });
+                Ok(())
+            })
+    })?;
+    app.travel_to(date("2024-01-01T00:30:00Z"));
+    tokio::time::timeout(Duration::from_secs(3), app.artisan(["schedule:run"]))
+        .await?
+        .assert_successful();
+    assert_eq!(
+        *tasks.order.lock().unwrap(),
+        [
+            "first started",
+            "blocking started",
+            "first confirmed",
+            "blocking action ended",
+            "blocking hook ended",
+            "last started",
+            "first ended",
+        ]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn active_sub_minute_task_skips_repeats_and_finishes_after_the_deadline() -> TestResult {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use openrust::container::Inject;
+
+    #[derive(Default)]
+    struct Counts {
+        started: AtomicUsize,
+        finished: AtomicUsize,
+        ticks: AtomicUsize,
+    }
+
+    let counts = Arc::new(Counts::default());
+    let bound_counts = counts.clone();
+    let mut app = TestApp::create(|builder| {
+        configure(builder)
+            .with_services(move |services| {
+                services.instance_as(bound_counts);
+            })
+            .with_schedule(|schedule, _| {
+                schedule
+                    .call(|counts: Inject<Counts>| async move {
+                        counts.started.fetch_add(1, Ordering::Relaxed);
+                        tokio::time::sleep(Duration::from_secs(3)).await;
+                        counts.finished.fetch_add(1, Ordering::Relaxed);
+                    })
+                    .every_second();
+                schedule
+                    .call(|counts: Inject<Counts>| async move {
+                        counts.ticks.fetch_add(1, Ordering::Relaxed);
+                    })
+                    .every_second();
+            })
+    })?;
+    app.travel_to(date("2024-01-01T00:30:57.500Z"));
+    tokio::time::timeout(Duration::from_secs(6), app.artisan(["schedule:run"]))
+        .await?
+        .assert_successful();
+    assert_eq!(counts.started.load(Ordering::Relaxed), 1);
+    assert_eq!(counts.finished.load(Ordering::Relaxed), 1);
+    assert!(counts.ticks.load(Ordering::Relaxed) >= 2);
+    Ok(())
+}
+
+#[tokio::test]
 async fn typed_filters_order_injection_and_failures_in_artisan() -> TestResult {
     use std::sync::{Arc, Mutex};
 
@@ -341,6 +460,7 @@ async fn typed_task_hooks_keep_the_task_outcome_and_continue_after_hook_errors()
                 schedule
                     .call(blocked)
                     .name("blocked")
+                    .blocking()
                     .before(before)
                     .after(after)
                     .on_failure(|_: Event<TaskResult>, calls: Inject<Calls>| async move {
@@ -350,6 +470,7 @@ async fn typed_task_hooks_keep_the_task_outcome_and_continue_after_hook_errors()
                 schedule
                     .command_args("schedule:probe", ["label".into()])
                     .name("command-result")
+                    .blocking()
                     .send_output_to("result.txt")
                     .after(|_: Event<TaskResult>| async {
                         Err(openrust::fail("completion hook rejected"))
@@ -381,7 +502,7 @@ async fn typed_task_hooks_keep_the_task_outcome_and_continue_after_hook_errors()
                         },
                     );
 
-                schedule.call(panicked).name("panic").on_failure(
+                schedule.call(panicked).name("panic").blocking().on_failure(
                     |result: Event<TaskResult>, calls: Inject<Calls>| async move {
                         assert_eq!(result.exit_code, None);
                         assert!(

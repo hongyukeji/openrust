@@ -1607,6 +1607,14 @@ WSL2 Linux x86_64、Rust 1.95.0。在构建守卫下运行 `cargo test --locked 
 
 实现及验收提交 `5824334b376d81b8cfe0470f2dab3118545e3911` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 调度并发与阻塞任务
+
+以 `e92d362f8a76fa73d2c64455e42260a06c711810` 为基点。固定上游按登记顺序启动到期任务，默认允许并发。`blocking` 让后续任务等待该任务及钩子结束，已经启动的任务继续运行。同一项子分钟任务在上次运行结束前跳过到期的重复机会。原有顺序依赖可通过 `blocking` 显式表达。 [固定上游调度运行机制](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/commands.rs#L147)
+
+WSL2 Linux x86_64、Rust 1.95.0。在构建守卫下运行 `cargo test --locked --offline --no-fail-fast -p openrust -p openrust-framework -p openrust-telescope --test schedule_clock --test scheduling --test provider`，72 项通过，4 项标记忽略，其中 3 项由独立进程夹具调用，1 项需要单独的 Telescope Redis 配置。实测覆盖调度组继承、子分钟任务跳过重复触发并在截止后完成、Docker Redis 多进程互斥和中断，以及 `schedule:work` 收到 SIGTERM 后等待在途任务。独立骨架执行 `main artisan schedule:list --json` 和 `main artisan schedule:run`，以任务标记确认登记顺序、并发、成功钩子结束后放行以及任务全部结束。三语站点构建和两种部署前缀的 12 项浏览器检查通过。日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/schedule-blocking-*.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/schedule-blocking-v030-docs.log`。
+
+后续继续对照固定上游的 `schedule:run` 任务失败退出码以及 `schedule:work` 每分钟独立子进程行为。macOS、Windows 原生和最终交付组合随 REL-V01 复验。
+
 ### Inertia 欢迎页
 
 基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)

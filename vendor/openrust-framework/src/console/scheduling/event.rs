@@ -170,6 +170,7 @@ pub struct Event {
     after_hooks: Vec<(HookKind, AfterHook)>,
     pub(super) destination: Option<super::task_output::Destination>,
     pub(super) background: bool,
+    pub(super) blocking: bool,
 }
 
 impl Event {
@@ -198,6 +199,7 @@ impl Event {
             after_hooks: Vec::new(),
             destination: None,
             background: false,
+            blocking: false,
         }
     }
 
@@ -1033,6 +1035,12 @@ impl Event {
 
     pub fn name(&mut self, name: impl Into<String>) -> &mut Self {
         self.description = Some(name.into());
+        self
+    }
+
+    /// 等待此任务和钩子完成后再启动后续任务。
+    pub const fn blocking(&mut self) -> &mut Self {
+        self.blocking = true;
         self
     }
 

@@ -70,6 +70,8 @@ Prepare a new checkout and compare its `.env.example` with the application's set
 
 Set `DATABASE_URL` in the upgraded application to configure the default database. Update any conflicting `DB_URL` in the deployment environment and verify the selected connection with Artisan before migrating. [Configuration](../database/getting-started.md)
 
+Scheduled tasks now run concurrently by default. If a later task depends on an earlier one, register the earlier task first and call `blocking()` on it. [Running tasks in order](../digging-deeper/scheduling.md#running-tasks-in-order)
+
 ## Preserve application state
 
 Back up the database and persistent storage. Keep the production application key when existing data depends on it. Validate encrypted data, cookies and sessions using a copy of the old environment. Verify the database schema and migration ledger against the current migrations before running them on production data. Run migrations and application-specific data conversions against the copy first. [Migrations](../database/migrations.md) · [Encryption](../security/encryption.md)

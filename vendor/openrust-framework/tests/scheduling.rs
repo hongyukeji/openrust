@@ -469,6 +469,7 @@ fn routes() -> Result<(), ConsoleError> {
 
         if profile == "hooks" {
             schedule
+                .blocking()
                 .before_io(hook("group-before"))
                 .after_io(hook("group-after"))
                 .on_success_io(hook("group-success"))
@@ -496,9 +497,11 @@ fn routes() -> Result<(), ConsoleError> {
                 })?;
 
             group_task(schedule, "before-error")
+                .blocking()
                 .before_io(|_, _| Box::pin(async { Err(ConsoleError::new("before hook error")) }))
                 .after_io(hook("unreachable-after"));
             group_task(schedule, "after-error")
+                .blocking()
                 .after_io(|_, _| Box::pin(async { Err(ConsoleError::new("after hook error")) }))
                 .then(hook("unreachable-then"));
             group_task(schedule, "outside");
@@ -506,19 +509,22 @@ fn routes() -> Result<(), ConsoleError> {
         }
 
         if matches!(profile.as_str(), "events" | "events-isolated") {
-            schedule.command_args("fixture:hello", []).name("success");
-            schedule.command_args("fixture:missing", []).name("nonzero");
-            schedule
-                .call_with_output(|_, _| {
-                    Box::pin(async { Err(ConsoleError::new("scheduled callback error")) })
-                })
-                .name("exception");
-            schedule
-                .exec("fixture-executable-that-does-not-exist")
-                .name("spawn-error");
-            group_task(schedule, "filtered").skip_app(|_| true);
-            group_task(schedule, "listener-error");
-            group_task(schedule, "last");
+            schedule.blocking().group(|schedule| {
+                schedule.command_args("fixture:hello", []).name("success");
+                schedule.command_args("fixture:missing", []).name("nonzero");
+                schedule
+                    .call_with_output(|_, _| {
+                        Box::pin(async { Err(ConsoleError::new("scheduled callback error")) })
+                    })
+                    .name("exception");
+                schedule
+                    .exec("fixture-executable-that-does-not-exist")
+                    .name("spawn-error");
+                group_task(schedule, "filtered").skip_app(|_| true);
+                group_task(schedule, "listener-error");
+                group_task(schedule, "last");
+                Ok(())
+            })?;
             return Ok(());
         }
 
@@ -624,6 +630,9 @@ fn routes() -> Result<(), ConsoleError> {
                     })
                 });
                 event.name(name);
+                if waits {
+                    event.blocking();
+                }
                 if exempt {
                     if pause {
                         event.even_when_paused();

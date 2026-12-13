@@ -299,6 +299,8 @@ PostgreSQL ULID 列定义、绑定查询的主键与唯一索引计划，以及 
 
 - [x] **调度登记入口**。属性宏、Registrar 调度、聚合发现、带最终配置的 Builder、类型化回调、钩子、队列任务、调度命令和类型化过滤条件均已通过 WSL2 定向验收。 [调度登记验收](audits/laravel-rust-v030-delta.md#provider-与-builder-调度登记) [聚合发现验收](audits/laravel-rust-v030-delta.md#聚合-registrar-发现) [类型化回调验收](audits/laravel-rust-v030-delta.md#类型化调度回调) [类型化钩子验收](audits/laravel-rust-v030-delta.md#类型化调度钩子) [类型化队列调度验收](audits/laravel-rust-v030-delta.md#类型化调度队列任务) [调度命令验收](audits/laravel-rust-v030-delta.md#调度命令与字面参数) [调度过滤条件验收](audits/laravel-rust-v030-delta.md#类型化调度过滤条件)
 
+- [ ] **调度运行机制**。到期任务默认并发、`blocking()`、调度组继承和子分钟任务跳过重复触发已通过独立 Artisan、Docker Redis、Telescope 和三语验收。继续核对任务失败退出码、常驻调度的每分钟子进程及最终平台组合。 [调度运行验收](audits/laravel-rust-v030-delta.md#调度并发与阻塞任务)
+
 - [x] **SQLite Worker 回归（WSL2）**。完整 Worker 用例修复 `queue:failed --json` 测试运行器前缀解析后连续两次通过，覆盖 `queue:restart`、`JobPopped` 拒绝后的重试及条件释放的重新领取。 [运行记录](audits/02-01/README.md#lr-03-作用域内的默认连接)
 - [ ] **Context**。原生类型化数据、公开及隐藏字段和捕获作用域通过实际 HTTP、日志和任务消费者及三语验收。`once` 和 `once_for` 通过 HTTP、应用作用域、并发等待、错误缓存及取消和 panic 重试。属性宏和捕获变量编译负例已通过。Application::scope 独立生命周期、HTTP 作用域切换、数据库默认连接和 RunsJobs 回归已通过。跨应用、独立 Artisan／SQLite Worker 已实测。应用部件的实际公开入口、最终平台组合和 macOS 复验仍待完成。 [原生 Context 验收](audits/06-04/lr-04-workflows.md#原生-context-数据与作用域)
 - [ ] **Strings**。原生 `Str` 的 44 个方法、五个生成函数与 Prelude 已通过 HTTP、既有字符串回归及三语验收，macOS 和最终组合待复验。 [字符串验收](audits/07-01/README.md#lr-04-rust-原生字符串)

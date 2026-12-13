@@ -141,7 +141,7 @@ schedule
 
 ## 執行排程器
 
-在系統排程器中每分鐘呼叫 `./artisan schedule:run`，也可以用 `./artisan schedule:work` 常駐執行。常駐程序收到 SIGTERM 或 Ctrl+C 後會完成目前的任務。用 `./artisan schedule:list` 查看運算式和下一次執行時間。`schedule:run --whisper` 隱藏沒有任務執行時的提示。
+在系統排程器中每分鐘呼叫 `./artisan schedule:run`，也可以用 `./artisan schedule:work` 常駐執行。常駐程序收到 SIGTERM 或 Ctrl+C 後會等待已啟動的工作結束。用 `./artisan schedule:list` 查看運算式和下一次執行時間。`schedule:run --whisper` 隱藏沒有任務執行時的提示。
 
 要篩選清單，可為每個環境傳一次 `--environment`。能在任一指定環境執行的任務均會顯示，未限制環境的任務也會顯示。用 `--next` 依下次執行時間排序。時間預設依 `app.timezone` 顯示，可用 `--timezone` 指定 IANA 時區。清單採用任務下次 cron 觸發時的時區偏移轉換運算式。跨日時，一個運算式可能拆成多列。轉換無法保留行事曆規則時，清單顯示原運算式。任務仍依原排程設定觸發。
 
@@ -164,6 +164,17 @@ schedule
 有子分鐘任務時，`schedule:run` 持續到當前分鐘結束。`./artisan schedule:interrupt` 透過所選快取儲存通知當前分鐘的重複迴圈結束。任務錯誤交由例外報告器處理，後續到期任務繼續執行，排程命令處理完後成功結束。排程基礎設施發生錯誤時，命令以失敗狀態結束。
 
 用 `./artisan schedule:test --name=reports:daily` 在前景立即執行選定任務。在互動式終端中可省略 `--name`，從已登記的任務中選擇。用 `./artisan schedule:clear-cache` 清除已登記任務的重疊鎖，包含共用 Redis 中的鎖。
+
+### 依序執行工作 {#running-tasks-in-order}
+
+到期工作依登記順序啟動，預設可以並行執行。對工作呼叫 `blocking()` 後，排程器會等該工作及其鉤子結束，再啟動後續工作。已啟動的工作繼續執行。在排程群組上呼叫 `blocking()` 會將它套用到群組內的每個工作。
+
+```rust
+schedule.call(refresh_catalog).blocking();
+schedule.call(publish_catalog);
+```
+
+分鐘內重複工作到了下次執行時間時，如果上一次仍在執行，排程器會跳過這次觸發。排程器收到關閉訊號後會等待已啟動的工作結束。
 
 ### 測試排程工作 {#testing-scheduled-tasks}
 

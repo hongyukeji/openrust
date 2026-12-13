@@ -70,6 +70,8 @@ MySQL 和 MariaDB 的 TCP 連線預設使用 `mysql_async`，適用於 Artisan �
 
 升級後可用 `DATABASE_URL` 設定預設資料庫。更新部署環境中衝突的 `DB_URL`，遷移前用 Artisan 核對選取的連線。 [設定](../database/getting-started.md)
 
+排程工作現在預設並行執行。如果後續工作依賴上一個工作的結果，請先登記前置工作並對它呼叫 `blocking()`。[依序執行工作](../digging-deeper/scheduling.md#running-tasks-in-order)
+
 ## 保留應用程式資料
 
 備份資料庫與持久化儲存。現有資料依賴正式環境金鑰時保留該金鑰。用舊環境的副本驗證加密資料、Cookie 及工作階段。對照目前遷移核對資料庫結構和遷移紀錄，在副本先執行遷移及應用程式自己的資料轉換。 [遷移](../database/migrations.md) · [加密](../security/encryption.md)

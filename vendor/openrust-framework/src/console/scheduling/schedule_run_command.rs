@@ -11,6 +11,7 @@ use std::{
 };
 
 use clap::{Arg, ArgAction};
+use futures_util::stream::{FuturesUnordered, StreamExt as _};
 use jiff::{SignedDuration, Timestamp, Zoned, tz::TimeZone};
 use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
@@ -383,12 +384,14 @@ impl Command for ScheduleRunCommand {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Due<'a> {
     index: usize,
     event: &'a Arc<Event>,
     recorded_timezone: Option<&'a TimeZone>,
     election: Option<bool>,
     next_run: Instant,
+    active: bool,
 }
 
 impl ScheduleRunCommand {
@@ -700,6 +703,7 @@ impl ScheduleRunCommand {
                         .or(records_default_zone.then_some(&default_zone)),
                     election: None,
                     next_run: start,
+                    active: false,
                 });
             }
         }
@@ -717,83 +721,137 @@ impl ScheduleRunCommand {
         let election = store.clone().map(CacheSchedulingMutex::new);
         let mut ran = false;
         let mut paused = !due.is_empty() && self.is_paused().await?;
+        let mut initial = 0;
+        let mut repeat_cursor = 0;
+        let mut blocking = None;
+        let mut running = FuturesUnordered::new();
+        let mut stopped = false;
+        let mut failure = None;
+        let mut has_entered_maintenance = false;
+        let repeat_store = store.as_ref().filter(|_| repeats);
+        let interrupted = interrupt_key(time);
+        let mut polls = tokio::time::interval(Duration::from_millis(100));
+        polls.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
-        for entry in &mut due {
-            if shutdown.is_cancelled() {
+        loop {
+            let now = Instant::now();
+            stopped |=
+                shutdown.is_cancelled() || (initial == due.len() && (!repeats || now >= deadline));
+            if stopped && running.is_empty() {
                 break;
             }
-            if paused && !entry.event.runs_when_paused() {
-                dispatch_skipped(entry.event).await?;
-                continue;
-            }
-            ran |= self
-                .run_event(
-                    app,
-                    output,
-                    entry,
-                    time,
-                    overlap.as_ref(),
-                    election.as_ref(),
-                )
-                .await?;
-        }
-        if let Some(store) = store.filter(|_| repeats) {
-            let interrupted = interrupt_key(time);
-            let mut has_entered_maintenance = false;
-            'repeat: loop {
+
+            let repeat_eligible = |entry: &Due<'_>| {
+                entry.event.interval.is_some()
+                    && entry.election != Some(false)
+                    && (!has_entered_maintenance || entry.event.runs_in_maintenance_mode())
+            };
+            let (candidate, wake) = if stopped || blocking.is_some() {
+                (None, deadline)
+            } else if initial < due.len() {
+                (Some(initial), deadline)
+            } else {
+                let candidate = (repeat_cursor..due.len())
+                    .chain(0..repeat_cursor)
+                    .find(|&slot| {
+                        let entry = &due[slot];
+                        repeat_eligible(entry) && entry.next_run <= now
+                    });
+                if candidate.is_none() {
+                    repeat_cursor = 0;
+                }
                 let wake = due
                     .iter()
-                    .filter(|entry| {
-                        entry.event.interval.is_some()
-                            && entry.election != Some(false)
-                            && (!paused || entry.event.runs_when_paused())
-                    })
+                    .filter(|entry| repeat_eligible(entry))
                     .map(|entry| entry.next_run)
                     .min()
                     .unwrap_or(deadline)
-                    .min(deadline)
-                    .min(Instant::now() + Duration::from_millis(100));
-                tokio::select! {
-                    _ = shutdown.cancelled() => break 'repeat,
-                    _ = sleep_until(wake) => {},
-                }
-                if Instant::now() >= deadline
-                    || store.get(&interrupted).await.map_err(error)?.is_some()
-                {
-                    break 'repeat;
-                }
-                paused = self.is_paused().await?;
-                for entry in &mut due {
-                    if shutdown.is_cancelled() || Instant::now() >= deadline {
-                        break 'repeat;
-                    }
-                    if let Some(interval) = entry.event.interval
-                        && entry.election != Some(false)
-                        && entry.next_run <= Instant::now()
-                    {
-                        has_entered_maintenance = has_entered_maintenance
-                            || app.is_down_for_maintenance().await.map_err(error)?;
-                        if has_entered_maintenance && !entry.event.runs_in_maintenance_mode() {
-                            entry.next_run = Instant::now() + interval;
-                            continue;
+                    .min(deadline);
+                (candidate, wake)
+            };
+            tokio::select! {
+                biased;
+                () = shutdown.cancelled(), if !stopped => stopped = true,
+                _ = polls.tick(), if !stopped && repeats => {
+                    let check = async {
+                        let store = repeat_store.expect("repeat tasks have a cache store");
+                        if store.get(&interrupted).await.map_err(error)?.is_some() {
+                            stopped = true;
+                            return Ok(());
                         }
-                        if paused && !entry.event.runs_when_paused() {
-                            dispatch_skipped(entry.event).await?;
-                            continue;
-                        }
-                        ran |= self
-                            .run_event(
-                                app,
-                                output,
-                                entry,
-                                time,
-                                overlap.as_ref(),
-                                election.as_ref(),
-                            )
-                            .await?;
+                        paused = self.is_paused().await?;
+                        has_entered_maintenance |= app.is_down_for_maintenance().await.map_err(error)?;
+                        Ok::<_, ConsoleError>(())
+                    }.await;
+                    if let Err(error) = check {
+                        failure.get_or_insert(error);
+                        stopped = true;
                     }
                 }
+                Some(completed) = running.next(), if !running.is_empty() => {
+                    let (slot, election, task_output, result): (usize, Option<bool>, Output, Result<bool, ConsoleError>) = completed;
+                    due[slot].election = election;
+                    due[slot].active = false;
+                    if blocking == Some(slot) {
+                        blocking = None;
+                    }
+                    output.stdout.push_str(&task_output.stdout);
+                    output.stderr.push_str(&task_output.stderr);
+                    match result {
+                        Ok(executed) => ran |= executed,
+                        Err(error) => {
+                            failure.get_or_insert(error);
+                            stopped = true;
+                        }
+                    }
+                }
+                () = std::future::ready(()), if candidate.is_some() => {
+                    let slot = candidate.expect("ready schedule slot");
+                    let is_initial = initial < due.len();
+                    if is_initial {
+                        initial += 1;
+                    } else if Instant::now() >= deadline {
+                        continue;
+                    } else {
+                        repeat_cursor = (slot + 1) % due.len();
+                    }
+                    let entry = &mut due[slot];
+                    if let Some(interval) = entry.event.interval {
+                        entry.next_run = Instant::now() + interval;
+                    }
+                    if !is_initial && entry.active {
+                        continue;
+                    }
+                    let paused_task = paused && !entry.event.runs_when_paused();
+                    entry.active = true;
+                    if entry.event.blocking {
+                        blocking = Some(slot);
+                    }
+                    let mut attempt = *entry;
+                    let overlap = overlap.as_ref();
+                    let election = election.as_ref();
+                    let mut task_output = if output.streams_to_terminal() {
+                        Output::for_terminal()
+                    } else {
+                        Output::default()
+                    };
+                    task_output.set_verbosity(output.verbosity());
+                    task_output.set_decorated(output.is_decorated());
+                    task_output.set_progress_decorated(output.progress_is_decorated());
+                    running.push(app.scope(async move {
+                        let result = if paused_task {
+                            dispatch_skipped(attempt.event).await.map(|()| false)
+                        } else {
+                            self.run_event(app, &mut task_output, &mut attempt, time, overlap, election).await
+                        };
+                        (slot, attempt.election, task_output, result)
+                    }));
+                }
+                () = sleep_until(wake), if !stopped && blocking.is_none() && initial == due.len() => {}
             }
+        }
+        if let Some(error) = failure {
+            return Err(error);
         }
         if !ran && !whisper {
             output.info("No scheduled commands are ready to run.");
@@ -811,9 +869,6 @@ impl ScheduleRunCommand {
         election: Option<&CacheSchedulingMutex>,
     ) -> Result<bool, ConsoleError> {
         let event = entry.event;
-        if let Some(interval) = event.interval {
-            entry.next_run = Instant::now() + interval;
-        }
         let minute = Timestamp::try_from(time).map_err(error)?;
         let admission = crate::errors::panic::catch(false, event.filters_pass(app, minute))
             .await
