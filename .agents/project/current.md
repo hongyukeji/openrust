@@ -4,7 +4,9 @@
 
 ## 主线接手点
 
-2026-12-13，Eloquent 令牌守卫按配置读取令牌列并隐藏序列化属性，SQLite 和 Docker MySQL 的实际 HTTP 已通过。模型注册回归仍待核对。 [令牌守卫验收](audits/laravel-rust-v030-delta.md#eloquent-令牌守卫读取存储列)
+2026-12-13，三项模型注册回归源于测试模型和真实应用模型使用同一类名。区分测试别名后，正式应用入口、缓存装配、冲突拒绝和三库定向验收通过。 [类注册验收](audits/laravel-rust-v030-delta.md#应用认证模型的类注册)
+
+2026-12-13，Eloquent 令牌守卫按配置读取令牌列并隐藏序列化属性，SQLite 和 Docker MySQL 的实际 HTTP 已通过。 [令牌守卫验收](audits/laravel-rust-v030-delta.md#eloquent-令牌守卫读取存储列)
 
 2026-12-13，根应用 `User.id` 已对齐为 `u64`，三库定向用例及 Inertia、Sanctum、Fortify 组合通过。主分支基点可复现五项认证回归，接续核对模型注册和 HTTP 认证。 [用户主键与基线回归](audits/laravel-rust-v030-delta.md#应用骨架用户主键)
 

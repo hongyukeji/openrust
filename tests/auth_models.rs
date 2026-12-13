@@ -22,12 +22,6 @@ pub(crate) mod models;
 #[path = "../app/providers/mod.rs"]
 mod providers;
 
-mod app {
-    pub(crate) use crate::models;
-}
-#[path = "../config/mod.rs"]
-mod config;
-
 struct Directory(PathBuf);
 impl Directory {
     fn new() -> Self {
@@ -82,12 +76,10 @@ impl ServiceProvider for EarlyAuth {
 #[tokio::test]
 async fn stock_models_are_ready_during_registration_even_with_cached_configuration() {
     let root = Directory::new();
-    // Compile the real auth configuration, but do not execute it. Class references
-    // must survive when LoadConfiguration takes the cached path instead.
-    let _loader = config::load;
+    // 测试模型的类引用由本测试二进制编译，缓存启动时跳过配置加载。
     let values = configuration(
         json!({"driver":"sqlite","database":":memory:"}),
-        "app::models::User",
+        "fixture::StockUser",
     );
     fs::write(
         root.0.join("storage/framework/config.json"),
@@ -224,17 +216,26 @@ async fn custom_auth_models_on_postgres() {
 
 #[tokio::test]
 async fn configuration_class_references_resolve_without_application_wiring() {
-    assert_eq!(
-        openrust::auth::model!(crate::app::models::User),
-        "app::models::User"
-    );
     let root = Directory::new();
     let mut app = Application::configure(root.0.clone())
-        .with_config(config::load)
+        .with_config(|_, _| {
+            Ok(configuration(
+                json!({"driver":"sqlite","database":":memory:"}),
+                openrust::auth::model!(models::User, "fixture::StockUser"),
+            ))
+        })
         .create()
         .unwrap();
     app.boot().await.unwrap();
     let auth = app.container().make::<AuthManager>().unwrap();
+    assert!(auth.create_user_provider("users").is_ok());
+
+    let mut stock = app::testing::configure()
+        .with_env("AUTH_MODEL", "app::models::User")
+        .create()
+        .unwrap();
+    stock.boot().await.unwrap();
+    let auth = stock.container().make::<AuthManager>().unwrap();
     assert!(auth.create_user_provider("users").is_ok());
 }
 

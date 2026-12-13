@@ -1519,6 +1519,12 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --o
 
 实现及验收提交 `46ab91a8c4289389efc09a00cbac73c162d4e3ea` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 应用认证模型的类注册
+
+以 OpenRust `08d8cd942cbe5a6ec2ab9883998da5bc85c650a8` 为基点。诊断用例显示集成测试把源码模型和根应用的已编译模型都注册为 `app::models::User`。框架正确拒绝重名类。独立测试模型改用 `fixture::StockUser`，实际应用从 `app::testing::configure()` 验证正式类名。缓存绕过加载器、启动早期构建提供器、应用隔离和冲突拒绝均有回归覆盖。
+
+WSL2 Linux x86_64、Rust 1.95.0，在构建守卫中执行 `cargo test --locked --offline -p openrust --test auth_models --test starter_testing`。四项 SQLite 认证、三项实际骨架测试通过。Docker PostgreSQL 18.7 与 MySQL 8.4.13 各实跑一项自定义模型认证。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/auth-model-registration-v030-`。
+
 ### 分检出的 Cargo 构建目录
 
 以 OpenRust `90b72083782f9204ce0cd25b9cbbbf520f7888a4` 对照骨架 `88696771`。上游移除了跨检出的共享 `build-dir`。OpenRust 由 Cargo 默认将产物写入各检出自己的 `target/`。验收守卫将 `CARGO_TARGET_DIR` 和 `CARGO_BUILD_BUILD_DIR` 指向同一工作流目录，并在清理时识别 Cargo 1.95 的 `.cargo-lock` 和 Cargo 1.100 分开的中间产物锁与最终产物锁。 [上游差异](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) · [Cargo 构建缓存文档](https://doc.rust-lang.org/cargo/reference/build-cache.html)

@@ -44,7 +44,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
-- [ ] **认证基线回归**。Eloquent 令牌守卫已恢复，两项 HTTP 回归在 SQLite 通过，MySQL 实跑邮箱验证通过。继续核对三项模型注册失败。 [令牌验收](audits/laravel-rust-v030-delta.md#eloquent-令牌守卫读取存储列) · [基线复现](audits/laravel-rust-v030-delta.md#应用骨架用户主键)
+- [x] **认证基线回归**。SQLite 与 MySQL 的实际 HTTP 令牌认证通过。独立测试模型的类名冲突已修正，正式应用、缓存、冲突拒绝及三库自定义模型认证通过。 [令牌验收](audits/laravel-rust-v030-delta.md#eloquent-令牌守卫读取存储列) · [类注册验收](audits/laravel-rust-v030-delta.md#应用认证模型的类注册)
 
 - [x] **流式响应通道取消**。Streamed 和 SSE 的客户端断开、未读取正文丢弃及发送端关闭信号已实测。 [验收记录](audits/laravel-rust-v030-delta.md#流式响应通道取消)
 - [x] **流式响应通道组合验收**。实际 HTTP 服务验证正常关停和强制截止，两种通道填满后丢弃正文均释放生产者。 [验收记录](audits/laravel-rust-v030-delta.md#流式响应通道取消)
