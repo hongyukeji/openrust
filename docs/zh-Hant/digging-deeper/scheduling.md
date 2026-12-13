@@ -2,7 +2,18 @@
 
 ## 定義排程
 
-在 `routes/console.rs` 的 Artisan 註冊作用域中登記排程任務。在應用程式既有的 `register()` 函式中呼叫 `Schedule::configure`。
+在 `routes/console.rs` 等參與編譯的應用程式模組中，用 `#[schedule::tasks]` 定義排程任務。應用程式骨架會自動探索這些函式。定義需要讀取已組裝的應用程式設定時，將 `&dyn openrust::contracts::config::Repository` 作為第二個參數。
+
+```rust
+use openrust::schedule::{self, Schedule};
+
+#[schedule::tasks]
+fn define_tasks(schedule: &mut Schedule) {
+    schedule.command("inspire", []).name("hourly-quote").hourly();
+}
+```
+
+如果註冊過程本身需要傳回錯誤，可在既有 Artisan 路由註冊函式中呼叫 `Schedule::configure`。
 
 ```rust
 use openrust::{console::ConsoleError, support::facades::Schedule};

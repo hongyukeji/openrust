@@ -1515,7 +1515,7 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 | [`2a5d2132`](https://github.com/laravel/rust/commit/2a5d2132cd7c325bf03c65df2d8365f98d4d6f3d) | Watch migrations and schema dumps in npm run dev (#111) | WSL2 开发进程已验收 | [开发进程与迁移监听](#开发进程与迁移监听)记录实际 npm、Artisan、HTTP 和 Vite 消费者。 |
 | [`a34cc21e`](https://github.com/laravel/rust/commit/a34cc21edf8a6c8ddbebcad7e8aa8522d7e05c28) | Find the framework docs when the app is named laravel-rust (#108) | 应用及依赖别名已验收 | 从根应用的直接依赖定位框架。见[三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
 | [`2a1c9028`](https://github.com/laravel/rust/commit/2a1c90281a04db562c24ebca8bfadf565c4dedbc) | Use a valid Tailwind shade for the documentation link (#106) | 浏览器已验收 | 开发文档链接的浅色和深色前景已核对。 |
-| [`00a043a8`](https://github.com/laravel/rust/commit/00a043a8a1b213e648ad20d4b30cc67990c9af8e) | Fix agent skill examples that do not compile (#105) | 待核对 |  |
+| [`00a043a8`](https://github.com/laravel/rust/commit/00a043a8a1b213e648ad20d4b30cc67990c9af8e) | Fix agent skill examples that do not compile (#105) | 调度声明已验收 | 认证和 HTTP 测试示例仍待逐项复核。[声明式任务调度](#声明式任务调度)。 |
 | [`53c0ea15`](https://github.com/laravel/rust/commit/53c0ea15446e62fa719844c8b0a7426e72fc8baa) | Guard Welcome WebGPU terrain against early unmount and init leaks (#107) | 不适用 | 固定发布骨架已移除 WebGPU 地形，本项目首页使用 CSS。 |
 | [`b18bf91f`](https://github.com/laravel/rust/commit/b18bf91fba93decc00511d3e89de3e9dc859964a) | Declare migrations at module level in src/app.rs | 根应用定向已验收 | 根应用在 `database/migrations/mod.rs` 声明并由 `bootstrap/app.rs` 接入。[根应用模块级迁移声明](#根应用模块级迁移声明)。 |
 | [`b44399df`](https://github.com/laravel/rust/commit/b44399dfe290d5cb36bc305a63a5e1b04ade07c6) | Add upgrading-laravel-rust agent skill | 源码升级技能已验收 | [三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
@@ -1530,6 +1530,12 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 | [`43632260`](https://github.com/laravel/rust/commit/436322600d3171a138559a9b3f37b4893772dbb2) | Update users migration for unified db::Transaction (#178) | 三库 Artisan 已验收 | [迁移的 Transaction 回调](#迁移的-transaction-回调)。 |
 | [`88696771`](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) | Give each checkout its own build directory (#176) | Windows 与 WSL2 已验收 | [分检出的 Cargo 构建目录](#分检出的-cargo-构建目录)。 |
 | [`fbfe5334`](https://github.com/laravel/rust/commit/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2) | Require laravel-rust 0.3 | 待核对 |  |
+
+### 声明式任务调度
+
+基点 `4c91af2be377229de2c4259c04492f895db9f6c9`。`openrust::schedule::tasks` 注册已编译的同步定义函数，接收 `&mut Schedule` 和可选的 `&dyn Repository`。后者使用本地应用已装配的配置仓库。骨架复用已选的应用 crate 发现入口，Artisan 按所选 crate 顺序及函数路径收集，重复选择同一 crate 只登记一次。定义进入既有 Schedule 收集和验证流程，顺序位于路由显式注册之后、Builder 调度回调之前。继续核对 `Registrar::schedule`、跨子系统 `Registrar::discover`、携带配置的 Builder 签名及上游类型化回调。 [固定上游宏](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/macros/core/src/schedule.rs) · [固定上游消费者](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/schedule.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。守卫运行 `cargo test --locked --offline -p openrust-framework --test schedule_clock` 通过七项，另一个忽略项由追踪回归启动为子进程。测试覆盖两种签名、配置读取、重复发现、未选择 crate、显式回调顺序和实际运行。独立编译的根应用使用三语文档中的示例，`artisan schedule:list --json` 核对两条声明与频率，`artisan schedule:run` 执行读取最终配置的回调，`artisan schedule:test --name=inspire` 运行骨架命令。三语内容、站点构建和两种部署前缀的六项浏览器检查通过。日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/schedule-declarations-v030-docs.log`。
 
 ### Inertia 欢迎页
 

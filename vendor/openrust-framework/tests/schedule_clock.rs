@@ -6,13 +6,90 @@ use std::{
 use jiff::Timestamp;
 use openrust::{
     console::{Application as Artisan, ConsoleError},
+    contracts::config::Repository,
     foundation::configuration::ApplicationBuilder,
+    schedule,
     support::{Date, DateTimezone, facades::Schedule},
     testing::TestApp,
 };
 use serde_json::{Value, json};
 
 type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
+
+#[schedule::tasks]
+fn declared_clock_tasks(schedule: &mut schedule::Schedule, config: &dyn Repository) {
+    let zone = config.string("app.schedule_timezone").unwrap();
+    schedule
+        .call(move |_, output| {
+            let zone = zone.clone();
+            Box::pin(async move {
+                output.stdout.push_str(&format!("configured: {zone}\n"));
+                Ok(())
+            })
+        })
+        .name("configured-task")
+        .every_minute();
+}
+
+#[schedule::tasks]
+fn declared_static_tasks(schedule: &mut schedule::Schedule) {
+    schedule
+        .call(|_, output| {
+            Box::pin(async move {
+                output.stdout.push_str("static task ran\n");
+                Ok(())
+            })
+        })
+        .name("static-task")
+        .every_minute();
+}
+
+#[schedule::tasks]
+#[cfg(any())]
+fn unavailable_task(_: &mut schedule::Schedule) {
+    compile_error!("禁用的调度模块不应编译");
+}
+
+#[tokio::test]
+async fn artisan_discovers_tasks_in_selected_crates_once_per_application() -> TestResult {
+    let mut app = TestApp::create(|builder| {
+        configure(builder)
+            .discover_services(env!("CARGO_CRATE_NAME"))
+            .discover_services(env!("CARGO_CRATE_NAME"))
+            .with_schedule(|schedule| {
+                schedule
+                    .call(|_, _| Box::pin(async { Ok(()) }))
+                    .name("explicit-task")
+                    .every_minute();
+                Ok(())
+            })
+    })?;
+    let listed = app.artisan(["schedule:list", "--json"]).await;
+    listed.assert_successful();
+    let tasks: Value = serde_json::from_str(&listed.stdout)?;
+    let descriptions: Vec<_> = tasks
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|task| task["description"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        descriptions,
+        ["configured-task", "static-task", "explicit-task"]
+    );
+
+    let run = app.artisan(["schedule:run"]).await;
+    run.assert_successful();
+    assert_eq!(run.stdout.matches("configured: Asia/Tokyo").count(), 1);
+    assert_eq!(run.stdout.matches("static task ran").count(), 1);
+
+    let mut unrelated =
+        TestApp::create(|builder| configure(builder).discover_services("other_crate"))?;
+    let listed = unrelated.artisan(["schedule:list", "--json"]).await;
+    listed.assert_successful();
+    assert_eq!(serde_json::from_str::<Value>(&listed.stdout)?, json!([]));
+    Ok(())
+}
 
 fn date(value: &str) -> Date {
     let time = value.parse::<Timestamp>().unwrap();

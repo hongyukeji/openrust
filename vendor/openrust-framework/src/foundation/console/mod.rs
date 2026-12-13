@@ -480,6 +480,16 @@ impl Kernel {
                     {
                         facades::Artisan::register(&mut self.artisan, register)?;
                     }
+                    if let Some(crates) = self.application.shared.service_crates.get() {
+                        let config = self
+                            .application
+                            .configuration_repository()
+                            .map_err(ConsoleError::from_source)?;
+                        scheduling::ScheduleFacade::configure(|schedule| {
+                            crate::schedule::discover(schedule, crates, config.as_ref());
+                            Ok(())
+                        })?;
+                    }
                     for configure in self
                         .application
                         .shared

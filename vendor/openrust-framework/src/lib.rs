@@ -82,6 +82,7 @@ pub mod routing;
 pub mod sanctum;
 #[path = "sanctum/service_provider.rs"]
 mod sanctum_service_provider;
+pub mod schedule;
 pub mod search;
 pub mod session;
 pub mod sms;

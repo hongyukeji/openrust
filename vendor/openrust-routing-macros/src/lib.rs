@@ -31,6 +31,7 @@ mod policy;
 mod queue_callback;
 mod queueable;
 mod resource;
+mod schedule;
 mod schema;
 mod section;
 mod seeder;
@@ -45,6 +46,15 @@ mod workflow;
 #[proc_macro]
 pub fn resource(input: TokenStream) -> TokenStream {
     resource::expand(&parse_macro_input!(input as syn::UseTree))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 声明应用启动时发现的计划任务。
+#[proc_macro_attribute]
+pub fn schedule_tasks(args: TokenStream, input: TokenStream) -> TokenStream {
+    parse_macro_input!(args as syn::parse::Nothing);
+    schedule::expand(parse_macro_input!(input as syn::ItemFn))
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

@@ -2,7 +2,18 @@
 
 ## Defining schedules
 
-Register scheduled tasks in the same `routes/console.rs` scope as Artisan commands. Add `Schedule::configure` to the application's existing `register()` function.
+Define scheduled tasks with `#[schedule::tasks]` in a compiled application module such as `routes/console.rs`. The application skeleton discovers these functions automatically. If a function needs the resolved application configuration, add a second parameter of type `&dyn openrust::contracts::config::Repository`.
+
+```rust
+use openrust::schedule::{self, Schedule};
+
+#[schedule::tasks]
+fn define_tasks(schedule: &mut Schedule) {
+    schedule.command("inspire", []).name("hourly-quote").hourly();
+}
+```
+
+Use `Schedule::configure` within the existing Artisan route registration when the registration itself returns an error.
 
 ```rust
 use openrust::{console::ConsoleError, support::facades::Schedule};

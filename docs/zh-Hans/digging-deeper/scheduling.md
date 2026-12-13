@@ -2,7 +2,18 @@
 
 ## 定义调度
 
-在 `routes/console.rs` 的 Artisan 注册作用域中登记调度任务。在应用现有的 `register()` 函数中调用 `Schedule::configure`。
+在 `routes/console.rs` 等参与编译的应用模块中，用 `#[schedule::tasks]` 定义调度任务。应用骨架会自动发现这些函数。定义需要读取已装配的应用配置时，将 `&dyn openrust::contracts::config::Repository` 作为第二个参数。
+
+```rust
+use openrust::schedule::{self, Schedule};
+
+#[schedule::tasks]
+fn define_tasks(schedule: &mut Schedule) {
+    schedule.command("inspire", []).name("hourly-quote").hourly();
+}
+```
+
+如果注册过程本身需要返回错误，可在现有 Artisan 路由注册函数中调用 `Schedule::configure`。
 
 ```rust
 use openrust::{console::ConsoleError, support::facades::Schedule};

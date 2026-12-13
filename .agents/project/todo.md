@@ -297,6 +297,8 @@ PostgreSQL ULID 列定义、绑定查询的主键与唯一索引计划，以及 
 - [ ] **依赖与范围**。依赖 LR-01 的配置、容器和进程入口。涉及事务、共享状态或持久化任务时使用 LR-03 对应契约。按调用链核对缓存、存储、事件、队列、调度、广播、通知、邮件、Slack、短信、HTTP 客户端、进程、哈希／加密、日期／字符串／Lottery、错误／日志／Tracing 和渲染。先确定 Context、Task、Workflow、Inertia、Head 的本地对应和缺口。
 - **验收标准**。从应用、独立 Worker 和 Scheduler 验证提交后派发、重试、失败恢复、作用域隔离及正常关停。共享缓存按 Redis、database、file 覆盖；视图及前端入口验证真实渲染响应和所支持的协议；持久任务覆盖暂停、恢复和重复执行。
 
+- [ ] **调度登记入口**。属性宏已通过独立应用 Artisan、配置隔离和三语验收。继续核对 Registrar 调度和聚合发现、带配置的 Builder 入口及类型化回调。 [调度声明验收](audits/laravel-rust-v030-delta.md#声明式任务调度)
+
 - [x] **SQLite Worker 回归（WSL2）**。完整 Worker 用例修复 `queue:failed --json` 测试运行器前缀解析后连续两次通过，覆盖 `queue:restart`、`JobPopped` 拒绝后的重试及条件释放的重新领取。 [运行记录](audits/02-01/README.md#lr-03-作用域内的默认连接)
 - [ ] **Context**。原生类型化数据、公开及隐藏字段和捕获作用域通过实际 HTTP、日志和任务消费者及三语验收。`once` 和 `once_for` 通过 HTTP、应用作用域、并发等待、错误缓存及取消和 panic 重试。属性宏和捕获变量编译负例已通过。Application::scope 独立生命周期、HTTP 作用域切换、数据库默认连接和 RunsJobs 回归已通过。跨应用、独立 Artisan／SQLite Worker 已实测。应用部件的实际公开入口、最终平台组合和 macOS 复验仍待完成。 [原生 Context 验收](audits/06-04/lr-04-workflows.md#原生-context-数据与作用域)
 - [ ] **Strings**。原生 `Str` 的 44 个方法、五个生成函数与 Prelude 已通过 HTTP、既有字符串回归及三语验收，macOS 和最终组合待复验。 [字符串验收](audits/07-01/README.md#lr-04-rust-原生字符串)
