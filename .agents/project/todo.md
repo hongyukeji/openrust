@@ -58,6 +58,8 @@ LR-01 的 `Application::providers().names()` 和 Builder 闭包注册已通过�
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
+- [x] **响应失败摘要**。状态、重定向、HTML 正文截取及多字节边界通过 HTTP 回归。 [验收记录](audits/00-02/lr-02-http-testing.md#响应失败摘要)
+
 - [x] **具名表单失败诊断**。非重定向响应的非默认错误包和旧输入隔离已通过应用 HTTP 测试。 [验收记录](audits/00-02/lr-02-http-testing.md#具名表单失败诊断)
 
 - [x] **测试响应的处理器路由断言签名**。处理器泛型调用、具名路由、签名与错误路径均已通过 HTTP、Artisan 和三语验收。 [路由断言验收](audits/00-02/lr-02-http-testing.md#处理器与具名路由断言的公开签名)

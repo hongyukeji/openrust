@@ -95,19 +95,7 @@ impl TestResponse {
             Ok(document) => return document,
             Err(error) => error,
         };
-        let status = self.status();
-        let location = self
-            .header("location")
-            .filter(|_| status.is_redirection())
-            .map_or_else(String::new, |target| format!("，重定向到 {target}"));
-        let body = self.text();
-        let end = body.floor_char_boundary(2000);
-        let suffix = if end < body.len() { "…" } else { "" };
-        panic!(
-            "响应不是有效 JSON\nHTTP {status}{location}\n{error}\n{}{suffix}\n{}",
-            &body[..end],
-            self.response_diagnostic()
-        )
+        panic!("响应不是有效 JSON\n{error}{}", self.response_diagnostic())
     }
 
     #[track_caller]

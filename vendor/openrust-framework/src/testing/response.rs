@@ -853,15 +853,38 @@ impl TestResponse {
     }
 
     pub(super) fn response_diagnostic(&self) -> String {
-        let context = self.response_context_diagnostic();
-        let Some(failure) = &self.body_failure else {
-            return context;
-        };
-        let mut diagnostic = format!("\n响应正文流中途失败，{}", failure.error);
-        if !context.is_empty() {
-            diagnostic.push('\n');
-            diagnostic.push_str(&context);
+        use std::fmt::Write as _;
+
+        let mut diagnostic = format!("\nHTTP {}", self.status);
+        if self.status.is_redirection()
+            && let Some(location) = self.header("location")
+        {
+            write!(diagnostic, "，重定向到 {location}").expect("写入字符串");
         }
+        let html = self
+            .header("content-type")
+            .is_some_and(|value| value.starts_with("text/html"));
+        // 已捕获的服务端错误会单独列出，不重复显示 HTML 调试页。
+        if !(html && self.status.is_server_error() && self.error().is_some()) {
+            let body = String::from_utf8_lossy(&self.body);
+            let excerpt = if html && let Some(start) = body.find("<body") {
+                &body[start..]
+            } else {
+                &body
+            };
+            if !excerpt.is_empty() {
+                let end = excerpt.floor_char_boundary(2000);
+                diagnostic.push('\n');
+                diagnostic.push_str(&excerpt[..end]);
+                if end < excerpt.len() {
+                    diagnostic.push('…');
+                }
+            }
+        }
+        if let Some(failure) = &self.body_failure {
+            write!(diagnostic, "\n响应正文流中途失败，{}", failure.error).expect("写入字符串");
+        }
+        diagnostic.push_str(&self.response_context_diagnostic());
         diagnostic
     }
 
@@ -903,11 +926,9 @@ impl TestResponse {
         }
         if self.header("content-type") == Some("application/json")
             && let Ok(document) = self.decode_response_json()
-            && document
-                .get("errors")
-                .is_some_and(|errors| !errors.is_null())
+            && let Some(errors) = document.get("errors").filter(|value| !value.is_null())
         {
-            write!(diagnostic, "\n响应的 JSON 验证错误\n{document}").expect("写入字符串");
+            write!(diagnostic, "\n响应的 JSON 验证错误\n{errors}").expect("写入字符串");
         }
         diagnostic
     }

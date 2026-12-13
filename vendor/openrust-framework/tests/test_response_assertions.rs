@@ -2102,6 +2102,32 @@ async fn redirect_back_with_errors_uses_real_session_and_named_bags() {
 }
 
 #[tokio::test]
+async fn response_diagnostics_excerpt_html_at_a_utf8_boundary() {
+    let mut app = app();
+    let visible = format!("<body>{}", "a".repeat(1993));
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(
+                    serde_json::json!({"body": format!("<head>hidden</head>{visible}界tail")})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response.assert_ok();
+    let failure = catch_unwind(AssertUnwindSafe(|| {
+        response.assert_status(404);
+    }))
+    .unwrap_err();
+    let message = failure.downcast_ref::<String>().unwrap();
+    assert!(message.contains(&format!("HTTP 200 OK\n{visible}…")));
+    assert!(!message.contains("hidden") && !message.contains("tail"));
+}
+
+#[tokio::test]
 async fn failed_assertions_include_named_session_errors_without_old_input() {
     let mut app = app();
     let response = app.get("/flash").await.unwrap();

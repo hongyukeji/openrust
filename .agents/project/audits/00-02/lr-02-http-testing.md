@@ -1,5 +1,11 @@
 # LR-02 HTTP 测试应用与响应
 
+### 响应失败摘要
+
+以 `310723ddb` 为基点，对照固定 `7837d40d8` 的 `TestResponse::summary/status_line/excerpt` 和 `tests/testing.rs`。通用响应诊断与 JSON 解析错误共用状态、重定向目标及正文摘要。HTML 从 `<body` 起算，捕获异常的 HTML 服务端错误省略正文。只限制正文摘要，异常及验证错误另列。首次回归发现 JSON 转义导致中文不可读，恢复单独解码显示 `errors`，不重复打印整份文档。
+
+WSL2 Linux x86_64，Rust 1.95.0，守卫隔离运行 `cargo test --locked --offline -p openrust -p openrust-framework --features content-moderation,webhook-client --test test_response_assertions --test test_response_metadata --test test_response_json_matches --test exception_handler_fake`，38 + 14 + 8 + 22 项通过。实际 POST /fixture 验证 1999 字节后跨界汉字不被拆分，页头和尾部不进入摘要。三语内容、定向 rustfmt 通过，未计入跨平台或浏览器验收。
+
 ### 具名表单失败诊断
 
 2026-12-14，基点 `407a0a10d`。核对 Laravel Rust `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/response.rs` 中 `diagnose` 和 `has_errors`。响应诊断从会话快照的 `errors` 读取所有表单，任一表单含字段时显示错误对象，不再要求重定向或默认包非空。公开签名不变。

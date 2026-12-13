@@ -257,6 +257,8 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 断言失败时，即使响应不是重定向，响应诊断也会列出会话中具名表单的验证错误。
 
+响应诊断显示 HTTP 状态、可用的重定向目标和最多 2,000 字节的正文摘要。摘要按 UTF-8 字符边界截断，HTML 含有 `<body` 时从该处开始。已捕获异常的服务端错误不展示 HTML 摘要。单独列出的异常和验证错误不受此长度限制。
+
 ### 已渲染的异常和异常报告 {#native-response-errors}
 
 用 `error` 读取内核渲染响应时处理的异常。`assert_error` 检查类型，`assert_error_where` 检查该类型异常的具体值。断言沿异常来源链查找。用 `assert_reported` 和 `assert_not_reported` 检查请求期间的异常报告。请求可以报告异常后继续成功返回，渲染的异常也可以按配置省略报告。
