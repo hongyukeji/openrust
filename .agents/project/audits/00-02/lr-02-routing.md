@@ -124,6 +124,8 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 ### 自定义视图引擎与嵌入命名空间
 
+- 实现与验收提交 `2752407f50ddc326f94a627ed7fe557303ea6b49` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `12c6dfb8730a28edbd1b6d95693992264d6b20f3`。新增 `view::Engine`、`Template`、`ViewFile` 和 `ViewSource`，应用及套件可按扩展名注册引擎，最近注册的扩展名优先用于省略扩展名的查找。`ViewConfig::namespace` 接收目录或 `embed!` 生成的资源。查找优先检查应用的套件覆盖目录，调试模式读取还存在的源目录，部署可直接读取嵌入文件。MiniJinja 的模板引用和自定义引擎共用查找器。固定版的 Template 多层数据、会话、邮件输出格式及模板诊断类型继续核对。 [固定上游 ViewConfig](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/view/config.rs) · [固定上游引擎测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/view_engines.rs)
 
 - WSL2 Linux x86_64、Rust 1.95.0 经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework --test package_assets --test view_finder --test view_render_html`，12 项通过。加上 `--features minijinja` 执行 `package_assets` 和 `view_render_html`，7 项通过。真实 Axum TCP 验证引擎选择、同扩展名覆盖、显式扩展名、应用覆写、嵌入 MiniJinja 引用和引擎拒绝模板块后的 HTTP 500。应用内核验证调试模式看到磁盘编辑及源目录移除后的嵌入回退。三语站点构建与双前缀六项浏览器检查通过。日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/view-engines-default-final.log`、同目录的 `view-engines-minijinja-final.log` 及 `target/tmp/rel-v01-wsl/lr02-route-stack/view-engines-v030-docs.log`。
