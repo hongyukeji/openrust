@@ -1649,6 +1649,8 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0 经构建守卫执行 `cargo test --locked --offline -p openrust-framework --test sms_manager --test mail_notifications`，邮件与短信分别通过 36 项和 12 项，零失败。独立订阅器验收实际预览和模板缺失、数组邮件发送和 SMTP `421` 拒绝、本地 Telnyx 协议的接受和拒绝，核对跨度级别、名称、状态及字段。短信回归启动独立 SQLite Worker。用 Mailpit 1.34.1 和 Docker MySQL 8.4.13、Redis 8.12.0 定向执行 `artisan_worker_uses_real_smtp_mysql_and_redis --exact`，Worker 消费、通知落库及实际 SMTP 邮件的 HTML 和纯文本断言通过。三语文档通过站点构建和两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/notification-spans-v030-`。实际外部 Sentry 接收及日志和 OpenTelemetry 导出过滤待验收。
 
+实现及验收提交 `d563d57e06a0d6ec3497e4d0f73d0d1ed21a8170` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 分检出的 Cargo 构建目录
 
 以 OpenRust `90b72083782f9204ce0cd25b9cbbbf520f7888a4` 对照骨架 `88696771`。上游移除了跨检出的共享 `build-dir`。OpenRust 由 Cargo 默认将产物写入各检出自己的 `target/`。验收守卫将 `CARGO_TARGET_DIR` 和 `CARGO_BUILD_BUILD_DIR` 指向同一工作流目录，并在清理时识别 Cargo 1.95 的 `.cargo-lock` 和 Cargo 1.100 分开的中间产物锁与最终产物锁。 [上游差异](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) · [Cargo 构建缓存文档](https://doc.rust-lang.org/cargo/reference/build-cache.html)
