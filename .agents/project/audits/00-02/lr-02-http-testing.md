@@ -141,6 +141,8 @@ WSL2 Linux x86_64、Rust 1.95.0，使用构建守卫执行 `cargo test --locked 
 
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework --test test_response_metadata --test handler_urls --test testing_request_cookies`，22 项通过。实际 HTTP 和 Artisan 覆盖处理器泛型调用、具名路由、参数不匹配、缺少或重复处理器登记、签名与过期、客户端 Cookie 回传。三语同一示例通过最低工具链编译，三语站点构建及 12 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/route-assertion-tests.log`、`route-assertion-doc-snippet.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/route-assertion-v030-docs.log`。macOS 本机和 REL-V01 仍待复验。
 
+2026-12-14，交付提交 `a42a5d32d821eeaad682d52f95a170c13b7065ad` 已推送，`git ls-remote --exit-code origin refs/heads/master` 返回同一提交。
+
 ### 无参数重定向断言
 
 固定框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/response.rs` 和 Testing 文档将 `assert_redirect()` 定义为 3xx 且含可读取的 Location，并在认证、上传和模型应用测试直接调用。旧版 `origin/v0.x` 的 `vendor/openrust/framework/src/testing/response.rs` 提供状态和响应头检查。当前框架复用 `status.is_redirection()`、`header("location")` 及响应摘要，让通用断言、目标断言和签名断言共用状态与头字段门禁。
