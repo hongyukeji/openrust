@@ -145,6 +145,8 @@
 
 ## Prelude 的 Axum 请求提取
 
+- 实现及验收提交 `127224e0e26f9df26dad8291f3759126f9305c22` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `449ef0c6e66b4bbdfaf65a7674189465257bc940`。`Authenticated<U>` 支持 Axum 的 `FromRequestParts`，复用请求用户解析和类型检查。与 `Query<T>` 共用可取消的请求部件借用，保留后续抽取器的输入。`Valid<T>` 支持 Axum 的 `FromRequest`，复用授权、解码与验证。在应用作用域使用当前工厂，独立 Axum 使用与查询相同的默认工厂。旧版 `origin/v0.x` 对照见 `http/extract.rs` 的 `Validated<Json<T>>`。 [固定框架认证提取](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/auth/guard.rs#L287-L306) · [固定框架验证提取](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/mod.rs#L2737-L2769)
 - WSL2 Linux x86_64、Rust 1.95.0，由构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework -p openrust --test native_request_guard --test application_prelude --test typed_query --test routing_extractors`，9 项通过。独立 Axum 测试走真实 TCP，覆盖 200 成功、访客 401、错误身份类型 500、验证失败 422 JSON，以及认证之后的请求头和正文抽取。OpenRust 原生守卫、多应用隔离、查询取消和 Artisan 消费者通过复验。三语站点构建及两种路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/axum-extractors-tests-final.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/axum-extractors-v030-docs.log`。
 
