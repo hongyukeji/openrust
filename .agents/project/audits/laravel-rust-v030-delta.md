@@ -1551,6 +1551,8 @@ Windows Git 以 `core.autocrlf=true` 实际检出五个文件，逐字节验证�
 
 WSL2 Linux x86_64、Rust 1.95.0，二十个模型形成含单条和集合字段的循环关系。以相同的 96 级递归限制执行 `cargo check --locked --offline -p openrust-framework --test model_relation_cycles`，基点复现 E0275，候选通过。最终测试使用默认递归限制执行 `cargo test --locked --offline -p openrust-framework --test model_relation_cycles --test database_typed_eager --no-run` 后运行用例。循环模型一项、SQLite 两项、Docker PostgreSQL 18.7 两项和 MySQL 8.4.13 一项通过，覆盖预加载、实际 HTTP 和独立 Artisan。三语指南完成站点构建与两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-relation-cycles-v030-`。
 
+实现及验收提交 `0bfcadc8a3264c3bf4d47ee655927afc4811ecfa` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 分检出的 Cargo 构建目录
 
 以 OpenRust `90b72083782f9204ce0cd25b9cbbbf520f7888a4` 对照骨架 `88696771`。上游移除了跨检出的共享 `build-dir`。OpenRust 由 Cargo 默认将产物写入各检出自己的 `target/`。验收守卫将 `CARGO_TARGET_DIR` 和 `CARGO_BUILD_BUILD_DIR` 指向同一工作流目录，并在清理时识别 Cargo 1.95 的 `.cargo-lock` 和 Cargo 1.100 分开的中间产物锁与最终产物锁。 [上游差异](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) · [Cargo 构建缓存文档](https://doc.rust-lang.org/cargo/reference/build-cache.html)
