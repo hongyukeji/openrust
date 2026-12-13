@@ -320,23 +320,19 @@ impl TestResponse {
             .into_owned()
     }
     #[track_caller]
-    pub fn assert_cookie<'a>(
-        &self,
-        name: &str,
-        expected: impl Into<ResponseTextExpectation<'a>>,
-    ) -> &Self {
-        let expected = match expected.into() {
-            ResponseTextExpectation::Exact(expected) => {
-                self.assert_cookie_present(name);
-                assert!(
-                    self.cookie(name).as_deref() == Some(expected),
-                    "Cookie {name} 不匹配{}",
-                    self.response_diagnostic()
-                );
-                return self;
-            }
-            ResponseTextExpectation::Optional(expected) => expected,
-        };
+    pub fn assert_cookie(&self, name: &str, expected: &str) -> &Self {
+        self.assert_cookie_present(name);
+        assert!(
+            self.cookie(name).as_deref() == Some(expected),
+            "Cookie {name} 不匹配{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 检查 Cookie 标头。提供预期值时，必须成功解密并校验名称前缀。
+    #[track_caller]
+    pub fn assert_encrypted_cookie(&self, name: &str, expected: Option<&str>) -> &Self {
         let cookie = self.cookie_value(name);
         if let Some(expected) = expected {
             let encrypter = self.encrypter.as_ref().unwrap_or_else(|| {
@@ -375,26 +371,28 @@ impl TestResponse {
         self
     }
     #[track_caller]
-    pub fn assert_download<'a>(&self, filename: impl Into<ResponseTextExpectation<'a>>) -> &Self {
+    pub fn assert_download(&self, filename: &str) -> &Self {
+        let actual = self
+            .headers
+            .get("content-disposition")
+            .and_then(|value| std::str::from_utf8(value.as_bytes()).ok())
+            .and_then(attachment_filename);
+        assert_eq!(
+            actual.as_deref(),
+            Some(filename),
+            "附件下载名称不匹配{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 按 PHP 规则检查下载。提供文件名时，比较附件标头中的第一个参数。
+    #[track_caller]
+    pub fn assert_download_php(&self, filename: Option<&str>) -> &Self {
         let disposition = self
             .headers
             .get("content-disposition")
             .map_or(&[][..], |value| value.as_bytes());
-        let filename = match filename.into() {
-            ResponseTextExpectation::Exact(expected) => {
-                let actual = std::str::from_utf8(disposition)
-                    .ok()
-                    .and_then(attachment_filename);
-                assert_eq!(
-                    actual.as_deref(),
-                    Some(expected),
-                    "附件下载名称不匹配{}",
-                    self.response_diagnostic()
-                );
-                return self;
-            }
-            ResponseTextExpectation::Optional(filename) => filename,
-        };
         let trim_token = |token| {
             std::str::from_utf8(token)
                 .ok()
@@ -431,11 +429,11 @@ impl TestResponse {
         self
     }
 
-    pub fn status(&self) -> StatusCode {
+    pub const fn status(&self) -> StatusCode {
         self.status
     }
 
-    pub fn headers(&self) -> &HeaderMap {
+    pub const fn headers(&self) -> &HeaderMap {
         &self.headers
     }
 
@@ -1349,30 +1347,6 @@ impl TestResponse {
             }
         }
         self
-    }
-}
-
-/// 要断言的响应文本。直接字符串使用当前断言约定。
-pub enum ResponseTextExpectation<'a> {
-    Exact(&'a str),
-    Optional(Option<&'a str>),
-}
-
-impl<'a> From<&'a str> for ResponseTextExpectation<'a> {
-    fn from(value: &'a str) -> Self {
-        Self::Exact(value)
-    }
-}
-
-impl<'a> From<&'a String> for ResponseTextExpectation<'a> {
-    fn from(value: &'a String) -> Self {
-        Self::Exact(value.as_str())
-    }
-}
-
-impl<'a> From<Option<&'a str>> for ResponseTextExpectation<'a> {
-    fn from(value: Option<&'a str>) -> Self {
-        Self::Optional(value)
     }
 }
 

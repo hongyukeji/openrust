@@ -241,6 +241,12 @@ WSL2 Linux x86_64／Rust 1.95.0 下，根应用、框架及 AI、AI 网关、Hor
 
 默认组合 68 项通过。路由缓存部署子夹具由父测试启动，直接运行标记为忽略。另有 Sanctum 21 项和从三语文档提取执行的 3 项通过。真实内核覆盖加密、明文、有时效及移除的 Cookie，以及实际文件下载、Unicode 名称、内联响应和错误名称。实际 Artisan 路由列表、根应用 GET 与 HEAD `/up`、SIGINT 退出 0、范围严格 Clippy、三语站点锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-cookie-download-assertions/`。
 
+### Cookie 和下载断言的公开签名
+
+从 `998b0bdd929840d719062b28d466b9cfc45c2583` 接续 Laravel Rust v0.3.0。`assert_cookie` 和 `assert_download` 使用具体 `&str` 参数，测试消费者可以把它们绑定为上游签名的函数指针。`status` 和 `headers` 可用于 `const fn`。旧可选参数调用分别迁至 `assert_encrypted_cookie` 和 `assert_download_php`，继续支持强制解密、附件首个参数和仅检查存在的场景。原生附件断言复用已有文件名解析，包括对带语言标记的 UTF-8 扩展参数和引号转义的支持。 [固定 Cookie 断言](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing/response.rs#L106-L205) · [固定下载断言](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing/response.rs#L711-L742)
+
+WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework --test test_response_metadata --test native_file_response --test generated_download --test testing_request_cookies --test alignment_http --test request_route_limits`。42 项通过，覆盖真实 HTTP 的有效及删除 Cookie、加密回传、Tower 层、流式文件、Unicode 下载和错误文件名。首轮具名绑定测试误用 PHP 的单引号去除规则，按固定原生解析保留字面单引号后复验通过。三语示例通过最低工具链编译，三语站点构建及两种部署前缀的 12 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/response-cookie-download-tests-final.log`、`response-cookie-download-doc-snippet.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/response-cookie-download-v030-docs.log`。macOS 本机与 REL-V01 复验仍开放。
+
 ### Cookie 删除断言与回传时间
 
 以 OpenRust `ff6464da758818c77bf1371234e5138fbb5504f9` 为父快照核对固定 Laravel Rust `7837d40d8` 的 `TestResponse::removes`、`has_expired`、`assert_cookie_expired` 及测试请求回传。删除断言使用响应接收时间。现有 `assert_cookie_not_expired` 和回传请求使用应用的测试时钟。非正数 Max-Age 立即删除，正数 Max-Age 覆盖 Expires，单独的 Expires 在超出指定时间后失效。缺少头和显式删除各有断言入口。

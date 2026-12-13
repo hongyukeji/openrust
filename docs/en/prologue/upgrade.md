@@ -28,6 +28,8 @@ In integration tests, import `MakesHttpRequests` or the testing prelude and call
 
 Use `response.view_snapshot(Some(key))` or `response.view_snapshot(None)` to read native data previously accessed via `view_data(Some(key))` or `view_data(None)`. Use `response.view_data(key)` to borrow a JSON value from the local view data. [HTTP tests](../testing/http-tests.md#native-view-assertions)
 
+Rename optional-argument calls from `assert_cookie(name, expected)` to `assert_encrypted_cookie(name, expected)` and from `assert_download(expected)` to `assert_download_php(expected)`. Pass a string slice to the native `assert_cookie` and `assert_download` methods. [HTTP tests](../testing/http-tests.md)
+
 Update code that matches errors from `app.encrypter()` to use `openrust::encryption::KeyError`. For `APP_KEY` and `APP_PREVIOUS_KEYS` values prefixed with `base64:`, use standard Base64 with padding where required. Correct malformed encodings without changing the decoded key bytes used by existing data. [Application encryption](../security/encryption.md#application-encrypter)
 
 The application builder now calls `with_schedule` with the schedule and final configuration. Rename existing one-argument callbacks that return `Result` to `with_schedule_fallible`. [Task scheduling](../digging-deeper/scheduling.md)

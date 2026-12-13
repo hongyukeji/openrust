@@ -58,6 +58,8 @@ LR-01 的 `Application::providers().names()` 和 Builder 闭包注册已通过�
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
+- [x] **测试响应的 Cookie 和下载断言签名**。原生断言接收 `&str`，可选参数调用已迁移至显式方法。状态和响应头可用于常量函数。实际 HTTP 与三语示例通过。 [响应断言签名验收](audits/00-02/lr-02-http-testing.md#cookie-和下载断言的公开签名)
+
 - [x] **测试响应的视图数据签名**。`TestResponse::view_data(&str)` 与 `view_snapshot` 已通过实际 Blade、HTTP 与三语文档验收。 [视图数据签名验收](audits/00-02/lr-02-http-testing.md#testresponse-视图数据签名)
 
 - [x] **应用实例的 GET 测试请求**。`Application` 可直接使用 `MakesHttpRequests::get` 的方法语法，服务键解析迁移到 `make_named`。实际 HTTP、Artisan、扩展及三语示例通过。 [GET 测试请求验收](audits/00-02/lr-02-http-testing.md#应用实例的-get-测试请求)

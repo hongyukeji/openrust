@@ -28,6 +28,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 原来通过 `view_data(Some(key))` 或 `view_data(None)` 读取的原生视图数据，改用 `response.view_snapshot(Some(key))` 或 `response.view_snapshot(None)`。用 `response.view_data(key)` 借用视图自身绑定中的 JSON 值。 [HTTP 测试](../testing/http-tests.md#native-view-assertions)
 
+原来传入可选参数的 `assert_cookie(name, expected)` 和 `assert_download(expected)` 调用，分别改用 `assert_encrypted_cookie(name, expected)` 和 `assert_download_php(expected)`。原生 `assert_cookie` 和 `assert_download` 接收字符串切片。 [HTTP 测试](../testing/http-tests.md)
+
 将匹配 `app.encrypter()` 错误的 Rust 代码迁移到 `openrust::encryption::KeyError`。`APP_KEY` 和 `APP_PREVIOUS_KEYS` 中以 `base64:` 开头的密钥须使用标准 Base64，并在需要时保留填充字符。修正编码时应保留已有数据使用的解码后密钥字节。 [应用加密](../security/encryption.md#application-encrypter)
 
 应用 Builder 的 `with_schedule` 现在接收调度对象与最终配置。已有接收单个参数且返回 `Result` 的回调改用 `with_schedule_fallible`。 [任务调度](../digging-deeper/scheduling.md)

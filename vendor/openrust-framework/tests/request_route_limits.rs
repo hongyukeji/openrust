@@ -609,7 +609,7 @@ async fn tower_layer_preserves_web_session_and_response_cookie() {
     let response = app.get("/layer-session").await.unwrap();
     response
         .assert_exact_json(1)
-        .assert_cookie("layer-value", Some("kept"))
+        .assert_encrypted_cookie("layer-value", Some("kept"))
         .assert_session_has("visits", json!(1));
     let cookie = response
         .headers()

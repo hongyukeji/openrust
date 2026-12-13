@@ -171,7 +171,7 @@ response.assert_cookie("preferences", "Ada Lovelace");
 download.assert_download("报告 7; \"final\".csv");
 ```
 
-现有可选参数仍可使用。`assert_cookie(name, Some(text))` 显式校验解密结果，`assert_download(Some(text))` 检查首个文件名参数。`None` 用于只检查是否存在。可选参数中的 `String` 值用 `Some(text.as_str())` 传入。
+用 `assert_encrypted_cookie(name, Some(text))` 要求 Cookie 解密成功并比较明文。用 `assert_download_php(Some(text))` 比较首个文件名参数。两种方法传入 `None` 时分别检查 Cookie 或附件响应头。
 
 `assert_cookie_expired(name)` 检查响应到达时是否删除了 Cookie。`assert_cookie_not_expired(name)` 检查 Cookie 在当前测试时钟下是否仍可用。`assert_cookie_missing(name)` 检查响应是否缺少同名 Set-Cookie 响应头，删除指令也算作同名响应头。
 

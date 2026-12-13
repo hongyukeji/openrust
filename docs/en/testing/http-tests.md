@@ -171,7 +171,7 @@ response.assert_cookie("preferences", "Ada Lovelace");
 download.assert_download("报告 7; \"final\".csv");
 ```
 
-Existing optional arguments remain available. `assert_cookie(name, Some(text))` explicitly checks decryption, and `assert_download(Some(text))` checks the first filename parameter. Use `None` for presence-only checks. For an owned string in the optional form, pass `Some(text.as_str())`.
+Use `assert_encrypted_cookie(name, Some(text))` to require decryption and verify the plaintext. Use `assert_download_php(Some(text))` to compare the first filename parameter. Passing `None` to either method checks for the respective Cookie or attachment header.
 
 `assert_cookie_expired(name)` checks whether the response removed the cookie when it arrived. `assert_cookie_not_expired(name)` checks whether the cookie is still usable at the current test time. `assert_cookie_missing(name)` checks that the response has no matching Set-Cookie header, including a removal header.
 

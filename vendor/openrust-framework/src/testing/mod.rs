@@ -55,7 +55,7 @@ pub use redirect_assertions::RedirectRoute;
 pub use redirect_assertions::{ByHandler, ByName};
 pub(crate) use request::TestSessionSeed;
 pub use request::{MakesHttpRequests, TestRequest};
-pub use response::{ContentValues, ResponseTextExpectation, TestResponse};
+pub use response::{ContentValues, TestResponse};
 pub use response_metadata::{ResponseOffset, ViewExpectation};
 pub use session_assertions::SessionExpectation;
 pub use time::Wormhole;

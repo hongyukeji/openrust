@@ -565,6 +565,13 @@ async fn cookie_expiration_checks_past_future_session_and_missing_cookies() {
         Some("Ada Lovelace")
     );
     assert_eq!(response.cookie("absent"), None);
+    type CookieAssertion = for<'response, 'name, 'value> fn(
+        &'response TestResponse,
+        &'name str,
+        &'value str,
+    ) -> &'response TestResponse;
+    let assert_cookie: CookieAssertion = TestResponse::assert_cookie;
+    assert_cookie(&response, "protected", "private");
     response
         .assert_cookie_present("protected")
         .assert_cookie_present("session")
@@ -573,7 +580,7 @@ async fn cookie_expiration_checks_past_future_session_and_missing_cookies() {
         .assert_cookie("preferences", "Ada Lovelace")
         .assert_cookie("quoted-name", &String::from("Ada Lovelace"))
         .assert_cookie("renewed", "x")
-        .assert_cookie("protected", Some("private"));
+        .assert_encrypted_cookie("protected", Some("private"));
     for name in ["old", "gone", "deleted", "overridden", "absent"] {
         fails(&response, |response| {
             response.assert_cookie_present(name);
@@ -602,8 +609,8 @@ async fn cookie_expiration_checks_past_future_session_and_missing_cookies() {
         std::io::Error::other("cookie-diagnostic"),
     )]);
     let checks: [fn(&TestResponse) -> &TestResponse; 7] = [
-        |response| response.assert_cookie("protected", Some("wrong")),
-        |response| response.assert_cookie("preferences", Some("wrong")),
+        |response| response.assert_encrypted_cookie("protected", Some("wrong")),
+        |response| response.assert_encrypted_cookie("preferences", Some("wrong")),
         |response| response.assert_plain_cookie("preferences", Some("wrong")),
         |response| response.assert_plain_cookie("absent", None),
         |response| response.assert_cookie_expired("future"),
@@ -980,22 +987,27 @@ fn download_response(request: &mut Request) -> HttpFuture<'_, Result<Response, H
 async fn download_assertions_require_the_fixed_first_filename_parameter() {
     let mut app = app();
     let response = app.get("/api/download/quoted").await.unwrap();
+    let assert_download: for<'response, 'name> fn(
+        &'response TestResponse,
+        &'name str,
+    ) -> &'response TestResponse = TestResponse::assert_download;
+    assert_download(&response, "'report.csv'");
     response
-        .assert_download(None)
-        .assert_download(Some("report.csv"));
+        .assert_download_php(None)
+        .assert_download_php(Some("report.csv"));
     app.get("/api/download/unicode")
         .await
         .unwrap()
-        .assert_download(None)
-        .assert_download(Some("报告.csv"));
+        .assert_download_php(None)
+        .assert_download_php(Some("报告.csv"));
     fails(&response, |response| {
-        response.assert_download(Some("other.csv"));
+        response.assert_download_php(Some("other.csv"));
     });
     for mode in ["later", "encoded", "missing"] {
         let response = app.get(&format!("/api/download/{mode}")).await.unwrap();
-        response.assert_download(None);
+        response.assert_download_php(None);
         fails(&response, |response| {
-            response.assert_download(Some("report.csv"));
+            response.assert_download_php(Some("report.csv"));
         });
     }
     for (mode, filename) in [
@@ -1013,7 +1025,7 @@ async fn download_assertions_require_the_fixed_first_filename_parameter() {
     }
     let inline = app.get("/api/download/inline").await.unwrap();
     fails(&inline, |response| {
-        response.assert_download(None);
+        response.assert_download_php(None);
     });
     fails(&inline, |response| {
         response.assert_download("report.csv");
@@ -1199,8 +1211,15 @@ async fn redirect_back_uses_request_referer_and_rejects_wrong_destinations() {
 
 #[tokio::test]
 async fn native_response_accessors_follow_headers_json_and_effective_request_origin() {
+    const fn status_and_headers(response: &TestResponse) -> (StatusCode, &http::HeaderMap) {
+        (response.status(), response.headers())
+    }
+
     let mut app = app();
     let response = app.get("/api/redirect/relative-location").await.unwrap();
+    let (status, headers) = status_and_headers(&response);
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers["LOCATION"], "details?q=1");
     assert_eq!(response.header("LOCATION"), Some("details?q=1"));
     response
         .assert_header_present("location")

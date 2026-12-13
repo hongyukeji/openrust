@@ -57,7 +57,7 @@ async fn request_fingerprint_preserves_registration_order_root_uri_and_automatic
         .assert_session_has_input("optional", Value::Null)
         .assert_session_has_input("items.0", 7)
         .assert_session_missing_input("absent")
-        .assert_cookie("token", Some("中文 + value"));
+        .assert_encrypted_cookie("token", Some("中文 + value"));
     let data: Value = response.try_json().unwrap();
     let expected = aws_lc_rs::digest::digest(
         &aws_lc_rs::digest::SHA1_FOR_LEGACY_USE_ONLY,
@@ -88,7 +88,7 @@ async fn request_fingerprint_preserves_registration_order_root_uri_and_automatic
     assert!(request.fingerprint().is_err());
     for failure in [
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            response.assert_cookie("token", Some("wrong"));
+            response.assert_encrypted_cookie("token", Some("wrong"));
         })),
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             response.assert_session_present("missing");
@@ -211,7 +211,7 @@ async fn response_assertions_check_real_redirect_download_and_validation_respons
     let redirect = app.get("/api/redirect").await.unwrap();
     redirect.assert_redirect_to("/destination");
     let download = app.get("/api/download").await.unwrap();
-    download.assert_download(Some("report.txt"));
+    download.assert_download_php(Some("report.txt"));
     let errors = app.get("/api/errors").await.unwrap();
     errors
         .assert_json_validation_errors(&["email"])
@@ -222,7 +222,7 @@ async fn response_assertions_check_real_redirect_download_and_validation_respons
             redirect.assert_redirect_to("/wrong");
         })),
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            download.assert_download(Some("wrong.txt"));
+            download.assert_download_php(Some("wrong.txt"));
         })),
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             errors.assert_json_validation_errors(&["missing"]);
