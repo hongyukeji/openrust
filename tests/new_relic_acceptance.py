@@ -30,6 +30,7 @@ PRIVATE = (b"private-command-input", b"private-job-input", b"private-url-id",
            b"private-job-error", b"private-exception-message", b"private-explicit-report", b"private-explicit-source",
            b"private-log-context", b"private-sql-literal", b"private_missing_table", b"private-cookie", b"private-query",
            b"private-license", b"private-otel-header")
+SENTRY_SPAN_FIELDS = ("sentry.name", "sentry.op")
 
 
 class Collector(ThreadingHTTPServer):
@@ -133,6 +134,7 @@ def decode(requests):
         assert not {"api-key", "x-private"} & {header.lower() for header in headers}
         assert len(body) <= 999_999, (path, len(body))
         assert all(value not in body for value in PRIVATE)
+        assert all(field.encode() not in body for field in SENTRY_SPAN_FIELDS), path
         if status != 200:
             continue
         if path == "/v1/traces":
@@ -300,10 +302,12 @@ def main(binary, driver, queue):
         assert attrs(log.attributes).get("context.operation") == "sample", log
         assert "context.secret" not in attrs(log.attributes)
         buffered = {log.body.string_value: (log.trace_id, log.span_id) for _, log in logs}
+        native_log = (root / "parallel-logs.log").read_text()
+        assert all(field not in native_log for field in SENTRY_SPAN_FIELDS)
         for message, status in (("buffered fixture record", 200), ("flush fixture record", 206)):
             span = http_spans[status]
             assert buffered[message] == (span.trace_id, span.span_id)
-            assert message in (root / "parallel-logs.log").read_text()
+            assert message in native_log
         print("实际异常报告、脱敏及结构化日志 Trace 关联通过", flush=True)
         parent = http_spans[202]
         children = [span for name, span in spans if name == "acceptance-app"

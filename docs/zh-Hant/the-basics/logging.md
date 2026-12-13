@@ -493,6 +493,8 @@ fn register_own_formatter(manager: &LogManager) {
 
 選用的 [New Relic APM 擴充](../packages/new-relic.md)會匯出應用程式追蹤與指標。核心日誌通道使用各自的設定與處理器。
 
+應用程式的 `tracing` 訂閱器可讀取框架跨度上的 `sentry.name` 與 `sentry.op`。內建日誌通道和 New Relic OTLP 匯出會省略這兩個跨度欄位。
+
 ### HTTP 請求跨度 {#http-request-spans}
 
 應用程式的 `tracing` 訂閱器會收到 HTTP 請求跨度，`sentry.op` 的值為 `http.server`。路由選定處理器時，`sentry.name` 使用生效的 HTTP 方法與路由範本，例如 `GET /orders/{order}`。未比對的請求只使用請求方法。自訂方法在名稱中顯示為 `HTTP`，名稱省略路由參數值與查詢字串。回應狀態碼可從 `http.response.status_code` 讀取。

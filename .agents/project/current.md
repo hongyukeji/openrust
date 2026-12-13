@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，实际日志文件和本地收集器收到的 New Relic OTLP 请求均省略 Sentry 的两个跨度字段。SQLite 的真实 HTTP、Artisan 和 Worker 回归通过。接续核对长生命周期跨度。 [日志与 OTLP 输出](audits/laravel-rust-v030-delta.md#日志与-otlp-输出)
+
 2026-12-13，邮件预览、组装、SMTP 和短信发送的跨度命名已通过 DEBUG 订阅器消费者。Mailpit 和 Docker MySQL、Redis 的实际 Artisan Worker 验收通过。继续核对日志与 OpenTelemetry 导出过滤。 [邮件与短信跨度](audits/laravel-rust-v030-delta.md#邮件与短信跨度)
 
 2026-12-13，Redis 原生命令和管道跨度已通过 Docker Redis 的成功、失败与 HTTP 原生命令回归。数据库查询跨度已通过 SQLite、PostgreSQL 和 MySQL。继续核对通知跨度与导出行为。 [Redis 命令跨度](audits/laravel-rust-v030-delta.md#redis-命令跨度) · [数据库查询跨度](audits/laravel-rust-v030-delta.md#数据库查询跨度)
