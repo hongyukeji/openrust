@@ -1613,6 +1613,8 @@ WSL2 Linux x86_64、Rust 1.95.0，通过构建守卫运行 `cargo test --locked 
 
 框架默认组合构建并运行 `schedule_clock`、`scheduling` 和 `console_artisan_exit_codes`，31 项通过。原生订阅器分别调用直接注册和门面注册的长驻闭包，核对命令实际输出且省略整程跨度。真实 `schedule:work` 在 SIGTERM 后完成在途任务并退出，普通 Artisan 的退出码和失败事件断言通过。
 
+实现及验收提交 `625a067c931aa71d518d97bdcb901a52bd3bea0d` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 出站 HTTP 跨度
 
 以 OpenRust `fc3c9ad7f4445d34d25438ca46f4c7f246fee72f` 为基点。固定上游在每次发送时以请求方法作为 Sentry 名称。OpenRust 复用入站方法的命名规则，在客户端传输入口记录 `http.client`、实际响应状态、失败标记及重发次序。沿用客户端按回调、重定向和重试实际发送的路径，字段省略 URL、请求头和正文。旧版客户端测试提供状态、重定向和重试的消费者参考。 [固定上游改动](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be)
