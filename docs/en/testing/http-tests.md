@@ -259,6 +259,8 @@ When an assertion fails, response diagnostics include validation errors from nam
 
 Response diagnostics show the HTTP status, the redirect destination when available, and up to 2,000 bytes of body text, truncated at a UTF-8 boundary. HTML excerpts start at `<body` when present. A handled server error omits the HTML excerpt. The limit does not apply to separately listed exceptions and validation errors.
 
+Diagnostics stop at a repeated error or after 32 entries in an error chain and mark the chain as truncated.
+
 ### Rendered errors and reports {#native-response-errors}
 
 Use `error` to inspect the error the HTTP kernel rendered. `assert_error` checks its type, and `assert_error_where` inspects an error of that type. These assertions follow the error source chain. Use `assert_reported` and `assert_not_reported` to check reports during the request. A request can report an error and still return successfully, and a configured reporting rule can suppress an error that was rendered.

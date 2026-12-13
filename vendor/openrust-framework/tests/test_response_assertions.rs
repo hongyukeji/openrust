@@ -2102,6 +2102,37 @@ async fn redirect_back_with_errors_uses_real_session_and_named_bags() {
 }
 
 #[tokio::test]
+async fn cyclic_report_sources_do_not_hide_the_failed_assertion() {
+    #[derive(Debug)]
+    struct Cycle;
+
+    impl std::fmt::Display for Cycle {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("cyclic-report")
+        }
+    }
+
+    impl std::error::Error for Cycle {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(self)
+        }
+    }
+
+    let response = app()
+        .get("/200")
+        .await
+        .unwrap()
+        .with_exceptions([openrust::contracts::debug::SharedException::new(Cycle)]);
+    let failure = catch_unwind(AssertUnwindSafe(|| {
+        response.assert_header_present("x-missing");
+    }))
+    .unwrap_err();
+    let message = failure.downcast_ref::<String>().unwrap();
+    assert!(message.contains("x-missing") && message.contains("异常来源链已截断"));
+    assert!(message.matches("cyclic-report").count() <= 2);
+}
+
+#[tokio::test]
 async fn response_diagnostics_excerpt_html_at_a_utf8_boundary() {
     let mut app = app();
     let visible = format!("<body>{}", "a".repeat(1993));

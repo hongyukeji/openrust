@@ -894,7 +894,13 @@ impl TestResponse {
         let mut diagnostic = String::new();
         let mut append = |heading: &str, error: &dyn Error, mut source: Option<&dyn Error>| {
             write!(diagnostic, "\n{heading}\n{error}").expect("写入字符串");
+            let mut seen = vec![error];
             while let Some(error) = source {
+                if seen.len() == 32 || seen.iter().any(|previous| std::ptr::eq(*previous, error)) {
+                    diagnostic.push_str("\n异常来源链已截断");
+                    break;
+                }
+                seen.push(error);
                 write!(diagnostic, "\n原因 {error}").expect("写入字符串");
                 source = error.source();
             }

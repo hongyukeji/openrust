@@ -259,6 +259,8 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 回應診斷顯示 HTTP 狀態、可用的重新導向目標和最多 2,000 位元組的本文摘要。摘要依 UTF-8 字元邊界截斷，HTML 含有 `<body` 時從該處開始。已捕獲例外的伺服器錯誤不顯示 HTML 摘要。單獨列出的例外和驗證錯誤不受此長度限制。
 
+例外來源鏈出現重複錯誤或超過 32 項時，診斷會停止展開並標明已截斷。
+
 ### 已渲染的例外和例外報告 {#native-response-errors}
 
 用 `error` 讀取核心轉譯回應時處理的例外。`assert_error` 檢查型別，`assert_error_where` 檢查該型別例外的具體值。斷言沿例外來源鏈尋找。用 `assert_reported` 和 `assert_not_reported` 檢查請求期間的例外報告。請求可以報告例外後繼續成功回傳，轉譯的例外也可以依設定省略報告。

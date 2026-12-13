@@ -58,6 +58,8 @@ LR-01 的 `Application::providers().names()` 和 Builder 闭包注册已通过�
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
+- [x] **异常来源链截断**。测试响应附带循环来源时仍报告原始断言失败。 [验收记录](audits/00-02/lr-02-http-testing.md#异常来源链截断)
+
 - [x] **响应失败摘要**。状态、重定向、HTML 正文截取及多字节边界通过 HTTP 回归。 [验收记录](audits/00-02/lr-02-http-testing.md#响应失败摘要)
 
 - [x] **具名表单失败诊断**。非重定向响应的非默认错误包和旧输入隔离已通过应用 HTTP 测试。 [验收记录](audits/00-02/lr-02-http-testing.md#具名表单失败诊断)
