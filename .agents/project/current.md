@@ -4,7 +4,9 @@
 
 ## 主线接手点
 
-2026-12-13，托管查询的前置失败已附带构造位置。SQLite 两种驱动及真实 TCP HTTP 验证位置与原始错误，继续推进数据库的驱动专用绑定等未闭合项。 [错误定位验收](audits/laravel-rust-v030-delta.md#托管查询的非驱动错误定位)
+2026-12-13，驱动专用 SQLx 绑定完成定向验收。PostgreSQL 直连和 PgBouncer 事务池通过区间、范围、数组与带类型空值，三语指南修正显式事务入口。 [绑定验收](audits/laravel-rust-v030-delta.md#驱动专用的-sqlx-绑定)
+
+2026-12-13，托管查询的前置失败已附带构造位置。SQLite 两种驱动及真实 TCP HTTP 验证位置与原始错误。 [错误定位验收](audits/laravel-rust-v030-delta.md#托管查询的非驱动错误定位)
 
 2026-12-13，MySQL 和 MariaDB 原生事务游标在返回一行后可提前丢弃。下一命令清理剩余结果并继续使用原连接。实测覆盖多结果集、服务端错误和实际断线。 [事务游标释放验收](audits/laravel-rust-v030-delta.md#原生-mysql-和-mariadb-的事务游标释放)
 

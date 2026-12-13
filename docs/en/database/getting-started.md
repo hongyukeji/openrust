@@ -634,7 +634,7 @@ The model keeps the connection that read it. Changing a field and calling `Model
 
 ### Typed SQL queries {#typed-sql-queries}
 
-Use `TypedConnection::query` for SQLx parameters and driver rows in framework queries. On an explicit transaction, use `transaction.query::<DB>(sql)`. Through the typed connection, queries on the same logical connection also join the active transaction. `bind` records only the argument's Rust type in query diagnostics. Use `bind_visible` for values that can appear in diagnostics.
+Use `TypedConnection::query` for SQLx parameters and driver rows in framework queries. On an explicit transaction, use `transaction.typed_query::<DB>(sql)`. Through the typed connection, queries on the same logical connection also join the active transaction. `bind` records only the argument's Rust type in query diagnostics. Use `bind_visible` for values that can appear in diagnostics.
 
 ```rust
 use openrust::database::{DatabaseResult, TypedConnection};

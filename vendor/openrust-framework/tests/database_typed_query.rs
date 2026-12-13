@@ -10,7 +10,10 @@ use openrust::{
     database::{Bindings, DatabaseError, DatabaseManager, DatabaseResult, TypedConnection},
 };
 use serde_json::{Value, json};
-use sqlx::{MySql, Postgres, Row as _, Sqlite};
+use sqlx::{
+    MySql, Postgres, Row as _, Sqlite,
+    postgres::types::{PgInterval, PgRange},
+};
 
 fn manager(root: &Path, connection: Value) -> DatabaseManager {
     DatabaseManager::new(
@@ -241,6 +244,90 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
     })
     .await?;
     tx.commit().await
+}
+
+#[tokio::test]
+async fn postgres_sqlx_bindings_preserve_specialized_types_through_cache_and_cursors()
+-> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let root = tempfile::tempdir().unwrap();
+    let manager = manager(
+        root.path(),
+        json!({"url": url, "native_driver": false, "max_connections": 1}),
+    );
+    let connection = manager.connection(None)?;
+    let db = connection.typed::<Postgres>()?;
+    let sql = "SELECT pg_typeof($1)::text";
+    for _ in 0..2 {
+        assert_eq!(
+            db.query(sql)
+                .bind(None::<PgInterval>)
+                .scalar::<String>()
+                .await?
+                .as_deref(),
+            Some("interval"),
+        );
+        assert_eq!(
+            db.query(sql)
+                .bind(None::<PgRange<i32>>)
+                .scalar::<String>()
+                .await?
+                .as_deref(),
+            Some("int4range"),
+        );
+        assert_eq!(
+            db.query(sql)
+                .bind(None::<Vec<Option<i32>>>)
+                .scalar::<String>()
+                .await?
+                .as_deref(),
+            Some("integer[]"),
+        );
+    }
+
+    let interval = PgInterval {
+        months: 2,
+        days: -3,
+        microseconds: 123_456,
+    };
+    let range: PgRange<i32> = (4..9).into();
+    let numbers = vec![Some(11), None, Some(23)];
+    let mut transaction = db.begin_transaction().await?;
+    transaction
+        .typed_query::<Postgres>("CREATE TEMP TABLE binding_probe (span interval, bounds int4range, numbers integer[]) ON COMMIT DROP")
+        .statement()
+        .await?;
+    let row = transaction
+        .typed_query::<Postgres>(
+            "INSERT INTO binding_probe VALUES ($1, $2, $3) RETURNING span, bounds, numbers",
+        )
+        .bind(interval)
+        .bind(range.clone())
+        .bind(numbers.as_slice())
+        .insert_returning()
+        .await?
+        .unwrap();
+    assert_eq!(row.try_get::<PgInterval, _>("span").unwrap(), interval);
+    assert_eq!(row.try_get::<PgRange<i32>, _>("bounds").unwrap(), range);
+    assert_eq!(
+        row.try_get::<Vec<Option<i32>>, _>("numbers").unwrap(),
+        numbers
+    );
+    let mut cursor = transaction
+        .typed_query::<Postgres>(
+            "SELECT bounds FROM binding_probe WHERE span = $1 AND numbers = $2",
+        )
+        .bind(interval)
+        .bind(numbers.as_slice())
+        .cursor();
+    let row = cursor.try_next().await?.unwrap();
+    assert_eq!(row.try_get::<PgRange<i32>, _>("bounds").unwrap(), range);
+    assert!(cursor.try_next().await?.is_none());
+    drop(cursor);
+    transaction.commit().await
 }
 
 #[tokio::test]

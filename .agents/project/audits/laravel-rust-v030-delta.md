@@ -597,6 +597,12 @@ WSL2 Linux x86_64、Rust 1.95.0。通过构建守卫编译 `cargo test --locked 
 
 实现及验收提交 `c5dea2b3ad607cc8a5774b42f33b540d1079a8fc` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 驱动专用的 SQLx 绑定
+
+以 OpenRust `f9387e38e905a9678471103f1f3f12e0646e438c` 为基点。Laravel Rust v0.3.0 的 `Value` 规定中立参数的空值、二进制和 JSON 集合语义。OpenRust 的 SQLx 扩展通过 `TypedConnection::query` 和 `Transaction::typed_query::<DB>` 接受驱动的 `Encode` 与 `Type`，保留 SQLx 原生行。旧 `origin/v0.x` 未找到对应的查询级泛型绑定。 [固定上游参数类型](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/value.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --no-run`。SQLite 两种驱动 12 项、Docker PostgreSQL 18.7 六项、MySQL 8.4.13 和 MariaDB 11.8.10 各八项通过。PostgreSQL 直连及 PgBouncer 1.25.2 事务池验证同一 SQL 交替绑定 `PgInterval`、`PgRange<i32>` 及整数数组的带类型空值，覆盖事务写入回读和游标筛选。PgBouncer 配置 `max_prepared_statements=0`。MySQL 和 MariaDB 验证含非 UTF-8 字节的参数、结果和多结果集。SQLite 验证类型化查询的读写路由及事务。三语指南修正显式事务方法，站点在两种部署路径通过六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/driver-bindings-v030-`。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

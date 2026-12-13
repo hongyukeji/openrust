@@ -122,7 +122,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **托管查询的非驱动错误定位**。拒绝执行、连接获取及查询校验实测携带原始错误和构造位置，已通过 HTTP 消费者验收。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询的非驱动错误定位)
 - [x] **原生 MySQL 和 MariaDB 事务游标释放**。已实测提前丢弃后沿用原事务、多结果集清理、服务端错误和连接中断。 [验收记录](audits/laravel-rust-v030-delta.md#原生-mysql-和-mariadb-的事务游标释放)
 - [x] **MariaDB 模型创查并发回读**。原生和 SQLx 已实测快照冲突 `1020`、整笔事务回滚、按尝试次数恢复及完整创查回归。 [验收记录](audits/laravel-rust-v030-delta.md#mariadb-模型创查的快照冲突)
-- [ ] **驱动专用绑定**。继续对齐驱动专用 SQLx 泛型绑定。
+- [x] **驱动专用绑定**。已核对中立参数与 SQLx 泛型绑定，实测 PostgreSQL 专用类型及事务池、MySQL 和 MariaDB 的二进制参数、SQLite 的读写路由和事务。 [验收记录](audits/laravel-rust-v030-delta.md#驱动专用的-sqlx-绑定)
 - [x] **PostgreSQL 预备语句配置优先级**。真实 PostgreSQL 核对 URL 配置、具名缓存、原生无名执行和模拟语句，PgBouncer 回归通过。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-预备语句配置优先级)
 - [x] **PostgreSQL 多义绑定和 MariaDB 空向量**。PostgreSQL 实测枚举、citext、CHAR、JSON、JSONB 和向量。MariaDB 实测具体值与 NULL 共用预备语句。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-多义绑定和-mariadb-空向量)
 - [x] **PostgreSQL 查询模板的 UUID 和 INET 字符串绑定**。普通 SQLx 与无缓存原生连接已通过实际查询、事务游标、NULL 和无效地址验收。 [验收记录](audits/laravel-rust-v030-delta.md#postgresql-uuid-和-inet-字符串绑定)
