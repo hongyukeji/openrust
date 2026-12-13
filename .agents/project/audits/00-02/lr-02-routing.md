@@ -116,6 +116,8 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 ### 应用与套件的视图配置
 
+- 实现与验收提交 `a1d7b604e92c798cfafc75676ba3ecdc5c2482ea` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `44d0d79bcc70026d2b96490c5fe802ac3cd4230c`。应用的 `with_views` 与扩展的 `Registrar::views()` 共用 `ViewConfig`。配置使用既有视图查找器和应用共享数据，目录相对于应用根解析，应用声明晚于立即加载的 Provider，视图自有数据优先。MiniJinja 配置按注册顺序应用，可添加或覆盖过滤器和函数。固定上游的自定义引擎、编译嵌入的命名空间及延迟 Provider 优先级继续核对。 [固定上游 Builder](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L655-L660) · [固定上游 ViewConfig](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/view/config.rs#L26-L111)
 
 - WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework --test view_render_html --test view_finder --test package_assets`，10 项通过。启用 `minijinja` 后运行 `view_render_html` 和 `view_render_stack`，4 项通过。应用 HTTP 内核渲染 Blade 和普通 HTML，覆盖 Provider 数据与目录、应用覆盖、视图自有数据优先、MiniJinja 过滤器先后顺序及关闭 feature 后的 HTML 原文。三语站点构建和双前缀 6 项浏览器检查通过。Rust 日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/application-views-default.log` 和同目录的 `application-views-minijinja.log`。文档日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/application-views-v030-docs.log`。
