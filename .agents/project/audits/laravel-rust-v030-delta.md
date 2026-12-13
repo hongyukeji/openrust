@@ -1130,6 +1130,8 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_pool_health --no-run`，随后 14 次定向测试通过。Docker PostgreSQL 18.7、MySQL 8.4.13、MariaDB 11.8.10 分别通过原生与 SQLx 的连接回收、活动事务和初始化超时检验。服务端活动会话查询验证了后台回收。SQLite 两种驱动分别通过四项回归，包括纯内存会话保留和文件库连接更换。从生产源码提取的两项双时钟模拟覆盖停走、阈值边界与回拨。三语文档构建及两个部署路径的六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/native-pool-clock-v030-`。
 
+实现及验收提交 `d34abd0577cc0cb477906338f1ea8437caa5be47` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 锁定的 SQLx 0.9.0 驱动池在内部使用单调时钟保存连接创建时间及闲置起点。SQLx 的挂起补偿及实际主机挂起与唤醒保留为独立验收项。
 
 ### 会话初始化期限
