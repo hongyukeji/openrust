@@ -702,6 +702,12 @@ WSL2 Linux，构建守卫下用 `tests/moderation_callback_association_acceptanc
 
 同组合加入 `-p openrust-framework --test schedule_clock --test scheduling`，替换上述消费者测试和 `--no-run`，以 `RUST_MIN_STACK=16777216` 通过两套回归。默认测试线程仍在 `active_sub_minute_task_skips_repeats_and_finishes_after_the_deadline` 溢出，不能外推为所有栈大小通过。无公开用法变化。
 
+#### 默认测试线程调度复验
+
+2026-12-14，基点 `edc27dacf`。将 Artisan 命令 Future 在进入延迟回调作用域前装箱，前后台调度在追踪入口使用 `ConsoleFuture`，动作在捕获 panic 前装箱。减少嵌套轮询时的栈占用，不改变命令、追踪或钩子的公开契约。仅调整追踪层仍会在阻塞回调或嵌套命令溢出；同步队列混合场景也须覆盖。
+
+WSL2 Linux x86_64，Rust 1.95.0，构建守卫、隔离源码、未优化且关闭调试符号，未设置 `RUST_MIN_STACK`。运行 `cargo test --locked --offline -p openrust -p openrust-framework --features content-moderation,webhook-client --test scheduling --test schedule_clock`，分别通过 20 和 14 项，另有 3 个由父测试启动的夹具。覆盖 `TestApp::artisan`、独立 Artisan、字面参数、追踪、失败后继续、任务钩子与跨分钟运行。本轮不计作外部 Redis 联测或其他平台验收。
+
 #### 首轮验签与关联
 
 以 OpenRust `628264bc0845c92e65fd50be3055393ce2d0a6bf` 为基准，修复独立驱动验收夹具的异步布局编译限制。验签和关联脚本使用构建守卫的项目内临时目录，WSL2 凭据夹具在 ext4 上实测文件权限。超过已配置的 2048 字节正文上限时，验收断言 HTTP 413。

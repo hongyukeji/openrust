@@ -685,7 +685,7 @@ impl console::Kernel for Kernel {
                     self.register_planned,
                     &self.application,
                     &self.artisan,
-                    Box::pin(self.deferred.scope(self.artisan.handle(
+                    self.deferred.scope(Box::pin(self.artisan.handle(
                         &self.application,
                         arguments,
                         output,

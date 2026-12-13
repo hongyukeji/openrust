@@ -149,7 +149,7 @@ fn task_info(event: &Event) -> TaskInfo {
 async fn trace_task(
     app: &Application,
     event: &Event,
-    task: impl Future<Output = Result<TaskOutcome, ConsoleError>>,
+    task: ConsoleFuture<'_, Result<TaskOutcome, ConsoleError>>,
 ) -> Result<TaskOutcome, ConsoleError> {
     let name = match (&event.description, &event.action) {
         (Some(name), _) => Cow::Borrowed(name.as_str()),
@@ -1049,7 +1049,8 @@ impl ScheduleRunCommand {
         recorded_timezone: Option<&TimeZone>,
         scheduler_command: &'static str,
     ) -> Result<TaskOutcome, ConsoleError> {
-        trace_task(app, event, async {
+        // 在进入追踪作用域前固定任务，避免嵌套 Artisan 时逐层搬运钩子状态。
+        let task = Box::pin(async {
             let start = Instant::now();
             if let Err(error) =
                 crate::errors::panic::catch(false, event.call_before_hooks(app, output))
@@ -1077,8 +1078,8 @@ impl ScheduleRunCommand {
                 start,
             )
             .await
-        })
-        .await
+        });
+        trace_task(app, event, task).await
     }
 
     async fn invoke_with_after_hooks(
@@ -1090,12 +1091,11 @@ impl ScheduleRunCommand {
         scheduler_command: &'static str,
         start: Instant,
     ) -> Result<TaskOutcome, ConsoleError> {
-        let invoked = crate::errors::panic::catch(false, async {
-            self.invoke(app, output, event, scheduler_command).await
-        })
-        .await
-        .map_err(|panic| console_error(panic.into_error()))
-        .and_then(|result| result);
+        let action = Box::pin(self.invoke(app, output, event, scheduler_command));
+        let invoked = crate::errors::panic::catch(false, action)
+            .await
+            .map_err(|panic| console_error(panic.into_error()))
+            .and_then(|result| result);
         let completion = match invoked {
             Ok((outcome, captured)) => {
                 let run_legacy = outcome.is_ok()
@@ -1427,14 +1427,14 @@ impl ScheduleRunCommand {
                 trace_task(
                     app,
                     task,
-                    self.invoke_with_after_hooks(
+                    Box::pin(self.invoke_with_after_hooks(
                         app,
                         output,
                         task,
                         recorded_timezone,
                         "schedule:finish",
                         start,
-                    ),
+                    )),
                 )
                 .await
             }
