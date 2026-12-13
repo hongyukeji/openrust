@@ -519,6 +519,8 @@ HTTP 用戶端每次傳送都會在 `sentry.name` 記錄請求方法，在 `sent
 
 在 DEBUG 層級，Redis 命令跨度的 `sentry.op` 為 `db.redis`，`sentry.name` 使用大寫命令名稱。管線使用 `PIPELINE`。操作失敗時，`otel.status_code` 為 `ERROR`。跨度欄位省略命令引數、回應與錯誤訊息。
 
+叢集重新導向沿用原命令跨度。佇列等待期間，阻塞命令 `BLPOP` 的跨度保持開啟。透過 Redis 連線發布訊息會產生 `PUBLISH` 命令跨度。建立訂閱和讀取訂閱訊息在命令跨度之外執行。
+
 ### 週期任務與工作流程跨度 {#tick-and-workflow-spans}
 
 `tracing` 訂閱器可以讀取週期任務與工作流程跨度的 `sentry.name` 和 `sentry.op` 欄位。週期任務使用註冊名稱，操作為 `tick`。未指定名稱時使用回呼型別。工作流程每次推進使用 `workflow <名稱>`，操作為 `workflow`。步驟每次嘗試使用 `step <名稱>`，操作為 `workflow.step`，傳回錯誤的嘗試也會記錄這兩個欄位。

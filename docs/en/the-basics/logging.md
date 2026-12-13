@@ -519,6 +519,8 @@ A `tracing` subscriber with database spans enabled at DEBUG receives `sentry.op`
 
 At DEBUG level, Redis command spans use `db.redis` in `sentry.op` and the uppercase command name in `sentry.name`. A pipeline uses `PIPELINE`. A failed operation sets `otel.status_code` to `ERROR`. The fields omit command arguments, replies, and error text.
 
+Cluster redirects stay within the original command span. A queue's blocking `BLPOP` span stays open while the queue waits. Publishing through a Redis connection creates a `PUBLISH` command span. Subscription setup and message reads run outside command spans.
+
 ### Tick and Workflow Spans {#tick-and-workflow-spans}
 
 A `tracing` subscriber can read `sentry.name` and `sentry.op` on periodic tasks and workflow spans. A named tick uses its registered name and the operation `tick`. If the tick has no name, the framework uses the callback type. Workflow advances use `workflow <name>` with the operation `workflow`. Step attempts use `step <name>` with the operation `workflow.step`, including attempts that return an error.

@@ -523,6 +523,10 @@ async fn kernel(label: &str) -> (tempfile::TempDir, Kernel) {
             json!({"default":"first","stores":{"first":first,"second":{"driver":"array"}}}),
         ),
         ("database".to_owned(), database),
+        (
+            "queue".to_owned(),
+            json!({"default":"sync","connections":{"sync":{"driver":"sync"},"redis":{"driver":"redis","block_for":1}}}),
+        ),
     ]);
     std::fs::write(
         root.path().join("fixture.json"),
@@ -619,7 +623,7 @@ async fn cache_span_subscriber_fixture() {
     };
 
     #[derive(Default)]
-    struct Fields(BTreeMap<&'static str, String>);
+    struct Fields(BTreeMap<&'static str, String>, usize);
 
     impl Visit for Fields {
         fn record_str(&mut self, field: &Field, value: &str) {
@@ -642,6 +646,7 @@ async fn cache_span_subscriber_fixture() {
         fn new_span(&self, attributes: &Attributes<'_>) -> Id {
             let mut fields = Fields::default();
             attributes.record(&mut fields);
+            fields.1 = 1;
             let mut spans = self.0.lock().unwrap();
             spans.push(fields);
             Id::from_u64(spans.len() as u64)
@@ -649,6 +654,18 @@ async fn cache_span_subscriber_fixture() {
 
         fn record(&self, span: &Id, values: &Record<'_>) {
             values.record(&mut self.0.lock().unwrap()[span.into_u64() as usize - 1]);
+        }
+
+        fn clone_span(&self, span: &Id) -> Id {
+            self.0.lock().unwrap()[span.into_u64() as usize - 1].1 += 1;
+            span.clone()
+        }
+
+        fn try_close(&self, span: Id) -> bool {
+            let mut spans = self.0.lock().unwrap();
+            let references = &mut spans[span.into_u64() as usize - 1].1;
+            *references -= 1;
+            *references == 0
         }
 
         fn record_follows_from(&self, _: &Id, _: &Id) {}
@@ -746,6 +763,114 @@ async fn cache_span_subscriber_fixture() {
         }
     }
 
+    if std::env::var("CACHE_FACADE_DRIVER").as_deref() == Ok("redis") {
+        use openrust::{contracts::redis::Connection as _, queue::QueueFacade};
+
+        kernel
+            .get_application()
+            .scope(async {
+                let queue = QueueFacade::connection(Some("redis")).unwrap();
+                for (name, cancelled) in [
+                    ("private-span-queue", false),
+                    ("private-span-cancelled", true),
+                ] {
+                    let mut wait = queue.pop_within(Some(name), Duration::from_secs(1));
+                    let active = async {
+                        loop {
+                            let index = spans.0.lock().unwrap().iter().position(|record| {
+                                record.1 > 0
+                                    && record.0.get("sentry.name").map(String::as_str)
+                                        == Some("BLPOP")
+                            });
+                            if let Some(index) = index {
+                                break index;
+                            }
+                            tokio::time::sleep(Duration::from_millis(5)).await;
+                        }
+                    };
+                    let active = tokio::select! {
+                        index = active => index,
+                        _ = &mut wait => panic!("队列消费者应进入 Redis 阻塞命令"),
+                    };
+                    if cancelled {
+                        drop(wait);
+                    } else {
+                        assert!(wait.await.unwrap().is_none());
+                    }
+                    let records = spans.0.lock().unwrap();
+                    assert_eq!(records[active].1, 0);
+                    assert!(!records[active].0.contains_key("otel.status_code"));
+                }
+
+                let connection = Redis::connection(None).unwrap();
+                let bad_queue = "private-span-wrong-type";
+                connection
+                    .set(&format!("queues:{bad_queue}:notify"), b"wrong type")
+                    .await
+                    .unwrap();
+                assert!(
+                    queue
+                        .pop_within(Some(bad_queue), Duration::from_secs(1))
+                        .await
+                        .is_err()
+                );
+                let start = spans.0.lock().unwrap().len();
+                let channel = "private-span-channel";
+                let mut exact = connection.subscribe(&[channel]).await.unwrap();
+                let mut pattern = connection.psubscribe(&["private-span-*"]).await.unwrap();
+                connection
+                    .command("PUBLISH", &[channel.as_bytes(), b"private-span-message"])
+                    .await
+                    .unwrap();
+                for subscription in [&mut exact, &mut pattern] {
+                    let message = tokio::time::timeout(Duration::from_secs(2), subscription.next())
+                        .await
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(
+                        message.get_payload::<String>().unwrap(),
+                        "private-span-message"
+                    );
+                }
+                drop((exact, pattern));
+                let records = spans.0.lock().unwrap();
+                let failed = records
+                    .iter()
+                    .rev()
+                    .find(|record| record.0.get("sentry.name").map(String::as_str) == Some("BLPOP"))
+                    .unwrap();
+                assert_eq!(failed.1, 0);
+                assert_eq!(failed.0["otel.status_code"], "ERROR");
+                assert!(failed.0.values().all(|value| !value.contains("private-")));
+                let commands: Vec<_> = records[start..]
+                    .iter()
+                    .filter(|record| {
+                        record.0.get("sentry.op").map(String::as_str) == Some("db.redis")
+                    })
+                    .map(|record| record.0["sentry.name"].as_str())
+                    .collect();
+                assert_eq!(commands, ["PUBLISH"]);
+            })
+            .await;
+    }
+
+    if let Ok(nodes) = std::env::var("CACHE_FACADE_REDIS_CLUSTER_NODES") {
+        let start = spans.0.lock().unwrap().len();
+        trace_cluster_redirects(&nodes).await;
+        let records = spans.0.lock().unwrap();
+        let commands: Vec<_> = records[start..]
+            .iter()
+            .filter(|record| record.0.get("sentry.op").map(String::as_str) == Some("db.redis"))
+            .map(|record| {
+                assert_eq!(record.1, 0);
+                assert!(!record.0.contains_key("otel.status_code"));
+                assert!(record.0.values().all(|value| !value.contains("private-")));
+                record.0["sentry.name"].as_str()
+            })
+            .collect();
+        assert_eq!(commands, ["GET", "SET", "GET"]);
+    }
+
     let spans = spans.0.lock().unwrap();
     let cache_spans: Vec<_> = spans
         .iter()
@@ -777,6 +902,84 @@ async fn cache_span_subscriber_fixture() {
         assert_eq!(fields.get("otel.status_code").map(String::as_str), error);
         assert!(fields.values().all(|value| !value.contains("private-")));
     }
+}
+
+async fn trace_cluster_redirects(nodes: &str) {
+    let [first, second, third]: [&str; 3] =
+        nodes.split(',').collect::<Vec<_>>().try_into().unwrap();
+    let clients = [first, second, third].map(|url| ::redis::Client::open(url).unwrap());
+    let mut first = clients[0].get_multiplexed_async_connection().await.unwrap();
+    let mut source = clients[1].get_multiplexed_async_connection().await.unwrap();
+    let mut target = clients[2].get_multiplexed_async_connection().await.unwrap();
+    let manager = openrust::redis::RedisManager::new(Arc::new(openrust::config::Repository::new(
+        [(
+            "database".into(),
+            json!({"redis":{"clusters":{"spans":[{"url":nodes.split(',').next().unwrap()}]}}}),
+        )]
+        .into(),
+    )));
+    let cluster = manager.connection(Some("spans")).unwrap();
+    let key = "private-cluster:{one}";
+    assert_eq!(cluster.get(key).await.unwrap(), None);
+    let key = cluster.key(key);
+    let slot = 9084;
+    let source_id: String = ::redis::cmd("CLUSTER")
+        .arg("MYID")
+        .query_async(&mut source)
+        .await
+        .unwrap();
+    let target_id: String = ::redis::cmd("CLUSTER")
+        .arg("MYID")
+        .query_async(&mut target)
+        .await
+        .unwrap();
+    let _: () = ::redis::cmd("CLUSTER")
+        .arg("SETSLOT")
+        .arg(slot)
+        .arg("IMPORTING")
+        .arg(source_id)
+        .query_async(&mut target)
+        .await
+        .unwrap();
+    let _: () = ::redis::cmd("CLUSTER")
+        .arg("SETSLOT")
+        .arg(slot)
+        .arg("MIGRATING")
+        .arg(&target_id)
+        .query_async(&mut source)
+        .await
+        .unwrap();
+    let ask = ::redis::cmd("GET")
+        .arg(&key)
+        .query_async::<Option<String>>(&mut source)
+        .await
+        .unwrap_err();
+    assert_eq!(ask.code(), Some("ASK"));
+    cluster
+        .command("SET", &[key.as_bytes(), b"private-cluster-value"])
+        .await
+        .unwrap();
+    for node in [&mut target, &mut source, &mut first] {
+        let _: () = ::redis::cmd("CLUSTER")
+            .arg("SETSLOT")
+            .arg(slot)
+            .arg("NODE")
+            .arg(&target_id)
+            .query_async(node)
+            .await
+            .unwrap();
+    }
+    let moved = ::redis::cmd("GET")
+        .arg(&key)
+        .query_async::<Option<String>>(&mut source)
+        .await
+        .unwrap_err();
+    assert_eq!(moved.code(), Some("MOVED"));
+    let value = cluster.command("GET", &[key.as_bytes()]).await.unwrap();
+    assert_eq!(
+        ::redis::from_redis_value::<String>(value).unwrap(),
+        "private-cluster-value"
+    );
 }
 
 #[tokio::test]

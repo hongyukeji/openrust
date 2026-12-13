@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，Redis Cluster 的真实 ASK 和 MOVED、队列阻塞等待的收尾、普通与模式订阅已通过 Redis 8.12.0 的原生订阅器验收。接续核对长驻命令和后台子进程的跨度。 [Redis 集群重定向与阻塞消费者](audits/laravel-rust-v030-delta.md#redis-集群重定向与阻塞消费者)
+
 2026-12-13，出站 HTTP 网络流的跨度延续到正文结束。实际 HTTP 转发与本地 OTLP 验证读完、截断和下游断开都只结束一次客户端跨度。接续核对 Redis 长操作、长驻命令及后台子进程。 [出站 HTTP 流式正文跨度](audits/laravel-rust-v030-delta.md#出站-http-流式正文跨度)
 
 2026-12-13，服务端 HTTP 请求跨度已延续到正文完成。真实 TCP 和本地 OTLP 验证正常读完、正文失败与客户端断开均只结束一次请求跨度。继续核对出站流式响应、长驻命令和 Redis 长操作的跨度。 [HTTP 响应正文跨度](audits/laravel-rust-v030-delta.md#http-响应正文跨度)
