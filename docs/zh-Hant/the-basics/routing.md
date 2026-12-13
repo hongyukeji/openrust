@@ -171,6 +171,8 @@ for route in app.routes().handled_by(show_report) {
 
 在應用程式上下文中可用 `route!(show_report, 7)` 產生連結。已有明確的來源位址時，可呼叫 `app.routes().destination(HandlerId::of(show_report), 7.into_params(), origin)`，分別取得解析後的來源和已編碼的路徑，查詢字串包含在路徑中。使用此入口時匯入 `openrust::routing::HandlerId` 和 `openrust::url::RouteParams`。如果同一處理器註冊到了不同目標，呼叫會回傳歧義錯誤。
 
+可從 Prelude 或 `openrust::url` 匯入 `route!`。重用參數時，可以將元組、具名陣列、向量或切片作為一個運算式傳入。`route!(show_report, parameters)?` 和 `redirect!(show_report, parameters)` 接收相同的參數集合。
+
 使用網域名稱範本的路由會將產生的主機名稱轉為小寫，並採用傳入來源的通訊協定和明確指定的連接埠。路徑及查詢值保留原有大小寫。
 
 ## 路由快取 {#route-caching}

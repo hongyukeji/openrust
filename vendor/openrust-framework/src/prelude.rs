@@ -10,6 +10,7 @@ pub use crate::http::{
 };
 pub use crate::model::ModelList as _;
 pub use crate::model::{MorphRelation, Relation};
+pub use crate::route;
 pub use crate::routing::{Bound, Params, RouteModel, Router};
 pub use crate::session::Session;
 pub use crate::str::Str;
@@ -19,4 +20,4 @@ pub use crate::validation::{
     DatabaseRules, Sometimes, Valid, ValidRequest, Validate, ValidatesRequest, invalid,
 };
 pub use crate::view::{View, data, view};
-pub use crate::{Enum, ErrorContext, Newtype, OrAbort, route};
+pub use crate::{Enum, ErrorContext, Newtype, OrAbort};

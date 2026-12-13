@@ -2,6 +2,8 @@
 
 use std::time::{Duration, SystemTime};
 
+#[doc(inline)]
+pub use crate::route;
 pub use crate::routing::signed::InvalidSignature;
 
 use crate::{
@@ -390,6 +392,9 @@ macro_rules! route {
         $crate::url::route($handler, $crate::url::__private::params(vec![
             $($crate::url::__private::named($crate::route!(@key $name), $value)),+
         ]))
+    };
+    ($handler:expr, $parameters:expr $(,)?) => {
+        $crate::url::route($handler, $parameters)
     };
     ($handler:expr, $($value:expr),+ $(,)?) => {
         $crate::url::route($handler, $crate::url::__private::params(vec![

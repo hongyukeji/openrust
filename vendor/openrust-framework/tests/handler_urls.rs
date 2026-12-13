@@ -250,7 +250,7 @@ async fn jump() -> Redirect {
 }
 
 async fn jump_direct() -> Redirect {
-    Redirect::route(archive, 2026).permanent()
+    redirect!(archive, [("year", 2026), ("month", 10)]).permanent()
 }
 
 async fn invalid_jump() -> Redirect {
@@ -302,10 +302,10 @@ async fn links() -> Result<Value, HttpError> {
     let parameters: &[(&str, &Article)] = &[("post", &model)];
     Ok(json!({
         "plain": route!(archive)?,
-        "tuple": url::route(archive, (2026_u16, 10_u8))?,
+        "tuple": openrust::url::route!(archive, (2026_u16, 10_u8))?,
         "optional": route!(archive, 2026, None::<u8>)?,
         "domain": route!(report, tenant = "acme", id = 7, "utm-source" = Tab)?,
-        "model": url::route_to(HandlerId::of(article), parameters)?,
+        "model": route!(article, parameters)?,
         "signed": url::signed_route(secured, [("id", 7), ("z", 2), ("a", 1)])?,
         "temporary": url::temporary_signed_route(secured, Duration::from_secs(60), 9)?,
         "explicit_expiry": url::temporary_signed_route_to(
@@ -335,7 +335,8 @@ async fn links() -> Result<Value, HttpError> {
 
 fn register_console(artisan: &mut Console) -> Result<(), ConsoleError> {
     artisan.command("url:handler-probe", |output| {
-        output.comment(&route!(archive, 2026).unwrap());
+        let parameters = vec![("year", 2026), ("month", 10)];
+        output.comment(&route!(archive, &parameters,).unwrap());
         output.comment(&url::to("/about/?locale=en"));
     })?;
     Ok(())
@@ -577,7 +578,7 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
     let third = exchange_raw(address, "example.test:8300", "/notice", &headers, 200).await;
     assert!(third.ends_with(r#"{"notice":null}"#));
     let direct = exchange_raw(address, "example.test:8300", "/jump-direct", "", 301).await;
-    assert!(direct.contains("\r\nlocation: http://example.test:8300/archive/2026\r\n"));
+    assert!(direct.contains("\r\nlocation: http://example.test:8300/archive/2026/10\r\n"));
     exchange(address, "example.test:8300", "/invalid-jump", 500).await;
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
@@ -585,7 +586,11 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
     let mut app = TestApp::create(build).unwrap();
     let output = app.artisan(["url:handler-probe"]).await;
     output.assert_successful();
-    assert!(output.stdout.contains("http://localhost:9200/archive/2026"));
+    assert!(
+        output
+            .stdout
+            .contains("http://localhost:9200/archive/2026/10")
+    );
     assert!(
         output
             .stdout
