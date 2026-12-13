@@ -46,7 +46,7 @@ pub(super) fn schedule(
 ) -> Result<(), ConsoleError> {
     if let Ok(connection) = std::env::var("MODERATION_FIXTURE_RECOVERY_QUEUE") {
         schedule
-            .command(
+            .command_args(
                 "moderation:recover",
                 [
                     "app".into(),

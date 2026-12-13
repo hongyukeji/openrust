@@ -402,6 +402,8 @@ SES v2 发件人显示名已通过实际 AWS SDK 和独立 Artisan 的回环协�
 
 ## 内容安全与内容审核（实施中）
 
+- [ ] **恢复调度稳定性**。在 Linux 默认栈复现并定位调试版 `schedule:run` 栈溢出；复核并发运行时阿里云进度通知首次补派待重试的原因。 [回调调度复验](audits/laravel-rust-v030-delta.md#内容审核恢复调度)
+
 - [x] **Sightengine 回调在当前框架上的复验**。三库通过验签、凭据轮换、Worker、提前回调关联和自动唤醒。 [本地复验](audits/laravel-rust-v030-delta.md#内容审核回调消费者复验)
 
 - [x] **腾讯云和阿里云的本地回调恢复矩阵**。两家均通过 MySQL、PostgreSQL 的提前回调和自动唤醒，也通过 SQLite 配独立 Redis 的断连补派。 [六组回调复验](audits/content-moderation/README.md#腾讯云和阿里云回调的数据库与队列复验)

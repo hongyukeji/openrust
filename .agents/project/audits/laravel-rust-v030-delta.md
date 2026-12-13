@@ -688,6 +688,16 @@ Rust 1.95.0 构建的 Webhook Client、Server 与内容审核组合，在 WSL2 �
 
 ### 内容审核回调消费者复验
 
+#### 内容审核恢复调度
+
+2026-12-14，`master` 基点 `234aa0e0f38be29bf7eb0bf5e8dc249d13672f30`。按[调度命令与字面参数](#调度命令与字面参数)将 `tests/support/driver_extensions/moderation.rs` 中的 `moderation:recover` 登记迁移到 `command_args`。仅修正独立消费者，公开接口和三语用法不变。
+
+WSL2 Linux，构建守卫下用 `tests/moderation_callback_association_acceptance.py <driver_extensions_app> --auto-wake` 验证 Sightengine、腾讯云、阿里云各自的 SQLite、MySQL、PostgreSQL 同库队列，以及 SQLite 加 `--redis-recovery`，共 12 组通过。实际 HTTP 接收模拟供应商签名通知，Artisan 执行补派与 `schedule:run`，Worker 消费恢复任务并检查原任务查单、重复通知隔离。未重新覆盖 MySQL／PostgreSQL 加 Redis 或 CM-04 外部服务。
+
+阿里云 Redis 首轮在主动断连前的进度通知补派有一条待重试；独立复跑未复现，另在调试版默认栈触发 `schedule:run` 主线程栈溢出。以 `prlimit --stack=67108864:67108864`、`RUST_MIN_STACK=16777216`、Redis 8.10.3、SeaweedFS 4.53 连续两次通过，不能据此判定两个问题已修复。
+
+#### 首轮验签与关联
+
 以 OpenRust `628264bc0845c92e65fd50be3055393ce2d0a6bf` 为基准，修复独立驱动验收夹具的异步布局编译限制。验签和关联脚本使用构建守卫的项目内临时目录，WSL2 凭据夹具在 ext4 上实测文件权限。超过已配置的 2048 字节正文上限时，验收断言 HTTP 413。
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust --features content-moderation,webhook-client --test driver_extensions_app --no-run`。在 SQLite、Docker MySQL 8.4.13 和 PostgreSQL 18.7 上分别运行 `tests/moderation_callback_acceptance.py` 与 `tests/moderation_callback_association_acceptance.py --auto-wake`，共六组通过。Sightengine 本地协议夹具覆盖真实 HTTP 验签、旧凭据轮换、去重、独立 Artisan Worker、提前回调、延期唤醒、范围隔离与原任务查单。关联测试使用锁定的 SeaweedFS 镜像、FFmpeg 7.0.2 和 ffprobe 6.0。真实供应商回调仍归 CM-04。日志前缀为 `target/tmp/rel-v01-wsl/lr03-transaction-migrations/moderation-callback-current-`。
