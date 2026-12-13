@@ -1476,7 +1476,7 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 | --- | --- | --- | --- |
 | [`af5a71e6`](https://github.com/laravel/rust/commit/af5a71e6cc376e17101377af2498388d3012c1b6) | Return 404 for missing routes instead of 419 (#96) | 待核对 |  |
 | [`d70ae467`](https://github.com/laravel/rust/commit/d70ae46776432c30e4933d9b2eb38ae992a4cd23) | database id's should be an unsigned integer (#129) | 三库定向已验收 | [应用骨架用户主键](#应用骨架用户主键)。 |
-| [`5cddf480`](https://github.com/laravel/rust/commit/5cddf480e045acc91d794481633e6a6551145753) | Check out text files with LF line endings (#126) | 待核对 |  |
+| [`5cddf480`](https://github.com/laravel/rust/commit/5cddf480e045acc91d794481633e6a6551145753) | Check out text files with LF line endings (#126) | Windows Git 已验收 | [骨架检出与本地文件忽略](#骨架检出与本地文件忽略)。 |
 | [`5e34c44c`](https://github.com/laravel/rust/commit/5e34c44c443fd4ffd2e69c4d0d56fe7ba090961b) | Fix latest call in agent skill example (#125) | 待核对 |  |
 | [`5d37e78c`](https://github.com/laravel/rust/commit/5d37e78cb282fb7617b5f41e691e01e066187bec) | Fix acting_as chaining order in testing-laravel-rust-apps skill (#118) | 待核对 |  |
 | [`102518df`](https://github.com/laravel/rust/commit/102518df000ba2208077d7a97eb9369a894276a6) | Revise security vulnerability reporting process (#116) | 待核对 |  |
@@ -1491,8 +1491,8 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 | [`3014aa6d`](https://github.com/laravel/rust/commit/3014aa6de24f4e9fdca2d032a42352b58302261c) | Use Node for docs-path skill script | Windows 与 WSL2 已验收 | [三语升级指南和骨架技能](#三语升级指南和骨架技能)。 |
 | [`f2eaf784`](https://github.com/laravel/rust/commit/f2eaf7842a6619ba8df8a2d7d4795bf33aab0219) | Remove the Welcome card from the terrain shader's comment (#142) | 待核对 |  |
 | [`c0898899`](https://github.com/laravel/rust/commit/c089889973c7fb52d9c3579aac33d193c7dfece3) | Fix post creation in agent skill examples (#138) | 待核对 |  |
-| [`8ffff6ca`](https://github.com/laravel/rust/commit/8ffff6ca89ea592c4cc4afe086c0ae99715f9e10) | Ignore generated file-backed sessions (#135) | 待核对 |  |
-| [`1f0686d5`](https://github.com/laravel/rust/commit/1f0686d53a8ee50dceb6c6f858cf2a3d5909cd40) | Ignore .env variants, editor folders, and OS files | 待核对 |  |
+| [`8ffff6ca`](https://github.com/laravel/rust/commit/8ffff6ca89ea592c4cc4afe086c0ae99715f9e10) | Ignore generated file-backed sessions (#135) | 现有规则已验收 | [骨架检出与本地文件忽略](#骨架检出与本地文件忽略)。 |
+| [`1f0686d5`](https://github.com/laravel/rust/commit/1f0686d53a8ee50dceb6c6f858cf2a3d5909cd40) | Ignore .env variants, editor folders, and OS files | Windows Git 已验收 | [骨架检出与本地文件忽略](#骨架检出与本地文件忽略)。 |
 | [`512cd521`](https://github.com/laravel/rust/commit/512cd521b257ad16b81d60acba84300e070cf78d) | Drop the fallback workarounds the framework now covers (#166) | WSL2 定向已验收 | Inertia 后备移除专用 CSRF 排除，根 API 使用框架的默认后备。见[后备路由和 API 错误验收](#后备路由和-api-错误)。 |
 | [`bdd8da11`](https://github.com/laravel/rust/commit/bdd8da111d2c869d88f8a69e694fbeaa124cc75c) | Redesign welcome page with card layout and Rust hover animation | 待核对 |  |
 | [`43632260`](https://github.com/laravel/rust/commit/436322600d3171a138559a9b3f37b4893772dbb2) | Update users migration for unified db::Transaction (#178) | 三库 Artisan 已验收 | [迁移的 Transaction 回调](#迁移的-transaction-回调)。 |
@@ -1536,6 +1536,12 @@ WSL2 Linux x86_64、Rust 和 Cargo 1.95.0。构建守卫执行 `cargo test --loc
 `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 已通过原先四项报错的位置，随后在 `openrust-ai` 的 `conversations` 和 `tools` 测试触及 Rust 1.95 的编译查询递归深度限制。全工作区严格 Clippy 仍开放。验收日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-checks-v030-`。
 
 实现及验收提交 `ac4df9333d9014634326e7d342f49156d1e53f88` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### 骨架检出与本地文件忽略
+
+以 OpenRust `d10bcf4fe8fe09db5e0edf15d9d0cf5b388a51a1` 核对骨架的文本属性、文件会话和本地环境规则。补齐 CSS、HTML、Rust diff 属性及缺少的本地工具目录。文件会话和 Vite 输出复用现有目录级规则，Windows 批处理使用既有 CRLF 例外。
+
+Windows Git 以 `core.autocrlf=true` 实际检出五个文件，逐字节验证四个文本文件为 LF，`artisan.bat` 为 CRLF。`git check-ignore` 核对十七个应忽略和五个可跟踪路径，并以 `git check-attr` 验证四个 diff 属性。三语贡献指南通过站点构建和两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/skeleton-git-v030-`。
 
 ### 分检出的 Cargo 构建目录
 

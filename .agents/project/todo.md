@@ -16,6 +16,8 @@ v0.3.0 差异优先。CSRF 403、默认后备路由、API JSON 404／405、正�
 
 ### 1. LR-01 骨架、容器与运行入口
 
+应用骨架检出及本地文件忽略已通过 Windows Git 实测和三语贡献指南验收。 [骨架 Git 验收](audits/laravel-rust-v030-delta.md#骨架检出与本地文件忽略)
+
 根应用用户的 Rust 主键已对齐为 `u64`。三库通过实际读取和邮件验证持久化验收，默认与可选功能组合通过应用回归。 [用户主键验收](audits/laravel-rust-v030-delta.md#应用骨架用户主键)
 
 应用迁移的 `&Connection` 入口及根用户迁移的 `&mut Transaction` 回调均通过三库 Artisan，事务迁移生成器已通过实际编译和 SQLite Artisan。Webhook 服务端与内容审核事务迁移已通过三库、资源发布和重编。 [连接迁移验收](audits/laravel-rust-v030-delta.md#迁移的-connection-入口) · [事务迁移验收](audits/laravel-rust-v030-delta.md#迁移的-transaction-回调) · [迁移生成验收](audits/laravel-rust-v030-delta.md#生成-transaction-迁移) · [扩展迁移验收](audits/laravel-rust-v030-delta.md#webhook-服务端和内容审核的-transaction-迁移)

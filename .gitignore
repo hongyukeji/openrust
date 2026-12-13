@@ -4,11 +4,13 @@
 !.env.example
 !.env.encrypted
 !.env.*.encrypted
+/.cargo/config.local.toml
 
 # Build output and dependencies
 /target/
 /dist/
 /node_modules/
+/.vite/
 
 # Application runtime data
 /tmp/
@@ -16,9 +18,13 @@
 *.log
 
 # Local editor and OS metadata
+/.codex
+/.cursor/
 /.idea/
-/.vscode/
 /.history/
+/.nova/
+/.vscode/
+/.zed/
 .DS_Store
 Thumbs.db
 

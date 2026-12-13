@@ -2,4 +2,7 @@
 
 *.bat text eol=crlf
 *.cmd text eol=crlf
+*.css diff=css
+*.html diff=html
 *.md diff=markdown
+*.rs diff=rust
