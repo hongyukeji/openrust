@@ -132,6 +132,8 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 ### 自定义模板引擎的渲染上下文
 
+- 实现与验收提交 `652918692b239c6909bfcd76a75e4fa81829c96e` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `096ee99bc73efcbe0f3b4146cba9c46f485dd89e`。`Template` 提供应用默认值、请求共享值、视图数据和可信 HTML 四层，合并时后一层覆盖前一层。HTTP 阻塞渲染器通过只读 `TemplateSession` 使用原请求会话快照，配置使用应用现有的 `Repository`，旧输入通过 `View::with_input` 显式传入。邮件将 HTML、显式纯文本及 Markdown 生成的文本版本传入引擎。自定义引擎可以通过 `TemplateError` 附带源码和行号，由现有调试页显示。 [固定上游引擎契约](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/view/engine.rs) · [固定上游引擎测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/view_engines.rs)
 
 - WSL2 Linux x86_64、Rust 1.95.0 经构建守卫运行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework --test package_assets --test view_finder --test view_render_html --test mail_notifications`，49 项通过，3 项按套件标记跳过。启用 `minijinja` 运行 `package_assets` 和 `view_render_html`，8 项通过。实际 HTTP 内核覆盖四层优先级、Web 会话、无会话请求、请求退出后的隔离、显式旧输入、配置读取、三种邮件输出格式，以及调试页中的模板行和生产错误响应的脱敏。邮件回归还覆盖 Artisan Worker。三语站点及双前缀的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/template-context-default-final.log`、同目录的 `template-context-minijinja-final.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/template-context-v030-docs.log`。
