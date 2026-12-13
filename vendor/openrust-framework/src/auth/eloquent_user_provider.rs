@@ -26,19 +26,29 @@ pub struct EloquentUserProvider<M> {
 
 impl<M: Model + Authenticatable> EloquentUserProvider<M> {
     fn query(&self) -> AuthResult<crate::database::eloquent::Builder<'static, M>> {
-        let query = M::query_on(&self.connection);
-        Ok(
-            if self.read_primary
-                || providers::requires_primary(
-                    &self.connection,
-                    M::from_state(ModelState::default()).get_table(),
-                )?
-            {
-                query.use_write_pdo()
-            } else {
-                query
-            },
-        )
+        let mut query = M::query_on(&self.connection);
+        let model = M::from_state(ModelState::default());
+        let table = model.get_table();
+        let version = providers::version_attribute(&self.connection, table)?;
+        let columns = M::__declared_columns();
+        if let Some(column) = version.as_deref()
+            && !columns.is_empty()
+            && !columns.contains(&column)
+        {
+            // 声明式模型默认只读声明列，认证快照还需要配置的凭据版本。
+            let fields = columns
+                .iter()
+                .copied()
+                .chain([column])
+                .map(|name| format!("{table}.{name}"))
+                .collect::<Vec<_>>();
+            query = query.select(fields);
+        }
+        Ok(if self.read_primary || version.is_some() {
+            query.use_write_pdo()
+        } else {
+            query
+        })
     }
 
     #[cfg(feature = "sanctum")]

@@ -152,7 +152,10 @@ pub(super) fn same_identity(requested: &AuthIdentifier, actual: &AuthIdentifier)
     }
 }
 
-fn version_attribute(connection: &Connection, table: &str) -> AuthResult<Option<String>> {
+pub(super) fn version_attribute(
+    connection: &Connection,
+    table: &str,
+) -> AuthResult<Option<String>> {
     use crate::contracts::container::Container as _;
     let Some(container) = Connection::model_container(Some(connection)) else {
         return Ok(None);

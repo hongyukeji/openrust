@@ -1,5 +1,11 @@
 # LR-02 认证契约验收
 
+### 凭据版本竞争
+
+基点 `7f29ff004`。首次 SQLite 复验发现声明式模型默认投影未含额外的凭据版本，导致旧快照报配置错误。认证提供器按已有作用域配置为声明式模型补选版本列，普通查询不变。通过 `Updating` 监听器在读取和改密 SQL 之间仅推进版本，旧快照改密返回未认证，哈希保持原值且未触发 `Updated`。刷新后成功，仅发一次 `Updated`。
+
+沿用显式改密的 WSL2 Linux Rust 1.95.0 隔离守卫命令，SQLite 6 项通过。Docker PostgreSQL 18.7、MySQL 8.4.13 加密会话分别通过 `password_changes_keep_the_current_device_and_revoke_the_other_device`。竞争由真实提供器调用和数据库更新触发，不等同于双主机验收。
+
 ### 显式改密的条件模型更新
 
 基点 `207970b06`。对照固定 `7837d40d8` 的 `src/model/users.rs` 及 `tests/model_users.rs`，声明式用户从写库查询，显式改密复用更新钩子、时间戳和事件。保存时在同一条 UPDATE 核对旧哈希和可选凭据版本，未命中不发更新成功事件。非声明式模型继续使用原直接写入。未改公开签名。

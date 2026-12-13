@@ -32,6 +32,28 @@ use user::User;
 #[derive(Clone, Default)]
 struct UserUpdates(Arc<Mutex<Vec<ModelEvent>>>);
 
+struct AdvanceVersion;
+
+impl ModelEventListener<User> for AdvanceVersion {
+    fn handle<'a>(
+        &'a self,
+        _: ModelEvent,
+        _: &'a mut User,
+        connection: &'a Connection,
+    ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
+        Box::pin(async move {
+            // 在读取用户之后、发送改密 SQL 之前模拟另一请求撤销凭据。
+            connection
+                .statement(
+                    "UPDATE users SET credential_version = 2 WHERE id = 7 AND credential_version = 1",
+                    &[],
+                )
+                .await?;
+            Ok(ModelEventResponse::Continue)
+        })
+    }
+}
+
 impl ModelEventListener<User> for UserUpdates {
     fn handle<'a>(
         &'a self,
@@ -467,6 +489,58 @@ async fn password_changes_keep_the_current_device_and_revoke_the_other_device() 
     );
     let updated = provider.retrieve_by_id(&id).await.unwrap().unwrap();
     assert_eq!(updated.get_auth_password(), Some(expected.as_str()));
+
+    connection
+        .statement(
+            "ALTER TABLE users ADD COLUMN credential_version INTEGER NOT NULL DEFAULT 1",
+            &[],
+        )
+        .await
+        .unwrap();
+    app.app()
+        .config()
+        .unwrap()
+        .set(
+            "auth.session_credential_version_attribute",
+            json!("credential_version"),
+        )
+        .unwrap();
+    let stale = provider.retrieve_by_id(&id).await.unwrap().unwrap();
+    assert_eq!(
+        stale.get_auth_attribute("credential_version").unwrap(),
+        Some(Value::Integer(1))
+    );
+    let replacement = hasher
+        .make(b"versioned writer", &HashOptions::default())
+        .await
+        .unwrap();
+    User::register_model_event(app.app(), ModelEvent::Updating, AdvanceVersion).unwrap();
+    updates.0.lock().unwrap().clear();
+    let Err(error) = provider
+        .update_password_hash(stale.as_ref(), &replacement)
+        .await
+    else {
+        panic!("凭据已撤销，旧版本不得改密");
+    };
+    let error = HttpError::from(error);
+    assert!(matches!(error, HttpError::Unauthenticated), "{error}");
+    assert_eq!(*updates.0.lock().unwrap(), [ModelEvent::Updating]);
+    let fresh = provider.retrieve_by_id(&id).await.unwrap().unwrap();
+    assert_eq!(fresh.get_auth_password(), Some(expected.as_str()));
+    let saved = provider
+        .update_password_hash(fresh.as_ref(), &replacement)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.get_auth_password(), Some(replacement.as_str()));
+    assert_eq!(
+        *updates.0.lock().unwrap(),
+        [
+            ModelEvent::Updating,
+            ModelEvent::Updating,
+            ModelEvent::Updated
+        ]
+    );
 }
 
 #[tokio::test]

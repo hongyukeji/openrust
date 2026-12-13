@@ -75,6 +75,8 @@ The session guard generates 60-character alphanumeric remember tokens. With `mod
 
 With a declared user model, `Auth::update_password` uses the model update lifecycle and writes `updated_at` when configured. The write checks the previous password hash and any configured credential version. A stale write does not dispatch `Updated`.
 
+When `auth.session_credential_version_attribute` applies to the user table, the model provider also selects that column even if the model does not declare it. A version change between reading and writing rejects the password change even when the hash has not changed.
+
 `auth_id()` retains the field's Rust type. A derived user can be returned to the existing request guard and accessed as `Authenticated<Member>`. The existing guards store signed and unsigned integer IDs, and store strings, UUIDs and ULIDs as text.
 
 ## Marking authentication pages {#marking-authentication-pages}
