@@ -579,6 +579,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --no-run`。SQLite 两种驱动 12 项、Docker PostgreSQL 18.7 五项、MySQL 8.4.13 和 MariaDB 11.8.10 各六项实际通过。应用监听器验证首行之前登记事件、空结果、单连接池监听器在提前丢弃后完成、事务上下文和首响应之前的错误。SQLite 另验证已有首行后溢出错误仍从流返回且日志只有一条。构建守卫运行 `cargo test --locked --offline -p openrust-pulse -p openrust-telescope --test storage --test watchers --no-run`，Pulse 聚合及 Telescope 嵌套查询来源各一项通过。三语开发指南及升级页在两种部署路径完成 12 项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/ordinary-cursor-v030-`。
 
+实现及验收提交 `31eb98eb9a384919b4412be0fa00c1ae61056421` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
