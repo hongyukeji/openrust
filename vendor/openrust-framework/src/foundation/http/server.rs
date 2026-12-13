@@ -6,6 +6,7 @@ use axum::{
     extract::{Request as TransportRequest, State},
     response::{IntoResponse as _, Response as TransportResponse},
 };
+use futures_util::FutureExt as _;
 use hyper::{body::Incoming, server::conn::http1};
 use hyper_util::{
     rt::{TokioIo, TokioTimer},
@@ -25,6 +26,36 @@ use crate::{
 };
 
 impl Kernel {
+    pub(in crate::foundation) fn into_router(mut self) -> Router {
+        // 共享启动 Future，使首个客户端断开时，其余请求仍可继续完成启动。
+        let kernel = Box::pin(async move {
+            let result = crate::errors::panic::catch(false, self.bootstrap())
+                .await
+                .unwrap_or_else(|panic| {
+                    Err(super::BootstrapError::LifecycleFailed {
+                        source: panic.into_error().into(),
+                    })
+                });
+            match result {
+                Ok(()) => Some(Arc::new(self)),
+                Err(error) => {
+                    tracing::error!(%error, "HTTP 应用启动失败");
+                    None
+                }
+            }
+        })
+        .shared();
+        Router::new().fallback(move |request: TransportRequest| {
+            let kernel = kernel.clone();
+            async move {
+                match kernel.await {
+                    Some(kernel) => kernel.handle_transport(request).await,
+                    None => http::StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+                }
+            }
+        })
+    }
+
     /// Boots the application and binds its configured HTTP address.
     pub async fn listen(&mut self) -> Result<TcpListener, Box<dyn Error + Send + Sync>> {
         self.bootstrap().await?;

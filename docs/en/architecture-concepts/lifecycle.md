@@ -18,6 +18,15 @@ When routing or middleware returns an HTTP error, the kernel applies the [except
 
 Deferred providers are loaded by first service resolution. The Console Kernel loads all remaining deferred providers before command registration; the HTTP kernel leaves unused providers deferred. See [deferred providers](providers.md#deferred-providers) for ordering and asynchronous resolution.
 
+## Serve the application with Axum {#serve-with-axum}
+
+Use `Application::into_router()` to serve an OpenRust application from your own Axum listener. The first request boots the HTTP kernel. You can call `app.boot().await` before converting the application to surface provider or configuration errors before listening. The HTTP kernel still runs the application's routes and middleware. Your server manages its listener, connection timeouts, and shutdown.
+
+```rust
+let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
+axum::serve(listener, app.into_router()).await?;
+```
+
 ## Request completion events {#request-handled}
 
 After middleware completes or an exception is rendered, the HTTP kernel dispatches `openrust::foundation::http::events::RequestHandled` in the application scope. Register listeners through the existing `Event::listen` or `Event::listen_class` API using `OpenRust\Foundation\Http\Events\RequestHandled`. The event contains `request` and `response` metadata (`RequestParts` / `ResponseParts`), a detached `attributes` map, `route_name`, and a monotonic `duration: Duration`. `response_content` contains shared bytes when a response was already buffered by JSON/text construction or `Response::set_content`; `Response::get_content` exposes that known content. Opaque bodies and streams yield `None`. Observation does not read or buffer a body: streamed responses remain streamed. The event observes response generation, before transport sends the body; it does not measure completed downloads. A cancelled request that has not produced a response does not emit it.

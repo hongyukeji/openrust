@@ -9,6 +9,11 @@
 - 基点 `324d39fa98b1eb50d2c3b78f167700f67eaa976c`。骨架检查允许首页控制器、HTTP 中间件和 Web 路由现有的 `cfg(feature = "inertia")`。根 Provider 和业务目录仍检查独立扩展 crate 引用及直接的 feature 条件装配。隔离副本在允许 Inertia 的文件中分别加入带空白的 Settings `cfg` 与 `cfg_attr`，两次均被拒绝。
 - WSL2 Linux x86_64、Rust 1.95.0 经构建守卫执行 `cargo test --locked --offline --no-default-features -p openrust --test application_skeleton --test starter_testing`，5 项通过。增加 `--features inertia --test welcome` 后 45 项通过。实际 HTTP 核对了 `INERTIA_HOME=false` 的 Blade 首页，以及 `true` 时使用当前资源版本访问 Welcome、Web 404 的 Error 组件和 API JSON 404。日志前缀为 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/inertia-skeleton-guard-`。macOS 和 REL-V01 矩阵待复验。
 
+## 通过 Axum 承载应用
+
+- 基点 `88f0aac136b333e85be94a936c1c3376900dc446`。新增 `Application::into_router()`，返回可交给调用方监听器的 `axum::Router`。首个请求通过既有 HTTP 内核启动，所有并发请求共享启动结果。成功后沿用现有传输、路由和中间件。启动错误在日志中记录，HTTP 返回不带诊断详情的 500。自建服务器负责连接、监听和进程关闭。旧版只有内部路由组装入口。 [固定上游方法](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L329-L335) · [固定上游启动测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/boot.rs#L31-L62)
+- WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust --test application_resolve --test starter_testing --test application_skeleton`，11 项通过。实际 Axum 监听器接收并发健康和业务请求，验证应用只启动一次、启动与请求作用域及请求 ID。配置的启动钩子失败时，两次 TCP 请求均返回 500，钩子仅执行一次。默认骨架的 HTTP 和独立 Artisan 迁移也通过。三语站点构建和两种部署前缀的 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/application-axum-tests-final.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/application-axum-v030-docs.log`。最终平台组合待复验。
+
 ## HTTP 与 Artisan 共用路由
 
 先用 Prelude 消费者复现，实际 HTTP 请求已能命中 `/hello`，随后同一应用的 `route:list --json` 退出 0 并返回空数组。原因为 HTTP Kernel 转移了应用中的路由表，Artisan 仍从转移前的位置读取。现在由应用持有待装配或活动的路由表，HTTP 内核复用活动表。中间件配置成功后再切换；失败保留待装配表供既有错误路径处理。

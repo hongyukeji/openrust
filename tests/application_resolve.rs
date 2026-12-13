@@ -123,3 +123,90 @@ async fn missing_service_panics_after_boot() {
         .unwrap();
     let _ = app.resolve::<Service>().await;
 }
+
+async fn fetch(address: std::net::SocketAddr, path: &str) -> String {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
+    socket
+        .write_all(
+            format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                .as_bytes(),
+        )
+        .await
+        .unwrap();
+    let mut response = String::new();
+    socket.read_to_string(&mut response).await.unwrap();
+    response
+}
+
+#[tokio::test]
+async fn custom_axum_server_boots_the_application_once_and_uses_its_http_kernel() {
+    use openrust::{context::Context, foundation::configuration::Routing, support::facades::Route};
+
+    let boots = Arc::new(AtomicUsize::new(0));
+    let counters = boots.clone();
+    let application = Application::configure(std::env::current_dir().unwrap())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                serde_json::json!({"env":"testing","locale":"en"}),
+            )]
+            .into())
+        })
+        .with_routing(Routing::default().health("/up").web(|| {
+            Route::get("/probe", || async {
+                assert!(Context::current().unwrap().is_request());
+                "embedded-router-response"
+            })?;
+            Ok(())
+        }))
+        .booted_sync(move |_| {
+            assert!(!Context::current().unwrap().is_request());
+            counters.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        })
+        .create()
+        .unwrap();
+
+    let router = application.into_router();
+    assert_eq!(boots.load(Ordering::SeqCst), 0);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let (probe, health) = tokio::join!(fetch(address, "/probe"), fetch(address, "/up"));
+    assert!(probe.starts_with("HTTP/1.1 200"), "{probe}");
+    assert!(probe.ends_with("embedded-router-response"), "{probe}");
+    assert!(probe.contains("x-request-id:"), "{probe}");
+    assert!(health.starts_with("HTTP/1.1 200"), "{health}");
+    assert_eq!(boots.load(Ordering::SeqCst), 1);
+    server.abort();
+}
+
+#[tokio::test]
+async fn custom_axum_server_rejects_requests_after_boot_failure() {
+    let boots = Arc::new(AtomicUsize::new(0));
+    let counters = boots.clone();
+    let application = Application::configure(std::env::current_dir().unwrap())
+        .booted_sync(move |_| {
+            counters.fetch_add(1, Ordering::SeqCst);
+            Err(std::io::Error::other("private startup diagnostic").into())
+        })
+        .create()
+        .unwrap();
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, application.into_router())
+            .await
+            .unwrap();
+    });
+    for _ in 0..2 {
+        let response = fetch(address, "/probe").await;
+        assert!(response.starts_with("HTTP/1.1 500"), "{response}");
+        assert!(!response.contains("private startup diagnostic"));
+    }
+    assert_eq!(boots.load(Ordering::SeqCst), 1);
+    server.abort();
+}

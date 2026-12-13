@@ -260,6 +260,13 @@ impl Application {
         http::Kernel::new(self).serve().await
     }
 
+    /// 将应用交给调用方的 Axum 服务器。首个请求完成 HTTP 内核启动。
+    ///
+    /// 监听地址、连接空闲超时和进程关闭由调用方管理。
+    pub fn into_router(self) -> axum::Router {
+        http::Kernel::new(self).into_router()
+    }
+
     fn register_runner(&self, runner: Arc<dyn Runner>) {
         self.shared.registered_runners.lock().unwrap().push(runner);
     }

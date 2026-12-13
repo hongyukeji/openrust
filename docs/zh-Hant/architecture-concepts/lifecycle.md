@@ -18,6 +18,15 @@ HTTP 核心執行[中介軟體](../the-basics/middleware.md)，並透過框架[�
 
 延遲 Provider 在首次解析服務時載入。Console Kernel 在註冊命令前載入所有剩餘延遲 Provider；HTTP Kernel 保留未使用項目。執行順序及非同步解析見[延遲服務提供者](providers.md#延遲服務提供者)。
 
+## 使用 Axum 承載應用程式 {#serve-with-axum}
+
+透過 `Application::into_router()` 將 OpenRust 應用程式交給自建的 Axum 監聽器。第一個請求完成 HTTP 核心啟動。如需在監聽前取得 Provider 或設定錯誤，可在轉換前呼叫 `app.boot().await`。HTTP 核心會執行應用程式路由和中介軟體。監聽器、連線逾時和關閉由你的伺服器管理。
+
+```rust
+let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
+axum::serve(listener, app.into_router()).await?;
+```
+
 ## 請求完成事件 {#request-handled}
 
 中介軟體執行結束或例外渲染為回應後，HTTP Kernel 在目前應用程式作用域派發 `openrust::foundation::http::events::RequestHandled`。使用既有 `Event::listen` 或 `Event::listen_class` 監聽 `OpenRust\Foundation\Http\Events\RequestHandled`。事件提供 `request`、`response` 中繼資料快照（`RequestParts` / `ResponseParts`）、獨立的 `attributes` 屬性映射、`route_name` 及單調時鐘計量的 `duration: Duration`。建立事件不讀取或緩衝本文，串流回應保持串流；事件表示回應產生完成，不表示下載傳送完成。請求在產生回應前被取消時不派發。
