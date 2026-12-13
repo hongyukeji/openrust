@@ -1537,6 +1537,8 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 
 WSL2 Linux x86_64、Rust 1.95.0。守卫运行 `cargo test --locked --offline -p openrust-framework --test schedule_clock` 通过七项，另一个忽略项由追踪回归启动为子进程。测试覆盖两种签名、配置读取、重复发现、未选择 crate、显式回调顺序和实际运行。独立编译的根应用使用三语文档中的示例，`artisan schedule:list --json` 核对两条声明与频率，`artisan schedule:run` 执行读取最终配置的回调，`artisan schedule:test --name=inspire` 运行骨架命令。三语内容、站点构建和两种部署前缀的六项浏览器检查通过。日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/schedule-declarations-v030-docs.log`。
 
+实现及验收提交 `1a08d105cf7a171eb20e5bb3558d289e1ec4aa5d` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### Inertia 欢迎页
 
 基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)
