@@ -1647,6 +1647,8 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0 经构建守卫执行 `cargo test --locked --offline -p openrust-framework --test cache_facade --no-run`，默认配置 10 项通过。启用 `CACHE_FACADE_DRIVER=redis` 后，`CACHE_FACADE_REDIS_URL` 指向独立单机，`CACHE_FACADE_REDIS_CLUSTER_NODES` 指向专用三主节点集群，节点按槽区间顺序提供。定向运行 `cache_spans_describe_store_operations_without_keys_or_values --exact` 通过。真实 Redis 8.12.0 验证槽迁移期间 `ASK` 写入和改归属后的 `MOVED` 读取各产生一个成功跨度。队列 `BLPOP` 在等待中保持开启，返回、取消及 Redis 类型错误均收尾。普通与模式订阅实收消息，只记录发布命令跨度。临时集群的总线限于专用容器网络，验收后回收容器和网络。三语日志指南通过站点构建与两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/redis-lifecycle-v030-`。外部接收按发布集成范围继续验收。
 
+验收及文档提交 `fca293674cc19eefd4db9000105bbdea9ba5ceec` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 邮件与短信跨度
 
 以 OpenRust `7c2fef7c41089cfcfbdc006cdc353528a13eac02` 为基点。对照固定上游，在 DEBUG 级别为实际邮件预览和组装、邮件传输、短信发送记录 `mail.render`、`mail.send` 和 `sms.send`。每个操作同时写入 `sentry.name` 和 `sentry.op`，发送跨度记录配置名称，操作失败时标记 `ERROR`。跨度字段省略收件人、消息内容、凭据及错误文本。 [固定上游改动](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be)
