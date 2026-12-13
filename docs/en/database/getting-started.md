@@ -500,6 +500,8 @@ Listeners can read `QueryExecuted::query_info()` for managed queries and ordinar
 
 `QueryInfo::read` describes the operation even when it uses the writer. `joined_transaction` identifies queries that enter an active transaction through a connection. Queries created directly on a transaction use `false`. `elapsed` measures driver work without time spent waiting for a pool connection or processing cursor rows in application code.
 
+For a managed query, `DatabaseError::query_location()` points to where the query was built. It also covers guard rejections, connection acquisition failures and framework validation errors. Match on `DatabaseError::original()` to handle the underlying database error. Converting the error to `openrust::Error` carries the query location into application diagnostics.
+
 Use `Query::insert_returning_id` with a single integer `RETURNING` column on SQLite and PostgreSQL. The method returns `None` when the statement returns no row. On MySQL and MariaDB, omit `RETURNING` to read the generated auto-increment ID.
 
 Managed queries accept `u8`, `u16`, `u32`, `u64`, and `usize` as unsigned parameters. PostgreSQL binds these as `bigint`, including typed `NULL` values. PostgreSQL and SQLite reject values above `i64::MAX` before executing the query. MySQL and MariaDB accept the full `u64` range.

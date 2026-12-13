@@ -105,6 +105,13 @@ impl<'a> Bindings<'a> {
         }
     }
 
+    pub(super) fn locate_error(self, error: DatabaseError) -> DatabaseError {
+        match self.execution() {
+            Some(execution) => error.at_query(execution.location),
+            None => error,
+        }
+    }
+
     pub(super) fn diagnostic_parameters(self) -> Vec<TypedQueryBinding> {
         match self.diagnostic() {
             Self::Positional(values) => hidden_bindings(values.len()),

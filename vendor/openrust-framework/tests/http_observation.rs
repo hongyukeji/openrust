@@ -20,6 +20,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const HANDLED: &str = r"OpenRust\Foundation\Http\Events\RequestHandled";
+
+const DATABASE_QUERY_LINE: u32 = line!() + 3;
+async fn database_error_location(_: Request) -> Result<Response, HttpError> {
+    let db = openrust::database::Db::default_connection()?;
+    let query = db.query("SELECT ?").bind("hidden marker");
+    query.unprepared().await?;
+    Ok(Response::from("unexpected"))
+}
 fn ok(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         request
@@ -68,6 +76,7 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     router.post("/diagnostic", diagnostic)?;
     router.get("/query-diagnostic", query_diagnostic)?;
     router.get("/query-diagnostic-owned", query_diagnostic_owned)?;
+    router.get("/database-error-location", database_error_location)?;
     Ok(router)
 }
 
@@ -239,6 +248,58 @@ async fn request_debug_and_observed_payload_mask_validation_credentials() {
             assert!(!text.contains("fixture-dynamic-123"));
         }
     }
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn managed_database_error_reports_query_location_over_tcp() {
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().to_path_buf())
+        .with_config(|_, _| {
+            Ok([
+                (
+                    "app".into(),
+                    serde_json::json!({"env":"testing","locale":"en","debug":true}),
+                ),
+                (
+                    "database".into(),
+                    serde_json::json!({
+                        "default":"main",
+                        "connections":{"main":{"driver":"sqlite","database":":memory:"}}
+                    }),
+                ),
+            ]
+            .into())
+        })
+        .with_routing(Routing::new(routes))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let kernel = Arc::new(kernel);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let response = reqwest::Client::new()
+        .get(format!("http://{address}/database-error-location"))
+        .header("accept", "application/json")
+        .timeout(Duration::from_secs(4))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let body: serde_json::Value = response.json().await.unwrap();
+    assert_eq!(body["line"], DATABASE_QUERY_LINE);
+    assert!(
+        body["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("tests/http_observation.rs")
+    );
+    assert!(!body.to_string().contains("hidden marker"));
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }

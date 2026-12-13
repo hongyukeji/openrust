@@ -1353,20 +1353,24 @@ macro_rules! observed_query {
     ($connection:ident, $sql:ident, $bindings:expr, $read:expr, $pool_read:expr, $retry:expr,
       |$physical:ident, $values:ident| $operation:expr, $preview:expr, $before:expr, $after:expr) => {{
         let bindings: Bindings<'_> = $bindings.into();
-        let mut joined = transaction::joined(Some($connection))?;
+        let locate = |error| bindings.locate_error(error);
+        let mut joined = transaction::joined(Some($connection)).map_err(locate)?;
         let execution = QueryExecution::at_entry($read, joined.is_some());
         let $values = bindings.with_execution(&execution);
         $connection
             .run_before_executing($sql, $values, $read, joined.is_some(), joined.as_mut())
-            .await?;
+            .await
+            .map_err(locate)?;
         if $connection.pretending() {
             match joined.as_mut() {
-                Some(transaction) => {
-                    transaction
-                        .dispatch_query($sql, $values, Duration::ZERO)
-                        .await?
-                }
-                None => $connection.preview_query($sql, $values, $pool_read).await?,
+                Some(transaction) => transaction
+                    .dispatch_query($sql, $values, Duration::ZERO)
+                    .await
+                    .map_err(locate)?,
+                None => $connection
+                    .preview_query($sql, $values, $pool_read)
+                    .await
+                    .map_err(locate)?,
             }
             return Ok($preview);
         }
@@ -1388,10 +1392,14 @@ macro_rules! observed_query {
                         generation,
                     } = $connection
                         .acquire_query($pool_read, joined.as_ref())
-                        .await?;
+                        .await
+                        .map_err(locate)?;
                     let start = Instant::now();
-                    $physical.validate($sql, true)?;
-                    let savepoint = $physical.begin_postgres_test_statement().await?;
+                    $physical.validate($sql, true).map_err(locate)?;
+                    let savepoint = $physical
+                        .begin_postgres_test_statement()
+                        .await
+                        .map_err(locate)?;
                     $before();
                     let result = $operation.await;
                     let result = $physical
@@ -1406,7 +1414,8 @@ macro_rules! observed_query {
                             $after(&result);
                             $connection
                                 .dispatch_observed($sql, $values, elapsed, role, joined.as_mut())
-                                .await?;
+                                .await
+                                .map_err(locate)?;
                             break Ok::<_, DatabaseError>(result);
                         }
                         Err(error)
@@ -2156,7 +2165,7 @@ impl Connection {
     ) -> DatabaseCursor<'a> {
         let bindings = bindings.into();
         Box::pin(async_stream::try_stream! {
-            let mut joined = transaction::joined(Some(self))?;
+            let mut joined = transaction::joined(Some(self)).map_err(|error| bindings.locate_error(error))?;
             let mut rows = match joined.as_mut() {
                 Some(transaction) => transaction.cursor_inner(sql, bindings, true),
                 None => self.pooled_cursor(sql, bindings, write),
@@ -2187,11 +2196,12 @@ impl Connection {
         Box::pin(observability::sql_stream(
             start,
             async_stream::try_stream! {
+                let locate = |error| bindings.locate_error(error);
                 let execution = QueryExecution::at_entry(true, false);
                 let bindings = bindings.with_execution(&execution);
-                self.run_before_executing(sql, bindings, true, false, None).await?;
+                self.run_before_executing(sql, bindings, true, false, None).await.map_err(locate)?;
                 if self.pretending() {
-                    self.preview_query(sql, bindings, !write).await?;
+                    self.preview_query(sql, bindings, !write).await.map_err(locate)?;
                     return;
                 }
                 let mut replayed = false;
@@ -2200,10 +2210,10 @@ impl Connection {
                 loop {
                     // 丢弃游标时先归还租约，再让等待连接的监听器继续。
                     let mut pending_notification = None;
-                    let QueryLease { mut physical, role, wait, generation } = self.acquire_unjoined_query(!write).await?;
-                    physical.validate(sql, true)?;
-                    let prepared = physical.prepare(sql, bindings)?;
-                    let savepoint = physical.begin_postgres_test_statement().await?;
+                    let QueryLease { mut physical, role, wait, generation } = self.acquire_unjoined_query(!write).await.map_err(locate)?;
+                    physical.validate(sql, true).map_err(locate)?;
+                    let prepared = physical.prepare(sql, bindings).map_err(locate)?;
+                    let savepoint = physical.begin_postgres_test_statement().await.map_err(locate)?;
                     elapsed += wait;
                     let result = {
                         let mut rows = std::pin::pin!(physical.cursor(&prepared, false));

@@ -500,6 +500,8 @@ SQLite、MySQL 以及 PostgreSQL 中无法声明游标的语句（例如修改�
 
 `QueryInfo::read` 表示使用读取方法，包括显式走写库的读取。`joined_transaction` 标记通过连接加入已有事务的查询，直接在事务上创建的查询取值为 `false`。`elapsed` 统计驱动执行耗时，排除连接池等待和应用处理游标结果的时间。
 
+托管查询的 `DatabaseError::query_location()` 指向查询构造处，也覆盖查询前回调拒绝、获取连接失败和框架校验错误。可对 `DatabaseError::original()` 匹配原始数据库错误。转换为 `openrust::Error` 时，应用诊断会使用查询位置。
+
 SQLite 和 PostgreSQL 上的 `Query::insert_returning_id` 从单列整数 `RETURNING` 读取 ID。语句没有返回行时得到 `None`。MySQL 和 MariaDB 省略 `RETURNING`，由驱动读取生成的自增 ID。
 
 托管查询可绑定 `u8`、`u16`、`u32`、`u64` 和 `usize` 无符号参数。PostgreSQL 按 `bigint` 绑定这些类型及其类型化 `NULL`。PostgreSQL 和 SQLite 在执行查询前拒绝超过 `i64::MAX` 的值。MySQL 和 MariaDB 接受完整的 `u64` 范围。

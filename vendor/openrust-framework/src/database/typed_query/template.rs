@@ -102,7 +102,7 @@ impl Transaction {
 pub fn __query_default_connection() -> Query<'static> {
     match Db::connection(None) {
         Ok(connection) => connection.query(""),
-        Err(error) => Query::failed(error),
+        Err(error) => Query::failed(error.at_query(std::panic::Location::caller())),
     }
 }
 
@@ -171,7 +171,7 @@ impl<'a> Query<'a> {
             }
             "mysql" | "mariadb" => TypedQuery::<MySql>::new(source, sql).into(),
             "sqlite" => TypedQuery::<Sqlite>::new(source, sql).into(),
-            _ => Self::failed(UNSUPPORTED_DRIVER),
+            _ => Self::failed(UNSUPPORTED_DRIVER.at_query(std::panic::Location::caller())),
         }
     }
 
@@ -734,7 +734,9 @@ impl<'a> TypedQuery<'a, Sqlite> {
         let context = |error: DatabaseError| error.with_query(&connection, sql, values);
         if unprepared {
             if !parameters.values.is_empty() {
-                return Err(DatabaseError::InvalidQuery("非预备查询不接受绑定参数"));
+                return Err(context(DatabaseError::InvalidQuery(
+                    "非预备查询不接受绑定参数",
+                )));
             }
             match source {
                 Source::Connection(connection) => {
@@ -867,7 +869,8 @@ impl<'a> TypedQuery<'a, Postgres> {
     async fn execute_native_postgres(self, unprepared: bool) -> DatabaseResult<QueryResult> {
         let (source, sql, parameters, _) = self.into_native_parts(false)?;
         if unprepared && !parameters.values.is_empty() {
-            return Err(DatabaseError::InvalidQuery("非预备查询不接受绑定参数"));
+            return Err(DatabaseError::InvalidQuery("非预备查询不接受绑定参数")
+                .at_query(parameters.execution.info().location));
         }
         let arguments = parameters.arguments();
         let bindings = parameters.bindings(&arguments);

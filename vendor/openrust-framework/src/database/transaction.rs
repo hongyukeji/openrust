@@ -358,15 +358,18 @@ impl Connection {
 macro_rules! observed_transaction_query {
     ($transaction:ident, $sql:ident, $bindings:expr, $read:expr, $operation:ident, $preview:expr, $before:expr, $after:expr) => {{
         let bindings: Bindings<'_> = $bindings.into();
+        let locate = |error| bindings.locate_error(error);
         let execution = QueryExecution::at_entry($read, false);
         let bindings = bindings.with_execution(&execution);
         $transaction
             .run_before_executing($sql, bindings, $read, false)
-            .await?;
+            .await
+            .map_err(locate)?;
         if $transaction.connection.pretending() {
             $transaction
                 .dispatch_query($sql, bindings, Duration::ZERO)
-                .await?;
+                .await
+                .map_err(locate)?;
             return Ok($preview);
         }
         use crate::foundation::observability::{self, Outcome};
@@ -379,8 +382,8 @@ macro_rules! observed_transaction_query {
             async {
                 let start = Instant::now();
                 let result = {
-                    let mut physical = $transaction.physical().await?;
-                    physical.validate($sql, true)?;
+                    let mut physical = $transaction.physical().await.map_err(locate)?;
+                    physical.validate($sql, true).map_err(locate)?;
                     $before();
                     let started = Instant::now();
                     let result = physical.$operation($sql, bindings).await;
@@ -389,7 +392,10 @@ macro_rules! observed_transaction_query {
                 };
                 let elapsed = start.elapsed();
                 $after(&result);
-                $transaction.dispatch_query($sql, bindings, elapsed).await?;
+                $transaction
+                    .dispatch_query($sql, bindings, elapsed)
+                    .await
+                    .map_err(locate)?;
                 Ok::<_, DatabaseError>(result)
             },
             |result| Outcome::Sql {
@@ -1019,15 +1025,16 @@ impl Transaction {
         Box::pin(observability::sql_stream(
             start,
             async_stream::try_stream! {
+                let locate = |error| bindings.locate_error(error);
                 let execution = QueryExecution::at_entry(true, joined_transaction);
                 let bindings = bindings.with_execution(&execution);
-                self.run_before_executing(sql, bindings, true, joined_transaction).await?;
+                self.run_before_executing(sql, bindings, true, joined_transaction).await.map_err(locate)?;
                 if self.connection.pretending() {
-                    self.dispatch_query(sql, bindings, Duration::ZERO).await?;
+                    self.dispatch_query(sql, bindings, Duration::ZERO).await.map_err(locate)?;
                     return;
                 }
-                let mut physical = self.physical().await?;
-                physical.validate(sql, true)?;
+                let mut physical = self.physical().await.map_err(locate)?;
+                physical.validate(sql, true).map_err(locate)?;
                 let started = Instant::now();
                 if let Some(cursor) = cursor::PostgresCursor::declare(
                     self, &mut physical, sql, cursor::CursorBindings::Dynamic(bindings),
@@ -1055,7 +1062,7 @@ impl Transaction {
                     return;
                 }
                 self.hold_cursor(&mut physical);
-                let prepared = physical.prepare(sql, bindings)?;
+                let prepared = physical.prepare(sql, bindings).map_err(locate)?;
                 let mut rows = std::pin::pin!(physical.cursor(&prepared, true));
                 let mut observed = false;
                 loop {
@@ -1326,10 +1333,12 @@ impl Transaction {
         sql: &str,
         bindings: Bindings<'_>,
     ) -> DatabaseResult<bool> {
+        let locate = |error| bindings.locate_error(error);
         let execution = QueryExecution::at_entry(false, false);
         let bindings = bindings.with_execution(&execution);
         self.run_before_executing(sql, bindings, false, false)
-            .await?;
+            .await
+            .map_err(locate)?;
         if self.connection.pretending() {
             self.dispatch_query(sql, bindings, Duration::ZERO).await?;
             return Ok(true);
@@ -1344,8 +1353,8 @@ impl Transaction {
             async {
                 let start = Instant::now();
                 let result = {
-                    let mut physical = self.physical().await?;
-                    physical.validate(sql, false)?;
+                    let mut physical = self.physical().await.map_err(locate)?;
+                    physical.validate(sql, false).map_err(locate)?;
                     let started = Instant::now();
                     let result = physical.unprepared(sql).await;
                     bindings.record_execution(started.elapsed());

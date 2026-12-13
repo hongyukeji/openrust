@@ -282,13 +282,17 @@ impl<E: Into<anyhow::Error>> From<E> for Error {
             && crate::errors::panic::captures_trace())
         .then(|| Arc::new(Backtrace::force_capture()))
         .filter(|trace| trace.status() == BacktraceStatus::Captured);
+        let location = cause
+            .downcast_ref::<crate::database::DatabaseError>()
+            .and_then(crate::database::DatabaseError::query_location)
+            .unwrap_or(Location::caller());
         Self(Arc::new(Details {
             cause: Arc::new(cause),
             name: type_name::<E>(),
             context: Vec::new(),
             status: None,
             headers: None,
-            location: Some(Location::caller()),
+            location: Some(location),
             trace,
             abort: false,
             configured_message: None,

@@ -46,6 +46,8 @@ Move four-argument `before_executing` callbacks to `before_executing_with_transa
 
 Ordinary SQL cursors now emit `QueryExecuted` once at the first successful response, including an empty result. Code that depends on reading every row should wait for the cursor to finish before taking its next action. [Query events](../database/getting-started.md#listening-for-query-events)
 
+When matching a managed query's `DatabaseError` by variant, match on `error.original()`. Framework failures can now carry a query location alongside their original error. [Database diagnostics](../database/getting-started.md#listening-for-query-events)
+
 When calling `Query::insert_returning_id` on native SQLite, add `RETURNING id` to the insert. Code that needs SQLite’s connection-level last insert row ID can call `insert()` and read `QueryResult::last_insert_id()`. [SQL templates](../database/getting-started.md#sql-templates)
 
 Prepare a new checkout and compare its `.env.example` with the application's settings. Move the application's route, provider and configuration code into the current bootstrap layout. Map `APP_SERVER_HOST` to `APP_HOST` and `SERVER_PORT` to `APP_PORT`, and check the public `APP_URL`. Build and deploy the new `main` executable. Source commands run through `./artisan`, and deployed commands run through `./main artisan`. [Application lifecycle](../architecture-concepts/lifecycle.md)

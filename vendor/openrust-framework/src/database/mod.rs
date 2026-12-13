@@ -267,6 +267,11 @@ pub enum DatabaseError {
         operation: &'static str,
         source: tiberius::error::Error,
     },
+    #[non_exhaustive]
+    LocatedQuery {
+        location: &'static std::panic::Location<'static>,
+        source: Box<DatabaseError>,
+    },
 }
 
 /// 执行失败的查询及其诊断参数。
@@ -295,7 +300,7 @@ impl From<std::convert::Infallible> for DatabaseError {
 impl DatabaseError {
     /// 判断数据库是否拒绝了违反唯一约束的写入。
     pub fn is_unique_violation(&self) -> bool {
-        match self {
+        match self.original() {
             Self::Driver { source, .. } => source
                 .as_database_error()
                 .is_some_and(|error| error.is_unique_violation()),
@@ -317,6 +322,32 @@ impl DatabaseError {
         }
     }
 
+    /// 返回查询定位所包装的原始数据库错误。
+    pub fn original(&self) -> &Self {
+        match self {
+            Self::LocatedQuery { source, .. } => source.original(),
+            error => error,
+        }
+    }
+
+    /// 返回构造失败查询时的调用位置。
+    pub fn query_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        match self {
+            Self::LocatedQuery { location, .. } => Some(location),
+            error => error.query_error().map(|context| context.location),
+        }
+    }
+
+    fn at_query(self, location: &'static std::panic::Location<'static>) -> Self {
+        if matches!(self, Self::DumpAndDie(_)) || self.query_location().is_some() {
+            return self;
+        }
+        Self::LocatedQuery {
+            location,
+            source: Box::new(self),
+        }
+    }
+
     fn driver(operation: &'static str) -> impl FnOnce(sqlx::Error) -> Self {
         move |source| Self::Driver {
             operation,
@@ -332,25 +363,29 @@ impl DatabaseError {
             | Self::Postgres { query, .. }
             | Self::Mysql { query, .. }
             | Self::Sqlite { query, .. } => query.as_deref(),
+            Self::LocatedQuery { source, .. } => source.query_error(),
             _ => None,
         }
     }
 
     fn with_query(mut self, connection: &Connection, sql: &str, bindings: Bindings<'_>) -> Self {
-        if let Self::Driver { query, .. }
-        | Self::Postgres { query, .. }
-        | Self::Mysql { query, .. }
-        | Self::Sqlite { query, .. } = &mut self
-        {
-            if query.is_none()
-                && let Some(info) = bindings.execution()
+        let Some(info) = bindings.execution() else {
+            return self;
+        };
+        match &mut self {
+            Self::Driver { query, .. }
+            | Self::Postgres { query, .. }
+            | Self::Mysql { query, .. }
+            | Self::Sqlite { query, .. }
+                if query.is_none() =>
             {
                 *query = Some(Box::new(QueryError {
                     query: info.query(connection, sql, bindings.diagnostic_parameters()),
                 }));
+                self
             }
+            _ => self.at_query(info.location),
         }
-        self
     }
 }
 
@@ -362,7 +397,7 @@ impl std::fmt::Debug for DatabaseError {
 
 impl std::fmt::Display for DatabaseError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.fmt_reason(formatter)?;
+        self.original().fmt_reason(formatter)?;
         if let Some(query) = self.query_error() {
             write!(formatter, " ({query})")?;
         }
@@ -383,6 +418,7 @@ impl std::fmt::Display for QueryError {
 impl DatabaseError {
     fn fmt_reason(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::LocatedQuery { source, .. } => source.fmt_reason(formatter),
             Self::UnknownConnection(name) => {
                 write!(formatter, "database connection {name:?} is not configured")
             }
@@ -589,6 +625,7 @@ impl std::error::Error for DatabaseError {
             Self::Mysql { source, .. } => Some(source),
             Self::Sqlite { source, .. } => Some(source),
             Self::SqlServer { source, .. } => Some(source),
+            Self::LocatedQuery { source, .. } => Some(source.as_ref()),
             Self::FakerIo(source) => Some(source),
             Self::AfterCommit { source } | Self::AfterRollback { source } => Some(source.as_ref()),
             Self::ModelEvent(source)

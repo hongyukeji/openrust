@@ -563,7 +563,7 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offl
 
 以 OpenRust `612235bc70cb3c9eeff1fda08d303e540e057009` 为基点。连接、事务、游标与 Schema 会话中已进入成功事件的普通 SQL 使用 `QueryExecuted::query_info()` 提供调用位置、逻辑读写用途、隐式事务归属和驱动执行耗时。普通位置和命名绑定在结构化信息里隐藏值，现有日志仍可读取原始参数。旧 `origin/v0.x` 未发现对应的结构化执行信息。 [固定上游查询信息](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/diagnostics.rs)
 
-本批保留了连接池普通游标在耗尽时触发事件的历史行为，首响应语义见[普通游标的首响应事件](#普通游标的首响应事件)。非驱动错误定位继续跟踪。
+本批保留了连接池普通游标在耗尽时触发事件的历史行为，首响应语义见[普通游标的首响应事件](#普通游标的首响应事件)，非驱动错误见[托管查询的非驱动错误定位](#托管查询的非驱动错误定位)。
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --no-run`，随后 SQLite 12 项、Docker PostgreSQL 18.7 四项、MySQL 8.4.13 五项、MariaDB 11.8.10 五项实际通过。应用监听器覆盖强制写库的读取、具名参数、单连接池等待、游标处理间隔、显式和隐式事务、Schema 读取。SQLite 的现有日志回归验证连接池角色和累计耗时。三语站点构建及两种部署路径的六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/ordinary-query-info-v030-`。
 
@@ -588,6 +588,12 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --no-run`。SQLite 两种驱动 12 项、Docker PostgreSQL 18.7 五项、MySQL 8.4.13 与 MariaDB 11.8.10 各八项实际通过。应用监听器验证事务游标提前释放后可以查询。两种服务器通过存储过程验证剩余结果集清理、连接 ID 一致、服务器错误 1644 及清理失败后继续并提交原事务。实际终止数据库连接验证首响应之前重试、首行之后返回原始断线且事件只记录一次，以及活动事务断线后禁止继续查询。三语文档构建及两种部署路径的六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/mysql-resume-cursor-v030-`。
 
 实现及验收提交 `def2f44c7c00d58d81c41c4e7fb734579b63d6a3` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### 托管查询的非驱动错误定位
+
+以 OpenRust `9825b03227dfc886e3fbed9f8e4dc852f5e07393` 为基点。Laravel Rust v0.3.0 将连接和事务获取等前置失败定位到查询构造处。OpenRust 在托管查询的前置错误上保存同一位置，`DatabaseError::original()` 可读取原始分类，`query_location()` 同样适用于附有 `QueryError` 的驱动执行错误。应用错误及 HTTP 调试诊断可读取查询位置。原始数据库错误的处理方式已写入三语升级说明。旧 `origin/v0.x` 未找到可复用的查询位置机制。 [固定上游执行路径](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/query.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。通过构建守卫编译 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --test error_conversions --test http_observation --no-run`。SQLite 两种驱动 12 项、Docker PostgreSQL 18.7 五项、MySQL 8.4.13 和 MariaDB 11.8.10 各八项通过。SQLite 覆盖前置回调拒绝、占满连接池超时、非法使用参数、原始错误与真实调用行号。29 项通用错误转换和一项真实 TCP HTTP 验证通过。HTTP 调试响应包含查询构造行号和源文件，并隐藏绑定值。三语站点构建及两个部署路径的 12 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/query-error-location-v030-`。
 
 ## 框架发布后差异
 

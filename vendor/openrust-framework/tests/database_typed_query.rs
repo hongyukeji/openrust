@@ -136,9 +136,10 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
                     );
                     let mut rows = db.query("SELECT id FROM typed_probe").cursor();
                     assert_eq!(rows.try_next().await?.unwrap().get::<i64, _>(0), 41);
+                    let error = db.query("SELECT 1").scalar::<i64>().await.unwrap_err();
                     assert!(matches!(
-                        db.query("SELECT 1").scalar::<i64>().await,
-                        Err(DatabaseError::TransactionCursorActive)
+                        error.original(),
+                        DatabaseError::TransactionCursorActive
                     ));
                     drop(rows);
                     assert_eq!(db.query("SELECT 1").scalar::<i64>().await?, Some(1));

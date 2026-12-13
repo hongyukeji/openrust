@@ -400,7 +400,9 @@ where
                 .as_ref()
                 .is_some_and(|values| !values.is_empty())
         {
-            return Err(DatabaseError::InvalidQuery("非预备查询不接受绑定参数"));
+            return Err(
+                DatabaseError::InvalidQuery("非预备查询不接受绑定参数").at_query(self.caller)
+            );
         }
         self.prepared = false;
         self.run(
@@ -548,13 +550,14 @@ where
 
     fn cursor_rows(self) -> DatabaseCursor<'a, DB::Row> {
         Box::pin(async_stream::try_stream! {
+            let locate = |error: DatabaseError| error.at_query(self.caller);
             let execution_sql = self.execution_sql();
             let connection = self.source.connection().clone();
             let implicit = matches!(&self.source, Source::Connection(_));
             let mut joined;
             let mut transaction = match self.source {
                 Source::Connection(_) => {
-                    joined = transaction::joined(Some(&connection))?;
+                    joined = transaction::joined(Some(&connection)).map_err(locate)?;
                     joined.as_mut()
                 }
                 Source::Transaction(transaction) => Some(transaction),
@@ -566,7 +569,7 @@ where
             let context = |error: DatabaseError| error.with_query(&connection, sql, bindings);
             let postgres_values = (DB::NAME == sqlx::Postgres::NAME).then_some(self.positional.as_deref()).flatten();
             let read = !self.force_writer;
-            connection.run_before_executing(sql, bindings, true, implicit && transaction.is_some(), transaction.as_deref_mut()).await?;
+            connection.run_before_executing(sql, bindings, true, implicit && transaction.is_some(), transaction.as_deref_mut()).await.map_err(locate)?;
             let arguments = self.arguments.map_err(DatabaseError::driver("bind typed cursor")).map_err(context)?;
             if connection.pretending() {
                 if let Some(transaction) = transaction {
@@ -579,8 +582,8 @@ where
 
             // 先声明监听任务，丢弃游标时先释放物理租约。
             let mut pending_notification = None;
-            let QueryLease { mut physical, generation, role, .. } = connection.acquire_query(read, transaction.as_deref()).await.map_err(context)?;
-            physical.validate(sql, true)?;
+            let QueryLease { mut physical, generation, role, .. } = connection.acquire_query(read, transaction.as_deref()).await.map_err(locate)?;
+            physical.validate(sql, true).map_err(locate)?;
             let started = Instant::now();
             if let QueryPhysical::Joined(lease) = &mut physical {
                 let transaction = transaction.as_deref_mut().expect("游标已加入事务");
@@ -627,15 +630,15 @@ where
 
             let persistent = !matches!(&*physical, PhysicalConnection::Postgres(_, true));
             let resumable = transaction.is_some();
-            let savepoint = physical.begin_postgres_test_statement().await?;
+            let savepoint = physical.begin_postgres_test_statement().await.map_err(locate)?;
             let prepared = prepare_compiled_postgres::<DB>(
                 &mut physical, execution_sql, sql, postgres_values, arguments, true,
             ).await;
             execution.record(started.elapsed());
             let result = match prepared {
                 Ok((execution_sql, arguments)) => {
-                    let lease = physical.sqlx_lease::<DB>().ok_or(DatabaseError::UnsupportedOperation("连接与类型化游标的 SQLx 驱动不匹配"))?;
-                    lease.start()?;
+                    let lease = physical.sqlx_lease::<DB>().ok_or(DatabaseError::UnsupportedOperation("连接与类型化游标的 SQLx 驱动不匹配")).map_err(locate)?;
+                    lease.start().map_err(locate)?;
                     let mut observed = false;
                     let result = {
                         let (driver_connection, dirty) = lease.cursor_parts();
@@ -677,7 +680,7 @@ where
                 None => Ok(()),
             };
             result.map_err(context)?;
-            dispatch?;
+            dispatch.map_err(locate)?;
         })
     }
 
@@ -719,13 +722,14 @@ where
         + Send
         + Sync,
     ) -> DatabaseResult<T> {
+        let locate = |error: DatabaseError| error.at_query(self.caller);
         let execution_sql = self.execution_sql();
         let connection = self.source.connection().clone();
         let implicit = matches!(&self.source, Source::Connection(_));
         let mut joined;
         let mut transaction = match self.source {
             Source::Connection(_) => {
-                joined = transaction::joined(Some(&connection))?;
+                joined = transaction::joined(Some(&connection)).map_err(locate)?;
                 joined.as_mut()
             }
             Source::Transaction(transaction) => Some(transaction),
@@ -751,7 +755,8 @@ where
                 implicit && transaction.is_some(),
                 transaction.as_deref_mut(),
             )
-            .await?;
+            .await
+            .map_err(locate)?;
 
         let mut arguments = self
             .arguments
@@ -786,9 +791,13 @@ where
                         ..
                     } = connection
                         .acquire_query(read, transaction.as_deref())
-                        .await?;
-                    physical.validate(sql, self.prepared)?;
-                    let savepoint = physical.begin_postgres_test_statement().await?;
+                        .await
+                        .map_err(locate)?;
+                    physical.validate(sql, self.prepared).map_err(locate)?;
+                    let savepoint = physical
+                        .begin_postgres_test_statement()
+                        .await
+                        .map_err(locate)?;
                     let persistent = !matches!(&*physical, PhysicalConnection::Postgres(_, true));
                     let started = Instant::now();
                     let result = async {

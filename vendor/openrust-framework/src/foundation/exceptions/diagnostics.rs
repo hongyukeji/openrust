@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use crate::{
     Error,
     contracts::debug::Exception,
+    database::DatabaseError,
     errors::Panic,
     http::{HttpError, Request, StatusCode, middleware::ProtectSensitiveData},
     support::{
@@ -29,10 +30,18 @@ impl<'a> Diagnostics<'a> {
             Some(HttpError::Application(error)) => Some(error),
             _ => None,
         };
-        let location = error.and_then(location).or_else(|| {
-            let origin = exception.shared()?.origin()?;
-            Some((origin.file(), origin.line()))
-        });
+        let location = error
+            .and_then(location)
+            .or_else(|| {
+                let origin = exception
+                    .downcast_ref::<DatabaseError>()?
+                    .query_location()?;
+                Some((origin.file(), origin.line()))
+            })
+            .or_else(|| {
+                let origin = exception.shared()?.origin()?;
+                Some((origin.file(), origin.line()))
+            });
         let causes = match error {
             Some(error) => error.chain().skip(1).take(16).map(message).collect(),
             None => {

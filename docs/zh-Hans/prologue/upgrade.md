@@ -46,6 +46,8 @@ MySQL 和 MariaDB 的 TCP 连接默认使用 `mysql_async`，适用于 Artisan �
 
 普通 SQL 游标现在在首次成功响应时派发一次 `QueryExecuted`，包括空结果。依赖读取全部数据的代码应在游标读取结束后再执行下一步。 [查询事件](../database/getting-started.md#listening-for-query-events)
 
+按枚举变体匹配托管查询的 `DatabaseError` 时，请使用 `error.original()`。框架错误现在可同时携带原始错误和查询位置。 [数据库诊断](../database/getting-started.md#listening-for-query-events)
+
 原生 SQLite 调用 `Query::insert_returning_id` 时，在插入语句添加 `RETURNING id`。需要 SQLite 连接最近一次插入行号的代码可调用 `insert()` 并读取 `QueryResult::last_insert_id()`。 [SQL 模板](../database/getting-started.md#sql-templates)
 
 准备新的检出目录，对照当前的 `.env.example` 逐项迁移应用设置。按现有启动结构接入应用路由、Provider 和配置。将 `APP_SERVER_HOST` 迁移为 `APP_HOST`，将 `SERVER_PORT` 迁移为 `APP_PORT`，并核对公开的 `APP_URL`。重新构建并部署 `main`。源码命令使用 `./artisan`，部署后使用 `./main artisan`。 [应用生命周期](../architecture-concepts/lifecycle.md)

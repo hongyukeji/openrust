@@ -29,8 +29,8 @@ fn settings(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, Config
         "database".into(),
         json!({
             "default": "main", "connections": {
-                "main": {"driver": "sqlite", "database": ":memory:", "max_connections": 1, "native_driver": false},
-                "native": {"driver": "sqlite", "database": ":memory:", "max_connections": 1, "native_driver": true}
+                "main": {"driver": "sqlite", "database": ":memory:", "max_connections": 1, "acquire_timeout": 1, "native_driver": false},
+                "native": {"driver": "sqlite", "database": ":memory:", "max_connections": 1, "acquire_timeout": 1, "native_driver": true}
             }
         }),
     )]
@@ -114,10 +114,16 @@ async fn query_guards_run_before_acquisition_and_stop_on_rejection() -> Database
                 tokio::time::timeout(Duration::from_secs(2), query.bind("hidden probe").insert())
                     .await
                     .unwrap();
+            let error = result.unwrap_err();
             assert!(matches!(
-                result,
-                Err(DatabaseError::InvalidQuery("测试回调拒绝写入"))
+                error.original(),
+                DatabaseError::InvalidQuery("测试回调拒绝写入")
             ));
+            assert_eq!(error.query_location().unwrap().line(), line);
+            assert!(error.query_error().is_none());
+            let application = openrust::Error::from(error);
+            assert_eq!(application.location().unwrap().line(), line);
+            assert!(application.is::<DatabaseError>());
             {
                 let calls = calls.lock().unwrap();
                 let [(phase, info)] = calls.as_slice() else {
@@ -131,7 +137,27 @@ async fn query_guards_run_before_acquisition_and_stop_on_rejection() -> Database
                 assert!(info.bindings[0].value.is_none());
             }
             assert!(db.get_query_log().is_empty());
+
+            let line = line!() + 1;
+            let query = db.query("select 24");
+            let error = query.select().await.unwrap_err();
+            assert!(matches!(
+                error.original(),
+                DatabaseError::Driver {
+                    source: sqlx::Error::PoolTimedOut,
+                    ..
+                }
+            ));
+            assert_eq!(error.query_location().unwrap().line(), line);
+            assert!(error.query_error().is_none());
             held.roll_back(None).await?;
+
+            let line = line!() + 1;
+            let query = db.query("select ?").bind("hidden probe");
+            let error = query.unprepared().await.unwrap_err();
+            assert!(matches!(error.original(), DatabaseError::InvalidQuery(_)));
+            assert_eq!(error.query_location().unwrap().line(), line);
+            assert!(error.query_error().is_none());
 
             calls.lock().unwrap().clear();
             db.transaction(

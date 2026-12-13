@@ -119,7 +119,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **查询前回调的执行信息**。管理器和连接回调已实测托管查询、普通 SQL、事务、游标和拒绝。 [验收记录](audits/laravel-rust-v030-delta.md#查询执行前的结构化信息)
 - [x] **普通 SQL 的成功事件**。连接、事务、普通游标和 Schema 会话已实测结构化执行信息。 [验收记录](audits/laravel-rust-v030-delta.md#普通-sql-的执行信息)
 - [x] **普通游标的首响应事件**。四种数据库已实测首响应、空结果、连接池监听器及失败处理。 [验收记录](audits/laravel-rust-v030-delta.md#普通游标的首响应事件)
-- [ ] **非驱动错误定位**。核对拒绝执行、获取连接及准备阶段的错误定位。 [验收记录](audits/laravel-rust-v030-delta.md#普通-sql-的执行信息)
+- [x] **托管查询的非驱动错误定位**。拒绝执行、连接获取及查询校验实测携带原始错误和构造位置，已通过 HTTP 消费者验收。 [验收记录](audits/laravel-rust-v030-delta.md#托管查询的非驱动错误定位)
 - [x] **原生 MySQL 和 MariaDB 事务游标释放**。已实测提前丢弃后沿用原事务、多结果集清理、服务端错误和连接中断。 [验收记录](audits/laravel-rust-v030-delta.md#原生-mysql-和-mariadb-的事务游标释放)
 - [x] **MariaDB 模型创查并发回读**。原生和 SQLx 已实测快照冲突 `1020`、整笔事务回滚、按尝试次数恢复及完整创查回归。 [验收记录](audits/laravel-rust-v030-delta.md#mariadb-模型创查的快照冲突)
 - [ ] **驱动专用绑定**。继续对齐驱动专用 SQLx 泛型绑定。

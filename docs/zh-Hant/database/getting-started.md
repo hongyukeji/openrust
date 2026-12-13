@@ -500,6 +500,8 @@ SQLite、MySQL 以及 PostgreSQL 中無法宣告游標的陳述式（例如修�
 
 `QueryInfo::read` 表示使用讀取方法，包括明確使用寫入連線的讀取。`joined_transaction` 標記透過連線加入既有交易的查詢，直接在交易上建立的查詢值為 `false`。`elapsed` 統計驅動程式執行時間，排除等候連線集區及應用程式處理資料指標結果的時間。
 
+受管理查詢的 `DatabaseError::query_location()` 指向查詢建立處，也涵蓋查詢前回呼拒絕、取得連線失敗和框架驗證錯誤。可對 `DatabaseError::original()` 比對原始資料庫錯誤。轉換為 `openrust::Error` 時，應用程式診斷會使用查詢位置。
+
 SQLite 和 PostgreSQL 上的 `Query::insert_returning_id` 從單欄整數 `RETURNING` 讀取 ID。陳述式沒有傳回資料列時得到 `None`。MySQL 和 MariaDB 省略 `RETURNING`，由驅動程式讀取產生的自動遞增 ID。
 
 受管理的查詢可繫結 `u8`、`u16`、`u32`、`u64` 和 `usize` 無號參數。PostgreSQL 以 `bigint` 繫結這些型別與其型別化 `NULL`。PostgreSQL 和 SQLite 在執行查詢前拒絕超過 `i64::MAX` 的值。MySQL 和 MariaDB 接受完整的 `u64` 範圍。
