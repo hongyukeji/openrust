@@ -630,5 +630,7 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 ## Builder 闭包注册 Provider
 
+- 实现及验收提交 `ac298b34a996a9d7633940320b1f7b1ca38f4d0d` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 - 基于 `a6edebd85cbba287fad76a079040e407440e3306`。固定 Laravel Rust 用 `with_providers` 接收闭包，OpenRust 沿用与 `with_routing_config` 相同的命名方式，使用 `with_providers_config` 追加注册。当前 `with_providers` 接收盒装实例。Rust 1.95 的编译探针显示，将两个签名放在同一个泛型入口会使无类型注解的闭包和 `vec![Box::new(...)]` 无法按原样推断。闭包内用 `ProviderRegistrar::add` 或 `extend`，统一进入既有注册、去重及延迟加载流程。根骨架使用闭包从 `bootstrap/providers.rs` 读入实例，`make:provider` 与 Fortify 安装器所用的向量文件结构继续可用。 [固定上游 Builder](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L503-L509)
 - WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline --no-fail-fast -p openrust --test container_registrar --test deferred_lifecycle --test extension_lifecycle --test starter_testing --test application_skeleton`，28 项通过。覆盖两种入口混用时的包优先顺序与底层类型去重、HTTP 与 Artisan 清单、延迟加载、SQLite 骨架测试和默认 Provider 装配。骨架静态用例 `default_application_does_not_ship_optional_package_configuration` 因 `app/http/middleware/mod.rs` 的 Inertia 条件编译断言失败。基点已经包含该文件和断言。真实 `main artisan make:provider` 生成并登记 Provider，`route:list --json` 包含健康路由。三语站点构建和两种部署前缀的六项浏览器检查通过。日志为 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/provider-builder-{tests,consumer}.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/provider-builder-v030-docs.log`。
