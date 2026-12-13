@@ -1547,6 +1547,8 @@ WSL2 Linux x86_64、Rust 1.95.0。三个框架测试套件 `schedule_clock`、`a
 
 最低工具链构建内容审核、Webhook 客户端与服务端、New Relic 的组合时，内容审核的异步布局触及编译查询深度上限。内容审核包将编译上限设为 256 后重建通过。三个独立扩展夹具均由 `artisan schedule:list --json` 列出任务。SQLite 配合数据库队列和 Docker Redis 队列，分别通过 Scheduler、HTTP、租约竞争和独立审核 Worker 验收。该 WSL2 调试进程在默认栈限制下溢出，`ulimit -s 16384` 复验通过，生产构建栈行为归 REL-V01。AI 网关的 `openai_cost_pull_retries_a_day_and_imports_corrections` 通过，覆盖迁移后的 Builder 登记和本地模拟账务请求。日志位于 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/`。
 
+实现及验收提交 `d5cb0999694a9eeca7d12f3131ed9107416ee313` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### Inertia 欢迎页
 
 基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)
