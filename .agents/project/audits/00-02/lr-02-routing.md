@@ -150,6 +150,8 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 ### MiniJinja 日期、JavaScript 与属性包
 
+- 实现与验收提交 `63ced610d8f748f58110d3e41b7ee740fecd4f7f` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `6738ce40dcd44eb4f3f3b4667e83d554a91edfbf`。日期过滤器支持 UTC、IANA 时区、时间戳和日期，相对时间跟随应用时钟。新增公共 `view::js` 和 `view::Attributes`，MiniJinja 使用同一实现。验证属性名，合并类名和样式，并在输出时分别处理文本、可信 HTML 和布尔属性。保留 Blade 已有属性和 JavaScript 语义。内置引擎的环境缓存及延迟 Provider 优先级继续跟踪。 [固定上游日期过滤器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/view/jinja/dates.rs) · [固定上游属性与 JavaScript 用例](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/views.rs)
 
 - WSL2 Linux x86_64、Rust 1.95.0 经构建守卫运行 `cargo test --locked --offline --no-default-features --features minijinja --no-fail-fast -p openrust-framework --test package_assets --test view_render_html`，11 项通过。关闭 MiniJinja 后加跑 `view_finder`，14 项通过。HTTP 内核覆盖时区、Unix 秒和应用固定时钟，无效时区及非法属性名返回 500。实际模板输出核对了类名、布尔值、属性引号、HTML 和 JavaScript 转义。关闭 feature 后 Rust 公开助手仍可用。三语站点构建及双前缀 6 项浏览器检查通过。日志为 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/jinja-filters-enabled-final.log`、同目录的 `jinja-filters-disabled-final.log` 及 `target/tmp/rel-v01-wsl/lr02-route-stack/jinja-filters-v030-docs.log`。
