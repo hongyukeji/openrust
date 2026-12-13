@@ -2,7 +2,7 @@ use std::{
     error::Error,
     fmt, io,
     sync::{Arc, Mutex, Once, Weak},
-    time::{Duration, Instant, SystemTime},
+    time::Duration,
 };
 
 use bigdecimal::{BigDecimal, num_bigint::BigInt};
@@ -21,7 +21,7 @@ use tokio_postgres::{
 use super::{
     DatabaseError, DatabaseResult, Row, Value,
     connection::{StatementResult, TransactionCommand},
-    connection_pools::{CHECKOUT_PING_TIMEOUT, PoolLifetime},
+    connection_pools::{CHECKOUT_PING_TIMEOUT, PoolLifetime, PoolTime},
     native::{RefusedEndpoint, host_port_endpoint},
     test_postgres::PostgresTestOwner,
     typed_query::template::DriverRow,
@@ -120,36 +120,9 @@ struct IdleSession {
     idle_since: PoolTime,
 }
 
-#[derive(Clone, Copy)]
-struct PoolTime {
-    monotonic: Instant,
-    wall: SystemTime,
-}
-
-impl PoolTime {
-    fn now() -> Self {
-        Self {
-            monotonic: Instant::now(),
-            wall: SystemTime::now(),
-        }
-    }
-
-    fn elapsed_since(self, since: Self) -> Duration {
-        // 单调时钟可能在挂起期间暂停。校时回拨时使用单调时钟。
-        self.monotonic
-            .saturating_duration_since(since.monotonic)
-            .max(self.wall.duration_since(since.wall).unwrap_or_default())
-    }
-}
-
 impl IdleSession {
     fn is_expired(&self, now: PoolTime, lifetime: PoolLifetime) -> bool {
-        lifetime
-            .idle_timeout
-            .is_some_and(|limit| now.elapsed_since(self.idle_since) >= limit)
-            || lifetime
-                .max_lifetime
-                .is_some_and(|limit| now.elapsed_since(self.session.created_at) >= limit)
+        lifetime.expired(now, self.idle_since, self.session.created_at)
     }
 
     async fn check(self, lifetime: PoolLifetime) -> Option<Session> {

@@ -114,21 +114,12 @@ async fn exercise(
     .await
     .expect("连接获取未在规定时间内完成");
     if acquire_timeout < 5 {
-        assert!(matches!(
-            result,
-            Err(DatabaseError::Driver {
-                source: sqlx::Error::PoolTimedOut,
-                ..
-            })
-        ));
+        assert!(result.is_err_and(|error| is_pool_timeout(&error)));
         assert!(started.elapsed() < Duration::from_secs(4));
         let recovered = tokio::time::timeout(Duration::from_secs(8), async {
             loop {
                 match identify(&connection).await {
-                    Err(DatabaseError::Driver {
-                        source: sqlx::Error::PoolTimedOut,
-                        ..
-                    }) => continue,
+                    Err(error) if is_pool_timeout(&error) => continue,
                     result => break result,
                 }
             }
@@ -209,15 +200,15 @@ async fn postgres_pool_reaps_idle_and_expired_connections() -> DatabaseResult<()
     };
     let directory = tempfile::tempdir().unwrap();
     let observer = lifetime_connection(json!({"url":url}), directory.path())?;
-    for cache in [0, 100] {
+    for native_driver in [false, true] {
         let mut idle_url = url::Url::parse(&url).unwrap();
         idle_url.query_pairs_mut().append_pair("idle_timeout", "1");
         let idle = lifetime_connection(
-            json!({"url":idle_url.as_str(), "statement_cache_capacity":cache, "max_connections":1, "max_lifetime":null}),
+            json!({"url":idle_url.as_str(), "native_driver":native_driver, "max_connections":1, "max_lifetime":null}),
             directory.path(),
         )?;
         let lifetime = lifetime_connection(
-            json!({"url":url, "statement_cache_capacity":cache, "max_connections":1, "idle_timeout":null, "max_lifetime":1}),
+            json!({"url":url, "native_driver":native_driver, "max_connections":1, "idle_timeout":null, "max_lifetime":1}),
             directory.path(),
         )?;
         let idle_pid = idle
@@ -280,25 +271,39 @@ async fn mysql_pool_replaces_expired_connections() -> DatabaseResult<()> {
         return Ok(());
     };
     let directory = tempfile::tempdir().unwrap();
+    for native_driver in [false, true] {
+        mysql_pool_lifetime(&url, directory.path(), native_driver).await?;
+    }
+    Ok(())
+}
+
+async fn mysql_pool_lifetime(
+    url: &str,
+    directory: &std::path::Path,
+    native_driver: bool,
+) -> DatabaseResult<()> {
     let idle = lifetime_connection(
-        json!({"url":url, "max_connections":1, "idle_timeout":1, "max_lifetime":null,"native_driver":false}),
-        directory.path(),
+        json!({"url":url, "max_connections":1, "idle_timeout":1, "max_lifetime":null,"native_driver":native_driver}),
+        directory,
     )?;
-    let mut lifetime_url = url::Url::parse(&url).unwrap();
+    let mut lifetime_url = url::Url::parse(url).unwrap();
     lifetime_url
         .query_pairs_mut()
         .append_pair("max_lifetime", "1");
     let lifetime = lifetime_connection(
-        json!({"url":lifetime_url.as_str(), "max_connections":1, "idle_timeout":null,"native_driver":false}),
-        directory.path(),
+        json!({"url":lifetime_url.as_str(), "max_connections":1, "idle_timeout":null,"native_driver":native_driver}),
+        directory,
     )?;
     let idle_id = idle
         .query("select connection_id()")
         .scalar::<i64>()
         .await?
         .unwrap();
-    let idle_pool = idle.typed::<sqlx::MySql>()?.native_pool().await?;
-    await_idle(|| idle_pool.num_idle()).await;
+    if !native_driver {
+        let idle_pool = idle.typed::<sqlx::MySql>()?.native_pool().await?;
+        await_idle(|| idle_pool.num_idle()).await;
+    }
+    let observer = lifetime_connection(json!({"url":url}), directory)?;
     let mut lease = lifetime.begin_transaction().await?;
     let active_id = lease
         .query("select connection_id()")
@@ -307,12 +312,20 @@ async fn mysql_pool_replaces_expired_connections() -> DatabaseResult<()> {
         .unwrap();
     tokio::time::sleep(Duration::from_millis(1600)).await;
     tokio::time::timeout(Duration::from_secs(5), async {
-        while idle_pool.num_idle() > 0 {
+        loop {
+            let sessions = observer
+                .query("select count(*) from information_schema.processlist where id = ?")
+                .bind(idle_id)
+                .scalar::<i64>()
+                .await?;
+            if sessions == Some(0) {
+                return Ok::<(), DatabaseError>(());
+            }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })
     .await
-    .expect("MySQL 连接池仍持有已过期的空闲连接");
+    .expect("MySQL 服务端仍持有已过期的空闲连接")?;
     assert_eq!(
         lease
             .query("select connection_id()")
@@ -469,13 +482,7 @@ async fn observe_initialization_timeout(
         "服务器未进入初始化语句，查询结果 {result:?}"
     );
     observed.unwrap()?;
-    assert!(matches!(
-        result,
-        Err(DatabaseError::Driver {
-            source: sqlx::Error::PoolTimedOut,
-            ..
-        })
-    ));
+    assert!(result.is_err_and(|error| is_pool_timeout(&error)));
     assert!(started.elapsed() < Duration::from_secs(4));
     Ok(())
 }
@@ -609,16 +616,13 @@ async fn sqlite_initialization_runs_in_configuration_order() -> DatabaseResult<(
         .query("update init_probe set id = 12")
         .statement()
         .await?;
-    assert!(matches!(
+    assert!(
         initialized
             .query("select id from init_probe")
             .scalar::<i64>()
-            .await,
-        Err(DatabaseError::Driver {
-            source: sqlx::Error::PoolTimedOut,
-            ..
-        })
-    ));
+            .await
+            .is_err_and(|error| is_pool_timeout(&error))
+    );
     tokio::time::sleep(Duration::from_millis(425)).await;
     first.commit().await?;
     assert_eq!(
@@ -638,6 +642,16 @@ async fn sqlite_initialization_runs_in_configuration_order() -> DatabaseResult<(
         ));
     }
     Ok(())
+}
+
+fn is_pool_timeout(error: &DatabaseError) -> bool {
+    matches!(
+        error.original(),
+        DatabaseError::Driver {
+            source: sqlx::Error::PoolTimedOut,
+            ..
+        }
+    )
 }
 
 fn sqlite_native_driver() -> bool {

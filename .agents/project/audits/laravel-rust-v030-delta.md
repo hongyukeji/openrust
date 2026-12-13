@@ -1124,6 +1124,14 @@ WSL2 Linux x86_64 使用 Rust 1.95.0 执行 `cargo test --locked --offline -p op
 
 实现提交 `45a81e9f2f12ae4ab6b7f464e8acc5afc0013e04` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
 
+### 原生连接池的挂起时间计算
+
+以 OpenRust `3878ec7456dcdac861f416fd83f491d2355fe0c6` 为基点，将 PostgreSQL 已有的系统时钟和单调时钟计算用于原生 MySQL、MariaDB 和文件型 SQLite 的连接获取及后台回收。单调时钟停走时计入系统时钟经过的时间，校时回拨时继续由单调时钟推进时限。活动事务持有租约直到结束，内存 SQLite 保留会话。旧 `origin/v0.x` 没有可复用的原生数据库双时钟。 [固定上游挂起修复](https://github.com/laravel/rust-framework/commit/7905307e996532e1b2733238c35c08cbc5020a34)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_pool_health --no-run`，随后 14 次定向测试通过。Docker PostgreSQL 18.7、MySQL 8.4.13、MariaDB 11.8.10 分别通过原生与 SQLx 的连接回收、活动事务和初始化超时检验。服务端活动会话查询验证了后台回收。SQLite 两种驱动分别通过四项回归，包括纯内存会话保留和文件库连接更换。从生产源码提取的两项双时钟模拟覆盖停走、阈值边界与回拨。三语文档构建及两个部署路径的六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/native-pool-clock-v030-`。
+
+锁定的 SQLx 0.9.0 驱动池在内部使用单调时钟保存连接创建时间及闲置起点。SQLx 的挂起补偿及实际主机挂起与唤醒保留为独立验收项。
+
 ### 会话初始化期限
 
 以 `225df2e48ec6489793e60bee553a65896d363b34` 为修改基准，对照 v0.3.0 `ConnectionConfig::initialize` 和 `5b215fcf` 的统一期限。OpenRust 的 PostgreSQL、MySQL、MariaDB 和 SQLite 连接可用 `init_sql` 配置有序的可信 SQL。SQLx 在 `after_connect` 内执行，原生 PostgreSQL 的获取任务在建立会话后执行。两条路径均在既有 `acquire_timeout` 内完成初始化后才交付连接。测试库所有权检查和 MySQL 默认会话模式先于自定义语句执行。

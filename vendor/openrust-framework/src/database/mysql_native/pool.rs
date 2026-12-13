@@ -1,6 +1,6 @@
 use std::{
     sync::{Arc, Mutex, Once, Weak},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use mysql_async::{Conn, Opts, prelude::Queryable as _};
@@ -10,7 +10,7 @@ use super::{connect, error};
 use crate::database::{
     DatabaseError, DatabaseResult,
     connection::TransactionCommand,
-    connection_pools::{CHECKOUT_PING_TIMEOUT, PoolLifetime},
+    connection_pools::{CHECKOUT_PING_TIMEOUT, PoolLifetime, PoolTime},
     test_mysql::MySqlTestOwner,
 };
 
@@ -31,22 +31,17 @@ struct PoolState {
 
 struct Session {
     connection: Conn,
-    created_at: Instant,
+    created_at: PoolTime,
 }
 
 struct Idle {
     session: Session,
-    idle_since: Instant,
+    idle_since: PoolTime,
 }
 
 impl Idle {
-    fn expired(&self, now: Instant, lifetime: PoolLifetime) -> bool {
-        lifetime
-            .idle_timeout
-            .is_some_and(|limit| now.duration_since(self.idle_since) >= limit)
-            || lifetime
-                .max_lifetime
-                .is_some_and(|limit| now.duration_since(self.session.created_at) >= limit)
+    fn expired(&self, now: PoolTime, lifetime: PoolLifetime) -> bool {
+        lifetime.expired(now, self.idle_since, self.session.created_at)
     }
 }
 
@@ -144,10 +139,10 @@ impl Pool {
                     }
                     break Session {
                         connection,
-                        created_at: Instant::now(),
+                        created_at: PoolTime::now(),
                     };
                 };
-                if !idle.expired(Instant::now(), self.0.lifetime)
+                if !idle.expired(PoolTime::now(), self.0.lifetime)
                     && tokio::time::timeout(CHECKOUT_PING_TIMEOUT, idle.session.connection.ping())
                         .await
                         .is_ok_and(|result| result.is_ok())
@@ -181,7 +176,7 @@ async fn reap_idle(pool: Weak<PoolState>, interval: Duration) {
         if pool.permits.is_closed() {
             break;
         }
-        let now = Instant::now();
+        let now = PoolTime::now();
         pool.idle
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -216,7 +211,7 @@ impl Drop for Lease {
         {
             idle.push(Idle {
                 session,
-                idle_since: Instant::now(),
+                idle_since: PoolTime::now(),
             });
         }
     }

@@ -2,7 +2,7 @@ use std::{
     collections::BTreeSet,
     path::PathBuf,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant, SystemTime},
 };
 
 use tokio::sync::OnceCell;
@@ -20,6 +20,38 @@ pub(super) const CHECKOUT_PING_TIMEOUT: Duration = Duration::from_secs(5);
 pub(super) struct PoolLifetime {
     pub(super) idle_timeout: Option<Duration>,
     pub(super) max_lifetime: Option<Duration>,
+}
+
+impl PoolLifetime {
+    pub(super) fn expired(self, now: PoolTime, idle_since: PoolTime, created_at: PoolTime) -> bool {
+        self.idle_timeout
+            .is_some_and(|limit| now.elapsed_since(idle_since) >= limit)
+            || self
+                .max_lifetime
+                .is_some_and(|limit| now.elapsed_since(created_at) >= limit)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct PoolTime {
+    monotonic: Instant,
+    wall: SystemTime,
+}
+
+impl PoolTime {
+    pub(super) fn now() -> Self {
+        Self {
+            monotonic: Instant::now(),
+            wall: SystemTime::now(),
+        }
+    }
+
+    pub(super) fn elapsed_since(self, since: Self) -> Duration {
+        // 单调时钟可能在挂起期间暂停。校时回拨时使用单调时钟。
+        self.monotonic
+            .saturating_duration_since(since.monotonic)
+            .max(self.wall.duration_since(since.wall).unwrap_or_default())
+    }
 }
 
 pub(super) async fn ping_sqlx_connection<DB: sqlx::Database>(

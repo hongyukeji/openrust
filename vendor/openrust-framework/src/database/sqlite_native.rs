@@ -17,7 +17,7 @@ use tokio::sync::{OwnedRwLockReadGuard, OwnedSemaphorePermit, RwLock, Semaphore,
 use super::{
     DatabaseError, DatabaseResult, Row, Value,
     connection::{StatementResult, TransactionCommand},
-    connection_pools::PoolLifetime,
+    connection_pools::{PoolLifetime, PoolTime},
 };
 
 pub(super) struct Options {
@@ -43,18 +43,13 @@ struct PoolState {
 }
 
 struct Idle {
-    since: Instant,
+    since: PoolTime,
     session: Session,
 }
 
 impl Idle {
     fn expired(&self, lifetime: PoolLifetime) -> bool {
-        lifetime
-            .idle_timeout
-            .is_some_and(|limit| self.since.elapsed() >= limit)
-            || lifetime
-                .max_lifetime
-                .is_some_and(|limit| self.session.created.elapsed() >= limit)
+        lifetime.expired(PoolTime::now(), self.since, self.session.created)
     }
 }
 
@@ -64,7 +59,7 @@ struct Session {
     jobs: mpsc::UnboundedSender<Job>,
     interrupt: Arc<InterruptHandle>,
     autocommit: Arc<AtomicBool>,
-    created: Instant,
+    created: PoolTime,
 }
 
 impl Session {
@@ -101,7 +96,7 @@ impl Session {
             jobs,
             interrupt: Arc::new(interrupt),
             autocommit,
-            created: Instant::now(),
+            created: PoolTime::now(),
         })
     }
 }
@@ -181,7 +176,7 @@ impl Pool {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if !self.0.permits.is_closed() && !session.jobs.is_closed() {
             idle.push(Idle {
-                since: Instant::now(),
+                since: PoolTime::now(),
                 session,
             });
         }
