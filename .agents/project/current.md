@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，根应用二进制已用 12 个真实 TCP 请求复核六种方法的 Web 和 API 缺页行为，API 缺页保持 JSON 且未设置会话 Cookie。 [骨架后备验收](audits/laravel-rust-v030-delta.md#后备路由和-api-错误)
+
 2026-12-13，出站 TLS 默认优先混合密钥交换。实际 HTTPS 验证混合组和经典回退，PostgreSQL、MySQL、Redis 和 gRPC 定向验收通过。 [出站 TLS 验收](audits/laravel-rust-v030-delta.md#出站-tls-密钥交换)
 
 2026-12-13，默认生产主机和 Laravel Cloud 转发主机策略已通过真实 TCP、骨架与中间件回归。三语升级指南已记录 `APP_URL` 及健康探针的配置影响。 [默认主机验收](audits/laravel-rust-v030-delta.md#laravel-cloud-默认主机策略)

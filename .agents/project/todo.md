@@ -73,6 +73,7 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **精确数字的自定义 Serde 字段诊断**。真实 HTTP 验证 `deserialize_with` 在正常解码、预验证和恢复诊断中保留数字原文。 [验收记录](audits/laravel-rust-v030-delta.md#自定义-serde-解码的精确数字)
 - [x] **路径和片段的百分号编码**。真实 HTTP 验证路径通配匹配、两种重定向入口及 CORS 和 CSRF 路径配置。 [验收记录](audits/laravel-rust-v030-delta.md#路径和片段的百分号编码)
 - [x] **CORS 预检契约**。单条来源名单、带凭据暴露头、预检状态、允许头和缓存区分通过框架与骨架 TCP 及三语验收。发布后普通 `OPTIONS` 的 `Allow` 格式复用同一真实 TCP 验收。 [验收记录](audits/laravel-rust-v030-delta.md#cors-预检响应)
+- [x] **骨架缺页默认响应**。根应用二进制实测六种方法的 API 和 Web 缺页，API 默认 JSON 404 且未设置会话 Cookie。 [验收记录](audits/laravel-rust-v030-delta.md#后备路由和-api-错误)
 - [x] **应用默认主机与 Laravel Cloud 转发策略**。真实 TCP 验收生产域名、Cloud 默认行为及显式配置优先级。托管环境实机归 REL-V01。 [验收记录](audits/laravel-rust-v030-delta.md#laravel-cloud-默认主机策略)
 - [x] **出站 TLS 密钥交换**。实际 HTTPS 协商混合组及经典回退，PostgreSQL、MySQL、Redis 和 gRPC 定向验收通过。托管 AWS、SQL Server 和最终制品归发布复验。 [验收记录](audits/laravel-rust-v030-delta.md#出站-tls-密钥交换)
 - [x] **HTTP 接收连接的 TCP_NODELAY**。普通服务和维护预渲染实测套接字设置、HTTP 响应及关停回归。 [验收记录](audits/laravel-rust-v030-delta.md#http-接收连接的-tcp_nodelay)

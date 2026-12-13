@@ -114,6 +114,8 @@ WSL2 Linux x86_64 与 Rust 1.95.0 执行 `cargo test --locked --offline -p openr
 
 同平台执行 `cargo test --locked --offline -p openrust-framework -p openrust --features inertia,sanctum --test api_prefix_boundary --test inertia_errors --test route_catalog_lifecycle --test starter_testing -j 2`，17 项通过。根应用复验 Inertia 的缺页、共享会话状态和错误组件。最终平台随 REL-V01 复验。
 
+复核骨架 `af5a71e6`。固定 v0.3.0 骨架已由框架接管 API 默认后备和 Web 的方法分流。OpenRust 在 `490d0d561` 的默认根应用实际二进制上通过 12 个 TCP 请求。`GET`、`HEAD`、`POST`、`PUT`、`PATCH`、`DELETE` 请求未知 API 和 Web 路径均为 404。API 在 `Accept: text/html` 下仍返回 JSON 媒体类型，且未设置会话 Cookie。HEAD 正文为空，Web 缺页保持 HTML。复用上述 Inertia 和三语验收。日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/skeleton-default-fallback-af5a71e6.log`。 [固定骨架差异](https://github.com/laravel/rust/commit/af5a71e6cc376e17101377af2498388d3012c1b6)
+
 ### 会话记录缺失时轮换 ID
 
 基于 `b55ee690d` 及本批实现，HTTP 的 `StartSession` 只尝试恢复格式有效的来访 ID。存储返回缺失时生成新的随机 ID 并按新会话保存。有效空会话保留原 ID，驱动读取失败沿用错误响应。恢复尝试在来访 ID 的会话锁内读取，保留并发保存与失效的行为。Cookie 驱动缺失、篡改或过期的载荷也会使指针换成新 ID。Null 驱动总是启动新会话。独立 `Store::start` 沿用显式 ID 的加载契约。 [固定框架差异](https://github.com/laravel/rust-framework/commit/8ce69635d22eb8f60131923089b6b7aa475aec03)
@@ -1496,7 +1498,7 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
 | --- | --- | --- | --- |
-| [`af5a71e6`](https://github.com/laravel/rust/commit/af5a71e6cc376e17101377af2498388d3012c1b6) | Return 404 for missing routes instead of 419 (#96) | 待核对 |  |
+| [`af5a71e6`](https://github.com/laravel/rust/commit/af5a71e6cc376e17101377af2498388d3012c1b6) | Return 404 for missing routes instead of 419 (#96) | 已等价，根应用真实 TCP 已验收 | [后备路由和 API 错误](#后备路由和-api-错误)。 |
 | [`d70ae467`](https://github.com/laravel/rust/commit/d70ae46776432c30e4933d9b2eb38ae992a4cd23) | database id's should be an unsigned integer (#129) | 三库定向已验收 | [应用骨架用户主键](#应用骨架用户主键)。 |
 | [`5cddf480`](https://github.com/laravel/rust/commit/5cddf480e045acc91d794481633e6a6551145753) | Check out text files with LF line endings (#126) | Windows Git 已验收 | [骨架检出与本地文件忽略](#骨架检出与本地文件忽略)。 |
 | [`5e34c44c`](https://github.com/laravel/rust/commit/5e34c44c443fd4ffd2e69c4d0d56fe7ba090961b) | Fix latest call in agent skill example (#125) | 待核对 |  |
