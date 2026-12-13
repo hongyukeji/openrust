@@ -123,9 +123,15 @@ fn configured_factory(
         ),
         None => compiled_default.to_owned(),
     };
-    Ok(Factory::new(FileViewFinder::new(paths), compiled)
-        .with_embedded_namespace("errors", super::error_pages::VIEWS)
-        .with_embedded_namespace("pagination", crate::pagination::VIEWS)
-        .with_embedded_namespace("notifications", crate::notifications::messages::VIEWS)
-        .with_embedded_namespace("auth", crate::auth::native_email_verification::VIEWS))
+    let debug = config
+        .get("app.debug")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false);
+    Ok(
+        Factory::new(FileViewFinder::new(paths).with_debug(debug), compiled)
+            .with_embedded_namespace("errors", super::error_pages::VIEWS)
+            .with_embedded_namespace("pagination", crate::pagination::VIEWS)
+            .with_embedded_namespace("notifications", crate::notifications::messages::VIEWS)
+            .with_embedded_namespace("auth", crate::auth::native_email_verification::VIEWS),
+    )
 }

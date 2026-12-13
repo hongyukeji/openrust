@@ -78,6 +78,12 @@ builder.with_views(|views, config| {
 
 The namespace resolves `reports::summary` under `resources/reports`, relative to the application root. With the `minijinja` feature enabled, use `views.minijinja(|env| { ... })` to add filters and functions. Provider configuration runs before application configuration.
 
+### Custom engines and embedded views {#custom-engines-embedded-views}
+
+Implement `openrust::view::Engine` and register it with `views.engine("md", Markdown)` inside `with_views` or `registrar.views()`. Read the template with `template.source()?` and return `Html`. For views without an explicit extension, the finder tries registered extensions in reverse registration order. Use a path such as `reports::monthly/summary.md` to select a specific extension.
+
+Use `views.namespace("reports", openrust::embed!("resources/reports"))` to bundle the directory with the binary. Files in `resources/views/vendor/reports` take precedence. With application debug mode enabled and the original directory present, the app reads it live. With MiniJinja enabled, embedded HTML supports named includes within the namespace.
+
 ## View Composers
 
 Register a composer in the service provider's `boot` method. It runs immediately before the matching view renders. The name can contain a `*` wildcard. Use `View::creator` when the callback should run as the view is created.

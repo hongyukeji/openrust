@@ -2,8 +2,7 @@ use std::path::{Path, PathBuf};
 
 use super::{CompilerEngine, FileEngine};
 use crate::view::{
-    ViewData, ViewError, ViewResult, compilers::BladeCompiler, file_view_finder::ViewSource,
-    rendering::RenderContext,
+    ViewData, ViewError, ViewFile, ViewResult, compilers::BladeCompiler, rendering::RenderContext,
 };
 
 /// Resolves the file and Blade engines used by the view factory.
@@ -41,14 +40,14 @@ pub enum Engine<'a> {
 impl Engine<'_> {
     pub(in crate::view) fn render(
         &self,
-        source: ViewSource,
+        source: ViewFile,
         data: &ViewData,
         context: &mut RenderContext<'_>,
     ) -> ViewResult<String> {
         match self {
-            Self::File(engine) => engine.get(&source.root, &source.resolved),
+            Self::File(_) => source.contents().map(std::borrow::Cow::into_owned),
             Self::Blade(engine) => {
-                let content = FileEngine.get(&source.root, &source.resolved)?;
+                let content = source.contents()?;
                 engine.render_with(&source.path, &content, data, context)
             }
         }

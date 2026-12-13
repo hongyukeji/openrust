@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，自定义视图引擎和 `embed!` 命名空间已通过两种 MiniJinja feature 组合、真实 HTTP 及三语验收。继续核对 Template 的分层数据、会话、邮件与诊断，以及延迟 Provider 优先级。 [视图引擎与嵌入验收](audits/00-02/lr-02-routing.md#自定义视图引擎与嵌入命名空间)
+
 2026-12-13，`with_views` 与 `Registrar::views()` 的共享数据、目录和 MiniJinja 配置已通过两种 feature 组合的 HTTP 内核与三语验收。自定义引擎、嵌入命名空间和延迟 Provider 优先级继续核对。 [视图配置验收](audits/00-02/lr-02-routing.md#应用与套件的视图配置)
 
 2026-12-13，自建 Axum 在应用启动失败时，已配置探活的 GET／HEAD 返回 503。真实 TCP 及三语文档复验通过。 [Axum 探活验收](audits/00-02/lr-01-macos-skeleton.md#axum-探活的启动失败响应)

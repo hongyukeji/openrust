@@ -16,12 +16,12 @@ use crate::{
 };
 
 use super::{
-    Component, ComponentOutput, FileViewFinder, FragmentSelection, View, ViewBinding, ViewData,
-    ViewError, ViewFinder, ViewResult, ViewValue,
+    Component, ComponentOutput, Engine, FileViewFinder, FragmentSelection, Template, View,
+    ViewBinding, ViewData, ViewError, ViewFile, ViewFinder, ViewResult, ViewValue,
     compilers::BladeCompiler,
     component::ResolvedComponent,
     engines::EngineResolver,
-    file_view_finder::{ViewSource, relative_name, valid_segment},
+    file_view_finder::{relative_name, valid_segment},
     rendering::{RenderContext, render_error},
 };
 
@@ -44,7 +44,7 @@ struct SharedViewEntry {
 }
 
 enum ResolvedSource<'a> {
-    File(ViewSource),
+    File(ViewFile),
     Embedded { name: &'a str, source: &'static str },
 }
 
@@ -56,6 +56,7 @@ type ViewService = Arc<dyn Fn() -> ViewResult<ViewValue> + Send + Sync>;
 #[derive(Default)]
 struct ViewEvents {
     shared: ViewData,
+    engines: HashMap<String, Arc<dyn Engine>>,
     #[cfg(feature = "minijinja")]
     minijinja: Vec<super::jinja::Configure>,
     creators: Vec<(String, ViewCallback)>,
@@ -267,6 +268,17 @@ impl Factory {
 
     pub(super) fn share_globally(&self, data: ViewData) {
         self.events.write().unwrap().shared.extend(data);
+    }
+
+    pub(super) fn register_engine(
+        &self,
+        extension: &str,
+        engine: Arc<dyn Engine>,
+    ) -> ViewResult<()> {
+        let mut events = self.events.write().unwrap();
+        self.finder.register_extension(extension)?;
+        events.engines.insert(extension.to_owned(), engine);
+        Ok(())
     }
 
     #[cfg(feature = "minijinja")]
@@ -566,6 +578,7 @@ impl Factory {
                     let full = self.render_pass(
                         view,
                         &mut render,
+                        Some(&name),
                         details
                             .as_deref_mut()
                             .map(|details| &mut details.source_path),
@@ -585,6 +598,7 @@ impl Factory {
                 self.render_pass(
                     view,
                     context,
+                    None,
                     details.map(|details| &mut details.source_path),
                 )?;
                 Ok(context.all_fragments())
@@ -592,6 +606,7 @@ impl Factory {
             None => self.render_pass(
                 view,
                 context,
+                None,
                 details.map(|details| &mut details.source_path),
             ),
         }
@@ -601,6 +616,7 @@ impl Factory {
         &self,
         view: &mut View,
         context: &mut RenderContext<'_>,
+        block: Option<&str>,
         source_path: Option<&mut PathBuf>,
     ) -> ViewResult<String> {
         let mut data = self.prepare_view(view)?;
@@ -616,7 +632,7 @@ impl Factory {
                 ResolvedSource::Embedded { name, .. } => *path = Path::new("embedded").join(name),
             }
         }
-        self.render_contents(source, &data, context)
+        self.render_contents(&view.name, source, &data, block, context)
     }
 
     fn prepare_view(&self, view: &mut View) -> ViewResult<ViewData> {
@@ -643,8 +659,10 @@ impl Factory {
 
     fn render_contents(
         &self,
+        name: &str,
         source: ResolvedSource<'_>,
         data: &ViewData,
+        block: Option<&str>,
         context: &mut RenderContext<'_>,
     ) -> ViewResult<String> {
         let source = match source {
@@ -658,13 +676,38 @@ impl Factory {
                 );
             }
         };
+        let custom = self
+            .events
+            .read()
+            .unwrap()
+            .engines
+            .get(&source.extension)
+            .cloned();
+        if let Some(engine) = custom {
+            let data = data
+                .iter()
+                .map(|(key, value)| value.to_json().map(|value| (key.clone(), value)))
+                .collect::<Result<_, _>>()
+                .map_err(|error| ViewError::RenderFailed(Box::new(error)))?;
+            let template = Template {
+                name,
+                file: &source,
+                data,
+                block,
+                finder: &self.finder,
+                debug: self.finder.debug(),
+            };
+            return engine
+                .render(&template)
+                .map(super::Html::into_string)
+                .map_err(|error| ViewError::RenderFailed(error.into()));
+        }
         #[cfg(feature = "minijinja")]
-        if !is_blade_path(&source.path) && source.path.extension().is_some_and(|ext| ext == "html")
-        {
+        if source.extension == "html" {
             let config = self.events.read().unwrap().minijinja.clone();
             return super::jinja::render(&source, data, Arc::clone(&self.finder), &config);
         }
-        let engine = if is_blade_path(&source.path) {
+        let engine = if source.extension == "blade.html" {
             "blade"
         } else {
             "file"

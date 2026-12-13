@@ -13,20 +13,17 @@ use crate::{
     url::Params,
 };
 
-use super::{
-    FileViewFinder, ViewData, ViewError, ViewResult, engines::FileEngine,
-    file_view_finder::ViewSource,
-};
+use super::{FileViewFinder, ViewData, ViewError, ViewFile, ViewResult};
 
 pub(super) type Configure = Arc<dyn Fn(&mut Environment<'static>) + Send + Sync>;
 
 pub(super) fn render(
-    source: &ViewSource,
+    source: &ViewFile,
     data: &ViewData,
     finder: Arc<FileViewFinder>,
     config: &[Configure],
 ) -> ViewResult<String> {
-    let content = FileEngine.get(&source.root, &source.resolved)?;
+    let content = source.contents()?;
     let mut environment = Environment::new();
     environment.set_auto_escape_callback(|_| AutoEscape::Html);
     environment.set_undefined_behavior(UndefinedBehavior::SemiStrict);
@@ -44,10 +41,10 @@ pub(super) fn render(
         }
         minijinja::escape_formatter(output, state, value)
     });
-    environment.set_loader(move |name| match finder.html_source(name) {
-        Ok(source) => FileEngine
-            .get(&source.root, &source.resolved)
-            .map(Some)
+    environment.set_loader(move |name| match finder.find_with(name, &["html"]) {
+        Ok(source) => source
+            .contents()
+            .map(|content| Some(content.into_owned()))
             .map_err(|error| template_error(format!("无法读取模板 `{name}`。")).with_source(error)),
         Err(ViewError::NotFound) => Ok(None),
         Err(error) => Err(Error::new(

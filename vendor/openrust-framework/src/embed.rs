@@ -33,6 +33,10 @@ impl Embedded {
         self.files.iter().copied()
     }
 
+    pub(crate) fn directory(&self) -> &Path {
+        Path::new(self.directory)
+    }
+
     pub(crate) fn read(&self, path: &str, debug: bool) -> Option<Cow<'static, [u8]>> {
         if !plain_path(path) {
             return None;

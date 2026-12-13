@@ -78,6 +78,12 @@ builder.with_views(|views, config| {
 
 命名空间会从应用根目录下的 `resources/reports` 查找 `reports::summary`。启用 `minijinja` feature 时，可以用 `views.minijinja(|env| { ... })` 添加过滤器和函数。应用配置在 Provider 配置之后执行。
 
+### 自定义引擎与嵌入视图 {#custom-engines-embedded-views}
+
+实现 `openrust::view::Engine`，并在 `with_views` 或 `registrar.views()` 中调用 `views.engine("md", Markdown)`。使用 `template.source()?` 读取模板并返回 `Html`。视图名称省略扩展名时，查找器按注册顺序的倒序尝试。使用 `reports::monthly/summary.md` 这样的路径指定扩展名。
+
+使用 `views.namespace("reports", openrust::embed!("resources/reports"))` 将目录编译进二进制文件。`resources/views/vendor/reports` 中的文件优先。应用启用调试模式且原目录存在时，实时读取原目录。启用 MiniJinja 时，嵌入的 HTML 可以按命名空间名称引用其他模板。
+
 ## 视图组合器
 
 在服务提供者的 `boot` 方法中注册组合器。它会在匹配的视图渲染前执行，视图名称可使用 `*` 通配符。需要在创建视图时执行回调，可以使用 `View::creator`。

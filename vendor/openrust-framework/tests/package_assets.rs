@@ -6,14 +6,161 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     prelude::*,
     url::vendor_asset,
+    view::{Engine, Html, Template},
 };
 use serde_json::{Value, json};
 use tokio::{net::TcpListener, task::JoinHandle};
 
 const BASE: Embedded = openrust::embed!("tests/fixtures/package_assets/base");
 const REPLACEMENT: Embedded = openrust::embed!("tests/fixtures/package_assets/replacement");
+const REPORTS: Embedded = openrust::embed!("tests/fixtures/view_engines");
 const CSS: &str = "body { color: navy; }\n";
 const UPDATED_CSS: &str = "body { color: teal; }\n";
+
+struct TextEngine(&'static str);
+
+impl Engine for TextEngine {
+    fn render(&self, template: &Template<'_>) -> openrust::Result<Html> {
+        if template.block().is_some() {
+            return Err(openrust::abort_with(500, "此引擎不支持模板块"));
+        }
+        let label = template.data()["label"].as_str().unwrap().to_owned();
+        let source = template.source()?.replace("{label}", &label);
+        Ok(Html::raw(format!(
+            "{} {} {}",
+            self.0,
+            template.extension(),
+            source
+        )))
+    }
+}
+
+#[tokio::test]
+async fn embedded_namespaces_and_custom_engines_render_over_real_http() {
+    let root = tempfile::tempdir().unwrap();
+    let overrides = root.path().join("resources/views/vendor/reports");
+    fs::create_dir_all(&overrides).unwrap();
+    fs::write(
+        overrides.join("welcome.blade.html"),
+        "<em>{{ $label }}</em>",
+    )
+    .unwrap();
+    let app = Application::configure(root.path().to_owned())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                json!({"debug": false, "env": "testing", "locale": "en"}),
+            )]
+            .into())
+        })
+        .with_services(|registrar| {
+            registrar.views().engine("note", TextEngine("provider"));
+        })
+        .with_views(|views, _| {
+            views
+                .namespace("reports", REPORTS)
+                .share("label", "global")
+                .engine("txt", TextEngine("standard"))
+                .engine(".note", TextEngine("application"));
+        })
+        .with_routing(Routing::default().routes(|router: &mut Router| {
+            router.get("/preferred", || view("reports::nested.summary", ()))?;
+            router.get("/explicit", || {
+                view("reports::nested/summary.txt", ()).with("label", "local")
+            })?;
+            router.get("/override", || view("reports::welcome", ()))?;
+            router.get("/jinja", || view("reports::jinja", ()))?;
+            router.get("/fragment", || {
+                view("reports::nested.summary", ()).fragment("unsupported")
+            })?;
+            Ok(())
+        }))
+        .create()
+        .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server =
+        tokio::spawn(async move { axum::serve(listener, app.into_router()).await.unwrap() });
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .build()
+        .unwrap();
+    for (path, expected) in [
+        ("/preferred", "application note compiled global"),
+        ("/explicit", "standard txt plain local"),
+        ("/override", "<em>global</em>"),
+        (
+            "/jinja",
+            if cfg!(feature = "minijinja") {
+                "embedded-part"
+            } else {
+                "{% include"
+            },
+        ),
+    ] {
+        let response = client
+            .get(format!("http://{address}{path}"))
+            .send()
+            .await
+            .unwrap();
+        let status = response.status();
+        let rendered = response.text().await.unwrap();
+        assert_eq!(status, StatusCode::OK, "{path}: {rendered}");
+        assert!(rendered.contains(expected), "{path}: {rendered}");
+    }
+    let response = client
+        .get(format!("http://{address}/fragment"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn debug_namespace_uses_live_files_until_its_source_directory_disappears() {
+    let source = tempfile::tempdir().unwrap();
+    let directory = source.path().join("package");
+    fs::create_dir(&directory).unwrap();
+    let template = directory.join("status.blade.html");
+    fs::write(&template, "on disk").unwrap();
+    let pathname = directory.to_str().unwrap().to_owned().leak();
+    let embedded = Embedded::__new(pathname, &[("status.blade.html", b"embedded")]);
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder
+            .registered(|app| {
+                use openrust::contracts::foundation::Application as _;
+                app.config()?.set("app.debug", true.into())?;
+                Ok(())
+            })
+            .with_views(move |views, _| {
+                views.namespace("reports", embedded);
+            })
+            .with_routing(Routing::default().routes(|router: &mut Router| {
+                router.get("/status", || view("reports::status", ()))?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.get("/status")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("on disk");
+    fs::write(&template, "edited").unwrap();
+    app.get("/status")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("edited");
+    fs::rename(directory, source.path().join("offline")).unwrap();
+    app.get("/status")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("embedded");
+}
 
 async fn start(root: &Path, routing: Routing) -> (reqwest::Client, String, JoinHandle<()>) {
     let app = Application::configure(root.to_path_buf())

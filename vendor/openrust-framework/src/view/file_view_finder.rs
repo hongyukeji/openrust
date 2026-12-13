@@ -1,30 +1,113 @@
 use std::{
+    borrow::Cow,
     collections::HashMap,
+    ffi::OsStr,
     io,
     path::{Path, PathBuf},
     sync::RwLock,
 };
 
 use super::{ViewError, ViewFinder, ViewResult};
+use crate::embed::Embedded;
 
 /// Resolves file names through ordered application roots and namespace hints.
 pub struct FileViewFinder {
     paths: Vec<PathBuf>,
-    hints: RwLock<HashMap<String, Vec<PathBuf>>>,
-    extensions: Vec<String>,
+    hints: RwLock<HashMap<String, Namespace>>,
+    extensions: RwLock<Vec<String>>,
     resolved: RwLock<HashMap<String, ViewLocation>>,
+    debug: bool,
+}
+
+#[derive(Default)]
+struct Namespace {
+    directories: Vec<PathBuf>,
+    embedded: Option<Embedded>,
+}
+
+/// 命名空间使用的目录或编译嵌入的文件。
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum ViewSource {
+    Directory(PathBuf),
+    Embedded(Embedded),
+}
+
+impl From<Embedded> for ViewSource {
+    fn from(files: Embedded) -> Self {
+        Self::Embedded(files)
+    }
+}
+
+impl From<PathBuf> for ViewSource {
+    fn from(path: PathBuf) -> Self {
+        Self::Directory(path)
+    }
+}
+
+impl From<String> for ViewSource {
+    fn from(path: String) -> Self {
+        Self::Directory(path.into())
+    }
+}
+
+impl<T: AsRef<OsStr> + ?Sized> From<&T> for ViewSource {
+    fn from(path: &T) -> Self {
+        Self::Directory(path.into())
+    }
 }
 
 #[derive(Clone)]
 struct ViewLocation {
     root: PathBuf,
     candidate: PathBuf,
+    extension: String,
 }
 
-pub(super) struct ViewSource {
-    pub(super) path: PathBuf,
-    pub(super) root: PathBuf,
-    pub(super) resolved: PathBuf,
+/// 查找到的模板文件及选择渲染引擎的扩展名。
+#[derive(Debug)]
+pub struct ViewFile {
+    pub path: PathBuf,
+    pub extension: String,
+    contents: Contents,
+}
+
+#[derive(Debug)]
+enum Contents {
+    Disk { root: PathBuf, resolved: PathBuf },
+    Embedded(&'static [u8]),
+}
+
+impl ViewFile {
+    fn disk(location: ViewLocation, resolved: PathBuf) -> Self {
+        Self {
+            path: location.candidate,
+            extension: location.extension,
+            contents: Contents::Disk {
+                root: location.root,
+                resolved,
+            },
+        }
+    }
+
+    pub fn contents(&self) -> ViewResult<Cow<'static, str>> {
+        match &self.contents {
+            Contents::Disk { root, resolved } => super::engines::FileEngine
+                .get(root, resolved)
+                .map(Cow::Owned),
+            Contents::Embedded(bytes) => {
+                std::str::from_utf8(bytes)
+                    .map(Cow::Borrowed)
+                    .map_err(|error| {
+                        ViewError::ReadFailed(io::Error::new(io::ErrorKind::InvalidData, error))
+                    })
+            }
+        }
+    }
+
+    pub const fn is_embedded(&self) -> bool {
+        matches!(self.contents, Contents::Embedded(_))
+    }
 }
 
 impl FileViewFinder {
@@ -32,24 +115,40 @@ impl FileViewFinder {
         Self {
             paths: paths.into_iter().collect(),
             hints: RwLock::default(),
-            extensions: vec![String::from("html")],
+            extensions: RwLock::new(vec![String::from("html")]),
             resolved: RwLock::default(),
+            debug: false,
         }
     }
 
-    fn find_in_paths<'a>(
-        name: &Path,
+    pub(super) fn with_debug(mut self, debug: bool) -> Self {
+        self.debug = debug;
+        self
+    }
+
+    pub(super) const fn debug(&self) -> bool {
+        self.debug
+    }
+
+    fn find_in_paths(
+        candidates: &[(PathBuf, &str)],
         paths: &[PathBuf],
-        extensions: impl Iterator<Item = &'a str> + Clone,
     ) -> ViewResult<(ViewLocation, PathBuf)> {
         for directory in paths {
             let Some(root) = existing_path(directory)? else {
                 continue;
             };
-            for extension in extensions.clone() {
-                let candidate = root.join(name.with_extension(extension));
+            for (relative, extension) in candidates {
+                let candidate = root.join(relative);
                 if let Some(path) = confined_file(&root, &candidate)? {
-                    return Ok((ViewLocation { root, candidate }, path));
+                    return Ok((
+                        ViewLocation {
+                            root,
+                            candidate,
+                            extension: (*extension).to_owned(),
+                        },
+                        path,
+                    ));
                 }
             }
         }
@@ -65,7 +164,7 @@ impl FileViewFinder {
         let mut paths: Vec<_> = self
             .paths
             .iter()
-            .chain(hints.values().flatten())
+            .chain(hints.values().flat_map(|namespace| &namespace.directories))
             .cloned()
             .collect();
         paths.sort_unstable();
@@ -84,34 +183,37 @@ impl FileViewFinder {
             .map(|root| root.join("vendor").join(namespace))
             .collect();
         paths.push(path.to_owned());
-        hints.entry(namespace.to_owned()).or_default().extend(paths);
+        hints
+            .entry(namespace.to_owned())
+            .or_default()
+            .directories
+            .extend(paths);
         self.flush();
         Ok(())
     }
 
-    pub(super) fn source(&self, view: &str) -> ViewResult<ViewSource> {
-        let (location, resolved) = self.resolve(view)?;
-        Ok(ViewSource {
-            path: location.candidate,
-            root: location.root,
-            resolved,
-        })
+    pub(super) fn source(&self, view: &str) -> ViewResult<ViewFile> {
+        let extensions = self.extensions.read().unwrap();
+        let extensions: Vec<_> = extensions.iter().map(String::as_str).collect();
+        self.search(view, &extensions, !self.debug)
     }
 
-    pub(super) fn source_file(&self, path: &Path) -> ViewResult<ViewSource> {
+    pub(super) fn source_file(&self, path: &Path) -> ViewResult<ViewFile> {
         if path
             .components()
             .any(|part| part == std::path::Component::ParentDir)
         {
             return Err(ViewError::OutsideRoot);
         }
+        let extensions = self.extensions.read().unwrap();
         let hints = self.hints.read().unwrap();
         let mut matched_root = false;
-        for directory in self
-            .paths
-            .iter()
-            .chain(hints.values().flatten().filter(|_| path.is_absolute()))
-        {
+        for directory in self.paths.iter().chain(
+            hints
+                .values()
+                .flat_map(|namespace| &namespace.directories)
+                .filter(|_| path.is_absolute()),
+        ) {
             let Some(root) = existing_path(directory)? else {
                 continue;
             };
@@ -128,11 +230,34 @@ impl FileViewFinder {
             };
             matched_root = true;
             if let Some(resolved) = confined_file(&root, &candidate)? {
-                return Ok(ViewSource {
-                    root,
-                    path: candidate,
+                let extension = candidate
+                    .file_name()
+                    .and_then(OsStr::to_str)
+                    .and_then(|name| {
+                        extensions
+                            .iter()
+                            .filter(|extension| {
+                                name.strip_suffix(extension.as_str())
+                                    .is_some_and(|stem| stem.ends_with('.'))
+                            })
+                            .max_by_key(|extension| extension.len())
+                    })
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        candidate
+                            .extension()
+                            .and_then(OsStr::to_str)
+                            .unwrap_or_default()
+                            .to_owned()
+                    });
+                return Ok(ViewFile::disk(
+                    ViewLocation {
+                        root,
+                        candidate,
+                        extension,
+                    },
                     resolved,
-                });
+                ));
             }
         }
         if path.is_absolute() && !matched_root {
@@ -148,6 +273,7 @@ impl FileViewFinder {
             .unwrap()
             .entry(namespace.to_owned())
             .or_default()
+            .directories
             .extend(paths);
         self.flush();
         Ok(())
@@ -155,75 +281,153 @@ impl FileViewFinder {
 
     pub(super) fn replace_hints(&self, namespace: &str, hints: &[&Path]) -> ViewResult<()> {
         let paths = owned_hints(namespace, hints)?;
-        self.hints
-            .write()
-            .unwrap()
-            .insert(namespace.to_owned(), paths);
+        self.hints.write().unwrap().insert(
+            namespace.to_owned(),
+            Namespace {
+                directories: paths,
+                embedded: None,
+            },
+        );
         self.flush();
         Ok(())
     }
 
-    fn resolve(&self, view: &str) -> ViewResult<(ViewLocation, PathBuf)> {
-        let view = view.trim();
-        self.with_paths(view, |name, paths| self.resolve_in(view, name, paths))
-    }
-
-    #[cfg(feature = "minijinja")]
-    pub(super) fn html_source(&self, view: &str) -> ViewResult<ViewSource> {
-        let (location, resolved) = self.with_paths(view.trim(), |name, paths| {
-            Self::find_in_paths(&relative_name(name)?, paths, std::iter::once("html"))
-        })?;
-        Ok(ViewSource {
-            path: location.candidate,
-            root: location.root,
-            resolved,
-        })
-    }
-
-    fn with_paths<T>(
+    pub(super) fn configure_namespace(
         &self,
-        view: &str,
-        lookup: impl FnOnce(&str, &[PathBuf]) -> ViewResult<T>,
-    ) -> ViewResult<T> {
+        namespace: &str,
+        source: ViewSource,
+    ) -> ViewResult<()> {
+        if !valid_segment(namespace) {
+            return Err(ViewError::InvalidName);
+        }
+        let mut directories: Vec<_> = self
+            .paths
+            .iter()
+            .map(|root| root.join("vendor").join(namespace))
+            .collect();
+        let embedded = match source {
+            ViewSource::Directory(directory) => {
+                directories.push(directory);
+                None
+            }
+            ViewSource::Embedded(files) => Some(files),
+        };
+        self.hints.write().unwrap().insert(
+            namespace.to_owned(),
+            Namespace {
+                directories,
+                embedded,
+            },
+        );
+        self.flush();
+        Ok(())
+    }
+
+    /// 查找指定扩展名的模板，供渲染引擎解析模板引用。
+    pub fn find_with(&self, view: &str, extensions: &[&str]) -> ViewResult<ViewFile> {
+        if !extensions
+            .iter()
+            .all(|extension| valid_extension(extension))
+        {
+            return Err(ViewError::InvalidName);
+        }
+        self.search(view, extensions, false)
+    }
+
+    fn search(&self, view: &str, extensions: &[&str], cache: bool) -> ViewResult<ViewFile> {
+        let view = view.trim();
         match view.split_once("::") {
             Some((namespace, name)) if valid_segment(namespace) => {
                 let hints = self.hints.read().unwrap();
-                let paths = hints.get(namespace).ok_or(ViewError::NotFound)?;
-                lookup(name, paths)
+                let namespace = hints.get(namespace).ok_or(ViewError::NotFound)?;
+                let candidates = candidates(name, extensions)?;
+                match self.resolve_in(view, &candidates, &namespace.directories, cache) {
+                    Err(ViewError::NotFound) => namespace
+                        .embedded
+                        .as_ref()
+                        .map_or(Err(ViewError::NotFound), |files| {
+                            self.find_embedded(&candidates, files)
+                        }),
+                    result => result,
+                }
             }
             Some(_) => Err(ViewError::InvalidName),
-            None => lookup(view, &self.paths),
+            None => self.resolve_in(view, &candidates(view, extensions)?, &self.paths, cache),
         }
+    }
+
+    fn find_embedded(
+        &self,
+        candidates: &[(PathBuf, &str)],
+        files: &Embedded,
+    ) -> ViewResult<ViewFile> {
+        let directory = files.directory();
+        if self.debug && directory.is_dir() {
+            let (location, resolved) =
+                Self::find_in_paths(candidates, std::slice::from_ref(&directory.to_owned()))?;
+            return Ok(ViewFile::disk(location, resolved));
+        }
+        for (relative, extension) in candidates {
+            let key = relative
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            if let Some(contents) = files.get(&key) {
+                return Ok(ViewFile {
+                    path: directory.join(relative),
+                    extension: (*extension).to_owned(),
+                    contents: Contents::Embedded(contents),
+                });
+            }
+        }
+        Err(ViewError::NotFound)
     }
 
     fn resolve_in(
         &self,
         view: &str,
-        name: &str,
+        candidates: &[(PathBuf, &str)],
         paths: &[PathBuf],
-    ) -> ViewResult<(ViewLocation, PathBuf)> {
-        let name = relative_name(name)?;
-
-        let cached = self.resolved.read().unwrap().get(view).cloned();
+        cache: bool,
+    ) -> ViewResult<ViewFile> {
+        let cached = cache
+            .then(|| self.resolved.read().unwrap().get(view).cloned())
+            .flatten();
         if let Some(location) = cached
             && let Some(path) = confined_file(&location.root, &location.candidate)?
         {
-            return Ok((location, path));
+            return Ok(ViewFile::disk(location, path));
         }
 
-        let (location, path) =
-            Self::find_in_paths(&name, paths, self.extensions.iter().map(String::as_str))?;
-        self.resolved
-            .write()
-            .unwrap()
-            .insert(view.to_owned(), location.clone());
-        Ok((location, path))
+        let (location, path) = Self::find_in_paths(candidates, paths)?;
+        if cache {
+            self.resolved
+                .write()
+                .unwrap()
+                .insert(view.to_owned(), location.clone());
+        }
+        Ok(ViewFile::disk(location, path))
+    }
+
+    pub(super) fn register_extension(&self, extension: &str) -> ViewResult<()> {
+        if !valid_extension(extension) {
+            return Err(ViewError::InvalidName);
+        }
+        let mut extensions = self.extensions.write().unwrap();
+        extensions.retain(|existing| existing != extension);
+        extensions.insert(0, extension.to_owned());
+        self.flush();
+        Ok(())
     }
 }
 
 impl ViewFinder for FileViewFinder {
     fn find(&self, view: &str) -> ViewResult<PathBuf> {
-        self.resolve(view).map(|(_, path)| path)
+        self.source(view).map(|file| match file.contents {
+            Contents::Disk { resolved, .. } => resolved,
+            Contents::Embedded(_) => file.path,
+        })
     }
 
     fn add_location(&mut self, location: &Path) -> ViewResult<()> {
@@ -238,12 +442,13 @@ impl ViewFinder for FileViewFinder {
 
     fn prepend_namespace(&mut self, namespace: &str, hints: &[&Path]) -> ViewResult<()> {
         let mut hints = owned_hints(namespace, hints)?;
-        let current = self
+        let current = &mut self
             .hints
             .get_mut()
             .unwrap()
             .entry(namespace.to_owned())
-            .or_default();
+            .or_default()
+            .directories;
         hints.append(current);
         *current = hints;
         self.flush();
@@ -255,13 +460,7 @@ impl ViewFinder for FileViewFinder {
     }
 
     fn add_extension(&mut self, extension: &str) -> ViewResult<()> {
-        if !extension.split('.').all(valid_segment) {
-            return Err(ViewError::InvalidName);
-        }
-        self.extensions.retain(|existing| existing != extension);
-        self.extensions.insert(0, extension.to_owned());
-        self.flush();
-        Ok(())
+        self.register_extension(extension)
     }
 
     fn flush(&self) {
@@ -269,11 +468,36 @@ impl ViewFinder for FileViewFinder {
     }
 }
 
+fn candidates<'a>(name: &str, extensions: &[&'a str]) -> ViewResult<Vec<(PathBuf, &'a str)>> {
+    let explicit = extensions
+        .iter()
+        .filter_map(|extension| {
+            let stem = name.strip_suffix(extension)?.strip_suffix('.')?;
+            Some((stem, *extension))
+        })
+        .max_by_key(|(_, extension)| extension.len());
+    if let Some((stem, extension)) = explicit {
+        return Ok(vec![(
+            relative_name(stem)?.with_extension(extension),
+            extension,
+        )]);
+    }
+    let name = relative_name(name)?;
+    Ok(extensions
+        .iter()
+        .map(|extension| (name.with_extension(extension), *extension))
+        .collect())
+}
+
 fn owned_hints(namespace: &str, hints: &[&Path]) -> ViewResult<Vec<PathBuf>> {
     if !valid_segment(namespace) {
         return Err(ViewError::InvalidName);
     }
     Ok(hints.iter().map(|path| path.to_path_buf()).collect())
+}
+
+fn valid_extension(extension: &str) -> bool {
+    extension.split('.').all(valid_segment)
 }
 
 pub(super) fn relative_name(name: &str) -> ViewResult<PathBuf> {

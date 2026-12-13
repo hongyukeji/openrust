@@ -78,6 +78,12 @@ builder.with_views(|views, config| {
 
 命名空間會從應用程式根目錄下的 `resources/reports` 尋找 `reports::summary`。啟用 `minijinja` feature 時，可用 `views.minijinja(|env| { ... })` 新增篩選器和函式。應用程式設定在 Provider 設定之後執行。
 
+### 自訂引擎與嵌入視圖 {#custom-engines-embedded-views}
+
+實作 `openrust::view::Engine`，並在 `with_views` 或 `registrar.views()` 中呼叫 `views.engine("md", Markdown)`。使用 `template.source()?` 讀取範本並傳回 `Html`。視圖名稱省略副檔名時，查找器依註冊順序的反向順序嘗試。使用 `reports::monthly/summary.md` 這類路徑指定副檔名。
+
+使用 `views.namespace("reports", openrust::embed!("resources/reports"))` 將目錄編譯至二進位檔。`resources/views/vendor/reports` 中的檔案優先。應用程式啟用除錯模式且原始目錄存在時，即時讀取原始目錄。啟用 MiniJinja 時，嵌入的 HTML 可以依命名空間名稱引用其他範本。
+
 ## 視圖組合器
 
 在服務提供者的 `boot` 方法中註冊組合器。它會在符合的視圖呈現前執行，視圖名稱可使用 `*` 萬用字元。需要在建立視圖時執行回呼，可以使用 `View::creator`。
