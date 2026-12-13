@@ -31,6 +31,7 @@ where
 use std::sync::Arc;
 
 use axum::body::HttpBody as _;
+use tracing::Instrument as _;
 
 use super::{Application, BootstrapError, configuration::Middleware};
 use crate::{
@@ -51,6 +52,37 @@ use crate::{
 
 #[derive(Clone)]
 struct TransportRequestId(RequestId);
+
+#[derive(Clone)]
+pub(crate) struct RequestSpan(tracing::Span);
+
+impl RequestSpan {
+    fn method_name(method: &Method) -> &str {
+        match *method {
+            Method::GET
+            | Method::HEAD
+            | Method::POST
+            | Method::PUT
+            | Method::PATCH
+            | Method::DELETE
+            | Method::OPTIONS
+            | Method::CONNECT
+            | Method::TRACE => method.as_str(),
+            _ => "HTTP",
+        }
+    }
+
+    pub(crate) fn record_route(request: &Request, route: &str) {
+        if let Some(span) = request.extensions().get::<Self>() {
+            let method = Self::method_name(request.method());
+            span.0.record(
+                "sentry.name",
+                tracing::field::display(format_args!("{method} {route}")),
+            );
+            span.0.record("http.route", route);
+        }
+    }
+}
 
 /// Dispatches requests and coordinates middleware and error rendering.
 pub struct Kernel {
@@ -349,19 +381,8 @@ impl Kernel {
     }
 }
 
-impl http::Kernel for Kernel {
-    fn bootstrap(&mut self) -> HttpFuture<'_, Result<(), BootstrapError>> {
-        Box::pin(async move {
-            self.bootstrap_http(None).await?;
-            self.check_auth_pages()
-        })
-    }
-
-    fn get_application(&self) -> &Application {
-        &self.application
-    }
-
-    fn handle<'a>(&'a self, request: &'a mut Request) -> HttpFuture<'a, Response> {
+impl Kernel {
+    fn handle_request<'a>(&'a self, request: &'a mut Request) -> HttpFuture<'a, Response> {
         use super::observability::{self, Operation, Outcome};
         let id = request
             .extensions_mut()
@@ -596,6 +617,39 @@ impl http::Kernel for Kernel {
                     .entry(request_id::HEADER_NAME)
                     .or_insert(value);
             }
+            response
+        })
+    }
+}
+
+impl http::Kernel for Kernel {
+    fn bootstrap(&mut self) -> HttpFuture<'_, Result<(), BootstrapError>> {
+        Box::pin(async move {
+            self.bootstrap_http(None).await?;
+            self.check_auth_pages()
+        })
+    }
+
+    fn get_application(&self) -> &Application {
+        &self.application
+    }
+
+    fn handle<'a>(&'a self, request: &'a mut Request) -> HttpFuture<'a, Response> {
+        Box::pin(async move {
+            let span = tracing::info_span!(
+                target: "http",
+                "request",
+                sentry.name = RequestSpan::method_name(request.method()),
+                sentry.op = "http.server",
+                http.route = tracing::field::Empty,
+                http.response.status_code = tracing::field::Empty,
+            );
+            if !span.is_disabled() {
+                request.extensions_mut().insert(RequestSpan(span.clone()));
+            }
+            let response = self.handle_request(request).instrument(span.clone()).await;
+            request.extensions_mut().remove::<RequestSpan>();
+            span.record("http.response.status_code", response.status().as_u16());
             response
         })
     }

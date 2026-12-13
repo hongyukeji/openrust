@@ -277,7 +277,7 @@ PostgreSQL ULID 列定义、绑定查询的主键与唯一索引计划，以及 
 
 队列模型的来源连接已通过 SQLite、PostgreSQL、MySQL 独立 Artisan Worker 验收。 [队列模型验收](audits/laravel-rust-v030-delta.md#队列模型的来源连接)
 
-- [ ] **上游追踪跨度命名**。周期任务、工作流推进和步骤尝试已接入。接续 HTTP 路由模板、其他组件跨度、日志和 OpenTelemetry 导出过滤及实际集成。 [跨度命名账本](audits/laravel-rust-v030-delta.md#周期任务和工作流跨度)
+- [ ] **上游追踪跨度命名**。HTTP 路由模板、周期任务、工作流推进和步骤尝试已验收。接续通用队列、其他组件跨度、日志和 OpenTelemetry 导出过滤及实际集成。 [HTTP 请求跨度](audits/laravel-rust-v030-delta.md#http-请求跨度) · [周期任务和工作流跨度](audits/laravel-rust-v030-delta.md#周期任务和工作流跨度)
 
 - [ ] **Worker 关停时的领取交接**。SQLite、PostgreSQL、MySQL、Redis、SQS、Cloud Agent、Beanstalkd、故障转移和自定义驱动已通过本地 Worker 验收。跨平台、真实 AWS 和托管 Agent 归最终发布验收。 [数据库验收](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) [Redis 验收](audits/laravel-rust-v030-delta.md#worker-关停时的-redis-领取) [SQS 和 Cloud Agent 验收](audits/laravel-rust-v030-delta.md#worker-关停时的-sqs-与-cloud-agent-领取) [扩展驱动验收](audits/laravel-rust-v030-delta.md#worker-关停时的-beanstalkd故障转移和自定义领取)
 

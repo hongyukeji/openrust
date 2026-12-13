@@ -75,6 +75,184 @@ async fn send_method(
     (headers.to_owned(), body.to_owned())
 }
 
+#[test]
+fn request_span_names_use_effective_methods_and_route_templates() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--ignored", "--exact", "request_span_subscriber_fixture"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+}
+
+#[tokio::test]
+#[ignore = "由独立进程安装全局追踪订阅器"]
+async fn request_span_subscriber_fixture() {
+    use openrust::{
+        contracts::http::Middleware,
+        http::{Method, Next},
+    };
+    use std::{fmt::Debug, sync::Mutex};
+    use tracing::{
+        Event, Instrument as _, Metadata, Subscriber,
+        field::{Field, Visit},
+        span::{Attributes, Id, Record},
+    };
+
+    #[derive(Default)]
+    struct Fields(BTreeMap<&'static str, String>);
+
+    impl Visit for Fields {
+        fn record_str(&mut self, field: &Field, value: &str) {
+            self.0.insert(field.name(), value.to_owned());
+        }
+
+        fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+            self.0.insert(field.name(), format!("{value:?}"));
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Collector(Arc<Mutex<Vec<Fields>>>);
+
+    impl Subscriber for Collector {
+        fn enabled(&self, _: &Metadata<'_>) -> bool {
+            true
+        }
+
+        fn new_span(&self, attributes: &Attributes<'_>) -> Id {
+            let mut fields = Fields::default();
+            attributes.record(&mut fields);
+            let mut spans = self.0.lock().unwrap();
+            spans.push(fields);
+            Id::from_u64(spans.len() as u64)
+        }
+
+        fn record(&self, span: &Id, values: &Record<'_>) {
+            values.record(&mut self.0.lock().unwrap()[span.into_u64() as usize - 1]);
+        }
+
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, _: &Event<'_>) {}
+        fn enter(&self, _: &Id) {}
+        fn exit(&self, _: &Id) {}
+    }
+
+    struct TracedMiddleware;
+
+    impl Middleware for TracedMiddleware {
+        fn handle<'a>(
+            &'a self,
+            request: &'a mut Request,
+            next: Next<'a>,
+        ) -> HttpFuture<'a, Result<Response, HttpError>> {
+            Box::pin(async move {
+                Ok(next
+                    .run(request)
+                    .instrument(tracing::info_span!("application middleware"))
+                    .await)
+            })
+        }
+    }
+
+    let spans = Collector::default();
+    tracing::subscriber::set_global_default(spans.clone()).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let application = Application::configure(root.path().to_owned())
+        .with_config(configuration)
+        .with_middleware(|middleware| {
+            middleware.append(Arc::new(TracedMiddleware));
+        })
+        .with_routing(
+            Routing::default()
+                .api_prefix("api")
+                .api(|router: &mut Router| {
+                    router.get("/orders/{order}", || "read")?;
+                    router.delete("/orders/{order}", || "deleted")?;
+                    router.r#match(
+                        &[Method::from_bytes(b"PROPFIND").unwrap()],
+                        "/orders/{order}",
+                        || "properties",
+                    )?;
+                    Ok(())
+                }),
+        )
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(application);
+    kernel.bootstrap().await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let service = transport.with_state(Arc::new(kernel)).into_make_service();
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let order_url = format!("http://{address}/api/orders/sensitive-order?token=sensitive-query");
+    let cases = [
+        (
+            client.get(&order_url),
+            "GET /api/orders/{order}",
+            200,
+            Some("/api/orders/{order}"),
+        ),
+        (
+            client
+                .post(&order_url)
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body("_method=delete"),
+            "DELETE /api/orders/{order}",
+            200,
+            Some("/api/orders/{order}"),
+        ),
+        (
+            client.request(Method::from_bytes(b"PROPFIND").unwrap(), &order_url),
+            "HTTP /api/orders/{order}",
+            200,
+            Some("/api/orders/{order}"),
+        ),
+        (client.post(&order_url), "POST", 405, None),
+        (
+            client.get(format!("http://{address}/api/sensitive-missing")),
+            "GET /api/{fallbackPlaceholder?}",
+            404,
+            Some("/api/{fallbackPlaceholder?}"),
+        ),
+        (
+            client.post(format!("http://{address}/api/sensitive-missing")),
+            "POST",
+            404,
+            None,
+        ),
+    ];
+    for (request, _, status, _) in &cases {
+        let response = request.try_clone().unwrap().send().await.unwrap();
+        assert_eq!(response.status().as_u16(), *status);
+        response.bytes().await.unwrap();
+    }
+    server.abort();
+    let _ = server.await;
+
+    let spans = spans.0.lock().unwrap();
+    let requests = spans
+        .iter()
+        .filter(|span| span.0.contains_key("sentry.op"))
+        .collect::<Vec<_>>();
+    assert_eq!(requests.len(), cases.len());
+    for (span, (_, name, status, route)) in requests.into_iter().zip(cases) {
+        let fields = &span.0;
+        assert_eq!(fields["sentry.op"], "http.server");
+        assert_eq!(fields["sentry.name"], name);
+        assert_eq!(fields["http.response.status_code"], status.to_string());
+        assert_eq!(fields.get("http.route").map(String::as_str), route);
+        assert!(fields.values().all(|value| !value.contains("sensitive-")));
+    }
+}
+
 #[tokio::test]
 async fn fallbacks_and_refused_api_methods_use_the_registered_route_group() {
     for explicit in [false, true] {

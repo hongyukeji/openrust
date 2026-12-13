@@ -493,6 +493,10 @@ The default getter runs only when the first accepted record needs it. A failed g
 
 The optional [New Relic APM extension](../packages/new-relic.md) exports application traces and metrics. Core log channels retain their own configuration and handlers.
 
+### HTTP Request Spans {#http-request-spans}
+
+An application `tracing` subscriber receives HTTP request spans with the `http.server` operation in `sentry.op`. When routing selects a handler, `sentry.name` uses the effective method and route template, such as `GET /orders/{order}`. Unmatched requests use the request method alone. Custom methods appear as `HTTP` in the name, and route parameters and query strings are omitted. Use `http.response.status_code` for the response status.
+
 ### Tick and Workflow Spans {#tick-and-workflow-spans}
 
 A `tracing` subscriber can read `sentry.name` and `sentry.op` on periodic tasks and workflow spans. A named tick uses its registered name and the operation `tick`. If the tick has no name, the framework uses the callback type. Workflow advances use `workflow <name>` with the operation `workflow`. Step attempts use `step <name>` with the operation `workflow.step`, including attempts that return an error.

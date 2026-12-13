@@ -1289,6 +1289,7 @@ impl Router {
         request.matched_route = true;
         request.api_route = route.is_api();
         request.route_name = (!route.name.is_empty()).then(|| route.name.clone());
+        crate::foundation::http::RequestSpan::record_route(request, &route.uri);
         if let Some(domain) = &route.domain {
             request
                 .extensions_mut()
