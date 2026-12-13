@@ -33,6 +33,7 @@ use std::sync::Arc;
 use axum::body::HttpBody as _;
 use tracing::Instrument as _;
 
+use super::observability::{self, Execution, Operation, Outcome};
 use super::{Application, BootstrapError, configuration::Middleware};
 use crate::{
     concurrency::DeferredCallbacks,
@@ -66,6 +67,24 @@ impl RequestSpan {
             );
             span.0.record("http.route", route);
         }
+    }
+}
+
+struct RequestObservation {
+    span: tracing::Span,
+    execution: Execution,
+}
+
+impl RequestObservation {
+    fn is_disabled(&self) -> bool {
+        self.span.is_disabled() && self.execution.is_disabled()
+    }
+
+    fn finish(&mut self, outcome: Outcome) {
+        if matches!(outcome, Outcome::HttpBodyFailed(_)) {
+            self.span.record("otel.status_code", "ERROR");
+        }
+        self.execution.finish(outcome);
     }
 }
 
@@ -367,8 +386,40 @@ impl Kernel {
 }
 
 impl Kernel {
+    async fn handle_observed(&self, request: &mut Request) -> (Response, RequestObservation) {
+        let span = tracing::info_span!(
+            target: "http",
+            "request",
+            sentry.name = observability::http_span_method(request.method()),
+            sentry.op = "http.server",
+            http.route = tracing::field::Empty,
+            http.response.status_code = tracing::field::Empty,
+            otel.status_code = tracing::field::Empty,
+        );
+        if !span.is_disabled() {
+            request.extensions_mut().insert(RequestSpan(span.clone()));
+        }
+        let execution = observability::begin(
+            self.application.container(),
+            Operation::Http {
+                method: request.method(),
+                headers: request.headers(),
+            },
+        );
+        let response = execution
+            .scope(self.handle_request(request))
+            .instrument(span.clone())
+            .await;
+        request.extensions_mut().remove::<RequestSpan>();
+        let status = response.status();
+        span.record("http.response.status_code", status.as_u16());
+        if status.is_server_error() {
+            span.record("otel.status_code", "ERROR");
+        }
+        (response, RequestObservation { span, execution })
+    }
+
     fn handle_request<'a>(&'a self, request: &'a mut Request) -> HttpFuture<'a, Response> {
-        use super::observability::{self, Operation, Outcome};
         let id = request
             .extensions_mut()
             .remove::<TransportRequestId>()
@@ -376,13 +427,6 @@ impl Kernel {
             .unwrap_or_else(|| RequestId::of(request.headers()));
         request.extensions_mut().insert(id.clone());
         let response_id = id.clone();
-        let observation = observability::begin(
-            self.application.container(),
-            Operation::Http {
-                method: request.method(),
-                headers: request.headers(),
-            },
-        );
         let lifecycle =
             crate::support::facades::scope(self.application.container_handle(), async move {
                 let _ = crate::log::context::Context::add("request_id", id.as_str().into());
@@ -592,9 +636,7 @@ impl Kernel {
                 response
             });
         Box::pin(async move {
-            let mut response = observation
-                .run(lifecycle, |response| Outcome::Http(response.status()))
-                .await;
+            let mut response = lifecycle.await;
             if let Ok(value) = ::http::HeaderValue::try_from(response_id.as_str()) {
                 response
                     .parts_mut()
@@ -621,20 +663,8 @@ impl http::Kernel for Kernel {
 
     fn handle<'a>(&'a self, request: &'a mut Request) -> HttpFuture<'a, Response> {
         Box::pin(async move {
-            let span = tracing::info_span!(
-                target: "http",
-                "request",
-                sentry.name = super::observability::http_span_method(request.method()),
-                sentry.op = "http.server",
-                http.route = tracing::field::Empty,
-                http.response.status_code = tracing::field::Empty,
-            );
-            if !span.is_disabled() {
-                request.extensions_mut().insert(RequestSpan(span.clone()));
-            }
-            let response = self.handle_request(request).instrument(span.clone()).await;
-            request.extensions_mut().remove::<RequestSpan>();
-            span.record("http.response.status_code", response.status().as_u16());
+            let (response, mut observation) = self.handle_observed(request).await;
+            observation.finish(Outcome::Http(response.status()));
             response
         })
     }

@@ -499,6 +499,8 @@ Application `tracing` subscribers can read `sentry.name` and `sentry.op` on fram
 
 An application `tracing` subscriber receives HTTP request spans with the `http.server` operation in `sentry.op`. When routing selects a handler, `sentry.name` uses the effective method and route template, such as `GET /orders/{order}`. Unmatched requests use the request method alone. Custom methods appear as `HTTP` in the name, and route parameters and query strings are omitted. Use `http.response.status_code` for the response status.
 
+The HTTP server keeps the request observation active while it polls the response body, including streamed responses. It finishes when the body completes, fails, or is dropped after a disconnect. New Relic OTLP spans retain the response status. A body error records `error.type=response_body`, and a premature drop records an `openrust.operation.cancelled` event.
+
 ### Outbound HTTP Spans {#outbound-http-spans}
 
 Each HTTP client send uses the method in `sentry.name` and `http.client` in `sentry.op`. Custom methods use `HTTP`. Retries and followed redirects each produce a span with the number of preceding sends in `http.request.resend_count`. A response records `http.response.status_code`, and a failed response or transport failure sets `otel.status_code` to `ERROR`. These fields omit URLs, headers, and bodies.

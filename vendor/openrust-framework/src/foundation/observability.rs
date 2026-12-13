@@ -138,11 +138,19 @@ pub(crate) fn deserialize_trace<'de, D: serde::Deserializer<'de>>(
 #[derive(Clone, Copy)]
 pub enum Outcome {
     Http(http::StatusCode),
+    /// 正文发送失败，状态码仍为已生成的响应状态。
+    HttpBodyFailed(http::StatusCode),
+    /// 响应正文在完成前被丢弃。
+    HttpBodyCancelled(http::StatusCode),
     Command(i32),
     HttpClient(Result<http::StatusCode, &'static str>),
     Job(JobOutcome),
-    JobDispatch { failed: bool },
-    Sql { failed: bool },
+    JobDispatch {
+        failed: bool,
+    },
+    Sql {
+        failed: bool,
+    },
     Failed,
     Cancelled,
 }
@@ -314,24 +322,47 @@ pub(crate) fn current_trace(container: &Container) -> Option<TraceContext> {
 pub(crate) struct Execution(Option<Box<dyn Observation>>);
 
 impl Execution {
+    pub(crate) fn is_disabled(&self) -> bool {
+        self.0.is_none()
+    }
+
+    pub(crate) fn in_scope(&self, run: &mut dyn FnMut()) {
+        if let Some(observation) = &self.0 {
+            observation.in_scope(run);
+        } else {
+            run();
+        }
+    }
+
+    pub(crate) async fn scope<T>(&self, future: impl Future<Output = T>) -> T {
+        if self.is_disabled() {
+            return future.await;
+        }
+        let mut future = std::pin::pin!(future);
+        std::future::poll_fn(|cx| {
+            let mut result = Poll::Pending;
+            self.in_scope(&mut || result = future.as_mut().poll(cx));
+            result
+        })
+        .await
+    }
+
+    pub(crate) fn finish(&mut self, outcome: Outcome) {
+        if let Some(mut observation) = self.0.take() {
+            observation.finish(outcome);
+        }
+    }
+
     pub(crate) async fn run<T>(
         mut self,
         future: impl Future<Output = T>,
         outcome: impl FnOnce(&T) -> Outcome,
     ) -> T {
-        let Some(observation) = self.0.as_ref() else {
+        if self.is_disabled() {
             return future.await;
-        };
-        let mut future = std::pin::pin!(future);
-        let result = std::future::poll_fn(|cx| {
-            let mut result = Poll::Pending;
-            observation.in_scope(&mut || result = future.as_mut().poll(cx));
-            result
-        })
-        .await;
-        if let Some(mut observation) = self.0.take() {
-            observation.finish(outcome(&result));
         }
+        let result = self.scope(future).await;
+        self.finish(outcome(&result));
         result
     }
     // SQL执行状态机已保证Send；在这里擦除具体类型，阻止调用者继续展开整个驱动Future布局。
@@ -378,8 +409,6 @@ pub(crate) fn sql_stream<T, E>(
 
 impl Drop for Execution {
     fn drop(&mut self) {
-        if let Some(observation) = self.0.as_mut() {
-            observation.finish(Outcome::Cancelled);
-        }
+        self.finish(Outcome::Cancelled);
     }
 }

@@ -17,6 +17,8 @@ use crate::{
     log::{Level, LogContext, LogManager},
 };
 
+use super::{RequestObservation, observability::Outcome};
+
 #[derive(Clone)]
 pub(super) struct RedactPath;
 
@@ -54,33 +56,53 @@ impl AccessLog {
         self.path = "/[redacted]".to_owned();
     }
 
-    pub(super) fn wrap(mut self, response: &ResponseParts, body: Body) -> Body {
-        let status = response.status;
-        let remaining = body.size_hint().exact().or_else(|| {
-            response
-                .headers
-                .get(CONTENT_LENGTH)?
-                .to_str()
-                .ok()?
-                .parse::<u64>()
-                .ok()
-        });
-        if self.method == Method::HEAD
-            || remaining == Some(0)
-            || status.is_informational()
-            || matches!(status, StatusCode::NO_CONTENT | StatusCode::NOT_MODIFIED)
-            || body.is_end_stream()
-        {
-            self.status = status.as_u16();
-            return body;
-        }
-        Body::new(LoggedBody {
-            body,
-            log: self,
-            status,
-            remaining,
-        })
+    pub(super) fn wrap(self, response: &ResponseParts, body: Body) -> Body {
+        let method = self.method.clone();
+        track_response(Some(self), None, &method, response, body)
     }
+}
+
+pub(super) fn track_response(
+    mut log: Option<AccessLog>,
+    observation: Option<RequestObservation>,
+    method: &Method,
+    response: &ResponseParts,
+    body: Body,
+) -> Body {
+    let mut observation = observation.filter(|observation| !observation.is_disabled());
+    if log.is_none() && observation.is_none() {
+        return body;
+    }
+    let status = response.status;
+    let remaining = body.size_hint().exact().or_else(|| {
+        response
+            .headers
+            .get(CONTENT_LENGTH)?
+            .to_str()
+            .ok()?
+            .parse::<u64>()
+            .ok()
+    });
+    if method == Method::HEAD
+        || remaining == Some(0)
+        || !crate::http::Response::allows_body(status)
+        || body.is_end_stream()
+    {
+        if let Some(log) = &mut log {
+            log.status = status.as_u16();
+        }
+        if let Some(observation) = &mut observation {
+            observation.finish(Outcome::Http(status));
+        }
+        return body;
+    }
+    Body::new(TrackedBody {
+        body,
+        log,
+        observation,
+        status,
+        remaining,
+    })
 }
 
 impl Drop for AccessLog {
@@ -109,33 +131,63 @@ impl Drop for AccessLog {
     }
 }
 
-struct LoggedBody {
+struct TrackedBody {
     body: Body,
-    log: AccessLog,
+    log: Option<AccessLog>,
+    observation: Option<RequestObservation>,
     status: StatusCode,
     remaining: Option<u64>,
 }
 
-impl http_body::Body for LoggedBody {
+impl TrackedBody {
+    fn finish(&mut self, outcome: Outcome) {
+        if !matches!(outcome, Outcome::HttpBodyCancelled(_))
+            && let Some(log) = &mut self.log
+        {
+            log.status = self.status.as_u16();
+        }
+        if let Some(mut observation) = self.observation.take() {
+            observation.finish(outcome);
+        }
+    }
+}
+
+impl http_body::Body for TrackedBody {
     type Data = Bytes;
     type Error = axum::Error;
 
     fn poll_frame(
-        mut self: Pin<&mut Self>,
+        self: Pin<&mut Self>,
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
-        let frame = Pin::new(&mut self.body).poll_frame(cx);
-        match &frame {
+        let this = self.get_mut();
+        let frame = if let Some(observation) = &this.observation {
+            let _span = observation.span.enter();
+            let mut frame = Poll::Pending;
+            observation
+                .execution
+                .in_scope(&mut || frame = Pin::new(&mut this.body).poll_frame(cx));
+            frame
+        } else {
+            Pin::new(&mut this.body).poll_frame(cx)
+        };
+        let outcome = match &frame {
             Poll::Ready(Some(Ok(frame))) => {
-                if let (Some(remaining), Some(bytes)) = (&mut self.remaining, frame.data_ref()) {
+                if let (Some(remaining), Some(bytes)) = (&mut this.remaining, frame.data_ref()) {
                     *remaining = remaining.saturating_sub(bytes.len() as u64);
-                    if *remaining == 0 {
-                        self.log.status = self.status.as_u16();
-                    }
+                }
+                if this.remaining == Some(0) || this.body.is_end_stream() {
+                    Some(Outcome::Http(this.status))
+                } else {
+                    None
                 }
             }
-            Poll::Ready(_) => self.log.status = self.status.as_u16(),
-            Poll::Pending => {}
+            Poll::Ready(Some(Err(_))) => Some(Outcome::HttpBodyFailed(this.status)),
+            Poll::Ready(None) => Some(Outcome::Http(this.status)),
+            Poll::Pending => None,
+        };
+        if let Some(outcome) = outcome {
+            this.finish(outcome);
         }
         frame
     }
@@ -149,10 +201,12 @@ impl http_body::Body for LoggedBody {
     }
 }
 
-impl Drop for LoggedBody {
+impl Drop for TrackedBody {
     fn drop(&mut self) {
         if self.body.is_end_stream() {
-            self.log.status = self.status.as_u16();
+            self.finish(Outcome::Http(self.status));
+        } else if self.observation.is_some() {
+            self.finish(Outcome::HttpBodyCancelled(self.status));
         }
     }
 }

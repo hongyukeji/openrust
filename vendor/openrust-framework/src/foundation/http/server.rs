@@ -188,11 +188,12 @@ impl Kernel {
         id: RequestId,
         mut access: Option<super::access_log::AccessLog>,
     ) -> TransportResponse {
+        let method = incoming.method().clone();
         let mut request = Request::from_http(incoming.map(|body| self.body_timeout.wrap(body)));
         request
             .extensions_mut()
             .insert(super::TransportRequestId(id));
-        let response = self.handle(&mut request).await;
+        let (response, observation) = self.handle_observed(&mut request).await;
         if let Some(access) = &mut access
             && request
                 .extensions()
@@ -216,9 +217,7 @@ impl Kernel {
             let (request, _) = request.into_parts();
             body = super::termination::ResponseBody::wrap(body, self, request, parts.clone());
         }
-        if let Some(access) = access {
-            body = access.wrap(&parts, body);
-        }
+        body = super::access_log::track_response(access, Some(observation), &method, &parts, body);
         TransportResponse::from_parts(parts, body)
     }
 }

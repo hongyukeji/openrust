@@ -499,6 +499,8 @@ fn register_own_formatter(manager: &LogManager) {
 
 应用的 `tracing` 订阅器会收到 HTTP 请求跨度，`sentry.op` 的值为 `http.server`。路由选定处理器时，`sentry.name` 使用生效的 HTTP 方法和路由模板，例如 `GET /orders/{order}`。未匹配的请求只使用请求方法。自定义方法在名称中显示为 `HTTP`，名称省略路由参数值和查询字符串。响应状态码可从 `http.response.status_code` 读取。
 
+HTTP 服务在轮询响应正文时保留请求观测上下文，也适用于流式响应。正文完成、失败或因断开被丢弃时，观测结束。New Relic OTLP 跨度保留响应状态码。正文错误记录 `error.type=response_body`，提前丢弃记录 `openrust.operation.cancelled` 事件。
+
 ### 出站 HTTP 跨度 {#outbound-http-spans}
 
 HTTP 客户端每次发送在 `sentry.name` 记录请求方法，在 `sentry.op` 记录 `http.client`。自定义方法使用 `HTTP`。每次重试或跟随重定向都会生成跨度，`http.request.resend_count` 记录此前的发送次数。收到响应时记录 `http.response.status_code`，响应失败或传输出错时将 `otel.status_code` 设为 `ERROR`。这些字段省略 URL、请求头和正文。

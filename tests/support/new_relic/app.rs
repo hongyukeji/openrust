@@ -388,6 +388,35 @@ fn probe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     })
 }
 
+fn stream_probe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        use openrust::{contracts::container::Container as _, support::facades::App};
+
+        let mode = match request.route("id") {
+            Some("complete") => "complete",
+            Some("fail") => "fail",
+            Some("cancel") => "cancel",
+            _ => return Ok(Response::empty(StatusCode::NOT_FOUND)),
+        };
+        let release = App::base_path(&format!("release-{mode}"))?;
+        let recorder = App::get_container()?.make::<openrust_new_relic::NewRelic>()?;
+        let chunks = openrust::stream::try_stream! {
+            assert!(recorder.add_attribute("stream.polled", "yes"));
+            yield "ready";
+            while !tokio::fs::try_exists(&release).await? {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            if mode == "fail" {
+                Err(io::Error::other("private-response-body"))?;
+            }
+            yield "done";
+        };
+        let chunks: openrust::stream::BoxStream<'static, Result<&'static str, io::Error>> =
+            Box::pin(chunks);
+        Ok(Response::stream(StatusCode::OK, chunks))
+    })
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     if std::env::args_os().nth(1).is_none() && std::env::var_os("NEW_RELIC_TEST_HTTP").is_none() {
@@ -450,6 +479,7 @@ async fn main() -> ExitCode {
             .with_migrations(migrations::entries())
             .with_routing(Routing::default().api(|| {
                 Route::get("/probe/{id}", probe)?;
+                Route::get("/stream/{id}", stream_probe)?;
                 Ok(())
             }))
             .create()

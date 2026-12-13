@@ -621,7 +621,7 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 | [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 获取与初始化期限已定向验收 | [空闲连接探活](#空闲连接探活和获取超时)与[会话初始化期限](#会话初始化期限)。 |
 | [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
 | [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 待核对 |  |
-| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 邮件和短信、Redis、数据库、缓存、HTTP 客户端与服务端、队列、周期任务、工作流、Console、调度及输出字段已定向验收 | 见[日志与 OTLP 输出](#日志与-otlp-输出)、[邮件与短信跨度](#邮件与短信跨度)、[Redis 命令跨度](#redis-命令跨度)、[数据库查询跨度](#数据库查询跨度)、[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)及[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。长生命周期及外部 Sentry 接收按对应范围继续核对。 |
+| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 邮件和短信、Redis、数据库、缓存、HTTP 客户端与服务端、队列、周期任务、工作流、Console、调度及输出字段已定向验收 | 见[HTTP 响应正文跨度](#http-响应正文跨度)、[日志与 OTLP 输出](#日志与-otlp-输出)、[邮件与短信跨度](#邮件与短信跨度)、[Redis 命令跨度](#redis-命令跨度)、[数据库查询跨度](#数据库查询跨度)、[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)及[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。长生命周期及外部 Sentry 接收按对应范围继续核对。 |
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
@@ -1658,6 +1658,14 @@ WSL2 Linux x86_64、Rust 1.95.0 经构建守卫执行 `cargo test --locked --off
 WSL2 Linux x86_64、Rust 1.95.0，固定源码快照经构建守卫执行 `cargo test --locked --offline --features new-relic --test new_relic_app --no-run`。以生成的程序运行 `python3 -B tests/new_relic_acceptance.py <binary>`，验证 SQLite 下真实 HTTP、独立 Artisan 与 Worker。实际写入的内置日志及本地收集器收到的 OTLP 请求均省略两个字段，路由模板、应用日志与链路关联、默认停用、启用和退出刷新断言通过。三语文档通过站点构建和两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sentry-field-outputs-v030-`。外部 Sentry 服务接收和 New Relic 租户页面仍按相应实机验收范围追踪。
 
 验收及文档提交 `aa9640e4436453083bbc94262111695d76b40e8f` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### HTTP 响应正文跨度
+
+以 OpenRust `ac3e9abc8f2ffc4c9f5c768bc5d8549ebcf830aa` 为基点。固定上游让 HTTP 请求跨度随正文结束，并显式结束 OpenTelemetry 采集，防止后台任务延长响应时间。OpenRust 复用访问日志的传输正文包装，轮询正文时进入原请求跨度及扩展观测作用域，在正文完成、返回错误或提前丢弃时结束观测。正文出错及取消均保留响应状态码，错误只传递固定类别。直接调用 `Kernel::handle` 的框架消费者在获得响应时收尾。旧分支未找到等价的传输正文跨度实现。 [固定上游 Kernel](https://github.com/laravel/rust-framework/blob/fd92a5b76dab25a47380cf17b54190d990d608be/src/foundation/kernel.rs#L635-L687)
+
+WSL2 Linux x86_64、Rust 1.95.0 经构建守卫执行 `cargo test --locked --offline -p openrust --features new-relic --test new_relic_app --no-run`，再用 `python3 -B tests/new_relic_acceptance.py <binary>` 本地收集实际 OTLP。客户端读取首块后通过独立请求强制刷新，收集器未提前收到对应请求跨度。正常完成、正文错误与客户端断开后各收到一次，并核对正文轮询能写入活动跨度、原始响应状态码和对应终态。独立 HTTP、Artisan 与 SQLite Worker 回归通过。三语日志指南通过站点构建和两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/stream-span-v030-`。
+
+框架默认组合以 `cargo test --locked --offline -p openrust-framework --test stream_response_scope --test middleware_lifecycle --test native_streamed_response --test native_event_stream --no-run` 构建并经守卫运行，16 项通过，覆盖请求作用域、Streamed、SSE、客户端断开、终止中间件、正常关停和强制截止。
 
 ### 分检出的 Cargo 构建目录
 

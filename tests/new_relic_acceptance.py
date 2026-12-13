@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PRIVATE = (b"private-command-input", b"private-job-input", b"private-url-id",
            b"private-job-error", b"private-exception-message", b"private-explicit-report", b"private-explicit-source",
            b"private-log-context", b"private-sql-literal", b"private_missing_table", b"private-cookie", b"private-query",
-           b"private-license", b"private-otel-header")
+           b"private-license", b"private-otel-header", b"private-response-body")
 SENTRY_SPAN_FIELDS = ("sentry.name", "sentry.op")
 
 
@@ -178,7 +178,40 @@ def request(port, path, trace_id="01234567890123456789012345678901"):
         connection.close()
 
 
-def web(binary, env, root):
+STREAM_TRACES = {"complete": "3" * 32, "fail": "4" * 32, "cancel": "5" * 32}
+
+
+def check_open_stream(mode, port, root, collector):
+    trace_id = STREAM_TRACES[mode]
+    connection = HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        connection.request("GET", f"/api/stream/{mode}", headers={
+            "traceparent": f"00-{trace_id}-0123456789012345-01",
+        })
+        with connection.getresponse() as response:
+            assert response.status == 200 and response.read(5) == b"ready"
+            assert request(port, "/api/probe/flush") == 204
+            spans, _, _ = decode(collector.requests.copy())
+            assert all(span.trace_id.hex() != trace_id for _, span in spans), mode
+            if mode == "cancel":
+                return
+            (root / f"release-{mode}").touch()
+            if mode == "complete":
+                assert response.read() == b"done"
+            else:
+                from http.client import IncompleteRead
+
+                try:
+                    response.read()
+                except IncompleteRead:
+                    pass
+                else:
+                    raise AssertionError("预期客户端读到正文中断")
+    finally:
+        connection.close()
+
+
+def web(binary, env, root, collector):
     import signal
 
     process_flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
@@ -207,6 +240,9 @@ def web(binary, env, root):
             assert request(port, "/api/probe/buffer-flush", "2" * 32) == 206
             assert request(port, "/api/probe/flush") == 204
             assert request(port, "/private-url-id") == 404
+            for mode in STREAM_TRACES:
+                check_open_stream(mode, port, root, collector)
+            assert request(port, "/api/probe/flush") == 204
         finally:
             process.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
             try:
@@ -268,13 +304,25 @@ def main(binary, driver, queue):
         collector.responses["/v1/traces"] = [503, 299]
         collector.responses["/v1/metrics"] = [299]
         collector.responses["/v1/logs"] = [299]
-        web(binary, enabled, root)
+        web(binary, enabled, root, collector)
         requests = collector.requests.copy()
         attempts = [item for item in requests if item[0] == "/v1/traces"]
         assert any(item[3] == 503 for item in attempts) and any(item[3] == 200 for item in attempts)
         spans, metrics, logs = decode(requests)
+        for mode, trace_id in STREAM_TRACES.items():
+            matching = [span for _, span in spans if span.trace_id.hex() == trace_id and span.kind == 2]
+            assert len(matching) == 1, (mode, matching)
+            span = matching[0]
+            fields = attrs(span.attributes)
+            assert span.name == "GET /api/stream/{id}" and fields["http.response.status_code"] == 200
+            assert fields["custom.stream.polled"] == "yes"
+            assert span.status.code == (2 if mode == "fail" else 0)
+            assert fields.get("error.type") == ("response_body" if mode == "fail" else None)
+            assert any(event.name == "openrust.operation.cancelled" for event in span.events) == (mode == "cancel")
+        print("流式正文的正常完成、读取失败与断开只结束一次请求跨度", flush=True)
         http_spans = {attrs(span.attributes)["http.response.status_code"]: span for name, span in spans
-                      if name == "acceptance-app" and span.kind == 2}
+                      if name == "acceptance-app" and span.kind == 2
+                      and span.trace_id.hex() not in STREAM_TRACES.values()}
         assert {204, 404, 500} <= http_spans.keys(), http_spans
         assert http_spans[204].name == "GET /api/probe/{id}", http_spans[204]
         assert http_spans[204].trace_id.hex() == "01234567890123456789012345678901"

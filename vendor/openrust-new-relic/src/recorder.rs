@@ -691,15 +691,27 @@ impl Observation for SpanObservation {
     fn finish(&mut self, outcome: Outcome) {
         let span = self.context.span();
         let failed = match outcome {
-            Outcome::Http(status) => {
+            Outcome::Http(status)
+            | Outcome::HttpBodyFailed(status)
+            | Outcome::HttpBodyCancelled(status) => {
                 span.set_attribute(KeyValue::new(
                     "http.response.status_code",
                     i64::from(status.as_u16()),
                 ));
-                if status.is_server_error() {
-                    span.set_attribute(KeyValue::new("error.type", status.as_u16().to_string()));
+                if matches!(outcome, Outcome::HttpBodyCancelled(_)) {
+                    span.add_event("openrust.operation.cancelled", Vec::new());
                 }
-                status.is_server_error()
+                let error = if matches!(outcome, Outcome::HttpBodyFailed(_)) {
+                    Some("response_body".to_owned())
+                } else {
+                    status
+                        .is_server_error()
+                        .then(|| status.as_u16().to_string())
+                };
+                if let Some(error) = &error {
+                    span.set_attribute(KeyValue::new("error.type", error.clone()));
+                }
+                error.is_some()
             }
             Outcome::HttpClient(result) => {
                 let mut outcome_attributes = Vec::new();
