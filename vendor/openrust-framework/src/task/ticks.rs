@@ -151,6 +151,7 @@ impl Tick {
     }
 
     async fn run(&self, app: &Application, host: Option<&Host>) -> Result<()> {
+        let label = self.label();
         app.scope(async {
             let debug = crate::support::facades::Config::get("app.debug")
                 .ok()
@@ -172,7 +173,12 @@ impl Tick {
                 Err(panic) => Err(panic.into_error()),
             }
         })
-        .instrument(tracing::info_span!("tick", tick = self.label()))
+        .instrument(tracing::info_span!(
+            "tick",
+            tick = label,
+            sentry.name = label,
+            sentry.op = "tick",
+        ))
         .await
     }
 

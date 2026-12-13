@@ -15,6 +15,7 @@ use std::{
 
 use futures_util::future::BoxFuture;
 use jiff::Timestamp;
+use tracing::Instrument as _;
 
 use super::{
     __Registration, ErasedStore, Run, RunId, Status,
@@ -199,6 +200,15 @@ async fn advance_run(
         Claim::Held => return Ok(Advanced::Held),
         Claim::Ended => return Ok(Advanced::Ended),
     };
+    let span = tracing::info_span!(
+        target: "workflow",
+        "workflow",
+        workflow.run = %id,
+        workflow.name = %record.workflow,
+        otel.name = %format_args!("workflow {}", record.workflow),
+        sentry.name = %format_args!("workflow {}", record.workflow),
+        sentry.op = "workflow",
+    );
     let saved: WorkflowContext = serde_json::from_str(&record.context).unwrap_or_default();
     context
         .scope(
@@ -212,6 +222,7 @@ async fn advance_run(
             Default::default(),
             Default::default(),
         )
+        .instrument(span)
         .await
 }
 

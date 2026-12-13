@@ -621,7 +621,7 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 | [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 获取与初始化期限已定向验收 | [空闲连接探活](#空闲连接探活和获取超时)与[会话初始化期限](#会话初始化期限)。 |
 | [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
 | [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 待核对 |  |
-| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 待核对 |  |
+| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 周期任务和工作流已验收 | 见[周期任务和工作流跨度](#周期任务和工作流跨度)。HTTP、通用队列及其他组件跨度和导出过滤继续核对。 |
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
@@ -1568,6 +1568,14 @@ WSL2 Linux x86_64、Rust 1.95.0。含十六个模型的环同时使用必填及�
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫运行 `cargo test --locked --offline -p openrust-framework --test model_join_cycles --test database_typed_eager --no-run`。默认递归限制下八模型和两种多对多字段的线程安全断言通过。SQLite 两项、Docker PostgreSQL 18.7 两项、MySQL 8.4.13 一项通过，覆盖实际预加载、HTTP 及独立 Artisan。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-join-cycles-v030-`。
 
 验收提交 `cea30f26cbb6a0d11c9b48c74a4b2edde2631c53` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### 周期任务和工作流跨度
+
+以 OpenRust `e9307aad2ef5f21b6449e402f9a6391eb4d3a2e7` 为基点。对照固定上游的 Tick 执行、工作流推进和步骤尝试。周期任务沿用注册名称或回调类型。工作流推进使用注册名称，步骤尝试使用声明的步骤名称。实际执行期间开放 `sentry.name` 和 `sentry.op`，收集器可从 `tracing` 读取，命名无需启用扩展。 [固定上游改动](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be)
+
+WSL2 Linux x86_64、Rust 1.95.0，构建守卫运行 `cargo test --locked --offline -p openrust-framework --test workflow_store --test task_api`，SQLite 通过 28 项，四个独立进程夹具由消费者调用。Docker PostgreSQL 18.7 和 MySQL 8.4.13 分别通过同一个 `tick_and_artisan_workflow_spans_expose_sentry_names`。独立进程的订阅器捕获成功与失败周期任务、工作流推进、成功与失败步骤的跨度字段，实际 Artisan Worker 的等待与失败状态均符合断言。三语日志指南通过站点构建与两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/workflow-spans-v030-`。
+
+同一上游提交中的 HTTP 路由模板、出站客户端、Console、通用队列、缓存、数据库、Redis、通知、调度及日志和 OpenTelemetry 导出过滤仍待核对。验收范围为应用内 `tracing` 字段，外部 Sentry 接收随实际集成复验。
 
 ### 分检出的 Cargo 构建目录
 

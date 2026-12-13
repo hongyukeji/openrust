@@ -492,3 +492,7 @@ Select `handler: "own_text"` with `driver: "monolog"`, `handler_with: {"prefix":
 The default getter runs only when the first accepted record needs it. A failed getter remains retryable on the same channel; a successful formatter is cached. Native calls return the original error chain and framework writes retain emergency recovery. No registration lock is held around user code. Concurrent first accesses may invoke the getter more than once, with one successful formatter retained, so keep getters idempotent. This capability produces text; it does not claim support for arbitrary PHP extension or structured APM formatter types.
 
 The optional [New Relic APM extension](../packages/new-relic.md) exports application traces and metrics. Core log channels retain their own configuration and handlers.
+
+### Tick and Workflow Spans {#tick-and-workflow-spans}
+
+A `tracing` subscriber can read `sentry.name` and `sentry.op` on periodic tasks and workflow spans. A named tick uses its registered name and the operation `tick`. If the tick has no name, the framework uses the callback type. Workflow advances use `workflow <name>` with the operation `workflow`. Step attempts use `step <name>` with the operation `workflow.step`, including attempts that return an error.

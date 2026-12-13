@@ -333,6 +333,174 @@ impl TimedWorkflow {
     }
 }
 
+#[test]
+fn tick_and_artisan_workflow_spans_expose_sentry_names() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--ignored", "--exact", "workflow_span_subscriber_fixture"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+}
+
+#[tokio::test]
+#[ignore = "由独立进程安装全局追踪订阅器"]
+async fn workflow_span_subscriber_fixture() {
+    use openrust::{
+        database::migrations::MigrationEntry, time::ToSpan, workflow, workflow::Workflow,
+    };
+    use std::{
+        collections::BTreeMap,
+        fmt::Debug,
+        sync::{
+            Arc, Mutex,
+            atomic::{AtomicU64, Ordering},
+        },
+    };
+    use tracing::{
+        Event, Metadata, Subscriber,
+        field::{Field, Visit},
+        span::{Attributes, Id, Record},
+    };
+
+    #[derive(Default)]
+    struct Fields(BTreeMap<&'static str, String>);
+
+    impl Visit for Fields {
+        fn record_str(&mut self, field: &Field, value: &str) {
+            self.0.insert(field.name(), value.to_owned());
+        }
+
+        fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+            self.0.insert(field.name(), format!("{value:?}"));
+        }
+    }
+
+    #[derive(Default)]
+    struct Capture {
+        next: AtomicU64,
+        names: Mutex<Vec<(String, String)>>,
+    }
+
+    #[derive(Clone)]
+    struct Collector(Arc<Capture>);
+
+    impl Subscriber for Collector {
+        fn enabled(&self, _: &Metadata<'_>) -> bool {
+            true
+        }
+
+        fn new_span(&self, attributes: &Attributes<'_>) -> Id {
+            let mut fields = Fields::default();
+            attributes.record(&mut fields);
+            if let (Some(name), Some(operation)) =
+                (fields.0.remove("sentry.name"), fields.0.remove("sentry.op"))
+            {
+                self.0.names.lock().unwrap().push((name, operation));
+            }
+            Id::from_u64(self.0.next.fetch_add(1, Ordering::Relaxed) + 1)
+        }
+
+        fn record(&self, _: &Id, _: &Record<'_>) {}
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, _: &Event<'_>) {}
+        fn enter(&self, _: &Id) {}
+        fn exit(&self, _: &Id) {}
+    }
+
+    static MIGRATIONS: &[MigrationEntry] = &[
+        MigrationEntry::new(
+            "database/migrations/0001_queue.rs",
+            &queue_migration::Definition,
+        ),
+        MigrationEntry::new(
+            "database/migrations/0002_workflow.rs",
+            &workflow_migration::Definition,
+        ),
+    ];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(workflow_worker_config)
+            .with_migrations(MIGRATIONS)
+            .with_ticks(|ticks, _| {
+                ticks.every(1.minutes(), || async {}).name("heartbeat");
+                ticks
+                    .every(1.minutes(), || async {
+                        Err(openrust::fail("tick declined"))
+                    })
+                    .name("broken-heartbeat");
+            })
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let capture = Arc::new(Capture::default());
+    tracing::subscriber::set_global_default(Collector(Arc::clone(&capture))).unwrap();
+    {
+        app.app().tick("heartbeat").await.unwrap();
+        let error = app.app().tick("broken-heartbeat").await.unwrap_err();
+        assert!(error.to_string().contains("tick declined"));
+
+        let (replay, failure) = app
+            .app()
+            .scope(async {
+                (
+                    ReplayWorkflow.start().await.unwrap(),
+                    FailingWorkflow.start().on_queue("workflow").await.unwrap(),
+                )
+            })
+            .await;
+        for _ in 0..2 {
+            app.artisan([
+                "queue:work",
+                "database",
+                "--queue=workflow",
+                "--once",
+                "--force",
+            ])
+            .await
+            .assert_successful();
+        }
+        app.app()
+            .scope(async {
+                let store = workflow::store().await.unwrap();
+                assert_eq!(
+                    store.find(replay).await.unwrap().unwrap().status,
+                    Status::Waiting
+                );
+                assert_eq!(
+                    store.find(failure).await.unwrap().unwrap().status,
+                    Status::Failed
+                );
+            })
+            .await;
+    }
+
+    let names = capture.names.lock().unwrap();
+    for (name, operation) in [
+        ("heartbeat", "tick"),
+        ("broken-heartbeat", "tick"),
+        ("workflow test.workflow.replay", "workflow"),
+        ("workflow test.workflow.failure", "workflow"),
+        ("step calculate", "workflow.step"),
+        ("step decline", "workflow.step"),
+    ] {
+        assert!(
+            names
+                .iter()
+                .any(|(recorded_name, recorded_op)| recorded_name == name
+                    && recorded_op == operation),
+            "缺少 {operation} {name}: {names:?}",
+        );
+    }
+}
+
 #[tokio::test]
 async fn workflow_worker_reschedules_an_early_wakeup() {
     use openrust::{database::migrations::MigrationEntry, support::facades::Db, workflow};

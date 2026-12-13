@@ -492,3 +492,7 @@ fn register_own_formatter(manager: &LogManager) {
 預設 getter 僅在第一條通過層級篩選的記錄需要時執行。失敗後可在同一管道重試，成功格式器會快取。原生呼叫回傳原錯誤鏈，框架寫入保留緊急回退。執行使用者程式碼時不持註冊鎖。並行首次解析可能多次呼叫 getter，最終保留同一個成功格式器，因此 getter 應保持冪等。此能力輸出文字，不代表任意 PHP 擴充或結構化 APM 格式器型別均已支援。
 
 選用的 [New Relic APM 擴充](../packages/new-relic.md)會匯出應用程式追蹤與指標。核心日誌通道使用各自的設定與處理器。
+
+### 週期任務與工作流程跨度 {#tick-and-workflow-spans}
+
+`tracing` 訂閱器可以讀取週期任務與工作流程跨度的 `sentry.name` 和 `sentry.op` 欄位。週期任務使用註冊名稱，操作為 `tick`。未指定名稱時使用回呼型別。工作流程每次推進使用 `workflow <名稱>`，操作為 `workflow`。步驟每次嘗試使用 `step <名稱>`，操作為 `workflow.step`，傳回錯誤的嘗試也會記錄這兩個欄位。
