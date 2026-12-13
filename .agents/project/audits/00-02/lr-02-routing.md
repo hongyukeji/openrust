@@ -114,6 +114,12 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 域名大小写复验对照固定 [`Domain::host`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/domain.rs#L63)，并核对旧版 `6d1a81924` 的 `routing/url_generator.rs`。基于 `e89c19faf` 的消费者先复现 `AcME` 原样进入目标主机名，修复后 `RouteTable::destination` 使用小写主机名，沿用传入的 HTTPS 和显式端口，查询值 `New Entries` 保留大小写。用返回的主机和路径通过真实 TCP 访问原处理器。WSL2 Linux x86_64／Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test handler_urls --test routing_named -j 1`，6 项通过，覆盖 Artisan 路由缓存。工作区格式、三语内容、站点构建及两种部署路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/destination-host-*.log`。
 
+### 应用与套件的视图配置
+
+- 基点 `44d0d79bcc70026d2b96490c5fe802ac3cd4230c`。应用的 `with_views` 与扩展的 `Registrar::views()` 共用 `ViewConfig`。配置使用既有视图查找器和应用共享数据，目录相对于应用根解析，应用声明晚于立即加载的 Provider，视图自有数据优先。MiniJinja 配置按注册顺序应用，可添加或覆盖过滤器和函数。固定上游的自定义引擎、编译嵌入的命名空间及延迟 Provider 优先级继续核对。 [固定上游 Builder](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L655-L660) · [固定上游 ViewConfig](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/view/config.rs#L26-L111)
+
+- WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework --test view_render_html --test view_finder --test package_assets`，10 项通过。启用 `minijinja` 后运行 `view_render_html` 和 `view_render_stack`，4 项通过。应用 HTTP 内核渲染 Blade 和普通 HTML，覆盖 Provider 数据与目录、应用覆盖、视图自有数据优先、MiniJinja 过滤器先后顺序及关闭 feature 后的 HTML 原文。三语站点构建和双前缀 6 项浏览器检查通过。Rust 日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/application-views-default.log` 和同目录的 `application-views-minijinja.log`。文档日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/application-views-v030-docs.log`。
+
 ### MiniJinja 处理器链接
 
 固定版的 `route()` 在模板中按 `route:list` 显示的 Rust 处理器路径后缀查找路由，支持位置参数、具名参数、额外查询字段及映射的 `id` 或指定字段。本地复用 `RouteTable::destination`、现有应用与 HTTP 作用域、视图查找和文件读取。后缀按 `::` 分段匹配，歧义和未命中提供更完整的处理器路径提示。Jinja 的包含和继承按现有视图名称在已配置目录解析同扩展名模板。旧版 `6d1a81924` 的 `view.rs` 已使用 MiniJinja，当前沿用重建后的视图工厂与目录边界。[固定路由助手](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/view/jinja/routes.rs) · [MiniJinja 2.24.0](https://docs.rs/crate/minijinja/2.24.0)

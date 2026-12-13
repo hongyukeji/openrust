@@ -66,7 +66,17 @@ assert!(value.to_json().is_err());
 
 ## 與所有視圖共用資料
 
-在應用程式的服務提供者中呼叫 `View::share`，為該應用程式的視圖設定預設資料。傳入視圖的資料優先於共用預設值。
+使用應用程式建構器的 `with_views` 共用資料並登記範本目錄。套件可在 Provider 註冊時透過 `registrar.views()` 宣告預設值。應用程式宣告優先於立即載入的 Provider 預設值，個別視圖傳入的資料優先於共用值。
+
+```rust
+builder.with_views(|views, config| {
+    views
+        .share("app_name", config.get("app.name"))
+        .namespace("reports", "resources/reports");
+})
+```
+
+命名空間會從應用程式根目錄下的 `resources/reports` 尋找 `reports::summary`。啟用 `minijinja` feature 時，可用 `views.minijinja(|env| { ... })` 新增篩選器和函式。應用程式設定在 Provider 設定之後執行。
 
 ## 視圖組合器
 

@@ -56,6 +56,8 @@ LR-01 的 `Application::providers().names()` 和 Builder 闭包注册已通过�
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
+- [ ] **应用与套件的视图配置**。`with_views` 与 `Registrar::views()` 的共享数据、文件目录和 MiniJinja 配置已通过 HTTP 内核及三语验收。自定义引擎、嵌入命名空间和延迟 Provider 优先级仍开放。 [视图配置验收](audits/00-02/lr-02-routing.md#应用与套件的视图配置)
+
 - [x] **认证基线回归**。SQLite 与 MySQL 的实际 HTTP 令牌认证通过。独立测试模型的类名冲突已修正，正式应用、缓存、冲突拒绝及三库自定义模型认证通过。 [令牌验收](audits/laravel-rust-v030-delta.md#eloquent-令牌守卫读取存储列) · [类注册验收](audits/laravel-rust-v030-delta.md#应用认证模型的类注册)
 
 - [x] **流式响应通道取消**。Streamed 和 SSE 的客户端断开、未读取正文丢弃及发送端关闭信号已实测。 [验收记录](audits/laravel-rust-v030-delta.md#流式响应通道取消)

@@ -15,6 +15,7 @@ use crate::http::{
 mod blade_facade;
 pub mod compilers;
 mod component;
+mod config;
 pub use blade_facade::Blade;
 pub(crate) mod console;
 pub mod engines;
@@ -36,6 +37,7 @@ mod view_service_provider;
 
 pub use crate::http::Html;
 pub use component::{Component, ComponentOutput};
+pub use config::ViewConfig;
 pub use factory::Factory;
 pub use file_view_finder::FileViewFinder;
 pub use native::{FromViewValue, NativeBlock, NativeContext, NativeResult, NativeTemplate};

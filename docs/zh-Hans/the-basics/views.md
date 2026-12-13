@@ -66,7 +66,17 @@ assert!(value.to_json().is_err());
 
 ## 与所有视图共享数据
 
-在应用服务提供者中调用 `View::share`，为该应用的视图设置默认数据。传入视图的数据优先于共享默认值。
+使用应用构建器的 `with_views` 共享数据和登记模板目录。扩展可在 Provider 注册时通过 `registrar.views()` 声明默认值。应用声明优先于立即加载的 Provider 默认值，单个视图传入的数据优先于共享值。
+
+```rust
+builder.with_views(|views, config| {
+    views
+        .share("app_name", config.get("app.name"))
+        .namespace("reports", "resources/reports");
+})
+```
+
+命名空间会从应用根目录下的 `resources/reports` 查找 `reports::summary`。启用 `minijinja` feature 时，可以用 `views.minijinja(|env| { ... })` 添加过滤器和函数。应用配置在 Provider 配置之后执行。
 
 ## 视图组合器
 

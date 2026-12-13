@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，`with_views` 与 `Registrar::views()` 的共享数据、目录和 MiniJinja 配置已通过两种 feature 组合的 HTTP 内核与三语验收。自定义引擎、嵌入命名空间和延迟 Provider 优先级继续核对。 [视图配置验收](audits/00-02/lr-02-routing.md#应用与套件的视图配置)
+
 2026-12-13，自建 Axum 在应用启动失败时，已配置探活的 GET／HEAD 返回 503。真实 TCP 及三语文档复验通过。 [Axum 探活验收](audits/00-02/lr-01-macos-skeleton.md#axum-探活的启动失败响应)
 
 2026-12-13，`Application::encrypter()` 已通过真实 TCP、Artisan、密钥配置失败及三语验收。固定上游的启动前访问和错误类型差异仍开放。 [应用加密器验收](audits/00-02/lr-01-macos-skeleton.md#应用加密器)

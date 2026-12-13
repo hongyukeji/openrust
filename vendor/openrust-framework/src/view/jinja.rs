@@ -18,10 +18,13 @@ use super::{
     file_view_finder::ViewSource,
 };
 
+pub(super) type Configure = Arc<dyn Fn(&mut Environment<'static>) + Send + Sync>;
+
 pub(super) fn render(
     source: &ViewSource,
     data: &ViewData,
     finder: Arc<FileViewFinder>,
+    config: &[Configure],
 ) -> ViewResult<String> {
     let content = FileEngine.get(&source.root, &source.resolved)?;
     let mut environment = Environment::new();
@@ -54,6 +57,9 @@ pub(super) fn render(
         .with_source(error)),
     });
     environment.add_function("route", route);
+    for configure in config {
+        configure(&mut environment);
+    }
     let data = data
         .iter()
         .map(|(key, value)| value.to_json().map(|value| (key.clone(), value)))

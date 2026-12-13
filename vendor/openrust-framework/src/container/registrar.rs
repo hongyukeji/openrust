@@ -17,6 +17,7 @@ pub struct Registrar<'a> {
     config: &'a dyn Repository,
     registrations: Vec<Registration>,
     head: Option<crate::head::HeadConfig>,
+    views: Option<crate::view::ViewConfig>,
     errors: Option<crate::errors::Errors>,
     search: Option<crate::search::Drivers>,
     features: Option<crate::feature::Drivers>,
@@ -32,6 +33,7 @@ impl<'a> Registrar<'a> {
             config,
             registrations: Vec::new(),
             head: None,
+            views: None,
             errors: None,
             search: None,
             features: None,
@@ -50,6 +52,11 @@ impl<'a> Registrar<'a> {
     pub fn head(&mut self) -> &mut crate::head::HeadConfig {
         self.head
             .get_or_insert_with(crate::head::HeadConfig::default)
+    }
+
+    /// 为套件声明视图配置。
+    pub fn views(&mut self) -> &mut crate::view::ViewConfig {
+        self.views.get_or_insert_with(Default::default)
     }
 
     /// 在应用异常回调之前登记套件的状态、报告和渲染规则。
@@ -183,6 +190,9 @@ impl<'a> Registrar<'a> {
         }
         if let Some(head) = self.head {
             head.install(container)?;
+        }
+        if let Some(views) = self.views {
+            views.install(app)?;
         }
         if let Some(errors) = self.errors {
             errors.install(container, crate::errors::ErrorOrigin::Package)?;

@@ -210,6 +210,19 @@ impl ApplicationBuilder {
         })
     }
 
+    /// 在 Provider 注册后，按最终应用配置声明视图。
+    pub fn with_views(
+        self,
+        configure: impl FnOnce(&mut crate::view::ViewConfig, &dyn Repository) + Send + Sync + 'static,
+    ) -> Self {
+        self.registered(move |app| {
+            let repository = app.configuration_repository()?;
+            let mut views = crate::view::ViewConfig::default();
+            configure(&mut views, repository.as_ref());
+            views.install(app)
+        })
+    }
+
     /// 在 Provider 与工厂发现后声明服务。与 `registered` 一起按声明顺序执行。
     pub fn with_services(
         mut self,

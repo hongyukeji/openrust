@@ -66,7 +66,17 @@ assert!(value.to_json().is_err());
 
 ## Sharing Data With All Views
 
-Call `View::share` from your application's service provider to set a default for every view in that application. Data passed to a view takes precedence over shared defaults.
+Use `with_views` on the application builder to share values and register template directories. A package can declare defaults through `registrar.views()` during provider registration. The application's declarations take precedence over eager provider defaults, and data passed to an individual view takes precedence over shared values.
+
+```rust
+builder.with_views(|views, config| {
+    views
+        .share("app_name", config.get("app.name"))
+        .namespace("reports", "resources/reports");
+})
+```
+
+The namespace resolves `reports::summary` under `resources/reports`, relative to the application root. With the `minijinja` feature enabled, use `views.minijinja(|env| { ... })` to add filters and functions. Provider configuration runs before application configuration.
 
 ## View Composers
 

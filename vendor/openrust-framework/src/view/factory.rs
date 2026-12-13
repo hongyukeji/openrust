@@ -56,6 +56,8 @@ type ViewService = Arc<dyn Fn() -> ViewResult<ViewValue> + Send + Sync>;
 #[derive(Default)]
 struct ViewEvents {
     shared: ViewData,
+    #[cfg(feature = "minijinja")]
+    minijinja: Vec<super::jinja::Configure>,
     creators: Vec<(String, ViewCallback)>,
     composers: Vec<(String, ViewCallback)>,
     components: HashMap<String, ComponentResolver>,
@@ -261,6 +263,15 @@ impl Factory {
                 .shared
                 .insert(key.into(), value.into());
         }
+    }
+
+    pub(super) fn share_globally(&self, data: ViewData) {
+        self.events.write().unwrap().shared.extend(data);
+    }
+
+    #[cfg(feature = "minijinja")]
+    pub(super) fn configure_minijinja(&self, config: Vec<super::jinja::Configure>) {
+        self.events.write().unwrap().minijinja.extend(config);
     }
 
     pub fn creator(
@@ -650,7 +661,8 @@ impl Factory {
         #[cfg(feature = "minijinja")]
         if !is_blade_path(&source.path) && source.path.extension().is_some_and(|ext| ext == "html")
         {
-            return super::jinja::render(&source, data, Arc::clone(&self.finder));
+            let config = self.events.read().unwrap().minijinja.clone();
+            return super::jinja::render(&source, data, Arc::clone(&self.finder), &config);
         }
         let engine = if is_blade_path(&source.path) {
             "blade"
