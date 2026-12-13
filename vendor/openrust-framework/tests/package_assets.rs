@@ -37,6 +37,141 @@ impl Engine for TextEngine {
 
 struct ContextEngine;
 
+#[cfg(feature = "minijinja")]
+#[tokio::test]
+async fn minijinja_helpers_use_the_http_and_mail_template_contexts() {
+    use openrust::{
+        contracts::{foundation::Application as _, session::Session as _},
+        mail::Mailable as _,
+        support::facades::{Route, Vite},
+        testing::MakesHttpRequests,
+    };
+
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder
+            .registered(|app| {
+                let config = app.config()?;
+                config.set("app.key", "j".repeat(32).into())?;
+                config.set("app.debug", true.into())?;
+                config.set("app.name", "Context sample".into())?;
+                config.set("session.driver", "array".into())?;
+                Ok(())
+            })
+            .with_routing(
+                Routing::default()
+                    .assets("theme", BASE)
+                    .web(|| {
+                        Route::get("/jinja-form", |mut request: Request| async move {
+                            let session = request.session_mut()?;
+                            session.put("notice", json!("<session>"))?;
+                            session.flash_input(
+                                json!({"profile": {"town": "flash"}, "name": "flash name"}),
+                            )?;
+                            Ok::<_, HttpError>(
+                                view("form", ())
+                                    .with_html("banner", Html::raw("<b>trusted</b>"))
+                                    .with_input(
+                                        [("name".into(), json!("explicit name"))]
+                                            .into_iter()
+                                            .collect(),
+                                    ),
+                            )
+                        })?;
+                        Ok(())
+                    })
+                    .routes(|router: &mut Router| {
+                        router.get("/jinja-no-session", || view("form", ()))?;
+                        router.get("/jinja-block", || view("blocks", ()).fragment("summary"))?;
+                        router.get("/jinja-mail-text", || async {
+                            ContextMail::Plain.to_response().await
+                        })?;
+                        router.get("/jinja-mail-html", || async {
+                            ContextMail::Html.to_response().await
+                        })?;
+                        router.get("/jinja-assets", || {
+                            Vite::use_csp_nonce(Some("template-nonce")).unwrap();
+                            view("assets", ())
+                        })?;
+                        Ok(())
+                    }),
+            )
+    })
+    .unwrap();
+
+    let root = app.app().base_path();
+    let directory = root.join("resources/views");
+    fs::create_dir_all(&directory).unwrap();
+    fs::create_dir_all(root.join("public")).unwrap();
+    fs::write(root.join("public/hot"), "http://localhost:5173").unwrap();
+    for (name, source) in [
+        (
+            "form.html",
+            r#"{{ csrf_field() }}{{ csrf_token() }}|{{ session("notice") }}|{{ old("name") }}|{{ old("profile.town") }}|{{ old("missing", "fallback") }}|{{ error("email") }}|{{ error("name", form="login") }}|{{ banner }}"#,
+        ),
+        (
+            "blocks.html",
+            r#"before{% block summary %}only this{% endblock %}after"#,
+        ),
+        ("probe.html", r#"{{ "<mail>" }}"#),
+        (
+            "assets.html",
+            r#"{{ app_name }}|{{ url("/there") }}|{{ vendor_asset("theme", "css/site.css") }}|{{ vite(["resources/js/app.js"]) }}|{{ vite_react_refresh() }}|{{ csp_nonce() }}|{{ head() }}"#,
+        ),
+    ] {
+        fs::write(directory.join(name), source).unwrap();
+    }
+    let mut errors = openrust::support::ViewErrorBag::new();
+    let mut primary = openrust::support::MessageBag::default();
+    primary.add("email", "<invalid email>");
+    let mut login = openrust::support::MessageBag::default();
+    login.add("name", "login error");
+    errors.put("default", primary).put("login", login);
+    app.boot().await.unwrap();
+    let body = MakesHttpRequests::get(app.app(), "/jinja-form")
+        .with_session(json!({"errors": errors}))
+        .await
+        .assert_ok()
+        .text();
+    let (field, values) = body.split_once('>').unwrap();
+    let (token, messages) = values.split_once('|').unwrap();
+    assert!(!token.is_empty());
+    assert!(field.contains(&format!("name=\"_token\" value=\"{token}\"")));
+    assert_eq!(
+        messages,
+        "&lt;session&gt;|explicit name|flash|fallback|&lt;invalid email&gt;|login error|<b>trusted</b>"
+    );
+    app.get("/jinja-no-session")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+    app.get("/jinja-block")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("only this");
+    app.get("/jinja-mail-text")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("<mail>");
+    app.get("/jinja-mail-html")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("&lt;mail&gt;");
+    let assets = app.get("/jinja-assets").await.unwrap().assert_ok().text();
+    for expected in [
+        "Context sample",
+        "/there",
+        "/vendor/theme/css/site.css",
+        "http://localhost:5173/resources/js/app.js",
+        "@react-refresh",
+        "template-nonce",
+    ] {
+        assert!(assets.contains(expected), "{expected}: {assets}");
+    }
+}
+
 impl Engine for ContextEngine {
     fn render(&self, template: &Template<'_>) -> openrust::Result<Html> {
         let data = template.data();

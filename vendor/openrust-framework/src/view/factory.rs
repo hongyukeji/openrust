@@ -648,6 +648,14 @@ impl Factory {
                 }
                 return self.render_custom(engine.as_ref(), view, file, block, context);
             }
+            #[cfg(feature = "minijinja")]
+            if file.extension == "html" {
+                if let Some(path) = source_path {
+                    path.clone_from(&file.path);
+                }
+                let engine = super::jinja::MiniJinja(self.events.read().unwrap().minijinja.clone());
+                return self.render_custom(&engine, view, file, block, context);
+            }
         }
         let mut data = self.get_shared();
         if let Some(errors) = super::middleware::shared_errors() {
@@ -765,11 +773,6 @@ impl Factory {
                 );
             }
         };
-        #[cfg(feature = "minijinja")]
-        if source.extension == "html" {
-            let config = self.events.read().unwrap().minijinja.clone();
-            return super::jinja::render(&source, data, Arc::clone(&self.finder), &config);
-        }
         let engine = if source.extension == "blade.html" {
             "blade"
         } else {

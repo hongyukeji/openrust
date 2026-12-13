@@ -16,6 +16,14 @@
 
 可以将整数视图值直接传给 `route('posts::show', post_id)`。无符号整数在 `u64::MAX` 范围内可保留 URL 中的全部数位。数值视图数据也可以参与模板运算。
 
+### Jinja 模板助手 {#jinja-template-helpers}
+
+使用 `url(path)` 或 `vendor_asset(namespace, path)` 生成链接，并用 `vite(...)`、`vite_react_refresh()`、`csp_nonce()` 和 `head()` 输出页面资源与元数据。
+
+在启动会话的 Web 路由中，`session(key)`、`csrf_token()` 和 `csrf_field()` 使用该请求的会话。`old(key, fallback)` 优先读取 `with_input(...)` 显式传入的值，其次读取会话闪存。`error(field)` 返回首条验证消息，使用 `error(field, form="login")` 读取具名错误包。
+
+HTML 视图会转义普通值，`with_html(...)` 绑定的可信 HTML 会直接渲染。纯文本邮件视图按原文输出值。使用 `view(...).fragment("summary")` 可单独渲染具名块。
+
 ### 把视图渲染为 HTML {#rendering-a-view-as-html}
 
 在应用作用域内调用 `render()` 获取 `Html`。渲染借用视图，因此还可复用或克隆它。模板需要异步的请求或授权助手时，直接返回 `View`。

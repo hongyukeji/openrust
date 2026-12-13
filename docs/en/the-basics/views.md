@@ -16,6 +16,14 @@ Use the full Rust handler path shown by `route:list`, or a suffix starting at a 
 
 You can pass an integer view value directly to `route('posts::show', post_id)`. Unsigned integers up to `u64::MAX` retain their digits in the URL. Numeric view values also support template arithmetic.
 
+### Template helpers in Jinja {#jinja-template-helpers}
+
+Use `url(path)` or `vendor_asset(namespace, path)` for links, and `vite(...)`, `vite_react_refresh()`, `csp_nonce()` and `head()` for page assets and metadata.
+
+On Web routes with a session, `session(key)`, `csrf_token()` and `csrf_field()` use that session. `old(key, fallback)` reads values passed to `with_input(...)` before flashed input. `error(field)` returns the first validation message. Use `error(field, form="login")` for a named error bag.
+
+HTML views escape ordinary values and render trusted `with_html(...)` bindings as markup. A plain-text mail view renders values without HTML escaping. A named block can be rendered on its own with `view(...).fragment("summary")`.
+
 ### Rendering a view as HTML {#rendering-a-view-as-html}
 
 Call `render()` in the application scope to get an `Html` value. Rendering borrows the view, so it can be reused or cloned. Return the `View` itself when templates use asynchronous request or authorization helpers.

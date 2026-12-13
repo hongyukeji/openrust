@@ -16,6 +16,14 @@
 
 可以將整數視圖值直接傳給 `route('posts::show', post_id)`。無號整數在 `u64::MAX` 範圍內可保留 URL 中的全部位數。數值視圖資料也可參與範本運算。
 
+### Jinja 範本助手 {#jinja-template-helpers}
+
+使用 `url(path)` 或 `vendor_asset(namespace, path)` 產生連結，並用 `vite(...)`、`vite_react_refresh()`、`csp_nonce()` 和 `head()` 輸出頁面資源與中繼資料。
+
+在啟動工作階段的 Web 路由中，`session(key)`、`csrf_token()` 和 `csrf_field()` 使用該請求的工作階段。`old(key, fallback)` 優先讀取 `with_input(...)` 明確傳入的值，其次讀取工作階段快閃資料。`error(field)` 傳回首則驗證訊息，使用 `error(field, form="login")` 讀取具名錯誤包。
+
+HTML 視圖會逸出一般值，`with_html(...)` 繫結的可信 HTML 會直接呈現。純文字郵件視圖依原文輸出值。使用 `view(...).fragment("summary")` 可單獨呈現具名區塊。
+
 ### 將檢視渲染為 HTML {#rendering-a-view-as-html}
 
 在應用程式作用域內呼叫 `render()` 取得 `Html`。渲染會借用檢視，因此仍可重用或複製它。範本需要非同步的請求或授權輔助方法時，直接傳回 `View`。
