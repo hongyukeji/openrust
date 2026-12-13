@@ -158,6 +158,8 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 
 ### MiniJinja 环境缓存与延迟 Provider 优先级
 
+- 实现与验收提交 `69979e43e420b2a21ff80b712fc6ce087f6a2f5b` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `f9019fcf4d7d43ab7318dfb1ef80003462f1cbf9`。公开 `view::MiniJinja` 引擎按应用视图查找器、扩展名、输出格式及配置版本复用生产环境，调试模式每次重新加载。会话和旧输入随单次渲染上下文传递。显式文件入口沿用调用方绑定的源文件，通过逻辑名称查找的模板及其引用使用已编译模板缓存。 [固定上游引擎](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/view/jinja.rs)
 - OpenRust 延迟 Provider 的视图注册沿用应用覆盖套件的顺序。套件可新增命名空间、共享数据和扩展名。应用已声明的值、命名空间和引擎优先，MiniJinja 环境回调按套件在先、应用在后执行。注册引擎、命名空间或环境回调后，后续渲染重新建立受影响的环境。
 
