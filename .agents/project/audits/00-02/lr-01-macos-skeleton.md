@@ -130,5 +130,7 @@
 
 ## 测试 Prelude 的数据库断言
 
+- 实现及验收提交 `1f53b2c9e266b8d2192f0b4b1ded450677205161` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `aa5a1e485431b50f47b8c54bcf3554e643435843`。在 `testing::prelude` 导出 `InteractsWithDatabase`，应用级断言覆盖行存在性、行数、空表及模型主键。断言可指定连接并从写库读取，列值匹配支持空值、布尔值、定点小数和 JSON。模型主键复用现有数据库参数绑定和模型的连接。测试播种复用应用的现有测试事务和播种去重，本地固有方法继续返回 `Result`，trait 入口在失败时使测试失败。旧分支 `origin/v0.x` 固定于 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf`，对应测试模块没有应用级断言，复用当前主线 TestApp 查询构建器与播种实现。 [固定上游数据库测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing/database.rs#L71-L179)
 - WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust -p openrust-framework --test application_prelude --test testing_refresh_database`，24 项通过。定向消费者通过 SQLite、本机 Docker MySQL 与 PostgreSQL 核对测试事务可见性、具名连接、空值、布尔值、数值、JSON、未知列失败及最近匹配行的诊断。SQLite 同时验证模型主键、测试播种与 HTTP 结果，三库套件覆盖实际迁移、Artisan 和测试库回收。三语站点构建和两种部署前缀的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/database-assertions-tests-final.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/database-assertions-v030-docs.log`。
