@@ -10,6 +10,7 @@ type Resolver = dyn Fn() -> HttpFuture<'static, Result<Vec<String>, ConfigError>
 
 #[derive(Clone)]
 enum Source {
+    ApplicationUrl { laravel_cloud: bool },
     Patterns(Arc<[Regex]>),
     Resolver(Arc<Resolver>),
 }
@@ -22,6 +23,14 @@ pub(crate) struct TrustedHosts {
 }
 
 impl TrustedHosts {
+    pub(crate) fn application_url(laravel_cloud: bool) -> Self {
+        Self {
+            source: Source::ApplicationUrl { laravel_cloud },
+            allow_subdomains: true,
+            application_pattern: None,
+        }
+    }
+
     pub(crate) fn new(at: &[&str], subdomains: bool) -> Result<Self, ConfigError> {
         Ok(Self {
             source: Source::Patterns(compile_patterns(at.iter().copied())?),
@@ -55,6 +64,7 @@ impl TrustedHosts {
 
     pub(crate) async fn snapshot(&self) -> Result<HostSnapshot, HttpError> {
         let patterns = match &self.source {
+            Source::ApplicationUrl { .. } => Arc::from([]),
             Source::Patterns(patterns) => patterns.clone(),
             Source::Resolver(resolver) => {
                 let names = resolver().await?;
@@ -64,6 +74,10 @@ impl TrustedHosts {
         Ok(HostSnapshot {
             patterns,
             application_pattern: self.application_pattern.clone(),
+            default_policy: match self.source {
+                Source::ApplicationUrl { laravel_cloud } => Some(laravel_cloud),
+                _ => None,
+            },
         })
     }
 }
@@ -71,10 +85,35 @@ impl TrustedHosts {
 pub(crate) struct HostSnapshot {
     patterns: Arc<[Regex]>,
     application_pattern: Option<Regex>,
+    default_policy: Option<bool>,
 }
 
 impl HostSnapshot {
-    pub(crate) fn check_incoming(&self, request: &Request) -> Result<(), HttpError> {
+    pub(crate) fn check_request(&self, request: &Request) -> Result<(), HttpError> {
+        let effective_host = request.proxy.uri.as_ref().and_then(http::Uri::host);
+        if let Some(laravel_cloud) = self.default_policy {
+            if laravel_cloud {
+                if !request.proxy.forwarded_host {
+                    return Ok(());
+                }
+                let host = effective_host
+                    .filter(|_| self.application_pattern.is_some())
+                    .ok_or(HttpError::InvalidRequest)?;
+                return self.check(host);
+            }
+            if let Some(host) = effective_host {
+                return self.check(host);
+            }
+            return self.check_incoming(request);
+        }
+        self.check_incoming(request)?;
+        if let Some(host) = effective_host {
+            self.check(host)?;
+        }
+        Ok(())
+    }
+
+    fn check_incoming(&self, request: &Request) -> Result<(), HttpError> {
         if self.patterns.is_empty() && self.application_pattern.is_none() {
             return Ok(());
         }
@@ -91,13 +130,6 @@ impl HostSnapshot {
             self.check(host)?;
         } else if !request.headers().contains_key(http::header::HOST) {
             return Err(HttpError::InvalidRequest);
-        }
-        Ok(())
-    }
-
-    pub(crate) fn check_effective(&self, request: &Request) -> Result<(), HttpError> {
-        if let Some(host) = request.proxy.uri.as_ref().and_then(http::Uri::host) {
-            self.check(host)?;
         }
         Ok(())
     }

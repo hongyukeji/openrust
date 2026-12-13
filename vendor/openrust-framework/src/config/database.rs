@@ -15,9 +15,7 @@ use sqlx::{SqlSafeStr, SqlStr};
 
 use crate::time::{ExactDuration, ZonedDateTimeArithmetic};
 
-use super::{__read_section_env, ConfigError, Environment};
-
-pub(crate) const CLOUD_ENV: &str = "LARAVEL_CLOUD";
+use super::{__read_section_env, CLOUD_ENV, ConfigError, Environment};
 
 /// 应用的默认数据库和具名连接配置。
 #[derive(Clone, Debug, Serialize)]

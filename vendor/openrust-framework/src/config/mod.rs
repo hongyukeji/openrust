@@ -39,6 +39,8 @@ pub(crate) use repository::LocaleOverrides;
 pub use repository::Repository;
 pub use serde_json::Value;
 
+pub(crate) const CLOUD_ENV: &str = "LARAVEL_CLOUD";
+
 impl EnvironmentFile {
     /// 使用应用实际绑定的 env.file，不猜测环境名或重新搜索 .env。
     pub fn for_application(

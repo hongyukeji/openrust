@@ -515,7 +515,7 @@ use openrust::http::TrustedProxyHeaders;
 
 ## 設定可信任 Host {#configuring-trusted-hosts}
 
-啟用 `trust_hosts` 可限制原始和轉送後的主機名稱。模式使用不區分大小寫的 PCRE 運算式，比對移除連接埠的主機名稱。驗證失敗時，在進入路由前回傳 HTTP 400。
+應用程式設定了 URL 時，預設接受 `app.url` 的主機及其子網域。可透過 `trust_hosts` 為原始主機和轉送後的主機指定明確的允許清單。模式使用不區分大小寫的 PCRE 運算式，比對移除連接埠的主機名稱。驗證失敗時，在進入路由前回傳 HTTP 400。
 
 ```rust
 .with_middleware(|middleware| {
@@ -526,6 +526,8 @@ use openrust::http::TrustedProxyHeaders;
 ```
 
 啟用 `subdomains` 可同時信任 `app.url` 的主機及其子網域。用 `trust_hosts_with` 可在每次請求時非同步取得模式。環境名稱恰好為 `local` 或 `testing` 時會略過 Host 驗證。
+
+在 Laravel Cloud（`LARAVEL_CLOUD=1`）上，預設信任直接連線的負載平衡器，並接受平台路由至應用程式的網域。可信代理提供轉送主機名稱時，該主機須符合 `app.url` 或其子網域。空的 `X-Forwarded-Host` 視為未提供。明確設定的主機和代理原則各自優先於預設原則。
 ## 請求中繼資料
 
 `ajax()` 檢查 `X-Requested-With: XMLHttpRequest`，`pjax()` 檢查 `X-PJAX`。`prefetch()` 識別 `X-Moz`、`Purpose` 和 `Sec-Purpose` 中不區分大小寫的 `prefetch`，也識別 `Sec-Purpose: prefetch;prerender`。預取請求不覆蓋 Session 上一頁位址和路由。`user_agent()` 傳回可選標頭值。`fingerprint()` 要求已匹配路由，按方法、網域、URI 和用戶端 IP 產生摘要。透過 `user(guard).await` 使用指定 Guard 解析目前使用者。

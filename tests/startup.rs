@@ -360,6 +360,9 @@ async fn api_routing_and_json_follow_the_prefix_while_cors_uses_configured_paths
             })
             .with_middleware(|middleware| {
                 middleware.group("api", [MiddlewareEntry::Instance(Arc::new(ApiMarker))]);
+                middleware
+                    .trust_hosts(&[r"^example\.test$", r"^localhost$"], false)
+                    .unwrap();
             })
             .with_routing(routing)
             .with_exceptions(|exceptions| {
@@ -1843,6 +1846,7 @@ async fn welcome_route_reads_the_named_view_from_the_application_root() {
 
     let (parts, body) = axum::extract::Request::builder()
         .uri("/api")
+        .header("host", "localhost")
         .body(Body::empty())
         .unwrap()
         .into_parts();
@@ -1860,6 +1864,7 @@ async fn welcome_route_reads_the_named_view_from_the_application_root() {
     let welcome_request = || {
         axum::extract::Request::builder()
             .uri("/")
+            .header("host", "localhost")
             .body(Body::empty())
             .unwrap()
             .into_parts()
@@ -2016,6 +2021,7 @@ async fn public_mount_serves_files_after_application_routes() {
         let (parts, request_body) = axum::http::Request::builder()
             .method(method.clone())
             .uri(uri)
+            .header("host", "localhost")
             .body(Body::empty())
             .unwrap()
             .into_parts();
@@ -2067,6 +2073,7 @@ async fn public_mount_serves_files_after_application_routes() {
         let (parts, body) = axum::http::Request::builder()
             .method(method)
             .uri(uri)
+            .header("host", "localhost")
             .body(Body::empty())
             .unwrap()
             .into_parts();
@@ -2085,6 +2092,7 @@ async fn public_mount_serves_files_after_application_routes() {
     let mut reversed = Kernel::new(application);
     reversed.bootstrap().await.unwrap();
     let (parts, body) = axum::http::Request::get("/storage/avatar.png")
+        .header("host", "localhost")
         .body(Body::empty())
         .unwrap()
         .into_parts();
@@ -2103,6 +2111,7 @@ async fn public_mount_serves_files_after_application_routes() {
     let mut unmounted = Kernel::new(app);
     unmounted.bootstrap().await.unwrap();
     let (parts, body) = axum::http::Request::get("/logo.png")
+        .header("host", "localhost")
         .body(Body::empty())
         .unwrap()
         .into_parts();
@@ -2157,7 +2166,8 @@ async fn public_mount_revalidates_get_and_head_using_file_modification_time() {
     ] {
         let mut request = axum::http::Request::builder()
             .method(method)
-            .uri("/app.css");
+            .uri("/app.css")
+            .header("host", "localhost");
         if let Some(since) = since {
             request = request.header("if-modified-since", since);
         }
@@ -2178,6 +2188,7 @@ async fn public_mount_revalidates_get_and_head_using_file_modification_time() {
 
     set_file("body{color:red}", 1_700_000_002_123);
     let (parts, body) = axum::http::Request::get("/app.css")
+        .header("host", "localhost")
         .header("if-modified-since", MODIFIED)
         .body(Body::empty())
         .unwrap()
@@ -2222,7 +2233,11 @@ async fn public_mounts_follow_the_application_and_disk_configuration() {
     };
 
     async fn check(kernel: &Kernel, path: &str, expected: Option<&str>) {
+        let config = kernel.get_application().config().unwrap();
+        let url = config.get("app.url").unwrap();
+        let url: axum::http::Uri = url.as_str().unwrap().parse().unwrap();
         let (parts, body) = axum::http::Request::get(path)
+            .header("host", url.authority().unwrap().as_str())
             .body(Body::empty())
             .unwrap()
             .into_parts();
@@ -2497,7 +2512,7 @@ async fn request_urls_use_the_explicit_url_then_request_origin_then_localhost() 
         let root = TestRoot::new("request-app-url");
         fs::write(
             root.0.join(".env"),
-            format!("APP_HOST=127.0.0.1\nAPP_PORT=0\n{explicit_url}"),
+            format!("APP_ENV=testing\nAPP_HOST=127.0.0.1\nAPP_PORT=0\n{explicit_url}"),
         )
         .unwrap();
         let app = Application::configure(root.0.clone())

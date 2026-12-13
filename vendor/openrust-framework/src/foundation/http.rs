@@ -246,20 +246,13 @@ impl Kernel {
         request: &mut Request,
     ) -> Result<(), crate::http::HttpError> {
         request.proxy = Default::default();
-        let hosts = if let Some(policy) = &self.middleware.trusted_hosts {
-            let snapshot = policy.snapshot().await?;
-            snapshot.check_incoming(request)?;
-            Some(snapshot)
-        } else {
-            None
-        };
         self.middleware
             .trusted_proxies
             .as_ref()
             .expect("ready kernel has a proxy policy")
             .apply(request)?;
-        if let Some(hosts) = hosts {
-            hosts.check_effective(request)?;
+        if let Some(hosts) = &self.middleware.trusted_hosts {
+            hosts.snapshot().await?.check_request(request)?;
         }
         Ok(())
     }
@@ -291,17 +284,29 @@ impl Kernel {
                     })?;
                 let config = self.application.config()?;
                 self.body_timeout = BodyTimeout::from_config(config.as_ref())?;
+                let container = self.application.container();
+                let laravel_cloud = matches!(
+                    container
+                        .make::<crate::config::Environment>()?
+                        .get(crate::config::CLOUD_ENV),
+                    Some("1" | "true")
+                );
                 if self.middleware.trusted_proxies.is_none() {
-                    self.middleware.trusted_proxies =
-                        Some(crate::http::ProxyPolicy::from_config(config.as_ref())?);
+                    self.middleware.trusted_proxies = Some(crate::http::ProxyPolicy::from_config(
+                        config.as_ref(),
+                        laravel_cloud,
+                    )?);
                 }
-                if let Some(hosts) = &mut self.middleware.trusted_hosts {
-                    let environment = self.application.container().get::<str>("env")?;
-                    if matches!(environment.as_ref(), "local" | "testing") {
-                        self.middleware.trusted_hosts = None;
-                    } else {
-                        hosts.configure(config.as_ref())?;
-                    }
+                let environment = container.get::<str>("env")?;
+                if matches!(environment.as_ref(), "local" | "testing") {
+                    self.middleware.trusted_hosts = None;
+                } else {
+                    self.middleware
+                        .trusted_hosts
+                        .get_or_insert_with(|| {
+                            crate::http::TrustedHosts::application_url(laravel_cloud)
+                        })
+                        .configure(config.as_ref())?;
                 }
                 self.middleware.configure_web(config.as_ref())?;
                 let cors = crate::http::middleware::HandleCors::from_config(

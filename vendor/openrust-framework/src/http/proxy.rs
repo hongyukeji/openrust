@@ -33,6 +33,7 @@ impl TrustedProxyHeaders {
 #[derive(Clone, Default)]
 pub(crate) struct ProxyRequest {
     pub(crate) trusted: bool,
+    pub(crate) forwarded_host: bool,
     pub(crate) uri: Option<Uri>,
     pub(crate) secure: Option<bool>,
     pub(crate) ips: Option<Vec<IpAddr>>,
@@ -48,7 +49,10 @@ pub(crate) struct ProxyPolicy {
 }
 
 impl ProxyPolicy {
-    pub(crate) fn from_config(config: &dyn Repository) -> Result<Self, ConfigError> {
+    pub(crate) fn from_config(
+        config: &dyn Repository,
+        laravel_cloud: bool,
+    ) -> Result<Self, ConfigError> {
         let values = config.get("trustedproxy.proxies");
         let invalid = || {
             invalid_configuration(
@@ -57,6 +61,9 @@ impl ProxyPolicy {
             )
         };
         let addresses: Vec<_> = match &values {
+            None | Some(Value::Null) if laravel_cloud => {
+                return Self::new(&["*"], TrustedProxyHeaders::DEFAULT);
+            }
             None | Some(Value::Null) => return Ok(Self::default()),
             Some(Value::String(value)) => value
                 .split(',')
@@ -179,7 +186,11 @@ impl ProxyPolicy {
                 .first()
                 .map(|value| parse_authority(value))
                 .transpose()?;
-            host = first_matching(values("x-forwarded-host", H::HOST)?, rfc.hosts)?;
+            let mut forwarded_hosts = values("x-forwarded-host", H::HOST)?;
+            if forwarded_hosts.len() == 1 && forwarded_hosts[0].is_empty() {
+                forwarded_hosts.clear();
+            }
+            host = first_matching(forwarded_hosts, rfc.hosts)?;
             let scheme = first_matching(values("x-forwarded-proto", H::PROTO)?, rfc.protocols)?;
             if let Some(scheme) = scheme {
                 secure = matches!(
@@ -211,7 +222,7 @@ impl ProxyPolicy {
         }
         if trusted.is_some() || transport.is_some() {
             effective.secure = Some(secure);
-            let forwarded_host = host.is_some();
+            effective.forwarded_host = host.is_some();
             let authority = host
                 .as_deref()
                 .or_else(|| incoming.uri.authority().map(Authority::as_str))
@@ -219,7 +230,9 @@ impl ProxyPolicy {
             if let Some(authority) = authority {
                 let authority = parse_authority(authority)?;
                 let authority = match port {
-                    Some(port) if forwarded_host || authority.port_u16() != Some(port) => {
+                    Some(port)
+                        if effective.forwarded_host || authority.port_u16() != Some(port) =>
+                    {
                         format!("{}:{port}", authority.host())
                             .parse::<Authority>()
                             .map_err(invalid_request)?

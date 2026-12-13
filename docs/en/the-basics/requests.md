@@ -515,7 +515,7 @@ When application assembly does not supply a proxy policy, HTTP startup reads `tr
 
 ## Configuring Trusted Hosts {#configuring-trusted-hosts}
 
-Enable `trust_hosts` to restrict the original and effective hosts. Patterns are case-insensitive PCRE expressions matched against the hostname without its port. A rejected host returns HTTP 400 before routing.
+By default, requests must use the host in `app.url` or one of its subdomains when the application has a configured URL. Configure `trust_hosts` to apply an explicit allowlist to both the original and effective host. Patterns are case-insensitive PCRE expressions matched against the hostname without its port. A rejected host returns HTTP 400 before routing.
 
 ```rust
 .with_middleware(|middleware| {
@@ -526,6 +526,8 @@ Enable `trust_hosts` to restrict the original and effective hosts. Patterns are 
 ```
 
 With `subdomains` enabled, the hostname in `app.url` and its subdomains are also trusted. Use `trust_hosts_with` to resolve patterns asynchronously for each request. Host checks are skipped in the exact `local` and `testing` environments.
+
+On Laravel Cloud (`LARAVEL_CLOUD=1`), the defaults trust the directly connected load balancer and accept domains routed to the application. If a trusted proxy provides a forwarded host, that host must match `app.url` or one of its subdomains. An empty `X-Forwarded-Host` is treated as absent. Explicit host and proxy policies take precedence over their respective defaults.
 ## Request Metadata
 
 `ajax()` checks `X-Requested-With: XMLHttpRequest`; `pjax()` checks `X-PJAX`. `prefetch()` recognizes case-insensitive `prefetch` on `X-Moz`, `Purpose`, and `Sec-Purpose`. It also recognizes `Sec-Purpose: prefetch;prerender`. Prefetch requests do not replace the session's previous URL or route. `user_agent()` returns an optional header value. `fingerprint()` requires a matched route and hashes its methods, domain, URI and client IP. Use `user(guard).await` to resolve the current user through the selected guard.

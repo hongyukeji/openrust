@@ -86,7 +86,7 @@ pub(super) fn process_overrides(
     let mut overrides = BTreeMap::new();
     for (key, value) in std::env::vars_os() {
         let Some(key) = key.to_str() else { continue };
-        if !matches!(key, "DATABASE_URL" | crate::config::database::CLOUD_ENV)
+        if !matches!(key, "DATABASE_URL" | crate::config::CLOUD_ENV)
             && ![
                 "APP_",
                 "API_",

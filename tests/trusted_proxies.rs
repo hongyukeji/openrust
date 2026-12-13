@@ -312,6 +312,84 @@ async fn requires_a_trusted_peer_and_rejects_conflicting_forwarding_fields() {
 }
 
 #[tokio::test]
+async fn defaults_to_the_configured_public_host_in_production() {
+    let (address, server) = start_with(|builder| builder.with_config(public_host_config)).await;
+    request_with_host(address, "/probe", "example.test", "", 200).await;
+    request_with_host(address, "/probe", "deep.api.example.test:8443", "", 200).await;
+    request(address, "/probe", "", 400).await;
+    server.abort();
+}
+
+#[tokio::test]
+async fn cloud_accepts_routed_domains_and_checks_the_effective_forwarded_host() {
+    let (address, server) = start_with(|builder| {
+        builder
+            .replace_env([("LARAVEL_CLOUD", "1")].into_iter().collect())
+            .with_config(public_host_config)
+    })
+    .await;
+    request_with_host(address, "/probe", "preview.test", "", 200).await;
+    request_with_host(
+        address,
+        "/probe",
+        "preview.test",
+        "X-Forwarded-Host:\r\n",
+        200,
+    )
+    .await;
+    let response = request(
+        address,
+        "/probe",
+        "X-Forwarded-Host: api.example.test\r\nX-Forwarded-Proto: https\r\nX-Forwarded-For: 203.0.113.26\r\n",
+        200,
+    )
+    .await;
+    assert_eq!(response["url"], "https://api.example.test/probe");
+    assert_eq!(response["ips"], json!(["203.0.113.26"]));
+    request(address, "/probe", "X-Forwarded-Host: outside.test\r\n", 400).await;
+    server.abort();
+}
+
+#[tokio::test]
+async fn cloud_respects_explicit_host_patterns_and_proxy_configuration() {
+    let (address, server) = start_with(|builder| {
+        builder
+            .replace_env([("LARAVEL_CLOUD", "1")].into_iter().collect())
+            .with_config(public_host_config)
+            .with_middleware(|middleware| {
+                middleware.trust_hosts(&[r"^shop\.test$"], false).unwrap();
+                middleware
+                    .trust_proxies(&[], TrustedProxyHeaders::DEFAULT)
+                    .unwrap();
+            })
+    })
+    .await;
+    let response = request_with_host(
+        address,
+        "/probe",
+        "shop.test",
+        "X-Forwarded-Host: outside.test\r\nX-Forwarded-For: 203.0.113.26\r\n",
+        200,
+    )
+    .await;
+    assert_eq!(response["url"], "http://shop.test/probe");
+    assert_eq!(response["ips"], json!(["127.0.0.1"]));
+    request_with_host(address, "/probe", "example.test", "", 400).await;
+    server.abort();
+}
+
+fn public_host_config(
+    _: &std::path::Path,
+    _: &openrust::config::Environment,
+) -> Result<std::collections::BTreeMap<String, Value>, openrust::config::ConfigError> {
+    Ok([(
+        "app".into(),
+        json!({"env":"production","url":"https://example.test","locale":"en"}),
+    )]
+    .into())
+}
+
+#[tokio::test]
 async fn validates_incoming_and_effective_hosts_against_pcre_and_application_subdomains() {
     let (address, server) = start_with(|builder| {
         builder

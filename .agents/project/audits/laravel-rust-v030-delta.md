@@ -622,7 +622,7 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 | [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
 | [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 已等价，复用真实 TCP 验收 | 普通 `OPTIONS` 的 `Allow: GET, HEAD` 已由 [CORS 预检响应](#cors-预检响应)验收。 |
 | [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 邮件和短信、Redis、数据库、缓存、HTTP 客户端与服务端、队列、周期任务、工作流、Console、调度及输出字段已定向验收 | 见[出站 HTTP 流式正文跨度](#出站-http-流式正文跨度)、[HTTP 响应正文跨度](#http-响应正文跨度)、[日志与 OTLP 输出](#日志与-otlp-输出)、[邮件与短信跨度](#邮件与短信跨度)、[Redis 命令跨度](#redis-命令跨度)、[数据库查询跨度](#数据库查询跨度)、[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)、[Artisan 与调度任务跨度](#artisan-与调度任务跨度)、[长驻 Artisan 命令跨度](#长驻-artisan-命令跨度)及[后台调度子进程跨度](#后台调度子进程跨度)。托管 Sentry 接收归发布复验。 |
-| [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
+| [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | WSL2 真实 TCP 已验收 | [Laravel Cloud 默认主机策略](#laravel-cloud-默认主机策略)。托管平台实机归发布验收。 |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
 
@@ -709,6 +709,14 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust --t
 基于 `89597b849`，将 `trust_proxies` 和 `trustedproxy.proxies` 中的 `*`、`**` 定义为仅信任当前连接的代理。通配符优先于同时配置的地址及 CIDR，沿用现有 `REMOTE_ADDR` 的对端匹配机制。客户端地址取最近的非可信转发节点，无转发地址时使用传输对端。对照了 `origin/v0.x` 的 `vendor/openrust/framework/src/http/proxy.rs`。 [固定上游差异](https://github.com/laravel/rust-framework/commit/3d0c025b14871085b1e098b354c0d29e1c98aa46)
 
 WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust -p openrust-framework --test trusted_proxies --test request_facade --test urls -j 2` 通过 25 项。根应用经真实 TCP 验证两种通配符、`Forwarded` 与 `X-Forwarded-For`、无转发头、显式配置优先级、异常响应和 URL 来源。三语站点构建、两种部署路径共 6 项浏览器检查及 Rust 格式检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/proxy-peer-v030-`。最终平台复验归 REL-V01。
+
+### Laravel Cloud 默认主机策略
+
+基点 `20037b9f4ba956dd95be28b28f74b42735754e92`。发布版的默认规则按应用 URL 校验有效主机，发布后在 Laravel Cloud 接受平台路由的域名。OpenRust 的既有 `trust_hosts` 和 `trust_hosts_with` 保留 PCRE、异步解析器及显式原始主机与有效主机双重校验。默认规则及代理请求级元数据由 HTTP Kernel 装配，读取应用环境快照中的平台变量。旧 `origin/v0.x` 的 `vendor/openrust/framework/src/http/proxy.rs` 可复用传输对端的语义。 [固定发布规则](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/http/middleware/hosts.rs) · [固定上游修正](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b)
+
+迁移影响为默认 HTTP 入口的主机判定。部署使用 `APP_URL` 对应的公开主机，额外域名通过既有 `trust_hosts` 接口配置。健康探针也经过内核的来源校验。识别 Laravel Cloud 后默认信任直连代理，显式代理配置优先。三语请求页与升级指南写明配置方式。托管平台入口单列发布实机复验。
+
+WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline -p openrust -p openrust-framework --test startup --test trusted_proxies --test middleware_lifecycle`，45 项通过。真实 TCP 覆盖生产域名与子域、Cloud 路由域名、空和非空转发主机、转发地址和协议、配置覆盖、异步规则与本地环境。骨架夹具按实际托管地址发送请求，URL 生成测试使用 `testing` 环境测试无主机行为。三语请求页及升级指南在两种部署前缀共 12 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/cloud-default-hosts-v030-`。
 
 ### JSON 输入中间件
 
