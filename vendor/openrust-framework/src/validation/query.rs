@@ -7,16 +7,12 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::{
-    contracts::validation::Factory as _,
-    http::{Body, HttpError, Request, StatusCode, native_rejection},
-    support::{
-        MessageBag,
-        facades::{Validator, current_container},
-    },
+    http::{HttpError, Request, RequestPartsGuard, StatusCode, native_rejection},
+    support::MessageBag,
 };
 
 use super::{
-    Data, Factory, RuleSet, Validate, ValidationError, ValidationException, ValidationFuture,
+    Data, RuleSet, Validate, ValidationError, ValidationException, ValidationFuture,
     decode_probe::InputProbe,
     decode_recovery,
     decoded_input::{DecodeFailure, decode_form},
@@ -67,40 +63,12 @@ impl<S: Send + Sync, T: QueryInput + Send> axum::extract::FromRequestParts<S> fo
         parts: &mut ::http::request::Parts,
         _: &S,
     ) -> Result<Self, Self::Rejection> {
-        let guard = RequestPartsGuard::new(parts);
-        guard
-            .request
-            .as_ref()
-            .expect("查询抽取器尚未归还请求部件")
+        RequestPartsGuard::new(parts)
+            .request()
             .query_as()
             .await
             .map(Self)
             .map_err(native_rejection)
-    }
-}
-
-struct RequestPartsGuard<'a> {
-    parts: &'a mut ::http::request::Parts,
-    request: Option<Request>,
-}
-
-impl<'a> RequestPartsGuard<'a> {
-    fn new(parts: &'a mut ::http::request::Parts) -> Self {
-        let placeholder = ::http::Request::new(()).into_parts().0;
-        let owned = std::mem::replace(parts, placeholder);
-        Self {
-            parts,
-            request: Some(Request::from_parts(owned, Body::empty())),
-        }
-    }
-}
-
-impl Drop for RequestPartsGuard<'_> {
-    fn drop(&mut self) {
-        // 抽取失败或等待中的规则被取消时，也要归还原始请求部件。
-        if let Some(request) = self.request.take() {
-            *self.parts = request.into_parts().0;
-        }
     }
 }
 
@@ -270,11 +238,7 @@ async fn validate_query(
     request: &Request,
     failures: Vec<DecodeFailure>,
 ) -> Result<(), ValidationError> {
-    let mut validator = if current_container().is_some() {
-        Validator::make(data, rules)?
-    } else {
-        Factory::default().make(data, rules, Default::default(), Default::default())?
-    };
+    let mut validator = super::valid::request_validator(data, rules)?;
     validator.enable_query_mode();
     validator.remember_decode_failures(&failures);
     let validation: ValidationFuture<'_, _> = Box::pin(validator.validate_query_request(request));

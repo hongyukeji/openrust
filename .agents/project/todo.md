@@ -58,6 +58,8 @@ LR-01 的 `Application::providers().names()` 和 Builder 闭包注册已通过�
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
+- [x] **Axum 认证与结构化输入提取**。`Authenticated<U>` 与 `Valid<T>` 已通过独立 Axum、OpenRust 原生守卫和三语复验。 [Axum 请求提取验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的-axum-请求提取)
+
 - [x] **类型化查询导入与默认值回退**。`http::Query`、Prelude 及严格查询的条件编译字段已通过真实 HTTP 和三语文档复验。 [类型化查询验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的类型化查询)
 
 - [x] **类型化重定向宏、响应头与片段**。`http::redirect!`、Prelude、类型化响应头和多段片段已通过实际 HTTP 和三语复验。 [处理器重定向验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的处理器重定向)

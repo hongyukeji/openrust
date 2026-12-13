@@ -2,7 +2,7 @@ use std::{any::Any, ops::Deref};
 
 use crate::{
     contracts::auth::Authenticatable,
-    http::{HttpError, Request},
+    http::{HttpError, Request, RequestPartsGuard, native_rejection},
     support::facades::RequestHandle,
 };
 
@@ -21,18 +21,33 @@ impl<U> Deref for Authenticated<U> {
 }
 
 impl<U: Clone + Send + Sync + 'static> Authenticated<U> {
+    async fn extract(request: &mut Request) -> Result<Self, HttpError> {
+        request
+            .user_as::<U>(None)
+            .await?
+            .map(Self)
+            .ok_or(HttpError::Unauthenticated)
+    }
+
     pub(crate) async fn resolve() -> Result<Self, HttpError> {
         RequestHandle::for_current_request()?
-            .with_async(|request| {
-                Box::pin(async move {
-                    request
-                        .user_as::<U>(None)
-                        .await?
-                        .map(Self)
-                        .ok_or(HttpError::Unauthenticated)
-                })
-            })
+            .with_async(|request| Box::pin(Self::extract(request)))
             .await
+    }
+}
+
+impl<S: Send + Sync, U: Clone + Send + Sync + 'static> axum::extract::FromRequestParts<S>
+    for Authenticated<U>
+{
+    type Rejection = axum::response::Response;
+
+    async fn from_request_parts(
+        parts: &mut ::http::request::Parts,
+        _: &S,
+    ) -> Result<Self, Self::Rejection> {
+        Self::extract(RequestPartsGuard::new(parts).request())
+            .await
+            .map_err(native_rejection)
     }
 }
 

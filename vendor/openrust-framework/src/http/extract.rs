@@ -34,6 +34,35 @@ impl<T: axum::extract::FromRequestParts<()> + Send + 'static> FromRequestParts f
 /// 在应用的正文大小限制内执行 Axum 正文抽取器。
 pub struct AxumBody<T>(pub T);
 
+/// 临时借用请求部件，在完成或取消后归还。
+pub(crate) struct RequestPartsGuard<'a> {
+    parts: &'a mut RequestParts,
+    request: Option<Request>,
+}
+
+impl<'a> RequestPartsGuard<'a> {
+    pub(crate) fn new(parts: &'a mut RequestParts) -> Self {
+        let placeholder = ::http::Request::new(()).into_parts().0;
+        let owned = std::mem::replace(parts, placeholder);
+        Self {
+            parts,
+            request: Some(Request::from_parts(owned, Body::empty())),
+        }
+    }
+
+    pub(crate) fn request(&mut self) -> &mut Request {
+        self.request.as_mut().expect("抽取器尚未归还请求部件")
+    }
+}
+
+impl Drop for RequestPartsGuard<'_> {
+    fn drop(&mut self) {
+        if let Some(request) = self.request.take() {
+            *self.parts = request.into_parts().0;
+        }
+    }
+}
+
 impl<T: axum::extract::FromRequest<()> + Send + 'static> FromRequest for AxumBody<T> {
     async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
         let mut transport = request.to_http_request().await?.map(Body::from);

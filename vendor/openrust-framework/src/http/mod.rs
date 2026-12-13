@@ -61,6 +61,7 @@ pub use download::Download;
 pub(crate) use download::filename_header;
 pub(crate) use error::api_error_code;
 pub use error::{HttpError, abort, abort_responsable, abort_response};
+pub(crate) use extract::RequestPartsGuard;
 pub use extract::{AxumBody, AxumParts, FromRequest, FromRequestParts};
 pub use file::File;
 pub use html::Html;

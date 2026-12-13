@@ -7,8 +7,9 @@ use std::{
 use serde::de::DeserializeOwned;
 
 use crate::{
+    contracts::validation::Factory as _,
     foundation::Precognition,
-    http::{HttpError, Request},
+    http::{Body, HttpError, Request, native_rejection},
     support::{MessageBag, facades::Validator},
 };
 
@@ -56,6 +57,20 @@ pub struct Valid<T: ValidatesRequest>(pub T);
 impl<T: ValidatesRequest> Valid<T> {
     pub fn into_inner(self) -> T {
         self.0
+    }
+}
+
+impl<S: Send + Sync, T: DeserializeOwned + ValidatesRequest + Send> axum::extract::FromRequest<S>
+    for Valid<T>
+{
+    type Rejection = axum::response::Response;
+
+    async fn from_request(request: ::http::Request<Body>, _: &S) -> Result<Self, Self::Rejection> {
+        Request::from(request)
+            .validate_input::<T>()
+            .await
+            .map(Self)
+            .map_err(native_rejection)
     }
 }
 
@@ -247,7 +262,7 @@ async fn decode_errors(
     form: &str,
     failures: Vec<DecodeFailure>,
 ) -> Result<MessageBag, HttpError> {
-    let mut validator = Validator::make(data, rules)?;
+    let mut validator = request_validator(data, rules)?;
     validator.remember_decode_failures(&failures);
     let mut errors = match run_validator(request, &mut validator, form).await {
         Ok(()) => MessageBag::default(),
@@ -264,7 +279,7 @@ async fn run(
     rules: RuleSet,
     form: &str,
 ) -> Result<(), HttpError> {
-    let mut validator = Validator::make(data, rules)?;
+    let mut validator = request_validator(data, rules)?;
     run_validator(request, &mut validator, form).await
 }
 
@@ -281,4 +296,15 @@ async fn run_validator(
         HttpError::from(error)
     })?;
     Ok(())
+}
+
+pub(super) fn request_validator(
+    data: Data,
+    rules: RuleSet,
+) -> super::ValidationResult<super::Validator> {
+    if crate::support::facades::current_container().is_some() {
+        Validator::make(data, rules)
+    } else {
+        super::Factory::default().make(data, rules, Default::default(), Default::default())
+    }
 }

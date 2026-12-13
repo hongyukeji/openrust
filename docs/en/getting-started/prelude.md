@@ -12,6 +12,8 @@ fn route(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 Use `Route` for the scoped routing facade or `Router` for an explicit router. `Session` is the current request's session facade. Named views use `view("welcome", ())`. Import domain-specific types and traits from their own modules.
 
+`Authenticated<U>` and `Valid<T>` also work in Axum handlers. Put `Valid<T>` last so it can read the request body. On a standalone Axum router, provide a `UserResolver` request extension for authentication. When running without an OpenRust application scope, validation uses the default validation factory, and field errors return a 422 JSON response.
+
 Use `data!` to build view data from variables or explicit keys. It accepts native view values and values implementing `serde::Serialize`, including structures, arrays and nested `data!` expressions. Pass it as the second argument of `view`. Native Blade objects and non-finite numbers can be bound through `with_data`. Serialization errors are returned during rendering. The prelude also includes the string methods and model-list methods.
 
 ```rust

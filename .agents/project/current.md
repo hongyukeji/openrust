@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-14，Prelude 的 `Authenticated<U>` 和 `Valid<T>` 已接入 Axum 的部件和正文提取接口，通过独立 Axum、OpenRust 原生守卫和三语验收。 [Axum 请求提取验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的-axum-请求提取)
+
 2026-12-14，`http::redirect!`、类型化重定向的响应头与片段编码已通过真实 HTTP、Artisan 和三语验收。 [处理器重定向验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的处理器重定向)
 
 2026-12-14，`http::Query` 和 Prelude 的类型化查询导入、默认值回退及禁用字段拒绝已通过真实 HTTP、Artisan 和三语验收。 [类型化查询验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的类型化查询)

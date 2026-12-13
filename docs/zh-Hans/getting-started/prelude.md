@@ -12,6 +12,8 @@ fn route(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 `Route` 是装配作用域中的路由门面，`Router` 用于显式持有路由器。`Session` 是当前请求的会话门面。用 `view("welcome", ())` 返回命名视图。专用类型和 trait 从各自模块导入。
 
+`Authenticated<U>` 和 `Valid<T>` 也可用于 Axum 处理器。将 `Valid<T>` 放在最后，以便读取请求正文。独立 Axum 路由器通过 `UserResolver` 请求扩展提供用户身份。没有 OpenRust 应用作用域时，验证使用默认工厂，字段错误返回 422 JSON。
+
 使用 `data!` 通过变量或显式键构造视图数据，支持原生视图值和实现 `serde::Serialize` 的值，包括结构体、数组及嵌套的 `data!` 表达式。将其作为 `view` 的第二个参数。原生 Blade 对象和非有限数可通过 `with_data` 绑定，序列化失败会在渲染阶段返回。Prelude 还包含字符串方法和模型列表方法。
 
 ```rust

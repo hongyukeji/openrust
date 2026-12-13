@@ -200,3 +200,86 @@ async fn typed_request_guards_cache_per_type_and_isolate_applications() {
     assert_eq!(first.calls.load(Ordering::Acquire), 5);
     assert_eq!(second.calls.load(Ordering::Acquire), 2);
 }
+
+#[openrust::input]
+#[validate(anyone)]
+struct AccountUpdate {
+    #[validate(min_length(2))]
+    display_name: String,
+}
+
+#[tokio::test]
+async fn standalone_axum_uses_authentication_and_validated_body_extractors() {
+    use openrust::contracts::auth::Authenticatable as ResolvedUser;
+    use openrust::http::UserResolver;
+    use openrust::prelude::{Authenticated, Valid};
+
+    let resolver = UserResolver(Arc::new(|request, _| {
+        let user = match request
+            .headers()
+            .get("x-fixture-user")
+            .and_then(|value| value.to_str().ok())
+        {
+            Some("account") => Some(Arc::new(ApiAccount {
+                id: "007".into(),
+                password: None,
+                remember_token: None,
+            }) as Arc<dyn ResolvedUser>),
+            Some("operator") => Some(Arc::new(Operator {
+                id: 13,
+                password: None,
+                remember_token: None,
+            }) as Arc<dyn ResolvedUser>),
+            _ => None,
+        };
+        Box::pin(async move { Ok(user) })
+    }));
+    let app = axum::Router::new()
+        .route(
+            "/account",
+            axum::routing::post(
+                |account: Authenticated<ApiAccount>,
+                 headers: http::HeaderMap,
+                 update: Valid<AccountUpdate>| async move {
+                    Json(json!({
+                        "account": account.auth_id(),
+                        "header": headers["x-preserved"].to_str().unwrap(),
+                        "name": update.into_inner().display_name,
+                    }))
+                },
+            ),
+        )
+        .layer(axum::Extension(resolver));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let client = reqwest::Client::new();
+    for (identity, name, status) in [
+        ("account", "Ada", 200),
+        ("account", "A", 422),
+        ("guest", "Ada", 401),
+        ("operator", "Ada", 500),
+    ] {
+        let response = client
+            .post(format!("http://{address}/account"))
+            .header("x-fixture-user", identity)
+            .header("x-preserved", "preserved")
+            .json(&json!({"display_name":name}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+        if status == 200 {
+            assert_eq!(
+                response.json::<Value>().await.unwrap(),
+                json!({
+                    "account":"007", "header":"preserved", "name":"Ada"
+                })
+            );
+        } else if status == 422 {
+            assert!(response.json::<Value>().await.unwrap()["errors"]["display_name"].is_array());
+        }
+    }
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}

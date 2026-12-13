@@ -12,6 +12,8 @@ fn route(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 `Route` 是組裝作用域中的路由門面，`Router` 用於明確持有路由器。`Session` 是目前請求的工作階段門面。用 `view("welcome", ())` 傳回具名檢視。專用型別和 trait 從各自模組匯入。
 
+`Authenticated<U>` 和 `Valid<T>` 也可用於 Axum 處理器。將 `Valid<T>` 放在最後，以便讀取請求本文。獨立 Axum 路由器透過 `UserResolver` 請求擴充提供使用者身分。沒有 OpenRust 應用程式作用域時，驗證使用預設工廠，欄位錯誤會傳回 422 JSON。
+
 使用 `data!` 透過變數或明確鍵建立檢視資料，支援原生檢視值和實作 `serde::Serialize` 的值，包括結構體、陣列及巢狀的 `data!` 表達式。將其作為 `view` 的第二個參數。原生 Blade 物件和非有限數可透過 `with_data` 綁定，序列化失敗會在呈現階段回傳。Prelude 還包含字串方法和模型列表方法。
 
 ```rust
