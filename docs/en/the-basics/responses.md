@@ -738,7 +738,7 @@ For route-level redirects, use the [router registration methods](./routing.md#re
 
 ### Redirecting to a handler {#redirecting-to-routes}
 
-Return `redirect!(handler, ...)` or `http::Redirect::route(handler, params)` from an async handler. It uses the same route parameters as `route!` and sends 302 by default. If the URL cannot be built, the application's exception handler renders the error.
+Return `redirect!(handler, ...)` or `http::Redirect::route(handler, params)` from an async handler. Import the macro from `openrust::http` or the prelude. It uses the same route parameters as `route!` and sends 302 by default. Use `with_header` or `with_headers` to set response headers. Header names and values are validated, and the last value wins when a name appears more than once. If the URL or a header is invalid, the application's exception handler renders the error.
 
 ```rust
 use openrust::prelude::*;

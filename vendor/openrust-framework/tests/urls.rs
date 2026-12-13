@@ -344,6 +344,14 @@ fn make() -> Application {
             )]
             .into())
         })
+        .with_middleware(|middleware| {
+            middleware
+                .trust_hosts(
+                    &[r"^(127\.0\.0\.1|\[::1\]|site\.test|canonical\.test|other\.invalid)$"],
+                    false,
+                )
+                .unwrap();
+        })
         .with_routing(Routing::new(|_| {
             let mut router = Router::new();
             routes(&mut router)?;
@@ -867,6 +875,9 @@ async fn serves_private_local_files_only_with_the_matching_temporary_method() {
             ("session".into(), json!({"driver":"array"})),
             ("filesystems".into(), json!({"default":"local","disks":{"local":{"driver":"local","root":"private","serve":true},"custom":{"driver":"local","root":"custom"}}})),
         ].into()))
+        .with_middleware(|middleware| {
+            middleware.trust_hosts(&[r"^127\.0\.0\.1$"], false).unwrap();
+        })
         .with_routing(Routing::default().web(|| {
             use openrust::support::facades::Route;
             Route::get("/local-links", local_links)?;
@@ -1073,6 +1084,11 @@ async fn redirects_preserve_intended_and_flash_data_in_the_encrypted_http_sessio
                 ),
             ]
             .into())
+        })
+        .with_middleware(|middleware| {
+            middleware
+                .trust_hosts(&[r"^(127\.0\.0\.1|other\.invalid)$"], false)
+                .unwrap();
         })
         .with_routing(Routing::default().web(|| {
             use openrust::support::facades::Route;

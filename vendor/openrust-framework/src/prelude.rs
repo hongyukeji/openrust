@@ -6,7 +6,7 @@ pub use crate::feature::{HasFeatures, OptionalFeatures as _};
 pub use crate::foundation::Application;
 pub use crate::http::{
     Body, HttpError, HttpFuture, IntoResponse, Json, Query, Redirect, RedirectResponse, Request,
-    Response, StatusCode,
+    Response, StatusCode, redirect,
 };
 pub use crate::model::ModelList as _;
 pub use crate::model::{MorphRelation, Relation};
@@ -19,4 +19,4 @@ pub use crate::validation::{
     DatabaseRules, Sometimes, Valid, ValidRequest, Validate, ValidatesRequest, invalid,
 };
 pub use crate::view::{View, data, view};
-pub use crate::{Enum, ErrorContext, Newtype, OrAbort, redirect, route};
+pub use crate::{Enum, ErrorContext, Newtype, OrAbort, route};

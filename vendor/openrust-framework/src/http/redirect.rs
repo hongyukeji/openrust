@@ -12,7 +12,10 @@ use crate::{
     validation::InvalidInput,
 };
 
-use super::{HeaderMap, HttpError, IntoStatusCode, Request, Response, StatusCode};
+use super::{
+    HeaderMap, HttpError, IntoStatusCode, InvalidResponseHeader, Request, Response, StatusCode,
+    pending_header,
+};
 
 /// 在返回响应时构建重定向，并将待写数据闪存到当前会话。
 #[derive(Debug)]
@@ -24,6 +27,7 @@ pub struct Redirect {
     fragment: Option<String>,
     flash: Vec<Flash>,
     cookies: Vec<Cookie>,
+    header_error: Option<InvalidResponseHeader>,
 }
 
 #[derive(Debug)]
@@ -57,6 +61,7 @@ impl Redirect {
             fragment: None,
             flash: Vec::new(),
             cookies: Vec::new(),
+            header_error: None,
         }
     }
 
@@ -100,6 +105,32 @@ impl Redirect {
         self
     }
 
+    /// 设置响应头。同名值由后写入的值替换。
+    pub fn with_header<K, V>(mut self, name: K, value: V) -> Self
+    where
+        K: TryInto<HeaderName>,
+        V: TryInto<HeaderValue>,
+    {
+        if self.header_error.is_none() {
+            match pending_header(name, value) {
+                Ok((name, value)) => self = self.header(name, value),
+                Err(error) => self.header_error = Some(error),
+            }
+        }
+        self
+    }
+
+    /// 按给定顺序设置响应头。
+    pub fn with_headers<K, V>(self, headers: impl IntoIterator<Item = (K, V)>) -> Self
+    where
+        K: TryInto<HeaderName>,
+        V: TryInto<HeaderValue>,
+    {
+        headers.into_iter().fold(self, |redirect, (name, value)| {
+            redirect.with_header(name, value)
+        })
+    }
+
     /// 附加 Cookie 并保留当前响应类型。
     pub fn with_cookie(mut self, cookie: impl Into<Cookie>) -> Self {
         self.cookies.push(cookie.into());
@@ -139,8 +170,8 @@ impl Redirect {
         self
     }
 
-    pub fn with_fragment(mut self, fragment: impl Into<String>) -> Self {
-        self.fragment = Some(fragment.into());
+    pub fn with_fragment(mut self, fragment: impl AsRef<str>) -> Self {
+        self.fragment = Some(fragment.as_ref().into());
         self
     }
 }
@@ -172,9 +203,13 @@ impl Responsable for Redirect {
             target.push_str(&self.query);
             target.push_str(&fragment);
         }
+        if let Some(error) = self.header_error {
+            return Err(error.into_http_error());
+        }
         let mut response = redirect_response(&target, self.options)?;
         if let Some(fragment) = self.fragment {
-            response = response.with_fragment(&fragment)?;
+            response =
+                response.with_encoded_fragment(fragment.strip_prefix('#').unwrap_or(&fragment))?;
         }
 
         if !self.flash.is_empty() && !request.has_session() {

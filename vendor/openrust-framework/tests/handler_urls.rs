@@ -240,14 +240,12 @@ impl RouteParam for Tab {
 }
 
 async fn jump() -> Redirect {
-    redirect!(archive, 2026)
+    openrust::http::redirect!(archive, year = 2026)
         .status(StatusCode::SEE_OTHER)
         .with_query([("tab", "new entries")])
-        .with_fragment("results")
-        .header(
-            axum::http::HeaderName::from_static("x-redirect-mode"),
-            axum::http::HeaderValue::from_static("typed"),
-        )
+        .with_fragment("#résultats#team A")
+        .with_header("x-redirect-mode", "initial")
+        .with_headers([("x-redirect-mode", "typed"), ("x-redirect-check", "active")])
         .with("notice", "Saved")
 }
 
@@ -259,6 +257,10 @@ async fn invalid_jump() -> Redirect {
     redirect!(missing)
 }
 
+async fn invalid_header_jump() -> Redirect {
+    redirect!(archive, 2026).with_header("invalid name", "unused")
+}
+
 fn notice(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let value = request.session()?.get("notice").cloned();
@@ -268,6 +270,7 @@ fn notice(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
 
 fn web_routes(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/jump", jump)?;
+    router.get("/invalid-header-jump", invalid_header_jump)?;
     router.get("/notice", notice)?;
     Ok(())
 }
@@ -551,9 +554,14 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
     assert_eq!(send(address, "example.test:8300", signed).await, "secured");
     let first = exchange_raw(address, "example.test:8300", "/jump", "", 303).await;
     assert!(first.contains(
-        "\r\nlocation: http://example.test:8300/archive/2026?tab=new+entries#results\r\n"
+        "\r\nlocation: http://example.test:8300/archive/2026?tab=new+entries#r%C3%A9sultats#team%20A\r\n"
     ));
     assert!(first.contains("\r\nx-redirect-mode: typed\r\n"));
+    assert!(first.contains("\r\nx-redirect-check: active\r\n"));
+    assert!(first.contains(
+        "href=\"http://example.test:8300/archive/2026?tab=new+entries#r%C3%A9sultats#team%20A\""
+    ));
+    exchange(address, "example.test:8300", "/invalid-header-jump", 500).await;
     let cookie = first
         .lines()
         .find_map(|line| {

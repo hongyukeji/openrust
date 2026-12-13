@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-14，`http::redirect!`、类型化重定向的响应头与片段编码已通过真实 HTTP、Artisan 和三语验收。 [处理器重定向验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的处理器重定向)
+
 2026-12-14，`http::Query` 和 Prelude 的类型化查询导入、默认值回退及禁用字段拒绝已通过真实 HTTP、Artisan 和三语验收。 [类型化查询验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的类型化查询)
 
 2026-12-14，`Application::encrypter()` 支持启动前访问，已复验配置缓存、测试密钥、Provider 与 Artisan 环境选择。 [启动前访问验收](audits/00-02/lr-01-macos-skeleton.md#启动前访问应用加密器)

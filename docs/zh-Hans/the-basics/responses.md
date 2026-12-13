@@ -738,7 +738,7 @@ fn sparse_item_response() -> Result<Response, HttpError> {
 
 ### 重定向到处理器 {#redirecting-to-routes}
 
-在异步处理器中返回 `redirect!(handler, ...)` 或 `http::Redirect::route(handler, params)`，使用和 `route!` 相同的路由参数，默认返回 302。URL 无法生成时，由应用异常处理器渲染错误。
+在异步处理器中返回 `redirect!(handler, ...)` 或 `http::Redirect::route(handler, params)`，使用和 `route!` 相同的路由参数，默认返回 302。宏可从 `openrust::http` 或 Prelude 导入。使用 `with_header` 或 `with_headers` 设置并校验响应头，同名值以后一次设置为准。URL 无法生成或响应头无效时，由应用异常处理器渲染错误。
 
 ```rust
 use openrust::prelude::*;

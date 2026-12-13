@@ -738,7 +738,7 @@ fn sparse_item_response() -> Result<Response, HttpError> {
 
 ### 重新導向至處理器 {#redirecting-to-routes}
 
-在非同步處理器中回傳 `redirect!(handler, ...)` 或 `http::Redirect::route(handler, params)`，使用和 `route!` 相同的路由參數，預設回傳 302。URL 無法產生時，由應用程式的例外處理器呈現錯誤。
+在非同步處理器中回傳 `redirect!(handler, ...)` 或 `http::Redirect::route(handler, params)`，使用和 `route!` 相同的路由參數，預設回傳 302。巨集可從 `openrust::http` 或 Prelude 匯入。使用 `with_header` 或 `with_headers` 設定並驗證回應標頭，同名值以最後一次設定為準。URL 無法產生或回應標頭無效時，由應用程式的例外處理器呈現錯誤。
 
 ```rust
 use openrust::prelude::*;

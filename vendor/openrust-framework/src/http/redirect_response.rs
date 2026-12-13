@@ -111,14 +111,18 @@ impl RedirectResponse {
 
     /// 替换 URL 片段并对其编码，保留路径和查询参数。
     pub fn with_fragment(self, fragment: &str) -> UrlResult<Self> {
+        let fragment = fragment
+            .split_once('#')
+            .map_or(fragment, |(_, fragment)| fragment);
+        self.with_encoded_fragment(fragment)
+    }
+
+    pub(super) fn with_encoded_fragment(self, fragment: &str) -> UrlResult<Self> {
         let current = self.target()?;
         let base = current.split_once('#').map_or(current, |(base, _)| base);
         if base.is_empty() {
             return Err(UrlError::InvalidRedirect);
         }
-        let fragment = fragment
-            .split_once('#')
-            .map_or(fragment, |(_, fragment)| fragment);
         if fragment.bytes().any(|byte| byte.is_ascii_control()) {
             return Err(UrlError::InvalidRedirect);
         }
