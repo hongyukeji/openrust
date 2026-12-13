@@ -27,6 +27,8 @@ mod factory;
 mod file_view_finder;
 #[cfg(feature = "minijinja")]
 mod jinja;
+#[cfg(feature = "minijinja")]
+pub use jinja::MiniJinja;
 pub mod middleware;
 mod native;
 mod object;
@@ -42,6 +44,7 @@ pub use crate::http::Html;
 pub use attributes::{AttributeValue, Attributes};
 pub use component::{Component, ComponentOutput};
 pub use config::ViewConfig;
+pub(crate) use config::ViewOrigin;
 pub use factory::Factory;
 pub use file_view_finder::{FileViewFinder, ViewFile, ViewSource};
 pub use javascript::js;

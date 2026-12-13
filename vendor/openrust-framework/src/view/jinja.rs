@@ -1,8 +1,11 @@
-use std::sync::Arc;
+use std::{
+    fmt,
+    sync::{Arc, RwLock, Weak},
+};
 
 use minijinja::{
     AutoEscape, Environment, Error, ErrorKind, State, UndefinedBehavior, Value,
-    value::{Kwargs, Rest, ValueKind},
+    value::{Kwargs, Object, Rest, ValueKind},
 };
 
 use crate::{
@@ -16,24 +19,98 @@ use crate::{
     url::Params,
 };
 
-use super::{Engine, Format, Html, Template, TemplateError, TemplateSession, ViewError};
+use super::{
+    Engine, FileViewFinder, Format, Html, Template, TemplateError, TemplateSession, ViewError,
+};
 
 mod attributes;
 mod dates;
 
 pub(super) type Configure = Arc<dyn Fn(&mut Environment<'static>) + Send + Sync>;
 
-pub(super) struct MiniJinja(pub(super) Vec<Configure>);
+/// 内置 MiniJinja 引擎。生产环境按视图查找器、扩展名和输出格式缓存模板。
+#[derive(Default)]
+pub struct MiniJinja {
+    environments: RwLock<Vec<CachedEnvironment>>,
+}
 
-impl Engine for MiniJinja {
-    fn render(&self, template: &Template<'_>) -> crate::Result<Html> {
-        render(template, &self.0)
+struct CachedEnvironment {
+    finder: Weak<FileViewFinder>,
+    extension: String,
+    format: Format,
+    revision: u64,
+    environment: Arc<Environment<'static>>,
+}
+
+impl CachedEnvironment {
+    fn belongs_to(&self, template: &Template<'_>) -> bool {
+        self.finder.as_ptr() == Arc::as_ptr(template.finder())
+            && self.extension == template.extension()
+            && self.format == template.format()
     }
 }
 
-fn render(template: &Template<'_>, config: &[Configure]) -> crate::Result<Html> {
-    let content = template.source()?;
+impl MiniJinja {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn prepared(&self, template: &Template<'_>) -> Arc<Environment<'static>> {
+        if template.debug() {
+            return Arc::new(environment(template));
+        }
+        let find = |entries: &[CachedEnvironment]| {
+            entries
+                .iter()
+                .find(|entry| {
+                    entry.belongs_to(template) && entry.revision == template.finder_revision
+                })
+                .map(|entry| Arc::clone(&entry.environment))
+        };
+        if let Some(cached) = find(&self.environments.read().unwrap()) {
+            return cached;
+        }
+        // 用户配置回调可以渲染视图，不能在持有缓存锁时执行。
+        let prepared = Arc::new(environment(template));
+        let mut entries = self.environments.write().unwrap();
+        if let Some(cached) = find(&entries) {
+            return cached;
+        }
+        if template.finder_revision == template.finder().revision() {
+            let retired: Vec<_> = entries
+                .extract_if(.., |entry| {
+                    entry.finder.strong_count() == 0 || entry.belongs_to(template)
+                })
+                .collect();
+            entries.push(CachedEnvironment {
+                finder: Arc::downgrade(template.finder()),
+                extension: template.extension().to_owned(),
+                format: template.format(),
+                revision: template.finder_revision,
+                environment: Arc::clone(&prepared),
+            });
+            drop(entries);
+            drop(retired);
+        }
+        prepared
+    }
+}
+
+impl fmt::Debug for MiniJinja {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("MiniJinja").finish_non_exhaustive()
+    }
+}
+
+impl Engine for MiniJinja {
+    fn render(&self, template: &Template<'_>) -> crate::Result<Html> {
+        render(template, &self.prepared(template))
+    }
+}
+
+fn environment(template: &Template<'_>) -> Environment<'static> {
     let mut environment = Environment::new();
+    environment.set_debug(template.debug());
     let escape = if template.is_plain_text() {
         AutoEscape::None
     } else {
@@ -65,24 +142,42 @@ fn render(template: &Template<'_>, config: &[Configure]) -> crate::Result<Html> 
         }
         minijinja::escape_formatter(output, state, value)
     });
-    let finder = Arc::clone(template.finder());
+    let finder = Arc::downgrade(template.finder());
     let extension = template.extension().to_owned();
-    environment.set_loader(move |name| match finder.find_with(name, &[&extension]) {
-        Ok(source) => source
-            .contents()
-            .map(|content| Some(content.into_owned()))
-            .map_err(|error| template_error(format!("无法读取模板 `{name}`。")).with_source(error)),
-        Err(ViewError::NotFound) => Ok(None),
-        Err(error) => Err(Error::new(
-            ErrorKind::TemplateNotFound,
-            format!("无法加载模板 `{name}`。"),
-        )
-        .with_source(error)),
+    environment.set_loader(move |name| {
+        let finder = finder
+            .upgrade()
+            .ok_or_else(|| template_error("视图查找器已释放。"))?;
+        match finder.find_with(name, &[&extension]) {
+            Ok(source) => source
+                .contents()
+                .map(|content| Some(content.into_owned()))
+                .map_err(|error| {
+                    template_error(format!("无法读取模板 `{name}`。")).with_source(error)
+                }),
+            Err(ViewError::NotFound) => Ok(None),
+            Err(error) => Err(Error::new(
+                ErrorKind::TemplateNotFound,
+                format!("无法加载模板 `{name}`。"),
+            )
+            .with_source(error)),
+        }
     });
-    helpers(&mut environment, template);
-    for configure in config {
+    helpers(&mut environment, template.format());
+    for (name, key) in [
+        ("app_name", "app.name"),
+        ("app_url", "app.url"),
+        ("mail_logo", "mail.logo"),
+    ] {
+        environment.add_global(name, Value::from_serialize(template.config().get(key)));
+    }
+    for configure in template.minijinja {
         configure(&mut environment);
     }
+    environment
+}
+
+fn render(template: &Template<'_>, environment: &Environment<'static>) -> crate::Result<Html> {
     let mut data = std::collections::BTreeMap::new();
     let layers = template.data_layers();
     for layer in [layers.shared, layers.request, layers.view] {
@@ -109,6 +204,15 @@ fn render(template: &Template<'_>, config: &[Configure]) -> crate::Result<Html> 
             .iter()
             .map(|(key, html)| (key.as_str(), safe(html.as_str()))),
     );
+    if let Some(session) = template.session() {
+        data.insert(SESSION, Value::from_object(RenderSession(session.clone())));
+    }
+    if let Some(input) = template.old_input() {
+        data.insert(
+            OLD_INPUT,
+            Value::from_object(RenderInput(serde_json::Value::Object(input.clone()))),
+        );
+    }
     let failed = |error: Error| {
         let file = error
             .name()
@@ -121,7 +225,7 @@ fn render(template: &Template<'_>, config: &[Configure]) -> crate::Result<Html> 
             });
         let (path, source) = match &file {
             Some(file) => (file.path.as_path(), file.contents().ok()),
-            None => (template.path(), Some(content.clone())),
+            None => (template.path(), template.source().ok()),
         };
         let mut diagnostic = TemplateError::new(error.to_string(), path);
         if let Some(line) = error.line() {
@@ -132,9 +236,15 @@ fn render(template: &Template<'_>, config: &[Configure]) -> crate::Result<Html> 
         }
         diagnostic.caused_by(error)
     };
-    let compiled = environment
-        .template_from_named_str(template.name(), &content)
-        .map_err(failed)?;
+    let content = template
+        .direct_file
+        .then(|| template.source())
+        .transpose()?;
+    let compiled = match content.as_deref() {
+        Some(content) => environment.template_from_named_str(template.name(), content),
+        None => environment.get_template(template.name()),
+    }
+    .map_err(failed)?;
     let data = Value::from_iter(data);
     let markup = match template.block() {
         #[expect(deprecated, reason = "渲染指定块需要求值以解析模板继承")]
@@ -151,15 +261,8 @@ fn safe(markup: impl Into<String>) -> Value {
     Value::from_safe_string(markup.into())
 }
 
-fn helpers(environment: &mut Environment<'static>, template: &Template<'_>) {
-    for (name, key) in [
-        ("app_name", "app.name"),
-        ("app_url", "app.url"),
-        ("mail_logo", "mail.logo"),
-    ] {
-        environment.add_global(name, Value::from_serialize(template.config().get(key)));
-    }
-    environment.add_global("mail_text", template.format() == Format::TextVersion);
+fn helpers(environment: &mut Environment<'static>, format: Format) {
+    environment.add_global("mail_text", format == Format::TextVersion);
     environment.add_filter("date", dates::date);
     environment.add_filter("for_humans", |value: &Value| dates::relative(value, false));
     environment.add_filter("compact_for_humans", |value: &Value| {
@@ -198,44 +301,44 @@ fn helpers(environment: &mut Environment<'static>, template: &Template<'_>) {
             .map_err(helper_error)
     });
 
-    let session = template.session().cloned();
-    let old_input = template.old_input().cloned().map(serde_json::Value::Object);
-    let snapshot = session.clone();
-    environment.add_function("old", move |key: &str, default: Option<Value>| {
-        let value = old_input
-            .as_ref()
-            .and_then(|input| Arr::get(input, key))
-            .or_else(|| {
-                snapshot
-                    .as_ref()
-                    .and_then(|session| Arr::get(session.get("_old_input")?, key))
-            });
-        value.map_or_else(
-            || default.unwrap_or_else(|| Value::from(())),
-            Value::from_serialize,
-        )
+    environment.add_function(
+        "old",
+        |state: &State<'_, '_>, key: &str, default: Option<Value>| {
+            state
+                .lookup(OLD_INPUT)
+                .and_then(|input| {
+                    input
+                        .downcast_object_ref::<RenderInput>()
+                        .and_then(|input| Arr::get(&input.0, key))
+                        .map(Value::from_serialize)
+                })
+                .or_else(|| {
+                    session_value(state, |session| {
+                        Arr::get(session.get("_old_input")?, key).map(Value::from_serialize)
+                    })
+                    .flatten()
+                })
+                .or(default)
+                .unwrap_or_else(|| Value::from(()))
+        },
+    );
+    environment.add_function("session", |state: &State<'_, '_>, key: &str| {
+        needed_session(state, "session", |session| {
+            Value::from_serialize(session.get(key))
+        })
     });
-    let snapshot = session.clone();
-    environment.add_function("session", move |key: &str| -> Result<Value, Error> {
-        Ok(Value::from_serialize(
-            needed_session(snapshot.as_ref(), "session")?.get(key),
-        ))
+    environment.add_function("csrf_token", |state: &State<'_, '_>| {
+        needed_session(state, "csrf_token", |session| {
+            session.token().unwrap_or_default().to_owned()
+        })
     });
-    let snapshot = session.clone();
-    environment.add_function("csrf_token", move || -> Result<String, Error> {
-        Ok(needed_session(snapshot.as_ref(), "csrf_token")?
-            .token()
-            .unwrap_or_default()
-            .to_owned())
-    });
-    environment.add_function("csrf_field", move || -> Result<Value, Error> {
-        let token = needed_session(session.as_ref(), "csrf_field")?
-            .token()
-            .unwrap_or_default();
-        let mut markup = String::from("<input type=\"hidden\" name=\"_token\" value=\"");
-        crate::support::escape_html(&mut markup, token);
-        markup.push_str("\">");
-        Ok(safe(markup))
+    environment.add_function("csrf_field", |state: &State<'_, '_>| {
+        needed_session(state, "csrf_field", |session| {
+            let mut markup = String::from("<input type=\"hidden\" name=\"_token\" value=\"");
+            crate::support::escape_html(&mut markup, session.token().unwrap_or_default());
+            markup.push_str("\">");
+            safe(markup)
+        })
     });
     environment.add_function("error", field_error);
 }
@@ -244,11 +347,42 @@ fn helper_error(error: impl std::fmt::Display) -> Error {
     template_error(error.to_string())
 }
 
-fn needed_session<'a>(
-    session: Option<&'a TemplateSession>,
+const SESSION: &str = "view::session";
+const OLD_INPUT: &str = "view::old_input";
+
+struct RenderSession(TemplateSession);
+struct RenderInput(serde_json::Value);
+
+impl fmt::Debug for RenderSession {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RenderSession")
+            .finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for RenderInput {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RenderInput")
+            .finish_non_exhaustive()
+    }
+}
+
+impl Object for RenderSession {}
+impl Object for RenderInput {}
+
+fn session_value<T>(state: &State<'_, '_>, read: impl FnOnce(&TemplateSession) -> T) -> Option<T> {
+    let value = state.lookup(SESSION)?;
+    Some(read(&value.downcast_object_ref::<RenderSession>()?.0))
+}
+
+fn needed_session<T>(
+    state: &State<'_, '_>,
     helper: &str,
-) -> Result<&'a TemplateSession, Error> {
-    session.ok_or_else(|| {
+    read: impl FnOnce(&TemplateSession) -> T,
+) -> Result<T, Error> {
+    session_value(state, read).ok_or_else(|| {
         template_error(format!(
             "`{helper}()` 需要会话，请在启动会话的 Web 路由中使用。"
         ))

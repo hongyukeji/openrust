@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-14，MiniJinja 环境缓存和延迟 Provider 的视图配置优先级已通过两种 feature 组合、HTTP、Artisan 与三语验收。应用的同名配置继续优先，延迟 Provider 可追加配置。 [缓存与 Provider 验收](audits/00-02/lr-02-routing.md#minijinja-环境缓存与延迟-provider-优先级)
+
 2026-12-13，MiniJinja 的日期、相对时间、JavaScript 和属性包已通过 HTTP、两种 feature 组合与三语验收。继续核对环境缓存和延迟 Provider 优先级。 [格式化助手验收](audits/00-02/lr-02-routing.md#minijinja-日期javascript-与属性包)
 
 2026-12-13，内置 MiniJinja 已通过会话、表单错误、旧输入、页面资源、具名块和邮件转义的实际消费者验收。后续核对日期、JavaScript、属性助手、环境缓存及延迟 Provider 优先级。 [MiniJinja 模板助手验收](audits/00-02/lr-02-routing.md#内置-minijinja-的模板上下文与助手)

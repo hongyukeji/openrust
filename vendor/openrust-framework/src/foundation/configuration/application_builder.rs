@@ -219,7 +219,7 @@ impl ApplicationBuilder {
             let repository = app.configuration_repository()?;
             let mut views = crate::view::ViewConfig::default();
             configure(&mut views, repository.as_ref());
-            views.install(app)
+            views.install(app, crate::view::ViewOrigin::Application)
         })
     }
 

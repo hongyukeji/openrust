@@ -7,16 +7,18 @@ use std::{
     sync::RwLock,
 };
 
-use super::{ViewError, ViewFinder, ViewResult};
+use super::{ViewError, ViewFinder, ViewOrigin, ViewResult};
 use crate::embed::Embedded;
 
 /// Resolves file names through ordered application roots and namespace hints.
 pub struct FileViewFinder {
     paths: Vec<PathBuf>,
     hints: RwLock<HashMap<String, Namespace>>,
-    extensions: RwLock<Vec<String>>,
+    extensions: RwLock<Vec<(String, ViewOrigin)>>,
     resolved: RwLock<HashMap<String, ViewLocation>>,
     debug: bool,
+    #[cfg(feature = "minijinja")]
+    revision: std::sync::atomic::AtomicU64,
 }
 
 #[derive(Default)]
@@ -115,9 +117,11 @@ impl FileViewFinder {
         Self {
             paths: paths.into_iter().collect(),
             hints: RwLock::default(),
-            extensions: RwLock::new(vec![String::from("html")]),
+            extensions: RwLock::new(vec![(String::from("html"), ViewOrigin::Package)]),
             resolved: RwLock::default(),
             debug: false,
+            #[cfg(feature = "minijinja")]
+            revision: std::sync::atomic::AtomicU64::new(0),
         }
     }
 
@@ -128,6 +132,11 @@ impl FileViewFinder {
 
     pub(super) const fn debug(&self) -> bool {
         self.debug
+    }
+
+    #[cfg(feature = "minijinja")]
+    pub(super) fn revision(&self) -> u64 {
+        self.revision.load(std::sync::atomic::Ordering::Acquire)
     }
 
     fn find_in_paths(
@@ -194,7 +203,10 @@ impl FileViewFinder {
 
     pub(super) fn source(&self, view: &str) -> ViewResult<ViewFile> {
         let extensions = self.extensions.read().unwrap();
-        let extensions: Vec<_> = extensions.iter().map(String::as_str).collect();
+        let extensions: Vec<_> = extensions
+            .iter()
+            .map(|(extension, _)| extension.as_str())
+            .collect();
         self.search(view, &extensions, !self.debug)
     }
 
@@ -236,6 +248,7 @@ impl FileViewFinder {
                     .and_then(|name| {
                         extensions
                             .iter()
+                            .map(|(extension, _)| extension)
                             .filter(|extension| {
                                 name.strip_suffix(extension.as_str())
                                     .is_some_and(|stem| stem.ends_with('.'))
@@ -410,13 +423,20 @@ impl FileViewFinder {
         Ok(ViewFile::disk(location, path))
     }
 
-    pub(super) fn register_extension(&self, extension: &str) -> ViewResult<()> {
+    pub(super) fn register_extension(&self, extension: &str, origin: ViewOrigin) -> ViewResult<()> {
         if !valid_extension(extension) {
             return Err(ViewError::InvalidName);
         }
         let mut extensions = self.extensions.write().unwrap();
-        extensions.retain(|existing| existing != extension);
-        extensions.insert(0, extension.to_owned());
+        extensions.retain(|(existing, _)| existing != extension);
+        let position = match origin {
+            ViewOrigin::Application => 0,
+            ViewOrigin::Package => extensions
+                .iter()
+                .take_while(|(_, origin)| *origin == ViewOrigin::Application)
+                .count(),
+        };
+        extensions.insert(position, (extension.to_owned(), origin));
         self.flush();
         Ok(())
     }
@@ -460,10 +480,13 @@ impl ViewFinder for FileViewFinder {
     }
 
     fn add_extension(&mut self, extension: &str) -> ViewResult<()> {
-        self.register_extension(extension)
+        self.register_extension(extension, ViewOrigin::Package)
     }
 
     fn flush(&self) {
+        #[cfg(feature = "minijinja")]
+        self.revision
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         self.resolved.write().unwrap().clear();
     }
 }

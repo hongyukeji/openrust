@@ -30,6 +30,8 @@ The `date` filter accepts ISO timestamps, local date-times, dates, and Unix seco
 
 Use `value|js` to embed data as a JavaScript expression in a script or quoted attribute. The Rust equivalent is `openrust::view::js(value)`. Use `attributes(props).merge(class=["button", {"active": active}])` to combine attributes and conditional classes. The attribute bag supports `only`, `except`, `has`, and `get`.
 
+In production, MiniJinja reuses compiled templates for each application, file extension, and output format. In debug mode, template changes are picked up on the next render. Each render uses its own session, old input, and view data. You can register `openrust::view::MiniJinja::new()` as an engine for another extension through `with_views`.
+
 ### Rendering a view as HTML {#rendering-a-view-as-html}
 
 Call `render()` in the application scope to get an `Html` value. Rendering borrows the view, so it can be reused or cloned. Return the `View` itself when templates use asynchronous request or authorization helpers.
@@ -80,7 +82,7 @@ assert!(value.to_json().is_err());
 
 ## Sharing Data With All Views
 
-Use `with_views` on the application builder to share values and register template directories. A package can declare defaults through `registrar.views()` during provider registration. The application's declarations take precedence over eager provider defaults, and data passed to an individual view takes precedence over shared values.
+Use `with_views` on the application builder to share values and register template directories. A package can declare defaults through `registrar.views()` during provider registration. The application's declarations take precedence over provider defaults, including those registered by a deferred provider, and data passed to an individual view takes precedence over shared values.
 
 ```rust
 builder.with_views(|views, config| {
@@ -90,7 +92,7 @@ builder.with_views(|views, config| {
 })
 ```
 
-The namespace resolves `reports::summary` under `resources/reports`, relative to the application root. With the `minijinja` feature enabled, use `views.minijinja(|env| { ... })` to add filters and functions. Provider configuration runs before application configuration.
+The namespace resolves `reports::summary` under `resources/reports`, relative to the application root. With the `minijinja` feature enabled, use `views.minijinja(|env| { ... })` to add filters and functions. MiniJinja environment callbacks from packages run before application callbacks, including after a deferred provider registers a callback.
 
 ### Custom engines and embedded views {#custom-engines-embedded-views}
 

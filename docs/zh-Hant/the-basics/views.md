@@ -30,6 +30,8 @@ HTML 視圖會逸出一般值，`with_html(...)` 繫結的可信 HTML 會直接�
 
 使用 `value|js` 將資料編碼成可用於指令碼或引號包裹屬性的 JavaScript 運算式。對應的 Rust 函式是 `openrust::view::js(value)`。使用 `attributes(props).merge(class=["button", {"active": active}])` 合併屬性和條件類別。屬性包支援 `only`、`except`、`has` 和 `get`。
 
+在正式模式下，MiniJinja 依應用程式、副檔名和輸出格式重用已編譯的範本。除錯模式會在下次呈現時讀取範本變更。每次呈現使用各自的工作階段、舊輸入和視圖資料。可透過 `with_views` 為其他副檔名註冊 `openrust::view::MiniJinja::new()`。
+
 ### 將檢視渲染為 HTML {#rendering-a-view-as-html}
 
 在應用程式作用域內呼叫 `render()` 取得 `Html`。渲染會借用檢視，因此仍可重用或複製它。範本需要非同步的請求或授權輔助方法時，直接傳回 `View`。
@@ -80,7 +82,7 @@ assert!(value.to_json().is_err());
 
 ## 與所有視圖共用資料
 
-使用應用程式建構器的 `with_views` 共用資料並登記範本目錄。套件可在 Provider 註冊時透過 `registrar.views()` 宣告預設值。應用程式宣告優先於立即載入的 Provider 預設值，個別視圖傳入的資料優先於共用值。
+使用應用程式建構器的 `with_views` 共用資料並登記範本目錄。套件可在 Provider 註冊時透過 `registrar.views()` 宣告預設值。應用程式宣告優先於 Provider 預設值，包括延遲載入的 Provider 註冊的預設值，個別視圖傳入的資料優先於共用值。
 
 ```rust
 builder.with_views(|views, config| {
@@ -90,7 +92,7 @@ builder.with_views(|views, config| {
 })
 ```
 
-命名空間會從應用程式根目錄下的 `resources/reports` 尋找 `reports::summary`。啟用 `minijinja` feature 時，可用 `views.minijinja(|env| { ... })` 新增篩選器和函式。應用程式設定在 Provider 設定之後執行。
+命名空間會從應用程式根目錄下的 `resources/reports` 尋找 `reports::summary`。啟用 `minijinja` feature 時，可用 `views.minijinja(|env| { ... })` 新增篩選器和函式。MiniJinja 先執行套件的環境回呼，再執行應用程式的環境回呼。延遲 Provider 註冊回呼後也遵循該順序。
 
 ### 自訂引擎與嵌入視圖 {#custom-engines-embedded-views}
 

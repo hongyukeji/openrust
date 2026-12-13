@@ -1,6 +1,6 @@
 use std::{
     borrow::Cow,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, RwLock},
 };
@@ -17,7 +17,8 @@ use crate::{
 
 use super::{
     Component, ComponentOutput, DataLayers, Engine, FileViewFinder, Format, FragmentSelection,
-    Template, View, ViewBinding, ViewData, ViewError, ViewFile, ViewFinder, ViewResult, ViewValue,
+    Template, View, ViewBinding, ViewData, ViewError, ViewFile, ViewFinder, ViewOrigin, ViewResult,
+    ViewSource, ViewValue,
     compilers::BladeCompiler,
     component::ResolvedComponent,
     engines::EngineResolver,
@@ -33,6 +34,8 @@ pub struct Factory {
     events: Arc<RwLock<ViewEvents>>,
     embedded: HashMap<String, &'static str>,
     owner: std::sync::Weak<crate::container::Container>,
+    #[cfg(feature = "minijinja")]
+    minijinja: Arc<super::MiniJinja>,
 }
 
 #[derive(Default)]
@@ -56,9 +59,14 @@ type ViewService = Arc<dyn Fn() -> ViewResult<ViewValue> + Send + Sync>;
 #[derive(Default)]
 struct ViewEvents {
     shared: ViewData,
+    application_data: HashSet<String>,
+    application_namespaces: HashSet<String>,
+    application_engines: HashSet<String>,
     engines: HashMap<String, Arc<dyn Engine>>,
     #[cfg(feature = "minijinja")]
-    minijinja: Vec<super::jinja::Configure>,
+    package_minijinja: Vec<super::jinja::Configure>,
+    #[cfg(feature = "minijinja")]
+    application_minijinja: Vec<super::jinja::Configure>,
     creators: Vec<(String, ViewCallback)>,
     composers: Vec<(String, ViewCallback)>,
     components: HashMap<String, ComponentResolver>,
@@ -117,6 +125,8 @@ impl Factory {
             events: Arc::default(),
             embedded: HashMap::new(),
             owner: std::sync::Weak::new(),
+            #[cfg(feature = "minijinja")]
+            minijinja: Arc::default(),
         }
     }
 
@@ -265,24 +275,68 @@ impl Factory {
         }
     }
 
-    pub(super) fn share_globally(&self, data: ViewData) {
-        self.events.write().unwrap().shared.extend(data);
+    pub(super) fn share_globally(&self, data: ViewData, origin: ViewOrigin) {
+        let mut events = self.events.write().unwrap();
+        for (key, value) in data {
+            if origin == ViewOrigin::Application {
+                events.application_data.insert(key.clone());
+            } else if events.application_data.contains(&key) {
+                continue;
+            }
+            events.shared.insert(key, value);
+        }
+    }
+
+    pub(super) fn configure_namespace(
+        &self,
+        name: &str,
+        source: ViewSource,
+        origin: ViewOrigin,
+    ) -> ViewResult<()> {
+        let mut events = self.events.write().unwrap();
+        if origin == ViewOrigin::Package && events.application_namespaces.contains(name) {
+            return Ok(());
+        }
+        self.finder.configure_namespace(name, source)?;
+        if origin == ViewOrigin::Application {
+            events.application_namespaces.insert(name.to_owned());
+        }
+        Ok(())
     }
 
     pub(super) fn register_engine(
         &self,
         extension: &str,
         engine: Arc<dyn Engine>,
+        origin: ViewOrigin,
     ) -> ViewResult<()> {
         let mut events = self.events.write().unwrap();
-        self.finder.register_extension(extension)?;
+        if origin == ViewOrigin::Package && events.application_engines.contains(extension) {
+            return Ok(());
+        }
+        self.finder.register_extension(extension, origin)?;
+        if origin == ViewOrigin::Application {
+            events.application_engines.insert(extension.to_owned());
+        }
         events.engines.insert(extension.to_owned(), engine);
         Ok(())
     }
 
     #[cfg(feature = "minijinja")]
-    pub(super) fn configure_minijinja(&self, config: Vec<super::jinja::Configure>) {
-        self.events.write().unwrap().minijinja.extend(config);
+    pub(super) fn configure_minijinja(
+        &self,
+        config: Vec<super::jinja::Configure>,
+        origin: ViewOrigin,
+    ) {
+        if config.is_empty() {
+            return;
+        }
+        let mut events = self.events.write().unwrap();
+        match origin {
+            ViewOrigin::Application => events.application_minijinja.extend(config),
+            ViewOrigin::Package => events.package_minijinja.extend(config),
+        }
+        self.finder.flush();
     }
 
     pub fn creator(
@@ -653,8 +707,7 @@ impl Factory {
                 if let Some(path) = source_path {
                     path.clone_from(&file.path);
                 }
-                let engine = super::jinja::MiniJinja(self.events.read().unwrap().minijinja.clone());
-                return self.render_custom(&engine, view, file, block, context);
+                return self.render_custom(self.minijinja.as_ref(), view, file, block, context);
             }
         }
         let mut data = self.get_shared();
@@ -716,6 +769,17 @@ impl Factory {
             .map(|owner| owner.config())
             .transpose()?;
         let config = config.as_deref().unwrap_or(&*EMPTY_CONFIG);
+        #[cfg(feature = "minijinja")]
+        let (minijinja, finder_revision) = {
+            let events = self.events.read().unwrap();
+            let callbacks = events
+                .package_minijinja
+                .iter()
+                .chain(&events.application_minijinja)
+                .cloned()
+                .collect::<Vec<_>>();
+            (callbacks, self.finder.revision())
+        };
         let template = Template {
             name: &view.name,
             file,
@@ -735,6 +799,15 @@ impl Factory {
                 .as_ref()
                 .and_then(|options| options.old_input.as_ref()),
             config,
+            #[cfg(feature = "minijinja")]
+            minijinja: &minijinja,
+            #[cfg(feature = "minijinja")]
+            finder_revision,
+            #[cfg(feature = "minijinja")]
+            direct_file: view
+                .binding
+                .as_ref()
+                .is_some_and(|binding| binding.file.is_some()),
         };
         engine
             .render(&template)

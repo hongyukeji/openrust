@@ -8,6 +8,12 @@ use crate::{
 
 use super::{Engine, Factory, ViewData, ViewSource};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViewOrigin {
+    Application,
+    Package,
+}
+
 /// 声明应用或套件的视图命名空间和全局共享数据。
 #[derive(Default)]
 pub struct ViewConfig {
@@ -57,23 +63,21 @@ impl ViewConfig {
         self
     }
 
-    pub(crate) fn install(self, app: &Application) -> ProviderResult {
+    pub(crate) fn install(self, app: &Application, origin: ViewOrigin) -> ProviderResult {
         let factory = app.container().make::<Factory>()?;
         for (namespace, source) in self.namespaces {
             let source = match source {
                 ViewSource::Directory(path) => ViewSource::Directory(app.base_path().join(path)),
                 source => source,
             };
-            factory
-                .get_finder()
-                .configure_namespace(&namespace, source)?;
+            factory.configure_namespace(&namespace, source, origin)?;
         }
         for (extension, engine) in self.engines {
-            factory.register_engine(&extension, engine)?;
+            factory.register_engine(&extension, engine, origin)?;
         }
-        factory.share_globally(self.shared);
+        factory.share_globally(self.shared, origin);
         #[cfg(feature = "minijinja")]
-        factory.configure_minijinja(self.minijinja);
+        factory.configure_minijinja(self.minijinja, origin);
         Ok(())
     }
 }

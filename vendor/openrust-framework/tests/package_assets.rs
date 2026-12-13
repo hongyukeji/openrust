@@ -37,6 +37,183 @@ impl Engine for TextEngine {
 
 struct ContextEngine;
 
+struct LateViewService;
+struct LateViewProvider;
+
+impl openrust::support::ServiceProvider for LateViewProvider {
+    fn is_deferred(&self) -> bool {
+        true
+    }
+
+    fn provides(&self) -> Vec<openrust::container::ServiceKey> {
+        vec![openrust::container::ServiceKey::typed::<LateViewService>()]
+    }
+
+    fn register<'a>(
+        &'a mut self,
+        app: &'a Application,
+    ) -> openrust::http::HttpFuture<'a, openrust::support::ProviderResult> {
+        use openrust::contracts::{container::Container as _, foundation::Application as _};
+
+        Box::pin(async move {
+            app.register_services(|registrar| {
+                let views = registrar.views();
+                views
+                    .namespace("reports", "resources/package")
+                    .share("label", "package")
+                    .share("late_label", "loaded")
+                    .engine("note", TextEngine("package"))
+                    .engine("late", TextEngine("late"));
+                #[cfg(feature = "minijinja")]
+                views.minijinja(|environment| {
+                    environment.add_global("winner", "package");
+                    environment.add_global("late_global", "loaded");
+                });
+            })
+            .await?;
+            app.container().instance(Arc::new(LateViewService))?;
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn deferred_view_provider_preserves_application_precedence_and_refreshes_jinja() {
+    use openrust::{contracts::foundation::Application as _, support::facades::App};
+
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder
+            .with_providers(vec![Box::new(LateViewProvider)])
+            .with_views(|views, _| {
+                views
+                    .namespace("reports", "resources/application")
+                    .share("label", "application")
+                    .engine("note", TextEngine("application"));
+                #[cfg(feature = "minijinja")]
+                views.minijinja(|environment| environment.add_global("winner", "application"));
+            })
+            .with_routing(Routing::default().routes(|router: &mut Router| {
+                router.get("/report", || view("reports::report", ()))?;
+                router.get("/late", || async {
+                    App::get_instance()?.make::<LateViewService>().await?;
+                    Ok::<_, HttpError>(view("reports::report", ()))
+                })?;
+                router.get("/explicit-late", || view("reports::report.late", ()))?;
+                router.get("/jinja-cache", || view("cache", ()))?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let root = app.app().base_path();
+    for (path, contents) in [
+        ("resources/application/report.note", "overrides {label}"),
+        ("resources/application/report.late", "new {label}"),
+        ("resources/package/report.note", "package {label}"),
+        (
+            "resources/views/cache.html",
+            r#"{{ winner }}|{{ late_global|default("-") }}|{{ late_label|default("-") }}"#,
+        ),
+    ] {
+        let path = root.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, contents).unwrap();
+    }
+    app.get("/report")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("application note overrides application");
+    if cfg!(feature = "minijinja") {
+        app.get("/jinja-cache")
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_content("application|-|-");
+    }
+    app.get("/late")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("application note overrides application");
+    app.get("/explicit-late")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("late late new application");
+    if cfg!(feature = "minijinja") {
+        app.get("/jinja-cache")
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_content("application|loaded|loaded");
+    }
+}
+
+#[cfg(feature = "minijinja")]
+#[tokio::test]
+async fn minijinja_caches_templates_per_application_and_keeps_request_data_scoped() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use openrust::{
+        contracts::{foundation::Application as _, session::Session as _},
+        support::facades::Route,
+        view::MiniJinja,
+    };
+
+    let engine = Arc::new(MiniJinja::new());
+    for (debug, label) in [(false, "first"), (false, "second"), (true, "debug")] {
+        let configured = Arc::new(AtomicUsize::new(0));
+        let mut app = openrust::testing::TestApp::create(|builder| {
+            let configured = Arc::clone(&configured);
+            let engine = Arc::clone(&engine);
+            builder
+                .registered(move |app| {
+                    let config = app.config()?;
+                    config.set("app.debug", debug.into())?;
+                    config.set("app.key", "c".repeat(32).into())?;
+                    config.set("session.driver", "array".into())?;
+                    Ok(())
+                })
+                .with_views(move |views, _| {
+                    views.engine("page", engine).minijinja(move |environment| {
+                        configured.fetch_add(1, Ordering::SeqCst);
+                        environment.add_global("application_label", label);
+                    });
+                })
+                .with_routing(Routing::default().web(|| {
+                    Route::get("/cached/{value}", |mut request: Request| async move {
+                        let value = request.route("value").unwrap().to_owned();
+                        request.session_mut()?.put("value", json!(value))?;
+                        Ok::<_, HttpError>(
+                            view("cache", ())
+                                .with_input([("value".into(), json!(value))].into_iter().collect()),
+                        )
+                    })?;
+                    Ok(())
+                }))
+        })
+        .unwrap();
+        let directory = app.app().base_path().join("resources/views");
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("cache.page"), r#"{{ application_label }}|{% include "partial" %}|{{ session("value") }}|{{ old("value") }}"#).unwrap();
+        let partial = directory.join("partial.page");
+        fs::write(&partial, "original").unwrap();
+        app.get("/cached/alpha")
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_content(format!("{label}|original|alpha|alpha"));
+        fs::write(&partial, "updated").unwrap();
+        let expected = if debug { "updated" } else { "original" };
+        app.get("/cached/beta")
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_content(format!("{label}|{expected}|beta|beta"));
+        assert_eq!(configured.load(Ordering::SeqCst), if debug { 2 } else { 1 });
+    }
+}
+
 #[test]
 fn native_attributes_and_javascript_are_safe_in_quoted_markup() {
     use openrust::view::{Attributes, js};

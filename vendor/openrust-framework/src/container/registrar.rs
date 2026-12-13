@@ -192,7 +192,7 @@ impl<'a> Registrar<'a> {
             head.install(container)?;
         }
         if let Some(views) = self.views {
-            views.install(app)?;
+            views.install(app, crate::view::ViewOrigin::Package)?;
         }
         if let Some(errors) = self.errors {
             errors.install(container, crate::errors::ErrorOrigin::Package)?;

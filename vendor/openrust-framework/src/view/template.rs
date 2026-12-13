@@ -75,6 +75,12 @@ pub struct Template<'a> {
     pub(super) session: Option<&'a TemplateSession>,
     pub(super) old_input: Option<&'a Map<String, Value>>,
     pub(super) config: &'a dyn Repository,
+    #[cfg(feature = "minijinja")]
+    pub(super) minijinja: &'a [super::jinja::Configure],
+    #[cfg(feature = "minijinja")]
+    pub(super) finder_revision: u64,
+    #[cfg(feature = "minijinja")]
+    pub(super) direct_file: bool,
 }
 
 impl Template<'_> {
