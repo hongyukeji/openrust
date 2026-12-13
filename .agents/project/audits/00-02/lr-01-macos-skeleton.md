@@ -18,6 +18,8 @@
 
 ### Axum 探活的启动失败响应
 
+- 实现与验收提交 `f1dbbf9713b5ef8cd96498d6cdcfdd70752e4c79` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `ea63a9991c6d1374b5fed42633291ba9e5aeb7ee`。初始实现把探活与业务请求的启动失败响应都设为 500。现按固定上游为已声明探活路径的 GET／HEAD 返回 503，GET 使用通用故障页面。其他请求沿用 500，诊断写到服务器日志。显式探活路径在创建应用时可读，`with_routing_config` 声明的路径在配置闭包执行后可读。 [固定框架探活实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/kernel.rs#L748-L773) · [固定框架 TCP 契约测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/server.rs#L41-L53)
 
 - WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust -p openrust-framework --test application_resolve --test health --test health_routing --test encryption`，16 项通过。真实 TCP 覆盖显式及闭包声明的探活、早期注册和后期启动失败、GET 请求带查询串、HEAD 无正文、503 响应请求 ID、业务失败 500、诊断脱敏与启动只执行一次。三语站点构建和两种部署前缀的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/axum-health-tests.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/axum-health-v030-docs.log`。
