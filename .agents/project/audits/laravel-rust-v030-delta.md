@@ -720,6 +720,12 @@ WSL2 Linux x86_64，Rust 1.95.0，构建守卫、隔离源码、未优化且关�
 
 WSL2 Linux x86_64，Rust 1.95.0，构建守卫隔离运行 `cargo test --locked --offline -p openrust --features content-moderation,webhook-client,webhook-server --test driver_extensions_app --test webhooks_app --no-run`。SQLite 的 `tests/webhooks_routes_acceptance.py` 通过，含公开路由 148 个 HTTP、89 个 Worker，以及重放拒绝、损坏路由、独立队列故障和恢复；损坏路由的标记及接收 ID 未出现在命令输出。阿里云 `tests/moderation_callback_association_acceptance.py` 加 `--auto-wake --redis-recovery --redis-server <redis-server> --interrupt-fragment` 通过，Redis 8.10.3 断连只计队列派发失败。三语 `node docs/tests/check_content.mjs` 与定向 rustfmt 通过。本轮未重验 MySQL、PostgreSQL、文档浏览器或真实供应商；原非注入失败原因仍未知。
 
+#### 补派诊断三库复验
+
+2026-12-14，`master` 的 `a987f1715`，复用上一批 WSL2 Linux 的 `webhooks_app-5557fe9e85590ef2`。构建守卫分别运行 `python3 -B tests/postgres_acceptance.py -- python3 -B tests/webhooks_routes_acceptance.py <binary>` 和同参数的 `tests/mysql_acceptance.py`。本机 Docker 隔离 PostgreSQL 18.7（批次 `16a695a3ad4db87778d3a020089a2ddf`）与 MySQL 8.4.13（批次 `94f2b954c39387cba6e2a9828984a16f`），两者退出码均为 0，验收容器已移除。
+
+每库公开路由与控制器 148 个真实 HTTP、89 个独立 Worker，另通过独立数据库队列的补派、路由损坏与恢复、重放拒绝、输出脱敏和租约竞争。与上批 SQLite 合计覆盖三库。未将独立数据库队列结果计为 Redis 组合验收。
+
 #### 首轮验签与关联
 
 以 OpenRust `628264bc0845c92e65fd50be3055393ce2d0a6bf` 为基准，修复独立驱动验收夹具的异步布局编译限制。验签和关联脚本使用构建守卫的项目内临时目录，WSL2 凭据夹具在 ext4 上实测文件权限。超过已配置的 2048 字节正文上限时，验收断言 HTTP 413。
