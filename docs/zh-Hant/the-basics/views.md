@@ -24,6 +24,12 @@
 
 HTML 視圖會逸出一般值，`with_html(...)` 繫結的可信 HTML 會直接呈現。純文字郵件視圖依原文輸出值。使用 `view(...).fragment("summary")` 可單獨呈現具名區塊。
 
+### 格式化日期、JavaScript 與屬性 {#jinja-formatting-helpers}
+
+`date` 篩選器接受 ISO 時間戳記、本地日期時間、日期和 Unix 秒值。可傳入 strftime 格式及選用的 IANA 時區，例如 `created_at|date("%H:%M", tz="America/Chicago")`。相對日期使用 `for_humans`，簡寫使用 `compact_for_humans`。
+
+使用 `value|js` 將資料編碼成可用於指令碼或引號包裹屬性的 JavaScript 運算式。對應的 Rust 函式是 `openrust::view::js(value)`。使用 `attributes(props).merge(class=["button", {"active": active}])` 合併屬性和條件類別。屬性包支援 `only`、`except`、`has` 和 `get`。
+
 ### 將檢視渲染為 HTML {#rendering-a-view-as-html}
 
 在應用程式作用域內呼叫 `render()` 取得 `Html`。渲染會借用檢視，因此仍可重用或複製它。範本需要非同步的請求或授權輔助方法時，直接傳回 `View`。

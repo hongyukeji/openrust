@@ -18,6 +18,9 @@ use crate::{
 
 use super::{Engine, Format, Html, Template, TemplateError, TemplateSession, ViewError};
 
+mod attributes;
+mod dates;
+
 pub(super) type Configure = Arc<dyn Fn(&mut Environment<'static>) + Send + Sync>;
 
 pub(super) struct MiniJinja(pub(super) Vec<Configure>);
@@ -41,6 +44,16 @@ fn render(template: &Template<'_>, config: &[Configure]) -> crate::Result<Html> 
     environment.set_formatter(|output, state, value| {
         if value.is_none() {
             return Ok(());
+        }
+        if let Some(attributes) = value.downcast_object_ref::<attributes::TemplateAttributes>() {
+            return output
+                .write_str(&attributes.to_string())
+                .map_err(Error::from);
+        }
+        if value.kind() == ValueKind::Bool {
+            return output
+                .write_str(if value.is_true() { "true" } else { "false" })
+                .map_err(Error::from);
         }
         if state.auto_escape() == AutoEscape::Html
             && !value.is_safe()
@@ -147,6 +160,19 @@ fn helpers(environment: &mut Environment<'static>, template: &Template<'_>) {
         environment.add_global(name, Value::from_serialize(template.config().get(key)));
     }
     environment.add_global("mail_text", template.format() == Format::TextVersion);
+    environment.add_filter("date", dates::date);
+    environment.add_filter("for_humans", |value: &Value| dates::relative(value, false));
+    environment.add_filter("compact_for_humans", |value: &Value| {
+        dates::relative(value, true)
+    });
+    environment.add_filter("js", |value: Value| {
+        super::js(value)
+            .map(|html| safe(html.into_string()))
+            .map_err(helper_error)
+    });
+    environment.add_filter("escape", escape);
+    environment.add_filter("e", escape);
+    environment.add_function("attributes", attributes::attributes);
     environment.add_function("route", route);
     environment.add_function("url", crate::url::to);
     environment.add_function("vendor_asset", crate::url::vendor_asset);
@@ -230,6 +256,12 @@ fn needed_session<'a>(
 }
 
 fn vite(entries: Rest<Value>) -> Result<Value, Error> {
+    Vite::render(string_arguments(&entries)?, None)
+        .map(|html| safe(html.to_html()))
+        .map_err(helper_error)
+}
+
+fn string_arguments(entries: &[Value]) -> Result<Vec<String>, Error> {
     let mut paths = Vec::new();
     for entry in entries.iter() {
         if let Some(path) = entry.as_str() {
@@ -238,15 +270,27 @@ fn vite(entries: Rest<Value>) -> Result<Value, Error> {
             for item in entry.try_iter()? {
                 paths.push(
                     item.as_str()
-                        .ok_or_else(|| template_error("Vite 入口必须是字符串。"))?
+                        .ok_or_else(|| template_error("参数必须是字符串或字符串列表。"))?
                         .to_owned(),
                 );
             }
         }
     }
-    Vite::render(paths, None)
-        .map(|html| safe(html.to_html()))
-        .map_err(helper_error)
+    Ok(paths)
+}
+
+fn escape(value: &Value) -> Value {
+    if let Some(attributes) = value.downcast_object_ref::<attributes::TemplateAttributes>() {
+        return safe(attributes.to_string());
+    }
+    if value.is_safe() {
+        return value.clone();
+    }
+    let mut markup = String::new();
+    if !value.is_none() && !value.is_undefined() {
+        crate::support::escape_html(&mut markup, &value.to_string());
+    }
+    safe(markup)
 }
 
 #[expect(clippy::needless_pass_by_value, reason = "MiniJinja 按值传递模板参数")]

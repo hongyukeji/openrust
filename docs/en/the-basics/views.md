@@ -24,6 +24,12 @@ On Web routes with a session, `session(key)`, `csrf_token()` and `csrf_field()` 
 
 HTML views escape ordinary values and render trusted `with_html(...)` bindings as markup. A plain-text mail view renders values without HTML escaping. A named block can be rendered on its own with `view(...).fragment("summary")`.
 
+### Formatting dates, JavaScript, and attributes {#jinja-formatting-helpers}
+
+The `date` filter accepts ISO timestamps, local date-times, dates, and Unix seconds. Pass a strftime pattern and an optional IANA timezone, as in `created_at|date("%H:%M", tz="America/Chicago")`. Use `for_humans` for relative dates and `compact_for_humans` for shorter output.
+
+Use `value|js` to embed data as a JavaScript expression in a script or quoted attribute. The Rust equivalent is `openrust::view::js(value)`. Use `attributes(props).merge(class=["button", {"active": active}])` to combine attributes and conditional classes. The attribute bag supports `only`, `except`, `has`, and `get`.
+
 ### Rendering a view as HTML {#rendering-a-view-as-html}
 
 Call `render()` in the application scope to get an `Html` value. Rendering borrows the view, so it can be reused or cloned. Return the `View` itself when templates use asynchronous request or authorization helpers.

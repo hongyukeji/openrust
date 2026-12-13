@@ -37,6 +37,87 @@ impl Engine for TextEngine {
 
 struct ContextEngine;
 
+#[test]
+fn native_attributes_and_javascript_are_safe_in_quoted_markup() {
+    use openrust::view::{Attributes, js};
+    let mut attributes = Attributes::new();
+    attributes.insert("hidden", true).unwrap();
+    attributes.insert("data-label", "a<&\"").unwrap();
+    assert!(attributes.insert("x other", "invalid").is_err());
+    assert_eq!(
+        attributes.to_string(),
+        r#"hidden data-label="a&lt;&amp;&quot;""#
+    );
+    let script = js(["</script>", "\"", "${value}", "`"]).unwrap();
+    assert_eq!(
+        script.as_str(),
+        r#"JSON.parse(`[\u0022\u003C/script\u003E\u0022,\u0022\\\u0022\u0022,\u0022\u0024{value}\u0022,\u0022\u0060\u0022]`)"#
+    );
+}
+
+#[cfg(feature = "minijinja")]
+#[tokio::test]
+async fn minijinja_date_javascript_and_attribute_helpers_render_over_http() {
+    use openrust::contracts::foundation::Application as _;
+
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder.with_routing(Routing::default().routes(|router: &mut Router| {
+            router.get("/formatted", || {
+                view("formatted", ())
+                    .with("unsafe_text", "a\" b<&")
+                    .with("script_data", "</script>")
+            })?;
+            router.get("/bad-timezone", || view("bad-timezone", ()))?;
+            router.get("/bad-attribute", || view("bad-attribute", ()))?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let path = app.app().base_path().join("resources/views");
+    fs::create_dir_all(&path).unwrap();
+    for (name, contents) in [
+        (
+            "formatted.html",
+            concat!(
+                r#"{{ "2026-10-05T14:30:00Z"|date("%H:%M", tz="America/Chicago") }}|"#,
+                r#"{{ 0|date }}|{{ none|date }}|{{ "2026-10-05"|for_humans }}|{{ "2026-10-05T14:26:00Z"|compact_for_humans }}|"#,
+                r#"{% set attrs = attributes({"id": "owned", "class": "btn small", "hidden": true}) %}"#,
+                r#"<a {{ attrs.merge(id="fallback", class=["btn", {"primary": true, "unused": false}]).except("hidden")|e }}>|"#,
+                r#"{{ attrs.only(["id"]) }}|{{ attrs.get("id") }}|{{ attrs.has("hidden") }}|"#,
+                r#"{{ attributes({"data-label": unsafe_text, "data-safe": unsafe_text|safe}) }}|{{ unsafe_text|e }}|"#,
+                r#"<script>{{ script_data|js }}</script>"#,
+            ),
+        ),
+        ("bad-timezone.html", r#"{{ 0|date(tz="bogus/nope") }}"#),
+        (
+            "bad-attribute.html",
+            r#"{{ attributes({"x other": true}) }}"#,
+        ),
+    ] {
+        fs::write(path.join(name), contents).unwrap();
+    }
+    app.boot().await.unwrap();
+    app.travel_to(openrust::support::Date::from_utc(
+        "2026-10-05T14:30:00Z".parse().unwrap(),
+        openrust::support::DateTimezone::UTC,
+    ));
+    let html = app.get("/formatted").await.unwrap().assert_ok().text();
+    for expected in [
+        "09:30|January 1, 1970||today|4m ago|",
+        r#"<a id="owned" class="btn primary small">|id="owned"|owned|true|"#,
+        r#"data-label="a&quot; b&lt;&amp;" data-safe="a&quot; b<&"|a&quot; b&lt;&amp;|"#,
+        r#"<script>JSON.parse(`\u0022\u003C/script\u003E\u0022`)</script>"#,
+    ] {
+        assert!(html.contains(expected), "{expected}: {html}");
+    }
+    for path in ["/bad-timezone", "/bad-attribute"] {
+        app.get(path)
+            .await
+            .unwrap()
+            .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+}
+
 #[cfg(feature = "minijinja")]
 #[tokio::test]
 async fn minijinja_helpers_use_the_http_and_mail_template_contexts() {

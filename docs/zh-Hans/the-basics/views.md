@@ -24,6 +24,12 @@
 
 HTML 视图会转义普通值，`with_html(...)` 绑定的可信 HTML 会直接渲染。纯文本邮件视图按原文输出值。使用 `view(...).fragment("summary")` 可单独渲染具名块。
 
+### 格式化日期、JavaScript 和属性 {#jinja-formatting-helpers}
+
+`date` 过滤器接收 ISO 时间戳、本地日期时间、日期和 Unix 秒值。可传入 strftime 格式和可选的 IANA 时区，例如 `created_at|date("%H:%M", tz="America/Chicago")`。相对日期用 `for_humans`，简写用 `compact_for_humans`。
+
+使用 `value|js` 将数据编码成可用于脚本或引号包裹属性的 JavaScript 表达式。对应的 Rust 函数是 `openrust::view::js(value)`。使用 `attributes(props).merge(class=["button", {"active": active}])` 合并属性和条件类名。属性包支持 `only`、`except`、`has` 和 `get`。
+
 ### 把视图渲染为 HTML {#rendering-a-view-as-html}
 
 在应用作用域内调用 `render()` 获取 `Html`。渲染借用视图，因此还可复用或克隆它。模板需要异步的请求或授权助手时，直接返回 `View`。

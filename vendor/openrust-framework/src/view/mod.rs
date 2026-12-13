@@ -12,10 +12,12 @@ use crate::http::{
     Response, StatusCode,
 };
 
+mod attributes;
 mod blade_facade;
 pub mod compilers;
 mod component;
 mod config;
+mod javascript;
 pub use blade_facade::Blade;
 pub(crate) mod console;
 pub mod engines;
@@ -37,10 +39,12 @@ mod view_finder;
 mod view_service_provider;
 
 pub use crate::http::Html;
+pub use attributes::{AttributeValue, Attributes};
 pub use component::{Component, ComponentOutput};
 pub use config::ViewConfig;
 pub use factory::Factory;
 pub use file_view_finder::{FileViewFinder, ViewFile, ViewSource};
+pub use javascript::js;
 pub use native::{FromViewValue, NativeBlock, NativeContext, NativeResult, NativeTemplate};
 pub use object::{ObjectValue, ViewObject};
 pub(crate) use rendering::{ComponentRenderer, EscapedEcho};
