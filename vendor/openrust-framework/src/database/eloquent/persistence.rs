@@ -342,7 +342,7 @@ pub(super) async fn save<M: Model>(
 
 enum WriteMode<'a> {
     Normal,
-    UpdateDeclared(&'a mut bool),
+    UpdateDeclared(&'a mut bool, Option<&'a Attributes>),
     Ignore(Option<&'a [&'a str]>),
     CreateDeclared {
         columns: &'static [&'static str],
@@ -549,10 +549,34 @@ pub(super) async fn save_declared_update<M: Model>(
         model,
         transaction.as_mut(),
         true,
-        WriteMode::UpdateDeclared(written),
+        WriteMode::UpdateDeclared(written, None),
         before,
     )
     .await
+}
+
+/// 保留声明式更新生命周期，将旧值校验合并到同一条更新语句。
+pub(crate) async fn save_guarded_update<M: Model>(
+    model: &mut M,
+    before: M,
+    expected: &Attributes,
+) -> DatabaseResult<bool> {
+    let mut before = Some(before);
+    if !model.state().exists || !run_declared_update_hook(model, &mut before).await? {
+        return Ok(false);
+    }
+    let connection = connection(model)?;
+    let mut transaction = crate::database::transaction::joined(Some(&connection))?;
+    let mut written = false;
+    save_model(
+        model,
+        transaction.as_mut(),
+        true,
+        WriteMode::UpdateDeclared(&mut written, Some(expected)),
+        before,
+    )
+    .await?;
+    Ok(written)
 }
 
 pub(super) async fn update_declared_arithmetic<M: Model>(
@@ -919,7 +943,19 @@ async fn save_model<M: Model>(
                 }
                 _ => scoped_model(model, query)?,
             };
-            if let WriteMode::Arithmetic(computed, expressions) = mode {
+            if let WriteMode::UpdateDeclared(_, Some(expected)) = &mode {
+                let mut query = query;
+                for (column, value) in *expected {
+                    query = if value == &Value::Null {
+                        query.where_null(column)
+                    } else {
+                        query.r#where(column, "=", value.clone())
+                    };
+                }
+                if query.update(attributes.clone()).await? == 0 {
+                    return Ok(false);
+                }
+            } else if let WriteMode::Arithmetic(computed, expressions) = mode {
                 let mut values = Values::from(attributes.clone());
                 for (column, operand) in expressions.assignments() {
                     // 事件若改写了值，直接保存事件决定的值。
@@ -950,7 +986,7 @@ async fn save_model<M: Model>(
         }
     }
 
-    let declared_write = if let WriteMode::UpdateDeclared(written) = &mut mode {
+    let declared_write = if let WriteMode::UpdateDeclared(written, _) = &mut mode {
         **written = true;
         true
     } else {

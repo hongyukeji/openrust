@@ -307,6 +307,11 @@ async fn password_changes_keep_the_current_device_and_revoke_the_other_device() 
         )
     };
     let first_cookies = browser(&first);
+    updates.0.lock().unwrap().clear();
+    connection
+        .statement("UPDATE users SET updated_at = NULL WHERE id = 7", &[])
+        .await
+        .unwrap();
     let mixed_guard = if database_sessions {
         let mixed = app.call(login_request("fixture-original")).await.unwrap();
         let mixed = app
@@ -338,12 +343,24 @@ async fn password_changes_keep_the_current_device_and_revoke_the_other_device() 
         .unwrap()
         .assert_status(422)
         .assert_json_validation_errors(&["current_password"]);
+    assert!(updates.0.lock().unwrap().is_empty());
     let updated = app.call(change("fixture-original")).await.unwrap();
     updated
         .assert_ok()
         .assert_authenticated()
         .assert_exact_json(json!(true));
     assert_ne!(updated.session("_token"), first.session("_token"));
+    assert_eq!(
+        *updates.0.lock().unwrap(),
+        [ModelEvent::Updating, ModelEvent::Updated]
+    );
+    assert_eq!(
+        connection
+            .scalar("SELECT COUNT(updated_at) FROM users WHERE id = 7", &[])
+            .await
+            .unwrap(),
+        Value::Integer(1)
+    );
     assert_ne!(session_cookie(&updated), session_cookie(&first));
     assert_ne!(
         cookie(&updated, "remember_web"),
@@ -427,6 +444,7 @@ async fn password_changes_keep_the_current_device_and_revoke_the_other_device() 
         .make(b"second writer", &HashOptions::default())
         .await
         .unwrap();
+    updates.0.lock().unwrap().clear();
     let (first, second) = tokio::join!(
         provider.update_password_hash(current.as_ref(), &first_hash),
         provider.update_password_hash(current.as_ref(), &second_hash),
@@ -437,6 +455,16 @@ async fn password_changes_keep_the_current_device_and_revoke_the_other_device() 
         _ => panic!("旧凭据只允许一次并发更新"),
     };
     assert!(matches!(HttpError::from(fail), HttpError::Unauthenticated));
+    assert_eq!(
+        updates
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| **event == ModelEvent::Updated)
+            .count(),
+        1
+    );
     let updated = provider.retrieve_by_id(&id).await.unwrap().unwrap();
     assert_eq!(updated.get_auth_password(), Some(expected.as_str()));
 }

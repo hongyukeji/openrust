@@ -175,19 +175,30 @@ pub(super) fn requires_primary(connection: &Connection, table: &str) -> AuthResu
     Ok(version_attribute(connection, table)?.is_some())
 }
 
+pub(super) fn credential_version(
+    connection: &Connection,
+    user: &dyn Authenticatable,
+    table: &str,
+) -> AuthResult<Option<(String, Value)>> {
+    let Some(column) = version_attribute(connection, table)? else {
+        return Ok(None);
+    };
+    let version = match user.get_auth_attribute(&column)? {
+        Some(Value::Integer(value)) if value >= 0 => Value::Integer(value),
+        Some(Value::Unsigned(value)) => Value::Unsigned(value),
+        _ => return Err(AuthError::Configuration("用户持久化凭据版本必须是非负整数")),
+    };
+    Ok(Some((column, version)))
+}
+
 fn guard_credentials(
     query: crate::database::query::Builder<'static>,
     connection: &Connection,
     user: &dyn Authenticatable,
     table: &str,
 ) -> AuthResult<crate::database::query::Builder<'static>> {
-    let Some(column) = version_attribute(connection, table)? else {
+    let Some((column, version)) = credential_version(connection, user, table)? else {
         return Ok(query);
-    };
-    let version = match user.get_auth_attribute(&column)? {
-        Some(Value::Integer(value)) if value >= 0 => Value::Integer(value),
-        Some(Value::Unsigned(value)) => Value::Unsigned(value),
-        _ => return Err(AuthError::Configuration("用户持久化凭据版本必须是非负整数")),
     };
     let query = query.r#where(&column, "=", version);
     Ok(match user.get_auth_password() {

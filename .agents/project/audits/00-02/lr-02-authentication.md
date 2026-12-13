@@ -1,5 +1,11 @@
 # LR-02 认证契约验收
 
+### 显式改密的条件模型更新
+
+基点 `207970b06`。对照固定 `7837d40d8` 的 `src/model/users.rs` 及 `tests/model_users.rs`，声明式用户从写库查询，显式改密复用更新钩子、时间戳和事件。保存时在同一条 UPDATE 核对旧哈希和可选凭据版本，未命中不发更新成功事件。非声明式模型继续使用原直接写入。未改公开签名。
+
+WSL2 Linux Rust 1.95.0 隔离守卫，`cargo test --locked --offline -p openrust -p openrust-framework --features content-moderation,webhook-client --test typed_auth_configuration` 6 项通过。Docker PostgreSQL 18.7、MySQL 8.4.13 加密会话精确复验 `password_changes_keep_the_current_device_and_revoke_the_other_device`，错误密码未触发更新，HTTP 改密写入时间戳并触发 Updating 和 Updated，两个并发写入仅一个成功且只发一次 Updated。相同组合以 16 MiB 测试栈运行 `--test database_typed_eager --test database_model_write_values -- sqlite declared_model_update_failures_through_http` 5 项通过。自定义改密钩子、凭据版本竞争与邮箱验证写入另验。
+
 ### 令牌写入事件隔离
 
 基点 `28f255c5d`，对照固定框架 `7837d40d8` 的 `tests/model_users.rs`。在应用用户模型注册 `Updating` 和 `Updated` 监听器。HTTP 登录及退出后令牌已轮换，两个事件均未触发；同一用户修改名称并保存后，按顺序各触发一次。仅验证 Eloquent 模型事件，未将其作为声明式改密钩子已实现的证据。

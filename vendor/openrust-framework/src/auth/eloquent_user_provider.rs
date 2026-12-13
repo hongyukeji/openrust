@@ -7,7 +7,7 @@ use crate::{
     },
     database::{
         Connection, Value,
-        eloquent::{Model, ModelState},
+        eloquent::{Attributes, Model, ModelState, save_guarded_update},
     },
 };
 
@@ -232,13 +232,42 @@ impl<M: Model + Authenticatable> UserProvider for EloquentUserProvider<M> {
         hash: &'a str,
     ) -> AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>> {
         Box::pin(async move {
-            let model = M::from_state(ModelState::default());
-            if !providers::replace_password_hash(&self.connection, model.get_table(), user, hash)
-                .await?
-            {
+            let id = user.get_auth_identifier();
+            let saved = if M::__declared_columns().is_empty() {
+                let model = M::from_state(ModelState::default());
+                providers::replace_password_hash(&self.connection, model.get_table(), user, hash)
+                    .await?
+            } else {
+                let mut query = self.query()?.use_write_pdo();
+                query.r#where(&self.identifier, "=", Value::from(id.clone()));
+                let mut model = query
+                    .first()
+                    .await?
+                    .filter(|model| {
+                        providers::same_identity(&id, &model.get_auth_identifier())
+                            && model.get_auth_password() == user.get_auth_password()
+                    })
+                    .ok_or(crate::http::HttpError::Unauthenticated)?;
+                let before = model
+                    .__update_snapshot()
+                    .ok_or(AuthError::InvalidIdentity)?;
+                let field = model.get_auth_password_name().to_owned();
+                if field.is_empty() || field != user.get_auth_password_name() {
+                    return Err(AuthError::Configuration("密码字段"));
+                }
+                let old = user.get_auth_password().map_or(Value::Null, Value::from);
+                let mut expected = Attributes::from([(field.clone(), old)]);
+                if let Some((column, version)) =
+                    providers::credential_version(&self.connection, user, model.get_table())?
+                {
+                    expected.insert(column, version);
+                }
+                model.set_attribute(&field, Value::from(hash));
+                Box::pin(save_guarded_update(&mut model, before, &expected)).await?
+            };
+            if !saved {
                 return Err(crate::http::HttpError::Unauthenticated.into());
             }
-            let id = user.get_auth_identifier();
             let mut query = self.query()?.use_write_pdo();
             query.r#where(&self.identifier, "=", Value::from(id.clone()));
             Ok(query

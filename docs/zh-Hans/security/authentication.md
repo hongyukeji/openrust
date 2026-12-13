@@ -73,6 +73,8 @@ pub struct Member {
 
 会话守卫生成由 60 个字母或数字组成的记住登录令牌。使用 `model::Users` 时，退出登录会轮换令牌，使旧的记住登录 Cookie 失效，不修改 `updated_at`。写入记住登录令牌时不会触发模型的 `Updating` 或 `Updated` 事件。
 
+使用声明式用户模型时，`Auth::update_password` 通过模型更新流程保存密码，并按配置写入 `updated_at`。写入时校验旧密码哈希和已配置的凭据版本，过期写入不会触发 `Updated`。
+
 `auth_id()` 保留字段的 Rust 类型。派生出的用户可由现有请求守卫返回，并通过 `Authenticated<Member>` 读取。现有守卫按原格式存储有符号和无符号整数，并以文本保存字符串、UUID 和 ULID。
 
 ## 标记认证页面 {#marking-authentication-pages}
