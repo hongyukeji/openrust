@@ -1587,6 +1587,8 @@ WSL2 Linux x86_64、Rust 1.95.0。在构建守卫下运行 `cargo test --locked 
 
 使用独立骨架编译三语示例，SQLite、本机 Docker PostgreSQL、MySQL 和 Redis 各运行两次 `artisan schedule:run`，随后由独立 `artisan queue:work` 消费。四个后端均确认仅 Worker 执行处理器、实际连接和队列正确、任务数据一致且 ID 不重复。Docker 调度回归另覆盖 Redis 锁。三语内容、站点构建及两种前缀的 12 项浏览器检查通过。验收日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/typed-jobs-*.log` 与 `target/tmp/rel-v01-wsl/lr02-route-stack/typed-schedule-jobs-v030-docs.log`。最终平台和组合归 REL-V01。
 
+实现及验收提交 `a74488d3723714278ed12473d70511fa77283fdb` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### Inertia 欢迎页
 
 基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)
