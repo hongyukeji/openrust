@@ -1537,6 +1537,8 @@ Windows 与 WSL2 均从实际应用运行 `node .agents/skills/upgrading-openrus
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫运行 `cargo test --locked --offline -p openrust --features inertia --test starter_testing --test welcome`，43 项通过。Blade 旧夹具按实际请求提供符合生产校验的 Host，HTTPS Cookie 夹具配置对应的应用域名。Node 24.15.0 的 `npm run types:check` 和 `npm run build:ssr` 通过。实际 TCP 和 Edge 核验英文桌面、两种中文移动布局和阿拉伯语从右到左布局，覆盖链接、版本、浅色和深色、减少动态效果、Inertia JSON 及 SSR 渲染器退出后的客户端回退。三语文档通过站点构建和两种部署前缀共六项浏览器检查。日志位于 `target/tmp/rel-v01-wsl/lr01-inertia-skeleton/`，文档日志为 `target/tmp/rel-v01-wsl/lr02-route-stack/inertia-welcome-v030-docs.log`。最终平台和交付组合归 REL-V01。
 
+实现及验收提交 `c7ec7d3b7f23e043c0b6fc2ce6ad580955136af2` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 应用骨架用户主键
 
 基于 OpenRust `b91a866c9b007f8c8a98972dde7cec059c3af12f` 对照骨架 `d70ae467`。根应用 `User.id` 和派生的 `Model::Key` 采用 `u64`。上游改动涉及 Rust 模型和技能示例。OpenRust 的骨架没有对应的上游技能文件，现有用户表迁移继续使用 `table.id()`，认证及验证标识读取实际数据库值。三语升级指南说明采用骨架模型时引用主键的类型及有符号输入的转换。 [固定上游改动](https://github.com/laravel/rust/commit/d70ae46776432c30e4933d9b2eb38ae992a4cd23)
