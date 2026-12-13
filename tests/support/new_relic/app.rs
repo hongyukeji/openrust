@@ -417,6 +417,30 @@ fn stream_probe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
     })
 }
 
+fn outbound_stream_probe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let mode = match request.route("id") {
+            Some("complete") => "complete",
+            Some("fail") => "fail",
+            Some("cancel") => "cancel",
+            _ => return Ok(Response::empty(StatusCode::NOT_FOUND)),
+        };
+        let upstream = std::env::var("NEW_RELIC_TEST_BODY_UPSTREAM").expect("local test endpoint");
+        let chunks = async {
+            openrust::support::facades::Http::pending_request()?
+                .stream()
+                .get(&format!("{upstream}/outbound-stream/{mode}"))
+                .await?
+                .into_stream()
+        }
+        .await
+        .map_err(|error| HttpError::Internal {
+            source: Box::new(error),
+        })?;
+        Ok(Response::stream(StatusCode::OK, chunks))
+    })
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     if std::env::args_os().nth(1).is_none() && std::env::var_os("NEW_RELIC_TEST_HTTP").is_none() {
@@ -480,6 +504,7 @@ async fn main() -> ExitCode {
             .with_routing(Routing::default().api(|| {
                 Route::get("/probe/{id}", probe)?;
                 Route::get("/stream/{id}", stream_probe)?;
+                Route::get("/outbound-stream/{id}", outbound_stream_probe)?;
                 Ok(())
             }))
             .create()

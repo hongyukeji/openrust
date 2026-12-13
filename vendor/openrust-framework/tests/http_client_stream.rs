@@ -55,6 +55,15 @@ async fn first_chunk_arrives_before_server_finishes() -> TestResult {
 
 #[tokio::test]
 async fn unread_network_body_is_cancelled_when_stream_is_dropped() -> TestResult {
+    check_unread_body_cancellation(false).await
+}
+
+#[tokio::test]
+async fn unread_network_body_is_cancelled_when_response_is_closed() -> TestResult {
+    check_unread_body_cancellation(true).await
+}
+
+async fn check_unread_body_cancellation(close: bool) -> TestResult {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}", listener.local_addr()?);
     let server = tokio::spawn(async move {
@@ -67,9 +76,13 @@ async fn unread_network_body_is_cancelled_when_stream_is_dropped() -> TestResult
             .unwrap()
     });
     let response = Factory::new()?.pending_request().stream().get(&url).await?;
-    let mut stream = response.into_stream()?;
-    assert_eq!(stream.next().await.transpose()?.unwrap(), "one");
-    drop(stream);
+    if close {
+        response.close()?;
+    } else {
+        let mut stream = response.into_stream()?;
+        assert_eq!(stream.next().await.transpose()?.unwrap(), "one");
+        drop(stream);
+    }
     assert_eq!(server.await?, 0);
     Ok(())
 }

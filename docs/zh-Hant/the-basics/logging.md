@@ -505,6 +505,8 @@ HTTP 服務在輪詢回應本文時保留請求觀測上下文，也適用於串
 
 HTTP 用戶端每次傳送都會在 `sentry.name` 記錄請求方法，在 `sentry.op` 記錄 `http.client`。自訂方法使用 `HTTP`。每次重試或跟隨重新導向都會產生跨度，`http.request.resend_count` 記錄先前的傳送次數。收到回應時記錄 `http.response.status_code`，回應失敗或傳輸出錯時將 `otel.status_code` 設為 `ERROR`。這些欄位省略 URL、標頭和本文。
 
+串流網路回應在同一個跨度內輪詢本文，本文讀完、讀取失敗或被捨棄時結束跨度。New Relic OTLP 保留回應狀態碼，讀取失敗時記錄固定的 `error.type`，本文提前捨棄時記錄 `openrust.operation.cancelled` 事件。
+
 ### 快取跨度 {#cache-spans}
 
 快取儲存庫在 `sentry.name` 和 `sentry.op` 同時記錄 `cache.get`、`cache.put`、`cache.increment`、`cache.remove` 或 `cache.flush`。跨度記錄設定的儲存區名稱，單鍵讀取還會記錄 `cache.hit`。後端發生錯誤時將 `otel.status_code` 設為 `ERROR`。由應用程式內記憶化快取直接傳回的讀取省略後端跨度。跨度欄位省略快取鍵和值。

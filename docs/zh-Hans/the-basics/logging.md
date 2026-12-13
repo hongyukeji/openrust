@@ -505,6 +505,8 @@ HTTP 服务在轮询响应正文时保留请求观测上下文，也适用于流
 
 HTTP 客户端每次发送在 `sentry.name` 记录请求方法，在 `sentry.op` 记录 `http.client`。自定义方法使用 `HTTP`。每次重试或跟随重定向都会生成跨度，`http.request.resend_count` 记录此前的发送次数。收到响应时记录 `http.response.status_code`，响应失败或传输出错时将 `otel.status_code` 设为 `ERROR`。这些字段省略 URL、请求头和正文。
 
+流式网络响应在同一个跨度内轮询正文，正文读完、读取失败或被丢弃时结束跨度。New Relic OTLP 保留响应状态码，读取失败时记录固定的 `error.type`，正文提前丢弃时记录 `openrust.operation.cancelled` 事件。
+
 ### 缓存跨度 {#cache-spans}
 
 缓存仓储在 `sentry.name` 和 `sentry.op` 同时记录 `cache.get`、`cache.put`、`cache.increment`、`cache.remove` 或 `cache.flush`。跨度记录配置的存储名称，单键读取还记录 `cache.hit`。后端报错时将 `otel.status_code` 设为 `ERROR`。由应用内记忆化缓存直接返回的读取省略后端跨度。跨度字段省略缓存键和值。

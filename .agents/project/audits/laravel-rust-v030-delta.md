@@ -621,7 +621,7 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 | [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 获取与初始化期限已定向验收 | [空闲连接探活](#空闲连接探活和获取超时)与[会话初始化期限](#会话初始化期限)。 |
 | [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
 | [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 待核对 |  |
-| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 邮件和短信、Redis、数据库、缓存、HTTP 客户端与服务端、队列、周期任务、工作流、Console、调度及输出字段已定向验收 | 见[HTTP 响应正文跨度](#http-响应正文跨度)、[日志与 OTLP 输出](#日志与-otlp-输出)、[邮件与短信跨度](#邮件与短信跨度)、[Redis 命令跨度](#redis-命令跨度)、[数据库查询跨度](#数据库查询跨度)、[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)及[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。长生命周期及外部 Sentry 接收按对应范围继续核对。 |
+| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 邮件和短信、Redis、数据库、缓存、HTTP 客户端与服务端、队列、周期任务、工作流、Console、调度及输出字段已定向验收 | 见[出站 HTTP 流式正文跨度](#出站-http-流式正文跨度)、[HTTP 响应正文跨度](#http-响应正文跨度)、[日志与 OTLP 输出](#日志与-otlp-输出)、[邮件与短信跨度](#邮件与短信跨度)、[Redis 命令跨度](#redis-命令跨度)、[数据库查询跨度](#数据库查询跨度)、[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)及[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。长生命周期及外部 Sentry 接收按对应范围继续核对。 |
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
@@ -1668,6 +1668,14 @@ WSL2 Linux x86_64、Rust 1.95.0 经构建守卫执行 `cargo test --locked --off
 框架默认组合以 `cargo test --locked --offline -p openrust-framework --test stream_response_scope --test middleware_lifecycle --test native_streamed_response --test native_event_stream --no-run` 构建并经守卫运行，16 项通过，覆盖请求作用域、Streamed、SSE、客户端断开、终止中间件、正常关停和强制截止。
 
 实现及验收提交 `2d8eeadf325b9840781b81ac385ce496f0eaebe5` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### 出站 HTTP 流式正文跨度
+
+以 OpenRust `28d0badafe615f323cdf2a7dcab1eb9f6275ca4c` 为基点。固定上游将单次发送的跨度交给网络正文，在每次异步读取时进入。OpenRust 将原生跨度及扩展观测移交给实际网络流，正文结束、失败或丢弃时收尾一次。读取失败仍保留响应状态码，只向 OTLP 传递固定错误类别。模拟响应、重定向和缓冲响应沿用按发送完成收尾的路径。旧分支未找到等价的正文跨度移交。 [固定上游发送契约](https://github.com/laravel/rust-framework/blob/fd92a5b76dab25a47380cf17b54190d990d608be/crates/client/src/http/client/sending.rs#L130-L154) · [固定上游流式读取](https://github.com/laravel/rust-framework/blob/fd92a5b76dab25a47380cf17b54190d990d608be/crates/client/src/http/client/stream.rs#L104-L122)
+
+WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline -p openrust --features new-relic --test new_relic_app --no-run`，再以 `python3 -B tests/new_relic_acceptance.py <binary>` 通过 SQLite 运行。实际 HTTP 转发消费等待中的网络流，本地 OTLP 收集器强制刷新时未收到早结束的出站跨度。读完、响应截断和下游断开后分别收到一个出站子跨度，观测到原始状态、固定错误类别或取消事件。三语日志指南通过站点构建和两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/client-body-spans-v030-`。
+
+框架默认组合以 `cargo test --locked --offline -p openrust-framework --test http_client --test http_client_stream --test http_client_sink --no-run` 构建并经守卫运行，42 项通过。独立原生订阅器核对 TCP 正文截断后原发送跨度仍有状态码 200 并标为错误。流式消费者实测正文上限、读取期限、流丢弃及主动关闭响应后的连接释放。最终编译和测试日志使用 `client-body-spans-v030-final-` 前缀。
 
 ### 分检出的 Cargo 构建目录
 

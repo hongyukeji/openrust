@@ -24,6 +24,20 @@ impl Body {
         Self(Arc::new(Mutex::new(State::Stream(stream))))
     }
 
+    pub(super) fn wrap_stream(
+        &self,
+        wrap: impl FnOnce(super::ResponseStream) -> super::ResponseStream,
+    ) {
+        let Ok(mut state) = self.lock() else {
+            return;
+        };
+        if matches!(*state, State::Stream(_))
+            && let State::Stream(stream) = std::mem::replace(&mut *state, State::Closed)
+        {
+            *state = State::Stream(wrap(stream));
+        }
+    }
+
     pub fn take_stream(&self) -> super::Result<super::ResponseStream> {
         let mut state = self.lock().map_err(super::Error::ResponseBody)?;
         if matches!(*state, State::Stream(_))
@@ -75,7 +89,8 @@ impl Body {
         Ok(ResponseResource(self.clone()))
     }
     pub fn close(&self) -> io::Result<()> {
-        *self.lock()? = State::Closed;
+        let state = std::mem::replace(&mut *self.lock()?, State::Closed);
+        drop(state);
         Ok(())
     }
 }

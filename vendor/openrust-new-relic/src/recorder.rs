@@ -713,19 +713,33 @@ impl Observation for SpanObservation {
                 }
                 error.is_some()
             }
-            Outcome::HttpClient(result) => {
+            Outcome::HttpClient(_)
+            | Outcome::HttpClientBodyFailed { .. }
+            | Outcome::HttpClientBodyCancelled(_) => {
                 let mut outcome_attributes = Vec::new();
-                let error = match result {
-                    Ok(status) => {
-                        outcome_attributes.push(KeyValue::new(
-                            "http.response.status_code",
-                            i64::from(status.as_u16()),
-                        ));
-                        (status.is_client_error() || status.is_server_error())
-                            .then(|| status.as_u16().to_string())
+                let (status, category) = match outcome {
+                    Outcome::HttpClient(Ok(status)) => (Some(status), None),
+                    Outcome::HttpClient(Err(category)) => (None, Some(category)),
+                    Outcome::HttpClientBodyFailed { status, category } => {
+                        (Some(status), Some(category))
                     }
-                    Err(category) => Some(category.to_owned()),
+                    Outcome::HttpClientBodyCancelled(status) => {
+                        span.add_event("openrust.operation.cancelled", Vec::new());
+                        (Some(status), None)
+                    }
+                    _ => unreachable!(),
                 };
+                if let Some(status) = status {
+                    outcome_attributes.push(KeyValue::new(
+                        "http.response.status_code",
+                        i64::from(status.as_u16()),
+                    ));
+                }
+                let error = category.map(str::to_owned).or_else(|| {
+                    status
+                        .filter(|status| status.is_client_error() || status.is_server_error())
+                        .map(|status| status.as_u16().to_string())
+                });
                 if let Some(error) = &error {
                     outcome_attributes.push(KeyValue::new("error.type", error.clone()));
                 }

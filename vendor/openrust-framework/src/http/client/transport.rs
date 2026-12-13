@@ -182,6 +182,7 @@ impl Transport<'_> {
                             request,
                             remaining,
                             distinguish_setup,
+                            &span,
                             |incoming| async {
                                 let status = incoming.status();
                                 span.record("http.response.status_code", status.as_u16());

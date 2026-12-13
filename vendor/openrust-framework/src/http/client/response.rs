@@ -1,5 +1,13 @@
+use std::{
+    pin::Pin,
+    task::{Context, Poll},
+};
+
+use futures_util::Stream;
 use http::{HeaderMap, StatusCode, header};
 use serde::de::DeserializeOwned;
+
+use crate::foundation::observability::{Execution, Outcome};
 
 use super::{Error, Result, transport_error};
 
@@ -31,6 +39,73 @@ impl TransferStats {
 pub type ResponseStream =
     std::pin::Pin<Box<dyn futures_util::Stream<Item = Result<axum::body::Bytes>> + Send>>;
 
+struct ObservedStream {
+    inner: ResponseStream,
+    observation: Option<(tracing::Span, Execution)>,
+    status: StatusCode,
+}
+
+impl ObservedStream {
+    fn finish(&mut self, outcome: Outcome) {
+        if let Some((span, mut execution)) = self.observation.take() {
+            if matches!(outcome, Outcome::HttpClientBodyFailed { .. }) {
+                span.record("otel.status_code", "ERROR");
+            }
+            execution.finish(outcome);
+        }
+    }
+}
+
+impl Stream for ObservedStream {
+    type Item = Result<axum::body::Bytes>;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+        let Some((span, execution)) = &this.observation else {
+            return Poll::Ready(None);
+        };
+        let result = {
+            let _entered = span.enter();
+            let mut result = Poll::Pending;
+            execution.in_scope(&mut || result = this.inner.as_mut().poll_next(cx));
+            result
+        };
+        match &result {
+            Poll::Ready(None) => this.finish(Outcome::HttpClient(Ok(this.status))),
+            Poll::Ready(Some(Err(error))) => this.finish(Outcome::HttpClientBodyFailed {
+                status: this.status,
+                category: transfer_error_category(error),
+            }),
+            _ => {}
+        }
+        result
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        if self.observation.is_some() {
+            self.inner.size_hint()
+        } else {
+            (0, Some(0))
+        }
+    }
+}
+
+impl Drop for ObservedStream {
+    fn drop(&mut self) {
+        self.finish(Outcome::HttpClientBodyCancelled(self.status));
+    }
+}
+
+pub(super) fn transfer_error_category(error: &Error) -> &'static str {
+    match error {
+        Error::Timeout => "timeout",
+        Error::BodyTooLarge => "body_too_large",
+        Error::Connection | Error::ResponseBody(_) => "response_body",
+        Error::Sink(_) => "sink",
+        _ => "transport",
+    }
+}
+
 /// 出站 HTTP 响应。普通正文可重复读取，流式正文可消费一次。
 #[derive(Clone)]
 pub struct Response {
@@ -50,6 +125,19 @@ impl std::fmt::Debug for Response {
 }
 
 impl Response {
+    pub(super) fn observe_stream(&self, span: &tracing::Span, execution: &mut Execution) {
+        if span.is_disabled() && execution.is_disabled() {
+            return;
+        }
+        self.body.wrap_stream(|inner| {
+            Box::pin(ObservedStream {
+                inner,
+                observation: Some((span.clone(), std::mem::take(execution))),
+                status: self.status,
+            })
+        });
+    }
+
     pub fn new_stream(status: StatusCode, headers: HeaderMap, stream: ResponseStream) -> Self {
         Self {
             transfer_stats: None,

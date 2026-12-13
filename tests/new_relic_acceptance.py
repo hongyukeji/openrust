@@ -39,6 +39,7 @@ class Collector(ThreadingHTTPServer):
         self.requests = []
         self.responses = {}
         self.received_traceparents = []
+        self.stream_release = {mode: threading.Event() for mode in ("complete", "fail", "cancel")}
         self.redirect_to = None
         self.retry_received = False
         self.lock = threading.Lock()
@@ -46,6 +47,19 @@ class Collector(ThreadingHTTPServer):
 
 class CollectorHandler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith("/outbound-stream/"):
+            mode = self.path.rsplit("/", 1)[1]
+            self.send_response(200)
+            self.send_header("Content-Length", "9")
+            self.end_headers()
+            try:
+                self.wfile.write(b"ready")
+                self.wfile.flush()
+                if self.server.stream_release[mode].wait(8) and mode == "complete":
+                    self.wfile.write(b"done")
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         with self.server.lock:
             self.server.received_traceparents.append(self.headers.get("traceparent"))
             retry_failure = self.path == "/retry" and not self.server.retry_received
@@ -179,13 +193,15 @@ def request(port, path, trace_id="01234567890123456789012345678901"):
 
 
 STREAM_TRACES = {"complete": "3" * 32, "fail": "4" * 32, "cancel": "5" * 32}
+OUTBOUND_STREAM_TRACES = {"complete": "6" * 32, "fail": "7" * 32, "cancel": "8" * 32}
 
 
-def check_open_stream(mode, port, root, collector):
-    trace_id = STREAM_TRACES[mode]
+def check_open_stream(mode, port, root, collector, upstream=None):
+    trace_id = (STREAM_TRACES if upstream is None else OUTBOUND_STREAM_TRACES)[mode]
+    route = "/api/stream" if upstream is None else "/api/outbound-stream"
     connection = HTTPConnection("127.0.0.1", port, timeout=5)
     try:
-        connection.request("GET", f"/api/stream/{mode}", headers={
+        connection.request("GET", f"{route}/{mode}", headers={
             "traceparent": f"00-{trace_id}-0123456789012345-01",
         })
         with connection.getresponse() as response:
@@ -195,7 +211,10 @@ def check_open_stream(mode, port, root, collector):
             assert all(span.trace_id.hex() != trace_id for _, span in spans), mode
             if mode == "cancel":
                 return
-            (root / f"release-{mode}").touch()
+            if upstream is None:
+                (root / f"release-{mode}").touch()
+            else:
+                upstream.stream_release[mode].set()
             if mode == "complete":
                 assert response.read() == b"done"
             else:
@@ -211,7 +230,7 @@ def check_open_stream(mode, port, root, collector):
         connection.close()
 
 
-def web(binary, env, root, collector):
+def web(binary, env, root, collector, upstream):
     import signal
 
     process_flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
@@ -242,8 +261,12 @@ def web(binary, env, root, collector):
             assert request(port, "/private-url-id") == 404
             for mode in STREAM_TRACES:
                 check_open_stream(mode, port, root, collector)
+            for mode in OUTBOUND_STREAM_TRACES:
+                check_open_stream(mode, port, root, collector, upstream)
             assert request(port, "/api/probe/flush") == 204
         finally:
+            for release in upstream.stream_release.values():
+                release.set()
             process.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
             try:
                 assert process.wait(timeout=15) == 0, (root / "http.log").read_text()
@@ -304,7 +327,7 @@ def main(binary, driver, queue):
         collector.responses["/v1/traces"] = [503, 299]
         collector.responses["/v1/metrics"] = [299]
         collector.responses["/v1/logs"] = [299]
-        web(binary, enabled, root, collector)
+        web(binary, enabled, root, collector, other)
         requests = collector.requests.copy()
         attempts = [item for item in requests if item[0] == "/v1/traces"]
         assert any(item[3] == 503 for item in attempts) and any(item[3] == 200 for item in attempts)
@@ -320,9 +343,23 @@ def main(binary, driver, queue):
             assert fields.get("error.type") == ("response_body" if mode == "fail" else None)
             assert any(event.name == "openrust.operation.cancelled" for event in span.events) == (mode == "cancel")
         print("流式正文的正常完成、读取失败与断开只结束一次请求跨度", flush=True)
+        for mode, trace_id in OUTBOUND_STREAM_TRACES.items():
+            matching = [span for _, span in spans if span.trace_id.hex() == trace_id]
+            parents = [span for span in matching if span.kind == 2]
+            children = [span for span in matching if span.kind == 3]
+            assert len(parents) == len(children) == 1, (mode, matching)
+            span = children[0]
+            fields = attrs(span.attributes)
+            assert span.parent_span_id == parents[0].span_id
+            assert span.name == "GET" and fields["http.response.status_code"] == 200
+            assert span.status.code == (2 if mode == "fail" else 0)
+            assert fields.get("error.type") == ("response_body" if mode == "fail" else None)
+            assert any(event.name == "openrust.operation.cancelled" for event in span.events) == (mode == "cancel")
+        print("出站流式请求在读完、失败及取消时只结束一次客户端跨度", flush=True)
         http_spans = {attrs(span.attributes)["http.response.status_code"]: span for name, span in spans
                       if name == "acceptance-app" and span.kind == 2
-                      and span.trace_id.hex() not in STREAM_TRACES.values()}
+                      and span.trace_id.hex() not in STREAM_TRACES.values()
+                      and span.trace_id.hex() not in OUTBOUND_STREAM_TRACES.values()}
         assert {204, 404, 500} <= http_spans.keys(), http_spans
         assert http_spans[204].name == "GET /api/probe/{id}", http_spans[204]
         assert http_spans[204].trace_id.hex() == "01234567890123456789012345678901"

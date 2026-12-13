@@ -505,6 +505,8 @@ The HTTP server keeps the request observation active while it polls the response
 
 Each HTTP client send uses the method in `sentry.name` and `http.client` in `sentry.op`. Custom methods use `HTTP`. Retries and followed redirects each produce a span with the number of preceding sends in `http.request.resend_count`. A response records `http.response.status_code`, and a failed response or transport failure sets `otel.status_code` to `ERROR`. These fields omit URLs, headers, and bodies.
 
+For a streamed network response, the client polls the body in the same span and finishes it when the body completes, fails, or is dropped. New Relic OTLP keeps the response status, records a fixed `error.type` for a read failure, and emits an `openrust.operation.cancelled` event if the body is dropped before completion.
+
 ### Cache Spans {#cache-spans}
 
 Cache repository spans use `cache.get`, `cache.put`, `cache.increment`, `cache.remove`, or `cache.flush` in both `sentry.name` and `sentry.op`. They record the configured store name, and single-key reads include `cache.hit`. A backend error sets `otel.status_code` to `ERROR`. Reads served by the application's memoized cache skip the backend span. Span fields omit keys and values.

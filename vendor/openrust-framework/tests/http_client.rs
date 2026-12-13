@@ -34,7 +34,9 @@ fn outbound_spans_follow_every_transport_attempt() {
 #[tokio::test]
 #[ignore = "由独立进程安装全局追踪订阅器"]
 async fn client_span_subscriber_fixture() {
+    use futures_util::StreamExt as _;
     use std::{collections::BTreeMap, fmt::Debug, sync::Mutex};
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     use tracing::{
         Event, Metadata, Subscriber,
         field::{Field, Visit},
@@ -144,6 +146,31 @@ async fn client_span_subscriber_fixture() {
         .unwrap();
     assert_eq!(fake.status(), StatusCode::NOT_FOUND);
 
+    let truncated = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = truncated.local_addr().unwrap();
+    let close = tokio::spawn(async move {
+        let (mut socket, _) = truncated.accept().await.unwrap();
+        let mut request = Vec::new();
+        while !request.ends_with(b"\r\n\r\n") {
+            request.push(socket.read_u8().await.unwrap());
+        }
+        socket
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\nfirst")
+            .await
+            .unwrap();
+    });
+    let response = factory
+        .pending_request()
+        .stream()
+        .get(&format!("http://{address}/private-stream"))
+        .await
+        .unwrap();
+    let mut body = response.into_stream().unwrap();
+    assert_eq!(body.next().await.unwrap().unwrap(), "first");
+    assert!(matches!(body.next().await, Some(Err(Error::Connection))));
+    assert!(body.next().await.is_none());
+    close.await.unwrap();
+
     let spans = spans.0.lock().unwrap();
     let client_spans: Vec<_> = spans
         .iter()
@@ -161,6 +188,7 @@ async fn client_span_subscriber_fixture() {
         ("HTTP", Some("204"), None, None),
         ("GET", None, None, Some("ERROR")),
         ("GET", Some("404"), None, Some("ERROR")),
+        ("GET", Some("200"), None, Some("ERROR")),
     ];
     assert_eq!(client_spans.len(), expected.len());
     for (fields, (method, status, resend, error)) in client_spans.into_iter().zip(expected) {

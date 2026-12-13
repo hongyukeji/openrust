@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，出站 HTTP 网络流的跨度延续到正文结束。实际 HTTP 转发与本地 OTLP 验证读完、截断和下游断开都只结束一次客户端跨度。接续核对 Redis 长操作、长驻命令及后台子进程。 [出站 HTTP 流式正文跨度](audits/laravel-rust-v030-delta.md#出站-http-流式正文跨度)
+
 2026-12-13，服务端 HTTP 请求跨度已延续到正文完成。真实 TCP 和本地 OTLP 验证正常读完、正文失败与客户端断开均只结束一次请求跨度。继续核对出站流式响应、长驻命令和 Redis 长操作的跨度。 [HTTP 响应正文跨度](audits/laravel-rust-v030-delta.md#http-响应正文跨度)
 
 2026-12-13，实际日志文件和本地收集器收到的 New Relic OTLP 请求均省略 Sentry 的两个跨度字段。SQLite 的真实 HTTP、Artisan 和 Worker 回归通过。接续核对长生命周期跨度。 [日志与 OTLP 输出](audits/laravel-rust-v030-delta.md#日志与-otlp-输出)

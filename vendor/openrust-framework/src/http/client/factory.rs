@@ -554,6 +554,7 @@ impl Factory {
         mut request: reqwest::Request,
         remaining: Duration,
         distinguish_connection_setup_failure: bool,
+        span: &tracing::Span,
         finish: impl FnOnce(Incoming) -> F,
     ) -> Result<(Response, bool)> {
         let stubs = self.testing().stubs.clone();
@@ -570,7 +571,7 @@ impl Factory {
                 let owner = self.events.as_ref().and_then(|events| events.owner());
                 let method = request.method().clone();
                 let origin = request.url().origin();
-                let observation =
+                let mut observation =
                     owner
                         .as_ref()
                         .map_or_else(observability::Execution::default, |owner| {
@@ -600,29 +601,25 @@ impl Factory {
                         (error, kind)
                     })?;
                     finish(Incoming::Network(response)).await.map_err(|error| {
-                        let kind = match &error {
-                            Error::Timeout => "timeout",
-                            Error::BodyTooLarge => "body_too_large",
-                            Error::Connection | Error::ResponseBody(_) => "response_body",
-                            Error::Sink(_) => "sink",
-                            _ => "transport",
-                        };
+                        let kind = super::response::transfer_error_category(&error);
                         (error, kind)
                     })
                 });
-                observation
-                    .run(
-                        async { transfer.await.unwrap_or(Err((Error::Timeout, "timeout"))) },
-                        |result| {
-                            Outcome::HttpClient(match result {
-                                Ok(response) => Ok(response.status()),
-                                Err((_, kind)) => Err(kind),
-                            })
-                        },
-                    )
+                match observation
+                    .scope(transfer)
                     .await
-                    .map(|response| (response, true))
-                    .map_err(|(error, _)| error)
+                    .unwrap_or(Err((Error::Timeout, "timeout")))
+                {
+                    Ok(response) => {
+                        response.observe_stream(span, &mut observation);
+                        observation.finish(Outcome::HttpClient(Ok(response.status())));
+                        Ok((response, true))
+                    }
+                    Err((error, category)) => {
+                        observation.finish(Outcome::HttpClient(Err(category)));
+                        Err(error)
+                    }
+                }
             }
         }
     }

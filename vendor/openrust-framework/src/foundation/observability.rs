@@ -144,6 +144,11 @@ pub enum Outcome {
     HttpBodyCancelled(http::StatusCode),
     Command(i32),
     HttpClient(Result<http::StatusCode, &'static str>),
+    HttpClientBodyFailed {
+        status: http::StatusCode,
+        category: &'static str,
+    },
+    HttpClientBodyCancelled(http::StatusCode),
     Job(JobOutcome),
     JobDispatch {
         failed: bool,
