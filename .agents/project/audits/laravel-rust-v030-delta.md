@@ -603,6 +603,8 @@ WSL2 Linux x86_64、Rust 1.95.0。通过构建守卫编译 `cargo test --locked 
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --no-run`。SQLite 两种驱动 12 项、Docker PostgreSQL 18.7 六项、MySQL 8.4.13 和 MariaDB 11.8.10 各八项通过。PostgreSQL 直连及 PgBouncer 1.25.2 事务池验证同一 SQL 交替绑定 `PgInterval`、`PgRange<i32>` 及整数数组的带类型空值，覆盖事务写入回读和游标筛选。PgBouncer 配置 `max_prepared_statements=0`。MySQL 和 MariaDB 验证含非 UTF-8 字节的参数、结果和多结果集。SQLite 验证类型化查询的读写路由及事务。三语指南修正显式事务方法，站点在两种部署路径通过六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/driver-bindings-v030-`。
 
+回归与验收提交 `7a68bb4e0c47a5cdea3ef61f38f727ea74154a61` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
