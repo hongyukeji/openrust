@@ -189,8 +189,13 @@ pub(crate) fn register(artisan: &mut Artisan, schedule: Schedule) -> Result<(), 
         if matches!(operation, Operation::Resume) {
             syntax = syntax.visible_alias("schedule:continue");
         }
+        let definition = CommandDefinition::new(syntax);
         artisan.add_command(Box::new(ScheduleRunCommand {
-            definition: CommandDefinition::new(syntax),
+            definition: if matches!(operation, Operation::Work) {
+                definition.long_running()
+            } else {
+                definition
+            },
             schedule: schedule.clone(),
             artisan: commands.clone(),
             operation,

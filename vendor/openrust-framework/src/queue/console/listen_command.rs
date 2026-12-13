@@ -196,5 +196,7 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
         .arg(seconds("rest").default_value("0"))
         .arg(seconds("timeout").default_value("60"))
         .arg(seconds("tries").default_value("1"));
-    artisan.add_command(Box::new(ListenCommand(CommandDefinition::new(syntax))))
+    artisan.add_command(Box::new(ListenCommand(
+        CommandDefinition::new(syntax).long_running(),
+    )))
 }

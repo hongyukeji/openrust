@@ -533,6 +533,8 @@ When the framework executes a registered queue handler, it creates a span with t
 
 Artisan commands use the registered name in `sentry.name` and `console.command` in `sentry.op`. Read `process.exit.code` for the command result. A nonzero result or command error sets `otel.status_code` to `ERROR`. Scheduled tasks use their configured name in `sentry.name` and `schedule.task` in `sentry.op`. An unnamed task uses its command, executable, registered job name, or `Closure`. Task execution errors also set `otel.status_code` to `ERROR`. Command arguments and error messages are omitted from these span fields.
 
+Long-running commands such as `queue:work`, `queue:listen`, and `schedule:work` emit spans for individual jobs and scheduled tasks. Use `long_running()` on a custom command definition or registered closure to omit the command-wide span.
+
 ### Mail and SMS Spans {#mail-and-sms-spans}
 
 At DEBUG level, mail previews and composition use `mail.render`. Mail and SMS delivery use `mail.send` and `sms.send`. Each span uses the same value for `sentry.name` and `sentry.op`. Delivery spans include the configured mailer or SMS sender name, and a failure sets `otel.status_code` to `ERROR`. The fields omit recipients, message contents, credentials, and error text.

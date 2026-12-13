@@ -14,6 +14,7 @@ pub struct CommandDefinition {
     help_namespace: Option<&'static str>,
     pub(super) isolated: bool,
     with_ticks: bool,
+    pub(super) long_running: bool,
     pub(super) missing_argument: Option<(&'static str, Arc<Prompt>)>,
 }
 
@@ -24,12 +25,19 @@ impl CommandDefinition {
             help_namespace: None,
             isolated: false,
             with_ticks: false,
+            long_running: false,
             missing_argument: None,
         }
     }
 
     pub fn with_ticks(mut self) -> Self {
         self.with_ticks = true;
+        self
+    }
+
+    /// 将常驻循环的观测交给每次执行的任务。
+    pub fn long_running(mut self) -> Self {
+        self.long_running = true;
         self
     }
 
@@ -178,6 +186,12 @@ pub struct ClosureCommand {
 impl ClosureCommand {
     pub fn with_ticks(&mut self) -> &mut Self {
         self.definition = self.definition.clone().with_ticks();
+        self
+    }
+
+    /// 将常驻循环的观测交给每次执行的任务。
+    pub fn long_running(&mut self) -> &mut Self {
+        self.definition = self.definition.clone().long_running();
         self
     }
     pub fn get_helper_set(&self) -> Option<&HelperSet> {

@@ -470,6 +470,7 @@ def main(binary, driver, queue):
         assert any(name == "acceptance-worker" and metric.name == "queue.job.duration"
                    for name, metric in metrics)
         worker_spans = [span for name, span in spans if name == "acceptance-worker"]
+        assert all(span.name != "artisan queue:work" for span in worker_spans), worker_spans
         job_ids = {span.span_id for span in worker_spans if span.name.startswith("queue ")}
         assert any(span.name == "artisan telemetry:probe" and span.parent_span_id in job_ids
                    for span in worker_spans), worker_spans

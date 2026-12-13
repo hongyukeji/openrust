@@ -148,6 +148,11 @@ async fn console_span_subscriber_fixture() -> TestResult {
     }
 
     fn register_traced_commands(artisan: &mut Artisan) -> Result<(), ConsoleError> {
+        artisan
+            .command("span:daemon", |output| {
+                output.stdout.push_str("daemon ran\n")
+            })?
+            .long_running();
         artisan.command("span:pass {token}", |output| {
             output.stdout.push_str("command ran\n");
         })?;
@@ -171,13 +176,31 @@ async fn console_span_subscriber_fixture() -> TestResult {
 
     let spans = Collector::default();
     tracing::subscriber::set_global_default(spans.clone()).unwrap();
-    let mut app =
-        TestApp::create(|builder| configure(builder).with_commands(register_traced_commands))?;
+    let mut app = TestApp::create(|builder| {
+        configure(builder)
+            .with_commands(register_traced_commands)
+            .with_routing(
+                openrust::foundation::configuration::Routing::default().commands(|| {
+                    openrust::support::facades::Artisan::command("span:facade-daemon", |output| {
+                        output.stdout.push_str("facade daemon ran\n")
+                    })?
+                    .long_running()
+                }),
+            )
+    })?;
     app.travel_to(date("2024-01-01T00:30:04Z"));
     app.artisan(["span:pass", "private-argument"])
         .await
         .assert_successful();
     app.artisan(["span:fail"]).await.assert_exit_code(23);
+    app.artisan(["span:daemon"])
+        .await
+        .assert_successful()
+        .expects_output("daemon ran");
+    app.artisan(["span:facade-daemon"])
+        .await
+        .assert_successful()
+        .expects_output("facade daemon ran");
     app.artisan(["schedule:run"])
         .await
         .assert_successful()
@@ -190,6 +213,8 @@ async fn console_span_subscriber_fixture() -> TestResult {
     for (op, name, exit, error, count) in [
         ("console.command", "span:pass", Some("0"), None, 2),
         ("console.command", "span:fail", Some("23"), Some("ERROR"), 3),
+        ("console.command", "span:daemon", None, None, 0),
+        ("console.command", "span:facade-daemon", None, None, 0),
         ("console.command", "schedule:run", Some("0"), None, 1),
         ("console.command", "schedule:test", Some("0"), None, 1),
         ("schedule.task", "span:pass", None, None, 1),

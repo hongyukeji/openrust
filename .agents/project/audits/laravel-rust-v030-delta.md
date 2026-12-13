@@ -1601,9 +1601,17 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test console_artisan_exit_codes --test console_artisan_nested_call --test schedule_clock`，15 项通过，独立 Artisan 和追踪订阅器夹具由父测试执行。覆盖实际 HTTP 嵌套命令、三语错误、非零退出、失败回调、过滤跳过和 `schedule:test`。补齐两个旧 Artisan 夹具的应用语言配置。修复 `schedule:list` 对未开启互斥的任务查询锁，1970 年前时钟和亚分钟任务通过回归。另执行 `--test scheduling` 的 `artisan_runs_due_tasks_and_reports_failures_without_stopping_the_schedule` 及 `artisan_clears_redis_schedule_mutexes_for_registered_tasks`，独立 Artisan 和 Docker Redis 8.12.0 验收通过。三语日志指南通过站点构建和两种前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/console-spans-v030-`。
 
-长驻命令的上游跨度生命周期、调度后台子进程的订阅器以及外部采集和导出过滤继续核对。
+长驻命令见[长驻 Artisan 命令跨度](#长驻-artisan-命令跨度)。调度后台子进程的订阅器及外部采集按对应范围继续核对。
+
+#### 长驻 Artisan 命令跨度
+
+以 OpenRust `c6ab06ab5afd40c014f9c9bfb9d22dc2b38375c0` 为基点。固定上游的长驻标记使队列 Worker 和调度循环省略整次命令跨度。OpenRust 将标记放在现有命令定义与闭包注册入口，应用于 `queue:work`、`schedule:work` 和同为长驻循环的 `queue:listen`。队列作业和调度任务在各自入口建立跨度。旧分支没有等价的标记。 [固定上游命令派发](https://github.com/laravel/rust-framework/blob/fd92a5b76dab25a47380cf17b54190d990d608be/crates/console/src/console/mod.rs#L540-L560)
+
+WSL2 Linux x86_64、Rust 1.95.0，通过构建守卫运行 `cargo test --locked --offline -p openrust --features new-relic --test new_relic_app --no-run` 及 `python3 -B tests/new_relic_acceptance.py <binary>`。SQLite 的实际 Artisan Worker 导出成功与失败作业、嵌套 Artisan 命令以及隔离执行跨度，收集器没有收到 `artisan queue:work`。实际 HTTP 与出站流、独立 Artisan、Worker 终止及恢复回归通过。三语日志指南通过站点构建和两种前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/long-command-spans-v030-`。
 
 实现及验收提交 `cfa0121f6b22f0b19ba8bc1f47a09aa52c6f46fe` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+框架默认组合构建并运行 `schedule_clock`、`scheduling` 和 `console_artisan_exit_codes`，31 项通过。原生订阅器分别调用直接注册和门面注册的长驻闭包，核对命令实际输出且省略整程跨度。真实 `schedule:work` 在 SIGTERM 后完成在途任务并退出，普通 Artisan 的退出码和失败事件断言通过。
 
 ### 出站 HTTP 跨度
 

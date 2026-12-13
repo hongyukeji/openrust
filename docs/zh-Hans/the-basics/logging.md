@@ -533,6 +533,8 @@ HTTP 客户端每次发送在 `sentry.name` 记录请求方法，在 `sentry.op`
 
 Artisan 命令在 `sentry.name` 记录注册名称，在 `sentry.op` 记录 `console.command`。退出码记录在 `process.exit.code`。非零退出或命令报错时，`otel.status_code` 为 `ERROR`。调度任务在 `sentry.name` 记录配置的名称，在 `sentry.op` 记录 `schedule.task`。未命名的任务使用命令名、可执行程序名、队列任务注册名或 `Closure`。任务执行失败时，`otel.status_code` 同样为 `ERROR`。这些跨度字段省略命令参数及错误消息。
 
+`queue:work`、`queue:listen` 和 `schedule:work` 等长驻命令按每个队列任务或调度任务记录跨度。自定义命令定义或已注册的闭包可调用 `long_running()`，省略覆盖整次命令执行的跨度。
+
 ### 邮件与短信跨度 {#mail-and-sms-spans}
 
 在 DEBUG 级别，邮件预览和组装使用 `mail.render`，邮件和短信发送分别使用 `mail.send` 和 `sms.send`。每个跨度的 `sentry.name` 和 `sentry.op` 使用相同的值。发送跨度记录配置的邮件器或短信发送方名称，失败时将 `otel.status_code` 设为 `ERROR`。字段省略收件人、消息内容、凭据和错误文本。

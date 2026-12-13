@@ -51,7 +51,7 @@ impl WorkCommand {
                 .arg(seconds("max-time"))
                 .arg(Arg::new("memory").long("memory").default_value("128").allow_hyphen_values(true)
                     .help("Resident memory limit in MiB or as a percentage of the configured worker memory budget")),
-        ), None)
+        ).long_running(), None)
     }
 
     /// 配置领取任务前执行的异步检查。Redis 在阻塞等待结束后及领取成功后会再次检查。

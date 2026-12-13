@@ -250,6 +250,15 @@ impl Application {
         Ok(())
     }
 
+    pub(crate) fn set_closure_long_running(
+        &mut self,
+        name: &str,
+        definition: &std::sync::Weak<Syntax>,
+    ) -> Result<(), ConsoleError> {
+        self.active_closure(name, definition)?.long_running();
+        Ok(())
+    }
+
     pub(crate) fn set_closure_help_namespace(
         &mut self,
         name: &str,
@@ -943,12 +952,6 @@ impl Application {
             }
         });
         use crate::foundation::observability::{self, Operation, Outcome};
-        let observation = observability::begin(
-            application.container(),
-            Operation::Command {
-                name: entry.definition().name(),
-            },
-        );
         let execution = crate::log::context::Origin::scope(
             application.container_handle(),
             origin,
@@ -982,8 +985,14 @@ impl Application {
                 events.finish(matches, output, result).await
             }),
         );
+        if entry.definition().long_running {
+            return execution.await;
+        }
+        let name = entry.definition().name();
+        let observation =
+            observability::begin(application.container(), Operation::Command { name });
         trace_command(
-            entry.definition().name(),
+            name,
             observation.run(execution, |result| match result {
                 Ok(code) => Outcome::Command(*code),
                 Err(_) => Outcome::Failed,
