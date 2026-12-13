@@ -1639,6 +1639,8 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test cache_facade`，默认环境 10 项通过。独立 Docker Redis 8.12.0 验证真实 `SET`、错误的 `INCR`、成功和失败的管道及原生命令的 HTTP 过期行为。三语日志指南通过站点构建和两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/redis-spans-v030-`。集群重定向、阻塞和订阅消费者的独立跨度及外部导出仍待复验。
 
+实现及验收提交 `28cf321619ee6b3df126aeef64f72e528ce3f024` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 分检出的 Cargo 构建目录
 
 以 OpenRust `90b72083782f9204ce0cd25b9cbbbf520f7888a4` 对照骨架 `88696771`。上游移除了跨检出的共享 `build-dir`。OpenRust 由 Cargo 默认将产物写入各检出自己的 `target/`。验收守卫将 `CARGO_TARGET_DIR` 和 `CARGO_BUILD_BUILD_DIR` 指向同一工作流目录，并在清理时识别 Cargo 1.95 的 `.cargo-lock` 和 Cargo 1.100 分开的中间产物锁与最终产物锁。 [上游差异](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) · [Cargo 构建缓存文档](https://doc.rust-lang.org/cargo/reference/build-cache.html)
