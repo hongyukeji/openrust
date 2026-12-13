@@ -505,6 +505,10 @@ Each HTTP client send uses the method in `sentry.name` and `http.client` in `sen
 
 Cache repository spans use `cache.get`, `cache.put`, `cache.increment`, `cache.remove`, or `cache.flush` in both `sentry.name` and `sentry.op`. They record the configured store name, and single-key reads include `cache.hit`. A backend error sets `otel.status_code` to `ERROR`. Reads served by the application's memoized cache skip the backend span. Span fields omit keys and values.
 
+### Database Query Spans {#database-query-spans}
+
+A `tracing` subscriber with database spans enabled at DEBUG receives `sentry.op` set to `db`. The span uses the SQL operation and primary table as its name when the framework can identify them, for example `SELECT orders`. Otherwise the name uses the operation or the database system. Failed queries set `otel.status_code` to `ERROR`. These spans omit the SQL text and binding values.
+
 ### Tick and Workflow Spans {#tick-and-workflow-spans}
 
 A `tracing` subscriber can read `sentry.name` and `sentry.op` on periodic tasks and workflow spans. A named tick uses its registered name and the operation `tick`. If the tick has no name, the framework uses the callback type. Workflow advances use `workflow <name>` with the operation `workflow`. Step attempts use `step <name>` with the operation `workflow.step`, including attempts that return an error.

@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，数据库查询跨度已通过 SQLite、PostgreSQL 和 MySQL 的实际查询、游标和事务失败验收。继续核对 Redis 原生命令、通知与导出行为。 [数据库查询跨度](audits/laravel-rust-v030-delta.md#数据库查询跨度)
+
 2026-12-13，缓存仓储的跨度命名、命中、后端报错及字段省略已通过文件、内存和 Redis 验收。继续核对数据库、Redis 原生命令、通知与导出行为。 [缓存仓储跨度](audits/laravel-rust-v030-delta.md#缓存仓储跨度)
 
 2026-12-13，出站 HTTP 跨度已通过实际 TCP 的重试、重定向和断连验收。Artisan 与调度已通过真实命令及 Redis 回归，队列已通过三库及 Redis Worker，HTTP 路由模板、周期任务和工作流已定向验收。继续核对缓存、数据库、Redis、通知与导出行为。 [出站 HTTP 跨度](audits/laravel-rust-v030-delta.md#出站-http-跨度) · [Artisan 与调度任务跨度](audits/laravel-rust-v030-delta.md#artisan-与调度任务跨度) · [队列任务跨度](audits/laravel-rust-v030-delta.md#队列任务跨度) · [HTTP 请求跨度](audits/laravel-rust-v030-delta.md#http-请求跨度) · [周期任务和工作流跨度](audits/laravel-rust-v030-delta.md#周期任务和工作流跨度)

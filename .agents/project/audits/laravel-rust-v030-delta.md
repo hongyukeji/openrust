@@ -621,7 +621,7 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 | [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 获取与初始化期限已定向验收 | [空闲连接探活](#空闲连接探活和获取超时)与[会话初始化期限](#会话初始化期限)。 |
 | [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
 | [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 待核对 |  |
-| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 缓存、HTTP 客户端与服务端、队列、周期任务、工作流、Console 和调度已定向验收 | 见[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)及[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。其他组件跨度和导出过滤继续核对。 |
+| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 数据库、缓存、HTTP 客户端与服务端、队列、周期任务、工作流、Console 和调度已定向验收 | 见[数据库查询跨度](#数据库查询跨度)、[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)及[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。其他组件跨度和导出过滤继续核对。 |
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
@@ -1575,7 +1575,7 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫运行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫运行 `cargo test --locked --offline -p openrust-framework --test workflow_store --test task_api`，SQLite 通过 28 项，四个独立进程夹具由消费者调用。Docker PostgreSQL 18.7 和 MySQL 8.4.13 分别通过同一个 `tick_and_artisan_workflow_spans_expose_sentry_names`。独立进程的订阅器捕获成功与失败周期任务、工作流推进、成功与失败步骤的跨度字段，实际 Artisan Worker 的等待与失败状态均符合断言。三语日志指南通过站点构建与两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/workflow-spans-v030-`。
 
-同一上游提交中的其他进展见[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)和[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。数据库、Redis 原生命令、通知及日志和 OpenTelemetry 导出过滤仍待核对。验收范围为应用内 `tracing` 字段，外部 Sentry 接收随实际集成复验。
+同一上游提交中的其他进展见[数据库查询跨度](#数据库查询跨度)、[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)和[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。Redis 原生命令、通知及日志和 OpenTelemetry 导出过滤仍待核对。验收范围为应用内 `tracing` 字段，外部 Sentry 接收随实际集成复验。
 
 实现及验收提交 `37703fc5e3307d928f32e522032ed4c6081db071` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
@@ -1622,6 +1622,14 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --o
 原生 Redis 命令、直接调用 Store 的内部路径、替换记忆化仓储底层 Store 后的埋点以及外部采集和导出过滤仍待核对。
 
 实现及验收提交 `88e1c7a20872534c7f84e3286ce21032a36c0077` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### 数据库查询跨度
+
+以 OpenRust `fe274144a251231000229c31ae84e5915efca393` 为基点。普通连接、类型化查询、事务和游标共用 SQL 观测入口。启用 DEBUG 级别数据库跨度时，以可识别的 SQL 操作和主表组成名称，识别失败时退回操作或数据库系统。字段省略 SQL 正文及绑定值。保留可选观测扩展的原有输入。旧版查询构建器消费者用于核对表名和实际执行差异。 [固定上游改动](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be)
+
+WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test database_typed_query`。SQLite 的跨度用例和两项类型化回归通过。Docker PostgreSQL 18.7 和 MySQL 8.4.13 分别执行同一跨度用例和各自的类型化回归。独立进程订阅器验证了建表、插入、带注释的 CTE 游标、事务写入及失败、无表读取、标识符引用和 PostgreSQL 美元引号正文省略。三语日志指南通过站点构建和两种前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sql-spans-v030-`。
+
+绕开框架查询入口的驱动调用、其他驱动和真实外部导出仍待核对。
 
 ### 分检出的 Cargo 构建目录
 

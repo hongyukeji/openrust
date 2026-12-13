@@ -1,5 +1,7 @@
 //! 可选扩展观测执行作用域的接缝。
 
+mod sql_target;
+
 use std::{
     error::Error,
     future::Future,
@@ -196,9 +198,6 @@ pub(crate) fn begin_sql(
     system: &'static str,
     sql: &str,
 ) -> Execution {
-    let Some(owner) = owner else {
-        return Execution::default();
-    };
     // 只映射固定操作词。不会向观察者传递 SQL、绑定值或标识符。
     const OPERATIONS: [&str; 12] = [
         "SELECT", "INSERT", "UPDATE", "DELETE", "REPLACE", "MERGE", "CREATE", "ALTER", "DROP",
@@ -209,7 +208,69 @@ pub(crate) fn begin_sql(
             .into_iter()
             .find(|operation| first.eq_ignore_ascii_case(operation))
     });
-    begin(&owner, Operation::Sql { system, operation })
+    let observer = owner
+        .as_ref()
+        .and_then(|owner| registered(owner))
+        .and_then(|registration| registration.0.begin(Operation::Sql { system, operation }));
+    let database = match system {
+        "pgsql" => "postgresql",
+        "sqlsrv" => "microsoft.sql_server",
+        driver => driver,
+    };
+    let span = tracing::debug_span!(
+        target: "database",
+        "db_query",
+        otel.name = database,
+        otel.kind = "client",
+        otel.status_code = tracing::field::Empty,
+        sentry.name = database,
+        sentry.op = "db",
+        db.system.name = database,
+        db.operation.name = tracing::field::Empty,
+        db.collection.name = tracing::field::Empty,
+    );
+    if span.is_disabled() {
+        return Execution(observer);
+    }
+    if let Some((operation, table)) = sql_target::statement_target(sql) {
+        span.record("db.operation.name", operation.as_str());
+        if let Some(table) = table {
+            span.record("db.collection.name", table.as_str());
+            let name = format!("{operation} {table}");
+            span.record("otel.name", name.as_str());
+            span.record("sentry.name", name.as_str());
+        } else {
+            span.record("otel.name", operation.as_str());
+            span.record("sentry.name", operation.as_str());
+        }
+    }
+    Execution(Some(Box::new(SqlObservation { span, observer })))
+}
+
+struct SqlObservation {
+    span: tracing::Span,
+    observer: Option<Box<dyn Observation>>,
+}
+
+impl Observation for SqlObservation {
+    fn in_scope(&self, poll: &mut dyn FnMut()) {
+        let _entered = self.span.enter();
+        if let Some(observer) = &self.observer {
+            observer.in_scope(poll);
+        } else {
+            poll();
+        }
+    }
+
+    fn finish(&mut self, outcome: Outcome) {
+        if matches!(outcome, Outcome::Sql { failed: true }) {
+            self.span.record("otel.status_code", "ERROR");
+        }
+        if let Some(observer) = self.observer.take() {
+            let mut observer = observer;
+            observer.finish(outcome);
+        }
+    }
 }
 
 fn registered(container: &Container) -> Option<Arc<Registered>> {

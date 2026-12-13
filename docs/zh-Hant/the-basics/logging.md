@@ -505,6 +505,10 @@ HTTP 用戶端每次傳送都會在 `sentry.name` 記錄請求方法，在 `sent
 
 快取儲存庫在 `sentry.name` 和 `sentry.op` 同時記錄 `cache.get`、`cache.put`、`cache.increment`、`cache.remove` 或 `cache.flush`。跨度記錄設定的儲存區名稱，單鍵讀取還會記錄 `cache.hit`。後端發生錯誤時將 `otel.status_code` 設為 `ERROR`。由應用程式內記憶化快取直接傳回的讀取省略後端跨度。跨度欄位省略快取鍵和值。
 
+### 資料庫查詢跨度 {#database-query-spans}
+
+在 DEBUG 層級啟用資料庫跨度後，`tracing` 訂閱器會收到 `sentry.op` 為 `db` 的跨度。框架可以辨識 SQL 操作與主要資料表時，使用 `SELECT orders` 等名稱。無法辨識主要資料表時，名稱使用操作或資料庫系統。查詢失敗時，`otel.status_code` 為 `ERROR`。跨度欄位省略 SQL 本文與繫結值。
+
 ### 週期任務與工作流程跨度 {#tick-and-workflow-spans}
 
 `tracing` 訂閱器可以讀取週期任務與工作流程跨度的 `sentry.name` 和 `sentry.op` 欄位。週期任務使用註冊名稱，操作為 `tick`。未指定名稱時使用回呼型別。工作流程每次推進使用 `workflow <名稱>`，操作為 `workflow`。步驟每次嘗試使用 `step <名稱>`，操作為 `workflow.step`，傳回錯誤的嘗試也會記錄這兩個欄位。

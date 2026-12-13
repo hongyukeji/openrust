@@ -25,6 +25,174 @@ fn manager(root: &Path, connection: Value) -> DatabaseManager {
     )
 }
 
+#[test]
+fn database_spans_name_tables_and_report_query_failures() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--ignored", "--exact", "database_span_subscriber_fixture"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+}
+
+#[tokio::test]
+#[ignore = "由独立进程安装全局追踪订阅器"]
+async fn database_span_subscriber_fixture() -> DatabaseResult<()> {
+    use std::fmt::Debug;
+    use tracing::{
+        Event, Metadata, Subscriber,
+        field::{Field, Visit},
+        span::{Attributes, Id, Record},
+    };
+
+    #[derive(Default)]
+    struct Fields(BTreeMap<&'static str, String>);
+
+    impl Visit for Fields {
+        fn record_str(&mut self, field: &Field, value: &str) {
+            self.0.insert(field.name(), value.to_owned());
+        }
+
+        fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+            self.0.insert(field.name(), format!("{value:?}"));
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Collector(Arc<Mutex<Vec<Fields>>>);
+
+    impl Subscriber for Collector {
+        fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+            metadata.target() == "database"
+        }
+
+        fn new_span(&self, attributes: &Attributes<'_>) -> Id {
+            let mut fields = Fields::default();
+            attributes.record(&mut fields);
+            let mut spans = self.0.lock().unwrap();
+            spans.push(fields);
+            Id::from_u64(spans.len() as u64)
+        }
+
+        fn record(&self, span: &Id, values: &Record<'_>) {
+            values.record(&mut self.0.lock().unwrap()[span.into_u64() as usize - 1]);
+        }
+
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, _: &Event<'_>) {}
+        fn enter(&self, _: &Id) {}
+        fn exit(&self, _: &Id) {}
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let (system, options) = if let Ok(url) = std::env::var("TEST_SQL_SPAN_POSTGRES_URL") {
+        ("postgresql", json!({"url":url}))
+    } else if let Ok(url) = std::env::var("TEST_SQL_SPAN_MYSQL_URL") {
+        ("mysql", json!({"url":url}))
+    } else {
+        (
+            "sqlite",
+            json!({"driver":"sqlite","database":":memory:","max_connections":1}),
+        )
+    };
+    let manager = manager(root.path(), options);
+    let db = manager.connection(None)?;
+    let spans = Collector::default();
+    tracing::subscriber::set_global_default(spans.clone()).unwrap();
+    let table = if system == "mysql" {
+        "`span_orders`"
+    } else {
+        "\"span_orders\""
+    };
+    db.statement(
+        &format!("CREATE TABLE {table} (id INTEGER PRIMARY KEY, label VARCHAR(80))"),
+        &[],
+    )
+    .await?;
+    db.insert(
+        &format!("INSERT INTO {table} VALUES (1, 'private-value')"),
+        &[],
+    )
+    .await?;
+    let select = format!(
+        "/* private-comment */ WITH rows_to_ignore AS (SELECT 2 AS n) SELECT label FROM {table}"
+    );
+    let mut rows = db.cursor(&select, &[]);
+    assert!(rows.try_next().await?.is_some());
+    assert!(rows.try_next().await?.is_none());
+    drop(rows);
+    if system == "postgresql" {
+        let literal = format!("SELECT $text$private-value FROM private_table$text$ FROM {table}");
+        assert_eq!(db.select(&literal, &[]).await?.len(), 1);
+    }
+
+    let mut transaction = db.begin_transaction().await?;
+    transaction
+        .update(&format!("UPDATE {table} SET label = 'private-update'"), &[])
+        .await?;
+    assert!(
+        transaction
+            .select(&format!("SELECT missing_column FROM {table}"), &[])
+            .await
+            .is_err()
+    );
+    transaction.roll_back(None).await?;
+    assert_eq!(
+        db.select(&format!("SELECT label FROM {table}"), &[])
+            .await?
+            .len(),
+        1
+    );
+    assert_eq!(db.select("SELECT 1", &[]).await?.len(), 1);
+
+    let spans = spans.0.lock().unwrap();
+    let names: Vec<_> = spans.iter().map(|span| &span.0).collect();
+    for (operation, collection, failed) in [
+        ("CREATE", Some("span_orders"), false),
+        ("INSERT", Some("span_orders"), false),
+        ("SELECT", Some("span_orders"), false),
+        ("UPDATE", Some("span_orders"), false),
+        ("SELECT", Some("span_orders"), true),
+        ("SELECT", None, false),
+    ] {
+        let name = collection.map_or_else(
+            || operation.to_owned(),
+            |table| format!("{operation} {table}"),
+        );
+        assert!(
+            names.iter().any(|fields| {
+                fields["sentry.name"] == name
+                    && fields["db.operation.name"] == operation
+                    && fields.get("db.collection.name").map(String::as_str) == collection
+                    && fields.get("otel.status_code").map(String::as_str)
+                        == failed.then_some("ERROR")
+            }),
+            "缺少 {name} 的跨度，失败状态为 {failed}"
+        );
+    }
+    assert_eq!(
+        names
+            .iter()
+            .filter(|fields| {
+                fields["sentry.name"] == "SELECT span_orders"
+                    && !fields.contains_key("otel.status_code")
+            })
+            .count(),
+        if system == "postgresql" { 3 } else { 2 },
+    );
+    for fields in names {
+        assert_eq!(fields["sentry.op"], "db");
+        assert_eq!(fields["db.system.name"], system);
+        assert!(fields.values().all(|value| !value.contains("private")));
+    }
+    Ok(())
+}
+
 #[tokio::test]
 async fn sqlite_typed_queries_follow_read_write_routing_and_sticky_updates() -> DatabaseResult<()> {
     let root = tempfile::tempdir().unwrap();

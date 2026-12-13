@@ -505,6 +505,10 @@ HTTP 客户端每次发送在 `sentry.name` 记录请求方法，在 `sentry.op`
 
 缓存仓储在 `sentry.name` 和 `sentry.op` 同时记录 `cache.get`、`cache.put`、`cache.increment`、`cache.remove` 或 `cache.flush`。跨度记录配置的存储名称，单键读取还记录 `cache.hit`。后端报错时将 `otel.status_code` 设为 `ERROR`。由应用内记忆化缓存直接返回的读取省略后端跨度。跨度字段省略缓存键和值。
 
+### 数据库查询跨度 {#database-query-spans}
+
+在 DEBUG 级别启用数据库跨度后，`tracing` 订阅器会收到 `sentry.op` 为 `db` 的跨度。框架能识别 SQL 操作及主表时，使用 `SELECT orders` 等名称。无法识别主表时，名称使用操作或数据库系统。查询失败时，`otel.status_code` 为 `ERROR`。跨度字段省略 SQL 正文和绑定值。
+
 ### 周期任务和工作流跨度 {#tick-and-workflow-spans}
 
 `tracing` 订阅器可以读取周期任务和工作流跨度的 `sentry.name` 和 `sentry.op` 字段。周期任务使用注册名称，操作为 `tick`。未指定名称时使用回调类型。工作流每次推进使用 `workflow <名称>`，操作为 `workflow`。步骤每次尝试使用 `step <名称>`，操作为 `workflow.step`，返回错误的尝试也会记录这两个字段。
