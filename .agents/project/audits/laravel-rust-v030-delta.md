@@ -1517,6 +1517,8 @@ WSL2 Linux x86_64、Rust 1.95.0，在构建守卫下运行 `cargo test --locked 
 
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline -p openrust --test password_reset_http --test email_verification_persistence`。SQLite 的模型持久化及两项实际 TCP 用例通过，覆盖密码重置、链接验证、邮箱修改、一次性事件和无效认证。Docker MySQL 8.4.13 以 `REQUIRE_VERIFY_MYSQL=1` 实跑邮箱修改与验证用例，一项通过。真实提供器的序列化断言通过。邮件在内存传输中验收。三语站点构建和六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/eloquent-token-projection-v030-`。模型类注册的三项失败仍开放。
 
+实现及验收提交 `46ab91a8c4289389efc09a00cbac73c162d4e3ea` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 分检出的 Cargo 构建目录
 
 以 OpenRust `90b72083782f9204ce0cd25b9cbbbf520f7888a4` 对照骨架 `88696771`。上游移除了跨检出的共享 `build-dir`。OpenRust 由 Cargo 默认将产物写入各检出自己的 `target/`。验收守卫将 `CARGO_TARGET_DIR` 和 `CARGO_BUILD_BUILD_DIR` 指向同一工作流目录，并在清理时识别 Cargo 1.95 的 `.cargo-lock` 和 Cargo 1.100 分开的中间产物锁与最终产物锁。 [上游差异](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) · [Cargo 构建缓存文档](https://doc.rust-lang.org/cargo/reference/build-cache.html)
