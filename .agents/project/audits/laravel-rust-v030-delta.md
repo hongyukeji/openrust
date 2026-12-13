@@ -718,6 +718,8 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust -p 
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust -p openrust-framework --test http_client_options --test database_sql --test grpc --test redis --no-run`，按入口运行 32 项。真实 HTTPS 验证服务端协商 `X25519MLKEM768` 及仅支持经典组时协商 `X25519`。gRPC 覆盖实际 HTTP 和 Artisan 的双向 TLS、缺少客户端证书及错误证书拒绝。Docker PostgreSQL 18.7 验证原生与 SQLx 双向 TLS，MySQL 8.4.13 验证证书与主机校验并运行独立 Artisan 迁移，Redis 8.12.0 验证受信与不受信 CA 及跨节点重定向。SQLite 18 项通过，修正旧夹具对游标首个成功响应的事件计数。三语 HTTP 客户端页通过两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/aws-lc-tls-v030-`。
 
+实现提交 `b797bf83950970a993f9f4bea98829d603efbb18` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ### Laravel Cloud 默认主机策略
 
 基点 `20037b9f4ba956dd95be28b28f74b42735754e92`。发布版的默认规则按应用 URL 校验有效主机，发布后在 Laravel Cloud 接受平台路由的域名。OpenRust 的既有 `trust_hosts` 和 `trust_hosts_with` 保留 PCRE、异步解析器及显式原始主机与有效主机双重校验。默认规则及代理请求级元数据由 HTTP Kernel 装配，读取应用环境快照中的平台变量。旧 `origin/v0.x` 的 `vendor/openrust/framework/src/http/proxy.rs` 可复用传输对端的语义。 [固定发布规则](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/http/middleware/hosts.rs) · [固定上游修正](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b)
