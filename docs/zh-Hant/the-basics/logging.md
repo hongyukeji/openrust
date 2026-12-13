@@ -497,6 +497,10 @@ fn register_own_formatter(manager: &LogManager) {
 
 應用程式的 `tracing` 訂閱器會收到 HTTP 請求跨度，`sentry.op` 的值為 `http.server`。路由選定處理器時，`sentry.name` 使用生效的 HTTP 方法與路由範本，例如 `GET /orders/{order}`。未比對的請求只使用請求方法。自訂方法在名稱中顯示為 `HTTP`，名稱省略路由參數值與查詢字串。回應狀態碼可從 `http.response.status_code` 讀取。
 
+### 對外 HTTP 跨度 {#outbound-http-spans}
+
+HTTP 用戶端每次傳送都會在 `sentry.name` 記錄請求方法，在 `sentry.op` 記錄 `http.client`。自訂方法使用 `HTTP`。每次重試或跟隨重新導向都會產生跨度，`http.request.resend_count` 記錄先前的傳送次數。收到回應時記錄 `http.response.status_code`，回應失敗或傳輸出錯時將 `otel.status_code` 設為 `ERROR`。這些欄位省略 URL、標頭和本文。
+
 ### 週期任務與工作流程跨度 {#tick-and-workflow-spans}
 
 `tracing` 訂閱器可以讀取週期任務與工作流程跨度的 `sentry.name` 和 `sentry.op` 欄位。週期任務使用註冊名稱，操作為 `tick`。未指定名稱時使用回呼型別。工作流程每次推進使用 `workflow <名稱>`，操作為 `workflow`。步驟每次嘗試使用 `step <名稱>`，操作為 `workflow.step`，傳回錯誤的嘗試也會記錄這兩個欄位。

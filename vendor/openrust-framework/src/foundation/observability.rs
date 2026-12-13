@@ -14,6 +14,22 @@ use crate::{
     contracts::container::{BindingResolutionError, Container as _},
 };
 
+pub(crate) fn http_span_method(method: &http::Method) -> &str {
+    use http::Method;
+    match *method {
+        Method::GET
+        | Method::HEAD
+        | Method::POST
+        | Method::PUT
+        | Method::PATCH
+        | Method::DELETE
+        | Method::OPTIONS
+        | Method::CONNECT
+        | Method::TRACE => method.as_str(),
+        _ => "HTTP",
+    }
+}
+
 /// 框架开始执行的操作。只传递埋点所需的元数据。
 #[non_exhaustive]
 pub enum Operation<'a> {

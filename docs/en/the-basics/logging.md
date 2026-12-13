@@ -497,6 +497,10 @@ The optional [New Relic APM extension](../packages/new-relic.md) exports applica
 
 An application `tracing` subscriber receives HTTP request spans with the `http.server` operation in `sentry.op`. When routing selects a handler, `sentry.name` uses the effective method and route template, such as `GET /orders/{order}`. Unmatched requests use the request method alone. Custom methods appear as `HTTP` in the name, and route parameters and query strings are omitted. Use `http.response.status_code` for the response status.
 
+### Outbound HTTP Spans {#outbound-http-spans}
+
+Each HTTP client send uses the method in `sentry.name` and `http.client` in `sentry.op`. Custom methods use `HTTP`. Retries and followed redirects each produce a span with the number of preceding sends in `http.request.resend_count`. A response records `http.response.status_code`, and a failed response or transport failure sets `otel.status_code` to `ERROR`. These fields omit URLs, headers, and bodies.
+
 ### Tick and Workflow Spans {#tick-and-workflow-spans}
 
 A `tracing` subscriber can read `sentry.name` and `sentry.op` on periodic tasks and workflow spans. A named tick uses its registered name and the operation `tick`. If the tick has no name, the framework uses the callback type. Workflow advances use `workflow <name>` with the operation `workflow`. Step attempts use `step <name>` with the operation `workflow.step`, including attempts that return an error.

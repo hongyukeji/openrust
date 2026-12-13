@@ -16,6 +16,168 @@ use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use openrust::http::client::{Error, Factory, Part, Response};
 use serde_json::{Value, json};
 
+#[test]
+fn outbound_spans_follow_every_transport_attempt() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--ignored", "--exact", "client_span_subscriber_fixture"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+}
+
+#[tokio::test]
+#[ignore = "由独立进程安装全局追踪订阅器"]
+async fn client_span_subscriber_fixture() {
+    use std::{collections::BTreeMap, fmt::Debug, sync::Mutex};
+    use tracing::{
+        Event, Metadata, Subscriber,
+        field::{Field, Visit},
+        span::{Attributes, Id, Record},
+    };
+
+    #[derive(Default)]
+    struct Fields(BTreeMap<&'static str, String>);
+
+    impl Visit for Fields {
+        fn record_str(&mut self, field: &Field, value: &str) {
+            self.0.insert(field.name(), value.to_owned());
+        }
+
+        fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+            self.0.insert(field.name(), format!("{value:?}"));
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Collector(Arc<Mutex<Vec<Fields>>>);
+
+    impl Subscriber for Collector {
+        fn enabled(&self, _: &Metadata<'_>) -> bool {
+            true
+        }
+
+        fn new_span(&self, attributes: &Attributes<'_>) -> Id {
+            let mut fields = Fields::default();
+            attributes.record(&mut fields);
+            let mut spans = self.0.lock().unwrap();
+            spans.push(fields);
+            Id::from_u64(spans.len() as u64)
+        }
+
+        fn record(&self, span: &Id, values: &Record<'_>) {
+            values.record(&mut self.0.lock().unwrap()[span.into_u64() as usize - 1]);
+        }
+
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, _: &Event<'_>) {}
+        fn enter(&self, _: &Id) {}
+        fn exit(&self, _: &Id) {}
+    }
+
+    let spans = Collector::default();
+    tracing::subscriber::set_global_default(spans.clone()).unwrap();
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let router = Router::new()
+        .route(
+            "/private-path",
+            get(|State(attempts): State<Arc<AtomicUsize>>| async move {
+                if attempts.fetch_add(1, Ordering::Relaxed) == 0 {
+                    return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                }
+                (StatusCode::FOUND, [(header::LOCATION, "/complete")]).into_response()
+            }),
+        )
+        .route("/complete", any(|| async { StatusCode::NO_CONTENT }))
+        .with_state(Arc::clone(&attempts));
+    let (origin, server) = serve(router).await;
+    let factory = Factory::new().unwrap();
+    let response = factory
+        .pending_request()
+        .with_token("private-token")
+        .retry(2, Duration::ZERO)
+        .get(&format!("{origin}/private-path?key=private-query"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(attempts.load(Ordering::Relaxed), 2);
+    let comparable = factory
+        .pending_request()
+        .send(
+            Method::from_bytes(b"PROPFIND").unwrap(),
+            &format!("{origin}/complete"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(comparable.status(), StatusCode::NO_CONTENT);
+
+    let broken = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = broken.local_addr().unwrap();
+    let close = tokio::spawn(async move {
+        let (socket, _) = broken.accept().await.unwrap();
+        drop(socket);
+    });
+    assert!(matches!(
+        factory
+            .pending_request()
+            .get(&format!("http://{address}/private-failure"))
+            .await,
+        Err(Error::Connection)
+    ));
+    close.await.unwrap();
+    server.abort();
+    let _ = server.await;
+
+    factory.stub_url(
+        "https://client-span.test/private-fake",
+        Response::new(StatusCode::NOT_FOUND, HeaderMap::new(), b"private-body"),
+    );
+    let fake = factory
+        .pending_request()
+        .get("https://client-span.test/private-fake")
+        .await
+        .unwrap();
+    assert_eq!(fake.status(), StatusCode::NOT_FOUND);
+
+    let spans = spans.0.lock().unwrap();
+    let client_spans: Vec<_> = spans
+        .iter()
+        .map(|span| &span.0)
+        .filter(|fields| {
+            fields
+                .get("sentry.op")
+                .is_some_and(|value| value == "http.client")
+        })
+        .collect();
+    let expected = [
+        ("GET", Some("503"), None, Some("ERROR")),
+        ("GET", Some("302"), Some("1"), None),
+        ("GET", Some("204"), Some("2"), None),
+        ("HTTP", Some("204"), None, None),
+        ("GET", None, None, Some("ERROR")),
+        ("GET", Some("404"), None, Some("ERROR")),
+    ];
+    assert_eq!(client_spans.len(), expected.len());
+    for (fields, (method, status, resend, error)) in client_spans.into_iter().zip(expected) {
+        assert_eq!(fields["sentry.name"], method);
+        assert_eq!(
+            fields.get("http.response.status_code").map(String::as_str),
+            status
+        );
+        assert_eq!(
+            fields.get("http.request.resend_count").map(String::as_str),
+            resend
+        );
+        assert_eq!(fields.get("otel.status_code").map(String::as_str), error);
+        assert!(fields.values().all(|value| !value.contains("private-")));
+    }
+}
+
 #[tokio::test]
 async fn sends_real_requests_and_classifies_responses() {
     async fn echo(request: axum::extract::Request) -> impl IntoResponse {

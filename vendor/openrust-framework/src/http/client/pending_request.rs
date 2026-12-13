@@ -909,8 +909,9 @@ impl PendingRequest {
             upgrade,
         };
         let mut request = request;
+        let mut send_count = 0;
         loop {
-            let result = transport.send(request).await;
+            let result = transport.send(request, &mut send_count).await;
             let result = result.and_then(|response| {
                 let stats = response.transfer_stats.clone();
                 let mut response = self

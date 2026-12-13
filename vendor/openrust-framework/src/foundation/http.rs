@@ -57,24 +57,9 @@ struct TransportRequestId(RequestId);
 pub(crate) struct RequestSpan(tracing::Span);
 
 impl RequestSpan {
-    fn method_name(method: &Method) -> &str {
-        match *method {
-            Method::GET
-            | Method::HEAD
-            | Method::POST
-            | Method::PUT
-            | Method::PATCH
-            | Method::DELETE
-            | Method::OPTIONS
-            | Method::CONNECT
-            | Method::TRACE => method.as_str(),
-            _ => "HTTP",
-        }
-    }
-
     pub(crate) fn record_route(request: &Request, route: &str) {
         if let Some(span) = request.extensions().get::<Self>() {
-            let method = Self::method_name(request.method());
+            let method = super::observability::http_span_method(request.method());
             span.0.record(
                 "sentry.name",
                 tracing::field::display(format_args!("{method} {route}")),
@@ -639,7 +624,7 @@ impl http::Kernel for Kernel {
             let span = tracing::info_span!(
                 target: "http",
                 "request",
-                sentry.name = RequestSpan::method_name(request.method()),
+                sentry.name = super::observability::http_span_method(request.method()),
                 sentry.op = "http.server",
                 http.route = tracing::field::Empty,
                 http.response.status_code = tracing::field::Empty,

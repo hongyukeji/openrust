@@ -5,6 +5,7 @@ use indexmap::IndexMap;
 use reqwest::Request;
 use serde_json::{Map, Value};
 use tokio::time::Instant;
+use tracing::Instrument as _;
 use url::Position;
 
 use super::{
@@ -85,7 +86,11 @@ pub(super) struct Transport<'a> {
 }
 
 impl Transport<'_> {
-    pub(super) async fn send(&self, mut request: Request) -> Result<Response> {
+    pub(super) async fn send(
+        &self,
+        mut request: Request,
+        send_count: &mut u64,
+    ) -> Result<Response> {
         let has_events = self.factory.events.is_some();
         let observe_payload = has_events && !self.redact_payload;
         let event_source = observe_payload
@@ -156,7 +161,21 @@ impl Transport<'_> {
                     let distinguish_setup = self.distinguish_connection_setup_failure
                         && redirects == 0
                         && authentications == 0;
-                    let (mut response, network) = self
+                    let method =
+                        crate::foundation::observability::http_span_method(request.method());
+                    let span = tracing::info_span!(
+                        target: "http::client",
+                        "http_client",
+                        otel.name = method,
+                        otel.kind = "client",
+                        otel.status_code = tracing::field::Empty,
+                        sentry.name = method,
+                        sentry.op = "http.client",
+                        http.request.resend_count = (*send_count > 0).then_some(*send_count),
+                        http.response.status_code = tracing::field::Empty,
+                    );
+                    *send_count = send_count.saturating_add(1);
+                    let result = self
                         .factory
                         .dispatch(
                             self.client,
@@ -164,8 +183,13 @@ impl Transport<'_> {
                             remaining,
                             distinguish_setup,
                             |incoming| async {
+                                let status = incoming.status();
+                                span.record("http.response.status_code", status.as_u16());
+                                if status.is_client_error() || status.is_server_error() {
+                                    span.record("otel.status_code", "ERROR");
+                                }
                                 if let Some(upgrade) = self.upgrade
-                                    && incoming.status() == StatusCode::SWITCHING_PROTOCOLS
+                                    && status == StatusCode::SWITCHING_PROTOCOLS
                                 {
                                     return match incoming {
                                         Incoming::Network(response) => {
@@ -195,7 +219,12 @@ impl Transport<'_> {
                                     .await
                             },
                         )
-                        .await?;
+                        .instrument(span.clone())
+                        .await;
+                    if result.is_err() {
+                        span.record("otel.status_code", "ERROR");
+                    }
+                    let (mut response, network) = result?;
                     let measured = super::TransferStats {
                         duration: if network {
                             transfer_started.elapsed()
