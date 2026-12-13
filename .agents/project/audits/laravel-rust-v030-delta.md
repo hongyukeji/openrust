@@ -718,6 +718,8 @@ WSL2 Linux x86_64、Rust 1.95.0。`cargo test --locked --offline -p openrust -p 
 
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline -p openrust -p openrust-framework --test startup --test trusted_proxies --test middleware_lifecycle`，45 项通过。真实 TCP 覆盖生产域名与子域、Cloud 路由域名、空和非空转发主机、转发地址和协议、配置覆盖、异步规则与本地环境。骨架夹具按实际托管地址发送请求，URL 生成测试使用 `testing` 环境测试无主机行为。三语请求页及升级指南在两种部署前缀共 12 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/cloud-default-hosts-v030-`。
 
+实现提交 `78d1c9e759024723e213a5ab05e4b687df995ceb` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ### JSON 输入中间件
 
 基于 `2b6078a9a`，原有异步 JSON 解码已转换数组，本批补齐同步 `Request::json` 的数组和顶层字符串，以及异步和已读取缓存的顶层字符串。字符串单值使用路径 `0`，数组路径使用零起始索引。新增 `ConvertEmptyStringsToNull::except`，通过现有中间件替换入口启用。中间件保留原始正文，`Request::transform_input` 仍接收对象的具名字段。对照 `origin/v0.x` 的 `vendor/openrust/framework/src/http/request/normalize.rs`，沿用当前框架已有的点路径、通配符和输入预算。 [固定上游差异](https://github.com/laravel/rust-framework/commit/340dab7d9e8e06e2d409840d5422a42ec596bb4f)
