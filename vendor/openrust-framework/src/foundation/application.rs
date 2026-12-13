@@ -13,7 +13,7 @@ use std::{
 };
 
 use super::{
-    BootstrapError, Runner,
+    BootstrapError, Providers, Runner,
     bootstrap::{ConfigLoader, LoadConfiguration},
     configuration::{
         ApplicationBuilder, CommandRoutes, Exceptions, Middleware, Routing, RoutingConfigurator,
@@ -114,6 +114,7 @@ pub(super) struct ApplicationState {
     testing_environment: AtomicBool,
     pub(super) container: Arc<Container>,
     providers: Mutex<Vec<Box<dyn ServiceProvider>>>,
+    configured_providers: Providers,
     loaded_providers: Mutex<HashSet<&'static str>>,
     registered_runners: Mutex<Vec<Arc<dyn Runner>>>,
     custom_runners: Mutex<Option<RunnerRegistrar>>,
@@ -195,6 +196,12 @@ impl Application {
             .map_err(|source| BootstrapError::LifecycleFailed { source })?;
         }
         Ok(())
+    }
+
+    /// 返回包和应用 Provider 的有序清单，包括尚未加载的延迟 Provider。
+    #[must_use]
+    pub fn providers(&self) -> &Providers {
+        &self.shared.configured_providers
     }
 
     /// Checks a compiled provider class name after successful registration.
@@ -746,12 +753,16 @@ impl Application {
                 Box::new(crate::auth::AuthServiceProvider),
             ]
         };
-        let providers: Vec<_> = base_providers
-            .into_iter()
-            .chain(providers)
-            .filter(|provider| seen.insert(provider.provider_type()))
-            .collect();
-        let (deferred, providers): (Vec<_>, Vec<_>) = providers
+        let mut effective_providers = base_providers;
+        effective_providers.retain(|provider| seen.insert(provider.provider_type()));
+        let mut configured_providers = Vec::new();
+        for provider in providers {
+            if seen.insert(provider.provider_type()) {
+                configured_providers.push(provider.provider_class());
+                effective_providers.push(provider);
+            }
+        }
+        let (deferred, providers): (Vec<_>, Vec<_>) = effective_providers
             .into_iter()
             .partition(|provider| provider.is_deferred());
         let exceptions = Arc::new(Handler::new(exceptions, Arc::downgrade(&container)));
@@ -774,6 +785,7 @@ impl Application {
             testing_environment: AtomicBool::new(false),
             container,
             providers: Mutex::new(providers),
+            configured_providers: Providers(configured_providers),
             loaded_providers: Mutex::default(),
             registered_runners: Mutex::default(),
             custom_runners: Mutex::default(),

@@ -40,6 +40,7 @@ pub use maintenance::MaintenanceModeManager;
 pub use package_manifest::{DiscoveredPackage, PackageManifest};
 pub use paths::Paths;
 pub use precognition::Precognition;
+pub use providers::Providers;
 pub use runner::{Runner, RunnerContext, RunningService, RuntimeResult, wait_for_shutdown};
 pub use vite::Vite;
 

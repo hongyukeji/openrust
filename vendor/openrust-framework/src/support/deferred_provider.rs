@@ -15,6 +15,9 @@ impl<P: ServiceProvider + DeferrableProvider> DeferredProvider<P> {
 }
 impl<P: ServiceProvider + DeferrableProvider> ServiceProvider for DeferredProvider<P> {
     fn name(&self) -> &'static str {
+        self.provider_class()
+    }
+    fn provider_class(&self) -> &'static str {
         std::any::type_name::<P>()
     }
     fn is_deferred(&self) -> bool {

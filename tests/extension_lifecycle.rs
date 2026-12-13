@@ -125,6 +125,7 @@ fn commands(artisan: &mut openrust::console::Application) -> Result<(), ConsoleE
 }
 fn application(name: &'static str, fail: bool, stats: Arc<Stats>) -> Application {
     Application::configure(std::env::current_dir().unwrap())
+        .with_config(|_, _| Ok([("app".into(), serde_json::json!({"locale": "en"}))].into()))
         .with_providers(vec![Box::new(Provider { name, fail, stats })])
         .with_commands(commands)
         .with_exceptions(|exceptions| {

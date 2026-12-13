@@ -291,6 +291,114 @@ async fn typed_registration_is_used_by_http_and_console_in_each_application() {
 }
 
 #[tokio::test]
+async fn provider_catalog_matches_http_and_artisan_registration() {
+    use std::any::type_name;
+
+    use openrust::{
+        container::ServiceKey,
+        contracts::support::DeferrableProvider,
+        foundation::{DiscoveredPackage, PackageManifest},
+        support::{
+            DeferredProvider,
+            facades::{App, Facade as _},
+        },
+    };
+
+    struct ApplicationProvider;
+    impl ServiceProvider for ApplicationProvider {
+        fn name(&self) -> &'static str {
+            "application-provider-diagnostic"
+        }
+    }
+
+    struct DeferredProbe;
+    impl ServiceProvider for DeferredProbe {}
+    impl DeferrableProvider for DeferredProbe {
+        fn provides() -> Vec<ServiceKey> {
+            vec![ServiceKey::typed::<DeferredProbe>()]
+        }
+    }
+
+    fn package() -> Vec<Box<dyn ServiceProvider>> {
+        vec![Box::new(Package)]
+    }
+    static PACKAGES: [DiscoveredPackage; 1] = [DiscoveredPackage::new(
+        "probe-package",
+        "1.0.0",
+        "probe_package",
+        &[],
+        package,
+    )];
+
+    let registered = [
+        type_name::<Package>(),
+        type_name::<ApplicationProvider>(),
+        type_name::<DeferredProbe>(),
+    ];
+    let mut fixture = TestApp::create(|builder| {
+        builder
+            .with_packages(PackageManifest::new(&PACKAGES))
+            .with_providers(vec![
+                Box::new(ApplicationProvider),
+                Box::new(Package),
+                Box::new(DeferredProvider::new(|| DeferredProbe)),
+            ])
+            .with_routing(
+                Routing::default()
+                    .web(|| {
+                        Route::get("/providers", || async {
+                            let app = App::get_facade_root().unwrap();
+                            openrust::http::Json(app.providers().names().collect::<Vec<_>>())
+                        })?;
+                        Ok(())
+                    })
+                    .commands(|| {
+                        Artisan::command_with(
+                            "providers:probe",
+                            AsyncCommandCallback::new(|app, _, output| {
+                                Box::pin(async move {
+                                    assert!(app.provider_is_loaded(type_name::<DeferredProbe>()));
+                                    for provider in app.providers().names() {
+                                        output.stdout.push_str(provider);
+                                        output.stdout.push('\n');
+                                    }
+                                    Ok(0)
+                                })
+                            }),
+                        )?;
+                        Ok(())
+                    }),
+            )
+    })
+    .unwrap();
+
+    assert_eq!(fixture.app().providers().names().len(), registered.len());
+    assert_eq!(
+        fixture.app().providers().names().collect::<Vec<_>>(),
+        registered
+    );
+    assert!(
+        !fixture
+            .app()
+            .provider_is_loaded(type_name::<DeferredProbe>())
+    );
+    fixture
+        .get("/providers")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(registered);
+    assert!(
+        !fixture
+            .app()
+            .provider_is_loaded(type_name::<DeferredProbe>())
+    );
+    let console = fixture.artisan(["providers:probe"]).await;
+    console.assert_successful();
+    assert_eq!(console.stdout.lines().collect::<Vec<_>>(), registered);
+}
+
+#[tokio::test]
 async fn application_config_and_factory_lifetimes_share_the_existing_container() {
     assert!(matches!(
         Container::default().config(),

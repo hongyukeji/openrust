@@ -99,4 +99,6 @@ boot 前由服務鍵首次觸發的 Provider 同時進入 booting 回呼與已�
 
 ## 檢查已載入的 Provider
 
+透過 `app.providers().names()` 查看設定的 Provider 型別。應用程式啟動前即可讀取清單，套件 Provider 排在應用程式 Provider 前面，同一型別只列一次。延遲 Provider 登記後即出現在清單中。框架內建 Provider 屬於內部啟動流程。
+
 使用 `app.provider_is_loaded(std::any::type_name::<MyProvider>())` 查詢 Provider 的編譯型別身分。register 成功後、boot 之前回傳 true；註冊失敗或取消不作標記。後續 boot 失敗仍保留成功註冊狀態。僅宣告延遲 Provider 不會載入它，自訂診斷用的 name() 不改變型別身分。每個應用程式獨立保存已載入集合。Rust 的 type_name 對應 PHP 的 MyProvider::class 表達式。
