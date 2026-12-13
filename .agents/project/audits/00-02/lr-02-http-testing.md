@@ -77,6 +77,8 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --o
 
 三语测试文档和升级指南的内容与站点构建均通过，根路径及 `/docs/` 下共 12 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/assertable-json-v030-docs-final.log`。
 
+2026-12-14，交付提交 `eef29ef58bac7a9a9460ec05d623d857d0f94053` 已推送，`git ls-remote --exit-code origin refs/heads/master` 返回同一提交。
+
 ## 会话认证与状态码断言
 
 对照固定 Laravel Rust v0.1.3 Testing「Authentication assertions」及 `TestResponse::{assert_authenticated, assert_guest, assert_authenticated_as, assert_status}`。上游直接读取会话身份键。项目支持命名守卫，测试响应记录本请求选定守卫或配置默认守卫的真实会话键，不再解析用户，也不读取令牌守卫的内存身份。严格比较身份 JSON 值，受保护的 Web 会话缺失时断言失败。状态码通过 `http::IntoStatusCode` 支持现有类型和整数，保留状态码比较语义。
