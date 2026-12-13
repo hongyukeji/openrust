@@ -51,6 +51,198 @@ use openrust::{
 };
 use serde_json::{Value as Json, json};
 
+#[test]
+fn mail_and_sms_spans_report_each_stage_without_message_data() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "notification_span_subscriber_fixture",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+}
+
+#[tokio::test]
+#[ignore = "由独立进程安装全局追踪订阅器"]
+async fn notification_span_subscriber_fixture() {
+    use std::{collections::BTreeMap, fmt::Debug};
+    use tokio::io::AsyncWriteExt as _;
+    use tracing::{
+        Event, Metadata, Subscriber,
+        field::{Field, Visit},
+        span::{Attributes, Id, Record},
+    };
+
+    #[derive(Default)]
+    struct Fields(BTreeMap<&'static str, String>);
+
+    impl Visit for Fields {
+        fn record_str(&mut self, field: &Field, value: &str) {
+            self.0.insert(field.name(), value.to_owned());
+        }
+
+        fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+            self.0.insert(field.name(), format!("{value:?}"));
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Collector(Arc<Mutex<Vec<Fields>>>);
+
+    impl Subscriber for Collector {
+        fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+            matches!(metadata.target(), "mail" | "sms")
+        }
+
+        fn new_span(&self, attributes: &Attributes<'_>) -> Id {
+            assert_eq!(attributes.metadata().level(), &tracing::Level::DEBUG);
+            let mut fields = Fields::default();
+            attributes.record(&mut fields);
+            let mut spans = self.0.lock().unwrap();
+            spans.push(fields);
+            Id::from_u64(spans.len() as u64)
+        }
+
+        fn record(&self, span: &Id, values: &Record<'_>) {
+            values.record(&mut self.0.lock().unwrap()[span.into_u64() as usize - 1]);
+        }
+
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, _: &Event<'_>) {}
+        fn enter(&self, _: &Id) {}
+        fn exit(&self, _: &Id) {}
+    }
+
+    struct MissingView;
+    impl Mailable for MissingView {
+        fn envelope(&self) -> MailResult<Envelope> {
+            Receipt.envelope()
+        }
+
+        fn content(&self) -> MailResult<Content> {
+            Ok(Content {
+                view: Some("private-missing-view".into()),
+                ..Default::default()
+            })
+        }
+    }
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let router = axum::Router::new().route(
+        "/v2/messages",
+        axum::routing::post(|axum::Json(message): axum::Json<Json>| async move {
+            if message["text"] == "private-rejected-sms" {
+                return (axum::http::StatusCode::BAD_REQUEST, axum::Json(json!({})));
+            }
+            (
+                axum::http::StatusCode::OK,
+                axum::Json(json!({"data":{"id":"test-message"}})),
+            )
+        }),
+    );
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let smtp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let root = fixture(None, None, Some(smtp.local_addr().unwrap().port()));
+    let smtp_rejection = tokio::spawn(async move {
+        let (mut stream, _) = smtp.accept().await.unwrap();
+        stream
+            .write_all(b"421 fixture unavailable\r\n")
+            .await
+            .unwrap();
+    });
+    let mut application = app(&root.0);
+    application.boot().await.unwrap();
+    application.config().unwrap().set("sms", json!({
+        "default":"tele",
+        "drivers":{"tele":{"driver":"telnyx","key":"private-api-key","from":"+15555550199","endpoint":endpoint}}
+    })).unwrap();
+    let spans = Collector::default();
+    tracing::subscriber::set_global_default(spans.clone()).unwrap();
+    application
+        .scope(async {
+            assert!(Mail::render(&Receipt).await.is_ok());
+            assert!(Mail::render(&MissingView).await.is_err());
+            let recipient = "private-mail@example.test";
+            assert!(
+                Mail::to(recipient)
+                    .unwrap()
+                    .send_now(&NamedReceipt("array", false))
+                    .await
+                    .unwrap()
+                    .is_some()
+            );
+            assert!(
+                Mail::to(recipient)
+                    .unwrap()
+                    .send_now(&NamedReceipt("smtp", false))
+                    .await
+                    .is_err()
+            );
+            let sms = openrust::sms::to("+15555550123")
+                .send("private-sent-sms")
+                .await
+                .unwrap();
+            assert_eq!(sms.id(), Some("test-message"));
+            assert!(
+                openrust::sms::to("+15555550123")
+                    .send("private-rejected-sms")
+                    .await
+                    .is_err()
+            );
+        })
+        .await;
+    tokio::time::timeout(Duration::from_secs(2), smtp_rejection)
+        .await
+        .unwrap()
+        .unwrap();
+    server.abort();
+    let _ = server.await;
+
+    let spans = spans.0.lock().unwrap();
+    let actual: Vec<_> = spans
+        .iter()
+        .map(|span| &span.0)
+        .filter(|fields| fields.contains_key("sentry.op"))
+        .collect();
+    let expected = [
+        ("mail.render", None, None),
+        ("mail.render", None, Some("ERROR")),
+        ("mail.render", None, None),
+        ("mail.send", Some("array"), None),
+        ("mail.render", None, None),
+        ("mail.send", Some("smtp"), Some("ERROR")),
+        ("sms.send", Some("tele"), None),
+        ("sms.send", Some("tele"), Some("ERROR")),
+    ];
+    assert_eq!(actual.len(), expected.len());
+    for (fields, (operation, sender, status)) in actual.into_iter().zip(expected) {
+        assert_eq!(fields["sentry.name"], operation);
+        assert_eq!(fields["sentry.op"], operation);
+        assert_eq!(
+            fields
+                .get("mail.mailer")
+                .or_else(|| fields.get("sms.sender"))
+                .map(String::as_str),
+            sender,
+        );
+        assert_eq!(fields.get("otel.status_code").map(String::as_str), status);
+        assert!(
+            fields
+                .values()
+                .all(|value| !value.contains("private-") && !value.starts_with("+1555"))
+        );
+    }
+}
+
 struct Receipt;
 impl Mailable for Receipt {
     fn envelope(&self) -> MailResult<Envelope> {

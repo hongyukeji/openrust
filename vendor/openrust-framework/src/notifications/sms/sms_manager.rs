@@ -133,6 +133,7 @@ impl SmsManager {
         };
         let driver = factory(&profile)?;
         let sender = SmsSender {
+            name: Arc::from(name),
             profile: Arc::new(profile),
             driver,
         };

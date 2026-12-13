@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，邮件预览、组装、SMTP 和短信发送的跨度命名已通过 DEBUG 订阅器消费者。Mailpit 和 Docker MySQL、Redis 的实际 Artisan Worker 验收通过。继续核对日志与 OpenTelemetry 导出过滤。 [邮件与短信跨度](audits/laravel-rust-v030-delta.md#邮件与短信跨度)
+
 2026-12-13，Redis 原生命令和管道跨度已通过 Docker Redis 的成功、失败与 HTTP 原生命令回归。数据库查询跨度已通过 SQLite、PostgreSQL 和 MySQL。继续核对通知跨度与导出行为。 [Redis 命令跨度](audits/laravel-rust-v030-delta.md#redis-命令跨度) · [数据库查询跨度](audits/laravel-rust-v030-delta.md#数据库查询跨度)
 
 2026-12-13，缓存仓储的跨度命名、命中、后端报错及字段省略已通过文件、内存和 Redis 验收。继续核对数据库、Redis 原生命令、通知与导出行为。 [缓存仓储跨度](audits/laravel-rust-v030-delta.md#缓存仓储跨度)

@@ -7,6 +7,7 @@ use crate::{
     },
     database::Transaction,
     events::{Dispatcher, EventContext, ListenerResponse},
+    foundation::observability::trace_notification,
     queue::{Delay, DispatchOptions},
     support::facades::Lang,
     view,
@@ -202,7 +203,17 @@ impl Mailer {
         {
             return Ok(None);
         }
-        let sent = self.transport.send(&message).await?;
+        let span = tracing::debug_span!(
+            target: "mail",
+            "mail",
+            otel.name = "mail.send",
+            otel.kind = "client",
+            otel.status_code = tracing::field::Empty,
+            sentry.name = "mail.send",
+            sentry.op = "mail.send",
+            mail.mailer = self.name.as_str(),
+        );
+        let sent = trace_notification(span, async { self.transport.send(&message).await }).await?;
         self.events
             .dispatch(
                 Arc::new(super::events::MessageSent {
@@ -219,6 +230,18 @@ impl Mailer {
     }
 
     async fn compose(
+        &self,
+        mailable: &dyn Mailable,
+        recipients: &Recipients,
+    ) -> MailResult<Message> {
+        trace_notification(
+            super::render_span(),
+            self.compose_message(mailable, recipients),
+        )
+        .await
+    }
+
+    async fn compose_message(
         &self,
         mailable: &dyn Mailable,
         recipients: &Recipients,

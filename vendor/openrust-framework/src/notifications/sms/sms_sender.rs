@@ -10,12 +10,27 @@ use super::{
 /// Sends text or templates using one configured SMS profile.
 #[derive(Clone)]
 pub struct SmsSender {
+    pub(super) name: Arc<str>,
     pub(super) profile: Arc<Value>,
     pub(super) driver: Arc<dyn SmsDriver>,
 }
 
 impl SmsSender {
-    pub async fn send(&self, mut message: SmsMessage) -> NotificationResult<Value> {
+    pub async fn send(&self, message: SmsMessage) -> NotificationResult<Value> {
+        let span = tracing::debug_span!(
+            target: "sms",
+            "sms",
+            otel.name = "sms.send",
+            otel.kind = "client",
+            otel.status_code = tracing::field::Empty,
+            sentry.name = "sms.send",
+            sentry.op = "sms.send",
+            sms.sender = self.name.as_ref(),
+        );
+        crate::foundation::observability::trace_notification(span, self.deliver(message)).await
+    }
+
+    async fn deliver(&self, mut message: SmsMessage) -> NotificationResult<Value> {
         message.validate()?;
         if message.from().is_some()
             && matches!(

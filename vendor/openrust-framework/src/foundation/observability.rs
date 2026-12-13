@@ -16,6 +16,18 @@ use crate::{
     contracts::container::{BindingResolutionError, Container as _},
 };
 
+pub(crate) async fn trace_notification<T, E>(
+    span: tracing::Span,
+    operation: impl Future<Output = Result<T, E>>,
+) -> Result<T, E> {
+    use tracing::Instrument as _;
+    let result = operation.instrument(span.clone()).await;
+    if result.is_err() {
+        span.record("otel.status_code", "ERROR");
+    }
+    result
+}
+
 pub(crate) fn http_span_method(method: &http::Method) -> &str {
     use http::Method;
     match *method {

@@ -621,7 +621,7 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 | [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 获取与初始化期限已定向验收 | [空闲连接探活](#空闲连接探活和获取超时)与[会话初始化期限](#会话初始化期限)。 |
 | [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
 | [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 待核对 |  |
-| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | Redis、数据库、缓存、HTTP 客户端与服务端、队列、周期任务、工作流、Console 和调度已定向验收 | 见[Redis 命令跨度](#redis-命令跨度)、[数据库查询跨度](#数据库查询跨度)、[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)及[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。通知跨度和导出过滤继续核对。 |
+| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 邮件和短信、Redis、数据库、缓存、HTTP 客户端与服务端、队列、周期任务、工作流、Console 和调度已定向验收 | 见[邮件与短信跨度](#邮件与短信跨度)、[Redis 命令跨度](#redis-命令跨度)、[数据库查询跨度](#数据库查询跨度)、[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)及[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。日志与 OpenTelemetry 导出过滤继续核对。 |
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
@@ -1640,6 +1640,14 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --o
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test cache_facade`，默认环境 10 项通过。独立 Docker Redis 8.12.0 验证真实 `SET`、错误的 `INCR`、成功和失败的管道及原生命令的 HTTP 过期行为。三语日志指南通过站点构建和两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/redis-spans-v030-`。集群重定向、阻塞和订阅消费者的独立跨度及外部导出仍待复验。
 
 实现及验收提交 `28cf321619ee6b3df126aeef64f72e528ce3f024` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### 邮件与短信跨度
+
+以 OpenRust `7c2fef7c41089cfcfbdc006cdc353528a13eac02` 为基点。对照固定上游，在 DEBUG 级别为实际邮件预览和组装、邮件传输、短信发送记录 `mail.render`、`mail.send` 和 `sms.send`。每个操作同时写入 `sentry.name` 和 `sentry.op`，发送跨度记录配置名称，操作失败时标记 `ERROR`。跨度字段省略收件人、消息内容、凭据及错误文本。 [固定上游改动](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be)
+
+首次验收触及 32 GB 停线，两侧构建守卫持锁清理。Windows 可用空间由 32.00 GB（29.80 GiB，四舍五入）恢复至 36.40 GB（33.90 GiB），净释放 4.40 GB（4.10 GiB）。WSL 构建卷可用空间从 2.60 GB（2.42 GiB）恢复至 21.96 GB（20.46 GiB），增加 19.36 GB（18.03 GiB）。 [构建守卫约定](../conventions.md#构建产物管理)
+
+WSL2 Linux x86_64、Rust 1.95.0 经构建守卫执行 `cargo test --locked --offline -p openrust-framework --test sms_manager --test mail_notifications`，邮件与短信分别通过 36 项和 12 项，零失败。独立订阅器验收实际预览和模板缺失、数组邮件发送和 SMTP `421` 拒绝、本地 Telnyx 协议的接受和拒绝，核对跨度级别、名称、状态及字段。短信回归启动独立 SQLite Worker。用 Mailpit 1.34.1 和 Docker MySQL 8.4.13、Redis 8.12.0 定向执行 `artisan_worker_uses_real_smtp_mysql_and_redis --exact`，Worker 消费、通知落库及实际 SMTP 邮件的 HTML 和纯文本断言通过。三语文档通过站点构建和两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/notification-spans-v030-`。实际外部 Sentry 接收及日志和 OpenTelemetry 导出过滤待验收。
 
 ### 分检出的 Cargo 构建目录
 

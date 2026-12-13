@@ -12,6 +12,7 @@ use crate::{
         mail::{Factory, Mailer as Contract},
     },
     events::Dispatcher,
+    foundation::observability::trace_notification,
     log::LogManager,
     support::facades::Lang,
     view,
@@ -83,13 +84,16 @@ impl MailManager {
             .make::<view::Factory>()
             .map_err(super::composition)?;
         let markdown = Markdown::from_config(self.config.as_ref(), &self.base)?;
-        let render = || render(&views, &markdown);
-        match mailable.locale() {
-            Some(locale) => Lang::with_locale(locale, async { render() })
-                .await
-                .map_err(super::composition)?,
-            None => render(),
-        }
+        trace_notification(super::render_span(), async {
+            let render = || render(&views, &markdown);
+            match mailable.locale() {
+                Some(locale) => Lang::with_locale(locale, async { render() })
+                    .await
+                    .map_err(super::composition)?,
+                None => render(),
+            }
+        })
+        .await
     }
 
     pub(crate) fn new(

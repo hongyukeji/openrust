@@ -38,6 +38,17 @@ pub type MailFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// The result of a mail operation.
 pub type MailResult<T> = Result<T, MailError>;
 
+fn render_span() -> tracing::Span {
+    tracing::debug_span!(
+        target: "mail",
+        "mail",
+        otel.name = "mail.render",
+        otel.status_code = tracing::field::Empty,
+        sentry.name = "mail.render",
+        sentry.op = "mail.render",
+    )
+}
+
 /// A configuration, composition, queue, or transport failure.
 #[derive(Debug)]
 #[non_exhaustive]
