@@ -1597,6 +1597,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offl
 
 同时编译 New Relic、Webhook 客户端及服务端和 AI 网关消费者。New Relic 与 Webhook 通过实际 `artisan schedule:list --json` 验证迁移后的登记，AI 网关的 `openai_cost_pull_retries_a_day_and_imports_corrections` 通过本地模拟账务服务验收。首次扩展链接时 WSL 构建卷空间耗尽，锁定 Cargo 构建目录并移除已闲置的历史调试测试二进制后重试通过。定向 `rustfmt --check` 与 `git diff --check` 通过。原生 Windows Shell 与最终平台和组合归 REL-V01。
 
+实现及验收提交 `b3a52345d2260419151b2e8acb52cdbb1a592579` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### Inertia 欢迎页
 
 基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)
