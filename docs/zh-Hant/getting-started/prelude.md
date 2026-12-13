@@ -28,3 +28,5 @@ Prelude 也匯入 `DatabaseRules`。從 `openrust::validation` 匯入 `Rule`，�
 ## 測試常用匯入
 
 整合測試使用 `openrust::testing::prelude::*`，它包含應用程式常用匯入，以及 `TestApp`、`TestResponse`、`TestCommand` 和 `json!`。對已設定的 `TestApp`，用 `app.get("/hello").await?` 傳送請求，用 `app.artisan(["route:list"]).await` 呼叫 Artisan。
+
+`MakesConsoleRequests` 為 `Application` 提供 `app.command("route:list --json").await` 和 `app.command_args(["route:list", "--json"]).await`。從 `TestApp` 可透過 `app.app()` 取得應用程式。字串形式處理引號和逸出字元，無須啟動 Shell。需要原樣傳遞含空格或引號的引數時，使用 `command_args`。兩種方法都回傳包含結束狀態、標準輸出和標準錯誤的 `TestCommand`。

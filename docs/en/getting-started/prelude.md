@@ -28,3 +28,5 @@ The prelude also imports `DatabaseRules`. Import `Rule` from `openrust::validati
 ## Testing Prelude
 
 Import `openrust::testing::prelude::*` in integration tests. It includes the application prelude, `TestApp`, `TestResponse`, `TestCommand`, and `json!`. Use `app.get("/hello").await?` to dispatch a request through a configured `TestApp`, and `app.artisan(["route:list"]).await` to run its Artisan entry.
+
+`MakesConsoleRequests` adds `app.command("route:list --json").await` and `app.command_args(["route:list", "--json"]).await` to `Application`. With a `TestApp`, access its application via `app.app()`. The string form handles quotes and escapes without starting a shell. Use `command_args` to pass exact arguments, including values with spaces or literal quotes. Both return a `TestCommand` with the exit status, standard output, and standard error.

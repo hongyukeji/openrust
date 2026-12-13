@@ -120,3 +120,8 @@
 - 从 `49f4b1eecc62be4de486d7797884e5bb9fe14a1d` 接续，对齐固定上游 `view(name, data)` 公开函数。开发期已有单参数消费者统一迁移为 `view(name, ())`，同步应用骨架、Inertia、组件生成器、测试及三语示例。结构体、映射、data 宏或空值作为第二参数，保留原生 Blade 对象和非有限数的 `with_data` 入口，二者的底层 JSON 与原生值转换边界在 Prelude 文档声明。
 - Rust 1.95.0／WSL2，`--test blade_facade --test view_finder --test view_native_values` 共 18 项通过，覆盖 HTTP 序列化与失败响应、模板定位、并发请求隔离、原生值和 JSON 边界。三语站点构建及六项浏览器检查通过。脚本 `target/tmp/rel-v01-wsl/lr01-view-signature/`。
 - 默认应用 `-p openrust --no-default-features --test welcome` 38 项通过，覆盖首页渲染、真实 TCP 内的会话及 CSRF、多语言视图和错误路径。首轮因验收镜像内部仅余 431 MiB 而编译失败，确认构建退出后由 Cargo 回收框架编译产物 6.4 GiB，镜像内部可用 6.8 GiB，重新执行通过。应用、框架之外的全部验收组合仍随专项接续。
+
+## 测试 Prelude 的 Artisan 调用
+
+- 基点 `f7a23dcee6b3b0a63b15ae9f0ba4d974543ce37e`。`testing::prelude` 导入 `MakesConsoleRequests`，给 `Application` 提供 `command` 和 `command_args`。复用 Artisan 内核和既有 `TestCommand` 结果，公开的异步调用取得退出状态、标准输出和标准错误。字符串入口拆分引号和转义，逐项入口保留 `OsString`。上游的可配置命令构建器、交互提示和信号脚本继续核对。 [固定框架测试命令](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing/console.rs#L52-L107)
+- WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust -p openrust-framework --test application_prelude --test test_app --test console_artisan_call_arguments`。16 项通过，2 个进程夹具由父测试调用。测试 Prelude 的消费者通过实际 Artisan 核心验证引号、空格、字面变量、原样参数及错误状态。旧的真实 TCP 夹具缺少 `app.locale`，在进入 Artisan 参数断言前返回 500。给夹具提供语言后，HTTP 参数成功及 422 均通过。三语站点构建及两种部署前缀共 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/console-testing-tests-final.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/console-testing-v030-docs.log`。

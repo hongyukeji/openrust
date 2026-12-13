@@ -173,8 +173,7 @@ impl TestApp {
         arguments: impl IntoIterator<Item = impl Into<OsString>>,
     ) -> Result<TestCommand, crate::contracts::debug::SharedException> {
         let arguments: Vec<_> = arguments.into_iter().map(Into::into).collect();
-        super::exception_handler_fake::catch_reported(run_artisan(self.app.share(), arguments))
-            .await
+        super::command::try_run_artisan(self.app.share(), arguments).await
     }
 
     pub(super) fn spawn_migration_command(

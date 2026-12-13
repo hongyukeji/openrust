@@ -25,6 +25,7 @@ fn commands() -> Result<(), ConsoleError> {
 
 fn app(root: &std::path::Path) -> Application {
     Application::configure(root.into())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_routing(Routing::default().commands(commands).web(routes))
         .create()
         .unwrap()
@@ -178,7 +179,8 @@ async fn real_http_named_and_line_consumers_validate_and_keep_values() {
         .send()
         .await
         .unwrap();
-    assert_eq!(failure.status(), 422);
+    let status = failure.status();
+    assert_eq!(status, 422, "{}", failure.text().await.unwrap());
     for (route, urgent) in [("named", false), ("line", true)] {
         let response = client
             .get(format!("http://{address}/{route}"))
