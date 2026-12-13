@@ -59,6 +59,12 @@
 
 27 项回归通过，覆盖实际 Blade、HTTP 视图元数据、片段遗漏回退、组合片段、整页、共享键拒绝、值转换失败及三语文档提取示例。早期验证发现旧 Blade HTTP 夹具缺少 locale，显式配置后恢复通过。实际 Artisan 路由列表 6 条，隔离根二进制 GET 与 HEAD `/up` 返回 200，SIGINT 退出 0。范围格式、目标 Clippy（沿用既有基线例外）、三语站点、3 个页面锚点与 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-views/`。
 
+### TestResponse 视图数据签名
+
+从 `1c8b7efe7a6c432f3425c245917a6c83c5c6143d` 接续。固定 Laravel Rust v0.3.0 声明 `TestResponse::view_data(&self, name: &str) -> Option<&Value>`，读取视图自身 JSON，支持点路径并保留显式 `null`。OpenRust 原有泛型重载移除，`view_data` 复用渲染时的局部 JSON 缓存和现有点路径规则。原 `Option<&str>` 调用迁到公开的 `view_snapshot`，继续读取原生值及共享数据。旧方法的 `ViewDataKey` 也随泛型签名移除。 [固定上游视图断言](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing/response.rs#L1333-L1438)
+
+WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework --test test_response_metadata --test blade_facade`，21 项通过。实际 Blade 和 HTTP 验证独立参数生命周期的公开函数签名、点路径借用、显式空值、共享数据边界、原生模型及片段。缺视图或键时，JSON 读取返回 `None`，快照按原契约让测试失败。三语相同示例通过最低工具链编译。三语站点构建及两种部署前缀共 12 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/view-data-tests.log`、`view-data-doc-snippet.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/view-data-v030-docs.log`。macOS 本机及 REL-V01 复验仍开放。
+
 ## 结构化 JSON 断言
 
 对照固定 Laravel Rust v0.1.3 Testing「JSON assertions」、`TestResponse::assert_json_matches` 以及 `AssertableJson` 的 13 个断言和读取入口。沿用响应 JSON 解码缓存和原生点路径。根和每个子范围均核对直属对象键或数组索引，`etc()` 只影响当前层；类型谓词按 Serde 读取。回归确认旧解码入口拒绝 null 和 false。新入口允许这两个合法根值，旧入口保持原行为，即使新入口已缓存该值。

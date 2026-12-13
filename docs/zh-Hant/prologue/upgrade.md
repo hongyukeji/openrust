@@ -26,6 +26,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 在整合測試中匯入 `MakesHttpRequests` 或測試 Prelude，在 `Application` 上呼叫 `app.get(path).await`。依服務鍵解析時，將 `app.get::<T>(key).await` 改為 `app.make_named::<T>(key).await`。 [HTTP 測試](../testing/http-tests.md)
 
+原先透過 `view_data(Some(key))` 或 `view_data(None)` 讀取的原生檢視資料，改用 `response.view_snapshot(Some(key))` 或 `response.view_snapshot(None)`。用 `response.view_data(key)` 借用檢視自身繫結中的 JSON 值。 [HTTP 測試](../testing/http-tests.md#native-view-assertions)
+
 將比對 `app.encrypter()` 錯誤的 Rust 程式碼遷移至 `openrust::encryption::KeyError`。`APP_KEY` 與 `APP_PREVIOUS_KEYS` 中以 `base64:` 開頭的金鑰須使用標準 Base64，並在需要時保留填補字元。修正編碼時應保留既有資料使用的解碼後金鑰位元組。 [應用程式加密](../security/encryption.md#application-encrypter)
 
 應用程式 Builder 的 `with_schedule` 現在接收排程物件與最終設定。既有接收單一參數且傳回 `Result` 的回呼改用 `with_schedule_fallible`。 [任務排程](../digging-deeper/scheduling.md)

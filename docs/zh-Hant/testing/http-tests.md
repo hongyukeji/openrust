@@ -274,7 +274,7 @@ response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)
 
 用 `assert_view_present` 檢查傳給該檢視的值，包括明確的 null。`assert_view_where` 依閉包參數型別讀取值。這兩個斷言檢查檢視自身的繫結，包含建立器和組合器設定的資料。需要確認回應僅輸出一個具名 Blade 片段時，用 `assert_fragment_is`。
 
-用 `view_data("item.name")` 借用檢視自身繫結中的 JSON 值。路徑缺失或回應未渲染檢視時回傳 `None`。原有 `view_data(Some(key))` 和 `view_data(None)` 回傳原生檢視快照。
+用 `view_data("item.name")` 借用檢視自身繫結中的 JSON 值。路徑缺失或回應未渲染檢視時回傳 `None`。用 `view_snapshot(Some(key))` 讀取指定原生值，或用 `view_snapshot(None)` 讀取整組原生資料。快照所需的檢視或欄位缺失會使測試失敗。
 
 ```rust
 let response = app.get("/api/panel").await?;
@@ -402,7 +402,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 [Cookie 斷言](#cookies-and-downloads)涵蓋回應刪除指令、有效期限和回應標頭是否存在。
 
-`assert_view_is`、`assert_view_has_php`、`assert_view_has_all`、`assert_view_missing_php`、`view_data(Some(key))` 讀取 creator 與 composer 執行後的原始檢視資料，包括共用資料。使用 `assert_view_has_where` 對檢視欄位傳入型別化條件，支援點號路徑。缺少欄位或明確空值時，條件會收到 `ViewValue::Null`。用 `assert_view_missing_php` 檢查欄位是否缺少。
+`assert_view_is`、`assert_view_has_php`、`assert_view_has_all`、`assert_view_missing_php`、`view_snapshot(Some(key))` 讀取 creator 與 composer 執行後的原始檢視資料，包括共用資料。使用 `assert_view_has_where` 對檢視欄位傳入型別化條件，支援點號路徑。缺少欄位或明確空值時，條件會收到 `ViewValue::Null`。用 `assert_view_missing_php` 檢查欄位是否缺少。
 
 `offset_get("user.name")` 按字面鍵讀取檢視或 JSON 的頂層值。`ResponseOffset` 區分檢視值、JSON 值和位元組。明確空值仍作為值傳回，缺少的鍵傳回 `None`，兩種情況的 `offset_exists` 都傳回 false。對 JSON 字串使用數字索引時傳回一個位元組，負索引從尾端計數。
 

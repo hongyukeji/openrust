@@ -705,7 +705,11 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     fails(&response, |response| {
         response.assert_view_where("user.name", |_: u64| true);
     });
-    let present: Option<&serde_json::Value> = response.view_data("user.name");
+    let read: for<'response, 'key> fn(
+        &'response TestResponse,
+        &'key str,
+    ) -> Option<&'response serde_json::Value> = TestResponse::view_data;
+    let present = read(&response, "user.name");
     assert_eq!(present, Some(&json!("Ada")));
     assert_eq!(
         response.view_data("user.nil"),
@@ -719,7 +723,7 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
         Some(&json!("Ada"))
     );
     response.assert_view_where("record.name", |name: String| name == "Ada");
-    assert!(response.view_data(Some("record")).to_json().is_err());
+    assert!(response.view_snapshot(Some("record")).to_json().is_err());
     assert!(response.view_data("shared").is_none());
     assert!(response.view_data("user.other").is_none());
     let name = String::from("user.name");
@@ -814,9 +818,12 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
             response.assert_view_has_model_collection("records", &wrong);
         });
     }
-    assert_eq!(response.view_data(Some("user"))["name"], "Ada");
-    assert_eq!(response.view_data(None)["created"], "creator");
-    assert_eq!(response.view_data(None)["shared"], "shared");
+    assert_eq!(response.view_snapshot(Some("user"))["name"], "Ada");
+    assert_eq!(response.view_snapshot(None)["created"], "creator");
+    assert_eq!(response.view_snapshot(None)["shared"], "shared");
+    fails(&response, |response| {
+        response.view_snapshot(Some("absent"));
+    });
     let response = response.with_exceptions([openrust::contracts::debug::SharedException::new(
         std::io::Error::other("view-diagnostic"),
     )]);
@@ -1300,6 +1307,9 @@ async fn fragment_assertion_checks_the_actual_selected_block() {
     assert_eq!(response.view_data("item.name"), Some(&json!("Ada")));
     let plain = app.get("/api/missing").await.unwrap();
     assert!(plain.view_data("item.name").is_none());
+    fails(&plain, |response| {
+        response.view_snapshot(None);
+    });
     for route in ["/api/both", "/api/absent", "/api/whole"] {
         let response = app.get(route).await.unwrap();
         response.assert_ok();

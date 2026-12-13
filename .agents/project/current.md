@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-14，`TestResponse::view_data(&str)` 对齐上游签名，读取完整原生视图数据的调用迁到 `view_snapshot`。实际 Blade 响应与三语示例验收通过。 [视图数据签名验收](audits/00-02/lr-02-http-testing.md#testresponse-视图数据签名)
+
 2026-12-14，测试应用可通过 `MakesHttpRequests` 直接使用 `app.get(...).await`，应用实例的命名服务解析迁到 `make_named`。实际 HTTP、Artisan、扩展和三语文档已验收。 [GET 测试请求验收](audits/00-02/lr-02-http-testing.md#应用实例的-get-测试请求)
 
 2026-12-14，`testing::AssertableJson` 对齐原生具名回调，显式标注 PHP 风格断言的调用改用 `PhpAssertableJson`。实际 HTTP、三语示例编译与浏览器验收通过。 [JSON 断言类型验收](audits/00-02/lr-02-http-testing.md#原生-json-断言的公开类型)

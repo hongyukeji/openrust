@@ -274,7 +274,7 @@ response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)
 
 用 `assert_view_present` 检查传给该视图的值，包括显式 null。`assert_view_where` 按闭包参数类型读取值。这两个断言检查视图自身的绑定，包含创建器和组合器设置的数据。需要确认响应仅输出一个具名 Blade 片段时，用 `assert_fragment_is`。
 
-用 `view_data("item.name")` 借用视图自身绑定中的 JSON 值。路径缺失或响应未渲染视图时返回 `None`。原有 `view_data(Some(key))` 和 `view_data(None)` 返回原生视图快照。
+用 `view_data("item.name")` 借用视图自身绑定中的 JSON 值。路径缺失或响应未渲染视图时返回 `None`。用 `view_snapshot(Some(key))` 读取指定原生值，或用 `view_snapshot(None)` 读取整组原生数据。快照所需的视图或字段缺失会使测试失败。
 
 ```rust
 let response = app.get("/api/panel").await?;
@@ -402,7 +402,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 [Cookie 断言](#cookies-and-downloads)覆盖响应删除指令、有效期和响应头是否存在。
 
-`assert_view_is`、`assert_view_has_php`、`assert_view_has_all`、`assert_view_missing_php`、`view_data(Some(key))` 读取 creator 和 composer 执行后的原始视图数据，包括共享数据。使用 `assert_view_has_where` 对视图字段传入类型化条件，支持点号路径。缺失字段和显式空值都向条件传入 `ViewValue::Null`。用 `assert_view_missing_php` 检查字段缺失。
+`assert_view_is`、`assert_view_has_php`、`assert_view_has_all`、`assert_view_missing_php`、`view_snapshot(Some(key))` 读取 creator 和 composer 执行后的原始视图数据，包括共享数据。使用 `assert_view_has_where` 对视图字段传入类型化条件，支持点号路径。缺失字段和显式空值都向条件传入 `ViewValue::Null`。用 `assert_view_missing_php` 检查字段缺失。
 
 `offset_get("user.name")` 按字面键读取视图或 JSON 的顶层值。`ResponseOffset` 区分视图值、JSON 值和字节。显式空值仍作为值返回，缺失键返回 `None`，两种情况的 `offset_exists` 均返回 false。对 JSON 字符串使用数字下标时返回一个字节，负下标从末尾计数。
 

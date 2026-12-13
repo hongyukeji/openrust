@@ -274,7 +274,7 @@ response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)
 
 Use `assert_view_present` to check values passed to this view, including explicit null. `assert_view_where` deserializes a value into the closure's input type. These assertions check the view's own bindings, including data supplied by creators and composers. Use `assert_fragment_is` when the response should contain a single named Blade fragment.
 
-Use `view_data("item.name")` to borrow a JSON value from the view's own data. A missing path or a response without a view returns `None`. The existing `view_data(Some(key))` and `view_data(None)` return native view snapshots.
+Use `view_data("item.name")` to borrow a JSON value from local view data. A missing path or a response without a view returns `None`. Use `view_snapshot(Some(key))` for a named native value or `view_snapshot(None)` for the entire native data snapshot. A missing view or snapshot key causes a test failure.
 
 ```rust
 let response = app.get("/api/panel").await?;
@@ -402,7 +402,7 @@ These are capture limits for the in-process test tool. Use a running listener an
 
 [Cookie assertions](#cookies-and-downloads) cover response removal, lifetime and header presence.
 
-`assert_view_is`, `assert_view_has_php`, `assert_view_has_all`, `assert_view_missing_php` and `view_data(Some(key))` inspect the original view data after creators and composers, including shared data. Use `assert_view_has_where` for a typed predicate on a view field, including a dotted path. The predicate receives `ViewValue::Null` for missing fields and explicit null values. Use `assert_view_missing_php` to check that the field is absent.
+`assert_view_is`, `assert_view_has_php`, `assert_view_has_all`, `assert_view_missing_php` and `view_snapshot(Some(key))` inspect the original view data after creators and composers, including shared data. Use `assert_view_has_where` for a typed predicate on a view field, including a dotted path. The predicate receives `ViewValue::Null` for missing fields and explicit null values. Use `assert_view_missing_php` to check that the field is absent.
 
 `assert_view_has_all(&bindings)` accepts field selectors and named expectations in the same batch. A selector can itself be a list or a map of bindings. Integer selectors use their decimal field names.
 Use `assert_view_has_all_with` with `openrust::testing::ViewExpectation` to mix field presence, equality, and predicates in one batch. Assertions run in the order given.

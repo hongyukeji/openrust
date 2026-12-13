@@ -38,7 +38,6 @@ mod response;
 mod response_metadata;
 mod session_assertions;
 mod time;
-mod view_data;
 mod workflow;
 
 pub use crate::queue::test_run::{RunsJobs, TestCallback, TestJob, TestJobResult};
@@ -60,7 +59,6 @@ pub use response::{ContentValues, ResponseTextExpectation, TestResponse};
 pub use response_metadata::{ResponseOffset, ViewExpectation};
 pub use session_assertions::SessionExpectation;
 pub use time::Wormhole;
-pub use view_data::ViewDataKey;
 pub use workflow::{RunsWorkflows, TestRun, TestWorkflow};
 
 #[doc(hidden)]

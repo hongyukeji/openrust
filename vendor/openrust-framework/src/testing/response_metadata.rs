@@ -1,4 +1,4 @@
-use super::TestResponse;
+use super::{TestResponse, json_assertions::value_at_path};
 use crate::{
     contracts::routing::UrlGenerator as _,
     cookie::{Cookie, CookieError, CookieOptions, CookieValuePrefix, SameSite},
@@ -552,8 +552,20 @@ impl TestResponse {
         self
     }
 
+    /// 借用视图自身绑定中的 JSON 值，支持点路径。视图或路径缺失时返回 `None`。
+    pub fn view_data(&self, key: &str) -> Option<&Value> {
+        let view = self.original_view.as_deref()?;
+        let (key, tail) = key.split_once('.').unwrap_or((key, ""));
+        value_at_path(view.local_json().get(key)?, tail)
+    }
+
+    /// 复制渲染时的原生视图数据，包含共享数据。`None` 复制整组数据。
+    ///
+    /// # Panics
+    ///
+    /// 响应未渲染视图或指定字段不存在时 panic。
     #[track_caller]
-    pub(super) fn view_snapshot(&self, key: Option<&str>) -> ViewValue {
+    pub fn view_snapshot(&self, key: Option<&str>) -> ViewValue {
         let data = &self.view().data;
         key.map_or_else(
             || ViewValue::Object(data.clone()),

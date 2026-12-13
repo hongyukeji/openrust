@@ -58,6 +58,8 @@ LR-01 的 `Application::providers().names()` 和 Builder 闭包注册已通过�
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
+- [x] **测试响应的视图数据签名**。`TestResponse::view_data(&str)` 与 `view_snapshot` 已通过实际 Blade、HTTP 与三语文档验收。 [视图数据签名验收](audits/00-02/lr-02-http-testing.md#testresponse-视图数据签名)
+
 - [x] **应用实例的 GET 测试请求**。`Application` 可直接使用 `MakesHttpRequests::get` 的方法语法，服务键解析迁移到 `make_named`。实际 HTTP、Artisan、扩展及三语示例通过。 [GET 测试请求验收](audits/00-02/lr-02-http-testing.md#应用实例的-get-测试请求)
 
 - [x] **原生 JSON 断言的公开类型**。`testing::AssertableJson` 的具名回调、对象字面键、嵌套范围及旧 PHP 风格断言的迁移已通过 HTTP 和三语文档验收。 [JSON 断言类型验收](audits/00-02/lr-02-http-testing.md#原生-json-断言的公开类型)
