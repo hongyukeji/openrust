@@ -71,7 +71,7 @@ pub struct Member {
 }
 ```
 
-工作階段守衛產生由 60 個字母或數字組成的記住登入權杖。使用 `model::Users` 時，登出會輪換權杖，使舊的記住登入 Cookie 失效，不修改 `updated_at`。
+工作階段守衛產生由 60 個字母或數字組成的記住登入權杖。使用 `model::Users` 時，登出會輪換權杖，使舊的記住登入 Cookie 失效，不修改 `updated_at`。寫入記住登入權杖時不會觸發模型的 `Updating` 或 `Updated` 事件。
 
 `auth_id()` 保留欄位的 Rust 型別。衍生的使用者可由現有請求守衛回傳，並透過 `Authenticated<Member>` 讀取。現有守衛依原格式儲存有號和無號整數，並以文字保存字串、UUID 和 ULID。
 

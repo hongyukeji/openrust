@@ -1,5 +1,11 @@
 # LR-02 认证契约验收
 
+### 令牌写入事件隔离
+
+基点 `28f255c5d`，对照固定框架 `7837d40d8` 的 `tests/model_users.rs`。在应用用户模型注册 `Updating` 和 `Updated` 监听器。HTTP 登录及退出后令牌已轮换，两个事件均未触发；同一用户修改名称并保存后，按顺序各触发一次。仅验证 Eloquent 模型事件，未将其作为声明式改密钩子已实现的证据。
+
+沿用下节 WSL2 Linux Rust 1.95.0 构建守卫及隔离源码。SQLite 的 `typed_auth_configuration` 6 项通过，Docker PostgreSQL 18.7 与 MySQL 8.4.13 的加密会话分别通过 `password_changes_keep_the_current_device_and_revoke_the_other_device`。
+
 ### 记住登录令牌轮换
 
 从 `bc69bfb4d` 接续。对照上游 `7837d40d8` 的 `crates/http/src/auth/guard.rs`、`crates/core/src/str/random.rs` 与 `tests/model_users.rs`。将守卫原 43 位 Base64URL 令牌改为 60 位字母数字，复用会话 ID 的拒绝采样和错误传播，不改 ID 长度。自定义短列须能保存至少 60 个字符。

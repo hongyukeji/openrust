@@ -7,7 +7,13 @@ use openrust::{
         auth::StatefulGuard as _, container::Container as _, foundation::Application as _,
         hashing::Hasher,
     },
-    database::{DatabaseManager, Value},
+    database::{
+        Connection, DatabaseFuture, DatabaseManager, DatabaseResult, Value,
+        eloquent::{
+            Model,
+            concerns::{ModelEvent, ModelEventListener, ModelEventResponse},
+        },
+    },
     foundation::{
         Application,
         configuration::{ApplicationBuilder, Routing},
@@ -20,7 +26,23 @@ use openrust::{
     validation::Valid,
 };
 use serde_json::json;
+use std::sync::{Arc, Mutex};
 use user::User;
+
+#[derive(Clone, Default)]
+struct UserUpdates(Arc<Mutex<Vec<ModelEvent>>>);
+
+impl ModelEventListener<User> for UserUpdates {
+    fn handle<'a>(
+        &'a self,
+        event: ModelEvent,
+        _: &'a mut User,
+        _: &'a Connection,
+    ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
+        self.0.lock().unwrap().push(event);
+        Box::pin(async { Ok(ModelEventResponse::Continue) })
+    }
+}
 
 #[openrust::input]
 #[validate(anyone)]
@@ -221,6 +243,10 @@ async fn password_changes_keep_the_current_device_and_revoke_the_other_device() 
             }),
         )
     };
+    let updates = UserUpdates::default();
+    for event in [ModelEvent::Updating, ModelEvent::Updated] {
+        User::register_model_event(app.app(), event, updates.clone()).unwrap();
+    }
     let first = app.call(login_request("fixture-original")).await.unwrap();
     first.assert_ok().assert_authenticated();
     let stored_token = async || {
@@ -246,6 +272,19 @@ async fn password_changes_keep_the_current_device_and_revoke_the_other_device() 
         .unwrap()
         .assert_ok();
     assert!(stored_token().await != original);
+    assert!(updates.0.lock().unwrap().is_empty());
+    // 普通保存必须触发同一监听器，避免把未注册误判为令牌静默写入。
+    let mut user = User::query_on(&connection)
+        .find_value(7_i64)
+        .await
+        .unwrap()
+        .unwrap();
+    user.set_attribute("name", "Updated fixture");
+    assert!(user.save().await.unwrap());
+    assert_eq!(
+        *updates.0.lock().unwrap(),
+        [ModelEvent::Updating, ModelEvent::Updated]
+    );
     app.call(
         axum::http::Request::get("/account")
             .header("accept", "application/json")

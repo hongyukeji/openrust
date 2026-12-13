@@ -71,7 +71,7 @@ pub struct Member {
 }
 ```
 
-The session guard generates 60-character alphanumeric remember tokens. With `model::Users`, rotating the token on logout leaves `updated_at` unchanged and invalidates the previous remember cookie.
+The session guard generates 60-character alphanumeric remember tokens. With `model::Users`, rotating the token on logout leaves `updated_at` unchanged and invalidates the previous remember cookie. Writing the remember token does not fire the model’s `Updating` or `Updated` events.
 
 `auth_id()` retains the field's Rust type. A derived user can be returned to the existing request guard and accessed as `Authenticated<Member>`. The existing guards store signed and unsigned integer IDs, and store strings, UUIDs and ULIDs as text.
 
