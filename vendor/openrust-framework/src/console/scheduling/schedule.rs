@@ -5,7 +5,7 @@ use crate::{
     container::{CallbackResult, Container, TypedCallback},
     event::Listener,
     foundation::Application,
-    queue::{DispatchOptions, Payload},
+    queue::{DispatchOptions, Job, Payload},
     support::frozen_utc_now,
 };
 
@@ -16,6 +16,7 @@ use super::{
         parse_window_time, repeat_interval,
     },
     pending_event_attributes::PendingEventAttributes,
+    scheduled_job::ScheduledJob,
 };
 
 enum Registration {
@@ -144,14 +145,27 @@ impl Schedule {
         ))
     }
 
-    pub fn job(
+    /// 每次运行时以新的任务 ID 派发类型化任务。
+    pub fn job<J: Job>(&mut self, job: J) -> &mut CallbackEvent {
+        let event = self.callback(Action::Job(
+            ScheduledJob::typed(job),
+            DispatchOptions::default(),
+        ));
+        if event.description.is_none() {
+            event.name(J::NAME);
+        }
+        event
+    }
+
+    /// 通过显式载荷调度动态注册的任务。
+    pub fn job_payload(
         &mut self,
         payload: Payload,
         queue: Option<&str>,
         connection: Option<&str>,
     ) -> &mut CallbackEvent {
         self.callback(Action::Job(
-            Box::new(payload),
+            ScheduledJob::Payload(Box::new(payload)),
             DispatchOptions {
                 queue: queue.map(str::to_owned),
                 connection: connection.map(str::to_owned),

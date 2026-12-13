@@ -54,7 +54,18 @@ fn define_heartbeat(schedule: &mut Schedule) {
 }
 ```
 
-用 `command` 呼叫已註冊的 Artisan 命令，用 `exec` 執行外部程式，用 `job` 派送佇列酬載。程式與參數分開傳入。`exec` 從應用程式根目錄啟動。每次排程派送都會產生新的任務 ID。
+用 `command` 呼叫已註冊的 Artisan 命令，用 `exec` 執行外部程式。程式與參數分開傳入。`exec` 從應用程式根目錄啟動。
+
+### 排程佇列任務
+
+用 `schedule.job(job)` 排程型別化任務。每次執行時重新序列化任務並產生新 ID。用 `on_connection` 和 `on_queue` 覆寫任務路由。手動建立的酬載用 `job_payload` 排程。
+
+```rust
+schedule.job(SendDigest { account_id: 42 })
+    .on_connection("database")
+    .on_queue("reports")
+    .daily();
+```
 
 用 `cron` 設定五欄位運算式，用 `daily_at` 設定每日的本地時間，用 `every_minute` 或 `every_ten_seconds` 等子分鐘頻率執行重複任務。排程時區依序取 `app.schedule_timezone`、`app.timezone`、UTC。用 `timezone` 覆寫單個任務的時區。用 `environments`、`when` 和 `skip` 限制執行條件。日光節約時間切換時，同一本地時間可能出現兩次，也可能被跳過。
 

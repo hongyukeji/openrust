@@ -47,6 +47,7 @@ pub(crate) mod test_run;
 mod typed_job;
 pub use fake::{CallbackList, JobList, JobTypes, Pushed, PushedBatch, QueueFake, fake};
 pub use typed_chain::{ChainDispatched, IntoJobs, PendingChain, chain};
+pub(crate) use typed_job::dispatch_scheduled_job;
 pub(crate) use typed_job::register_typed_listener;
 mod typed_middleware;
 #[doc(hidden)]

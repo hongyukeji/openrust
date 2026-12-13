@@ -4538,9 +4538,11 @@ async fn scheduled_jobs_report_callback_and_display_description() {
                 Schedule::configure(|schedule| {
                     let payload = Payload::new("telescope.probe", json!({"fail":false})).unwrap();
                     schedule
-                        .job(payload.clone(), None, None)
+                        .job_payload(payload.clone(), None, None)
                         .user("configured-worker");
-                    schedule.job(payload, None, None).name("Explicit job title");
+                    schedule
+                        .job_payload(payload, None, None)
+                        .name("Explicit job title");
                     Ok(())
                 })
             })

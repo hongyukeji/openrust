@@ -366,6 +366,21 @@ pub(super) async fn dispatch_payload(
     Ok(id)
 }
 
+pub(crate) async fn dispatch_scheduled_job<J: Job>(
+    job: &J,
+    mut options: DispatchOptions,
+) -> Result<()> {
+    let payload = encode_job(job)?;
+    use_default_queue(&mut options, &payload);
+    dispatch_payload(payload, options, false).await.map(drop)
+}
+
+fn use_default_queue(options: &mut DispatchOptions, payload: &Payload) {
+    if options.queue.is_none() {
+        options.queue.clone_from(&payload.options().queue);
+    }
+}
+
 #[must_use = "必须等待任务派发"]
 pub struct PendingDispatch<J> {
     job: J,
@@ -403,10 +418,7 @@ impl<J: Job> PendingDispatch<J> {
 
     async fn send(mut self, immediate: bool) -> Result<JobId> {
         let mut payload = encode_job(&self.job)?;
-        self.options.queue = self
-            .options
-            .queue
-            .or_else(|| payload.options().queue.clone());
+        use_default_queue(&mut self.options, &payload);
         if immediate {
             payload.debounce_id = None;
         }

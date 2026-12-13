@@ -54,7 +54,18 @@ fn define_heartbeat(schedule: &mut Schedule) {
 }
 ```
 
-用 `command` 调用已注册的 Artisan 命令，用 `exec` 运行外部程序，用 `job` 分派队列载荷。程序与参数分别传入。`exec` 从应用根目录启动。每次调度分派都生成新的任务 ID。
+用 `command` 调用已注册的 Artisan 命令，用 `exec` 运行外部程序。程序与参数分别传入。`exec` 从应用根目录启动。
+
+### 调度队列任务
+
+用 `schedule.job(job)` 调度类型化任务。每次执行时重新序列化任务并生成新 ID。用 `on_connection` 和 `on_queue` 覆盖任务路由。手工构造的载荷用 `job_payload` 调度。
+
+```rust
+schedule.job(SendDigest { account_id: 42 })
+    .on_connection("database")
+    .on_queue("reports")
+    .daily();
+```
 
 用 `cron` 设置五字段表达式，用 `daily_at` 设置每日的本地时间，用 `every_minute` 或 `every_ten_seconds` 等子分钟频率运行重复任务。调度时区依次取 `app.schedule_timezone`、`app.timezone`、UTC。用 `timezone` 覆盖单个任务的时区。用 `environments`、`when` 和 `skip` 限制执行条件。夏令时切换时，同一本地时间可能出现两次，也可能被跳过。
 

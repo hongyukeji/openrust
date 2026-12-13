@@ -113,6 +113,92 @@ impl Notice {
 }
 
 #[tokio::test]
+async fn scheduled_typed_jobs_use_fresh_ids_and_the_selected_queue() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"env":"testing","locale":"en"})),
+                    ("cache".into(), json!({"default":"array","stores":{"array":{"driver":"array"}}})),
+                    ("queue".into(), json!({"default":"sync","connections":{"sync":{"driver":"sync"},"alternate":{"driver":"sync"}}})),
+                ].into())
+            })
+            .with_services(|services| { services.instance(Recorded::default()); })
+            .with_schedule(|schedule, _| {
+                schedule.job(Notice { message: "default".into() });
+                schedule.job(Notice { message: "routed".into() })
+                    .name("routed notices")
+                    .on_connection("alternate")
+                    .on_queue("scheduled");
+                schedule.job(Notice { message: "unreachable".into() })
+                    .name("unknown connection")
+                    .on_connection("missing");
+            })
+    }).unwrap();
+
+    let listed = app.artisan(["schedule:list", "--json"]).await;
+    listed.assert_successful();
+    assert!(listed.stdout.contains(Notice::NAME));
+    assert!(listed.stdout.contains("routed notices"));
+
+    for _ in 0..2 {
+        let run = app.artisan(["schedule:run"]).await;
+        run.assert_successful();
+        assert!(run.stderr.contains("missing"), "{}", run.stderr);
+    }
+    let recorded = app.app().make::<Recorded>().await.unwrap();
+    let records = recorded.0.lock().unwrap();
+    assert_eq!(records.len(), 4);
+    assert_eq!(
+        records
+            .iter()
+            .map(|row| row.0)
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        4
+    );
+    for window in records.chunks_exact(2) {
+        assert_eq!(
+            (
+                window[0].1.as_str(),
+                window[0].2.as_str(),
+                window[0].4.as_str()
+            ),
+            ("sync", "notices", "default")
+        );
+        assert_eq!(
+            (
+                window[1].1.as_str(),
+                window[1].2.as_str(),
+                window[1].4.as_str()
+            ),
+            ("alternate", "scheduled", "routed")
+        );
+    }
+
+    for queue_override in [true, false] {
+        let mut invalid = TestApp::create(|builder| {
+            builder.with_schedule(move |schedule, _| {
+                let task = schedule.call(|| async {});
+                if queue_override {
+                    task.on_queue("wrong");
+                } else {
+                    task.on_connection("sync");
+                }
+            })
+        })
+        .unwrap();
+        let rejected = invalid.artisan(["schedule:list", "--json"]).await;
+        assert_ne!(rejected.status, 0);
+        assert!(rejected.stderr.contains(if queue_override {
+            "on_queue"
+        } else {
+            "on_connection"
+        }));
+    }
+}
+
+#[tokio::test]
 async fn typed_job_dispatches_through_the_actual_http_queue() {
     let mut app = TestApp::create(|builder| {
         builder

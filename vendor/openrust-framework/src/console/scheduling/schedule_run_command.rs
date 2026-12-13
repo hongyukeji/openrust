@@ -33,8 +33,7 @@ use crate::{
         Application,
         observability::{self, Operation as ObservedOperation, Outcome as ObservedOutcome},
     },
-    queue::DispatchOptions,
-    support::facades::{Cache, Event as Events, Queue},
+    support::facades::{Cache, Event as Events},
 };
 
 use super::{
@@ -1047,18 +1046,10 @@ impl ScheduleRunCommand {
                     Ok(exit_outcome(result.status.code(), result.status))
                 }
             }
-            Action::Job(payload, options) => Queue::dispatch(
-                payload.for_scheduled_dispatch().map_err(error)?,
-                DispatchOptions {
-                    connection: options.connection.clone(),
-                    queue: options.queue.clone(),
-                    ..DispatchOptions::default()
-                },
-                None,
-            )
-            .await
-            .map(|_| TaskOutcome::Succeeded)
-            .map_err(error),
+            Action::Job(job, options) => job
+                .dispatch(options.clone())
+                .await
+                .map(|()| TaskOutcome::Succeeded),
         };
         if capture
             && matches!(event.action, Action::Command(_))

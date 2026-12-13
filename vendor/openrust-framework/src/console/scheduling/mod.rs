@@ -10,6 +10,7 @@ mod pending_event_attributes;
 mod schedule;
 mod schedule_list_output;
 mod schedule_run_command;
+mod scheduled_job;
 mod scheduling_mutex;
 mod task_output;
 mod task_process;

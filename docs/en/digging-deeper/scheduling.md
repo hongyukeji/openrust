@@ -54,7 +54,18 @@ fn define_heartbeat(schedule: &mut Schedule) {
 }
 ```
 
-Use `command` for a registered Artisan command, `exec` for an external program, and `job` to dispatch a queue payload. Pass program and arguments separately. `exec` runs from the application base path. Each scheduled queue dispatch creates a fresh job ID.
+Use `command` for a registered Artisan command and `exec` for an external program. Pass program and arguments separately. `exec` runs from the application base path.
+
+### Scheduling queued jobs
+
+Pass a typed job to `schedule.job(job)`. Each run serializes the job again and allocates a new job ID. `on_connection` and `on_queue` override the job's routing. Use `job_payload` to schedule a manually constructed payload.
+
+```rust
+schedule.job(SendDigest { account_id: 42 })
+    .on_connection("database")
+    .on_queue("reports")
+    .daily();
+```
 
 Use `cron` for a five-field expression, `daily_at` for a daily wall-clock time, and `every_minute` or a sub-minute frequency such as `every_ten_seconds` for repeated tasks. The scheduler uses `app.schedule_timezone`, then `app.timezone`, then UTC. Use `timezone` to override it for one task. `environments`, `when` and `skip` filter execution. At daylight-saving transitions a local time can occur twice or be skipped.
 

@@ -26,6 +26,8 @@ Replace `schedule.call(|app, output| …)` with `schedule.call_with_output(|app,
 
 Scheduling hooks that take the application and console output move to `before_io`, `after_io`, `on_success_io`, and `on_failure_io`. The corresponding typed completion hooks accept `Event<TaskResult>`. [Task hooks](../digging-deeper/scheduling.md#task-hooks)
 
+Replace `schedule.job(payload, queue, connection)` with `schedule.job_payload(payload, queue, connection)` for a manually constructed payload. Typed jobs use `schedule.job(job)` and chain `on_queue` or `on_connection` when needed.
+
 Before deploying, set `APP_URL` to the public URL. The default host policy accepts its host and subdomains. For other domains served by your application, configure `trust_hosts` and verify the proxy and health-check hostnames over HTTP. [Trusted hosts](../the-basics/requests.md#configuring-trusted-hosts)
 
 The starter application's `app/models/user.rs` declares `User.id` as `u64`. When adopting the starter model, use `u64` for Rust parameters and fields that reference its primary key. Convert signed values from custom inputs with `u64::try_from` before using them as user IDs.

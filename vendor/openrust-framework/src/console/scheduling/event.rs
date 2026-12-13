@@ -16,10 +16,10 @@ use crate::{
     container::{CallbackResult, Container, TypedCallback},
     event::{Event as TypedEvent, Listener},
     foundation::Application,
-    queue::{DispatchOptions, Payload},
+    queue::DispatchOptions,
 };
 
-use super::TaskResult;
+use super::{TaskResult, scheduled_job::ScheduledJob};
 
 /// 将调度重叠锁的租期转换为精确时长。
 pub trait IntoOverlapDuration {
@@ -139,7 +139,7 @@ pub(super) enum Action {
     Callback(Box<Callback>, &'static std::panic::Location<'static>),
     Command(Vec<OsString>),
     Exec(Vec<OsString>),
-    Job(Box<Payload>, DispatchOptions),
+    Job(ScheduledJob, DispatchOptions),
 }
 
 /// A scheduled task with a frequency, time zone, and execution constraints.
@@ -986,6 +986,30 @@ impl Event {
 
     pub fn name(&mut self, name: impl Into<String>) -> &mut Self {
         self.description = Some(name.into());
+        self
+    }
+
+    /// 覆盖计划任务的队列名称。
+    pub fn on_queue(&mut self, queue: impl Into<String>) -> &mut Self {
+        match &mut self.action {
+            Action::Job(_, options) => options.queue = Some(queue.into()),
+            _ => {
+                self.invalid_configuration =
+                    Some(ConsoleError::new("on_queue 只能用于调度队列任务"))
+            }
+        }
+        self
+    }
+
+    /// 覆盖计划任务的队列连接。
+    pub fn on_connection(&mut self, connection: impl Into<String>) -> &mut Self {
+        match &mut self.action {
+            Action::Job(_, options) => options.connection = Some(connection.into()),
+            _ => {
+                self.invalid_configuration =
+                    Some(ConsoleError::new("on_connection 只能用于调度队列任务"))
+            }
+        }
         self
     }
 

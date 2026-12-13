@@ -26,6 +26,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 既有接收應用程式和主控台輸出的排程鉤子改用 `before_io`、`after_io`、`on_success_io` 和 `on_failure_io`。對應的型別化完成鉤子接收 `Event<TaskResult>`。 [任務鉤子](../digging-deeper/scheduling.md#task-hooks)
 
+手動建立的酬載從 `schedule.job(payload, queue, connection)` 遷移到 `schedule.job_payload(payload, queue, connection)`。型別化任務用 `schedule.job(job)`，需要覆寫路由時鏈式呼叫 `on_queue` 或 `on_connection`。
+
 部署前，將 `APP_URL` 設定為公開 URL。預設主機原則接受該 URL 的主機及其子網域。應用程式服務於其他網域時，請設定 `trust_hosts`，並透過 HTTP 驗證反向代理及健康檢查使用的主機名稱。 [可信主機](../the-basics/requests.md#configuring-trusted-hosts)
 
 應用程式骨架在 `app/models/user.rs` 中將 `User.id` 宣告為 `u64`。採用該模型時，參照其主鍵的 Rust 參數與欄位也使用 `u64`。自訂輸入提供的有號值應先透過 `u64::try_from` 轉換，再用作使用者 ID。

@@ -448,7 +448,7 @@ fn routes() -> Result<(), ConsoleError> {
                     Box::pin(async { Err(ConsoleError::new("scheduled callback error")) })
                 })
                 .name("failing callback");
-            schedule.job(
+            schedule.job_payload(
                 Payload::new("fixture.job", json!({"id":1})).unwrap(),
                 Some("scheduled"),
                 Some("sync"),
