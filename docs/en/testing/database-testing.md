@@ -379,6 +379,10 @@ Create test records with the model’s factory before issuing requests or checki
 
 ## Database assertions
 
+Import `openrust::testing::prelude::*` to use `InteractsWithDatabase` on an `Application` in a test. Await `app.assert_database_has("items", json!({"name": "fixture", "description": null}))` to check row values in the active test transaction. Chain `.connection("reports")` before awaiting to select a named connection. These assertions read from the write connection and report the call site on failure. Model assertions select the model's connection and check its primary key, including soft-deleted rows.
+
+### Database assertions on a fixture
+
 Use `assert_database_has` and `assert_database_missing` to check row values, including nulls. Use `assert_database_count` to check the row count and `assert_database_empty` to require zero rows. The corresponding `On` methods accept an optional connection name.
 
 ```rust

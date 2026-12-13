@@ -52,7 +52,7 @@ LR-01 的 `Application::into_router()` 已通过自建 Axum 监听器、并发�
 
 LR-01 的 `Application::providers().names()` 和 Builder 闭包注册已通过包发现、延迟 Provider、HTTP、Artisan 和三语验收。闭包入口采用 `with_providers_config`。Inertia 条件编译冲突已通过默认和启用组合的定向复验，最终平台组合待验。 [Provider 清单验收](audits/06-04/lr-04-workflows.md#应用-provider-清单) · [Builder 注册验收](audits/06-04/lr-04-workflows.md#builder-闭包注册-provider) · [Inertia 骨架静态检查](audits/00-02/lr-01-macos-skeleton.md#inertia-骨架静态检查)
 
-测试 Prelude 的 `MakesConsoleRequests` 已接入实际 Artisan。后续核对交互提示、信号脚本和数据库测试 trait。 [测试 Prelude 的 Artisan 调用](audits/00-02/lr-01-macos-skeleton.md#测试-prelude-的-artisan-调用)
+测试 Prelude 的 `MakesConsoleRequests` 已接入实际 Artisan，`InteractsWithDatabase` 提供应用级数据库断言。后续核对交互提示与信号脚本。 [测试 Prelude 的 Artisan 调用](audits/00-02/lr-01-macos-skeleton.md#测试-prelude-的-artisan-调用) · [数据库断言验收](audits/00-02/lr-01-macos-skeleton.md#测试-prelude-的数据库断言)
 
 - [ ] **Prelude**。原生 `data!`、`View::with_data` 已通过 HTTP 及三语验收，ModelList 和 Job 导入专项通过 SQLite 与同步任务验收。任意 Serialize 的整组视图数据、data 宏混合输入及渲染期错误通过 HTTP，固定上游双参数视图函数已迁移并通过框架消费者。DatabaseRules 导入及构造器迁移已通过 HTTP，其他剩余契约继续核对。Unique::ignore 单参数及数据库规则公开类型已通过 HTTP 验收。数据库验证 filter 接收 IntoCondition，已通过 HTTP。 [Prelude 验收](audits/00-02/lr-01-macos-skeleton.md#lr-01-prelude-原生视图数据) [验证验收](audits/00-02/lr-02-validation.md#类型化模型列的数据库规则)
 

@@ -46,6 +46,7 @@ pub use app::{ResponseCaptureOptions, TestApp};
 pub use assertable_json::AssertableJson;
 pub use command::{MakesConsoleRequests, TestCommand};
 pub use database::RefreshDatabaseOptions;
+pub use database_assertions::{DatabaseAssertion, InteractsWithDatabase};
 pub use database_migrations::DatabaseMigrationsOptions;
 pub use database_truncation::{DatabaseTruncationOptions, DatabaseTruncationTables};
 pub use facade_spy::{FacadeSpy, ReceivedCalls};
@@ -128,8 +129,8 @@ pub use parallel::{
 /// 应用测试常用的类型与宏。
 pub mod prelude {
     pub use super::{
-        MakesConsoleRequests, MakesHttpRequests, RunsJobs, RunsWorkflows, TestApp, TestCommand,
-        TestRequest, TestResponse,
+        InteractsWithDatabase, MakesConsoleRequests, MakesHttpRequests, RunsJobs, RunsWorkflows,
+        TestApp, TestCommand, TestRequest, TestResponse,
     };
     pub use crate::prelude::*;
     pub use crate::queue::Job as _;

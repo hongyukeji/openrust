@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-14，测试 Prelude 提供 `Application` 数据库断言和具名写连接选择，复用现有测试事务。Artisan 交互提示与信号继续核对。 [数据库断言验收](audits/00-02/lr-01-macos-skeleton.md#测试-prelude-的数据库断言)
+
 2026-12-14，测试 Prelude 导入 `MakesConsoleRequests`，支持从应用调用实际 Artisan，捕获退出状态和输出。后续核对交互测试入口与数据库测试 trait。 [测试 Prelude 的 Artisan 调用](audits/00-02/lr-01-macos-skeleton.md#测试-prelude-的-artisan-调用)
 
 2026-12-14，`Application::encrypter()` 返回可区分密钥配置与服务解析失败的 `KeyError`，三语升级指南说明 Rust 调用迁移和 Base64 规则。下一步核对启动前访问与实际配置选择。 [加密密钥配置错误](audits/00-02/lr-01-macos-skeleton.md#加密密钥配置错误)

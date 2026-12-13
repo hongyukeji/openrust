@@ -313,6 +313,8 @@ async fn configured_and_explicit_seeders_share_the_http_test_transaction() {
     assert!(!root.path().join("existing.sqlite").exists());
     assert!(app.seed(|| insert_record(10)).await.is_err());
     __with_application(app, "seed", async |app| {
+        use openrust::testing::prelude::InteractsWithDatabase;
+
         assert!(
             app.container()
                 .make::<Seeded>()
@@ -324,7 +326,14 @@ async fn configured_and_explicit_seeders_share_the_http_test_transaction() {
             .await
             .assert_ok()
             .assert_json_exact(2);
-        app.seed(|| insert_record(10)).await.unwrap();
+        InteractsWithDatabase::seed(&app, || insert_record(10)).await;
+        let record = SeedRecord::query()
+            .unwrap()
+            .find(10_i64)
+            .await
+            .unwrap()
+            .unwrap();
+        app.assert_model_exists(&record).await;
         MakesHttpRequests::get(&app, "/records")
             .await
             .assert_ok()
@@ -339,6 +348,11 @@ async fn configured_and_explicit_seeders_share_the_http_test_transaction() {
             .await
             .unwrap_err();
         assert!(error.to_string().contains("只能访问当前测试事务"));
+        connection(&app)
+            .statement("DELETE FROM test_records WHERE id = 10", &[])
+            .await
+            .unwrap();
+        app.assert_model_missing(&record).await;
     })
     .await;
     assert_eq!(
@@ -1163,7 +1177,12 @@ impl Migration for PackageRecords {
         Box::pin(async {
             context
                 .statement(
-                    "CREATE TABLE package_test_records (id INTEGER PRIMARY KEY)",
+                    "CREATE TABLE package_test_records (
+                        id INTEGER PRIMARY KEY,
+                        enabled BOOLEAN,
+                        total DECIMAL(12, 2),
+                        metadata TEXT
+                    )",
                     &[],
                 )
                 .await?;
@@ -1251,6 +1270,9 @@ async fn refresh_waits_for_provider_boot_migrations_before_baseline_seeding() {
         };
         let app = package_application(root.path(), url);
         __with_application(app, "boot_registered_migrations", async |app| {
+            use futures_util::FutureExt as _;
+            use openrust::testing::prelude::InteractsWithDatabase as _;
+
             let connection = connection(&app);
             assert_eq!(connection.get_driver_name(), expected_driver);
             assert_eq!(
@@ -1265,10 +1287,50 @@ async fn refresh_waits_for_provider_boot_migrations_before_baseline_seeding() {
                 .await
                 .assert_ok()
                 .assert_json_exact(1);
+            app.assert_database_count("package_test_records", 1).await;
+            app.assert_database_has("package_test_records", json!({"id": 1, "total": null}))
+                .await;
             connection
-                .statement("INSERT INTO package_test_records (id) VALUES (2)", &[])
+                .statement(
+                    "INSERT INTO package_test_records (id, enabled, total, metadata)
+                        VALUES (2, TRUE, 12.50, '{\"tags\":[\"new\"]}')",
+                    &[],
+                )
                 .await
                 .unwrap();
+            app.assert_database_has(
+                "package_test_records",
+                json!({"id": 2, "enabled": true, "total": 12.5, "metadata": {"tags": ["new"]}}),
+            )
+            .connection(connection.get_name())
+            .await;
+            app.assert_database_missing("package_test_records", json!({"id": 2, "enabled": false}))
+                .await;
+            let failed = std::panic::AssertUnwindSafe(async {
+                app.assert_database_has("package_test_records", json!({"id": 2, "total": 12.51}))
+                    .await
+            })
+            .catch_unwind()
+            .await
+            .unwrap_err();
+            let message = failed.downcast_ref::<String>().unwrap();
+            assert!(message.contains("12.5") && message.contains("最接近的行"));
+            let unknown_column = std::panic::AssertUnwindSafe(async {
+                app.assert_database_missing(
+                    "package_test_records",
+                    json!({"absent_column": "absent_column"}),
+                )
+                .await;
+            })
+            .catch_unwind()
+            .await
+            .unwrap_err();
+            assert!(
+                unknown_column
+                    .downcast_ref::<String>()
+                    .unwrap()
+                    .contains("读取失败")
+            );
             MakesHttpRequests::get(&app, "/package/records")
                 .await
                 .assert_ok()

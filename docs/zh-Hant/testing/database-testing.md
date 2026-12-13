@@ -379,6 +379,10 @@ async fn run_test(
 
 ## 資料庫斷言
 
+在測試中匯入 `openrust::testing::prelude::*`，即可在 `Application` 上使用 `InteractsWithDatabase`。等待 `app.assert_database_has("items", json!({"name": "fixture", "description": null}))`，在目前的測試交易中檢查資料列的值。在等待前鏈式呼叫 `.connection("reports")` 可選用具名連線。斷言從寫入連線讀取，失敗時回報呼叫位置。模型斷言使用模型的連線及主鍵，包含已軟刪除的紀錄。
+
+### 測試夾具上的資料庫斷言
+
 用 `assert_database_has` 和 `assert_database_missing` 檢查資料列的值，支援空值。用 `assert_database_count` 核對資料列數，用 `assert_database_empty` 檢查空資料表。對應的 `On` 方法接受選填的連線名稱。
 
 ```rust
