@@ -49,6 +49,10 @@ pub struct MorphTo<T> {
     loaded: bool,
 }
 
+// 安全性：唯一携带泛型的字段是 Box<T>。直接约束 T，避免重复展开关系的存储类型。
+unsafe impl<T: Send> Send for MorphTo<T> {}
+unsafe impl<T: Sync> Sync for MorphTo<T> {}
+
 #[doc(hidden)]
 pub trait MorphSlot: Sized + Send + Sync + 'static {
     fn __value(target: Option<&MorphTarget>) -> Option<Self>;

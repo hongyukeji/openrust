@@ -38,7 +38,7 @@
 | [`16374f69`](https://github.com/laravel/rust-framework/commit/16374f69e781737d006cb83742766855ccb07669) | Copy request body chunks as they arrive so a body sent a byte at a time holds only its own bytes. (#619) | HTTP 和缓冲区生命周期已验收 | [请求正文分块缓冲](#请求正文分块缓冲)。 |
 | [`3d7640d1`](https://github.com/laravel/rust-framework/commit/3d7640d162a0815e9d68db28e3555bea60f7635c) | Update multer to 4.0.0-rc.1 so a slowly sent multipart body is scanned once. (#616) | WSL2 定向已验收 | [multipart 流式边界](#multipart-流式边界)。 |
 | [`c2e5fa1b`](https://github.com/laravel/rust-framework/commit/c2e5fa1b3c706b6a1a846fe9e40a5f541ee3737f) | Walk JSON input with one path buffer so a long key no longer makes TrimStrings and ConvertEmptyStringsToNull quadratic. (#638) | WSL2 定向已验收 | [JSON 转换路径和路由预算](#json-转换路径和路由预算)。 |
-| [`8a64edbd`](https://github.com/laravel/rust-framework/commit/8a64edbd68605a60de031522f34c0ac6fd6a102e) | Implement Send and Sync for relation fields so proving a model Send no longer walks every model its relations reach. (#688) | 单条和集合关系已验收 | [循环模型关系的 Send 和 Sync](#循环模型关系的-send-和-sync)。多态所属字段的深层图编译对照继续开放。 |
+| [`8a64edbd`](https://github.com/laravel/rust-framework/commit/8a64edbd68605a60de031522f34c0ac6fd6a102e) | Implement Send and Sync for relation fields so proving a model Send no longer walks every model its relations reach. (#688) | Rust 1.95 定向已验收 | [单条和集合字段](#循环模型关系的-send-和-sync)及[多态所属字段](#循环多态所属字段)均通过实际消费者验收。 |
 | [`7e1ad76a`](https://github.com/laravel/rust-framework/commit/7e1ad76a9cefbfe39f0fade31560c33253ab5c1b) | Release 0.1.6 | 待核对 |  |
 | [`5f884f0f`](https://github.com/laravel/rust-framework/commit/5f884f0f7664235008e75046fc16d2a8eb98cd33) | Make typed input decoding about 6x faster (#743) | 路径复用已验收 | [类型化请求的密码路径复用](#类型化请求的密码路径复用)记录 OpenRust 的对应实现和剩余测量。 |
 | [`bafec364`](https://github.com/laravel/rust-framework/commit/bafec36470de8f2823bf9988886192edff41d09b) | Sort a list sent as an object keyed by index once per decode instead of once per reading. (#704) | WSL2 定向已验收 | [JSON 数字键列表与排序复用](#json-数字键列表与排序复用)。 |
@@ -1552,6 +1552,12 @@ Windows Git 以 `core.autocrlf=true` 实际检出五个文件，逐字节验证�
 WSL2 Linux x86_64、Rust 1.95.0，二十个模型形成含单条和集合字段的循环关系。以相同的 96 级递归限制执行 `cargo check --locked --offline -p openrust-framework --test model_relation_cycles`，基点复现 E0275，候选通过。最终测试使用默认递归限制执行 `cargo test --locked --offline -p openrust-framework --test model_relation_cycles --test database_typed_eager --no-run` 后运行用例。循环模型一项、SQLite 两项、Docker PostgreSQL 18.7 两项和 MySQL 8.4.13 一项通过，覆盖预加载、实际 HTTP 和独立 Artisan。三语指南完成站点构建与两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-relation-cycles-v030-`。
 
 实现及验收提交 `0bfcadc8a3264c3bf4d47ee655927afc4811ecfa` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### 循环多态所属字段
+
+以 OpenRust `11797486db767a09638c3c394b7523eb84afc1e0` 为基点。上游直接用多态值的约束推导字段的线程安全。OpenRust 直接在 `MorphTo<T>` 上使用与原结构推导等价的独立 `T: Send` 和 `T: Sync` 约束，减少嵌套存储的递归展开。声明宏中的 `#[morph]` 同时验证生成变量的作用域。 [固定上游改动](https://github.com/laravel/rust-framework/commit/8a64edbd68605a60de031522f34c0ac6fd6a102e)
+
+WSL2 Linux x86_64、Rust 1.95.0。含十六个模型的环同时使用必填及可选 `MorphTo`。构建守卫执行 `cargo check --locked --offline -p openrust-framework --test model_morph_cycles`，基点出现 E0275 以及宏局部变量解析错误，候选通过。执行 `cargo test --locked --offline -p openrust-framework --test model_morph_cycles --test database_typed_eager --no-run` 后，循环模型一项、SQLite 两项、Docker PostgreSQL 18.7 两项和 MySQL 8.4.13 一项通过，覆盖真实 HTTP 和独立 Artisan。三语关系指南通过站点构建及两种前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/model-morph-cycles-v030-`。
 
 ### 分检出的 Cargo 构建目录
 

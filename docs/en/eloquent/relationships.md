@@ -2,7 +2,7 @@
 
 ## Defining Relationships
 
-`#[model]` supports cyclic declarations such as an author with many posts and a post that belongs to its author. The declared single-row and collection relation fields carry their `Send` and `Sync` guarantees into async handlers and jobs.
+`#[model]` supports cyclic declarations such as an author with many posts and a post that belongs to its author. The declared single-row and collection relation fields carry their `Send` and `Sync` guarantees into async handlers and jobs. Required and optional `MorphTo` fields carry these guarantees when their value types implement the respective traits. You can also declare a `#[morph]` enum inside a `macro_rules!` expansion.
 
 Declare `HasOne`, `HasMany`, or `BelongsTo` with explicit keys. For example, `HasMany::<Author, Post>::new("id", "author_id")` joins an author's key to the post's foreign key. `BelongsTo::<Post, Author>::new("author_id", "id")` describes the inverse. Use `get_results` to fetch the relation for a single model.
 

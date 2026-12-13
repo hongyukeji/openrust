@@ -2,7 +2,7 @@
 
 ## 定義關聯
 
-`#[model]` 支援循環宣告，例如作者擁有多篇文章，文章又屬於該作者。宣告式單筆和集合關聯欄位實作 `Send` 與 `Sync`，可用於非同步處理常式和工作。
+`#[model]` 支援循環宣告，例如作者擁有多篇文章，文章又屬於該作者。宣告式單筆和集合關聯欄位實作 `Send` 與 `Sync`，可用於非同步處理常式和工作。必填和選填的 `MorphTo` 欄位在值型別滿足相應約束時也實作這兩個 trait。可在 `macro_rules!` 展開中宣告 `#[morph]` 列舉。
 
 用明確的鍵宣告 `HasOne`、`HasMany` 或 `BelongsTo`。例如 `HasMany::<Author, Post>::new("id", "author_id")` 將作者主鍵與文章外鍵關聯，`BelongsTo::<Post, Author>::new("author_id", "id")` 描述反向關聯。用 `get_results` 查詢單一模型的關聯結果。
 

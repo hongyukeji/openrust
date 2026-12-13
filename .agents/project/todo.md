@@ -238,7 +238,7 @@ URL 域名空标签已通过真实 HTTP、经典规则及字符串助手回归�
 
 ### 3. LR-03 数据库、模型、Redis 与搜索
 
-声明式单条和集合字段已通过 Rust 1.95 的循环图回归及三库消费者验收。继续核对多态所属字段的深层图。 [循环关系验收](audits/laravel-rust-v030-delta.md#循环模型关系的-send-和-sync)
+声明式单条、集合以及必填和可选多态所属字段已通过 Rust 1.95 的循环图回归及三库消费者验收。 [循环关系验收](audits/laravel-rust-v030-delta.md#循环模型关系的-send-和-sync) · [多态循环验收](audits/laravel-rust-v030-delta.md#循环多态所属字段)
 
 直接子关系、连接表存在投影及 `load_exists`、`load_min`、`load_max` 的相关子查询已通过三库、HTTP、独立 Artisan 和三语文档验收。 [关系聚合验收](audits/laravel-rust-v030-delta.md#连接表存在投影和独立加载)
 

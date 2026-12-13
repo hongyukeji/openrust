@@ -1,4 +1,4 @@
-use proc_macro2::TokenStream;
+use proc_macro2::{Ident, Span, TokenStream};
 use quote::{quote, quote_spanned};
 use syn::{Error, Fields, ItemEnum, Result, spanned::Spanned};
 
@@ -29,6 +29,11 @@ pub(super) fn expand(item: ItemEnum) -> Result<TokenStream> {
     let vis = &item.vis;
     let framework = quote!(::openrust::database::eloquent);
     let model = quote!(::openrust::model);
+    let target = Ident::new("target", Span::mixed_site());
+    let relation = Ident::new("relation", Span::mixed_site());
+    let morph = Ident::new("morph", Span::mixed_site());
+    let key = Ident::new("key", Span::mixed_site());
+    let caller = Ident::new("caller", Span::mixed_site());
     let aliases: Vec<_> = variants
         .iter()
         .map(|(_, ty)| quote_spanned!(ty.span()=> <#ty as #framework::MorphModel>::__MORPH_NAME))
@@ -44,20 +49,20 @@ pub(super) fn expand(item: ItemEnum) -> Result<TokenStream> {
     });
     let loaded = variants.iter().map(|(variant, ty)| {
         quote_spanned! {ty.span()=>
-            if target.alias() == <#ty as #framework::MorphModel>::__MORPH_NAME {
-                return target.downcast_ref::<#ty>().cloned().map(Self::#variant);
+            if #target.alias() == <#ty as #framework::MorphModel>::__MORPH_NAME {
+                return #target.downcast_ref::<#ty>().cloned().map(Self::#variant);
             }
         }
     });
     let assignments = variants.iter().map(|(variant, ty)| {
         quote_spanned! {ty.span()=>
-            Self::#variant(model) => relation.__assignment(<#ty as #framework::MorphModel>::__MORPH_NAME, model),
+            Self::#variant(model) => #relation.__assignment(<#ty as #framework::MorphModel>::__MORPH_NAME, model),
         }
     });
     let searches = variants.iter().map(|(variant, ty)| {
         quote_spanned! {ty.span()=>
-            if morph.is::<#ty>() {
-                return #framework::__find_morph::<#ty>(key, caller).await.map(|model| model.map(Self::#variant));
+            if #morph.is::<#ty>() {
+                return #framework::__find_morph::<#ty>(#key, #caller).await.map(|model| model.map(Self::#variant));
             }
         }
     });
@@ -116,12 +121,12 @@ pub(super) fn expand(item: ItemEnum) -> Result<TokenStream> {
                 relation.__declared() #(#targets)*
             }
 
-            fn __from_target(target: &#framework::relations::MorphTarget) -> ::core::option::Option<Self> {
+            fn __from_target(#target: &#framework::relations::MorphTarget) -> ::core::option::Option<Self> {
                 #(#loaded)*
                 ::core::option::Option::None
             }
 
-            fn __assignment<M: #model::Model>(&self, relation: &#framework::relations::MorphTo<M>) -> ::openrust::database::DatabaseResult<#framework::relations::MorphAssignment> {
+            fn __assignment<M: #model::Model>(&self, #relation: &#framework::relations::MorphTo<M>) -> ::openrust::database::DatabaseResult<#framework::relations::MorphAssignment> {
                 match self { #(#assignments)* }
             }
         }
@@ -140,10 +145,10 @@ pub(super) fn expand(item: ItemEnum) -> Result<TokenStream> {
             /// 查询别名及主键指向的模型。
             #[track_caller]
             #vis fn find(
-                morph: #model::MorphType<Self>,
-                key: <Self as #model::Morph>::Key,
+                #morph: #model::MorphType<Self>,
+                #key: <Self as #model::Morph>::Key,
             ) -> impl ::core::future::Future<Output = ::openrust::database::DatabaseResult<Option<Self>>> + Send {
-                let caller = ::core::panic::Location::caller();
+                let #caller = ::core::panic::Location::caller();
                 async move {
                     #(#searches)*
                     unreachable!("多态类型只能包含枚举声明的别名")

@@ -2,7 +2,7 @@
 
 ## 定义关系
 
-`#[model]` 支持循环声明，例如作者拥有多篇文章，文章又属于该作者。声明式单条和集合关系字段实现 `Send` 与 `Sync`，可在异步处理器和任务中使用。
+`#[model]` 支持循环声明，例如作者拥有多篇文章，文章又属于该作者。声明式单条和集合关系字段实现 `Send` 与 `Sync`，可在异步处理器和任务中使用。必填和可选 `MorphTo` 字段在值类型满足相应约束时也实现这两个 trait。可在 `macro_rules!` 展开中声明 `#[morph]` 枚举。
 
 用显式键声明 `HasOne`、`HasMany` 或 `BelongsTo`。例如 `HasMany::<Author, Post>::new("id", "author_id")` 将作者的主键与文章的外键关联，`BelongsTo::<Post, Author>::new("author_id", "id")` 描述反向关系。用 `get_results` 查询单个模型的关联结果。
 
