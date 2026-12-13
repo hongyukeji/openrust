@@ -2,7 +2,7 @@
 
 use crate::contracts::config::Repository;
 
-pub use crate::console::scheduling::{Schedule, Weekday};
+pub use crate::console::scheduling::{Schedule, TaskInfo, TaskOutput, TaskResult, Weekday};
 #[doc(hidden)]
 pub use inventory as __inventory;
 pub use openrust_routing_macros::schedule_tasks as tasks;

@@ -13,9 +13,13 @@ use serde_json::{Map, Value};
 
 use crate::{
     console::{ConsoleError, ConsoleFuture, Output},
+    container::{CallbackResult, Container, TypedCallback},
+    event::{Event as TypedEvent, Listener},
     foundation::Application,
     queue::{DispatchOptions, Payload},
 };
+
+use super::TaskResult;
 
 /// 将调度重叠锁的租期转换为精确时长。
 pub trait IntoOverlapDuration {
@@ -47,6 +51,42 @@ pub(super) fn overlap_duration(
 pub(super) type Callback = dyn for<'a> Fn(&'a Application, &'a mut Output) -> ConsoleFuture<'a, Result<(), ConsoleError>>
     + Send
     + Sync;
+pub(super) type CompletionHook =
+    dyn Fn(TypedEvent<TaskResult>) -> ConsoleFuture<'static, crate::Result<()>> + Send + Sync;
+pub(super) type DependencyCheck = fn(&Container) -> Option<&'static str>;
+
+pub(super) fn console_error(error: crate::Error) -> ConsoleError {
+    let source: Box<dyn std::error::Error + Send + Sync> = error.into();
+    ConsoleError(crate::console::ConsoleFailure::Source(source.into()))
+}
+
+pub(super) fn box_callback<H, Args>(callback: H) -> Arc<Callback>
+where
+    H: TypedCallback<Args>,
+    H::Output: CallbackResult,
+{
+    let callback = Arc::new(callback);
+    Arc::new(move |_, _| {
+        let callback = callback.clone();
+        Box::pin(async move {
+            callback
+                .call()
+                .await
+                .and_then(CallbackResult::into_result)
+                .map_err(console_error)
+        })
+    })
+}
+
+pub(super) fn box_listener<H: Listener<TaskResult, Args>, Args>(
+    listener: H,
+) -> Arc<CompletionHook> {
+    let listener = Arc::new(listener);
+    Arc::new(move |event| {
+        let listener = listener.clone();
+        Box::pin(async move { listener.call(event).await })
+    })
+}
 type OutputHook = dyn for<'a> Fn(
         &'a Application,
         &'a mut Output,
@@ -61,6 +101,7 @@ enum AfterHook {
         only_if_output: bool,
     },
     Plain(Arc<Callback>),
+    Typed(Arc<CompletionHook>),
     WithOutput {
         callback: Arc<OutputHook>,
         only_if_output: bool,
@@ -117,7 +158,7 @@ pub struct Event {
     pub(super) environments: Vec<String>,
     windows: Vec<TimeWindow>,
     pub(super) invalid_configuration: Option<ConsoleError>,
-    pub(super) missing_dependency: Option<fn(&crate::container::Container) -> Option<&'static str>>,
+    pub(super) dependency_checks: Vec<DependencyCheck>,
     filters: Vec<Box<Condition>>,
     attributes: Map<String, Value>,
     before_hooks: Vec<Arc<Callback>>,
@@ -143,7 +184,7 @@ impl Event {
             environments: Vec::new(),
             windows: Vec::new(),
             invalid_configuration: None,
-            missing_dependency: None,
+            dependency_checks: Vec::new(),
             filters: Vec::new(),
             attributes: Map::new(),
             before_hooks: Vec::new(),
@@ -153,7 +194,31 @@ impl Event {
         }
     }
 
-    pub fn before(
+    pub fn before<H, Args>(&mut self, hook: H) -> &mut Self
+    where
+        H: TypedCallback<Args>,
+        H::Output: CallbackResult,
+    {
+        self.add_typed_before(box_callback(hook), H::missing_dependency);
+        self
+    }
+
+    pub fn after<H: Listener<TaskResult, Args>, Args>(&mut self, hook: H) -> &mut Self {
+        self.add_completion(HookKind::After, box_listener(hook));
+        self
+    }
+
+    pub fn on_success<H: Listener<TaskResult, Args>, Args>(&mut self, hook: H) -> &mut Self {
+        self.add_completion(HookKind::Success, box_listener(hook));
+        self
+    }
+
+    pub fn on_failure<H: Listener<TaskResult, Args>, Args>(&mut self, hook: H) -> &mut Self {
+        self.add_completion(HookKind::Failure, box_listener(hook));
+        self
+    }
+
+    pub fn before_io(
         &mut self,
         hook: impl for<'a> Fn(
             &'a Application,
@@ -167,7 +232,7 @@ impl Event {
         self
     }
 
-    pub fn after(
+    pub fn after_io(
         &mut self,
         hook: impl for<'a> Fn(
             &'a Application,
@@ -191,10 +256,10 @@ impl Event {
         + Sync
         + 'static,
     ) -> &mut Self {
-        self.after(hook)
+        self.after_io(hook)
     }
 
-    pub fn on_success(
+    pub fn on_success_io(
         &mut self,
         hook: impl for<'a> Fn(
             &'a Application,
@@ -208,7 +273,7 @@ impl Event {
         self
     }
 
-    pub fn on_failure(
+    pub fn on_failure_io(
         &mut self,
         hook: impl for<'a> Fn(
             &'a Application,
@@ -229,6 +294,21 @@ impl Event {
         }
     }
 
+    pub(super) fn add_typed_before(&mut self, hook: Arc<Callback>, check: DependencyCheck) {
+        self.before_hooks.push(hook);
+        self.dependency_checks.push(check);
+    }
+
+    pub(super) fn add_completion(&mut self, kind: HookKind, hook: Arc<CompletionHook>) {
+        self.after_hooks.push((kind, AfterHook::Typed(hook)));
+    }
+
+    pub(super) fn has_completion_hooks(&self) -> bool {
+        self.after_hooks
+            .iter()
+            .any(|(_, hook)| matches!(hook, AfterHook::Typed(_)))
+    }
+
     pub(super) async fn call_before_hooks(
         &self,
         app: &Application,
@@ -244,11 +324,15 @@ impl Event {
         &self,
         app: &Application,
         output: &mut Output,
-        succeeded: bool,
+        result: &TypedEvent<TaskResult>,
+        run_legacy: bool,
         captured: &[u8],
         recorded_timezone: Option<&TimeZone>,
         scheduler_command: &'static str,
     ) -> Result<(), ConsoleError> {
+        let succeeded = result.succeeded();
+        let mut legacy_failure = Ok(());
+        let mut typed_failure = Ok(());
         for (kind, hook) in &self.after_hooks {
             let applies = match kind {
                 HookKind::Before => unreachable!("before hooks are stored separately"),
@@ -258,28 +342,58 @@ impl Event {
             };
             if applies {
                 match hook {
-                    AfterHook::Plain(hook) => hook(app, output).await?,
+                    AfterHook::Typed(hook) => {
+                        let attempt = crate::errors::panic::catch(false, async {
+                            hook(result.clone()).await
+                        })
+                        .await;
+                        let error = match attempt {
+                            Ok(Ok(())) => continue,
+                            Ok(Err(error)) => error,
+                            Err(panic) => panic.into_error(),
+                        };
+                        let error = console_error(error);
+                        if typed_failure.is_ok() && succeeded {
+                            typed_failure = Err(error);
+                        } else {
+                            let _ = app.report(&error).await;
+                        }
+                    }
+                    AfterHook::Plain(hook) if run_legacy && legacy_failure.is_ok() => {
+                        legacy_failure = hook(app, output).await;
+                    }
                     AfterHook::WithOutput {
                         callback,
                         only_if_output,
-                    } if !only_if_output || !captured.is_empty() => {
-                        callback(app, output, captured).await?;
+                    } if run_legacy
+                        && legacy_failure.is_ok()
+                        && (!only_if_output || !captured.is_empty()) =>
+                    {
+                        legacy_failure = callback(app, output, captured).await;
                     }
                     AfterHook::Email {
                         recipients,
                         only_if_output,
-                    } if !only_if_output || !captured.is_empty() => {
+                    } if run_legacy
+                        && legacy_failure.is_ok()
+                        && (!only_if_output || !captured.is_empty()) =>
+                    {
                         let subject = self.description.clone().unwrap_or_else(|| {
                             format!(
                                 "Scheduled Job Output For [{}]",
                                 self.get_summary_for_display()
                             )
                         });
-                        super::task_output::email(recipients, subject, captured).await?;
+                        legacy_failure =
+                            super::task_output::email(recipients, subject, captured).await;
                     }
-                    AfterHook::Email { .. } | AfterHook::WithOutput { .. } => {}
+                    _ => {}
                 }
             }
+        }
+        legacy_failure?;
+        if !run_legacy {
+            return typed_failure;
         }
         use crate::{
             contracts::{events::Dispatcher as _, foundation::Application as _},
@@ -319,7 +433,7 @@ impl Event {
             .dispatch(completed.clone(), &mut context)
             .await
             .map_err(super::error)?;
-        Ok(())
+        typed_failure
     }
 
     /// 为 Unix 命令配置运行用户。回调和作业保留此属性用于报告。

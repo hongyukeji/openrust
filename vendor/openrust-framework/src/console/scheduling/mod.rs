@@ -13,6 +13,7 @@ mod schedule_run_command;
 mod scheduling_mutex;
 mod task_output;
 mod task_process;
+mod task_result;
 
 pub use crate::time::Weekday;
 pub use cache_event_mutex::CacheEventMutex;
@@ -24,6 +25,7 @@ pub use schedule::{Schedule, ScheduleFacade};
 pub use schedule_run_command::ScheduleRunCommand;
 pub(crate) use schedule_run_command::register;
 pub use scheduling_mutex::SchedulingMutex;
+pub use task_result::{TaskInfo, TaskOutput, TaskResult};
 
 fn error(error: impl std::fmt::Display) -> crate::console::ConsoleError {
     crate::console::ConsoleError::new(error.to_string())

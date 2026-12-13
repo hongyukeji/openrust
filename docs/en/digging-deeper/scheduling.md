@@ -175,17 +175,26 @@ Use `emailOutputTo(["ops@example.com"])` to send nonempty output after a run. `e
 
 ## Task hooks {#task-hooks}
 
-Attach a hook to a task or a schedule group. In this example, `hook` creates an asynchronous callback that receives the application and console output.
+Attach `before`, `after`, `on_success`, and `on_failure` to a task or a schedule group. `before` takes an async callback with optional `Inject<T>` and `Section<T>` arguments. Completion hooks take `Event<TaskResult>` first, followed by any injected services or configuration sections.
 
 ```rust
+use openrust::{event::Event, schedule::TaskResult};
+
 schedule
-    .command("fixture:hello", [])
-    .name("hook-success")
-    .before(hook("task-before"))
-    .then(hook("task-then"));
+    .command("inspire", [])
+    .send_output_to("storage/logs/quote.log")
+    .after(|result: Event<TaskResult>| async move {
+        if let Some(output) = &result.output {
+            let text = output.text().await?;
+            assert!(!text.is_empty());
+        }
+        Ok(())
+    });
 ```
 
-The scheduler runs `before` hooks before the task. `after` and `then` are aliases. `on_success` and `on_failure` run when the task completes with the corresponding result. After hooks run in registration order. Nested groups inherit the outer hooks and add their own. A failing hook is reported through the application exception handler.
+An error from `before` prevents the task from running. The scheduler still calls typed completion hooks selected by the task outcome. They run in registration order and each sees the original result, even if an earlier completion hook failed. `TaskResult` exposes `succeeded()`, `exit_code`, `error`, `duration`, and the configured output file with `path()`, `text()`, `bytes()`, and `stream()`. Nested groups inherit the outer hooks.
+
+Use `before_io`, `after_io`, `on_success_io`, and `on_failure_io` for callbacks taking `&Application` and `&mut Output`. `then` is an alias for `after_io`.
 
 Use `then_with_output`, `on_success_with_output`, or `on_failure_with_output` for a hook that receives captured bytes as its third argument. Pass `true` as the second argument to skip empty output. An explicit output file supplies its full contents, including earlier runs in append mode.
 

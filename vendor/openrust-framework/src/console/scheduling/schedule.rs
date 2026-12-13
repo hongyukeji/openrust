@@ -3,16 +3,17 @@ use std::{cell::RefCell, ffi::OsString, sync::Arc, time::SystemTime};
 use crate::{
     console::{ConsoleError, ConsoleFuture, Output},
     container::{CallbackResult, Container, TypedCallback},
+    event::Listener,
     foundation::Application,
     queue::{DispatchOptions, Payload},
     support::frozen_utc_now,
 };
 
 use super::{
-    CallbackEvent, Event, IntoOverlapDuration,
+    CallbackEvent, Event, IntoOverlapDuration, TaskResult,
     event::{
-        Action, Callback, HookKind, overlap_duration, parse_cron, parse_window_time,
-        repeat_interval,
+        Action, Callback, HookKind, box_callback, box_listener, overlap_duration, parse_cron,
+        parse_window_time, repeat_interval,
     },
     pending_event_attributes::PendingEventAttributes,
 };
@@ -95,22 +96,13 @@ impl Schedule {
         H: TypedCallback<Args>,
         H::Output: CallbackResult,
     {
-        let callback = Arc::new(callback);
-        let event = self.call_with_output(move |_, _| {
-            let callback = Arc::clone(&callback);
-            Box::pin(async move {
-                let result = callback.call().await.and_then(CallbackResult::into_result);
-                result.map_err(|source| {
-                    let source: Box<dyn std::error::Error + Send + Sync> = source.into();
-                    ConsoleError(crate::console::ConsoleFailure::Source(source.into()))
-                })
-            })
-        });
+        let callback = box_callback(callback);
+        let event = self.call_with_output(move |app, output| callback(app, output));
         let name = std::any::type_name::<H>();
         if event.description.is_none() && !name.ends_with("{{closure}}") {
             event.name(name);
         }
-        event.missing_dependency = Some(H::missing_dependency);
+        event.dependency_checks.push(H::missing_dependency);
         event
     }
 
@@ -206,7 +198,31 @@ impl Schedule {
         result
     }
 
-    pub fn before(
+    pub fn before<H, Args>(&mut self, hook: H) -> &mut Self
+    where
+        H: TypedCallback<Args>,
+        H::Output: CallbackResult,
+    {
+        let hook = box_callback(hook);
+        self.with_pending(move |event| event.add_typed_before(hook.clone(), H::missing_dependency))
+    }
+
+    pub fn after<H: Listener<TaskResult, Args>, Args>(&mut self, hook: H) -> &mut Self {
+        let hook = box_listener(hook);
+        self.with_pending(move |event| event.add_completion(HookKind::After, hook.clone()))
+    }
+
+    pub fn on_success<H: Listener<TaskResult, Args>, Args>(&mut self, hook: H) -> &mut Self {
+        let hook = box_listener(hook);
+        self.with_pending(move |event| event.add_completion(HookKind::Success, hook.clone()))
+    }
+
+    pub fn on_failure<H: Listener<TaskResult, Args>, Args>(&mut self, hook: H) -> &mut Self {
+        let hook = box_listener(hook);
+        self.with_pending(move |event| event.add_completion(HookKind::Failure, hook.clone()))
+    }
+
+    pub fn before_io(
         &mut self,
         hook: impl for<'a> Fn(
             &'a Application,
@@ -219,7 +235,7 @@ impl Schedule {
         self.with_hook(HookKind::Before, Arc::new(hook))
     }
 
-    pub fn after(
+    pub fn after_io(
         &mut self,
         hook: impl for<'a> Fn(
             &'a Application,
@@ -242,10 +258,10 @@ impl Schedule {
         + Sync
         + 'static,
     ) -> &mut Self {
-        self.after(hook)
+        self.after_io(hook)
     }
 
-    pub fn on_success(
+    pub fn on_success_io(
         &mut self,
         hook: impl for<'a> Fn(
             &'a Application,
@@ -258,7 +274,7 @@ impl Schedule {
         self.with_hook(HookKind::Success, Arc::new(hook))
     }
 
-    pub fn on_failure(
+    pub fn on_failure_io(
         &mut self,
         hook: impl for<'a> Fn(
             &'a Application,
@@ -753,7 +769,7 @@ impl Schedule {
                 if let Some(error) = &event.invalid_configuration {
                     return Err(ConsoleError::new(error.to_string()));
                 }
-                if let Some(service) = event.missing_dependency.and_then(|required| required(container)) {
+                if let Some(service) = event.dependency_checks.iter().find_map(|required| required(container)) {
                     return Err(ConsoleError::new(format!(
                         "计划任务 {} 缺少已注册的服务 {service}",
                         event.get_summary_for_display(),

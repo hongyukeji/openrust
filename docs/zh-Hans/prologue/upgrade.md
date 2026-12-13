@@ -24,6 +24,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 已有接收应用和 Artisan 输出的 `schedule.call(|app, output| …)` 改用 `schedule.call_with_output(|app, output| …)`。使用类型化依赖注入的异步函数或闭包由 `schedule.call` 登记。 [任务调度](../digging-deeper/scheduling.md)
 
+已有接收应用和控制台输出的调度钩子改用 `before_io`、`after_io`、`on_success_io` 和 `on_failure_io`。对应的类型化完成钩子接收 `Event<TaskResult>`。 [任务钩子](../digging-deeper/scheduling.md#task-hooks)
+
 部署前，将 `APP_URL` 设置为公开 URL。默认主机策略接受该 URL 的主机及其子域。应用服务于其他域名时，请配置 `trust_hosts`，并通过 HTTP 验证反向代理和健康检查使用的主机名。 [可信主机](../the-basics/requests.md#configuring-trusted-hosts)
 
 应用骨架在 `app/models/user.rs` 中将 `User.id` 声明为 `u64`。采用该模型时，引用其主键的 Rust 参数和字段也使用 `u64`。自定义输入提供的有符号值应先通过 `u64::try_from` 转换，再用作用户 ID。

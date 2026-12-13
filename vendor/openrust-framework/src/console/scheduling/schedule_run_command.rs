@@ -38,9 +38,9 @@ use crate::{
 };
 
 use super::{
-    CacheEventMutex, CacheSchedulingMutex, Event, EventMutex, Schedule, SchedulingMutex,
-    cron_expression_timezone_converter, error,
-    event::Action,
+    CacheEventMutex, CacheSchedulingMutex, Event, EventMutex, Schedule, SchedulingMutex, TaskInfo,
+    TaskOutput, TaskResult, cron_expression_timezone_converter, error,
+    event::{Action, console_error},
     schedule_list_output::{ListedEvent, display_json, display_text},
     task_process,
 };
@@ -49,7 +49,93 @@ const PAUSED: &str = "illuminate:schedule:paused";
 
 enum TaskOutcome {
     Succeeded,
-    NonZeroExit(i32, ConsoleError),
+    NonZeroExit(Option<i32>, ConsoleError),
+}
+
+struct TaskCompletion {
+    outcome: Result<TaskOutcome, ConsoleError>,
+    captured: Vec<u8>,
+    run_legacy: bool,
+}
+
+impl TaskCompletion {
+    fn failed(error: ConsoleError) -> Self {
+        Self {
+            outcome: Err(error),
+            captured: Vec::new(),
+            run_legacy: false,
+        }
+    }
+}
+
+async fn complete_task(
+    app: &Application,
+    output: &mut Output,
+    event: &Event,
+    completion: TaskCompletion,
+    duration: Duration,
+    recorded_timezone: Option<&TimeZone>,
+    scheduler_command: &'static str,
+) -> Result<TaskOutcome, ConsoleError> {
+    let TaskCompletion {
+        outcome,
+        captured,
+        run_legacy,
+    } = completion;
+    if !run_legacy && !event.has_completion_hooks() {
+        return outcome;
+    }
+    let (exit_code, error) = match &outcome {
+        Ok(TaskOutcome::Succeeded) => (Some(0), None),
+        Ok(TaskOutcome::NonZeroExit(code, error)) => (*code, Some(error)),
+        Err(error) => (None, Some(error)),
+    };
+    let result = crate::event::Event::__new(Arc::new(TaskResult {
+        task: task_info(event),
+        exit_code,
+        error: error.map(|error| {
+            error
+                .source()
+                .and_then(crate::Error::from_boxed_ref)
+                .unwrap_or_else(|| crate::Error::from(error.clone()))
+        }),
+        duration: duration.into(),
+        output: event
+            .destination
+            .as_ref()
+            .map(|destination| TaskOutput(app.base_path().join(&destination.path))),
+    }));
+    event
+        .call_after_hooks(
+            app,
+            output,
+            &result,
+            run_legacy,
+            &captured,
+            recorded_timezone,
+            scheduler_command,
+        )
+        .await?;
+    outcome
+}
+
+fn task_info(event: &Event) -> TaskInfo {
+    let (command, arguments) = match &event.action {
+        Action::Command(args) | Action::Exec(args) => match args.split_first() {
+            Some((command, arguments)) => (Some(command.to_string_lossy().into_owned()), arguments),
+            None => (None, &[][..]),
+        },
+        _ => (None, &[][..]),
+    };
+    TaskInfo {
+        name: event.get_summary_for_display(),
+        command,
+        arguments: arguments
+            .iter()
+            .map(|argument| argument.to_string_lossy().into_owned())
+            .collect(),
+        expression: event.cron_text.clone(),
+    }
 }
 
 async fn trace_task(
@@ -80,7 +166,7 @@ async fn trace_task(
     )
     .run(task, |result| match result {
         Ok(TaskOutcome::Succeeded) => ObservedOutcome::Command(0),
-        Ok(TaskOutcome::NonZeroExit(code, _)) => ObservedOutcome::Command(*code),
+        Ok(TaskOutcome::NonZeroExit(code, _)) => ObservedOutcome::Command(code.unwrap_or(1)),
         Err(_) => ObservedOutcome::Failed,
     })
     .instrument(span.clone())
@@ -796,9 +882,33 @@ impl ScheduleRunCommand {
         scheduler_command: &'static str,
     ) -> Result<TaskOutcome, ConsoleError> {
         trace_task(app, event, async {
-            event.call_before_hooks(app, output).await?;
-            self.invoke_with_after_hooks(app, output, event, recorded_timezone, scheduler_command)
-                .await
+            let start = Instant::now();
+            if let Err(error) =
+                crate::errors::panic::catch(false, event.call_before_hooks(app, output))
+                    .await
+                    .map_err(|panic| console_error(panic.into_error()))
+                    .and_then(|result| result)
+            {
+                return complete_task(
+                    app,
+                    output,
+                    event,
+                    TaskCompletion::failed(error),
+                    start.elapsed(),
+                    recorded_timezone,
+                    scheduler_command,
+                )
+                .await;
+            }
+            self.invoke_with_after_hooks(
+                app,
+                output,
+                event,
+                recorded_timezone,
+                scheduler_command,
+                start,
+            )
+            .await
         })
         .await
     }
@@ -810,21 +920,36 @@ impl ScheduleRunCommand {
         event: &Event,
         recorded_timezone: Option<&TimeZone>,
         scheduler_command: &'static str,
+        start: Instant,
     ) -> Result<TaskOutcome, ConsoleError> {
-        let (outcome, captured) = self.invoke(app, output, event, scheduler_command).await?;
-        if outcome.is_ok() || matches!(event.action, Action::Callback(..) | Action::Job(..)) {
-            event
-                .call_after_hooks(
-                    app,
-                    output,
-                    matches!(outcome, Ok(TaskOutcome::Succeeded)),
-                    &captured,
-                    recorded_timezone,
-                    scheduler_command,
-                )
-                .await?;
-        }
-        outcome
+        let invoked = crate::errors::panic::catch(false, async {
+            self.invoke(app, output, event, scheduler_command).await
+        })
+        .await
+        .map_err(|panic| console_error(panic.into_error()))
+        .and_then(|result| result);
+        let completion = match invoked {
+            Ok((outcome, captured)) => {
+                let run_legacy = outcome.is_ok()
+                    || matches!(event.action, Action::Callback(..) | Action::Job(..));
+                TaskCompletion {
+                    outcome,
+                    captured,
+                    run_legacy,
+                }
+            }
+            Err(error) => TaskCompletion::failed(error),
+        };
+        complete_task(
+            app,
+            output,
+            event,
+            completion,
+            start.elapsed(),
+            recorded_timezone,
+            scheduler_command,
+        )
+        .await
     }
 
     async fn invoke(
@@ -865,7 +990,8 @@ impl ScheduleRunCommand {
                 } else {
                     output
                 };
-                let status = self.artisan.handle(app, arguments, target).await;
+                // 调度器可嵌套调用 Artisan。将被调命令的状态放在堆上。
+                let status = Box::pin(self.artisan.handle(app, arguments, target)).await;
                 if let Some(file) = &mut destination {
                     file.write_all(command_output.stdout.as_bytes())
                         .map_err(error)?;
@@ -909,7 +1035,7 @@ impl ScheduleRunCommand {
                             file.read_to_end(&mut captured).map_err(error)?;
                         }
                     }
-                    Ok(exit_outcome(status.code().unwrap_or(1), status))
+                    Ok(exit_outcome(status.code(), status))
                 } else {
                     let result = command.output().await.map_err(error)?;
                     output
@@ -918,10 +1044,7 @@ impl ScheduleRunCommand {
                     output
                         .stderr
                         .push_str(&String::from_utf8_lossy(&result.stderr));
-                    Ok(exit_outcome(
-                        result.status.code().unwrap_or(1),
-                        result.status,
-                    ))
+                    Ok(exit_outcome(result.status.code(), result.status))
                 }
             }
             Action::Job(payload, options) => Queue::dispatch(
@@ -1007,10 +1130,7 @@ impl ScheduleRunCommand {
             Vec::new()
         };
         Ok((
-            Ok(exit_outcome(
-                result.status.code().unwrap_or(1),
-                result.status,
-            )),
+            Ok(exit_outcome(result.status.code(), result.status)),
             captured,
         ))
     }
@@ -1049,7 +1169,23 @@ impl ScheduleRunCommand {
                 "Background scheduling requires a command or executable.",
             ));
         }
-        event.call_before_hooks(app, output).await?;
+        let start = Instant::now();
+        if let Err(error) = crate::errors::panic::catch(false, event.call_before_hooks(app, output))
+            .await
+            .map_err(|panic| console_error(panic.into_error()))
+            .and_then(|result| result)
+        {
+            return complete_task(
+                app,
+                output,
+                event,
+                TaskCompletion::failed(error),
+                start.elapsed(),
+                None,
+                "schedule:run",
+            )
+            .await;
+        }
         let executable = std::env::current_exe().map_err(error)?;
         let mut args = vec![
             "artisan".into(),
@@ -1087,7 +1223,16 @@ impl ScheduleRunCommand {
                 if let (Some(overlap), Some(owner)) = (overlap, owner) {
                     overlap.release_owner(event, &owner).await.map_err(error)?;
                 }
-                Err(error(source))
+                complete_task(
+                    app,
+                    output,
+                    event,
+                    TaskCompletion::failed(error(source)),
+                    start.elapsed(),
+                    None,
+                    "schedule:run",
+                )
+                .await
             }
         }
     }
@@ -1127,6 +1272,7 @@ impl ScheduleRunCommand {
                         task,
                         recorded_timezone,
                         "schedule:finish",
+                        start,
                     ),
                 )
                 .await
@@ -1139,7 +1285,7 @@ impl ScheduleRunCommand {
         };
         let (code, failure) = match result {
             Ok(TaskOutcome::Succeeded) => (0, None),
-            Ok(TaskOutcome::NonZeroExit(code, failure)) => (code, Some(failure)),
+            Ok(TaskOutcome::NonZeroExit(code, failure)) => (code.unwrap_or(1), Some(failure)),
             Err(failure) => (1, Some(failure)),
         };
         if let Some(task) = task {
@@ -1222,8 +1368,9 @@ fn spawn_background(
     Ok(())
 }
 
-fn exit_outcome(code: i32, message: impl std::fmt::Display) -> TaskOutcome {
-    if code == 0 {
+fn exit_outcome(code: impl Into<Option<i32>>, message: impl std::fmt::Display) -> TaskOutcome {
+    let code = code.into();
+    if code == Some(0) {
         TaskOutcome::Succeeded
     } else {
         TaskOutcome::NonZeroExit(code, error(message))

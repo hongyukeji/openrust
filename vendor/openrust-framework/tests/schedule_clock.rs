@@ -98,6 +98,162 @@ fn declared_clock_tasks(schedule: &mut schedule::Schedule, config: &dyn Reposito
         .every_minute();
 }
 
+#[tokio::test]
+async fn typed_task_hooks_keep_the_task_outcome_and_continue_after_hook_errors() -> TestResult {
+    use std::sync::{Arc, Mutex};
+
+    use futures_util::TryStreamExt as _;
+    use openrust::{
+        console::AsyncCommandCallback, container::Inject, event::Event, schedule::TaskResult,
+    };
+
+    #[derive(Default)]
+    struct Calls(Mutex<Vec<&'static str>>);
+
+    async fn before(calls: Inject<Calls>) -> openrust::Result<()> {
+        calls.0.lock().unwrap().push("before");
+        Err(openrust::fail("stopped by before hook"))
+    }
+
+    async fn blocked() {
+        panic!("blocked action ran");
+    }
+
+    async fn panicked() {
+        panic!("scheduled action panicked");
+    }
+
+    async fn unexpected_failure(_: Event<TaskResult>) {
+        panic!("outcome changed");
+    }
+
+    async fn after(result: Event<TaskResult>, calls: Inject<Calls>) {
+        assert_eq!(result.task.name, "blocked");
+        assert_eq!(result.exit_code, None);
+        assert!(
+            result
+                .error
+                .as_ref()
+                .unwrap()
+                .to_string()
+                .contains("stopped by before hook")
+        );
+        calls.0.lock().unwrap().push("after");
+    }
+
+    let calls = Arc::new(Calls::default());
+    let bound_calls = calls.clone();
+    let mut app = TestApp::create(|builder| {
+        configure(builder)
+            .with_services(move |registrar| {
+                registrar.instance_as(bound_calls);
+            })
+            .with_commands(|artisan| {
+                artisan.command_with(
+                    "schedule:probe {label}",
+                    AsyncCommandCallback::new(|_, _, output| {
+                        Box::pin(async move {
+                            output.stdout.push_str("payload\n");
+                            Ok(7)
+                        })
+                    }),
+                )?;
+                Ok(())
+            })
+            .with_schedule(|schedule, _| {
+                schedule
+                    .call(blocked)
+                    .name("blocked")
+                    .before(before)
+                    .after(after)
+                    .on_failure(|_: Event<TaskResult>, calls: Inject<Calls>| async move {
+                        calls.0.lock().unwrap().push("failure");
+                    });
+
+                schedule
+                    .command("schedule:probe", ["label".into()])
+                    .name("command-result")
+                    .send_output_to("result.txt")
+                    .after(|_: Event<TaskResult>| async {
+                        Err(openrust::fail("completion hook rejected"))
+                    })
+                    .on_failure(
+                        |result: Event<TaskResult>, calls: Inject<Calls>| async move {
+                            assert_eq!(result.exit_code, Some(7));
+                            assert_eq!(result.task.command.as_deref(), Some("schedule:probe"));
+                            assert_eq!(result.task.arguments, ["label"]);
+                            assert!(!result.succeeded());
+                            let output = result.output.as_ref().unwrap();
+                            assert_eq!(output.text().await.unwrap(), "payload\n");
+                            assert_eq!(output.bytes().await.unwrap(), b"payload\n");
+                            let chunks = output
+                                .stream()
+                                .await
+                                .unwrap()
+                                .try_collect::<Vec<_>>()
+                                .await
+                                .unwrap();
+                            assert_eq!(
+                                chunks
+                                    .iter()
+                                    .flat_map(|chunk| chunk.iter().copied())
+                                    .collect::<Vec<_>>(),
+                                b"payload\n"
+                            );
+                            calls.0.lock().unwrap().push("command failure");
+                        },
+                    );
+
+                schedule.call(panicked).name("panic").on_failure(
+                    |result: Event<TaskResult>, calls: Inject<Calls>| async move {
+                        assert_eq!(result.exit_code, None);
+                        assert!(
+                            result
+                                .error
+                                .as_ref()
+                                .unwrap()
+                                .to_string()
+                                .contains("scheduled action panicked")
+                        );
+                        calls.0.lock().unwrap().push("panic");
+                    },
+                );
+
+                schedule
+                    .call(|| async {})
+                    .name("ok")
+                    .after(|_: Event<TaskResult>| async { Err(openrust::fail("after error")) })
+                    .on_success(
+                        |result: Event<TaskResult>, calls: Inject<Calls>| async move {
+                            assert!(result.succeeded());
+                            assert!(result.output.is_none());
+                            calls.0.lock().unwrap().push("success");
+                        },
+                    )
+                    .on_failure(unexpected_failure);
+            })
+    })?;
+
+    app.travel_to(date("2024-01-01T00:30:00Z"));
+    let command = app.artisan(["schedule:run"]).await;
+    command.assert_successful();
+    assert!(command.stderr.contains("stopped by before hook"));
+    assert!(command.stderr.contains("Artisan exited with status 7"));
+    assert!(command.stderr.contains("after error"));
+    assert_eq!(
+        *calls.0.lock().unwrap(),
+        [
+            "before",
+            "after",
+            "failure",
+            "command failure",
+            "panic",
+            "success"
+        ]
+    );
+    Ok(())
+}
+
 #[schedule::tasks]
 fn declared_static_tasks(schedule: &mut schedule::Schedule) {
     schedule

@@ -1569,6 +1569,14 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 实现及验收提交 `eda6a02deff5d3c72d31267491c2607a73b8b656` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 类型化调度钩子
+
+以 `9f80d3af421098c17c9a4987ead27339b71a8e41` 为基点。固定上游的 `before` 接收类型化异步回调，`after`、`on_success` 和 `on_failure` 接收 `Event<TaskResult>` 监听器。现有钩子的应用及输出流签名迁移到对应的 `_io` 方法，三参数输出字节钩子维持 `*_with_output` 契约。任务结果以实际退出状态、错误、耗时和已配置输出文件构造。 [固定上游钩子](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/scheduling.md#task-hooks)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offline -p openrust -p openrust-framework -p openrust-telescope --test schedule_clock --test scheduling --test provider`，调度 30 项和 Telescope 38 项通过。Docker Redis 实际覆盖互斥、选举、清理与中断。新增回归覆盖注入、前置失败、任务 panic、非零退出、输出文件读取及完成钩子失败后的顺序。独立骨架编译三语示例，真实 `artisan schedule:test --name=inspire` 运行完成钩子并逐字节比对输出文件。嵌套 Artisan 初次在 WSL 默认进程栈上溢出，将被调命令的异步状态放在堆上后，同一默认栈复跑通过。
+
+三语文档通过内容检查、站点构建及两种部署前缀的 12 项浏览器检查。已核对隔离快照与本批源码，定向 `rustfmt --check` 和 `git diff --check` 通过。日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/typed-hooks-final-*.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/typed-schedule-hooks-v030-docs.log`。后台钩子的耗时按所在进程记录，最终平台和组合仍归 REL-V01。
+
 ### Inertia 欢迎页
 
 基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)

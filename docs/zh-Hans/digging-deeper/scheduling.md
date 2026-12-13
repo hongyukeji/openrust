@@ -175,17 +175,26 @@ schedule.command("reports:audit", []).append_output_to("storage/logs/audit.log")
 
 ## 任务钩子 {#task-hooks}
 
-可为单个任务或调度组注册钩子。示例中的 `hook` 创建接收应用和控制台输出的异步回调。
+用 `before`、`after`、`on_success` 和 `on_failure` 为单个任务或调度组注册钩子。`before` 接收异步回调，可带 `Inject<T>` 和 `Section<T>` 参数。完成钩子的首个参数是 `Event<TaskResult>`，其后可接收注入的服务或配置段。
 
 ```rust
+use openrust::{event::Event, schedule::TaskResult};
+
 schedule
-    .command("fixture:hello", [])
-    .name("hook-success")
-    .before(hook("task-before"))
-    .then(hook("task-then"));
+    .command("inspire", [])
+    .send_output_to("storage/logs/quote.log")
+    .after(|result: Event<TaskResult>| async move {
+        if let Some(output) = &result.output {
+            let text = output.text().await?;
+            assert!(!text.is_empty());
+        }
+        Ok(())
+    });
 ```
 
-调度器在执行任务前运行 `before`。`after` 与 `then` 等价。`on_success` 和 `on_failure` 按任务结果执行。任务结束后的钩子按注册顺序运行。嵌套组继承外层钩子，并可追加自己的钩子。钩子异常交给应用异常处理器报告。
+`before` 失败时跳过任务，调度器仍按任务结果调用类型化完成钩子。完成钩子按注册顺序运行，前一个完成钩子失败后，后续钩子仍读取原始任务结果。`TaskResult` 提供 `succeeded()`、`exit_code`、`error`、`duration` 以及已配置的输出文件。输出文件支持 `path()`、`text()`、`bytes()` 和 `stream()`。嵌套组继承外层钩子。
+
+接收 `&Application` 和 `&mut Output` 的回调使用 `before_io`、`after_io`、`on_success_io` 和 `on_failure_io`。`then` 是 `after_io` 的别名。
 
 用 `then_with_output`、`on_success_with_output` 或 `on_failure_with_output` 让钩子的第三个参数接收输出字节。第二个参数传入 `true` 时跳过空输出。指定输出文件时，钩子读取完整文件，追加模式也包含之前运行的内容。
 

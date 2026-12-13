@@ -175,17 +175,26 @@ schedule.command("reports:audit", []).append_output_to("storage/logs/audit.log")
 
 ## 任務鉤子 {#task-hooks}
 
-可為個別任務或排程群組註冊鉤子。範例中的 `hook` 建立接收應用程式與主控台輸出的非同步回呼。
+用 `before`、`after`、`on_success` 和 `on_failure` 為個別任務或排程群組註冊鉤子。`before` 接收非同步回呼，可帶 `Inject<T>` 和 `Section<T>` 參數。完成鉤子的首個參數是 `Event<TaskResult>`，其後可接收注入的服務或設定區段。
 
 ```rust
+use openrust::{event::Event, schedule::TaskResult};
+
 schedule
-    .command("fixture:hello", [])
-    .name("hook-success")
-    .before(hook("task-before"))
-    .then(hook("task-then"));
+    .command("inspire", [])
+    .send_output_to("storage/logs/quote.log")
+    .after(|result: Event<TaskResult>| async move {
+        if let Some(output) = &result.output {
+            let text = output.text().await?;
+            assert!(!text.is_empty());
+        }
+        Ok(())
+    });
 ```
 
-排程器在執行任務前執行 `before`。`after` 與 `then` 等價。`on_success` 和 `on_failure` 依任務結果執行。任務結束後的鉤子依註冊順序執行。巢狀群組繼承外層鉤子，並可追加自己的鉤子。鉤子例外交由應用程式例外處理器回報。
+`before` 失敗時略過任務，排程器仍依任務結果呼叫型別化完成鉤子。完成鉤子依註冊順序執行，前一個完成鉤子失敗後，後續鉤子仍讀取原始任務結果。`TaskResult` 提供 `succeeded()`、`exit_code`、`error`、`duration` 及已設定的輸出檔案。輸出檔案支援 `path()`、`text()`、`bytes()` 和 `stream()`。巢狀群組繼承外層鉤子。
+
+接收 `&Application` 和 `&mut Output` 的回呼使用 `before_io`、`after_io`、`on_success_io` 和 `on_failure_io`。`then` 是 `after_io` 的別名。
 
 用 `then_with_output`、`on_success_with_output` 或 `on_failure_with_output` 讓鉤子的第三個參數接收輸出位元組。第二個參數傳入 `true` 時略過空輸出。指定輸出檔案時，鉤子讀取完整檔案，附加模式也包含先前執行的內容。
 

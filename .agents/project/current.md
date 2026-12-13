@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，类型化调度前置及完成钩子已通过实际 Artisan、任务输出文件、Docker Redis 和 Telescope 验收。接续核对类型化队列任务、调度命令及过滤条件。 [类型化钩子验收](audits/laravel-rust-v030-delta.md#类型化调度钩子)
+
 2026-12-13，`Schedule::call` 的类型化异步回调和 `call_with_output` 的应用及输出回调已通过独立 Artisan、Docker Redis、Telescope 和三语验收。接续核对类型化调度钩子、队列任务和命令入口。 [类型化回调验收](audits/laravel-rust-v030-delta.md#类型化调度回调)
 
 2026-12-13，`Registrar::discover` 已通过应用 HTTP 和 Artisan 验证服务、监听器、声明式命令与调度任务的聚合发现，独立骨架的 Artisan 命令及三语文档已验收。接续核对类型化调度回调。 [聚合发现验收](audits/laravel-rust-v030-delta.md#聚合-registrar-发现)

@@ -24,6 +24,8 @@ The application builder now calls `with_schedule` with the schedule and final co
 
 Replace `schedule.call(|app, output| …)` with `schedule.call_with_output(|app, output| …)` when the callback uses the application or Artisan's output. Use `schedule.call` for async functions and closures with typed dependency injection. [Task scheduling](../digging-deeper/scheduling.md)
 
+Scheduling hooks that take the application and console output move to `before_io`, `after_io`, `on_success_io`, and `on_failure_io`. The corresponding typed completion hooks accept `Event<TaskResult>`. [Task hooks](../digging-deeper/scheduling.md#task-hooks)
+
 Before deploying, set `APP_URL` to the public URL. The default host policy accepts its host and subdomains. For other domains served by your application, configure `trust_hosts` and verify the proxy and health-check hostnames over HTTP. [Trusted hosts](../the-basics/requests.md#configuring-trusted-hosts)
 
 The starter application's `app/models/user.rs` declares `User.id` as `u64`. When adopting the starter model, use `u64` for Rust parameters and fields that reference its primary key. Convert signed values from custom inputs with `u64::try_from` before using them as user IDs.

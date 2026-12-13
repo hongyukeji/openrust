@@ -467,19 +467,21 @@ fn routes() -> Result<(), ConsoleError> {
 
         if profile == "hooks" {
             schedule
-                .before(hook("group-before"))
-                .after(hook("group-after"))
-                .on_success(hook("group-success"))
-                .on_failure(hook("group-failure"))
+                .before_io(hook("group-before"))
+                .after_io(hook("group-after"))
+                .on_success_io(hook("group-success"))
+                .on_failure_io(hook("group-failure"))
                 .group(|schedule| {
-                    schedule.before(hook("nested-before")).group(|schedule| {
-                        schedule
-                            .command("fixture:hello", [])
-                            .name("hook-success")
-                            .before(hook("task-before"))
-                            .then(hook("task-then"));
-                        Ok(())
-                    })?;
+                    schedule
+                        .before_io(hook("nested-before"))
+                        .group(|schedule| {
+                            schedule
+                                .command("fixture:hello", [])
+                                .name("hook-success")
+                                .before_io(hook("task-before"))
+                                .then(hook("task-then"));
+                            Ok(())
+                        })?;
                     schedule.command("fixture:missing", []).name("hook-nonzero");
                     schedule
                         .call_with_output(|_, _| {
@@ -490,10 +492,10 @@ fn routes() -> Result<(), ConsoleError> {
                 })?;
 
             group_task(schedule, "before-error")
-                .before(|_, _| Box::pin(async { Err(ConsoleError::new("before hook error")) }))
-                .after(hook("unreachable-after"));
+                .before_io(|_, _| Box::pin(async { Err(ConsoleError::new("before hook error")) }))
+                .after_io(hook("unreachable-after"));
             group_task(schedule, "after-error")
-                .after(|_, _| Box::pin(async { Err(ConsoleError::new("after hook error")) }))
+                .after_io(|_, _| Box::pin(async { Err(ConsoleError::new("after hook error")) }))
                 .then(hook("unreachable-then"));
             group_task(schedule, "outside");
             return Ok(());
