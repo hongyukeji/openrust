@@ -11,6 +11,8 @@
 
 ## 通过 Axum 承载应用
 
+- 实现及验收提交 `f343c362b92b0a3973ebaabdb41b2b2777ef7751` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `88f0aac136b333e85be94a936c1c3376900dc446`。新增 `Application::into_router()`，返回可交给调用方监听器的 `axum::Router`。首个请求通过既有 HTTP 内核启动，所有并发请求共享启动结果。成功后沿用现有传输、路由和中间件。启动错误在日志中记录，HTTP 返回不带诊断详情的 500。自建服务器负责连接、监听和进程关闭。旧版只有内部路由组装入口。 [固定上游方法](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L329-L335) · [固定上游启动测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/boot.rs#L31-L62)
 - WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust --test application_resolve --test starter_testing --test application_skeleton`，11 项通过。实际 Axum 监听器接收并发健康和业务请求，验证应用只启动一次、启动与请求作用域及请求 ID。配置的启动钩子失败时，两次 TCP 请求均返回 500，钩子仅执行一次。默认骨架的 HTTP 和独立 Artisan 迁移也通过。三语站点构建和两种部署前缀的 6 项浏览器检查通过。日志位于 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/application-axum-tests-final.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/application-axum-v030-docs.log`。最终平台组合待复验。
 
