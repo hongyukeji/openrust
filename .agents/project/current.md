@@ -4,7 +4,9 @@
 
 ## 主线接手点
 
-2026-12-13，Builder 的 `with_providers_config` 已接入骨架并通过 HTTP、Artisan、延迟加载与三语验收。骨架静态检查与 Inertia 条件编译的基点冲突仍待核对。 [Builder 注册验收](audits/06-04/lr-04-workflows.md#builder-闭包注册-provider)
+2026-12-13，修复骨架静态检查对内置 Inertia 的误报，默认和启用 Inertia 的组合已通过 WSL2 复验。 [Inertia 骨架静态检查](audits/00-02/lr-01-macos-skeleton.md#inertia-骨架静态检查)
+
+2026-12-13，Builder 的 `with_providers_config` 已接入骨架并通过 HTTP、Artisan、延迟加载与三语验收。 [Builder 注册验收](audits/06-04/lr-04-workflows.md#builder-闭包注册-provider)
 
 2026-12-13，`Application::providers().names()` 已通过包发现、延迟 Provider、HTTP、Artisan 和三语复验。接续核对 Builder 闭包注册入口和其余应用部件。 [Provider 清单验收](audits/06-04/lr-04-workflows.md#应用-provider-清单)
 
