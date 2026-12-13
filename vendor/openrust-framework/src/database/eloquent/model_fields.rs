@@ -115,6 +115,11 @@ struct FieldAggregates {
     values: Attributes,
 }
 
+const _: () = {
+    const fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<FieldAggregates>();
+};
+
 impl FieldAggregates {
     fn collect<M: Model>(model: &M, name: &'static str) -> Self {
         let prefix = format!("{name}_");
@@ -234,6 +239,11 @@ pub struct LoadedMany<R: Model, J: ManyFieldRows<R> = ()> {
     aggregates: FieldAggregates,
 }
 
+// 安全性：ManyFieldRows 保证 Rows 实现 Send 和 Sync，其余字段同样满足。
+// 直接使用关联类型的约束，避免编译器递归遍历关系图。
+unsafe impl<R: Model, J: ManyFieldRows<R>> Send for LoadedMany<R, J> {}
+unsafe impl<R: Model, J: ManyFieldRows<R>> Sync for LoadedMany<R, J> {}
+
 impl<R: Model, J: ManyFieldRows<R>> LoadedMany<R, J> {
     #[doc(hidden)]
     pub fn __unloaded(name: &'static str) -> Self {
@@ -338,6 +348,10 @@ pub struct LoadedOne<T: OneFieldRow> {
     aggregates: FieldAggregates,
     marker: PhantomData<fn() -> T>,
 }
+
+// 安全性：OneFieldRow 保证 Loaded 实现 Send 和 Sync，其余字段同样满足。
+unsafe impl<T: OneFieldRow> Send for LoadedOne<T> {}
+unsafe impl<T: OneFieldRow> Sync for LoadedOne<T> {}
 
 impl<T: OneFieldRow<Model = R>, R: Model> LoadedOne<T> {
     #[doc(hidden)]

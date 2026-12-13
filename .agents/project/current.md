@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，声明式单条和集合字段的循环模型类型推导已修复。Rust 1.95、三库、实际 HTTP 和 Artisan 定向验收通过，多态所属字段的深层图继续核对。 [循环关系验收](audits/laravel-rust-v030-delta.md#循环模型关系的-send-和-sync)
+
 2026-12-13，应用骨架 Git 规则已对齐文本检出、文件会话、本地环境和编辑器目录。Windows 实际检出及三语贡献指南浏览器检查通过。 [骨架 Git 验收](audits/laravel-rust-v030-delta.md#骨架检出与本地文件忽略)
 
 2026-12-13，严格 Clippy 报出的四项数据库框架诊断已修复。迁移单元测试及 SQLite、PostgreSQL、MySQL 定向消费者通过。全工作区检查仍有 AI 测试递归深度错误。 [驱动与迁移验收](audits/laravel-rust-v030-delta.md#数据库驱动与迁移检查)

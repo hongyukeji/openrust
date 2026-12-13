@@ -2,6 +2,8 @@
 
 ## Defining Relationships
 
+`#[model]` supports cyclic declarations such as an author with many posts and a post that belongs to its author. The declared single-row and collection relation fields carry their `Send` and `Sync` guarantees into async handlers and jobs.
+
 Declare `HasOne`, `HasMany`, or `BelongsTo` with explicit keys. For example, `HasMany::<Author, Post>::new("id", "author_id")` joins an author's key to the post's foreign key. `BelongsTo::<Post, Author>::new("author_id", "id")` describes the inverse. Use `get_results` to fetch the relation for a single model.
 
 For `BelongsTo`, the owner key may be a column other than the primary key. Use a unique owner key so both loading modes resolve the same row. If several rows match, a single lazy access or `get_results` takes the first query result, while eager loading keeps the last row for each owner key. A foreign key of zero is valid. A null foreign key returns the default, when configured, without issuing a query. For an enum-cast column, use `set_enum` to store the backing value of a typed enum foreign key.
