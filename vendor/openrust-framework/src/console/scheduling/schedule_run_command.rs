@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     error::Error,
     ffi::OsString,
     fmt::Write as _,
@@ -13,6 +14,7 @@ use clap::{Arg, ArgAction};
 use jiff::{SignedDuration, Timestamp, Zoned, tz::TimeZone};
 use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
+use tracing::Instrument as _;
 
 use crate::{
     cache::{Repository, Ttl, Value},
@@ -45,6 +47,34 @@ const PAUSED: &str = "illuminate:schedule:paused";
 enum TaskOutcome {
     Succeeded,
     NonZeroExit(i32, ConsoleError),
+}
+
+async fn trace_task(
+    event: &Event,
+    task: impl Future<Output = Result<TaskOutcome, ConsoleError>>,
+) -> Result<TaskOutcome, ConsoleError> {
+    let name = match (&event.description, &event.action) {
+        (Some(name), _) => Cow::Borrowed(name.as_str()),
+        (None, Action::Callback(..)) => Cow::Borrowed("Closure"),
+        (None, Action::Job(payload, _)) => Cow::Borrowed(payload.name()),
+        (None, Action::Command(args) | Action::Exec(args)) => args
+            .first()
+            .map_or(Cow::Borrowed(""), |program| program.to_string_lossy()),
+    };
+    let span = tracing::info_span!(
+        target: "schedule",
+        "scheduled_task",
+        task = name.as_ref(),
+        otel.name = name.as_ref(),
+        otel.status_code = tracing::field::Empty,
+        sentry.name = name.as_ref(),
+        sentry.op = "schedule.task",
+    );
+    let result = task.instrument(span.clone()).await;
+    if !matches!(result, Ok(TaskOutcome::Succeeded)) {
+        span.record("otel.status_code", "ERROR");
+    }
+    result
 }
 
 #[derive(Clone, Copy)]
@@ -317,7 +347,11 @@ impl ScheduleRunCommand {
         } else {
             None
         };
-        let mutex = CacheEventMutex::new(self.store()?);
+        let mutex = rows
+            .iter()
+            .any(|(_, _, event)| event.overlap.is_some())
+            .then(|| self.store().map(CacheEventMutex::new))
+            .transpose()?;
         let displayed_now = now.to_zoned(display_zone.clone());
         let mut listed = Vec::with_capacity(rows.len());
         for (next, cron_next, event) in rows {
@@ -355,7 +389,12 @@ impl ScheduleRunCommand {
                 next_due_date: next.strftime("%Y-%m-%d %H:%M:%S %:z").to_string(),
                 next_due_date_human: relative_due(&displayed_now, &next),
                 timezone: display_zone.iana_name().unwrap_or("UTC"),
-                has_mutex: mutex.exists(event).await.map_err(error)?,
+                has_mutex: match &mutex {
+                    Some(mutex) if event.overlap.is_some() => {
+                        mutex.exists(event).await.map_err(error)?
+                    }
+                    _ => false,
+                },
             });
         }
         if json {
@@ -737,9 +776,12 @@ impl ScheduleRunCommand {
         recorded_timezone: Option<&TimeZone>,
         scheduler_command: &'static str,
     ) -> Result<TaskOutcome, ConsoleError> {
-        event.call_before_hooks(app, output).await?;
-        self.invoke_with_after_hooks(app, output, event, recorded_timezone, scheduler_command)
-            .await
+        trace_task(event, async {
+            event.call_before_hooks(app, output).await?;
+            self.invoke_with_after_hooks(app, output, event, recorded_timezone, scheduler_command)
+                .await
+        })
+        .await
     }
 
     async fn invoke_with_after_hooks(
@@ -1048,12 +1090,15 @@ impl ScheduleRunCommand {
             Some(task) => {
                 let fallback = configured_recording_timezone(app);
                 let recorded_timezone = task.zone.as_ref().or(fallback.as_ref());
-                self.invoke_with_after_hooks(
-                    app,
-                    output,
+                trace_task(
                     task,
-                    recorded_timezone,
-                    "schedule:finish",
+                    self.invoke_with_after_hooks(
+                        app,
+                        output,
+                        task,
+                        recorded_timezone,
+                        "schedule:finish",
+                    ),
                 )
                 .await
             }

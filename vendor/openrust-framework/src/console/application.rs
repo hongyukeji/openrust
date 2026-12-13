@@ -8,6 +8,7 @@ use std::{
 };
 
 use clap::{Arg, ArgAction, ArgMatches, Command as Syntax, error::ErrorKind};
+use tracing::Instrument as _;
 
 use crate::contracts::foundation::Application as _;
 use crate::{cache::Cache, foundation::Application as FoundationApplication};
@@ -981,12 +982,14 @@ impl Application {
                 events.finish(matches, output, result).await
             }),
         );
-        observation
-            .run(execution, |result| match result {
+        trace_command(
+            entry.definition().name(),
+            observation.run(execution, |result| match result {
                 Ok(code) => Outcome::Command(*code),
                 Err(_) => Outcome::Failed,
-            })
-            .await
+            }),
+        )
+        .await
     }
     async fn observe_builtin(
         &self,
@@ -998,8 +1001,9 @@ impl Application {
         render: impl FnOnce(&mut Output) -> i32,
     ) -> Result<i32, ConsoleError> {
         use crate::foundation::observability::{self, Operation, Outcome};
-        observability::begin(application.container(), Operation::Command { name })
-            .run(
+        trace_command(
+            name,
+            observability::begin(application.container(), Operation::Command { name }).run(
                 async {
                     let mut events = super::command_events::CommandEvents::new(
                         application,
@@ -1015,8 +1019,9 @@ impl Application {
                     Ok(code) => Outcome::Command(*code),
                     Err(_) => Outcome::Failed,
                 },
-            )
-            .await
+            ),
+        )
+        .await
     }
 
     async fn rejected_arguments(
@@ -1148,6 +1153,31 @@ impl Application {
         let released = lock.release().await.map_err(lock_error);
         result.and_then(|status| released.map(|_| status))
     }
+}
+
+async fn trace_command(
+    name: &str,
+    command: impl Future<Output = Result<i32, ConsoleError>>,
+) -> Result<i32, ConsoleError> {
+    let span = tracing::info_span!(
+        target: "console",
+        "command",
+        command = name,
+        otel.name = name,
+        otel.status_code = tracing::field::Empty,
+        process.exit.code = tracing::field::Empty,
+        sentry.name = name,
+        sentry.op = "console.command",
+    );
+    let result = command.instrument(span.clone()).await;
+    let code = result
+        .as_ref()
+        .map_or_else(ConsoleError::command_exit_code, |code| *code);
+    span.record("process.exit.code", code);
+    if code != 0 || result.is_err() {
+        span.record("otel.status_code", "ERROR");
+    }
+    result
 }
 
 async fn observe_shortcut(

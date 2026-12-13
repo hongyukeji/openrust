@@ -78,6 +78,143 @@ fn repeating(_: &mut Artisan) -> Result<(), ConsoleError> {
     })
 }
 
+#[test]
+fn artisan_and_scheduled_tasks_expose_span_names_and_results() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--ignored", "--exact", "console_span_subscriber_fixture"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+}
+
+#[tokio::test]
+#[ignore = "由独立进程安装全局追踪订阅器"]
+async fn console_span_subscriber_fixture() -> TestResult {
+    use openrust::console::AsyncCommandCallback;
+    use std::{
+        collections::BTreeMap,
+        fmt::Debug,
+        sync::{Arc, Mutex},
+    };
+    use tracing::{
+        Event, Metadata, Subscriber,
+        field::{Field, Visit},
+        span::{Attributes, Id, Record},
+    };
+
+    #[derive(Default)]
+    struct Fields(BTreeMap<&'static str, String>);
+
+    impl Visit for Fields {
+        fn record_str(&mut self, field: &Field, value: &str) {
+            self.0.insert(field.name(), value.to_owned());
+        }
+
+        fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+            self.0.insert(field.name(), format!("{value:?}"));
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Collector(Arc<Mutex<Vec<Fields>>>);
+
+    impl Subscriber for Collector {
+        fn enabled(&self, _: &Metadata<'_>) -> bool {
+            true
+        }
+
+        fn new_span(&self, attributes: &Attributes<'_>) -> Id {
+            let mut fields = Fields::default();
+            attributes.record(&mut fields);
+            let mut spans = self.0.lock().unwrap();
+            spans.push(fields);
+            Id::from_u64(spans.len() as u64)
+        }
+
+        fn record(&self, span: &Id, values: &Record<'_>) {
+            values.record(&mut self.0.lock().unwrap()[span.into_u64() as usize - 1]);
+        }
+
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, _: &Event<'_>) {}
+        fn enter(&self, _: &Id) {}
+        fn exit(&self, _: &Id) {}
+    }
+
+    fn register_traced_commands(artisan: &mut Artisan) -> Result<(), ConsoleError> {
+        artisan.command("span:pass {token}", |output| {
+            output.stdout.push_str("command ran\n");
+        })?;
+        artisan.command_with(
+            "span:fail",
+            AsyncCommandCallback::new(|_, _, _| Box::pin(async { Ok(23) })),
+        )?;
+        Schedule::configure(|schedule| {
+            schedule.command("span:pass", ["private-argument".into()]);
+            schedule.command("span:fail", []).name("selected task");
+            schedule
+                .call(|_, _| Box::pin(async { Err(ConsoleError::new("private-error")) }))
+                .name("failing callback");
+            schedule
+                .call(|_, _| Box::pin(async { panic!("跳过的任务不应执行") }))
+                .name("skipped task")
+                .when(|_| false);
+            Ok(())
+        })
+    }
+
+    let spans = Collector::default();
+    tracing::subscriber::set_global_default(spans.clone()).unwrap();
+    let mut app =
+        TestApp::create(|builder| configure(builder).with_commands(register_traced_commands))?;
+    app.travel_to(date("2024-01-01T00:30:04Z"));
+    app.artisan(["span:pass", "private-argument"])
+        .await
+        .assert_successful();
+    app.artisan(["span:fail"]).await.assert_exit_code(23);
+    app.artisan(["schedule:run"])
+        .await
+        .assert_successful()
+        .expects_output("command ran");
+    app.artisan(["schedule:test", "--name=span:fail"])
+        .await
+        .assert_successful();
+
+    let spans = spans.0.lock().unwrap();
+    for (op, name, exit, error, count) in [
+        ("console.command", "span:pass", Some("0"), None, 2),
+        ("console.command", "span:fail", Some("23"), Some("ERROR"), 3),
+        ("console.command", "schedule:run", Some("0"), None, 1),
+        ("console.command", "schedule:test", Some("0"), None, 1),
+        ("schedule.task", "span:pass", None, None, 1),
+        ("schedule.task", "selected task", None, Some("ERROR"), 2),
+        ("schedule.task", "failing callback", None, Some("ERROR"), 1),
+        ("schedule.task", "skipped task", None, None, 0),
+    ] {
+        let matched: Vec<_> = spans
+            .iter()
+            .map(|span| &span.0)
+            .filter(|fields| {
+                fields.get("sentry.op").is_some_and(|value| value == op)
+                    && fields.get("sentry.name").is_some_and(|value| value == name)
+            })
+            .collect();
+        assert_eq!(matched.len(), count, "{op} {name}");
+        for fields in matched {
+            assert_eq!(fields.get("process.exit.code").map(String::as_str), exit);
+            assert_eq!(fields.get("otel.status_code").map(String::as_str), error);
+            assert!(fields.values().all(|value| !value.contains("private-")));
+        }
+    }
+    Ok(())
+}
+
 #[tokio::test]
 async fn schedule_commands_read_each_fixtures_clock_and_timezone() -> TestResult {
     let mut first = TestApp::create(|builder| configure(builder).with_commands(register))?;

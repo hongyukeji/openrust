@@ -504,3 +504,7 @@ fn register_own_formatter(manager: &LogManager) {
 ### 佇列任務跨度 {#queue-job-spans}
 
 框架執行已註冊的佇列處理器時會建立跨度，在 `sentry.name` 記錄任務註冊名稱，在 `sentry.op` 記錄 `queue.process`。跨度包含連線、佇列與嘗試次數，涵蓋同步派送與 Worker 執行。執行傳回錯誤時，`otel.status_code` 為 `ERROR`。跨度省略任務參數。
+
+### Artisan 與排程任務跨度 {#artisan-and-scheduled-task-spans}
+
+Artisan 命令在 `sentry.name` 記錄註冊名稱，在 `sentry.op` 記錄 `console.command`。結束代碼記錄在 `process.exit.code`。非零結束或命令發生錯誤時，`otel.status_code` 為 `ERROR`。排程任務在 `sentry.name` 記錄設定的名稱，在 `sentry.op` 記錄 `schedule.task`。未命名的任務使用命令名稱、執行檔名稱、佇列任務註冊名稱或 `Closure`。任務執行失敗時，`otel.status_code` 同樣為 `ERROR`。這些跨度欄位省略命令引數與錯誤訊息。

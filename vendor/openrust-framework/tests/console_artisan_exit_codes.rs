@@ -44,6 +44,7 @@ fn commands() -> Result<(), ConsoleError> {
 
 fn application(path: &std::path::Path) -> Application {
     Application::configure(path.into())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_routing(Routing::default().web(routes).commands(commands))
         .create()
         .unwrap()

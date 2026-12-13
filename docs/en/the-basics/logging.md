@@ -504,3 +504,7 @@ A `tracing` subscriber can read `sentry.name` and `sentry.op` on periodic tasks 
 ### Queue Job Spans {#queue-job-spans}
 
 When the framework executes a registered queue handler, it creates a span with the registered job name in `sentry.name` and `queue.process` in `sentry.op`. The span includes the connection, queue and attempt. It covers synchronous dispatch and jobs handled by a worker. If execution returns an error, `otel.status_code` is set to `ERROR`. Job arguments are omitted.
+
+### Artisan and Scheduled Task Spans {#artisan-and-scheduled-task-spans}
+
+Artisan commands use the registered name in `sentry.name` and `console.command` in `sentry.op`. Read `process.exit.code` for the command result. A nonzero result or command error sets `otel.status_code` to `ERROR`. Scheduled tasks use their configured name in `sentry.name` and `schedule.task` in `sentry.op`. An unnamed task uses its command, executable, registered job name, or `Closure`. Task execution errors also set `otel.status_code` to `ERROR`. Command arguments and error messages are omitted from these span fields.

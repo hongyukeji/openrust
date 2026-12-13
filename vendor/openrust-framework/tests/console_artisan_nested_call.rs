@@ -82,6 +82,7 @@ fn register() -> Result<(), ConsoleError> {
 
 fn application(root: &std::path::Path) -> Application {
     Application::configure(root.into())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_routing(Routing::default().commands(register).web(routes))
         .create()
         .unwrap()

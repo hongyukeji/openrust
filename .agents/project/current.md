@@ -4,7 +4,7 @@
 
 ## 主线接手点
 
-2026-12-13，队列任务注册名称、连接、队列和尝试次数已通过同步派发、三库及 Redis 的 Artisan Worker 验收。HTTP 路由模板已通过真实 TCP，周期任务和工作流已通过三库及 Artisan Worker。继续核对 Console、调度、其他组件跨度和导出行为。 [队列任务跨度](audits/laravel-rust-v030-delta.md#队列任务跨度) · [HTTP 请求跨度](audits/laravel-rust-v030-delta.md#http-请求跨度) · [周期任务和工作流跨度](audits/laravel-rust-v030-delta.md#周期任务和工作流跨度)
+2026-12-13，Artisan 与调度任务跨度已通过真实命令及 Redis 调度回归。队列任务已通过同步派发、三库及 Redis 的 Artisan Worker 验收。HTTP 路由模板、周期任务和工作流已定向验收。继续核对出站客户端、其他组件跨度和导出行为。 [Artisan 与调度任务跨度](audits/laravel-rust-v030-delta.md#artisan-与调度任务跨度) · [队列任务跨度](audits/laravel-rust-v030-delta.md#队列任务跨度) · [HTTP 请求跨度](audits/laravel-rust-v030-delta.md#http-请求跨度) · [周期任务和工作流跨度](audits/laravel-rust-v030-delta.md#周期任务和工作流跨度)
 
 2026-12-13，普通与类型化中间表的循环多对多关系已通过 Rust 1.95 编译回归和三库加载验收。 [循环多对多验收](audits/laravel-rust-v030-delta.md#循环多对多关系)
 
