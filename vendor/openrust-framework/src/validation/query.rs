@@ -43,7 +43,7 @@ pub trait QueryInput: DeserializeOwned + Validate {
 }
 
 /// 已解码及验证的 URL 查询参数，不包含请求正文。
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Query<T: QueryInput>(pub T);
 
 impl<T: QueryInput> Deref for Query<T> {
@@ -146,7 +146,6 @@ impl<T: QueryInput + Send> Query<T> {
         let declared = T::declared_rules()?;
         let lists = super::json_password_trace::ListOrders::default();
         // 解析器一次最多给出一个形状错误。每次重试必须实际删除一个无效参数。
-        let mut retries = 32;
         loop {
             let mut data = Data::new(Value::Object(values.clone()))?;
             let (decoded, failures) = match decode_form::<T>(
@@ -170,17 +169,14 @@ impl<T: QueryInput + Send> Query<T> {
                         &numbers,
                         &lists,
                     );
-                    if retries > 0 {
-                        let mut removed = false;
-                        for root in failures.iter().filter_map(DecodeFailure::root) {
-                            if lenient_input_names.contains(&root) {
-                                removed |= drop_lenient_parameter::<T>(&mut values, root);
-                            }
+                    let mut removed = false;
+                    for root in failures.iter().filter_map(DecodeFailure::root) {
+                        if lenient_input_names.contains(&root) {
+                            removed |= drop_lenient_parameter::<T>(&mut values, root);
                         }
-                        if removed {
-                            retries -= 1;
-                            continue;
-                        }
+                    }
+                    if removed {
+                        continue;
                     }
                     let partial = decode_recovery::recover::<T>(
                         data.as_value(),
@@ -208,17 +204,14 @@ impl<T: QueryInput + Send> Query<T> {
                 }
                 Err(ValidationError::Invalid(error)) => {
                     let mut removed = false;
-                    if retries > 0 {
-                        for key in error.errors().keys() {
-                            if let Some(root) = failed_field(key, &lenient_input_names) {
-                                removed |= drop_lenient_parameter::<T>(&mut values, root);
-                            }
+                    for key in error.errors().keys() {
+                        if let Some(root) = failed_field(key, &lenient_input_names) {
+                            removed |= drop_lenient_parameter::<T>(&mut values, root);
                         }
                     }
                     if !removed {
                         return Err(bad_query(*error));
                     }
-                    retries -= 1;
                 }
                 Err(error) => return Err(error.into()),
             }

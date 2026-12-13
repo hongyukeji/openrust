@@ -102,9 +102,28 @@ struct ControlQuery {
 #[openrust::query]
 #[serde(default, deny_unknown_fields)]
 struct StrictQuery {
+    #[cfg(any())]
+    #[default = 7]
+    inactive: u32,
     #[serde(alias = "p")]
     page: u32,
     q: String,
+}
+
+#[openrust::query]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+struct QueryPage {
+    #[default]
+    page: u32,
+}
+
+async fn http_query(page: openrust::http::Query<QueryPage>) -> Json<Value> {
+    let from_prelude: Query<QueryPage> = page;
+    let pages = std::collections::HashSet::from([page]);
+    Json(json!({
+        "page": from_prelude.page,
+        "default": pages.contains(&Query::default()),
+    }))
 }
 
 impl Default for StrictQuery {
@@ -179,6 +198,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.get("/regional-facade", region_facade)?;
     router.get("/controls", controls)?;
     router.get("/strict", strict)?;
+    router.get("/http-query", http_query)?;
     router.post("/search/{id}", body)?;
     Ok(())
 }
@@ -247,6 +267,12 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
             result["errors"]["extra"][0], "The extra field is prohibited.",
             "{query}: {result}"
         );
+    }
+    let result = send(address, "GET", "/api/strict?inactive=bad", "", 400).await;
+    assert!(result["errors"]["inactive"].is_array());
+    for (query, page, default) in [("page=12", 12, false), ("page=bad", 0, true)] {
+        let result = send(address, "GET", &format!("/api/http-query?{query}"), "", 200).await;
+        assert_eq!(result, json!({"page": page, "default": default}));
     }
     let result = send(address, "GET", "/api/strict?p=bad&extra=1&other=", "", 400).await;
     assert_eq!(

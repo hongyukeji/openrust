@@ -101,6 +101,7 @@ pub use crate::foundation::configuration::{Middleware as MiddlewareConfig, Middl
 pub use crate::routing::IntoMiddleware;
 #[doc(hidden)]
 pub use crate::routing::RouteDependency as __MiddlewareDependency;
+pub use crate::validation::Query;
 
 #[doc(hidden)]
 pub trait __MiddlewareResult {

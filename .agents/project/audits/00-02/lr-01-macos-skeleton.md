@@ -128,6 +128,12 @@
 - Rust 1.95.0／WSL2，`--test blade_facade --test view_finder --test view_native_values` 共 18 项通过，覆盖 HTTP 序列化与失败响应、模板定位、并发请求隔离、原生值和 JSON 边界。三语站点构建及六项浏览器检查通过。脚本 `target/tmp/rel-v01-wsl/lr01-view-signature/`。
 - 默认应用 `-p openrust --no-default-features --test welcome` 38 项通过，覆盖首页渲染、真实 TCP 内的会话及 CSRF、多语言视图和错误路径。首轮因验收镜像内部仅余 431 MiB 而编译失败，确认构建退出后由 Cargo 回收框架编译产物 6.4 GiB，镜像内部可用 6.8 GiB，重新执行通过。应用、框架之外的全部验收组合仍随专项接续。
 
+## Prelude 的类型化查询
+
+- WSL2 Linux x86_64、Rust 1.95.0，由构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust -p openrust-framework --test application_prelude --test typed_query --test routing_extractors`，7 项通过。真实 HTTP 验证 `http::Query` 与 Prelude 类型一致、哈希和默认值行为、严格输入拒绝禁用字段，以及查询抽取后正文和其他提取器可用。三语站点构建和 6 项浏览器检查通过。首轮 WSL 镜像空间不足，构建终止后锁定目录并回收 8 个已验收的闲置测试程序，释放 1,694,179,328 字节，复验通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/query-prelude-tests-verified.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/query-prelude-v030-docs.log`。
+
+- 基点 `f69105a171b54c92d3cd75431f7bd676e2a9be04`。`http::Query<T>` 与 Prelude 共同导出原有类型化提取器，对齐上游的条件 `Clone`、`Copy`、`Default`、比较及 `Hash`。原始查询键值读取和类型化 `query_as` 分别承担既有入参契约。旧版 `origin/v0.x:vendor/openrust/framework/src/http/extract.rs` 只有基于反序列化的提取器，当前复用验证感知的 `QueryInput` 实现。条件编译禁用字段同时移除默认值恢复元数据，严格结构继续拒绝被禁用的参数。恢复循环每次重试都删除至少一个当前字段，遵循上游直到无法继续恢复的行为。 [固定框架 Query](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/query.rs#L51-L107) · [固定框架查询恢复](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/request.rs#L212-L282)
+
 ## 测试 Prelude 的 Artisan 调用
 
 - 实现及验收提交 `b71d9c18c481de97ef626594afdd81607ba3ebb8` 已推送，远端 `refs/heads/master` 已核实。

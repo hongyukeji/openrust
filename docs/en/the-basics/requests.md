@@ -113,7 +113,7 @@ A length-limit error from HTTP middleware or the transport wrapper returns HTTP 
 
 ### Typed query string input {#query-string-input}
 
-Declare a query type with `#[openrust::query]` and take `Query<T>` in a handler. It reads only the URL query string. Route parameters and a typed body can appear in the same handler.
+Declare a query type with `#[openrust::query]` and take `Query<T>` in a handler. Import it from `openrust::http::Query` or the prelude. It reads only the URL query string. Route parameters and a typed body can appear in the same handler.
 
 ```rust
 use openrust::prelude::*;

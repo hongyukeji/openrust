@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-14，`http::Query` 和 Prelude 的类型化查询导入、默认值回退及禁用字段拒绝已通过真实 HTTP、Artisan 和三语验收。 [类型化查询验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的类型化查询)
+
 2026-12-14，`Application::encrypter()` 支持启动前访问，已复验配置缓存、测试密钥、Provider 与 Artisan 环境选择。 [启动前访问验收](audits/00-02/lr-01-macos-skeleton.md#启动前访问应用加密器)
 
 2026-12-14，Artisan 测试命令接受交互应答和测试信号。显式结果类型改为 `TestCommandResult`，三语升级指南已同步。 [Artisan 交互测试](audits/00-02/lr-01-macos-skeleton.md#artisan-交互测试)

@@ -113,6 +113,8 @@ HTTP 中介層或傳輸包裝器回報本文超限時，框架傳回 HTTP 413。
 
 ### 型別化查詢參數 {#query-string-input}
 
+可從 `openrust::http::Query` 或 Prelude 匯入型別化查詢擷取器。
+
 用 `#[openrust::query]` 宣告查詢型別，在處理器中接收 `Query<T>`。它只讀取 URL 查詢字串。同一個處理器仍可接收路由參數與型別化本文。
 
 ```rust

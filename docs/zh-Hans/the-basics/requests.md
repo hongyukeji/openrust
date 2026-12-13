@@ -113,6 +113,8 @@ HTTP 中间件或传输包装器报告正文超限时，框架返回 HTTP 413。
 
 ### 类型化查询参数 {#query-string-input}
 
+可从 `openrust::http::Query` 或 Prelude 导入类型化查询抽取器。
+
 用 `#[openrust::query]` 声明查询类型，在处理器中接收 `Query<T>`。它只读取 URL 查询字符串。同一个处理器仍可接收路由参数和类型化正文。
 
 ```rust

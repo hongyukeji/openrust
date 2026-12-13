@@ -82,6 +82,12 @@ pub(super) fn expand_query(mut input: ItemStruct) -> syn::Result<TokenStream> {
         let ident = field.ident.as_ref().expect("named struct field");
         let field_name = decoded_field_name(field, rename_all.as_ref())?;
         let field_serde = serde_attributes(&field.attrs)?;
+        let cfg: Vec<_> = field
+            .attrs
+            .iter()
+            .filter(|attribute| attribute.path().is_ident("cfg"))
+            .cloned()
+            .collect();
         if deny_unknown_fields
             && !field_serde.iter().any(|attribute| {
                 let path = attribute.path();
@@ -91,10 +97,6 @@ pub(super) fn expand_query(mut input: ItemStruct) -> syn::Result<TokenStream> {
             })
         {
             let aliases = field_aliases(&field_serde, &field_name)?;
-            let cfg = field
-                .attrs
-                .iter()
-                .filter(|attribute| attribute.path().is_ident("cfg"));
             known_parameters.push(quote!(#(#cfg)* &[#field_name, #(#aliases),*]));
         }
         let serde_default = field_serde
@@ -121,10 +123,6 @@ pub(super) fn expand_query(mut input: ItemStruct) -> syn::Result<TokenStream> {
                     let method_path = LitStr::new(&format!("{name}::{method}"), ident.span());
                     let value = &default.value;
                     let ty = &field.ty;
-                    let cfg = field
-                        .attrs
-                        .iter()
-                        .filter(|attribute| attribute.path().is_ident("cfg"));
                     defaults.push(quote! {
                         #(#cfg)*
                         fn #method() -> #ty { #value }
@@ -138,7 +136,7 @@ pub(super) fn expand_query(mut input: ItemStruct) -> syn::Result<TokenStream> {
                     ));
                 }
             };
-            lenient.push(field_name);
+            lenient.push(quote!(#(#cfg)* #field_name));
             field
                 .attrs
                 .retain(|attribute| !attribute.path().is_ident("default"));
@@ -148,7 +146,7 @@ pub(super) fn expand_query(mut input: ItemStruct) -> syn::Result<TokenStream> {
             || is_optional(&field.ty)
             || first_generic(&field.ty, "Sometimes").is_some()
         {
-            lenient.push(field_name);
+            lenient.push(quote!(#(#cfg)* #field_name));
         }
     }
     let mut generics = input.generics.clone();
