@@ -107,6 +107,8 @@ A verification link applies to the exact current email address, including case. 
 
 The default `User` delegates its conditional update to `openrust::auth::email_verification::set_verification`, passing the model and its email, verification timestamp and update timestamp column names. The helper uses the model connection and table, matches the primary key and exact email, and updates in-memory attributes only after a successful write. It returns `false` for an already-matching state or a stale email and propagates database errors. For declared models, verification runs the update hooks and dispatches `Updated` only after a successful write. Revoking verification still bypasses model events. `EmailVerificationRequest::fulfill` remains responsible for dispatching `Verified`.
 
+If an update hook changes the email address or clears the verification timestamp, verification returns `false` without writing any of the changes.
+
 <span id="default-email-verification-mail"></span>
 
 The default verification email uses a localized action button and includes the temporary signed URL in its plain-text version.

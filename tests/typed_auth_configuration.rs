@@ -4,7 +4,9 @@ mod user;
 use openrust::{
     auth::{AuthManager, guard::Auth},
     contracts::{
-        auth::StatefulGuard as _, container::Container as _, foundation::Application as _,
+        auth::{MustVerifyEmail, StatefulGuard as _},
+        container::Container as _,
+        foundation::Application as _,
         hashing::Hasher,
     },
     database::{
@@ -200,12 +202,62 @@ struct HookUser {
     #[serde(skip)]
     remember_token: Option<openrust::auth::RememberToken>,
     marker: String,
+    email_verified_at: Option<openrust::time::Timestamp>,
     updated_at: Option<openrust::time::Timestamp>,
+}
+
+impl MustVerifyEmail for HookUser {
+    fn has_verified_email(&self) -> bool {
+        self.email_verified_at.is_some()
+    }
+
+    fn mark_email_as_verified(
+        &mut self,
+    ) -> openrust::auth::AuthFuture<'_, openrust::auth::AuthResult<bool>> {
+        Box::pin(openrust::auth::email_verification::set_verification(
+            self,
+            true,
+            "email",
+            "email_verified_at",
+            "updated_at",
+        ))
+    }
+
+    fn mark_email_as_unverified(
+        &mut self,
+    ) -> openrust::auth::AuthFuture<'_, openrust::auth::AuthResult<bool>> {
+        unreachable!()
+    }
+
+    fn send_email_verification_notification(
+        &self,
+    ) -> openrust::auth::AuthFuture<'_, openrust::auth::AuthResult<()>> {
+        unreachable!()
+    }
+
+    fn get_email_for_verification(&self) -> &str {
+        &self.email
+    }
 }
 
 impl Hooks for HookUser {
     async fn updating(&mut self, changes: &Changes<Self>) -> DatabaseResult<()> {
+        if changes.has(Self::email_verified_at) {
+            match self.marker.as_str() {
+                "blocked" => {
+                    return Err(openrust::database::DatabaseError::InvalidQuery("拒绝验证"));
+                }
+                "redirect" => self.email = "other@example.test".into(),
+                "cancel" => self.email_verified_at = None,
+                _ => {}
+            }
+            self.marker = "verified".into();
+            return Ok(());
+        }
         assert!(changes.has(Self::password));
+        if self.marker == "cancel" {
+            self.password = changes.old(Self::password).clone();
+        }
         if self.marker == "blocked" {
             return Err(openrust::database::DatabaseError::InvalidQuery("禁止改密"));
         }
@@ -230,22 +282,22 @@ async fn password_updates_respect_model_hooks() {
         .connection(None)
         .unwrap();
     connection.statement(
-        "CREATE TABLE hook_users (id INTEGER PRIMARY KEY, email VARCHAR(191), password VARCHAR(128), remember_token VARCHAR(128), marker VARCHAR(32), updated_at TIMESTAMP NULL)",
+        "CREATE TABLE hook_users (id INTEGER PRIMARY KEY, email VARCHAR(191), password VARCHAR(128), remember_token VARCHAR(128), marker VARCHAR(32), email_verified_at TIMESTAMP NULL, updated_at TIMESTAMP NULL)",
         &[],
     ).await.unwrap();
     let hasher = container.make::<dyn Hasher>().unwrap();
     let old = hasher.make(b"old", &HashOptions::default()).await.unwrap();
     let new = hasher.make(b"new", &HashOptions::default()).await.unwrap();
     connection.statement(
-        "INSERT INTO hook_users (id, email, password, marker) VALUES (7, 'a@example.test', ?, 'active'), (8, 'b@example.test', ?, 'blocked')",
-        &[old.clone().into(), old.clone().into()],
+        "INSERT INTO hook_users (id, email, password, marker) VALUES (7, 'a@example.test', ?, 'active'), (8, 'b@example.test', ?, 'blocked'), (9, 'c@example.test', ?, 'cancel'), (10, 'd@example.test', ?, 'redirect')",
+        &vec![Value::from(old.clone()); 4],
     ).await.unwrap();
     let provider = container
         .make::<AuthManager>()
         .unwrap()
         .create_user_provider("users")
         .unwrap();
-    for id in [7_u64, 8] {
+    for id in [7_u64, 8, 9] {
         let user = provider.retrieve_by_id(&id.into()).await.unwrap().unwrap();
         let result = provider.update_password_hash(user.as_ref(), &new).await;
         if id == 7 {
@@ -260,13 +312,39 @@ async fn password_updates_respect_model_hooks() {
     assert_eq!(
         connection
             .scalar(
-                "SELECT COUNT(*) FROM hook_users WHERE (id = 7 AND marker = 'changed' AND password = ? AND updated_at IS NOT NULL) OR (id = 8 AND marker = 'blocked' AND password = ? AND updated_at IS NULL)",
+                "SELECT COUNT(*) FROM hook_users WHERE (id = 7 AND marker = 'changed' AND password = ? AND updated_at IS NOT NULL) OR (((id = 8 AND marker = 'blocked') OR (id = 9 AND marker = 'cancel')) AND password = ? AND updated_at IS NULL)",
                 &[new.into(), old.into()],
             )
             .await
             .unwrap(),
-        Value::Integer(2)
+        Value::Integer(3)
     );
+    for id in 7_u64..=10 {
+        let mut user = HookUser::query_on(&connection)
+            .find(id)
+            .await
+            .unwrap()
+            .unwrap();
+        let result = user.mark_email_as_verified().await;
+        if id == 8 {
+            assert!(result.is_err());
+        } else {
+            assert_eq!(result.unwrap(), id == 7);
+        }
+        assert_eq!(user.has_verified_email(), id == 7);
+        let saved = HookUser::query_on(&connection)
+            .find(id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.has_verified_email(), id == 7);
+        assert_eq!(saved.updated_at.is_some(), id == 7);
+        assert_eq!(saved.email, user.email);
+        assert_eq!(
+            saved.marker,
+            if id == 7 { "verified" } else { &user.marker }
+        );
+    }
 }
 
 #[tokio::test]

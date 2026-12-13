@@ -75,6 +75,8 @@ pub struct Member {
 
 使用宣告式使用者模型時，`Auth::update_password` 透過模型更新流程儲存密碼，並依設定寫入 `updated_at`。寫入時檢查舊密碼雜湊和已設定的憑證版本，過期寫入不會觸發 `Updated`。
 
+如果更新掛鉤還原舊密碼雜湊，變更密碼失敗，掛鉤的其他變更也不會寫入。
+
 當 `auth.session_credential_version_attribute` 適用於使用者資料表時，即使模型未宣告該欄，驗證提供者也會讀取它。讀取後、寫入前版本發生變化，即使密碼雜湊不變，本次變更密碼也會遭拒。
 
 `auth_id()` 保留欄位的 Rust 型別。衍生的使用者可由現有請求守衛回傳，並透過 `Authenticated<Member>` 讀取。現有守衛依原格式儲存有號和無號整數，並以文字保存字串、UUID 和 ULID。

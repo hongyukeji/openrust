@@ -107,6 +107,8 @@ pub async fn verify(
 
 默认 `User` 将条件更新委托给 `openrust::auth::email_verification::set_verification`，传入模型及邮箱、验证时间和更新时间的列名。该方法使用模型的连接和表，匹配主键及精确邮箱，成功写入后才同步内存属性。状态已符合目标或邮箱过时时返回 `false`，数据库错误继续向上传递。声明式模型验证邮箱时执行更新钩子，写入成功才派发 `Updated`。撤销验证仍不派发模型事件。`Verified` 事件仍由 `EmailVerificationRequest::fulfill` 负责派发。
 
+如果更新钩子更换邮箱或清空验证时间，验证返回 `false`，本次改动均不写入。
+
 <span id="default-email-verification-mail"></span>
 
 默认验证邮件提供本地化按钮，纯文本版本包含临时签名链接。

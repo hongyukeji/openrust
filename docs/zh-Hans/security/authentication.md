@@ -75,6 +75,8 @@ pub struct Member {
 
 使用声明式用户模型时，`Auth::update_password` 通过模型更新流程保存密码，并按配置写入 `updated_at`。写入时校验旧密码哈希和已配置的凭据版本，过期写入不会触发 `Updated`。
 
+如果更新钩子恢复旧密码哈希，改密失败，钩子的其他改动也不会写入。
+
 当 `auth.session_credential_version_attribute` 适用于用户表时，即使模型未声明该列，认证提供器也会读取它。读取后、写入前版本发生变化，即使密码哈希不变，本次改密也会被拒绝。
 
 `auth_id()` 保留字段的 Rust 类型。派生出的用户可由现有请求守卫返回，并通过 `Authenticated<Member>` 读取。现有守卫按原格式存储有符号和无符号整数，并以文本保存字符串、UUID 和 ULID。

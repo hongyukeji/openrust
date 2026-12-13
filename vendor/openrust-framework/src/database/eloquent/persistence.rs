@@ -558,6 +558,7 @@ pub(super) async fn save_declared_update<M: Model>(
 pub(crate) struct UpdateGuard<'a> {
     pub expected: &'a Attributes,
     pub exact_text: Option<(&'a str, &'a str)>,
+    pub required_change: &'a str,
 }
 
 /// 保留声明式更新生命周期，将旧值校验合并到同一条更新语句。
@@ -949,8 +950,19 @@ async fn save_model<M: Model>(
                 _ => scoped_model(model, query)?,
             };
             if let WriteMode::UpdateDeclared(_, Some(expected)) = &mode {
+                // 钩子可以附加修改，但不能撤销目标字段后仅凭附加修改报告成功。
+                if matches!(
+                    attributes.get(expected.required_change),
+                    None | Some(Value::Null)
+                ) || attributes.contains_key(metadata.primary_key)
+                {
+                    return Ok(false);
+                }
                 let mut query = query;
                 if let Some((column, text)) = expected.exact_text {
+                    if attributes.contains_key(column) {
+                        return Ok(false);
+                    }
                     query = query.where_exact_text(column, text);
                 }
                 for (column, value) in expected.expected {

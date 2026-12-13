@@ -107,6 +107,8 @@ pub async fn verify(
 
 預設 `User` 將條件更新委託給 `openrust::auth::email_verification::set_verification`，傳入模型及電子郵件、驗證時間與更新時間的欄位名稱。此方法使用模型的連線與資料表，比對主鍵及精確電子郵件，成功寫入後才同步記憶體屬性。狀態已符合目標或電子郵件過時時回傳 `false`，資料庫錯誤繼續向上傳遞。宣告式模型驗證電子郵件時執行更新掛鉤，寫入成功才派送 `Updated`。撤銷驗證仍不派送模型事件。`Verified` 事件仍由 `EmailVerificationRequest::fulfill` 負責派送。
 
+如果更新掛鉤更換電子郵件或清空驗證時間，驗證回傳 `false`，本次變更均不寫入。
+
 <span id="default-email-verification-mail"></span>
 
 預設驗證郵件提供本地化按鈕，純文字版本包含暫時簽署的連結。

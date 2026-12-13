@@ -49,6 +49,7 @@ pub async fn set_verification<M: Model + MustVerifyEmail>(
         let guard = UpdateGuard {
             expected: &Attributes::from([(verified_at_column.into(), Value::Null)]),
             exact_text: Some((email_column, email)),
+            required_change: verified_at_column,
         };
         if !Box::pin(save_guarded_update(&mut current, before, guard)).await? {
             return Ok(false);

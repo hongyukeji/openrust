@@ -276,6 +276,7 @@ impl<M: Model + Authenticatable> UserProvider for EloquentUserProvider<M> {
                 let guard = UpdateGuard {
                     expected: &expected,
                     exact_text: None,
+                    required_change: &field,
                 };
                 Box::pin(save_guarded_update(&mut model, before, guard)).await?
             };
