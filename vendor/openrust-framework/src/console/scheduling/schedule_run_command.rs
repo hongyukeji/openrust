@@ -117,8 +117,7 @@ async fn complete_task(
             app,
             output,
             &result,
-            run_legacy,
-            &captured,
+            run_legacy.then_some(captured.as_slice()),
             recorded_timezone,
             scheduler_command,
         )

@@ -310,7 +310,7 @@ impl<M: PersonalAccessTokenModel> ModelStore for EloquentTokenStore<M> {
                 }
                 // 防止自定义force_delete虚报成功，或删除钩子重新插入同一凭据。
                 if transaction
-                    .table(&self.table_name())
+                    .table(self.table_name())
                     .where_in(&key_name, keys)
                     .exists()
                     .await?

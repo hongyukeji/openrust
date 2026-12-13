@@ -1,5 +1,11 @@
 # LR-02 认证契约验收
 
+### 安装后模型消费者
+
+基点 `bb1917613`。WSL2 Linux x86_64，Rust 1.95.0，Docker MySQL 8.4.13。复制下节真实安装产物并同步本批框架差异，设置 `MODEL_LAYERING_INSTALLED` 和独立编译的 `MODEL_LAYERING_PARSER`，守卫下由 `tests/mysql_acceptance.py` 驱动 `tests/generated_model_layering.py` 安装后阶段。日志在 `target/tmp/rel-v01-wsl/native/model-layering-w_by4wt7`。首装和安装后复验分批执行。
+
+Sanctum、Passport、Fortify 组合通过构建、重装保留动作、迁移、路由清单、`layering:probe`、真实 HTTP、应用包格式化、`cargo clippy --locked --features sanctum,passport,fortify --bin main -- -D warnings` 和回滚。HTTP 和 Artisan 均创建、验证、重复验证、按类型化主键回读、检查敏感列隐藏并删除用户。已有 API 文件未生成 /api/user，改在验收副本显式注册 Sanctum 路由验证匿名 401。Clippy 修正调度旧钩子输出传参和 Sanctum 表名借用。调度钩子与令牌存储独立回归、最终 REL-V01 另验，无公开接口变化。
+
 ### 生成应用安装阶段
 
 基点 `dffdc19e7`，WSL2 Linux x86_64、Rust 1.95.0，在独占构建守卫下运行 `python3 -B tests/mysql_acceptance.py -- python3 -B <隔离源码>/tests/generated_model_layering.py`，预设同版本 `MODEL_LAYERING_PARSER`。MySQL 8.4.13，目录 `target/tmp/rel-v01-wsl/native/model-layering-kkm2x2sx`。默认应用真实 HTTP、迁移、普通／字段／自定义模板模型生成、覆盖拒绝通过。Sanctum、Passport、Fortify 首装和重装通过模型差异检查，Fortify 无效隐藏列与语法错误拒绝、零部分写入、恢复后重装通过。

@@ -334,11 +334,12 @@ impl Event {
         app: &Application,
         output: &mut Output,
         result: &TypedEvent<TaskResult>,
-        run_legacy: bool,
-        captured: &[u8],
+        legacy_output: Option<&[u8]>,
         recorded_timezone: Option<&TimeZone>,
         scheduler_command: &'static str,
     ) -> Result<(), ConsoleError> {
+        let run_legacy = legacy_output.is_some();
+        let captured = legacy_output.unwrap_or_default();
         let succeeded = result.succeeded();
         let mut legacy_failure = Ok(());
         let mut typed_failure = Ok(());

@@ -41,7 +41,7 @@ pub(crate) fn run() -> openrust::http::HttpFuture<'static, Result<String, HttpEr
     assert!(!user.has_verified_email());
     assert!(user.mark_email_as_verified().await.map_err(|e| HttpError::Internal { source: Box::new(e) })?);
     assert!(!user.mark_email_as_verified().await.map_err(|e| HttpError::Internal { source: Box::new(e) })?);
-    let mut loaded = User::find(user.get_key().unwrap().clone()).await?.unwrap();
+    let mut loaded = User::find(user.id).await?.unwrap();
     assert!(loaded.has_verified_email());
     let sensitive = || [("two_factor_secret".into(), "layering-secret-probe".into()), ("two_factor_recovery_codes".into(), "layering-recovery-probe".into())].into();
     loaded.force_fill(sensitive())?;
@@ -80,6 +80,11 @@ def run():
     source = Path(__file__).resolve().parents[1]
     workspace = source.parent
     assert any(p.name == 'tmp' and p.parent.name == 'target' for p in workspace.parents), '必须在项目 target/tmp/ 隔离源码中运行'
+    installed = os.environ.get('MODEL_LAYERING_INSTALLED')
+    if installed:
+        source = Path(installed).resolve(strict=True)
+        assert source.is_relative_to(workspace) and source.name == 'generated'
+        assert CUSTOM_USER in (source / 'app/models/user.rs').read_text()
     target = Path(os.environ['CARGO_TARGET_DIR']).resolve()
     assert target.is_relative_to(workspace), '必须使用本工作流独占 Cargo 缓存'
     assert os.environ.get('REQUIRE_MYSQL') == '1' and os.environ.get('ACCEPTANCE_MYSQL_CONTAINER'), '必须提供独占 MySQL 验收入口'
@@ -135,7 +140,7 @@ def run():
                 assert urllib.request.urlopen(origin + '/', timeout=5).status == 200
                 if installed:
                     try:
-                        urllib.request.urlopen(origin + '/api/user', timeout=5).close()
+                        urllib.request.urlopen(origin + '/api/layering-private', timeout=5).close()
                         raise AssertionError('Sanctum 保护路由未拒绝匿名请求')
                     except urllib.error.HTTPError as error:
                         assert error.code == 401
@@ -147,6 +152,14 @@ def run():
                 assert server.wait(timeout=15) == 0
         print(label, '真实 HTTP PASS', flush=True)
 
+    if installed:
+        print('复验已安装应用，不计入首装验收', flush=True)
+    else:
+        install(generated, build, http, cli)
+    exercise(generated, build, http, cli, command)
+
+
+def install(generated, build, http, cli):
     user = generated / 'app/models/user.rs'
     assert_model(user.read_text(), '默认 User')
     build(features=False)
@@ -209,6 +222,9 @@ def run():
     cli('fortify:install')
     assert user.read_bytes() == installed_user
     print('Fortify 不支持／无效元数据拒绝、零部分写入及恢复后重复安装 PASS', flush=True)
+
+
+def exercise(generated, build, http, cli, command):
     assert_actions(generated)
     # 沿用既有 Fortify 生成应用夹具的必需配置：默认 User 需要邮箱验证路由。
     config = generated / 'config/fortify.rs'
@@ -218,8 +234,6 @@ def run():
     action = generated / 'app/actions/fortify/create_new_user.rs'
     action.write_text(action.read_text() + '\n// 保留已有 Action 定制\n')
     action_source = action.read_bytes()
-    cli('fortify:install')
-    assert action.read_bytes() == action_source
     # 故意错放字段的模型只用于序列化反例；没有业务流程或数据库访问。
     misplaced = (generated / 'vendor/openrust-framework/src/foundation/console/stubs/model.rs.stub').read_text()
     misplaced = misplaced.replace('{{model}}', 'MisplacedHiddenProbe').replace('{{table_reference}}', '"users"').replace('{{connection}}', '')
@@ -228,13 +242,17 @@ def run():
     modules = generated / 'app/models/mod.rs'
     modules.write_text(modules.read_text() + '\npub(crate) mod layering_probe;\npub(crate) mod field_probe;\npub(crate) mod customized_probe;\npub(crate) mod misplaced_hidden_probe;\n')
     services = generated / 'app/services'
-    assert not services.exists()
-    services.mkdir()
-    (services / 'mod.rs').write_text('pub(crate) mod layering_probe;\n')
+    registry = services / 'mod.rs'
+    registry.write_text(registry.read_text() + '\npub(crate) mod layering_probe;\n')
     (services / 'layering_probe.rs').write_text(SERVICE)
-    app = generated / 'app/mod.rs'
-    app.write_text(app.read_text() + '\npub(crate) mod services;\n')
     (generated / 'app/console/commands/mod.rs').write_text(COMMAND)
+    # 安装器保留已有 API 文件，显式挂载受 Sanctum 保护的验收路由。
+    api = generated / 'routes/api.rs'
+    api.write_text(api.read_text().replace('    Route::get("/",', '''    Route::get_with("/layering-private", ApiController::index, |route| {
+        route.middleware_name("auth:sanctum");
+        Ok(())
+    })?;
+    Route::get("/",''', 1))
     routes = generated / 'routes/web.rs'
     routes.write_text(routes.read_text().replace('    Route::get("/",', '    Route::get("/layering-probe", layering_probe)?;\n    Route::get("/",', 1) + '''
 fn layering_probe(_: &mut openrust::http::Request) -> openrust::http::HttpFuture<'_, Result<openrust::http::Response, openrust::http::HttpError>> {
@@ -242,12 +260,15 @@ fn layering_probe(_: &mut openrust::http::Request) -> openrust::http::HttpFuture
 }
 ''')
     build()
+    cli('fortify:install')
+    assert action.read_bytes() == action_source
     cli('migrate', '--force')
     assert 'Ran' in cli('migrate:status')
-    assert 'layering-probe' in cli('route:list')
+    routes = cli('route:list')
+    assert 'layering-probe' in routes and 'api/layering-private' in routes
     assert json.loads(cli('layering:probe').strip()) == EXPECTED
     http('installed', installed=True)
-    command('fmt', ['cargo', 'fmt', '--all'])
+    command('fmt', ['cargo', 'fmt', '-p', 'openrust'])
     command('clippy', ['cargo', 'clippy', '--locked', '--features', FEATURES, '--bin', 'main', '--', '-D', 'warnings'])
     cli('migrate:rollback', '--force')
     print('生成应用：模型编译、真实 HTTP／Artisan、数据库写入／验证／删除、严格 Clippy PASS', flush=True)
