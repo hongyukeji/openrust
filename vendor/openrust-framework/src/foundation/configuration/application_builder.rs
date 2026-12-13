@@ -19,7 +19,7 @@ use crate::{
         seeder::{__CompiledSeeder, CompiledSeeders, SeederEntry, SeederRegistry, compiled_seeder},
     },
     foundation::{
-        Application, BootstrapError, Runner,
+        Application, BootstrapError, ProviderRegistrar, Runner,
         application::{
             CommandRegistrar, HttpBootstrap, LifecycleCallback, MiddlewareConfigurator,
             RunnerRegistrar,
@@ -346,6 +346,15 @@ impl ApplicationBuilder {
 
     pub fn with_providers(mut self, providers: Vec<Box<dyn ServiceProvider>>) -> Self {
         self.providers.extend(providers);
+        self
+    }
+
+    /// 调用闭包向应用追加 Provider，包 Provider 仍先于应用 Provider 装配。
+    pub fn with_providers_config(
+        mut self,
+        configure: impl FnOnce(&mut ProviderRegistrar<'_>),
+    ) -> Self {
+        configure(&mut ProviderRegistrar(&mut self.providers));
         self
     }
 

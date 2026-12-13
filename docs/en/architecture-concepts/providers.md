@@ -6,6 +6,14 @@
 
 The selected kernel loads configuration, runs all eager providers’ `register` methods, and then runs their `boot` methods. See the [request lifecycle](lifecycle.md).
 
+Use `with_providers_config` to register providers in a Builder closure. Call `add` for a concrete provider and `extend` for boxed instances. You can also pass an existing vector directly to `with_providers`. Calls append providers in order.
+
+```rust
+let builder = builder.with_providers_config(|providers| {
+    providers.add(ReportServiceProvider);
+});
+```
+
 ## Generating Providers {#generating-providers}
 
 From a source checkout, generate a provider and add it to the application’s compiled provider list.

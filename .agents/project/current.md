@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，Builder 的 `with_providers_config` 已接入骨架并通过 HTTP、Artisan、延迟加载与三语验收。骨架静态检查与 Inertia 条件编译的基点冲突仍待核对。 [Builder 注册验收](audits/06-04/lr-04-workflows.md#builder-闭包注册-provider)
+
 2026-12-13，`Application::providers().names()` 已通过包发现、延迟 Provider、HTTP、Artisan 和三语复验。接续核对 Builder 闭包注册入口和其余应用部件。 [Provider 清单验收](audits/06-04/lr-04-workflows.md#应用-provider-清单)
 
 2026-12-13，`Application::scope` 的惰性启动、异步闭包、处理器路由链接和配置失败门禁已验，独立 Artisan、SQLite Worker、Docker Redis 调度及三语文档复验通过。接续核对应用部件公开入口。 [应用作用域验收](audits/06-04/lr-04-workflows.md#application-作用域的惰性启动)

@@ -6,6 +6,14 @@
 
 选定的 Kernel 加载配置，执行所有普通 Provider 的 `register` 后，再依次执行 `boot`。详见[请求生命周期](lifecycle.md)。
 
+可以通过 Builder 的 `with_providers_config` 在闭包里登记 Provider。使用 `add` 添加具体类型，使用 `extend` 添加盒装实例。也可以将现有向量直接传给 `with_providers`。各次调用按顺序追加。
+
+```rust
+let builder = builder.with_providers_config(|providers| {
+    providers.add(ReportServiceProvider);
+});
+```
+
 ## 生成服务提供者 {#generating-providers}
 
 在源码目录中生成 Provider，并将它加入应用的编译期 Provider 列表。

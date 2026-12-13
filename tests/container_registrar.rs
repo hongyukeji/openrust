@@ -338,11 +338,10 @@ async fn provider_catalog_matches_http_and_artisan_registration() {
     let mut fixture = TestApp::create(|builder| {
         builder
             .with_packages(PackageManifest::new(&PACKAGES))
-            .with_providers(vec![
-                Box::new(ApplicationProvider),
-                Box::new(Package),
-                Box::new(DeferredProvider::new(|| DeferredProbe)),
-            ])
+            .with_providers_config(|providers| {
+                providers.add(ApplicationProvider).add(Package);
+            })
+            .with_providers(vec![Box::new(DeferredProvider::new(|| DeferredProbe))])
             .with_routing(
                 Routing::default()
                     .web(|| {
