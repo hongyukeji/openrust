@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-14，`testing::AssertableJson` 对齐原生具名回调，显式标注 PHP 风格断言的调用改用 `PhpAssertableJson`。实际 HTTP、三语示例编译与浏览器验收通过。 [JSON 断言类型验收](audits/00-02/lr-02-http-testing.md#原生-json-断言的公开类型)
+
 2026-12-14，Prelude 日期的相对格式化和原生时长转换的取值边界已通过 HTTP、Artisan 回归和三语文档验收。 [日期与时长验收](audits/07-01/README.md#日期与时长的取值边界)
 
 2026-12-14，`route!` 和 `redirect!` 现在接受已组装的路由参数集合，真实 HTTP、Artisan 和三语文档已验收。 [路由参数集合验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的路由参数集合)

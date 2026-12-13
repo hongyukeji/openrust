@@ -218,7 +218,7 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 
 用 `TestResponse::dump_at_segments` 按明確路徑段查看 JSON 值。`dd_json_at_segments` 回傳包含該值的終止診斷。
 
-用 `AssertableJson::from_value(&value)` 檢查獨立的 JSON 陣列或物件測試資料。用 `from_response(&response)` 在閉包外借用已解碼的回應。對手動建立的斷言層，呼叫 `interacted()` 檢查是否已涵蓋所有欄位。
+用 `PhpAssertableJson::from_value(&value)` 檢查獨立的 JSON 陣列或物件測試資料。用 `from_response(&response)` 在閉包外借用已解碼的回應。對手動建立的斷言層，呼叫 `interacted()` 檢查是否已涵蓋所有欄位。
 
 用 `when` 或 `unless` 依條件執行斷言，用 `when_else` 或 `unless_else` 提供另一個分支。閉包沿用目前的斷言層級。
 
@@ -286,16 +286,19 @@ assert_eq!(response.view_data("item.name"), Some(&serde_json::json!("Ada")));
 
 ### 分層 JSON 斷言 {#native-json-matches}
 
-用 `assert_json_matches` 依點路徑和型別述詞檢查 JSON 回應。每個物件或陣列層都會核對直屬項目，可在該層呼叫 `etc()` 允許額外項目。原有 `assert_json_with` 沿用可變閉包和既有比對規則。
+用 `assert_json_matches` 依點路徑和型別述詞檢查 JSON 回應。匯入 `openrust::testing::AssertableJson` 可撰寫具名斷言函式。每個物件或陣列層都會核對直屬項目，可在該層呼叫 `etc()` 允許額外項目。需要依 PHP 規則比對時，使用 `assert_json_with` 和接收可變 `PhpAssertableJson` 的回呼。
 
 ```rust
-let response = app.get("/api/users").await?;
-response.assert_json_matches(|json| {
+use openrust::testing::{AssertableJson, MakesHttpRequests};
+
+fn assert_users(json: &AssertableJson) -> &AssertableJson {
     json.has_count("data", 2)
         .first("data", |user| user.equals("name", "Ada").etc())
         .each("data", |user| user.satisfies("id", |id: u64| id > 0).etc())
         .scope("meta", |meta| meta.equals("total", 2).has("cursor"))
-});
+}
+
+MakesHttpRequests::get(app, "/api/users").await.assert_json_matches(assert_users);
 ```
 
 ### 比較序列化值 {#serialized-assertions}

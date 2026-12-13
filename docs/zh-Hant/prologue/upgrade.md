@@ -22,6 +22,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 將 Artisan 測試結果的明確型別標註從 `TestCommand` 改為 `TestCommandResult`。`TestCommand` 現在用於在執行前設定測試命令、應答和訊號。 [主控台測試](../testing/console-tests.md)
 
+在 `assert_json_matches` 的具名回呼中匯入 `openrust::testing::AssertableJson`，移除型別的生命週期參數。為 `assert_json_with` 的可變回呼標註型別，或用 `from_value`、`from_response` 建立測試資料時，匯入 `openrust::testing::PhpAssertableJson`。 [JSON 斷言](../testing/http-tests.md#native-json-matches)
+
 將比對 `app.encrypter()` 錯誤的 Rust 程式碼遷移至 `openrust::encryption::KeyError`。`APP_KEY` 與 `APP_PREVIOUS_KEYS` 中以 `base64:` 開頭的金鑰須使用標準 Base64，並在需要時保留填補字元。修正編碼時應保留既有資料使用的解碼後金鑰位元組。 [應用程式加密](../security/encryption.md#application-encrypter)
 
 應用程式 Builder 的 `with_schedule` 現在接收排程物件與最終設定。既有接收單一參數且傳回 `Result` 的回呼改用 `with_schedule_fallible`。 [任務排程](../digging-deeper/scheduling.md)

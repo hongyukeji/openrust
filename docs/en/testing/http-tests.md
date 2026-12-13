@@ -218,7 +218,7 @@ Within a fluent assertion, use `dump(Some("field"))` to inspect a field or `dump
 
 Use `TestResponse::dump_at_segments` to inspect a JSON value by explicit path segments. `dd_json_at_segments` returns a diagnostic error containing the selected value.
 
-For a standalone JSON array or object fixture, start with `AssertableJson::from_value(&value)`. Use `from_response(&response)` to borrow the decoded response outside a closure. Call `interacted()` to check that all fields in a manually constructed scope were examined.
+For a standalone JSON array or object fixture, start with `PhpAssertableJson::from_value(&value)`. Use `from_response(&response)` to borrow the decoded response outside a closure. Call `interacted()` to check that all fields in a manually constructed scope were examined.
 
 Use `when` or `unless` to run assertions conditionally, and `when_else` or `unless_else` to supply an alternate branch. All callbacks use the current assertion scope.
 
@@ -286,16 +286,19 @@ assert_eq!(response.view_data("item.name"), Some(&serde_json::json!("Ada")));
 
 ### Scoped JSON assertions {#native-json-matches}
 
-Use `assert_json_matches` to check a JSON response with dot paths and typed predicates. Each object or array scope checks its direct entries. Use `etc()` in a scope to allow additional entries there. The existing `assert_json_with` keeps its mutable callback and original matching rules.
+Use `assert_json_matches` to check a JSON response with dot paths and typed predicates. Import `openrust::testing::AssertableJson` to write a named assertion function. Each object or array scope checks its direct entries. Use `etc()` in a scope to allow additional entries there. For PHP-style matching, use `assert_json_with` with a mutable `PhpAssertableJson` callback.
 
 ```rust
-let response = app.get("/api/users").await?;
-response.assert_json_matches(|json| {
+use openrust::testing::{AssertableJson, MakesHttpRequests};
+
+fn assert_users(json: &AssertableJson) -> &AssertableJson {
     json.has_count("data", 2)
         .first("data", |user| user.equals("name", "Ada").etc())
         .each("data", |user| user.satisfies("id", |id: u64| id > 0).etc())
         .scope("meta", |meta| meta.equals("total", 2).has("cursor"))
-});
+}
+
+MakesHttpRequests::get(app, "/api/users").await.assert_json_matches(assert_users);
 ```
 
 ### Comparing serialized values {#serialized-assertions}

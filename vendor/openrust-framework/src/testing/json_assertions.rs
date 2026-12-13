@@ -1,4 +1,4 @@
-use std::borrow::Cow;
+use std::{borrow::Cow, sync::Arc};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -13,15 +13,18 @@ pub(super) fn value_at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Valu
     if path.is_empty() {
         return Some(value);
     }
-    path.split('.')
-        .try_fold(value, |value, segment| match value {
-            Value::Object(fields) => fields.get(segment),
-            Value::Array(items) => segment
-                .parse::<usize>()
-                .ok()
-                .and_then(|index| items.get(index)),
-            _ => None,
-        })
+    path.split('.').try_fold(value, json_path_child)
+}
+
+pub(super) fn json_path_child<'a>(value: &'a Value, segment: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(fields) => fields.get(segment),
+        Value::Array(items) => segment
+            .parse::<usize>()
+            .ok()
+            .and_then(|index| items.get(index)),
+        _ => None,
+    }
 }
 
 impl TestResponse {
@@ -83,7 +86,12 @@ impl TestResponse {
 
     #[track_caller]
     pub(super) fn assertion_json_document(&self) -> &Value {
-        let error = match self.decoded_json_value() {
+        self.assertion_json_shared()
+    }
+
+    #[track_caller]
+    pub(super) fn assertion_json_shared(&self) -> &Arc<Value> {
+        let error = match self.decoded_json_shared() {
             Ok(document) => return document,
             Err(error) => error,
         };

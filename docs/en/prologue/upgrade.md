@@ -22,6 +22,8 @@ Update application and extension Rust calls to native names such as `with_routin
 
 Change explicit Artisan test result type annotations from `TestCommand` to `TestCommandResult`. The `TestCommand` type now configures a command before it runs, including prompt answers and test signals. [Console testing](../testing/console-tests.md)
 
+Import `openrust::testing::AssertableJson` in named `assert_json_matches` callbacks and remove any lifetime argument from the type. For explicit type annotations on the mutable `assert_json_with` callback and for fixtures created with `from_value` or `from_response`, import `openrust::testing::PhpAssertableJson`. [JSON assertions](../testing/http-tests.md#native-json-matches)
+
 Update code that matches errors from `app.encrypter()` to use `openrust::encryption::KeyError`. For `APP_KEY` and `APP_PREVIOUS_KEYS` values prefixed with `base64:`, use standard Base64 with padding where required. Correct malformed encodings without changing the decoded key bytes used by existing data. [Application encryption](../security/encryption.md#application-encrypter)
 
 The application builder now calls `with_schedule` with the schedule and final configuration. Rename existing one-argument callbacks that return `Result` to `with_schedule_fallible`. [Task scheduling](../digging-deeper/scheduling.md)

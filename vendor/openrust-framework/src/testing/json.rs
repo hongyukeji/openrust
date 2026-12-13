@@ -5,18 +5,25 @@ use std::{
     collections::BTreeSet,
     fmt,
     ops::RangeBounds,
+    rc::Rc,
+    sync::Arc,
 };
 
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-use super::{TestResponse, json_assertions::value_at_path};
+use super::{
+    TestResponse,
+    json_assertions::{json_path_child, value_at_path},
+};
+use crate::http::StatusCode;
 
 /// 响应 JSON 的一个断言范围。每个范围都要检查直属项目，或调用 `etc()`。
-pub struct AssertableJson<'a> {
-    response: &'a TestResponse,
-    value: &'a Value,
-    path: String,
+pub struct AssertableJson {
+    document: Arc<Value>,
+    diagnostic: Rc<str>,
+    status: StatusCode,
+    segments: Vec<String>,
     checked: RefCell<BTreeSet<String>>,
     allow_extra: Cell<bool>,
 }
@@ -24,35 +31,31 @@ pub struct AssertableJson<'a> {
 impl TestResponse {
     /// 按 JSON 结构逐层断言。数组与对象都会检查未覆盖的直属项目。
     #[track_caller]
-    pub fn assert_json_matches<'json>(
-        &'json self,
-        assertions: impl for<'a> FnOnce(&'a AssertableJson<'json>) -> &'a AssertableJson<'json>,
-    ) -> &'json Self {
-        let value = self.assertion_json_document();
-        let root = AssertableJson::new(self, value, String::new());
+    pub fn assert_json_matches(
+        &self,
+        assertions: impl for<'a> FnOnce(&'a AssertableJson) -> &'a AssertableJson,
+    ) -> &Self {
+        let root = AssertableJson {
+            document: Arc::clone(self.assertion_json_shared()),
+            diagnostic: self.response_diagnostic().into(),
+            status: self.status(),
+            segments: Vec::new(),
+            checked: RefCell::default(),
+            allow_extra: Cell::new(false),
+        };
         assertions(&root);
         root.assert_interacted();
         self
     }
 }
 
-impl<'json> AssertableJson<'json> {
-    fn new(response: &'json TestResponse, value: &'json Value, path: String) -> Self {
-        Self {
-            response,
-            value,
-            path,
-            checked: RefCell::default(),
-            allow_extra: Cell::new(false),
-        }
-    }
-
+impl AssertableJson {
     /// 按点路径读取，显式 null 仍是存在的值。读取计入本层检查。
-    pub fn prop(&self, path: &str) -> Option<&'json Value> {
+    pub fn prop(&self, path: &str) -> Option<&Value> {
         if let Some(key) = path.split('.').next().filter(|key| !key.is_empty()) {
             self.checked.borrow_mut().insert(key.to_owned());
         }
-        value_at_path(self.value, path)
+        value_at_path(self.value(), path)
     }
 
     /// 确认指定路径存在。
@@ -157,8 +160,8 @@ impl<'json> AssertableJson<'json> {
         path: &str,
         assertions: impl for<'a> FnOnce(&'a Self) -> &'a Self,
     ) -> &Self {
-        let value = self.collection(path);
-        self.assert_scoped(value, self.full_path(path), assertions);
+        self.collection(path);
+        self.assert_scoped(self.nested_segments(path), assertions);
         self
     }
 
@@ -170,11 +173,12 @@ impl<'json> AssertableJson<'json> {
         assertions: impl for<'a> FnOnce(&'a Self) -> &'a Self,
     ) -> &Self {
         let collection = self.collection(path);
-        let mut entries = entries(collection);
-        let Some((key, value)) = entries.next() else {
+        let Some(key) = keys(collection).next() else {
             self.fail(path, format_args!("集合没有项目"));
         };
-        self.assert_scoped(value, join(&self.full_path(path), &key), assertions);
+        let mut segments = self.nested_segments(path);
+        segments.push(key);
+        self.assert_scoped(segments, assertions);
         self
     }
 
@@ -186,13 +190,15 @@ impl<'json> AssertableJson<'json> {
         mut assertions: impl for<'a> FnMut(&'a Self) -> &'a Self,
     ) -> &Self {
         let collection = self.collection(path);
-        let mut entries = entries(collection).peekable();
-        if entries.peek().is_none() {
+        let mut keys = keys(collection).peekable();
+        if keys.peek().is_none() {
             self.fail(path, format_args!("集合没有项目"));
         }
-        let full_path = self.full_path(path);
-        for (key, value) in entries {
-            self.assert_scoped(value, join(&full_path, &key), &mut assertions);
+        let segments = self.nested_segments(path);
+        for key in keys {
+            let mut item = segments.clone();
+            item.push(key);
+            self.assert_scoped(item, &mut assertions);
         }
         self
     }
@@ -204,13 +210,13 @@ impl<'json> AssertableJson<'json> {
     }
 
     #[track_caller]
-    fn expect_prop(&self, path: &str) -> &'json Value {
+    fn expect_prop(&self, path: &str) -> &Value {
         self.prop(path)
             .unwrap_or_else(|| self.fail(path, format_args!("缺少路径")))
     }
 
     #[track_caller]
-    fn collection(&self, path: &str) -> &'json Value {
+    fn collection(&self, path: &str) -> &Value {
         let value = self.expect_prop(path);
         if !(value.is_array() || value.is_object()) {
             self.fail(path, format_args!("预期数组或对象，实际为 {value}"));
@@ -221,11 +227,17 @@ impl<'json> AssertableJson<'json> {
     #[track_caller]
     fn assert_scoped(
         &self,
-        value: &'json Value,
-        path: String,
+        segments: Vec<String>,
         assertions: impl for<'a> FnOnce(&'a Self) -> &'a Self,
     ) {
-        let scoped = Self::new(self.response, value, path);
+        let scoped = Self {
+            document: Arc::clone(&self.document),
+            diagnostic: Rc::clone(&self.diagnostic),
+            status: self.status,
+            segments,
+            checked: RefCell::default(),
+            allow_extra: Cell::new(false),
+        };
         scoped.collection("");
         assertions(&scoped);
         scoped.assert_interacted();
@@ -237,8 +249,7 @@ impl<'json> AssertableJson<'json> {
             return;
         }
         let checked = self.checked.borrow();
-        let unexpected: Vec<_> = entries(self.value)
-            .map(|(key, _)| key)
+        let unexpected: Vec<_> = keys(self.value())
             .filter(|key| !checked.contains(key))
             .collect();
         if !unexpected.is_empty() {
@@ -255,8 +266,25 @@ impl<'json> AssertableJson<'json> {
             .unwrap_or_else(|error| self.fail(path, format_args!("预期值无法序列化，{error}")))
     }
 
+    fn value(&self) -> &Value {
+        self.segments
+            .iter()
+            .try_fold(self.document.as_ref(), |value, segment| {
+                json_path_child(value, segment)
+            })
+            .expect("JSON 断言范围来自已验证的路径")
+    }
+
+    fn nested_segments(&self, path: &str) -> Vec<String> {
+        let mut segments = self.segments.clone();
+        if !path.is_empty() {
+            segments.extend(path.split('.').map(str::to_owned));
+        }
+        segments
+    }
+
     fn full_path(&self, path: &str) -> String {
-        join(&self.path, path)
+        self.nested_segments(path).join(".")
     }
 
     #[track_caller]
@@ -264,41 +292,31 @@ impl<'json> AssertableJson<'json> {
         panic!(
             "JSON 路径 {:?} {message}\nHTTP {}\n{}{}",
             self.full_path(path),
-            self.response.status(),
-            self.response
-                .decoded_json_value()
-                .expect("已经解码响应 JSON"),
-            self.response.response_diagnostic()
+            self.status,
+            self.document,
+            self.diagnostic,
         );
     }
 }
 
-impl fmt::Debug for AssertableJson<'_> {
+impl fmt::Debug for AssertableJson {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AssertableJson")
-            .field("path", &self.path)
-            .field("json", &self.value)
+            .field("path", &self.full_path(""))
+            .field("json", self.value())
             .finish()
     }
 }
 
-fn join(parent: &str, child: &str) -> String {
-    match (parent.is_empty(), child.is_empty()) {
-        (_, true) => parent.to_owned(),
-        (true, false) => child.to_owned(),
-        (false, false) => format!("{parent}.{child}"),
-    }
-}
-
-fn entries(value: &Value) -> impl Iterator<Item = (String, &Value)> {
+fn keys(value: &Value) -> impl Iterator<Item = String> {
     value
         .as_object()
         .into_iter()
-        .flat_map(|items| items.iter().map(|(key, value)| (key.clone(), value)))
-        .chain(value.as_array().into_iter().flat_map(|items| {
-            items
-                .iter()
-                .enumerate()
-                .map(|(index, value)| (index.to_string(), value))
-        }))
+        .flat_map(|items| items.keys().cloned())
+        .chain(
+            value
+                .as_array()
+                .into_iter()
+                .flat_map(|items| (0..items.len()).map(|index| index.to_string())),
+        )
 }

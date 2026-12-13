@@ -67,6 +67,16 @@
 
 52 项回归通过（含三语文档实际执行 3 项）。实际 HTTP 内核验证计数、缺失、显式 null、类型谓词、列表和对象范围、额外键、空集合及无效 JSON。实际 Artisan 路由列表、根二进制 GET 和 HEAD `/up` 及 SIGINT 退出 0、范围格式、目标 Clippy（沿用既有基线例外）、三语站点锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-json-matches/`。
 
+#### 原生 JSON 断言的公开类型
+
+从 `45c688de7acb0d28a7b40fe92318a3018ca37125` 接续 Laravel Rust v0.3.0。原生 `assert_json_matches` 需要从 `testing` 导入无生命周期参数的 `AssertableJson`，才能直接复用上游的具名断言函数。影响范围为显式标注测试断言类型的 Rust 消费者。原生子模块仍导出同一类型并移除类型上的生命周期参数，PHP 风格的可变断言类型迁移到 `testing::PhpAssertableJson`。 [固定上游导出](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing.rs#L50) · [固定上游断言类型](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing/json.rs#L282)
+
+原生闭包各层共享响应已解码的 JSON，`first` 和 `each` 直接使用实际键，保留含点及空键。首轮应用夹具的 `app.get` 解析到本仓容器方法，已在回归和三语示例中显式使用 `MakesHttpRequests::get`。
+
+WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework --test test_response_json_matches --test test_response_assertions --test test_response_errors`，45 项通过。实际 HTTP 消费者验证具名回调、根与嵌套范围、字面键、缺失与错误诊断，以及 PHP 风格可变回调和手动构造入口。三语同一示例通过最低工具链编译。macOS 本机与 REL-V01 复验仍开放。测试及示例日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/assertable-json-tests-final.log` 和 `assertable-json-doc-snippet.log`。
+
+三语测试文档和升级指南的内容与站点构建均通过，根路径及 `/docs/` 下共 12 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-route-stack/assertable-json-v030-docs-final.log`。
+
 ## 会话认证与状态码断言
 
 对照固定 Laravel Rust v0.1.3 Testing「Authentication assertions」及 `TestResponse::{assert_authenticated, assert_guest, assert_authenticated_as, assert_status}`。上游直接读取会话身份键。项目支持命名守卫，测试响应记录本请求选定守卫或配置默认守卫的真实会话键，不再解析用户，也不读取令牌守卫的内存身份。严格比较身份 JSON 值，受保护的 Web 会话缺失时断言失败。状态码通过 `http::IntoStatusCode` 支持现有类型和整数，保留状态码比较语义。

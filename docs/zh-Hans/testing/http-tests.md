@@ -218,7 +218,7 @@ response.assert_see_text_in_order(&["Ada", "Bob"], false);
 
 用 `TestResponse::dump_at_segments` 按显式路径段查看 JSON 值。`dd_json_at_segments` 返回包含该值的终止诊断。
 
-用 `AssertableJson::from_value(&value)` 检查独立的 JSON 数组或对象夹具。用 `from_response(&response)` 在闭包外借用已解码的响应。对手动构造的断言层，调用 `interacted()` 检查是否已覆盖所有字段。
+用 `PhpAssertableJson::from_value(&value)` 检查独立的 JSON 数组或对象夹具。用 `from_response(&response)` 在闭包外借用已解码的响应。对手动构造的断言层，调用 `interacted()` 检查是否已覆盖所有字段。
 
 用 `when` 或 `unless` 按条件执行断言，用 `when_else` 或 `unless_else` 提供另一个分支。闭包沿用当前断言层。
 
@@ -286,16 +286,19 @@ assert_eq!(response.view_data("item.name"), Some(&serde_json::json!("Ada")));
 
 ### 分层 JSON 断言 {#native-json-matches}
 
-用 `assert_json_matches` 按点路径和类型谓词检查 JSON 响应。每个对象或数组层都会核对直属项目，可在该层调用 `etc()` 允许额外项目。原有 `assert_json_with` 沿用可变闭包和既有匹配规则。
+用 `assert_json_matches` 按点路径和类型谓词检查 JSON 响应。导入 `openrust::testing::AssertableJson` 可编写具名断言函数。每个对象或数组层都会核对直属项目，可在该层调用 `etc()` 允许额外项目。需要按 PHP 规则匹配时，使用 `assert_json_with` 和接收可变 `PhpAssertableJson` 的回调。
 
 ```rust
-let response = app.get("/api/users").await?;
-response.assert_json_matches(|json| {
+use openrust::testing::{AssertableJson, MakesHttpRequests};
+
+fn assert_users(json: &AssertableJson) -> &AssertableJson {
     json.has_count("data", 2)
         .first("data", |user| user.equals("name", "Ada").etc())
         .each("data", |user| user.satisfies("id", |id: u64| id > 0).etc())
         .scope("meta", |meta| meta.equals("total", 2).has("cursor"))
-});
+}
+
+MakesHttpRequests::get(app, "/api/users").await.assert_json_matches(assert_users);
 ```
 
 ### 比较序列化值 {#serialized-assertions}

@@ -43,13 +43,14 @@ mod workflow;
 
 pub use crate::queue::test_run::{RunsJobs, TestCallback, TestJob, TestJobResult};
 pub use app::{ResponseCaptureOptions, TestApp};
-pub use assertable_json::AssertableJson;
+pub use assertable_json::PhpAssertableJson;
 pub use command::{MakesConsoleRequests, TestCommand, TestCommandResult};
 pub use database::RefreshDatabaseOptions;
 pub use database_assertions::{DatabaseAssertion, InteractsWithDatabase};
 pub use database_migrations::DatabaseMigrationsOptions;
 pub use database_truncation::{DatabaseTruncationOptions, DatabaseTruncationTables};
 pub use facade_spy::{FacadeSpy, ReceivedCalls};
+pub use json::AssertableJson;
 pub use redirect_assertions::RedirectRoute;
 #[doc(hidden)]
 pub use redirect_assertions::{ByHandler, ByName};

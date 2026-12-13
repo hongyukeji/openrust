@@ -1205,7 +1205,7 @@ async fn json_read_and_assertions_accept_explicit_path_segments() {
 
 #[tokio::test]
 async fn fluent_json_assertions_check_root_and_nested_interactions() {
-    use openrust::testing::AssertableJson;
+    use openrust::testing::PhpAssertableJson;
     use serde_json::json;
 
     let mut app = app();
@@ -1223,7 +1223,7 @@ async fn fluent_json_assertions_check_root_and_nested_interactions() {
         .unwrap();
     response
         .assert_ok()
-        .assert_json_with(|json: &mut AssertableJson<'_>| {
+        .assert_json_with(|json: &mut PhpAssertableJson<'_>| {
             json.has("meta")
                 .missing("password")
                 .has_scope("users", |users| {
@@ -1423,22 +1423,22 @@ async fn fluent_json_diagnostics_use_the_current_scope() {
 
 #[tokio::test]
 async fn fluent_json_can_be_constructed_from_a_value_or_response() {
-    use openrust::testing::AssertableJson;
+    use openrust::testing::PhpAssertableJson;
     use serde_json::json;
 
     let value = json!({"user":{"id":1},"meta":null});
-    let mut scope = AssertableJson::from_value(&value);
+    let mut scope = PhpAssertableJson::from_value(&value);
     assert!(std::ptr::eq(scope.value(), &value));
     scope.has_scope("user", |user| {
         user.r#where("id", &json!(1));
     });
     assert!(catch_unwind(AssertUnwindSafe(|| scope.interacted())).is_err());
     scope.where_null("meta").interacted();
-    assert!(catch_unwind(|| AssertableJson::from_value(&serde_json::Value::Null)).is_err());
+    assert!(catch_unwind(|| PhpAssertableJson::from_value(&serde_json::Value::Null)).is_err());
 
     let mut app = app();
     let response = app.get("/200/[]").await.unwrap();
-    let mut scope = AssertableJson::from_response(&response);
+    let mut scope = PhpAssertableJson::from_response(&response);
     assert!(std::ptr::eq(
         scope.value(),
         response.decode_response_json().unwrap()

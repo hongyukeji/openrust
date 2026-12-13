@@ -2,7 +2,7 @@ use std::{
     convert::Infallible,
     error::Error,
     io::{self, Write},
-    sync::OnceLock,
+    sync::{Arc, OnceLock},
 };
 
 use axum::body::Bytes;
@@ -20,7 +20,7 @@ pub struct TestResponse {
     pub(super) headers: HeaderMap,
     pub(super) body: Bytes,
     pub(super) body_failure: Option<BodyFailure>,
-    decoded_json: OnceLock<serde_json::Value>,
+    decoded_json: OnceLock<Arc<serde_json::Value>>,
     exceptions: Vec<crate::contracts::debug::SharedException>,
     handled: Option<std::sync::Arc<HttpError>>,
     pub(super) session: serde_json::Value,
@@ -680,11 +680,15 @@ impl TestResponse {
     }
 
     pub(super) fn decoded_json_value(&self) -> Result<&serde_json::Value, serde_json::Error> {
+        self.decoded_json_shared().map(Arc::as_ref)
+    }
+
+    pub(super) fn decoded_json_shared(&self) -> Result<&Arc<serde_json::Value>, serde_json::Error> {
         if let Some(document) = self.decoded_json.get() {
             return Ok(document);
         }
         let document = self.try_json()?;
-        Ok(self.decoded_json.get_or_init(|| document))
+        Ok(self.decoded_json.get_or_init(|| Arc::new(document)))
     }
 
     /// 解码响应 JSON，可按点路径选择其中一项。

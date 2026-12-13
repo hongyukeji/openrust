@@ -11,7 +11,7 @@ use crate::http::HttpError;
 use crate::support::{Arr, data_get, php_array_key, php_regular_compare, php_stable_sort_by};
 
 /// 在当前 JSON 层核对字段，并记录已检查的直接属性。
-pub struct AssertableJson<'a> {
+pub struct PhpAssertableJson<'a> {
     value: &'a Value,
     path: String,
     checked: HashSet<String>,
@@ -21,8 +21,8 @@ pub struct AssertableJson<'a> {
 impl TestResponse {
     /// 在闭包内链式核对响应 JSON。根对象的额外字段需要显式检查或调用 `etc`。
     #[track_caller]
-    pub fn assert_json_with(&self, assert: impl FnOnce(&mut AssertableJson<'_>)) -> &Self {
-        let mut scope = AssertableJson::from_response(self);
+    pub fn assert_json_with(&self, assert: impl FnOnce(&mut PhpAssertableJson<'_>)) -> &Self {
+        let mut scope = PhpAssertableJson::from_response(self);
         assert(&mut scope);
         if !Arr::is_list(scope.value()) {
             scope.interacted();
@@ -31,7 +31,7 @@ impl TestResponse {
     }
 }
 
-impl<'a> AssertableJson<'a> {
+impl<'a> PhpAssertableJson<'a> {
     /// 从独立 JSON 数组或对象创建断言层。
     #[track_caller]
     pub fn from_value(value: &'a Value) -> Self {
@@ -433,7 +433,7 @@ impl<'a> AssertableJson<'a> {
     pub fn has_scope(
         &mut self,
         key: &str,
-        assert: impl FnOnce(&mut AssertableJson<'_>),
+        assert: impl FnOnce(&mut PhpAssertableJson<'_>),
     ) -> &mut Self {
         self.has(key);
         let value = Arr::get(self.value, key).expect("JSON 属性已检查");
@@ -444,7 +444,7 @@ impl<'a> AssertableJson<'a> {
     }
 
     #[track_caller]
-    pub fn first(&mut self, assert: impl FnOnce(&mut AssertableJson<'_>)) -> &mut Self {
+    pub fn first(&mut self, assert: impl FnOnce(&mut PhpAssertableJson<'_>)) -> &mut Self {
         let keys = self.keys();
         let key = keys.first().unwrap_or_else(|| {
             panic!(
@@ -462,7 +462,7 @@ impl<'a> AssertableJson<'a> {
         &mut self,
         key: &str,
         length: Option<usize>,
-        assert: impl FnOnce(&mut AssertableJson<'_>),
+        assert: impl FnOnce(&mut PhpAssertableJson<'_>),
     ) -> &mut Self {
         self.has_scope(key, |scope| {
             if let Some(length) = length {
@@ -473,7 +473,7 @@ impl<'a> AssertableJson<'a> {
     }
 
     #[track_caller]
-    pub fn each(&mut self, mut assert: impl FnMut(&mut AssertableJson<'_>)) -> &mut Self {
+    pub fn each(&mut self, mut assert: impl FnMut(&mut PhpAssertableJson<'_>)) -> &mut Self {
         let keys = self.keys();
         assert!(
             !keys.is_empty(),

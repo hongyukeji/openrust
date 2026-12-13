@@ -4,7 +4,7 @@ use openrust::{
     foundation::configuration::Routing,
     http::{Response, StatusCode},
     support::facades::Route,
-    testing::{TestApp, TestResponse, json::AssertableJson},
+    testing::{AssertableJson, MakesHttpRequests, TestApp, TestResponse},
 };
 use serde::Serialize;
 use serde_json::json;
@@ -22,6 +22,12 @@ fn app() -> TestApp {
                 )
             })?;
             Route::get("/array", || Response::json(StatusCode::OK, json!([1, 2])))?;
+            Route::get("/dictionary", || {
+                Response::json(
+                    StatusCode::OK,
+                    json!({"data":{"":{"name":"Ada"}, "last.name":{"name":"Grace"}}}),
+                )
+            })?;
             Route::get("/scalar", || Response::json(StatusCode::OK, json!(null)))?;
             Route::get("/false", || Response::json(StatusCode::OK, json!(false)))?;
             Route::get("/empty", || {
@@ -37,7 +43,7 @@ fn app() -> TestApp {
     .unwrap()
 }
 
-fn assert_users<'a, 'json>(json: &'a AssertableJson<'json>) -> &'a AssertableJson<'json> {
+fn assert_users(json: &AssertableJson) -> &AssertableJson {
     json.has_count("data", 2)
         .has_count_in("data", 1..=3)
         .first("data", |user| {
@@ -57,9 +63,8 @@ fn assert_users<'a, 'json>(json: &'a AssertableJson<'json>) -> &'a AssertableJso
 #[tokio::test]
 async fn native_chain_matches_the_actual_json_response() {
     let mut app = app();
-    app.get("/api/users")
+    MakesHttpRequests::get(app.app(), "/api/users")
         .await
-        .unwrap()
         .assert_ok()
         .assert_json_matches(assert_users)
         .assert_json_matches(|json| {
@@ -80,6 +85,26 @@ async fn native_chain_matches_the_actual_json_response() {
         response.assert_json_matches(|json| json.equals("", value));
         assert!(response.decode_response_json().is_err());
     }
+}
+
+#[tokio::test]
+async fn object_scopes_use_literal_keys_from_the_http_response() {
+    let fixture = app();
+    let response = MakesHttpRequests::get(fixture.app(), "/api/dictionary").await;
+    let mut names = Vec::new();
+    response.assert_ok().assert_json_matches(|json| {
+        json.first("data", |first: &openrust::testing::json::AssertableJson| {
+            first.equals("name", "Ada")
+        })
+        .each("data", |entry| {
+            names.push(entry.prop("name").unwrap().as_str().unwrap().to_owned());
+            entry
+        })
+    });
+    assert_eq!(names, ["Ada", "Grace"]);
+    fails(&response, "data.last.name.name", |r| {
+        r.assert_json_matches(|json| json.each("data", |entry| entry.equals("name", "Ada")))
+    });
 }
 
 #[tokio::test]

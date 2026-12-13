@@ -58,6 +58,8 @@ LR-01 的 `Application::providers().names()` 和 Builder 闭包注册已通过�
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
+- [x] **原生 JSON 断言的公开类型**。`testing::AssertableJson` 的具名回调、对象字面键、嵌套范围及旧 PHP 风格断言的迁移已通过 HTTP 和三语文档验收。 [JSON 断言类型验收](audits/00-02/lr-02-http-testing.md#原生-json-断言的公开类型)
+
 - [x] **处理器宏的参数集合**。`url::route!`、Prelude、单个参数集合及对应重定向已通过 HTTP、Artisan 和三语文档验收。 [路由参数集合验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的路由参数集合)
 
 - [x] **Axum 认证与结构化输入提取**。`Authenticated<U>` 与 `Valid<T>` 已通过独立 Axum、OpenRust 原生守卫和三语复验。 [Axum 请求提取验收](audits/00-02/lr-01-macos-skeleton.md#prelude-的-axum-请求提取)
