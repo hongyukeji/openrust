@@ -1621,6 +1621,8 @@ WSL2 Linux x86_64、Rust 1.95.0，通过构建守卫运行 `cargo test --locked 
 
 WSL2 Linux x86_64、Rust 1.95.0。经构建守卫运行 `cargo test --locked --offline -p openrust --features new-relic --test new_relic_app --no-run` 和 `python3 -B tests/new_relic_acceptance.py <binary>`。实际 `schedule:run` 启动两个 `schedule:finish` 进程，释放测试门闩前收集器只收到父命令跨度，释放后核对同一追踪 ID、`TRACESTATE`、逐层父跨度和退出码 `0`／`7`。实际 HTTP、Artisan 和 SQLite Worker 的现有 OTLP 回归通过。框架默认组合的 `scheduling`、`schedule_clock`、`concurrency` 共 32 项通过，覆盖 Docker Redis 8.12.0 互斥和中断、sudo 切换用户、外部命令及独立工作进程。补齐并发 HTTP 夹具的应用语言后，该回归套件全部通过。Windows x86_64 的独立测试消费者直接调用 `CreateProcessW` 启动器，实测覆盖大小写不同的继承变量并传递 `APP_BASE_PATH`。三语日志指南通过站点构建及两种前缀的六项浏览器检查。Windows 完整发布制品与托管监控服务仍待发布复验。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/background-schedule-spans-v030-`。
 
+实现提交 `dfed4d889c3d8f2da7c362bf1237606065585196` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
 ### 出站 HTTP 跨度
 
 以 OpenRust `fc3c9ad7f4445d34d25438ca46f4c7f246fee72f` 为基点。固定上游在每次发送时以请求方法作为 Sentry 名称。OpenRust 复用入站方法的命名规则，在客户端传输入口记录 `http.client`、实际响应状态、失败标记及重发次序。沿用客户端按回调、重定向和重试实际发送的路径，字段省略 URL、请求头和正文。旧版客户端测试提供状态、重定向和重试的消费者参考。 [固定上游改动](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be)
