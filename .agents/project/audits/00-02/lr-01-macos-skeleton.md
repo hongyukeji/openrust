@@ -145,6 +145,8 @@
 
 ## Prelude 的路由参数集合
 
+- 实现及验收提交 `3b66aa8f740b51ec33e1030a5be4a9dce2ea719a` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `b36be6cac10850ae7223336c81d52725a7130837`。单个参数表达式直接交给 `RouteParams`，所以 `route!` 和 `redirect!` 共用单值、元组和具名集合的解析路径。已有的位置参数序列、具名参数语法和无参调用继续走各自分支。`url::route!` 与 Prelude 同时提供路由宏。旧分支 `origin/v0.x` 未找到同名处理器宏或参数 trait。 [固定框架路由宏](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/url.rs#L10-L63)
 - WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework -p openrust --test handler_urls --test application_prelude --test implicit_route_model`，10 项通过。真实 HTTP 验证单个元组、模型参数切片与重定向参数数组，Artisan 使用借用向量及末尾逗号生成链接。既有位置参数、具名值与路由模型消费者通过复验。三语站点构建及两种路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/route-param-bag-tests.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/route-param-bag-v030-docs.log`。
 
