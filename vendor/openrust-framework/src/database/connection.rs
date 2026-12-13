@@ -32,8 +32,8 @@ use super::{
     bindings::{PreparedBindings, render_query},
     connection_pools::{ConnectionPools, PoolGeneration},
     events::{
-        BeforeQueryCallback, ConnectionEstablished, ExecutionInfo, QueryDuration,
-        QueryDurationHandler, QueryExecuted, QueryNotification, QueryRole,
+        BeforeQueryCallback, ConnectionEstablished, QueryDuration, QueryDurationHandler,
+        QueryExecuted, QueryExecution, QueryNotification, QueryRole,
     },
     query_log::{PreviewScope, QueryLog},
     test_events,
@@ -1352,8 +1352,10 @@ macro_rules! observed_query {
     };
     ($connection:ident, $sql:ident, $bindings:expr, $read:expr, $pool_read:expr, $retry:expr,
       |$physical:ident, $values:ident| $operation:expr, $preview:expr, $before:expr, $after:expr) => {{
-        let $values: Bindings<'_> = $bindings.into();
+        let bindings: Bindings<'_> = $bindings.into();
         let mut joined = transaction::joined(Some($connection))?;
+        let execution = QueryExecution::at_entry($read, joined.is_some());
+        let $values = bindings.with_execution(&execution);
         $connection
             .run_before_executing($sql, $values, $read, joined.is_some(), joined.as_mut())
             .await?;
@@ -1510,15 +1512,9 @@ impl Connection {
         let work = async {
             let mut info = None;
             let make_info = || {
-                let execution = bindings.execution().unwrap_or_else(|| ExecutionInfo {
-                    read,
-                    joined_transaction,
-                    elapsed: Duration::ZERO,
-                    location: super::events::query_callers()
-                        .first()
-                        .copied()
-                        .unwrap_or_else(|| std::panic::Location::caller()),
-                });
+                let execution = bindings
+                    .execution()
+                    .unwrap_or_else(|| QueryExecution::at_entry(read, joined_transaction).info());
                 execution.query(self, sql, bindings.diagnostic_parameters())
             };
             for callback in global {
@@ -2191,6 +2187,8 @@ impl Connection {
         Box::pin(observability::sql_stream(
             start,
             async_stream::try_stream! {
+                let execution = QueryExecution::at_entry(true, false);
+                let bindings = bindings.with_execution(&execution);
                 self.run_before_executing(sql, bindings, true, false, None).await?;
                 if self.pretending() {
                     self.preview_query(sql, bindings, !write).await?;

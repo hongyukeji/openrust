@@ -24,8 +24,8 @@ use super::{
     DatabaseTransactionsManager, NativeConnection, Row, Value,
     connection::{PhysicalConnection, TransactionCommand},
     events::{
-        QueryNotification, TransactionBeginning, TransactionCommitted, TransactionCommitting,
-        TransactionEvent, TransactionRolledBack,
+        QueryExecution, QueryNotification, TransactionBeginning, TransactionCommitted,
+        TransactionCommitting, TransactionEvent, TransactionRolledBack,
     },
     test_events,
     test_transaction::{self, QueryPhysical},
@@ -358,6 +358,8 @@ impl Connection {
 macro_rules! observed_transaction_query {
     ($transaction:ident, $sql:ident, $bindings:expr, $read:expr, $operation:ident, $preview:expr, $before:expr, $after:expr) => {{
         let bindings: Bindings<'_> = $bindings.into();
+        let execution = QueryExecution::at_entry($read, false);
+        let bindings = bindings.with_execution(&execution);
         $transaction
             .run_before_executing($sql, bindings, $read, false)
             .await?;
@@ -1000,6 +1002,8 @@ impl Transaction {
         Box::pin(observability::sql_stream(
             start,
             async_stream::try_stream! {
+                let execution = QueryExecution::at_entry(true, joined_transaction);
+                let bindings = bindings.with_execution(&execution);
                 self.run_before_executing(sql, bindings, true, joined_transaction).await?;
                 if self.connection.pretending() {
                     self.dispatch_query(sql, bindings, Duration::ZERO).await?;
@@ -1292,8 +1296,12 @@ impl Transaction {
         })
     }
 
-    pub async fn unprepared(&mut self, sql: &str) -> DatabaseResult<bool> {
-        self.unprepared_with_bindings(sql, (&[]).into()).await
+    #[track_caller]
+    pub fn unprepared(&mut self, sql: &str) -> impl Future<Output = DatabaseResult<bool>> {
+        super::events::with_query_caller(
+            std::panic::Location::caller(),
+            self.unprepared_with_bindings(sql, (&[]).into()),
+        )
     }
 
     pub(super) async fn unprepared_with_bindings(
@@ -1301,6 +1309,8 @@ impl Transaction {
         sql: &str,
         bindings: Bindings<'_>,
     ) -> DatabaseResult<bool> {
+        let execution = QueryExecution::at_entry(false, false);
+        let bindings = bindings.with_execution(&execution);
         self.run_before_executing(sql, bindings, false, false)
             .await?;
         if self.connection.pretending() {

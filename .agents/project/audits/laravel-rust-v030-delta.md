@@ -559,6 +559,16 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offl
 
 实现及验收提交 `c3a1c100b5546fcebad67a74decf216793c7528f` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 普通 SQL 的执行信息
+
+以 OpenRust `612235bc70cb3c9eeff1fda08d303e540e057009` 为基点。连接、事务、游标与 Schema 会话中已进入成功事件的普通 SQL 使用 `QueryExecuted::query_info()` 提供调用位置、逻辑读写用途、隐式事务归属和驱动执行耗时。普通位置和命名绑定在结构化信息里隐藏值，现有日志仍可读取原始参数。旧 `origin/v0.x` 未发现对应的结构化执行信息。 [固定上游查询信息](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/diagnostics.rs)
+
+沿用各驱动的现有普通游标事件时机，连接池普通游标在耗尽时触发事件。上游首次响应时观测的差异及非驱动错误定位继续跟踪。 [固定上游游标执行](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/query.rs)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_sql --test database_typed_query --test database_typed_cursor_observation --no-run`，随后 SQLite 12 项、Docker PostgreSQL 18.7 四项、MySQL 8.4.13 五项、MariaDB 11.8.10 五项实际通过。应用监听器覆盖强制写库的读取、具名参数、单连接池等待、游标处理间隔、显式和隐式事务、Schema 读取。SQLite 的现有日志回归验证连接池角色和累计耗时。三语站点构建及两种部署路径的六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/ordinary-query-info-v030-`。
+
+构建守卫分别执行 `cargo test --locked --offline -p openrust-pulse -p openrust-telescope --test storage --test watchers --no-run` 和同一扩展组合的 `--test provider --no-run`。Pulse 的 SQLite 聚合、慢查询位置与 SQL 筛选，以及 Telescope 的嵌套查询来源四项通过。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |

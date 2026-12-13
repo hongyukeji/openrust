@@ -76,6 +76,13 @@ impl<'a> From<&'a Vec<Value>> for Bindings<'a> {
 }
 
 impl<'a> Bindings<'a> {
+    pub(super) fn with_execution(&'a self, execution: &'a QueryExecution) -> Self {
+        match self {
+            Self::Observed(..) => *self,
+            bindings => Self::Observed(bindings, execution),
+        }
+    }
+
     pub(super) fn diagnostic(self) -> Self {
         match self {
             Self::NativePostgres(bindings) => Self::Typed(bindings.diagnostic),

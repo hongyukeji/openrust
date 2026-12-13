@@ -181,6 +181,16 @@ pub struct QueryExecution {
 }
 
 impl QueryExecution {
+    #[track_caller]
+    pub(super) fn at_entry(read: bool, joined_transaction: bool) -> Self {
+        let location = QUERY_CALLERS.with_borrow(|callers| query_caller_locations(callers).next());
+        Self::new(
+            location.unwrap_or(Location::caller()),
+            read,
+            joined_transaction,
+        )
+    }
+
     pub(super) fn new(
         location: &'static Location<'static>,
         read: bool,
@@ -237,25 +247,26 @@ thread_local! {
 }
 
 pub(super) fn query_callers() -> Vec<&'static Location<'static>> {
-    QUERY_CALLERS.with_borrow(|callers| {
-        // 有明确消费位置时，流内部的创建帧不属于本次读取。
-        let consumer = callers
-            .iter()
-            .position(|caller| matches!(caller, QueryCaller::StreamConsumption(_)));
-        callers
-            .iter()
-            .enumerate()
-            .rev()
-            .filter_map(|(index, caller)| match *caller {
-                QueryCaller::StreamCreation(_) if consumer.is_some_and(|start| start < index) => {
-                    None
-                }
-                QueryCaller::Operation(location)
-                | QueryCaller::StreamCreation(location)
-                | QueryCaller::StreamConsumption(location) => Some(location),
-            })
-            .collect()
-    })
+    QUERY_CALLERS.with_borrow(|callers| query_caller_locations(callers).collect())
+}
+
+fn query_caller_locations(
+    callers: &[QueryCaller],
+) -> impl Iterator<Item = &'static Location<'static>> + '_ {
+    // 有明确消费位置时，流内部的创建帧不属于本次读取。
+    let consumer = callers
+        .iter()
+        .position(|caller| matches!(caller, QueryCaller::StreamConsumption(_)));
+    callers
+        .iter()
+        .enumerate()
+        .rev()
+        .filter_map(move |(index, caller)| match *caller {
+            QueryCaller::StreamCreation(_) if consumer.is_some_and(|start| start < index) => None,
+            QueryCaller::Operation(location)
+            | QueryCaller::StreamCreation(location)
+            | QueryCaller::StreamConsumption(location) => Some(location),
+        })
 }
 
 fn poll_query_callers<T>(
@@ -357,7 +368,7 @@ impl QueryExecuted {
         render_query(&self.sql, &self.bindings, !self.connection.is_sqlite())
     }
 
-    /// 读取托管查询的执行信息。
+    /// 读取 SQL 查询的执行信息。普通绑定只提供诊断类型，隐藏原始值。
     pub fn query_info(&self) -> Option<QueryInfo> {
         let execution = self.execution?;
         let bindings = match &self.bindings {

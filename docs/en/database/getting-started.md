@@ -496,7 +496,7 @@ Canceling a fetch before the database replies interrupts the transaction.
 
 In managed queries, `bind` records the argument’s Rust type in query diagnostics. `bind_visible` also records the original argument’s `Debug` output. Use `bind` for sensitive values.
 
-For a managed query, `QueryExecuted::query_info()` returns its `QueryInfo` to listeners. A driver failure exposes the same information in the `query` field of `DatabaseError::query_error()`. This includes the connection, driver, SQL with placeholders, binding diagnostics, and the source location where the query was built. The formatted error shows the connection, driver and SQL. The underlying driver error is available through `source()`.
+Listeners can read `QueryExecuted::query_info()` for managed queries and ordinary SQL on a connection, transaction, or schema session. It includes the connection, driver, SQL with placeholders, binding diagnostics, and the source location. Ordinary positional and named binding values are hidden in `QueryInfo`. For managed queries, a driver failure exposes the same information in the `query` field of `DatabaseError::query_error()`. The formatted error shows the connection, driver and SQL. The underlying driver error is available through `source()`.
 
 `QueryInfo::read` describes the operation even when it uses the writer. `joined_transaction` identifies queries that enter an active transaction through a connection. Queries created directly on a transaction use `false`. `elapsed` measures driver work without time spent waiting for a pool connection or processing cursor rows in application code.
 

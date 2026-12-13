@@ -9,11 +9,12 @@ use std::{
 };
 
 use openrust::{
-    config::{ConfigError, Environment, Repository},
+    config::{ConfigError, Environment, Repository, database::ConnectionConfig},
     contracts::events::{Event, Listener},
     database::{
-        Connection, DatabaseCursorExt as _, DatabaseError, DatabaseManager, DatabaseResult, Db,
-        QueryInfo, events::QueryExecuted,
+        Bindings, Connection, DatabaseCursorExt as _, DatabaseError, DatabaseManager,
+        DatabaseResult, Db, QueryInfo, Value as DatabaseValue,
+        events::{QueryBindings, QueryExecuted, QueryRole},
     },
     events::{EventContext, EventError, EventFuture, EventResult, ListenerResponse},
     foundation::Application,
@@ -34,6 +35,20 @@ fn settings(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, Config
         }),
     )]
     .into())
+}
+
+fn ordinary_query_settings(
+    root: &Path,
+    environment: &Environment,
+) -> Result<BTreeMap<String, Value>, ConfigError> {
+    let mut config = settings(root, environment)?;
+    if let Ok(url) = std::env::var("TEST_DATABASE_PRECISION_URL") {
+        config.get_mut("database").unwrap()["connections"]["external"] =
+            Value::try_from(ConnectionConfig::new(&url).max_connections(1)).unwrap();
+    } else {
+        assert!(std::env::var_os("REQUIRE_DATABASE_PRECISION").is_none());
+    }
+    Ok(config)
 }
 
 #[derive(Default)]
@@ -244,6 +259,135 @@ struct ListenerProbe {
     started: AtomicUsize,
     completed: AtomicUsize,
     completion: tokio::sync::Notify,
+}
+
+#[tokio::test]
+async fn ordinary_query_events_preserve_timing_and_transaction_context() -> DatabaseResult<()> {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(ordinary_query_settings)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    let names = if std::env::var_os("TEST_DATABASE_PRECISION_URL").is_some() {
+        &["external"][..]
+    } else {
+        &["main", "native"][..]
+    };
+    app.scope(async {
+        for name in names {
+            let db = Db::connection(Some(name))?;
+            let probe = Arc::new(ExecutionProbe::default());
+            db.listen(probe.clone())?;
+            let mut holder = db.begin_transaction().await?;
+            db.enable_query_log();
+            let delay = Duration::from_millis(60);
+            let sql = if db.get_driver_name() == "pgsql" {
+                "SELECT CAST(:secret AS TEXT)"
+            } else {
+                "SELECT CAST(:secret AS CHAR)"
+            };
+            let waiting = Arc::new(tokio::sync::Notify::new());
+            db.before_executing({
+                let waiting = waiting.clone();
+                move |info| {
+                    if info.sql == sql {
+                        waiting.notify_one();
+                    }
+                    Ok(())
+                }
+            });
+            let params = [("secret", DatabaseValue::Text("private payload".into()))];
+            let line = line!() + 1;
+            let selecting = db.select_from_write_connection(sql, Bindings::Named(&params));
+            let (selected, released) = tokio::time::timeout(Duration::from_secs(3), async {
+                tokio::join!(selecting, async {
+                    waiting.notified().await;
+                    tokio::time::sleep(delay).await;
+                    holder.roll_back(None).await
+                })
+            })
+            .await
+            .unwrap();
+            released?;
+            assert_eq!(selected?.len(), 1);
+            let direct = probe.0.lock().unwrap().last().unwrap().clone();
+            assert_eq!(direct.location.line(), line);
+            assert_eq!(
+                (direct.connection.as_str(), direct.driver),
+                (*name, db.get_driver_name())
+            );
+            assert_eq!(direct.sql, sql);
+            assert!(direct.read && !direct.joined_transaction);
+            assert!(!direct.elapsed.is_zero());
+            assert_eq!(direct.bindings.len(), 1);
+            assert!(direct.bindings[0].value.is_none());
+
+            let mut stream = db.cursor(QUERY, &[]);
+            let cursor_started = std::time::Instant::now();
+            assert!(stream.try_next_with_source().await?.is_some());
+            tokio::time::sleep(delay).await;
+            assert!(stream.try_next_with_source().await?.is_some());
+            assert!(stream.try_next_with_source().await?.is_none());
+            drop(stream);
+            let cursor = probe.0.lock().unwrap().last().unwrap().clone();
+            let log = db.get_query_log();
+            let entry = log.iter().find(|item| item.query == QUERY).unwrap();
+            assert!(cursor.read && !cursor.joined_transaction);
+            assert!(!cursor.elapsed.is_zero());
+            assert!(
+                cursor_started
+                    .elapsed()
+                    .saturating_sub(cursor.elapsed.into())
+                    >= delay
+            );
+            assert_eq!(entry.read_write_type, QueryRole::Write);
+            assert!(entry.time >= Duration::from(cursor.elapsed));
+            let named = log.iter().find(|item| item.query == sql).unwrap();
+            assert!(named.time.saturating_sub(direct.elapsed.into()) >= delay);
+            assert!(matches!(&named.bindings, QueryBindings::Named(values)
+                if values.as_slice() == [("secret".to_owned(), params[0].1.clone())]));
+
+            db.transaction(
+                |tx| {
+                    let db = db.clone();
+                    let probe = probe.clone();
+                    Box::pin(async move {
+                        assert_eq!(db.select("SELECT 12", &[]).await?.len(), 1);
+                        let line = line!() + 1;
+                        assert!(tx.unprepared("SELECT 13").await?);
+                        let mut stream = tx.cursor(QUERY, &[]);
+                        assert!(stream.try_next_with_source().await?.is_some());
+                        assert!(stream.try_next_with_source().await?.is_some());
+                        assert!(stream.try_next_with_source().await?.is_none());
+                        drop(stream);
+                        let events = probe.0.lock().unwrap();
+                        let [joined, write, cursor] = &events[events.len() - 3..] else {
+                            unreachable!();
+                        };
+                        assert!(joined.read && joined.joined_transaction);
+                        assert!(!write.read && !write.joined_transaction);
+                        assert_eq!(write.location.line(), line);
+                        assert!(cursor.read && !cursor.joined_transaction);
+                        Ok(())
+                    })
+                },
+                1,
+            )
+            .await?;
+
+            let mut session = db.get_schema_builder().session().await?;
+            let line = line!() + 1;
+            assert_eq!(session.select("SELECT 14", &[]).await?.len(), 1);
+            let schema = probe.0.lock().unwrap().last().unwrap().clone();
+            assert_eq!(schema.location.line(), line);
+            assert!(schema.read && !schema.joined_transaction);
+            assert!(!schema.elapsed.is_zero());
+            session.close().await?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 impl Listener for ListenerProbe {

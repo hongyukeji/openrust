@@ -4,6 +4,7 @@ use crate::{
     database::{
         Bindings, Connection, DatabaseError, DatabaseResult, Row, Value,
         connection::{PhysicalConnection, TransactionCommand},
+        events::QueryExecution,
     },
     events::EventContext,
 };
@@ -100,7 +101,7 @@ impl SchemaSession {
         };
         self.temporary_tables.push((table, cleanup));
         let result = async {
-            self.after_query(&sql, (&[]).into(), started).await?;
+            self.after_query(&sql, (&[]).into(), started, false).await?;
             for sql in statements {
                 self.statement(&sql, &[]).await?;
             }
@@ -123,7 +124,7 @@ impl SchemaSession {
         let started = self.execute_statement(sql, (&[]).into()).await?;
         self.temporary_tables.remove(index);
         self.release_clean_lease();
-        self.after_query(sql, (&[]).into(), started).await
+        self.after_query(sql, (&[]).into(), started, false).await
     }
 
     pub(super) async fn rename_temporary(
@@ -136,7 +137,7 @@ impl SchemaSession {
         self.before_query(sql, (&[]).into()).await?;
         let started = self.execute_statement(sql, (&[]).into()).await?;
         self.temporary_tables[index] = (target, cleanup);
-        self.after_query(sql, (&[]).into(), started).await
+        self.after_query(sql, (&[]).into(), started, false).await
     }
 
     fn release_clean_lease(&mut self) {
@@ -209,7 +210,7 @@ impl SchemaSession {
         self.before_query(sql, bindings).await?;
         let started = Instant::now();
         apply_foreign_keys(self.physical()?, sqlite, enabled).await?;
-        self.after_query(sql, bindings, started).await?;
+        self.after_query(sql, bindings, started, false).await?;
         Ok(true)
     }
 
@@ -236,7 +237,7 @@ impl SchemaSession {
         self.temporary_tables.clear();
         self.restore_foreign_keys = None;
         if let Some(sql) = restore {
-            self.after_query(sql, (&[]).into(), started).await?;
+            self.after_query(sql, (&[]).into(), started, false).await?;
         }
         Ok(())
     }
@@ -250,7 +251,7 @@ impl SchemaSession {
         self.before_query_with_access(sql, bindings, true).await?;
         let start = Instant::now();
         let rows = self.physical()?.select(sql, bindings).await?;
-        self.after_query(sql, bindings, start).await?;
+        self.after_query(sql, bindings, start, true).await?;
         Ok(rows)
     }
 
@@ -262,7 +263,7 @@ impl SchemaSession {
         let bindings = bindings.into();
         self.before_query(sql, bindings).await?;
         let start = self.execute_statement(sql, bindings).await?;
-        self.after_query(sql, bindings, start).await?;
+        self.after_query(sql, bindings, start, false).await?;
         Ok(true)
     }
     }
@@ -284,7 +285,7 @@ impl SchemaSession {
         let start = Instant::now();
         self.physical()?.unprepared(sql).await?;
         self.connection.set_record_modification_state(true);
-        self.after_query(sql, bindings, start).await
+        self.after_query(sql, bindings, start, false).await
     }
 
     pub(super) fn in_transaction(&mut self) -> DatabaseResult<bool> {
@@ -343,11 +344,16 @@ impl SchemaSession {
         sql: &str,
         bindings: Bindings<'_>,
         start: Instant,
+        read: bool,
     ) -> DatabaseResult<()> {
+        let elapsed = start.elapsed();
+        let execution = QueryExecution::at_entry(read, false);
+        let bindings = bindings.with_execution(&execution);
+        bindings.record_execution(elapsed);
         if let Some(notification) = self.connection.observe_query(
             sql,
             bindings,
-            start.elapsed(),
+            elapsed,
             self.connection.write_query_role(),
         )? {
             notification.dispatch(&mut EventContext::new()).await?;

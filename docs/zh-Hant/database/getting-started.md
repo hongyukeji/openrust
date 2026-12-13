@@ -496,7 +496,7 @@ SQLite、MySQL 以及 PostgreSQL 中無法宣告游標的陳述式（例如修�
 
 受管理查詢的 `bind` 在查詢診斷中記錄參數的 Rust 型別。`bind_visible` 還會記錄原始參數的 `Debug` 文字。敏感值使用 `bind`。
 
-監聽器透過 `QueryExecuted::query_info()` 取得受管理查詢的 `QueryInfo`。驅動程式執行失敗時，`DatabaseError::query_error()` 傳回的 `query` 欄位提供相同資訊，包括連線名稱、驅動程式、含預留位置的 SQL、參數診斷和建立查詢的位置。錯誤文字會顯示連線名稱、驅動程式和 SQL。原始驅動程式錯誤仍可透過 `source()` 讀取。
+監聽器透過 `QueryExecuted::query_info()` 取得受管理查詢及連線、交易和 Schema 工作階段中一般 SQL 的執行資訊，包括連線名稱、驅動程式、含預留位置的 SQL、參數診斷和呼叫位置。一般位置參數和具名參數的值在 `QueryInfo` 中隱藏。受管理查詢的驅動程式執行失敗時，`DatabaseError::query_error()` 傳回的 `query` 欄位提供相同資訊。錯誤文字會顯示連線名稱、驅動程式和 SQL。可以透過 `source()` 讀取原始驅動程式錯誤。
 
 `QueryInfo::read` 表示使用讀取方法，包括明確使用寫入連線的讀取。`joined_transaction` 標記透過連線加入既有交易的查詢，直接在交易上建立的查詢值為 `false`。`elapsed` 統計驅動程式執行時間，排除等候連線集區及應用程式處理資料指標結果的時間。
 
