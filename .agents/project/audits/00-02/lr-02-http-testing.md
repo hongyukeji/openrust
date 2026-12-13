@@ -247,6 +247,8 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫执行 `cargo test --locked --o
 
 同一环境执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-framework -p openrust --test environment_file --test environment_lifecycle`，35 项通过，含真实 Artisan 的环境文件与配置缓存检查。使用 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust-webhook-client -p openrust-webhook-server -p openrust-cashier -p openrust-horizon -p openrust-pay -p openrust-framework --test provider --test factories --test configuration --test protocol --test sms_manager --test sms_vonage`，64 项通过。短信独立 Worker 由父用例启动，Horizon 的专用 Redis 8 用例继续按其专项执行。扩展首轮链接时 WSL2 镜像空间耗尽，持锁回收八个旧测试程序后重跑。支付回调夹具缺少 `app.locale`，补齐后 204 和失败路径均通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/application-test-get-extensions-verified.log` 和 `application-test-get-environment.log`。macOS 本机与 REL-V01 复验仍开放。
 
+2026-12-14，交付提交 `9e23b0cad9dc63e140b1370b5c4e0e9d1242b13c` 已推送，`git ls-remote --exit-code origin refs/heads/master` 返回同一提交。
+
 ## 应用级测试请求的构建与分发
 
 对照固定基线 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `src/testing/request.rs` 与 Testing「Making requests」。`MakesHttpRequests` 为应用提供按方法构建请求、请求头、Bearer 令牌、来源地址、指定对端 IP、JSON、URL 编码表单和原始正文。由于 `Application::get` 已是容器服务解析入口，显式使用 `MakesHttpRequests::get(app, uri)`；其余方法可在应用上直接调用。默认相对 URL 使用应用设置，Host 头可选另一来源，模拟对端为 127.0.0.1，请求标记同源。预设来源页按最终请求的来源解析。
