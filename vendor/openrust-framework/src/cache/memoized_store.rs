@@ -355,7 +355,12 @@ impl Store for MemoizedStore {
     ) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(async move {
             let backend = self.backend();
-            self.write(key, backend.add(key, value, seconds)).await
+            self.write(
+                key,
+                self.repository
+                    .trace_store("cache.put", backend.add(key, value, seconds)),
+            )
+            .await
         })
     }
 
@@ -374,7 +379,12 @@ impl Store for MemoizedStore {
     ) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(async move {
             let backend = self.backend();
-            self.write(key, backend.touch(key, seconds)).await
+            self.write(
+                key,
+                self.repository
+                    .trace_store("cache.put", backend.touch(key, seconds)),
+            )
+            .await
         })
     }
 
@@ -385,14 +395,24 @@ impl Store for MemoizedStore {
     fn increment<'a>(&'a self, key: &'a str, amount: i64) -> CacheFuture<'a, CacheResult<i64>> {
         Box::pin(async move {
             let backend = self.backend();
-            self.write(key, backend.increment(key, amount)).await
+            self.write(
+                key,
+                self.repository
+                    .trace_store("cache.increment", backend.increment(key, amount)),
+            )
+            .await
         })
     }
 
     fn decrement<'a>(&'a self, key: &'a str, amount: i64) -> CacheFuture<'a, CacheResult<i64>> {
         Box::pin(async move {
             let backend = self.backend();
-            self.write(key, backend.decrement(key, amount)).await
+            self.write(
+                key,
+                self.repository
+                    .trace_store("cache.increment", backend.decrement(key, amount)),
+            )
+            .await
         })
     }
 

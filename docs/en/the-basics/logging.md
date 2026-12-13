@@ -501,6 +501,10 @@ An application `tracing` subscriber receives HTTP request spans with the `http.s
 
 Each HTTP client send uses the method in `sentry.name` and `http.client` in `sentry.op`. Custom methods use `HTTP`. Retries and followed redirects each produce a span with the number of preceding sends in `http.request.resend_count`. A response records `http.response.status_code`, and a failed response or transport failure sets `otel.status_code` to `ERROR`. These fields omit URLs, headers, and bodies.
 
+### Cache Spans {#cache-spans}
+
+Cache repository spans use `cache.get`, `cache.put`, `cache.increment`, `cache.remove`, or `cache.flush` in both `sentry.name` and `sentry.op`. They record the configured store name, and single-key reads include `cache.hit`. A backend error sets `otel.status_code` to `ERROR`. Reads served by the application's memoized cache skip the backend span. Span fields omit keys and values.
+
 ### Tick and Workflow Spans {#tick-and-workflow-spans}
 
 A `tracing` subscriber can read `sentry.name` and `sentry.op` on periodic tasks and workflow spans. A named tick uses its registered name and the operation `tick`. If the tick has no name, the framework uses the callback type. Workflow advances use `workflow <name>` with the operation `workflow`. Step attempts use `step <name>` with the operation `workflow.step`, including attempts that return an error.

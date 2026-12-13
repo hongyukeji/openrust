@@ -5,6 +5,8 @@ use std::{
     time::Duration,
 };
 
+use tracing::{Instrument as _, Span};
+
 use crate::{
     contracts::{
         cache::{Lock, LockProvider, Repository as Contract, Store},
@@ -25,6 +27,7 @@ pub struct Repository {
     default_cache_time: RwLock<Option<i64>>,
     dispatcher: RwLock<Option<Arc<dyn EventDispatcher>>>,
     tags: Vec<String>,
+    memoized: bool,
     pub(super) macros: Arc<super::macro_support::CacheMacros>,
 }
 
@@ -41,6 +44,7 @@ impl Clone for Repository {
                     .clone(),
             ),
             tags: self.tags.clone(),
+            memoized: self.memoized,
             macros: self.macros.clone(),
         }
     }
@@ -118,12 +122,15 @@ impl Repository {
             default_cache_time: RwLock::new(Some(3600)),
             dispatcher: RwLock::new(None),
             tags: Vec::new(),
+            memoized: false,
             macros: Arc::default(),
         }
     }
 
     pub(super) fn memoized_view(&self, store: Arc<dyn Store>) -> Self {
-        Self::new(store).with_macros(self.macros.clone())
+        let mut repository = Self::new(store).with_macros(self.macros.clone());
+        repository.memoized = true;
+        repository
     }
 
     pub(super) async fn clear_store(&self, store: Arc<dyn Store>) -> CacheResult<bool> {
@@ -286,6 +293,31 @@ impl Repository {
         }
     }
 
+    fn store_span(&self, operation: &'static str) -> Span {
+        if self.memoized {
+            return Span::none();
+        }
+        tracing::info_span!(
+            target: "cache",
+            "cache",
+            otel.name = operation,
+            otel.kind = "client",
+            otel.status_code = tracing::field::Empty,
+            sentry.name = operation,
+            sentry.op = operation,
+            cache.store = self.get_name(),
+            cache.hit = tracing::field::Empty,
+        )
+    }
+
+    pub(super) async fn trace_store<T>(
+        &self,
+        operation: &'static str,
+        future: impl Future<Output = CacheResult<T>>,
+    ) -> CacheResult<T> {
+        trace_result(&self.store_span(operation), future).await
+    }
+
     pub async fn many(&self, keys: &[&str]) -> CacheResult<Vec<Option<Value>>> {
         self.emit(|store_name, tags| RetrievingManyKeys {
             store_name,
@@ -294,7 +326,9 @@ impl Repository {
             keys: keys.iter().map(|key| (*key).to_owned()).collect(),
         })
         .await?;
-        let values = self.get_store().many(keys).await?;
+        let values = self
+            .trace_store("cache.get", self.get_store().many(keys))
+            .await?;
         for (key, value) in keys.iter().zip(&values) {
             self.retrieved(key, value.as_ref()).await?;
         }
@@ -338,10 +372,12 @@ impl Repository {
             seconds: seconds.map(NonZeroU64::get),
         })
         .await?;
-        let result = match seconds {
-            Some(seconds) => self.get_store().put(key, value, seconds).await?,
-            None => self.get_store().forever(key, value).await?,
+        let store = self.get_store();
+        let write = match seconds {
+            Some(seconds) => store.put(key, value, seconds),
+            None => store.forever(key, value),
         };
+        let result = self.trace_store("cache.put", write).await?;
         self.written(key, value, seconds.map(NonZeroU64::get), result)
             .await?;
         Ok(result)
@@ -364,7 +400,9 @@ impl Repository {
             seconds: Some(seconds.get()),
         })
         .await?;
-        let result = self.get_store().put_many(entries, seconds).await?;
+        let result = self
+            .trace_store("cache.put", self.get_store().put_many(entries, seconds))
+            .await?;
         for (key, value) in entries {
             self.written(key, value, Some(seconds.get()), result)
                 .await?;
@@ -495,7 +533,9 @@ impl Repository {
     pub async fn flush(&self) -> CacheResult<bool> {
         self.emit(|store_name, tags| CacheFlushing { store_name, tags })
             .await?;
-        let result = self.get_store().flush().await?;
+        let result = self
+            .trace_store("cache.flush", self.get_store().flush())
+            .await?;
         if result {
             self.emit(|store_name, tags| CacheFlushed { store_name, tags })
                 .await?;
@@ -516,7 +556,12 @@ impl Contract for Repository {
                 tags,
             })
             .await?;
-            let value = self.get_store().get(key).await?;
+            let span = self.store_span("cache.get");
+            let value = trace_result(&span, self.get_store().get(key)).await?;
+            span.record(
+                "cache.hit",
+                value.as_ref().is_some_and(|value| !value.is_null()),
+            );
             self.retrieved(key, value.as_ref()).await?;
             Ok(value)
         })
@@ -553,7 +598,12 @@ impl Contract for Repository {
                 seconds: ttl,
             })
             .await?;
-            let result = self.get_store().put_if_present(key, value, seconds).await?;
+            let result = self
+                .trace_store(
+                    "cache.put",
+                    self.get_store().put_if_present(key, value, seconds),
+                )
+                .await?;
             self.written(key, value, ttl, result).await?;
             Ok(result)
         })
@@ -565,15 +615,17 @@ impl Contract for Repository {
         value: &'a Value,
         ttl: Option<Ttl>,
     ) -> CacheFuture<'a, CacheResult<bool>> {
-        match ttl {
-            None => Box::pin(async move { self.get_store().add(key, value, None).await }),
+        let expires = match ttl {
+            None => None,
             Some(ttl) => match seconds(ttl) {
-                Some(seconds) => {
-                    Box::pin(async move { self.get_store().add(key, value, Some(seconds)).await })
-                }
-                None => Box::pin(async { Ok(false) }),
+                Some(seconds) => Some(seconds),
+                None => return Box::pin(async { Ok(false) }),
             },
-        }
+        };
+        Box::pin(async move {
+            self.trace_store("cache.put", self.get_store().add(key, value, expires))
+                .await
+        })
     }
 
     fn forever<'a>(&'a self, key: &'a str, value: &'a Value) -> CacheFuture<'a, CacheResult<bool>> {
@@ -582,7 +634,10 @@ impl Contract for Repository {
 
     fn touch<'a>(&'a self, key: &'a str, ttl: Ttl) -> CacheFuture<'a, CacheResult<bool>> {
         match seconds(ttl) {
-            Some(seconds) => Box::pin(async move { self.get_store().touch(key, seconds).await }),
+            Some(seconds) => Box::pin(async move {
+                self.trace_store("cache.put", self.get_store().touch(key, seconds))
+                    .await
+            }),
             None => self.forget(key),
         }
     }
@@ -601,7 +656,9 @@ impl Contract for Repository {
                 tags,
             })
             .await?;
-            let value = self.get_store().pull(key).await?;
+            let value = self
+                .trace_store("cache.remove", self.get_store().pull(key))
+                .await?;
             self.retrieved(key, value.as_ref()).await?;
             self.forgotten(key, value.is_some()).await?;
             Ok(value)
@@ -616,23 +673,42 @@ impl Contract for Repository {
                 tags,
             })
             .await?;
-            let result = self.get_store().forget(key).await?;
+            let result = self
+                .trace_store("cache.remove", self.get_store().forget(key))
+                .await?;
             self.forgotten(key, result).await?;
             Ok(result)
         })
     }
 
     fn increment<'a>(&'a self, key: &'a str, amount: i64) -> CacheFuture<'a, CacheResult<i64>> {
-        Box::pin(async move { self.get_store().increment(key, amount).await })
+        Box::pin(async move {
+            self.trace_store("cache.increment", self.get_store().increment(key, amount))
+                .await
+        })
     }
 
     fn decrement<'a>(&'a self, key: &'a str, amount: i64) -> CacheFuture<'a, CacheResult<i64>> {
-        Box::pin(async move { self.get_store().decrement(key, amount).await })
+        Box::pin(async move {
+            self.trace_store("cache.increment", self.get_store().decrement(key, amount))
+                .await
+        })
     }
 
     fn get_store(&self) -> Arc<dyn Store> {
         Repository::get_store(self)
     }
+}
+
+async fn trace_result<T>(
+    span: &Span,
+    future: impl Future<Output = CacheResult<T>>,
+) -> CacheResult<T> {
+    let result = future.instrument(span.clone()).await;
+    if result.is_err() {
+        span.record("otel.status_code", "ERROR");
+    }
+    result
 }
 
 impl LockProvider for Repository {

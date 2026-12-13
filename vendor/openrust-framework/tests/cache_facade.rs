@@ -593,6 +593,136 @@ async fn call(kernel: &Kernel, path: &str) -> Json {
     serde_json::from_slice(&body).unwrap()
 }
 
+#[test]
+fn cache_spans_describe_store_operations_without_keys_or_values() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--ignored", "--exact", "cache_span_subscriber_fixture"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+}
+
+#[tokio::test]
+#[ignore = "由独立进程安装全局追踪订阅器"]
+async fn cache_span_subscriber_fixture() {
+    use std::{fmt::Debug, sync::Mutex};
+    use tracing::{
+        Event, Metadata, Subscriber,
+        field::{Field, Visit},
+        span::{Attributes, Id, Record},
+    };
+
+    #[derive(Default)]
+    struct Fields(BTreeMap<&'static str, String>);
+
+    impl Visit for Fields {
+        fn record_str(&mut self, field: &Field, value: &str) {
+            self.0.insert(field.name(), value.to_owned());
+        }
+
+        fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+            self.0.insert(field.name(), format!("{value:?}"));
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Collector(Arc<Mutex<Vec<Fields>>>);
+
+    impl Subscriber for Collector {
+        fn enabled(&self, _: &Metadata<'_>) -> bool {
+            true
+        }
+
+        fn new_span(&self, attributes: &Attributes<'_>) -> Id {
+            let mut fields = Fields::default();
+            attributes.record(&mut fields);
+            let mut spans = self.0.lock().unwrap();
+            spans.push(fields);
+            Id::from_u64(spans.len() as u64)
+        }
+
+        fn record(&self, span: &Id, values: &Record<'_>) {
+            values.record(&mut self.0.lock().unwrap()[span.into_u64() as usize - 1]);
+        }
+
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, _: &Event<'_>) {}
+        fn enter(&self, _: &Id) {}
+        fn exit(&self, _: &Id) {}
+    }
+
+    let (_root, kernel) = kernel("cache-spans").await;
+    let spans = Collector::default();
+    tracing::subscriber::set_global_default(spans.clone()).unwrap();
+    kernel
+        .get_application()
+        .scope(async {
+            let cache = Cache::store(None).unwrap();
+            let memo = Cache::memo(None).unwrap();
+            let key = "private-key";
+            assert_eq!(cache.get(key).await.unwrap(), None);
+            assert!(cache.add(key, &"private-value".into(), None).await.unwrap());
+            assert_eq!(memo.get(key).await.unwrap(), Some("private-value".into()));
+            assert_eq!(memo.get(key).await.unwrap(), Some("private-value".into()));
+            assert!(cache.increment(key, 1).await.is_err());
+            assert!(cache.forget(key).await.unwrap());
+            let number = "private-number";
+            assert!(memo.add(number, &1.into(), None).await.unwrap());
+            assert_eq!(memo.increment(number, 2).await.unwrap(), 3);
+            assert_eq!(memo.pull(number).await.unwrap(), Some(3.into()));
+            assert!(
+                cache
+                    .put_many(&[(key.into(), Value::from(1))], Some(Ttl::Seconds(60)))
+                    .await
+                    .unwrap()
+            );
+            assert_eq!(
+                cache.many(&[key, number]).await.unwrap(),
+                vec![Some(1.into()), None]
+            );
+            assert!(cache.flush().await.unwrap());
+        })
+        .await;
+
+    let spans = spans.0.lock().unwrap();
+    let cache_spans: Vec<_> = spans
+        .iter()
+        .map(|span| &span.0)
+        .filter(|fields| {
+            fields
+                .get("cache.store")
+                .is_some_and(|name| name == "first")
+        })
+        .collect();
+    let expected = [
+        ("cache.get", Some("false"), None),
+        ("cache.put", None, None),
+        ("cache.get", Some("true"), None),
+        ("cache.increment", None, Some("ERROR")),
+        ("cache.remove", None, None),
+        ("cache.put", None, None),
+        ("cache.increment", None, None),
+        ("cache.remove", None, None),
+        ("cache.put", None, None),
+        ("cache.get", None, None),
+        ("cache.flush", None, None),
+    ];
+    assert_eq!(cache_spans.len(), expected.len());
+    for (fields, (operation, hit, error)) in cache_spans.into_iter().zip(expected) {
+        assert_eq!(fields["sentry.name"], operation);
+        assert_eq!(fields["sentry.op"], operation);
+        assert_eq!(fields.get("cache.hit").map(String::as_str), hit);
+        assert_eq!(fields.get("otel.status_code").map(String::as_str), error);
+        assert!(fields.values().all(|value| !value.contains("private-")));
+    }
+}
+
 #[tokio::test]
 async fn rate_limiter_resets_once_across_concurrent_requests_and_retains_window() {
     let (_root, kernel) = kernel("limiter").await;

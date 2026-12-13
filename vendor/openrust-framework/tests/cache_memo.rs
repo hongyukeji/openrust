@@ -182,6 +182,7 @@ async fn redis_memoized_cache_expires_between_http_requests_and_worker_jobs() {
             .with_config(|base, _| {
                 let port = std::fs::read_to_string(base.join("redis-port")).unwrap();
                 Ok([
+                    ("app".into(), json!({"locale":"en"})),
                     ("cache".into(), json!({"default":"redis","stores":{"redis":{"driver":"redis"}}})),
                     ("database".into(), json!({"redis":{
                         "options":{"prefix":format!("openrust-memo:{}:",base.file_name().unwrap().to_string_lossy())},

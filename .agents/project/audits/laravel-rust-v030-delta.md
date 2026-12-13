@@ -621,7 +621,7 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 | [`5b215fcf`](https://github.com/laravel/rust-framework/commit/5b215fcf5c664b7e311fe6573d074460526aebf5) | Keep the idle connection ping inside the acquire timeout (#992) | 获取与初始化期限已定向验收 | [空闲连接探活](#空闲连接探活和获取超时)与[会话初始化期限](#会话初始化期限)。 |
 | [`28df1f94`](https://github.com/laravel/rust-framework/commit/28df1f949c6ca7d745bc12a05b4c83d6d3f7ee2d) | Let the running step finish when its workflow run is cancelled (#1020) | WSL2 三库定向已验收 | Worker 允许已开始的步骤收尾，并在取消后停止推进工作流。见[工作流取消后的在途步骤](#工作流取消后的在途步骤)。 |
 | [`cfe00530`](https://github.com/laravel/rust-framework/commit/cfe00530e11155e551309a8e0e6b5b750d28156d) | fix: ci failing on preflights testing (#1045) | 待核对 |  |
-| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | HTTP 客户端与服务端、队列、周期任务、工作流、Console 和调度已定向验收 | 见[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)及[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。其他组件跨度和导出过滤继续核对。 |
+| [`fd92a5b7`](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be) | Name spans for Sentry's tracing layer (#1049) | 缓存、HTTP 客户端与服务端、队列、周期任务、工作流、Console 和调度已定向验收 | 见[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)、[周期任务和工作流跨度](#周期任务和工作流跨度)及[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。其他组件跨度和导出过滤继续核对。 |
 | [`2983be09`](https://github.com/laravel/rust-framework/commit/2983be09528a5b19d29c7a71087d692d495c468b) | [0.x] Trust every routed host on Laravel Cloud in the default TrustHosts (#1047) | 待核对 |  |
 | [`54c44ad0`](https://github.com/laravel/rust-framework/commit/54c44ad0c7f23f3c76725eb8567f8a8c816a943e) | Add find_by_email to UserProvider for password reset lookups (#1057) | WSL2 定向已验收 | [密码重置邮箱查找](#密码重置邮箱查找)。 |
 | [`f5c6c9ed`](https://github.com/laravel/rust-framework/commit/f5c6c9edf0805ebd09134b2e3dacf2d9d16ebab8) | fix: slow request body (#1044) | WSL2 定向已验收 | [请求正文读取超时](#请求正文读取超时)。 |
@@ -1575,7 +1575,7 @@ WSL2 Linux x86_64、Rust 1.95.0，构建守卫运行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0，构建守卫运行 `cargo test --locked --offline -p openrust-framework --test workflow_store --test task_api`，SQLite 通过 28 项，四个独立进程夹具由消费者调用。Docker PostgreSQL 18.7 和 MySQL 8.4.13 分别通过同一个 `tick_and_artisan_workflow_spans_expose_sentry_names`。独立进程的订阅器捕获成功与失败周期任务、工作流推进、成功与失败步骤的跨度字段，实际 Artisan Worker 的等待与失败状态均符合断言。三语日志指南通过站点构建与两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/workflow-spans-v030-`。
 
-同一上游提交中的其他进展见[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)和[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。缓存、数据库、Redis、通知及日志和 OpenTelemetry 导出过滤仍待核对。验收范围为应用内 `tracing` 字段，外部 Sentry 接收随实际集成复验。
+同一上游提交中的其他进展见[缓存仓储跨度](#缓存仓储跨度)、[出站 HTTP 跨度](#出站-http-跨度)、[HTTP 请求跨度](#http-请求跨度)、[队列任务跨度](#队列任务跨度)和[Artisan 与调度任务跨度](#artisan-与调度任务跨度)。数据库、Redis 原生命令、通知及日志和 OpenTelemetry 导出过滤仍待核对。验收范围为应用内 `tracing` 字段，外部 Sentry 接收随实际集成复验。
 
 实现及验收提交 `37703fc5e3307d928f32e522032ed4c6081db071` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
@@ -1612,6 +1612,14 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --o
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test http_client --test http_client_stream --test http_client_sink --test api_prefix_boundary`，47 项通过。独立进程订阅器通过实际 TCP 捕获 503 后重试、302 后跟随、204、自定义方法和断连，另覆盖 404 替身及敏感字段省略。三语日志指南通过站点构建和两种前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/client-spans-v030-`。流式响应的持续跨度、外部接收与导出过滤仍待验收。
 
 实现及验收提交 `6edac2d898894e44948763520470e2d4a44aecb3` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### 缓存仓储跨度
+
+以 OpenRust `2c9323c35eaa30a9775d8b74845a12c6bb5e5f96` 为基点。对照固定上游缓存仓储的五类操作名称，在仓储实际读写时记录 `sentry.name`、`sentry.op` 和存储名称。单键读记录命中，后端错误标记 `ERROR`，字段省略键和值。记忆化仓储命中跳过后端，缓存未命中和转交后端的写入由底层仓储记录。保留现有缓存事件、过期转换和写入流程。旧版记忆化消费者用于核对作用域边界。 [固定上游改动](https://github.com/laravel/rust-framework/commit/fd92a5b76dab25a47380cf17b54190d990d608be)
+
+WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test cache_facade --test cache_memo`。默认文件存储运行环境执行 10 项门面测试与 1 项记忆化作用域测试。内存与 Docker Redis 8.12.0 分别运行 `cache_spans_describe_store_operations_without_keys_or_values`，验证后端操作、命中、错误和字段省略。另向 `redis_memoized_cache_expires_between_http_requests_and_worker_jobs` 注入独立 Redis 端口，验证实际 HTTP 和 Artisan Worker。补齐该 HTTP 夹具的默认语言。三语日志指南通过站点构建和两种前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/cache-spans-v030-`。
+
+原生 Redis 命令、直接调用 Store 的内部路径、替换记忆化仓储底层 Store 后的埋点以及外部采集和导出过滤仍待核对。
 
 ### 分检出的 Cargo 构建目录
 

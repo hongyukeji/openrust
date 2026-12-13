@@ -501,6 +501,10 @@ fn register_own_formatter(manager: &LogManager) {
 
 HTTP 用戶端每次傳送都會在 `sentry.name` 記錄請求方法，在 `sentry.op` 記錄 `http.client`。自訂方法使用 `HTTP`。每次重試或跟隨重新導向都會產生跨度，`http.request.resend_count` 記錄先前的傳送次數。收到回應時記錄 `http.response.status_code`，回應失敗或傳輸出錯時將 `otel.status_code` 設為 `ERROR`。這些欄位省略 URL、標頭和本文。
 
+### 快取跨度 {#cache-spans}
+
+快取儲存庫在 `sentry.name` 和 `sentry.op` 同時記錄 `cache.get`、`cache.put`、`cache.increment`、`cache.remove` 或 `cache.flush`。跨度記錄設定的儲存區名稱，單鍵讀取還會記錄 `cache.hit`。後端發生錯誤時將 `otel.status_code` 設為 `ERROR`。由應用程式內記憶化快取直接傳回的讀取省略後端跨度。跨度欄位省略快取鍵和值。
+
 ### 週期任務與工作流程跨度 {#tick-and-workflow-spans}
 
 `tracing` 訂閱器可以讀取週期任務與工作流程跨度的 `sentry.name` 和 `sentry.op` 欄位。週期任務使用註冊名稱，操作為 `tick`。未指定名稱時使用回呼型別。工作流程每次推進使用 `workflow <名稱>`，操作為 `workflow`。步驟每次嘗試使用 `step <名稱>`，操作為 `workflow.step`，傳回錯誤的嘗試也會記錄這兩個欄位。
