@@ -509,6 +509,10 @@ Cache repository spans use `cache.get`, `cache.put`, `cache.increment`, `cache.r
 
 A `tracing` subscriber with database spans enabled at DEBUG receives `sentry.op` set to `db`. The span uses the SQL operation and primary table as its name when the framework can identify them, for example `SELECT orders`. Otherwise the name uses the operation or the database system. Failed queries set `otel.status_code` to `ERROR`. These spans omit the SQL text and binding values.
 
+### Redis Command Spans {#redis-command-spans}
+
+At DEBUG level, Redis command spans use `db.redis` in `sentry.op` and the uppercase command name in `sentry.name`. A pipeline uses `PIPELINE`. A failed operation sets `otel.status_code` to `ERROR`. The fields omit command arguments, replies, and error text.
+
 ### Tick and Workflow Spans {#tick-and-workflow-spans}
 
 A `tracing` subscriber can read `sentry.name` and `sentry.op` on periodic tasks and workflow spans. A named tick uses its registered name and the operation `tick`. If the tick has no name, the framework uses the callback type. Workflow advances use `workflow <name>` with the operation `workflow`. Step attempts use `step <name>` with the operation `workflow.step`, including attempts that return an error.

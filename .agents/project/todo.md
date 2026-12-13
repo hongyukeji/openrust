@@ -277,7 +277,7 @@ PostgreSQL ULID 列定义、绑定查询的主键与唯一索引计划，以及 
 
 队列模型的来源连接已通过 SQLite、PostgreSQL、MySQL 独立 Artisan Worker 验收。 [队列模型验收](audits/laravel-rust-v030-delta.md#队列模型的来源连接)
 
-- [ ] **上游追踪跨度命名**。数据库查询、缓存仓储、HTTP 客户端与服务端、队列、周期任务、工作流、Artisan 和调度已定向验收。接续 Redis 原生命令及通知跨度，以及流式响应、长驻命令、后台子进程的跨度生命周期和导出过滤。 [数据库查询跨度](audits/laravel-rust-v030-delta.md#数据库查询跨度) · [缓存仓储跨度](audits/laravel-rust-v030-delta.md#缓存仓储跨度) · [出站 HTTP 跨度](audits/laravel-rust-v030-delta.md#出站-http-跨度) · [Artisan 与调度任务跨度](audits/laravel-rust-v030-delta.md#artisan-与调度任务跨度) · [队列任务跨度](audits/laravel-rust-v030-delta.md#队列任务跨度) · [HTTP 请求跨度](audits/laravel-rust-v030-delta.md#http-请求跨度) · [周期任务和工作流跨度](audits/laravel-rust-v030-delta.md#周期任务和工作流跨度)
+- [ ] **上游追踪跨度命名**。Redis 原生命令及管道、数据库查询、缓存仓储、HTTP 客户端与服务端、队列、周期任务、工作流、Artisan 和调度已定向验收。接续通知跨度、Redis 集群和阻塞消费者、流式响应、长驻命令、后台子进程的跨度生命周期和导出过滤。 [Redis 命令跨度](audits/laravel-rust-v030-delta.md#redis-命令跨度) · [数据库查询跨度](audits/laravel-rust-v030-delta.md#数据库查询跨度) · [缓存仓储跨度](audits/laravel-rust-v030-delta.md#缓存仓储跨度) · [出站 HTTP 跨度](audits/laravel-rust-v030-delta.md#出站-http-跨度) · [Artisan 与调度任务跨度](audits/laravel-rust-v030-delta.md#artisan-与调度任务跨度) · [队列任务跨度](audits/laravel-rust-v030-delta.md#队列任务跨度) · [HTTP 请求跨度](audits/laravel-rust-v030-delta.md#http-请求跨度) · [周期任务和工作流跨度](audits/laravel-rust-v030-delta.md#周期任务和工作流跨度)
 
 - [ ] **Worker 关停时的领取交接**。SQLite、PostgreSQL、MySQL、Redis、SQS、Cloud Agent、Beanstalkd、故障转移和自定义驱动已通过本地 Worker 验收。跨平台、真实 AWS 和托管 Agent 归最终发布验收。 [数据库验收](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) [Redis 验收](audits/laravel-rust-v030-delta.md#worker-关停时的-redis-领取) [SQS 和 Cloud Agent 验收](audits/laravel-rust-v030-delta.md#worker-关停时的-sqs-与-cloud-agent-领取) [扩展驱动验收](audits/laravel-rust-v030-delta.md#worker-关停时的-beanstalkd故障转移和自定义领取)
 

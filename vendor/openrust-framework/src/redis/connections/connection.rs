@@ -6,6 +6,7 @@ use ::redis::{
     cluster::{ClusterClient, ClusterConfig},
 };
 use tokio::sync::OnceCell;
+use tracing::Instrument as _;
 
 use crate::contracts::redis::Connection as Contract;
 
@@ -52,13 +53,16 @@ impl BlockingTransport<'_> {
         &mut self,
         command: &::redis::Cmd,
     ) -> RedisResult<T> {
-        match &mut self.0 {
-            BlockingBackend::Standalone(transport) => command.query_async(transport).await,
-            BlockingBackend::Cluster(cluster, transport) => {
-                cluster.query(transport.clone(), command, true).await
+        trace_command(Some(command), async {
+            match &mut self.0 {
+                BlockingBackend::Standalone(transport) => command.query_async(transport).await,
+                BlockingBackend::Cluster(cluster, transport) => {
+                    cluster.query(transport.clone(), command, true).await
+                }
             }
-        }
-        .map_err(backend)
+            .map_err(backend)
+        })
+        .await
     }
 }
 
@@ -149,16 +153,19 @@ impl Connection {
         known_single_target: bool,
     ) -> RedisResult<T> {
         let started = std::time::Instant::now();
-        let result = match self.transport().await? {
-            Transport::Standalone(mut transport) => command.query_async(&mut transport).await,
-            Transport::Cluster(transport) => {
-                let Backend::Cluster(cluster) = &self.client else {
-                    unreachable!("cluster transport")
-                };
-                cluster.query(transport, command, known_single_target).await
+        let result = trace_command(Some(command), async {
+            match self.transport().await? {
+                Transport::Standalone(mut transport) => command.query_async(&mut transport).await,
+                Transport::Cluster(transport) => {
+                    let Backend::Cluster(cluster) = &self.client else {
+                        unreachable!("cluster transport")
+                    };
+                    cluster.query(transport, command, known_single_target).await
+                }
             }
-        }
-        .map_err(backend)?;
+            .map_err(backend)
+        })
+        .await?;
         if let Some((name, events)) = &self.events
             && events.enabled.load(std::sync::atomic::Ordering::Acquire)
         {
@@ -194,11 +201,14 @@ impl Connection {
 
     /// Executes a native command pipeline. Keys must already include their configured prefix.
     pub async fn pipeline(&self, pipeline: &::redis::Pipeline) -> RedisResult<()> {
-        match self.transport().await? {
-            Transport::Standalone(mut transport) => pipeline.query_async(&mut transport).await,
-            Transport::Cluster(mut transport) => pipeline.query_async(&mut transport).await,
-        }
-        .map_err(backend)
+        trace_command(None, async {
+            match self.transport().await? {
+                Transport::Standalone(mut transport) => pipeline.query_async(&mut transport).await,
+                Transport::Cluster(mut transport) => pipeline.query_async(&mut transport).await,
+            }
+            .map_err(backend)
+        })
+        .await
     }
 
     pub(crate) async fn blocking_transport(&self) -> RedisResult<BlockingTransport<'_>> {
@@ -385,6 +395,49 @@ impl Connection {
             }
         }
     }
+}
+
+async fn trace_command<T>(
+    command: Option<&::redis::Cmd>,
+    operation: impl Future<Output = RedisResult<T>>,
+) -> RedisResult<T> {
+    let span = tracing::debug_span!(
+        target: "redis",
+        "redis",
+        otel.name = tracing::field::Empty,
+        otel.kind = "client",
+        otel.status_code = tracing::field::Empty,
+        sentry.name = tracing::field::Empty,
+        sentry.op = "db.redis",
+        db.system.name = "redis",
+        db.operation.name = tracing::field::Empty,
+    );
+    if span.is_disabled() {
+        return operation.await;
+    }
+    let name = match command {
+        None => std::borrow::Cow::Borrowed("PIPELINE"),
+        Some(command) => match command.args_iter().next() {
+            Some(::redis::Arg::Simple(raw))
+                if !raw.is_empty()
+                    && raw.len() <= 64
+                    && raw.iter().all(|byte| {
+                        byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-')
+                    }) =>
+            {
+                std::borrow::Cow::Owned(String::from_utf8_lossy(raw).to_ascii_uppercase())
+            }
+            _ => std::borrow::Cow::Borrowed("REDIS"),
+        },
+    };
+    span.record("otel.name", name.as_ref());
+    span.record("sentry.name", name.as_ref());
+    span.record("db.operation.name", name.as_ref());
+    let result = operation.instrument(span.clone()).await;
+    if result.is_err() {
+        span.record("otel.status_code", "ERROR");
+    }
+    result
 }
 
 fn expiry_seconds(ttl: impl Into<crate::time::ExactDuration>) -> u64 {

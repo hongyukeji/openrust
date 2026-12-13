@@ -690,6 +690,62 @@ async fn cache_span_subscriber_fixture() {
         })
         .await;
 
+    if std::env::var("CACHE_FACADE_DRIVER").as_deref() == Ok("redis") {
+        let start = spans.0.lock().unwrap().len();
+        kernel
+            .get_application()
+            .scope(async {
+                let connection = Redis::connection(None).unwrap();
+                connection
+                    .command("set", &[b"private-redis-key", b"private-redis-value"])
+                    .await
+                    .unwrap();
+                assert!(
+                    connection
+                        .command("incr", &[b"private-redis-key"])
+                        .await
+                        .is_err()
+                );
+                let mut batch = ::redis::pipe();
+                batch
+                    .cmd("GET")
+                    .arg("private-redis-key")
+                    .ignore()
+                    .cmd("DEL")
+                    .arg("private-redis-key")
+                    .ignore();
+                connection.pipeline(&batch).await.unwrap();
+                let mut failed = ::redis::pipe();
+                failed.cmd("GET").ignore();
+                assert!(connection.pipeline(&failed).await.is_err());
+            })
+            .await;
+        let spans = spans.0.lock().unwrap();
+        let actual: Vec<_> = spans[start..]
+            .iter()
+            .map(|span| &span.0)
+            .filter(|fields| {
+                fields
+                    .get("sentry.op")
+                    .is_some_and(|operation| operation == "db.redis")
+            })
+            .collect();
+        let expected = [
+            ("SET", None),
+            ("INCR", Some("ERROR")),
+            ("PIPELINE", None),
+            ("PIPELINE", Some("ERROR")),
+        ];
+        assert_eq!(actual.len(), expected.len());
+        for (fields, (operation, error)) in actual.into_iter().zip(expected) {
+            assert_eq!(fields["sentry.name"], operation);
+            assert_eq!(fields["db.operation.name"], operation);
+            assert_eq!(fields["db.system.name"], "redis");
+            assert_eq!(fields.get("otel.status_code").map(String::as_str), error);
+            assert!(fields.values().all(|value| !value.contains("private-")));
+        }
+    }
+
     let spans = spans.0.lock().unwrap();
     let cache_spans: Vec<_> = spans
         .iter()
