@@ -1549,6 +1549,14 @@ WSL2 Linux x86_64、Rust 1.95.0。三个框架测试套件 `schedule_clock`、`a
 
 实现及验收提交 `d5cb0999694a9eeca7d12f3131ed9107416ee313` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 聚合 Registrar 发现
+
+以 `d17feba353e6ac26501dcb61208b3e2e8dcca2dc` 为基点。`Registrar::discover` 按 crate 收集已链接的服务工厂、事件监听器、声明式 Artisan 命令和调度任务。Provider 发现与 Builder 提供的应用发现共用应用级登记记录。套件 Seeder 继续使用既有独立入口。Artisan 宏接收位置命令名和 Clap 的 `name = ...`，把声明式参数交给 Clap，并通过应用容器解析 `Inject<T>` 和 `Section<T>`。本批范围为异步命令函数，命令结构体 `impl` 属性、按类型调用及调度回调的类型化签名仍待核对。 [固定上游 Registrar](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/container/registrar.rs#L678) · [固定上游 Artisan](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/console.md)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust -p openrust-framework --test container_registrar --test service_discovery --test service_discovery_conflict --test schedule_clock`，13 项通过。通过应用 HTTP 内核派发事件并解析服务，通过 Artisan 验证 CLI 别名、类型校验、命令选项、退出状态和调度执行。覆盖同一应用重复发现、未启用 crate 的第二个应用和重复工厂的失败路径。一个调度追踪夹具由其上层测试启动为子进程。三语文档通过内容检查、站点构建及两个部署前缀共 12 项浏览器检查。Rust 改动通过定向 `rustfmt --check` 和 `git diff --check`。
+
+独立骨架二进制编译三语文档中的命令示例，实际 Artisan 进程通过名称、选项、帮助、非法参数退出以及 `&Application` 和 `Section<T>` 注入验收。全仓品牌检查仍报告已有条目，涉及本批文件的三处报告与基点逐行一致。日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/discovery-*-verified.log` 与 `target/tmp/rel-v01-wsl/lr02-route-stack/registrar-discovery-v030-docs-verified.log`。原生 macOS 和发布组合归 REL-V01。
+
 ### Inertia 欢迎页
 
 基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)

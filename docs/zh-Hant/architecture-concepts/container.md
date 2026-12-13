@@ -64,6 +64,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 ## 解析
 
+套件 Provider 可呼叫 `app.register_services(|registrar| { registrar.discover(env!("CARGO_CRATE_NAME")); })`，登記自身 crate 中已編譯的工廠、事件監聽器、Artisan 命令函式和排程任務。每個應用程式只登記同一 crate 一次。Seeder 探索由應用程式 Builder 設定。
+
 使用 `ApplicationBuilder::with_services(|services| { ... })` 在 Provider 和已發現的工廠之後宣告型別化實例與工廠。`services.config()` 讀取已組裝的設定，`services.config().section::<T>()` 傳回型別化快照或解析錯誤，可依結果決定要註冊的服務。用 `instance`、`bind`、`singleton` 註冊實例或工廠，用對應的 `_as` 方法註冊 trait 物件。工廠借用 `&Container` 並傳回 boxed Future。同型別依註冊順序覆寫。
 
 持有容器時，用 `container.resolve::<T>().await?` 依型別非同步解析。請求、命令或 `Application::scope` 內也可呼叫 `openrust::resolve::<T>().await?`，它會從目前的應用程式容器解析並傳回 `Inject<T>`。用 `Arc::from(service)` 保留共用控制代碼。解析錯誤照常傳遞。在應用程式作用域外等待此輔助函式會 panic，並回報呼叫位置。

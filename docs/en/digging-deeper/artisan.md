@@ -473,6 +473,20 @@ async fn report_from_handler(user: &str, output: &mut Output) -> Result<i32, Con
 
 ## Registering Commands {#registering-commands}
 
+Annotate an async function with `#[openrust::console::command("reports:count")]` to declare an Artisan command. Its parameters are typed CLI arguments. Use `#[arg(long)]` for a named option, `&mut Console` for terminal output, and `Inject<T>` or `Section<T>` for application dependencies. The application discovers annotated functions in its compiled modules. Use `registrar.discover(env!("CARGO_CRATE_NAME"))` through a package Provider to discover its commands.
+
+```rust
+use openrust::console::{Console, ConsoleError, command};
+
+#[command("reports:count")]
+async fn report_count(count: u32, #[arg(long)] quiet_output: bool, console: &mut Console<'_>) -> Result<(), ConsoleError> {
+    if !quiet_output {
+        console.line(&count.to_string())?;
+    }
+    Ok(())
+}
+```
+
 The build discovers default command files and any extra directories listed in `COMMANDS`. To register a type from another module, bind it in a provider and add `with_command::<Type>()` to the application builder. Multiple calls register multiple types. `with_commands` still accepts an explicit registrar.
 
 Use `with_commands_config` when registration needs application configuration. Its callback receives the Artisan registry and the configuration after providers have run. An application command can replace a package command with the same name. If both builder methods are called, the last registrar wins.

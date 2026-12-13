@@ -7,7 +7,8 @@ use crate::{
     support::ProviderResult,
 };
 
-type Registration = Box<dyn for<'a> FnOnce(&'a Container) -> HttpFuture<'a, ProviderResult> + Send>;
+type Registration =
+    Box<dyn for<'a> FnOnce(&'a crate::Application) -> HttpFuture<'a, ProviderResult> + Send>;
 
 /// 在 Provider 注册后，使用应用配置声明类型化服务。
 ///
@@ -86,14 +87,29 @@ impl<'a> Registrar<'a> {
         self.schedule.get_or_insert_with(Default::default)
     }
 
+    /// 发现指定 crate 的服务、监听器、Artisan 命令和计划任务。
+    pub fn discover(&mut self, crate_name: &str) -> &mut Self {
+        let crate_name = crate_name.to_owned();
+        let preceding = self.schedule.take();
+        self.registrations.push(Box::new(move |app| {
+            Box::pin(async move {
+                if let Some(schedule) = preceding {
+                    app.append_schedule(schedule);
+                }
+                app.discover_crate(&crate_name).await
+            })
+        }));
+        self
+    }
+
     pub fn instance<T: Send + Sync + 'static>(&mut self, service: T) -> &mut Self {
         self.instance_as(Arc::new(service))
     }
 
     pub fn instance_as<T: ?Sized + Send + Sync + 'static>(&mut self, service: Arc<T>) -> &mut Self {
-        self.registrations.push(Box::new(move |container| {
+        self.registrations.push(Box::new(move |app| {
             Box::pin(async move {
-                container.instance(service)?;
+                app.container_handle().instance(service)?;
                 Ok(())
             })
         }));
@@ -119,9 +135,9 @@ impl<'a> Registrar<'a> {
         T: ?Sized + Send + Sync + 'static,
         F: for<'b> Fn(&'b Container) -> FactoryFuture<'b, T> + Send + Sync + 'static,
     {
-        self.registrations.push(Box::new(move |container| {
+        self.registrations.push(Box::new(move |app| {
             Box::pin(async move {
-                container.bind_async(factory).await?;
+                app.container_handle().bind_async(factory).await?;
                 Ok(())
             })
         }));
@@ -147,9 +163,9 @@ impl<'a> Registrar<'a> {
         T: ?Sized + Send + Sync + 'static,
         F: for<'b> Fn(&'b Container) -> FactoryFuture<'b, T> + Send + Sync + 'static,
     {
-        self.registrations.push(Box::new(move |container| {
+        self.registrations.push(Box::new(move |app| {
             Box::pin(async move {
-                container.singleton_async(factory).await?;
+                app.container_handle().singleton_async(factory).await?;
                 Ok(())
             })
         }));
@@ -158,10 +174,12 @@ impl<'a> Registrar<'a> {
 
     pub(crate) async fn register(
         self,
-        container: &Container,
+        app: &crate::Application,
     ) -> Result<Option<crate::schedule::Schedule>, Box<dyn std::error::Error + Send + Sync>> {
+        use crate::contracts::foundation::Application as _;
+        let container = app.container();
         for register in self.registrations {
-            register(container).await?;
+            register(app).await?;
         }
         if let Some(head) = self.head {
             head.install(container)?;

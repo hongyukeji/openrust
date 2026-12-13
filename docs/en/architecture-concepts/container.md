@@ -64,6 +64,8 @@ A direct self-alias is rejected. Alias cycles and factory dependency cycles retu
 
 ## Resolving
 
+A package Provider can call `app.register_services(|registrar| { registrar.discover(env!("CARGO_CRATE_NAME")); })` to register its crate's compiled factories, event listeners, Artisan command functions, and scheduled tasks. The same crate registers once per application. Configure seeder discovery on the application builder.
+
 Use `ApplicationBuilder::with_services(|services| { ... })` to declare typed instances and factories after providers and discovered services register. `services.config()` reads the loaded configuration. `services.config().section::<T>()` returns a typed snapshot or a resolution error. Use `instance`, `bind`, or `singleton`, and use their `_as` forms for trait objects. Factories receive `&Container` and return a boxed future. Later registrations of the same type take precedence.
 
 For an asynchronous lookup by type through an explicit container, use `container.resolve::<T>().await?`. In a request, command or `Application::scope`, `openrust::resolve::<T>().await?` uses the current application container and returns `Inject<T>`. Use `Arc::from(service)` to retain the shared service. Resolution errors propagate normally. Awaiting the ambient helper outside an application scope panics with the caller location.

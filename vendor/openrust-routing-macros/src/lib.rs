@@ -10,6 +10,7 @@ use syn::{
 };
 
 mod authenticatable;
+mod command;
 mod database_binding;
 mod database_row;
 mod embed;
@@ -41,6 +42,14 @@ mod status;
 mod testing;
 mod validation;
 mod workflow;
+
+/// 声明由应用启动过程发现的 Artisan 命令函数。
+#[proc_macro_attribute]
+pub fn command(args: TokenStream, input: TokenStream) -> TokenStream {
+    command::expand(args.into(), parse_macro_input!(input as syn::ItemFn))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 /// 从模块登记常规资源处理器，可显式列出动作。
 #[proc_macro]

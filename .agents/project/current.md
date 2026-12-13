@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，`Registrar::discover` 已通过应用 HTTP 和 Artisan 验证服务、监听器、声明式命令与调度任务的聚合发现，独立骨架的 Artisan 命令及三语文档已验收。接续核对类型化调度回调。 [聚合发现验收](audits/laravel-rust-v030-delta.md#聚合-registrar-发现)
+
 2026-12-13，调度 Provider、自动发现和 Builder 已通过独立 Artisan 的登记顺序、配置读取和注册失败回归。单参数且返回结果的 Builder 回调改用 `with_schedule_fallible`。接续核对聚合发现和类型化回调。 [调度登记验收](audits/laravel-rust-v030-delta.md#provider-与-builder-调度登记)
 
 2026-12-13，`#[schedule::tasks]` 已接入应用骨架发现。实际 Artisan 列出并运行文档示例和读取最终配置的调度回调，三语文档通过。接续核对调度 Registrar 和 Builder 的配置入口。 [调度声明验收](audits/laravel-rust-v030-delta.md#声明式任务调度)

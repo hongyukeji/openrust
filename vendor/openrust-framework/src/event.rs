@@ -74,6 +74,13 @@ fn runs_at_dispatch<E: Send + Sync + 'static>() -> bool {
 pub struct Dispatcher(Arc<crate::events::Dispatcher>);
 
 impl Dispatcher {
+    pub(crate) fn for_application(
+        app: &crate::Application,
+    ) -> Result<Self, crate::contracts::container::BindingResolutionError> {
+        use crate::contracts::container::Container as _;
+        Ok(Self(app.container_handle().make()?))
+    }
+
     pub fn discover(&mut self, crate_name: &str) -> &mut Self {
         if self.0.mark_typed_discovery(crate_name) {
             let mut entries: Vec<_> = inventory::iter::<__Registration>

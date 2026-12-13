@@ -53,6 +53,125 @@ impl Description for Label {
 struct Message(Arc<dyn Report>);
 struct Summary(Arc<Message>);
 
+#[openrust::container::singleton]
+async fn discovered_label() -> Result<DiscoveredLabel, BindingResolutionError> {
+    Ok(DiscoveredLabel::default())
+}
+
+#[derive(Default)]
+struct DiscoveredLabel(std::sync::atomic::AtomicU32);
+
+#[derive(openrust::event::Event)]
+struct DiscoveryEvent;
+
+#[openrust::event::listener]
+async fn discovered_listener(
+    _: openrust::event::Event<DiscoveryEvent>,
+    label: openrust::container::Inject<DiscoveredLabel>,
+) {
+    label.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Run the discovered command.
+#[openrust::console::command("discovery:probe", visible_alias = "discover-probe")]
+async fn discovery_probe(
+    value: u8,
+    #[arg(long)] quiet_output: bool,
+    label: openrust::container::Inject<DiscoveredLabel>,
+    console: &mut openrust::console::Console<'_>,
+) -> Result<u8, ConsoleError> {
+    if !quiet_output {
+        console.line(&format!(
+            "event-count={}",
+            label.0.load(std::sync::atomic::Ordering::Relaxed)
+        ))?;
+    }
+    Ok(value)
+}
+
+#[openrust::console::command(name = "discovery-named")]
+async fn discovery_named() -> u8 {
+    19
+}
+
+#[openrust::schedule::tasks]
+fn discovered_task(schedule: &mut openrust::schedule::Schedule) {
+    schedule
+        .call(|_, output| {
+            Box::pin(async move {
+                output.stdout.push_str("discovered schedule\n");
+                Ok(())
+            })
+        })
+        .name("discovered-task")
+        .every_minute();
+}
+
+struct DiscoveryProvider;
+
+impl ServiceProvider for DiscoveryProvider {
+    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(app.register_services(|registrar| {
+            registrar.discover(env!("CARGO_CRATE_NAME"));
+            registrar.discover(env!("CARGO_CRATE_NAME"));
+        }))
+    }
+}
+
+#[tokio::test]
+async fn registrar_discovers_crate_consumers_once_per_application() {
+    let create = |enabled| {
+        TestApp::create(|builder| {
+            let builder = builder
+                .with_config(|_, _| Ok([
+                    ("app".into(), serde_json::json!({"name":"discover","env":"testing","locale":"en"})),
+                    ("cache".into(), serde_json::json!({"default":"array","stores":{"array":{"driver":"array"}}})),
+                ].into()))
+                .with_routing(Routing::default().web(|| {
+                    Route::get("/discovery", || async {
+                        openrust::event::dispatch(DiscoveryEvent).await?;
+                        let label = openrust::resolve::<DiscoveredLabel>().await?;
+                        Ok::<_, openrust::Error>(label.0.load(std::sync::atomic::Ordering::Relaxed).to_string())
+                    })?;
+                    Ok(())
+                }));
+            if enabled {
+                builder.with_providers(vec![Box::new(DiscoveryProvider)])
+                    .discover_services(env!("CARGO_CRATE_NAME"))
+            } else {
+                builder
+            }
+        }).unwrap()
+    };
+    let mut app = create(true);
+    app.get("/discovery")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_see_html("1");
+    let command = app.artisan(["discover-probe", "23"]).await;
+    command.assert_exit_code(23).expects_output("event-count=1");
+    let command = app
+        .artisan(["discovery:probe", "0", "--quiet-output"])
+        .await;
+    command.assert_successful();
+    assert!(!command.stdout.contains("event-count="));
+    app.artisan(["discovery-named"]).await.assert_exit_code(19);
+    assert_ne!(app.artisan(["discovery:probe", "invalid"]).await.status, 0);
+    let command = app.artisan(["schedule:run"]).await;
+    command.assert_successful();
+    assert_eq!(command.stdout.matches("discovered schedule").count(), 1);
+    let mut other = create(false);
+    assert_ne!(other.artisan(["discovery:probe", "0"]).await.status, 0);
+    assert!(
+        !other
+            .artisan(["schedule:list", "--json"])
+            .await
+            .stdout
+            .contains("discovered-task")
+    );
+}
+
 struct Package;
 impl ServiceProvider for Package {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {

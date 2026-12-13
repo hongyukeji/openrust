@@ -383,11 +383,22 @@ impl Kernel {
                 commands.push(entry.resolve(&self.application).await?);
             }
         }
-        self.register_commands_once(commands)
+        let discovered = if self.command_registration.is_none() {
+            self.application
+                .shared
+                .discovered_crates
+                .lock()
+                .await
+                .clone()
+        } else {
+            Vec::new()
+        };
+        self.register_commands_once(commands, &discovered)
     }
     fn register_commands_once(
         &mut self,
         commands: Vec<command_types::ResolvedCommandType>,
+        discovered: &[String],
     ) -> Result<(), ConsoleError> {
         self.command_registration
             .get_or_insert_with(|| {
@@ -477,6 +488,7 @@ impl Kernel {
                         self.artisan
                             .add_resolved_command_type(entry.id, entry.command)?;
                     }
+                    crate::console::discover_commands(&mut self.artisan, discovered)?;
                     if let Some(register) = self
                         .application
                         .shared

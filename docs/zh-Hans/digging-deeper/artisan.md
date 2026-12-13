@@ -473,6 +473,20 @@ async fn report_from_handler(user: &str, output: &mut Output) -> Result<i32, Con
 
 ## 注册命令 {#registering-commands}
 
+用 `#[openrust::console::command("reports:count")]` 标注异步函数即可声明 Artisan 命令。函数参数用于解析类型化命令行输入。使用 `#[arg(long)]` 定义具名选项，使用 `&mut Console` 输出，使用 `Inject<T>` 或 `Section<T>` 注入应用依赖。应用自动发现已编译模块中的命令函数。套件可通过 Provider 调用 `registrar.discover(env!("CARGO_CRATE_NAME"))` 发现其命令。
+
+```rust
+use openrust::console::{Console, ConsoleError, command};
+
+#[command("reports:count")]
+async fn report_count(count: u32, #[arg(long)] quiet_output: bool, console: &mut Console<'_>) -> Result<(), ConsoleError> {
+    if !quiet_output {
+        console.line(&count.to_string())?;
+    }
+    Ok(())
+}
+```
+
 构建时发现默认目录和 `COMMANDS` 指定的额外目录。注册其他模块中的类型时，在 Provider 中绑定该类型，然后在应用构建器调用 `with_command::<Type>()`。可多次调用以登记多个类型。`with_commands` 同样支持显式注册函数。
 
 注册命令时需要读取应用配置，可使用 `with_commands_config`。回调接收 Artisan 注册表和 Provider 执行后的配置。应用命令可以替换同名套件命令。两个构建器方法均有调用时，以最后设置的注册器为准。

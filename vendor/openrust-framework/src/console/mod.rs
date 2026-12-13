@@ -54,7 +54,16 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
+pub use clap;
 use clap::ArgMatches;
+#[doc(hidden)]
+pub use inventory as __inventory;
+pub use openrust_routing_macros::command;
+
+mod discovery;
+pub(crate) use discovery::discover_commands;
+#[doc(hidden)]
+pub use discovery::{__CommandRegistration, __CommandResult};
 use regex::Regex;
 
 pub use ansi_color_mode::AnsiColorMode;
@@ -66,6 +75,7 @@ pub use command::{
 };
 pub use command_input::CommandInput;
 pub use command_io::CommandIo;
+pub use command_io::CommandIo as Console;
 pub use command_signals::CommandSignal;
 pub use command_signals::CommandSignal as Signal;
 pub use formatter::{

@@ -473,6 +473,20 @@ async fn report_from_handler(user: &str, output: &mut Output) -> Result<i32, Con
 
 ## 註冊命令 {#registering-commands}
 
+用 `#[openrust::console::command("reports:count")]` 標註非同步函式即可宣告 Artisan 命令。函式參數用於解析型別化命令列輸入。使用 `#[arg(long)]` 定義具名選項，使用 `&mut Console` 輸出，使用 `Inject<T>` 或 `Section<T>` 注入應用程式相依項目。應用程式會自動探索已編譯模組中的命令函式。套件可透過 Provider 呼叫 `registrar.discover(env!("CARGO_CRATE_NAME"))` 探索其命令。
+
+```rust
+use openrust::console::{Console, ConsoleError, command};
+
+#[command("reports:count")]
+async fn report_count(count: u32, #[arg(long)] quiet_output: bool, console: &mut Console<'_>) -> Result<(), ConsoleError> {
+    if !quiet_output {
+        console.line(&count.to_string())?;
+    }
+    Ok(())
+}
+```
+
 建置時探索預設目錄及 `COMMANDS` 指定的額外目錄。註冊其他模組中的型別時，在 Provider 中綁定該型別，再於應用程式建構器呼叫 `with_command::<Type>()`。可多次呼叫以登記多個型別。`with_commands` 也接受明確的註冊函式。
 
 註冊命令時需要讀取應用程式設定，可使用 `with_commands_config`。回呼會收到 Artisan 登錄表及 Provider 執行後的設定。應用程式命令可以取代同名套件命令。若兩個建構器方法皆有呼叫，以最後設定的註冊器為準。

@@ -81,6 +81,7 @@ pub(super) struct ApplicationState {
     pub(super) prefer_json: AtomicBool,
     pub(super) schedule_configurators: Mutex<Vec<ScheduleConfigurator>>,
     pub(super) registered_schedule: Mutex<crate::schedule::Schedule>,
+    pub(super) discovered_crates: tokio::sync::Mutex<Vec<String>>,
     pub(super) service_crates: OnceLock<Vec<&'static str>>,
     public_path: RwLock<Option<PathBuf>>,
     paths: Arc<super::Paths>,
@@ -509,18 +510,33 @@ impl Application {
         let config = self.configuration_repository()?;
         let mut registrar = crate::container::Registrar::new(config.as_ref());
         configure(&mut registrar);
-        if let Some(schedule) = registrar.register(&self.shared.container).await? {
+        if let Some(schedule) = registrar.register(self).await? {
             self.append_schedule(schedule);
         }
         Ok(())
     }
 
-    pub(super) fn append_schedule(&self, schedule: crate::schedule::Schedule) {
+    pub(crate) fn append_schedule(&self, schedule: crate::schedule::Schedule) {
         self.shared
             .registered_schedule
             .lock()
             .expect("调度注册锁中毒")
             .append_registered(schedule);
+    }
+
+    pub(crate) async fn discover_crate(&self, name: &str) -> crate::support::ProviderResult {
+        let mut discovered = self.shared.discovered_crates.lock().await;
+        if discovered.iter().any(|crate_name| crate_name == name) {
+            return Ok(());
+        }
+        let config = self.configuration_repository()?;
+        crate::container::discover_services(&self.shared.container, &[name]).await?;
+        crate::event::Dispatcher::for_application(self)?.discover(name);
+        let mut schedule = crate::schedule::Schedule::default();
+        crate::schedule::discover(&mut schedule, &[name], config.as_ref());
+        self.append_schedule(schedule);
+        discovered.push(name.to_owned());
+        Ok(())
     }
 
     pub(crate) fn exception_handler(
@@ -723,6 +739,7 @@ impl Application {
             prefer_json: AtomicBool::new(false),
             schedule_configurators: Mutex::new(Vec::new()),
             registered_schedule: Mutex::new(crate::schedule::Schedule::default()),
+            discovered_crates: tokio::sync::Mutex::new(Vec::new()),
             service_crates: OnceLock::new(),
             base_path,
             console_only,
@@ -1438,18 +1455,18 @@ impl Application {
             self.mark_as_registered(provider.as_ref());
             boot_positions.push(deferred.registered_count());
         }
-        if let Some(crates) = self.shared.service_crates.get() {
-            crate::container::discover_services(&self.shared.container, crates)
+        for name in self
+            .shared
+            .service_crates
+            .get()
+            .into_iter()
+            .flatten()
+            .copied()
+            .chain(std::iter::once("app"))
+        {
+            self.discover_crate(name)
                 .await
                 .map_err(|source| BootstrapError::ServiceDiscoveryFailed { source })?;
-            let config = self.configuration_repository().map_err(|source| {
-                BootstrapError::ServiceDiscoveryFailed {
-                    source: Box::new(source),
-                }
-            })?;
-            let mut schedule = crate::schedule::Schedule::default();
-            crate::schedule::discover(&mut schedule, crates, config.as_ref());
-            self.append_schedule(schedule);
         }
         self.run_lifecycle(0).await?;
         self.run_lifecycle(1).await?;
@@ -1474,11 +1491,6 @@ impl Application {
                 })?;
         }
         deferred.boot_registered().await?;
-        crate::event::Dispatcher::current()
-            .map_err(|source| BootstrapError::LifecycleFailed {
-                source: Box::new(source),
-            })?
-            .discover("app");
         self.run_lifecycle(2).await?;
         if !self.shared.console_only {
             use crate::database::DatabaseServiceProvider;
