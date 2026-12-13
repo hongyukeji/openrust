@@ -9,7 +9,7 @@ use openrust::schedule::{self, Schedule};
 
 #[schedule::tasks]
 fn define_tasks(schedule: &mut Schedule) {
-    schedule.command("inspire", []).name("hourly-quote").hourly();
+    schedule.command("inspire").name("hourly-quote").hourly();
 }
 ```
 
@@ -20,7 +20,7 @@ use openrust::Application;
 
 let builder = Application::configure(".".into()).with_schedule(|schedule, config| {
     if config.boolean("reports.enabled").unwrap_or_default() {
-        schedule.command("reports:send", []).hourly();
+        schedule.command("reports:send").hourly();
     }
 });
 ```
@@ -33,7 +33,7 @@ use openrust::{console::ConsoleError, support::facades::Schedule};
 pub(crate) fn register() -> Result<(), ConsoleError> {
     Schedule::configure(|schedule| {
         schedule
-            .command("inspire", [])
+            .command("inspire")
             .daily_at("08:30")?
             .timezone(openrust::support::Date::timezone("Asia/Shanghai").expect("known IANA time zone"))
             .without_overlapping();
@@ -54,7 +54,15 @@ fn define_heartbeat(schedule: &mut Schedule) {
 }
 ```
 
-用 `command` 呼叫已註冊的 Artisan 命令，用 `exec` 執行外部程式。程式與參數分開傳入。`exec` 從應用程式根目錄啟動。
+向 `command` 傳入 Artisan 命令列。排程器依引號拆分參數，保留 `$HOME` 等字面值，並在 Artisan 登記時拒絕語法錯誤、未註冊命令和 `schedule:*` 命令。用 `args` 原樣追加參數。測試環境之外，排程的 Artisan 命令在獨立程序中執行。
+
+用 `exec` 執行可執行程式。需要重新導向或管道時，用 `shell` 執行可信任的指令碼。兩種任務均從應用程式根目錄啟動。
+
+```rust
+schedule.command("reports:send 'weekly digest'").args(["--format=csv"]);
+schedule.exec("node").args(["scripts/report.js"]);
+schedule.shell("node scripts/report.js > storage/logs/report.txt");
+```
 
 ### 排程佇列任務
 
@@ -80,7 +88,7 @@ schedule.job(SendDigest { account_id: 42 })
 應用程式進入[維護模式](../getting-started/configuration.md#maintenance-mode)後，預設略過排程工作。需要在維護期間執行的工作，可在 `Schedule::configure` 中呼叫 `even_in_maintenance_mode()`。
 
 ```rust
-schedule.command("inspire", []).even_in_maintenance_mode();
+schedule.command("inspire").even_in_maintenance_mode();
 ```
 
 子分鐘排程偵測到維護模式後，會在本次執行剩餘的時間繼續略過一般工作。執行 `./artisan up` 後，下一次 `./artisan schedule:run` 可以重新執行一般工作。
@@ -92,7 +100,7 @@ schedule.command("inspire", []).even_in_maintenance_mode();
 在 `Schedule::configure` 中呼叫 `even_when_paused()`，可讓指定工作在暫停期間仍符合執行條件。
 
 ```rust
-schedule.command("inspire", []).even_when_paused();
+schedule.command("inspire").even_when_paused();
 ```
 
 子分鐘排程在同一輪中可感知暫停與恢復，已開始的工作會繼續執行。可在 `Schedule::configure` 中呼叫 `schedule.do_not_allow_pausing()` 停用應用程式的暫停功能。可監聽 `openrust::console::events` 中的 `SchedulePaused`、`ScheduleResumed` 與 `ScheduledTaskSkipped`。
@@ -106,7 +114,7 @@ schedule
     .timezone(openrust::support::Date::timezone("Asia/Tokyo").expect("known IANA time zone"))
     .daily_at("17:00")?
     .group(|schedule| {
-        schedule.command("inspire", []);
+        schedule.command("inspire");
         Ok(())
     })?;
 ```
@@ -178,8 +186,8 @@ async fn runs_a_task_with_a_frozen_clock() -> Result<(), Box<dyn std::error::Err
 用 `send_output_to` 覆寫檔案，用 `append_output_to` 附加。兩者都擷取排程 Artisan 命令與系統執行檔的標準輸出和標準錯誤，包含非零結束時的輸出。相對路徑以應用程式根目錄為基準。
 
 ```rust
-schedule.command("reports:daily", []).send_output_to("storage/logs/daily.log");
-schedule.command("reports:audit", []).append_output_to("storage/logs/audit.log");
+schedule.command("reports:daily").send_output_to("storage/logs/daily.log");
+schedule.command("reports:audit").append_output_to("storage/logs/audit.log");
 ```
 
 用 `emailOutputTo(["ops@example.com"])` 在任務執行後寄送非空輸出。用 `emailOutputOnFailure(["ops@example.com"])` 僅在任務失敗時寄送，即使沒有輸出也會寄送。兩者使用應用程式的郵件服務。
@@ -192,7 +200,7 @@ schedule.command("reports:audit", []).append_output_to("storage/logs/audit.log")
 use openrust::{event::Event, schedule::TaskResult};
 
 schedule
-    .command("inspire", [])
+    .command("inspire")
     .send_output_to("storage/logs/quote.log")
     .after(|result: Event<TaskResult>| async move {
         if let Some(output) = &result.output {

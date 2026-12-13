@@ -26,6 +26,8 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 既有接收應用程式和主控台輸出的排程鉤子改用 `before_io`、`after_io`、`on_success_io` 和 `on_failure_io`。對應的型別化完成鉤子接收 `Event<TaskResult>`。 [任務鉤子](../digging-deeper/scheduling.md#task-hooks)
 
+需要沿用程序內 Artisan 排程時，改用 `schedule.command_args(name, args)`。用 `schedule.command(line).args(args)` 排程命令，測試環境之外會啟動獨立程序。將 `schedule.exec(program, args)` 改為 `schedule.exec(program).args(args)`。
+
 手動建立的酬載從 `schedule.job(payload, queue, connection)` 遷移到 `schedule.job_payload(payload, queue, connection)`。型別化任務用 `schedule.job(job)`，需要覆寫路由時鏈式呼叫 `on_queue` 或 `on_connection`。
 
 部署前，將 `APP_URL` 設定為公開 URL。預設主機原則接受該 URL 的主機及其子網域。應用程式服務於其他網域時，請設定 `trust_hosts`，並透過 HTTP 驗證反向代理及健康檢查使用的主機名稱。 [可信主機](../the-basics/requests.md#configuring-trusted-hosts)

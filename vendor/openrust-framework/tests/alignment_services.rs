@@ -646,7 +646,7 @@ async fn builder_schedule_registers_lazily_and_long_task_thresholds_cover_succes
                     Ok(())
                 })
                 .map_err(|error| openrust::console::ConsoleError::new(error.to_string()))?;
-            schedule.exec("true", []).every_minute();
+            schedule.exec("true").every_minute();
             Ok(())
         })
     })

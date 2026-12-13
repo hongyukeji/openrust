@@ -625,7 +625,7 @@ Import `openrust::testing::RunsWorkflows` and await `app.workflow(input)` to sav
 
 Each advance restores the public and hidden logging context saved when the run started. Values from the request that resumes a run remain in that request's context.
 
-Named sleeps retain their original deadline during replay. A timed wait returns `None` when its deadline passes without a value. `Run::inbox_for` reads values in delivery order, including values delivered before the first read when the token was claimed at startup. Register `schedule.command("workflow:recover", []).every_minute()` in the application's schedule to recover overdue runs.
+Named sleeps retain their original deadline during replay. A timed wait returns `None` when its deadline passes without a value. `Run::inbox_for` reads values in delivery order, including values delivered before the first read when the token was claimed at startup. Register `schedule.command("workflow:recover").every_minute()` in the application's schedule to recover overdue runs.
 
 ## Job chaining {#job-chaining}
 

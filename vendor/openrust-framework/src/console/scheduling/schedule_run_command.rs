@@ -124,6 +124,7 @@ fn task_info(event: &Event) -> TaskInfo {
             Some((command, arguments)) => (Some(command.to_string_lossy().into_owned()), arguments),
             None => (None, &[][..]),
         },
+        Action::Shell(script) => (Some(script.clone()), &[][..]),
         _ => (None, &[][..]),
     };
     TaskInfo {
@@ -149,6 +150,7 @@ async fn trace_task(
         (None, Action::Command(args) | Action::Exec(args)) => args
             .first()
             .map_or(Cow::Borrowed(""), |program| program.to_string_lossy()),
+        (None, Action::Shell(script)) => Cow::Borrowed(script.as_str()),
     };
     let span = tracing::info_span!(
         target: "schedule",
@@ -198,6 +200,22 @@ pub struct ScheduleRunCommand {
 }
 
 pub(crate) fn register(artisan: &mut Artisan, schedule: Schedule) -> Result<(), ConsoleError> {
+    for task in schedule.events().filter(|task| task.command_line.is_some()) {
+        let Action::Command(arguments) = &task.action else {
+            continue;
+        };
+        let name = arguments
+            .first()
+            .ok_or_else(|| error("调度命令名不能为空"))?
+            .to_string_lossy();
+        if name.starts_with("schedule:") {
+            return Err(error(format!("调度任务不能调用调度命令 {name}")));
+        }
+        let resolved = artisan.resolve(&name)?;
+        if resolved.starts_with("schedule:") || !artisan.is_implemented(resolved) {
+            return Err(error(format!("命令 {name} 无法作为调度任务运行")));
+        }
+    }
     let commands = Arc::new(artisan.clone());
     let schedule = Arc::new(schedule);
     for (operation, name, description) in [
@@ -474,7 +492,7 @@ impl ScheduleRunCommand {
                         .then(|| prefix.len() + args[0].to_string_lossy().len() + 1);
                     (prefix + &event.command_name(), arguments_start)
                 }
-                Action::Exec(_) => (event.command_name(), None),
+                Action::Exec(_) | Action::Shell(_) => (event.command_name(), None),
                 Action::Callback(_, at) if event.description.is_none() => {
                     let source = Path::new(at.file());
                     let source = source.strip_prefix(app.base_path()).unwrap_or(source);
@@ -964,12 +982,47 @@ impl ScheduleRunCommand {
         {
             return self.invoke_as_user(app, output, event, user).await;
         }
-        let command = matches!(event.action, Action::Command(_) | Action::Exec(_));
+        let command = matches!(
+            event.action,
+            Action::Command(_) | Action::Exec(_) | Action::Shell(_)
+        );
         if !command && (event.destination.is_some() || event.captures_output() || event.background)
         {
             return Err(error(
                 "Output and background options require a scheduled command or executable.",
             ));
+        }
+        let external = match &event.action {
+            Action::Command(arguments)
+                if event.command_line.is_some() && !app.running_unit_tests().map_err(error)? =>
+            {
+                let mut command =
+                    tokio::process::Command::new(std::env::current_exe().map_err(error)?);
+                command.arg("artisan").arg("--no-interaction");
+                if crate::foundation::console_environment(arguments)?.is_none()
+                    && let Some(environment) = selected_environment(app)?
+                {
+                    command.arg(format!("--env={environment}"));
+                }
+                command
+                    .args(arguments)
+                    .env("APP_BASE_PATH", app.base_path());
+                Some(command)
+            }
+            Action::Exec(arguments) => Some(
+                crate::process::Command::Arguments(arguments.clone())
+                    .native()
+                    .map_err(error)?,
+            ),
+            Action::Shell(script) => Some(
+                crate::process::Command::Shell(script.into())
+                    .native()
+                    .map_err(error)?,
+            ),
+            _ => None,
+        };
+        if let Some(command) = external {
+            return invoke_process(app, output, event, command).await;
         }
         let mut destination = event
             .destination
@@ -1006,46 +1059,7 @@ impl ScheduleRunCommand {
                     format!("Artisan exited with status {status}"),
                 ))
             }
-            Action::Exec(arguments) => {
-                let mut command = tokio::process::Command::new(&arguments[0]);
-                command
-                    .args(&arguments[1..])
-                    .envs(trace_environment(app))
-                    .current_dir(app.base_path())
-                    .kill_on_drop(true);
-                if destination.is_some() || capture {
-                    let file = match destination.take() {
-                        Some(file) => file,
-                        None => tempfile::tempfile().map_err(error)?,
-                    };
-                    command
-                        .stdout(Stdio::from(file.try_clone().map_err(error)?))
-                        .stderr(Stdio::from(file.try_clone().map_err(error)?));
-                    let status = command.status().await.map_err(error)?;
-                    if capture {
-                        use std::io::{Read, Seek};
-                        if let Some(destination) = &event.destination {
-                            captured = tokio::fs::read(app.base_path().join(&destination.path))
-                                .await
-                                .map_err(error)?;
-                        } else {
-                            let mut file = file;
-                            file.rewind().map_err(error)?;
-                            file.read_to_end(&mut captured).map_err(error)?;
-                        }
-                    }
-                    Ok(exit_outcome(status.code(), status))
-                } else {
-                    let result = command.output().await.map_err(error)?;
-                    output
-                        .stdout
-                        .push_str(&String::from_utf8_lossy(&result.stdout));
-                    output
-                        .stderr
-                        .push_str(&String::from_utf8_lossy(&result.stderr));
-                    Ok(exit_outcome(result.status.code(), result.status))
-                }
-            }
+            Action::Exec(_) | Action::Shell(_) => unreachable!("外部任务已在独立进程中运行"),
             Action::Job(job, options) => job
                 .dispatch(options.clone())
                 .await
@@ -1071,6 +1085,7 @@ impl ScheduleRunCommand {
     ) -> Result<(Result<TaskOutcome, ConsoleError>, Vec<u8>), ConsoleError> {
         let invocation = match &event.action {
             Action::Exec(arguments) => arguments.clone(),
+            Action::Shell(script) => vec!["/bin/sh".into(), "-c".into(), script.into()],
             Action::Command(arguments) => {
                 let executable = std::env::current_exe().map_err(error)?;
                 let mut command = vec![
@@ -1078,6 +1093,7 @@ impl ScheduleRunCommand {
                     task_process::application_environment(app.base_path()),
                     executable.into_os_string(),
                     "artisan".into(),
+                    "--no-interaction".into(),
                 ];
                 if crate::foundation::console_environment(arguments)?.is_none()
                     && let Some(environment) = selected_environment(app)?
@@ -1155,7 +1171,10 @@ impl ScheduleRunCommand {
                 ));
             }
         }
-        if !matches!(event.action, Action::Command(_) | Action::Exec(_)) {
+        if !matches!(
+            event.action,
+            Action::Command(_) | Action::Exec(_) | Action::Shell(_)
+        ) {
             return Err(error(
                 "Background scheduling requires a command or executable.",
             ));
@@ -1357,6 +1376,63 @@ fn spawn_background(
         let _ = child.wait().await;
     });
     Ok(())
+}
+
+async fn invoke_process(
+    app: &Application,
+    output: &mut Output,
+    event: &Event,
+    mut command: tokio::process::Command,
+) -> Result<(Result<TaskOutcome, ConsoleError>, Vec<u8>), ConsoleError> {
+    command
+        .envs(trace_environment(app))
+        .current_dir(app.base_path())
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
+    let capture = event.captures_output();
+    let destination = event.destination.as_ref();
+    let (status, captured) = if destination.is_some() || capture {
+        use std::io::{Read, Seek};
+
+        let mut file = match destination {
+            Some(destination) => destination.open(app)?,
+            None => tempfile::tempfile().map_err(error)?,
+        };
+        command
+            .stdout(Stdio::from(file.try_clone().map_err(error)?))
+            .stderr(Stdio::from(file.try_clone().map_err(error)?));
+        let status = command.status().await.map_err(error)?;
+        let mut captured = Vec::new();
+        if capture {
+            if let Some(destination) = destination {
+                captured = tokio::fs::read(app.base_path().join(&destination.path))
+                    .await
+                    .map_err(error)?;
+            } else {
+                file.rewind().map_err(error)?;
+                file.read_to_end(&mut captured).map_err(error)?;
+            }
+        }
+        (status, captured)
+    } else if event.command_line.is_some() || matches!(event.action, Action::Shell(_)) {
+        let status = command
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await
+            .map_err(error)?;
+        (status, Vec::new())
+    } else {
+        let result = command.output().await.map_err(error)?;
+        output
+            .stdout
+            .push_str(&String::from_utf8_lossy(&result.stdout));
+        output
+            .stderr
+            .push_str(&String::from_utf8_lossy(&result.stderr));
+        (result.status, Vec::new())
+    };
+    Ok((Ok(exit_outcome(status.code(), status)), captured))
 }
 
 fn exit_outcome(code: impl Into<Option<i32>>, message: impl std::fmt::Display) -> TaskOutcome {

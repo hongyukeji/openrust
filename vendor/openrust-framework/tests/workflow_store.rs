@@ -712,7 +712,7 @@ async fn timed_workflow_recovers_sleep_timeout_and_ordered_inbox() {
                 .into())
             })
             .with_schedule_fallible(|schedule| {
-                schedule.command("workflow:recover", []).every_minute();
+                schedule.command_args("workflow:recover", []).every_minute();
                 Ok(())
             })
             .with_routing(Routing::default().web(|| {

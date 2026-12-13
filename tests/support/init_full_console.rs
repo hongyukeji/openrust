@@ -106,7 +106,7 @@ fn init_full_acceptance_commands() -> Result<(), ConsoleError> {
     )?;
     Schedule::configure(|schedule| {
         schedule
-            .command("init-full-test:scheduled", [])
+            .command_args("init-full-test:scheduled", [])
             .every_minute()
             .on_one_server();
         Ok(())

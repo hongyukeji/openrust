@@ -175,7 +175,7 @@ fn routes() -> Result<(), ConsoleError> {
             });
             if profile == "window-invalid" {
                 schedule
-                    .command("fixture:hello", [])
+                    .command_args("fixture:hello", [])
                     .between("24:00", "08:00");
                 return Ok(());
             }
@@ -237,25 +237,25 @@ fn routes() -> Result<(), ConsoleError> {
         });
         if profile == "frequencies" {
             schedule
-                .command("fixture:hello", [])
+                .command_args("fixture:hello", [])
                 .name("hourly-weekdays")
                 .weekdays()
                 .hourly_at(0)
                 .timezone(jiff::tz::TimeZone::UTC);
             schedule
-                .command("fixture:hello", [])
+                .command_args("fixture:hello", [])
                 .name("five-minute-weekends")
                 .every_five_minutes()
                 .weekends()
                 .timezone(jiff::tz::TimeZone::UTC);
             schedule.mondays().group(|schedule| {
                 schedule
-                    .command("fixture:hello", [])
+                    .command_args("fixture:hello", [])
                     .name("two-hour-monday")
                     .every_two_hours()
                     .timezone(jiff::tz::TimeZone::UTC);
                 schedule
-                    .command("fixture:hello", [])
+                    .command_args("fixture:hello", [])
                     .name("tuesday-override")
                     .tuesdays()
                     .daily_at("08:00")?
@@ -265,12 +265,12 @@ fn routes() -> Result<(), ConsoleError> {
             return Ok(());
         }
         if profile == "frequency-invalid" {
-            schedule.command("fixture:hello", []).hourly_at(60);
+            schedule.command_args("fixture:hello", []).hourly_at(60);
             return Ok(());
         }
         if profile == "calendar-invalid" {
             schedule
-                .command("fixture:hello", [])
+                .command_args("fixture:hello", [])
                 .yearly_on(13, 1, "00:00");
             return Ok(());
         }
@@ -280,65 +280,65 @@ fn routes() -> Result<(), ConsoleError> {
                 .timezone(jiff::tz::TimeZone::UTC)
                 .group(|schedule| {
                     schedule
-                        .command("fixture:hello", [])
+                        .command_args("fixture:hello", [])
                         .name("daily-pair")
                         .twice_daily(8, 20);
                     schedule
-                        .command("fixture:hello", [])
+                        .command_args("fixture:hello", [])
                         .name("daily-at-pair")
                         .twice_daily_at(8, 20, 15);
                     schedule
-                        .command("fixture:hello", [])
+                        .command_args("fixture:hello", [])
                         .name("weekly")
                         .weekly();
                     schedule
-                        .command("fixture:hello", [])
+                        .command_args("fixture:hello", [])
                         .name("weekly-on")
                         .weekly_on(Weekday::Monday, "08:00");
                     schedule
                         .days([Weekday::Monday, Weekday::Wednesday])
                         .group(|schedule| {
                             schedule
-                                .command("fixture:hello", [])
+                                .command_args("fixture:hello", [])
                                 .name("days")
                                 .at("08:00");
                             Ok(())
                         })?;
                     schedule
-                        .command("fixture:hello", [])
+                        .command_args("fixture:hello", [])
                         .name("monthly")
                         .monthly();
                     schedule
-                        .command("fixture:hello", [])
+                        .command_args("fixture:hello", [])
                         .name("monthly-on")
                         .monthly_on(29, "08:00");
                     schedule
-                        .command("fixture:hello", [])
+                        .command_args("fixture:hello", [])
                         .name("days-of-month")
                         .days_of_month([1, 15])
                         .at("09:30");
                     schedule
-                        .command("fixture:hello", [])
+                        .command_args("fixture:hello", [])
                         .name("twice-monthly")
                         .twice_monthly(1, 15, "08:00");
                     schedule
-                        .command("fixture:hello", [])
+                        .command_args("fixture:hello", [])
                         .name("last-day")
                         .last_day_of_month("08:00");
                     schedule
-                        .command("fixture:hello", [])
+                        .command_args("fixture:hello", [])
                         .name("quarterly")
                         .quarterly();
                     schedule
-                        .command("fixture:hello", [])
+                        .command_args("fixture:hello", [])
                         .name("quarterly-on")
                         .quarterly_on(1, "08:00");
                     schedule
-                        .command("fixture:hello", [])
+                        .command_args("fixture:hello", [])
                         .name("yearly")
                         .yearly();
                     schedule.yearly_on(2, 29, "08:00").group(|schedule| {
-                        schedule.command("fixture:hello", []).name("leap-day");
+                        schedule.command_args("fixture:hello", []).name("leap-day");
                         Ok(())
                     })?;
                     Ok(())
@@ -347,27 +347,27 @@ fn routes() -> Result<(), ConsoleError> {
         }
         if profile == "output-mail" {
             schedule
-                .command("fixture:hello", [])
+                .command_args("fixture:hello", [])
                 .name("Scheduled success")
                 .email_output_to(["success@example.test"]);
             schedule
-                .command("fixture:missing", [])
+                .command_args("fixture:missing", [])
                 .name("Scheduled failure")
                 .email_output_on_failure(["failure@example.test"]);
             schedule
-                .command("fixture:hello", [])
+                .command_args("fixture:hello", [])
                 .email_output_on_failure(["unexpected@example.test"]);
             return Ok(());
         }
         if profile == "output" {
             schedule
-                .command("fixture:hello", [])
+                .command_args("fixture:hello", [])
                 .send_output_to("overwrite.log");
             schedule
-                .command("fixture:hello", [])
+                .command_args("fixture:hello", [])
                 .append_output_to("append.log");
             schedule
-                .command("fixture:missing", [])
+                .command_args("fixture:missing", [])
                 .send_output_to("failure.log")
                 .on_failure_with_output(
                     |app, _, bytes| {
@@ -382,15 +382,15 @@ fn routes() -> Result<(), ConsoleError> {
         }
         if profile == "listing" {
             schedule
-                .command("listed:general", ["--force".into()])
+                .command_args("listed:general", ["--force".into()])
                 .name("General maintenance")
                 .daily_at("18:00")?;
             schedule
-                .command("listed:staging", [])
+                .command_args("listed:staging", [])
                 .daily_at("17:30")?
                 .environments(&["staging"]);
             schedule
-                .command("listed:production", [])
+                .command_args("listed:production", [])
                 .daily_at("08:30")?
                 .timezone(jiff::tz::TimeZone::UTC)
                 .environments(&["production"]);
@@ -398,7 +398,9 @@ fn routes() -> Result<(), ConsoleError> {
         }
 
         if profile == "basic" {
-            schedule.command("fixture:hello", []).daily_at("17:00")?;
+            schedule
+                .command_args("fixture:hello", [])
+                .daily_at("17:00")?;
             schedule
                 .call_with_output(|_, output| {
                     Box::pin(async move {
@@ -433,16 +435,15 @@ fn routes() -> Result<(), ConsoleError> {
                 })
                 .name("filtered task")
                 .skip(|_| true);
-            schedule.exec(
-                std::env::current_exe().map_err(console_error)?,
-                [
-                    "--ignored".into(),
-                    "--exact".into(),
-                    "--nocapture".into(),
-                    "scheduler_external_fixture".into(),
-                    "literal argument".into(),
-                ],
-            );
+            schedule
+                .exec(std::env::current_exe().map_err(console_error)?)
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "--nocapture",
+                    "scheduler_external_fixture",
+                    "literal argument",
+                ]);
             schedule
                 .call_with_output(|_, _| {
                     Box::pin(async { Err(ConsoleError::new("scheduled callback error")) })
@@ -459,7 +460,8 @@ fn routes() -> Result<(), ConsoleError> {
         #[cfg(target_os = "linux")]
         if profile == "system-user" {
             schedule
-                .exec("/usr/bin/id", ["-un".into()])
+                .exec("/usr/bin/id")
+                .args(["-un"])
                 .user("nobody")
                 .send_output_to("system-user.txt");
             return Ok(());
@@ -476,13 +478,15 @@ fn routes() -> Result<(), ConsoleError> {
                         .before_io(hook("nested-before"))
                         .group(|schedule| {
                             schedule
-                                .command("fixture:hello", [])
+                                .command_args("fixture:hello", [])
                                 .name("hook-success")
                                 .before_io(hook("task-before"))
                                 .then(hook("task-then"));
                             Ok(())
                         })?;
-                    schedule.command("fixture:missing", []).name("hook-nonzero");
+                    schedule
+                        .command_args("fixture:missing", [])
+                        .name("hook-nonzero");
                     schedule
                         .call_with_output(|_, _| {
                             Box::pin(async { Err(ConsoleError::new("scheduled callback error")) })
@@ -502,15 +506,15 @@ fn routes() -> Result<(), ConsoleError> {
         }
 
         if matches!(profile.as_str(), "events" | "events-isolated") {
-            schedule.command("fixture:hello", []).name("success");
-            schedule.command("fixture:missing", []).name("nonzero");
+            schedule.command_args("fixture:hello", []).name("success");
+            schedule.command_args("fixture:missing", []).name("nonzero");
             schedule
                 .call_with_output(|_, _| {
                     Box::pin(async { Err(ConsoleError::new("scheduled callback error")) })
                 })
                 .name("exception");
             schedule
-                .exec("fixture-executable-that-does-not-exist", [])
+                .exec("fixture-executable-that-does-not-exist")
                 .name("spawn-error");
             group_task(schedule, "filtered").skip(|_| true);
             group_task(schedule, "listener-error");
@@ -528,7 +532,7 @@ fn routes() -> Result<(), ConsoleError> {
                 .timezone(openrust::support::Date::timezone("Asia/Tokyo").unwrap())
                 .daily_at("17:00")?
                 .group(|schedule| {
-                    schedule.command("inspire", []);
+                    schedule.command_args("inspire", []);
                     Ok(())
                 })?;
 
@@ -586,11 +590,13 @@ fn routes() -> Result<(), ConsoleError> {
                     schedule.do_not_allow_pausing();
                 }
                 if profile != "pause-repeat" {
-                    schedule.command("inspire", []).even_when_paused();
+                    schedule.command_args("inspire", []).even_when_paused();
                 }
             }
             if profile == "maintenance" {
-                schedule.command("inspire", []).even_in_maintenance_mode();
+                schedule
+                    .command_args("inspire", [])
+                    .even_in_maintenance_mode();
             }
             for (name, exempt) in [("ordinary", false), ("exempt", true)] {
                 let waits = profile == "pause-repeat" && !exempt;

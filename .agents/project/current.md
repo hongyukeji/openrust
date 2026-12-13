@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，调度命令、字面参数、外部程序与显式 Shell 已通过独立 Artisan 和三语验收。接续核对类型化调度过滤条件。 [调度命令验收](audits/laravel-rust-v030-delta.md#调度命令与字面参数)
+
 2026-12-13，类型化 `Schedule::job` 已通过 SQLite、Docker PostgreSQL、MySQL 和 Redis 的真实 Artisan 调度与独立 Worker 验收。原有手工载荷入口迁移至 `job_payload`。接续核对调度命令和过滤条件。 [类型化队列调度验收](audits/laravel-rust-v030-delta.md#类型化调度队列任务)
 
 2026-12-13，类型化调度前置及完成钩子已通过实际 Artisan、任务输出文件、Docker Redis 和 Telescope 验收。接续核对类型化队列任务、调度命令及过滤条件。 [类型化钩子验收](audits/laravel-rust-v030-delta.md#类型化调度钩子)

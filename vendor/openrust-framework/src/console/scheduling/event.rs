@@ -139,6 +139,7 @@ pub(super) enum Action {
     Callback(Box<Callback>, &'static std::panic::Location<'static>),
     Command(Vec<OsString>),
     Exec(Vec<OsString>),
+    Shell(String),
     Job(ScheduledJob, DispatchOptions),
 }
 
@@ -152,6 +153,7 @@ pub struct Event {
     pub(super) overlap: Option<Duration>,
     pub(super) one_server: bool,
     pub(super) description: Option<String>,
+    pub(super) command_line: Option<String>,
     user: Option<String>,
     even_in_maintenance_mode: bool,
     even_when_paused: bool,
@@ -178,6 +180,7 @@ impl Event {
             overlap: None,
             one_server: false,
             description: None,
+            command_line: None,
             user: None,
             even_in_maintenance_mode: false,
             even_when_paused: false,
@@ -443,7 +446,12 @@ impl Event {
     }
 
     pub(super) fn execution_user(&self) -> Option<&str> {
-        if cfg!(unix) && matches!(self.action, Action::Command(_) | Action::Exec(_)) {
+        if cfg!(unix)
+            && matches!(
+                self.action,
+                Action::Command(_) | Action::Exec(_) | Action::Shell(_)
+            )
+        {
             self.user
                 .as_deref()
                 .filter(|user| !matches!(*user, "" | "0"))
@@ -989,6 +997,28 @@ impl Event {
         self
     }
 
+    /// 追加字面参数，保留参数边界及原始操作系统编码。
+    pub fn args<I, S>(&mut self, arguments: I) -> &mut Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<OsString>,
+    {
+        let mut arguments = arguments.into_iter();
+        if let Some(first) = arguments.next() {
+            match &mut self.action {
+                Action::Command(existing) | Action::Exec(existing) => {
+                    existing.push(first.into());
+                    existing.extend(arguments.map(Into::into));
+                }
+                _ => {
+                    self.invalid_configuration =
+                        Some(ConsoleError::new("只有 Artisan 命令和外部程序可以追加参数"))
+                }
+            }
+        }
+        self
+    }
+
     /// 覆盖计划任务的队列名称。
     pub fn on_queue(&mut self, queue: impl Into<String>) -> &mut Self {
         match &mut self.action {
@@ -1076,6 +1106,7 @@ impl Event {
                     .collect::<Vec<_>>()
                     .join(" "),
                 Action::Job(payload, _) => payload.name().into(),
+                Action::Shell(script) => script.clone(),
             })
     }
 
@@ -1090,6 +1121,10 @@ impl Event {
             Action::Callback(..) => field(b"callback"),
             Action::Command(_) => field(b"command"),
             Action::Exec(_) => field(b"exec"),
+            Action::Shell(script) => {
+                field(b"shell");
+                field(script.as_bytes());
+            }
             Action::Job(payload, options) => {
                 field(b"job");
                 field(payload.name().as_bytes());

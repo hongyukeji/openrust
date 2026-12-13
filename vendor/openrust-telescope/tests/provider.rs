@@ -791,7 +791,8 @@ async fn scheduled_windows_executable_runs_and_reports_the_configured_user() {
                 openrust::support::facades::Schedule::configure(|schedule| {
                     let program = std::env::var_os("COMSPEC").unwrap_or_else(|| "cmd.exe".into());
                     schedule
-                        .exec(program, ["/C".into(), "echo task-ran".into()])
+                        .exec(program)
+                        .args(["/C", "echo task-ran"])
                         .name("Windows executable")
                         .user("nonexistent-scheduled-user")
                         .send_output_to("windows-schedule-output.txt");
@@ -830,7 +831,8 @@ async fn scheduled_linux_executable_persists_the_effective_user_and_output() {
             .with_commands(|_| {
                 openrust::support::facades::Schedule::configure(|schedule| {
                     schedule
-                        .exec("/usr/bin/id", ["-un".into()])
+                        .exec("/usr/bin/id")
+                        .args(["-un"])
                         .name("Linux system user")
                         .user("nobody")
                         .send_output_to("linux-schedule-output.txt");

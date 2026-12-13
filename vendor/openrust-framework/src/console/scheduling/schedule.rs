@@ -125,7 +125,34 @@ impl Schedule {
         ))
     }
 
-    pub fn command(
+    /// 按 POSIX 词法拆分 Artisan 命令，不执行展开或命令替换。
+    pub fn command(&mut self, command: impl Into<String>) -> &mut Event {
+        let command = command.into();
+        let command = command.trim();
+        let words = shlex::split(command);
+        let invalid = match &words {
+            None => Some("调度命令包含未闭合的引号或转义"),
+            Some(words) if words.first().is_none_or(String::is_empty) => Some("调度命令名不能为空"),
+            Some(_) => None,
+        };
+        let arguments = words
+            .unwrap_or_default()
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+        let task = self.event(Action::Command(arguments));
+        task.command_line = Some(command.to_owned());
+        if task.description.is_none() {
+            task.name(command);
+        }
+        if let Some(error) = invalid {
+            task.invalid_configuration = Some(ConsoleError::new(error));
+        }
+        task
+    }
+
+    /// 调度已经拆分为字面参数的 Artisan 调用，并在调度进程内执行。
+    pub fn command_args(
         &mut self,
         command: impl Into<OsString>,
         args: impl IntoIterator<Item = OsString>,
@@ -135,14 +162,20 @@ impl Schedule {
         ))
     }
 
-    pub fn exec(
-        &mut self,
-        program: impl Into<OsString>,
-        args: impl IntoIterator<Item = OsString>,
-    ) -> &mut Event {
-        self.event(Action::Exec(
-            std::iter::once(program.into()).chain(args).collect(),
-        ))
+    /// 直接执行程序，参数由 `Event::args` 追加。
+    pub fn exec(&mut self, program: impl Into<OsString>) -> &mut Event {
+        let program = program.into();
+        let invalid = program.is_empty();
+        let task = self.event(Action::Exec(vec![program]));
+        if invalid {
+            task.invalid_configuration = Some(ConsoleError::new("调度程序名不能为空"));
+        }
+        task
+    }
+
+    /// 通过系统 Shell 运行受信任的脚本。
+    pub fn shell(&mut self, script: impl Into<String>) -> &mut Event {
+        self.event(Action::Shell(script.into()))
     }
 
     /// 每次运行时以新的任务 ID 派发类型化任务。

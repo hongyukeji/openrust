@@ -19,6 +19,75 @@ use serde_json::{Value, json};
 type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
+async fn scheduled_command_line_and_literal_arguments_reach_artisan() -> TestResult {
+    use openrust::console::AsyncCommandCallback;
+
+    let mut app = TestApp::create(|builder| {
+        configure(builder)
+            .with_commands(|artisan| {
+                artisan.command_with(
+                    "fixture:literal {quoted} {dollar} {hash} {empty} {last}",
+                    AsyncCommandCallback::new(|_, input, output| {
+                        Box::pin(async move {
+                            let actual = ["quoted", "dollar", "hash", "empty", "last"]
+                                .map(|name| input.argument(name).unwrap());
+                            assert_eq!(
+                                actual,
+                                [
+                                    json!("a b"),
+                                    json!("$HOME"),
+                                    json!("#tag"),
+                                    json!(""),
+                                    json!("two words;still literal")
+                                ]
+                            );
+                            output.stdout.push_str("received five arguments\n");
+                            Ok(0)
+                        })
+                    }),
+                )?;
+                Ok(())
+            })
+            .with_schedule(|schedule, _| {
+                schedule
+                    .command("  fixture:literal 'a b' '$HOME' '#tag' # comment ")
+                    .args(["", "two words;still literal"]);
+            })
+    })?;
+    app.travel_to(date("2024-01-01T00:30:00Z"));
+    app.artisan(["schedule:run"])
+        .await
+        .assert_successful()
+        .expects_output("received five arguments");
+
+    for (line, diagnostic) in [
+        (" # comment", "调度命令名不能为空"),
+        ("fixture:literal 'unfinished", "未闭合"),
+        ("fixture:undefined", "fixture:undefined"),
+        ("schedule:run", "不能调用调度命令"),
+    ] {
+        let mut invalid = TestApp::create(|builder| {
+            configure(builder).with_schedule(move |schedule, _| {
+                schedule.command(line);
+            })
+        })?;
+        let result = invalid.artisan(["schedule:list", "--json"]).await;
+        assert_ne!(result.status, 0);
+        assert!(result.stderr.contains(diagnostic), "{}", result.stderr);
+    }
+
+    let mut invalid = TestApp::create(|builder| {
+        configure(builder).with_schedule(|schedule, _| {
+            schedule.shell("echo example").args(["unexpected"]);
+        })
+    })?;
+    let result = invalid.artisan(["schedule:list", "--json"]).await;
+    assert_ne!(result.status, 0);
+    assert!(result.stderr.contains("可以追加参数"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn typed_schedule_callbacks_resolve_services_and_configuration() -> TestResult {
     use std::sync::{Arc, Mutex};
 
@@ -171,7 +240,7 @@ async fn typed_task_hooks_keep_the_task_outcome_and_continue_after_hook_errors()
                     });
 
                 schedule
-                    .command("schedule:probe", ["label".into()])
+                    .command_args("schedule:probe", ["label".into()])
                     .name("command-result")
                     .send_output_to("result.txt")
                     .after(|_: Event<TaskResult>| async {
@@ -516,8 +585,8 @@ async fn console_span_subscriber_fixture() -> TestResult {
             AsyncCommandCallback::new(|_, _, _| Box::pin(async { Ok(23) })),
         )?;
         Schedule::configure(|schedule| {
-            schedule.command("span:pass", ["private-argument".into()]);
-            schedule.command("span:fail", []).name("selected task");
+            schedule.command_args("span:pass", ["private-argument".into()]);
+            schedule.command_args("span:fail", []).name("selected task");
             schedule
                 .call_with_output(|_, _| {
                     Box::pin(async { Err(ConsoleError::new("private-error")) })
@@ -740,7 +809,7 @@ fn list_json(_: &mut Artisan) -> Result<(), ConsoleError> {
     Schedule::configure(|schedule| {
         for (index, (cron, timezone, _)) in CONVERSIONS.iter().enumerate() {
             let event = schedule
-                .command(format!("fixture:{index}"), [])
+                .command_args(format!("fixture:{index}"), [])
                 .cron(cron)?
                 .timezone(Date::timezone(timezone).unwrap())
                 .environments(&["production"]);
@@ -762,7 +831,7 @@ fn relative_list(_: &mut Artisan) -> Result<(), ConsoleError> {
             ("fixture:march", "0 0 1 3 *"),
         ] {
             schedule
-                .command(name, [])
+                .command_args(name, [])
                 .cron(cron)?
                 .timezone(jiff::tz::TimeZone::UTC);
         }

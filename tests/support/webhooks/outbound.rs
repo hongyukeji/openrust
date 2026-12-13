@@ -814,7 +814,7 @@ pub(super) fn schedule(schedule: &mut Schedule) -> std::result::Result<(), Conso
         } else {
             "--limit=20"
         };
-        let task = schedule.command(
+        let task = schedule.command_args(
             "webhook-server:recover",
             ["--scope=webhook-outbound-test".into(), limit.into()],
         );

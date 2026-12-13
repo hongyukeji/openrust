@@ -9,7 +9,7 @@ use openrust::schedule::{self, Schedule};
 
 #[schedule::tasks]
 fn define_tasks(schedule: &mut Schedule) {
-    schedule.command("inspire", []).name("hourly-quote").hourly();
+    schedule.command("inspire").name("hourly-quote").hourly();
 }
 ```
 
@@ -20,7 +20,7 @@ use openrust::Application;
 
 let builder = Application::configure(".".into()).with_schedule(|schedule, config| {
     if config.boolean("reports.enabled").unwrap_or_default() {
-        schedule.command("reports:send", []).hourly();
+        schedule.command("reports:send").hourly();
     }
 });
 ```
@@ -33,7 +33,7 @@ use openrust::{console::ConsoleError, support::facades::Schedule};
 pub(crate) fn register() -> Result<(), ConsoleError> {
     Schedule::configure(|schedule| {
         schedule
-            .command("inspire", [])
+            .command("inspire")
             .daily_at("08:30")?
             .timezone(openrust::support::Date::timezone("Asia/Shanghai").expect("known IANA time zone"))
             .without_overlapping();
@@ -54,7 +54,15 @@ fn define_heartbeat(schedule: &mut Schedule) {
 }
 ```
 
-Use `command` for a registered Artisan command and `exec` for an external program. Pass program and arguments separately. `exec` runs from the application base path.
+Pass an Artisan command line to `command`. The scheduler splits quoted words, preserves literal values such as `$HOME` and rejects malformed lines, unregistered commands and `schedule:*` commands during Artisan registration. Use `args` to append values exactly as supplied. Outside the testing environment, the scheduled Artisan command runs in a separate process.
+
+Use `exec` for an executable and `shell` for a trusted script that needs redirection or pipes. Both start from the application base path.
+
+```rust
+schedule.command("reports:send 'weekly digest'").args(["--format=csv"]);
+schedule.exec("node").args(["scripts/report.js"]);
+schedule.shell("node scripts/report.js > storage/logs/report.txt");
+```
 
 ### Scheduling queued jobs
 
@@ -80,7 +88,7 @@ For calendar frequencies, use `weekly()`, `weekly_on(Weekday::Monday, "08:00")`,
 By default, scheduled tasks are skipped while the application is in [maintenance mode](../getting-started/configuration.md#maintenance-mode). To keep a task eligible during maintenance, add `even_in_maintenance_mode()` inside `Schedule::configure`.
 
 ```rust
-schedule.command("inspire", []).even_in_maintenance_mode();
+schedule.command("inspire").even_in_maintenance_mode();
 ```
 
 When a sub-minute run observes maintenance mode, ordinary tasks stay suspended until that run ends. After `./artisan up`, the next `./artisan schedule:run` can run ordinary tasks again.
@@ -92,7 +100,7 @@ Pause the scheduler with `./artisan schedule:pause`. Resume it with `./artisan s
 Add `even_when_paused()` inside `Schedule::configure` to keep a task eligible while the scheduler is paused.
 
 ```rust
-schedule.command("inspire", []).even_when_paused();
+schedule.command("inspire").even_when_paused();
 ```
 
 Sub-minute runners observe both pause and resume during the same run. A pause lets a running task finish. To disable pausing for an application, call `schedule.do_not_allow_pausing()` inside `Schedule::configure`. Listen for `SchedulePaused`, `ScheduleResumed`, and `ScheduledTaskSkipped` from `openrust::console::events`.
@@ -106,7 +114,7 @@ schedule
     .timezone(openrust::support::Date::timezone("Asia/Tokyo").expect("known IANA time zone"))
     .daily_at("17:00")?
     .group(|schedule| {
-        schedule.command("inspire", []);
+        schedule.command("inspire");
         Ok(())
     })?;
 ```
@@ -178,8 +186,8 @@ async fn runs_a_task_with_a_frozen_clock() -> Result<(), Box<dyn std::error::Err
 Use `send_output_to` to replace a file or `append_output_to` to append to it. Both capture stdout and stderr from scheduled Artisan commands and executables, including commands that exit unsuccessfully. Relative paths are resolved from the application root.
 
 ```rust
-schedule.command("reports:daily", []).send_output_to("storage/logs/daily.log");
-schedule.command("reports:audit", []).append_output_to("storage/logs/audit.log");
+schedule.command("reports:daily").send_output_to("storage/logs/daily.log");
+schedule.command("reports:audit").append_output_to("storage/logs/audit.log");
 ```
 
 Use `emailOutputTo(["ops@example.com"])` to send nonempty output after a run. `emailOutputOnFailure(["ops@example.com"])` sends only on a failed run, including failures without output. Both use the application mailer.
@@ -192,7 +200,7 @@ Attach `before`, `after`, `on_success`, and `on_failure` to a task or a schedule
 use openrust::{event::Event, schedule::TaskResult};
 
 schedule
-    .command("inspire", [])
+    .command("inspire")
     .send_output_to("storage/logs/quote.log")
     .after(|result: Event<TaskResult>| async move {
         if let Some(output) = &result.output {

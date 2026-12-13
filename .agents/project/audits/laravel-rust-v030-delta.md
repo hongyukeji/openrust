@@ -1589,6 +1589,14 @@ WSL2 Linux x86_64、Rust 1.95.0。在构建守卫下运行 `cargo test --locked 
 
 实现及验收提交 `a74488d3723714278ed12473d70511fa77283fdb` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 调度命令与字面参数
+
+以 `2f369d7023e0910a92a2fcecc2de32fbdec68dcb` 为基点。固定上游的 `command` 解析命令行并校验命令登记，`exec` 接收可执行程序，`args` 逐项追加字面参数，`shell` 显式启用系统 Shell。OpenRust 旧有 `command(name, args)` 调用迁移至 `command_args` 或新入口，原有 `exec(program, args)` 调用迁移到 `exec(program).args(args)`。 [固定上游调度命令](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/scheduling.md#scheduling-commands-and-programs)
+
+WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offline -p openrust -p openrust-framework -p openrust-telescope --test schedule_clock --test scheduling --test alignment_services --test workflow_store --test provider`，108 项通过，含 Docker Redis 调度锁和独立工作流 Worker。真实骨架的 `schedule:list --json` 与 `schedule:run` 确认 Artisan 子进程 PID 与调度进程不同，引号、字面 `$HOME` 和外部程序实参完整传入，显式 Shell 重定向成功。未闭合引号、未知命令、递归调度和给 Shell 追加参数的失败路径均已验收。三语站点内容、构建和两种部署前缀的 12 项浏览器检查通过。日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/schedule-command-*.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/schedule-command-v030-docs.log`。
+
+同时编译 New Relic、Webhook 客户端及服务端和 AI 网关消费者。New Relic 与 Webhook 通过实际 `artisan schedule:list --json` 验证迁移后的登记，AI 网关的 `openai_cost_pull_retries_a_day_and_imports_corrections` 通过本地模拟账务服务验收。首次扩展链接时 WSL 构建卷空间耗尽，锁定 Cargo 构建目录并移除已闲置的历史调试测试二进制后重试通过。定向 `rustfmt --check` 与 `git diff --check` 通过。原生 Windows Shell 与最终平台和组合归 REL-V01。
+
 ### Inertia 欢迎页
 
 基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)

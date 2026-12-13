@@ -518,12 +518,12 @@ async fn main() -> ExitCode {
             .with_schedule_fallible(|schedule| {
                 if std::env::var_os("NEW_RELIC_TEST_SCHEDULE").is_some() {
                     schedule
-                        .command("telemetry:scheduled", [])
+                        .command_args("telemetry:scheduled", [])
                         .every_minute()
                         .name("telemetry-background-ok")
                         .run_in_background();
                     schedule
-                        .command("telemetry:scheduled", ["--fail".into()])
+                        .command_args("telemetry:scheduled", ["--fail".into()])
                         .every_minute()
                         .name("telemetry-background-fail")
                         .run_in_background();

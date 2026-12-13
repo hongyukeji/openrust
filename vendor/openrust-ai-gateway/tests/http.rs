@@ -6595,7 +6595,7 @@ fn background_app_with_schedule(
         let builder = if schedule_cost_pull {
             builder.with_schedule_fallible(|schedule| {
                 schedule
-                    .command(
+                    .command_args(
                         "ai:gateway:billing:pull-openai",
                         ["yesterday", "proj_schedule", "openai", "--actor=fixture"]
                             .map(std::ffi::OsString::from),
