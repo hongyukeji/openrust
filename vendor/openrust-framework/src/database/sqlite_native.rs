@@ -426,11 +426,7 @@ impl Lease {
             let statement = connection
                 .prepare_cached(&sql)
                 .map_err(sqlite_error("prepare"))?;
-            Ok(statement
-                .column_names()
-                .into_iter()
-                .map(str::to_owned)
-                .collect())
+            Ok(statement.column_names().map(str::to_owned).collect())
         })
         .await
     }
@@ -583,7 +579,6 @@ fn bind_parameters(
 fn columns(statement: &Statement<'_>) -> Vec<(String, bool)> {
     statement
         .columns()
-        .into_iter()
         .map(|column| {
             (
                 column.name().to_owned(),

@@ -67,6 +67,12 @@ async fn postgres_missing_database_selects_the_configured_direct_writer_only() {
         assert!(MissingDatabase::from_error(&postgres_startup_error(code).await).is_none());
     }
 
+    for native_driver in [true, false] {
+        assert_postgres_database_creation_target(missing, native_driver);
+    }
+}
+
+fn assert_postgres_database_creation_target(missing: MissingDatabase, native_driver: bool) {
     let manager = DatabaseManager::new(
         Arc::new(Repository::new(
             [(
@@ -74,6 +80,7 @@ async fn postgres_missing_database_selects_the_configured_direct_writer_only() {
                 json!({"default":"pgsql","connections":{"pgsql":{
                     "driver":"pgsql", "database":"app\"quoted", "host":"runtime",
                     "username":"migrator", "sslmode":"require",
+                    "native_driver":native_driver,
                     "read":{"host":"reader"},
                     "write":{"database":"override"},
                     "direct":{"host":"direct", "port":5433}
@@ -89,15 +96,25 @@ async fn postgres_missing_database_selects_the_configured_direct_writer_only() {
         panic!("expected a server creation request");
     };
     assert_eq!(sql, "create database \"app\"\"quoted\"");
-    let Pool::Postgres(pool, _) = &generation.writer else {
-        panic!("expected the PostgreSQL writer");
-    };
-    let selected = pool.connect_options();
-    assert_eq!(selected.get_host(), "direct");
-    assert_eq!(selected.get_port(), 5433);
-    assert_eq!(selected.get_username(), "migrator");
-    assert!(matches!(selected.get_ssl_mode(), PgSslMode::Require));
-    assert_eq!(selected.get_database(), Some("app\"quoted"));
+    let writer = generation.writer.last();
+    match &writer.pool {
+        Pool::NativePostgres(_) if native_driver => {}
+        Pool::Postgres(pool, _) if !native_driver => {
+            let selected = pool.connect_options();
+            assert_eq!(selected.get_host(), "direct");
+            assert_eq!(selected.get_port(), 5433);
+            assert_eq!(selected.get_username(), "migrator");
+            assert!(matches!(selected.get_ssl_mode(), PgSslMode::Require));
+            assert_eq!(selected.get_database(), Some("app\"quoted"));
+        }
+        _ => panic!("迁移写入端点的 PostgreSQL 驱动与配置不符"),
+    }
+    let target = writer.postgres_schema_target.as_ref().unwrap();
+    assert_eq!(target.host, "direct");
+    assert_eq!(target.port, 5433);
+    assert_eq!(target.username, "migrator");
+    assert_eq!(target.sslmode, "require");
+    assert_eq!(target.database, "app\"quoted");
     for name in ["pgsql::read", "pgsql::write"] {
         assert!(
             missing

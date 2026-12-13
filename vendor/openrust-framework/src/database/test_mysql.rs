@@ -30,7 +30,7 @@ const POOL_IDENTITY: &str = "SELECT @@server_uuid, DATABASE(), IS_USED_LOCK(?)";
 
 #[derive(Clone)]
 pub(crate) enum MySqlTestConnectOptions {
-    Sqlx(MySqlConnectOptions),
+    Sqlx(Box<MySqlConnectOptions>),
     Native(mysql_async::Opts, MySqlSslMode),
 }
 

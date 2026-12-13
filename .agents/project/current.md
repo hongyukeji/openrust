@@ -4,6 +4,8 @@
 
 ## 主线接手点
 
+2026-12-13，严格 Clippy 报出的四项数据库框架诊断已修复。迁移单元测试及 SQLite、PostgreSQL、MySQL 定向消费者通过。全工作区检查仍有 AI 测试递归深度错误。 [驱动与迁移验收](audits/laravel-rust-v030-delta.md#数据库驱动与迁移检查)
+
 2026-12-13，三项模型注册回归源于测试模型和真实应用模型使用同一类名。区分测试别名后，正式应用入口、缓存装配、冲突拒绝和三库定向验收通过。 [类注册验收](audits/laravel-rust-v030-delta.md#应用认证模型的类注册)
 
 2026-12-13，Eloquent 令牌守卫按配置读取令牌列并隐藏序列化属性，SQLite 和 Docker MySQL 的实际 HTTP 已通过。 [令牌守卫验收](audits/laravel-rust-v030-delta.md#eloquent-令牌守卫读取存储列)

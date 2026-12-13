@@ -95,6 +95,8 @@ LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统
 - [x] **SQLite 游标取消与事务回收**。两种驱动均验证提前释放游标和放弃事务后保留已提交的内存数据库数据，并回滚未提交写入。 [验收记录](audits/laravel-rust-v030-delta.md#sqlite-游标取消与事务回收)
 - [x] **SQLite 默认原生驱动**。实际 HTTP、Artisan、迁移账本及类型化 SQLx 兼容入口通过验收，三语升级指南已验证。 [验收记录](audits/laravel-rust-v030-delta.md#sqlite-默认原生驱动)
 - [x] **MySQL 和 MariaDB 缺库创建**。实际 Artisan 验证 TLS、确认、权限拒绝、迁移账本及已有库保留。 [验收记录](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-缺库创建)
+- [x] **迁移检查与数据库驱动回归**。库内编译及双驱动 PostgreSQL 迁移目标检查恢复，SQLite、PostgreSQL、MySQL 定向消费者通过。 [验收记录](audits/laravel-rust-v030-delta.md#数据库驱动与迁移检查)
+- [ ] **最低工具链严格 Clippy**。Rust 1.95 工作区检查在 AI 的 `conversations` 与 `tools` 测试出现编译递归深度错误，待 AI 专项复现并收口。 [失败记录](audits/laravel-rust-v030-delta.md#数据库驱动与迁移检查)
 - [x] **MySQL 和 MariaDB 原生连接池的显式启用**。两种数据库真实验证查询、事务、取消重连、混合驱动和 Artisan。默认驱动、托管测试库与其余 TLS 选项继续验收。 [验收记录](audits/laravel-rust-v030-delta.md#mysql-和-mariadb-原生连接池)
 - [x] **MySQL 原生测试槽连接**。真实 HTTP 和测试槽覆盖所有权、并发、事务回滚与回收。测试数据库的管理连接另行迁移。 [验收记录](audits/laravel-rust-v030-delta.md#mysql-原生测试槽连接)
 - [x] **MySQL 托管测试库管理连接**。原生与 SQLx 实测创建、重新认领、并发保护和回收。 [验收记录](audits/laravel-rust-v030-delta.md#mysql-托管测试库管理连接)

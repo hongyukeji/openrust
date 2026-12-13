@@ -1527,6 +1527,14 @@ WSL2 Linux x86_64、Rust 1.95.0，在构建守卫中执行 `cargo test --locked 
 
 实现及验收提交 `fb412888b4423ab86de8d8d912ce6cbcbb92608e` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
 
+### 数据库驱动与迁移检查
+
+以 OpenRust `cb8187be00766109b325292956ba8f7b77100ff0` 为基点。原生 SQLite 直接使用 rusqlite 0.43 返回的列迭代器。MySQL 测试槽的 SQLx 管理选项使用间接存储。PostgreSQL 迁移单元测试从写池组读取迁移实际选用的末尾端点，在默认原生驱动和显式 SQLx 模式分别验目标库、主机、端口、用户名和 TLS 设置。 [rusqlite 0.43 API](https://docs.rs/rusqlite/0.43.0/rusqlite/struct.Statement.html)
+
+WSL2 Linux x86_64、Rust 和 Cargo 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --lib database::migrations::database_creation::tests`，两项通过。编译 `migrations`、`testing_mysql_slots` 和 `database_typed_query` 后，SQLite 三项、Docker PostgreSQL 18.7 两项和 MySQL 8.4.13 三项通过。PostgreSQL 两种驱动均实测 Artisan 建库和快照恢复。MySQL 实测缺库审批、受限用户的建库拒绝及双驱动的测试槽重用。首次 MySQL 运行缺少受限用户，补齐与既有验收相同的权限夹具后通过。格式和 Git 差异检查通过。
+
+`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 已通过原先四项报错的位置，随后在 `openrust-ai` 的 `conversations` 和 `tools` 测试触及 Rust 1.95 的编译查询递归深度限制。全工作区严格 Clippy 仍开放。验收日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/database-checks-v030-`。
+
 ### 分检出的 Cargo 构建目录
 
 以 OpenRust `90b72083782f9204ce0cd25b9cbbbf520f7888a4` 对照骨架 `88696771`。上游移除了跨检出的共享 `build-dir`。OpenRust 由 Cargo 默认将产物写入各检出自己的 `target/`。验收守卫将 `CARGO_TARGET_DIR` 和 `CARGO_BUILD_BUILD_DIR` 指向同一工作流目录，并在清理时识别 Cargo 1.95 的 `.cargo-lock` 和 Cargo 1.100 分开的中间产物锁与最终产物锁。 [上游差异](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) · [Cargo 构建缓存文档](https://doc.rust-lang.org/cargo/reference/build-cache.html)

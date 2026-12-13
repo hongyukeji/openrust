@@ -1377,7 +1377,7 @@ fn mysql_test_options(
             options.get_ssl_mode(),
         ))
     } else {
-        Ok(MySqlTestConnectOptions::Sqlx(options))
+        Ok(MySqlTestConnectOptions::Sqlx(Box::new(options)))
     }
 }
 
