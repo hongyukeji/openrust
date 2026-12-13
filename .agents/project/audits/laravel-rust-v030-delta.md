@@ -1623,6 +1623,8 @@ WSL2 Linux x86_64、Rust 1.95.0。在构建守卫下运行 `cargo test --locked 
 
 WSL2 Linux x86_64、Rust 1.95.0，在构建守卫下执行 `cargo test --locked --offline --no-fail-fast -p openrust -p openrust-framework -p openrust-telescope --test schedule_clock --test scheduling --test typed_queue_job --test provider`，修正 Telescope 的旧退出码断言后重跑 `--test provider`。四组共 122 项通过，5 项为子进程夹具，1 项单独的 Telescope Redis 命令测试未运行。真实 Artisan 模拟任务失败后确认退出码 1 和后续任务标记。连续三个分钟边界核对了独立子进程 PID，首轮失败后仍启动后两轮，发送 SIGTERM 后等待两轮完成。独立启动应用统一运行器，核对任务 PID 与应用相同，并在 SIGTERM 后确认在途任务完成、后续任务停止启动。Docker Redis 调度协调及三语站点构建与两种部署前缀的 12 项浏览器检查通过。日志在 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/schedule-runtime-*.log` 与 `target/tmp/rel-v01-wsl/lr02-route-stack/schedule-runtime-v030-docs.log`。macOS、Windows 原生和最终发布平台组合列入 REL-V01。
 
+实现及验收提交 `9ca7c8d7a05fc12992c28d58819a0fce1984d46e` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### Inertia 欢迎页
 
 基点 `f9819094500d442c028eac7d31cf8f1d627b5e0a`。按固定 Laravel Rust v0.3.0 骨架核对 `GET /`、Inertia 属性和生产 SSR。OpenRust 在 `INERTIA_HOME=true` 时显示响应式卡片、框架版本及本地化的开发文档、源码和部署入口。文档链接使用已有语言映射，缺少对应译本时指向英文版。上游以晶格图案表现氧化动画，OpenRust 的 Rust 字样采用 CSS 悬停和键盘焦点反馈，并遵循减少动态效果设置。默认首页继续由 Blade 提供。 [固定骨架欢迎页](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/resources/js/pages/Welcome.tsx)
