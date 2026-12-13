@@ -1140,6 +1140,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 
 WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test database_pool_health --no-run` 后完成 16 次数据库定向测试。SQLite 在后台巡检尚未运行时验证异步和非阻塞入口均淘汰过期会话。PostgreSQL 18.7、MySQL 8.4.13 和 MariaDB 11.8.10 通过后台回收、活动事务、归还后更换及初始化时限回归。两项生产时钟计算模拟通过，覆盖单调时钟停走和系统时钟回拨。独立扩展夹具的 Linux Cargo 依赖解析确认同一 patched crate。三语站点构建及两个部署路径的六项浏览器检查通过。实际主机挂起与唤醒仍待验证。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/sqlx-pool-clock-v030-`。
 
+实现及验收提交 `0ea0715a60dd828f77f9d80c279594fbc5ea90a9` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 会话初始化期限
 
 以 `225df2e48ec6489793e60bee553a65896d363b34` 为修改基准，对照 v0.3.0 `ConnectionConfig::initialize` 和 `5b215fcf` 的统一期限。OpenRust 的 PostgreSQL、MySQL、MariaDB 和 SQLite 连接可用 `init_sql` 配置有序的可信 SQL。SQLx 在 `after_connect` 内执行，原生 PostgreSQL 的获取任务在建立会话后执行。两条路径均在既有 `acquire_timeout` 内完成初始化后才交付连接。测试库所有权检查和 MySQL 默认会话模式先于自定义语句执行。
