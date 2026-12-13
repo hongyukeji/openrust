@@ -154,13 +154,16 @@ impl<M: Model + Authenticatable> UserProvider for EloquentUserProvider<M> {
         token: &'a str,
     ) -> AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>> {
         Box::pin(async move {
-            let mut query = self.query()?;
+            let mut query = self.query()?.add_model_column(column);
             query.r#where(column, "=", token);
             Ok(query
                 .first()
                 .await?
                 .filter(|user| providers::matches_api_token(user.get_attribute(column), token))
-                .map(erase))
+                .map(|mut user| {
+                    user.make_hidden(&[column]);
+                    erase(user)
+                }))
         })
     }
 

@@ -1444,6 +1444,15 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
         self
     }
 
+    pub(crate) fn add_model_column(mut self, column: &str) -> Self {
+        self.query = Self::default_model_columns(self.query);
+        if self.query.has_columns() {
+            let column = self.qualify_query_column(column);
+            self.query = self.query.add_select([column]);
+        }
+        self
+    }
+
     /// 追加具名子查询，首次选列时一并选取模型的默认列。
     pub fn add_select_sub(
         mut self,

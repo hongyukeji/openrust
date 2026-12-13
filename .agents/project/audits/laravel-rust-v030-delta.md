@@ -1507,9 +1507,15 @@ WSL2 Linux x86_64、Rust 1.95.0，在构建守卫下运行 `cargo test --locked 
 
 同一命令加 `--features inertia,sanctum,fortify` 后五项通过，包括实际应用的 Inertia 首页和后备页。扩大回归时，`auth_models` 三项模型注册测试和 `password_reset_http` 两项 HTTP 测试失败。将隔离源码的模型恢复到基点的 `i64` 后，逐项复现相同失败。认证套件仍待排查。验收和基线复跑日志使用 `target/tmp/rel-v01-wsl/lr02-route-stack/skeleton-user-key-v030-` 前缀。
 
-严格工作区 Clippy 在本批未改动的框架代码报出三项诊断，分别是 `sqlite_native.rs` 两项迭代器转换和 `test_mysql.rs` 的枚举大小差异。
+严格工作区 Clippy 在本批未改动的框架代码报出两项迭代器转换、一项枚举大小差异和一项迁移单元测试的 `PoolGroup` 类型错误。
 
 实现及验收提交 `def6962cebfc8b49a5ce56be71f40e0f668b644b` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
+### Eloquent 令牌守卫读取存储列
+
+以 OpenRust `37c83f8bada6ffc0b615c8fd17adc6c8b3b31f3e` 为基点。固定 Rust 文档通过 `RequestGuard` 示范令牌认证，固定 PHP 的内建令牌守卫通过配置列查询。OpenRust 在 Eloquent 的默认模型投影追加守卫所需的列，复用原来的常量时间比较，并在序列化该守卫返回的模型时隐藏令牌列。 [固定 Rust 认证文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/authentication.md#stateless-authentication) · [固定 PHP 令牌守卫](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Auth/TokenGuard.php)
+
+WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline -p openrust --test password_reset_http --test email_verification_persistence`。SQLite 的模型持久化及两项实际 TCP 用例通过，覆盖密码重置、链接验证、邮箱修改、一次性事件和无效认证。Docker MySQL 8.4.13 以 `REQUIRE_VERIFY_MYSQL=1` 实跑邮箱修改与验证用例，一项通过。真实提供器的序列化断言通过。邮件在内存传输中验收。三语站点构建和六项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/eloquent-token-projection-v030-`。模型类注册的三项失败仍开放。
 
 ### 分检出的 Cargo 构建目录
 

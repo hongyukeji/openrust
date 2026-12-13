@@ -505,6 +505,16 @@ impl Listener for VerifyEvents {
 async fn exercise(mailpit: Option<(u16, u16)>) {
     let (_root, addr, kernel, server) = start(mailpit, MailCustomization::Default).await;
     let application = kernel.get_application();
+    let auth = application.container().make::<AuthManager>().unwrap();
+    let users = auth.create_user_provider("users").unwrap();
+    let user = users
+        .retrieve_by_api_token("api_token", "first")
+        .await
+        .unwrap()
+        .unwrap();
+    let attributes = auth.user_attributes(user.as_ref()).unwrap();
+    assert_eq!(attributes["email"], "first@example.test");
+    assert!(!attributes.contains_key("api_token"));
     let events = Arc::new(AtomicUsize::new(0));
     application
         .container()
