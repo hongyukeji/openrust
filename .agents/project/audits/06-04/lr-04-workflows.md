@@ -623,5 +623,7 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 ## 应用 Provider 清单
 
+- 实现及验收提交 `5b26091d0d39f7be07787aad37270974f7d30e98` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 - 从 `a01b5be5c775da432c4f7a06e52e432c8f7ecc34` 接续。固定 v0.3.0 的 `Application::providers().names()` 可在启动前读取包与应用 Provider 的有序类型名。OpenRust 复用实例装配和按实际类型去重的流程。清单沿用包优先与首次注册优先的规则，延迟 Provider 使用底层类型名。旧版的 `providers(config)` 用于构建输入。Builder 的闭包式添加入口仍待单独核对。 [固定上游清单](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/provider.rs#L149-L217)
 - WSL2 Linux x86_64、Rust 1.95.0 经构建守卫运行 `cargo test --locked --offline --no-fail-fast -p openrust --test container_registrar --test deferred_lifecycle --test extension_lifecycle`，24 项通过。包清单和应用注册使用重复类型，验证依序去重、自定义诊断名和底层延迟类型名。HTTP 返回同一清单，延迟 Provider 在请求结束后仍保持未加载。Artisan 装载该 Provider 后返回相同清单。为既有 HTTP 装饰器夹具补充应用语言，真实 TCP 复验通过。三语站点与两种部署前缀的 6 项浏览器检查通过。日志为 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/application-providers-tests-final.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/application-providers-v030-docs.log`。
