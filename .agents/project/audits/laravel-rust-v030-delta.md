@@ -557,6 +557,8 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫运行 `cargo test --locked --offl
 
 扩展组合通过构建守卫编译 `cargo test --locked --offline -p openrust-pulse -p openrust-telescope --test storage --test watchers --no-run`。Pulse 的 SQLite 聚合与保留窗口测试、Telescope 的嵌套查询来源测试通过。
 
+实现及验收提交 `c3a1c100b5546fcebad67a74decf216793c7528f` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ## 框架发布后差异
 
 | 提交 | 上游主题 | 状态 | 本地核对 |
