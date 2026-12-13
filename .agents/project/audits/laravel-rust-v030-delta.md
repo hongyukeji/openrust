@@ -1593,6 +1593,8 @@ WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --o
 
 WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline -p openrust-framework --test workflow_store --test task_api`，SQLite 通过 28 项，独立进程夹具由实际消费者调用。Docker PostgreSQL 18.7、MySQL 8.4.13 及 Redis 8.12.0 分别运行 `tick_queue_and_workflow_spans_expose_sentry_names`，覆盖同步派发和实际 Artisan Worker 中成功与失败任务的跨度字段。三语日志指南通过站点构建及两种部署前缀的六项浏览器检查。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/queue-spans-v030-`。独立硬超时子进程的导出和外部采集仍待验收。
 
+实现及验收提交 `9599a19ffd7f2c4a57dfe4eaa8b659105f57b2f2` 已推送至 `origin/master`，经 `git ls-remote origin refs/heads/master` 核实。
+
 ### 分检出的 Cargo 构建目录
 
 以 OpenRust `90b72083782f9204ce0cd25b9cbbbf520f7888a4` 对照骨架 `88696771`。上游移除了跨检出的共享 `build-dir`。OpenRust 由 Cargo 默认将产物写入各检出自己的 `target/`。验收守卫将 `CARGO_TARGET_DIR` 和 `CARGO_BUILD_BUILD_DIR` 指向同一工作流目录，并在清理时识别 Cargo 1.95 的 `.cargo-lock` 和 Cargo 1.100 分开的中间产物锁与最终产物锁。 [上游差异](https://github.com/laravel/rust/commit/886967714092eba5c145cb03e2dc47a7e132d901) · [Cargo 构建缓存文档](https://doc.rust-lang.org/cargo/reference/build-cache.html)
