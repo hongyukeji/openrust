@@ -42,6 +42,8 @@
 
 ### 启动前访问应用加密器
 
+- 实现及验收提交 `a09e6739cdabcf4bb1e4faf6f66c6f6f7eaba8e1` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `1977fbe068c38e466c876a8f63e2ae780a1c7ef5`。创建应用后可在启动前读取初始配置并解析密钥，按与启动一致的配置缓存、环境覆盖和编译配置段规则读取。普通启动复用成功加载的配置，Artisan 显式 `--env`、忽略缓存的配置命令及测试环境切换重新选择输入。OpenRust 保留 `Arc<Encrypter>` 以便调用方持有加密器，启动后由容器解析实际服务并反映 Provider 装配。上游的构建期借用见固定方法与配置测试。 [固定框架配置测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/config.rs#L200-L236)
 - WSL2 Linux x86_64、Rust 1.95.0，由构建守卫执行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust -p openrust-framework --test encryption --test config_cache --test environment_lifecycle --test testing_environment_builder --test application_resolve`，21 项通过。验证损坏缓存修复、缓存密钥、生成的测试密钥、Artisan 环境切换、无效密钥后由 Provider 配置、真实 HTTP 与独立 Artisan。首轮环境生命周期的 HTTP 夹具缺少 `app.locale`，补齐后全部通过。三语站点构建及两种部署前缀的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/early-encrypter-tests-verified.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/early-encrypter-v030-docs.log`。
 
