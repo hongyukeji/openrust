@@ -137,5 +137,7 @@
 
 ## Artisan 交互测试
 
+- 实现及验收提交 `d9375973399869c4d08a0dd33e8b3f8836c42f4b` 已推送，远端 `refs/heads/master` 已核实。
+
 - 基点 `2d590e8d8489b8213c8876559b87c2165c84aee9`。`MakesConsoleRequests` 返回可等待的 `TestCommand`，加入文本、确认、隐藏输入、单选、多选以及命令信号脚本，结果类型迁移为 `TestCommandResult`。OpenRust 菜单接收 `Into<serde_json::Value>`，测试选项沿用正式菜单的数据类型。脚本复用正式 Artisan 内核与问答校验，模拟信号通过命令订阅作用域投递。旧分支 `origin/v0.x` 未找到对应测试构建器，复用当前主线问答与信号实现。 [上游构建器与结果](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing/console.rs#L52-L456)
 - WSL2 Linux x86_64、Rust 1.95.0，经构建守卫运行 `cargo test --locked --offline --no-default-features --no-fail-fast -p openrust -p openrust-framework --test application_prelude --test test_app --test console_artisan_signals --test console_style_questions`，18 项通过，4 个隔离夹具由父测试调用。应用消费者覆盖五种应答、未提供必填应答、隐藏输入错误脱敏、信号投递及未处理信号。原生信号与问答回归覆盖独立 Artisan 进程、真实 HTTP、终端及嵌套信号。HTTP 问答夹具显式配置语言。三语站点构建及 12 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-schedule-declarations/scripted-console-tests-verified.log` 和 `target/tmp/rel-v01-wsl/lr02-route-stack/scripted-console-v030-docs.log`。
