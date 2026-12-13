@@ -118,7 +118,9 @@ def assert_user_delta(before, after, phase):
 def assert_actions(root):
     directory = root / 'app/actions/fortify'
     assert (directory / 'create_new_user.rs').is_file()
-    assert 'User::create' in (directory / 'create_new_user.rs').read_text()
+    creation = inspect((directory / 'create_new_user.rs').read_text())['code_tokens']
+    _, count = remove(creation, tokens('<User as Model>::create'))
+    assert count == 1, 'Fortify：创建用户动作应调用模型的 create'
     assert 'save_password' in (directory / 'reset_user_password.rs').read_text()
     assert 'Hash::make' in (directory / 'mod.rs').read_text()
     assert 'save_password' in (directory / 'update_user_password.rs').read_text()

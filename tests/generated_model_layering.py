@@ -7,6 +7,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -36,9 +37,10 @@ pub(crate) fn run() -> openrust::http::HttpFuture<'static, Result<String, HttpEr
     Box::pin(async {
     capabilities::<User>();
     let password = Hash::make("layering-test-password", &HashOptions::new()).await?;
-    let mut user = User::create([("name".into(), "Layering".into()), ("email".into(), "layering@example.test".into()), ("password".into(), password.into())].into()).await?;
+    let mut user = <User as Model>::create([("name".into(), "Layering".into()), ("email".into(), "layering@example.test".into()), ("password".into(), password.into())].into()).await?;
     assert!(!user.has_verified_email());
     assert!(user.mark_email_as_verified().await.map_err(|e| HttpError::Internal { source: Box::new(e) })?);
+    assert!(!user.mark_email_as_verified().await.map_err(|e| HttpError::Internal { source: Box::new(e) })?);
     let mut loaded = User::find(user.get_key().unwrap().clone()).await?.unwrap();
     assert!(loaded.has_verified_email());
     let sensitive = || [("two_factor_secret".into(), "layering-secret-probe".into()), ("two_factor_recovery_codes".into(), "layering-recovery-probe".into())].into();
@@ -76,11 +78,13 @@ EXPECTED = {'table': 'layering_probes', 'custom': 'custom-stub', 'field': 'email
 
 def run():
     source = Path(__file__).resolve().parents[1]
-    base = source.parent
-    assert base.parent.name == 'tmp' and base.parent.parent.name == 'target', '必须在项目 target/tmp/ 隔离源码中运行'
+    workspace = source.parent
+    assert any(p.name == 'tmp' and p.parent.name == 'target' for p in workspace.parents), '必须在项目 target/tmp/ 隔离源码中运行'
     target = Path(os.environ['CARGO_TARGET_DIR']).resolve()
-    assert target.is_relative_to(base), '必须使用本工作流独占 Cargo 缓存'
+    assert target.is_relative_to(workspace), '必须使用本工作流独占 Cargo 缓存'
     assert os.environ.get('REQUIRE_MYSQL') == '1' and os.environ.get('ACCEPTANCE_MYSQL_CONTAINER'), '必须提供独占 MySQL 验收入口'
+    base = Path(tempfile.mkdtemp(prefix='model-layering-', dir=workspace))
+    print('验收目录', base, flush=True)
     generated = base / 'generated'
     assert not generated.exists(), '已有生成应用须先核对归属，不能覆盖'
     def ignore(directory, names):
@@ -149,7 +153,7 @@ def run():
     http('default')
     cli('migrate', '--force')
     # 在真实安装前输入反例：fillable 与文档中的字段／声明都不算实际接入。
-    source_user = user.read_text().replace('.fillable(&[User::NAME, User::EMAIL, User::PASSWORD])', '.fillable(&[User::NAME, User::EMAIL, User::PASSWORD, "two_factor_secret", "two_factor_recovery_codes"])')
+    source_user = user.read_text().replace('fillable = ["name", "email", "password"]', 'fillable = ["name", "email", "password", "two_factor_secret", "two_factor_recovery_codes"]')
     assert source_user != user.read_text()
     user.write_text(source_user + CUSTOM_USER)
     cli('make:model', 'LayeringProbe')
@@ -191,10 +195,7 @@ def run():
         print(phase, '安装前后白名单、重复安装与定制保留 PASS', flush=True)
     # 无法安全定位的定制元数据必须拒绝；不能先发布或部分改写文件。
     installed_user = user.read_bytes()
-    unsupported = user.read_text().replace('.hidden(&[', '.hidden(CUSTOM_HIDDEN).hidden(&[', 1)
-    start = unsupported.index('.hidden(&[')
-    end = unsupported.index('])', start) + 2
-    unsupported = unsupported[:start] + unsupported[end:]
+    unsupported = user.read_text().replace('hidden = [', 'hidden = [CUSTOM_HIDDEN, ', 1)
     assert unsupported != user.read_text()
     def application_sources():
         return {p.relative_to(generated): p.read_bytes() for folder in ['app', 'config', 'bootstrap', 'database/migrations'] for p in (generated / folder).rglob('*.rs')}

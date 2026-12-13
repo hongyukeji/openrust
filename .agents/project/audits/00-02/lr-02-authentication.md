@@ -1,5 +1,11 @@
 # LR-02 认证契约验收
 
+### 生成应用安装阶段
+
+基点 `dffdc19e7`，WSL2 Linux x86_64、Rust 1.95.0，在独占构建守卫下运行 `python3 -B tests/mysql_acceptance.py -- python3 -B <隔离源码>/tests/generated_model_layering.py`，预设同版本 `MODEL_LAYERING_PARSER`。MySQL 8.4.13，目录 `target/tmp/rel-v01-wsl/native/model-layering-kkm2x2sx`。默认应用真实 HTTP、迁移、普通／字段／自定义模板模型生成、覆盖拒绝通过。Sanctum、Passport、Fortify 首装和重装通过模型差异检查，Fortify 无效隐藏列与语法错误拒绝、零部分写入、恢复后重装通过。
+
+旧动作断言只接受 User::create，实际生成的是 `<User as Model>::create`。改用语法令牌后对该目录的实际动作单独检查通过，13 项分层契约回归通过。未跑到安装后的服务编译、HTTP、Artisan 探针、Clippy 及回滚。验收卷余 630 MiB，进程退出后持锁清理编译目录，卷内恢复约 20 GiB。接续需重建解析器，工具 PATH 包含 lr03-lint/bin 和 lr03-clippy/bin。此批仅改测试，不改变开发者接口。
+
 ### 生成应用模型检查
 
 基点 `ce3c62929`。旧检查只识别手写 `ModelState` 和显式 Clone。语法桥接补充声明式 User 的模型属性及隐藏数组，核对安装前后允许的差异。覆盖骨架源码模拟首次新增隐藏配置、已有配置追加、误放 fillable、其他结构体、重复配置及无关字段修改。
