@@ -132,6 +132,10 @@ fn base(builder: ApplicationBuilder) -> ApplicationBuilder {
         })
         .with_routing(Routing::default().web(|router: &mut Router| {
             router.post("/login", login)?;
+            router.post("/logout", |auth: Auth<User>| async move {
+                auth.logout().await?;
+                Ok::<_, HttpError>(Json(true))
+            })?;
             router.post("/password", update_password)?;
             router.get("/account", identity)?.middleware_name("auth");
             router.post("/legacy/login", legacy_login)?;
@@ -217,6 +221,41 @@ async fn password_changes_keep_the_current_device_and_revoke_the_other_device() 
             }),
         )
     };
+    let first = app.call(login_request("fixture-original")).await.unwrap();
+    first.assert_ok().assert_authenticated();
+    let stored_token = async || {
+        let token = connection
+            .scalar(
+                "SELECT remember_token FROM users WHERE id = 7 AND updated_at IS NULL",
+                &[],
+            )
+            .await
+            .unwrap();
+        let Value::Text(token) = token else {
+            panic!("记住登录令牌应已保存且未修改更新时间");
+        };
+        assert_eq!(token.len(), 60);
+        assert!(token.bytes().all(|byte| byte.is_ascii_alphanumeric()));
+        token
+    };
+    let original = stored_token().await;
+    let remembered = cookie(&first, "remember_web");
+    let cookies = format!("{}; {remembered}", session_cookie(&first));
+    app.call(post("/logout", &cookies, json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
+    assert!(stored_token().await != original);
+    app.call(
+        axum::http::Request::get("/account")
+            .header("accept", "application/json")
+            .header("cookie", remembered)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+    .unwrap()
+    .assert_status(401);
     let first = app.call(login_request("fixture-original")).await.unwrap();
     first.assert_ok().assert_authenticated();
     let second = app.call(login_request("fixture-original")).await.unwrap();

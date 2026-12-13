@@ -1,5 +1,13 @@
 # LR-02 认证契约验收
 
+### 记住登录令牌轮换
+
+从 `bc69bfb4d` 接续。对照上游 `7837d40d8` 的 `crates/http/src/auth/guard.rs`、`crates/core/src/str/random.rs` 与 `tests/model_users.rs`。将守卫原 43 位 Base64URL 令牌改为 60 位字母数字，复用会话 ID 的拒绝采样和错误传播，不改 ID 长度。自定义短列须能保存至少 60 个字符。
+
+守卫下 WSL2 Linux Rust 1.95.0，隔离快照 `cargo test --locked --offline -p openrust -p openrust-framework --features content-moderation,webhook-client --test typed_auth_configuration` 六项通过。Docker PostgreSQL 18.7、MySQL 8.4.13 用隔离 URL 设置 `TEST_TYPED_AUTH_DATABASE_URL`、`TEST_TYPED_AUTH_SESSIONS=encrypted`，精确复跑 `password_changes_keep_the_current_device_and_revoke_the_other_device` 通过。HTTP 登录和退出后回读令牌，核对长度、字符集、轮换、更新时间仍为空及旧 Cookie 401。首次 PostgreSQL 仅带记住登录 Cookie 导致原会话仍在，改为同浏览器携带两枚 Cookie 后通过。
+
+`model::Users` 仍为 Eloquent 提供器别名，令牌写入走直接更新；未实测模型事件计数。改密仍用带旧哈希条件的直接更新，需保留并发防护并接入模型钩子与事件，不据此关闭模型提供器。
+
 固定 Laravel Rust v0.1.3，`7837d40d8508957fd0e48a25d0087c851095fcc9`。用户提供器、守卫、会话与令牌继续复用现有实现。
 
 ## 类型化用户提取

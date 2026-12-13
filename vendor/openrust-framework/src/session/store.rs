@@ -506,15 +506,20 @@ pub(crate) fn remove(attributes: &mut BTreeMap<String, Value>, key: &str) -> Opt
 }
 
 fn random_id() -> SessionResult<String> {
+    random_alphanumeric(ID_LENGTH).map_err(|_| SessionError::Random)
+}
+
+pub(crate) fn random_alphanumeric(length: usize) -> Result<String, aws_lc_rs::error::Unspecified> {
     const ALPHANUMERIC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    let mut id = String::with_capacity(ID_LENGTH);
-    let mut bytes = [0u8; 64];
-    while id.len() < ID_LENGTH {
-        aws_lc_rs::rand::fill(&mut bytes).map_err(|_| SessionError::Random)?;
+    let mut id = String::with_capacity(length);
+    let mut bytes = zeroize::Zeroizing::new([0u8; 64]);
+    while id.len() < length {
+        aws_lc_rs::rand::fill(bytes.as_mut())?;
         for byte in bytes
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|byte| *byte < 248)
-            .take(ID_LENGTH - id.len())
+            .take(length - id.len())
         {
             id.push(char::from(
                 ALPHANUMERIC[usize::from(byte) % ALPHANUMERIC.len()],

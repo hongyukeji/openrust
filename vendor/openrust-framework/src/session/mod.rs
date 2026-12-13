@@ -33,6 +33,7 @@ pub use null_session_handler::NullSessionHandler;
 pub use session_manager::SessionManager;
 pub use session_service_provider::SessionServiceProvider;
 pub use store::Store;
+pub(crate) use store::random_alphanumeric;
 pub(crate) use store::{
     CacheAttributes, PASSWORD_CONFIRMED_AT, confirmation_seconds, get as get_attribute,
     insert as insert_attribute, remove as remove_attribute,

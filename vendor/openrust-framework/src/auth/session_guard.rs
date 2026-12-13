@@ -1097,9 +1097,7 @@ fn fingerprint(user: &dyn Authenticatable) -> Option<String> {
 }
 
 fn random_token() -> AuthResult<String> {
-    let mut bytes = zeroize::Zeroizing::new([0_u8; 32]);
-    aws_lc_rs::rand::fill(bytes.as_mut()).map_err(AuthError::backend)?;
-    Ok(URL_SAFE_NO_PAD.encode(bytes.as_ref()))
+    crate::session::random_alphanumeric(60).map_err(AuthError::backend)
 }
 
 impl Guard for SessionGuard<'_> {
