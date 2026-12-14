@@ -413,6 +413,27 @@ macro_rules! nested_map_values {
 
 nested_map_values!((BTreeMap), (HashMap, S), (IndexMap, S));
 
+// 标量本身没有子规则，但外层映射仍需检查解码后的键是否唯一。
+macro_rules! scalar_input {
+    ($($ty:ty),+ $(,)?) => {$(
+        impl NestedInput for $ty {
+            const HAS_CHILD_RULES: bool = false;
+
+            fn nested_rules() -> ValidationResult<RuleSet> {
+                Ok(RuleSet::new())
+            }
+
+            fn nested_value(&self) -> ValidationResult<Option<Value>> {
+                super::__private::field_value(self).map(Some)
+            }
+        }
+    )+};
+}
+
+scalar_input!(
+    String, bool, char, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize
+);
+
 macro_rules! scalar_format {
     ($($ty:ty => $rule:expr),+ $(,)?) => {$(
         impl NestedInput for $ty {

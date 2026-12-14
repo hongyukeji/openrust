@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 整数键查询映射
+
+基点 `0795e232a`。固定框架 `7837d40d8` 的 `validation/request.rs::query` 移除验证失败的宽松参数后重试，`validation/decoded.rs::project_map` 识别键碰撞。旧版 `origin/v0.x@6d1a81924` 未找到同名 typed_query。原先 String 值映射绕过嵌套键检查，真实 GET 复现 opts[7] 和 opts[07] 被合并并保留后者。普通标量现在复用原值转换并允许外层映射检查键，不再依赖后值覆盖。
+
+WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test validation_password_input --test typed_query --test typed_json --test typed_nested_validation --test typed_conditional_rules --no-fail-fast`，20 项通过。TCP GET 验证正常映射 200、可选映射冲突回退 None 且保留其他参数、必填映射冲突 400 仅报告别名 rows。
+
 ### 映射键碰撞
 
 基点 `54a4b1257`。固定框架 `7837d40d8` 的 `validation/decoded.rs::project_map` 标记重复解码键，`validation/mod.rs` 在映射字段报告 invalid 并停止子项验证。旧版 `origin/v0.x@6d1a81924` 未找到同名 nested_input 或 input_aliases。本仓在类型化键规范化时记录冲突，由请求验证器报告；同一数据上的嵌套密码验证器不重复报告。原先可能覆盖前一值的请求现在验证失败，调用方需确保键在解码后唯一。

@@ -184,6 +184,18 @@ async fn controls(Query(query): Query<ControlQuery>) -> Json<Value> {
     Json(json!({"page":query.page,"export":query.export}))
 }
 
+#[openrust::query]
+struct MapQuery {
+    #[serde(alias = "rows")]
+    items: std::collections::BTreeMap<u32, String>,
+    #[serde(alias = "opts")]
+    options: Option<std::collections::BTreeMap<u32, String>>,
+}
+
+async fn mapped(Query(query): Query<MapQuery>) -> Json<Value> {
+    Json(json!({"items": query.items, "options": query.options}))
+}
+
 async fn strict(Query(query): Query<StrictQuery>) -> Json<Value> {
     Json(json!({"page":query.page,"q":query.q}))
 }
@@ -198,6 +210,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.get("/regional-facade", region_facade)?;
     router.get("/controls", controls)?;
     router.get("/strict", strict)?;
+    router.get("/mapped", mapped)?;
     router.get("/http-query", http_query)?;
     router.post("/search/{id}", body)?;
     Ok(())
@@ -245,6 +258,40 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
         .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
 
+    let mapped = send(
+        address,
+        "GET",
+        "/api/mapped?rows[7]=one&opts[8]=two",
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(mapped, json!({"items":{"7":"one"},"options":{"8":"two"}}));
+    let mapped = send(
+        address,
+        "GET",
+        "/api/mapped?rows[7]=one&opts[7]=two&opts[07]=three",
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(mapped, json!({"items":{"7":"one"},"options":null}));
+    let mapped = send(
+        address,
+        "GET",
+        "/api/mapped?rows[7]=one&rows[07]=two&opts[8]=three",
+        "",
+        400,
+    )
+    .await;
+    assert_eq!(
+        mapped["errors"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>(),
+        ["rows"]
+    );
     let fallback = json!({
         "q": "Rust", "pageNumber": 1, "keyword": "", "limit": 20, "active": null, "country": "",
     });

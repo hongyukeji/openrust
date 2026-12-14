@@ -2121,6 +2121,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 以 UUID 為鍵的巢狀記錄可使用 `HashMap<uuid::Uuid, MemberInput>`。編號必須大於零時，可使用 `IndexMap<std::num::NonZeroU32, MemberInput>`。無效 UUID 或零編號會導致解碼失敗。
 
+查詢映射使用 `u32` 鍵時，`rows[7]` 與 `rows[07]` 指向同一個鍵。兩者同時提交時，必填映射回傳 HTTP 400，選填映射回退至 `None`，其他有效參數保留。
+
 型別化映射中的每個 UUID 只能使用一種寫法。兩個鍵僅大小寫不同、解碼為同一個 UUID 時，請求驗證會在映射欄位本身報錯。
 
 無資料列舉欄位缺失或無效時，`Valid<T>` 可暫時使用第一個變體來識別動態密碼規則。請求仍會驗證失敗，原始輸入不會被取代。如果自訂解碼器阻止復原時也必須隱藏密碼，請使用 `hash::Password` 或靜態密碼規則。

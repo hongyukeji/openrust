@@ -2121,6 +2121,8 @@ A nested input can use `BTreeMap<u32, MemberInput>` without deriving `Serialize`
 
 For nested records keyed by UUID, use `HashMap<uuid::Uuid, MemberInput>`. For numbered slots that must start above zero, use `IndexMap<std::num::NonZeroU32, MemberInput>`. An invalid UUID or a zero slot fails decoding.
 
+In a query map with `u32` keys, `rows[7]` and `rows[07]` refer to the same key. Submitting both returns HTTP 400 for a required map. An optional map falls back to `None` without dropping other valid parameters.
+
 Use only one spelling of each UUID in a typed map. If two keys differ only in letter case but decode to the same UUID, request validation reports an error on the map itself.
 
 When a fieldless enum is missing or invalid, `Valid<T>` can temporarily use its first variant to discover dynamic password rules. The request still fails validation. The original input is not replaced. Declare secrets with `hash::Password` or a static password rule when they must remain hidden even if a custom decoder prevents recovery.
