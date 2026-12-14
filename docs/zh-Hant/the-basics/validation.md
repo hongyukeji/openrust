@@ -987,7 +987,7 @@ async fn validate_shipment(input: &Map<String, Value>) -> ValidationResult<()> {
 
 依賴另一個輸入欄位時使用 `required_if_value`。既有的 `required_if` 接收布林值或回呼。依賴欄位未提交時，`required_if_value` 會略過。其他型別化條件比較 null 時，也匹配缺少的依賴欄位。用 `RuleValue::try_from` 轉換 `i128` 和 `u128`。超出驗證器精確表示範圍的 JSON 整數會被拒絕。
 
-對於 `u64` 欄位，`required_if` 在 JSON 和表單中都能區分最大值與小一的整數。負數或超出範圍的整數會按提交的欄位名稱回傳 422，不會觸發相依欄位的必填錯誤。
+對於 `i64` 和 `u64` 欄位，`required_if` 在 JSON 和表單中都能區分最大值與相鄰的較小整數，也能區分 `i64::MIN` 和 `i64::MIN + 1`。超出範圍的整數會按提交的欄位名稱回傳 422，不會觸發相依欄位的必填錯誤。
 
 ## 驗證傳入請求 {#validating-incoming-requests}
 

@@ -1,5 +1,9 @@
 # LR-02 类型化验证
 
+### 有符号整数条件边界
+
+基点 `ce6938d77`，沿用下节 WSL2 和最低工具链组合，`typed_conditional_rules` 两项通过。真实 JSON 和表单各增加六个请求：i64 上下界分别只触发对应依赖字段，范围内相邻值均返回 200，越界仅按提交别名 wire 返回 422。连同 u64 共 20 个整数边界请求。没有改变公开接口。
+
 ### 无符号整数条件边界
 
 基点 `d09955ad8`，对照固定框架 `crates/http/src/validation/typed.rs` 的整数范围检查。WSL2 Linux x86_64 Rust 1.95.0 守卫隔离运行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test typed_conditional_rules`，两项通过。JSON 原文及表单各四个 TCP 请求：u64 最大值减一返回 200，最大值仅报 note，最大值加一及负一仅报别名 wire，均为 422。未扩展至其他整数或浮点类型。

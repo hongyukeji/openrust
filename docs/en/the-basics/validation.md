@@ -987,7 +987,7 @@ async fn validate_shipment(input: &Map<String, Value>) -> ValidationResult<()> {
 
 Use `required_if_value` when a rule depends on another input field. The existing `required_if` accepts a Boolean or a callback. A missing dependency skips `required_if_value`. The other typed comparisons with null also match a missing dependency. Convert `i128` and `u128` with `RuleValue::try_from`. It rejects values outside the validator’s exact JSON integer range.
 
-For a `u64` field, `required_if` distinguishes the maximum value from the next smaller integer in both JSON and form input. A negative or overflowing integer produces a 422 error on the submitted field name, not on the dependent field.
+For `i64` and `u64` fields, `required_if` distinguishes the largest integer from the next smaller one in both JSON and form input. It also distinguishes `i64::MIN` from `i64::MIN + 1`. An out-of-range integer produces a 422 error on the submitted field name, not on the dependent field.
 
 ## Validating incoming requests {#validating-incoming-requests}
 

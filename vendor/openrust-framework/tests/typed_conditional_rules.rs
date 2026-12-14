@@ -261,6 +261,21 @@ async fn integers(Valid(_): Valid<IntegerConditions>) -> &'static str {
     "accepted"
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct SignedConditions {
+    #[serde(alias = "wire")]
+    number: i64,
+    #[validate(required_if(number, -9223372036854775808_i64))]
+    minimum_note: Option<String>,
+    #[validate(required_if(number, 9223372036854775807_i64))]
+    maximum_note: Option<String>,
+}
+
+async fn signed_integers(Valid(_): Valid<SignedConditions>) -> &'static str {
+    "accepted"
+}
+
 async fn decoded(Valid(_): Valid<DecodedConditions>) -> &'static str {
     "decoded"
 }
@@ -411,6 +426,7 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
             router.post("/programmatic-conditions", programmatic)?;
             router.post("/decoded-conditions", decoded)?;
             router.post("/integer-conditions", integers)?;
+            router.post("/signed-conditions", signed_integers)?;
             router.post("/aggregate-conditions", aggregates)?;
             router.post("/object-conditions", objects)?;
             Ok(())
@@ -503,16 +519,21 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
         ["items.0.reason", "label"].into_iter().collect()
     );
     let integer_url = url.replace("/programmatic-conditions", "/integer-conditions");
-    for (number, error) in [
-        ("18446744073709551614", None),
-        ("18446744073709551615", Some("note")),
-        ("18446744073709551616", Some("wire")),
-        ("-1", Some("wire")),
+    let signed_url = url.replace("/programmatic-conditions", "/signed-conditions");
+    for (endpoint, number, error) in [
+        (&integer_url, "18446744073709551614", None),
+        (&integer_url, "18446744073709551615", Some("note")),
+        (&integer_url, "18446744073709551616", Some("wire")),
+        (&integer_url, "-1", Some("wire")),
+        (&signed_url, "-9223372036854775809", Some("wire")),
+        (&signed_url, "-9223372036854775808", Some("minimum_note")),
+        (&signed_url, "-9223372036854775807", None),
+        (&signed_url, "9223372036854775806", None),
+        (&signed_url, "9223372036854775807", Some("maximum_note")),
+        (&signed_url, "9223372036854775808", Some("wire")),
     ] {
         for json in [true, false] {
-            let request = client
-                .post(&integer_url)
-                .header("accept", "application/json");
+            let request = client.post(endpoint).header("accept", "application/json");
             let request = if json {
                 request
                     .header("content-type", "application/json")

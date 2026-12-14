@@ -987,7 +987,7 @@ async fn validate_shipment(input: &Map<String, Value>) -> ValidationResult<()> {
 
 依赖另一个输入字段时使用 `required_if_value`。已有的 `required_if` 接收布尔值或回调。依赖字段未提交时，`required_if_value` 跳过。其他类型化条件比较 null 时，也匹配缺失的依赖字段。用 `RuleValue::try_from` 转换 `i128` 和 `u128`。超出验证器精确表示范围的 JSON 整数会被拒绝。
 
-对于 `u64` 字段，`required_if` 在 JSON 和表单中都能区分最大值与小一的整数。负数或越界整数会按提交的字段名返回 422，不会触发依赖字段的必填错误。
+对于 `i64` 和 `u64` 字段，`required_if` 在 JSON 和表单中都能区分最大值与相邻的较小整数，也能区分 `i64::MIN` 和 `i64::MIN + 1`。越界整数会按提交的字段名返回 422，不会触发依赖字段的必填错误。
 
 ## 验证传入请求 {#validating-incoming-requests}
 
