@@ -50,7 +50,9 @@ impl SecretPaths {
     ) {
         for key in std::iter::once(name).chain(aliases.iter().copied()) {
             let value = fields.get(key);
-            if value.is_none() && !fields.contains_key(&format!("{key}_confirmation")) {
+            let confirmation_key = format!("{key}_confirmation");
+            let confirmation = fields.get(&confirmation_key);
+            if value.is_none() && confirmation.is_none() {
                 continue;
             }
             self.visit(key.to_owned(), |paths| {
@@ -59,6 +61,12 @@ impl SecretPaths {
                 }
                 inspect(value, paths);
             });
+            // 确认对象可以使用不同的别名和列表键，只收集遮蔽路径，不重复校验密码长度。
+            if let Some(confirmation @ (Value::Object(_) | Value::Array(_))) = confirmation {
+                let typed = self.typed_passwords.take();
+                self.visit(confirmation_key, |paths| inspect(Some(confirmation), paths));
+                self.typed_passwords = typed;
+            }
         }
     }
 

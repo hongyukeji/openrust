@@ -2129,6 +2129,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 如果 `IndexSet<Contact>` 仅按 ID 判断相等，验证器会在每个匹配的位置检查集合保留的联系人。例如同一 ID 提交两个姓名时，两个位置都检查第一个姓名。需要分别验证每个姓名时，请使用 `Vec<Contact>`。
 
+列表的 `#[validate(confirmed)]` 比较解码后的字段。例如，若 `legacy` 是 `credential` 的别名，`members[0][legacy]` 可以与 `members_confirmation[0][credential]` 匹配。字段类型为 `Password` 时，旧输入会移除两处密码，保留 `label` 等普通字段。
+
 集合成员使用 `confirmed` 时，每个提交项都需要自己的确认值，包括重复项。如果 `token` 是 `code` 的别名，请一起提交 `rows[5][token]` 和 `rows[5][code_confirmation]`。错误键使用提交的别名。
 
 要将 `members.*.code` 与同一项的另一字段比较，请使用 `confirmed:members.*.repeat`。即使集合去重，通配符仍匹配原提交位置。确认字段 `repeat` 无需在 DTO 中声明。

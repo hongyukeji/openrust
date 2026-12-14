@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 嵌套密码确认脱敏
+
+基点 `c467917e4`。固定框架 `7837d40d8` 的 `validation/mod.rs` 独立收集确认对象的密码路径，`validation/decoded.rs` 按解码值确认。旧版 `origin/v0.x@6d1a81924` 未找到同名 secret_paths 或 validation_password_input。主对象合并辅助输入之前保留整体确认投影，独立遍历确认对象的别名且不重复校验长度。
+
+WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test validation_password_input --test typed_query --test typed_json --test typed_nested_validation --test typed_conditional_rules --test typed_input_transforms --no-fail-fast`，25 项通过。真实 HTTP JSON 和表单覆盖异名密码、重复别名和会话旧输入，两个列表均保留 label，不保留密码。
+
 ### 嵌套输入自定义解码确认
 
 基点 `252fee55a`。固定框架 `7837d40d8` 的 `validation/decoded.rs::ProjectConfirm` 按字段类型解码并比较投影。旧版 `origin/v0.x@6d1a81924` 未找到同名 typed_input_transforms。派生宏与框架配套更新，嵌套输入使用 NestedInput 投影，未派生 Serialize 的 DTO 不再直接比较原始 JSON。无公开调用签名变动。

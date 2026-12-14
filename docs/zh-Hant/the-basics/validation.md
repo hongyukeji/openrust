@@ -2129,6 +2129,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 如果 `IndexSet<Contact>` 僅按 ID 判斷相等，驗證器會在每個相符的位置檢查集合保留的聯絡人。例如同一 ID 提交兩個姓名時，兩個位置都檢查第一個姓名。需要分別驗證每個姓名時，請使用 `Vec<Contact>`。
 
+列表的 `#[validate(confirmed)]` 會比較解碼後的欄位。例如，若 `legacy` 是 `credential` 的別名，`members[0][legacy]` 可以與 `members_confirmation[0][credential]` 相符。欄位型別為 `Password` 時，舊輸入會移除兩處密碼，保留 `label` 等一般欄位。
+
 集合成員使用 `confirmed` 時，每個提交項目都需要自己的確認值，包括重複項目。如果 `token` 是 `code` 的別名，請一起提交 `rows[5][token]` 和 `rows[5][code_confirmation]`。錯誤鍵使用提交的別名。
 
 若要將 `members.*.code` 與同一項目的另一欄位比較，請使用 `confirmed:members.*.repeat`。即使集合移除重複項目，萬用字元仍會比對原提交位置。確認欄位 `repeat` 無需在 DTO 中宣告。

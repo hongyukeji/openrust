@@ -30,6 +30,7 @@ struct AccountInput {
     display: String,
     #[serde(rename = "pin.code", alias = "old_pin")]
     pin: Option<Box<Secret>>,
+    #[validate(confirmed)]
     members: Vec<MemberInput>,
     teams: std::collections::BTreeMap<u32, MemberInput>,
     owners: std::collections::HashMap<uuid::Uuid, MemberInput>,
@@ -340,6 +341,7 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
     let payload = json!({
         "display":"Ada", "old_pin":"a-secret", "old_pin_confirmation":"a-secret",
         "members":[{"legacy":"nested-secret","legacy_confirmation":"nested-secret","label":"team"}],
+        "members_confirmation":[{"credential":"nested-secret","label":"team"}],
         "teams":{"7":{"legacy":"team-secret","legacy_confirmation":"team-secret","label":"group"}},
         "owners":{(owner):{"legacy":"owner-secret","legacy_confirmation":"owner-secret","label":"owner"}},
         "slots":{"2":{"legacy":"slot-secret","legacy_confirmation":"slot-secret","label":"second"}},
@@ -355,6 +357,8 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         ("members[0][legacy]", "nested-secret"),
         ("members[0][legacy_confirmation]", "nested-secret"),
         ("members[0][label]", "team"),
+        ("members_confirmation[0][credential]", "nested-secret"),
+        ("members_confirmation[0][label]", "team"),
         ("teams[7][legacy]", "team-secret"),
         ("teams[7][legacy_confirmation]", "team-secret"),
         ("teams[7][label]", "group"),
@@ -455,6 +459,8 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
             {
                 let mut input = payload.clone();
                 input["display"] = "".into();
+                input["members_confirmation"][0]["credential"] = "different-secret".into();
+                input["members_confirmation"][0]["legacy"] = "duplicate-secret".into();
                 input["pin.code"] = "duplicate-secret".into();
                 input["pin.code_confirmation"] = "duplicate-secret".into();
                 input
@@ -487,6 +493,7 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         let (_, form) = get_form(&client, &base, Some(&cookie)).await;
         let old = &form["old"];
         assert_eq!(old["members"][0], json!({"label":"team"}));
+        assert_eq!(old["members_confirmation"][0], json!({"label":"team"}));
         assert_eq!(old["teams"]["7"], json!({"label":"group"}));
         assert_eq!(old["owners"][owner], json!({"label":"owner"}));
         assert_eq!(old["slots"]["2"], json!({"label":"second"}));

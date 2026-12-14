@@ -84,6 +84,7 @@ impl ProjectedUploads {
 
 #[derive(Clone, Default)]
 struct ProjectionMetadata {
+    confirmed: BTreeMap<String, Value>,
     counts: BTreeMap<String, usize>,
     texts: BTreeMap<String, Value>,
     defaults: BTreeMap<String, Value>,
@@ -356,6 +357,16 @@ impl Data {
                         });
                     }
                     for (key, value) in projected {
+                        // 合并后会保留辅助输入，整体确认只比较 DTO 实际投影的字段。
+                        if (value.is_array() || value.is_object())
+                            && raw.contains_key(&format!("{key}_confirmation"))
+                            && let Ok(field) = path
+                                .iter()
+                                .chain(std::iter::once(&key))
+                                .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
+                        {
+                            metadata.confirmed.insert(field, value.clone());
+                        }
                         if let Some(submitted) = raw.get_mut(&key) {
                             path.push(key);
                             merge(submitted, value, path, metadata, failed, json_fields);
@@ -610,6 +621,10 @@ impl Data {
         self.aliases.submitted_key(canonical)
     }
 
+    pub(super) fn confirmed_projection(&self, field: &str) -> Option<&Value> {
+        self.projection.confirmed.get(field)
+    }
+
     pub(super) fn confirmation_value(&self, field: &str) -> ValidationResult<Option<&Value>> {
         // 集合投影只包含 DTO 字段，确认值仍属于各自提交位置的原始对象。
         if !self.aliases.set_items.is_empty()
@@ -652,6 +667,9 @@ impl Data {
             field != attribute && !is_child(field, attribute) && !is_child(attribute, field)
         };
         self.projection.counts.retain(|field, _| unaffected(field));
+        self.projection
+            .confirmed
+            .retain(|field, _| unaffected(field));
         self.numbers.retain(|field, _| unaffected(field));
         self.projection.texts.retain(|field, _| unaffected(field));
         self.projection
@@ -731,6 +749,12 @@ impl Data {
             }
         }
         let projection = ProjectionMetadata {
+            confirmed: self
+                .projection
+                .confirmed
+                .iter()
+                .filter_map(|(path, value)| Some((relative(path)?, value.clone())))
+                .collect(),
             counts: self
                 .projection
                 .counts

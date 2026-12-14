@@ -2045,6 +2045,11 @@ impl Validator {
                     Kind::TypedConfirmation(confirmation) => (None, Some(confirmation)),
                     _ => unreachable!(),
                 };
+                let value = if other.is_none() && confirmation.is_some() {
+                    self.data.confirmed_projection(attribute).unwrap_or(value)
+                } else {
+                    value
+                };
                 let path = other.map_or_else(|| format!("{attribute}_confirmation"), str::to_owned);
                 let path = dependent_path(pattern, attribute, &path)?;
                 let other = if other.is_none() {

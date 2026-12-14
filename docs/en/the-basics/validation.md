@@ -2129,6 +2129,8 @@ A `BTreeSet<Member>` can validate nested input fields without deriving `Serializ
 
 If `IndexSet<Contact>` compares contacts by ID only, validation checks the retained contact at each matching input position. For example, submitting two names for one ID checks the first name at both positions. Use `Vec<Contact>` to validate each name independently.
 
+When a list uses `#[validate(confirmed)]`, the comparison uses decoded fields. For example, `members[0][legacy]` can match `members_confirmation[0][credential]` when `legacy` is an alias for `credential`. If the field is a `Password`, old input omits both values but keeps ordinary fields such as `label`.
+
 For `confirmed` inside a set, send a confirmation with every entry, even duplicates. If `token` is an alias for `code`, submit `rows[5][token]` with `rows[5][code_confirmation]`. The error key uses the submitted alias.
 
 To compare `members.*.code` with another field in the same entry, use `confirmed:members.*.repeat`. The wildcard selects the same submitted position even when the set removes duplicates. The confirmation field `repeat` need not be part of the DTO.
