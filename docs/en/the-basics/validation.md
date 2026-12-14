@@ -2109,6 +2109,8 @@ Use `hash::Password` for a password field. It reads a string, redacts its debug 
 
 When a custom JSON deserializer first buffers input in a separate `serde_json::Value`, keep the DTO field typed as `hash::Password`. `Request::json` can then apply the byte limit to the submitted alias and redact both it and its confirmation in request diagnostics.
 
+If the deserializer converts that separate value to a plain `String`, mark the DTO field with `#[validate(password)]` to redact it and its confirmation in request diagnostics. `Request::json` does not run validation rules. A `String` does not inherit the 72-byte limit of `hash::Password`.
+
 When typed decoding fails, the framework can reconstruct a temporary value using placeholders for failed fields. If it can build that value, it calls `ValidatesRequest::fluent_rules` to discover password paths, including aliases and confirmation fields. The original input still fails decoding and uses the declared rules. The hook's validation rules and errors do not override that failure. Declare sensitive fields with `hash::Password` or a static password rule when redaction must apply even to inputs that cannot be reconstructed.
 
 Password rules resolved by the request validator also protect their submitted values when old input is flashed. Their confirmation fields and declared aliases are omitted, including when the validator stops on an earlier field.

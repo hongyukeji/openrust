@@ -706,6 +706,8 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 #### 自定义 Serde 字段的密码识别
 
+基点 `2954bcd7c`，沿用下段命令，三项通过。固定框架 `crates/http/src/validation/typed.rs` 在输入解码器内观察 Password 标记。独立 Value 二次转换后以 String 保存时，原解码器无法观察二次转换。真实 TCP 请求对显式 `#[validate(password)]` 字段覆盖 200 与其他字段类型错误 422，均按别名遮蔽密码及确认字段，保留同值普通字段。不按值推断秘密路径，不把声明式 Password 的 72 字节限制套用到 String。
+
 基点 `c14917ffd`，WSL2 Linux x86_64 Rust 1.95.0 守卫隔离运行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test typed_json --test typed_credentials --no-fail-fast` 三项通过。真实 HTTP 消费者先将别名字段解码到独立 JSON Value，再转为声明式 Password。请求诊断隐藏别名和确认字段、保留同值普通字段，72 字节通过、74 字节按别名返回 422。首次请求超过 128 字节触发 413，拆分同值和长度用例后通过。普通 String 目标未覆盖。
 
 同步 JSON 的 Serde 适配器观察 `Password` 读取标记，沿实际提交的映射键、数组索引和外部枚举标签登记路径。普通 JSON 解码、保留 Decimal 字面量的解码和错误恢复共用此过程。解码器可将读取结果存为另一种 Rust 类型，脱敏和字节上限仍按实际键处理。同值的其他输入保持可见。Serde 把数据完全缓冲到独立中间值后再进行的读取继续核对，声明式路径仍由 DTO 元数据登记。
