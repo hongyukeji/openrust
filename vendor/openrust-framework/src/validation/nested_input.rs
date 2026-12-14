@@ -312,7 +312,32 @@ macro_rules! input_map_keys {
 }
 
 input_map_keys!(
-    String, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize
+    String,
+    i8,
+    i16,
+    i32,
+    i64,
+    i128,
+    isize,
+    u8,
+    u16,
+    u32,
+    u64,
+    u128,
+    usize,
+    std::num::NonZeroI8,
+    std::num::NonZeroI16,
+    std::num::NonZeroI32,
+    std::num::NonZeroI64,
+    std::num::NonZeroI128,
+    std::num::NonZeroIsize,
+    std::num::NonZeroU8,
+    std::num::NonZeroU16,
+    std::num::NonZeroU32,
+    std::num::NonZeroU64,
+    std::num::NonZeroU128,
+    std::num::NonZeroUsize,
+    uuid::Uuid
 );
 
 macro_rules! nested_map_values {

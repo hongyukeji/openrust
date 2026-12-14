@@ -2119,6 +2119,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 嵌套输入可以使用 `BTreeMap<u32, MemberInput>`，无需为 `MemberInput` 派生 `Serialize`。JSON 对象使用键 `"7"`，表单使用 `teams[7][label]`。如果前导零有意义，请保留字符串键。
 
+以 UUID 为键的嵌套记录可使用 `HashMap<uuid::Uuid, MemberInput>`。编号必须大于零时，可使用 `IndexMap<std::num::NonZeroU32, MemberInput>`。无效 UUID 或零编号会导致解码失败。
+
 无数据枚举字段缺失或无效时，`Valid<T>` 可临时使用首个变体来识别动态密码规则。请求仍然验证失败，原始输入不会被替换。如果自定义解码器阻止恢复时也必须隐藏密码，请使用 `hash::Password` 或静态密码规则。
 
 如果解码器将该独立值转为普通 `String`，请在 DTO 字段上标注 `#[validate(password)]`，以便在请求诊断中遮蔽该字段和确认字段。`Request::json` 不执行验证规则，`String` 也不会继承 `hash::Password` 的 72 字节上限。

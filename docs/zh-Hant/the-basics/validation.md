@@ -2119,6 +2119,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 巢狀輸入可以使用 `BTreeMap<u32, MemberInput>`，無需為 `MemberInput` 派生 `Serialize`。JSON 物件使用鍵 `"7"`，表單使用 `teams[7][label]`。如果前置零有意義，請保留字串鍵。
 
+以 UUID 為鍵的巢狀記錄可使用 `HashMap<uuid::Uuid, MemberInput>`。編號必須大於零時，可使用 `IndexMap<std::num::NonZeroU32, MemberInput>`。無效 UUID 或零編號會導致解碼失敗。
+
 無資料列舉欄位缺失或無效時，`Valid<T>` 可暫時使用第一個變體來識別動態密碼規則。請求仍會驗證失敗，原始輸入不會被取代。如果自訂解碼器阻止復原時也必須隱藏密碼，請使用 `hash::Password` 或靜態密碼規則。
 
 如果解碼器將該獨立值轉為一般 `String`，請在 DTO 欄位上標註 `#[validate(password)]`，以便在請求診斷中遮蔽該欄位和確認欄位。`Request::json` 不執行驗證規則，`String` 也不會繼承 `hash::Password` 的 72 位元組上限。

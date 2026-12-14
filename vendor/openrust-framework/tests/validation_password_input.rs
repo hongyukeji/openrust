@@ -32,6 +32,8 @@ struct AccountInput {
     pin: Option<Box<Secret>>,
     members: Vec<MemberInput>,
     teams: std::collections::BTreeMap<u32, MemberInput>,
+    owners: std::collections::HashMap<uuid::Uuid, MemberInput>,
+    slots: indexmap::IndexMap<std::num::NonZeroU32, MemberInput>,
     recovery_codes: std::collections::BTreeMap<String, Secret>,
     list: Vec<Secret>,
     #[validate(each(password(min = 1)))]
@@ -102,6 +104,16 @@ fn update(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         assert_eq!(input.members[0].label, "team");
         assert_eq!(input.members[0].credential.as_str(), "nested-secret");
         assert_eq!(input.teams[&7].credential.as_str(), "team-secret");
+        assert_eq!(
+            input.owners[&uuid::Uuid::from_u128(10)].credential.as_str(),
+            "owner-secret"
+        );
+        assert_eq!(
+            input.slots[&std::num::NonZeroU32::new(2).unwrap()]
+                .credential
+                .as_str(),
+            "slot-secret"
+        );
         assert_eq!(input.recovery_codes["slot.1"].as_str(), "code-secret");
         assert_eq!(input.list[0].as_str(), "first-secret");
         assert_eq!(input.extra, ["typed-by-rule"]);
@@ -324,10 +336,13 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         }
     }
 
+    let owner = "00000000-0000-0000-0000-00000000000A";
     let payload = json!({
         "display":"Ada", "old_pin":"a-secret", "old_pin_confirmation":"a-secret",
         "members":[{"legacy":"nested-secret","legacy_confirmation":"nested-secret","label":"team"}],
         "teams":{"7":{"legacy":"team-secret","legacy_confirmation":"team-secret","label":"group"}},
+        "owners":{(owner):{"legacy":"owner-secret","legacy_confirmation":"owner-secret","label":"owner"}},
+        "slots":{"2":{"legacy":"slot-secret","legacy_confirmation":"slot-secret","label":"second"}},
         "recovery_codes":{"slot.1":"code-secret"},
         "list":["first-secret", "second-secret"],
         "extra":["typed-by-rule"],
@@ -343,6 +358,21 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         ("teams[7][legacy]", "team-secret"),
         ("teams[7][legacy_confirmation]", "team-secret"),
         ("teams[7][label]", "group"),
+        (
+            "owners[00000000-0000-0000-0000-00000000000A][legacy]",
+            "owner-secret",
+        ),
+        (
+            "owners[00000000-0000-0000-0000-00000000000A][legacy_confirmation]",
+            "owner-secret",
+        ),
+        (
+            "owners[00000000-0000-0000-0000-00000000000A][label]",
+            "owner",
+        ),
+        ("slots[2][legacy]", "slot-secret"),
+        ("slots[2][legacy_confirmation]", "slot-secret"),
+        ("slots[2][label]", "second"),
         ("recovery_codes[slot.1]", "code-secret"),
         ("list[]", "first-secret"),
         ("list[]", "second-secret"),
@@ -350,10 +380,15 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         ("alternate", "custom-secret"),
         ("alternate_confirmation", "custom-secret"),
     ];
-    for (key, label) in [("invalid", json!("group")), ("7", json!(false))] {
+    for (field, key, label) in [
+        ("teams", "invalid", json!("group")),
+        ("teams", "7", json!(false)),
+        ("owners", "bad-uuid", json!("owner")),
+        ("slots", "0", json!("second")),
+    ] {
         let (cookie, form) = get_form(&client, &base, None).await;
         let mut data = payload.clone();
-        data["teams"] = json!({(key): {
+        data[field] = json!({(key): {
             "legacy":"team-secret","legacy_confirmation":"team-secret","label":label
         }});
         let response = client
@@ -370,7 +405,7 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         assert!(!response.headers().contains_key("x-validator-accepted"));
         let cookie = session_cookie(&response);
         let (_, form) = get_form(&client, &base, Some(&cookie)).await;
-        assert_eq!(form["old"]["teams"][key], json!({"label":label}));
+        assert_eq!(form["old"][field][key], json!({"label":label}));
     }
     for (path, data, status, form_encoded) in [
         ("redirect", payload.clone(), 302, false),
@@ -415,6 +450,8 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         let old = &form["old"];
         assert_eq!(old["members"][0], json!({"label":"team"}));
         assert_eq!(old["teams"]["7"], json!({"label":"group"}));
+        assert_eq!(old["owners"][owner], json!({"label":"owner"}));
+        assert_eq!(old["slots"]["2"], json!({"label":"second"}));
         assert_eq!(old["recovery_codes"], json!({}));
         assert_eq!(old["list"], json!([null, null]));
         assert_eq!(old["extra"], json!([null]));

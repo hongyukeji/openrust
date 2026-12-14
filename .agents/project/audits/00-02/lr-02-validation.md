@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### UUID 与非零整数键
+
+基点 `443d7864a`。固定框架 `7837d40d8` 的 `crates/http/src/validation/decoded.rs` 中 Project 和 project_map 支持 UUID 与非零整数键，旧版 `origin/v0.x@6d1a81924` 未找到同名 nested_input 或 typed_nested_validation。扩展内部 InputMapKey，不改公开签名。
+
+WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test validation_password_input --test typed_choices --test typed_json --test typed_nested_validation --test typed_conditional_rules --no-fail-fast`，20 项通过。真实 HTTP JSON 与表单提交大写 UUID 键 HashMap 和 NonZeroU32 键 IndexMap，处理器收到类型化键及密码。JSON 非法 UUID 和零键被拒绝，成功和失败的旧输入均按提交键保留 label 并移除密码别名与确认值。未覆盖多个原始键解码到同一键的投影。
+
 ### 整数键嵌套映射
 
 基点 `2748abbe9`。固定框架 `7837d40d8` 的 `crates/http/src/validation/typed.rs::deserialize_enum` 和本仓 `input_scalar.rs` 均只承诺无字段 Enum，带数据枚举不作为该派生缺口。固定版 `validation/mod.rs` 支持可投影键的映射。旧版 `origin/v0.x@6d1a81924` 未找到同名 input_shape 或 secret_paths。原先非 Serialize 的 MemberInput 用作 BTreeMap<u32, _> 值时报 E0599。扩展嵌套映射的键类型，保留 String，整数按十进制投影，无签名迁移。

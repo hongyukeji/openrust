@@ -2119,6 +2119,8 @@ For nested lists, declare the password on the item type. Even if a custom deseri
 
 A nested input can use `BTreeMap<u32, MemberInput>` without deriving `Serialize` on `MemberInput`. Submit the key as `"7"` in a JSON object or use `teams[7][label]` in a form. Keep string keys when leading zeros are significant.
 
+For nested records keyed by UUID, use `HashMap<uuid::Uuid, MemberInput>`. For numbered slots that must start above zero, use `IndexMap<std::num::NonZeroU32, MemberInput>`. An invalid UUID or a zero slot fails decoding.
+
 When a fieldless enum is missing or invalid, `Valid<T>` can temporarily use its first variant to discover dynamic password rules. The request still fails validation. The original input is not replaced. Declare secrets with `hash::Password` or a static password rule when they must remain hidden even if a custom decoder prevents recovery.
 
 If the deserializer converts that separate value to a plain `String`, mark the DTO field with `#[validate(password)]` to redact it and its confirmation in request diagnostics. `Request::json` does not run validation rules. A `String` does not inherit the 72-byte limit of `hash::Password`.
