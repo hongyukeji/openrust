@@ -1,5 +1,11 @@
 # LR-02 类型化验证
 
+### 超范围浮点数字
+
+基点 `198a4a048`。固定框架 `tests/requests.rs` 保留 1e400，`crates/http/src/validation/typed.rs` 在目标浮点解码阶段检查可表示性。行为变更：声明式浮点字段保留数字原文，超范围输入从 400 改为按提交字段返回 422，客户端应读取字段错误。语法错误仍为 400。
+
+沿用下节守卫和 Rust 1.95.0 组合，四项通过。真实 TCP 的 Valid 别名 wide 正负 1e309、Json 的 above 1e400 均定位字段，1e+ 返回 400，超大数字被同名后项覆盖后返回 200 和最终值。未计入最终平台组合。
+
 ### 浮点字段有限值
 
 基点 `4e23c7a24`。固定框架 `crates/http/src/validation/typed.rs` 在目标类型转换后检查有限值。实测表单 1e39 进入 f32 处理器返回 200，修复表单与 JSON 解码后按别名返回 422。WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test typed_conditional_rules --test typed_json --no-fail-fast` 四项通过。12 个浮点 TCP 请求覆盖正常值、正负溢出及表单 NaN、inf。普通 JSON 裸数字 ±1e309 在正文解析阶段返回 400，沿用既有 1e400 回归，尚未确认与上游该阶段等价。

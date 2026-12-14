@@ -562,14 +562,7 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
             let response = request.send().await.unwrap();
             let status = response.status();
             let body = response.text().await.unwrap();
-            if json && matches!(precise, "1e309" | "-1e309") {
-                // 普通 JSON 数字已超出正文解析器的 f64 范围。
-                assert_eq!(status, 400, "{body}");
-                assert_eq!(
-                    serde_json::from_str::<Value>(&body).unwrap()["code"],
-                    "bad_request"
-                );
-            } else if let Some(key) = error {
+            if let Some(key) = error {
                 assert_eq!(status, 422, "{json} {number} {precise}: {body}");
                 let result: Value = serde_json::from_str(&body).unwrap();
                 let errors = result["errors"].as_object().unwrap();

@@ -204,7 +204,7 @@ impl<'de, D: de::Deserializer<'de>> de::Deserializer<'de> for Trace<'_, D> {
     );
 
     fn deserialize_f32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
-        let number = f32::deserialize(self.inner)?;
+        let number = f32::deserialize(self.inner).map_err(de::Error::custom)?;
         if !number.is_finite() {
             return Err(de::Error::custom("JSON 数值超出有限浮点数范围"));
         }
@@ -212,7 +212,7 @@ impl<'de, D: de::Deserializer<'de>> de::Deserializer<'de> for Trace<'_, D> {
     }
 
     fn deserialize_f64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
-        let number = f64::deserialize(self.inner)?;
+        let number = f64::deserialize(self.inner).map_err(de::Error::custom)?;
         if !number.is_finite() {
             return Err(de::Error::custom("JSON 数值超出有限浮点数范围"));
         }

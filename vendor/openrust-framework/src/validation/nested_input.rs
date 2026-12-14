@@ -410,6 +410,29 @@ impl NestedInput for crate::numeric::Decimal {
     }
 }
 
+// 保留超范围 JSON 数字原文，让目标浮点类型在字段路径上报告错误。
+macro_rules! float_input {
+    ($($ty:ty),+) => {$(
+        impl NestedInput for $ty {
+            const HAS_CHILD_RULES: bool = false;
+
+            fn accepts_input_number(path: &[String]) -> bool {
+                path.is_empty()
+            }
+
+            fn nested_rules() -> ValidationResult<RuleSet> {
+                Ok(RuleSet::new())
+            }
+
+            fn nested_value(&self) -> ValidationResult<Option<Value>> {
+                Ok(Some(Value::from(*self)))
+            }
+        }
+    )+};
+}
+
+float_input!(f32, f64);
+
 impl NestedInput for super::InputNumber {
     const HAS_CHILD_RULES: bool = false;
 

@@ -749,14 +749,32 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
     let reply = post(address, "/api/numbers", "application/json", values, 200).await;
     let wire_body = reply.split_once("\r\n\r\n").unwrap().1;
     assert_eq!(wire_body, values);
-    post(
+    let overflow = post(
         address,
         "/api/numbers",
         "application/json",
         r#"{"below":0,"above":1e400,"exact":1}"#,
+        422,
+    )
+    .await;
+    assert!(json_body(&overflow)["errors"]["above"].is_array());
+    post(
+        address,
+        "/api/numbers",
+        "application/json",
+        r#"{"below":0,"above":1e+,"exact":1}"#,
         400,
     )
     .await;
+    let replaced = post(
+        address,
+        "/api/numbers",
+        "application/json",
+        r#"{"below":0,"above":1e400,"above":2.5,"exact":1}"#,
+        200,
+    )
+    .await;
+    assert_eq!(json_body(&replaced)["above"], 2.5);
     post(address, "/api/batch", "application/json", "{not json", 400).await;
     post(address, "/api/scalar", "application/json", "", 400).await;
     post(
