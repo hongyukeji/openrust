@@ -305,14 +305,19 @@ impl<T: NestedInput> NestedInput for Vec<T> {
 }
 
 // 仅支持能按标准文本形式投影到输入路径的键，不假定自定义 Display 等同于 Serde 名称。
-trait InputMapKey: ToString {}
+trait InputMapKey: ToString + std::str::FromStr + Eq + std::hash::Hash {
+    const CHECK_COLLISIONS: bool = true;
+}
+
+impl InputMapKey for String {
+    const CHECK_COLLISIONS: bool = false;
+}
 
 macro_rules! input_map_keys {
     ($($key:ty),+ $(,)?) => {$(impl InputMapKey for $key {})+};
 }
 
 input_map_keys!(
-    String,
     i8,
     i16,
     i32,
@@ -376,6 +381,12 @@ macro_rules! nested_map_values {
             }
 
             fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
+                if K::CHECK_COLLISIONS && let Some(fields) = value.as_object() {
+                    let mut seen = std::collections::HashSet::new();
+                    if fields.keys().filter_map(|key| key.parse::<K>().ok()).any(|key| !seen.insert(key)) {
+                        aliases.mark_map_collision();
+                    }
+                }
                 aliases.map(value, T::normalize_nested_aliases);
             }
             fn inspect_nested(value: &Value, probe: &mut InputProbe) {

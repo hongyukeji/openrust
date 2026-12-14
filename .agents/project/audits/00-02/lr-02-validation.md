@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 映射键碰撞
+
+基点 `54a4b1257`。固定框架 `7837d40d8` 的 `validation/decoded.rs::project_map` 标记重复解码键，`validation/mod.rs` 在映射字段报告 invalid 并停止子项验证。旧版 `origin/v0.x@6d1a81924` 未找到同名 nested_input 或 input_aliases。本仓在类型化键规范化时记录冲突，由请求验证器报告；同一数据上的嵌套密码验证器不重复报告。原先可能覆盖前一值的请求现在验证失败，调用方需确保键在解码后唯一。
+
+WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test validation_password_input --test typed_choices --test typed_json --test typed_nested_validation --test typed_conditional_rules --no-fail-fast`，20 项通过。真实 JSON 和表单同时提交同一 UUID 的大小写写法，422 仅报告 owners，单键正常。查询和整数键碰撞另验。
+
 ### UUID 与非零整数键
 
 基点 `443d7864a`。固定框架 `7837d40d8` 的 `crates/http/src/validation/decoded.rs` 中 Project 和 project_map 支持 UUID 与非零整数键，旧版 `origin/v0.x@6d1a81924` 未找到同名 nested_input 或 typed_nested_validation。扩展内部 InputMapKey，不改公开签名。

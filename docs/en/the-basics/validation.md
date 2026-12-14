@@ -2121,6 +2121,8 @@ A nested input can use `BTreeMap<u32, MemberInput>` without deriving `Serialize`
 
 For nested records keyed by UUID, use `HashMap<uuid::Uuid, MemberInput>`. For numbered slots that must start above zero, use `IndexMap<std::num::NonZeroU32, MemberInput>`. An invalid UUID or a zero slot fails decoding.
 
+Use only one spelling of each UUID in a typed map. If two keys differ only in letter case but decode to the same UUID, request validation reports an error on the map itself.
+
 When a fieldless enum is missing or invalid, `Valid<T>` can temporarily use its first variant to discover dynamic password rules. The request still fails validation. The original input is not replaced. Declare secrets with `hash::Password` or a static password rule when they must remain hidden even if a custom decoder prevents recovery.
 
 If the deserializer converts that separate value to a plain `String`, mark the DTO field with `#[validate(password)]` to redact it and its confirmation in request diagnostics. `Request::json` does not run validation rules. A `String` does not inherit the 72-byte limit of `hash::Password`.

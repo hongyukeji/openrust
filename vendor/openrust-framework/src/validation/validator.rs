@@ -80,6 +80,7 @@ pub struct Validator {
     values: BTreeMap<String, BTreeMap<String, String>>,
     errors: MessageBag,
     decode_failures: std::collections::BTreeSet<String>,
+    pub(super) map_collisions: Vec<String>,
     query_mode: bool,
     stopped_collections: Vec<String>,
     result: Option<ValidatedInput>,
@@ -163,6 +164,7 @@ impl Validator {
             values: BTreeMap::new(),
             errors: MessageBag::default(),
             decode_failures: Default::default(),
+            map_collisions: Vec::new(),
             query_mode: false,
             stopped_collections: Vec::new(),
             result: None,
@@ -623,6 +625,15 @@ impl Validator {
         let mut budget = path::Budget::default();
         let all_rules = self.rules.clone();
         let original_data = self.data.clone();
+        // 不同提交键解码到同一键后，不能仅验证被保留的那一项。
+        for field in &self.map_collisions {
+            if error_budget.is_full(&errors) {
+                break;
+            }
+            let message = self.format_message(field, field, RuleFailure::new("validation.invalid"));
+            error_budget.add(&mut errors, original_data.error_key(field), message);
+            stopped_collections.push(field.clone());
+        }
         let has_aware = all_rules
             .fields
             .iter()

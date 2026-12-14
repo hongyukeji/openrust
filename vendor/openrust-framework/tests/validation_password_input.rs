@@ -380,6 +380,44 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         ("alternate", "custom-secret"),
         ("alternate_confirmation", "custom-secret"),
     ];
+    for as_form in [false, true] {
+        let (cookie, form) = get_form(&client, &base, None).await;
+        let request = client
+            .post(format!("{base}/update/redirect"))
+            .header("accept", "application/json")
+            .header("cookie", &cookie)
+            .header("x-csrf-token", form["token"].as_str().unwrap());
+        let request = if as_form {
+            let mut entries = encoded.to_vec();
+            entries.extend([
+                (
+                    "owners[00000000-0000-0000-0000-00000000000a][legacy]",
+                    "owner-secret",
+                ),
+                (
+                    "owners[00000000-0000-0000-0000-00000000000a][label]",
+                    "second",
+                ),
+            ]);
+            request.form(&entries)
+        } else {
+            let mut data = payload.clone();
+            data["owners"][owner.to_lowercase()] =
+                json!({"legacy":"owner-secret","label":"second"});
+            request.json(&data)
+        };
+        let response = request.send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let body = response.json::<Value>().await.unwrap();
+        assert_eq!(
+            body["errors"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect::<Vec<_>>(),
+            ["owners"]
+        );
+    }
     for (field, key, label) in [
         ("teams", "invalid", json!("group")),
         ("teams", "7", json!(false)),

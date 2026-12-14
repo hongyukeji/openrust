@@ -10,6 +10,7 @@ use super::{
 /// 将用于规则的规范字段键映射回实际提交键。
 #[derive(Clone, Debug, Default)]
 pub struct InputAliases {
+    pub(super) map_collisions: std::collections::BTreeSet<String>,
     renamed: BTreeMap<String, String>,
     confirmations: BTreeMap<String, TypedConfirmation>,
     record_plain_confirmations: bool,
@@ -17,6 +18,16 @@ pub struct InputAliases {
 }
 
 impl InputAliases {
+    pub(super) fn mark_map_collision(&mut self) {
+        if let Ok(field) = self
+            .path
+            .iter()
+            .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
+        {
+            self.map_collisions.insert(field);
+        }
+    }
+
     pub fn field(
         &mut self,
         fields: &mut Map<String, Value>,
@@ -209,6 +220,11 @@ impl InputAliases {
 
     pub(super) fn scoped(&self, relative: impl Fn(&str) -> Option<String>) -> Self {
         Self {
+            map_collisions: self
+                .map_collisions
+                .iter()
+                .filter_map(|field| relative(field))
+                .collect(),
             renamed: self
                 .renamed
                 .iter()

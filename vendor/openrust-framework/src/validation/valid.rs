@@ -302,9 +302,13 @@ pub(super) fn request_validator(
     data: Data,
     rules: RuleSet,
 ) -> super::ValidationResult<super::Validator> {
-    if crate::support::facades::current_container().is_some() {
+    // 密码等嵌套验证器复用相同数据，只由请求验证器报告映射键冲突。
+    let collisions = data.map_collisions().cloned().collect();
+    let mut validator = if crate::support::facades::current_container().is_some() {
         Validator::make(data, rules)
     } else {
         super::Factory::default().make(data, rules, Default::default(), Default::default())
-    }
+    }?;
+    validator.map_collisions = collisions;
+    Ok(validator)
 }

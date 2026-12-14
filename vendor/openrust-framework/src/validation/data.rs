@@ -495,6 +495,10 @@ impl Data {
         self.normalize_input_paths();
     }
 
+    pub(super) fn map_collisions(&self) -> impl Iterator<Item = &String> {
+        self.aliases.map_collisions.iter()
+    }
+
     pub(super) fn normalize_rule_aliases(
         &mut self,
         aliases: &[(String, Vec<String>)],
