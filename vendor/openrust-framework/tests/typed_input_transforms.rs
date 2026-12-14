@@ -227,10 +227,27 @@ struct ConfirmedMember {
 }
 
 #[openrust::input]
-#[validate(anyone)]
 struct ConfirmedMembers {
     #[serde(alias = "rows")]
     members: std::collections::BTreeSet<ConfirmedMember>,
+    explicit: Option<bool>,
+}
+
+impl ValidatesRequest for ConfirmedMembers {
+    async fn authorize(_: &mut Request) -> Result<bool, HttpError> {
+        Ok(true)
+    }
+
+    async fn fluent_rules(&self, _: &mut Request, rules: Rules) -> Result<Rules, HttpError> {
+        if self.explicit == Some(true) {
+            Ok(rules.field(
+                "members.*.code",
+                [Rule::parse("confirmed:members.*.repeat").unwrap()],
+            ))
+        } else {
+            Ok(rules)
+        }
+    }
 }
 
 async fn confirm_members(Valid(input): Valid<ConfirmedMembers>) -> Json<Value> {
@@ -503,6 +520,19 @@ async fn field_transforms_run_before_rules_and_decoding_consumers() {
     assert_eq!(accepted, json!(["AB"]));
     let rejected = post(address, "/api/confirm-members", "application/x-www-form-urlencoded",
         "rows[2][token]=ab&rows[2][code_confirmation]=AB&rows[5][token]=AB&rows[5][code_confirmation]=other", 422).await;
+    assert_eq!(
+        rejected["errors"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>(),
+        ["rows.5.token"]
+    );
+    let accepted = post(address, "/api/confirm-members", "application/json",
+        r#"{"explicit":true,"rows":[{"token":"ab","code_confirmation":"AB","repeat":"ab"},{"token":"AB","code_confirmation":"ab","repeat":"AB"}]}"#, 200).await;
+    assert_eq!(accepted, json!(["AB"]));
+    let rejected = post(address, "/api/confirm-members", "application/x-www-form-urlencoded",
+        "explicit=1&rows[2][token]=ab&rows[2][code_confirmation]=AB&rows[2][repeat]=ab&rows[5][token]=AB&rows[5][code_confirmation]=ab&rows[5][repeat]=wrong", 422).await;
     assert_eq!(
         rejected["errors"]
             .as_object()

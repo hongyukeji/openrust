@@ -2050,11 +2050,16 @@ impl Validator {
                 let other = if other.is_none() {
                     self.data.confirmation_value(&path)?
                 } else {
-                    self.data
+                    match self
+                        .data
                         .attributes(&path)?
                         .into_iter()
                         .next()
                         .and_then(|(_, value)| value)
+                    {
+                        Some(value) => Some(value),
+                        None => self.data.confirmation_value(&path)?,
+                    }
                 }
                 .unwrap_or(&Value::Null);
                 let matched = if let Some(confirmation) = confirmation {

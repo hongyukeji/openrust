@@ -2131,6 +2131,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 集合成员使用 `confirmed` 时，每个提交项都需要自己的确认值，包括重复项。如果 `token` 是 `code` 的别名，请一起提交 `rows[5][token]` 和 `rows[5][code_confirmation]`。错误键使用提交的别名。
 
+要将 `members.*.code` 与同一项的另一字段比较，请使用 `confirmed:members.*.repeat`。即使集合去重，通配符仍匹配原提交位置。确认字段 `repeat` 无需在 DTO 中声明。
+
 嵌套集合的错误路径保留每一层提交的键。即使集合移除了重复联系人，`groups[3][contacts][5][name]` 的错误仍显示为 `groups.3.contacts.5.name`。
 
 字符串集合的 `each` 按提交位置检查转换后的文本。`#[transform(uppercase)]` 在检查长度前把 `ß` 转为 `SS`。两个无效项即使转换后相同，也会分别报错。
