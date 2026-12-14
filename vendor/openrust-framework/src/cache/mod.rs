@@ -95,7 +95,16 @@ pub use memcached_connector::Client as MemcachedClient;
 pub use memcached_lock::MemcachedLock;
 pub use memcached_store::MemcachedStore;
 pub use no_lock::NoLock;
-pub use null_store::NullStore;
+pub use null_store::{DiscardStore, NullStore};
+
+/// 自定义缓存驱动对原始整数字符串进行有溢出检查的加法。
+pub fn add_to_integer(key: &str, value: &str, by: i64) -> CacheResult<i64> {
+    let current = value.parse::<i64>().map_err(|_| CacheError::InvalidType {
+        key: key.to_owned(),
+        expected: "i64",
+    })?;
+    current.checked_add(by).ok_or(CacheError::InvalidValue)
+}
 pub use rate_limiter::RateLimiter;
 pub use redis_lock::RedisLock;
 pub use redis_store::RedisStore;

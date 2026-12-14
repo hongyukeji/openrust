@@ -1,5 +1,7 @@
 # LR-04 类型化缓存
 
+对照 7837d40d8 crates/cache/src/cache/store.rs，新增 discard 驱动、DiscardStore 与 add_to_integer。保留 null 的删除结果，discard 删除返回 false。基于现有 Store 契约，原生字符串 Store 与 ErasedStore 仍待对齐。未编译、未验收。
+
 存储契约变更：固定版 src/cache/database.rs 按连接时间精度向上取整。OpenRust 的 cache、cache_locks 保留现有 BIGINT 结构，expiration 从 Unix 秒改为 Unix 毫秒，与共享引擎统一；不混用新旧进程，不兼容旧缓存，定制表需使用 BIGINT。涉及读写、计数、清理、租约、Telescope 和 Console 隔离消费者，DynamoDB 的 TTL 仍为秒。
 
 开发中，未编译和验收。对照固定框架 7837d40d8 的 crates/cache/src/cache.rs 和 cache/repository.rs，新增默认、具名及 memo 读取入口，泛型 get、many、pull、put、put_many、add、touch、has、forget、flush 和 remember。沿用原 Repository 和 Facade 的存储与事件，另以 TypedRepository 提供泛型方法，避免覆盖现有 Value 契约。

@@ -349,7 +349,7 @@ PostgreSQL ULID 列定义、绑定查询的主键与唯一索引计划，以及 
 
 - [ ] Registrar::events 和 with_events 待实测 Provider 启动事件、显式监听和自动发现顺序、重复发现、队列监听器和跨应用隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 
-- [ ] Registrar::cache 继续核对 Store 公开契约，待实测首次标签访问、记忆缓存、cache:clear --tags、预设锁重试间隔、首次并发操作、工厂重试、循环依赖、故障转移和锁恢复。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+- [ ] Registrar::cache 继续核对 Store 和 ErasedStore 公开契约，待实测 discard、add_to_integer、首次标签访问、记忆缓存、cache:clear --tags、预设锁重试间隔、首次并发操作、工厂重试、循环依赖、故障转移和锁恢复。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 
 - [ ] Registrar::sessions 与 MemoryStore 待实测 HTTP 跨请求复用、身份更新、加密、并发注销、工厂重试、时间推进和独立实例隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 

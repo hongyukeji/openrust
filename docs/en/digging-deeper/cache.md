@@ -1,5 +1,7 @@
 # Cache
 
+Set `CACHE_STORE=discard` to discard writes. Reads always miss and locks provide no mutual exclusion. Custom stores can use `cache::add_to_integer("visits", "41", 1)` for checked integer arithmetic. Non-integer strings and overflow return errors.
+
 Use `registrar.cache().extend("custom", async |app, definition| { ... })` to register a store factory. Read the store name with `definition.name()` and decode its settings with `definition.settings::<Settings>()?`. The first asynchronous operation initializes the store. A failed initialization is retried on the next operation.
 
 For first access by tag, use `Cache::tags_async(&["orders"]).await?`. `cache:clear --tags` also waits for the driver. You can set a lock’s retry interval before its first blocking attempt.

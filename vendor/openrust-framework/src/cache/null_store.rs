@@ -8,7 +8,13 @@ use super::{CacheError, CacheFuture, CacheResult, NoLock, TaggedCache, Value};
 #[derive(Default)]
 pub struct NullStore;
 
-impl Store for NullStore {
+/// 丢弃写入，删除不存在的键时返回 false。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DiscardStore;
+
+macro_rules! empty_store {
+    ($store:ty, $forgotten:literal) => {
+impl Store for $store {
     fn tags(self: Arc<Self>, names: &[&str]) -> CacheResult<TaggedCache> {
         Ok(TaggedCache::new(self, names))
     }
@@ -74,7 +80,7 @@ impl Store for NullStore {
     }
 
     fn forget<'a>(&'a self, _: &'a str) -> CacheFuture<'a, CacheResult<bool>> {
-        Box::pin(async { Ok(true) })
+        Box::pin(async { Ok($forgotten) })
     }
 
     fn adjust_counter<'a>(
@@ -111,7 +117,7 @@ impl Store for NullStore {
     }
 }
 
-impl CanFlushLocks for NullStore {
+impl CanFlushLocks for $store {
     fn flush_locks(&self) -> CacheFuture<'_, CacheResult<bool>> {
         Box::pin(async { Ok(true) })
     }
@@ -121,7 +127,7 @@ impl CanFlushLocks for NullStore {
     }
 }
 
-impl LockProvider for NullStore {
+impl LockProvider for $store {
     fn lock(
         &self,
         _: &str,
@@ -135,3 +141,8 @@ impl LockProvider for NullStore {
         self.lock(name, None, Some(owner))
     }
 }
+    };
+}
+
+empty_store!(NullStore, true);
+empty_store!(DiscardStore, false);

@@ -34,6 +34,7 @@ pub(super) fn load(
         */
         "stores": {
             "array": {"driver": "array", "serialize": false},
+            "discard": {"driver": "discard"},
             "session": {"driver": "session", "key": get(env, "SESSION_CACHE_KEY", "_cache")?},
             "database": {
                 "driver": "database",

@@ -6,6 +6,8 @@
 
 LR-02 新增 Request::authenticated 及请求守卫身份消费者，含 ignore_user() 的标识和主键列选择，尚未编译和验收。 [开发记录](audits/00-02/lr-02-authentication.md#请求守卫与无类型身份)
 
+LR-04 在开发快照 a5ce73573 后新增 discard 缓存驱动与 add_to_integer，未编译、未验收。 [开发记录](audits/06-04/lr-04-cache-native.md)
+
 LR-01／04 可选 opentelemetry 已补客户端 DNS、TLS、连接拒绝、延迟 JSON 解码及 Resend、Telnyx 失败摘要；未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 
 LR-01／04 已接入可选 opentelemetry 提供器、OTLP HTTP 自动导出、框架事件字段筛选、HTTP 及队列追踪传播、SQL 脱敏和数据库、HTTP、Redis、缓存、队列、命令及调度失败摘要；未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)

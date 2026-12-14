@@ -1,5 +1,7 @@
 # 缓存
 
+设置 `CACHE_STORE=discard` 可丢弃写入。读取始终未命中，锁不提供互斥保证。自定义驱动可用 `cache::add_to_integer("visits", "41", 1)` 执行带溢出检查的整数加法。非整数字符串和溢出均返回错误。
+
 通过 `registrar.cache().extend("custom", async |app, definition| { ... })` 注册存储工厂。用 `definition.name()` 读取存储名，使用 `definition.settings::<Settings>()?` 解析配置。首次异步操作时初始化存储，失败后下次操作会重试。
 
 首次访问就需要标签时，使用 `Cache::tags_async(&["orders"]).await?`。`cache:clear --tags` 也会等待驱动就绪。锁的重试间隔可在首次阻塞等待前设置。

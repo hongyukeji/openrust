@@ -1,5 +1,7 @@
 # 快取
 
+設定 `CACHE_STORE=discard` 可捨棄寫入。讀取一律未命中，鎖不提供互斥保證。自訂驅動程式可用 `cache::add_to_integer("visits", "41", 1)` 執行帶溢位檢查的整數加法。非整數字串和溢位均回傳錯誤。
+
 透過 `registrar.cache().extend("custom", async |app, definition| { ... })` 註冊儲存工廠。用 `definition.name()` 讀取儲存名稱，使用 `definition.settings::<Settings>()?` 解析設定。首次非同步操作時初始化儲存，失敗後下次操作會重試。
 
 首次存取就需要標籤時，使用 `Cache::tags_async(&["orders"]).await?`。`cache:clear --tags` 也會等待驅動程式就緒。鎖的重試間隔可在首次阻塞等待前設定。

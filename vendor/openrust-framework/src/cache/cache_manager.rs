@@ -61,6 +61,7 @@ struct CacheApplication {
 enum Options {
     Array,
     Null,
+    Discard,
     Failover {
         stores: Vec<String>,
     },
@@ -309,7 +310,7 @@ impl CacheManager {
                 for target in targets {
                     let target = target.as_str().filter(|name| !name.is_empty())
                         .ok_or_else(|| format!("故障转移缓存 `{name}` 包含无效存储名称"))?;
-                    if target != "null" && !stores.contains_key(target) {
+                    if !matches!(target, "null" | "discard") && !stores.contains_key(target) {
                         return Err(format!("故障转移缓存 `{name}` 引用了未定义的存储 `{target}`"));
                     }
                     edges.push(target);
@@ -329,7 +330,7 @@ impl CacheManager {
     }
 
     fn builtin(driver: &str) -> bool {
-        matches!(driver, "array" | "file" | "database" | "redis" | "failover" | "null"
+        matches!(driver, "array" | "file" | "database" | "redis" | "failover" | "null" | "discard"
             | "storage" | "session" | "memcached" | "dynamodb")
     }
 
@@ -411,6 +412,7 @@ impl CacheManager {
             .config()?
             .get("cache.stores")
             .and_then(|stores| stores.get(name).cloned())
+            .or_else(|| (name == "discard").then(|| serde_json::json!({"driver": "discard"})))
             .ok_or_else(|| CacheError::UnknownStore {
                 name: name.to_owned(),
             })?;
@@ -470,6 +472,7 @@ impl CacheManager {
             Options::deserialize(&config).map_err(|_| CacheError::InvalidConfiguration)?;
         let store: Arc<dyn Store> = match options {
             Options::Null => return self.repository(Arc::new(NullStore), &Value::Null),
+            Options::Discard => Arc::new(super::DiscardStore),
             Options::Array => Arc::new(ArrayStore::new()),
             Options::Failover { stores } => Arc::new(FailoverStore::new(
                 Arc::downgrade(&self.inner),
