@@ -202,7 +202,7 @@ impl Request {
                 {
                     data.enable_plain_confirmations();
                 }
-                data.normalize_aliases::<T>();
+                data.normalize_decoded(&input);
                 // 规则读取已解码的已提交字段，同时保留确认字段等辅助输入及缺失语义。
                 data.overlay_projection(input.validation_data()?)?;
                 run(self, data, rules, &form).await?;

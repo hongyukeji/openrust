@@ -460,6 +460,41 @@ async fn save_members(Valid(input): Valid<MemberSet>) -> Json<Value> {
     ))
 }
 
+#[openrust::input]
+struct Contact {
+    id: u32,
+    #[validate(min_length(2))]
+    name: String,
+}
+
+impl PartialEq for Contact {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl Eq for Contact {}
+impl std::hash::Hash for Contact {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        state.write_u32(self.id);
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Contacts {
+    contacts: indexmap::IndexSet<Contact>,
+}
+
+async fn save_contacts(Valid(input): Valid<Contacts>) -> Json<Value> {
+    Json(json!(
+        input
+            .contacts
+            .into_iter()
+            .map(|item| item.name)
+            .collect::<Vec<_>>()
+    ))
+}
+
 async fn save_text_sets(Valid(input): Valid<TextSets>) -> Json<Value> {
     Json(json!({"names": input.names, "codes": input.codes}))
 }
@@ -471,6 +506,7 @@ async fn save_set(Valid(input): Valid<SetSelection>) -> Json<Value> {
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/text-sets", save_text_sets)?;
     router.post("/member-sets", save_members)?;
+    router.post("/contacts", save_contacts)?;
     router.post("/orders", order)?;
     router.post("/assignments", assignment)?;
     router.post("/roles", select_roles)?;
@@ -1456,6 +1492,25 @@ async fn set_limits_compare_submitted_count_and_duplicates_compare_decoded_count
     let service = axum::Router::new()
         .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let saved = send(
+        address,
+        "/api/contacts",
+        "application/json",
+        r#"{"contacts":[{"id":1,"name":"Ada"},{"id":1,"name":"x"}]}"#,
+        200,
+    )
+    .await;
+    assert_eq!(saved, json!(["Ada"]));
+    let invalid = send(
+        address,
+        "/api/contacts",
+        "application/x-www-form-urlencoded",
+        "contacts[2][id]=1&contacts[2][name]=x&contacts[5][id]=1&contacts[5][name]=Ada",
+        422,
+    )
+    .await;
+    assert!(invalid["errors"]["contacts.2.name"].is_array(), "{invalid}");
+    assert!(invalid["errors"]["contacts.5.name"].is_array(), "{invalid}");
 
     let accepted = send(
         address,

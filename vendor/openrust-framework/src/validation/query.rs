@@ -122,7 +122,7 @@ impl<T: QueryInput + Send> Query<T> {
                 &lists,
             ) {
                 Ok(decoded) => {
-                    data.normalize_aliases::<T>();
+                    data.normalize_decoded(&decoded);
                     data.overlay_projection(decoded.validation_data()?)?;
                     (Some(decoded), Vec::new())
                 }

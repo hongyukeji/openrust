@@ -10,6 +10,7 @@ use super::{
 /// 将用于规则的规范字段键映射回实际提交键。
 #[derive(Clone, Debug, Default)]
 pub struct InputAliases {
+    pub(super) has_decoded_value: bool,
     pub(super) set_items: BTreeMap<String, Value>,
     pub(super) map_collisions: std::collections::BTreeSet<String>,
     renamed: BTreeMap<String, String>,
@@ -245,6 +246,7 @@ impl InputAliases {
 
     pub(super) fn scoped(&self, relative: impl Fn(&str) -> Option<String>) -> Self {
         Self {
+            has_decoded_value: false,
             set_items: self
                 .set_items
                 .iter()

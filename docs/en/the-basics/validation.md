@@ -2127,6 +2127,8 @@ For `BTreeSet<u32>`, `each` reports errors at the submitted positions. With `eac
 
 A `BTreeSet<Member>` can validate nested input fields without deriving `Serialize` on `Member`. If two invalid entries become equal after conversion, errors still use both submitted positions and aliases, such as `members.1.title` and `members.2.title`.
 
+If `IndexSet<Contact>` compares contacts by ID only, validation checks the retained contact at each matching input position. For example, submitting two names for one ID checks the first name at both positions. Use `Vec<Contact>` to validate each name independently.
+
 For string sets, `each` checks transformed text at each submitted position. With `#[transform(uppercase)]`, `ß` becomes `SS` before the length check. Invalid entries still produce separate errors even if the transformation makes them identical.
 
 Use only one spelling of each UUID in a typed map. If two keys differ only in letter case but decode to the same UUID, request validation reports an error on the map itself.

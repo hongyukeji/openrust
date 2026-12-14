@@ -2127,6 +2127,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 `BTreeSet<Member>` 可以验证嵌套输入字段，无需为 `Member` 派生 `Serialize`。两个无效项经转换后相同时，错误仍使用各自提交的位置和别名，例如 `members.1.title` 和 `members.2.title`。
 
+如果 `IndexSet<Contact>` 仅按 ID 判断相等，验证器会在每个匹配的位置检查集合保留的联系人。例如同一 ID 提交两个姓名时，两个位置都检查第一个姓名。需要分别验证每个姓名时，请使用 `Vec<Contact>`。
+
 字符串集合的 `each` 按提交位置检查转换后的文本。`#[transform(uppercase)]` 在检查长度前把 `ß` 转为 `SS`。两个无效项即使转换后相同，也会分别报错。
 
 类型化映射中的每个 UUID 只能使用一种写法。两个键仅大小写不同、解码为同一个 UUID 时，请求验证会在映射字段本身报错。

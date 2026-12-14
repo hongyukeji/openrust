@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 集合自定义相等
+
+基点 `c8d2fc4e7`。固定框架 `7837d40d8` 的 `validation/decoded.rs::project_set` 用解码键查找实际存储成员。旧版 `origin/v0.x@6d1a81924` 无同名 nested_input。Validate 增加带默认空实现的隐藏 project_set_items，手写实现无需补方法；框架和派生宏配套更新。解码成功的请求按集合 get 返回值投影，部分失败保留原诊断逻辑。
+
+WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test validation_password_input --test typed_query --test typed_json --test typed_nested_validation --test typed_conditional_rules --test typed_input_transforms --no-fail-fast`，25 项通过。真实 HTTP IndexSet 按 ID 比较，JSON 先提交 Ada 后提交 x 返回 200 且仅保留 Ada；稀疏表单反序提交返回 422，contacts.2.name 与 contacts.5.name 均报错。未覆盖集合内再嵌集合的投影。
+
 ### 嵌套结构体集合
 
 基点 `f1a4342dd`。固定框架 `7837d40d8` 的 `validation/decoded.rs::project_set` 按提交键读取集合成员。旧版 `origin/v0.x@6d1a81924` 未找到同名 nested_input 或 typed_nested_validation。集合复用 NestedInput 子规则与别名，递归编译从原始数据读取提交位置，避免扁平数据重建后遗漏重复项。未要求 DTO 派生 Serialize。

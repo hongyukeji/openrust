@@ -414,9 +414,27 @@ macro_rules! nested_map_values {
 nested_map_values!((BTreeMap), (HashMap, S), (IndexMap, S));
 
 macro_rules! nested_sets {
-    ($(($set:path $(, $hasher:ident)?)),+ $(,)?) => {$(
-        impl<T: NestedInput + serde::de::DeserializeOwned $(, $hasher)?> NestedInput for $set {
+    ($(($set:path, $bound:path $(, $hasher:ident)?)),+ $(,)?) => {$(
+        impl<T: NestedInput + serde::de::DeserializeOwned + Eq + $bound $(, $hasher: std::hash::BuildHasher)?> NestedInput for $set {
             const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
+
+            fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
+                let Some(items) = paths.set_items_mut() else { return };
+                // 自定义相等可能只比较主键，规则应读取集合保留的成员。
+                let project = |item: &mut Value| {
+                    if let Ok(key) = T::deserialize(super::form_value::FormValue::new(item.clone()))
+                        && let Some(stored) = self.get(&key)
+                        && let Ok(Some(projected)) = stored.nested_value()
+                    {
+                        *item = projected;
+                    }
+                };
+                match items {
+                    Value::Array(list) => list.iter_mut().for_each(project),
+                    Value::Object(map) => map.values_mut().for_each(project),
+                    _ => {}
+                }
+            }
 
             fn nested_rules() -> ValidationResult<RuleSet> {
                 item_rules::<T>()
@@ -448,7 +466,8 @@ macro_rules! nested_sets {
                     if let (Value::String(text), Some(transform)) = (&mut *item, transform) {
                         super::TransformText::transform_text(text, transform);
                     }
-                    if let Ok(decoded) = T::deserialize(super::form_value::FormValue::new(item.clone()))
+                    if !aliases.has_decoded_value
+                        && let Ok(decoded) = T::deserialize(super::form_value::FormValue::new(item.clone()))
                         && let Ok(Some(projected)) = decoded.nested_value()
                     {
                         *item = projected;
@@ -467,9 +486,9 @@ macro_rules! nested_sets {
 }
 
 nested_sets!(
-    (std::collections::BTreeSet<T>),
-    (std::collections::HashSet<T, S>, S),
-    (indexmap::IndexSet<T, S>, S)
+    (std::collections::BTreeSet<T>, Ord),
+    (std::collections::HashSet<T, S>, std::hash::Hash, S),
+    (indexmap::IndexSet<T, S>, std::hash::Hash, S)
 );
 
 // 标量本身没有子规则，但外层映射仍需检查解码后的键是否唯一。

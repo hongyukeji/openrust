@@ -69,6 +69,9 @@ pub trait Validate {
     fn validation_data(&self) -> ValidationResult<Data>;
 
     #[doc(hidden)]
+    fn project_set_items(&self, _paths: &mut super::__private::JsonProjectionPaths) {}
+
+    #[doc(hidden)]
     fn recovered_validation_data(&self) -> Option<Data> {
         None
     }

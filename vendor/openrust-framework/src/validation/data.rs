@@ -116,11 +116,23 @@ impl std::fmt::Debug for ProjectionMetadata {
 #[doc(hidden)]
 #[derive(Default)]
 pub struct JsonProjectionPaths {
+    set_items: BTreeMap<String, Value>,
     path: Vec<String>,
     fields: BTreeMap<Vec<String>, JsonConditionMatcher>,
 }
 
 impl JsonProjectionPaths {
+    pub(super) fn set_items_mut(&mut self) -> Option<&mut Value> {
+        if self.set_items.is_empty() {
+            return None;
+        }
+        let field = self
+            .path
+            .iter()
+            .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
+            .ok()?;
+        self.set_items.get_mut(&field)
+    }
     pub fn under(&mut self, key: &str, visit: impl FnOnce(&mut Self)) {
         self.path.push(key.to_owned());
         visit(self);
@@ -493,6 +505,20 @@ impl Data {
             T::normalize_input_aliases(fields, &mut self.aliases);
         }
         self.normalize_input_paths();
+    }
+
+    pub(super) fn normalize_decoded<T: Validate>(&mut self, decoded: &T) {
+        self.aliases.has_decoded_value = true;
+        self.normalize_aliases::<T>();
+        self.aliases.has_decoded_value = false;
+        if !self.aliases.set_items.is_empty() {
+            let mut paths = JsonProjectionPaths {
+                set_items: std::mem::take(&mut self.aliases.set_items),
+                ..Default::default()
+            };
+            decoded.project_set_items(&mut paths);
+            self.aliases.set_items = paths.set_items;
+        }
     }
 
     pub(super) fn map_collisions(&self) -> impl Iterator<Item = &String> {

@@ -1006,6 +1006,10 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 }
             }
 
+            fn project_set_items(&self, paths: &mut ::openrust::validation::__private::JsonProjectionPaths) {
+                ::openrust::validation::__private::NestedInput::collect_json_fields(self, paths);
+            }
+
             fn validation_data(&self) -> ::openrust::validation::ValidationResult<::openrust::validation::Data> {
                 use ::openrust::validation::__private::{ProjectJsonField as _, ScalarField as _, StructuredField as _};
                 let mut data = ::openrust::validation::__private::Map::new();
