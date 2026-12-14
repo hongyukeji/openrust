@@ -79,6 +79,7 @@ type NormalizeConfirmation = fn(&Value, Option<TextTransform>, bool) -> Option<V
 
 #[derive(Clone, Debug)]
 pub(super) struct TypedConfirmation {
+    pub(super) order: Option<fn(&mut Value)>,
     transform: Option<TextTransform>,
     set: bool,
     normalize: NormalizeConfirmation,
@@ -92,6 +93,7 @@ impl TypedConfirmation {
     fn plain<T: DeserializeOwned + Serialize>(set: bool) -> Rule {
         Rule::new(Kind::TypedConfirmation(Self {
             transform: None,
+            order: None,
             set,
             normalize: |value, _, form_encoded| {
                 serde_json::to_value(Self::decode::<T>(value, form_encoded)?).ok()
@@ -105,6 +107,7 @@ impl TypedConfirmation {
     ) -> Rule {
         Rule::new(Kind::TypedConfirmation(Self {
             transform: Some(transform),
+            order: None,
             set,
             normalize: |value, transform, form_encoded| {
                 let mut value = Self::decode::<T>(value, form_encoded)?;
@@ -123,9 +126,20 @@ impl TypedConfirmation {
     }
 
     pub(super) fn matches(&self, value: &Value, confirmation: &Value, form_encoded: bool) -> bool {
-        let Some(other) = (self.normalize)(confirmation, self.transform, form_encoded) else {
+        let Some(mut other) = (self.normalize)(confirmation, self.transform, form_encoded) else {
             return false;
         };
+        if value == &other {
+            return true;
+        }
+        if let Some(order) = self.order
+            && (value.is_array() || value.is_object())
+        {
+            let mut left = value.clone();
+            order(&mut left);
+            order(&mut other);
+            return left == other;
+        }
         if self.set
             && let (Some(left), Some(right)) = (value.as_array(), other.as_array())
         {

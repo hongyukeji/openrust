@@ -2133,6 +2133,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 若要將 `members.*.code` 與同一項目的另一欄位比較，請使用 `confirmed:members.*.repeat`。即使集合移除重複項目，萬用字元仍會比對原提交位置。確認欄位 `repeat` 無需在 DTO 中宣告。
 
+對 `Vec<IndexSet<String>>` 使用 `confirmed` 時，依清單順序比較各組，忽略組內成員的順序。調換組的順序或變更成員會導致確認失敗。
+
 巢狀集合的錯誤路徑保留每一層提交的鍵。即使集合移除了重複聯絡人，`groups[3][contacts][5][name]` 的錯誤仍顯示為 `groups.3.contacts.5.name`。
 
 字串集合的 `each` 按提交位置檢查轉換後的文字。`#[transform(uppercase)]` 在檢查長度前把 `ß` 轉為 `SS`。兩個無效項目即使轉換後相同，也會分別報錯。

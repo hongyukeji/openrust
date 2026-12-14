@@ -17,6 +17,7 @@ use super::{
 
 /// 供派生结构体和容器提供子字段规则及投影。
 pub trait NestedInput {
+    fn order_confirmation(_value: &mut Value) {}
     const HAS_CHILD_RULES: bool = true;
     const NULLABLE_ITEM: bool = false;
     fn field_rule() -> Option<Rule>
@@ -80,6 +81,9 @@ fn collection_rule(rules: impl Fn() -> ValidationResult<RuleSet> + Send + Sync +
 }
 
 impl<T: NestedInput> NestedInput for Option<T> {
+    fn order_confirmation(value: &mut Value) {
+        T::order_confirmation(value);
+    }
     const NULLABLE_ITEM: bool = true;
     fn accepts_decimal(path: &[String]) -> bool {
         T::accepts_decimal(path)
@@ -133,6 +137,9 @@ impl<T: NestedInput> NestedInput for Option<T> {
 }
 
 impl<T: NestedInput> NestedInput for Sometimes<T> {
+    fn order_confirmation(value: &mut Value) {
+        T::order_confirmation(value);
+    }
     const NULLABLE_ITEM: bool = T::NULLABLE_ITEM;
     fn accepts_decimal(path: &[String]) -> bool {
         T::accepts_decimal(path)
@@ -184,6 +191,9 @@ impl<T: NestedInput> NestedInput for Sometimes<T> {
 }
 
 impl<T: NestedInput> NestedInput for Box<T> {
+    fn order_confirmation(value: &mut Value) {
+        T::order_confirmation(value);
+    }
     const NULLABLE_ITEM: bool = T::NULLABLE_ITEM;
     fn accepts_decimal(path: &[String]) -> bool {
         T::accepts_decimal(path)
@@ -245,6 +255,11 @@ fn item_rules<T: NestedInput>() -> ValidationResult<RuleSet> {
 }
 
 impl<T: NestedInput> NestedInput for Vec<T> {
+    fn order_confirmation(value: &mut Value) {
+        if let Value::Array(items) = value {
+            items.iter_mut().for_each(T::order_confirmation);
+        }
+    }
     fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
         for (index, value) in self.iter().enumerate() {
             paths.under(&index.to_string(), |paths| value.collect_json_fields(paths));
@@ -348,6 +363,11 @@ input_map_keys!(
 macro_rules! nested_map_values {
     ($(($map:ident $(, $hasher:ident)?)),+ $(,)?) => {$(
         impl<K: InputMapKey, T: NestedInput $(, $hasher)?> NestedInput for $map<K, T $(, $hasher)?> {
+            fn order_confirmation(value: &mut Value) {
+                if let Value::Object(items) = value {
+                    items.values_mut().for_each(T::order_confirmation);
+                }
+            }
             fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
                 for (key, value) in self {
                     paths.under(&key.to_string(), |paths| value.collect_json_fields(paths));
@@ -416,6 +436,15 @@ nested_map_values!((BTreeMap), (HashMap, S), (IndexMap, S));
 macro_rules! nested_sets {
     ($(($set:path, $bound:path $(, $hasher:ident)?)),+ $(,)?) => {$(
         impl<T: NestedInput + serde::de::DeserializeOwned + Eq + $bound $(, $hasher: std::hash::BuildHasher)?> NestedInput for $set {
+            fn order_confirmation(value: &mut Value) {
+                if let Value::Array(items) = value {
+                    for item in items.iter_mut() {
+                        T::order_confirmation(item);
+                        item.sort_all_objects();
+                    }
+                    items.sort_by_cached_key(Value::to_string);
+                }
+            }
             const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
 
             fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
@@ -638,6 +667,7 @@ impl<T> FieldInput<T> {
 
 /// 派生宏优先使用具备子字段规则的类型。
 pub trait StructuredField<T> {
+    fn confirmation_order(&self, rule: Rule) -> Rule;
     fn child_rule(&self) -> Option<Rule>;
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>>;
     fn child_presentation(&self, path: &[String]) -> Option<InputPresentation>;
@@ -648,6 +678,12 @@ pub trait StructuredField<T> {
 }
 
 impl<T: NestedInput> StructuredField<T> for FieldInput<T> {
+    fn confirmation_order(&self, mut rule: Rule) -> Rule {
+        if let super::rule::Kind::TypedConfirmation(confirmation) = &mut rule.0 {
+            confirmation.order = Some(T::order_confirmation);
+        }
+        rule
+    }
     fn child_rule(&self) -> Option<Rule> {
         T::field_rule()
     }
@@ -671,6 +707,9 @@ impl<T: NestedInput> StructuredField<T> for FieldInput<T> {
 
 /// 普通可序列化字段继续使用既有投影。
 pub trait ScalarField<T> {
+    fn confirmation_order(&self, rule: Rule) -> Rule {
+        rule
+    }
     fn child_rule(&self) -> Option<Rule>;
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>>;
     fn child_presentation(&self, path: &[String]) -> Option<InputPresentation>;

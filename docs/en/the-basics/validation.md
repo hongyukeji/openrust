@@ -2133,6 +2133,8 @@ For `confirmed` inside a set, send a confirmation with every entry, even duplica
 
 To compare `members.*.code` with another field in the same entry, use `confirmed:members.*.repeat`. The wildcard selects the same submitted position even when the set removes duplicates. The confirmation field `repeat` need not be part of the DTO.
 
+With `Vec<IndexSet<String>>`, `confirmed` compares groups in list order but ignores the order of members within each group. Reordering the groups or changing a member fails confirmation.
+
 Nested sets retain the submitted keys at each level. An error on `groups[3][contacts][5][name]` appears as `groups.3.contacts.5.name`, even when the collection removes duplicate contacts.
 
 For string sets, `each` checks transformed text at each submitted position. With `#[transform(uppercase)]`, `ß` becomes `SS` before the length check. Invalid entries still produce separate errors even if the transformation makes them identical.

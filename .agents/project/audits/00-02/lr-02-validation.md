@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 列表内集合确认
+
+基点 `9d47a0bc9`。固定框架 `7837d40d8` 的 `validation/decoded.rs` 对 Decoded::List 按顺序比较、对 Set 按成员比较。旧版 `origin/v0.x@6d1a81924` 未找到同名 typed_input_transforms。派生宏与框架配套传递字段类型的比较策略，仅调整确认比较副本，不重排处理器输入。
+
+WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test validation_password_input --test typed_query --test typed_json --test typed_nested_validation --test typed_conditional_rules --test typed_input_transforms --no-fail-fast`，25 项通过。真实 HTTP JSON 的 Option<Vec<IndexSet<String>>> 大写转换后内层重复与换序返回 200；外层换序或成员不同均为 422，错误定位 groups。未外推至自定义 Serde 容器。
+
 ### 集合成员显式确认
 
 基点 `0829dd3a6`。固定框架 `7837d40d8` 的 `validation/mod.rs::confirmation` 定义默认确认键；显式比较沿用本仓 Rule::parse 与 tests/reference/validation-factories.json 的 confirmed:repeat_value 契约。旧版 `origin/v0.x@6d1a81924` 未找到同名 typed_input_transforms。保留已解码字段优先级，集合投影缺失时按原提交位置读取辅助确认字段。

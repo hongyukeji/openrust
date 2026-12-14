@@ -559,10 +559,10 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         };
         let confirmation = quote! {{
             use ::openrust::validation::__private::{
-                ConfirmationCollection as _, #confirmation_trait as _, FieldInput,
+                ConfirmationCollection as _, #confirmation_trait as _, FieldInput, StructuredField as _, ScalarField as _,
             };
             let field = &FieldInput::<#ty>::NEW;
-            #confirmation_call
+            field.confirmation_order(#confirmation_call)
         }};
         let can_inspect = !serde.iter().any(|attr| {
             [

@@ -64,6 +64,10 @@ async fn raw(Json(records): Json<Vec<Registration>>) -> Json<Vec<Registration>> 
 #[openrust::input]
 #[validate(anyone)]
 struct ConfirmedEmail {
+    #[serde(default)]
+    #[transform(uppercase)]
+    #[validate(confirmed)]
+    groups: Option<Vec<indexmap::IndexSet<String>>>,
     #[serde(alias = "login")]
     #[transform(lowercase)]
     #[validate(required, email, confirmed)]
@@ -541,6 +545,25 @@ async fn field_transforms_run_before_rules_and_decoding_consumers() {
             .collect::<Vec<_>>(),
         ["rows.5.token"]
     );
+    for (confirmation, status) in [
+        (json!([["B", "a", "A"], ["C"]]), 200),
+        (json!([["C"], ["B", "A"]]), 422),
+        (json!([["a", "x"], ["C"]]), 422),
+    ] {
+        let body = json!({"email":"user@example.test","email_confirmation":"user@example.test",
+            "groups":[["a","b"],["c"]],"groups_confirmation":confirmation});
+        let result = post(
+            address,
+            "/api/confirm",
+            "application/json",
+            &body.to_string(),
+            status,
+        )
+        .await;
+        if status == 422 {
+            assert!(result["errors"]["groups"].is_array(), "{result}");
+        }
+    }
     let dynamic = post(
         address,
         "/api/dynamic-confirm",
