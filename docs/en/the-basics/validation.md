@@ -2117,6 +2117,8 @@ When a custom JSON deserializer first buffers input in a separate `serde_json::V
 
 For nested lists, declare the password on the item type. Even if a custom deserializer rejects `rows.0.mode` before reading `rows.0.passcode`, the declaration lets the request hide `passcode` and `passcode_confirmation` under their submitted names.
 
+When a fieldless enum is missing or invalid, `Valid<T>` can temporarily use its first variant to discover dynamic password rules. The request still fails validation. The original input is not replaced. Declare secrets with `hash::Password` or a static password rule when they must remain hidden even if a custom decoder prevents recovery.
+
 If the deserializer converts that separate value to a plain `String`, mark the DTO field with `#[validate(password)]` to redact it and its confirmation in request diagnostics. `Request::json` does not run validation rules. A `String` does not inherit the 72-byte limit of `hash::Password`.
 
 When typed decoding fails, the framework can reconstruct a temporary value using placeholders for failed fields. If it can build that value, it calls `ValidatesRequest::fluent_rules` to discover password paths, including aliases and confirmation fields. The original input still fails decoding and uses the declared rules. The hook's validation rules and errors do not override that failure. Declare sensitive fields with `hash::Password` or a static password rule when redaction must apply even to inputs that cannot be reconstructed.

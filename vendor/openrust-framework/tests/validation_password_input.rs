@@ -142,8 +142,23 @@ fn dynamic_update(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
     })
 }
 
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize, openrust::prelude::Enum)]
+#[serde(rename_all = "lowercase")]
+enum Channel {
+    Email,
+    Phone,
+}
+
+#[openrust::input]
+struct ChannelSettings {
+    primary: Channel,
+}
+
 #[openrust::input]
 struct RecoveryInput {
+    settings: Option<ChannelSettings>,
+    #[serde(default)]
+    channels: Vec<Channel>,
     quantity: u32,
     access: Option<String>,
     mode: String,
@@ -452,6 +467,18 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
 
     for (body, status, hide_secret) in [
         (
+            json!({"quantity":5,"settings":{},"alias_access":"fixture-value",
+               "alias_access_confirmation":"fixture-value","mode":"protected"}),
+            302,
+            true,
+        ),
+        (
+            json!({"quantity":5,"channels":["email","unknown"],"alias_access":"fixture-value",
+               "alias_access_confirmation":"fixture-value","mode":"protected"}),
+            302,
+            true,
+        ),
+        (
             json!({"quantity":"invalid","alias_access":"fixture-value",
                "alias_access_confirmation":"fixture-value","mode":"protected"}),
             302,
@@ -493,6 +520,8 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
             let old = form["old"].as_object().unwrap();
             assert_eq!(old.get("mode"), body.get("mode"));
             assert_eq!(old.get("quantity"), body.get("quantity"));
+            assert_eq!(old.get("channels"), body.get("channels"));
+            assert_eq!(old.get("settings"), body.get("settings"));
             if body["alias_access"].is_string() {
                 assert_eq!(old.contains_key("alias_access"), !hide_secret);
             }
@@ -511,6 +540,7 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         .header("x-csrf-token", form["token"].as_str().unwrap())
         .form(&[
             ("quantity", "invalid"),
+            ("channels[0]", "unknown"),
             ("mode", "protected"),
             ("alias_access", "fixture-value"),
             ("alias_access_confirmation", "fixture-value"),
@@ -523,7 +553,7 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
     let (_, form) = get_form(&client, &base, Some(&cookie)).await;
     assert_eq!(
         form["old"],
-        json!({"quantity":"invalid","mode":"protected"})
+        json!({"quantity":"invalid","mode":"protected","channels":["unknown"]})
     );
 
     let (cookie, form) = get_form(&client, &base, None).await;
@@ -536,6 +566,20 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
             .header("x-csrf-token", form["token"].as_str().unwrap())
             .json(&input)
     };
+    let response = submit_json(json!({"quantity":5,"mode":"protected","channels":["unknown"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let invalid = response.json::<Value>().await.unwrap();
+    assert_eq!(
+        invalid["errors"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>(),
+        ["channels.0"]
+    );
     let response = submit_json(json!({"quantity":"invalid","mode":"protected"}))
         .send()
         .await

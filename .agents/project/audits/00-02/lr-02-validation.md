@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 无数据枚举与动态密码恢复
+
+基点 `ba0c677a3`。固定框架 `7837d40d8` 的 `crates/http/src/validation/typed.rs::deserialize_enum` 仅约定无数据枚举，恢复时使用首个变体。`origin/v0.x@6d1a81924` 未找到同名 validation_password_input 测试。修复前真实 HTTP 会话回读复现未知枚举列表项导致 alias_access 进入旧输入。JSON 与表单解码器现按单次读取记录首个变体，在原有重读预算内恢复，保留原始失败，不改公开接口。
+
+WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test validation_password_input --test typed_choices --test typed_json --test typed_nested_validation --test typed_conditional_rules --no-fail-fast`，20 项通过。JSON 缺失嵌套必填枚举、未知列表项与表单多错误重定向后均不保留动态密码别名和确认值，保留原始普通输入。JSON 422 仅报告 channels.0，不追加动态 computed 错误。未覆盖带数据枚举和任意自定义解码。
+
 ### 嵌套别名与自定义解码失败
 
 基点 `6db7bfb9a`。固定框架 `7837d40d8` 的 `crates/http/src/validation/request.rs` 分别收集声明与解码发现的密码路径。旧版 `origin/v0.x@6d1a81924` 无同名 typed_json、typed_credentials 或 json_password_trace 文件。本仓 `Request::json` 经 `SecretPaths::json_password_errors` 合并两类路径，无需修改公开接口。

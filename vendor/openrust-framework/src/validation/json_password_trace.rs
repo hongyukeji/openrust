@@ -2,7 +2,7 @@ use std::{
     cell::RefCell,
     collections::{BTreeSet, HashMap},
     fmt,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use serde::{
@@ -17,15 +17,36 @@ use serde_json::{Map, Value, value::RawValue};
 pub(super) type PasswordPaths = RefCell<BTreeSet<Vec<String>>>;
 
 #[derive(Clone, Default)]
-pub(super) struct ListOrders(Arc<Mutex<ListOrderCache>>);
+pub(super) struct ListOrders {
+    orders: Arc<Mutex<ListOrderCache>>,
+    enum_hint: OnceLock<&'static str>,
+}
 
 type ListOrderCache = HashMap<Vec<String>, Option<Arc<[String]>>>;
 
 impl ListOrders {
+    // 仅排序缓存跨重读共享；枚举候选必须来自本次失败的解码。
+    pub(super) fn for_attempt(&self) -> Self {
+        Self {
+            orders: self.orders.clone(),
+            enum_hint: OnceLock::new(),
+        }
+    }
+
+    pub(super) fn failed_enum(&self, variants: &'static [&'static str]) {
+        if let Some(first) = variants.first() {
+            let _ = self.enum_hint.set(first);
+        }
+    }
+
+    pub(super) fn enum_hint(&self) -> Option<&'static str> {
+        self.enum_hint.get().copied()
+    }
+
     pub(super) fn keys(&self, fields: &Map<String, Value>) -> Option<Arc<[String]>> {
         // 诊断重读会复制提交数据。用键布局复用排序，避免依赖临时对象的地址。
         let keys: Vec<_> = fields.keys().cloned().collect();
-        self.0
+        self.orders
             .lock()
             .expect("列表排序缓存未被破坏")
             .entry(keys)
@@ -198,10 +219,27 @@ impl<'de, D: de::Deserializer<'de>> de::Deserializer<'de> for Trace<'_, D> {
         deserialize_unit_struct(name: &'static str),
         deserialize_map,
         deserialize_struct(name: &'static str, fields: &'static [&'static str]),
-        deserialize_enum(name: &'static str, variants: &'static [&'static str]),
         deserialize_identifier,
         deserialize_ignored_any,
     );
+
+    fn deserialize_enum<V: Visitor<'de>>(
+        self,
+        name: &'static str,
+        variants: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        self.inner
+            .deserialize_enum(
+                name,
+                variants,
+                Trace {
+                    inner: visitor,
+                    location: self.location,
+                },
+            )
+            .inspect_err(|_| self.location.lists.failed_enum(variants))
+    }
 
     fn deserialize_f32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
         let number = f32::deserialize(self.inner).map_err(de::Error::custom)?;

@@ -25,6 +25,8 @@ pub(super) fn decode_input<T: DeserializeOwned + Validate>(
     numbers: &DeclaredNumbers,
     lists: &ListOrders,
 ) -> Result<T, DecodeFailure> {
+    let attempt = lists.for_attempt();
+    let lists = &attempt;
     let result = if json {
         decode_declared_json(input, numbers, &[], lists)
     } else {
@@ -35,7 +37,10 @@ pub(super) fn decode_input<T: DeserializeOwned + Validate>(
         };
         decode_form(source, input, lists)
     };
-    result.map_err(DecodeFailure::with_presentation::<T>)
+    result.map_err(|mut failure| {
+        failure.enum_hint = lists.enum_hint();
+        failure.with_presentation::<T>()
+    })
 }
 
 pub(super) fn decode_declared_json<T: DeserializeOwned>(
@@ -163,6 +168,7 @@ fn json_decode_error<T>(
 
 #[derive(Clone)]
 pub(super) struct DecodeFailure {
+    pub(super) enum_hint: Option<&'static str>,
     path: Vec<String>,
     sequences: Vec<(usize, usize)>,
     kind: FailureKind,
@@ -193,6 +199,7 @@ impl DecodeFailure {
     pub(super) fn missing_field(name: &str) -> Self {
         Self {
             path: vec![name.to_owned()],
+            enum_hint: None,
             sequences: Vec::new(),
             kind: FailureKind::Missing,
             message: None,
@@ -425,6 +432,7 @@ fn failed_decode_at(
         path.push(field.to_owned());
     }
     DecodeFailure {
+        enum_hint: None,
         path,
         sequences,
         kind: if missing.is_some() {

@@ -300,7 +300,7 @@ impl<'de> de::Deserializer<'de> for FormValue<'_> {
     fn deserialize_enum<V: Visitor<'de>>(
         self,
         _name: &'static str,
-        _variants: &'static [&'static str],
+        variants: &'static [&'static str],
         visitor: V,
     ) -> std::result::Result<V::Value, Self::Error> {
         let (name, payload) = match self.0 {
@@ -313,6 +313,9 @@ impl<'de> de::Deserializer<'de> for FormValue<'_> {
                 (name, Some(value))
             }
             _ => {
+                if let Some(lists) = self.2 {
+                    lists.failed_enum(variants);
+                }
                 return Err(de::Error::custom("表单值不是枚举名或带标签的枚举项"));
             }
         };
@@ -321,10 +324,16 @@ impl<'de> de::Deserializer<'de> for FormValue<'_> {
         } else {
             None
         };
-        visitor.visit_enum(EnumValue {
-            name,
-            payload: payload.map(|value| FormValue(value, position, self.2)),
-        })
+        visitor
+            .visit_enum(EnumValue {
+                name,
+                payload: payload.map(|value| FormValue(value, position, self.2)),
+            })
+            .inspect_err(|_| {
+                if let Some(lists) = self.2 {
+                    lists.failed_enum(variants);
+                }
+            })
     }
     serde::forward_to_deserialize_any! { char str string bytes byte_buf unit unit_struct identifier ignored_any }
 }

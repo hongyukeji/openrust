@@ -2117,6 +2117,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 在嵌套列表中，请在列表项的类型上声明密码字段。即使自定义解码器在读取 `rows.0.passcode` 前就因 `rows.0.mode` 报错，请求诊断仍能按提交的名称遮蔽 `passcode` 和 `passcode_confirmation`。
 
+无数据枚举字段缺失或无效时，`Valid<T>` 可临时使用首个变体来识别动态密码规则。请求仍然验证失败，原始输入不会被替换。如果自定义解码器阻止恢复时也必须隐藏密码，请使用 `hash::Password` 或静态密码规则。
+
 如果解码器将该独立值转为普通 `String`，请在 DTO 字段上标注 `#[validate(password)]`，以便在请求诊断中遮蔽该字段和确认字段。`Request::json` 不执行验证规则，`String` 也不会继承 `hash::Password` 的 72 字节上限。
 
 类型化解码失败时，框架尝试用占位值补齐失败字段。若能得到临时值，会调用 `ValidatesRequest::fluent_rules` 识别密码路径，同时处理别名和确认字段。请求仍使用原始输入和声明规则返回解码错误，动态规则和钩子错误不会覆盖它。若字段在无法补齐类型时仍应脱敏，请使用 `hash::Password` 或静态密码规则声明。

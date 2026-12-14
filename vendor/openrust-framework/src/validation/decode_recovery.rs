@@ -135,9 +135,11 @@ pub(super) fn recover_with<T>(
         let repeated_field = (!remove_unknown)
             .then(|| failure.repeated_field())
             .flatten();
-        let preferred = repeated_field
-            .as_ref()
-            .and_then(|field| accepted_texts.get(field).copied());
+        let mut preferred = failure.enum_hint.or_else(|| {
+            repeated_field
+                .as_ref()
+                .and_then(|field| accepted_texts.get(field).copied())
+        });
         let mut sequence = failure.settled_sequence().filter(|(prefix, _)| {
             skip_sequences && !remove_unknown && !full_sequences.contains(*prefix)
         });
@@ -192,6 +194,15 @@ pub(super) fn recover_with<T>(
                         break 'retry next;
                     }
                     Err(_) if remove_unknown => return None,
+                    // 缺失字段首次没有进入枚举解码器，补入候选值后才能获知变体。
+                    Err(next)
+                        if preferred.is_none()
+                            && next.same_path(&failure)
+                            && next.enum_hint.is_some() =>
+                    {
+                        preferred = next.enum_hint;
+                        continue 'retry;
+                    }
                     Err(_) => {}
                 }
             }
