@@ -428,6 +428,8 @@ async fn verify_with_fingerprints<const KEY: u8>(
             })),
         ].into()))
         .with_middleware(move |middleware| {
+            // app.url 用于验证 SPA 域名，实际 HTTP 监听在回环地址。
+            middleware.trust_hosts(&[r"^127\.0\.0\.1$"], false).unwrap();
             if stateful { middleware.stateful_api(); }
             middleware.alias("custom-csrf", Arc::new(CustomCsrf));
         })
@@ -750,12 +752,13 @@ async fn verify_with_fingerprints<const KEY: u8>(
         db: &Connection,
         database: &DatabaseManager,
         sanctum: &Sanctum,
+        other_owner: AuthIdentifier,
     ) {
         let mut chain = user.tokens_query::<T>(sanctum, database).unwrap();
         chain.r#where("name", "=", "nonexistent").or_where(
             "tokenable_id",
             "=",
-            SqlValue::Unsigned(1),
+            SqlValue::from(other_owner),
         );
         assert!(chain.get_collection().await.unwrap().is_empty());
         let mut chain = user.tokens_query::<T>(sanctum, database).unwrap();
@@ -773,13 +776,21 @@ async fn verify_with_fingerprints<const KEY: u8>(
     app.call(
         openrust::container::Callback::new(&[], |_| async {
             if custom_csrf {
-                verify_typed::<CustomToken<KEY>, KEY>(&fresh_user, &db, &database, &sanctum).await;
+                verify_typed::<CustomToken<KEY>, KEY>(
+                    &fresh_user,
+                    &db,
+                    &database,
+                    &sanctum,
+                    owner(1),
+                )
+                .await;
             } else {
                 verify_typed::<DefaultPersonalAccessToken, KEY>(
                     &fresh_user,
                     &db,
                     &database,
                     &sanctum,
+                    owner(1),
                 )
                 .await;
             }

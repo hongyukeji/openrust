@@ -1,5 +1,11 @@
 # LR-02 认证契约验收
 
+### Sanctum 单条撤销
+
+基点 `0eb833930`。真实 HTTP 夹具限定信任回环主机，避免 SPA 示例域名导致 400。关系查询按归属列类型绑定。PostgreSQL 实测单条撤销传入整数 0 与字符串归属列比较时报错，现按主键定位并按文本比较归属，保留原始归属复核和删除锁。错误归属返回 false，不更改公开签名。
+
+WSL2 Linux x86_64 Rust 1.95.0，隔离守卫 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test scheduling --test sanctum_purge --test sanctum_authentication --no-fail-fast`。调度报告 20 通过、2 个子进程入口忽略，含 Artisan 钩子顺序和失败输出；不计独立 Redis 验收。Sanctum 认证报告 6 通过（含无 MySQL 环境直接返回）、1 忽略，SQLite 清理通过。另用 Docker MySQL 8.4.13 和 PostgreSQL 18.7 显式执行各自 Bearer/SPA 真实 HTTP 测试及 `TOKEN_PURGE_DRIVER` 指定的清理测试，各两项通过。含取消回滚、105 条物理删除及其他归属保留。
+
 ### 安装后模型消费者
 
 基点 `bb1917613`。WSL2 Linux x86_64，Rust 1.95.0，Docker MySQL 8.4.13。复制下节真实安装产物并同步本批框架差异，设置 `MODEL_LAYERING_INSTALLED` 和独立编译的 `MODEL_LAYERING_PARSER`，守卫下由 `tests/mysql_acceptance.py` 驱动 `tests/generated_model_layering.py` 安装后阶段。日志在 `target/tmp/rel-v01-wsl/native/model-layering-w_by4wt7`。首装和安装后复验分批执行。

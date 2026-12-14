@@ -26,6 +26,8 @@ The published migration uses `table.morphs("tokenable")`. It creates an integer 
 
 Create a token with the token store resolved by `Sanctum::personal_access_tokens`. Supply the owner type, owner ID, name, abilities and optional expiration. Give the client the returned `plain_text_token` once. The database stores its SHA-256 digest. `find_token` resolves credentials, and `revoke_token` deletes a token scoped to its owner. `can` accepts an exact ability or the wildcard `*`. The HTTP guard checks expiration before authenticating the request. Token issuance, authentication updates and individual revocation use the Eloquent lifecycle. The default token response includes `updated_at`.
 
+`revoke_token` returns `false` without deleting the token if the owner type or ID does not match.
+
 ```rust
 use openrust::{auth::AuthResult, database::DatabaseManager, sanctum::{NewAccessToken, Sanctum}};
 

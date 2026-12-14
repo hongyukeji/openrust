@@ -193,10 +193,18 @@ impl<M: PersonalAccessTokenModel> ModelStore for EloquentTokenStore<M> {
             let Some(key) = credential_key::<M>(&id.to_string(), &self.connection) else {
                 return Ok(false);
             };
-            query
-                .where_key(key)
-                .r#where("tokenable_type", "=", owner)
-                .r#where("tokenable_id", "=", Value::from(owner_id.clone()));
+            query.where_key(key).r#where("tokenable_type", "=", owner);
+            if self.connection.get_driver_name() == "pgsql" {
+                // 主键已限定单行，归属列可能是整数或字符串，避免跨类型比较报错。
+                query = query.require_relation_conditions(|conditions| {
+                    conditions.where_raw(
+                        "CAST(tokenable_id AS TEXT) = ?",
+                        vec![owner_id.to_string().into()],
+                    )
+                });
+            } else {
+                query.r#where("tokenable_id", "=", Value::from(owner_id.clone()));
+            }
             let Some(mut model) = query.first().await? else {
                 return Ok(false);
             };

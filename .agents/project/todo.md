@@ -58,6 +58,7 @@ LR-01 的 `Application::providers().names()` 和 Builder 闭包注册已通过�
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
+- [x] **Sanctum 单条撤销**。三库真实 HTTP、令牌清理及调度钩子回归通过。 [验收记录](audits/00-02/lr-02-authentication.md#sanctum-单条撤销)
 - [x] **模型认证写入**。令牌轮换、显式改密、凭据竞争、自定义改密与验证钩子、邮箱验证的条件模型更新通过三库。生成应用默认 HTTP、安装、安装后消费者及回滚分批通过。 [验收记录](audits/00-02/lr-02-authentication.md#安装后模型消费者)
 
 - [x] **异常来源链截断**。测试响应附带循环来源时仍报告原始断言失败。 [验收记录](audits/00-02/lr-02-http-testing.md#异常来源链截断)
