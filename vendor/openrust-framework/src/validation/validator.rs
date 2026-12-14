@@ -2046,14 +2046,17 @@ impl Validator {
                     _ => unreachable!(),
                 };
                 let path = other.map_or_else(|| format!("{attribute}_confirmation"), str::to_owned);
-                let other = dependent_path(pattern, attribute, &path)?;
-                let other = self
-                    .data
-                    .attributes(&other)?
-                    .into_iter()
-                    .next()
-                    .and_then(|(_, value)| value)
-                    .unwrap_or(&Value::Null);
+                let path = dependent_path(pattern, attribute, &path)?;
+                let other = if other.is_none() {
+                    self.data.confirmation_value(&path)?
+                } else {
+                    self.data
+                        .attributes(&path)?
+                        .into_iter()
+                        .next()
+                        .and_then(|(_, value)| value)
+                }
+                .unwrap_or(&Value::Null);
                 let matched = if let Some(confirmation) = confirmation {
                     let form_encoded = request
                         .as_ref()

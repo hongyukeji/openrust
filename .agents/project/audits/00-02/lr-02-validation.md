@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 集合成员确认值
+
+基点 `2baf85145`。固定框架 `7837d40d8` 的 `validation/mod.rs::confirmation` 在对应提交对象读取确认值。旧版 `origin/v0.x@6d1a81924` 未找到同名 typed_input_transforms。原先集合投影遗漏 DTO 未声明的确认值，两条正确输入都返回 422。现集合子字段的默认确认路径读取原始提交对象，不改变显式比较字段及公开签名。
+
+WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test validation_password_input --test typed_query --test typed_json --test typed_nested_validation --test typed_conditional_rules --test typed_input_transforms --no-fail-fast`，25 项通过。真实 HTTP JSON 的两份正确确认值返回 200，处理器收到去重后的 AB；稀疏表单第二项不匹配，422 只报告 rows.5.token。
+
 ### 双层集合投影
 
 基点 `053611335`。固定框架 `7837d40d8` 的 `validation/decoded.rs::project_set` 在实际存储成员上继续投影。旧版 `origin/v0.x@6d1a81924` 无同名 nested_input。本仓使用当前层提交键递归访问保留成员的子集合，不改变公开签名。

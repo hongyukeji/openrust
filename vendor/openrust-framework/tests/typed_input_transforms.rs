@@ -217,6 +217,32 @@ impl ValidatesRequest for DynamicConfirmation<String> {
     }
 }
 
+#[openrust::input]
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct ConfirmedMember {
+    #[serde(alias = "token")]
+    #[transform(uppercase)]
+    #[validate(confirmed)]
+    code: String,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct ConfirmedMembers {
+    #[serde(alias = "rows")]
+    members: std::collections::BTreeSet<ConfirmedMember>,
+}
+
+async fn confirm_members(Valid(input): Valid<ConfirmedMembers>) -> Json<Value> {
+    Json(json!(
+        input
+            .members
+            .into_iter()
+            .map(|member| member.code)
+            .collect::<Vec<_>>()
+    ))
+}
+
 async fn dynamic_confirmation(Valid(input): Valid<DynamicConfirmation<String>>) -> Json<Value> {
     Json(json!({"email": input.email, "code": input.recipients[0].code, "units": input.units}))
 }
@@ -313,6 +339,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/confirm-count", confirm_count)?;
     router.post("/generic-confirm", generic_case)?;
     router.post("/dynamic-confirm", dynamic_confirmation)?;
+    router.post("/confirm-members", confirm_members)?;
     router.get("/search-query", search_query)?;
     Ok(())
 }
@@ -471,6 +498,19 @@ async fn field_transforms_run_before_rules_and_decoding_consumers() {
         json!({"query":"open"})
     );
 
+    let accepted = post(address, "/api/confirm-members", "application/json",
+        r#"{"rows":[{"token":"ab","code_confirmation":"AB"},{"token":"AB","code_confirmation":"ab"}]}"#, 200).await;
+    assert_eq!(accepted, json!(["AB"]));
+    let rejected = post(address, "/api/confirm-members", "application/x-www-form-urlencoded",
+        "rows[2][token]=ab&rows[2][code_confirmation]=AB&rows[5][token]=AB&rows[5][code_confirmation]=other", 422).await;
+    assert_eq!(
+        rejected["errors"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>(),
+        ["rows.5.token"]
+    );
     let dynamic = post(
         address,
         "/api/dynamic-confirm",

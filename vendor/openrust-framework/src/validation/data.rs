@@ -610,6 +610,31 @@ impl Data {
         self.aliases.submitted_key(canonical)
     }
 
+    pub(super) fn confirmation_value(&self, field: &str) -> ValidationResult<Option<&Value>> {
+        // 集合投影只包含 DTO 字段，确认值仍属于各自提交位置的原始对象。
+        if !self.aliases.set_items.is_empty()
+            && field
+                .match_indices('.')
+                .any(|(index, _)| self.aliases.set_items.contains_key(&field[..index]))
+            && let Some(submitted) = &self.submitted
+        {
+            let key = self.submitted_key(field);
+            return Ok(path::expand(
+                &submitted.input,
+                &path::parse(key.as_deref().unwrap_or(field))?,
+                &mut path::Budget::default(),
+            )?
+            .into_iter()
+            .next()
+            .and_then(|(_, value)| value));
+        }
+        Ok(self
+            .attributes(field)?
+            .into_iter()
+            .next()
+            .and_then(|(_, value)| value))
+    }
+
     pub(super) fn canonical_segments(&self, submitted: &[String]) -> Option<Vec<String>> {
         let path = submitted
             .iter()
