@@ -19,6 +19,27 @@ pub struct RequestSecurity(pub bool);
 /// Header flags accepted by the trusted proxy policy.
 pub struct TrustedProxyHeaders;
 
+/// 动态代理名单中首个无法解析的地址或网段。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidProxy(String);
+
+impl std::fmt::Display for InvalidProxy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "`{}` 不是有效的 IP 地址或网段，例如 `10.0.0.0/8`", self.0)
+    }
+}
+
+impl std::error::Error for InvalidProxy {}
+
+const FORWARDED_HEADERS: [&str; 6] = [
+    "forwarded",
+    "x-forwarded-for",
+    "x-forwarded-host",
+    "x-forwarded-port",
+    "x-forwarded-prefix",
+    "x-forwarded-proto",
+];
+
 impl TrustedProxyHeaders {
     pub const FORWARDED: u8 = 1;
     pub const FOR: u8 = 2;
@@ -49,6 +70,26 @@ pub(crate) struct ProxyPolicy {
 }
 
 impl ProxyPolicy {
+    pub(crate) fn try_at(
+        proxies: impl IntoIterator<Item = impl AsRef<str>>,
+    ) -> Result<Self, InvalidProxy> {
+        let mut policy = Self {
+            headers: TrustedProxyHeaders::DEFAULT,
+            ..Self::default()
+        };
+        for proxy in proxies {
+            let value = proxy.as_ref().trim();
+            if value == "*" {
+                policy.trust_peer = true;
+                policy.ranges.clear();
+                break;
+            }
+            let network = parse_range(value).ok_or_else(|| InvalidProxy(value.to_owned()))?;
+            policy.ranges.push(network);
+        }
+        Ok(policy)
+    }
+
     pub(crate) fn from_config(
         config: &dyn Repository,
         laravel_cloud: bool,
@@ -249,6 +290,13 @@ impl ProxyPolicy {
                             .map_err(invalid_request)?,
                     );
                 }
+            }
+        }
+        // 不可信来源的转发头也不能被后续中间件或业务代码当作原始输入使用。
+        if trusted.is_none() {
+            let headers = request.headers_mut();
+            for name in FORWARDED_HEADERS {
+                headers.remove(name);
             }
         }
         request.proxy = effective;

@@ -11,17 +11,13 @@ pub struct WebhookRequest {
     body: Vec<u8>,
 }
 impl WebhookRequest {
+    pub(crate) const MAX_URL_BYTES: usize = 8192;
+
     pub fn new(method: Method, headers: HeaderMap, body: Vec<u8>) -> Result<Self> {
         if body.len() > 16 * 1024 * 1024 {
             return Err(Error::PayloadTooLarge);
         }
-        let size = headers.iter().try_fold(0usize, |size, (name, value)| {
-            size.checked_add(name.as_str().len())
-                .and_then(|size| size.checked_add(value.len()))
-        });
-        if headers.len() > 128 || size.is_none_or(|size| size > 64 * 1024) {
-            return Err(Error::HeadersTooLarge);
-        }
+        Self::validate_headers(&headers)?;
         Ok(Self {
             uri: Uri::from_static("/"),
             method,
@@ -29,6 +25,20 @@ impl WebhookRequest {
             body,
         })
     }
+    pub(crate) fn validate_headers(headers: &HeaderMap) -> Result<()> {
+        if headers.len() > 128 {
+            return Err(Error::HeadersTooLarge);
+        }
+        let mut remaining = 64usize * 1024;
+        for (name, value) in headers {
+            remaining = remaining
+                .checked_sub(name.as_str().len())
+                .and_then(|bytes| bytes.checked_sub(value.len()))
+                .ok_or(Error::HeadersTooLarge)?;
+        }
+        Ok(())
+    }
+
     /// 保留原请求的目标与查询串，供供应商自定义签名使用。
     pub fn with_uri(mut self, uri: Uri) -> Self {
         self.uri = uri;

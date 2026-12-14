@@ -10,6 +10,7 @@ use std::{any::Any, error::Error, future::Future, panic::Location, pin::Pin, tim
 
 pub use call_queued_listener::{CallQueuedListener, QueueableEvent};
 pub use dispatcher::Dispatcher;
+pub(crate) use dispatcher::defer;
 pub use event_fake::EventFake;
 pub use event_service_provider::EventServiceProvider;
 pub use listener_registry::ListenerRegistry;
@@ -167,7 +168,7 @@ impl<'tx> EventContext<'tx> {
         self
     }
 
-    pub(super) fn active_transaction(&mut self) -> Option<&mut crate::database::Transaction> {
+    pub(crate) fn active_transaction(&mut self) -> Option<&mut crate::database::Transaction> {
         self.transaction()
             .filter(|transaction| transaction.transaction_level() != 0)
     }

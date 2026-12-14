@@ -1,7 +1,7 @@
 use openrust::{
     auth::{AuthFuture, AuthIdentifier, AuthManager},
     config::{ConfigError, Environment, Value},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::{
         auth::Authenticatable, container::Container as _, foundation::Application as _,
         queue::JobHandler,
@@ -349,7 +349,7 @@ fn application(root: PathBuf) -> Result<Application, SetupError> {
     let storage = std::fs::read_to_string(root.join("storage-override")).ok();
     let app = Application::configure(root)
         .with_config(config)
-        .with_commands(async_commands)
+        .with_artisan_commands(async_commands)
         .with_providers(vec![Box::new(PailServiceProvider), Box::new(Probe)])
         .with_routing(Routing::default().web(routes).commands(commands))
         .create()?;

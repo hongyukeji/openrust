@@ -8,6 +8,72 @@ use super::{HttpError, HttpFuture, Request, proxy::parse_authority};
 
 type Resolver = dyn Fn() -> HttpFuture<'static, Result<Vec<String>, ConfigError>> + Send + Sync;
 
+/// 默认信任应用域名及其子域；显式名单不解释为正则表达式。
+#[derive(Clone, Debug, Default)]
+pub struct TrustHosts {
+    names: Option<Vec<String>>,
+}
+
+impl TrustHosts {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn only(hosts: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self {
+            names: Some(hosts.into_iter().map(|name| name.into().to_ascii_lowercase()).collect()),
+        }
+    }
+
+    pub(crate) fn uses_default(&self) -> bool {
+        self.names.is_none()
+    }
+
+    pub(crate) fn check(&self, request: &Request, app_url: Option<&str>) -> Result<(), HttpError> {
+        let host_headers = request.headers().get_all(http::header::HOST);
+        let mut headers = host_headers.iter();
+        if let Some(value) = headers.next() {
+            if headers.next().is_some() {
+                return Err(HttpError::InvalidRequest);
+            }
+            parse_authority(value.to_str().map_err(|_| HttpError::InvalidRequest)?)?;
+        }
+        let host = request.get_host()?;
+        let subdomain = |parent: &str| {
+            !parent.is_empty() && host.strip_suffix(parent)
+                .and_then(|prefix| prefix.strip_suffix('.'))
+                .is_some_and(|prefix| !prefix.is_empty())
+        };
+        let allowed = match &self.names {
+            Some(names) => names.iter().any(|name| {
+                name == "*" || name == &host || name.strip_prefix("*.").is_some_and(subdomain)
+            }),
+            None => app_url.and_then(|url| url::Url::parse(url).ok()).is_some_and(|url| {
+                url.host_str().is_some_and(|parent| host == parent || subdomain(parent))
+            }),
+        };
+        allowed.then_some(()).ok_or(HttpError::InvalidRequest)
+    }
+}
+
+impl crate::contracts::http::Middleware for TrustHosts {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: super::Next<'a>,
+    ) -> HttpFuture<'a, Result<super::Response, HttpError>> {
+        Box::pin(async move {
+            use crate::support::facades::Config;
+            let env = Config::get("app.env")?;
+            if !matches!(env.as_ref().and_then(|value| value.as_str()), Some("local" | "testing")) {
+                let url = Config::get("app.url")?;
+                self.check(request, url.as_ref().and_then(|value| value.as_str()))?;
+            }
+            Ok(next.run(request).await)
+        })
+    }
+}
+
 #[derive(Clone)]
 enum Source {
     ApplicationUrl { laravel_cloud: bool },

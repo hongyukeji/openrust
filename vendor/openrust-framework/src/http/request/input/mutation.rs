@@ -153,6 +153,7 @@ impl Request {
             InputSource::Query => self.query_input = Some(input),
             InputSource::Form => self.form_input = Some(input),
         }
+        crate::http::request_context::refresh_page_form(self);
     }
 }
 

@@ -540,6 +540,22 @@ impl Rule {
     ) -> super::rules::Prohibits {
         super::rules::Prohibits::new(fields)
     }
+    /// 限制实际提交的对象键或数组下标，不要求所有列出的键都存在。
+    pub fn allowed_keys(keys: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self::new(Kind::Scalar(super::scalar_rules::ScalarRule::Array {
+            name: "allowed_keys",
+            parameters: keys.into_iter().map(Into::into).collect(),
+        }))
+    }
+
+    /// 要求提交每个指定的键，空字符串和 null 仍表示键存在。
+    pub fn required_keys(keys: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self::new(Kind::Scalar(super::scalar_rules::ScalarRule::Array {
+            name: "required_keys",
+            parameters: keys.into_iter().map(Into::into).collect(),
+        }))
+    }
+
     pub fn required_array_keys(
         fields: impl IntoIterator<Item = impl Into<String>>,
     ) -> super::rules::RequiredArrayKeys {

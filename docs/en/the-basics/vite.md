@@ -34,6 +34,10 @@ Build your frontend with a manifest and place its output under the configured pu
 
 When the hot marker exists, its content supplies the dev-server URL: tags include `@vite/client` and the requested entries. `react_refresh()` / `@viteReactRefresh` add the React preamble only in hot mode. `asset(path, build)` returns a URL; `content(path, build)` returns original file bytes and continues to use the production manifest even in hot mode. Both build arguments are optional via `None`. `manifest_hash(None)` returns the current file MD5 or `None` when hot or missing; it reads the current file independently of the parsed manifest cache.
 
+In Rust views, `view::vite(["resources/js/app.js"])` renders asset tags. For React, place `view::vite_react_refresh()` before them. Set the request nonce with `view::use_csp_nonce(nonce)`, read it with `view::csp_nonce()`, or pass an empty string to clear it.
+
+With `app.debug` enabled and the Vite development server running, the page listens on `GET /_dev/reload`. A new server process triggers `app:restarted` on `document`. Call `event.preventDefault()` in the listener to keep unsaved edits. Reconnecting to the same process does not reload the page.
+
 ## Callbacks and isolation {#callbacks-and-lifecycle}
 
 Use `create_asset_paths_using` for custom asset URLs, and `clear_asset_path_resolver` to restore the URL generator. Static tag attribute maps or `use_script_tag_attributes_using` / `use_style_tag_attributes_using` callbacks receive `TagContext` with the actual entry, URL, chunk and manifest. Hot mode has no chunk or manifest. `use_integrity_key(Some("integrity"))` selects the field; `None` disables integrity. `use_preload_tag_attributes(None)` disables preloads. The preload callback form returns `Option<Attributes>`: `None` stops that tag.

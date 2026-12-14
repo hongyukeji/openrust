@@ -1,5 +1,7 @@
 # Pennant
 
+Pennant checks every application migration group for `feature::table!()`. Declare it at most once across all groups. Invalid typed store configuration is reported as `StartupError::Features`.
+
 ## Installation {#installation}
 
 Enable the `pennant` feature in the application Cargo.toml. To use `./artisan`, add `"pennant"` to `[features].default`, preserving existing features. Package discovery loads `PennantServiceProvider`; the default application needs no extra Provider registration.

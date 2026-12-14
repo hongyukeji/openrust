@@ -1,5 +1,21 @@
 # Artisan Console
 
+A hand-written Clap command implements `console::Command` with `async fn handle(self, console: &mut Console<'_>) -> openrust::Result<u8>`. Use `Commands::add` to register it. Existing dynamic commands that implement `definition` and borrow `self` must import `console::ArtisanCommand` instead.
+
+`console::commands().get_bin_name()` returns `app` outside dispatch, `artisan` during ordinary dispatch, or the configured name for a single-command tool. A struct command handler can return `()`, `u8`, `openrust::Result<()>` or `openrust::Result<u8>`. `CommandResult` maps unit success to zero and preserves explicit exit codes and errors.
+
+Within an application scope, `openrust::console::commands()` returns an independent Clap definition. Before Artisan initializes it includes built-in and static commands. After initialization it also includes dynamically registered commands. Use `find_subcommand("route:list")` to look up a command without running it.
+
+Use `builder.with_commands(|commands, _config| { commands.add::<Inspire>(); })` to register typed commands after providers have registered. Callbacks run in order with the final configuration. For an existing one-argument callback that needs the live Artisan registry, change `with_commands(register)` to `with_artisan_commands(register)`. It still runs when Artisan initializes.
+
+Derive `clap::Parser` on a command struct, annotate its inherent `impl` with `#[openrust::console::command]`, and define `async fn handle(self)`. Register it with `builder.with_services(|r| { r.commands().add::<Inspire>(); })`. Each invocation parses a fresh value. The handler can also take `&mut Console` and injected services.
+
+Use `registrar.commands().discover(env!("CARGO_CRATE_NAME"))` to discover only command functions. Repeated discovery of the same crate in one application has no effect. Application boot checks these static definitions without starting Artisan. Dynamic registrations are checked when Artisan initializes.
+
+Artisan discovers command functions before running application command callbacks. An explicit registration can replace a discovered command with the same name. Two functions discovered in the same crate must have distinct command names. Artisan checks the final Clap definitions before caching the registry.
+
+Artisan reserves `-q/--quiet`, `-v/--verbose` and `-n/--no-interaction`. Commands and nested subcommands inherit them. Remove conflicting local argument IDs, flags and aliases before registering a command.
+
 ## Introduction {#introduction}
 
 The Console Kernel [boots the application](../architecture-concepts/lifecycle.md) before dispatching an Artisan command. The skeleton’s command listing and help run without an HTTP listener or a database connection.
@@ -20,7 +36,7 @@ On Windows, use `artisan.bat`. The compiled application accepts the same command
 
 Listing and help exit with status 0. Unknown commands and invalid arguments exit with status 1. A `Planned` entry has help and exits with status 1 when invoked. Some retained entries follow Laravel PHP command names. An enabled extension can replace a placeholder or add its own commands to the list.
 
-Commands generated under `app/console/commands` are registered when the application is built. Use `with_commands` and `app/console/commands/mod.rs` for explicit registration. Declare the console routes from `routes/console.rs` through `with_routing` in `bootstrap/app.rs`. A command registered under the same name replaces its planned entry.
+Commands generated under `app/console/commands` are registered when the application is built. Use `with_artisan_commands` and `app/console/commands/mod.rs` for explicit registration. Declare the console routes from `routes/console.rs` through `with_routing` in `bootstrap/app.rs`. A command registered under the same name replaces its planned entry.
 
 In `routes/console.rs`, import `openrust::support::facades::Artisan`. `Artisan::command("inspire", …)` registers the closure with the console bound while `register()` runs and `purpose()` sets the description shown by Artisan help and list. The closure receives the command’s output and returns normally with exit status 0.
 
@@ -404,12 +420,12 @@ The test goes to `tests/feature/console/commands/send_report_test.rs`. Nested co
 
 ## Command Structure {#command-structure}
 
-A command type implements `Command`. Build its definition with `CommandDefinition::from_signature` and `with_description`. Artisan uses that same definition to parse input and show help. The `handle` method can resolve typed dependencies through the application container.
+A command type implements `ArtisanCommand`. Build its definition with `CommandDefinition::from_signature` and `with_description`. Artisan uses that same definition to parse input and show help. The `handle` method can resolve typed dependencies through the application container.
 
 ```rust
 use std::sync::Arc;
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::{container::Container, foundation::Application as _},
     foundation::{Application, configuration::ApplicationBuilder},
     support::{ProviderResult, ServiceProvider, facades::Artisan},
@@ -425,7 +441,7 @@ impl Reporter {
 
 struct SendReport(CommandDefinition);
 
-impl Command for SendReport {
+impl ArtisanCommand for SendReport {
     fn definition(&self) -> &CommandDefinition {
         &self.0
     }
@@ -487,7 +503,7 @@ async fn report_count(count: u32, #[arg(long)] quiet_output: bool, console: &mut
 }
 ```
 
-The build discovers default command files and any extra directories listed in `COMMANDS`. To register a type from another module, bind it in a provider and add `with_command::<Type>()` to the application builder. Multiple calls register multiple types. `with_commands` still accepts an explicit registrar.
+The build discovers default command files and any extra directories listed in `COMMANDS`. To register a type from another module, bind it in a provider and add `with_command::<Type>()` to the application builder. Multiple calls register multiple types. `with_artisan_commands` still accepts an explicit registrar.
 
 Use `with_commands_config` when registration needs application configuration. Its callback receives the Artisan registry and the configuration after providers have run. An application command can replace a package command with the same name. If both builder methods are called, the last registrar wins.
 
@@ -769,7 +785,7 @@ Implement `contracts::console::Isolatable` on a command and register it with `Ar
 ```rust
 use openrust::{
     cache::Ttl,
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::console::Isolatable,
     foundation::Application,
     support::facades::Artisan,
@@ -781,7 +797,7 @@ impl Default for SendReports {
         Self(CommandDefinition::from_signature("reports:isolated {user}").expect("valid signature"))
     }
 }
-impl Command for SendReports {
+impl ArtisanCommand for SendReports {
     fn definition(&self) -> &CommandDefinition { &self.0 }
     fn handle<'a>(&'a self, _app: &'a Application, input: &'a Input, output: &'a mut Output)
         -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
@@ -838,7 +854,7 @@ Implement `PromptsForMissingInput` and retain it with `.prompting()` before regi
 
 ```rust
 use openrust::{
-    console::{Command, CommandDefinition, CommandRegistration, ConsoleError,
+    console::{ArtisanCommand, CommandDefinition, CommandRegistration, ConsoleError,
         ConsoleFuture, Input, MissingInputPrompt, Output},
     contracts::console::PromptsForMissingInput,
     foundation::Application,
@@ -847,7 +863,7 @@ use openrust::{
 use std::collections::BTreeMap;
 
 struct Deliver(CommandDefinition);
-impl Command for Deliver {
+impl ArtisanCommand for Deliver {
     fn definition(&self) -> &CommandDefinition { &self.0 }
     fn handle<'a>(&'a self, _: &'a Application, input: &'a Input,
         output: &'a mut Output) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {

@@ -111,7 +111,8 @@ type OnCatch = for<'a> fn(Value, Option<&'a Batch>, &'a Error) -> BoxFuture<'a, 
 
 #[doc(hidden)]
 pub struct __CallbackRegistration {
-    name: &'static str,
+    pub(super) name: &'static str,
+    pub(super) type_name: fn() -> &'static str,
     then: Option<OnBatch>,
     catch: Option<OnCatch>,
     finally: Option<OnBatch>,
@@ -121,6 +122,7 @@ impl __CallbackRegistration {
     pub const fn new<C: Callback>() -> Self {
         Self {
             name: C::NAME,
+            type_name: std::any::type_name::<C>,
             then: None,
             catch: None,
             finally: None,

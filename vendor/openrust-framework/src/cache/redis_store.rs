@@ -51,12 +51,53 @@ impl RedisStore {
         ttl: Option<NonZeroU64>,
         condition: Option<&str>,
     ) -> CacheResult<bool> {
+        self.write_unit(key, value, ttl, condition, "EX").await
+    }
+
+    fn batch<'a>(
+        &'a self,
+        values: &'a [(String, Value)],
+        amount: NonZeroU64,
+        unit: &'static str,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(async move {
+            if values.is_empty() {
+                return Ok(true);
+            }
+            if self.data.is_cluster() {
+                for (key, value) in values {
+                    if !self.write_unit(key, value, Some(amount), None, unit).await? {
+                        return Ok(false);
+                    }
+                }
+                return Ok(true);
+            }
+            let mut pipeline = ::redis::pipe();
+            pipeline.atomic();
+            for (key, value) in values {
+                pipeline
+                    .cmd("SET")
+                    .arg(self.data.key(&self.key(key)))
+                    .arg(encode(value)?)
+                    .arg(unit)
+                    .arg(amount.get())
+                    .ignore();
+            }
+            self.data.pipeline(&pipeline).await.map_err(backend)?;
+            Ok(true)
+        })
+    }
+
+    async fn write_unit(
+        &self, key: &str, value: &Value, ttl: Option<NonZeroU64>,
+        condition: Option<&str>, unit: &str,
+    ) -> CacheResult<bool> {
         let mut command = ::redis::cmd("SET");
         command
             .arg(self.data.key(&self.key(key)))
             .arg(encode(value)?);
         if let Some(ttl) = ttl {
-            command.arg("EX").arg(ttl.get());
+            command.arg(unit).arg(ttl.get());
         }
         if let Some(condition) = condition {
             command.arg(condition);
@@ -161,36 +202,21 @@ impl Store for RedisStore {
     }
 
     fn put_many<'a>(
-        &'a self,
-        values: &'a [(String, Value)],
-        seconds: NonZeroU64,
+        &'a self, values: &'a [(String, Value)], seconds: NonZeroU64,
     ) -> CacheFuture<'a, CacheResult<bool>> {
-        Box::pin(async move {
-            if values.is_empty() {
-                return Ok(true);
-            }
-            if self.data.is_cluster() {
-                for (key, value) in values {
-                    if !self.write(key, value, Some(seconds), None).await? {
-                        return Ok(false);
-                    }
-                }
-                return Ok(true);
-            }
-            let mut pipeline = ::redis::pipe();
-            pipeline.atomic();
-            for (key, value) in values {
-                pipeline
-                    .cmd("SET")
-                    .arg(self.data.key(&self.key(key)))
-                    .arg(encode(value)?)
-                    .arg("EX")
-                    .arg(seconds.get())
-                    .ignore();
-            }
-            self.data.pipeline(&pipeline).await.map_err(backend)?;
-            Ok(true)
-        })
+        self.batch(values, seconds, "EX")
+    }
+
+    fn put_many_millis<'a>(
+        &'a self, values: &'a [(String, Value)], millis: NonZeroU64,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        self.batch(values, millis, "PX")
+    }
+
+    fn write_millis<'a>(
+        &'a self, key: &'a str, value: &'a Value, millis: NonZeroU64, add: bool,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(self.write_unit(key, value, Some(millis), add.then_some("NX"), "PX"))
     }
 
     fn add<'a>(
@@ -230,12 +256,63 @@ impl Store for RedisStore {
         })
     }
 
+    fn compare_and_swap<'a>(
+        &'a self,
+        key: &'a str,
+        expected: Option<&'a Value>,
+        value: &'a Value,
+        ttl: Duration,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(async move {
+            const SCRIPT: &str = "
+                local current = redis.call('GET', KEYS[1])
+                if ARGV[1] == '0' then
+                    if current then return 0 end
+                elseif current ~= ARGV[2] then return 0 end
+                if ARGV[4] == '0' then
+                    redis.call('DEL', KEYS[1])
+                else
+                    redis.call('SET', KEYS[1], ARGV[3], 'PX', ARGV[4])
+                end
+                return 1";
+            let millis = i64::try_from(ttl.as_nanos().div_ceil(1_000_000))
+                .map_err(|_| CacheError::InvalidValue)?;
+            self.data.query(
+                ::redis::cmd("EVAL")
+                    .arg(SCRIPT)
+                    .arg(1)
+                    .arg(self.data.key(&self.key(key)))
+                    .arg(u8::from(expected.is_some()))
+                    .arg(expected.map(encode).transpose()?.unwrap_or_default())
+                    .arg(encode(value)?)
+                    .arg(millis),
+            ).await.map_err(backend)
+        })
+    }
+
     fn pull<'a>(&'a self, key: &'a str) -> CacheFuture<'a, CacheResult<Option<Value>>> {
         Box::pin(self.read(key, "GETDEL"))
     }
 
     fn forever<'a>(&'a self, key: &'a str, value: &'a Value) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(self.write(key, value, None, None))
+    }
+
+    fn touch_millis<'a>(
+        &'a self,
+        key: &'a str,
+        millis: NonZeroU64,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(async move {
+            self.data
+                .query(
+                    ::redis::cmd("PEXPIRE")
+                        .arg(self.data.key(&self.key(key)))
+                        .arg(millis.get()),
+                )
+                .await
+                .map_err(backend)
+        })
     }
 
     fn touch<'a>(
@@ -261,6 +338,32 @@ impl Store for RedisStore {
                 .query(::redis::cmd("DEL").arg(self.data.key(&self.key(key))))
                 .await
                 .map_err(backend)
+        })
+    }
+
+    fn adjust_counter<'a>(
+        &'a self,
+        key: &'a str,
+        amount: i64,
+        create_ms: Option<std::num::NonZeroU64>,
+    ) -> CacheFuture<'a, CacheResult<Option<i64>>> {
+        Box::pin(async move {
+            // 使用字符串返回结果，避免 Lua 数值丢失 64 位整数精度。
+            let value: Option<String> = self.data.query(
+                ::redis::cmd("EVAL")
+                    .arg("if redis.call('EXISTS',KEYS[1]) == 0 then
+                            if ARGV[2] == '0' then return false end
+                            redis.call('SET',KEYS[1],ARGV[1],'PX',ARGV[2])
+                          else
+                            redis.call('INCRBY',KEYS[1],ARGV[1])
+                          end
+                          return redis.call('GET',KEYS[1])")
+                    .arg(1)
+                    .arg(self.data.key(&self.key(key)))
+                    .arg(amount)
+                    .arg(create_ms.map_or(0, std::num::NonZeroU64::get)),
+            ).await.map_err(backend)?;
+            value.map(|n| n.parse().map_err(|_| CacheError::InvalidValue)).transpose()
         })
     }
 

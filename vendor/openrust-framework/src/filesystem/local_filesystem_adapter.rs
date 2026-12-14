@@ -17,6 +17,7 @@ use super::{
 
 /// Performs confined local operations relative to the disk root.
 pub struct LocalFilesystemAdapter {
+    pub(super) temporary: Option<std::sync::Arc<tempfile::TempDir>>,
     root: PathBuf,
     visibility: Visibility,
     directory_visibility: Visibility,
@@ -31,6 +32,7 @@ impl LocalFilesystemAdapter {
         permissions: LocalPermissions,
     ) -> Self {
         Self {
+            temporary: None,
             root,
             visibility,
             directory_visibility,
@@ -85,6 +87,20 @@ impl LocalFilesystemAdapter {
             operation(open_regular(&dir, &name)?)
         })
         .await
+    }
+
+    pub(super) async fn rename(&self, from: PathBuf, to: PathBuf) -> FilesystemResult<bool> {
+        let disk = self.clone_for_task();
+        blocking(move || {
+            let (source, name) = disk.resolve(&from, false)?;
+            drop(open_regular(&source, &name)?);
+            let (parent, destination) = disk.resolve(&to, true)?;
+            match source.rename(&name, &parent, &destination) {
+                Ok(()) => Ok(true),
+                Err(error) if error.kind() == io::ErrorKind::CrossesDevices => Ok(false),
+                Err(error) => Err(error),
+            }
+        }).await
     }
 
     pub(super) async fn read(&self, path: PathBuf) -> FilesystemResult<tokio::fs::File> {
@@ -193,23 +209,41 @@ impl LocalFilesystemAdapter {
         }
     }
 
-    pub(super) async fn list(
+    pub(super) fn entries(
         &self,
         path: String,
         recursive: bool,
         directories: bool,
-    ) -> FilesystemResult<Vec<String>> {
+    ) -> crate::stream::BoxStream<'static, FilesystemResult<String>> {
         let disk = self.clone_for_task();
-        blocking(move || {
-            let directory = match disk.open_directory(Path::new(&path), false) {
+        Box::pin(async_stream::try_stream! {
+            let (tx, mut rx) = tokio::sync::mpsc::channel(32);
+            let task = tokio::task::spawn_blocking(move || disk.walk(path, recursive, directories, tx));
+            while let Some(entry) = rx.recv().await {
+                yield entry;
+            }
+            task.await.map_err(|error| FilesystemError::Backend { source: Box::new(error) })??;
+        })
+    }
+
+    fn walk(
+        &self,
+        path: String,
+        recursive: bool,
+        directories: bool,
+        tx: tokio::sync::mpsc::Sender<String>,
+    ) -> io::Result<()> {
+            let directory = match self.open_directory(Path::new(&path), false) {
                 Ok(directory) => directory,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
                 Err(error) => return Err(error),
             };
-            let mut found = Vec::new();
             let entries = directory.entries()?;
             let mut stack = vec![(path, directory, entries)];
             while let Some((prefix, parent, entries)) = stack.last_mut() {
+                if tx.is_closed() {
+                    break;
+                }
                 let Some(entry) = entries.next() else {
                     stack.pop();
                     continue;
@@ -236,20 +270,29 @@ impl LocalFilesystemAdapter {
 
                 if let Some(child) = child {
                     let entries = child.entries()?;
-                    if directories {
-                        found.push(relative.clone());
+                    if directories && tx.blocking_send(relative.clone()).is_err() {
+                        break;
                     }
                     stack.push((relative, child, entries));
-                } else if kind.is_dir() == directories {
-                    found.push(relative);
+                } else if kind.is_dir() == directories && tx.blocking_send(relative).is_err() {
+                    break;
                 }
             }
-            if !directories {
-                found.sort_unstable();
-            }
-            Ok(found)
-        })
-        .await
+            Ok(())
+    }
+
+    pub(super) async fn list(
+        &self,
+        path: String,
+        recursive: bool,
+        directories: bool,
+    ) -> FilesystemResult<Vec<String>> {
+        use crate::stream::TryStreamExt as _;
+        let mut found: Vec<_> = self.entries(path, recursive, directories).try_collect().await?;
+        if !directories {
+            found.sort_unstable();
+        }
+        Ok(found)
     }
 
     pub(super) async fn make_directory(&self, path: PathBuf) -> FilesystemResult<()> {
@@ -311,12 +354,13 @@ impl LocalFilesystemAdapter {
     }
 
     fn clone_for_task(&self) -> Self {
-        Self::new(
-            self.root.clone(),
-            self.visibility,
-            self.directory_visibility,
-            self.permissions,
-        )
+        Self {
+            temporary: self.temporary.clone(),
+            root: self.root.clone(),
+            visibility: self.visibility,
+            directory_visibility: self.directory_visibility,
+            permissions: self.permissions,
+        }
     }
 }
 

@@ -14,7 +14,7 @@ use std::{
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
     config::{ConfigError, Environment, Repository},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::{
         container::Container as _,
         database::LostConnectionDetector as _,
@@ -2548,7 +2548,7 @@ async fn postgres_transaction_cursor_runs_through_http_and_artisan() {
     let root = Root::new();
     let mut app = Application::configure(root.0.clone())
         .with_config(config)
-        .with_commands(commands)
+        .with_artisan_commands(commands)
         .with_routing(Routing::new(routes))
         .create()
         .unwrap();
@@ -2605,7 +2605,7 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
     if let Some(root) = std::env::var_os(CHILD) {
         let mut app = Application::configure(PathBuf::from(&root))
             .with_config(config)
-            .with_commands(commands)
+            .with_artisan_commands(commands)
             .create()
             .unwrap();
         app.boot().await.unwrap();
@@ -2624,7 +2624,7 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
         );
         let app = Application::configure(PathBuf::from(&root))
             .with_config(config)
-            .with_commands(commands)
+            .with_artisan_commands(commands)
             .create()
             .unwrap();
         assert_eq!(
@@ -2634,7 +2634,7 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
             0
         );
         let mut app = Application::configure(root.into())
-            .with_commands(commands)
+            .with_artisan_commands(commands)
             .create()
             .unwrap();
         app.boot().await.unwrap();

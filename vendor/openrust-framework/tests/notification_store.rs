@@ -1,6 +1,6 @@
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::http::Kernel as _,
     database::Db,
     foundation::{Application, configuration::Routing, http::Kernel},

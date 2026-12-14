@@ -11,7 +11,7 @@ pub fn create_application() -> Result<Application, Box<dyn Error + Send + Sync>>
     let base_path = Application::infer_base_path(
         (!cfg!(feature = "standalone")).then_some(env!("CARGO_MANIFEST_DIR")),
     )?;
-    configure(base_path).create().map_err(Into::into)
+    configure(base_path).try_create().map_err(Into::into)
 }
 
 pub(crate) fn configure(base_path: PathBuf) -> ApplicationBuilder {
@@ -25,7 +25,7 @@ pub(crate) fn configure(base_path: PathBuf) -> ApplicationBuilder {
         .with_migrations(database::migrations::entries())
         .with_schema(openrust::database::schema!("database/schema"))
         .with_seeders(database::seeders::entries())
-        .with_commands(commands::register)
+        .with_artisan_commands(commands::register)
         .with_routing_config(|#[allow(unused_variables)] config| {
             let routing = Routing::default()
                 .api(routes::api::register)

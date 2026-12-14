@@ -10,7 +10,7 @@ use std::{
 
 use openrust::{
     config::{ConfigError, Environment},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::http::Kernel as _,
     database::{
         Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db, Json, Value, Values,
@@ -497,7 +497,7 @@ async fn postgres_model_write_values_through_artisan() {
         store_config(root.path(), json!({"url":url,"max_connections":2}));
         let mut app = Application::configure(root.path().to_path_buf())
             .with_config(config)
-            .with_commands(|artisan| {
+            .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(Probe(CommandDefinition::new(clap::Command::new(
                     "db:update-model-values",
                 )))))

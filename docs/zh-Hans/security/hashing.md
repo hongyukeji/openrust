@@ -1,5 +1,7 @@
 # 哈希
 
+`hash::valid_rounds` 接受 4 至 31 的 bcrypt 轮数。`hashing.bcrypt.rounds` 超出范围时，启动返回 `StartupError::Hashing`。运行时的执行预算可以限制更低的轮数上限。
+
 ## 简介
 
 `Hash` 门面生成和校验密码哈希，支持 bcrypt、Argon2i 和 Argon2id。密码输入为字节字符串。bcrypt 沿用 PHP 的 72 字节行为。设置 `BCRYPT_LIMIT=72` 可在生成新哈希时拒绝更长的输入。

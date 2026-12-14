@@ -10,7 +10,7 @@ use std::{
 
 use openrust::{
     config::{ConfigError, Environment},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::http::Kernel as _,
     database::{
         Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db, QueryDecode, Value, Values,
@@ -10938,7 +10938,7 @@ async fn postgres_typed_eager_through_artisan() {
         store_configuration(root.path(), json!({"url":url,"max_connections":2}));
         let mut app = Application::configure(root.path().into())
             .with_config(configuration)
-            .with_commands(|artisan| {
+            .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(Probe(CommandDefinition::new(clap::Command::new(
                     "db:typed-eager",
                 )))))

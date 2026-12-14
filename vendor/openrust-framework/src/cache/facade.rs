@@ -124,6 +124,10 @@ impl Cache {
         Self::get_facade_root()?.memo(name)
     }
 
+    pub async fn tags_async(names: &[&str]) -> CacheResult<TaggedCache> {
+        Self::store(None)?.tags_async(names).await
+    }
+
     pub fn tags(names: &[&str]) -> CacheResult<TaggedCache> {
         Self::store(None)?.tags(names)
     }

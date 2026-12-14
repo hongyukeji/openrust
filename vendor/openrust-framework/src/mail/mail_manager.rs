@@ -32,7 +32,7 @@ use super::{
 
 type ResolvedTransport = (Arc<dyn Transport>, Option<Arc<ArrayTransport>>);
 
-type TransportCreator = dyn Fn(&serde_json::Value) -> MailResult<Arc<dyn Transport>> + Send + Sync;
+type TransportCreator = dyn Fn(&str, &serde_json::Value) -> MailResult<Arc<dyn Transport>> + Send + Sync;
 
 /// Resolves application-local mailers by name.
 pub struct MailManager {
@@ -40,6 +40,7 @@ pub struct MailManager {
     config: Arc<dyn Repository>,
     owner: Weak<Container>,
     mailers: Mutex<HashMap<String, Arc<Mailer>>>,
+    named_transports: Mutex<HashMap<String, Arc<dyn Transport>>>,
     fake: FakeState,
     creators: Mutex<HashMap<String, Arc<TransportCreator>>>,
     customizers: Arc<MessageCustomizers>,
@@ -106,6 +107,7 @@ impl MailManager {
             config,
             owner,
             mailers: Mutex::default(),
+            named_transports: Mutex::default(),
             fake: FakeState::default(),
             creators: Mutex::default(),
             customizers: Arc::default(),
@@ -128,10 +130,74 @@ impl MailManager {
         name: impl Into<String>,
         creator: impl Fn(&serde_json::Value) -> MailResult<Arc<dyn Transport>> + Send + Sync + 'static,
     ) {
+        self.extend_named(name.into(), move |_, config| creator(config));
+    }
+
+    pub(super) fn extend_named(
+        &self,
+        name: String,
+        creator: impl Fn(&str, &serde_json::Value) -> MailResult<Arc<dyn Transport>> + Send + Sync + 'static,
+    ) {
         self.creators
             .lock()
             .expect("mail transport factories lock poisoned")
-            .insert(name.into(), Arc::new(creator));
+            .insert(name.to_ascii_lowercase(), Arc::new(creator));
+    }
+
+    fn setting(&self, key: &str) -> Result<Option<String>, String> {
+        match self.config.get(key) {
+            None | Some(serde_json::Value::Null) => Ok(None),
+            Some(serde_json::Value::String(value)) if !value.trim().is_empty() => Ok(Some(value)),
+            _ => Err(format!("{key} 必须是非空字符串")),
+        }
+    }
+
+    pub(crate) fn validate_drivers(&self, queues: &crate::queue::QueueManager) -> Result<(), String> {
+        let default = self.setting("mail.default")?.unwrap_or_else(|| "log".into());
+        let settings = self.config.get("mail.mailers").unwrap_or_else(|| serde_json::json!({}));
+        let mailers = settings.as_object().ok_or("mail.mailers 必须为邮件器配置映射")?;
+        if default != "log" && !mailers.contains_key(&default) {
+            return Err(format!("默认邮件器 `{default}` 未定义"));
+        }
+        let mut links = HashMap::new();
+        for (name, mailer) in mailers {
+            let kind = mailer["transport"].as_str()
+                .ok_or_else(|| format!("邮件器 `{name}` 缺少传输类型"))?;
+            if self.creators.lock().expect("mail transport factories lock poisoned")
+                .contains_key(&kind.to_ascii_lowercase())
+            {
+                continue;
+            }
+            match kind {
+                "smtp" | "log" | "array" | "sendmail" | "ses" | "ses-v2" | "cloudflare"
+                | "mailgun" | "postmark" | "resend" => {}
+                "failover" | "roundrobin" => {
+                    let children = mailer["mailers"].as_array().filter(|items| !items.is_empty())
+                        .ok_or_else(|| format!("组合邮件器 `{name}` 需要非空邮件器列表"))?;
+                    let mut targets = Vec::new();
+                    for child in children {
+                        let target = child.as_str().filter(|s| !s.is_empty())
+                            .ok_or_else(|| format!("组合邮件器 `{name}` 的目标名称无效"))?;
+                        if target != "log" && !mailers.contains_key(target) {
+                            return Err(format!("邮件器 `{name}` 引用了未定义的邮件器 `{target}`"));
+                        }
+                        targets.push(target);
+                    }
+                    links.insert(name.as_str(), targets);
+                }
+                _ => return Err(format!("邮件器 `{name}` 使用了未注册的传输 `{kind}`")),
+            }
+        }
+        if let Some(name) = crate::config::dependency_cycle(&links) {
+            return Err(format!("组合邮件器 `{name}` 存在循环引用"));
+        }
+        self.setting("mail.queue")?;
+        if let Some(connection) = self.setting("mail.queue_connection")?
+            && connection != "sync" && !queues.connection_names().contains(&connection)
+        {
+            return Err(format!("邮件队列连接 `{connection}` 未定义"));
+        }
+        Ok(())
     }
 
     fn global_address(&self, key: &str) -> Option<Address> {
@@ -176,6 +242,8 @@ impl MailManager {
             .make::<view::Factory>()
             .map_err(super::composition)?;
         let mailer = Arc::new(Mailer {
+            queue_connection: self.setting("mail.queue_connection").map_err(super::transport)?,
+            queue: self.setting("mail.queue").map_err(super::transport)?,
             name: name.into(),
             from,
             defaults: Mutex::new(super::address_defaults::Defaults {
@@ -238,11 +306,19 @@ impl MailManager {
             self.creators
                 .lock()
                 .expect("mail transport factories lock poisoned")
-                .get(kind)
+                .get(&kind.to_ascii_lowercase())
                 .cloned()
         });
         if let Some(creator) = creator {
-            return Ok((creator(&config)?, None));
+            if let Some(existing) = self.named_transports.lock()
+                .expect("邮件传输缓存锁已损坏").get(name).cloned()
+            {
+                return Ok((existing, None));
+            }
+            let transport = creator(name, &config)?;
+            let mut transports = self.named_transports.lock().expect("邮件传输缓存锁已损坏");
+            let shared = transports.entry(name.to_owned()).or_insert(transport);
+            return Ok((shared.clone(), None));
         }
         let mut captured = None;
         let transport: Arc<dyn Transport> = match kind {
@@ -449,10 +525,12 @@ impl MailManager {
     /// 清除所有已解析邮件实例，下一次访问按配置重新解析。
     pub fn forget_mailers(&self) -> &Self {
         self.mailers.lock().expect("邮件实例缓存锁已损坏").clear();
+        self.named_transports.lock().expect("邮件传输缓存锁已损坏").clear();
         self
     }
 
     pub fn purge(&self, name: &str) {
+        self.named_transports.lock().expect("邮件传输缓存锁已损坏").remove(name);
         self.mailers
             .lock()
             .expect("mail manager lock poisoned")

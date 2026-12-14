@@ -46,7 +46,7 @@ mod workflow;
 /// 声明由应用启动过程发现的 Artisan 命令函数。
 #[proc_macro_attribute]
 pub fn command(args: TokenStream, input: TokenStream) -> TokenStream {
-    command::expand(args.into(), parse_macro_input!(input as syn::ItemFn))
+    command::expand(args.into(), parse_macro_input!(input as syn::Item))
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

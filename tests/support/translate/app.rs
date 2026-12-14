@@ -9,7 +9,7 @@ mod packages;
 
 use openrust::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
     },
     contracts::{
@@ -319,7 +319,7 @@ async fn main() -> ExitCode {
             })
             .with_packages(packages::manifest())
             .with_providers(vec![Box::new(ConsumerProvider)])
-            .with_commands(commands)
+            .with_artisan_commands(commands)
             .with_migrations(migrations::entries())
             .with_routing(
                 Routing::default()

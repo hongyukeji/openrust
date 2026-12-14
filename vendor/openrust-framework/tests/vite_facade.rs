@@ -312,7 +312,7 @@ fn failure(
     })
 }
 struct ViteCommand(openrust::console::CommandDefinition);
-impl openrust::console::Command for ViteCommand {
+impl openrust::console::ArtisanCommand for ViteCommand {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }
@@ -358,7 +358,7 @@ async fn actual_http_artisan_and_blade_helpers_share_public_vite_but_keep_lifecy
             )]
             .into())
         })
-        .with_commands(|artisan| {
+        .with_artisan_commands(|artisan| {
             artisan.add_command(Box::new(ViteCommand(
                 openrust::console::CommandDefinition::new(clap::Command::new("vite:probe")),
             )))

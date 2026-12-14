@@ -11,7 +11,7 @@ use crate::{
         events::{CacheCleared, CacheClearing},
     },
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
     },
     contracts::{
@@ -23,6 +23,33 @@ use crate::{
     events::{Dispatcher, EventContext},
     foundation::Application,
 };
+
+struct PruneCommand(CommandDefinition);
+
+impl Command for PruneCommand {
+    fn definition(&self) -> &CommandDefinition {
+        &self.0
+    }
+
+    fn handle<'a>(
+        &'a self,
+        _: &'a Application,
+        input: &'a Input,
+        output: &'a mut Output,
+    ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
+        Box::pin(async move {
+            let name = input.matches().get_one::<String>("store").map(String::as_str);
+            let store = Cache::store(name).map_err(console_error)?;
+            let name = store.get_name().or(name).unwrap_or("default");
+            if store.prune().await.map_err(console_error)? {
+                output.info(&format!("已清理缓存存储 `{name}` 中的过期记录和锁。"));
+            } else {
+                output.info(&format!("缓存存储 `{name}` 不支持主动清理过期记录。"));
+            }
+            Ok(0)
+        })
+    }
+}
 
 struct CacheCommand {
     definition: CommandDefinition,
@@ -82,7 +109,7 @@ impl Command for CacheCommand {
             } else if tags.is_empty() {
                 store.flush().await
             } else {
-                store.tags(&tags).map_err(console_error)?.flush().await
+                store.tags_async(&tags).await.map_err(console_error)?.flush().await
             }
             .map_err(console_error)?;
             if cleared {
@@ -129,6 +156,10 @@ fn console_error(error: impl std::fmt::Display) -> ConsoleError {
 }
 
 pub(crate) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
+    let prune = clap::Command::new("cache:prune")
+        .about("清理过期缓存和锁")
+        .arg(Arg::new("store"));
+    artisan.add_command(Box::new(PruneCommand(CommandDefinition::new(prune))))?;
     prune_stale_tags_command::register(artisan)?;
     table_command::register(artisan)?;
     for (name, about, forget) in [

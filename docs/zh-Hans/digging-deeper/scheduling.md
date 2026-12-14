@@ -1,5 +1,7 @@
 # 任务调度
 
+安装进程内周期任务前，可调用 `task::Ticks::validate()` 检查本组任务的间隔是否为零、抖动是否达到或超过间隔、名称是否为空或重复。应用启动时还会检查跨组重名和注入的服务。
+
 ## 定义调度
 
 在 `routes/console.rs` 等参与编译的应用模块中，用 `#[schedule::tasks]` 定义调度任务。应用骨架会自动发现这些函数。定义需要读取已装配的应用配置时，将 `&dyn openrust::contracts::config::Repository` 作为第二个参数。
@@ -186,7 +188,7 @@ use openrust::{support::facades::Schedule, testing::TestApp};
 #[tokio::test]
 async fn runs_a_task_with_a_frozen_clock() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut app = TestApp::create(|builder| {
-        builder.with_commands(|_| Schedule::configure(|schedule| {
+        builder.with_artisan_commands(|_| Schedule::configure(|schedule| {
             schedule.do_not_allow_pausing();
             schedule.call_with_output(|_, output| Box::pin(async move {
                 output.stdout.push_str("scheduled task ran\n");

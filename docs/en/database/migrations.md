@@ -1,5 +1,7 @@
 # Migrations
 
+Combine compiled groups with `openrust::db::Migrations::default()` and `migrations.add(entries())`. Pass the result to `with_migrations` or call `registrar.migrations().add(entries())` from a package. These groups share a single namespace: migration file names without extensions must be unique across directories.
+
 ## Generating Migrations
 
 Use `make:migration` to create a timestamped Rust source file in `database/migrations`. Use `--create=flights` or `--table=flights` to select the stub explicitly.
@@ -19,6 +21,8 @@ openrust::database::migrations!(pub(crate) fn entries = "database/migrations");
 ```
 
 Paths are relative to the Cargo manifest. The macro returns compiled entries for `with_migrations` in `bootstrap/app.rs`. Use the `YYYY_MM_DD_HHMMSS_name.rs` filename format and expose a `Definition` implementing `Migration`. The filename determines the ledger name, and `--path` selects from the compiled entries. Rebuild after running `make:migration`. For a custom directory, declare another function and track that directory in `build.rs` with `cargo:rerun-if-changed` so Cargo rebuilds after files are added or removed.
+
+Repeated `with_migrations` calls append groups. If two application migrations have the same filename stem, even in different directories, `try_create()` returns `StartupError::Migrations` listing all duplicate names. `create()` still returns a `Result`. Provider and route checks run during asynchronous `boot()`.
 
 ### Squashing Migrations {#squashing-migrations}
 

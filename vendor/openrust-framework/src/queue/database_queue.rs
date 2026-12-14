@@ -272,17 +272,27 @@ impl Contract for DatabaseQueue {
             let queue = queue_name(queue, &self.queue)?;
             let clock = self.clock();
             let table = self.table_sql()?;
+            let pending = format!(
+                "((reserved_at is null and available_at <= {clock}) or reserved_at <= {clock} - ?)"
+            );
             let sql = format!(
                 "select count(*) as total_count,
-                 count(case when reserved_at is null and available_at <= {clock} then 1 end) as pending_count,
+                 count(case when {pending} then 1 end) as pending_count,
                  count(case when reserved_at is null and available_at > {clock} then 1 end) as delayed_count,
-                 count(reserved_at) as reserved_count,
-                 min(case when reserved_at is null and available_at <= {clock} then available_at end) as oldest_pending
+                 count(case when reserved_at > {clock} - ? then 1 end) as reserved_count,
+                 (select created_at from {table} where queue = ? and {pending} order by id limit 1) as oldest_pending
                  from {table} where queue = ?"
             );
+            let bindings = [
+                self.retry_after.into(),
+                self.retry_after.into(),
+                queue.into(),
+                self.retry_after.into(),
+                queue.into(),
+            ];
             let rows = self
                 .connection
-                .select_from_write_connection(&sql, &[queue.into()])
+                .select_from_write_connection(&sql, &bindings)
                 .await
                 .map_err(backend)?;
             let row = rows.first().ok_or(QueueError::InvalidPayload)?;
@@ -297,6 +307,39 @@ impl Contract for DatabaseQueue {
                 reserved: Some(number(field(row, "reserved_count")?)?),
                 oldest_pending,
             })
+        })
+    }
+
+    fn bulk<'a>(
+        &'a self,
+        queue: &'a str,
+        jobs: &'a [Payload],
+    ) -> QueueFuture<'a, QueueResult<()>> {
+        Box::pin(async move {
+            let queue = queue_name(Some(queue), &self.queue)?;
+            // 监听器需要每行生成的实际主键。
+            if self.registry.manager()?.observes_worker_event(JobQueued::NAME)? {
+                for job in jobs {
+                    self.push(job, Some(queue)).await?;
+                }
+                return Ok(());
+            }
+            let table = self.table_sql()?;
+            let clock = self.clock();
+            let row = format!("(?, ?, 0, null, {clock}, {clock})");
+            for chunk in jobs.chunks(400) {
+                let values = vec![row.as_str(); chunk.len()].join(", ");
+                let sql = format!(
+                    "insert into {table} (queue, payload, attempts, reserved_at, available_at, created_at) values {values}"
+                );
+                let mut bindings = Vec::<Value>::with_capacity(chunk.len() * 2);
+                for payload in chunk {
+                    bindings.push(queue.into());
+                    bindings.push(payload.for_dispatch().encode()?.into());
+                }
+                self.connection.statement(&sql, &bindings).await.map_err(backend)?;
+            }
+            Ok(())
         })
     }
 

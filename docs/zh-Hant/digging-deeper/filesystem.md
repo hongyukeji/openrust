@@ -1,5 +1,90 @@
 # 檔案儲存
 
+`storage::get` 和 `storage::json` 從預設磁碟讀取最多 8 MiB。用 `get_with_limit` 指定位元組上限。檔案不存在時回傳 `storage::NotFound`，讀取超限時回傳 `storage::TooLarge`。
+
+```rust
+use openrust::storage;
+
+let disk = storage::disk("local")?;
+disk.put("reports/state.json", r#"{"ready":true}"#).await?;
+let state = disk.json::<serde_json::Value>("reports/state.json").await?;
+```
+
+`storage::manager()` 取得應用程式儲存管理器。`storage::build` 按需建立本機磁碟或 S3 磁碟，不註冊磁碟名稱，也不取代預設磁碟。本機相對根目錄以應用程式根目錄為起點。按需建立的本機磁碟暫不支援 HTTP 掛載。
+
+```rust
+use openrust::{config::filesystems::LocalDisk, storage};
+
+let exports = storage::build(LocalDisk::new("storage/app/exports"))?;
+exports.put("summary.txt", "ready").await?;
+```
+
+`ManagedCloudDisk::new(bucket, endpoint, access_key, secret_key)` 預設建立私有儲存桶設定，簽章區域為 `auto`。私有檔案使用臨時網址，僅公開儲存桶設定 `.public_url(base)`。`MANAGED_CLOUD_DISK_CONFIG` 現使用 `managed_cloud` 驅動程式，升級後需重建設定快取。
+
+遷移時，`storage::build(ReadThroughDisk::new("s3", "local"))` 僅在 `s3` 缺少檔案時讀取 `local`，並預設嘗試回填 `s3`。使用 `without_promotion()` 停用回填，或用 `throw_on_promotion_failure()` 讓回填失敗時讀取也失敗。寫入和列舉只使用主磁碟，刪除時先刪備用磁碟副本。
+
+```rust
+use openrust::{config::filesystems::ReadThroughDisk, storage};
+
+let uploads = storage::build(ReadThroughDisk::new("s3", "local"))?;
+let bytes = uploads.get("avatars/user.png").await?;
+```
+
+在應用程式首次解析磁碟前安裝所有模擬磁碟。每個模擬磁碟使用獨立的暫存目錄。未掛載的模擬磁碟產生不含簽章的應用程式網址，包括臨時網址。
+
+```rust
+use openrust::storage;
+
+let public = storage::fake("public")?;
+public.assert_missing("reports/status.txt").await;
+storage::disk("public")?.put("reports/status.txt", "ready").await?;
+public.assert_exists("reports/status.txt").await;
+public.assert_contents("reports/status.txt", "ready").await;
+```
+
+自訂驅動程式需提供 `size` 才能使用型別化串流讀取和分段下載。媒體類型和修改時間可選。無法定位的串流會讀取並捨棄請求範圍之前的位元組。
+
+具名本機磁碟可用 `mount("/reports")` 註冊 HTTP 存取。加上 `public()` 可允許未簽章下載。私有下載和所有上傳均需要對應操作的簽章 URL。父掛載不能為更具體的子掛載下的檔案產生 URL。
+
+應用程式路由優先於明確設定的磁碟掛載，方法不符時也由應用程式路由回傳錯誤。多個掛載符合時使用最長前綴。簽章連結必須包含唯一的 Unix 秒數 `expires`，到期當秒仍有效。無效或過期的連結回傳 404。
+
+`Filesystems::from_env` 讀取 `FILESYSTEM_DISK` 和 AWS 設定。使用 `add_disk` 新增或替換具名磁碟。`MANAGED_CLOUD_DISK_CONFIG` 接受 S3 相容儲存貯體的 JSON 陣列。每項必填 `disk`、`bucket`、`endpoint`、`access_key_id` 和 `access_key_secret`，可選 `region`、`url` 和 `is_default`。最後一個標記為預設的磁碟會覆寫 `FILESYSTEM_DISK`。
+
+`read_stream` 從同一檔案控制代碼或同一次 S3 回應取得中繼資料和位元組串流。只查詢檔案資訊時使用 `metadata`，無須下載內容。目前自訂磁碟介面卡開啟串流時不提供長度，因此 `read_stream` 回傳不支援操作的錯誤。
+
+```rust
+use openrust::storage;
+
+let file = storage::read_stream("reports/state.json").await?;
+storage::write_stream("archive/state.json", file.stream).await?;
+```
+
+處理器回傳 `storage::download` 讓瀏覽器下載附件，或回傳 `storage::response` 內嵌顯示檔案。HTTP 核心在處理器回傳後開啟檔案，檔案不存在時回傳 404。HEAD 只回傳中繼資料。GET 請求的單段位元組範圍可滿足時回傳 206，無法滿足時回傳 416。帶 `If-Range` 的請求回傳完整內容。
+
+本機檔案直接定位到要求的位元組位置。S3 範圍讀取使用 HEAD 回傳的 ETag 作為 `If-Match` 條件。物件發生變更，或回傳的範圍、長度與要求不符時，讀取失敗。
+
+```rust
+use openrust::storage::{self, FileResponse};
+
+pub async fn report() -> openrust::Result<FileResponse> {
+    Ok(storage::download("reports/state.json")?.name("state.json").content_type("application/json"))
+}
+```
+
+同一磁碟使用 `copy` 和 `move_to`。跨磁碟時 `copy_to_disk` 和 `move_to_disk` 保留原路徑，帶 `_as` 的方法可以指定新路徑。串流移動只在目標寫入成功後刪除來源檔案。若刪除失敗，兩份檔案可能同時保留。
+
+```rust
+let local = openrust::storage::disk("local")?;
+let remote = openrust::storage::disk("s3")?;
+local.copy_to_disk_as(&remote, "reports/state.json", "archive/state.json").await?;
+```
+
+`put_file` 產生隨機檔名並保留辨識出的副檔名，`put_file_as` 接受指定的相對檔名。兩者都回傳儲存路徑。公開檔案使用 `url`，臨時簽章下載使用 `temporary_url`。直接上傳時，依 `temporary_upload_url` 回傳的 `url`、`method` 和 `headers` 傳送檔案內容，不要更動簽章標頭。
+
+`storage` 依走訪順序回傳本機項目，分頁讀取 S3 項目，不保證排序。S3 使用結尾帶 `/` 的物件標記目錄。刪除 `reports` 目錄只刪除 `reports/` 前綴下的物件，不刪除同名檔案 `reports` 或 `reports-old/` 下的物件。
+
+使用相對路徑。框架會合併重複的分隔符號並忽略 `.`，遇到 `..`、絕對路徑或保留的暫存檔名時回傳 `storage::InvalidPath`。向 `files` 或 `directories` 傳入 `""` 可列出根目錄，遞迴列舉用 `all_files` 或 `all_directories`。清單錯誤透過串流回傳。`delete_directory` 不允許刪除根目錄。
+
 ## 設定
 
 用 `FILESYSTEM_DISK` 設定預設磁碟，在 `config/filesystems.rs` 設定具名磁碟。`local` 與 `public` 都使用本機驅動程式，各有獨立根目錄。磁碟管理器在目前應用程式內解析並快取具名磁碟。
@@ -160,7 +245,7 @@ fn permissions() -> FilesystemResult<LocalPermissions> {
 
 ## 暫存檔案 URL
 
-使用 `disk.temporary_url(path, expiration).await?` 產生下載連結，或使用 `disk.temporary_upload_url(path, expiration).await?` 產生上傳連結。上傳時向傳回的 `url` 發出請求，並附上傳回的 `headers`。本機磁碟須在磁碟設定中啟用 `serve`，路由使用該磁碟 `url` 的路徑，省略時使用 `/storage`。本機上傳連結接收 PUT。S3 配接器依設定的儲存貯體端點簽名，用戶端必須能存取該端點。
+預設私有磁碟掛載於 `/storage/private/local`，公開磁碟掛載於 `/storage`。設定 `FILESYSTEM_PUBLIC_URL` 時，沿用指定靜態位址或 CDN，不再註冊預設公開掛載。掛載臨時連結對絕對位址、到期時間和操作簽章。切換掛載後須重新產生舊連結。上傳使用 PUT 並帶上回傳的標頭。只設定 `serve` 的磁碟仍使用相對簽章。S3 用戶端須能存取簽章端點。
 
 匯入 `openrust::time::ToSpan` 後可傳入 `5.minutes()` 等相對時間區間，也可以傳入絕對 `Timestamp`、`Moment` 或 `SystemTime`。
 

@@ -287,7 +287,7 @@ fn conditional_failure(
     })
 }
 struct ConditionCommand(openrust::console::CommandDefinition);
-impl openrust::console::Command for ConditionCommand {
+impl openrust::console::ArtisanCommand for ConditionCommand {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }
@@ -317,7 +317,7 @@ impl openrust::console::Command for ConditionCommand {
 async fn actual_http_and_artisan_execute_or_skip_file_operations_and_report_selected_failures() {
     use openrust::{foundation::configuration::Routing, support::facades::Route};
     let mut app = TestApp::create(|b| {
-        b.with_commands(|artisan| {
+        b.with_artisan_commands(|artisan| {
             artisan.add_command(Box::new(ConditionCommand(
                 openrust::console::CommandDefinition::new(clap::Command::new("file:conditional")),
             )))

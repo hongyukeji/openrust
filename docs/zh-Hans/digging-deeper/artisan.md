@@ -1,5 +1,21 @@
 # Artisan 命令行
 
+手写 Clap 命令实现 `console::Command`，提供 `async fn handle(self, console: &mut Console<'_>) -> openrust::Result<u8>`，用 `Commands::add` 注册。原来提供 `definition` 并借用 `self` 的动态命令请改为导入 `console::ArtisanCommand`。
+
+在应用作用域内，`console::commands().get_bin_name()` 在命令外返回 `app`，普通命令执行时返回 `artisan`，单命令工具执行时返回配置的程序名。结构体命令可返回 `()`、`u8`、`openrust::Result<()>` 或 `openrust::Result<u8>`。`CommandResult` 将成功的空返回值转为零，保留显式退出码和错误。
+
+在应用作用域内，`openrust::console::commands()` 返回独立的 Clap 定义副本。Artisan 初始化前可查看内置命令和静态声明，初始化后还可查看动态注册的命令。调用 `find_subcommand("route:list")` 即可查询命令，不会执行它。
+
+使用 `builder.with_commands(|commands, _config| { commands.add::<Inspire>(); })` 在 Provider 注册后声明类型化命令。多个回调按顺序执行，读取最终配置。依赖 Artisan 运行时注册表的单参数回调请从 `with_commands(register)` 迁到 `with_artisan_commands(register)`，执行时点仍是 Artisan 初始化。
+
+结构体命令派生 `clap::Parser`，在固有 `impl` 上标注 `#[openrust::console::command]`，并定义 `async fn handle(self)`。使用 `builder.with_services(|r| { r.commands().add::<Inspire>(); })` 注册。每次调用都会重新解析参数。处理方法还可以接收 `&mut Console` 和注入的服务。
+
+扩展可以调用 `registrar.commands().discover(env!("CARGO_CRATE_NAME"))` 只发现命令函数。同一应用重复发现同一 crate 不会重复注册。应用启动时检查这些静态声明，不触发 Artisan 启动事件。动态注册的命令在 Artisan 初始化时检查。
+
+Artisan 先发现命令函数，再执行应用的命令注册回调。显式注册可以覆盖同名的已发现命令。同一 crate 内自动发现的两个函数必须使用不同的命令名。Artisan 会在缓存注册表前检查最终的 Clap 定义。
+
+Artisan 保留 `-q/--quiet`、`-v/--verbose` 和 `-n/--no-interaction`。命令和嵌套子命令会继承这些选项，注册前请移除与它们冲突的参数 ID、选项或别名。
+
 ## 简介 {#introduction}
 
 Console Kernel [引导应用](../architecture-concepts/lifecycle.md)后分派 Artisan 命令。应用骨架的命令列表和帮助无需 HTTP 监听或数据库连接即可运行。
@@ -20,7 +36,7 @@ Windows 上使用 `artisan.bat`。编译后的应用通过 `main artisan` 接收
 
 列表和帮助成功时返回退出码 0。未知命令和非法参数返回 1。标记为 `Planned` 的条目可以查看帮助，执行时返回 1。部分保留条目沿用 Laravel PHP 的命令名。启用扩展后，扩展可以替换占位项，也可以在列表中注册自己的命令。
 
-生成到 `app/console/commands` 的命令在构建时注册。需要显式注册时，使用 `with_commands` 和 `app/console/commands/mod.rs`。在 `bootstrap/app.rs` 的 `with_routing` 中声明 `routes/console.rs` 的控制台路由。应用命令可以替换同名占位项。
+生成到 `app/console/commands` 的命令在构建时注册。需要显式注册时，使用 `with_artisan_commands` 和 `app/console/commands/mod.rs`。在 `bootstrap/app.rs` 的 `with_routing` 中声明 `routes/console.rs` 的控制台路由。应用命令可以替换同名占位项。
 
 `routes/console.rs` 导入 `openrust::support::facades::Artisan`，通过 `Artisan::command("inspire", …)` 向 `register()` 执行期间绑定的控制台注册闭包，通过 `purpose()` 设置帮助和命令列表中的说明。闭包接收命令输出对象，正常返回时退出码为 0。
 
@@ -404,12 +420,12 @@ Fortify 安装认证动作、应用 Provider、配置和迁移；初始化新生
 
 ## 命令结构 {#command-structure}
 
-命令类型实现 `Command`。用 `CommandDefinition::from_signature` 和 `with_description` 声明。Artisan 使用同一份定义解析输入和显示帮助。`handle` 方法可通过应用容器解析类型化依赖。
+命令类型实现 `ArtisanCommand`。用 `CommandDefinition::from_signature` 和 `with_description` 声明。Artisan 使用同一份定义解析输入和显示帮助。`handle` 方法可通过应用容器解析类型化依赖。
 
 ```rust
 use std::sync::Arc;
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::{container::Container, foundation::Application as _},
     foundation::{Application, configuration::ApplicationBuilder},
     support::{ProviderResult, ServiceProvider, facades::Artisan},
@@ -425,7 +441,7 @@ impl Reporter {
 
 struct SendReport(CommandDefinition);
 
-impl Command for SendReport {
+impl ArtisanCommand for SendReport {
     fn definition(&self) -> &CommandDefinition {
         &self.0
     }
@@ -487,7 +503,7 @@ async fn report_count(count: u32, #[arg(long)] quiet_output: bool, console: &mut
 }
 ```
 
-构建时发现默认目录和 `COMMANDS` 指定的额外目录。注册其他模块中的类型时，在 Provider 中绑定该类型，然后在应用构建器调用 `with_command::<Type>()`。可多次调用以登记多个类型。`with_commands` 同样支持显式注册函数。
+构建时发现默认目录和 `COMMANDS` 指定的额外目录。注册其他模块中的类型时，在 Provider 中绑定该类型，然后在应用构建器调用 `with_command::<Type>()`。可多次调用以登记多个类型。`with_artisan_commands` 同样支持显式注册函数。
 
 注册命令时需要读取应用配置，可使用 `with_commands_config`。回调接收 Artisan 注册表和 Provider 执行后的配置。应用命令可以替换同名套件命令。两个构建器方法均有调用时，以最后设置的注册器为准。
 
@@ -769,7 +785,7 @@ fn register_typed() -> Result<(), ConsoleError> {
 ```rust
 use openrust::{
     cache::Ttl,
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::console::Isolatable,
     foundation::Application,
     support::facades::Artisan,
@@ -781,7 +797,7 @@ impl Default for SendReports {
         Self(CommandDefinition::from_signature("reports:isolated {user}").expect("valid signature"))
     }
 }
-impl Command for SendReports {
+impl ArtisanCommand for SendReports {
     fn definition(&self) -> &CommandDefinition { &self.0 }
     fn handle<'a>(&'a self, _app: &'a Application, input: &'a Input, output: &'a mut Output)
         -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
@@ -838,7 +854,7 @@ fn register_edited() -> Result<(), ConsoleError> {
 
 ```rust
 use openrust::{
-    console::{Command, CommandDefinition, CommandRegistration, ConsoleError,
+    console::{ArtisanCommand, CommandDefinition, CommandRegistration, ConsoleError,
         ConsoleFuture, Input, MissingInputPrompt, Output},
     contracts::console::PromptsForMissingInput,
     foundation::Application,
@@ -847,7 +863,7 @@ use openrust::{
 use std::collections::BTreeMap;
 
 struct Deliver(CommandDefinition);
-impl Command for Deliver {
+impl ArtisanCommand for Deliver {
     fn definition(&self) -> &CommandDefinition { &self.0 }
     fn handle<'a>(&'a self, _: &'a Application, input: &'a Input,
         output: &'a mut Output) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {

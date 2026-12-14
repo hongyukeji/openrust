@@ -31,15 +31,22 @@ pub(crate) fn register(router: &mut Router, config: &dyn Repository) -> Result<(
         .unwrap_or("production")
         == "production";
     let mut served = HashSet::new();
+    let mut routes = Vec::new();
     for (disk, settings) in disks {
+        let mount = settings.get("mount").and_then(Value::as_str);
         if settings.get("driver").and_then(Value::as_str) != Some("local")
-            || settings.get("serve").and_then(Value::as_bool) != Some(true)
+            || (mount.is_none() && settings.get("serve").and_then(Value::as_bool) != Some(true))
         {
             continue;
         }
-        let configured_url = settings
-            .get("url")
-            .and_then(Value::as_str)
+        if let Some(path) = mount
+            && (!path.starts_with('/') || path.contains(['?', '#', '%', '{', '}', '\\'])
+                || path.split('/').skip(1).any(|part| matches!(part, "" | "." | "..")))
+        {
+            return Err(RoutingError::InvalidUri { uri: path.into() });
+        }
+        let configured_url = mount
+            .or_else(|| settings.get("url").and_then(Value::as_str))
             .unwrap_or("/storage");
         let url = configured_url
             .parse::<::http::Uri>()
@@ -58,28 +65,39 @@ pub(crate) fn register(router: &mut Router, config: &dyn Repository) -> Result<(
         if !served.insert(prefix.to_owned()) {
             return Err(RoutingError::ConflictingStorageRoute { uri: prefix.into() });
         }
+        let public = if mount.is_some() {
+            settings.get("public").and_then(Value::as_bool) == Some(true)
+        } else {
+            settings.get("visibility").and_then(Value::as_str) == Some("public")
+        };
+        routes.push((prefix.to_owned(), disk, public, mount.is_some()));
+    }
+    routes.sort_by_key(|(prefix, ..)| std::cmp::Reverse(prefix.len()));
+    for (prefix, disk, public, mounted) in routes {
         let uri = format!("{prefix}/{{path}}");
         let name = format!("storage.{disk}");
-        let public = settings.get("visibility").and_then(Value::as_str) == Some("public");
         let download = SignedFile {
+            mounted,
             disk: disk.clone(),
             upload: false,
             public,
             production,
         };
         let upload = SignedFile {
+            mounted,
             disk,
             upload: true,
             public: false,
             production,
         };
-        router.storage_route(&uri, &name, false, download)?;
-        router.storage_route(&uri, &format!("{name}.upload"), true, upload)?;
+        router.storage_route(&uri, &name, false, mounted, download)?;
+        router.storage_route(&uri, &format!("{name}.upload"), true, mounted, upload)?;
     }
     Ok(())
 }
 
 struct SignedFile {
+    mounted: bool,
     disk: String,
     upload: bool,
     public: bool,
@@ -88,6 +106,42 @@ struct SignedFile {
 
 impl SignedFile {
     fn authorized(&self, request: &Request) -> Result<bool, HttpError> {
+        if self.mounted {
+            let query = request.effective_uri().query().unwrap_or_default();
+            let mut operations = Vec::new();
+            let mut expires = None;
+            let mut invalid_expiration = false;
+            let mut signatures = 0;
+            for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+                match key.as_ref() {
+                    "operation" => operations.push(value.into_owned()),
+                    "expires" => {
+                        if expires.is_some() {
+                            invalid_expiration = true;
+                        }
+                        expires = value.parse::<u64>().ok();
+                        invalid_expiration |= expires.is_none();
+                    }
+                    "signature" => signatures += 1,
+                    _ => {}
+                }
+            }
+            if self.public && operations.is_empty() {
+                return Ok(true);
+            }
+            let expected = if self.upload { "upload" } else { "download" };
+            if operations != [expected] || invalid_expiration || signatures != 1 {
+                return Ok(false);
+            }
+            // 通用签名允许空值或 0 表示永久有效，存储链接必须有明确的到期秒数。
+            let now = Url::service()?.current_time()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_secs());
+            if expires.is_none_or(|deadline| deadline < now) {
+                return Ok(false);
+            }
+            return Self::valid_signature(request, SignatureMode::Absolute);
+        }
         let upload = request
             .query(Some("upload"))?
             .is_some_and(|value| match value {
@@ -104,9 +158,13 @@ impl SignedFile {
         if self.public {
             return Ok(true);
         }
+        Self::valid_signature(request, SignatureMode::Relative)
+    }
+
+    fn valid_signature(request: &Request, mode: SignatureMode) -> Result<bool, HttpError> {
         match Url::service()?.has_valid_signature(
             request,
-            SignatureMode::Relative,
+            mode,
             SignatureQueryFilter::Keys(&[]),
         ) {
             Err(UrlError::MissingSigningKey) => Ok(false),
@@ -122,7 +180,7 @@ impl Handler for SignedFile {
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             if !self.authorized(request)? {
-                return Err(if self.production {
+                return Err(if self.mounted || self.production {
                     HttpError::NotFound
                 } else {
                     HttpError::InvalidSignature
@@ -156,6 +214,17 @@ impl Handler for SignedFile {
                     .into());
                 }
                 Ok(Response::empty(StatusCode::NO_CONTENT))
+            } else if self.mounted {
+                let mut response = crate::storage::disk(&self.disk)?
+                    .response(path)?
+                    .serve(request.method(), request.headers())
+                    .await?;
+                if !self.public {
+                    response.parts_mut().headers.insert(
+                        CACHE_CONTROL, HeaderValue::from_static("private, no-store"),
+                    );
+                }
+                Ok(response)
             } else {
                 let mut headers = HeaderMap::new();
                 headers.insert(

@@ -149,6 +149,12 @@ impl Unique {
         match &self.exclusion {
             Some(Exclusion::User) => {
                 let user = if let Some(request) = request {
+                    if let Some((column, id)) = request
+                        .request_guard_exclusion()
+                        .map_err(|error| request_error(error.into()))?
+                    {
+                        return Ok(Some(RequestExclusion::User(column, id)));
+                    }
                     request
                         .user(None)
                         .await

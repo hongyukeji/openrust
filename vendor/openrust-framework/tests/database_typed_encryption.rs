@@ -10,7 +10,7 @@ use std::{
 
 use openrust::{
     config::{ConfigError, Environment},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::http::Kernel as _,
     database::{
         Connection, DatabaseError, DatabaseResult, Db,
@@ -418,7 +418,7 @@ async fn postgres_typed_encryption_through_artisan() {
         );
         let mut app = Application::configure(root.path().to_path_buf())
             .with_config(load_settings)
-            .with_commands(|artisan| {
+            .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(Rotation(CommandDefinition::new(
                     clap::Command::new("db:rotate-vaults"),
                 ))))

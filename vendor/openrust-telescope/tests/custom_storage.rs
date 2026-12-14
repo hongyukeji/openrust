@@ -243,7 +243,7 @@ async fn initialization_commands_do_not_initialize_or_write_diagnostic_storage()
         let root = tempfile::tempdir().unwrap();
         let mut app = openrust::foundation::Application::configure(root.path().into())
             .with_providers(vec![Box::new(TelescopeServiceProvider)])
-            .with_commands(|artisan| {
+            .with_artisan_commands(|artisan| {
                 artisan.command("diagnostic:probe", |_| {})?;
                 artisan.command("diagnostic:ignored-legacy", |_| {})?;
                 artisan.command("diagnostic:ignored-modern", |_| {})?;

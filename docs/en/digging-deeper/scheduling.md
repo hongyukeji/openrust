@@ -1,5 +1,7 @@
 # Task Scheduling
 
+Call `task::Ticks::validate()` before installing a group of process-local ticks to check for zero intervals, jitter at least as long as the interval, and empty or duplicate names. Application startup also checks names across groups and injected services.
+
 ## Defining schedules
 
 Define scheduled tasks with `#[schedule::tasks]` in a compiled application module such as `routes/console.rs`. The application skeleton discovers these functions automatically. If a function needs the resolved application configuration, add a second parameter of type `&dyn openrust::contracts::config::Repository`.
@@ -186,7 +188,7 @@ use openrust::{support::facades::Schedule, testing::TestApp};
 #[tokio::test]
 async fn runs_a_task_with_a_frozen_clock() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut app = TestApp::create(|builder| {
-        builder.with_commands(|_| Schedule::configure(|schedule| {
+        builder.with_artisan_commands(|_| Schedule::configure(|schedule| {
             schedule.do_not_allow_pausing();
             schedule.call_with_output(|_, output| Box::pin(async move {
                 output.stdout.push_str("scheduled task ran\n");

@@ -8,7 +8,7 @@ use std::{
 
 use openrust::{
     concurrency::{Error, Registry, Task},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::{container::Container as _, foundation::Application as _},
     foundation::{
         Application,

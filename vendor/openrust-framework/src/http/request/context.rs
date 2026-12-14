@@ -82,6 +82,7 @@ struct RouteValues {
 }
 
 pub(crate) struct Metadata {
+    page_form: Option<String>,
     uri: crate::http::Uri,
     host: Option<::http::HeaderValue>,
     broadcast_socket: Option<::http::HeaderValue>,
@@ -93,6 +94,7 @@ pub(crate) struct Metadata {
 impl Metadata {
     pub(crate) fn capture(request: &Request) -> Self {
         Self {
+            page_form: request.cached_page_form().map(str::to_owned),
             uri: request.effective_uri().clone(),
             host: request.headers().get(http::header::HOST).cloned(),
             broadcast_socket: request.headers().get("x-socket-id").cloned(),
@@ -360,6 +362,19 @@ pub(crate) fn base_url() -> Option<String> {
 
 fn with_metadata<T>(get: impl FnOnce(&Metadata) -> T) -> Option<T> {
     with_context(|context| get(&context.metadata.lock().expect("请求元数据锁已损坏")))
+}
+
+pub(crate) fn page_form() -> Option<String> {
+    with_metadata(|metadata| metadata.page_form.clone()).flatten()
+}
+
+pub(crate) fn refresh_page_form(request: &Request) {
+    with_context(|context| {
+        let mut metadata = context.metadata.lock().expect("请求元数据锁已损坏");
+        if Arc::ptr_eq(&metadata.attributes.0, &request.attributes().0) {
+            metadata.page_form = request.cached_page_form().map(str::to_owned);
+        }
+    });
 }
 
 pub(crate) fn broadcast_socket() -> Option<::http::HeaderValue> {

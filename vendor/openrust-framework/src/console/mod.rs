@@ -63,16 +63,29 @@ pub use inventory as __inventory;
 pub use openrust_routing_macros::command;
 
 mod discovery;
-pub(crate) use discovery::discover_commands;
+pub use discovery::{Command, CommandResult, Commands};
 #[doc(hidden)]
 pub use discovery::{__CommandRegistration, __CommandResult};
 use regex::Regex;
 
 pub use ansi_color_mode::AnsiColorMode;
 pub use application::Application;
+pub(crate) use application::command_binary;
+
+/// 返回当前应用的独立命令定义副本，包含全局选项和帮助。
+///
+/// 未进入应用作用域时会触发 panic。
+#[track_caller]
+#[must_use]
+pub fn commands() -> clap::Command {
+    let mut definition = crate::foundation::console::command_definition()
+        .expect("无法在当前应用作用域中读取命令定义");
+    definition.build();
+    definition
+}
 pub use color::Color;
 pub use command::{
-    AsyncCommandCallback, ClosureCommand, Command, CommandCallback, CommandDefinition,
+    AsyncCommandCallback, ClosureCommand, Command as ArtisanCommand, CommandCallback, CommandDefinition,
     IntoCommandCallback,
 };
 pub use command_input::CommandInput;

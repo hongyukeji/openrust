@@ -509,6 +509,8 @@ use openrust::http::TrustedProxyHeaders;
 
 The default mask is `TrustedProxyHeaders::DEFAULT` for X-Forwarded fields. Use `FORWARDED` for RFC 7239 or `AWS_ELB` for the AWS load balancer fields. A conflict between two enabled header families returns HTTP 400.
 
+For a dynamic list, call `middleware.try_trust_proxies(proxies.split(','))`. It accepts IP addresses, CIDR ranges or `*` and uses the default header mask. `InvalidProxy` identifies the first invalid entry and leaves the previous policy intact. The kernel removes `Forwarded` and the five `X-Forwarded-*` headers for client address, host, port, prefix and scheme when the direct peer is not trusted.
+
 `Request::secure` reflects the effective protocol. URL generation uses the forwarded origin and prefix while route matching uses the incoming path.
 
 When application assembly does not supply a proxy policy, HTTP startup reads `trustedproxy.proxies` from the configuration repository. Use a comma-separated string or an array. The optional `trustedproxy.headers` accepts a numeric mask or the framework preset name such as `HEADER_X_FORWARDED_AWS_ELB`. An explicit `trust_proxies` policy takes precedence, including an empty address list.

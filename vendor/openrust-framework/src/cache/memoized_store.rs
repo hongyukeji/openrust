@@ -257,6 +257,10 @@ impl Drop for Flush<'_> {
 }
 
 impl Store for MemoizedStore {
+    fn prepare_tags(&self) -> CacheFuture<'_, CacheResult<()>> {
+        Box::pin(async move { self.backend().prepare_tags().await })
+    }
+
     fn tags(self: Arc<Self>, names: &[&str]) -> CacheResult<TaggedCache> {
         let mut tagged = self.repository.tags(names)?;
         self.state()
@@ -323,6 +327,24 @@ impl Store for MemoizedStore {
         })
     }
 
+    fn write_millis<'a>(
+        &'a self, key: &'a str, value: &'a Value, millis: NonZeroU64, add: bool,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(self.write(key, self.repository.write_millis(key, value, millis, add)))
+    }
+
+    fn put_many_millis<'a>(
+        &'a self, values: &'a [(String, Value)], millis: NonZeroU64,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(async move {
+            let namespace = self.memo_namespace().await?;
+            let _writes: Vec<_> = values.iter()
+                .map(|(key, _)| self.begin_write(memo_key(namespace.as_deref(), key)))
+                .collect();
+            self.repository.put_many_millis(values, millis).await
+        })
+    }
+
     fn put<'a>(
         &'a self,
         key: &'a str,
@@ -364,12 +386,44 @@ impl Store for MemoizedStore {
         })
     }
 
+    fn compare_and_swap<'a>(
+        &'a self,
+        key: &'a str,
+        expected: Option<&'a Value>,
+        value: &'a Value,
+        ttl: std::time::Duration,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(async move {
+            let backend = self.backend();
+            self.write(
+                key,
+                self.repository.trace_store("cache.put", backend.compare_and_swap(key, expected, value, ttl)),
+            ).await
+        })
+    }
+
     fn pull<'a>(&'a self, key: &'a str) -> CacheFuture<'a, CacheResult<Option<Value>>> {
         Box::pin(self.write(key, self.repository.pull(key)))
     }
 
     fn forever<'a>(&'a self, key: &'a str, value: &'a Value) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(self.write(key, self.repository.forever(key, value)))
+    }
+
+    fn touch_millis<'a>(
+        &'a self,
+        key: &'a str,
+        millis: NonZeroU64,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(async move {
+            let backend = self.backend();
+            self.write(
+                key,
+                self.repository
+                    .trace_store("cache.put", backend.touch_millis(key, millis)),
+            )
+            .await
+        })
     }
 
     fn touch<'a>(
@@ -390,6 +444,20 @@ impl Store for MemoizedStore {
 
     fn forget<'a>(&'a self, key: &'a str) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(self.write(key, self.repository.forget(key)))
+    }
+
+    fn adjust_counter<'a>(
+        &'a self,
+        key: &'a str,
+        amount: i64,
+        create_ms: Option<std::num::NonZeroU64>,
+    ) -> CacheFuture<'a, CacheResult<Option<i64>>> {
+        Box::pin(async move {
+            let backend = self.backend();
+            self.write(key, self.repository.trace_store(
+                "cache.increment", backend.adjust_counter(key, amount, create_ms),
+            )).await
+        })
     }
 
     fn increment<'a>(&'a self, key: &'a str, amount: i64) -> CacheFuture<'a, CacheResult<i64>> {
@@ -414,6 +482,10 @@ impl Store for MemoizedStore {
             )
             .await
         })
+    }
+
+    fn prune(&self) -> CacheFuture<'_, CacheResult<bool>> {
+        Box::pin(self.repository.prune())
     }
 
     fn flush(&self) -> CacheFuture<'_, CacheResult<bool>> {

@@ -1,7 +1,7 @@
 use openrust::contracts::console::Kernel as _;
 use openrust::{
     console::{
-        Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
         events::{CommandFinished, CommandStarting},
     },
     contracts::events::{Dispatcher as _, Event, Listener},
@@ -71,7 +71,7 @@ impl Listener for Recorder {
 async fn native_command_events_keep_input_output_exit_code_and_exception_boundaries() {
     let root = tempfile::tempdir().unwrap();
     let mut app = Application::configure(root.path().into())
-        .with_commands(commands)
+        .with_artisan_commands(commands)
         .create()
         .unwrap();
     app.boot().await.unwrap();

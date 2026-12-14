@@ -207,7 +207,7 @@ impl Hasher for Driver {
                     {
                         return Err(HashError::InvalidInput);
                     }
-                    if !(4..=31).contains(&first) {
+                    if super::valid_rounds(first).is_err() {
                         return Err(HashError::InvalidOptions);
                     }
                     self.pool.limits.bcrypt(first)?;
@@ -255,7 +255,7 @@ impl Hasher for Driver {
                     return Ok(false);
                 };
                 let rounds = parts.get_cost();
-                if !(4..=31).contains(&rounds) {
+                if super::valid_rounds(rounds).is_err() {
                     return Ok(false);
                 }
                 limits.bcrypt(rounds)?;

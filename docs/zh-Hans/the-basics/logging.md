@@ -1,5 +1,37 @@
 # 日志
 
+HTTP 客户端 span 区分 DNS、TLS、连接拒绝和超时。调用 `response.json()` 失败时记录 `decode`，不导出响应正文。Resend 和 Telnyx 发送失败时可记录服务商 HTTP 状态码，不包含收件人或消息正文。
+
+失败 span 的 `error.type` 可记录 HTTP 状态码、Redis 错误前缀、命令退出码或 `timeout`、`decode`、`signal` 等分类。无法分类的失败使用 `_OTHER` 和固定摘要。调用方收到的错误不变。
+
+数据库 span 可在 `db.query.text` 中记录脱敏 SQL。框架移除注释，将字符串和数字字面量替换为 `?`，保留占位符。遇到不支持的驱动、未闭合的引号或块注释时省略查询文本。标识符仍可能可见。数据库失败摘要使用驱动错误码或 `_OTHER`，不包含驱动错误原文。
+
+启用 OpenTelemetry 后，队列任务在创建时保存当前 W3C 追踪上下文；若创建时没有上下文，派发时会尝试补充。每次执行使用独立的消费 span，重试沿用载荷中已有的父链路。任务追踪不覆盖观测扩展的 `trace_context`。
+
+OpenTelemetry 在 HTTP 入口延续有效的 W3C 追踪上下文，并在客户端每次发送时注入上下文。健康检查抑制追踪。客户端 span 移除 URL 凭据和片段，将查询值替换为 `REDACTED`；开启 URL 隐藏时省略地址属性。框架事件仅导出指定字段，不包含错误原文、SQL 和邮件预览。应用自行记录的事件可包含原始消息。
+
+启用 `opentelemetry` 且未显式注册提供器时，设置 `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318` 即可通过 HTTP 向 `/v1/traces` 导出追踪。完整地址 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` 优先。设置 `OTEL_SDK_DISABLED=true` 或 `OTEL_TRACES_EXPORTER=none` 可关闭自动导出。
+
+`OTEL_EXPORTER_OTLP_TRACES_HEADERS` 会覆盖 `OTEL_EXPORTER_OTLP_HEADERS` 中的同名请求头。配置缓存包含这些值，请限制访问。服务名优先使用 `OTEL_SERVICE_NAME`，其次为 `OTEL_RESOURCE_ATTRIBUTES` 中的 `service.name`，最后使用应用名。若要采样 10% 的根追踪，可设置 `OTEL_TRACES_SAMPLER=parentbased_traceidratio` 和 `OTEL_TRACES_SAMPLER_ARG=0.1`。
+
+启用可选的 `opentelemetry` 功能后，使用 `builder.with_logging(|logging, _| { logging.tracer_provider(provider); })` 传入 SDK 追踪提供器。最后注册的提供器生效。日志守卫在 `flush()` 时刷新待导出的 span，释放时关闭提供器。不要与需要在应用退出后继续运行的导出器共用该提供器。仅启用功能不会启动导出。
+
+文件和标准流输出各自按需启动后台线程。一个输出队列满时，其他输出仍可接收事件。调用 `set_default_driver` 切换默认通道后，后续事件使用新通道的过滤规则。修改已缓存的通道配置后，调用 `forget_channel` 清除该通道和引用它的堆叠通道。新增的动态规则从新建的 span 开始跟踪。
+
+启动时，框架按默认堆叠通道的各输出独立过滤。例如设置 `LOG_LEVEL=info`，再将一个输出的 `level` 设为 `warn,[checkout]=debug`，只有该输出在 checkout span 内接收 DEBUG 消息。
+
+tracing 记录在调用方完成格式化，文件、轮转文件和标准流由后台线程写入。直接调用日志通道仍同步写入。队列满时，通道收到写入错误。调用 `guard.flush()?` 或 `manager.flush()?` 可等待此前入队的写入完成并获取后台错误。标准入口在收尾监听器执行后排空队列。释放日志守卫时也会刷新，但不会触发尚未达到阈值的告警缓冲区。
+
+对于 tracing 事件，`LOG_LEVEL=info,[checkout{priority=true}]=debug` 在进入布尔字段 `priority` 为真的 `checkout` span 后启用 DEBUG。使用相同指令的输出复用桥接层的匹配结果。直接调用日志通道时，只使用静态级别和目标指令。
+
+安装订阅器后，框架将 Rust `log` 记录按原始目标转给 tracing。宿主已有全局日志器时，框架不会替换它。
+
+日志管理器可用时，标准入口将 tracing 事件转给默认通道。消息作为日志正文，结构化字段、目标和嵌套 span 作为上下文。未注册自定义层时，标准入口会保留宿主已有的全局订阅器。
+
+例如 `LOG_LEVEL=info,app=debug,sqlx=off` 将一般日志设为 INFO，为 app 目标开启 DEBUG，并关闭 SQLx 日志。默认级别为 DEBUG。应用加载配置时拒绝无效指令。桥接层在转发前过滤，堆叠通道的各输出再按自身级别过滤。使用 `app=trace` 可将 TRACE 记录为带有 `tracing.level=TRACE` 的 DEBUG 消息。自定义层独立控制过滤。
+
+扩展通过 `registrar.logging().layer(layer)` 注册 tracing 层。应用可用 `builder.with_logging(|logging, _config| { logging.layer(layer); })` 追加层。标准进程入口在 Provider 启动前安装已注册的层。嵌入式应用可在注册完成后调用 `app.init_logging()?` 并保留返回的守卫。进程已有全局订阅器时返回 `LoggingError::AlreadyInstalled`。这些层接收 tracing 事件，不会自动收到所有日志通道的消息。
+
 Slack 渠道的默认显示名称为应用名称加 ` Log`，例如 `ExampleStore Log`。可以在 `.env` 中设置 `LOG_SLACK_USERNAME` 覆盖。
 
 ## 配置

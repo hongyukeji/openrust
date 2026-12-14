@@ -209,6 +209,10 @@ impl Vite {
                     },
                 )?);
             }
+            let app = self.owner()?.make::<Application>()?;
+            if app.config()?.get("app.debug") == Some(Value::Bool(true)) {
+                reload::append_script(&mut html, self.csp_nonce()?.as_deref());
+            }
             return Ok(HtmlString::new(html));
         }
         let build = build.unwrap_or(&settings.build_directory);

@@ -91,6 +91,7 @@ enum Options {
         table: Option<String>,
         lock_connection: Option<String>,
         lock_table: Option<String>,
+        prune_every: Option<u64>,
     },
 }
 
@@ -284,6 +285,54 @@ impl CacheManager {
         }
     }
 
+    pub(crate) fn validate_drivers(&self) -> Result<(), String> {
+        let config = self.config().map_err(|error| error.to_string())?;
+        let Some(stores) = config.get("cache.stores") else {
+            return Ok(());
+        };
+        let stores = stores.as_object().ok_or("cache.stores 必须为存储配置映射")?;
+        let mut failovers = HashMap::new();
+        for (name, settings) in stores {
+            let driver = settings.get("driver").and_then(Value::as_str)
+                .ok_or_else(|| format!("缓存存储 `{name}` 缺少驱动名称"))?;
+            if self.factory(driver).is_some() {
+                continue;
+            }
+            if !Self::builtin(driver) {
+                return Err(format!("缓存存储 `{name}` 使用了未注册的驱动 `{driver}`"));
+            }
+            if driver == "failover" {
+                let targets = settings.get("stores").and_then(Value::as_array)
+                    .filter(|targets| !targets.is_empty())
+                    .ok_or_else(|| format!("故障转移缓存 `{name}` 需要非空存储列表"))?;
+                let mut edges = Vec::new();
+                for target in targets {
+                    let target = target.as_str().filter(|name| !name.is_empty())
+                        .ok_or_else(|| format!("故障转移缓存 `{name}` 包含无效存储名称"))?;
+                    if target != "null" && !stores.contains_key(target) {
+                        return Err(format!("故障转移缓存 `{name}` 引用了未定义的存储 `{target}`"));
+                    }
+                    edges.push(target);
+                }
+                failovers.insert(name.as_str(), edges);
+            }
+        }
+        if let Some(node) = crate::config::dependency_cycle(&failovers) {
+            return Err(format!("故障转移缓存 `{node}` 存在循环引用"));
+        }
+        Ok(())
+    }
+
+    fn factory(&self, driver: &str) -> Option<Arc<DriverFactory>> {
+        self.inner.factories.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&driver.to_ascii_lowercase()).cloned()
+    }
+
+    fn builtin(driver: &str) -> bool {
+        matches!(driver, "array" | "file" | "database" | "redis" | "failover" | "null"
+            | "storage" | "session" | "memcached" | "dynamodb")
+    }
+
     /// Registers or replaces a driver creator for future store resolutions.
     pub fn extend(
         &self,
@@ -299,7 +348,7 @@ impl CacheManager {
             .factories
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(driver, Arc::new(factory));
+            .insert(driver.to_ascii_lowercase(), Arc::new(factory));
         drop(previous);
         Ok(self)
     }
@@ -410,30 +459,11 @@ impl CacheManager {
             .get("driver")
             .and_then(Value::as_str)
             .ok_or(CacheError::InvalidConfiguration)?;
-        let factory = self
-            .inner
-            .factories
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(driver)
-            .cloned();
-        if let Some(factory) = factory {
+        if let Some(factory) = self.factory(driver) {
             let repository = factory(self, &config)?;
             return Ok(repository.with_macros(self.macro_registry()?));
         }
-        if !matches!(
-            driver,
-            "array"
-                | "file"
-                | "database"
-                | "redis"
-                | "failover"
-                | "null"
-                | "storage"
-                | "session"
-                | "memcached"
-                | "dynamodb"
-        ) {
+        if !Self::builtin(driver) {
             return Err(CacheError::UnsupportedDriver);
         }
         let options =
@@ -508,6 +538,7 @@ impl CacheManager {
                 table,
                 lock_connection,
                 lock_table,
+                prune_every,
             } => {
                 let locks = self
                     .database()?
@@ -523,7 +554,7 @@ impl CacheManager {
                     locks,
                     lock_table.unwrap_or_else(|| "cache_locks".into()),
                     self.prefix(&config)?,
-                )?)
+                )?.prune_every(std::time::Duration::from_secs(prune_every.unwrap_or(3600))))
             }
         };
         self.repository(store, &config)
@@ -580,7 +611,7 @@ impl CacheManager {
         Ok(())
     }
 
-    fn prefix(&self, config: &Value) -> CacheResult<String> {
+    pub(super) fn prefix(&self, config: &Value) -> CacheResult<String> {
         if let Some(prefix) = config.get("prefix").filter(|prefix| !prefix.is_null()) {
             return prefix
                 .as_str()

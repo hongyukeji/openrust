@@ -1,7 +1,7 @@
 use crate::{Error, Repository, repository::MasterOwnership};
 use clap::{Arg, ArgAction, Command as Syntax, value_parser};
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     foundation::Application,
     queue::{QueueError, QueueFuture, QueueResult},
 };

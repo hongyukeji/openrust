@@ -1,5 +1,9 @@
 # 搜索
 
+`config/search.rs` 调用 `openrust::config::search::Search::from_env(env)?`，只读取所选引擎的环境设置。Meilisearch 可指定已有嵌入器，也可指定嵌入来源和模型，两种方式不能同时使用。`openAi` 来源还需要 API 密钥。配置冲突会中止加载。
+
+对于已注册的驱动，在调用 `search.into_value()` 前设置 `search.engine = EngineConfig::custom("catalog").settings(options)?.into()`。设置必须可序列化，以便配置缓存和 Worker 读取相同的值。
+
 模型观察器、队列同步和可扩展集合搜索见可选的 [Scout 扩展](../packages/scout.md)。
 
 ## 全文搜索 {#full-text-search}
@@ -220,6 +224,8 @@ let matches = Post::search("green travel")
 
 批量操作后可用 `search::sync` 同步单个模型、模型列表或查询返回的记录。通过 `search::without_syncing` 包裹模型写入，可在当前异步作用域内暂停自动同步。数据库引擎直接查询模型表，文本搜索无需同步文档。
 
+自动同步在派发时监听 `Created<M>`、`Updated<M>` 和 `Deleted<M>`。匹配的 `event::fake()` 会拦截事件，阻止该事件触发索引同步。只需暂停索引同步时使用 `search::without_syncing`。索引写入等待事务提交，回滚时丢弃。
+
 ```rust
 use openrust::search;
 
@@ -227,6 +233,12 @@ search::sync(Post::query().filter(Post::published.eq(true))).await?;
 ```
 
 设置 `SEARCH_QUEUE=true` 可将同步任务发到应用的默认队列。Worker 执行时通过 `indexed` 重读当前记录，遇到驱动错误会重试。同一索引、数据库连接和主键连续发生自动写入时，后续任务替代此前仍在等待的任务。应用配置 `search.debounce_for` 和 `search.max_wait` 可按秒设置静默窗口和最长等待时间，默认分别为 5 秒和 60 秒。不同主机上的 Worker 需要共享缓存才能协调这些任务。显式 `search::sync` 每批最多派发 500 个主键，无需等待静默窗口。
+
+队列同步使用实际解析的默认队列连接。同步连接不写防抖缓存。队列替身在事务提交后记录匹配的任务，不替换缓存中已有的待执行任务。手动派发失败时，原任务保留其防抖等待窗口。
+
+需要更短的静默窗口时，在调用 `search.into_value()` 前设置 `search.debounce_for = std::time::Duration::from_millis(250).into()`。`debounce_for` 和 `max_wait` 在派发时均保留不足一秒的部分。实际执行时间取决于队列驱动的时间精度和 Worker 轮询间隔。
+
+手动同步与导入不等待静默窗口。在异步队列中，只有带前缀的索引名、数据库连接和主键列表（含顺序）均相同，新任务才会替代仍在等待的任务。事务内的派发会等到提交后执行。
 
 ### 使用自定义引擎搜索 {#custom-engine-search}
 

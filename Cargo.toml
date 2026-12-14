@@ -60,6 +60,7 @@ path = "main.rs"
 doc = false
 
 [features]
+opentelemetry = ["openrust/opentelemetry"]
 inertia = ["openrust/inertia"]
 minijinja = ["openrust/minijinja"]
 standalone = []

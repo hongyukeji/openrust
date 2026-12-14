@@ -94,6 +94,7 @@ impl Error {
     pub fn status(&self) -> StatusCode {
         self.0
             .status
+            .or_else(|| self.is::<crate::rate_limit::TooManyAttempts>().then_some(StatusCode::TOO_MANY_REQUESTS))
             .or_else(|| self.derived_status().map(|(status, _)| status))
             .or_else(|| self.downcast_ref::<HttpError>().map(HttpError::status))
             .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
@@ -258,6 +259,11 @@ impl Error {
     }
 
     pub(crate) fn apply_headers(&self, headers: &mut HeaderMap) {
+        if let Some(limit) = self.downcast_ref::<crate::rate_limit::TooManyAttempts>() {
+            for (name, value) in &limit.headers() {
+                headers.entry(name.clone()).or_insert_with(|| value.clone());
+            }
+        }
         if let Some(attached) = &self.0.headers {
             for name in attached.keys() {
                 if !headers.contains_key(name) {

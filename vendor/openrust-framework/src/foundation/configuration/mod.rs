@@ -9,4 +9,4 @@ pub use application_builder::{ApplicationBuilder, BootCallbackResult};
 pub use exceptions::{Exceptions, ReportDecision, ReportThrottle};
 pub use middleware::{Middleware, MiddlewareGroup};
 pub(super) use routing::{CommandRoutes, RoutingConfigurator};
-pub use routing::{RouteFileRegistration, Routing};
+pub use routing::{PackageRouting, RouteFileRegistration, RouteFileResult, Routing};

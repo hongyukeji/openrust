@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use crate::FeatureManager;
 use clap::{Arg, ArgAction, Command as Syntax};
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     feature::{self, __Store},
     foundation::Application,
     support::facades::Artisan,

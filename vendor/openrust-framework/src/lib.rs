@@ -5,6 +5,7 @@ pub mod broadcast;
 pub mod broadcasting;
 pub mod bus;
 pub mod cache;
+pub use cache::rate_limiting::continuous as rate_limit;
 pub mod concurrency;
 pub mod config;
 pub mod console;
@@ -15,6 +16,7 @@ pub use context::{once, once_for};
 pub mod contracts;
 pub mod cookie;
 pub mod database;
+pub use database as db;
 pub mod embed;
 pub mod encryption;
 mod error;
@@ -55,14 +57,14 @@ pub mod model {
     pub use crate::database::eloquent::{
         __declared_column_changes, __decode_join_column, __model_column, Assignments, BelongsTo,
         BelongsToMany, Change, Changes, ChildQuery, Column, Columns, CountOperand, CreateMany,
-        Draft, Eager, Fill, FillRef, FillValue, FindOrCreate, FoundOrCreated, HasMany,
+        Created, Deleted, Draft, Eager, Fill, FillRef, FillValue, FindOrCreate, FoundOrCreated, HasMany,
         HasManyThrough, HasOne, HasOneThrough, Hooks, IntoAggregate, IntoColumnList,
         IntoColumnOperand, IntoCount, IntoCreate, IntoEager, IntoHas, IntoMorph, IntoMorphParent,
         IntoParent, IntoRow, JoinColumn, JoinMorphColumns, JoinMorphField, JoinRow, JoinValues,
         Joined, Model, ModelList, Morph, MorphEager, MorphKey, MorphMany, MorphOf, MorphOne,
         MorphQuery, MorphRelation, MorphTo, MorphToMany, MorphType, MorphedByMany, Numeric,
         Ordered, QueryTable, Relation, RelationCount, RelationCountSource, Replica, Updated,
-        update_filled,
+        update_filled, without_events,
     };
     pub use openrust_routing_macros::{
         Fill, create, factory, join_row, joined, model, morph, row, update,
@@ -87,6 +89,7 @@ pub mod search;
 pub mod session;
 pub mod sms;
 pub mod str;
+pub mod storage;
 pub mod stream;
 pub mod support;
 pub mod task;

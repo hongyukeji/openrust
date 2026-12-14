@@ -11,7 +11,7 @@ use std::{backtrace::Backtrace, fmt, io, process::ExitCode, sync::Arc, time::Dur
 
 use openrust::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
     },
     contracts::{
@@ -514,7 +514,7 @@ async fn main() -> ExitCode {
             })
             .with_packages(packages::manifest())
             .with_providers(vec![Box::new(FixtureProvider)])
-            .with_commands(commands)
+            .with_artisan_commands(commands)
             .with_schedule_fallible(|schedule| {
                 if std::env::var_os("NEW_RELIC_TEST_SCHEDULE").is_some() {
                     schedule

@@ -283,6 +283,8 @@ Hive V2 建立任务页面的异步例子指向 V1 路径，公开带认证查�
 
 ## CM-03P 阿里云增强版点播终态通知 {#aliyun-video-callback}
 
+新增严格解析：签名验证拒绝重复 Content-Type，接收、延期关联及 Worker 共用 CallbackForm，拒绝损坏的百分号转义和无效 UTF-8，不用替换字符参与签名校验。此增量未编译、未验收，原三库记录不覆盖。待实测原始无效字节、编码无效字节、截断转义、重复请求头、合法 %2B 与空格的签名及处理结果。
+
 阿里云 Green `2022-03-02` 点播提交可选固定 HTTPS 地址和版本化 Seed，发送原 ACS3 签名下的 `callback`、`seed` 和 `cryptType=SHA256`。Webhook Client 处理 UTF-8 表单的 `checksum`、`content`，按主账户 UID、Seed 和原始解码内容比较校验和。原任务查询仍使用已固定的审核配置。处理中或排队通知不提前查单，带任务 ID 的终态可延期关联并提前触发一次查询。相同表单正文复用摘要去重；轮换 Seed 产生不同校验和时会有独立收件记录，任务级确认仍只触发一次。 [增强版视频 API](https://www.alibabacloud.com/help/en/content-moderation/latest/video-moderation-enhanced-api) · [表单及校验和示例](https://www.alibabacloud.com/help/en/content-moderation/latest/enable-callback-notification)
 
 基线为 `d31032e98` 的隔离源码叠加至 `25a960a90` 的审核改动，Rust 1.94.0。SQLite、PostgreSQL 18.7、MySQL 8.4.13 各实发两次原版 MP4 的 ACS3 提交和一次认证查单。真实 HTTP、Artisan 和独立 Worker 回归提前回调、旧 Seed、新 Seed 重签、Unicode／加号和分隔符、缺值及重复值、错误主账户 UID、错媒体类型、拒绝篡改、不同账户、迟到和重复任务号。被截获的未经确认的通知未影响审核，认证流程仍判定部分覆盖。原仅查询路径、腾讯云与 Sightengine 回调、包 3 个契约与仅独立特性编译、两项严格 Clippy、修改范围格式及三语站点验收通过。

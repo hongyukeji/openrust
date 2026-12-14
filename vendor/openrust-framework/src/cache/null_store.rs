@@ -13,6 +13,16 @@ impl Store for NullStore {
         Ok(TaggedCache::new(self, names))
     }
 
+    fn compare_and_swap<'a>(
+        &'a self,
+        _: &'a str,
+        expected: Option<&'a Value>,
+        _: &'a Value,
+        _: Duration,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(async move { Ok(expected.is_none()) })
+    }
+
     fn supports_tags(&self) -> bool {
         true
     }
@@ -65,6 +75,15 @@ impl Store for NullStore {
 
     fn forget<'a>(&'a self, _: &'a str) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(async { Ok(true) })
+    }
+
+    fn adjust_counter<'a>(
+        &'a self,
+        _key: &'a str,
+        amount: i64,
+        create_ms: Option<std::num::NonZeroU64>,
+    ) -> CacheFuture<'a, CacheResult<Option<i64>>> {
+        Box::pin(async move { Ok(create_ms.map(|_| amount)) })
     }
 
     fn increment<'a>(&'a self, _: &'a str, _: i64) -> CacheFuture<'a, CacheResult<i64>> {

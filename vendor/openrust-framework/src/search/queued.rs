@@ -1,7 +1,7 @@
 use std::{
     fmt::Write as _,
     sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, UNIX_EPOCH},
 };
 
 use serde::{Deserialize, Serialize};
@@ -36,7 +36,7 @@ struct SyncRows {
 #[derive(Clone, Deserialize, Serialize)]
 struct Claim {
     latest: String,
-    since: Option<u64>,
+    since: Option<Duration>,
 }
 
 pub(super) fn enabled(config: &dyn Repository) -> bool {
@@ -58,22 +58,17 @@ pub(super) async fn dispatch<M: __Declared>(
         .cloned()
         .map(M::__key_json)
         .collect::<crate::database::DatabaseResult<Vec<_>>>()?;
-    let inline = config
-        .get("queue.default")
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .is_none_or(|name| {
-            config
-                .get(&format!("queue.connections.{name}.driver"))
-                .as_ref()
-                .and_then(Json::as_str)
-                .unwrap_or(&name)
-                == "sync"
-        });
-    let debounce = if automatic
-        && !inline
-        && let [key] = keys.as_slice()
-    {
-        let identity = serde_json::to_vec(&(&index.name, connection.get_name(), key))?;
+    let manager = QueueFacade::manager()?;
+    let (queue_connection, queue) = manager.route_chain_step(&DispatchOptions::default())?;
+    let mut route = DispatchOptions {
+        connection: Some(queue_connection),
+        queue: Some(queue),
+        after_commit: Some(false),
+        ..Default::default()
+    };
+    let inline = manager.connection_is_synchronous(route.connection.as_deref())?;
+    let debounce = if !inline {
+        let identity = serde_json::to_vec(&(&index.name, connection.get_name(), &keys))?;
         let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &identity);
         let mut name = String::from("search:debounce:");
         for byte in digest.as_ref() {
@@ -83,7 +78,7 @@ pub(super) async fn dispatch<M: __Declared>(
     } else {
         None
     };
-    let mut rows = SyncRows {
+    let rows = SyncRows {
         index: M::__INDEX.into(),
         connection: connection.get_name().into(),
         keys,
@@ -94,24 +89,55 @@ pub(super) async fn dispatch<M: __Declared>(
         backoff: [1, 5, 30].map(Duration::from_secs).to_vec(),
         ..Default::default()
     };
-    let Some(name) = debounce.as_deref() else {
-        let payload = Payload::new(NAME, &rows)?.with_options(options);
-        QueueFacade::dispatch(payload, DispatchOptions::default().after_commit(), None).await?;
-        return Ok(());
-    };
-    let debounce_for = seconds(config, "search.debounce_for", 5);
-    let max_wait = seconds(config, "search.max_wait", 60);
-    let ttl = Ttl::Seconds(
-        i64::try_from(300_u64.max(debounce_for.saturating_add(max_wait))).unwrap_or(i64::MAX),
-    );
+    let (debounce_for, max_wait) = debounce_window(config)?;
+    // 事务提交前不记录替身，也不替换已派发任务的防抖记录。
+    crate::queue::after_commit(move || async move {
+        let delay = if automatic && !inline {
+            debounce_for.min(max_wait)
+        } else {
+            Duration::ZERO
+        };
+        route.delay = Some(delay.into());
+        let payload = Payload::new(NAME, &rows)?.with_options(options.clone());
+        if manager.record_fake(&payload, &route)? {
+            return Ok(());
+        }
+        if let Some(name) = debounce {
+            dispatch_claimed(&name, rows, options, automatic, (debounce_for, max_wait), route).await
+        } else {
+            manager.dispatch(payload, route, None).await?;
+            Ok(())
+        }
+    }).await
+}
+
+async fn dispatch_claimed(
+    name: &str,
+    mut rows: SyncRows,
+    options: JobOptions,
+    automatic: bool,
+    window: (Duration, Duration),
+    mut route: DispatchOptions,
+) -> Result<()> {
+    // 手动派发失败时需要恢复旧任务，保留自动同步的完整等待窗口。
+    let (debounce_for, max_wait) = window;
+    let lifetime = debounce_for.saturating_add(max_wait);
+    let seconds = lifetime.as_secs().saturating_add(u64::from(lifetime.subsec_nanos() != 0));
+    let ttl = Ttl::Seconds(i64::try_from(seconds.max(300)).unwrap_or(i64::MAX));
     let lock = Cache::lock(&format!("{name}:claim"), Some(CLAIM_LEASE))?;
     lock.block_with(CLAIM_WAIT, || async move {
         let previous = read_claim(name).await?;
-        let now = unix_seconds();
+        let now = crate::time::as_system_time(crate::time::clock_timestamp())
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
         let since = previous.as_ref().and_then(|claim| claim.since);
-        let deadline_reached = since.is_some_and(|since| now.saturating_sub(since) >= max_wait);
-        let elapsed = since.map_or(0, |since| now.saturating_sub(since));
-        let delay = debounce_for.min(max_wait.saturating_sub(elapsed));
+        let elapsed = now.saturating_sub(since.unwrap_or(now));
+        let deadline_reached = automatic && elapsed >= max_wait;
+        let delay = if automatic {
+            debounce_for.min(max_wait.saturating_sub(elapsed))
+        } else {
+            Duration::ZERO
+        };
         if !deadline_reached {
             rows.debounce = Some(name.to_owned());
         }
@@ -124,22 +150,14 @@ pub(super) async fn dispatch<M: __Declared>(
             name,
             &Claim {
                 latest: payload.uuid().into(),
-                since: (!deadline_reached).then_some(since.unwrap_or(now)),
+                since: (automatic && !deadline_reached).then_some(since.unwrap_or(now)),
             },
             ttl,
         )
         .await?;
-        // 自动同步已在模型事务提交后运行。持锁取得派发结果后，Worker 才能核对任务身份。
-        let result = QueueFacade::dispatch(
-            payload,
-            DispatchOptions {
-                delay: Some(Duration::from_secs(delay).into()),
-                after_commit: Some(false),
-                ..Default::default()
-            },
-            None,
-        )
-        .await;
+        // 持锁取得派发结果后，Worker 才能核对任务身份。
+        route.delay = Some(delay.into());
+        let result = QueueFacade::dispatch(payload, route, None).await;
         if result.is_err() {
             if let Some(previous) = previous {
                 set_claim(name, &previous, ttl).await?;
@@ -153,18 +171,23 @@ pub(super) async fn dispatch<M: __Declared>(
     Ok(())
 }
 
-fn seconds(config: &dyn Repository, key: &str, default: u64) -> u64 {
-    config
-        .get(key)
-        .and_then(|value| value.as_u64())
-        .unwrap_or(default)
+pub(super) fn debounce_window(config: &dyn Repository) -> Result<(Duration, Duration)> {
+    let defaults = crate::config::search::Search::default();
+    Ok((
+        duration(config, "search.debounce_for", *defaults.debounce_for)?,
+        duration(config, "search.max_wait", *defaults.max_wait)?,
+    ))
 }
 
-fn unix_seconds() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
+fn duration(config: &dyn Repository, key: &str, default: Duration) -> Result<Duration> {
+    let Some(value) = config.get(key) else {
+        return Ok(default);
+    };
+    if let Some(seconds) = value.as_u64() {
+        return Ok(Duration::from_secs(seconds));
+    }
+    serde_json::from_value(value)
+        .map_err(|_| crate::fail(format!("配置 `{key}` 必须是非负整数秒或精确时长")))
 }
 
 async fn read_claim(name: &str) -> crate::cache::CacheResult<Option<Claim>> {
@@ -176,7 +199,9 @@ async fn read_claim(name: &str) -> crate::cache::CacheResult<Option<Claim>> {
 
 async fn set_claim(name: &str, claim: &Claim, ttl: Ttl) -> crate::cache::CacheResult<()> {
     let value = serde_json::json!({"latest":claim.latest,"since":claim.since});
-    Cache::put(name, &Value::Json(value), Some(ttl)).await?;
+    if !Cache::put(name, &Value::Json(value), Some(ttl)).await? {
+        return Err(crate::cache::CacheError::InvalidValue);
+    }
     Ok(())
 }
 

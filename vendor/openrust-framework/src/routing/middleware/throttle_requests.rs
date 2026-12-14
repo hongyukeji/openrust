@@ -184,14 +184,19 @@ async fn numeric_limit(parameters: &str, request: &mut Request) -> Result<Limit,
         return Err(invalid());
     }
 
-    let user = match Auth::user(request).await {
-        Ok(user) => user,
-        Err(crate::auth::AuthError::Configuration("guard" | "guard name")) => None,
-        Err(error) => return Err(error.into()),
+    let request_key = request.request_guard_key()?;
+    let user = if request_key.is_some() {
+        None
+    } else {
+        match Auth::user(request).await {
+            Ok(user) => user,
+            Err(crate::auth::AuthError::Configuration("guard" | "guard name")) => None,
+            Err(error) => return Err(error.into()),
+        }
     };
     let attempts = match attempts.split_once('|') {
         Some((guest, authenticated)) => {
-            if user.is_some() {
+            if request_key.is_some() || user.is_some() {
                 authenticated
             } else {
                 guest
@@ -213,13 +218,14 @@ async fn numeric_limit(parameters: &str, request: &mut Request) -> Result<Limit,
         },
     }
     .ok_or_else(invalid)?;
-    let key = match user {
-        Some(user) => match user.get_auth_identifier() {
+    let key = match (request_key, user) {
+        (Some(key), _) => format!("{prefix}:request:{key}"),
+        (None, Some(user)) => match user.get_auth_identifier() {
             AuthIdentifier::Integer(id) => format!("{prefix}:user:{id}"),
             AuthIdentifier::UnsignedInteger(id) => format!("{prefix}:user:{id}"),
             AuthIdentifier::String(id) => format!("{prefix}:user:{id}"),
         },
-        None => {
+        (None, None) => {
             if !request.matched_route {
                 return Err(HttpError::from(std::io::Error::other(
                     "unable to generate the throttle request signature without a matched route",

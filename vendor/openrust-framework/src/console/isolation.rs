@@ -1,4 +1,4 @@
-use super::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output};
+use super::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output};
 use crate::{
     cache::{CacheError, Ttl},
     contracts::console::Isolatable,

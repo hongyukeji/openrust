@@ -607,7 +607,7 @@ async fn encryption_failures_stop_before_model_mutation_and_preserve_callback_or
 }
 
 struct RecoveryCommand(openrust::console::CommandDefinition);
-impl openrust::console::Command for RecoveryCommand {
+impl openrust::console::ArtisanCommand for RecoveryCommand {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }

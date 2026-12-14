@@ -301,6 +301,10 @@ impl Transport for ApiTransport {
                 _ => status.is_success(),
             };
             if !accepted {
+                #[cfg(feature = "opentelemetry")]
+                if matches!(&self.provider, Provider::Resend) {
+                    crate::foundation::observability::notification_rejected("Resend", status.as_u16());
+                }
                 return Err(transport(format!(
                     "Mail API rejected the request ({status})."
                 )));

@@ -8,6 +8,47 @@ use tokio::time::Instant;
 use tracing::Instrument as _;
 use url::Position;
 
+#[cfg(feature = "opentelemetry")]
+fn trace_attempt(span: &tracing::Span, request: &mut Request, redact_url: bool) {
+    use opentelemetry::propagation::{Injector, TextMapPropagator};
+    use opentelemetry_sdk::propagation::TraceContextPropagator;
+    use tracing_opentelemetry::OpenTelemetrySpanExt;
+
+    struct Headers<'a>(&'a mut HeaderMap);
+    impl Injector for Headers<'_> {
+        fn set(&mut self, key: &str, value: String) {
+            if let (Ok(name), Ok(value)) = (header::HeaderName::from_bytes(key.as_bytes()), HeaderValue::from_str(&value)) {
+                self.0.insert(name, value);
+            }
+        }
+    }
+
+    let method = crate::foundation::observability::http_span_method(request.method());
+    if method == "HTTP" {
+        span.record("http.request.method", "_OTHER");
+        span.record("http.request.method_original", request.method().as_str());
+    } else {
+        span.record("http.request.method", method);
+    }
+    if !redact_url {
+        let mut url = request.url().clone();
+        let _ = url.set_password(None);
+        let _ = url.set_username("");
+        url.set_fragment(None);
+        if let Some(query) = url.query() {
+            let redacted = query.split('&').map(|pair| match pair.split_once('=') {
+                Some((name, _)) => format!("{name}=REDACTED"),
+                None => pair.to_owned(),
+            }).collect::<Vec<_>>().join("&");
+            url.set_query(Some(&redacted));
+        }
+        span.record("url.full", url.as_str());
+        span.record("server.address", url.host_str());
+        span.record("server.port", url.port_or_known_default().map(i64::from));
+    }
+    TraceContextPropagator::new().inject_context(&span.context(), &mut Headers(request.headers_mut()));
+}
+
 use super::{
     Error, Factory, RecordedMultipartField, RecordedRequest, RecordedRequestDataSource, Response,
     Result,
@@ -169,11 +210,19 @@ impl Transport<'_> {
                         otel.name = method,
                         otel.kind = "client",
                         otel.status_code = tracing::field::Empty,
+                        error.type = tracing::field::Empty,
                         sentry.name = method,
                         sentry.op = "http.client",
+                        http.request.method = tracing::field::Empty,
+                        http.request.method_original = tracing::field::Empty,
+                        url.full = tracing::field::Empty,
+                        server.address = tracing::field::Empty,
+                        server.port = tracing::field::Empty,
                         http.request.resend_count = (*send_count > 0).then_some(*send_count),
                         http.response.status_code = tracing::field::Empty,
                     );
+                    #[cfg(feature = "opentelemetry")]
+                    trace_attempt(&span, &mut request, self.redact_url);
                     *send_count = send_count.saturating_add(1);
                     let result = self
                         .factory
@@ -188,6 +237,8 @@ impl Transport<'_> {
                                 span.record("http.response.status_code", status.as_u16());
                                 if status.is_client_error() || status.is_server_error() {
                                     span.record("otel.status_code", "ERROR");
+                                    #[cfg(feature = "opentelemetry")]
+                                    crate::foundation::observability::failure::http(&span, status, false);
                                 }
                                 if let Some(upgrade) = self.upgrade
                                     && status == StatusCode::SWITCHING_PROTOCOLS
@@ -224,8 +275,18 @@ impl Transport<'_> {
                         .await;
                     if result.is_err() {
                         span.record("otel.status_code", "ERROR");
+                        #[cfg(feature = "opentelemetry")]
+                        if let Err(error) = &result
+                            && !matches!(error, Error::Connection | Error::ConnectionNotEstablished)
+                        {
+                            crate::foundation::observability::failure::error(&span, error, "_OTHER");
+                        }
                     }
                     let (mut response, network) = result?;
+                    #[cfg(feature = "opentelemetry")]
+                    if !span.is_disabled() {
+                        response.decode_span = Some(span);
+                    }
                     let measured = super::TransferStats {
                         duration: if network {
                             transfer_started.elapsed()
@@ -349,7 +410,12 @@ impl Transport<'_> {
             redacted.transfer_stats.clone_from(&response.transfer_stats);
             redacted
         } else {
-            response.clone()
+            let mut snapshot = response.clone();
+            #[cfg(feature = "opentelemetry")]
+            {
+                snapshot.decode_span = None;
+            }
+            snapshot
         }
     }
 

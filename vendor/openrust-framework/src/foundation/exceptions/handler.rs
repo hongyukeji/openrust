@@ -302,7 +302,7 @@ impl Handler {
             .await;
         // 最终回调可以替换待发送的文件。打开失败时直接走默认渲染，
         // 以免内核把它当作新的路由错误再次调用异常回调。
-        if let Err(error) = response.resolve_pending_file().await {
+        if let Err(error) = response.resolve_pending_file(request.method(), request.headers()).await {
             return self.render_response_failure(request, error).await;
         }
         response

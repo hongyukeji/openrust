@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::{
     Result,
@@ -12,7 +12,7 @@ use crate::{
         send_queued_notifications::stop_sms, sms_delivery::SmsTicket,
     },
     queue::{DispatchOptions, JobContext, Payload, QueueError, QueueFuture, QueueResult},
-    support::facades::{Config, Crypt, Facade, Queue},
+    support::facades::{Crypt, Facade, Queue},
 };
 
 use super::{QueuedSmsStatus as Status, Sms, SmsMessage};
@@ -35,14 +35,6 @@ impl NativeSmsDelivery {
     pub(in crate::notifications) const NAME: &'static str = "sms.deliver.v1";
 }
 
-fn configured_name(key: &str) -> Result<Option<String>> {
-    match Config::get(key)? {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(name)) if !name.trim().is_empty() => Ok(Some(name)),
-        _ => Err(crate::fail(format!("短信队列配置 {key} 无效"))),
-    }
-}
-
 pub(crate) async fn queue_native(
     sender: Option<String>,
     message: crate::sms::Sms,
@@ -51,10 +43,10 @@ pub(crate) async fn queue_native(
     let manager = Sms::get_facade_root()?;
     let sender = manager.select_profile(sender.as_deref())?;
     if options.connection.is_none() {
-        options.connection = configured_name("sms.queue_connection")?;
+        options.connection = manager.queue_setting("sms.queue_connection").map_err(crate::fail)?;
     }
     if options.queue.is_none() {
-        options.queue = configured_name("sms.queue")?;
+        options.queue = manager.queue_setting("sms.queue").map_err(crate::fail)?;
     }
     let queue = Queue::get_facade_root()?;
     let (connection, queue_name) = queue.route_chain_step(&options)?;

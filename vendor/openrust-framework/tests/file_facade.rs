@@ -493,7 +493,7 @@ fn file_http_failure(
     })
 }
 struct FileCommand(openrust::console::CommandDefinition);
-impl openrust::console::Command for FileCommand {
+impl openrust::console::ArtisanCommand for FileCommand {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }
@@ -520,7 +520,7 @@ async fn public_file_calls_share_one_service_across_http_and_artisan_and_render_
     use openrust::{foundation::configuration::Routing, support::facades::Route};
     let mut app = TestApp::create(|builder| {
         builder
-            .with_commands(|artisan| {
+            .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(FileCommand(
                     openrust::console::CommandDefinition::new(clap::Command::new("file:probe")),
                 )))

@@ -30,18 +30,39 @@ impl ServiceProvider for CloudServiceProvider {
                 return Ok(());
             }
             let env = owner.make::<crate::config::Environment>()?;
+            let repository = owner.get::<dyn Repository>("config")?;
+            let configured = repository.get("queue.connections.cloud");
+            let configured_events = configured.as_ref().and_then(|queue| queue.get("events"));
             let address = env
                 .get("MANAGED_CLOUD_LOG_SOCKET")
+                .or_else(|| configured_events.and_then(serde_json::Value::as_str))
                 .unwrap_or("unix:///tmp/cloud-init.sock")
                 .to_owned();
             owner.instance(Arc::new(super::Events::new(address)))?;
 
             if let Some(config) = env.get("MANAGED_CLOUD_QUEUES_CONFIG") {
                 let mut value: serde_json::Value = serde_json::from_str(config)?;
+                let fields = value.as_object_mut()
+                    .ok_or(crate::queue::QueueError::InvalidConfiguration)?;
+                fields.entry("driver").or_insert_with(|| "cloud".into());
+                if let Some(settings) = &configured {
+                    for key in ["agent", "events"] {
+                        if let Some(field) = settings.get(key) {
+                            fields.entry(key).or_insert_with(|| field.clone());
+                        }
+                    }
+                }
                 let connection = value
                     .get_mut("connection")
                     .and_then(serde_json::Value::as_object_mut)
                     .ok_or(crate::queue::QueueError::InvalidConfiguration)?;
+                // 保留平台的队列清单和轮换凭据，不用缓存中的旧密钥覆盖运行时凭据。
+                if let Some(overflow) = configured.as_ref()
+                    .and_then(|queue| queue.pointer("/connection/overflow"))
+                    .filter(|value| !value.is_null())
+                {
+                    connection.entry("overflow").or_insert_with(|| overflow.clone());
+                }
                 if connection
                     .get("after_commit")
                     .is_none_or(serde_json::Value::is_null)
@@ -62,9 +83,7 @@ impl ServiceProvider for CloudServiceProvider {
                     "delete_after_processing":environment_value(&env,"CLOUD_QUEUE_OVERFLOW_DELETE_AFTER_PROCESSING",true.into()),
                 }));
                 }
-                owner
-                    .get::<dyn Repository>("config")?
-                    .set("queue.connections.cloud", value)?;
+                repository.set("queue.connections.cloud", value)?;
             }
             if !owner.make::<CloudManager>()?.uses_managed_queues()? {
                 return Ok(());

@@ -88,8 +88,19 @@ impl Repository {
             .await
     }
 
+    /// 首次访问即使用标签时，先等待异步驱动初始化。
+    pub async fn tags_async(&self, names: &[&str]) -> CacheResult<TaggedCache> {
+        let store = self.get_store();
+        store.prepare_tags().await?;
+        self.tagged_view(store, names)
+    }
+
     pub fn tags(&self, names: &[&str]) -> CacheResult<TaggedCache> {
-        let mut tagged = self.get_store().tags(names)?;
+        self.tagged_view(self.get_store(), names)
+    }
+
+    fn tagged_view(&self, store: Arc<dyn Store>, names: &[&str]) -> CacheResult<TaggedCache> {
+        let mut tagged = store.tags(names)?;
         tagged.repository.name.clone_from(&self.name);
         tagged
             .repository
@@ -307,6 +318,7 @@ impl Repository {
             sentry.op = operation,
             cache.store = self.get_name(),
             cache.hit = tracing::field::Empty,
+            error.type = tracing::field::Empty,
         )
     }
 
@@ -315,7 +327,7 @@ impl Repository {
         operation: &'static str,
         future: impl Future<Output = CacheResult<T>>,
     ) -> CacheResult<T> {
-        trace_result(&self.store_span(operation), future).await
+        trace_result(&self.store_span(operation), operation, future).await
     }
 
     pub async fn many(&self, keys: &[&str]) -> CacheResult<Vec<Option<Value>>> {
@@ -364,6 +376,23 @@ impl Repository {
         value: &Value,
         seconds: Option<NonZeroU64>,
     ) -> CacheResult<bool> {
+        self.write_entry(key, value, seconds, None).await
+    }
+
+    pub(super) async fn write_millis(
+        &self, key: &str, value: &Value, millis: NonZeroU64, add: bool,
+    ) -> CacheResult<bool> {
+        if add {
+            let store = self.get_store();
+            return self.trace_store("cache.put", store.write_millis(key, value, millis, true)).await;
+        }
+        let seconds = NonZeroU64::new(millis.get().div_ceil(1000));
+        self.write_entry(key, value, seconds, Some(millis)).await
+    }
+
+    async fn write_entry(
+        &self, key: &str, value: &Value, seconds: Option<NonZeroU64>, millis: Option<NonZeroU64>,
+    ) -> CacheResult<bool> {
         self.emit(|store_name, tags| WritingKey {
             store_name,
             key: key.into(),
@@ -373,9 +402,10 @@ impl Repository {
         })
         .await?;
         let store = self.get_store();
-        let write = match seconds {
-            Some(seconds) => store.put(key, value, seconds),
-            None => store.forever(key, value),
+        let write = match (millis, seconds) {
+            (Some(ms), _) => store.write_millis(key, value, ms, false),
+            (_, Some(seconds)) => store.put(key, value, seconds),
+            _ => store.forever(key, value),
         };
         let result = self.trace_store("cache.put", write).await?;
         self.written(key, value, seconds.map(NonZeroU64::get), result)
@@ -387,6 +417,19 @@ impl Repository {
         &self,
         entries: &[(String, Value)],
         seconds: NonZeroU64,
+    ) -> CacheResult<bool> {
+        self.write_batch(entries, seconds, None).await
+    }
+
+    pub(super) async fn put_many_millis(
+        &self, entries: &[(String, Value)], millis: NonZeroU64,
+    ) -> CacheResult<bool> {
+        let seconds = NonZeroU64::new(millis.get().div_ceil(1000)).unwrap();
+        self.write_batch(entries, seconds, Some(millis)).await
+    }
+
+    async fn write_batch(
+        &self, entries: &[(String, Value)], seconds: NonZeroU64, millis: Option<NonZeroU64>,
     ) -> CacheResult<bool> {
         self.emit(|store_name, tags| WritingManyKeys {
             store_name,
@@ -400,9 +443,12 @@ impl Repository {
             seconds: Some(seconds.get()),
         })
         .await?;
-        let result = self
-            .trace_store("cache.put", self.get_store().put_many(entries, seconds))
-            .await?;
+        let store = self.get_store();
+        let write = match millis {
+            Some(ms) => store.put_many_millis(entries, ms),
+            None => store.put_many(entries, seconds),
+        };
+        let result = self.trace_store("cache.put", write).await?;
         for (key, value) in entries {
             self.written(key, value, Some(seconds.get()), result)
                 .await?;
@@ -530,6 +576,10 @@ impl Repository {
         Ok(result)
     }
 
+    pub async fn prune(&self) -> CacheResult<bool> {
+        self.get_store().prune().await
+    }
+
     pub async fn flush(&self) -> CacheResult<bool> {
         self.emit(|store_name, tags| CacheFlushing { store_name, tags })
             .await?;
@@ -557,7 +607,7 @@ impl Contract for Repository {
             })
             .await?;
             let span = self.store_span("cache.get");
-            let value = trace_result(&span, self.get_store().get(key)).await?;
+            let value = trace_result(&span, "cache.get", self.get_store().get(key)).await?;
             span.record(
                 "cache.hit",
                 value.as_ref().is_some_and(|value| !value.is_null()),
@@ -702,11 +752,23 @@ impl Contract for Repository {
 
 async fn trace_result<T>(
     span: &Span,
+    _operation: &'static str,
     future: impl Future<Output = CacheResult<T>>,
 ) -> CacheResult<T> {
     let result = future.instrument(span.clone()).await;
     if result.is_err() {
         span.record("otel.status_code", "ERROR");
+        #[cfg(feature = "opentelemetry")]
+        if let Err(error) = &result {
+            use crate::foundation::observability::failure;
+            if _operation == "cache.get" && matches!(error, super::CacheError::Backend { source }
+                if source.is::<serde_json::Error>())
+            {
+                failure::record(span, "decode", "cache decode failed");
+            } else {
+                failure::error(span, error, "cache operation failed");
+            }
+        }
     }
     result
 }

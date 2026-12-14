@@ -92,6 +92,8 @@ To accept a signed video notification, set `video_callback_url` to the fixed HTT
 
 The driver selects SHA-256 for this notification. The validator verifies the decoded form’s original `content` string against `checksum`. Register the processor with [deferred callback processing](#deferred-video-callbacks) so an early terminal notification can wait for its task ID. Once associated, it can bring forward one authenticated query of the original task. Apply the inbox retention policy to the form body. [Alibaba Cloud video notifications](https://www.alibabacloud.com/help/en/content-moderation/latest/video-moderation-enhanced-api)
 
+Send exactly one `Content-Type: application/x-www-form-urlencoded` header. The receiver and worker reject malformed percent escapes and invalid UTF-8 after form decoding. Encode a literal plus sign as `%2B`; an unescaped `+` decodes to a space.
+
 ## Tencent Cloud video {#tencent-video}
 
 Set `video_biz_type` to the standard on-demand policy for the named `tencent` profile, and configure `media_disk` and `media_origin` for private, versioned S3 media. This uses VM API `2021-09-22` with `Type=VIDEO`.

@@ -10,11 +10,11 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
         | 默认短信配置
         |--------------------------------------------------------------------------
         |
-        | SMS_DRIVER 选择默认配置，默认使用 log 记录调试信息。正式发送时填写选中配置的凭据。
+        | SMS_SENDER 选择默认配置，未设置时读取 SMS_DRIVER，缺省使用 log。
         | 派发时确定配置名，Worker 从自身环境读取凭据。
         |
         */
-        "default": get(env, "SMS_DRIVER", "log")?,
+        "default": get(env, "SMS_SENDER", get(env, "SMS_DRIVER", "log")?)?,
         "from": get(env, "SMS_FROM", Value::Null)?,
 
         // 队列短信的共享投递缓存仓储。未设置时使用 CACHE_STORE。

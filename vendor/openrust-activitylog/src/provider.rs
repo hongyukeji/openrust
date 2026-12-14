@@ -309,7 +309,7 @@ fn register_commands() -> std::result::Result<(), openrust::console::ConsoleErro
 struct CleanCommand {
     definition: openrust::console::CommandDefinition,
 }
-impl openrust::console::Command for CleanCommand {
+impl openrust::console::ArtisanCommand for CleanCommand {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.definition
     }

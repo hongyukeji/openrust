@@ -3,7 +3,7 @@ use std::{io::ErrorKind, path::PathBuf};
 use openrust::{
     config::{Environment, EnvironmentDocument, EnvironmentFile, EnvironmentFileError},
     console::{
-        ChoiceQuestion, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+        ChoiceQuestion, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
     },
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,

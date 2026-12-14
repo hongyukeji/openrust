@@ -15,7 +15,7 @@ use crate::{
     contracts::{config::Repository, container::Container as _, foundation::Application as _},
     database::{
         SchemaDumps,
-        migrations::{MigrationEntry, MigrationRegistry},
+        migrations::{MigrationRegistry, Migrations},
         seeder::{__CompiledSeeder, CompiledSeeders, SeederEntry, SeederRegistry, compiled_seeder},
     },
     foundation::{
@@ -40,7 +40,7 @@ pub struct ApplicationBuilder {
     providers: Vec<Box<dyn ServiceProvider>>,
     console_only: bool,
     packages: crate::foundation::PackageManifest,
-    migrations: Option<&'static [MigrationEntry]>,
+    migrations: Migrations,
     schema_dumps: Option<SchemaDumps>,
     seeders: Option<&'static [SeederEntry]>,
     refresh_database: bool,
@@ -87,7 +87,7 @@ impl ApplicationBuilder {
             providers: Vec::new(),
             console_only: false,
             packages: Default::default(),
-            migrations: None,
+            migrations: Migrations::default(),
             schema_dumps: None,
             seeders: None,
             refresh_database: false,
@@ -383,9 +383,9 @@ impl ApplicationBuilder {
         self
     }
 
-    /// Registers the application's compiled migration entries for Artisan.
-    pub fn with_migrations(mut self, entries: &'static [MigrationEntry]) -> Self {
-        self.migrations = Some(entries);
+    /// 追加一组应用迁移，构建时统一检查各组迁移名称。
+    pub fn with_migrations(mut self, entries: impl Into<Migrations>) -> Self {
+        self.migrations.add(entries);
         self
     }
 
@@ -427,18 +427,31 @@ impl ApplicationBuilder {
         })
     }
 
-    /// 在 Provider 启动与应用监听器发现完成后，使用最终配置注册类型化事件监听器。
+    /// 读取最终配置，在扩展注册的日志层之后追加应用日志层。
+    pub fn with_logging(
+        self,
+        configure: impl FnOnce(&mut crate::foundation::LogLayers, &dyn Repository) + Send + Sync + 'static,
+    ) -> Self {
+        self.registered(move |app| {
+            let config = app.configuration_repository()?;
+            let mut layers = crate::foundation::LogLayers::default();
+            configure(&mut layers, config.as_ref());
+            app.register_log_layers(layers)?;
+            Ok(())
+        })
+    }
+
+    /// 在 Provider 注册和应用监听器发现完成后、Provider 启动前登记监听器。
     pub fn with_events(
-        mut self,
+        self,
         configure: impl FnOnce(&mut crate::event::Dispatcher, &dyn Repository) + Send + Sync + 'static,
     ) -> Self {
-        self.lifecycle[2].push(LifecycleCallback::Sync(Box::new(move |app| {
-            let mut events = crate::event::Dispatcher::current()?;
+        self.registered(move |app| {
+            let mut events = crate::event::Dispatcher::for_application(app)?;
             let config = app.configuration_repository()?;
             configure(&mut events, config.as_ref());
             Ok(())
-        })));
-        self
+        })
     }
 
     /// Adds a compiled manifest of event listeners to application boot.
@@ -501,14 +514,29 @@ impl ApplicationBuilder {
         self
     }
 
+    /// 在服务提供者注册后，按应用最终配置声明命令。多次调用按顺序生效。
+    pub fn with_commands(
+        self,
+        configure: impl FnOnce(&mut crate::console::Commands, &dyn Repository) + Send + Sync + 'static,
+    ) -> Self {
+        self.registered(move |app| {
+            let config = app.configuration_repository()?;
+            configure(&mut app.shared.static_commands.clone(), config.as_ref());
+            Ok(())
+        })
+    }
+
     /// Registers application commands when Artisan starts.
-    pub fn with_commands(mut self, register: fn(&mut Artisan) -> Result<(), ConsoleError>) -> Self {
+    pub fn with_artisan_commands(
+        mut self,
+        register: fn(&mut Artisan) -> Result<(), ConsoleError>,
+    ) -> Self {
         self.commands = Box::new(move |artisan, _| register(artisan));
         self
     }
 
     /// 在 Artisan 装配命令时读取应用配置。应用命令在套件命令之后注册。
-    /// 与 `with_commands` 共享注册入口，最后一次配置生效。
+    /// 与 `with_artisan_commands` 共享注册入口，最后一次配置生效。
     pub fn with_commands_config(
         mut self,
         register: impl Fn(&mut Artisan, &dyn Repository) -> Result<(), ConsoleError>
@@ -526,7 +554,7 @@ impl ApplicationBuilder {
     }
 
     /// 通过应用容器构造并注册命令类型，复用同一应用的实际命令实例。
-    pub fn with_command<C: crate::console::Command + 'static>(mut self) -> Self {
+    pub fn with_command<C: crate::console::ArtisanCommand + 'static>(mut self) -> Self {
         let command = crate::foundation::console::command_types::CommandType::of::<C>();
         if !self
             .command_types
@@ -558,10 +586,27 @@ impl ApplicationBuilder {
         self
     }
 
-    pub fn create(mut self) -> Result<Application, BootstrapError> {
+    pub fn create(self) -> Result<Application, BootstrapError> {
+        self.assemble()
+    }
+
+    /// 预检显式环境和数据库刷新。继承进程环境时保留 Artisan 启动时选择环境的能力。
+    pub fn try_create(self) -> Result<Application, BootstrapError> {
+        let refresh = self.refresh_database;
+        let explicit = !matches!(&self.environment.source, EnvironmentSource::Inherited)
+            || !self.environment.overrides.is_empty();
+        let app = self.assemble()?;
+        if explicit || refresh {
+            app.prepare_startup_configuration(refresh)?;
+        }
+        Ok(app)
+    }
+
+    fn assemble(mut self) -> Result<Application, BootstrapError> {
         if self.seed_once.is_some() && !self.refresh_database {
             return Err(BootstrapError::SeedOnceWithoutRefresh);
         }
+        self.migrations.validate().map_err(BootstrapError::Migrations)?;
         let invalid_path = |source| BootstrapError::InvalidBasePath {
             path: self.base_path.clone(),
             source,
@@ -645,8 +690,14 @@ impl ApplicationBuilder {
                 crate::foundation::console::command_types::CommandTypeCatalog(self.command_types),
             ))?;
         }
-        if let Some(entries) = self.migrations {
+        let mut groups = self.migrations.0.into_iter();
+        if let Some(entries) = groups.next() {
             container.instance(Arc::new(MigrationRegistry(entries)))?;
+            if groups.len() != 0 {
+                container.instance(Arc::new(crate::database::migrations::AdditionalMigrations(
+                    std::sync::RwLock::new(Migrations(groups.collect())),
+                )))?;
+            }
         }
         if let Some(dumps) = self.schema_dumps {
             container.instance(Arc::new(dumps))?;

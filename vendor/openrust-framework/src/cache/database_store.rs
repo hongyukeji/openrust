@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, atomic::{AtomicI64, Ordering}},
+    time::Duration,
+};
 
 use crate::database::{Connection, Row, Value as SqlValue, query::Record as SqlRecord};
 
@@ -52,7 +56,80 @@ impl DatabaseStore {
             prefix,
             true,
             separate_locks,
-        )))
+        )).prune_every(Duration::from_secs(3600)))
+    }
+
+    pub fn prune_every(mut self, interval: impl Into<crate::time::ExactDuration>) -> Self {
+        let interval: Duration = interval.into().into();
+        self.0.pruner = match (&self.0.data, &self.0.locks) {
+            (Engine::Database(data), Some(Engine::Database(locks))) if !interval.is_zero() => {
+                Some(Arc::new(Pruner {
+                    data: data.clone(),
+                    locks: locks.clone(),
+                    interval,
+                    next: AtomicI64::new(0),
+                }))
+            }
+            _ => None,
+        };
+        self
+    }
+
+    pub fn without_pruning(self) -> Self {
+        self.prune_every(Duration::ZERO)
+    }
+}
+
+pub(super) struct Pruner {
+    data: Arc<DatabaseBackend>,
+    locks: Arc<DatabaseBackend>,
+    interval: Duration,
+    next: AtomicI64,
+}
+
+impl Pruner {
+    pub(super) fn schedule(self: &Arc<Self>) {
+        let Ok(time) = now() else { return };
+        let next = self.next.load(Ordering::Relaxed);
+        if time < next || crate::support::facades::current_container().is_none() {
+            return;
+        }
+        let delay = i64::try_from(self.interval.as_millis()).unwrap_or(i64::MAX).max(1);
+        let following = time.saturating_add(delay);
+        if self.next.compare_exchange(next, following, Ordering::Relaxed, Ordering::Relaxed).is_err() {
+            return;
+        }
+        let pruner = self.clone();
+        if crate::task::background(async move {
+            if let Err(error) = pruner.run().await {
+                tracing::warn!(%error, table = %pruner.data.table, "数据库缓存自动清理失败");
+            }
+            Ok(())
+        }).is_err() {
+            let _ = self.next.compare_exchange(following, next, Ordering::Relaxed, Ordering::Relaxed);
+        }
+    }
+
+    async fn run(&self) -> CacheResult<()> {
+        // 所有共享表的进程共用一个租约，清理结束后让它自然到期。
+        let key = format!("cache:prune:{}", self.data.table);
+        let interval = self.interval;
+        let acquired = self.locks.change(&key, move |entry| {
+            if entry.is_some() {
+                return Ok((Change::Keep, false));
+            }
+            let record = Record {
+                value: Value::from(super::owner_token().as_str()),
+                expires: super::engine::expires(Some(interval))?,
+            };
+            Ok((Change::Write(record), true))
+        }).await?;
+        if acquired {
+            let cutoff = now()?;
+            self.data.prune(cutoff).await?;
+            self.locks.prune(cutoff).await?;
+        }
+        Ok(())
     }
 }
 
@@ -80,7 +157,7 @@ impl DatabaseBackend {
             self.connection
                 .table(&self.table)
                 .r#where("key", "=", key)
-                .r#where("expiration", "<=", time / 1000)
+                .r#where("expiration", "<=", time)
                 .delete()
                 .await?;
             return Ok(None);
@@ -170,6 +247,25 @@ impl DatabaseBackend {
             .await?
     }
 
+    pub(super) async fn prune(&self, cutoff: i64) -> CacheResult<()> {
+        const BATCH: u64 = 1000;
+        loop {
+            let expired = self.connection.table(&self.table)
+                .use_write_pdo()
+                .r#where("expiration", "<=", cutoff);
+            let keys = expired.clone().limit(BATCH).pluck::<String>("key").await?;
+            let count = keys.len();
+            if count > 0 {
+                // 读取键后可能已发生续租，删除时再次检查过期条件。
+                expired.where_in("key", keys.into_iter().map(SqlValue::from).collect())
+                    .delete().await?;
+            }
+            if count < BATCH as usize {
+                return Ok(());
+            }
+        }
+    }
+
     pub(super) async fn flush(&self) -> CacheResult<()> {
         self.connection.table(&self.table).delete().await?;
         Ok(())
@@ -192,27 +288,20 @@ fn row(key: &str, column: &str, value: String, expiration: i64) -> SqlRecord {
 
 fn expiration(row: &Row) -> Option<i64> {
     match row.get("expiration") {
-        Some(SqlValue::Integer(value)) => value.checked_mul(1000),
-        Some(SqlValue::Unsigned(value)) => i64::try_from(*value).ok()?.checked_mul(1000),
+        Some(SqlValue::Integer(value)) => Some(*value),
+        Some(SqlValue::Unsigned(value)) => i64::try_from(*value).ok(),
         _ => None,
     }
 }
 
-/*
- * 标准缓存迁移的 expiration 为整数秒；共享引擎使用毫秒，仅在数据库边界转换。
- * 永久缓存按 框架 DatabaseStore 保存十年，避免将无限哨兵写入整数列。
- * 亚秒租约向上取整，防止存入后立即过期。
- */
+// 缓存值与锁共用 Unix 毫秒；永久缓存保留十年上限。
 fn database_expiration(expires: i64) -> CacheResult<i64> {
     if expires == FOREVER {
-        (now()? / 1000)
-            .checked_add(315_360_000)
+        now()?
+            .checked_add(315_360_000_000)
             .ok_or(CacheError::InvalidValue)
     } else {
-        expires
-            .checked_add(999)
-            .map(|value| value / 1000)
-            .ok_or(CacheError::InvalidValue)
+        Ok(expires)
     }
 }
 

@@ -67,6 +67,14 @@ impl RotatingFile {
         })
     }
 
+    pub fn flush(&self) -> io::Result<()> {
+        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(file) = state.file.as_mut() {
+            io::Write::flush(file)?;
+        }
+        Ok(())
+    }
+
     pub fn write(&self, date: Date, bytes: &[u8]) -> io::Result<()> {
         let date = self.period.start(date);
         let mut guard = self

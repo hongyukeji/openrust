@@ -739,7 +739,7 @@ async fn uses_registered_fakes_and_keeps_the_recording_across_reconfiguration() 
 async fn artisan_resolves_process_fakes_from_each_application() {
     use openrust::{
         console::{
-            Application as Artisan, Command as ArtisanCommand, CommandDefinition, ConsoleError,
+            Application as Artisan, ArtisanCommand, CommandDefinition, ConsoleError,
             ConsoleFuture, Input, Output,
         },
         contracts::{container::Container as _, foundation::Application as _},
@@ -792,7 +792,7 @@ async fn artisan_resolves_process_fakes_from_each_application() {
     async fn invoke(code: u8) -> i32 {
         Application::configure(std::env::temp_dir())
             .with_providers(vec![Box::new(Stub(code))])
-            .with_commands(register)
+            .with_artisan_commands(register)
             .create()
             .unwrap()
             .handle_command(&["process:probe".into()])

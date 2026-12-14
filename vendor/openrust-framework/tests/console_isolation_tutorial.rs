@@ -1,6 +1,6 @@
 use openrust::{
     cache::Ttl,
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::{console::Isolatable, container::Container as _, foundation::Application as _},
     foundation::{
         Application,
@@ -198,7 +198,7 @@ async fn fixture() -> TestApp {
             .create(&format!("cache_{tag}"), |table| {
                 table.string("key", None).primary();
                 table.medium_text("value");
-                table.integer("expiration");
+                table.big_integer("expiration");
             })
             .await
             .unwrap();
@@ -206,7 +206,7 @@ async fn fixture() -> TestApp {
             .create(&format!("locks_{tag}"), |table| {
                 table.string("key", None).primary();
                 table.string("owner", None);
-                table.integer("expiration");
+                table.big_integer("expiration");
             })
             .await
             .unwrap();

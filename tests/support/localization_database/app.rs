@@ -13,7 +13,7 @@ mod language_lines {
 
 use openrust::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
     },
     contracts::{
@@ -228,7 +228,7 @@ async fn main() -> ExitCode {
                 Box::new(LocalizationDatabaseServiceProvider),
                 Box::new(FixtureProvider),
             ])
-            .with_commands(commands)
+            .with_artisan_commands(commands)
             .with_migrations(migrations::entries())
             .with_routing(Routing::default().api(|| {
                 Route::get("/localization/{action}", http)?;

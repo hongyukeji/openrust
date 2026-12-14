@@ -42,6 +42,25 @@ impl BroadcastManager {
         }
     }
 
+    pub(crate) fn validate(&self, queues: &crate::queue::QueueManager) -> Result<(), String> {
+        self.connection(None).map_err(|error| error.to_string())?;
+        for key in ["broadcasting.queue_connection", "broadcasting.queue"] {
+            match self.config.get(key) {
+                None | Some(Value::Null) => continue,
+                Some(Value::String(name)) if !name.trim().is_empty() => {
+                    if key == "broadcasting.queue_connection"
+                        && name != "sync"
+                        && !queues.connection_names().contains(&name)
+                    {
+                        return Err(format!("广播队列连接 `{name}` 未定义"));
+                    }
+                }
+                _ => return Err(format!("{key} 必须是非空字符串")),
+            }
+        }
+        Ok(())
+    }
+
     /// Registers a driver constructor before resolving its connections.
     pub fn extend(
         &self,

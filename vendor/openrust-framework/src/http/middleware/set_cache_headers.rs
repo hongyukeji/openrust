@@ -174,6 +174,7 @@ async fn tag_response(request: &HeaderMap, mut response: Response) -> Result<Res
     if response.status() == StatusCode::OK
         && !response.headers().contains_key(ETAG)
         && !response.is_binary_file()
+        && response.parts().extensions.get::<crate::storage::FileResponse>().is_none()
         && response
             .parts()
             .extensions

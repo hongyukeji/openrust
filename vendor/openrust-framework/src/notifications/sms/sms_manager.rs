@@ -45,11 +45,32 @@ impl SmsManager {
         self
     }
 
+    pub(crate) fn validate(&self, queues: &crate::queue::QueueManager) -> Result<(), String> {
+        self.select_profile(None).map_err(|error| error.to_string())?;
+        if let Some(connection) = self.queue_setting("sms.queue_connection")?
+            && connection != "sync"
+            && !queues.connection_names().contains(&connection)
+        {
+            return Err(format!("短信队列连接 `{connection}` 未定义"));
+        }
+        self.queue_setting("sms.queue")?;
+        Ok(())
+    }
+
+    pub(super) fn queue_setting(&self, key: &str) -> Result<Option<String>, String> {
+        match self.config.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(name)) if !name.trim().is_empty() => Ok(Some(name)),
+            _ => Err(format!("短信队列配置 {key} 无效")),
+        }
+    }
+
     fn profile_name(&self, name: Option<&str>) -> NotificationResult<String> {
         if let Some(name) = name {
             return Ok(name.to_owned());
         }
         match self.config.get("sms.default") {
+            None if self.config.get("sms").is_none() => Ok("log".into()),
             Some(Value::String(name)) if !name.trim().is_empty() => Ok(name),
             _ => Err(delivery("The default SMS profile is invalid.")),
         }
@@ -59,6 +80,9 @@ impl SmsManager {
         let profiles = self.config.get("sms.drivers");
         let profile = match profiles.as_ref().and_then(|profiles| profiles.get(name)) {
             Some(profile) => profile.clone(),
+            None if name == "log" && self.config.get("sms").is_none() => {
+                serde_json::json!({"driver": "log"})
+            }
             None => return Err(delivery("The SMS profile is not configured.")),
         };
         let driver = profile["driver"]

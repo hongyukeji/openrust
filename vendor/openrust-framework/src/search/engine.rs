@@ -223,10 +223,18 @@ impl Drivers {
 }
 
 /// 自定义驱动工厂收到的应用配置。
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct EngineDefinition {
     driver: String,
     settings: Value,
+}
+
+impl std::fmt::Debug for EngineDefinition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EngineDefinition")
+            .field("driver", &self.driver)
+            .finish_non_exhaustive()
+    }
 }
 
 impl EngineDefinition {
@@ -275,6 +283,18 @@ impl Runtime {
     }
 
     pub(crate) fn validate(&self, config: &dyn crate::contracts::config::Repository) -> Result<()> {
+        if config.get("search.engine").is_some_and(|value| {
+            value.as_str().is_none_or(|name| name.trim().is_empty())
+        }) {
+            return Err(crate::fail("search.engine 必须为非空驱动名"));
+        }
+        if config.get("search.queue").is_some_and(|value| !value.is_boolean()) {
+            return Err(crate::fail("search.queue 必须为布尔值"));
+        }
+        if config.get("search.prefix").is_some_and(|value| !value.is_string()) {
+            return Err(crate::fail("search.prefix 必须为字符串"));
+        }
+        super::queued::debounce_window(config)?;
         let (driver, settings) = configured(config);
         let definition = EngineDefinition { driver, settings };
         if !matches!(definition.driver(), "database" | "discard") && definition.builtin()?.is_none()

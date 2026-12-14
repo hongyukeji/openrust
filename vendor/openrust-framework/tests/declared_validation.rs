@@ -133,7 +133,7 @@ fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
             Ok([("app".into(), json!({"env": "testing", "locale": "en", "url": "http://localhost", "key": "a".repeat(32)}))].into())
         })
         .with_routing(Routing::default().routes(routes))
-        .with_commands(register_console)
+        .with_artisan_commands(register_console)
 }
 
 #[tokio::test]

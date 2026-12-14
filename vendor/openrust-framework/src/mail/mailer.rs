@@ -23,6 +23,8 @@ use super::{
 
 /// Builds messages and dispatches them through the selected transport.
 pub struct Mailer {
+    pub(super) queue_connection: Option<String>,
+    pub(super) queue: Option<String>,
     pub(crate) name: String,
     pub(super) from: Option<Address>,
     pub(super) defaults: std::sync::Mutex<super::address_defaults::Defaults>,
@@ -212,6 +214,7 @@ impl Mailer {
             sentry.name = "mail.send",
             sentry.op = "mail.send",
             mail.mailer = self.name.as_str(),
+            error.type = tracing::field::Empty,
         );
         let sent = trace_notification(span, async { self.transport.send(&message).await }).await?;
         self.events
@@ -289,9 +292,11 @@ impl Mailer {
         &self,
         mailable: &dyn Mailable,
         recipients: Recipients,
-        options: DispatchOptions,
+        mut options: DispatchOptions,
         transaction: Option<&mut Transaction>,
     ) -> MailResult<Option<String>> {
+        options.connection = options.connection.or_else(|| self.queue_connection.clone());
+        options.queue = options.queue.or_else(|| self.queue.clone());
         let fake = self.fake.read().expect("mail fake lock poisoned").clone();
         if let Some(fake) = fake {
             let prepared = super::PreparedMail::prepare(&self.name, mailable, recipients).await?;

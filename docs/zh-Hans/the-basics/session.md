@@ -1,5 +1,11 @@
 # 会话
 
+设置 `SESSION_DRIVER=memory` 可将会话保存在进程内。克隆 `session::MemoryStore` 会共享记录，独立创建的实例互相隔离。读取和垃圾回收使用应用时钟。进程退出后数据丢失。
+
+实现 `session::SessionStore`，通过 `registrar.sessions().extend("custom", async |app| { ... })` 注册工厂，并设置 `SESSION_DRIVER=custom`。初始化成功后，应用共享存储实例。每次写入都会传入请求身份和有效期。遇到 `Write::Existing` 时，只更新仍存在的记录，避免恢复并发请求已注销的会话。
+
+`SESSION_DRIVER=memory` 与 `array` 使用相同的进程内会话存储，不能跨进程共享，重启后数据丢失。自定义驱动名忽略 ASCII 大小写，未注册的驱动在启动时返回 `StartupError::Session`。
+
 ## 配置
 
 用 `SESSION_DRIVER=database` 将会话保存在配置的数据库和 `sessions` 表中。使用会话路由前先运行应用迁移。`array` 驱动将数据保存在当前应用进程中。用 `SESSION_ENCRYPT=true` 加密存储载荷。

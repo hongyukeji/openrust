@@ -1132,7 +1132,7 @@ impl FormAuthorization {
         match self {
             Self::Anyone => quote!(let _ = request;),
             Self::Authenticated => quote! {
-                if request.user(None).await?.is_none() {
+                if !request.authenticated().await? {
                     return Err(::openrust::http::HttpError::Unauthenticated);
                 }
             },
@@ -1869,9 +1869,9 @@ fn declared_rule(
             }
             let keys = keys.iter();
             if rule == "allowed_keys" {
-                quote!(::openrust::validation::Rule::array_keys([#(#keys),*]).into())
+                quote!(::openrust::validation::Rule::allowed_keys([#(#keys),*]))
             } else {
-                quote!(::openrust::validation::Rule::required_array_keys([#(#keys),*]).into())
+                quote!(::openrust::validation::Rule::required_keys([#(#keys),*]))
             }
         }
         _ => return custom_rule(meta),

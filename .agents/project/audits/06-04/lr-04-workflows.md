@@ -398,6 +398,20 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 - 实际应用消费者验证重复调用发现入口、不同事务派发时机、回滚及依赖注入。Rust 1.95.0／WSL2 下 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各 1 项专项通过。Redis 8.10.3 下完整 SQLite 类型化消费者 37 项通过。三语文档构建及六项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr04-event-discovery/`。
 - 默认 `app` crate 的启动自动发现、队列监听器宏、编译诊断、后台派发、广播派生、测试替身和应用 Builder 的事件配置仍需继续验收与对齐。
 
+## 模型生命周期与队列恢复
+
+对照固定版 search/src/search/sync.rs 的 SyncRows、dispatch_chunk 和队列防抖派发。搜索任务使用管理器解析的连接及队列，统一提交后处理，匹配的队列替身先于防抖缓存拦截。手动派发失败时按完整配置窗口恢复旧记录，缓存写入返回 false 时中止派发。待实测同步及自定义连接、事务回滚、替身与真实待执行任务共存、超过 300 秒的等待窗口、失败恢复和独立 Worker。未编译、未验收。
+
+参照 7837d40d8 search/src/search/sync.rs 的 listen_to 与 changed，自动索引通过同步监听器消费 Created、Updated、Deleted，直接使用变更快照，提交后才同步。未声明软删除列时保留 Restored 回调。普通 save 与计数器写入从原值补建更新前快照。未编译；待实测主键变化、静默边界、事件替身、回滚、软删除恢复次数、独立队列及错误上报。
+
+对照固定版 events/src/event/mod.rs 的 hold 与 fake 记录时机。声明式 Created、Updated、Deleted 共用 observes_model 和 dispatch_model，匹配的类型化替身不依赖真实监听器。显式事务下普通类型化监听器、队列监听器及替身复用事务提交回调，立即监听器仍在派发时执行。待实测 only/except、无监听器、嵌套回滚、独立事务、显式与隐式事务共存和旧监听器接收次数。未编译、未验收。
+
+对照 7837d40d8 database/src/model/lifecycle.rs、queue/src/queue/models.rs、events/src/event/mod.rs。新增 model::Created、Deleted、without_events；Created 和 Updated 复用现有主键及连接恢复机制，更新快照只还原声明列名。旧 Updated 原始载荷通过 Listener::wrap_payload 默认方法适配类型化监听器，保留旧监听器输入。尚未编译。待核对事件替身、三库创建更新删除、显式事务提交和回滚、静默范围与独立 Worker 缺行和非法列名失败路径。
+
+## 队列监听器与事件事务时机
+
+对照 7837d40d8 events/src/event/mod.rs 的 hold、__listen_queued 与 queued.rs 的 push。同步和队列监听器共用事件级 at_dispatch 判断，后者不再无条件推迟 should_queue。隐藏注册方法改为可变借用并返回 &mut Self，宏注册传入的已是可变引用。未编译；待实测普通和立即事件、事务提交与回滚、队列连接延后入队、后台派发、独立 Worker 成功与失败路径。
+
 ## 队列监听器属性宏和独立 Worker 注册
 
 - 从 `924b2daa192b50365d33e44098183407fa6aef64` 接续，核对固定上游 `macros/queue/src/listener.rs`，支持队列函数和固有 impl 声明，复用 Job 属性选项、处理器依赖解析以及 `Queued<L>` 模型恢复。Worker 处理器通过编译期注册独立发现，事件监听器由应用 Dispatcher 发现。

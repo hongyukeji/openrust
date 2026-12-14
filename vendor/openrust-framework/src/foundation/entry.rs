@@ -82,6 +82,7 @@ pub async fn run_application(
     app.container()
         .instance(Arc::new(ExecutableEntry))
         .expect("compiled entry is initially unbound");
+    app.shared.process_logging.store(true, std::sync::atomic::Ordering::Release);
     let application = app.share();
     let (result, error_context) = if artisan {
         let arguments: Vec<_> = arguments.collect();
@@ -134,6 +135,11 @@ pub async fn run_application(
         {
             eprintln!("应用收尾事件执行失败：{error}");
         }
+    }
+    if let Some(guard) = application.shared.log_guard.get()
+        && let Err(error) = guard.flush()
+    {
+        eprintln!("退出前日志刷新失败：{error}");
     }
     match result {
         Ok(status) => ExitCode::from(u8::try_from(status).unwrap_or(1)),

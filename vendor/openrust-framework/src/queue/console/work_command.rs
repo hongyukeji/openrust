@@ -5,7 +5,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
     queue::{
@@ -103,7 +103,8 @@ impl Command for WorkCommand {
             let container = app.container_handle();
             let manager = container.make::<QueueManager>().map_err(error)?;
             let connection = manager
-                .connection(args.get_one::<String>("connection").map(String::as_str))
+                .connection_async(args.get_one::<String>("connection").map(String::as_str))
+                .await
                 .map_err(error)?;
             let worker = Worker::new(container.clone())
                 .map_err(error)?

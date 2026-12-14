@@ -44,6 +44,14 @@ end
 return 1
 ";
 
+const ENQUEUE_BULK: &str = r"
+for _, job in ipairs(ARGV) do
+    redis.call('RPUSH', KEYS[1], job)
+    redis.call('RPUSH', KEYS[2], 1)
+end
+return #ARGV
+";
+
 const MIGRATE: &str = r"
 local function move_due(source, ready, notify)
     local jobs = redis.call('ZRANGEBYSCORE', source, '-inf', now, 'LIMIT', 0, 1000)
@@ -135,10 +143,12 @@ return count
 ";
 
 const METRICS: &str = r"
+local due = redis.call('ZCOUNT', KEYS[2], '-inf', now)
+local lapsed = redis.call('ZCOUNT', KEYS[3], '-inf', now)
 return {
-    redis.call('LLEN', KEYS[1]),
-    redis.call('ZCARD', KEYS[2]),
-    redis.call('ZCARD', KEYS[3]),
+    redis.call('LLEN', KEYS[1]) + due + lapsed,
+    redis.call('ZCARD', KEYS[2]) - due,
+    redis.call('ZCARD', KEYS[3]) - lapsed,
     redis.call('LINDEX', KEYS[1], 0)
 }
 ";
@@ -158,7 +168,7 @@ pub struct RedisQueue {
     pub(super) name: String,
     pub(super) queue: String,
     pub(super) retry_after: i64,
-    pub(super) block_for: Option<u32>,
+    pub(super) block_for: Option<Duration>,
     pub(super) connection: Arc<Connection>,
     pub(super) registry: Arc<Queue>,
 }
@@ -444,10 +454,10 @@ impl RedisQueue {
     ) -> QueueResult<Option<Box<dyn Job>>> {
         let started = tokio::time::Instant::now();
         let first = self.reserve(queue, false).await?;
-        let Some(seconds) = self.block_for.filter(|_| first.is_none()) else {
+        let Some(duration) = self.block_for.filter(|_| first.is_none()) else {
             return Ok(first);
         };
-        let configured = (seconds != 0).then(|| Duration::from_secs(u64::from(seconds)));
+        let configured = (!duration.is_zero()).then_some(duration);
         let limit = match (configured, wait) {
             (Some(configured), Some(wait)) => Some(configured.min(wait)),
             (configured, wait) => configured.or(wait),
@@ -559,6 +569,42 @@ impl Contract for RedisQueue {
                 reserved: Some(reserved),
                 oldest_pending,
             })
+        })
+    }
+
+    fn bulk<'a>(
+        &'a self,
+        queue: &'a str,
+        jobs: &'a [Payload],
+    ) -> QueueFuture<'a, QueueResult<()>> {
+        Box::pin(async move {
+            let queue = self.queue_name(Some(queue))?;
+            let manager = self.registry.manager()?;
+            if manager.observes_worker_event(RedisJobQueueing::NAME)?
+                || manager.observes_worker_event(JobQueued::NAME)?
+            {
+                for job in jobs {
+                    self.push(job, Some(queue)).await?;
+                }
+                return Ok(());
+            }
+            let [ready, _, _] = self.keys(queue);
+            let notify = format!("{ready}:notify");
+            for chunk in jobs.chunks(100) {
+                let mut command = script(ENQUEUE_BULK, &[&ready, &notify]);
+                for payload in chunk {
+                    let dispatched = payload.for_dispatch();
+                    let job = RedisJob {
+                        id: new_id()?,
+                        payload: manager.prepare_redis_payload(&dispatched).await?.encode()?,
+                        attempts: 0,
+                        created_at: Some(created_at()),
+                    };
+                    command.arg(serde_json::to_string(&job).map_err(|_| QueueError::InvalidPayload)?);
+                }
+                self.connection.query::<u32>(&command).await.map_err(backend)?;
+            }
+            Ok(())
         })
     }
 

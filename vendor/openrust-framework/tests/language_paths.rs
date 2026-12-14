@@ -74,7 +74,7 @@ async fn custom_language_path_connects_loader_publisher_facade_and_package_overr
                         serde_json::json!({"locale":"en","fallback_locale":"en"}),
                     )]))
                 })
-                .with_commands(|artisan| {
+                .with_artisan_commands(|artisan| {
                     artisan.command("path:probe", |output| {
                         assert_eq!(App::lang_path("").unwrap(), lang_path("").unwrap());
                         assert_eq!(

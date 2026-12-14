@@ -2,7 +2,7 @@ use super::error;
 use crate::{Repository, SupervisorOptions};
 use clap::{Arg, ArgAction, Command as Syntax};
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
     support::facades::Artisan,
@@ -289,10 +289,13 @@ impl Command for Management {
                         .make::<openrust::queue::QueueManager>()
                         .await
                         .map_err(error)?;
-                    let transport = manager.connection(Some(&connection)).map_err(error)?;
                     if manager.clear_prohibited() {
                         return Err(ConsoleError::new("Queue clearing is prohibited."));
                     }
+                    let transport = manager
+                        .connection_async(Some(&connection))
+                        .await
+                        .map_err(error)?;
                     let clearable = transport.clearable().ok_or_else(|| {
                         ConsoleError::new("Clearing queues is not supported on this connection.")
                     })?;

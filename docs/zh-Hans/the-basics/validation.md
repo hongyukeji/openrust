@@ -392,6 +392,8 @@ API 客户端收到 422 和字段错误。使用会话的浏览器会回到表�
 
 需要先汇总多条错误时，从 `openrust::validation` 引入 `InvalidInput`，对每个问题调用 `add(field, message)`。有错误时用 `Err(errors.into())` 返回。要跳转到指定位置，可返回 `Redirect::to("/cart").with_errors(errors)`。两种方式都可以用 `errors.for_form("booking")` 指定错误袋。
 
+用 `view("booking.form", ()).with_errors(&errors)` 直接渲染错误，不写入下一次请求的会话。`View` 和 `Redirect` 都接受错误对象或其引用。表单名依次取显式 `for_form`、已读取的 `_form`、验证类型声明的表单名和 `default`。在 MiniJinja 中用 `error("email", form="booking")` 读取具名错误。
+
 ### 枚举和 ID 字段 {#enum-and-id-fields}
 
 为无字段枚举派生 `Enum`，使用 Serde 声明输入名称。`one_of` 等规则按解码后枚举的序列化名称比较。为单字段结构体派生 `Newtype`，可验证内部值，处理器仍接收独立的 Rust 类型。
@@ -444,6 +446,8 @@ struct Address {
 ```
 
 客户端可提交 JSON 对象，表单可用 `shipping[city]` 这样的名称。验证错误会带位置，例如 `shipping.city`、`items.1.label` 或 `titles.fr.label`。省略可选对象时不会执行其子字段规则。
+
+手写规则时使用 `Rule::allowed_keys(["en", "fr"])` 和 `Rule::required_keys(["en"])`。两者按提交时的键名逐字比较，不使用类型转换后的键。数组下标写成 `"0"`、`"1"` 等字符串。
 
 ### 集合规则 {#collection-rules}
 
@@ -766,6 +770,8 @@ struct TeamEdit {
 ```
 
 程序化规则提供 `ignore_user()`、`ignore_route::<Team>("team")` 和 `ignore_column("external_key")`。显式标识使用 `ignore(id)`，默认列为 `id`。可通过 `ignore_column` 指定其他列，传入 `None::<i64>` 表示不排除任何记录。
+
+`ignore_user()` 优先使用请求守卫的身份，其 ID 必须能序列化为字符串或数字。请求用户与已配置的会话用户属于同一模型类型时，使用该模型的认证标识列；否则使用 `id`。显式指定的 `ignore_column()` 始终优先。
 
 #### 按绑定的路由模型过滤 {#database-route-filters}
 

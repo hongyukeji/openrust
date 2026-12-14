@@ -10,7 +10,7 @@ use clap::{Arg, ArgAction, Command as Syntax};
 
 use crate::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
     },
     contracts::{container::Container as _, foundation::Application as _},
@@ -108,9 +108,7 @@ pub(crate) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
                 kind,
                 Kind::Run | Kind::Rollback | Kind::Reset | Kind::Refresh | Kind::Fresh | Kind::Wipe
             ) {
-                syntax = syntax
-                    .arg(flag("force"))
-                    .arg(flag("no-interaction").short('n'));
+                syntax = syntax.arg(flag("force"));
             }
             if matches!(kind, Kind::Run | Kind::Rollback | Kind::Reset) {
                 syntax = syntax.arg(flag("pretend"));

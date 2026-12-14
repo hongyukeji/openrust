@@ -1,7 +1,7 @@
 use openrust::support::facades::Facade as _;
 use openrust::{
     console::{
-        Command, CommandDefinition, CommandRegistration, ConsoleError, ConsoleFuture, Input,
+        ArtisanCommand as Command, CommandDefinition, CommandRegistration, ConsoleError, ConsoleFuture, Input,
         MissingInputPrompt, Output,
     },
     contracts::console::{Isolatable, PromptsForMissingInput},

@@ -193,11 +193,13 @@ fn render(template: &Template<'_>, environment: &Environment<'static>) -> crate:
         .and_then(serde_json::Value::as_object)
     {
         data.insert("form_errors", Value::from_serialize(bags));
-        data.insert("errors", Value::from_serialize(bags.get("default")));
+        data.insert("errors", Value::from_serialize(bags.get("default").unwrap_or(&serde_json::json!({}))));
         for (key, value) in layers.view {
             data.insert(key, Value::from_serialize(value));
         }
     }
+    data.entry("errors").or_insert_with(|| Value::from_serialize(serde_json::json!({})));
+    data.entry("form_errors").or_insert_with(|| Value::from_serialize(serde_json::json!({})));
     data.extend(
         layers
             .markup

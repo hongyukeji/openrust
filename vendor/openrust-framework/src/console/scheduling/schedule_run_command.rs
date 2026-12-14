@@ -20,7 +20,7 @@ use tracing::Instrument as _;
 use crate::{
     cache::{Repository, Ttl, Value},
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output, OutputVerbosity,
         events::{
             SchedulePaused, ScheduleResumed, ScheduledBackgroundTaskFinished, ScheduledTaskFailed,
@@ -167,6 +167,7 @@ async fn trace_task(
         otel.status_code = tracing::field::Empty,
         sentry.name = name.as_ref(),
         sentry.op = "schedule.task",
+        error.type = tracing::field::Empty,
     );
     let result = observability::begin(
         app.container(),
@@ -181,6 +182,13 @@ async fn trace_task(
     .await;
     if !matches!(result, Ok(TaskOutcome::Succeeded)) {
         span.record("otel.status_code", "ERROR");
+        #[cfg(feature = "opentelemetry")]
+        match &result {
+            Ok(TaskOutcome::NonZeroExit(Some(code), _)) => observability::failure::exit(&span, *code),
+            Ok(TaskOutcome::NonZeroExit(None, _)) => observability::failure::record(&span, "signal", "the process exited with a signal"),
+            Err(error) => observability::failure::error(&span, error, "scheduled task failed"),
+            _ => {}
+        }
     }
     result
 }

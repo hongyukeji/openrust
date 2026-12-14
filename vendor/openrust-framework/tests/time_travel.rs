@@ -3,7 +3,7 @@ use std::{error::Error, time::Duration};
 use jiff::Timestamp;
 use openrust::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
     },
     database::{
@@ -177,7 +177,7 @@ fn app() -> TestResult<TestApp> {
                 )]
                 .into())
             })
-            .with_commands(commands)
+            .with_artisan_commands(commands)
             .with_routing(Routing::default().web(|| {
                 Route::get("/clock", clock_route)?;
                 Route::get("/native-clock", native_clock)?;

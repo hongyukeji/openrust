@@ -149,8 +149,8 @@ impl Redirect {
     }
 
     /// 在重定向时把业务错误写入当前表单的会话错误袋。
-    pub fn with_errors(mut self, errors: InvalidInput) -> Self {
-        self.flash.push(Flash::Errors(errors));
+    pub fn with_errors(mut self, errors: impl std::borrow::Borrow<InvalidInput>) -> Self {
+        self.flash.push(Flash::Errors(errors.borrow().clone()));
         self
     }
 

@@ -1,5 +1,7 @@
 # 事件
 
+扩展可以通过 `registrar.events().listen(listener)` 注册监听器，也可以用 `registrar.events().discover(env!("CARGO_CRATE_NAME"))` 只发现监听器。完整的 crate 发现与该入口共用应用内的去重记录。`with_events` 回调在 Provider 启动前执行，监听器可以接收 `boot` 中派发的事件。
+
 启用 `inertia` feature 后，在手动实现 `broadcast::Broadcast` 时可实现 `broadcast_props()`，返回以属性名（如 `account.status`）为键的 JSON 对象，以携带 Inertia 实时属性。即时广播与队列广播使用相同的实时属性载荷。
 
 使用 `broadcast::event(value).to_others().await?` 排除发起请求的连接。当前请求的 `X-Socket-ID` 必须由点号分隔的两组数字组成。请求外可使用 `.except_socket("123.456")`。使用 `.via(...)` 指定广播连接，使用 `.on_connection(...)` 和 `.on_queue(...)` 指定投递任务的队列连接和名称。未指定队列选项时，优先使用已配置的 `broadcasting.queue_connection` 和 `broadcasting.queue`。
@@ -26,6 +28,12 @@ broadcast::private("exports.42")
 使用 `#[derive(openrust::event::Event)]` 声明类型化事件，通过 `.dispatch().await?` 派发事件值。事件类型上的 `#[event(at_dispatch)]` 使同步监听器在派发时执行。使用 `#[event::listener]` 或 `#[event::listener(at_dispatch)]` 声明异步监听函数。应用事件服务启动时发现 `app` crate 内的监听器。其他 crate 可通过应用 Dispatcher 的 `event::Dispatcher::discover("crate_name")` 入口注册。每个应用仅发现同一 crate 一次。
 
 使用 `#[event::listener(queued, queue = "people", tries = 2)]` 声明异步函数或固有 `impl` 形式的队列监听器。事件类型须实现 `Queueable`。队列监听函数接收 `Event<T>`、可选的注入服务或配置分区和 `&Attempt`。`impl` 形式声明 `async fn handle`，可自定义 `should_queue`、`failed`、`middleware` 和需配置 `debounce_for` 的 `debounce_id`。使用 `connection` 和 `delay` 设置派发选项。宏独立于事件发现注册对应的队列 Worker 处理器。
+
+使用具体模型类型监听 `openrust::model::{Created, Updated, Deleted}`，例如 `Event<Created<User>>`。创建和更新事件的队列监听器按主键重新读取模型。更新事件入队时仅保留变更列名，不保存字段值。删除事件使用同步监听器，需要后台处理时请另行派发携带所需值的任务。`model::without_events(future).await` 仅在当前任务内暂停模型事件，写入钩子仍会执行。
+
+将 `event::fake()` 返回的替身保留到事务提交后。即使没有注册监听器，替身也会记录匹配的模型事件。事务中的事件仅在最外层提交后记录，回滚会丢弃待记录的事件。
+
+使用 `event::dispatch` 时，在事件类型上标注 `#[event(at_dispatch)]` 会让队列监听器立即执行 `should_queue`，即使当前处于事务中。队列连接仍可将实际入队推迟到提交后。未标注时，检查等待事务提交，回滚时跳过。`dispatch_background` 始终等待事务提交。
 
 ## 生成事件与监听器 {#generating-events-and-listeners}
 

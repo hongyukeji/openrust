@@ -9,6 +9,7 @@ use tokio::sync::OnceCell;
 use tracing::Instrument as _;
 
 use crate::contracts::redis::Connection as Contract;
+use crate::redis::commands::expiry_seconds;
 
 use super::{
     Subscription,
@@ -19,6 +20,7 @@ use crate::redis::{RedisError, RedisFuture, RedisResult, Value, backend};
 /// A named Redis command connection with a shared reconnecting transport.
 pub struct Connection {
     client: Backend,
+    connect_timeout: Duration,
     transport: OnceCell<Transport>,
     prefix: String,
     events: Option<(
@@ -57,7 +59,7 @@ impl BlockingTransport<'_> {
             match &mut self.0 {
                 BlockingBackend::Standalone(transport) => command.query_async(transport).await,
                 BlockingBackend::Cluster(cluster, transport) => {
-                    cluster.query(transport.clone(), command, true).await
+                    cluster.query(transport.clone(), command, true, None).await
                 }
             }
             .map_err(backend)
@@ -71,20 +73,32 @@ impl Connection {
     pub fn new(client: Client, config: ConnectionManagerConfig, prefix: String) -> Self {
         Self {
             client: Backend::Standalone { client, config },
+            connect_timeout: Duration::from_secs(5),
             transport: OnceCell::new(),
             prefix,
             events: None,
         }
     }
 
+    pub(crate) fn with_connect_timeout(mut self, timeout: Duration) -> Self {
+        self.connect_timeout = timeout;
+        self
+    }
+
     pub(crate) fn cluster(
         client: ClusterClient,
+        blocking_client: ClusterClient,
         seed: ConnectionInfo,
         redirects: u32,
         prefix: String,
+        connect_timeout: Duration,
+        response_timeout: Option<Duration>,
     ) -> Self {
         Self {
-            client: Backend::Cluster(Cluster::new(client, seed, redirects)),
+            client: Backend::Cluster(Cluster::new(
+                client, blocking_client, seed, redirects, connect_timeout, response_timeout,
+            )),
+            connect_timeout,
             transport: OnceCell::new(),
             prefix,
             events: None,
@@ -160,7 +174,9 @@ impl Connection {
                     let Backend::Cluster(cluster) = &self.client else {
                         unreachable!("cluster transport")
                     };
-                    cluster.query(transport, command, known_single_target).await
+                    cluster
+                        .query(transport, command, known_single_target, cluster.response_timeout)
+                        .await
                 }
             }
             .map_err(backend)
@@ -211,30 +227,57 @@ impl Connection {
         .await
     }
 
+    pub(crate) async fn dedicated(&self) -> RedisResult<::redis::aio::MultiplexedConnection> {
+        let Backend::Standalone { client, .. } = &self.client else {
+            return Err(RedisError::UnsupportedClusterOperation("dedicated"));
+        };
+        let config = AsyncConnectionConfig::new()
+            .set_connection_timeout(Some(self.connect_timeout))
+            .set_response_timeout(None);
+        client.get_multiplexed_async_connection_with_config(&config).await.map_err(backend)
+    }
+
     pub(crate) async fn blocking_transport(&self) -> RedisResult<BlockingTransport<'_>> {
         // 每个阻塞消费者拥有独立传输，队列对每次等待设置期限。
-        tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::time::timeout(self.connect_timeout, async {
             match &self.client {
-                Backend::Standalone { client, .. } => {
-                    let config = AsyncConnectionConfig::new()
-                        .set_connection_timeout(Some(Duration::from_secs(5)))
-                        .set_response_timeout(None);
-                    client
-                        .get_multiplexed_async_connection_with_config(&config)
-                        .await
-                        .map(BlockingBackend::Standalone)
-                }
+                Backend::Standalone { .. } => self.dedicated().await.map(BlockingBackend::Standalone),
                 Backend::Cluster(cluster) => cluster
-                    .client
+                    .blocking_client
                     .get_async_generic_connection()
                     .await
-                    .map(|transport| BlockingBackend::Cluster(cluster, transport)),
+                    .map(|transport| BlockingBackend::Cluster(cluster, transport))
+                    .map_err(backend),
             }
         })
         .await
         .map_err(backend)?
         .map(BlockingTransport)
-        .map_err(backend)
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        self.events.as_ref().map_or("default", |(name, _)| name.as_str())
+    }
+
+    pub(crate) async fn packed_commands(
+        &self,
+        pipeline: &::redis::Pipeline,
+        offset: usize,
+        count: usize,
+    ) -> RedisResult<Vec<Value>> {
+        use ::redis::aio::ConnectionLike;
+        trace_command(None, async {
+            match self.transport().await? {
+                Transport::Standalone(mut transport) => {
+                    transport.req_packed_commands(pipeline, offset, count).await
+                }
+                Transport::Cluster(mut transport) => {
+                    transport.req_packed_commands(pipeline, offset, count).await
+                }
+            }
+            .map_err(backend)
+        })
+        .await
     }
 
     async fn transport(&self) -> RedisResult<Transport> {
@@ -361,23 +404,27 @@ impl Connection {
         self.query(&command).await
     }
 
+    pub(crate) async fn standalone_subscription(
+        &self,
+        names: Vec<Vec<u8>>,
+        pattern: bool,
+    ) -> RedisResult<Subscription> {
+        let Backend::Standalone { client, .. } = &self.client else {
+            return Err(RedisError::UnsupportedClusterOperation("subscriptions"));
+        };
+        if names.is_empty() {
+            return Err(RedisError::InvalidConfiguration);
+        }
+        Subscription::open(client.clone(), self.connect_timeout, names, pattern).await
+    }
+
     async fn subscription(&self, names: &[&str], pattern: bool) -> RedisResult<Subscription> {
         if names.is_empty() {
             return Err(crate::redis::RedisError::InvalidConfiguration);
         }
         match &self.client {
-            Backend::Standalone { client, .. } => {
-                let mut subscription =
-                    tokio::time::timeout(Duration::from_secs(5), client.get_async_pubsub())
-                        .await
-                        .map_err(backend)?
-                        .map_err(backend)?;
-                if pattern {
-                    subscription.psubscribe(names).await.map_err(backend)?;
-                } else {
-                    subscription.subscribe(names).await.map_err(backend)?;
-                }
-                Ok(Subscription::new(subscription.into_on_message()))
+            Backend::Standalone { .. } => {
+                self.standalone_subscription(::redis::ToRedisArgs::to_redis_args(&names), pattern).await
             }
             Backend::Cluster(cluster) => {
                 let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
@@ -410,6 +457,8 @@ async fn trace_command<T>(
         sentry.name = tracing::field::Empty,
         sentry.op = "db.redis",
         db.system.name = "redis",
+        db.response.status_code = tracing::field::Empty,
+        error.type = tracing::field::Empty,
         db.operation.name = tracing::field::Empty,
     );
     if span.is_disabled() {
@@ -436,15 +485,12 @@ async fn trace_command<T>(
     let result = operation.instrument(span.clone()).await;
     if result.is_err() {
         span.record("otel.status_code", "ERROR");
+        #[cfg(feature = "opentelemetry")]
+        if let Err(error) = &result {
+            crate::foundation::observability::failure::error(&span, error, "redis error _OTHER");
+        }
     }
     result
-}
-
-fn expiry_seconds(ttl: impl Into<crate::time::ExactDuration>) -> u64 {
-    let duration = ttl.into();
-    duration
-        .as_secs()
-        .saturating_add(u64::from(duration.subsec_nanos() > 0))
 }
 
 impl Contract for Connection {

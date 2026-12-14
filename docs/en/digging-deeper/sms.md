@@ -1,5 +1,7 @@
 # SMS
 
+`SMS_SENDER` takes precedence over `SMS_DRIVER` and defaults to `log` when both are absent. Startup checks the default profile, its registered driver and the queue settings without contacting the provider. Invalid settings return `StartupError::Sms`.
+
 Use the native `openrust::sms` module to send a message through the application's default or named SMS profile. The recipient must include its `+` country calling code. Spaces, dashes, dots and parentheses are removed when sending.
 
 ```rust
@@ -55,7 +57,7 @@ let sender = Sms::driver("aliyun")?;
 
 ## Built-in providers
 
-Set `SMS_DRIVER` in the application's environment to select the default profile. Supply that profile's credentials to the application and its Workers. The built-ins use the same `Sms::driver` entry point as custom providers.
+Set `SMS_SENDER` in the application's environment to select the default profile. Supply that profile's credentials to the application and its Workers. The built-ins use the same `Sms::driver` entry point as custom providers.
 
 | Profile | Supported content | Environment variables |
 | --- | --- | --- |
@@ -83,16 +85,16 @@ Sms::driver("aliyun")?
 assert_eq!(receipt["accepted"], true);
 ```
 
-The default `log` driver records message type and the last four digits in application logs. Set `SMS_DRIVER` to a provider or named profile for live delivery.
+The default `log` driver records message type and the last four digits in application logs. Set `SMS_SENDER` to a provider or named profile for live delivery.
 
 ## Configuration
 
 ### Log for local development
 
-Omit `SMS_DRIVER` or set it to `log`. The example records the message type and the last four digits without contacting an SMS provider.
+Omit `SMS_SENDER` or set it to `log`. The example records the message type and the last four digits without contacting an SMS provider.
 
 ```dotenv
-SMS_DRIVER=log
+SMS_SENDER=log
 ```
 
 ```rust
@@ -101,7 +103,7 @@ Sms::send_text("+8613800138000", "Local SMS test").await?;
 
 ### Alibaba Cloud across two markets
 
-To use Alibaba Cloud, set `SMS_DRIVER=aliyun` and provide `SMS_ALIYUN_ACCESS_KEY_ID` and `SMS_ALIYUN_ACCESS_KEY_SECRET`. Configure `SMS_ALIYUN_SIGN_NAME` for mainland templates and `SMS_ALIYUN_SENDER_ID` if required for international text. Leave `SMS_ALIYUN_MARKET` unset to use both markets from one profile. The driver selects the appropriate API and endpoint from the recipient number. Use `+` and the calling code for international numbers, including Hong Kong, Macao, and Taiwan.
+To use Alibaba Cloud, set `SMS_SENDER=aliyun` and provide `SMS_ALIYUN_ACCESS_KEY_ID` and `SMS_ALIYUN_ACCESS_KEY_SECRET`. Configure `SMS_ALIYUN_SIGN_NAME` for mainland templates and `SMS_ALIYUN_SENDER_ID` if required for international text. Leave `SMS_ALIYUN_MARKET` unset to use both markets from one profile. The driver selects the appropriate API and endpoint from the recipient number. Use `+` and the calling code for international numbers, including Hong Kong, Macao, and Taiwan.
 
 Use a leading `+` and country calling code for automatic market selection, including for mainland numbers. A profile explicitly restricted to `mainland` also accepts an 11-digit mainland mobile number.
 
@@ -142,7 +144,7 @@ One business template can use a provider template ID in one market and text in a
 Set the username and API key in `.env`. Leave `SMS_SMSBAO_MARKET` unset so the driver chooses the mainland or international endpoint from the number.
 
 ```dotenv
-SMS_DRIVER=smsbao
+SMS_SENDER=smsbao
 SMS_SMSBAO_USERNAME=your-username
 SMS_SMSBAO_API_KEY=your-api-key
 ```
@@ -159,7 +161,7 @@ Sms::send_text("+85255550123", "【Example Shop】Your order has shipped.").awai
 Set the default profile and API key in `.env`.
 
 ```dotenv
-SMS_DRIVER=yunpian
+SMS_SENDER=yunpian
 SMS_YUNPIAN_API_KEY=your-api-key
 ```
 
@@ -174,7 +176,7 @@ Sms::send_text("+8613800138000", "〖Your Brand〗Your order has shipped.").awai
 Set the default profile, credentials, and app ID in `.env`. Use your approved signature.
 
 ```dotenv
-SMS_DRIVER=tencent
+SMS_SENDER=tencent
 SMS_TENCENT_SECRET_ID=your-secret-id
 SMS_TENCENT_SECRET_KEY=your-secret-key
 SMS_TENCENT_SDK_APP_ID=your-app-id
@@ -208,7 +210,7 @@ Sms::send_template(
 Add the account SID, API key, and sender number to `.env`. You can use `SMS_TWILIO_MESSAGING_SERVICE_SID` in place of the sender number.
 
 ```dotenv
-SMS_DRIVER=twilio
+SMS_SENDER=twilio
 SMS_TWILIO_ACCOUNT_SID=ACyour_account_sid
 SMS_TWILIO_API_KEY_SID=SKyour_api_key_sid
 SMS_TWILIO_API_KEY_SECRET=your-api-key-secret
@@ -235,10 +237,10 @@ assert_eq!(receipt["accepted"], true);
 
 ### Vonage text messages
 
-Set `SMS_DRIVER=vonage` and supply the Vonage credentials and sender identity. Each named profile stores its own `api_key`, `api_secret`, `from`, and optional `endpoint` in `config/sms.rs`. Unicode encoding is selected automatically. Set `client_reference` and `status_callback` on the profile when needed.
+Set `SMS_SENDER=vonage` and supply the Vonage credentials and sender identity. Each named profile stores its own `api_key`, `api_secret`, `from`, and optional `endpoint` in `config/sms.rs`. Unicode encoding is selected automatically. Set `client_reference` and `status_callback` on the profile when needed.
 
 ```dotenv
-SMS_DRIVER=vonage
+SMS_SENDER=vonage
 SMS_VONAGE_API_KEY=your-key
 SMS_VONAGE_API_SECRET=your-secret
 SMS_VONAGE_FROM=YourBrand

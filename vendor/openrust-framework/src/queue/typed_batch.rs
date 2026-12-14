@@ -191,24 +191,12 @@ impl PendingBatch {
     async fn send(self) -> Result<BatchId> {
         let id = self.id;
         let spec = self.spec?;
-        let send = move || async move {
+        super::after_commit(move || async move {
             QueueFacade::manager()?
                 .dispatch_typed_batch(id, spec)
-                .await
-                .map(drop)
-        };
-        if crate::database::Db::has_active_transaction()? {
-            crate::database::Db::after_commit(move || async move {
-                send()
-                    .await
-                    .map_err(|source| crate::database::DatabaseError::AfterCommit {
-                        source: Box::new(source),
-                    })
-            })
-            .await?;
-        } else {
-            send().await?;
-        }
+                .await?;
+            Ok(())
+        }).await?;
         Ok(id)
     }
 }

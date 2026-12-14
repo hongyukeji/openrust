@@ -1,5 +1,7 @@
 # 廣播
 
+用 `BROADCAST_QUEUE_CONNECTION` 和 `BROADCAST_QUEUE` 指定廣播入列的預設連線和佇列。一般事件和型別化事件均可分別覆寫這兩個值。立即廣播不經過佇列。預設廣播連線無效或廣播佇列連線不存在時，啟動會回傳 `StartupError::Broadcast`。
+
 ## 廣播連線
 
 透過 `BROADCAST_CONNECTION` 選擇 `config/broadcasting.rs` 中的連線。預設 `null` 連線捨棄投遞。`log` 驅動程式將頻道名稱、事件名稱、酬載及來源通訊端寫入應用程式記錄。

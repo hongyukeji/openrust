@@ -13,7 +13,7 @@ use crate::{
     database::{
         Connection, DatabaseFuture, DatabaseResult, Db, Transaction, Value,
         eloquent::{
-            Builder, Changes,
+            Builder, Changes, Created, Deleted, Updated,
             concerns::{ModelEvent, ModelEventListener, ModelEventResponse},
         },
         query::Values,
@@ -206,8 +206,6 @@ impl<M: Searchable + __Declared, Mode: 'static> IntoSync<M> for Builder<'static,
 
 pub(crate) fn listen(application: &Application) -> Result<()> {
     let config = application.configuration_repository()?;
-    let runtime = application.container().make::<engine::Runtime>()?;
-    runtime.validate(config.as_ref())?;
     let (driver, _) = engine::configured(config.as_ref());
     if driver != "discard" {
         application
@@ -223,42 +221,43 @@ pub(crate) fn listen(application: &Application) -> Result<()> {
     Ok(())
 }
 
-const EVENTS: [ModelEvent; 4] = [
-    ModelEvent::Created,
-    ModelEvent::Updated,
-    ModelEvent::Deleted,
-    ModelEvent::Restored,
-];
-
 pub(super) fn listen_to<M: Searchable + __Declared>(
     application: &Application,
 ) -> DatabaseResult<()> {
-    application
-        .container()
-        .make::<crate::database::eloquent::ModelEvents>()?
-        .listen_to::<M>(&EVENTS, Listener);
+    use crate::contracts::events::Dispatcher as _;
+    let dispatcher = application.container().make::<crate::events::Dispatcher>()?;
+    let listener = Arc::new(SyncListener::<M>(std::marker::PhantomData));
+    for name in [
+        std::any::type_name::<Created<M>>(),
+        std::any::type_name::<Updated<M>>(),
+        std::any::type_name::<Deleted<M>>(),
+    ] {
+        dispatcher.listen(name, listener.clone(), crate::events::Delivery::Sync)
+            .map_err(|error| crate::database::DatabaseError::ModelEvent(Box::new(error)))?;
+    }
+    // 未声明软删除列时，类型化变更快照无法识别恢复操作。
+    if M::metadata().deleted_at_column().is_some_and(|name| !M::__declared_columns().contains(&name)) {
+        application
+            .container()
+            .make::<crate::database::eloquent::ModelEvents>()?
+            .listen_to::<M>(&[ModelEvent::Restored], Listener);
+    }
     Ok(())
 }
 
 struct Listener;
 
-fn selected_keys<M: Searchable>(event: ModelEvent, model: &M) -> DatabaseResult<Vec<Value>> {
+fn selected_keys<M: Searchable>(model: &M, changes: Option<&Changes<M>>) -> DatabaseResult<Vec<Value>> {
     if MUTED.try_with(|()| ()).is_ok() {
         return Ok(Vec::new());
     }
     let key = model.__update_key()?;
-    if event != ModelEvent::Updated {
+    let Some(changes) = changes else {
         return Ok(vec![key]);
-    }
-    let changed = model.state().get_changes();
-    let changes = Changes::columns_only(
-        M::__declared_columns()
-            .iter()
-            .copied()
-            .filter(|name| changed.contains_key(*name))
-            .collect(),
-    );
-    if !model.needs_reindex(&changes) {
+    };
+    let visibility_changed = M::metadata().deleted_at_column()
+        .is_some_and(|name| changes.columns().any(|column| column == name));
+    if !visibility_changed && !model.needs_reindex(changes) {
         return Ok(Vec::new());
     }
     if changes.columns().any(|column| column == M::__primary_key())
@@ -270,22 +269,72 @@ fn selected_keys<M: Searchable>(event: ModelEvent, model: &M) -> DatabaseResult<
     Ok(vec![key])
 }
 
-fn observed_keys<M: Searchable + __Declared>(event: ModelEvent, model: &M) -> Vec<Value> {
-    selected_keys(event, model).unwrap_or_else(|error| {
+fn observed_keys<M: Searchable + __Declared>(model: &M, changes: Option<&Changes<M>>) -> Vec<Value> {
+    selected_keys(model, changes).unwrap_or_else(|error| {
         report_sync_error::<M>(error.into());
         Vec::new()
     })
 }
 
+struct SyncListener<M>(std::marker::PhantomData<fn() -> M>);
+
+fn payload<E: crate::contracts::events::Event>(
+    event: &dyn crate::contracts::events::Event,
+) -> Option<&E> {
+    event.downcast_ref::<E>().or_else(|| {
+        event.downcast_ref::<crate::event::Event<E>>().map(std::ops::Deref::deref)
+    })
+}
+
+impl<M: Searchable + __Declared> crate::contracts::events::Listener for SyncListener<M> {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn crate::contracts::events::Event,
+        context: &'a mut crate::events::EventContext<'_>,
+    ) -> crate::events::EventFuture<'a, crate::events::EventResult<Option<crate::events::ListenerResponse>>> {
+        Box::pin(async move {
+            let (model, changes) = if let Some(created) = payload::<Created<M>>(event) {
+                (&created.model, None)
+            } else if let Some(updated) = payload::<Updated<M>>(event) {
+                (&updated.model, Some(&updated.changes))
+            } else if let Some(deleted) = payload::<Deleted<M>>(event) {
+                (&deleted.model, None)
+            } else {
+                return Err(crate::events::EventError::InvalidPayload);
+            };
+            // 在派发时读取静默作用域和变更快照，只把最终的键交给提交回调。
+            let keys = observed_keys(model, changes);
+            if keys.is_empty() {
+                return Ok(None);
+            }
+            if let Some(transaction) = context.active_transaction() {
+                let target = transaction.query_connection().clone();
+                crate::events::defer(transaction, async move {
+                    sync_written::<M>(target, keys).await;
+                    Ok(())
+                })?;
+            } else {
+                let connection = model.get_connection().map_err(crate::events::EventError::Transaction)?;
+                let target = connection.clone();
+                Db::after_commit_on(Some(&connection), move || async move {
+                    sync_written::<M>(target, keys).await;
+                    Ok(())
+                }).await.map_err(crate::events::EventError::Transaction)?;
+            }
+            Ok(None)
+        })
+    }
+}
+
 impl<M: Searchable + __Declared> ModelEventListener<M> for Listener {
     fn handle<'a>(
         &'a self,
-        event: ModelEvent,
+        _: ModelEvent,
         model: &'a mut M,
         connection: &'a Connection,
     ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
         Box::pin(async move {
-            let keys = observed_keys(event, model);
+            let keys = observed_keys(model, None);
             if !keys.is_empty() {
                 let target = connection.clone();
                 Db::after_commit_on(Some(connection), move || async move {
@@ -300,12 +349,12 @@ impl<M: Searchable + __Declared> ModelEventListener<M> for Listener {
 
     fn handle_in_transaction<'a>(
         &'a self,
-        event: ModelEvent,
+        _: ModelEvent,
         model: &'a mut M,
         transaction: &'a mut Transaction,
     ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
         Box::pin(async move {
-            let keys = observed_keys(event, model);
+            let keys = observed_keys(model, None);
             if !keys.is_empty() {
                 let connection = transaction.query_connection().clone();
                 transaction.after_commit(move || {

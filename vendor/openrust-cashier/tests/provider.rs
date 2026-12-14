@@ -204,7 +204,7 @@ async fn canonical_provider_configuration_and_named_account_overrides_are_distin
 
 struct TransportProbe(openrust::console::CommandDefinition);
 
-impl openrust::console::Command for TransportProbe {
+impl openrust::console::ArtisanCommand for TransportProbe {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }

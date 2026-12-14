@@ -1,7 +1,7 @@
 use std::{any::TypeId, sync::Arc};
 
 use crate::{
-    console::{Command, ConsoleError, ConsoleFuture},
+    console::{ArtisanCommand as Command, ConsoleError, ConsoleFuture},
     foundation::Application,
 };
 

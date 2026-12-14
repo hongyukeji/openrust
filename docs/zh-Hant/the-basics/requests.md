@@ -511,6 +511,8 @@ use openrust::http::TrustedProxyHeaders;
 
 預設遮罩 `TrustedProxyHeaders::DEFAULT` 對應 X-Forwarded 欄位。RFC 7239 使用 `FORWARDED`，AWS 負載平衡欄位使用 `AWS_ELB`。同時啟用的兩組標頭發生衝突時回傳 HTTP 400。
 
+動態清單可以呼叫 `middleware.try_trust_proxies(proxies.split(','))`。它接受 IP 位址、CIDR 網段或 `*`，使用預設標頭遮罩。`InvalidProxy` 指出首個無效項目，原有策略保持不變。直接連線來源不可信時，核心移除 `Forwarded` 和表示用戶端位址、主機、連接埠、前綴及通訊協定的五個 `X-Forwarded-*` 標頭。
+
 `Request::secure` 反映生效的協定。URL 產生使用轉送來源及前綴，路由比對使用傳入路徑。
 
 應用程式裝配未指定代理策略時，HTTP 啟動會從設定儲存庫讀取 `trustedproxy.proxies`，支援以逗號分隔的字串或陣列。選用的 `trustedproxy.headers` 支援數值遮罩或 `HEADER_X_FORWARDED_AWS_ELB` 等框架預設名稱。明確的 `trust_proxies` 優先，包含空位址清單。

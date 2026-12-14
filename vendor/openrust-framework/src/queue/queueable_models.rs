@@ -9,7 +9,7 @@ use crate::{
     Result,
     database::{
         Db, Value,
-        eloquent::{Builder, Model},
+        eloquent::{Builder, Changes, Created, Model, Updated},
     },
     support::facades::Facade as _,
 };
@@ -20,6 +20,56 @@ use super::{
         __undecodable, DefaultKind, Field, Group, ModelField, ModelKind, ModelRows, Pending,
     },
 };
+
+impl<M: Model + Clone> super::queueable::Queueable for Created<M> {
+    fn __store(&self, rows: &mut ModelRows) -> Result<Json> {
+        let model = record(rows, &self.model)?;
+        Ok(serde_json::json!({ "model": model }))
+    }
+
+    fn __assemble(stored: Json, rows: &ModelRows) -> Result<Self> {
+        super::queueable::__assemble(stored, created::<M>, rows)
+    }
+
+    async fn __restore(stored: Json) -> Result<Self> {
+        super::queueable::__restore(stored, created::<M>).await
+    }
+}
+
+fn created<M: Model + Clone>(mut stored: Json, rows: &mut ModelRows) -> Result<Pending<Created<M>>> {
+    let key = stored.get_mut("model").map(Json::take);
+    Ok(Field::<M>::new().collect(key, "model", rows)?.map(|model| Created { model }))
+}
+
+impl<M: Model + Clone> super::queueable::Queueable for Updated<M> {
+    fn __store(&self, rows: &mut ModelRows) -> Result<Json> {
+        let model = record(rows, &self.model)?;
+        let changes = self.changes.columns().collect::<Vec<_>>();
+        Ok(serde_json::json!({ "model": model, "changes": changes }))
+    }
+
+    fn __assemble(stored: Json, rows: &ModelRows) -> Result<Self> {
+        super::queueable::__assemble(stored, updated::<M>, rows)
+    }
+
+    async fn __restore(stored: Json) -> Result<Self> {
+        super::queueable::__restore(stored, updated::<M>).await
+    }
+}
+
+fn updated<M: Model + Clone>(mut stored: Json, rows: &mut ModelRows) -> Result<Pending<Updated<M>>> {
+    let names = stored.get("changes").and_then(Json::as_array)
+        .ok_or_else(|| __undecodable("更新事件缺少变更列名数组"))?;
+    let declared = M::__declared_columns();
+    let columns = names.iter().map(|name| {
+        let name = name.as_str().ok_or_else(|| __undecodable("变更列名必须为字符串"))?;
+        declared.iter().copied().find(|column| *column == name)
+            .ok_or_else(|| __undecodable(format!("更新事件包含未声明的列：{name}")))
+    }).collect::<Result<Vec<_>>>()?;
+    let changes = Changes::columns_only(columns);
+    let key = stored.get_mut("model").map(Json::take);
+    Ok(Field::<M>::new().collect(key, "model", rows)?.map(move |model| Updated { model, changes }))
+}
 
 struct Rows<M> {
     required: Vec<QueuedKey>,

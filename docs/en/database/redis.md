@@ -6,6 +6,45 @@ Define connections under `database.redis` in `config/database.rs`. The applicati
 
 `REDIS_URL` can specify a Redis endpoint. A database in the URL takes precedence over the configured database. Use a URL without a database path to keep separate logical databases on the same server.
 
+To build `database.redis` from typed settings, use `openrust::config::redis::Redis::from_env(env)?.into_value()?`. Unlike the skeleton, the typed defaults select database 0 for `default` and 1 for `cache`. A database in the URL applies to both. An explicit `.database(2)` overrides the URL. Connection and response timeouts default to 1 and 5 seconds respectively.
+
+Register a named connection at runtime with `Redis::add_connection`. Replacing or removing a definition leaves existing handles usable. `purge` clears the cached handle but keeps the definition.
+
+```rust
+use openrust::{config::redis::ConnectionConfig, redis::Redis};
+use std::time::Duration;
+
+Redis::add_connection(
+    "reports",
+    ConnectionConfig::new("redis://127.0.0.1:6379")
+        .database(2)
+        .response_timeout(Duration::from_secs(10)),
+)?;
+let reports = Redis::connection(Some("reports"))?;
+Redis::remove_connection("reports")?;
+```
+
+### Typed connections {#typed-connections}
+
+Default-connection shortcuts such as `redis::set`, `redis::get`, `redis::hset`, `redis::lpush`, `redis::sadd` and `redis::zadd` apply the configured prefix to keys, just like the facade. Pass unprefixed keys to `redis::exists` and `redis::del`, including when supplying multiple keys.
+
+`connection.eval()` takes raw keys. It uses `EVALSHA` and loads the script with `SCRIPT LOAD` only after `NOSCRIPT`. The Redis account needs permission for both commands.
+
+`redis::connection("reports")` and `redis::default_connection()` share the connection manager with the facade. Raw commands, pipelines and transactions use keys exactly as supplied. Include any required prefix yourself.
+
+```rust
+use openrust::redis;
+
+let connection = redis::default_connection()?;
+let count: i64 = connection.command("INCR").arg("reports:views").await?;
+let (views, ttl): (i64, i64) = connection.transaction(|batch| {
+    batch.cmd("GET").arg("reports:views");
+    batch.cmd("TTL").arg("reports:views");
+}).await?;
+```
+
+Use `pipeline` for a batch or `transaction` for an atomic batch. On a standalone server, `subscribe` and `psubscribe` return a stream of messages. `publish` sends strings unchanged and serializes other values as JSON. Read messages with `text()` or `json::<T>()`.
+
 ### Clusters {#clusters}
 
 Add a named seed list under `database.redis.clusters` in `config/database.rs`. For a name defined both directly and under `clusters`, OpenRust uses the direct connection. `options.cluster` selects native Redis Cluster with the value `redis`. Native Cluster uses database 0 and discovers the remaining nodes from the seeds.
@@ -33,7 +72,7 @@ pub async fn cluster_report() -> RedisResult<Option<Vec<u8>>> {
 }
 ```
 
-When Redis returns `MOVED` or `ASK`, OpenRust follows the redirection for built-in single-key operations, including cache locks. The first seed’s `max_retries` limits these redirections. Set it to zero to return redirection errors directly. If the connection drops before Redis replies, OpenRust returns an error. The application decides whether to retry because Redis may already have applied the command. Later requests reconnect and discover the new primary after failover. For other raw keyed commands, OpenRust uses Redis `COMMAND GETKEYS` on redirection and follows the redirect if all reported keys match its slot. Grant `COMMAND GETKEYS` to use this fallback. When slot verification fails, the original redirect is returned. A command sent to multiple slots can have succeeded on some shards before another rejects it, so handle such failures as partial results. The queue worker’s dedicated blocking transport uses a standalone connection. During slot migration, Redis can return `TRYAGAIN` for same-slot commands when their keys are split between nodes, including atomic tagged cache operations.
+When Redis returns `MOVED` or `ASK`, OpenRust follows the redirection for built-in single-key operations, including cache locks. The first seed’s `max_retries` limits these redirections. Set it to zero to return redirection errors directly. If the connection drops before Redis replies, OpenRust returns an error. The application decides whether to retry because Redis may already have applied the command. Later requests reconnect and discover the new primary after failover. For other raw keyed commands, OpenRust uses Redis `COMMAND GETKEYS` on redirection and follows the redirect if all reported keys match its slot. Grant `COMMAND GETKEYS` to use this fallback. When slot verification fails, the original redirect is returned. A command sent to multiple slots can have succeeded on some shards before another rejects it, so handle such failures as partial results. The queue worker opens a dedicated standalone or cluster connection using `connect_timeout`. The worker bounds each blocking wait independently of `response_timeout`. During slot migration, Redis can return `TRYAGAIN` for same-slot commands when their keys are split between nodes, including atomic tagged cache operations.
 
 For TLS, use `rediss://` on every seed and make the issuing CA available to the process trust store. The client verifies certificates on discovered nodes and when following redirects. If Redis sends an empty endpoint, OpenRust reuses the hostname or IP of the node that replied and connects to the port in the redirect.
 
@@ -52,7 +91,7 @@ pub async fn redis_report() -> RedisResult<Option<Vec<u8>>> {
 }
 ```
 
-Use `Redis::set_ex` or `Redis::expire` with native time spans to set server-side expiration. Positive fractions of a second round up. `ttl` returns the remaining seconds, `-1` for a persistent key, or `-2` for a missing key.
+Use `redis::set_ex` or `redis::expire` with native time spans. Positive fractions of a second round up. The module function `redis::ttl` returns `redis::client::IntegerReplyOrNoOp`: `IntegerReply(seconds)` for an expiring key, `ExistsButNotRelevant` for a persistent key and `NotExists` for a missing key. For integer replies, use the facade `Redis::ttl` (seconds, `-1`, or `-2`, respectively).
 
 ```rust
 use openrust::{redis, time::ToSpan};
@@ -63,6 +102,8 @@ let remaining = redis::ttl("reports/latest").await?;
 ```
 
 Use `command` for raw Redis commands. To prefix a raw key argument, build it with `connection.key("name")`. Pub/Sub uses a dedicated connection. Call `subscribe` or `psubscribe` through the Redis connection contract, then read messages with `next`.
+
+A standalone subscription retries for up to 30 seconds after a disconnect, restoring its channels or patterns. Retry delays start at 100 ms and double up to 5 seconds. Redis does not replay missed messages. If recovery fails, the stream ends.
 
 A lost command connection reconnects for subsequent requests. A command with an uncertain outcome can return an error. Only retry operations that your application can safely repeat. The reconnect budget and delay bounds come from `REDIS_MAX_RETRIES`, `REDIS_BACKOFF_BASE` and `REDIS_BACKOFF_CAP`.
 

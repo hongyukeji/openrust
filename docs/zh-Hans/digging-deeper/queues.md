@@ -8,6 +8,12 @@
 
 使用 `debounce_for` 延迟派发，并按去抖 ID 保留最新任务。定义 `debounce_id(&self)` 区分记录，使用 `max_wait` 限制等待窗口。显式派发延迟优先，同步任务跳过去抖。处理器开始执行时重置等待窗口，中间件在进入处理器前释放任务时保留该窗口。
 
+队列服务启动时会检查默认连接、数据库队列表名、批次表名，以及使用 `database-uuids` 时的失败任务表名。表名支持 `table` 或 `schema.table`。任务名称在任务中必须唯一，回调名称在回调中必须唯一。遇到冲突可通过 `#[queue::job(name = "reports.export")]` 或 `#[queue::callback(name = "reports.finished")]` 指定名称。
+
+类型化任务派发先解析目标连接和队列，再登记提交后回调。事务内取得任务 ID 不代表任务已经入队。回滚后，Worker 和队列替身都不会收到任务。`queue::dispatch_sync` 会立即执行。调度器每次运行时借用并编码已注册的类型化任务，无需任务实现 `Clone`。
+
+使用 `queue::bulk((first, second)).on_connection("database").on_queue("emails").await?` 派发独立任务，按输入顺序取得任务 ID。省略 `on_queue` 时保留各任务的队列。可传入单个任务、任务元组或迭代器，不能传入批次，也不会创建批次记录。事务提交后才派发，回滚时不派发。若后续分组发送失败，之前的分组可能已经入队。
+
 使用 `queue::chain((first, second)).then(more).await?` 派发类型化任务链。支持单个任务、任务元组和同类型任务的迭代器，可通过 `on_connection`、`on_queue` 选择链的连接和队列，并使用 `delay` 延迟首任务。后续去抖任务在前一任务成功后登记等待窗口。被替代的任务停止所属链。
 
 应用测试中持有 `let fake = queue::fake();` 即可记录类型化任务派发。使用 `assert_pushed::<Job>()`、`assert_pushed_where::<Job>(...)`、`assert_pushed_times::<Job>(count)` 和 `assert_chained::<(First, Second)>()` 检查记录及路由。替身保留派发时的模型快照，事务内派发在提交后记录，释放替身后恢复上一层替身或真实队列。使用 `only::<Job>()` 和 `except::<Job>()` 选择记录的任务类型。
@@ -198,7 +204,15 @@ Redis 将正延迟和任务预约的截止时间向上取整到毫秒。零延�
 
 持久化连接通过队列与任务契约提供 `pop`、`delete` 和 `release`。预约过期后，任务可以重新领取，旧句柄无法确认或释放新预约。Redis 的 `block_for` 单位为秒，`null` 立即返回，`0` 持续等待任务。
 
+可通过 `DB_QUEUE_FAILED_CONNECTION` 和 `DB_QUEUE_FAILED_TABLE` 单独指定失败任务的连接和表，默认使用应用数据库和 `failed_jobs`。需要缩短 Redis 等待时间时，可将 `openrust::config::queue::RedisQueue::new().block_for(std::time::Duration::from_millis(250))` 包装为 `ConnectionConfig::Redis` 后序列化。整数形式的 `block_for` 仍以秒为单位。
+
 ### 注册自定义驱动 {#custom-queue-drivers}
+
+需要异步初始化时，在 `with_services` 中用 `app.queue().extend("reports", |container, definition| async move { ... })` 注册工厂，返回实现 `openrust::contracts::queue::Queue` 的具体类型。应用在启动回调结束后检查驱动注册。首次队列操作在独立作用域内初始化连接，并发操作共享成功的初始化结果。工厂失败后，下次操作可重试。
+
+检查异步驱动的 `clearable()` 能力或调用 `into_any()` 前，先用 `Queue::connection_async(Some("reports")).await?` 等待初始化并取得实际驱动。同步的 `Queue::connection` 可以在尚未连接后端时返回延迟初始化的句柄。
+
+用 `openrust::config::queue::ConnectionConfig::custom("reports").queue("exports").settings(options)?` 构建连接，将其序列化到 `queue.connections` 下。用 `Queue::extend_typed("reports", |app, definition| { ... })` 注册工厂。通过 `definition.name()` 获取连接名、`definition.config()` 获取完整 JSON 配置、`definition.settings::<ReportOptions>()?` 获取类型化设置引用。设置需支持序列化和反序列化，以便使用配置缓存。自定义驱动名忽略 ASCII 大小写，连接名仍区分大小写。
 
 在服务提供者中用 `Queue::extend("custom", connector)?` 注册连接工厂，再把 `config/queue.rs` 中命名连接的 `driver` 设为 `custom`。工厂接收应用容器、连接名和完整连接配置，并返回 `Arc<dyn openrust::contracts::queue::Queue>`。返回的连接名和默认队列需与配置一致。
 
@@ -224,9 +238,13 @@ Redis 将正延迟和任务预约的截止时间向上取整到毫秒。零延�
 
 ### Amazon SQS {#amazon-sqs}
 
+通过 `openrust::config::queue::Queue::from_env(env)?` 构建类型化配置，在调用 `queue.into_value()?` 前用 `queue.add_connection("exports", SqsQueue::new().queue("exports"))` 添加命名连接。`AWS_ENDPOINT_URL_SQS` 优先于 `SQS_ENDPOINT`。托管队列以当前 `MANAGED_CLOUD_QUEUES_CONFIG` 中的队列清单、端点和凭据为准，缓存设置不会覆盖这些字段。
+
 配置 `QUEUE_CONNECTION=sqs`、`SQS_PREFIX`、`SQS_QUEUE` 和 `AWS_DEFAULT_REGION`，也可以直接提供完整队列 URL。`SQS_SUFFIX` 只用于队列名，放在 `.fifo` 之前。凭据可由 AWS 凭据链提供，也可配置访问密钥、密钥和可选会话令牌。`SQS_ENDPOINT` 指定自定义服务端点。创建队列后运行 `./artisan queue:work sqs`。
 
 FIFO 可用 `Payload::on_group` 和 `with_deduplication_id` 设置稳定标识。空的去重 ID 使用队列的内容去重配置。逐消息延时适用于标准队列。SQS 可见性超时控制重投递，Worker 超时应短于可见期。
+
+类型化任务可使用 `queue::dispatch(job).on_group("orders").deduplication_id("order-42").await?`。去重 ID 仅对 SQS FIFO 队列生效。
 
 SQS 标准队列将消息延迟向上取整到秒。延迟超过 15 分钟时，Worker 每次最多延迟 900 秒重新发送消息，并保留原定到期时间。FIFO 队列拒绝单条消息的正延迟。
 
@@ -376,6 +394,10 @@ fn register_sync_observer() -> QueueResult<()> {
 `JobAttempted` 在该次尝试的其他事件之后派发，提供 `successful()`、可选异常消息，以及实际开始执行时的毫秒耗时。事件携带只读任务快照。`JobProcessing` 监听器报错时按任务重试策略处理。其他监听器报错交给应用异常处理器，并保留队列操作的结果。
 
 `JobTimedOut` 提供配置的超时值。OpenRust 取消异步任务 future，并应用 Worker 的重试策略，包括 `fail_on_timeout`。
+
+超时导致任务最终失败时，类型化任务的 `failed` 和直接任务链的 `catch` 回调可用 `error.downcast_ref::<queue::JobTimedOut>()` 取得错误，再调用 `after()` 读取实际生效的时限。此错误与 `queue::events::JobTimedOut` 事件是不同类型。
+
+超时导致批次失败时，类型化批次和嵌套任务链的 `catch` 回调也能取得 `queue::JobTimedOut`。待执行回调和续跑记录会保存时限，以便 Worker 重启后还原该错误。
 
 默认队列有待处理任务时，运行一次尝试并打印状态。
 
@@ -1132,6 +1154,18 @@ fn retry_entries<'a>(
 ```
 
 命令输出总数、待执行、延迟和已预约数量。JSON 中最早待执行任务使用 Unix 时间戳，文本输出显示等待时长。升级前缺少创建时间的 Redis 任务，可能使 `oldest_pending` 返回 `null`。
+
+`queue::manager()?.connection_names()` 按名称排序列出已配置连接。驱动无法分别计数时，`sizes` 返回 `None`。数据库和 Redis 队列将延迟已到期或预约已过期的任务计入待执行数。SQS 提供估算值（`approximate`）。
+
+```rust
+use openrust::queue;
+
+let manager = queue::manager()?;
+let connection = manager.default_connection();
+if let Some(sizes) = manager.sizes(&connection, "emails").await? {
+    println!("{}/{}", sizes.pending, sizes.total());
+}
+```
 
 ## 队列监听器
 

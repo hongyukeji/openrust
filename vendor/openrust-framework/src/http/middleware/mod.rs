@@ -1,14 +1,21 @@
 //! Middleware for HTTP protocol behavior.
 
-pub use crate::foundation::http::middleware::{PreventRequestForgery, TokenMismatch};
+pub use crate::foundation::http::middleware::{
+    ConvertEmptyStringsToNull, PreventRequestForgery, TokenMismatch, TrimStrings,
+};
 
 mod body_limits;
 mod handle_cors;
+mod prevent_stale_database_reads;
+pub use prevent_stale_database_reads::PreventStaleDatabaseReads;
+mod security_headers;
 mod set_cache_headers;
 mod set_locale;
 mod spoof_methods;
 pub(crate) use set_locale::PrivateLocaleResponse;
 mod timeout;
+mod throttle;
+pub use throttle::Throttle;
 mod validate_path_encoding;
 mod validate_post_size;
 mod validate_signature;
@@ -16,6 +23,9 @@ mod validate_signature;
 pub(crate) use body_limits::BodyLimits;
 pub use body_limits::{LimitBody, LimitUploads};
 pub use handle_cors::HandleCors;
+pub use super::trusted_hosts::TrustHosts;
+pub use super::proxy::InvalidProxy;
+pub use security_headers::SecurityHeaders;
 pub(crate) use handle_cors::SkipCallback as CorsSkipCallback;
 pub(super) use set_cache_headers::set_public_cache_control;
 #[cfg(feature = "inertia")]

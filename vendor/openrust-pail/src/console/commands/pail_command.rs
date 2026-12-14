@@ -1,7 +1,7 @@
 use crate::{File, Options, ProcessFactory, ProcessOutcome};
 use clap::{Arg, Command as Syntax};
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::foundation::Application as _,
     foundation::Application,
 };

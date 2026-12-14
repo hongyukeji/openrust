@@ -92,6 +92,8 @@ impl ScalarRule {
             return Ok(Some(Self::DateFormat(parameters)));
         }
         let array = [
+            "allowed_keys",
+            "required_keys",
             "array_keys",
             "required_array_keys",
             "in_array_keys",
@@ -415,8 +417,8 @@ impl ScalarRule {
                     _ => None,
                 };
                 entries.is_some_and(|entries| match *name {
-                    "array_keys" => entries.iter().all(|(key, _)| parameters.contains(key)),
-                    "required_array_keys" => parameters
+                    "allowed_keys" | "array_keys" => entries.iter().all(|(key, _)| parameters.contains(key)),
+                    "required_keys" | "required_array_keys" => parameters
                         .iter()
                         .all(|key| entries.iter().any(|(candidate, _)| candidate == key)),
                     "in_array_keys" => parameters

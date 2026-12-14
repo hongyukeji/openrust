@@ -8,7 +8,7 @@ use std::{
 use futures_util::TryStreamExt as _;
 use openrust::{
     config::{ConfigError, Environment, Repository},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     database::{Connection, DatabaseManager, DatabaseResult, FromRow, query, raw},
     foundation::Application,
     support::facades::Db,
@@ -267,7 +267,7 @@ async fn postgres_neutral_identifiers_run_through_artisan() {
         let root = tempfile::tempdir().unwrap();
         let mut app = Application::configure(root.path().to_path_buf())
             .with_config(config)
-            .with_commands(|artisan| {
+            .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(IdentifierProbe(CommandDefinition::new(
                     clap::Command::new("db:neutral-identifiers"),
                 ))))

@@ -25,6 +25,15 @@ pub(crate) use password::PASSWORD_NEWTYPE;
 pub use password::{MAX_PASSWORD_BYTES, Password};
 pub use password_hash::PasswordHash;
 
+/// 检查 bcrypt 算法支持的轮数；运行时还须遵守应用的执行预算。
+pub fn valid_rounds(rounds: u32) -> Result<u32, String> {
+    if (4..=31).contains(&rounds) {
+        Ok(rounds)
+    } else {
+        Err(format!("bcrypt 轮数必须介于 4 和 31 之间，当前为 {rounds}"))
+    }
+}
+
 /// 使用当前应用配置生成可存储的密码哈希。
 pub async fn make(password: impl AsRef<str>) -> HashResult<PasswordHash> {
     let password = password.as_ref();

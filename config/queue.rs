@@ -61,7 +61,7 @@ pub(super) fn load(env: &Environment, database: &Value) -> Result<Value, ConfigE
                 "key": get(env, "AWS_ACCESS_KEY_ID", Value::Null)?,
                 "secret": get(env, "AWS_SECRET_ACCESS_KEY", Value::Null)?,
                 "token": get(env, "AWS_SESSION_TOKEN", Value::Null)?,
-                "endpoint": get(env, "SQS_ENDPOINT", Value::Null)?,
+                "endpoint": get(env, "AWS_ENDPOINT_URL_SQS", get(env, "SQS_ENDPOINT", Value::Null)?)?,
                 "prefix": get(env, "SQS_PREFIX", "https://sqs.us-east-1.amazonaws.com/your-account-id")?,
                 "queue": get(env, "SQS_QUEUE", "default")?,
                 "suffix": get(env, "SQS_SUFFIX", Value::Null)?,
@@ -95,14 +95,14 @@ pub(super) fn load(env: &Environment, database: &Value) -> Result<Value, ConfigE
         | 批次与失败任务
         |--------------------------------------------------------------------------
         |
-        | 配置任务批次和失败任务的记录方式，数据库连接取自默认数据库配置。
+        | 批次和失败任务默认使用应用数据库。失败任务可单独指定连接和表。
         |
         */
         "batching": {"database": database, "table": "job_batches", "jobs_table": "job_batch_jobs"},
         "failed": {
             "driver": get(env, "QUEUE_FAILED_DRIVER", "database-uuids")?,
-            "database": database,
-            "table": "failed_jobs",
+            "database": get(env, "DB_QUEUE_FAILED_CONNECTION", database.clone())?,
+            "table": get(env, "DB_QUEUE_FAILED_TABLE", "failed_jobs")?,
         },
     }))
 }

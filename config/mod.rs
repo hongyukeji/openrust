@@ -62,6 +62,11 @@ pub(crate) fn load(
             logging::load(base_path, env, app.name)?,
         ),
         ("mail".to_owned(), mail::load(base_path, env, &app.url)?),
+        #[cfg(feature = "opentelemetry")]
+        (
+            "opentelemetry".to_owned(),
+            serde_json::json!(openrust::config::opentelemetry::OpenTelemetry::from_env(env)?),
+        ),
         ("queue".to_owned(), queue),
         ("search".to_owned(), search::load(env)?),
         ("server".to_owned(), server::load(env)?),

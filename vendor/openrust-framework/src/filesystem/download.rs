@@ -8,7 +8,8 @@ use crate::http::{Body, HeaderMap, Response, StatusCode, filename_header};
 
 use super::{FilesystemError, FilesystemReader, FilesystemResult};
 
-pub(super) struct OpenedFile {
+pub(crate) struct OpenedFile {
+    pub last_modified: Option<std::time::SystemTime>,
     pub reader: FilesystemReader,
     pub length: Option<u64>,
     pub content_type: Option<String>,

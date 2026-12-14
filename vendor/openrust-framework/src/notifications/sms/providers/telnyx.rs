@@ -66,6 +66,10 @@ impl SmsDriver for Telnyx {
                 .await;
             if let Ok(response) = &response {
                 let status = response.status().as_u16();
+                #[cfg(feature = "opentelemetry")]
+                if !response.status().is_success() {
+                    crate::foundation::observability::notification_rejected("Telnyx", status);
+                }
                 let pending = status == 409
                     && response.json::<Value>().is_ok_and(|body| {
                         body["errors"].as_array().is_some_and(|errors| {

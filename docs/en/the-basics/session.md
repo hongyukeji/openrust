@@ -1,5 +1,11 @@
 # Session
 
+Use `SESSION_DRIVER=memory` for process-local sessions. Cloning `session::MemoryStore` shares its records, while separate instances are isolated. Reads and garbage collection use the application clock. Data is lost when the process exits.
+
+Implement `session::SessionStore` and register a factory with `registrar.sessions().extend("custom", async |app| { ... })`. Set `SESSION_DRIVER=custom`. The application shares the store after successful initialization. Each write receives the request identity and lifetime. For `Write::Existing`, update only a record that still exists so a concurrent logout cannot be undone.
+
+`SESSION_DRIVER=memory` uses the same process-local session storage as `array`. It does not share sessions across processes or persist them across restarts. Custom driver names are matched without regard to ASCII case. An unregistered driver returns `StartupError::Session` during boot.
+
 ## Configuration
 
 Use `SESSION_DRIVER=database` to persist sessions in the configured database and `sessions` table. Apply the application migration before serving session-backed routes. The `array` driver keeps data in the current application process. Set `SESSION_ENCRYPT=true` to encrypt the stored payload.

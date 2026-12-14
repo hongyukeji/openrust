@@ -152,6 +152,10 @@ Queued mail stores the customizer name and JSON data. The worker application reg
 
 ## Configuration
 
+Register an asynchronous transport with `registrar.mail().extend("custom", async |app, definition| { ... })`. Driver names are case-insensitive. Use `definition.name()` and `definition.settings::<Settings>()?` to read a named mailer's settings. The factory runs on first send. A failed initialization is retried on the next send.
+
+Set `MAIL_QUEUE_CONNECTION` and `MAIL_QUEUE` to route queued mail by default. Explicit connection and queue choices override their respective defaults. Startup rejects unknown transports, missing queue connections and empty or cyclic composite mailers with `StartupError::Mail`.
+
 `config/mail.rs` defines the default mailer, named mailers and sender. The skeleton defaults to the `log` transport, which writes the MIME message at debug level. Use `array` to inspect messages in the current application with `Mailer::sent`.
 
 For SMTP, set `MAIL_MAILER=smtp` and configure `MAIL_HOST` and `MAIL_PORT`, or set `MAIL_URL`. The URL overrides the connection fields it supplies. `smtps` uses implicit TLS. `smtp` upgrades with STARTTLS when offered, and credentials require a successful TLS upgrade.

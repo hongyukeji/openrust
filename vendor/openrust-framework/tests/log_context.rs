@@ -741,7 +741,7 @@ async fn native_context_artisan_fixture() {
     let root = std::path::PathBuf::from(std::env::var_os("CONTEXT_ARTISAN_ROOT").unwrap());
     let app = Application::configure(root.clone())
         .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
-        .with_commands(|artisan| {
+        .with_artisan_commands(|artisan| {
             artisan.command_with(
                 "context:probe",
                 AsyncCommandCallback::new(|app, _, _| {

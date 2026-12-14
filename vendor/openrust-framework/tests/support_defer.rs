@@ -236,7 +236,7 @@ async fn registering_without_lifecycle_returns_error() {
 }
 
 struct ProbeCommand(openrust::console::CommandDefinition, i32, Arc<AtomicUsize>);
-impl openrust::console::Command for ProbeCommand {
+impl openrust::console::ArtisanCommand for ProbeCommand {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }
@@ -341,7 +341,7 @@ async fn artisan_flushes_success_nonzero_and_errors_and_reports_failures_without
 }
 
 struct NestedCommand(openrust::console::CommandDefinition);
-impl openrust::console::Command for NestedCommand {
+impl openrust::console::ArtisanCommand for NestedCommand {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }

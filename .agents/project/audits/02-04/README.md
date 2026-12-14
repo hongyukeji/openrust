@@ -1,5 +1,29 @@
 # 02-04 Query Builder 高级查询与写入
 
+### LR-03 Redis 命名连接
+
+开发中，未验收。对照固定框架 7837d40d8 的 `crates/core/src/config/redis.rs` 与 `crates/redis/src/redis.rs`，新增类型化单机和集群配置、凭据脱敏、URL 选库及显式覆盖、默认连接选择、运行时替换和移除。沿用本地 Environment 与 Result 接口，转换为 database.redis 结构。骨架仍按 context.md 保留缓存库回退，类型化默认库为 0 和 1。普通连接的默认建连超时由 5 秒改为 1 秒，响应仍为 5 秒。
+
+对照固定框架 Redis connection.rs、subscription.rs 和队列 redis.rs，单机及集群阻塞传输沿用连接超时，由 Worker 控制 BLPOP 等待期限，集群重定向沿用原请求的响应超时策略。单机订阅将确认过程纳入建连时限，断线后恢复频道或模式订阅，重连窗口 30 秒。保留 next() 并实现 Stream。
+
+待集中验收：配置缓存、HTTP 与 Artisan 读写、旧句柄与 purge、无效选库、超时、Unix 套接字、集群重定向、缓存与 Worker、阻塞等待长于命令超时、订阅重连及超时终止、三语示例。
+
+对照固定版 redis.rs、connection.rs、pending.rs、message.rs，新增类型化 redis::connection 和 default_connection，复用 Facade 连接并保留既有二参数 command 与原生 Pipeline 接口。类型化连接实现 ConnectionLike、闭包管道与事务、独占连接、发布和消息流。待实际消费者验证参数编码、结果解码、错误传播、消息恢复和集群限制。
+
+对照 commands.rs 补充默认连接的字符串、哈希、列表、集合、有序集合和多键操作，沿用 Facade 键前缀；原生命令仍按原样发送。启用 redis 1.8.0 的 script 功能，使用客户端 EVALSHA 和 NOSCRIPT 加载流程。待验证脚本首次加载、缓存命中、权限失败和多键前缀。
+
+迁移裁决：固定版 commands.rs 的模块级 ttl 返回 IntegerReplyOrNoOp，原整数调用者可改用 Redis::ttl，Facade 和底层连接维持 i64。仓内 tests/cache_facade.rs 的 /redis-native-time 改为按枚举核对剩余秒数、永久键与缺失键，保留整数接口断言。set_ex 与 expire 接受 ToSingleRedisArg 并共享秒数换算。三语迁移说明已更新，实际 HTTP 待验。
+
+### LR-03 类型化搜索配置
+
+基点 `52f5bc8da`，开发中。对照固定版 `7837d40d8` 的 crates/search/src/search/config.rs 和 tests/search_engines.rs，新增 config::search 的 Search、EngineConfig、内置引擎及自定义驱动设置。应用 config/search.rs 改用类型化加载，仅解析选定驱动。依照本仓数据库与工作流配置约定，from_env 返回 Result，自定义设置须可序列化。运行时 EngineDefinition 不在 Debug 输出设置。
+
+搜索自动同步保留整数秒配置，亚秒窗口用 Duration 序列化；通过应用时钟记录首条更新，连续派发按剩余等待时间截断延迟。实际执行仍受驱动精度和 Worker 轮询限制。
+
+对照固定框架 `crates/search/src/search/sync.rs` 的 `SyncRows::debounce_id`，手动同步与导入按带前缀索引、连接和有序主键列表去重，不等待静默窗口。事务内经 `Db::after_commit` 延后占位和派发。
+
+待集中验收：默认配置、无效端口与嵌入参数冲突、配置缓存重载、自定义驱动、搜索 Artisan 与 Worker、重复导入、事务回滚、亚秒窗口、零等待、连续更新及派发失败恢复，及三语文档。
+
 ## LR-03 查询作用域与读写路由
 
 基于 OpenRust `4a3f535f21ced5bc4644a7b9acf7b88cc0215615` 接手续查。固定 Laravel Rust v0.1.3 的 `Builder` 提供 `scope`、`when`、`when_some` 和 `use_write_connection`。分别核对 `builder.rs` 的构造行为、`builder/execute.rs` 的执行路由，以及查询教程的条件子句和写库说明。`openrust-v0.x` 的 `6d1a8192` 未提供这组入口。 [上游 Builder](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder.rs#L690-L755) · [上游执行路径](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/builder/execute.rs) · [上游教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/queries.md#conditional-clauses)

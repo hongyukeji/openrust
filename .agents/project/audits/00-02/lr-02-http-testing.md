@@ -1,5 +1,41 @@
 # LR-02 HTTP 测试应用与响应
 
+### 跨请求写后读取
+
+基点 `52f5bc8da`。对照固定版 `7837d40d8` 的 src/http/middleware/prevent_stale_database_reads.rs 与 tests/session_database.rs，新增可选 PreventStaleDatabaseReads。会话保存默认连接最后修改时间，窗口内设置当前作用域读写路由。数据库会话处理器的连接副本不标记业务写入，避免会话清理产生错误的写库偏好。
+
+待集中验收：读写分离真实 HTTP、数据库会话回收、不同会话隔离、两秒默认及五秒自定义窗口、精确到期、零值禁用、未装配会话与连接错误。
+
+### 动态可信代理
+
+基点 `52f5bc8da`。固定版 `7837d40d8` 的 http/middleware/proxies.rs、pipeline.rs、tests/defaults.rs 对应 try_trust_proxies 和 InvalidProxy。保留既有带掩码的 trust_proxies，新增动态名单入口，解析错误不替换原配置。通配符沿用已验的 3d0c025b 修复，仅信任直连代理。未受信请求在进入中间件前清除六个转发头。
+
+待集中验收：动态名单失败后保留旧策略、IPv4/IPv6、空名单、通配符及缺少对端地址、处理器原始头与有效来源。
+
+### 可信主机名单
+
+基点 `52f5bc8da`，开发中。固定框架 `7837d40d8` 的 http/middleware/hosts.rs、pipeline.rs 与 tests/defaults.rs 对应 TrustHosts::new、only 和全局替换。现有 trust_hosts(patterns, subdomains) 是正则入口，Rust 不支持同名方法按参数数量重载，新增 trust_only_hosts(hosts) 及 replace(TrustHosts::only(hosts))。内核按编辑结果在代理处理后、路由和提前响应前执行全局主机检查，默认保留既有应用域名及动态名单策略。
+
+待集中验收：生产域名、子域与根域、重复 Host、客户端和代理来源、空名单、显式移除和替换、健康检查、local/testing 跳过策略。
+
+### 默认安全响应头
+
+基点 `52f5bc8da`，开发中。固定版 `7837d40d8` 的 crates/http/src/defaults.rs、http/middleware/security.rs 和 tests/defaults.rs 对应全局 SecurityHeaders。按编辑后的全局栈决定是否为提前返回和异常替换响应补头，保留显式值。另从 http::middleware 公开已有 TrimStrings 和 ConvertEmptyStringsToNull。
+
+待集中验收：正常页、404、非法 Host、健康检查、静态文件、显式 DENY、全局移除及 Web 组单独启用。
+
+### 逐次恢复限流
+
+基点 `52f5bc8da`，开发中。对照固定版 `7837d40d8` 的 crates/cache/src/rate_limit.rs、http/middleware/throttle.rs 及 tests/rate_limiting.rs，新增 rate_limit 和 Throttle，保留原固定窗口。按纳秒恢复时间计算额度，使用 Store::compare_and_swap 同步写值和有效期，冲突最多尝试 100 次，多周期拒绝或失败时归还已扣额度。内存与数据库复用 Engine::change，Redis 使用 Lua，故障转移与请求缓存转发。保留既有永久 compare_and_set。认证模型新增带默认实现的 auth_model_type，统一请求和会话用户限流键。
+
+待集中验收：应用冻结时钟、并发、缓存与 Redis、跨模型和跨守卫身份、全局及自定义键、多周期拒绝不扣费、嵌套响应头、业务代码双问号与 HTTP 429、缓存故障。
+
+### 开发服务重启通知
+
+基点 `52f5bc8da`，开发中。固定框架 `7837d40d8` 的 `src/foundation/kernel.rs`、`crates/http/src/view/{mod,reload}.rs` 和 `tests/views.rs` 对应调试 GET 事件流、热开发脚本和 Rust 视图函数。新入口按品牌规范采用 `/_dev/reload` 与 `app:restarted`。复用 EventStream 的 15 秒保活及关停信号；模板、视图函数和资源门面共用 Vite 渲染。
+
+待集中验收：实际 HTTP 调试与非调试、非 GET、热开发与清单模式、CSP nonce 清除及隔离、浏览器重复标签与重连、跨进程刷新及取消、服务器关停。未编译，未推送。
+
 ### 异常来源链截断
 
 基点 `dcdb4adfe`。固定上游 `7837d40d8` 的 `TestResponse::diagnose` 展开错误来源。自定义 Rust 错误可能返回自身，沿用本仓日志快照策略，在重复引用或超过 32 项时标记截断。真实应用 GET /200 加入自引用的共享异常后，故意检查缺失的响应头，确认失败信息包含头名和截断提示。

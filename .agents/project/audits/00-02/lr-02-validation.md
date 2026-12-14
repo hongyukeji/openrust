@@ -726,6 +726,16 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 集合键规则与确认诊断
+
+同批按固定版 `validation/responses.rs` 补充 View::with_errors 和 Redirect::with_errors 借用入口，待覆盖默认与具名表单、请求上下文和会话覆盖顺序。
+
+对照 `validation/invalid_input.rs::page_form` 和 `http/request.rs::publish_form_input`，在请求元数据中仅同步已解析表单名，按请求属性身份隔离。查询、表单、JSON、输入改写和验证成功后更新；待验收处理器无请求借用、多个请求交错及显式名称覆盖。
+
+基点 `52f5bc8da`，开发中，未验收。固定框架 `7837d40d8` 的 `validation/rules.rs`、`collections.rs` 使用实际提交键，缺失时回退到解码集合。补充 `Rule::allowed_keys` 和 `Rule::required_keys`，声明宏改用同名入口，定制消息键随之切换；原数组规则保留。JSON 诊断按密码别名匹配确认路径。
+
+集中验收时覆盖宏及手写规则的原始键、空集合、空值、额外键、语言包与定制消息，以及请求诊断在 200、422 和非集合确认值下的遮蔽。先前构建在依赖编译期间中止，无通过结论。
+
 ### 嵌套密码确认脱敏
 
 基点 `c467917e4`。固定框架 `7837d40d8` 的 `validation/mod.rs` 独立收集确认对象的密码路径，`validation/decoded.rs` 按解码值确认。旧版 `origin/v0.x@6d1a81924` 未找到同名 secret_paths 或 validation_password_input。主对象合并辅助输入之前保留整体确认投影，独立遍历确认对象的别名且不重复校验长度。

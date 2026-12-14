@@ -41,6 +41,7 @@ mod view_finder;
 mod view_service_provider;
 
 pub use crate::http::Html;
+use crate::foundation::vite::ViteFacade;
 pub use attributes::{AttributeValue, Attributes};
 pub use component::{Component, ComponentOutput};
 pub use config::ViewConfig;
@@ -58,6 +59,37 @@ pub use view_service_provider::ViewServiceProvider;
 
 pub use value::{ViewIndex, ViewNumber, ViewValue};
 pub type ViewData = indexmap::IndexMap<String, ViewValue>;
+
+/// 设置当前请求的资源标签 nonce，空字符串清除已设置的值。
+#[track_caller]
+pub fn use_csp_nonce(nonce: impl Into<String>) {
+    ViteFacade::set_view_nonce(nonce.into()).expect("无法设置视图 CSP nonce");
+}
+
+#[track_caller]
+#[must_use]
+pub fn csp_nonce() -> Option<String> {
+    ViteFacade::csp_nonce().expect("无法读取视图 CSP nonce")
+}
+
+/// 根据开发服务器或构建清单生成可直接插入视图的资源标签。
+#[track_caller]
+pub fn vite<I, S>(entries: I) -> Html
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let tags = ViteFacade::render(entries, None).expect("无法生成 Vite 资源标签");
+    Html::raw(tags.to_html())
+}
+
+#[track_caller]
+pub fn vite_react_refresh() -> Html {
+    let tags = ViteFacade::react_refresh()
+        .expect("无法生成 React 热刷新脚本")
+        .unwrap_or_default();
+    Html::raw(tags.to_html())
+}
 
 /// 将可序列化的结构体或映射转换为视图数据。
 pub trait IntoViewData {
@@ -350,6 +382,17 @@ impl View {
 
     pub fn with(mut self, key: impl Into<String>, value: impl Into<ViewValue>) -> Self {
         self.data.insert(key.into(), value.into());
+        self
+    }
+
+    /// 直接渲染表单错误，不写入下一次请求的会话。
+    pub fn with_errors(mut self, errors: impl std::borrow::Borrow<crate::validation::InvalidInput>) -> Self {
+        let errors = errors.borrow();
+        let form = errors.page_form();
+        if form == "default" {
+            self.data.insert("errors".into(), serde_json::json!(errors.errors()).into());
+        }
+        self.data.insert("form_errors".into(), serde_json::json!({ (form): errors.errors() }).into());
         self
     }
 

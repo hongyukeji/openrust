@@ -64,6 +64,14 @@ impl HashManager {
         })
     }
 
+    pub(crate) fn validate_rounds(&self) -> Result<(), String> {
+        let bcrypt = read::<super::BcryptConfig>(self.config.as_ref(), "hashing.bcrypt")
+            .map_err(|error| error.to_string())?
+            .unwrap_or_default();
+        super::valid_rounds(bcrypt.rounds)?;
+        Ok(())
+    }
+
     pub fn get_default_driver(&self) -> HashResult<String> {
         Ok(read(self.config.as_ref(), "hashing.driver")?.unwrap_or_else(|| "bcrypt".into()))
     }

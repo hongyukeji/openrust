@@ -350,7 +350,7 @@ fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
                 ("session".into(), json!({"driver":"array", "cookie":"typed_redirect_session", "lottery":[0,100]})),
             ].into())
         })
-        .with_commands(register_console)
+        .with_artisan_commands(register_console)
         .with_routing(Routing::default().routes(register).web(web_routes))
 }
 

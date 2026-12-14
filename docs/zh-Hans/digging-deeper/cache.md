@@ -1,5 +1,52 @@
 # 缓存
 
+通过 `registrar.cache().extend("custom", async |app, definition| { ... })` 注册存储工厂。用 `definition.name()` 读取存储名，使用 `definition.settings::<Settings>()?` 解析配置。首次异步操作时初始化存储，失败后下次操作会重试。
+
+首次访问就需要标签时，使用 `Cache::tags_async(&["orders"]).await?`。`cache:clear --tags` 也会等待驱动就绪。锁的重试间隔可在首次阻塞等待前设置。
+
+应用在服务提供者和启动回调执行后检查所有缓存驱动和故障转移链。未注册的驱动、空故障转移列表、未定义的目标或循环引用会返回 `StartupError::Cache`。自定义驱动名忽略 ASCII 大小写，存储名仍区分大小写。
+
+## 类型化缓存值 {#typed-cache-values}
+
+用 `cache::store("redis")?` 选择具名存储，用 `cache::memo()?` 在当前作用域内复用读取结果。缓存值无法解码时，`get` 和 `pull` 返回错误，`pull` 保留原值。`remember` 将解码失败视为未命中，只在回调成功后写入新值。
+
+```rust
+use openrust::{cache, time::ToSpan};
+
+cache::put("reports:count", 42_u64, 5.minutes()).await?;
+let count = cache::get::<u64>("reports:count").await?;
+let counts = cache::many::<u64>(["reports:count", "reports:missing"]).await?;
+let hits = cache::increment_or_add("reports:hits", 1, 5.minutes()).await?;
+```
+
+内存、数据库和 Redis 存储支持毫秒级有效期，适用于类型化的 `put`、`put_many`、`add`、`remember`、`touch`、`increment_or_add` 新建的计数器以及 `flexible` 的两个时限。
+
+写入数据库缓存或尝试获取锁时，框架会检查是否需要后台清理。`DB_CACHE_PRUNE_EVERY` 以秒为单位，默认 `3600`。共享缓存表和锁表的进程通过租约协调清理。设为 `0` 可关闭自动清理，仍可手动运行 `cache:prune`。
+
+使用 Artisan 的 `cache:prune database` 或调用 `cache::store("database")?.prune().await?` 清理过期缓存和锁。命令省略存储名时使用默认存储。内存和数据库存储即使没有过期记录也返回 `true`。Redis 自行处理过期，返回 `false`。
+
+`cache::lock` 返回 `TypedLock`。锁被占用时，`get` 跳过回调并返回 `None`。`block(...).get(...)` 等待获取锁，在回调结束后释放。等待超时返回 `cache::LockTimeout`（HTTP 423）。直接调用 `block(...).await?` 后须自行释放。用持有者令牌调用 `restore_lock` 恢复锁后，可用 `refresh_for` 指定续租时长。
+
+锁回调在根事务提交期间被取消时，框架会等提交和提交后回调结束再释放锁。等待不会自动续租，设置租期时要计入回调和提交耗时。
+
+```rust
+let lock = cache::lock("reports:refresh", 30.seconds())?;
+lock.block(2.seconds()).get(|| async {
+    cache::forget("reports:total").await?;
+    Ok(())
+}).await?;
+```
+
+`cache::flexible` 在新鲜期内直接返回缓存。超过新鲜期但尚未过期时，先返回缓存并安排后台刷新。两个时限都从上次写入算起。缓存过期后，调用方等待回调计算结果。原有 `Cache::flexible` 门面仍在应用终止阶段刷新。
+
+```rust
+let total = cache::flexible("reports:total", 5.seconds(), 30.seconds(), || async {
+    Ok(cache::get::<u64>("reports:count").await?.unwrap_or_default())
+}).await?;
+```
+
+键不存在时，`increment` 和 `decrement` 返回 `None`。`increment_or_add` 只在创建时设置有效期。有效期为零且键不存在时，返回传入的增量，不创建键。
+
 ## 配置
 
 在 `config/cache.rs` 通过 `CACHE_STORE` 选择默认存储。 `array` 使用应用内存，`file` 使用本机进程可共享的目录，`database` 使用共享的 PostgreSQL、MySQL 或 SQLite 数据库。
@@ -16,7 +63,7 @@ cargo build
 ./artisan migrate
 ```
 
-数据库 `expiration` 列保存 Unix 秒数。永久记录采用十年有效期，与框架DatabaseStore 一致。亚秒有效期和锁租约向上取整到下一秒；需要更细过期精度时使用 Redis。
+`cache` 和 `cache_locks` 的 `expiration` 列使用 `BIGINT` 保存 Unix 毫秒，永久记录保留十年。升级前停止旧进程，等待在用租约结束，清理可弃置的旧秒级记录。自定义表的整数列须扩为 `BIGINT`。不要让仍使用秒的进程共用这些表。
 
 ## Memcached {#memcached}
 

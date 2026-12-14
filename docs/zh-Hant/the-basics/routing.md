@@ -1,5 +1,7 @@
 # 路由
 
+擴充套件可透過 `registrar.routing()` 追加 `web`、`api` 或未分組的 `routes`，也可以用 `assets` 掛載資源。套件路由檔案先於應用程式路由檔案執行。應用程式明確指定的 `api_prefix` 和 `health` 優先於套件預設值。
+
 在 `routes/web.rs` 宣告 Web 路由。應用程式啟動時透過 `openrust::routing::Router` 註冊這些路由及 `/up` 健康檢查。需要讀取請求的處理器接收可變的 `Request`，並傳回非同步 HTTP 結果。框架呼叫 Web 路由模組的 `register()` 時繫結目前應用程式的 Router。匯入 `openrust::support::facades::Route` 後，可以用 `Route::get("/", || view("welcome", ()))` 宣告具名檢視。
 
 預設應用已預留並註冊 `routes/api.rs` 與 `config/api.rs`，撰寫一般 API 不需要 Sanctum。需要 API 驗證時再執行 `./artisan install:api`，安裝 Sanctum 並向未修改的空 API 骨架加入受保護的 `/user`。既有業務路由預設保留，只有明確使用 `--force` 才覆寫；保留自訂路由檔案時，手動加入受保護入口。在 `routes/api.rs` 中定義 API 路由。應用程式從 `config/api.rs` 載入 `api.prefix`，並套用 `api` 中介軟體群組。未設定 `API_PREFIX` 時，前綴預設為 `/api`。在 `.env` 中設定 `API_PREFIX=api/admin` 可掛載至 `/api/admin`，設定 `API_PREFIX=` 可省略前綴。在 `with_routing` 中明確呼叫 `Routing::api_prefix(...)` 時，以該呼叫為準。 重複安裝時保留既有的 `config/api.rs`，包括使用 `--force` 時。

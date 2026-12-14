@@ -848,6 +848,7 @@ impl Request {
                     Ok(document)
                 },
             ));
+            super::context::refresh_page_form(self);
         }
         let value = self.json_input.as_ref().expect("JSON input initialized");
         value
@@ -866,6 +867,7 @@ impl Request {
                 let mut input = project(&bytes).ok_or(HttpError::InvalidRequest)?;
                 self.apply_input_transforms(&mut input)?;
                 self.json_input = Some(Ok(JsonDocument::Value(input, Some(Vec::new()))));
+                super::context::refresh_page_form(self);
                 Ok(())
             }
             Err(error) => Err(error),
@@ -1307,12 +1309,28 @@ impl Request {
         if self.payload_input.is_none() {
             let parsed = self.parse_payload().await;
             self.payload_input = Some(parsed);
+            super::context::refresh_page_form(self);
         }
         self.payload_input
             .as_ref()
             .expect("payload initialized")
             .as_ref()
             .map_err(|error| error.clone().into())
+    }
+
+    // 同步视图只使用已经解析的字段，不读取正文流，也不复制整个请求。
+    pub(super) fn cached_page_form(&self) -> Option<&str> {
+        let query = self.query_input.as_ref().or_else(|| self.query_cache.get()?.as_ref().ok());
+        let fields = match self.input_source().ok()? {
+            InputSource::Json => self.json_input.as_ref().and_then(|json| json.as_ref().ok()?.input_value().ok()),
+            InputSource::Form => self.form_input.as_ref().or_else(|| Some(&self.payload_input.as_ref()?.as_ref().ok()?.fields)),
+            InputSource::Query => query,
+        };
+        fields.and_then(|value| value.get("_form"))
+            .or_else(|| query?.get("_form"))
+            .and_then(Value::as_str)
+            .filter(|name| !name.is_empty())
+            .or_else(|| self.validated_form())
     }
 
     fn input_source(&self) -> Result<InputSource, HttpError> {
@@ -1342,6 +1360,7 @@ impl Request {
             let mut form = self.payload().await?.fields.clone();
             self.apply_parameter_transforms(&mut form)?;
             self.form_input = Some(form);
+            super::context::refresh_page_form(self);
         }
         Ok(self.form_input.as_ref().expect("已装配表单输入"))
     }
@@ -1404,6 +1423,7 @@ impl Request {
             .get_or_insert_default::<InputTransforms>()
             .0
             .push(Arc::new(transform));
+        super::context::refresh_page_form(self);
         Ok(())
     }
 

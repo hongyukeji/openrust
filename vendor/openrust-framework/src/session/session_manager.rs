@@ -87,8 +87,9 @@ pub struct SessionManager {
     lifetime: Duration,
 }
 
-type DriverFactory =
-    dyn Fn(&Container, &Request) -> SessionResult<Box<dyn SessionHandler>> + Send + Sync;
+type RequestUser = Arc<OnceLock<crate::database::Value>>;
+type DriverFactory = dyn Fn(&Container, &Request, &mut Option<RequestUser>, Duration)
+    -> SessionResult<Box<dyn SessionHandler>> + Send + Sync;
 
 pub(super) struct RequestSession {
     pub(super) store: Store,
@@ -239,13 +240,38 @@ impl SessionManager {
         self
     }
 
+    pub(crate) fn validate_driver(&self) -> Result<(), String> {
+        let Some(driver) = self.settings.driver.as_deref() else {
+            return Ok(());
+        };
+        if matches!(driver, "database" | "array" | "memory" | "file" | "native" | "null"
+            | "cookie" | "redis" | "apc" | "memcached" | "dynamodb")
+            || self.factories.read().map_err(|_| "会话驱动注册表不可用")?
+                .contains_key(&driver.to_ascii_lowercase())
+        {
+            return Ok(());
+        }
+        Err(format!("未注册会话驱动 `{driver}`"))
+    }
+
     /// Registers a creator for a fresh handler on each request using the named driver.
     pub fn extend<H: SessionHandler + 'static>(
         &self,
         driver: impl Into<String>,
         factory: impl Fn(&Container, &Request) -> SessionResult<H> + Send + Sync + 'static,
     ) -> SessionResult<&Self> {
-        let driver = driver.into();
+        self.register_factory(driver.into(), move |container, request, _, _| {
+            Ok(Box::new(factory(container, request)?))
+        })?;
+        Ok(self)
+    }
+
+    pub(super) fn register_factory(
+        &self,
+        driver: String,
+        factory: impl Fn(&Container, &Request, &mut Option<RequestUser>, Duration)
+            -> SessionResult<Box<dyn SessionHandler>> + Send + Sync + 'static,
+    ) -> SessionResult<()> {
         if driver.trim().is_empty() {
             return Err(SessionError::Configuration);
         }
@@ -254,11 +280,11 @@ impl SessionManager {
             .write()
             .map_err(|_| SessionError::Storage)?
             .insert(
-                driver,
-                Arc::new(move |container, request| Ok(Box::new(factory(container, request)?))),
+                driver.to_ascii_lowercase(),
+                Arc::new(factory),
             );
         drop(previous);
-        Ok(self)
+        Ok(())
     }
 
     fn cache_handler(&self, driver: &str) -> SessionResult<CacheBasedSessionHandler> {
@@ -334,11 +360,11 @@ impl SessionManager {
             .factories
             .read()
             .map_err(|_| SessionError::Storage)?
-            .get(driver)
+            .get(&driver.to_ascii_lowercase())
             .cloned();
         let handler: Box<dyn SessionHandler> = if let Some(factory) = custom {
             let container = facades::current_container().ok_or(SessionError::Configuration)?;
-            factory(&container, request)?
+            factory(&container, request, &mut database_user, self.lifetime)?
         } else {
             match driver {
                 "database" => {
@@ -368,6 +394,11 @@ impl SessionManager {
                     Box::new(handler)
                 }
                 "array" => Box::new(self.array.clone()),
+                "memory" => {
+                    let mut handler = self.array.clone();
+                    database_user = Some(handler.track_request_user());
+                    Box::new(handler)
+                }
                 "file" | "native" => Box::new(self.file_handler()?),
                 "null" => Box::new(NullSessionHandler),
                 "cookie" => Box::new(CookieSessionHandler::for_request(
@@ -424,14 +455,14 @@ impl SessionManager {
             .factories
             .read()
             .map_err(|_| SessionError::Storage)?
-            .contains_key(driver)
+            .contains_key(&driver.to_ascii_lowercase())
         {
             return Err(SessionError::Configuration);
         }
         match driver {
             "database" => self.database_handler()?.gc(self.lifetime).await,
             "file" | "native" => self.file_handler()?.gc(self.lifetime).await,
-            "redis" | "apc" | "memcached" | "dynamodb" | "array" | "cookie" | "null" => Ok(None),
+            "redis" | "apc" | "memcached" | "dynamodb" | "array" | "memory" | "cookie" | "null" => Ok(None),
             _ => Err(SessionError::Configuration),
         }
     }

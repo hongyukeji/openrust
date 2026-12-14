@@ -14,7 +14,7 @@ use crate::contracts::foundation::Application as _;
 use crate::{cache::Cache, foundation::Application as FoundationApplication};
 
 use super::{
-    ClosureCommand, Command, CommandDefinition, ConsoleError, DebugFormatterHelper,
+    ClosureCommand, ArtisanCommand as Command, CommandDefinition, ConsoleError, DebugFormatterHelper,
     DefaultQuestionHelper, FormatterHelper, HelperSet, Input, Output, ProcessHelper, descriptor,
     help_command, list_command, localization,
     task_command::{self, TaskCommand},
@@ -121,9 +121,12 @@ impl Application {
     }
 
     pub fn add_command(&mut self, command: Box<dyn Command>) -> Result<(), ConsoleError> {
+        self.add_shared_command(Arc::from(command))
+    }
+
+    pub(crate) fn add_shared_command(&mut self, command: Arc<dyn Command>) -> Result<(), ConsoleError> {
         let helpers = self.get_helper_set();
-        self.add(Entry::Command(Arc::from(command), helpers))
-            .map(|_| ())
+        self.add(Entry::Command(command, helpers)).map(|_| ())
     }
 
     pub(crate) fn add_resolved_command_type(
@@ -285,11 +288,36 @@ impl Application {
         }
     }
 
+    fn validate_global_options(command: &Syntax) -> Result<(), ConsoleError> {
+        let long = |name: &str| matches!(name, "quiet" | "verbose" | "no-interaction");
+        let short = |name: char| matches!(name, 'q' | 'v' | 'n');
+        for arg in command.get_arguments() {
+            if long(arg.get_id().as_str())
+                || arg.get_long().is_some_and(long)
+                || arg.get_short().is_some_and(short)
+                || arg.get_all_aliases().into_iter().flatten().any(long)
+                || arg.get_all_short_aliases().into_iter().flatten().any(short)
+            {
+                return Err(ConsoleError::new(format!(
+                    "命令 `{}` 的参数 `{}` 与 Artisan 全局选项冲突，请直接使用全局选项。",
+                    command.get_name(),
+                    arg.get_id(),
+                )));
+            }
+        }
+        for child in command.get_subcommands() {
+            Self::validate_global_options(child)?;
+        }
+        Ok(())
+    }
+
     fn add(&mut self, entry: Entry) -> Result<&mut Entry, ConsoleError> {
         let definition = entry.definition();
+        Self::validate_global_options(&definition.syntax)?;
         let name = definition.name();
+        let mut names = std::collections::HashSet::new();
         for candidate in std::iter::once(name).chain(definition.syntax.get_all_aliases()) {
-            if self.commands.values().any(|registered| {
+            if !names.insert(candidate) || self.commands.values().any(|registered| {
                 let syntax = &registered.definition().syntax;
                 syntax.get_name() != name
                     && (syntax.get_name() == candidate
@@ -357,7 +385,7 @@ impl Application {
         }
     }
 
-    fn syntax(&self, version: &'static str) -> Syntax {
+    pub(crate) fn syntax(&self, version: &'static str) -> Syntax {
         Syntax::new("artisan")
             .about("应用命令行接口")
             .disable_help_subcommand(true)
@@ -423,6 +451,23 @@ impl Application {
                     None => syntax,
                 }
             }))
+    }
+
+    pub(crate) fn validate_definitions(&self, version: &'static str) -> Result<(), ConsoleError> {
+        // Clap 用 panic 报告定义错误；在注册表进入缓存前转换为命令注册错误。
+        let check = |name: &str, definition: Syntax| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| definition.debug_assert()))
+                .map_err(|payload| {
+                    let reason = payload.downcast_ref::<String>().map(String::as_str)
+                        .or_else(|| payload.downcast_ref::<&str>().copied())
+                        .unwrap_or("Clap 无法解析命令定义");
+                    ConsoleError::new(format!("命令 `{name}` 定义无效：{reason}"))
+                })
+        };
+        for (name, entry) in &self.commands {
+            check(name, entry.definition().syntax.as_ref().clone())?;
+        }
+        check("artisan", self.syntax(version))
     }
 
     pub(crate) fn parsing_syntax(&self, version: &'static str) -> Syntax {
@@ -985,6 +1030,10 @@ impl Application {
                 events.finish(matches, output, result).await
             }),
         );
+        let execution = COMMAND_BINARY.scope(
+            (application.container_handle(), self.executable.unwrap_or("artisan")),
+            execution,
+        );
         if entry.definition().long_running {
             return execution.await;
         }
@@ -1187,6 +1236,7 @@ async fn trace_command(
         otel.name = name,
         otel.status_code = tracing::field::Empty,
         process.exit.code = tracing::field::Empty,
+        error.type = tracing::field::Empty,
         sentry.name = name,
         sentry.op = "console.command",
     );
@@ -1197,6 +1247,8 @@ async fn trace_command(
     span.record("process.exit.code", code);
     if code != 0 || result.is_err() {
         span.record("otel.status_code", "ERROR");
+        #[cfg(feature = "opentelemetry")]
+        crate::foundation::observability::failure::exit(&span, code);
     }
     result
 }
@@ -1262,8 +1314,17 @@ async fn run_command(
 }
 
 tokio::task_local! {
+    static COMMAND_BINARY: (Arc<crate::container::Container>, &'static str);
     static TERMINAL_ROOT: std::cell::Cell<bool>;
     static TERMINAL_COMMAND: bool;
+}
+
+pub(super) fn command_binary(application: &FoundationApplication) -> &'static str {
+    COMMAND_BINARY
+        .try_with(|(owner, name)| Arc::ptr_eq(owner, &application.container_handle()).then_some(*name))
+        .ok()
+        .flatten()
+        .unwrap_or("app")
 }
 
 pub(crate) async fn terminal_scope<F: std::future::Future>(future: F) -> F::Output {

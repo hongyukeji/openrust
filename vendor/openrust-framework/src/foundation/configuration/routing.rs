@@ -59,6 +59,76 @@ pub struct Routing {
     pub(in crate::foundation) command_routes: Option<CommandRoutes>,
 }
 
+/// 扩展在注册阶段按声明顺序追加路由文件。
+#[derive(Default)]
+pub struct PackageRouting(Routing);
+
+#[doc(hidden)]
+pub trait RouteFileResult {
+    fn into_route_result(self) -> Result<(), RoutingError>;
+}
+
+impl RouteFileResult for () {
+    fn into_route_result(self) -> Result<(), RoutingError> {
+        Ok(())
+    }
+}
+
+impl RouteFileResult for Result<(), RoutingError> {
+    fn into_route_result(self) -> Result<(), RoutingError> {
+        self
+    }
+}
+
+impl PackageRouting {
+    fn push<R: RouteFileResult>(
+        &mut self,
+        group: Option<Group>,
+        register: impl FnOnce(&mut Router) -> R + Send + 'static,
+    ) -> &mut Self {
+        self.0.files.push((group, Box::new(move |router, _| register(router).into_route_result())));
+        self
+    }
+
+    pub fn web<R: RouteFileResult>(&mut self, register: impl FnOnce(&mut Router) -> R + Send + 'static) -> &mut Self {
+        self.push(Some(Group::Web), register)
+    }
+
+    pub fn api<R: RouteFileResult>(&mut self, register: impl FnOnce(&mut Router) -> R + Send + 'static) -> &mut Self {
+        self.push(Some(Group::Api), register)
+    }
+
+    pub fn routes<R: RouteFileResult>(&mut self, register: impl FnOnce(&mut Router) -> R + Send + 'static) -> &mut Self {
+        self.push(None, register)
+    }
+
+    #[track_caller]
+    pub fn assets(&mut self, namespace: &str, files: Embedded) -> &mut Self {
+        self.0 = std::mem::take(&mut self.0).assets(namespace, files);
+        self
+    }
+
+    pub fn api_prefix(&mut self, prefix: &str) -> &mut Self {
+        self.0.api_prefix = Some(prefix.to_owned());
+        self
+    }
+
+    pub fn health(&mut self, path: &str) -> &mut Self {
+        self.0.health = Some(path.to_owned());
+        self
+    }
+
+    pub(in crate::foundation) fn merge(mut self, mut application: Routing) -> Routing {
+        self.0.files.append(&mut application.files);
+        self.0.assets.append(&mut application.assets);
+        application.files = self.0.files;
+        application.assets = self.0.assets;
+        application.api_prefix = application.api_prefix.or(self.0.api_prefix);
+        application.health = application.health.or(self.0.health);
+        application
+    }
+}
+
 impl Routing {
     pub fn new(register: CustomRoutes) -> Self {
         Self {

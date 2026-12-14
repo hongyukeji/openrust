@@ -141,17 +141,15 @@ impl SignatureValidator for AliyunSignature {
         if request.body().len() > config.max_body_bytes() {
             return Err(Error::PayloadTooLarge);
         }
-        if request.headers().get("content-type").is_none_or(|value| {
-            value
-                .to_str()
-                .ok()
-                .and_then(|value| value.split(';').next())
-                .is_none_or(|value| {
-                    !value
-                        .trim()
-                        .eq_ignore_ascii_case("application/x-www-form-urlencoded")
-                })
-        }) {
+        let mut types = request.headers().get_all("content-type").iter();
+        let Some(content_type) = types.next().and_then(|value| value.to_str().ok()) else {
+            return Ok(false);
+        };
+        if types.next().is_some()
+            || !content_type.split(';').next().is_some_and(|media| {
+                media.trim().eq_ignore_ascii_case("application/x-www-form-urlencoded")
+            })
+        {
             return Ok(false);
         }
         let Some(form) = CallbackForm::parse(request.body()) else {

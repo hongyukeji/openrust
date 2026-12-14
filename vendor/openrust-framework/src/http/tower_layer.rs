@@ -134,10 +134,10 @@ impl Middleware for RouteLayer {
 
 async fn run_downstream(next: &Next<'_>, request: &mut Request) -> TransportResponse {
     let mut response = next.run_borrowed(request).await;
-    if let Err(error) = response.resolve_pending_file().await {
+    if let Err(error) = response.resolve_pending_file(request.method(), request.headers()).await {
         let mut rendered = Next::render_error(request, error).await;
         rendered.preserve_non_file_headers(&response);
-        if let Err(error) = rendered.resolve_pending_file().await {
+        if let Err(error) = rendered.resolve_pending_file(request.method(), request.headers()).await {
             rendered = error.bare_response();
         }
         response = rendered;

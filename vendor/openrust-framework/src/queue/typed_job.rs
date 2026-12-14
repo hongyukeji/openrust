@@ -19,6 +19,26 @@ use std::{
     time::Duration,
 };
 
+/// Worker 停止超时任务时传给类型化失败回调的错误。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JobTimedOut {
+    after: Duration,
+}
+
+impl JobTimedOut {
+    pub fn after(&self) -> ExactDuration {
+        self.after.into()
+    }
+}
+
+impl fmt::Display for JobTimedOut {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "队列任务运行超过时限 {}", self.after())
+    }
+}
+
+impl std::error::Error for JobTimedOut {}
+
 /// 按稳定名称注册并从载荷恢复的任务。
 pub trait Job: Queueable {
     const NAME: &'static str;
@@ -186,7 +206,8 @@ impl Attempt {
 
 #[doc(hidden)]
 pub struct __Registration {
-    name: &'static str,
+    pub(super) name: &'static str,
+    pub(super) type_name: fn() -> &'static str,
     handler: fn() -> Arc<dyn JobHandler>,
 }
 
@@ -194,6 +215,7 @@ impl __Registration {
     pub const fn new<J: Job>() -> Self {
         Self {
             name: J::NAME,
+            type_name: std::any::type_name::<J>,
             handler: || Arc::new(Handler::<J>(PhantomData)),
         }
     }
@@ -217,6 +239,17 @@ struct Handler<J>(PhantomData<fn() -> J>);
 fn execution(error: Error) -> QueueError {
     QueueError::Execution {
         source: Arc::from(Box::<dyn std::error::Error + Send + Sync>::from(error)),
+    }
+}
+
+pub(super) fn timeout_cause(after: Duration) -> QueueError {
+    execution(JobTimedOut { after }.into())
+}
+
+pub(super) fn failure_error(error: &QueueError, timeout: Option<Duration>) -> Error {
+    match (error, timeout) {
+        (QueueError::Timeout, Some(after)) => JobTimedOut { after }.into(),
+        _ => job_error(error),
     }
 }
 
@@ -302,7 +335,7 @@ impl<J: Job> JobHandler for Handler<J> {
         Box::pin(async move {
             let job = restore::<J>(payload).await?;
             let attempt = Attempt::new::<J>(context, payload)?;
-            job.failed(&job_error(error), &attempt)
+            job.failed(&failure_error(error, context.failure_timeout), &attempt)
                 .await
                 .map_err(execution)
         })
@@ -344,35 +377,61 @@ pub(super) fn encode_job<J: Job>(job: &J) -> Result<Payload> {
     Ok(payload.with_options(settings))
 }
 
+/// 事务外立即执行，事务内仅在成功提交后执行。
+pub async fn after_commit<F, Fut>(work: F) -> Result<()>
+where
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: Future<Output = Result<()>> + Send + 'static,
+{
+    if !crate::database::Db::has_active_transaction()? {
+        return work().await;
+    }
+    crate::database::Db::after_commit(move || async move {
+        work().await.map_err(|error| crate::database::DatabaseError::AfterCommit {
+            source: error.into(),
+        })
+    }).await?;
+    Ok(())
+}
+
 pub(super) async fn dispatch_payload(
     payload: Payload,
-    options: DispatchOptions,
+    mut options: DispatchOptions,
     immediate: bool,
 ) -> Result<JobId> {
     let id = payload.uuid().parse()?;
-    if !immediate && crate::database::Db::has_active_transaction()? {
-        crate::database::Db::after_commit(move || async move {
-            super::debounce::dispatch(payload, options)
-                .await
-                .map(drop)
-                .map_err(|error| crate::database::DatabaseError::AfterCommit {
-                    source: Box::new(error),
-                })
-        })
-        .await?;
-    } else {
+    if immediate {
         super::debounce::dispatch(payload, options).await?;
+    } else {
+        let (connection, queue) = super::manager()?.route_chain_step(&options)?;
+        options.connection = Some(connection);
+        options.queue = Some(queue);
+        after_commit(move || async move {
+            super::debounce::dispatch(payload, options).await?;
+            Ok(())
+        }).await?;
     }
     Ok(id)
 }
 
-pub(crate) async fn dispatch_scheduled_job<J: Job>(
+/// 调度器立即编码借用的任务，派发 future 不再持有任务引用。
+pub fn dispatch_borrowed<J: Job>(
     job: &J,
-    mut options: DispatchOptions,
-) -> Result<()> {
-    let payload = encode_job(job)?;
-    use_default_queue(&mut options, &payload);
-    dispatch_payload(payload, options, false).await.map(drop)
+    connection: Option<&str>,
+    queue: Option<&str>,
+    caller: &'static std::panic::Location<'static>,
+) -> BoxFuture<'static, Result<JobId>> {
+    let payload = encode_job(job);
+    let mut options = DispatchOptions {
+        connection: connection.map(str::to_owned),
+        queue: queue.map(str::to_owned),
+        ..Default::default()
+    };
+    Box::pin(async move {
+        let payload = payload.map_err(|error| error.at(caller))?;
+        use_default_queue(&mut options, &payload);
+        dispatch_payload(payload, options, false).await.map_err(|error| error.at(caller))
+    })
 }
 
 fn use_default_queue(options: &mut DispatchOptions, payload: &Payload) {
@@ -407,9 +466,12 @@ impl<J: Job> PendingDispatch<J> {
         self.group = Some(group.into());
         self
     }
-    pub fn with_deduplication_id(mut self, id: impl Into<String>) -> Self {
+    pub fn deduplication_id(mut self, id: impl Into<String>) -> Self {
         self.deduplication_id = Some(id.into());
         self
+    }
+    pub fn with_deduplication_id(self, id: impl Into<String>) -> Self {
+        self.deduplication_id(id)
     }
     pub fn display_name(mut self, name: impl Into<String>) -> Self {
         self.display_name = Some(name.into());

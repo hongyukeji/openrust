@@ -8,8 +8,9 @@ use super::{
 };
 
 pub(super) struct StoreCore {
-    data: Engine,
-    locks: Option<Engine>,
+    pub(super) data: Engine,
+    pub(super) locks: Option<Engine>,
+    pub(super) pruner: Option<std::sync::Arc<super::database_store::Pruner>>,
     prefix: String,
     database: bool,
     separate_locks: bool,
@@ -26,6 +27,7 @@ impl StoreCore {
         Self {
             data,
             locks: Some(locks),
+            pruner: None,
             prefix,
             database,
             separate_locks,
@@ -36,6 +38,7 @@ impl StoreCore {
         Self {
             data,
             locks: None,
+            pruner: None,
             prefix: String::new(),
             database: false,
             separate_locks: false,
@@ -46,16 +49,19 @@ impl StoreCore {
         &self,
         key: &str,
         value: &Value,
-        seconds: Option<NonZeroU64>,
+        ttl: Option<Duration>,
         add: bool,
     ) -> CacheResult<bool> {
+        if let Some(pruner) = &self.pruner {
+            pruner.schedule();
+        }
         let value = value.clone();
         self.data
             .change(self.key(key), move |entry| {
-                if add && entry.is_some_and(|entry| seconds.is_some() || !entry.value.is_null()) {
+                if add && entry.is_some_and(|entry| ttl.is_some() || !entry.value.is_null()) {
                     return Ok((Change::Keep, false));
                 }
-                let expires = expires(seconds.map(|seconds| Duration::from_secs(seconds.get())))?;
+                let expires = expires(ttl)?;
                 Ok((
                     Change::Write(Record {
                         value: value.clone(),
@@ -93,13 +99,19 @@ impl Store for StoreCore {
         })
     }
 
+    fn write_millis<'a>(
+        &'a self, key: &'a str, value: &'a Value, millis: NonZeroU64, add: bool,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        Box::pin(self.write(key, value, Some(Duration::from_millis(millis.get())), add))
+    }
+
     fn put<'a>(
         &'a self,
         key: &'a str,
         value: &'a Value,
         seconds: NonZeroU64,
     ) -> CacheFuture<'a, CacheResult<bool>> {
-        Box::pin(self.write(key, value, Some(seconds), false))
+        Box::pin(self.write(key, value, Some(Duration::from_secs(seconds.get())), false))
     }
 
     fn put_many<'a>(
@@ -121,11 +133,26 @@ impl Store for StoreCore {
         value: &'a Value,
         seconds: Option<NonZeroU64>,
     ) -> CacheFuture<'a, CacheResult<bool>> {
-        Box::pin(self.write(key, value, seconds, true))
+        Box::pin(self.write(key, value, seconds.map(|s| Duration::from_secs(s.get())), true))
     }
 
     fn forever<'a>(&'a self, key: &'a str, value: &'a Value) -> CacheFuture<'a, CacheResult<bool>> {
         Box::pin(self.write(key, value, None, false))
+    }
+
+    fn touch_millis<'a>(
+        &'a self,
+        key: &'a str,
+        millis: NonZeroU64,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        let session = matches!(self.data, Engine::Session(_));
+        Box::pin(self.data.change(self.key(key), move |entry| {
+            let Some(mut entry) = entry.filter(|entry| !session || !entry.value.is_null()) else {
+                return Ok((Change::Keep, false));
+            };
+            entry.expires = expires(Some(Duration::from_millis(millis.get())))?;
+            Ok((Change::Write(entry), true))
+        }))
     }
 
     fn touch<'a>(
@@ -180,6 +207,31 @@ impl Store for StoreCore {
         })
     }
 
+    fn compare_and_swap<'a>(
+        &'a self,
+        key: &'a str,
+        expected: Option<&'a Value>,
+        value: &'a Value,
+        ttl: Duration,
+    ) -> CacheFuture<'a, CacheResult<bool>> {
+        let expected = expected.cloned();
+        let value = value.clone();
+        Box::pin(self.data.change(self.key(key), move |entry| {
+            if entry.as_ref().map(|entry| &entry.value) != expected.as_ref() {
+                return Ok((Change::Keep, false));
+            }
+            if ttl.is_zero() {
+                return Ok((Change::Remove, true));
+            }
+            let millis = u64::try_from(ttl.as_nanos().div_ceil(1_000_000))
+                .map_err(|_| CacheError::InvalidValue)?;
+            Ok((Change::Write(Record {
+                value: value.clone(),
+                expires: expires(Some(Duration::from_millis(millis)))?,
+            }), true))
+        }))
+    }
+
     fn pull<'a>(&'a self, key: &'a str) -> CacheFuture<'a, CacheResult<Option<Value>>> {
         Box::pin(self.data.change(self.key(key), |entry| {
             Ok((Change::Remove, entry.map(|entry| entry.value)))
@@ -193,6 +245,33 @@ impl Store for StoreCore {
             }
             Ok(self.pull(key).await?.is_some())
         })
+    }
+
+    fn adjust_counter<'a>(
+        &'a self,
+        key: &'a str,
+        amount: i64,
+        create_ms: Option<std::num::NonZeroU64>,
+    ) -> CacheFuture<'a, CacheResult<Option<i64>>> {
+        Box::pin(self.data.change(self.key(key), move |entry| {
+            let (value, expires) = match entry {
+                Some(entry) => {
+                    let Value::Json(number) = entry.value else {
+                        return Err(CacheError::InvalidValue);
+                    };
+                    let value = number.as_i64().and_then(|n| n.checked_add(amount))
+                        .ok_or(CacheError::InvalidValue)?;
+                    (value, entry.expires)
+                }
+                None => {
+                    let Some(ttl) = create_ms else {
+                        return Ok((Change::Keep, None));
+                    };
+                    (amount, expires(Some(Duration::from_millis(ttl.get())))?)
+                }
+            };
+            Ok((Change::Write(Record { value: value.into(), expires }), Some(value)))
+        }))
     }
 
     fn increment<'a>(&'a self, key: &'a str, amount: i64) -> CacheFuture<'a, CacheResult<i64>> {
@@ -223,6 +302,17 @@ impl Store for StoreCore {
         Box::pin(async move {
             self.increment(key, amount.checked_neg().ok_or(CacheError::InvalidValue)?)
                 .await
+        })
+    }
+
+    fn prune(&self) -> CacheFuture<'_, CacheResult<bool>> {
+        Box::pin(async move {
+            let cutoff = super::engine::now()?;
+            let mut supported = self.data.prune(cutoff).await?;
+            if let Some(locks) = &self.locks {
+                supported |= locks.prune(cutoff).await?;
+            }
+            Ok(supported)
         })
     }
 
@@ -270,13 +360,15 @@ impl LockProvider for StoreCore {
         lease: Option<Duration>,
         owner: Option<&str>,
     ) -> CacheResult<Box<dyn LockContract>> {
-        Ok(Box::new(Lock::new(
+        let mut lock = Lock::new(
             self.locks.clone().ok_or(CacheError::LocksUnsupported)?,
             self.key(name),
             lease,
             owner,
             self.database,
-        )?))
+        )?;
+        lock.pruner = self.pruner.clone();
+        Ok(Box::new(lock))
     }
 
     fn restore_lock(&self, name: &str, owner: &str) -> CacheResult<Box<dyn LockContract>> {
@@ -307,6 +399,13 @@ macro_rules! impl_store {
                 $crate::cache::CacheResult<Vec<Option<$crate::cache::Value>>>,
             > {
                 $crate::contracts::cache::Store::many(&self.0, keys)
+            }
+
+            fn write_millis<'a>(
+                &'a self, key: &'a str, value: &'a $crate::cache::Value,
+                millis: std::num::NonZeroU64, add: bool,
+            ) -> $crate::cache::CacheFuture<'a, $crate::cache::CacheResult<bool>> {
+                $crate::contracts::cache::Store::write_millis(&self.0, key, value, millis, add)
             }
 
             fn put<'a>(
@@ -344,6 +443,16 @@ macro_rules! impl_store {
                 $crate::contracts::cache::Store::compare_and_set(&self.0, key, expected, value)
             }
 
+            fn compare_and_swap<'a>(
+                &'a self,
+                key: &'a str,
+                expected: Option<&'a $crate::cache::Value>,
+                value: &'a $crate::cache::Value,
+                ttl: std::time::Duration,
+            ) -> $crate::cache::CacheFuture<'a, $crate::cache::CacheResult<bool>> {
+                $crate::contracts::cache::Store::compare_and_swap(&self.0, key, expected, value, ttl)
+            }
+
             fn pull<'a>(
                 &'a self,
                 key: &'a str,
@@ -362,6 +471,14 @@ macro_rules! impl_store {
                 $crate::contracts::cache::Store::forever(&self.0, key, value)
             }
 
+            fn touch_millis<'a>(
+                &'a self,
+                key: &'a str,
+                millis: std::num::NonZeroU64,
+            ) -> $crate::cache::CacheFuture<'a, $crate::cache::CacheResult<bool>> {
+                $crate::contracts::cache::Store::touch_millis(&self.0, key, millis)
+            }
+
             fn touch<'a>(
                 &'a self,
                 key: &'a str,
@@ -375,6 +492,15 @@ macro_rules! impl_store {
                 key: &'a str,
             ) -> $crate::cache::CacheFuture<'a, $crate::cache::CacheResult<bool>> {
                 $crate::contracts::cache::Store::forget(&self.0, key)
+            }
+
+            fn adjust_counter<'a>(
+                &'a self,
+                key: &'a str,
+                amount: i64,
+                create_ms: Option<std::num::NonZeroU64>,
+            ) -> $crate::cache::CacheFuture<'a, $crate::cache::CacheResult<Option<i64>>> {
+                $crate::contracts::cache::Store::adjust_counter(&self.0, key, amount, create_ms)
             }
 
             fn increment<'a>(
@@ -391,6 +517,10 @@ macro_rules! impl_store {
                 amount: i64,
             ) -> $crate::cache::CacheFuture<'a, $crate::cache::CacheResult<i64>> {
                 $crate::contracts::cache::Store::decrement(&self.0, key, amount)
+            }
+
+            fn prune(&self) -> $crate::cache::CacheFuture<'_, $crate::cache::CacheResult<bool>> {
+                $crate::contracts::cache::Store::prune(&self.0)
             }
 
             fn flush(&self) -> $crate::cache::CacheFuture<'_, $crate::cache::CacheResult<bool>> {

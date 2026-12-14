@@ -1,6 +1,6 @@
 mod support;
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     database::{Connection, DatabaseManager, Value},
     foundation::{Application, configuration::Routing},
     support::facades::Artisan,

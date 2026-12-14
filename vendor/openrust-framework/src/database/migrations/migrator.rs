@@ -32,6 +32,7 @@ type ConfirmDatabaseCreation<'a> = &'a (dyn Fn(&Connection) -> DatabaseResult<bo
 pub struct Migrator {
     manager: Arc<DatabaseManager>,
     registry: Arc<MigrationRegistry>,
+    additional: Arc<super::AdditionalMigrations>,
     schema_dumps: Arc<SchemaDumps>,
     packages: RwLock<Vec<PackageMigration>>,
     migrations_to_skip: RwLock<BTreeSet<String>>,
@@ -125,6 +126,7 @@ impl Migrator {
         Self {
             manager,
             registry,
+            additional: Arc::default(),
             schema_dumps: Arc::default(),
             packages: RwLock::default(),
             migrations_to_skip: RwLock::default(),
@@ -132,6 +134,25 @@ impl Migrator {
             root,
             execution: tokio::sync::Mutex::new(()),
         }
+    }
+
+    pub(crate) fn with_additional(mut self, groups: Arc<super::AdditionalMigrations>) -> Self {
+        self.additional = groups;
+        self
+    }
+
+    /// 遍历全部应用迁移组，不含扩展包的候选迁移。
+    pub fn application_entries(&self) -> impl Iterator<Item = &'static MigrationEntry> + '_ {
+        let groups = self.additional.0.read().expect("迁移声明锁中毒").clone();
+        self.registry.0.iter().chain(groups.0.into_iter().flat_map(|group| group.iter()))
+    }
+
+    pub(crate) fn register_migrations(&self, migrations: super::Migrations) -> Result<(), String> {
+        let mut groups = self.additional.0.write().expect("迁移声明锁中毒");
+        let mut combined = super::Migrations::from(self.registry.0);
+        combined.add(groups.clone()).add(migrations.clone()).validate()?;
+        groups.add(migrations);
+        Ok(())
     }
 
     pub(crate) fn with_schema(mut self, dumps: Arc<SchemaDumps>) -> Self {
@@ -290,7 +311,7 @@ impl Migrator {
             .packages
             .read()
             .expect("package migrations lock poisoned");
-        let mut entries: Vec<_> = self.registry.0.iter().map(|entry| (entry, None)).collect();
+        let mut entries: Vec<_> = self.application_entries().map(|entry| (entry, None)).collect();
         let application_count = entries.len();
         for package in packages.iter() {
             if package.application_override
@@ -709,9 +730,7 @@ impl Migrator {
         };
         if prune
             && self
-                .registry
-                .0
-                .iter()
+                .application_entries()
                 .any(|entry| self.root.join(entry.path) == path)
         {
             return Err(DatabaseError::InvalidSchema(
@@ -765,7 +784,7 @@ impl Migrator {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(DatabaseError::SchemaIo(error)),
         }
-        for entry in self.registry.0 {
+        for entry in self.application_entries() {
             let path = self.root.join(entry.path);
             if path.parent() == Some(directory.as_path())
                 && path.extension().is_some_and(|ext| ext == "rs")

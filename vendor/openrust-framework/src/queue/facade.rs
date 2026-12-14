@@ -42,6 +42,10 @@ impl QueueFacade {
         Self::manager()?.connection(name)
     }
 
+    pub async fn connection_async(name: Option<&str>) -> QueueResult<Arc<dyn Queue>> {
+        Self::manager()?.connection_async(name).await
+    }
+
     /// Registers a connection driver in the current application.
     pub fn extend(
         driver: impl Into<String>,
@@ -51,6 +55,17 @@ impl QueueFacade {
         + 'static,
     ) -> QueueResult<()> {
         Self::manager()?.extend(driver, connector);
+        Ok(())
+    }
+
+    pub fn extend_typed(
+        driver: impl Into<String>,
+        connector: impl Fn(&Container, super::ConnectionDefinition) -> QueueResult<Arc<dyn Queue>>
+        + Send
+        + Sync
+        + 'static,
+    ) -> QueueResult<()> {
+        Self::manager()?.extend_typed(driver, connector);
         Ok(())
     }
 

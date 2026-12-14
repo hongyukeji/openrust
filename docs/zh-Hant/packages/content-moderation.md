@@ -92,6 +92,8 @@ Hive 回呼可以透過 Webhook Client 接收查詢提示。將 `HiveLookupHint`
 
 驅動選擇 SHA-256 回呼校驗。驗章器比對解碼後原始 `content` 字串和 `checksum`。透過[回呼延期處理](#deferred-video-callbacks)註冊處理器，讓提早送達的終態通知等待工作 ID。完成關聯後可提前觸發一次帶認證的原工作查詢。表單本文適用收件保存策略。 [阿里雲影片回呼](https://www.alibabacloud.com/help/en/content-moderation/latest/video-moderation-enhanced-api)
 
+請求只允許一個 `Content-Type: application/x-www-form-urlencoded` 標頭。接收端和 Worker 均拒絕損壞的百分號跳脫序列及解碼後無效的 UTF-8。正文中的加號應編碼為 `%2B`，未跳脫的 `+` 會被解碼為空格。
+
 ## 騰訊雲隨選影片 {#tencent-video}
 
 為具名 `tencent` 設定指定標準隨選策略 `video_biz_type`，並設定私人版本化 S3 素材的 `media_disk` 和 `media_origin`。驅動呼叫 VM `2021-09-22` 介面並使用 `Type=VIDEO`。

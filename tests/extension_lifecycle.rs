@@ -1,5 +1,5 @@
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     container::ServiceKey,
     contracts::{
         console::Kernel as _,
@@ -127,7 +127,7 @@ fn application(name: &'static str, fail: bool, stats: Arc<Stats>) -> Application
     Application::configure(std::env::current_dir().unwrap())
         .with_config(|_, _| Ok([("app".into(), serde_json::json!({"locale": "en"}))].into()))
         .with_providers(vec![Box::new(Provider { name, fail, stats })])
-        .with_commands(commands)
+        .with_artisan_commands(commands)
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|_, _| true);
         })

@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, path::Path, sync::Arc, time::Duration};
 
 use openrust::{
     config::{ConfigError, Environment, Repository},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::http::Kernel as _,
     database::{
         self, Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, Json, Value,
@@ -329,7 +329,7 @@ async fn postgres_model_json_through_artisan() {
         let root = tempfile::tempdir().unwrap();
         let mut app = Application::configure(root.path().to_path_buf())
             .with_config(config)
-            .with_commands(|artisan| {
+            .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(ModelJsonProbe(CommandDefinition::new(
                     clap::Command::new("db:model-json"),
                 ))))

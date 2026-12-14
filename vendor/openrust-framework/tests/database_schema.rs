@@ -1306,7 +1306,7 @@ async fn sqlite_rebuild_preserves_children_catalog_objects_and_sequence() {
 async fn schema_facade_uses_the_artisan_application_connection() {
     use openrust::{
         console::{
-            Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+            Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
             Output,
         },
         foundation::Application,
@@ -1361,7 +1361,7 @@ async fn schema_facade_uses_the_artisan_application_connection() {
     let file = root.join("database/database.sqlite");
     std::fs::File::create(&file).unwrap();
     let application = Application::configure(root.clone())
-        .with_commands(register)
+        .with_artisan_commands(register)
         .create()
         .unwrap();
     assert_eq!(

@@ -274,7 +274,7 @@ async fn runtime_type_registration_is_application_local_and_context_reads_the_sa
     assert_eq!(state.contexts.load(Ordering::SeqCst), 1);
 }
 struct Probe(openrust::console::CommandDefinition);
-impl openrust::console::Command for Probe {
+impl openrust::console::ArtisanCommand for Probe {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }
@@ -308,7 +308,7 @@ async fn artisan_reports_via_type_methods_and_markers_without_changing_its_succe
     let root = tempfile::tempdir().unwrap();
     let state = Arc::new(State::default());
     let app = Application::configure(root.path().into())
-        .with_commands(commands)
+        .with_artisan_commands(commands)
         .with_exceptions(|e| {
             e.use_exception::<Failure>();
         })

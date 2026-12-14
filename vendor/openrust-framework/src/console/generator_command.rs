@@ -7,7 +7,7 @@ use std::{
 
 use crate::foundation::Application;
 
-use super::{Command, ConsoleError, Input};
+use super::{ArtisanCommand as Command, ConsoleError, Input};
 
 /// Supplies the primary destination and stub for a file generator.
 pub trait GeneratorCommand: Command {

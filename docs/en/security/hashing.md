@@ -1,5 +1,7 @@
 # Hashing
 
+`hash::valid_rounds` accepts bcrypt costs from 4 through 31. Startup rejects out-of-range `hashing.bcrypt.rounds` with `StartupError::Hashing`. The execution budget can impose a lower maximum at runtime.
+
 ## Introduction
 
 The `Hash` facade creates and verifies password hashes. It supports bcrypt, Argon2i, and Argon2id. Password inputs are byte strings. bcrypt follows PHP’s 72-byte behavior. Set `BCRYPT_LIMIT=72` to reject longer inputs when creating new hashes.

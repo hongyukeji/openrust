@@ -23,6 +23,7 @@ pub struct FilesystemAdapter {
     driver: Driver,
     url: Option<String>,
     signed_route: Option<String>,
+    nested_mounts: Option<Vec<String>>,
     temporary_url_builder: RwLock<Option<Arc<TemporaryUrlBuilder<TemporaryUrlOptions, String>>>>,
     temporary_upload_url_builder:
         RwLock<Option<Arc<TemporaryUrlBuilder<TemporaryUploadUrlOptions, TemporaryUploadUrl>>>>,
@@ -47,6 +48,7 @@ impl FilesystemAdapter {
             driver: Driver::Local(local),
             url,
             signed_route: None,
+            nested_mounts: None,
             temporary_url_builder: RwLock::default(),
             temporary_upload_url_builder: RwLock::default(),
             throw,
@@ -64,6 +66,7 @@ impl FilesystemAdapter {
             driver: Driver::S3(Box::new(driver)),
             url,
             signed_route: None,
+            nested_mounts: None,
             temporary_url_builder: RwLock::default(),
             temporary_upload_url_builder: RwLock::default(),
             throw,
@@ -83,11 +86,26 @@ impl FilesystemAdapter {
             driver: Driver::Custom(driver),
             url,
             signed_route: None,
+            nested_mounts: None,
             temporary_url_builder: RwLock::default(),
             temporary_upload_url_builder: RwLock::default(),
             throw,
             report,
         }
+    }
+
+    pub(super) fn mount_as(&mut self, name: &str, nested: Vec<String>) {
+        self.serve_as(name);
+        self.nested_mounts = Some(nested);
+    }
+
+    fn check_mount(&self, path: &str) -> FilesystemResult<()> {
+        if self.nested_mounts.as_ref().is_some_and(|mounts| {
+            mounts.iter().any(|prefix| path.starts_with(prefix))
+        }) {
+            return Err(FilesystemError::UnsupportedOperation);
+        }
+        Ok(())
     }
 
     pub(super) fn serve_as(&mut self, name: &str) {
@@ -98,6 +116,7 @@ impl FilesystemAdapter {
 
     pub fn provides_temporary_urls(&self) -> bool {
         self.signed_route.is_some()
+            || matches!(&self.driver, Driver::Local(local) if local.temporary.is_some())
             || matches!(self.driver, Driver::S3(_))
             || self
                 .temporary_url_builder
@@ -108,6 +127,7 @@ impl FilesystemAdapter {
 
     pub fn provides_temporary_upload_urls(&self) -> bool {
         self.signed_route.is_some()
+            || matches!(&self.driver, Driver::Local(local) if local.temporary.is_some())
             || matches!(self.driver, Driver::S3(_))
             || self
                 .temporary_upload_url_builder
@@ -268,6 +288,14 @@ impl FilesystemAdapter {
             routing::{RouteParameter, SignatureMode},
             support::facades::Url,
         };
+        if self.signed_route.is_none()
+            && matches!(&self.driver, Driver::Local(local) if local.temporary.is_some())
+        {
+            let expires = expiration.duration_since(SystemTime::UNIX_EPOCH)
+                .map_err(|_| FilesystemError::InvalidConfiguration)?.as_secs();
+            let operation = if upload { "upload" } else { "download" };
+            return Ok(format!("{}?expires={expires}&operation={operation}", self.public_url(path)?));
+        }
         let name = self
             .signed_route
             .as_deref()
@@ -284,11 +312,22 @@ impl FilesystemAdapter {
                 .replace('#', "%23")
                 .replace('&', "%26"),
         )];
-        if upload {
+        self.check_mount(path)?;
+        if self.nested_mounts.is_some() {
+            parameters.push(RouteParameter::named("operation", if upload { "upload" } else { "download" }));
+        } else if upload {
             parameters.push(RouteParameter::named("upload", "1"));
         }
         let url = (|| {
             let urls = Url::generator()?;
+            if self.nested_mounts.is_some() {
+                return urls.temporary_signed_route(
+                    &name,
+                    expiration,
+                    &parameters,
+                    SignatureMode::Absolute,
+                );
+            }
             let relative = urls.temporary_signed_route(
                 &name,
                 expiration,
@@ -328,6 +367,63 @@ impl FilesystemAdapter {
         let mut bytes = Vec::new();
         let result = reader.read_to_end(&mut bytes).await.map(|_| Some(bytes));
         self.or_default(result.map_err(FilesystemError::from))
+    }
+
+    pub(crate) async fn same_object(
+        &self, path: &str, other: &Self, destination: &str,
+    ) -> FilesystemResult<bool> {
+        validate_path(path)?;
+        validate_path(destination)?;
+        match (&self.driver, &other.driver) {
+            (Driver::Local(a), Driver::Local(b)) => {
+                if a.root().join(path) == b.root().join(destination) {
+                    return Ok(true);
+                }
+                let source = a.metadata(path.into()).await?;
+                let target = match b.metadata(destination.into()).await {
+                    Err(FilesystemError::NotFound) => return Ok(false),
+                    result => result?,
+                };
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::MetadataExt;
+                    Ok(source.dev() == target.dev() && source.ino() == target.ino())
+                }
+                #[cfg(not(unix))]
+                {
+                    let _ = (source, target);
+                    let from = tokio::fs::canonicalize(a.root().join(path)).await?;
+                    let to = tokio::fs::canonicalize(b.root().join(destination)).await?;
+                    Ok(from == to)
+                }
+            }
+            (Driver::S3(a), Driver::S3(b)) => Ok(a.same_object(path, b, destination)),
+            (Driver::Custom(a), Driver::Custom(b)) => {
+                Ok(Arc::ptr_eq(a, b) && path == destination)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    pub(crate) async fn rename_local(
+        &self, path: &str, other: &Self, destination: &str,
+    ) -> FilesystemResult<bool> {
+        let (Driver::Local(source), Driver::Local(target)) = (&self.driver, &other.driver) else {
+            return Ok(false);
+        };
+        if source.root() != target.root() {
+            return Ok(false);
+        }
+        source.rename(path.into(), destination.into()).await
+    }
+
+    pub(crate) async fn copy_from_disk(
+        &self, source: &Self, path: &str, destination: &str,
+    ) -> FilesystemResult<bool> {
+        match (&self.driver, &source.driver) {
+            (Driver::S3(target), Driver::S3(origin)) => target.copy_from(origin, path, destination).await,
+            _ => Ok(false),
+        }
     }
 
     pub async fn copy(&self, from: &str, to: &str) -> FilesystemResult<bool> {
@@ -484,7 +580,27 @@ impl FilesystemAdapter {
     }
 
     /// Builds an object URL using the disk configuration.
+    pub(crate) fn public_url(&self, path: &str) -> FilesystemResult<String> {
+        validate_path(path)?;
+        self.check_mount(path)?;
+        if let Driver::S3(disk) = &self.driver {
+            return disk.url(path, self.url.as_deref());
+        }
+        let Some(base) = self.url.as_deref().filter(|base| !base.is_empty()) else {
+            return match &self.driver {
+                Driver::Custom(disk) => disk.url(path),
+                _ => Err(FilesystemError::UnsupportedOperation),
+            };
+        };
+        let encoded = path.split('/').map(crate::url::encode_segment).collect::<Vec<_>>().join("/");
+        let url = format!("{}/{encoded}", base.trim_end_matches('/'));
+        Ok(if base.starts_with('/') { crate::url::to(&url) } else { url })
+    }
+
     pub fn url(&self, path: &str) -> FilesystemResult<String> {
+        if self.nested_mounts.is_some() {
+            return self.public_url(path);
+        }
         validate_path(path)?;
         match &self.driver {
             Driver::Local(_) => Ok(match self.url.as_deref() {
@@ -528,18 +644,83 @@ impl FilesystemAdapter {
     ) -> FilesystemResult<Response> {
         let normalized_path = normalize_path(path)?;
         let path = normalized_path.as_ref();
-        let file = match &self.driver {
+        self.open_range(path, None).await?.response(path, name, headers, disposition)
+    }
+
+    pub(crate) async fn file_metadata(&self, path: &str) -> FilesystemResult<crate::storage::Metadata> {
+        validate_path(path)?;
+        match &self.driver {
             Driver::Local(disk) => {
-                let reader = disk.read(path.into()).await?;
-                let length = reader.metadata().await?.len();
+                let metadata = disk.metadata(path.into()).await?;
+                Ok(crate::storage::Metadata {
+                    size: metadata.len(),
+                    content_type: mime_guess::from_path(path).first_raw().map(str::to_owned),
+                    last_modified: metadata.modified().ok(),
+                })
+            }
+            Driver::S3(disk) => disk.metadata(path).await,
+            Driver::Custom(disk) => Ok(crate::storage::Metadata {
+                size: disk.size(path).await?,
+                content_type: match disk.mime_type(path).await {
+                    Err(FilesystemError::UnsupportedOperation) => None,
+                    result => result?,
+                },
+                last_modified: match disk.last_modified(path).await {
+                    Err(FilesystemError::UnsupportedOperation) => None,
+                    result => Some(result?),
+                },
+            }),
+        }
+    }
+
+    pub(crate) async fn open_with_metadata(
+        &self, path: &str, range: Option<&str>,
+    ) -> FilesystemResult<OpenedFile> {
+        let mut file = self.open_range(path, range).await?;
+        if file.length.is_some() {
+            return Ok(file);
+        }
+        let metadata = self.file_metadata(path).await?;
+        file.length = Some(metadata.size);
+        file.content_type = metadata.content_type;
+        file.last_modified = metadata.last_modified;
+        // 自定义流不要求实现 Seek，按需丢弃前缀并限制剩余长度。
+        if let Some(Some(bytes)) = range.and_then(|value| crate::storage::single_range(value, metadata.size)) {
+            let mut prefix = (&mut file.reader).take(bytes.start);
+            if tokio::io::copy(&mut prefix, &mut tokio::io::sink()).await? != bytes.start {
+                return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+            }
+            file.reader = Box::new(file.reader.take(bytes.end - bytes.start));
+        }
+        Ok(file)
+    }
+
+    pub(crate) async fn open_range(&self, path: &str, range: Option<&str>) -> FilesystemResult<OpenedFile> {
+        validate_path(path)?;
+        Ok(match &self.driver {
+            Driver::Local(disk) => {
+                use tokio::io::AsyncSeekExt as _;
+                let mut reader = disk.read(path.into()).await?;
+                let metadata = reader.metadata().await?;
+                let length = metadata.len();
+                let count = match range.and_then(|value| crate::storage::single_range(value, length)) {
+                    Some(Some(bytes)) => {
+                        reader.seek(std::io::SeekFrom::Start(bytes.start)).await?;
+                        bytes.end - bytes.start
+                    }
+                    Some(None) => 0,
+                    None => length,
+                };
                 OpenedFile {
+                    last_modified: metadata.modified().ok(),
                     length: Some(length),
-                    content_type: None,
-                    reader: Box::new(reader.take(length)),
+                    content_type: mime_guess::from_path(path).first_raw().map(str::to_owned),
+                    reader: Box::new(reader.take(count)),
                 }
             }
-            Driver::S3(disk) => disk.open(path).await?,
+            Driver::S3(disk) => disk.open_range(path, range).await?,
             Driver::Custom(disk) => OpenedFile {
+                last_modified: None,
                 reader: super::custom_filesystem::reader(
                     disk.read_stream(path)
                         .await?
@@ -548,8 +729,7 @@ impl FilesystemAdapter {
                 length: None,
                 content_type: None,
             },
-        };
-        file.response(path, name, headers, disposition)
+        })
     }
 
     pub async fn read_stream(&self, path: &str) -> FilesystemResult<Option<FilesystemReader>> {
@@ -560,6 +740,17 @@ impl FilesystemAdapter {
     }
 
     pub(crate) async fn read_with_content_type(
+        &self,
+        path: &str,
+    ) -> FilesystemResult<Option<(FilesystemReader, Option<String>)>> {
+        let result = self.open_strict(path).await;
+        if matches!(result, Err(FilesystemError::InvalidPath)) {
+            return result;
+        }
+        self.or_default(result)
+    }
+
+    pub(crate) async fn open_strict(
         &self,
         path: &str,
     ) -> FilesystemResult<Option<(FilesystemReader, Option<String>)>> {
@@ -580,7 +771,7 @@ impl FilesystemAdapter {
                 Err(error) => Err(error),
             },
         };
-        self.or_default(result.map(Some))
+        result.map(Some)
     }
 
     pub async fn put(&self, path: &str, contents: impl AsRef<[u8]>) -> FilesystemResult<bool> {
@@ -702,7 +893,7 @@ impl FilesystemAdapter {
         self.or_default(result)
     }
 
-    async fn write_stream_to_disk(
+    pub(crate) async fn write_stream_to_disk(
         &self,
         path: &str,
         reader: &mut (impl AsyncRead + Unpin),
@@ -769,6 +960,23 @@ impl FilesystemAdapter {
         self.list(directory, true, true).await
     }
 
+    pub(crate) fn entries(
+        &self, path: &str, recursive: bool, directories: bool,
+    ) -> crate::stream::BoxStream<'_, FilesystemResult<String>> {
+        if let Driver::S3(disk) = &self.driver {
+            return disk.entries(path, recursive, directories);
+        }
+        if let Driver::Local(disk) = &self.driver {
+            return disk.entries(path.to_owned(), recursive, directories);
+        }
+        let path = path.to_owned();
+        Box::pin(async_stream::try_stream! {
+            for entry in self.list(Some(&path), recursive, directories).await? {
+                yield entry;
+            }
+        })
+    }
+
     async fn list(
         &self,
         directory: Option<&str>,
@@ -784,8 +992,12 @@ impl FilesystemAdapter {
         let path = normalized_path.as_ref();
         match &self.driver {
             Driver::Local(disk) => disk.list(path.to_owned(), recursive, directories).await,
-            Driver::S3(disk) if recursive && !directories => disk.all_files(path).await,
-            Driver::S3(_) => Err(FilesystemError::UnsupportedOperation),
+            Driver::S3(disk) => {
+                use crate::stream::TryStreamExt as _;
+                let mut entries: Vec<_> = disk.entries(path, recursive, directories).try_collect().await?;
+                entries.sort_unstable();
+                Ok(entries)
+            }
             Driver::Custom(disk) if directories => disk.directories(Some(path), recursive).await,
             Driver::Custom(disk) => disk.files(Some(path), recursive).await,
         }
@@ -796,6 +1008,9 @@ impl FilesystemAdapter {
         let path = normalized_path.as_ref();
         if let Driver::Custom(disk) = &self.driver {
             return self.or_default(disk.make_directory(path).await);
+        }
+        if let Driver::S3(disk) = &self.driver {
+            return self.or_default(disk.make_directory(path).await.map(|()| true));
         }
         let Driver::Local(disk) = &self.driver else {
             return Err(FilesystemError::UnsupportedOperation);
@@ -808,6 +1023,9 @@ impl FilesystemAdapter {
         let path = normalized_path.as_ref();
         if let Driver::Custom(disk) = &self.driver {
             return self.or_default(disk.delete_directory(path).await);
+        }
+        if let Driver::S3(disk) = &self.driver {
+            return self.or_default(disk.delete_directory(path).await.map(|()| true));
         }
         let Driver::Local(disk) = &self.driver else {
             return Err(FilesystemError::UnsupportedOperation);

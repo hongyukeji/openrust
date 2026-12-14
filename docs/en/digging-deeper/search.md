@@ -1,5 +1,9 @@
 # Search
 
+`config/search.rs` loads `openrust::config::search::Search::from_env(env)?`. Only the selected engine reads its environment settings. For Meilisearch, choose either a named embedder or an embedding source with a model. The `openAi` source also requires an API key. Invalid combinations stop configuration loading.
+
+For a registered driver, set `search.engine = EngineConfig::custom("catalog").settings(options)?.into()` before calling `search.into_value()`. Settings must be serializable so the configuration cache and workers receive the same values.
+
 For model observers, queue synchronization and pluggable collection search, see the optional [Scout package](../packages/scout.md).
 
 ## Full-text search {#full-text-search}
@@ -220,6 +224,8 @@ Model writes automatically sync after the database transaction commits. The driv
 
 Call `search::sync` with a model, a model list, or a query to index rows changed through bulk operations. Wrap model writes in `search::without_syncing` to suppress automatic sync within that async scope. The database engine reads the table directly and requires no document sync for text search.
 
+Automatic synchronization listens to `Created<M>`, `Updated<M>` and `Deleted<M>` at dispatch time. A matching `event::fake()` intercepts the event before index synchronization. Use `search::without_syncing` to mute indexing alone. The index write waits for commit and is discarded on rollback.
+
 ```rust
 use openrust::search;
 
@@ -227,6 +233,12 @@ search::sync(Post::query().filter(Post::published.eq(true))).await?;
 ```
 
 Set `SEARCH_QUEUE=true` to send sync jobs to the application's default queue. The Worker reloads the current row through `indexed` when it processes the job, and retries if the driver fails. Repeated automatic writes for the same index, database connection, and key replace earlier waiting work. The application settings `search.debounce_for` and `search.max_wait` set the quiet period and maximum wait in seconds. They default to 5 and 60 respectively. Workers on different hosts need a shared cache for this coordination. Explicit `search::sync` queues chunks of up to 500 keys without the quiet period.
+
+Queued synchronization uses the resolved default queue connection. Synchronous connections skip the debounce cache. A queue fake records matching jobs after commit without replacing pending jobs in that cache. If a manual dispatch fails, the previous pending job keeps its debounce window.
+
+For a shorter window, set `search.debounce_for = std::time::Duration::from_millis(250).into()` before calling `search.into_value()`. Both `debounce_for` and `max_wait` retain fractional seconds through dispatch. Actual delivery depends on the queue driver and Worker polling interval.
+
+Manual syncs and imports do not wait for the quiet period. On asynchronous queues, a newer job replaces a pending job only for the same prefixed index, database connection and ordered list of keys. Dispatch inside a transaction waits for commit.
 
 ### Search through a custom engine {#custom-engine-search}
 

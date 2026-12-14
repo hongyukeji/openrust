@@ -1,5 +1,13 @@
 # LR-02 认证契约验收
 
+### 请求守卫与无类型身份
+
+数据库唯一性规则：对照固定版 `auth::user_id` 和 `src/validation/database.rs::id_text`，请求身份保存 JSON 标识，`Unique::resolve_exclusion` 优先取请求守卫的数字或字符串标识。会话模型同型时取认证标识列，异型或无注册时取 id，显式列继续由 DatabasePresenceVerifier 覆盖。待集中验收声明式和手写入口、三库同型自定义列、异型同 ID、复合标识拒绝和访客不排除。
+
+基点 `52f5bc8da`，开发中。固定框架 `7837d40d8` 的 `auth/request.rs`、`auth/guard.rs`、`auth/mod.rs::Identify` 和 `tests/authentication.rs` 要求无类型消费者优先使用请求守卫。新增 `Request::authenticated`，为兼容可变会话解析借用 `&mut Request`。保留原有 `user(guard)` 和 `user_as::<U>(guard)` 契约。
+
+请求守卫与测试身份同步保存类型、序列化 ID 和可选密码哈希。未指定守卫的当前密码、表单授权和数字限流使用该身份；显式守卫和原会话用户路径保留。待集中验收：真实 HTTP 的访客、会话、请求守卫与会话并存、无密码、跨模型同 ID、退出清除、后端失败及测试身份隔离。
+
 ### Sanctum 单条撤销
 
 基点 `0eb833930`。真实 HTTP 夹具限定信任回环主机，避免 SPA 示例域名导致 400。关系查询按归属列类型绑定。PostgreSQL 实测单条撤销传入整数 0 与字符串归属列比较时报错，现按主键定位并按文本比较归属，保留原始归属复核和删除锁。错误归属返回 false，不更改公开签名。

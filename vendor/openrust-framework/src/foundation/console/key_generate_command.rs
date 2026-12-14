@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output, confirm_production,
     },
     contracts::{container::Container as _, foundation::Application as _},
@@ -95,11 +95,6 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
         clap::Command::new("key:generate")
             .about("Set the application key")
             .arg(flag("show").help("Display a new key instead of modifying files"))
-            .arg(flag("force").help("Force the operation to run when in production"))
-            .arg(
-                flag("no-interaction")
-                    .short('n')
-                    .help("Do not ask any interactive question"),
-            ),
+            .arg(flag("force").help("Force the operation to run when in production")),
     ))))
 }

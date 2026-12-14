@@ -1,5 +1,7 @@
 # 中间件
 
+扩展注册时可通过 `registrar.middleware()` 配置中间件。应用的 `with_middleware` 回调在扩展配置之后执行。
+
 在 `bootstrap/app.rs` 的 `with_middleware` 闭包中配置全局中间件，使用 `append` 追加或 `prepend` 前置。用 `RouteGroup::middleware` 为路由组设置中间件，用 `Route::middleware` 为单条路由设置中间件。
 
 全局中间件包裹路由匹配过程，也能读取 404 和 405 响应。匹配路由后，先执行外层路由组的中间件，再执行内层路由组和单条路由的中间件。每一层都可以调用 `next.run(request).await` 继续执行并读取返回的响应，也可以直接返回响应，跳过其余中间件和路由处理器。
@@ -108,6 +110,10 @@ Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 ```
 
 ## 修改应用中间件栈 {#edit-application-middleware}
+
+用 `middleware.trust_only_hosts(["shop.example.com", "*.partner.test"])` 指定字面主机名单。匹配忽略大小写和端口。`*.partner.test` 只接受子域，不包含 `partner.test` 本身。空名单拒绝所有主机。默认 `TrustHosts` 使用 `APP_URL` 的主机及其子域。`local` 和 `testing` 环境跳过主机检查。正则名单仍使用 `trust_hosts(patterns, subdomains)`。
+
+全局中间件 `openrust::http::middleware::SecurityHeaders` 在响应缺少对应头时补充 `X-Frame-Options: SAMEORIGIN` 和 `X-Content-Type-Options: nosniff`，包括错误响应。应用显式设置的 `X-Frame-Options: DENY` 等值优先。要仅在 Web 组启用，可用 `middleware.remove::<SecurityHeaders>().web(|web| { web.prepend(SecurityHeaders); });`。
 
 在 `with_middleware` 中调用 `MiddlewareConfig::remove::<M>()` 或 `replace(...)`，可修改全局、Web 和 API 栈中的匹配项。在 `web` 或 `api` 回调中调用同名方法即可单独修改一组。替换项插入每个栈的第一个匹配位置，其余匹配项会被移除。`contains` 和 `remove` 均可通过 Tower 层类型或 `Layer<L>` 匹配。要更改自定义命名组的内容，请修改它的注册。
 

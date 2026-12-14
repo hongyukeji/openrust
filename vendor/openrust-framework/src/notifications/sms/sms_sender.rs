@@ -26,6 +26,8 @@ impl SmsSender {
             sentry.name = "sms.send",
             sentry.op = "sms.send",
             sms.sender = self.name.as_ref(),
+            sms.driver = self.profile["driver"].as_str(),
+            error.type = tracing::field::Empty,
         );
         crate::foundation::observability::trace_notification(span, self.deliver(message)).await
     }

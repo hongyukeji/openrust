@@ -60,7 +60,7 @@ impl DatabaseSessionHandler {
             .filter(|seconds| i64::try_from(*seconds).is_ok())
             .ok_or(SessionError::Configuration)?;
         Ok(Self {
-            connection,
+            connection: connection.without_modification_tracking(),
             table,
             lifetime: Duration::from_secs(seconds),
             metadata: DatabaseSessionMetadata::default(),

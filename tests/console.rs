@@ -6,7 +6,7 @@ use std::{
 use clap::Arg;
 use openrust::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
     },
     contracts::{console::Kernel as _, foundation::Application as _, http::Kernel as _},
@@ -148,7 +148,7 @@ async fn artisan_facade_preserves_arguments_errors_exit_status_and_output() {
             .contains("No active Artisan application")
     );
     let app = Application::configure(std::env::current_dir().unwrap())
-        .with_commands(|commands| {
+        .with_artisan_commands(|commands| {
             commands.add_command(Box::new(Greet(CommandDefinition::new(
                 clap::Command::new("greet")
                     .visible_alias("say-hi")
@@ -241,7 +241,7 @@ async fn artisan_uses_application_provider_tasks_and_continues_after_nonzero_sta
     ] {
         RELOAD_STEPS.store(0, Ordering::Relaxed);
         let mut builder =
-            Application::configure(std::env::current_dir().unwrap()).with_commands(|artisan| {
+            Application::configure(std::env::current_dir().unwrap()).with_artisan_commands(|artisan| {
                 for (name, step, status) in [("probe:fail", 1, 7), ("probe:next", 2, 0)] {
                     artisan.add_command(Box::new(ReloadStep(
                         CommandDefinition::new(clap::Command::new(name)),
@@ -473,7 +473,7 @@ async fn facade_registration_errors_reach_the_kernel() {
     ));
 
     let app = Application::configure(base)
-        .with_commands(|artisan| {
+        .with_artisan_commands(|artisan| {
             artisan.add_planned(clap::Command::new("existing").visible_alias("taken"))
         })
         .with_routing(
@@ -507,7 +507,7 @@ async fn registered_command_uses_the_same_definition_in_cli_and_programmatic_cal
                 Ok(())
             }),
         )
-        .with_commands(|_| {
+        .with_artisan_commands(|_| {
             assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 1);
             Ok(())
         })

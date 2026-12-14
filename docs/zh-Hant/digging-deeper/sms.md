@@ -1,5 +1,7 @@
 # 簡訊
 
+`SMS_SENDER` 優先於 `SMS_DRIVER`，均未設定時使用 `log`。啟動時檢查預設設定、驅動程式註冊和佇列設定，不聯絡簡訊供應商。設定無效時回傳 `StartupError::Sms`。
+
 透過原生 `openrust::sms` 模組使用應用的預設或具名簡訊設定傳送訊息。收件號碼須帶 `+` 和國家代碼，傳送時會移除空格、連字號、點和括號。
 
 ```rust
@@ -55,7 +57,7 @@ let sender = Sms::driver("aliyun")?;
 
 ## 內建供應商
 
-在應用程式環境中透過 `SMS_DRIVER` 選擇預設設定，並為應用程式與 Worker 設定該供應商的憑證。內建和自訂供應商都使用同一個 `Sms::driver` 入口。
+在應用程式環境中透過 `SMS_SENDER` 選擇預設設定，並為應用程式與 Worker 設定該供應商的憑證。內建和自訂供應商都使用同一個 `Sms::driver` 入口。
 
 | 設定 | 支援的內容 | 環境變數 |
 | --- | --- | --- |
@@ -83,16 +85,16 @@ Sms::driver("aliyun")?
 assert_eq!(receipt["accepted"], true);
 ```
 
-預設的 `log` 驅動程式記錄訊息類型和號碼末四碼。需要實際傳送時，將 `SMS_DRIVER` 設為對應的供應商或具名設定。
+預設的 `log` 驅動程式記錄訊息類型和號碼末四碼。需要實際傳送時，將 `SMS_SENDER` 設為對應的供應商或具名設定。
 
 ## 設定
 
 ### 開發環境使用 log
 
-省略 `SMS_DRIVER` 或設為 `log`。以下呼叫只記錄訊息類型和號碼末四碼，無需聯絡簡訊供應商。
+省略 `SMS_SENDER` 或設為 `log`。以下呼叫只記錄訊息類型和號碼末四碼，無需聯絡簡訊供應商。
 
 ```dotenv
-SMS_DRIVER=log
+SMS_SENDER=log
 ```
 
 ```rust
@@ -101,7 +103,7 @@ Sms::send_text("+8613800138000", "本機簡訊測試").await?;
 
 ### 阿里雲同時傳送內地和國際簡訊
 
-使用阿里雲時，設定 `SMS_DRIVER=aliyun`，填寫 `SMS_ALIYUN_ACCESS_KEY_ID` 和 `SMS_ALIYUN_ACCESS_KEY_SECRET`。內地範本需要 `SMS_ALIYUN_SIGN_NAME`，國際文字則依目標市場要求填寫 `SMS_ALIYUN_SENDER_ID`。省略 `SMS_ALIYUN_MARKET` 時，同一設定可向兩個市場傳送，驅動程式會依收件號碼選擇介面和端點。國際及港澳台號碼使用 `+` 和國家或地區區碼。
+使用阿里雲時，設定 `SMS_SENDER=aliyun`，填寫 `SMS_ALIYUN_ACCESS_KEY_ID` 和 `SMS_ALIYUN_ACCESS_KEY_SECRET`。內地範本需要 `SMS_ALIYUN_SIGN_NAME`，國際文字則依目標市場要求填寫 `SMS_ALIYUN_SENDER_ID`。省略 `SMS_ALIYUN_MARKET` 時，同一設定可向兩個市場傳送，驅動程式會依收件號碼選擇介面和端點。國際及港澳台號碼使用 `+` 和國家或地區區碼。
 
 自動選擇市場時，內地號碼也要加上 `+` 和國家或地區區碼。只有將設定限制為 `mainland` 時，才接受 11 位內地本地手機號碼。
 
@@ -142,7 +144,7 @@ Sms::send_text("+8613800138000", "本機簡訊測試").await?;
 在 `.env` 填寫使用者名稱和 API Key。省略 `SMS_SMSBAO_MARKET`，驅動程式會依收件號碼選擇內地或國際介面。
 
 ```dotenv
-SMS_DRIVER=smsbao
+SMS_SENDER=smsbao
 SMS_SMSBAO_USERNAME=your-username
 SMS_SMSBAO_API_KEY=your-api-key
 ```
@@ -159,7 +161,7 @@ Sms::send_text("+85255550123", "【範例商店】您的訂單已出貨。").awa
 在 `.env` 中設定預設配置和 API Key。
 
 ```dotenv
-SMS_DRIVER=yunpian
+SMS_SENDER=yunpian
 SMS_YUNPIAN_API_KEY=your-api-key
 ```
 
@@ -174,7 +176,7 @@ Sms::send_text("+8613800138000", "〖範例商店〗您的訂單已出貨。").a
 在 `.env` 中設定騰訊雲憑證、應用程式 ID 和已審核簽名。
 
 ```dotenv
-SMS_DRIVER=tencent
+SMS_SENDER=tencent
 SMS_TENCENT_SECRET_ID=your-secret-id
 SMS_TENCENT_SECRET_KEY=your-secret-key
 SMS_TENCENT_SDK_APP_ID=your-app-id
@@ -208,7 +210,7 @@ Sms::send_template(
 在 `.env` 中填入帳號 SID、API Key 和寄件號碼。使用 Messaging Service 時，可用 `SMS_TWILIO_MESSAGING_SERVICE_SID` 指定服務。
 
 ```dotenv
-SMS_DRIVER=twilio
+SMS_SENDER=twilio
 SMS_TWILIO_ACCOUNT_SID=ACyour_account_sid
 SMS_TWILIO_API_KEY_SID=SKyour_api_key_sid
 SMS_TWILIO_API_KEY_SECRET=your-api-key-secret
@@ -235,10 +237,10 @@ assert_eq!(receipt["accepted"], true);
 
 ### Vonage 傳送純文字
 
-設定 `SMS_DRIVER=vonage` 並填寫 Vonage 憑證及傳送身分。每個具名設定在 `config/sms.rs` 中獨立設定 `api_key`、`api_secret`、`from` 和可選的 `endpoint`。驅動自動選擇 Unicode 編碼。需要業務追蹤識別碼或送達回執位址時，在設定中指定 `client_reference` 和 `status_callback`。
+設定 `SMS_SENDER=vonage` 並填寫 Vonage 憑證及傳送身分。每個具名設定在 `config/sms.rs` 中獨立設定 `api_key`、`api_secret`、`from` 和可選的 `endpoint`。驅動自動選擇 Unicode 編碼。需要業務追蹤識別碼或送達回執位址時，在設定中指定 `client_reference` 和 `status_callback`。
 
 ```dotenv
-SMS_DRIVER=vonage
+SMS_SENDER=vonage
 SMS_VONAGE_API_KEY=your-key
 SMS_VONAGE_API_SECRET=your-secret
 SMS_VONAGE_FROM=YourBrand

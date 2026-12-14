@@ -1063,7 +1063,7 @@ impl Worker {
             let error = status.cause.insert(error);
             let failure = if terminal {
                 // Keep terminal failure settlement out of the attempt future's stack frame.
-                let result = Box::pin(self.fail(manager, job, error, batch)).await;
+                let result = Box::pin(self.fail(manager, job, error, batch, timed_out.then_some(timeout))).await;
                 if matches!(result, Ok(WorkResult::Failed)) && job.has_failed() {
                     let exception = attempt_exception_message(error);
                     self.observe_job_event(
@@ -1299,18 +1299,20 @@ impl Worker {
         job: &mut dyn Job,
         error: &QueueError,
         batch: Option<&BatchCompletion>,
+        failure_timeout: Option<Duration>,
     ) -> QueueResult<WorkResult> {
         // 日志在确认预留前持久化，同时让失败观察者先看到原任务终态。
         job.mark_as_failed();
         let failed = FailedJob::new(job, error);
         self.failed.log(&failed).await?;
         if let Some(batch) = batch {
+            let timeout = failure_timeout.map(super::typed_job::timeout_cause);
             Box::pin(batch.record(
                 &self.app,
                 job.payload(),
                 Some(&failed.exception),
                 None,
-                Some(error),
+                Some(timeout.as_ref().unwrap_or(error)),
                 false,
             ))
             .await?;
@@ -1322,12 +1324,18 @@ impl Worker {
             return Ok(WorkResult::Failed);
         }
         if !payload.chain_catches().is_empty() {
-            isolated_scope(self.app.clone(), manager.run_chain_catches(payload, error)).await;
+            isolated_scope(
+                self.app.clone(),
+                manager.run_chain_callbacks_with_timeout(
+                    payload, error, payload.chain_catches(), failure_timeout,
+                ),
+            ).await;
         }
         let mut context = JobContext {
             connection: job.get_connection_name().into(),
             queue: job.get_queue().into(),
             attempts: job.attempts(),
+            failure_timeout,
             ..JobContext::default()
         };
         let callback = isolated_scope(
@@ -1503,6 +1511,7 @@ impl BatchCompletion {
                 .map(|job| job.uuid().to_owned())
                 .collect()
         });
+        let typed_failure = cause.map(super::typed_job::job_error);
         let Some(transition) = self
             .repository
             .record(
@@ -1514,8 +1523,11 @@ impl BatchCompletion {
                     added: edit.map_or(0, |edit| edit.added),
                     rest,
                     joined,
-                    failure: cause
-                        .map(|error| super::typed_job::job_error(error).to_string())
+                    failure_timeout: typed_failure.as_ref()
+                        .and_then(|error| error.downcast_ref::<super::JobTimedOut>())
+                        .map(|timeout| timeout.after().into()),
+                    failure: typed_failure.as_ref()
+                        .map(ToString::to_string)
                         .or_else(|| failure.map(str::to_owned)),
                     next,
                 },
@@ -1592,6 +1604,8 @@ impl BatchCompletion {
         mut callbacks: PendingBatchCallbacks,
         cause: Option<&QueueError>,
     ) -> QueueResult<()> {
+        let timeout = callbacks.failure_timeout.map(super::typed_job::timeout_cause);
+        let cause = timeout.as_ref().or(cause);
         isolated_scope(app.clone(), async {
             while let Some(action) = callbacks.actions.pop_front() {
                 match action {

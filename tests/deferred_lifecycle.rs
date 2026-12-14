@@ -1,6 +1,6 @@
 use openrust::{
     config::{ConfigError, Environment, Value},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     container::ServiceKey,
     contracts::{
         console::Kernel as _,
@@ -269,7 +269,7 @@ async fn artisan_loads_remaining_providers_and_resolves_the_ready_service() {
             pause: None,
             fail: false,
         })])
-        .with_commands(commands)
+        .with_artisan_commands(commands)
         .create()
         .unwrap();
     let mut kernel = console::Kernel::new(app, openrust::console::Application::new());

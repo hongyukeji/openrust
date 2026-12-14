@@ -10,7 +10,7 @@ use std::{error::Error, process::ExitCode, sync::Arc};
 use openrust::{
     cache::{Cache, Value as CacheValue},
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
     },
     contracts::events::{Event as EventPayload, Listener},
@@ -96,7 +96,7 @@ async fn main() -> ExitCode {
             })
             .with_providers(vec![Box::new(SmsServiceProvider)])
             .with_migrations(migrations::entries())
-            .with_commands(register_commands)
+            .with_artisan_commands(register_commands)
             .create()
             .map_err(Into::into)
     })

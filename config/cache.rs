@@ -3,7 +3,7 @@ use std::path::Path;
 use openrust::config::{ConfigError, Environment, Value};
 use serde_json::json;
 
-use super::env::{get, path, slug};
+use super::env::{get, optional_integer, path, slug};
 
 pub(super) fn load(
     base_path: &Path,
@@ -41,6 +41,7 @@ pub(super) fn load(
                 "table": get(env, "DB_CACHE_TABLE", "cache")?,
                 "lock_connection": get(env, "DB_CACHE_LOCK_CONNECTION", Value::Null)?,
                 "lock_table": get(env, "DB_CACHE_LOCK_TABLE", Value::Null)?,
+                "prune_every": optional_integer(env, "DB_CACHE_PRUNE_EVERY")?.unwrap_or(3600),
             },
             "file": {"driver": "file", "path": directory, "lock_path": directory},
             "storage": {

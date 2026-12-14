@@ -241,7 +241,7 @@ fn missing_module_http(
     })
 }
 struct ModuleCommand(openrust::console::CommandDefinition);
-impl openrust::console::Command for ModuleCommand {
+impl openrust::console::ArtisanCommand for ModuleCommand {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }
@@ -270,7 +270,7 @@ async fn actual_http_and_artisan_share_compiled_registration_and_inclusion_but_n
 {
     use openrust::{foundation::configuration::Routing, support::facades::Route};
     let mut app = TestApp::create(|b| {
-        b.with_commands(|artisan| {
+        b.with_artisan_commands(|artisan| {
             artisan.add_command(Box::new(ModuleCommand(
                 openrust::console::CommandDefinition::new(clap::Command::new("file:module")),
             )))

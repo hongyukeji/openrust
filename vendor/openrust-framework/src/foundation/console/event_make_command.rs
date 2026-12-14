@@ -4,7 +4,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command as Syntax};
 
 use crate::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
         generator_command::{Stub, snake_case, source_name_parts, write_generated},
     },

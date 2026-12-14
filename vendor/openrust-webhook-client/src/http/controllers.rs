@@ -15,16 +15,22 @@ impl WebhookController {
         config: Arc<WebhookConfig>,
     ) -> Result<Response> {
         let app = App::get_facade_root().map_err(Error::binding)?;
+        WebhookRequest::validate_headers(request.headers())?;
+        // 原始路径和查询串用于回调验证，来源仍沿用 HTTP 内核的代理策略。
+        let url = request.full_url();
+        if url.len() > WebhookRequest::MAX_URL_BYTES {
+            return Err(openrust::http::abort(
+                openrust::http::StatusCode::URI_TOO_LONG,
+                "Webhook 请求地址超过限制".to_owned(),
+                Default::default(),
+            ).into());
+        }
+        let uri = url.parse().map_err(|_| HttpError::InvalidRequest)?;
         let bytes = request
             .body_bytes_with_limit(config.max_body_bytes())
             .await?;
-        // 原始路径和查询串用于回调验证，来源仍沿用 HTTP 内核的代理策略。
-        let uri = request
-            .full_url()
-            .parse()
-            .map_err(|_| HttpError::InvalidRequest)?;
         let snapshot = WebhookRequest::new(
-            request.method().clone(),
+            request.get_real_method().clone(),
             request.headers().clone(),
             bytes.to_vec(),
         )?
@@ -50,6 +56,12 @@ impl Handler for WebhookController {
             let config = request.with_container(app.make::<WebhookConfig>()).await?;
             match self.invoke(request, config).await {
                 Err(Error::Http(error)) => Err(error),
+                Err(Error::PayloadTooLarge) => Err(HttpError::PayloadTooLarge),
+                Err(Error::HeadersTooLarge) => Err(openrust::http::abort(
+                    openrust::http::StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
+                    Error::HeadersTooLarge.to_string(),
+                    Default::default(),
+                )),
                 Err(Error::VerifiedEventConflict) => Err(openrust::http::abort(
                     openrust::http::StatusCode::CONFLICT,
                     Error::VerifiedEventConflict.to_string(),

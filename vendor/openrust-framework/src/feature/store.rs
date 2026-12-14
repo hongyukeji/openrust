@@ -118,7 +118,7 @@ pub async fn __registered_store(app: &Application, name: &str) -> Result<Option<
         .0
         .read()
         .unwrap_or_else(PoisonError::into_inner)
-        .get(name)
+        .get(&name.to_ascii_lowercase())
         .cloned();
     match factory {
         Some(factory) => factory(container).await.map(Some),

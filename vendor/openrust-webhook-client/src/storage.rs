@@ -153,7 +153,7 @@ struct PreparedReceipt {
 impl DatabaseWebhookStore {
     async fn prepare(&self, webhook: &VerifiedWebhook<'_>) -> Result<PreparedReceipt> {
         let url = webhook.request().uri().to_string();
-        if url.len() > 8192 || webhook.request().method().as_str().len() > 32 {
+        if url.len() > crate::WebhookRequest::MAX_URL_BYTES || webhook.request().method().as_str().len() > 32 {
             return Err(Error::InvalidRecord);
         }
         let payload = crate::payload::ReceiptPayload::prepare(webhook).await?;

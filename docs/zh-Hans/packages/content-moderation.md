@@ -92,6 +92,8 @@ Hive 回调可以通过 Webhook Client 接收查单提示。将 `HiveLookupHint`
 
 驱动选择 SHA-256 回调校验。验签器比较解码后原始 `content` 字符串和 `checksum`。通过[回调延期处理](#deferred-video-callbacks)注册处理器，让提前到达的终态通知等待任务 ID。关联成功后可提前触发一次带认证的原任务查单。表单正文遵循收件保留策略。 [阿里云视频回调](https://www.alibabacloud.com/help/en/content-moderation/latest/video-moderation-enhanced-api)
 
+请求只允许一个 `Content-Type: application/x-www-form-urlencoded` 请求头。接收端和 Worker 均拒绝损坏的百分号转义及解码后无效的 UTF-8。正文中的加号应编码为 `%2B`，未转义的 `+` 会被解码为空格。
+
 ## 腾讯云点播视频 {#tencent-video}
 
 为具名 `tencent` 配置设置标准点播策略 `video_biz_type`，并设定私有版本化 S3 素材的 `media_disk` 与 `media_origin`。驱动调用 VM `2021-09-22` 接口并使用 `Type=VIDEO`。

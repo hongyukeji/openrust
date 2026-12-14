@@ -1,5 +1,90 @@
 # 文件存储
 
+`storage::get` 和 `storage::json` 默认从默认盘读取最多 8 MiB。用 `get_with_limit` 指定字节上限。文件不存在时返回 `storage::NotFound`，读取超限时返回 `storage::TooLarge`。
+
+```rust
+use openrust::storage;
+
+let disk = storage::disk("local")?;
+disk.put("reports/state.json", r#"{"ready":true}"#).await?;
+let state = disk.json::<serde_json::Value>("reports/state.json").await?;
+```
+
+`storage::manager()` 获取应用存储管理器。`storage::build` 按需创建本地盘或 S3 盘，不注册盘名，也不替换默认盘。本地相对根目录以应用根目录为起点。按需创建的本地盘暂不支持 HTTP 挂载。
+
+```rust
+use openrust::{config::filesystems::LocalDisk, storage};
+
+let exports = storage::build(LocalDisk::new("storage/app/exports"))?;
+exports.put("summary.txt", "ready").await?;
+```
+
+`ManagedCloudDisk::new(bucket, endpoint, access_key, secret_key)` 默认创建私有桶配置，签名区域为 `auto`。私有文件使用临时地址，仅公开桶设置 `.public_url(base)`。`MANAGED_CLOUD_DISK_CONFIG` 现使用 `managed_cloud` 驱动，升级后需重建配置缓存。
+
+迁移时，`storage::build(ReadThroughDisk::new("s3", "local"))` 仅在 `s3` 缺少文件时读取 `local`，并默认尝试回填 `s3`。使用 `without_promotion()` 禁用回填，或用 `throw_on_promotion_failure()` 让回填失败时读取也失败。写入和列举只使用主盘，删除时先删备用盘副本。
+
+```rust
+use openrust::{config::filesystems::ReadThroughDisk, storage};
+
+let uploads = storage::build(ReadThroughDisk::new("s3", "local"))?;
+let bytes = uploads.get("avatars/user.png").await?;
+```
+
+在应用首次解析磁盘前安装所有模拟盘。每个模拟盘使用独立的临时目录。未挂载的模拟盘生成不带签名的应用地址，包括临时地址。
+
+```rust
+use openrust::storage;
+
+let public = storage::fake("public")?;
+public.assert_missing("reports/status.txt").await;
+storage::disk("public")?.put("reports/status.txt", "ready").await?;
+public.assert_exists("reports/status.txt").await;
+public.assert_contents("reports/status.txt", "ready").await;
+```
+
+自定义驱动需提供 `size` 才能使用类型化流读取和分段下载。媒体类型和修改时间可选。无法定位的流会读取并丢弃请求范围之前的字节。
+
+具名本地盘可用 `mount("/reports")` 注册 HTTP 访问。加上 `public()` 可允许无签名下载。私有下载和所有上传均需要对应操作的签名 URL。父挂载不能为更具体的子挂载下的文件生成 URL。
+
+应用路由优先于显式磁盘挂载，方法不匹配时也由应用路由返回错误。多个挂载匹配时使用最长前缀。签名链接必须包含唯一的 Unix 秒数 `expires`，到期当秒仍有效。无效或过期的链接返回 404。
+
+`Filesystems::from_env` 读取 `FILESYSTEM_DISK` 和 AWS 配置。用 `add_disk` 添加或替换具名盘。`MANAGED_CLOUD_DISK_CONFIG` 接受 S3 兼容桶的 JSON 数组。每项必填 `disk`、`bucket`、`endpoint`、`access_key_id` 和 `access_key_secret`，可选 `region`、`url` 和 `is_default`。最后一个标记为默认的盘会覆盖 `FILESYSTEM_DISK`。
+
+`read_stream` 从同一文件句柄或同一次 S3 响应取得元数据和字节流。只查询文件信息时使用 `metadata`，无需下载正文。当前自定义盘适配器打开流时不提供长度，因此 `read_stream` 返回不支持操作的错误。
+
+```rust
+use openrust::storage;
+
+let file = storage::read_stream("reports/state.json").await?;
+storage::write_stream("archive/state.json", file.stream).await?;
+```
+
+处理器返回 `storage::download` 让浏览器下载附件，或返回 `storage::response` 内联显示文件。HTTP 内核在处理器返回后打开文件，文件不存在时返回 404。HEAD 只返回元数据。GET 请求的单段字节范围可满足时返回 206，不可满足时返回 416。带 `If-Range` 的请求返回完整内容。
+
+本地文件直接定位到请求的字节位置。S3 范围读取使用 HEAD 返回的 ETag 作为 `If-Match` 条件。对象发生变化，或返回的范围、长度与请求不符时，读取失败。
+
+```rust
+use openrust::storage::{self, FileResponse};
+
+pub async fn report() -> openrust::Result<FileResponse> {
+    Ok(storage::download("reports/state.json")?.name("state.json").content_type("application/json"))
+}
+```
+
+同盘使用 `copy` 和 `move_to`。跨盘时 `copy_to_disk` 和 `move_to_disk` 保留原路径，带 `_as` 的方法可以指定新路径。流式移动只在目标写入成功后删除源文件。若删除失败，两份文件可能同时保留。
+
+```rust
+let local = openrust::storage::disk("local")?;
+let remote = openrust::storage::disk("s3")?;
+local.copy_to_disk_as(&remote, "reports/state.json", "archive/state.json").await?;
+```
+
+`put_file` 生成随机文件名并保留识别出的扩展名，`put_file_as` 接受指定的相对文件名。两者都返回保存路径。公开文件用 `url`，临时签名下载用 `temporary_url`。直传时，按 `temporary_upload_url` 返回的 `url`、`method` 和 `headers` 发送文件正文，不要改动签名请求头。
+
+`storage` 按遍历顺序返回本地条目，按页读取 S3 条目，不保证排序。S3 使用末尾带 `/` 的对象标记目录。删除 `reports` 目录只删除 `reports/` 前缀下的对象，不删除同名文件 `reports` 或 `reports-old/` 下的对象。
+
+使用相对路径。框架会合并重复的分隔符并忽略 `.`，遇到 `..`、绝对路径或保留的暂存文件名时返回 `storage::InvalidPath`。向 `files` 或 `directories` 传入 `""` 可列出根目录，递归列举用 `all_files` 或 `all_directories`。列表错误通过流返回。`delete_directory` 不允许删除根目录。
+
 ## 配置
 
 用 `FILESYSTEM_DISK` 设置默认磁盘，在 `config/filesystems.rs` 配置具名磁盘。`local` 与 `public` 都使用本地驱动，各自有独立根目录。磁盘管理器在当前应用内解析并缓存具名磁盘。
@@ -160,7 +245,7 @@ fn permissions() -> FilesystemResult<LocalPermissions> {
 
 ## 临时文件 URL
 
-用 `disk.temporary_url(path, expiration).await?` 生成下载链接，或用 `disk.temporary_upload_url(path, expiration).await?` 生成上传链接。上传时向返回的 `url` 发送请求，并携带返回的 `headers`。本地磁盘须在磁盘配置中开启 `serve`，路由使用该磁盘 `url` 的路径，省略时使用 `/storage`。本地上传链接接收 PUT。S3 适配器按配置的桶端点签名，客户端需要能够访问该端点。
+默认私有盘挂载在 `/storage/private/local`，公开盘挂载在 `/storage`。设置 `FILESYSTEM_PUBLIC_URL` 时，沿用指定静态地址或 CDN，不再注册默认公开挂载。挂载临时链接对绝对地址、过期时间和操作签名。切换挂载后须重新生成旧链接。上传使用 PUT 并携带返回的请求头。只配置 `serve` 的盘仍使用相对签名。S3 客户端须能访问签名端点。
 
 导入 `openrust::time::ToSpan` 后可传入 `5.minutes()` 等相对时间区间，也可以传入绝对 `Timestamp`、`Moment` 或 `SystemTime`。
 

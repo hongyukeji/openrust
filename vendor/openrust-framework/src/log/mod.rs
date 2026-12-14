@@ -31,6 +31,7 @@ pub(crate) mod json;
 pub mod processors;
 mod rotating;
 mod sink;
+mod writer;
 mod slack;
 mod syslog;
 mod syslog_udp;
@@ -67,7 +68,7 @@ impl Level {
             "debug" => Ok(Self::Debug),
             "info" => Ok(Self::Info),
             "notice" => Ok(Self::Notice),
-            "warning" => Ok(Self::Warning),
+            "warn" | "warning" => Ok(Self::Warning),
             "error" => Ok(Self::Error),
             "critical" => Ok(Self::Critical),
             "alert" => Ok(Self::Alert),

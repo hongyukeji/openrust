@@ -1,5 +1,7 @@
 # 迁移
 
+用 `openrust::db::Migrations::default()` 创建集合，通过 `migrations.add(entries())` 合并编译期迁移组。应用可将集合传给 `with_migrations`，扩展可调用 `registrar.migrations().add(entries())`。这些迁移共用名称空间，即使目录不同，去掉扩展名后的文件名也不能重复。
+
 ## 生成迁移
 
 用 `make:migration` 在 `database/migrations` 生成带时间戳的 Rust 源文件。可以用 `--create=flights` 或 `--table=flights` 显式选择模板。
@@ -19,6 +21,8 @@ openrust::database::migrations!(pub(crate) fn entries = "database/migrations");
 ```
 
 路径相对于 Cargo 清单。宏生成的函数返回编译后的迁移条目，由 `bootstrap/app.rs` 的 `with_migrations` 接入。迁移文件使用 `YYYY_MM_DD_HHMMSS_name.rs` 命名，并提供实现 `Migration` 的 `Definition`。文件名决定迁移账本名称，`--path` 从已编译的条目中选择。运行 `make:migration` 后重新构建应用。自定义目录可另行声明函数，并在 `build.rs` 中用 `cargo:rerun-if-changed` 跟踪目录，使增删文件后 Cargo 能重新构建。
+
+多次调用 `with_migrations` 会追加迁移组。不同目录中的应用迁移若文件名去掉扩展名后相同，`try_create()` 会返回 `StartupError::Migrations`，列出所有重名项。`create()` 仍返回 `Result`。服务提供者和路由检查在异步 `boot()` 阶段执行。
 
 ### 压缩迁移 {#squashing-migrations}
 

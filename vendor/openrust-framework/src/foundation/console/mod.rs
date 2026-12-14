@@ -63,7 +63,7 @@ use std::{
 
 use crate::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output, command_arguments::CommandArguments, scheduling,
     },
     contracts::{console, container::Container as _},
@@ -170,6 +170,92 @@ pub(crate) async fn call_with_output(
     .await;
     let replay = output.replay_command_buffer(buffer);
     result.and_then(|code| replay.map(|()| code))
+}
+
+fn register_builtins(artisan: &mut Artisan) -> Result<(), ConsoleError> {
+    artisan.register_planned_commands()?;
+    artisan.register_task_commands()?;
+    environment_command::register(artisan)?;
+    about_command::register(artisan)?;
+    config_cache_command::register(artisan)?;
+    configuration_command::register(artisan)?;
+    environment_encryption_command::register(artisan)?;
+    event_cache_command::register(artisan)?;
+    event_clear_command::register(artisan)?;
+    event_list_command::register(artisan)?;
+    event_make_command::register(artisan)?;
+    job_make_command::register(artisan)?;
+    channel_list_command::register(artisan)?;
+    install_routes_command::register(artisan)?;
+    init_command::register(artisan)?;
+    console_make_command::register(artisan)?;
+    controller_make_command::register(artisan)?;
+    test_make_command::register(artisan)?;
+    type_make_command::register(artisan)?;
+    test_command::register(artisan)?;
+    stub_publish_command::register(artisan)?;
+    model_make_command::register(artisan)?;
+    model_fields_command::register(artisan)?;
+    observer_make_command::register(artisan)?;
+    policy_make_command::register(artisan)?;
+    provider_make_command::register(artisan)?;
+    resource_make_command::register(artisan)?;
+    request_make_command::register(artisan)?;
+    middleware_make_command::register(artisan)?;
+    session_gc_command::register(artisan)?;
+    rule_make_command::register(artisan)?;
+    key_generate_command::register(artisan)?;
+    lang_publish_command::register(artisan)?;
+    mail_make_command::register(artisan)?;
+    notification_make_command::register(artisan)?;
+    maintenance_command::register(artisan)?;
+    serve_command::register(artisan)?;
+    dev_command::register(artisan)?;
+    dev_list_command::register(artisan)?;
+    crate::auth::console::register(artisan)?;
+    #[cfg(feature = "sanctum")]
+    crate::sanctum::prune_expired::register(artisan)?;
+    vendor_publish_command::register(artisan)?;
+    package_manifest_command::register(artisan)?;
+    crate::cache::console::register(artisan)?;
+    crate::queue::console::register(artisan)?;
+    crate::workflow::commands::register(artisan)?;
+    crate::search::commands::register(artisan)?;
+    crate::notifications::console::register(artisan)?;
+    crate::concurrency::register(artisan)?;
+    crate::view::console::register(artisan)?;
+    view_component_make_command::register(artisan)?;
+    crate::routing::console::route_list_command::register(artisan)?;
+    crate::routing::console::route_cache_command::register(artisan)?;
+    storage_link_command::register(artisan)?;
+    storage_unlink_command::register(artisan)?;
+    crate::database::console::factories::register(artisan)?;
+    crate::database::console::migrations::register(artisan)?;
+    crate::database::console::inspect::register(artisan)?;
+    crate::database::console::prune_command::register(artisan)?;
+    crate::database::console::seeds::register(artisan)?;
+    Ok(())
+}
+
+pub(crate) fn command_definition() -> Result<clap::Command, ConsoleError> {
+    let (console, app) = current_console()?;
+    let binary = crate::console::command_binary(&app);
+    if let Some(artisan) = custom_artisan(&app) {
+        return Ok(artisan.syntax(app.version()).bin_name(binary));
+    }
+    if let Some(registered) = console.commands.get() {
+        return Ok(registered.artisan.syntax(app.version()).bin_name(binary));
+    }
+    // HTTP 作用域只装配静态定义，避免触发 ArtisanStarting 或加载延迟服务。
+    let mut artisan = Artisan::new();
+    register_builtins(&mut artisan)?;
+    app.shared.static_commands.install(&mut artisan)?;
+    Ok(artisan.syntax(app.version()).bin_name(binary))
+}
+
+#[doc(hidden)]
+pub fn __command_application() -> Result<Application, ConsoleError> {
+    current_console().map(|(_, application)| application)
 }
 
 fn current_console() -> Result<(Arc<ConsoleApplication>, Application), ConsoleError> {
@@ -383,87 +469,16 @@ impl Kernel {
                 commands.push(entry.resolve(&self.application).await?);
             }
         }
-        let discovered = if self.command_registration.is_none() {
-            self.application
-                .shared
-                .discovered_crates
-                .lock()
-                .await
-                .clone()
-        } else {
-            Vec::new()
-        };
-        self.register_commands_once(commands, &discovered)
+        self.register_commands_once(commands)
     }
     fn register_commands_once(
         &mut self,
         commands: Vec<command_types::ResolvedCommandType>,
-        discovered: &[String],
     ) -> Result<(), ConsoleError> {
         self.command_registration
             .get_or_insert_with(|| {
                 if self.register_planned {
-                    self.artisan.register_planned_commands()?;
-                    self.artisan.register_task_commands()?;
-                    environment_command::register(&mut self.artisan)?;
-                    about_command::register(&mut self.artisan)?;
-                    config_cache_command::register(&mut self.artisan)?;
-                    configuration_command::register(&mut self.artisan)?;
-                    environment_encryption_command::register(&mut self.artisan)?;
-                    event_cache_command::register(&mut self.artisan)?;
-                    event_clear_command::register(&mut self.artisan)?;
-                    event_list_command::register(&mut self.artisan)?;
-                    event_make_command::register(&mut self.artisan)?;
-                    job_make_command::register(&mut self.artisan)?;
-                    channel_list_command::register(&mut self.artisan)?;
-                    install_routes_command::register(&mut self.artisan)?;
-                    init_command::register(&mut self.artisan)?;
-                    console_make_command::register(&mut self.artisan)?;
-                    controller_make_command::register(&mut self.artisan)?;
-                    test_make_command::register(&mut self.artisan)?;
-                    type_make_command::register(&mut self.artisan)?;
-                    test_command::register(&mut self.artisan)?;
-                    stub_publish_command::register(&mut self.artisan)?;
-                    model_make_command::register(&mut self.artisan)?;
-                    model_fields_command::register(&mut self.artisan)?;
-                    observer_make_command::register(&mut self.artisan)?;
-                    policy_make_command::register(&mut self.artisan)?;
-                    provider_make_command::register(&mut self.artisan)?;
-                    resource_make_command::register(&mut self.artisan)?;
-                    request_make_command::register(&mut self.artisan)?;
-                    middleware_make_command::register(&mut self.artisan)?;
-                    session_gc_command::register(&mut self.artisan)?;
-                    rule_make_command::register(&mut self.artisan)?;
-                    key_generate_command::register(&mut self.artisan)?;
-                    lang_publish_command::register(&mut self.artisan)?;
-                    mail_make_command::register(&mut self.artisan)?;
-                    notification_make_command::register(&mut self.artisan)?;
-                    maintenance_command::register(&mut self.artisan)?;
-                    serve_command::register(&mut self.artisan)?;
-                    dev_command::register(&mut self.artisan)?;
-                    dev_list_command::register(&mut self.artisan)?;
-                    crate::auth::console::register(&mut self.artisan)?;
-                    #[cfg(feature = "sanctum")]
-                    crate::sanctum::prune_expired::register(&mut self.artisan)?;
-                    vendor_publish_command::register(&mut self.artisan)?;
-                    package_manifest_command::register(&mut self.artisan)?;
-                    crate::cache::console::register(&mut self.artisan)?;
-                    crate::queue::console::register(&mut self.artisan)?;
-                    crate::workflow::commands::register(&mut self.artisan)?;
-                    crate::search::commands::register(&mut self.artisan)?;
-                    crate::notifications::console::register(&mut self.artisan)?;
-                    crate::concurrency::register(&mut self.artisan)?;
-                    crate::view::console::register(&mut self.artisan)?;
-                    view_component_make_command::register(&mut self.artisan)?;
-                    crate::routing::console::route_list_command::register(&mut self.artisan)?;
-                    crate::routing::console::route_cache_command::register(&mut self.artisan)?;
-                    storage_link_command::register(&mut self.artisan)?;
-                    storage_unlink_command::register(&mut self.artisan)?;
-                    crate::database::console::factories::register(&mut self.artisan)?;
-                    crate::database::console::migrations::register(&mut self.artisan)?;
-                    crate::database::console::inspect::register(&mut self.artisan)?;
-                    crate::database::console::prune_command::register(&mut self.artisan)?;
-                    crate::database::console::seeds::register(&mut self.artisan)?;
+                    register_builtins(&mut self.artisan)?;
                 }
                 let seed = self
                     .application
@@ -484,12 +499,12 @@ impl Kernel {
                     for register in package_commands {
                         facades::Artisan::register(&mut self.artisan, register)?;
                     }
+                    self.application.shared.static_commands.install(&mut self.artisan)?;
                     (self.application.shared.commands)(&mut self.artisan, &self.application)?;
                     for entry in commands {
                         self.artisan
                             .add_resolved_command_type(entry.id, entry.command)?;
                     }
-                    crate::console::discover_commands(&mut self.artisan, discovered)?;
                     if let Some(register) = self
                         .application
                         .shared
@@ -516,7 +531,7 @@ impl Kernel {
                     self.has_scheduled_tasks = schedule.events().next().is_some();
                     scheduling::register(&mut self.artisan, schedule)?;
                 }
-                Ok(())
+                self.artisan.validate_definitions(self.application.version())
             })
             .clone()
     }

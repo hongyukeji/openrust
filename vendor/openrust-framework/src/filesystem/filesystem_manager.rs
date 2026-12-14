@@ -15,6 +15,12 @@ use super::{
 
 type ResolvedDisk = Arc<Mutex<Option<Arc<FilesystemAdapter>>>>;
 
+#[derive(Default)]
+struct FakeRegistry {
+    resolved: bool,
+    disks: HashMap<String, Arc<FilesystemAdapter>>,
+}
+
 type DriverFactory = dyn Fn(&FilesystemManager, &serde_json::Value) -> FilesystemResult<Arc<FilesystemAdapter>>
     + Send
     + Sync;
@@ -24,6 +30,7 @@ pub struct FilesystemManager {
     config: Arc<dyn Repository>,
     base_path: PathBuf,
     disks: Mutex<HashMap<String, ResolvedDisk>>,
+    fakes: Mutex<FakeRegistry>,
     factories: RwLock<HashMap<String, Arc<DriverFactory>>>,
 }
 
@@ -46,6 +53,7 @@ impl FilesystemManager {
             config,
             base_path,
             disks: Mutex::default(),
+            fakes: Mutex::default(),
             factories: RwLock::default(),
         }
     }
@@ -59,6 +67,9 @@ impl FilesystemManager {
                 &default
             }
         };
+        if let Some(fake) = self.resolve_fake(name) {
+            return Ok(fake);
+        }
         let configured = || {
             self.config
                 .get("filesystems.disks")
@@ -150,6 +161,7 @@ impl FilesystemManager {
             None | Some(serde_json::Value::Null) => None,
             _ => return Err(FilesystemError::InvalidConfiguration),
         };
+        let mount = config.get("mount").and_then(serde_json::Value::as_str);
         let serve = config.get("serve").and_then(serde_json::Value::as_bool) == Some(true);
         let disk = match config.get("driver").and_then(serde_json::Value::as_str) {
             Some("local") => {
@@ -159,8 +171,32 @@ impl FilesystemManager {
                     serde_json::from_value(config.clone())
                         .map_err(|_| FilesystemError::InvalidConfiguration)?,
                     permissions,
-                    url,
+                    match mount {
+                        Some(prefix) if config.get("public").and_then(serde_json::Value::as_bool) == Some(true) => Some(prefix.to_owned()),
+                        Some(_) => None,
+                        None => url,
+                    },
                 )?
+            }
+            Some("managed_cloud") => {
+                let settings: S3DiskConfig = serde_json::from_value(config.clone())
+                    .map_err(|_| FilesystemError::InvalidConfiguration)?;
+                if settings.endpoint.is_none() || settings.key.is_none() || settings.secret.is_none() {
+                    return Err(FilesystemError::InvalidConfiguration);
+                }
+                if let Some(base) = &url {
+                    let parsed = url::Url::parse(base).map_err(|_| FilesystemError::InvalidConfiguration)?;
+                    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none()
+                        || !parsed.username().is_empty() || parsed.password().is_some()
+                        || parsed.query().is_some() || parsed.fragment().is_some()
+                    {
+                        return Err(FilesystemError::InvalidConfiguration);
+                    }
+                }
+                let report = settings.report;
+                let mut adapter = AwsS3V3Adapter::new(settings)?;
+                adapter.require_public_base();
+                Arc::new(FilesystemAdapter::s3(adapter, true, report, url))
             }
             Some("s3") => self.build_s3_adapter(
                 serde_json::from_value(config.clone())
@@ -170,7 +206,23 @@ impl FilesystemManager {
             Some(_) => return Err(FilesystemError::UnsupportedOperation),
             None => return Err(FilesystemError::InvalidConfiguration),
         };
-        let disk = if serve {
+        let disk = if let Some(prefix) = mount {
+            let mut disk = disk;
+            let all = self.config.get("filesystems.disks").ok_or(FilesystemError::InvalidConfiguration)?;
+            let disks = all.as_object().ok_or(FilesystemError::InvalidConfiguration)?;
+            if disks.get(name) != Some(config) {
+                return Err(FilesystemError::UnsupportedOperation);
+            }
+            let parent = format!("{prefix}/");
+            let nested = disks.values()
+                .filter_map(|settings| settings.get("mount")?.as_str()?.strip_prefix(&parent))
+                .map(|suffix| format!("{suffix}/"))
+                .collect();
+            if let Some(disk) = Arc::get_mut(&mut disk) {
+                disk.mount_as(name, nested);
+            }
+            disk
+        } else if serve {
             let mut disk = disk;
             if let Some(disk) = Arc::get_mut(&mut disk) {
                 disk.serve_as(name);
@@ -180,6 +232,66 @@ impl FilesystemManager {
             disk
         };
         Ok(disk)
+    }
+
+    pub(crate) fn resolve_fake(&self, name: &str) -> Option<Arc<FilesystemAdapter>> {
+        let mut registry = self.fakes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        registry.resolved = true;
+        registry.disks.get(name).cloned()
+    }
+
+    pub(crate) fn fake(&self, name: &str) -> FilesystemResult<Arc<FilesystemAdapter>> {
+        let all = self.config.get("filesystems.disks").ok_or(FilesystemError::InvalidConfiguration)?;
+        let config = all.get(name).ok_or_else(|| FilesystemError::UnknownDisk { name: name.into() })?;
+        let mut registry = self.fakes.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if registry.resolved {
+            return Err(FilesystemError::UnsupportedOperation);
+        }
+        let local = config.get("driver").and_then(serde_json::Value::as_str) == Some("local");
+        let mount = config.get("mount").and_then(serde_json::Value::as_str).filter(|_| local);
+        let public = config.get("public").and_then(serde_json::Value::as_bool) == Some(true);
+        let base = self.base_path.join("target/tmp");
+        std::fs::create_dir_all(&base)?;
+        let directory = tempfile::Builder::new().prefix("storage-").tempdir_in(base)?;
+        let visibility = if local {
+            serde_json::from_value::<LocalDiskConfig>(config.clone())
+                .map_err(|_| FilesystemError::InvalidConfiguration)?.visibility
+        } else {
+            Visibility::default()
+        };
+        let mut adapter = LocalFilesystemAdapter::new(
+            directory.path().to_owned(), visibility, visibility, LocalPermissions::default(),
+        );
+        adapter.temporary = Some(Arc::new(directory));
+        let url = match mount {
+            Some(prefix) => public.then(|| prefix.to_owned()),
+            None => Some(format!("/{}", crate::url::encode_segment(name))),
+        };
+        let mut disk = FilesystemAdapter::local(adapter, true, false, url);
+        if let Some(prefix) = mount {
+            let parent = format!("{prefix}/");
+            let nested = all.as_object().ok_or(FilesystemError::InvalidConfiguration)?.values()
+                .filter_map(|settings| settings.get("mount")?.as_str()?.strip_prefix(&parent))
+                .map(|suffix| format!("{suffix}/")).collect();
+            disk.mount_as(name, nested);
+        }
+        let disk = Arc::new(disk);
+        registry.disks.insert(name.to_owned(), disk.clone());
+        Ok(disk)
+    }
+
+    pub(crate) fn read_through_config(
+        &self, name: &str,
+    ) -> FilesystemResult<Option<crate::config::filesystems::ReadThroughDisk>> {
+        let disks = self.config.get("filesystems.disks");
+        let Some(config) = disks.as_ref().and_then(|disks| disks.get(name)) else {
+            return Ok(None);
+        };
+        if config.get("driver").and_then(serde_json::Value::as_str) != Some("read_through") {
+            return Ok(None);
+        }
+        serde_json::from_value(config.clone()).map(Some)
+            .map_err(|_| FilesystemError::InvalidConfiguration)
     }
 
     pub fn get_default_driver(&self) -> FilesystemResult<String> {

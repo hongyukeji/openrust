@@ -383,11 +383,23 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
             Some(b"ready".to_vec())
         );
         assert!(connection.expire("native-expiry", 2.seconds()).await?);
-        assert_eq!(openrust::redis::ttl("native-expiry").await?, 2);
+        use openrust::redis::client::IntegerReplyOrNoOp;
+        assert_eq!(
+            openrust::redis::ttl("native-expiry").await?,
+            IntegerReplyOrNoOp::IntegerReply(2)
+        );
         Redis::set("native-permanent", b"ready").await?;
         assert_eq!(connection.ttl("native-permanent").await?, -1);
+        assert_eq!(
+            openrust::redis::ttl("native-permanent").await?,
+            IntegerReplyOrNoOp::ExistsButNotRelevant
+        );
         assert!(openrust::redis::expire("native-permanent", 0.seconds()).await?);
         assert_eq!(Redis::ttl("native-permanent").await?, -2);
+        assert_eq!(
+            openrust::redis::ttl("native-permanent").await?,
+            IntegerReplyOrNoOp::NotExists
+        );
         assert!(!Redis::expire("native-permanent", 1.minute()).await?);
         assert!(
             connection

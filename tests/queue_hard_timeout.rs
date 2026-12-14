@@ -16,7 +16,7 @@ mod acceptance {
     use openrust::contracts::http::Kernel as _;
     use openrust::{
         console::{
-            Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+            Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
             Output,
         },
         contracts::events::{Event as EventPayload, Listener},
@@ -933,7 +933,7 @@ mod acceptance {
             })
             .with_providers(vec![Box::new(Provider(root))])
             .with_routing(Routing::new(routes))
-            .with_commands(register_schedule)
+            .with_artisan_commands(register_schedule)
             .with_exceptions(move |exceptions| {
                 exceptions.dont_retry::<HardPolicyError>();
                 exceptions.report(move |error: &std::io::Error| {

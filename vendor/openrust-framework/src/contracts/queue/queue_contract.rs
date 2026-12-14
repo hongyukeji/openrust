@@ -18,6 +18,12 @@ pub struct QueueMetrics {
 pub trait Queue: Send + Sync {
     fn get_connection_name(&self) -> String;
 
+    /// 延迟工厂在检查可选能力之前提供实际驱动。普通连接无需额外解析。
+    #[doc(hidden)]
+    fn resolve_driver(&self) -> Option<QueueFuture<'_, QueueResult<std::sync::Arc<dyn Queue>>>> {
+        None
+    }
+
     /// 可选的实际连接投影，不要求所有自定义队列具有静态生命周期。
     fn into_any(
         self: std::sync::Arc<Self>,
@@ -70,6 +76,20 @@ pub trait Queue: Send + Sync {
         queue: Option<&'a str>,
     ) -> QueueFuture<'a, QueueResult<Option<u64>>> {
         Box::pin(async move { Ok(self.metrics(queue).await?.oldest_pending) })
+    }
+
+    /// 按输入顺序派发独立任务；驱动可合并同一队列的写入。
+    fn bulk<'a>(
+        &'a self,
+        queue: &'a str,
+        jobs: &'a [Payload],
+    ) -> QueueFuture<'a, QueueResult<()>> {
+        Box::pin(async move {
+            for job in jobs {
+                self.push(job, Some(queue)).await?;
+            }
+            Ok(())
+        })
     }
 
     fn push<'a>(

@@ -927,7 +927,7 @@ impl Artisan {
     }
 
     /// 通过已注册的具体命令类型调用同一 Artisan 实例。
-    pub async fn call_type<C: crate::console::Command + 'static>(
+    pub async fn call_type<C: crate::console::ArtisanCommand + 'static>(
         arguments: &[OsString],
         output: &mut (impl crate::console::AsOutput + ?Sized),
     ) -> Result<i32, ConsoleError> {
@@ -1015,7 +1015,7 @@ impl Artisan {
                 let mut console = console.borrow_mut();
                 let command = console.command_with(signature, callback)?;
                 Ok(RegisteredCommand {
-                    name: crate::console::Command::definition(command)
+                    name: crate::console::ArtisanCommand::definition(command)
                         .name()
                         .to_owned(),
                     definition: command.registration_key(),
@@ -1049,7 +1049,7 @@ impl Artisan {
     }
 
     /// Adds a typed command to the console in the active registration scope.
-    pub fn add(command: Box<dyn crate::console::Command>) -> Result<(), ConsoleError> {
+    pub fn add(command: Box<dyn crate::console::ArtisanCommand>) -> Result<(), ConsoleError> {
         CONSOLE
             .try_with(|console| console.borrow_mut().add_command(command))
             .map_err(|_| ConsoleError::new("No active Artisan registration scope."))?

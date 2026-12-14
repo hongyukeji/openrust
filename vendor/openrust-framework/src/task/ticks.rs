@@ -88,6 +88,11 @@ impl fmt::Debug for Tick {
 }
 
 impl Ticks {
+    /// 在安装前检查本组任务；跨组重名及服务依赖在应用启动时检查。
+    pub fn validate(&self) -> std::result::Result<(), String> {
+        Self::validate_entries(&self.entries)
+    }
+
     pub fn every<H, Args>(
         &mut self,
         interval: impl Into<crate::time::ZonedDateTimeArithmetic>,
@@ -215,8 +220,22 @@ impl Registry {
             .entries
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut names = std::collections::HashSet::new();
+        Ticks::validate_entries(entries.iter().map(Arc::as_ref))?;
         for tick in entries.iter() {
+            if let Some(service) = (tick.check)(container) {
+                return Err(format!("周期任务 {} 缺少服务 {service}", tick.label()));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Ticks {
+    fn validate_entries<'a>(
+        entries: impl IntoIterator<Item = &'a Tick>,
+    ) -> std::result::Result<(), String> {
+        let mut names = std::collections::HashSet::new();
+        for tick in entries {
             let label = tick.label();
             if tick.interval.is_zero() {
                 return Err(format!("周期任务 {label} 的间隔必须大于零"));
@@ -232,13 +251,12 @@ impl Registry {
                     return Err(format!("重复周期任务名称 {name}"));
                 }
             }
-            if let Some(service) = (tick.check)(container) {
-                return Err(format!("周期任务 {label} 缺少服务 {service}"));
-            }
         }
         Ok(())
     }
+}
 
+impl Registry {
     pub(crate) async fn run_named(&self, app: &Application, name: &str) -> Result<()> {
         let tick = self
             .entries

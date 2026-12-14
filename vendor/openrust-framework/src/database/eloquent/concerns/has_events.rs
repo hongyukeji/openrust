@@ -12,7 +12,7 @@ use crate::{
     support::facades::application_scope,
 };
 
-use super::super::{Changes, Model, Updated};
+use super::super::{Changes, Created, Deleted, Model, Updated};
 
 /// An Eloquent lifecycle event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -145,7 +145,8 @@ tokio::task_local! {
     static SUPPRESSED: ();
 }
 
-pub(in crate::database) async fn without_events<F: Future>(work: F) -> F::Output {
+/// 仅在当前异步任务内暂停模型事件，不跳过声明式写入钩子。
+pub async fn without_events<F: Future>(work: F) -> F::Output {
     SUPPRESSED.scope((), work).await
 }
 
@@ -171,7 +172,7 @@ pub(in crate::database::eloquent) async fn fire_declared_updated<M: Model>(
         return Ok(());
     };
     let dispatcher = container.make::<Dispatcher>()?;
-    if !dispatcher.observes(Updated::<M>::event_name()) {
+    if !dispatcher.observes_model::<Updated<M>>() {
         return Ok(());
     }
     let snapshot = after
@@ -179,16 +180,47 @@ pub(in crate::database::eloquent) async fn fire_declared_updated<M: Model>(
         .expect("声明式更新必须提供模型快照");
     let changes = Changes::between(before, snapshot)?;
     if !changes.is_empty() {
-        let event = Arc::new(Updated {
+        let event = Updated {
             model: after,
             changes,
-        });
+        };
         let mut context = transaction.map_or_else(EventContext::new, EventContext::in_transaction);
-        application_scope(container, dispatcher.dispatch(event, &mut context))
+        application_scope(container, dispatcher.dispatch_model(event, &mut context))
             .await
             .map_err(|error| DatabaseError::ModelEvent(Box::new(error)))?;
     }
     Ok(())
+}
+
+async fn fire_snapshot<M: Model>(
+    model: &M,
+    event: ModelEvent,
+    transaction: Option<&mut Transaction>,
+    container: Arc<crate::container::Container>,
+) -> DatabaseResult<()> {
+    if !matches!(event, ModelEvent::Created | ModelEvent::Deleted) {
+        return Ok(());
+    }
+    let dispatcher = container.make::<Dispatcher>()?;
+    let observed = match event {
+        ModelEvent::Created => dispatcher.observes_model::<Created<M>>(),
+        ModelEvent::Deleted => dispatcher.observes_model::<Deleted<M>>(),
+        _ => unreachable!(),
+    };
+    if !observed {
+        return Ok(());
+    }
+    let Some(model) = model.__update_snapshot() else {
+        return Ok(());
+    };
+    let mut context = transaction.map_or_else(EventContext::new, EventContext::in_transaction);
+    application_scope(container, async move {
+        match event {
+            ModelEvent::Created => dispatcher.dispatch_model(Created { model }, &mut context).await,
+            ModelEvent::Deleted => dispatcher.dispatch_model(Deleted { model }, &mut context).await,
+            _ => unreachable!(),
+        }
+    }).await.map_err(|error| DatabaseError::ModelEvent(Box::new(error)))
 }
 
 pub(in crate::database::eloquent) async fn fire_with_transaction<M: Model>(
@@ -204,6 +236,7 @@ pub(in crate::database::eloquent) async fn fire_with_transaction<M: Model>(
     let Some(container) = Connection::model_container(Some(connection)) else {
         return Ok(true);
     };
+    fire_snapshot(model, event, transaction.as_deref_mut(), container.clone()).await?;
     if let Some(mapped) = model.dispatches_events(event) {
         let dispatcher = container.make::<Dispatcher>()?;
         let mut context = match transaction.as_deref_mut() {

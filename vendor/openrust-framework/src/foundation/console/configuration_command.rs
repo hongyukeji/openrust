@@ -5,7 +5,7 @@ use clap::Arg;
 use crate::{
     config::Value,
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
     },
     contracts::foundation::Application as _,

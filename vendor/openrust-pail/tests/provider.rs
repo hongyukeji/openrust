@@ -10,7 +10,7 @@ use std::{
 
 use openrust::{
     config::{ConfigError, Environment, Value},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     container::ServiceKey,
     contracts::{container::Container as _, foundation::Application as _},
     foundation::{Application, configuration::Routing, http::Kernel, run_application},
@@ -123,7 +123,7 @@ fn application(root: PathBuf) -> Result<Application, SetupError> {
     let app = Application::configure(root)
         .with_config(config)
         .with_providers(vec![Box::new(PailServiceProvider)])
-        .with_commands(commands)
+        .with_artisan_commands(commands)
         .with_routing(Routing::default().web(routes))
         .create()?;
     if let Some(path) = override_path {

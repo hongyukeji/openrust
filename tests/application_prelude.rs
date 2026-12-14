@@ -17,7 +17,7 @@ async fn test_commands_script_prompts_and_signals_through_artisan() {
     use std::future::IntoFuture;
 
     let fixture = TestApp::create(|builder| {
-        builder.with_commands(|artisan| {
+        builder.with_artisan_commands(|artisan| {
             artisan.command_with(
                 "prelude:prompts",
                 AsyncCommandCallback::new(|_, input, output| {
@@ -136,7 +136,7 @@ async fn both_preludes_compile_and_dispatch_a_route() {
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"env": "testing", "locale": "en"}))].into())
             })
-            .with_commands(|artisan| {
+            .with_artisan_commands(|artisan| {
                 artisan.command_with(
                     "prelude:literal {value}",
                     |input: &openrust::console::Input, output: &mut openrust::console::Output| {

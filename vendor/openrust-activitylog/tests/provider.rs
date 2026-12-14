@@ -650,7 +650,7 @@ impl openrust::database::eloquent::concerns::ModelEventListener<CustomActivity>
 }
 
 struct BufferCommand(openrust::console::CommandDefinition, i32);
-impl openrust::console::Command for BufferCommand {
+impl openrust::console::ArtisanCommand for BufferCommand {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }

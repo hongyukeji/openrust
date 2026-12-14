@@ -21,6 +21,8 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
         |
         */
         "default": get(env, "BROADCAST_CONNECTION", "null")?,
+        "queue_connection": get(env, "BROADCAST_QUEUE_CONNECTION", Value::Null)?,
+        "queue": get(env, "BROADCAST_QUEUE", Value::Null)?,
 
         /*
         |--------------------------------------------------------------------------

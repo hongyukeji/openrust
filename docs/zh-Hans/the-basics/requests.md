@@ -511,6 +511,8 @@ use openrust::http::TrustedProxyHeaders;
 
 默认掩码 `TrustedProxyHeaders::DEFAULT` 对应 X-Forwarded 字段。RFC 7239 使用 `FORWARDED`，AWS 负载均衡字段使用 `AWS_ELB`。同时启用的两组头部出现冲突时返回 HTTP 400。
 
+动态名单可以调用 `middleware.try_trust_proxies(proxies.split(','))`。它接受 IP 地址、CIDR 网段或 `*`，使用默认头部掩码。`InvalidProxy` 指出首个无效项，原策略保持不变。直连来源不可信时，内核移除 `Forwarded` 和表示客户端地址、主机、端口、前缀及协议的五个 `X-Forwarded-*` 头。
+
 `Request::secure` 反映生效的协议。URL 生成使用转发来源和前缀，路由匹配使用入站路径。
 
 应用装配未指定代理策略时，HTTP 启动从配置仓库读取 `trustedproxy.proxies`，支持逗号分隔字符串或数组。可选的 `trustedproxy.headers` 支持数值掩码或 `HEADER_X_FORWARDED_AWS_ELB` 等框架预设名。显式 `trust_proxies` 优先，包括空地址列表。

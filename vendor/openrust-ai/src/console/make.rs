@@ -2,7 +2,7 @@ use std::{borrow::Cow, fs, io::ErrorKind, path::PathBuf};
 
 use openrust::{
     console::{
-        Command, CommandDefinition, ConsoleError, ConsoleFuture, GeneratorCommand, Input, Output,
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, GeneratorCommand, Input, Output,
         generator_command::{snake_case, source_name_parts, write_generated},
     },
     contracts::foundation::Application as _,

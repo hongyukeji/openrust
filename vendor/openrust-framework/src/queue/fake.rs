@@ -609,7 +609,7 @@ impl super::QueueManager {
         })
     }
 
-    pub(super) fn record_fake(
+    pub(crate) fn record_fake(
         &self,
         payload: &Payload,
         options: &DispatchOptions,

@@ -181,15 +181,24 @@ impl Store for FailoverStore {
 
     forward_operation!(get(key: &'a str) -> Option<Value>, store => store.get(key));
     forward_operation!(many(keys: &'a [&'a str]) -> Vec<Option<Value>>, store => store.many(keys));
+    forward_operation!(write_millis(key: &'a str, value: &'a Value, millis: NonZeroU64, add: bool) -> bool, store => store.write_millis(key, value, millis, add));
+    forward_operation!(put_many_millis(values: &'a [(String, Value)], millis: NonZeroU64) -> bool, store => store.put_many_millis(values, millis));
     forward_operation!(put(key: &'a str, value: &'a Value, seconds: NonZeroU64) -> bool, store => store.put_seconds(key, value, Some(seconds)));
     forward_operation!(put_many(values: &'a [(String, Value)], seconds: NonZeroU64) -> bool, store => store.put_many_seconds(values, seconds));
     forward_operation!(add(key: &'a str, value: &'a Value, seconds: Option<NonZeroU64>) -> bool, store => store.get_store().add(key, value, seconds));
+    forward_operation!(compare_and_swap(key: &'a str, expected: Option<&'a Value>, value: &'a Value, ttl: std::time::Duration) -> bool, store => store.get_store().compare_and_swap(key, expected, value, ttl));
     forward_operation!(pull(key: &'a str) -> Option<Value>, store => store.pull(key));
     forward_operation!(forever(key: &'a str, value: &'a Value) -> bool, store => store.forever(key, value));
     forward_operation!(touch(key: &'a str, seconds: NonZeroU64) -> bool, store => store.get_store().touch(key, seconds));
     forward_operation!(forget(key: &'a str) -> bool, store => store.forget(key));
+    forward_operation!(touch_millis(key: &'a str, millis: std::num::NonZeroU64) -> bool, store => store.get_store().touch_millis(key, millis));
+    forward_operation!(adjust_counter(key: &'a str, amount: i64, create_ms: Option<std::num::NonZeroU64>) -> Option<i64>, store => store.get_store().adjust_counter(key, amount, create_ms));
     forward_operation!(increment(key: &'a str, amount: i64) -> i64, store => store.increment(key, amount));
     forward_operation!(decrement(key: &'a str, amount: i64) -> i64, store => store.decrement(key, amount));
+
+    fn prune(&self) -> CacheFuture<'_, CacheResult<bool>> {
+        self.attempt(|store| Box::pin(async move { store.prune().await }))
+    }
 
     fn flush(&self) -> CacheFuture<'_, CacheResult<bool>> {
         self.attempt(|store| Box::pin(async move { store.flush().await }))

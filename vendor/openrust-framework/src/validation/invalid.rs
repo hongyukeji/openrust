@@ -82,6 +82,13 @@ impl InvalidInput {
         self.form.as_deref().unwrap_or("default")
     }
 
+    pub(crate) fn page_form(&self) -> String {
+        if let Some(form) = &self.form {
+            return form.clone();
+        }
+        crate::http::request_context::page_form().unwrap_or_else(|| "default".to_owned())
+    }
+
     pub(crate) async fn form_for_request(&self, request: &mut Request) -> String {
         if let Some(form) = &self.form {
             return form.clone();

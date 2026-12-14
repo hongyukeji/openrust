@@ -1,5 +1,85 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 多组迁移与启动检查
+
+续接 7837d40d8 crates/client/src/http/client/error.rs：在 reqwest 错误转换前提取 timeout、connection_refused、tls、dns 分类，响应保留发送 span 供 json() 标记 decode，录制快照不持有该引用。通知范围收集 Resend／Telnyx 拒绝状态，最终失败时写入摘要。未编译、未实测重试、故障转移及导出。
+
+对照 7837d40d8 crates/core/src/config/opentelemetry.rs 失败分类：HTTP 服务端与客户端状态码、Redis 错误前缀、缓存 JSON 读取、队列错误链、命令退出码和调度信号已写入摘要；未知错误保守使用固定描述。DNS／TLS、延迟解码、邮件及短信分类未闭合。未编译、未验收。
+
+对照 7837d40d8 crates/database/src/db/{sanitize,query}.rs：begin_sql 记录移除注释与字面量的查询文本；SQLite 双引号保守遮盖，嵌套块注释或不支持驱动省略文本。普通、事务、类型化和游标失败路径提取驱动码或 _OTHER，不导出错误原文。三库、占位符、畸形 SQL 及错误链未编译、未验收。
+
+对照 7837d40d8 crates/queue/src/queue/{payload,worker}.rs：Payload::new 和 for_dispatch 捕获 W3C 父上下文，独立 trace 字段不覆盖扩展 trace_context。Queue::fire 恢复父链路、记录消息标识、队列及驱动，SQS 映射 aws_sqs。源码追踪同步队列、普通 Worker 与 isolated_job 子进程均复用此入口；未编译、未实测派发、重试或扩展组合。
+
+对照 7837d40d8 foundation/kernel.rs、foundation/opentelemetry.rs、core/foundation/telemetry.rs 与 client/http/client/sending.rs：复用 HTTP 请求与单次发送 span，接入 W3C 提取及注入、健康检查抑制、方法与路由命名、URL 去凭据和查询值遮盖。框架事件过滤正文及原始错误，暂用静态事件名，尚缺上游安全摘要与脱敏 SQL。未编译、未验收。
+
+续接 7837d40d8 crates/core/src/config/opentelemetry.rs 和 src/foundation/opentelemetry.rs：应用配置段接入 OTEL 端点优先级、禁用、请求头及资源属性解码、六种采样策略，未显式注册提供器时构建 OTLP HTTP protobuf 批量导出器。cargo tree -p openrust-framework --features opentelemetry --depth 0 完成依赖解析。配置缓存含请求头；未编译、未实测缓存或导出。
+
+对照 7837d40d8 src/foundation/{logging,opentelemetry}.rs、tests/opentelemetry.rs，应用和框架新增默认关闭的 opentelemetry 功能。LogLayers::tracer_provider 最后注册生效，LogGuard 显式刷新及关闭提供器，先排除 SDK 递归、框架及依赖事件原文。cargo tree -p openrust-framework --features opentelemetry --depth 0 解析 tracing-opentelemetry 0.34.0，共用现有 SDK 0.33.1。自动导出、框架字段白名单、跨服务传播和组合验收未闭合，未编译、未验收。
+
+续接 7837d40d8 分通道 writer：文件和标准流改为各输出独立惰性队列，堆叠复用相同处理器，队列满继续分发后再报告错误。set_default_driver 和 forget_channel 触发过滤快照刷新，保留不变规则的动态状态，新规则跟踪新建 span。重配已缓存子通道时还需清除引用栈。未编译、未验收。
+
+对照 7837d40d8 src/foundation/logging.rs 的 NonBlocking 和 WorkerGuard，tracing 文本输出按管理器共用有界后台队列，保留现有文件锁、轮转日期和通道格式化；后台错误由下次 flush 返回，标准入口在 ApplicationTerminating 后排空。与上游按通道独立线程不同，慢输出会影响同管理器其他输出。直接通道保持同步。未编译、未验收。
+
+对照 7837d40d8 src/foundation/logging.rs，改为沿默认通道展开活动输出并独立匹配，取消前述共同上限，单次转发给已匹配输出。LogManager::flush、LogGuard::flush 与 Drop 同步刷新缓存通道文件、轮转及标准流，不触发未达阈值的告警缓冲。上游后台 writer 排空、运行中切换配置仍待补。未编译、未验收。
+
+后续在注册时收集 logging.channels 中不同的动态指令，跟踪 span 生命周期、字段更新和进入退出；桥接放行后单次转发，输出按已匹配的规则集合写入。不同于上游并列独立层，当前默认桥接为堆叠输出共同上限，尚待核对默认层外事件、通道运行期重配。未编译、未验收。
+
+续接 7837d40d8 的 EnvFilter：LogLevel::filter 返回 EnvFilter，默认桥接以 with_filter 监听动态选择器，LogRecord 内部携带已匹配指令，同指令输出无需第二次静态匹配。直接通道调用与其他不同指令的输出只匹配静态部分，独立动态输出仍待补。cargo tree -p openrust-framework --depth 0 已解析 matchers 0.2.0；未编译、未验收。
+
+对照 7837d40d8 crates/core/src/config/logging.rs：新增 config::LogLevel、InvalidLogLevel，应用加载 LOG_LEVEL 校验，默认桥接及各输出支持静态 Targets 指令、syslog 别名和 off。TRACE 通过 DEBUG 与 tracing.level 保留来源。尚未覆盖上游 EnvFilter 动态 span 选择器；未编译、未验收。
+
+后续补入 log 门面转发，沿用上游 LogBridge 仅探测级别、实际记录触发过滤的顺序，保留宿主已有 logger。cargo tree -p openrust-framework --depth 0 解析 tracing-log 0.2.0，未编译、未验收。
+
+续接 7837d40d8 src/foundation/logging.rs：标准入口在可解析 LogManager 时自动接入默认通道，无自定义层时让宿主全局订阅器优先。桥接层弱引用管理器，转发 DEBUG 及以上事件、结构化字段和根至叶 span，支持后录字段，略过上游列举的遥测字段。复用同步通道，未实现上游独立异步 writer、目标指令和 log 门面转换。未编译、未验收。
+
+对照 7837d40d8 src/foundation/logging.rs 和 src/container/registrar.rs，Registrar::logging 与 with_logging 依次登记 LogLayers，run_application 在注册后、Provider 启动前安装自定义层，嵌入式应用可显式 init_logging。未注册层时不自动占用进程全局订阅器。cargo tree -p openrust-framework --depth 0 已解析 tracing-subscriber 0.3.23、thread_local 1.1.10、sharded-slab 0.1.7。配置通道桥接、文件刷新、OpenTelemetry 仍待核对。未编译、未验收。
+
+对照 7837d40d8 src/container/registrar.rs 与 http/src/routing/files.rs，Registrar::routing 使用可变 PackageRouting 适配现有消费式 Routing，合并文件及资源后统一解析前缀和健康路径；Registrar::middleware 在应用回调前生效。HTTP 内核推迟到 boot 后读取配置。待实际 HTTP、Artisan 路由缓存和多扩展覆盖验收；公开 Routing 类型差异保留待核。未编译、未验收。
+
+对照 7837d40d8 crates/database/src/db/migrations.rs 和 src/container/registrar.rs，db::Migrations::add 支持集合和现有静态迁移切片，Builder 与 Registrar 共用文件名检查。扩展追加前检查已注册组，成功后由 Migrator::application_entries 统一提供给 files、测试库构建标识和 Pennant。保留原有可发布包迁移的覆盖机制。待三库 Artisan、重复注册及包覆盖实测。未编译、未验收。
+
+对照 7837d40d8 src/container/registrar.rs::events 和 src/foundation/mod.rs::with_events，Registrar 与 Builder 均直接使用应用分发器。完整发现和显式 events().discover 共用 mark_typed_discovery。with_events 从 Provider 启动后前移到应用发现后、Provider 启动前，回调不应依赖 boot 期间才创建的资源。待实测启动事件顺序、重复发现、队列和应用隔离。未编译、未验收。
+
+对照 7837d40d8 cache/src/cache/lock.rs::between_attempts，延迟锁句柄保存显式间隔，首次 block 时交给底层锁或使用通用等待循环。新增 Store::prepare_tags 默认钩子与 Repository、Cache::tags_async，记忆缓存转发准备步骤，Artisan cache:clear 的标签分支改走异步入口。同步 tags 仍要求后端已初始化。未编译、未验收。
+
+对照 7837d40d8 cache/src/cache/drivers.rs，Registrar::cache 通过 CacheManager::extend 注册大小写不敏感的异步工厂，StoreDefinition 提供名称和类型化设置。首次异步操作使用 OnceCell 初始化，任务内按应用与存储名检查递归依赖。现阶段沿用本地 Store 契约；同步标签和锁重试间隔依赖底层实例已创建。待实测并发、失败重试、循环、故障转移和锁恢复。未编译、未验收。
+
+对照 7837d40d8 http/src/session/store.rs::MemoryStore，公开 SessionStore 实现并与 ArraySessionHandler 共用记录。按应用时钟计算年龄，超过有效期才过期，条件更新在锁内完成。memory 采用用户标识排除当前会话，array 保留正文匹配。待实测克隆与独立实例、时间推进、并发注销和加密路径。未编译、未验收。
+
+对照 7837d40d8 http/src/session/{drivers,store}.rs：Registrar::sessions 登记按应用延迟初始化的 SessionStore，沿用 SessionManager 与 StartSession，按请求传递身份、有效期和 Write 模式。保留同步 SessionHandler 工厂。待实测 HTTP 跨请求复用、登录与退出身份、加密、注销竞态、工厂失败后重试和回收。未编译、未验收。
+
+对照 7837d40d8 notifications/src/mail/drivers.rs，Registrar::mail 接受异步工厂，MailerDefinition 读取命名邮件器的 settings。复用 MailManager 注册表、现有 Transport 及隔离作用域，OnceCell 仅保留成功结果。保留现有 Message 与对象安全 Transport 签名、JSON 反序列化设置，尚非完整上游 Email 契约。待直接发送、组合、Worker 和失败重试实测。未编译、未验收。
+
+LR-01 接口裁决：按 7837d40d8 crates/console/src/console/mod.rs:166，console::Command 供 Clap 类型实现消费 self 的 handle，返回框架 Result<u8>。原对象安全的动态命令改为 console::ArtisanCommand，保持 definition、隔离、交互及运行时派发；现有外部命令实现与生成模板需同步修改导入。此前未发布的 TypedCommand 不保留别名。
+
+对照 7837d40d8 crates/console/src/console/mod.rs::Running 和 CommandResult：命令派发期间按容器绑定普通 artisan 或单命令工具名，其他应用作用域使用 app。结构体宏通过 CommandResult 归一化 ()、u8 和对应框架 Result，函数命令沿用原有错误适配。待实测嵌套恢复、跨应用隔离、退出码和错误报告。未编译、未验收。
+
+对照 7837d40d8 crates/console/src/console/mod.rs::commands：应用作用域内构造独立 Clap 定义，优先自定义 Artisan 和当前应用缓存，否则复用内置注册函数与静态命令。动态注册在 Artisan 初始化后可见。调用程序名、作用域隔离及手写 Command 的对齐仍开放。未编译、未验收。
+
+LR-01 接口裁决：依据 7837d40d8 foundation/mod.rs:691，with_commands 改为注册阶段的 FnOnce(&mut Commands, &dyn Repository)，使用本项目配置仓库和生命周期线程约束。既有单参数回调依赖动态 Artisan、ConsoleError、调度作用域和生成清单，改用 with_artisan_commands，保留执行时点。同步迁移 bootstrap/app.rs、框架及扩展测试和三语示例，外部单参数调用也须更名。未编译、未验收。
+
+续对照 7837d40d8 的 macros/core/src/command.rs::expand_impl 和 Commands::add：新增 TypedCommand 适配现有对象安全 Command，在每次派发解析 Clap 参数并调用消费 self 的异步 handle，支持依赖、Console、退出码和 long_running／with_ticks。通过 Registrar::commands 注册。bootstrap/app.rs 和多个测试仍用单参数 with_commands，双参数形式及上游 Command trait 的公开差异待处理。未编译、未验收。
+
+对照 7837d40d8 的 container/registrar.rs::commands 与 console/mod.rs::Commands::discover，增加应用级静态命令集合。Registrar 可单独发现命令，完整发现共用同一去重集合；应用 boot 最终阶段检查静态定义，Artisan 初始化复用定义并另行检查动态回调。不在 HTTP 启动时触发 ArtisanStarting 或加载全部延迟 Provider。仍缺 Commands::add、结构体宏和上游 with_commands 回调形式，实际 HTTP、扩展和 Artisan 未验收。
+
+续对照 7837d40d8 的 console/src/console/mod.rs::Commands::discover 与 CommandsInternals::validate：隐藏宏注册项由直接注册改为构造命令，由发现器按 crate 和实际命令名判重并报告两个函数。应用命令回调在发现后执行，可显式替换同名命令。Kernel 缓存前检查单条及完整 Clap 定义。宏与框架需同步构建；仍须实测重复发现、重名失败、覆盖顺序、错误定义与缓存重试。此检查发生在 Artisan 初始化，不等同于所有应用创建路径都已检查。未编译、未验收。
+
+对照 7837d40d8 的 core/src/task/ticks.rs、console/src/console/{mod,arguments}.rs：Ticks::validate 与启动注册表共用任务定义检查，启动再检查依赖。Artisan::add 递归拒绝 quiet、verbose、no-interaction 对应 ID、长短选项和别名，拒绝同一命令内重名别名。扩展须移除重复声明，内置迁移、填充、密钥生成已改为继承全局 -n。尚未覆盖完整 Clap 定义检查与同名命令覆盖契约。未编译、未验收。
+
+对照 7837d40d8 的 notifications/src/sms.rs::validate、core/src/config/sms.rs 和 core/src/hash/mod.rs::valid_rounds：骨架优先 SMS_SENDER，未设沿用 SMS_DRIVER，缺省 log。SmsManager 启动检查默认配置和驱动，复用入队配置解析；HashManager 与 bcrypt 生成、验证共用 hash::valid_rounds，保留运行时执行预算。待实测精简应用、缓存配置、自定义驱动、错误连接、Worker、轮数 3/4/31/32（高轮数只检查配置）和预算拒绝。未编译、未验收。
+
+对照 7837d40d8 的 events/src/broadcast.rs::validate 和 core/src/config/broadcasting.rs，骨架接入 BROADCAST_QUEUE_CONNECTION 与 BROADCAST_QUEUE，启动解析默认连接并检查队列配置，两类事件共用 Dispatcher::broadcast_options。待实测自定义驱动、错误配置、分别覆盖、事务提交、立即广播及独立 Worker。未编译、未验收。
+
+对照 7837d40d8 的 notifications/src/mail/{drivers,pending}.rs 和 core/src/config/mail.rs：MailManager 在启动时检查默认邮件器、传输、组合引用和队列连接，Mailer 入队按字段回退到 mail.queue_connection 和 mail.queue。Pennant 通过 Migrator::application_entries 读取所有应用迁移组，类型化存储初始化错误归入 StartupError::Features。待实测组合链、自定义传输、显式路由、独立 Worker、后续组功能表与重复声明、未注册存储。未编译、未验收。
+
+对照 7837d40d8 cache/src/cache/drivers.rs 和 http/src/session/drivers.rs，启动后检查缓存和会话驱动注册及故障转移链，不调用自定义工厂。保留隐式 null 缓存；会话 memory 复用 array。自定义驱动名按 ASCII 小写匹配，原先只靠大小写区分的驱动需要改名。待实测共享后备、循环和空列表、未知驱动、应用扩展、会话读写与清理。未编译、未验收。
+
+对照 7837d40d8 foundation/mod.rs 注册完成后校验驱动的顺序。静态注册冲突及队列配置错误通过内置 Provider 传递启动错误；搜索、工作流驱动检查与队列驱动检查统一在 booted 回调后执行。搜索配置类型和防抖时长不再等到首次派发时检查。未编译；待验证静态冲突、合法与缺失驱动、延迟注册、配置缓存、独立 Artisan 和 Worker。
+
+对照 7837d40d8 foundation/mod.rs 的 Env、RefreshDatabase 和 Queue。try_create 在显式环境或数据库刷新时复用现有配置快照，继承环境保留 Artisan 选环境时机。create 保持延迟加载；boot 复核实际刷新环境，队列驱动校验错误从 ProviderBootFailed 改为 Queue。尚未编译；待实测环境覆盖、配置缓存、加载次数、Artisan --env、生产环境拒绝、三库测试隔离和自定义队列驱动注册。
+
+对照 7837d40d8 src/foundation/mod.rs 和 tests/migrations.rs 的 two_migrations_with_the_same_name_stop_the_application。with_migrations 从覆盖改为追加，原先依赖覆盖的调用方应仅传最终组。根骨架使用 try_create，新增 BootstrapError::Migrations，StartupError 为其类型别名，create 仍返回 Result。MigrationRegistry 的公开单组构造保持不变，Migrator 合并附加组。服务注册及路由仍在异步 boot 阶段检查，完整启动错误分类未关闭。待三库 Artisan 实测重名、跨目录执行、路径筛选、扩展覆盖与 Schema 清理保护。未编译、未验收。
+
 固定对照为 Laravel Rust 应用 `d72b9cec3a1ee5917950983e35148fff3f471321` 与框架 `7837d40d8508957fd0e48a25d0087c851095fcc9`。应用快照使用 `911071d86` 干净归档，叠加与 `e42f580af` 一致的容器源码及本批源码。验收平台为 macOS ARM64、Rust 1.95.0。
 
 ## Inertia 骨架静态检查

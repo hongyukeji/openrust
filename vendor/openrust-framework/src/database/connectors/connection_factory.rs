@@ -84,6 +84,7 @@ impl ConnectionFactory {
             model_container: std::sync::Weak::new(),
             schema_defaults: Arc::default(),
             routing: Arc::default(),
+            track_modifications: true,
             query_duration: Arc::default(),
             query_role: role,
             query_log: Arc::default(),

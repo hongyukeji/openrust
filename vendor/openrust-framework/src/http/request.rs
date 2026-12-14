@@ -285,7 +285,8 @@ impl Request {
         if let Some(values) = self.query_input.as_ref() {
             return Ok(values);
         }
-        self.query_cache
+        let first_read = self.query_cache.get().is_none();
+        let result = self.query_cache
             .get_or_init(|| {
                 let mut parsed = query::parse_with_limit(
                     self.effective_uri().query().unwrap_or_default(),
@@ -295,7 +296,11 @@ impl Request {
                 Ok(parsed)
             })
             .as_ref()
-            .map_err(|error| error.clone().into())
+            .map_err(|error| error.clone().into());
+        if first_read {
+            context::refresh_page_form(self);
+        }
+        result
     }
 
     pub fn ajax(&self) -> bool {

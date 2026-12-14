@@ -349,6 +349,8 @@ let providers = serde_json::json!({
 
 在容器服务上实现 `auth::guard::RequestGuard`，并为目标路由挂上 `Authenticate::via::<G>()`。守卫可以通过请求头查找当前身份。同一次请求中，同一用户类型成功解析一次后会复用该身份。 异步守卫使用 `&mut Request` 借用，因为流式请求正文不实现 `Sync`。
 
+无需指定模型时，用 `request.authenticated().await?` 判断登录状态。它和 `#[validate(authenticated)]` 优先识别请求守卫的身份。未指定守卫的 `current_password` 只核对此身份的密码；即使会话用户有密码，请求身份没有密码时也会验证失败。数字限流按模型类型和 ID 区分请求身份。
+
 ```rust
 use std::sync::Arc;
 

@@ -1,5 +1,11 @@
 # 工作階段
 
+設定 `SESSION_DRIVER=memory` 可將工作階段保存在行程內。複製 `session::MemoryStore` 會共用記錄，獨立建立的實例互相隔離。讀取和垃圾回收使用應用程式時鐘。行程結束後資料即消失。
+
+實作 `session::SessionStore`，透過 `registrar.sessions().extend("custom", async |app| { ... })` 註冊工廠，並設定 `SESSION_DRIVER=custom`。初始化成功後，應用程式共用儲存實例。每次寫入都會傳入請求身分與有效期限。遇到 `Write::Existing` 時，只更新仍存在的記錄，避免恢復並行請求已登出的工作階段。
+
+`SESSION_DRIVER=memory` 與 `array` 使用相同的行程內工作階段儲存區，不能跨行程共用，重新啟動後資料會遺失。自訂驅動程式名稱忽略 ASCII 大小寫，未註冊的驅動程式在啟動時回傳 `StartupError::Session`。
+
 ## 設定
 
 用 `SESSION_DRIVER=database` 將工作階段儲存在設定的資料庫和 `sessions` 資料表中。使用工作階段路由前先執行應用程式遷移。`array` 驅動程式將資料保存在目前的應用程式程序中。用 `SESSION_ENCRYPT=true` 加密儲存內容。

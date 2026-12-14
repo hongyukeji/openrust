@@ -131,7 +131,7 @@ async fn install_database_cache_tables(connection: &openrust::database::Connecti
             .create("cache", |table| {
                 table.string("key", 255).primary();
                 table.medium_text("value");
-                table.integer("expiration");
+                table.big_integer("expiration");
             })
             .await
             .unwrap();
@@ -140,7 +140,7 @@ async fn install_database_cache_tables(connection: &openrust::database::Connecti
             .create("cache_locks", |table| {
                 table.string("key", 255).primary();
                 table.string("owner", 255);
-                table.integer("expiration");
+                table.big_integer("expiration");
             })
             .await
             .unwrap();
@@ -222,18 +222,26 @@ async fn native_cache_recording_pause_resume_use_the_selected_cache_store() {
     assert!(cache.forget("probe").await.unwrap());
     assert!(cache.get("probe").await.unwrap().is_none());
     if std::env::var("TELESCOPE_TEST_CACHE_DRIVER").as_deref() == Ok("database") {
+        cache.forever("expiration-probe", &value).await.unwrap();
         let rows = connection.table("cache").get_rows().await.unwrap();
         let time = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
-            .as_secs() as i64;
+            .as_millis() as i64;
+        assert!(!rows.is_empty());
         assert!(rows.iter().all(|row| match row.get("expiration") {
             Some(openrust::database::Value::Integer(expiration)) =>
-                *expiration <= time + 315_360_002,
+                *expiration <= time + 315_360_002_000,
             Some(openrust::database::Value::Unsigned(expiration)) =>
-                *expiration <= (time + 315_360_002) as u64,
+                *expiration <= (time + 315_360_002_000) as u64,
             _ => false,
         }));
+        assert!(rows.iter().any(|row| match row.get("expiration") {
+            Some(openrust::database::Value::Integer(value)) => *value > time,
+            Some(openrust::database::Value::Unsigned(value)) => *value > time as u64,
+            _ => false,
+        }));
+        assert!(cache.forget("expiration-probe").await.unwrap());
     }
 }
 fn handler(
@@ -787,7 +795,7 @@ async fn scheduled_windows_executable_runs_and_reports_the_configured_user() {
         builder
             .with_config(provider_config)
             .with_providers(vec![Box::new(TelescopeServiceProvider)])
-            .with_commands(|_| {
+            .with_artisan_commands(|_| {
                 openrust::support::facades::Schedule::configure(|schedule| {
                     let program = std::env::var_os("COMSPEC").unwrap_or_else(|| "cmd.exe".into());
                     schedule
@@ -828,7 +836,7 @@ async fn scheduled_linux_executable_persists_the_effective_user_and_output() {
         builder
             .with_config(provider_config)
             .with_providers(vec![Box::new(TelescopeServiceProvider)])
-            .with_commands(|_| {
+            .with_artisan_commands(|_| {
                 openrust::support::facades::Schedule::configure(|schedule| {
                     schedule
                         .exec("/usr/bin/id")
@@ -4536,7 +4544,7 @@ async fn scheduled_jobs_report_callback_and_display_description() {
         builder
             .with_config(provider_config)
             .with_providers(vec![Box::new(TelescopeServiceProvider)])
-            .with_commands(|_| {
+            .with_artisan_commands(|_| {
                 Schedule::configure(|schedule| {
                     let payload = Payload::new("telescope.probe", json!({"fail":false})).unwrap();
                     schedule

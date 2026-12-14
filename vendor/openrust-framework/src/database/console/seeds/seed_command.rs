@@ -2,7 +2,7 @@ use clap::{Arg, ArgAction, Command as Syntax};
 
 use crate::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
     },
     database::seeder,
@@ -17,8 +17,7 @@ pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
             .arg(Arg::new("seeder").value_name("class"))
             .arg(Arg::new("class").long("class"))
             .arg(Arg::new("database").long("database"))
-            .arg(flag("force"))
-            .arg(flag("no-interaction").short('n')),
+            .arg(flag("force")),
     );
     artisan.add_command(Box::new(SeedCommand(definition)))
 }

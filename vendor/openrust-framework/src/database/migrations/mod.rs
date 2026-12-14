@@ -14,6 +14,57 @@ pub(crate) use migrator::{TestMigrationBuild, WipeOptions};
 pub(super) use schema_state::{PostgresSchemaTarget, SchemaCredentials};
 
 pub use database_migration_repository::DatabaseMigrationRepository;
+/// 可合并的编译期迁移组，保留每个条目的构建标识和来源路径。
+#[derive(Clone, Default)]
+pub struct Migrations(pub(crate) Vec<&'static [MigrationEntry]>);
+
+impl From<&'static [MigrationEntry]> for Migrations {
+    fn from(entries: &'static [MigrationEntry]) -> Self {
+        Self(vec![entries])
+    }
+}
+
+impl<const N: usize> From<&'static [MigrationEntry; N]> for Migrations {
+    fn from(entries: &'static [MigrationEntry; N]) -> Self {
+        Self::from(entries.as_slice())
+    }
+}
+
+impl Migrations {
+    pub fn add(&mut self, migrations: impl Into<Self>) -> &mut Self {
+        self.0.extend(migrations.into().0);
+        self
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        let mut names = std::collections::BTreeSet::new();
+        let mut duplicates = std::collections::BTreeSet::new();
+        for entry in self.0.iter().flat_map(|group| group.iter()) {
+            let name = std::path::Path::new(entry.path)
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .filter(|name| !name.is_empty())
+                .ok_or_else(|| format!("无效迁移路径：{}", entry.path))?;
+            if !names.insert(name) {
+                duplicates.insert(format!("`{name}`"));
+            }
+        }
+        if !duplicates.is_empty() {
+            return Err(format!("迁移重复注册：{}", duplicates.into_iter().collect::<Vec<_>>().join(", ")));
+        }
+        Ok(())
+    }
+}
+
+impl std::fmt::Debug for Migrations {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.0.iter().flat_map(|group| group.iter().map(|entry| entry.path))).finish()
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct AdditionalMigrations(pub std::sync::RwLock<Migrations>);
+
 pub use migration::{
     Migration, MigrationContext, MigrationDefinition, MigrationEntry, MigrationRegistry,
 };

@@ -1,6 +1,6 @@
 use openrust::{
     config::{ConfigError, Environment, Value},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     container::{FactoryFuture, ServiceKey},
     contracts::{
         console::Kernel as _,
@@ -302,7 +302,7 @@ fn application(
                 fail_first,
             })),
         ])
-        .with_commands(commands)
+        .with_artisan_commands(commands)
         .with_routing(Routing::default().web(routes))
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|_, _| true);

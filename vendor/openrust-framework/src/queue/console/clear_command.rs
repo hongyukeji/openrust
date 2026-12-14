@@ -2,7 +2,7 @@ use clap::{Arg, ArgAction, Command as Syntax};
 
 use crate::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output, confirm_production,
     },
     contracts::container::Container as _,
@@ -47,7 +47,7 @@ impl Command for ClearCommand {
             }
 
             let connection = args.get_one::<String>("connection").map(String::as_str);
-            let queue = manager.connection(connection).map_err(error)?;
+            let queue = manager.connection_async(connection).await.map_err(error)?;
             let clearable = queue.clearable().ok_or_else(|| {
                 ConsoleError::new(format!(
                     "Clearing queues is not supported on [{}].",

@@ -2,7 +2,7 @@ use std::{error::Error, sync::Arc};
 
 use openrust::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
     },
     container::ServiceKey,
@@ -108,7 +108,7 @@ fn commands(artisan: &mut Artisan) -> Result<(), ConsoleError> {
 async fn fixture() -> TestResult<TestApp> {
     let mut app = TestApp::create(|builder| {
         builder
-            .with_commands(commands)
+            .with_artisan_commands(commands)
             .with_routing(Routing::default().web(|| {
                 Route::get("/lookup", lookup)?;
                 Route::get("/install-spy", install_inside_scope)?;

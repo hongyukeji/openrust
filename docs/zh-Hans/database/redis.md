@@ -6,6 +6,45 @@
 
 可通过 `REDIS_URL` 配置端点。URL 内的库号优先于配置库号。要让两个连接使用同一 Redis 实例的不同逻辑库，请使用省略库号的 URL。
 
+可用 `openrust::config::redis::Redis::from_env(env)?.into_value()?` 构建 `database.redis`。与骨架不同，类型化配置默认让 `default` 使用库 0，`cache` 使用库 1。URL 中的库号对两者生效，显式调用 `.database(2)` 可覆盖 URL。连接与响应超时默认为 1 秒和 5 秒。
+
+运行时可通过 `Redis::add_connection` 注册命名连接。替换或移除定义不会使已取得的连接失效。`purge` 只清除缓存的连接，保留定义。
+
+```rust
+use openrust::{config::redis::ConnectionConfig, redis::Redis};
+use std::time::Duration;
+
+Redis::add_connection(
+    "reports",
+    ConnectionConfig::new("redis://127.0.0.1:6379")
+        .database(2)
+        .response_timeout(Duration::from_secs(10)),
+)?;
+let reports = Redis::connection(Some("reports"))?;
+Redis::remove_connection("reports")?;
+```
+
+### 类型化连接 {#typed-connections}
+
+默认连接的快捷命令（如 `redis::set`、`redis::get`、`redis::hset`、`redis::lpush`、`redis::sadd` 和 `redis::zadd`）与 Facade 一样自动添加键前缀。使用 `redis::exists` 和 `redis::del` 时，即使传入多个键，也无需手动添加前缀。
+
+`connection.eval()` 按原样使用键。客户端先执行 `EVALSHA`，仅在返回 `NOSCRIPT` 时执行 `SCRIPT LOAD` 并重试。Redis 账号需要这两条命令的权限。
+
+`redis::connection("reports")` 和 `redis::default_connection()` 与 Facade 共用连接管理器。原生命令、管道和事务按原样使用键，需要前缀时请显式添加。
+
+```rust
+use openrust::redis;
+
+let connection = redis::default_connection()?;
+let count: i64 = connection.command("INCR").arg("reports:views").await?;
+let (views, ttl): (i64, i64) = connection.transaction(|batch| {
+    batch.cmd("GET").arg("reports:views");
+    batch.cmd("TTL").arg("reports:views");
+}).await?;
+```
+
+用 `pipeline` 批量执行命令，用 `transaction` 原子执行一组命令。单机连接的 `subscribe` 和 `psubscribe` 返回消息流。`publish` 原样发送字符串，其他值序列化为 JSON。通过 `text()` 或 `json::<T>()` 读取消息。
+
 ### 集群 {#clusters}
 
 在 `config/database.rs` 的 `database.redis.clusters` 中定义具名种子节点列表。同名直连和集群同时存在时，优先使用直连。`options.cluster` 使用 `redis` 选择原生 Redis Cluster。集群使用数据库 0，并通过种子节点发现其他节点。
@@ -33,7 +72,7 @@ pub async fn cluster_report() -> RedisResult<Option<Vec<u8>>> {
 }
 ```
 
-Redis 返回 `MOVED` 或 `ASK` 时，OpenRust 会为内置单键操作跟随重定向，包括缓存锁。重定向次数由首个种子节点的 `max_retries` 限制，设为零时直接返回重定向错误。连接中断时 Redis 可能已经执行命令，框架会返回错误并让后续请求重连。主节点切换后，后续请求可以发现新的主节点。其他带键的原始命令收到重定向时，框架用 Redis 的 `COMMAND GETKEYS` 核对全部键，确认都属于目标槽后才跟随。此机制需要授权 `COMMAND GETKEYS`。核对失败时返回原始重定向错误。跨槽命令的部分分片可能已执行，应用应按部分成功处理。队列 Worker 的专用阻塞连接使用直连。迁槽期间，同槽命令涉及的键分处两个节点时，Redis 可能返回 `TRYAGAIN`，标签缓存的原子操作也适用。
+Redis 返回 `MOVED` 或 `ASK` 时，OpenRust 会为内置单键操作跟随重定向，包括缓存锁。重定向次数由首个种子节点的 `max_retries` 限制，设为零时直接返回重定向错误。连接中断时 Redis 可能已经执行命令，框架会返回错误并让后续请求重连。主节点切换后，后续请求可以发现新的主节点。其他带键的原始命令收到重定向时，框架用 Redis 的 `COMMAND GETKEYS` 核对全部键，确认都属于目标槽后才跟随。此机制需要授权 `COMMAND GETKEYS`。核对失败时返回原始重定向错误。跨槽命令的部分分片可能已执行，应用应按部分成功处理。队列 Worker 通过 `connect_timeout` 限制单机或集群专用连接的建立时间。每次阻塞等待由 Worker 单独限时，不受 `response_timeout` 限制。迁槽期间，同槽命令涉及的键分处两个节点时，Redis 可能返回 `TRYAGAIN`，标签缓存的原子操作也适用。
 
 启用 TLS 时，所有种子都使用 `rediss://`，并将签发证书的 CA 加入进程信任库。客户端连接发现的节点和跟随重定向时都会校验证书。Redis 返回空主机名时，框架沿用实际响应节点的主机名或 IP，并使用重定向给出的端口。
 
@@ -52,7 +91,7 @@ pub async fn redis_report() -> RedisResult<Option<Vec<u8>>> {
 }
 ```
 
-使用 `Redis::set_ex` 或 `Redis::expire` 传入原生时间区间，设置服务端有效期。正的亚秒时长向上取整。`ttl` 返回剩余秒数，永久键返回 `-1`，不存在的键返回 `-2`。
+使用 `redis::set_ex` 或 `redis::expire` 传入原生时间区间。正的亚秒时长向上取整。模块函数 `redis::ttl` 返回 `redis::client::IntegerReplyOrNoOp`：有过期时间的键返回 `IntegerReply(seconds)`，永久键返回 `ExistsButNotRelevant`，不存在的键返回 `NotExists`。需要整数结果时使用 Facade 的 `Redis::ttl`，分别返回剩余秒数、`-1` 或 `-2`。
 
 ```rust
 use openrust::{redis, time::ToSpan};
@@ -63,6 +102,8 @@ let remaining = redis::ttl("reports/latest").await?;
 ```
 
 使用 `command` 执行原始 Redis 命令。需要给原始命令的键加前缀时，用 `connection.key("name")` 构造参数。Pub/Sub 使用独立连接。通过 Redis 连接契约调用 `subscribe` 或 `psubscribe`，再用 `next` 读取消息。
+
+单机订阅断线后最多用 30 秒恢复原频道或模式订阅。重试间隔从 100 毫秒开始倍增，最长为 5 秒。Redis 不会补发断线期间的消息。恢复失败时，消息流结束。
 
 命令连接中断后，连接管理器会为后续请求重连。结果未确认的命令可能返回错误，应用应只重试可安全重复的操作。连接重试次数与延时上下限通过 `REDIS_MAX_RETRIES`、`REDIS_BACKOFF_BASE` 和 `REDIS_BACKOFF_CAP` 配置。
 

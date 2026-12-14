@@ -18,17 +18,19 @@ pub(super) enum ScheduledJob {
 }
 
 impl ScheduledJob {
+    #[track_caller]
     pub(super) fn typed<J: Job>(job: J) -> Self {
-        let job = std::sync::Arc::new(job);
+        let caller = std::panic::Location::caller();
         Self::Typed {
             name: J::NAME,
             dispatch: Box::new(move |options| {
-                let job = job.clone();
-                Box::pin(async move {
-                    crate::queue::dispatch_scheduled_job(job.as_ref(), options)
-                        .await
-                        .map_err(console_error)
-                })
+                let pending = crate::queue::dispatch_borrowed(
+                    &job,
+                    options.connection.as_deref(),
+                    options.queue.as_deref(),
+                    caller,
+                );
+                Box::pin(async move { pending.await.map(drop).map_err(console_error) })
             }),
         }
     }

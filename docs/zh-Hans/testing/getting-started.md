@@ -1,5 +1,9 @@
 # 测试入门
 
+`try_create()` 会预检显式环境配置和 `refresh_database()`。配置加载失败返回 `StartupError::Env`，在非 `testing` 环境刷新数据库返回 `StartupError::RefreshDatabase`。`create()` 将检查推迟到 `boot()`。
+
+应用在服务提供者和 `booted` 回调执行后检查搜索、队列和工作流驱动。缺少驱动时分别返回 `StartupError::Search`、`StartupError::Queue` 或 `StartupError::Workflow`。搜索配置中的引擎名必须是非空字符串，前缀为字符串，队列开关为布尔值。启动时使用与任务派发相同的时长解析规则检查 `search.debounce_for` 和 `search.max_wait`。
+
 ## 运行测试 {#running-tests}
 
 集成测试放在应用的 `tests/` 或对应 crate 下。使用已提交的锁文件运行工作区测试。

@@ -11,7 +11,7 @@ impl ::std::default::Default for {{class}} {
     }
 }
 
-impl openrust::console::Command for {{class}} {
+impl openrust::console::ArtisanCommand for {{class}} {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }

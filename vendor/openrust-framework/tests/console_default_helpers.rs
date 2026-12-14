@@ -1,6 +1,6 @@
 use openrust::{
     console::{
-        Application, AsyncCommandCallback, Command, CommandDefinition, ConsoleError, ConsoleFuture,
+        Application, AsyncCommandCallback, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture,
         FormatterHelper, HelperNotFound, HelperSet, Input, Output, ProcessHelper,
     },
     foundation::{Application as Foundation, configuration::Routing},

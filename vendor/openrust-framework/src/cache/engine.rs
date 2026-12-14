@@ -96,6 +96,18 @@ impl Engine {
         self.flush().await
     }
 
+    pub(super) async fn prune(&self, cutoff: i64) -> CacheResult<bool> {
+        match self {
+            Self::Array(items) => items
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .retain(|_, record| record.expires > cutoff),
+            Self::Database(store) => store.prune(cutoff).await?,
+            Self::File(_) | Self::Session(_) => return Ok(false),
+        }
+        Ok(true)
+    }
+
     pub(super) async fn flush(&self) -> CacheResult<()> {
         match self {
             Self::Array(items) => {
@@ -152,7 +164,7 @@ pub(super) fn expires(lease: Option<Duration>) -> CacheResult<i64> {
     match lease {
         Some(duration) if !duration.is_zero() => {
             let millis =
-                i64::try_from(duration.as_millis()).map_err(|_| CacheError::InvalidValue)?;
+                i64::try_from(duration.as_nanos().div_ceil(1_000_000)).map_err(|_| CacheError::InvalidValue)?;
             now()?
                 .checked_add(millis.max(1))
                 .ok_or(CacheError::InvalidValue)

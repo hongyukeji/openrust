@@ -270,7 +270,7 @@ async fn scheduled_command_line_and_literal_arguments_reach_artisan() -> TestRes
 
     let mut app = TestApp::create(|builder| {
         configure(builder)
-            .with_commands(|artisan| {
+            .with_artisan_commands(|artisan| {
                 artisan.command_with(
                     "fixture:literal {quoted} {dollar} {hash} {empty} {last}",
                     AsyncCommandCallback::new(|_, input, output| {
@@ -463,7 +463,7 @@ async fn typed_task_hooks_keep_the_task_outcome_and_continue_after_hook_errors()
             .with_services(move |registrar| {
                 registrar.instance_as(bound_calls);
             })
-            .with_commands(|artisan| {
+            .with_artisan_commands(|artisan| {
                 artisan.command_with(
                     "schedule:probe {label}",
                     AsyncCommandCallback::new(|_, _, output| {
@@ -852,7 +852,7 @@ async fn console_span_subscriber_fixture() -> TestResult {
     tracing::subscriber::set_global_default(spans.clone()).unwrap();
     let mut app = TestApp::create(|builder| {
         configure(builder)
-            .with_commands(register_traced_commands)
+            .with_artisan_commands(register_traced_commands)
             .with_routing(
                 openrust::foundation::configuration::Routing::default().commands(|| {
                     openrust::support::facades::Artisan::command("span:facade-daemon", |output| {
@@ -922,8 +922,8 @@ async fn console_span_subscriber_fixture() -> TestResult {
 
 #[tokio::test]
 async fn schedule_commands_read_each_fixtures_clock_and_timezone() -> TestResult {
-    let mut first = TestApp::create(|builder| configure(builder).with_commands(register))?;
-    let mut second = TestApp::create(|builder| configure(builder).with_commands(register))?;
+    let mut first = TestApp::create(|builder| configure(builder).with_artisan_commands(register))?;
+    let mut second = TestApp::create(|builder| configure(builder).with_artisan_commands(register))?;
     first.travel_to(date("2024-01-01T00:30:04Z"));
     second.travel_to(date("1969-12-31T00:31:04Z"));
 
@@ -962,7 +962,7 @@ async fn schedule_commands_read_each_fixtures_clock_and_timezone() -> TestResult
 
 #[tokio::test]
 async fn explicit_scheduler_clock_takes_precedence_over_the_fixture_clock() -> TestResult {
-    let mut app = TestApp::create(|builder| configure(builder).with_commands(custom))?;
+    let mut app = TestApp::create(|builder| configure(builder).with_artisan_commands(custom))?;
     app.travel_to(date("2024-01-01T00:31:04Z"));
     app.artisan(["schedule:run"])
         .await
@@ -982,7 +982,7 @@ async fn explicit_scheduler_clock_takes_precedence_over_the_fixture_clock() -> T
 
 #[tokio::test]
 async fn sub_minute_tasks_keep_the_elapsed_time_deadline() -> TestResult {
-    let mut app = TestApp::create(|builder| configure(builder).with_commands(repeating))?;
+    let mut app = TestApp::create(|builder| configure(builder).with_artisan_commands(repeating))?;
     for (at, task, next) in [
         (
             "1969-12-31T23:59:59.900Z",
@@ -1095,7 +1095,7 @@ fn relative_list(_: &mut Artisan) -> Result<(), ConsoleError> {
 
 #[tokio::test]
 async fn schedule_list_json_shifts_cron_and_keeps_reference_metadata() -> TestResult {
-    let mut app = TestApp::create(|builder| configure(builder).with_commands(list_json))?;
+    let mut app = TestApp::create(|builder| configure(builder).with_artisan_commands(list_json))?;
     app.travel_to(date("2023-10-29T00:00:00Z"));
     let reply = app
         .artisan([
@@ -1150,7 +1150,7 @@ async fn schedule_list_json_shifts_cron_and_keeps_reference_metadata() -> TestRe
 
 #[tokio::test]
 async fn schedule_list_json_uses_complete_calendar_units_for_relative_dates() -> TestResult {
-    let mut app = TestApp::create(|builder| configure(builder).with_commands(relative_list))?;
+    let mut app = TestApp::create(|builder| configure(builder).with_artisan_commands(relative_list))?;
     app.travel_to(date("2023-01-31T00:00:00Z"));
     let reply = app.artisan(["schedule:list", "--json"]).await;
     reply.assert_successful();

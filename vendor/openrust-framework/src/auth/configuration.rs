@@ -84,6 +84,7 @@ type SessionRegistration =
 pub(super) struct SessionConfigured {
     pub(super) user: &'static str,
     pub(super) user_type: TypeId,
+    pub(super) request_id_column: fn(&crate::http::Request) -> Option<String>,
     pub(super) verifies_email: bool,
     pub(super) legacy_pages: bool,
     pub(super) test_user: fn(&TestActors) -> Option<Arc<dyn Authenticatable>>,
@@ -107,6 +108,7 @@ impl AuthConfig {
             SessionConfigured {
                 user: std::any::type_name::<P::User>(),
                 user_type: TypeId::of::<P::User>(),
+                request_id_column: super::native_request_guard::id_column::<P::User>,
                 verifies_email: verifies_email::<P::User>(),
                 legacy_pages: P::LEGACY_PAGES,
                 test_user: TestActors::session_user::<P::User>,

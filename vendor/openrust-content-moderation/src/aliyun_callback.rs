@@ -20,6 +20,13 @@ pub(crate) struct CallbackForm<'a> {
 
 impl<'a> CallbackForm<'a> {
     pub(crate) fn parse(body: &'a [u8]) -> Option<Self> {
+        // 表单解析器会替换无效 UTF-8；验签前先拒绝损坏的转义和字节序列。
+        for (offset, byte) in body.iter().enumerate() {
+            if *byte == b'%' && !body.get(offset + 1..offset + 3)?.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+        }
+        percent_encoding::percent_decode(body).decode_utf8().ok()?;
         let mut checksum = None;
         let mut content = None;
         for (key, value) in url::form_urlencoded::parse(body) {

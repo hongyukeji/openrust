@@ -1,5 +1,7 @@
 # 广播
 
+用 `BROADCAST_QUEUE_CONNECTION` 和 `BROADCAST_QUEUE` 指定广播入队的默认连接和队列。普通事件和类型化事件均可分别覆盖这两个值。立即广播不经过队列。默认广播连接无效或广播队列连接不存在时，启动返回 `StartupError::Broadcast`。
+
 ## 广播连接
 
 通过 `BROADCAST_CONNECTION` 选择 `config/broadcasting.rs` 中的连接。默认 `null` 连接丢弃投递。`log` 驱动将频道名、事件名、载荷和来源套接字写入应用日志。

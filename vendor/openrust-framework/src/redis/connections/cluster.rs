@@ -107,14 +107,27 @@ fn complete_redirect(value: Value, host: &str) -> Value {
 
 pub(super) struct Cluster {
     pub(super) client: ClusterClient,
+    pub(super) blocking_client: ClusterClient,
+    pub(super) response_timeout: Option<Duration>,
+    connect_timeout: Duration,
     seed: Box<ConnectionInfo>,
     redirects: u32,
 }
 
 impl Cluster {
-    pub(super) fn new(client: ClusterClient, seed: ConnectionInfo, redirects: u32) -> Self {
+    pub(super) fn new(
+        client: ClusterClient,
+        blocking_client: ClusterClient,
+        seed: ConnectionInfo,
+        redirects: u32,
+        connect_timeout: Duration,
+        response_timeout: Option<Duration>,
+    ) -> Self {
         Self {
             client,
+            blocking_client,
+            connect_timeout,
+            response_timeout,
             seed: Box::new(seed),
             redirects,
         }
@@ -125,6 +138,7 @@ impl Cluster {
         mut transport: ClusterTransport,
         command: &Cmd,
         known_single_target: bool,
+        response_timeout: Option<Duration>,
     ) -> RedisResult<T> {
         let mut result = command.query_async(&mut transport).await;
         let mut verified_slot = None;
@@ -148,7 +162,7 @@ impl Cluster {
                 }
             }
             let ask = error.kind() == ErrorKind::Server(ServerErrorKind::Ask);
-            result = self.query_redirect(command, host, port, ask).await;
+            result = self.query_redirect(command, host, port, ask, response_timeout).await;
         }
         result
     }
@@ -159,6 +173,7 @@ impl Cluster {
         host: &str,
         port: u16,
         ask: bool,
+        response_timeout: Option<Duration>,
     ) -> RedisResult<T> {
         let address = match self.seed.addr().clone() {
             ConnectionAddr::TcpTls {
@@ -174,10 +189,9 @@ impl Cluster {
             _ => ConnectionAddr::Tcp(host.into(), port),
         };
         let info = self.seed.as_ref().clone().set_addr(address);
-        let timeout = Some(Duration::from_secs(5));
         let config = AsyncConnectionConfig::new()
-            .set_connection_timeout(timeout)
-            .set_response_timeout(timeout);
+            .set_connection_timeout(Some(self.connect_timeout))
+            .set_response_timeout(response_timeout);
         let mut connection = ClusterNode::connect_with_config(info, config).await?;
         if ask {
             // The importing node grants permission for exactly the following command.

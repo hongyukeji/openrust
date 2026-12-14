@@ -1,6 +1,6 @@
 use openrust::contracts::foundation::Application as _;
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::debug::{Exception, ExceptionHandler},
     foundation::{Application, configuration::Routing},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
@@ -65,7 +65,7 @@ fn fail(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 async fn fixture() -> TestApp {
     let mut app = TestApp::create(|builder| {
         builder
-            .with_commands(|artisan| {
+            .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(Fail(CommandDefinition::new(clap::Command::new(
                     "exceptions:fail",
                 )))))

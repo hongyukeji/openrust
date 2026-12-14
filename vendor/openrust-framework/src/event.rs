@@ -142,10 +142,11 @@ impl Dispatcher {
     }
 
     #[doc(hidden)]
-    pub fn __listen_queued<L: QueuedListener>(&self) {
+    pub fn __listen_queued<L: QueuedListener>(&mut self) -> &mut Self {
         self.0
             .register_queued_event::<L>()
             .expect("类型化队列监听器注册失败");
+        self
     }
 }
 
@@ -194,16 +195,32 @@ struct SyncRegistration<E, Args, H> {
     marker: PhantomData<fn() -> (E, Args)>,
 }
 
+fn wrap_payload<E: Send + Sync + 'static>(
+    event: &Arc<dyn crate::contracts::events::Event>,
+) -> Option<Arc<dyn crate::contracts::events::Event>> {
+    if std::any::Any::type_id(event.as_ref()) != std::any::TypeId::of::<E>() {
+        return None;
+    }
+    let raw: Arc<dyn std::any::Any + Send + Sync> = event.clone();
+    Some(Arc::new(Event::__new(raw.downcast::<E>().ok()?)))
+}
+
 impl<E, Args, H> crate::contracts::events::Listener for SyncRegistration<E, Args, H>
 where
     E: Send + Sync + 'static,
     H: Listener<E, Args>,
     Args: 'static,
 {
+    fn wrap_payload(
+        &self, event: &Arc<dyn crate::contracts::events::Event>,
+    ) -> Option<Arc<dyn crate::contracts::events::Event>> {
+        wrap_payload::<E>(event)
+    }
+
     fn handle<'a>(
         &'a self,
         event: &'a dyn crate::contracts::events::Event,
-        _: &'a mut crate::events::EventContext<'_>,
+        context: &'a mut crate::events::EventContext<'_>,
     ) -> crate::events::EventFuture<
         'a,
         crate::events::EventResult<Option<crate::events::ListenerResponse>>,
@@ -215,16 +232,29 @@ where
                 .clone();
             let listener = self.listener.clone();
             let call = async move { listener.call(event).await };
-            if self.at_dispatch || runs_at_dispatch::<E>() {
-                call.await
-                    .map_err(|error| crate::events::EventError::Listener {
-                        source: Box::from(error),
-                    })?;
-            } else {
-                after_commit(call).await?;
-            }
+            invoke_listener::<E>(context, self.at_dispatch, call).await?;
             Ok(None)
         })
+    }
+}
+
+async fn invoke_listener<E: Send + Sync + 'static>(
+    context: &mut crate::events::EventContext<'_>,
+    at_dispatch: bool,
+    call: impl Future<Output = Result<()>> + Send + 'static,
+) -> crate::events::EventResult<()> {
+    if at_dispatch || runs_at_dispatch::<E>() {
+        call.await.map_err(|error| crate::events::EventError::Listener {
+            source: Box::from(error),
+        })
+    } else if let Some(transaction) = context.active_transaction() {
+        crate::events::defer(transaction, async move {
+            call.await.map_err(|error| crate::events::EventError::Listener {
+                source: Box::from(error),
+            })
+        })
+    } else {
+        after_commit(call).await
     }
 }
 
@@ -507,10 +537,16 @@ impl<L: QueuedListener> Job for Queued<L> {
 struct QueuedRegistration<L>(PhantomData<fn() -> L>);
 
 impl<L: QueuedListener> crate::contracts::events::Listener for QueuedRegistration<L> {
+    fn wrap_payload(
+        &self, event: &Arc<dyn crate::contracts::events::Event>,
+    ) -> Option<Arc<dyn crate::contracts::events::Event>> {
+        wrap_payload::<L::Event>(event)
+    }
+
     fn handle<'a>(
         &'a self,
         event: &'a dyn crate::contracts::events::Event,
-        _: &'a mut crate::events::EventContext<'_>,
+        context: &'a mut crate::events::EventContext<'_>,
     ) -> crate::events::EventFuture<
         'a,
         crate::events::EventResult<Option<crate::events::ListenerResponse>>,
@@ -520,7 +556,8 @@ impl<L: QueuedListener> crate::contracts::events::Listener for QueuedRegistratio
                 .downcast_ref::<Event<L::Event>>()
                 .ok_or(crate::events::EventError::InvalidPayload)?
                 .clone();
-            after_commit(push::<L>(event)).await?;
+            // 事件决定何时调用 should_queue；连接仍可独立推迟实际入队。
+            invoke_listener::<L::Event>(context, false, push::<L>(event)).await?;
             Ok(None)
         })
     }
@@ -542,6 +579,32 @@ async fn push<L: QueuedListener>(event: Event<L::Event>) -> Result<()> {
 }
 
 impl crate::events::Dispatcher {
+    pub(crate) fn observes_model<E: crate::contracts::events::Event>(&self) -> bool {
+        self.typed_fakes.matching::<E>().is_some() || self.observes(std::any::type_name::<E>())
+    }
+
+    pub(crate) async fn dispatch_model<E: crate::contracts::events::Event>(
+        &self,
+        event: E,
+        context: &mut crate::events::EventContext<'_>,
+    ) -> crate::events::EventResult<()> {
+        use crate::contracts::events::Dispatcher as _;
+        let event = Arc::new(event);
+        if let Some(recording) = self.typed_fakes.matching::<E>() {
+            if let Some(transaction) = context.active_transaction() {
+                return crate::events::defer(transaction, async move {
+                    recording.record(event);
+                    Ok(())
+                });
+            }
+            return after_commit(async move {
+                recording.record(event);
+                Ok(())
+            }).await;
+        }
+        self.dispatch(event, context).await.map(drop)
+    }
+
     /// 注册类型化队列监听器，应用启动时注册以便独立 Worker 发现。
     pub fn listen_queued<L: QueuedListener>(&self) -> crate::events::EventResult<()> {
         let manager =

@@ -18,8 +18,10 @@ mod store;
 
 use std::{future::Future, pin::Pin};
 
+mod drivers;
 pub use crate::contracts::session::Write;
-pub use array_session_handler::ArraySessionHandler;
+pub use drivers::{Drivers, Identity, SessionStore};
+pub use array_session_handler::{ArraySessionHandler, MemoryStore};
 pub(crate) use blocking::{RouteBlock, SessionLock};
 pub use cache_based_session_handler::CacheBasedSessionHandler;
 pub use cookie_session_handler::CookieSessionHandler;

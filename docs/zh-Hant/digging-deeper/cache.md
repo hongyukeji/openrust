@@ -1,5 +1,52 @@
 # 快取
 
+透過 `registrar.cache().extend("custom", async |app, definition| { ... })` 註冊儲存工廠。用 `definition.name()` 讀取儲存名稱，使用 `definition.settings::<Settings>()?` 解析設定。首次非同步操作時初始化儲存，失敗後下次操作會重試。
+
+首次存取就需要標籤時，使用 `Cache::tags_async(&["orders"]).await?`。`cache:clear --tags` 也會等待驅動程式就緒。鎖的重試間隔可在首次阻塞等待前設定。
+
+應用程式在服務提供者和啟動回呼執行後檢查所有快取驅動程式和容錯移轉鏈。未註冊的驅動程式、空的容錯移轉清單、未定義的目標或循環參照會回傳 `StartupError::Cache`。自訂驅動程式名稱忽略 ASCII 大小寫，儲存區名稱仍區分大小寫。
+
+## 型別化快取值 {#typed-cache-values}
+
+用 `cache::store("redis")?` 選擇具名儲存區，用 `cache::memo()?` 在目前作用域內重用讀取結果。快取值無法解碼時，`get` 和 `pull` 回傳錯誤，`pull` 保留原值。`remember` 將解碼失敗視為未命中，只在回呼成功後寫入新值。
+
+```rust
+use openrust::{cache, time::ToSpan};
+
+cache::put("reports:count", 42_u64, 5.minutes()).await?;
+let count = cache::get::<u64>("reports:count").await?;
+let counts = cache::many::<u64>(["reports:count", "reports:missing"]).await?;
+let hits = cache::increment_or_add("reports:hits", 1, 5.minutes()).await?;
+```
+
+記憶體、資料庫和 Redis 儲存區支援毫秒級有效期限，適用於型別化的 `put`、`put_many`、`add`、`remember`、`touch`、`increment_or_add` 新建的計數器以及 `flexible` 的兩個時限。
+
+寫入資料庫快取或嘗試取得鎖時，框架會檢查是否需要背景清理。`DB_CACHE_PRUNE_EVERY` 以秒為單位，預設 `3600`。共用快取表和鎖表的程序透過租約協調清理。設為 `0` 可停用自動清理，仍可手動執行 `cache:prune`。
+
+使用 Artisan 的 `cache:prune database` 或呼叫 `cache::store("database")?.prune().await?` 清理過期快取和鎖。命令省略儲存區名稱時使用預設儲存區。記憶體和資料庫儲存區即使沒有過期記錄也回傳 `true`。Redis 自行處理過期，回傳 `false`。
+
+`cache::lock` 回傳 `TypedLock`。鎖被佔用時，`get` 跳過回呼並回傳 `None`。`block(...).get(...)` 等待取得鎖，在回呼結束後釋放。等待逾時回傳 `cache::LockTimeout`（HTTP 423）。直接呼叫 `block(...).await?` 後須自行釋放。用持有者權杖呼叫 `restore_lock` 還原鎖後，可用 `refresh_for` 指定續租時間。
+
+鎖回呼在根交易提交期間被取消時，框架會等提交和提交後回呼結束再釋放鎖。等待不會自動續租，設定租期時要計入回呼和提交所需時間。
+
+```rust
+let lock = cache::lock("reports:refresh", 30.seconds())?;
+lock.block(2.seconds()).get(|| async {
+    cache::forget("reports:total").await?;
+    Ok(())
+}).await?;
+```
+
+`cache::flexible` 在新鮮期內直接回傳快取。超過新鮮期但尚未過期時，先回傳快取並安排背景更新。兩個時限都從上次寫入算起。快取過期後，呼叫端等待回呼計算結果。原有 `Cache::flexible` 門面仍在應用程式終止階段更新。
+
+```rust
+let total = cache::flexible("reports:total", 5.seconds(), 30.seconds(), || async {
+    Ok(cache::get::<u64>("reports:count").await?.unwrap_or_default())
+}).await?;
+```
+
+鍵不存在時，`increment` 和 `decrement` 回傳 `None`。`increment_or_add` 只在建立時設定有效期限。有效期限為零且鍵不存在時，回傳傳入的增量，不建立鍵。
+
 ## 設定
 
 在 `config/cache.rs` 透過 `CACHE_STORE` 選擇預設儲存。`array` 使用應用程式記憶體，`file` 使用本機處理程序可共用的目錄，`database` 使用共用的 PostgreSQL、MySQL 或 SQLite 資料庫。
@@ -16,7 +63,7 @@ cargo build
 ./artisan migrate
 ```
 
-資料庫 `expiration` 欄位儲存 Unix 秒數。永久紀錄採用十年有效期，與框架DatabaseStore 一致。亞秒有效期與鎖租約向上取整至下一秒；需要更細到期精度時使用 Redis。
+`cache` 和 `cache_locks` 的 `expiration` 欄位使用 `BIGINT` 儲存 Unix 毫秒，永久紀錄保留十年。升級前停止舊程序，等待使用中的租約結束，清理可捨棄的舊秒級紀錄。自訂表的整數欄位須擴為 `BIGINT`。不要讓仍使用秒的程序共用這些表。
 
 ## Memcached {#memcached}
 

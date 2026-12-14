@@ -4,7 +4,129 @@
 
 ## 主线接手点
 
-LR-02 已验嵌套密码确认的旧输入脱敏。继续核对 JSON 解析失败时的确认对象。 [确认验收](audits/00-02/lr-02-validation.md#嵌套密码确认脱敏)
+LR-02 新增 Request::authenticated 及请求守卫身份消费者，含 ignore_user() 的标识和主键列选择，尚未编译和验收。 [开发记录](audits/00-02/lr-02-authentication.md#请求守卫与无类型身份)
+
+LR-01／04 可选 opentelemetry 已补客户端 DNS、TLS、连接拒绝、延迟 JSON 解码及 Resend、Telnyx 失败摘要；未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／04 已接入可选 opentelemetry 提供器、OTLP HTTP 自动导出、框架事件字段筛选、HTTP 及队列追踪传播、SQL 脱敏和数据库、HTTP、Redis、缓存、队列、命令及调度失败摘要；未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／04 日志文件和标准流按输出独立排队，默认通道切换与缓存清除触发过滤规则刷新；未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／02 Registrar::routing 和 middleware 已接入，HTTP 内核改在应用启动后读取最终中间件。未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／03 增加 db::Migrations 与 Registrar::migrations，Builder 和扩展共用迁移组重名检查。未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／04 Registrar::events 接入应用分发器，with_events 前移至 Provider 注册后、boot 前。未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／04 Registrar::cache 已接入异步工厂、命名配置、读写和锁操作。新增 tags_async 并用于 cache:clear，支持预设重试间隔。未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／02 已公开 MemoryStore，memory 和 array 共用底层记录及应用时钟，保留各自的注销筛选方式。未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／02 Registrar::sessions 已接入异步工厂、SessionStore 和请求身份。未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／04 Registrar::mail 已接入异步传输工厂、命名配置及首次发送初始化。未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01 手写 Clap 命令和结构体宏共用 console::Command，动态派发接口改为 ArtisanCommand。已迁移仓内导入与模板，未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01 命令定义程序名已按派发作用域和容器区分，结构体宏接入 CommandResult。未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01 console::commands() 已接入应用作用域、缓存及自定义 Artisan，未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01 with_commands 已改为注册阶段双参数回调，旧单参数 Artisan 注册迁到 with_artisan_commands。骨架和仓内调用已迁移，未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01 Commands::add 与结构体命令宏已接入，保留动态 Command 接口；双参数 with_commands 迁移待处理。未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01 增加 Registrar::commands 和 Commands::discover，应用启动与 Artisan 共用静态声明。动态回调仍在 Artisan 初始化时检查，类型化注册待补。未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01 Artisan 已调整命令发现顺序、同 crate 重名诊断和缓存前 Clap 定义检查，路由宏与框架须一起构建。未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01 公开 Ticks::validate，Artisan 注册时递归检查保留参数，迁移、填充和密钥生成继承全局 -n。未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／02／04 启动检查短信默认配置、队列与 bcrypt 轮数，骨架优先读取 SMS_SENDER。未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／04 广播启动校验和普通、类型化事件的入队默认值已接入，未编译和验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／04 邮件启动校验、邮件入队默认值与 Pennant 多组迁移识别已开发，未编译和验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／02／04 缓存故障转移和会话驱动已接入启动校验，新增 memory 会话驱动名，未编译和验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／04 搜索与工作流驱动校验移至 booted 回调后，已接入 Search、Workflow 和 Queue 启动错误，未编译和验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01 显式环境及数据库刷新预检、队列驱动启动错误分类已开发，未编译和验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-01／03 应用迁移多组注册和 try_create 重名检查已开发，异步 boot 仍独立，尚未编译和验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+LR-02／WH-01 Webhook 控制器已调整原始方法和请求头、URL 超限处理，未编译和验收。 [开发记录](audits/webhooks/receiver.md)
+
+LR-02／CM-03P 阿里云回调已接入严格 UTF-8 表单解析和唯一 Content-Type 校验，尚未编译和验收。 [开发记录](audits/content-moderation/README.md#aliyun-video-callback)
+
+LR-03 搜索同步队列已接入实际连接解析、提交后替身记录和防抖派发失败恢复，尚未编译和验收。 [开发记录](audits/06-04/lr-04-workflows.md)
+
+LR-03／04 搜索自动同步已接入模型类型化事件，普通保存及计数器写入补齐更新快照，未编译和验收。 [开发记录](audits/06-04/lr-04-workflows.md)
+
+LR-03／04 声明式模型创建、更新、删除共用事务派发入口，已接入类型化替身、显式事务提交回调及创建、更新队列恢复，尚未编译和验收。 [开发记录](audits/06-04/lr-04-workflows.md)
+
+LR-04 队列监听器已接入事件级 at_dispatch，事务中 should_queue 调用时机变化待验收。 [开发记录](audits/06-04/lr-04-workflows.md)
+
+LR-04 显式存储挂载已按应用路由优先、最长前缀及严格过期时间调整，未编译和验收。 [开发记录](audits/06-04/lr-04-storage.md)
+
+LR-04 ManagedCloudDisk 已接入托管桶和临时盘，旧配置缓存需重建，尚未编译和验收。 [开发记录](audits/06-04/lr-04-storage.md)
+
+LR-04 storage::fake、FakeDisk 断言与共享磁盘替换已开发，未编译和验收。 [开发记录](audits/06-04/lr-04-storage.md)
+
+LR-04 读穿盘已接入具名盘、临时盘与 HTTP 范围读取，自定义驱动已接入流元数据与非 Seek 分段读取，尚未编译和验收。 [开发记录](audits/06-04/lr-04-storage.md)
+
+LR-04 默认存储挂载与绝对签名已接入，旧链接需重发，尚未编译验收。 [开发记录](audits/06-04/lr-04-storage.md)
+
+LR-04 具名本地盘显式挂载与操作签名已接入，未编译和验收。 [开发记录](audits/06-04/lr-04-storage.md)
+
+LR-04 Filesystems 配置与托管桶合并已写入骨架，尚未编译和验收。 [开发记录](audits/06-04/lr-04-storage.md)
+
+LR-04 storage::manager、build 和本地盘、S3 类型化配置已接入，未编译和验收。 [开发记录](audits/06-04/lr-04-storage.md)
+
+LR-04 storage 默认盘、具名盘、限量读取、JSON、路径错误、本地增量列举、S3 分页目录操作、文件流、元数据、跨盘复制移动、上传、签名 URL、HTTP 文件响应和原生范围读取已接入，未编译和验收。 [开发记录](audits/06-04/lr-04-storage.md)
+
+LR-04 数据库缓存和锁的 expiration 已改用 BIGINT Unix 毫秒，读写、续租及清理同步调整，未验收。旧秒级进程不得混用同一组表。
+
+LR-04 类型化缓存读写、remember、原子计数器、flexible 后台刷新、锁、cache:prune 和数据库自动清理已接入。锁回调取消时等待根事务提交和提交后回调结束，未编译和验收。 [开发记录](audits/06-04/lr-04-cache-native.md)
+
+LR-04 Queue 总入口、SQS 和 Cloud 类型化配置已写入工作区，尚未编译和验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+
+LR-04 新增数据库、Redis、批次和失败任务类型化配置，骨架接入失败任务专用连接和表名，尚未编译和验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+
+LR-04 队列异步工厂已接入 Registrar::queue，完整应用在启动回调后检查未注册驱动。Worker、队列和 Horizon 清空命令已使用 connection_async，未编译和验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+
+LR-04 自定义队列驱动支持类型化设置和大小写无关的驱动名，未编译和验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+
+LR-04 类型化任务共用 after_commit，调度器接入 dispatch_borrowed，未编译和验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+
+LR-04 队列服务启动时检查默认连接、表名和任务及回调重名，尚未编译和验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+
+LR-04 补充 PendingDispatch::deduplication_id 和 queue::JobTimedOut，批次回调及嵌套续跑记录已保存超时时限，未编译和验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+
+LR-04 queue::bulk 已接入独立任务派发与驱动分组，尚未编译和验收。 [开发记录](audits/06-04/lr-04-queue-bulk.md)
+
+LR-04 队列状态计数及过期租约分类已写入工作区，未编译和验收。 [开发记录](audits/06-04/lr-04-queue-sizes.md)
+
+LR-03 Redis 类型化连接、命令、事务、订阅和脚本缓存已写入工作区。模块级 ttl 返回枚举，Facade 仍返回整数，未编译和验收。 [开发记录](audits/02-04/README.md#lr-03-redis-命名连接)
+
+LR-03 类型化搜索配置已接入应用加载和队列派发，补充亚秒等待时间和导入批次去重，尚未编译和验收。 [开发记录](audits/02-04/README.md#lr-03-类型化搜索配置)
+
+LR-02／LR-03 新增 PreventStaleDatabaseReads，尚未编译和验收。 [开发记录](audits/00-02/lr-02-http-testing.md#跨请求写后读取)
+
+LR-02 新增 try_trust_proxies 和 InvalidProxy，非可信来源转发头在请求入口移除，尚未编译和验收。 [开发记录](audits/00-02/lr-02-http-testing.md#动态可信代理)
+
+LR-02 新增 TrustHosts 字面名单与全局栈编辑，尚未编译和验收。 [开发记录](audits/00-02/lr-02-http-testing.md#可信主机名单)
+
+LR-02 新增默认安全响应头，尚未编译和验收。 [开发记录](audits/00-02/lr-02-http-testing.md#默认安全响应头)
+
+LR-02 新增 rate_limit 和多周期 Throttle，已接入带有效期的缓存 CAS，尚未编译和验收。 [开发记录](audits/00-02/lr-02-http-testing.md#逐次恢复限流)
+
+LR-02 视图资源函数、调试事件流和热开发脚本已接入，尚未编译和验收。 [开发记录](audits/00-02/lr-02-http-testing.md#开发服务重启通知)
+
+LR-02 具名表单错误已接入请求元数据、直接视图及重定向，尚未编译和验收。 [开发记录](audits/00-02/lr-02-validation.md#集合键规则与确认诊断)
+
+LR-02 已验嵌套密码确认的旧输入脱敏。JSON 诊断和集合键规则已修改，未验收。按用户最新顺序优先开发缺失及未完成功能，最后集中测试与验收。 [开发记录](audits/00-02/lr-02-validation.md#集合键规则与确认诊断)
 
 2026-12-14，声明式用户显式改密的时间戳、模型事件和并发校验已通过三库。接续自定义钩子、版本竞争与邮箱验证写入。 [改密复验](audits/00-02/lr-02-authentication.md#显式改密的条件模型更新)
 

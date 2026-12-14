@@ -1,5 +1,5 @@
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::debug::SharedException,
     foundation::{Application, configuration::ReportDecision},
     support::{
@@ -45,7 +45,7 @@ async fn report_helper_continues_artisan_and_uses_its_application_handler() {
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
     let code = Application::configure(root.path().into())
-        .with_commands(commands)
+        .with_artisan_commands(commands)
         .with_exceptions(move |exceptions| {
             exceptions.report::<std::io::Error>(move |_| {
                 observed.fetch_add(1, Ordering::SeqCst);

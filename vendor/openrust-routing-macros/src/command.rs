@@ -29,8 +29,101 @@ impl Parse for Options {
     }
 }
 
-pub(crate) fn expand(args: TokenStream, mut function: ItemFn) -> Result<TokenStream> {
+pub(crate) fn expand(args: TokenStream, item: syn::Item) -> Result<TokenStream> {
     let options: Options = syn::parse2(args)?;
+    match item {
+        syn::Item::Fn(function) => expand_function(options, function),
+        syn::Item::Impl(block) => expand_impl(options, block),
+        _ => Err(Error::new_spanned(item, "命令宏需要异步函数或结构体的 impl 块")),
+    }
+}
+
+fn expand_impl(options: Options, block: syn::ItemImpl) -> Result<TokenStream> {
+    if block.trait_.is_some() || !block.generics.params.is_empty() {
+        return Err(Error::new_spanned(&block, "命令需要非泛型的固有 impl 块"));
+    }
+    if let Some(name) = options.name {
+        return Err(Error::new_spanned(name, "请在结构体上用 Clap 声明命令名称"));
+    }
+    let mut long_running = false;
+    let mut ticks = false;
+    for attr in options.attributes {
+        match attr {
+            Meta::Path(path) if path.is_ident("long_running") => long_running = true,
+            Meta::Path(path) if path.is_ident("with_ticks") => ticks = true,
+            _ => return Err(Error::new_spanned(attr, "命令 impl 仅支持 long_running 和 with_ticks")),
+        }
+    }
+    let handler = block.items.iter().find_map(|item| match item {
+        syn::ImplItem::Fn(method) if method.sig.ident == "handle" => Some(method),
+        _ => None,
+    }).ok_or_else(|| Error::new_spanned(&block.self_ty, "命令必须提供 async fn handle(self)"))?;
+    let sig = &handler.sig;
+    if sig.asyncness.is_none()
+        || sig.unsafety.is_some()
+        || sig.abi.is_some()
+        || !sig.generics.params.is_empty()
+        || !matches!(sig.receiver(), Some(receiver) if receiver.reference.is_none() && receiver.colon_token.is_none())
+    {
+        return Err(Error::new_spanned(sig, "命令需要非泛型的安全异步方法 handle(self, ...)"));
+    }
+    let mut console = false;
+    let mut setup = Vec::new();
+    let mut arguments = Vec::new();
+    for (index, arg) in sig.inputs.iter().skip(1).enumerate() {
+        let FnArg::Typed(arg) = arg else {
+            return Err(Error::new_spanned(arg, "self 必须是首个参数"));
+        };
+        let ty = arg.ty.as_ref();
+        let binding = quote::format_ident!("command_argument_{index}");
+        let value = match ty {
+            Type::Reference(reference) => match type_name(&reference.elem).as_deref() {
+                Some("Application") if reference.mutability.is_none() => quote!(&app),
+                Some("Console" | "CommandIo") if reference.mutability.is_some() && !console => {
+                    console = true;
+                    quote!(__console)
+                }
+                _ => return Err(Error::new_spanned(ty, "命令只支持借用 &Application 或一个 &mut Console")),
+            },
+            _ => {
+                setup.push(quote! {
+                    let #binding = <#ty as ::openrust::container::__ServiceDependency>::resolve(
+                        ::openrust::contracts::foundation::Application::container(&app)
+                    ).await.map_err(::openrust::console::ConsoleError::from_source)?;
+                });
+                quote!(#binding)
+            }
+        };
+        arguments.push(value);
+    }
+    let ty = &block.self_ty;
+    let cfg = handler.attrs.iter().filter(|attr| attr.path().is_ident("cfg"));
+    let long_running = long_running || ticks;
+    let application = (sig.inputs.len() > 1 + usize::from(console)).then(|| quote! {
+        let app = ::openrust::foundation::console::__command_application()?;
+    });
+    Ok(quote! {
+        #block
+
+        #(#cfg)*
+        impl ::openrust::console::Command for #ty {
+            const LONG_RUNNING: bool = #long_running;
+            const TICKS: bool = #ticks;
+
+            async fn handle(
+                self,
+                __console: &mut ::openrust::console::Console<'_>,
+            ) -> ::openrust::Result<u8> {
+                #application
+                #(#setup)*
+                let result = <#ty>::handle(self, #(#arguments),*).await;
+                ::openrust::console::CommandResult::into_result(result)
+            }
+        }
+    })
+}
+
+fn expand_function(options: Options, mut function: ItemFn) -> Result<TokenStream> {
     let signature = &mut function.sig;
     if signature.asyncness.is_none()
         || signature.unsafety.is_some()
@@ -178,7 +271,7 @@ pub(crate) fn expand(args: TokenStream, mut function: ItemFn) -> Result<TokenStr
 
             struct DiscoveredCommand(::openrust::console::CommandDefinition);
 
-            impl ::openrust::console::Command for DiscoveredCommand {
+            impl ::openrust::console::ArtisanCommand for DiscoveredCommand {
                 fn definition(&self) -> &::openrust::console::CommandDefinition {
                     &self.0
                 }
@@ -202,11 +295,11 @@ pub(crate) fn expand(args: TokenStream, mut function: ItemFn) -> Result<TokenStr
                 ::openrust::console::__CommandRegistration {
                     crate_name: ::core::env!("CARGO_CRATE_NAME"),
                     name: || ::std::any::type_name_of_val(&#name),
-                    register: |artisan| {
+                    build: || {
                         let definition = ::openrust::console::CommandDefinition::new(
                             <CommandArguments as clap::CommandFactory>::command()
                         ) #long_running #ticks;
-                        artisan.add_command(Box::new(DiscoveredCommand(definition)))
+                        Box::new(DiscoveredCommand(definition))
                     },
                 }
             }

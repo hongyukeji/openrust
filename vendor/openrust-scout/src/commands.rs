@@ -1,6 +1,6 @@
 use clap::{Arg, ArgAction, Command as Syntax, builder::NonEmptyStringValueParser};
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     foundation::Application,
     support::facades::Artisan,
 };

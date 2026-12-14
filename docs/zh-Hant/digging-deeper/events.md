@@ -1,5 +1,7 @@
 # 事件
 
+擴充套件可以透過 `registrar.events().listen(listener)` 註冊監聽器，也可以用 `registrar.events().discover(env!("CARGO_CRATE_NAME"))` 只探索監聽器。完整的 crate 探索與此入口共用應用程式內的去重記錄。`with_events` 回呼在 Provider 啟動前執行，監聽器可以接收 `boot` 中派發的事件。
+
 啟用 `inertia` feature 後，在手動實作 `broadcast::Broadcast` 時可實作 `broadcast_props()`，回傳以屬性名稱（如 `account.status`）為鍵的 JSON 物件，以攜帶 Inertia 即時屬性。即時廣播與佇列廣播使用相同的即時屬性酬載。
 
 使用 `broadcast::event(value).to_others().await?` 排除發起請求的連線。目前請求的 `X-Socket-ID` 必須由點號分隔的兩組數字組成。請求外可使用 `.except_socket("123.456")`。使用 `.via(...)` 指定廣播連線，使用 `.on_connection(...)` 和 `.on_queue(...)` 指定投遞任務的佇列連線和名稱。未指定佇列選項時，優先使用已設定的 `broadcasting.queue_connection` 和 `broadcasting.queue`。
@@ -26,6 +28,12 @@ broadcast::private("exports.42")
 使用 `#[derive(openrust::event::Event)]` 宣告型別化事件，透過 `.dispatch().await?` 派發事件值。事件型別上的 `#[event(at_dispatch)]` 使同步監聽器在派發時執行。使用 `#[event::listener]` 或 `#[event::listener(at_dispatch)]` 宣告非同步監聽函式。應用程式事件服務啟動時探索 `app` crate 內的監聽器。其他 crate 可透過應用程式 Dispatcher 的 `event::Dispatcher::discover("crate_name")` 入口註冊。每個應用程式僅探索同一 crate 一次。
 
 使用 `#[event::listener(queued, queue = "people", tries = 2)]` 宣告非同步函式或固有 `impl` 形式的佇列監聽器。事件型別須實作 `Queueable`。佇列監聽函式接收 `Event<T>`、選用的注入服務或設定區段和 `&Attempt`。`impl` 形式宣告 `async fn handle`，可自訂 `should_queue`、`failed`、`middleware` 和需設定 `debounce_for` 的 `debounce_id`。使用 `connection` 和 `delay` 設定派發選項。巨集獨立於事件探索註冊對應的佇列 Worker 處理器。
+
+使用具體模型型別監聽 `openrust::model::{Created, Updated, Deleted}`，例如 `Event<Created<User>>`。建立和更新事件的佇列監聽器依主鍵重新讀取模型。更新事件入列時僅保留變更欄名，不儲存欄位值。刪除事件使用同步監聽器，需要背景處理時請另行派發攜帶所需值的工作。`model::without_events(future).await` 僅在目前工作內暫停模型事件，寫入鉤子仍會執行。
+
+將 `event::fake()` 回傳的替身保留到交易提交後。即使未註冊監聽器，替身也會記錄符合條件的模型事件。交易中的事件僅在最外層提交後記錄，回滾會捨棄待記錄的事件。
+
+使用 `event::dispatch` 時，在事件型別上標註 `#[event(at_dispatch)]` 會讓佇列監聽器立即執行 `should_queue`，即使目前處於交易中。佇列連線仍可將實際入列延至提交後。未標註時，檢查會等待交易提交，回滾時略過。`dispatch_background` 一律等待交易提交。
 
 ## 產生事件與監聽器 {#generating-events-and-listeners}
 

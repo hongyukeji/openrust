@@ -1536,6 +1536,11 @@ impl Validator {
                 None
             }
             (Kind::Scalar(rule), Some(value)) => {
+                let value = if matches!(rule.name(), "allowed_keys" | "required_keys") {
+                    self.data.submitted_value(attribute)?.unwrap_or(value)
+                } else {
+                    value
+                };
                 return Ok(if rule.passes(value)? {
                     Vec::new()
                 } else {
@@ -1558,7 +1563,7 @@ impl Validator {
                                 .replacements
                                 .extend(message_cases("values", &values, ", "));
                         }
-                        if rule.name() == "array_keys" {
+                        if matches!(rule.name(), "allowed_keys" | "array_keys") {
                             let keys: Vec<_> = match value {
                                 Value::Object(items) => items.keys().cloned().collect(),
                                 Value::Array(items) => {
@@ -2739,8 +2744,8 @@ pub(super) fn fallback(rule: &str) -> &str {
             "The :attribute field must only contain letters, numbers, dashes, and underscores."
         }
         "alpha_num" => "The :attribute field must only contain letters and numbers.",
-        "array_keys" => "The :attribute field must only contain the following keys: :values.",
-        "required_array_keys" => "The :attribute field must contain entries for: :values.",
+        "allowed_keys" | "array_keys" => "The :attribute field must only contain the following keys: :values.",
+        "required_keys" | "required_array_keys" => "The :attribute field must contain entries for: :values.",
         "in_array_keys" => {
             "The :attribute field must contain at least one of the following keys: :values."
         }

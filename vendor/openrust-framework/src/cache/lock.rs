@@ -11,7 +11,7 @@ use crate::{contracts::cache::Lock as LockContract, time::ExactDuration};
 
 use super::{
     CacheError, CacheFuture, CacheResult, Value, backend,
-    engine::{Change, Engine, Record, expires, now},
+    engine::{Change, Engine, Record, expires},
 };
 
 /// 将锁门面的租期转换为后端使用的可选精确时长。
@@ -113,20 +113,28 @@ impl dyn LockContract {
 }
 
 pub(super) async fn run_locked<T, F>(
-    lock: ScopedLock,
+    mut lock: ScopedLock,
     callback: impl FnOnce() -> F,
 ) -> CacheResult<T>
 where
     F: Future<Output = CacheResult<T>>,
 {
-    let result = callback().await;
+    let result = lock.track(async move { callback().await }).await;
     lock.release().await?;
     result
 }
 
 pub(crate) async fn acquire_scoped(
+    lock: Box<dyn LockContract>,
+    wait: Option<Duration>,
+) -> CacheResult<Option<ScopedLock>> {
+    acquire_guard(lock, wait, false).await
+}
+
+pub(super) async fn acquire_guard(
     mut lock: Box<dyn LockContract>,
     wait: Option<Duration>,
+    exclusive: bool,
 ) -> CacheResult<Option<ScopedLock>> {
     let runtime = Handle::try_current().ok();
     let release_runtime = runtime.clone();
@@ -136,12 +144,14 @@ pub(crate) async fn acquire_scoped(
                 lock.block(wait).await?;
                 true
             }
+            None if exclusive => lock.acquire_exclusive().await?,
             None => lock.get().await?,
         };
         if acquired {
             Ok(Some(ScopedLock {
                 lock: Some(lock),
                 runtime: release_runtime,
+                commits: None,
             }))
         } else {
             Ok(None)
@@ -188,10 +198,20 @@ impl Drop for PendingAcquisition {
 pub(crate) struct ScopedLock {
     lock: Option<Box<dyn LockContract>>,
     runtime: Option<Handle>,
+    commits: Option<crate::database::commit_scope::PendingCommits>,
 }
 
 impl ScopedLock {
+    pub(super) async fn track<F: Future>(&mut self, work: F) -> F::Output {
+        let (commits, work) = crate::database::commit_scope::PendingCommits::track(work);
+        self.commits = Some(commits);
+        work.await
+    }
+
     pub(crate) async fn release(mut self) -> CacheResult<()> {
+        if let Some(commits) = &mut self.commits {
+            commits.finished().await;
+        }
         let result = self.lock.as_mut().expect("acquired lock").release().await;
         self.lock = None;
         result.map(|_| ())
@@ -203,7 +223,11 @@ impl Drop for ScopedLock {
         if let Some(mut lock) = self.lock.take()
             && let Some(runtime) = &self.runtime
         {
+            let commits = self.commits.take();
             runtime.spawn(async move {
+                if let Some(mut commits) = commits {
+                    commits.finished().await;
+                }
                 let _ = lock.release().await;
             });
         }
@@ -214,6 +238,7 @@ pub(super) const DEFAULT_RETRY_INTERVAL: Duration = Duration::from_millis(250);
 
 /// Coordinates acquisition and ownership for an atomic cache lock.
 pub struct Lock {
+    pub(super) pruner: Option<std::sync::Arc<super::database_store::Pruner>>,
     engine: Engine,
     key: String,
     owner: String,
@@ -232,6 +257,7 @@ impl Lock {
     ) -> CacheResult<Self> {
         let owner = lock_owner(owner)?;
         Ok(Self {
+            pruner: None,
             engine,
             key,
             owner,
@@ -245,26 +271,37 @@ impl Lock {
         let lease = lease.or(self.lease).filter(|lease| !lease.is_zero());
         lease.or_else(|| self.database.then_some(Duration::from_secs(86_400)))
     }
-}
 
-impl LockContract for Lock {
-    fn get(&mut self) -> CacheFuture<'_, CacheResult<bool>> {
+    fn take_lock(&mut self, reentrant: bool) -> CacheFuture<'_, CacheResult<bool>> {
+        if let Some(pruner) = &self.pruner {
+            pruner.schedule();
+        }
         let lease = self.effective_lease(None);
         let owner = self.owner.clone();
-        let database = self.database;
         Box::pin(self.engine.change(self.key.clone(), move |entry| {
-            if entry.is_some_and(|entry| !database || entry.value.as_str() != Some(owner.as_str()))
+            if entry.is_some_and(|entry| !reentrant || entry.value.as_str() != Some(owner.as_str()))
             {
                 return Ok((Change::Keep, false));
             }
             Ok((
                 Change::Write(Record {
                     value: Value::from(owner.as_str()),
-                    expires: lock_expiration(lease, database)?,
+                    expires: expires(lease)?,
                 }),
                 true,
             ))
         }))
+    }
+
+}
+
+impl LockContract for Lock {
+    fn get(&mut self) -> CacheFuture<'_, CacheResult<bool>> {
+        self.take_lock(self.database)
+    }
+
+    fn acquire_exclusive(&mut self) -> CacheFuture<'_, CacheResult<bool>> {
+        self.take_lock(false)
     }
 
     fn block(&mut self, wait: Duration) -> CacheFuture<'_, CacheResult<()>> {
@@ -286,12 +323,11 @@ impl LockContract for Lock {
     fn refresh(&mut self, lease: Option<Duration>) -> CacheFuture<'_, CacheResult<bool>> {
         let owner = self.owner.clone();
         let lease = self.effective_lease(lease);
-        let database = self.database;
         Box::pin(self.engine.change(self.key.clone(), move |entry| {
             if let Some(mut entry) = entry
                 && entry.value.as_str() == Some(owner.as_str())
             {
-                entry.expires = lock_expiration(lease, database)?;
+                entry.expires = expires(lease)?;
                 return Ok((Change::Write(entry), true));
             }
             Ok((Change::Keep, false))
@@ -372,19 +408,4 @@ pub(super) async fn block_lock(
             return Err(CacheError::LockTimeout);
         }
     }
-}
-
-fn lock_expiration(lease: Option<Duration>, database: bool) -> CacheResult<i64> {
-    // 数据库整秒锁按当前Unix秒加租期，不能被通用亚秒向上取整额外延长一秒。
-    // 显式亚秒租期仍沿用数据库边界的既定保护策略。
-    if database
-        && let Some(lease) = lease
-        && lease.subsec_nanos() == 0
-    {
-        let millis = i64::try_from(lease.as_millis()).map_err(|_| CacheError::InvalidValue)?;
-        return (now()? / 1000 * 1000)
-            .checked_add(millis)
-            .ok_or(CacheError::InvalidValue);
-    }
-    expires(lease)
 }

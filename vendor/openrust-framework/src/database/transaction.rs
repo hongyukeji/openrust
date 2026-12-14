@@ -726,6 +726,7 @@ impl Transaction {
                     (transaction, result)
                 }),
             ));
+        let work = super::commit_scope::inherit(work);
         let task = match crate::task::CapturedScope::capture() {
             Some(scope) => tokio::spawn(scope.bind(work)),
             None => tokio::spawn(work),
@@ -1349,7 +1350,7 @@ impl Transaction {
             self.connection.get_driver_name(),
             sql,
         )
-        .run(
+        .run_boxed(
             async {
                 let start = Instant::now();
                 let result = {

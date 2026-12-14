@@ -1,5 +1,6 @@
 //! Mail composition, mailer selection, and delivery.
 
+mod drivers;
 pub mod events;
 mod facade;
 mod inline_attachment;
@@ -19,6 +20,8 @@ pub mod transport;
 
 use std::{error::Error, future::Future, pin::Pin};
 
+pub use drivers::{Drivers, MailerDefinition};
+pub use transport::Transport;
 pub use facade::Mail;
 pub use mail_fake::{MailFake, RecordedMail};
 pub use mail_manager::MailManager;
@@ -44,6 +47,7 @@ fn render_span() -> tracing::Span {
         "mail",
         otel.name = "mail.render",
         otel.status_code = tracing::field::Empty,
+        error.type = tracing::field::Empty,
         sentry.name = "mail.render",
         sentry.op = "mail.render",
     )

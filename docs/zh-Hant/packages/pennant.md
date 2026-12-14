@@ -1,5 +1,7 @@
 # Pennant
 
+Pennant 會從所有應用遷移組尋找 `feature::table!()`，各組總共只能宣告一次。型別化儲存設定錯誤會在啟動時回傳 `StartupError::Features`。
+
 ## 安裝 {#installation}
 
 在應用 Cargo.toml 中啟用 `pennant` feature。透過 `./artisan` 執行時，將 `"pennant"` 加入 `[features].default` 並保留既有功能。套件探索自動載入 `PennantServiceProvider`，預設應用無需追加 Provider 註冊。

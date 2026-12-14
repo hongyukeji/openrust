@@ -1,5 +1,5 @@
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::debug::{Exception, ExceptionOwnershipError, SharedException},
     foundation::{Application, configuration::Routing},
     http::{Body, HttpError, HttpFuture, Request, Response, StatusCode},
@@ -51,7 +51,7 @@ impl Command for Fail {
 }
 async fn app() -> TestApp {
     let mut app = TestApp::create(|b| {
-        b.with_commands(|a| {
+        b.with_artisan_commands(|a| {
             a.add_command(Box::new(Fail(CommandDefinition::new(clap::Command::new(
                 "without:fail",
             )))))

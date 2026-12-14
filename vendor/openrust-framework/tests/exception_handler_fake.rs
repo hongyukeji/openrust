@@ -1,6 +1,6 @@
 use openrust::contracts::foundation::Application as _;
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::debug::{Exception, ExceptionHandler, SharedException},
     foundation::{Application, configuration::Routing},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
@@ -99,7 +99,7 @@ async fn app() -> TestApp {
             )]
             .into())
         })
-        .with_commands(|a| {
+        .with_artisan_commands(|a| {
             a.add_command(Box::new(Fail(CommandDefinition::new(clap::Command::new(
                 "fake:fail",
             )))))

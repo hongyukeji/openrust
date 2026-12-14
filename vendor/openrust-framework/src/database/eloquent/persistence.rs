@@ -1069,9 +1069,7 @@ async fn save_model<M: Model>(
         None => model.state().attributes.clone(),
     };
     model.__refresh_declared_columns();
-    let updated = update_before
-        .filter(|_| exists)
-        .and_then(|before| model.__update_snapshot().map(|after| (before, after)));
+    let updated = exists.then(|| update_snapshots(model, update_before)).flatten();
     let result = async {
         fire_with_transaction(
             model,
@@ -1371,9 +1369,26 @@ async fn change_counters_in_transaction<M: Model>(
     let state = model.state_mut();
     state.apply_attributes(persisted.clone());
     state.changes = state.get_dirty();
+    model.__refresh_declared_columns();
+    let updated = update_snapshots(&model, None);
     fire_with_transaction(&mut model, connection, Updated, false, Some(transaction)).await?;
+    if let Some((before, after)) = updated {
+        fire_declared_updated(before, after, connection, Some(transaction)).await?;
+    }
     model.state_mut().original.extend(persisted);
     Ok((model.state().clone(), affected))
+}
+
+// 普通 save 和计数器写入没有显式的更新前实例，按持久化原值还原快照。
+fn update_snapshots<M: Model>(model: &M, before: Option<M>) -> Option<(M, M)> {
+    let after = model.__update_snapshot()?;
+    let before = before.or_else(|| {
+        let mut original = model.__update_snapshot()?;
+        original.state_mut().apply_attributes(model.state().get_original().clone());
+        original.__refresh_declared_columns();
+        Some(original)
+    })?;
+    Some((before, after))
 }
 
 async fn refresh_saved_attributes<M: Model>(

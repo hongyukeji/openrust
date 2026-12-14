@@ -5,6 +5,7 @@ mod macros;
 pub use macros::ViteMacro;
 mod prefetch;
 mod provider;
+pub(crate) mod reload;
 mod render;
 pub use facade::ViteFacade;
 pub use provider::ViteServiceProvider;

@@ -2,7 +2,7 @@
 use openrust::{
     class_projection,
     console::{
-        Command as FrameworkCommand, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+        ArtisanCommand as FrameworkCommand, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
     },
     container::{
         AttributeParameter, AttributeValue, Bind, BindWhen, Callback, ClassAttribute,
@@ -595,7 +595,7 @@ fn create() -> Result<Application, Box<dyn Error + Send + Sync>> {
     Ok(Application::configure(env!("CARGO_MANIFEST_DIR").into())
         .with_config(|_, _| Ok(BTreeMap::new()))
         .with_providers(vec![Box::new(Provider)])
-        .with_commands(|artisan| {
+        .with_artisan_commands(|artisan| {
             artisan.add_command(Box::new(EnvironmentCommand(CommandDefinition::new(
                 clap::Command::new("environment:probe"),
             ))))?;

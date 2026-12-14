@@ -209,6 +209,7 @@ impl Request {
                 Precognition::abort(self)?;
                 self.extensions_mut()
                     .insert(ValidatedForm(form.into_owned()));
+                crate::http::request_context::refresh_page_form(self);
                 Ok(input)
             }
             Err(failure) => {

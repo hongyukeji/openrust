@@ -1,0 +1,33 @@
+# LR-04 文件存储
+
+骨架启用私有 /storage/private/local 和公开 /storage，显式 FILESYSTEM_PUBLIC_URL 继续使用原静态或 CDN 地址。显式挂载签发与验证切换为 Absolute，要求唯一 signature、expires、operation，旧 serve 仍相对签名。旧链接需重发。待实际 HTTP 核对 Host、协议、代理、子目录部署、重叠挂载、静态盘和应用路由优先级。
+
+显式本地 mount 接入路由注册、挂载校验、长前缀优先、子路径归属检查、公开下载和私有文件响应。上传和私有下载要求唯一 operation 与 expires，复用现有相对签名验证，旧 serve 保留。待核对上游 origin 签名、应用路由优先级、默认骨架切换和真实 HTTP 访问；未编译验收。
+
+对照 7837d40d8 docs/filesystem.md 与 storage/web.rs，显式挂载独立检查路由冲突，应用路由和方法错误优先，其后选最长挂载前缀，再进入 fallback。签名操作要求唯一且有效的 expires，到期当秒仍有效。待实际 HTTP 验收缓存开关、同形动态路由、跨方法 405、嵌套挂载、重复及空到期参数、冻结时钟到期前后与旧 serve 路由。
+
+对照 7837d40d8 的 http/storage.rs、storage/testing.rs、local.rs、web.rs，接入 storage::fake、StorageManager::fake、FakeDisk 和三种文件断言。尚未编译；待通过实际应用上传和挂载下载核对目录隔离、句柄生命周期、重复安装、解析后拒绝、读穿盘替换、无挂载地址及断言失败路径。
+
+自定义驱动的类型化读取复用 size、mime_type 和 last_modified，旧下载保留未知长度流。待用独立驱动验收可选元数据不支持、短流、Range 与权限错误。
+
+Filesystems 默认配置、from_env、add_disk、into_value 与 S3Disk::from_env 已开发。骨架保留 web、本地根覆盖、存储链接、临时地址，通过 MANAGED_CLOUD_DISK_CONFIG 合并托管 S3 兼容桶。build 与具名盘共用配置序列化。固定版 LaravelCloudDisk 按品牌规范对应 ManagedCloudDisk，新增 DiskConfig::ManagedCloud，穷举匹配需加入分支。托管桶从 s3 改用 managed_cloud，需重建配置缓存；不配置公开地址时拒绝 url。待验收环境覆盖、非法 JSON、缓存配置恢复、凭据传递、真实读写与签名。
+
+对照 7837d40d8 的 core/config/filesystems.rs、http/storage.rs、storage/disk.rs 与 web.rs，新增 ReadThroughDisk、Promotion 和 disk/build 解析。待实际消费者验证嵌套循环、主盘缺失与非缺失错误、三种回填策略、HTTP Range 完整回填、元数据与 URL 不回填、只列主盘、先删备用盘和跨盘移动目标保护。未编译、未验收。
+
+开发中，未编译和验收。固定版 7837d40d8 的 crates/http/src/storage.rs、storage/disk.rs、storage/error.rs 和 tests/storage.rs 为依据。新增 storage 模块复用 FilesystemAdapter，提供默认盘和具名盘、Contents、put、get、get_with_limit、json、exists、missing、NotFound 和 TooLarge。读取按实际字节数限制，默认 8 MiB。原 Storage 门面继续保留。
+
+新增 InvalidPath 与路径规范化、文件删除、目录创建/存在/删除、四种 EntryStream 列举入口。沿用本地 .storage-write- 暂存前缀和冒号限制。根目录仅允许列举。
+
+对照固定版 storage/bucket.rs 和 local.rs，本地目录通过有界通道返回条目，S3 分页读取对象和公共前缀，支持目录标记和按前缀递归删除。旧门面仍收集列表，自定义盘仍基于 Vec。待验收提前取消、超过一页、空标记、同名文件、相邻前缀、根路径隔离、部分删除失败和旧门面排序。
+
+已接入 ByteStream、ReadFile、Metadata、read_stream、write_stream、metadata、size、mime_type 和 last_modified。流元数据来自同一本地句柄或 S3 GET 响应，单独查询使用本地 metadata 或 S3 HEAD。写入复用暂存与分段上传，源流失败保留原错误。自定义盘缺少打开时的长度，read_stream 暂返回 UnsupportedOperation。
+
+对照 storage/disk.rs、local.rs 和 s3.rs，接入 copy、move_to 和跨盘保留路径或改名操作。同根本地移动优先 rename，S3 同区域同端点且不超过 5 GiB 时尝试服务端复制，AccessDenied 和 NotImplemented 回退流式传输。待验收别名和硬链接、区域与端点差异、目标写入失败、源删除失败及大对象传输。
+
+对照 storage/disk.rs 和 storage/web.rs 接入 put_file、put_file_as、url、temporary_url、temporary_upload_url 和 SignedRequest。复用已有上传读取、随机命名及本地和 S3 签名实现。待核对相对公开 URL 挂载检查、本地签名协议、过期与操作隔离、S3 PUT 签名请求头和路径编码。
+
+对照 storage/web.rs，新增 FileResponse、download 和 response，接入 HTTP 内核、Tower 和异常渲染的延迟文件解析，缓存头中间件跳过占位正文。待实测 HEAD、GET、404、206、416、If-Range、文件名与安全头。
+
+按 storage/local.rs、bucket.rs、s3.rs 接入同句柄 seek 和 S3 HEAD 后带 If-Match 的范围 GET，校验 Content-Range 和正文长度。待验证末尾范围、越界不发 GET、缺失 ETag、并发替换、服务忽略 Range、提前断流和完整下载回归。
+
+对照 crates/http/src/storage.rs 和 crates/core/src/config/filesystems.rs，已注册 StorageManager 单例，manager 返回 Inject，默认盘和具名盘共享 FilesystemManager，build 支持 LocalDisk、S3Disk 和 S3Credentials。按需本地盘暂拒绝 mount，不动态注册路由。待补 Filesystems 配置总入口、挂载与公开访问、ReadThrough、Cloud、自定义流元数据和 fake。待集中验收本地、S3、自定义盘、HTTP 和 Artisan、大小边界、路径、缺失、失败和并发替换。

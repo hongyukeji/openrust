@@ -152,6 +152,10 @@ fn envelope(&self) -> MailResult<Envelope> {
 
 ## 配置
 
+使用 `registrar.mail().extend("custom", async |app, definition| { ... })` 注册异步传输工厂，驱动名不区分大小写。通过 `definition.name()` 和 `definition.settings::<Settings>()?` 读取邮件器名称及其专属设置。首次发送时才执行工厂，初始化失败后下次发送会重试。
+
+用 `MAIL_QUEUE_CONNECTION` 和 `MAIL_QUEUE` 设置邮件入队的默认连接和队列。发送时可分别覆盖这两个值。传输未注册、队列连接不存在、组合邮件器列表为空或存在循环引用时，启动返回 `StartupError::Mail`。
+
 `config/mail.rs` 定义默认邮件器、命名邮件器和发件人。骨架默认使用 `log` 驱动，在 debug 级别写入 MIME 邮件。`array` 驱动可通过 `Mailer::sent` 检查当前应用的邮件。
 
 使用 SMTP 时设置 `MAIL_MAILER=smtp`，再配置 `MAIL_HOST`、`MAIL_PORT` 或 `MAIL_URL`。URL 覆盖其提供的连接字段。`smtps` 使用隐式 TLS。`smtp` 在服务器支持时使用 STARTTLS，配置凭据时必须成功升级 TLS。

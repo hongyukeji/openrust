@@ -1,5 +1,37 @@
 # Logging
 
+HTTP client spans distinguish DNS, TLS, refused connections and timeouts. A failed `response.json()` records `decode` without exporting the body. Failed Resend and Telnyx deliveries can report the provider's HTTP status without including the recipient or message.
+
+Failure spans use `error.type` for HTTP status codes, Redis error prefixes, command exit codes and categories such as `timeout`, `decode` and `signal`. Unclassified failures use `_OTHER` with a fixed description. This does not change the errors returned to callers.
+
+Database spans can include sanitized SQL in `db.query.text`. The framework removes comments, replaces string and numeric literals with `?`, and preserves placeholders. It omits query text for unsupported drivers or unclosed quotes and comments. Identifiers may still be visible. Database failure summaries use a driver code or `_OTHER`, not the driver's error message.
+
+With OpenTelemetry enabled, queue jobs capture the current W3C trace context at creation or, if missing, at dispatch. Each attempt runs in its own consumer span. Retries retain the parent stored in the payload. This does not overwrite the observability extension's `trace_context`.
+
+OpenTelemetry continues valid W3C trace context on incoming HTTP requests and injects context for each outgoing attempt. Health checks suppress tracing. Client spans omit URL credentials and fragments, replace query values with `REDACTED`, and omit URL attributes when URL redaction is enabled. Framework events export selected fields only, excluding raw errors, SQL and mail previews. Application events can include their original messages.
+
+With `opentelemetry` enabled and no explicit provider, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318` to export traces over HTTP to `/v1/traces`. A full `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` takes precedence. Set `OTEL_SDK_DISABLED=true` or `OTEL_TRACES_EXPORTER=none` to disable automatic export.
+
+Trace headers in `OTEL_EXPORTER_OTLP_TRACES_HEADERS` override matching `OTEL_EXPORTER_OTLP_HEADERS`. Protect the configuration cache because it includes these values. Set `OTEL_SERVICE_NAME` to override `service.name` in `OTEL_RESOURCE_ATTRIBUTES` and the application name. For 10% root sampling, use `OTEL_TRACES_SAMPLER=parentbased_traceidratio` and `OTEL_TRACES_SAMPLER_ARG=0.1`.
+
+With the optional `opentelemetry` feature, pass an SDK tracer provider to `builder.with_logging(|logging, _| { logging.tracer_provider(provider); })`. The last registered provider wins. The guard flushes pending spans on `flush()` and shuts the provider down on drop. Do not share this provider with an exporter that must outlive the application. Enabling the feature alone does not start an exporter.
+
+File and standard stream outputs start separate workers on demand. If one queue fills up, other outputs can still receive the event. After `set_default_driver`, subsequent events use the new channel's filters. When changing cached channel settings, call `forget_channel` for that channel and each stack that references it. New dynamic rules track spans created after the change.
+
+At startup, the framework selects independent filters for each output in the default stack. With `LOG_LEVEL=info`, set one output's `level` to `warn,[checkout]=debug` to receive DEBUG events inside checkout spans on that output alone.
+
+Tracing records are formatted in the caller and queued for background writes to files, rotating files and standard streams. Direct channel writes remain synchronous. A full queue returns a write error to the channel. Call `guard.flush()?` or `manager.flush()?` to wait for earlier writes and report background failures. The standard entry point drains after termination listeners run. Dropping the guard also flushes without triggering pending alert buffers.
+
+For tracing events, `LOG_LEVEL=info,[checkout{priority=true}]=debug` enables DEBUG inside an active `checkout` span with a boolean `priority` field set to true. Outputs using the same directive reuse the bridge's decision. Direct calls to a log channel use only the static level and target directives.
+
+After installing the subscriber, the framework forwards Rust `log` records to tracing with their original targets unless the host already owns the global logger.
+
+With a log manager, the standard entry point forwards tracing events to the default channel. The message becomes the log text; structured fields, the target and nested spans become context. Without custom layers, the standard entry point leaves an existing global subscriber in charge.
+
+Use `LOG_LEVEL=info,app=debug,sqlx=off` to enable DEBUG for app targets and silence SQLx. The default is DEBUG. The application rejects invalid directives when loading configuration. The bridge filters before forwarding; each stack output also applies its own threshold. Use `app=trace` to include TRACE records as DEBUG with `tracing.level=TRACE`. Custom layers control their own filters.
+
+Packages register tracing layers with `registrar.logging().layer(layer)`. Applications can append layers using `builder.with_logging(|logging, _config| { logging.layer(layer); })`. The standard entry point installs registered layers before providers boot. Embedded hosts can call `app.init_logging()?` after registration and keep the guard. An existing global subscriber causes `LoggingError::AlreadyInstalled`. These layers receive tracing events, not every message sent to a log channel.
+
 The Slack channel’s default username is the configured application name followed by ` Log`, such as `ExampleStore Log`. Set `LOG_SLACK_USERNAME` in `.env` to override it.
 
 ## Configuration

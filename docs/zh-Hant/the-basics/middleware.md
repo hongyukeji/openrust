@@ -1,5 +1,7 @@
 # 中介軟體
 
+擴充套件註冊時可透過 `registrar.middleware()` 設定中介軟體。應用程式的 `with_middleware` 回呼在套件設定之後執行。
+
 在 `bootstrap/app.rs` 的 `with_middleware` 閉包中設定全域中介軟體，使用 `append` 加到末端，或用 `prepend` 加到前端。用 `RouteGroup::middleware` 為路由群組設定中介軟體，用 `Route::middleware` 為單一路由設定中介軟體。
 
 全域中介軟體包覆路由比對流程，也能讀取 404 和 405 回應。符合路由後，先執行外層路由群組的中介軟體，再執行內層路由群組和單一路由的中介軟體。每一層都可以呼叫 `next.run(request).await` 繼續執行並讀取傳回的回應，也可以直接傳回回應，略過其餘中介軟體和路由處理器。
@@ -108,6 +110,10 @@ Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 ```
 
 ## 修改應用中介層堆疊 {#edit-application-middleware}
+
+用 `middleware.trust_only_hosts(["shop.example.com", "*.partner.test"])` 指定字面主機清單。比對忽略大小寫和連接埠。`*.partner.test` 只接受子網域，不包含 `partner.test` 本身。空清單拒絕所有主機。預設 `TrustHosts` 使用 `APP_URL` 的主機及其子網域。`local` 和 `testing` 環境略過主機檢查。正規表示式清單仍使用 `trust_hosts(patterns, subdomains)`。
+
+全域中介層 `openrust::http::middleware::SecurityHeaders` 在回應缺少對應標頭時補上 `X-Frame-Options: SAMEORIGIN` 和 `X-Content-Type-Options: nosniff`，包括錯誤回應。應用程式明確設定的 `X-Frame-Options: DENY` 等值優先。要僅在 Web 群組啟用，可用 `middleware.remove::<SecurityHeaders>().web(|web| { web.prepend(SecurityHeaders); });`。
 
 在 `with_middleware` 中呼叫 `MiddlewareConfig::remove::<M>()` 或 `replace(...)`，可修改全域、Web 和 API 堆疊中的相符項目。在 `web` 或 `api` 回呼中呼叫同名方法即可單獨修改一組。替換項目會插入每個堆疊的第一個相符位置，其餘相符項目會被移除。`contains` 和 `remove` 都可透過 Tower 層型別或 `Layer<L>` 比對。若要變更自訂命名群組的內容，請修改其註冊。
 

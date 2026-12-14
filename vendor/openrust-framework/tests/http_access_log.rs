@@ -193,7 +193,7 @@ async fn artisan_formats_elapsed_times_at_rounded_unit_boundaries() {
         (Duration::from_secs(86_460), "1d"),
     ];
     let mut app = TestApp::create(|builder| {
-        builder.with_commands(|artisan| {
+        builder.with_artisan_commands(|artisan| {
             artisan.command("test:elapsed", |output| {
                 for (duration, _) in CASES {
                     writeln!(output.stdout, "{}", elapsed(duration)).unwrap();

@@ -92,6 +92,7 @@ pub struct Connection {
     pub(super) model_container: std::sync::Weak<crate::container::Container>,
     pub(super) schema_defaults: Arc<std::sync::RwLock<super::schema::SchemaDefaults>>,
     pub(super) routing: Arc<ReadRouting>,
+    pub(super) track_modifications: bool,
     pub(super) query_duration: Arc<QueryDuration>,
     pub(super) query_role: Option<QueryRole>,
     pub(super) query_log: Arc<QueryLog>,
@@ -2124,7 +2125,16 @@ impl Connection {
         self.routing().records_modified.load(Ordering::Relaxed)
     }
 
+    /// 会话维护共用连接池和事务，但不应改变业务请求的读库选择。
+    pub(crate) fn without_modification_tracking(mut self) -> Self {
+        self.track_modifications = false;
+        self
+    }
+
     pub fn set_record_modification_state(&self, value: bool) {
+        if !self.track_modifications {
+            return;
+        }
         self.routing()
             .records_modified
             .store(value, Ordering::Relaxed);

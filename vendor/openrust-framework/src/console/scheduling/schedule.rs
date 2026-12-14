@@ -180,6 +180,7 @@ impl Schedule {
     }
 
     /// 每次运行时以新的任务 ID 派发类型化任务。
+    #[track_caller]
     pub fn job<J: Job>(&mut self, job: J) -> &mut CallbackEvent {
         let event = self.callback(Action::Job(
             ScheduledJob::typed(job),

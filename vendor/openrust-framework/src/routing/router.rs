@@ -345,7 +345,7 @@ impl Router {
             for uri in route.registration_paths() {
                 if let Some(shape) = route.registration_shape(uri) {
                     let (first_uri, first) = *shapes
-                        .entry((domain, shape))
+                        .entry((route.storage_mount, domain, shape))
                         .or_insert((uri, route.definition));
                     if first_uri != uri {
                         return Err(RoutingError::ConflictingRouteShape {
@@ -362,7 +362,7 @@ impl Router {
                     if (method == "HEAD" && route.implicit_head) || !methods.insert(method) {
                         continue;
                     }
-                    if let Some(first) = registered.insert((domain, uri, method), route.definition)
+                    if let Some(first) = registered.insert((route.storage_mount, domain, uri, method), route.definition)
                     {
                         return Err(RoutingError::DuplicateRoute {
                             method: method.into(),
@@ -879,6 +879,7 @@ impl Router {
         uri: &str,
         name: &str,
         upload: bool,
+        mounted: bool,
         handler: impl Handler + 'static,
     ) -> Result<(), RoutingError> {
         let methods: &[Method] = if upload {
@@ -888,7 +889,8 @@ impl Router {
         };
         let route = self.add_route(methods, uri, Arc::new(handler))?;
         route.r#where("path", ".+")?.name(name);
-        route.public_files_first = !upload;
+        route.public_files_first = !mounted && !upload;
+        route.storage_mount = mounted;
         route.storage_upload = upload;
         Ok(())
     }
@@ -921,6 +923,7 @@ impl Router {
             previous.is_none_or(|previous| {
                 let priority = |route: &Route| {
                     (
+                        route.storage_mount,
                         route.domain.is_none(),
                         method == Method::HEAD && route.implicit_head,
                     )
@@ -980,6 +983,7 @@ impl Router {
         decoded: bool,
     ) -> RouteResolution<'_> {
         let mut domains = HashMap::<Option<&str>, HostMatches<'_>>::new();
+        let mut mount: Option<(&Route, bool)> = None;
         let mut segments = None;
         let methods = self
             .by_method
@@ -990,6 +994,13 @@ impl Router {
             let mut select = |index: usize| {
                 let route = &self.routes[index];
                 if (!decoded && route.has_path_constraints()) || !route.matches(host, path) {
+                    return false;
+                }
+                // 先让应用路由决定命中或 405，再从挂载中选择最长前缀。
+                if route.storage_mount {
+                    if mount.is_none_or(|(previous, _)| route.uri.len() > previous.uri.len()) {
+                        mount = Some((route, verb == requested));
+                    }
                     return false;
                 }
                 if !self.has_domains
@@ -1062,6 +1073,17 @@ impl Router {
                     .then_with(|| left.as_str().cmp(right.as_str()))
             });
             return RouteResolution::MethodNotAllowed { allowed, route };
+        }
+
+        if let Some((route, supported)) = mount {
+            return if supported {
+                RouteResolution::Matched(route)
+            } else {
+                RouteResolution::MethodNotAllowed {
+                    allowed: vec![Method::GET, Method::HEAD, Method::PUT],
+                    route,
+                }
+            };
         }
 
         domains

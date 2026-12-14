@@ -240,7 +240,17 @@ impl Logger {
     }
 
     pub fn log(&self, level: Level, message: &str, context: &LogContext) -> LogResult<()> {
-        self.write(level, message, context, &self.extra(), None, None)
+        self.write(level, message, context, &self.extra(), None, None, None)
+    }
+
+    pub(super) fn log_tracing(
+        &self,
+        level: Level,
+        message: &str,
+        context: &LogContext,
+        filter: Vec<Arc<crate::config::LogLevel>>,
+    ) -> LogResult<()> {
+        self.write(level, message, context, &self.extra(), None, None, Some(filter))
     }
 
     /// Writes a record, then awaits observers that require the current request.
@@ -293,6 +303,7 @@ impl Logger {
             &self.extra(),
             Some(&snapshot),
             Some(&exception),
+            None,
         )
     }
 
@@ -321,6 +332,7 @@ impl Logger {
         extra: &LogContext,
         exception: Option<&Value>,
         original: Option<&Exception<'_>>,
+        matched_filter: Option<Vec<Arc<crate::config::LogLevel>>>,
     ) -> LogResult<()> {
         let merged = self.merged_context(context);
         let context = &merged;
@@ -346,6 +358,7 @@ impl Logger {
                 extra,
                 self.native.replace_placeholders,
             );
+            record.matched_filter = matched_filter;
             record.exception = exception.map(Cow::Borrowed);
             if self.native.emit(&mut record).is_err() {
                 self.native.emergency.write(
@@ -453,7 +466,7 @@ impl crate::contracts::log::Logger for Logger {
         context: &LogContext,
         extra: &LogContext,
     ) -> LogResult<()> {
-        self.write(level, message, context, extra, None, None)
+        self.write(level, message, context, extra, None, None, None)
     }
 
     fn log_with_exception(
@@ -472,7 +485,7 @@ impl crate::contracts::log::Logger for Logger {
                 &existing
             }
         };
-        self.write(level, message, context, extra, Some(exception), None)
+        self.write(level, message, context, extra, Some(exception), None, None)
     }
 }
 
@@ -486,6 +499,7 @@ pub struct LogRecord<'a> {
     pub message: Cow<'a, str>,
     pub exception: Option<Cow<'a, Value>>,
     trace_context: Option<crate::foundation::observability::TraceContext>,
+    pub(super) matched_filter: Option<Vec<Arc<crate::config::LogLevel>>>,
     reported_exception: bool,
     replace: bool,
 }
@@ -504,6 +518,7 @@ impl<'a> LogRecord<'a> {
                 .as_ref()
                 .map(|value| Cow::Owned(value.as_ref().clone())),
             trace_context: self.trace_context.clone(),
+            matched_filter: self.matched_filter.clone(),
             reported_exception: self.reported_exception,
             replace: self.replace,
         }
@@ -525,6 +540,7 @@ impl<'a> LogRecord<'a> {
             channel: Cow::Borrowed(channel),
             message: Cow::Borrowed(message),
             exception: None,
+            matched_filter: None,
             trace_context: crate::support::facades::current_container()
                 .and_then(|owner| crate::foundation::observability::current_trace(&owner)),
             reported_exception: crate::foundation::exceptions::reporting(),

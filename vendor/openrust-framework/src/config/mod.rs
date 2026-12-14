@@ -6,15 +6,50 @@ mod environment;
 mod environment_file;
 mod error;
 pub mod features;
+pub mod filesystems;
+pub mod queue;
+pub mod redis;
 mod key;
+pub mod logging;
+#[cfg(feature = "opentelemetry")]
+pub mod opentelemetry;
+pub use logging::{InvalidLogLevel, LogLevel};
 pub(crate) mod macros;
 pub use macros::{ConfigMacro, ConfigMacroArguments, ConfigMacroOutput, ConfigMacroRegistry};
 pub(crate) mod typed;
 pub use key::ConfigKey;
 mod repository;
 mod section;
+pub mod search;
 pub mod social;
 pub mod workflow;
+
+/// 仅跟踪当前路径上的节点，允许多个组合驱动共享后备节点。
+pub(crate) fn dependency_cycle<'a>(
+    edges: &std::collections::HashMap<&'a str, Vec<&'a str>>,
+) -> Option<&'a str> {
+    let mut visited = std::collections::HashSet::new();
+    let mut active = std::collections::HashSet::new();
+    let mut roots = edges.keys().copied().collect::<Vec<_>>();
+    roots.sort_unstable();
+    for root in roots {
+        let mut stack = vec![(root, false)];
+        while let Some((node, exiting)) = stack.pop() {
+            if exiting {
+                active.remove(node);
+                visited.insert(node);
+            } else if !visited.contains(node) && let Some(targets) = edges.get(node) {
+                if !active.insert(node) {
+                    return Some(node);
+                }
+                stack.push((node, true));
+                stack.extend(targets.iter().rev().map(|&target| (target, false)));
+            }
+        }
+    }
+    None
+}
+
 #[doc(hidden)]
 pub use inventory as __inventory;
 pub use openrust_routing_macros::{Section, section};

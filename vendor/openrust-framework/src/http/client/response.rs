@@ -109,6 +109,8 @@ pub(super) fn transfer_error_category(error: &Error) -> &'static str {
 /// 出站 HTTP 响应。普通正文可重复读取，流式正文可消费一次。
 #[derive(Clone)]
 pub struct Response {
+    #[cfg(feature = "opentelemetry")]
+    pub(super) decode_span: Option<tracing::Span>,
     pub transfer_stats: Option<TransferStats>,
     status: StatusCode,
     headers: HeaderMap,
@@ -140,6 +142,8 @@ impl Response {
 
     pub fn new_stream(status: StatusCode, headers: HeaderMap, stream: ResponseStream) -> Self {
         Self {
+            #[cfg(feature = "opentelemetry")]
+            decode_span: None,
             transfer_stats: None,
             status,
             headers,
@@ -149,6 +153,8 @@ impl Response {
 
     pub fn new(status: StatusCode, headers: HeaderMap, body: impl Into<Vec<u8>>) -> Self {
         Self {
+            #[cfg(feature = "opentelemetry")]
+            decode_span: None,
             transfer_stats: None,
             status,
             headers,
@@ -200,7 +206,13 @@ impl Response {
     }
 
     pub fn json<T: DeserializeOwned>(&self) -> Result<T> {
-        serde_json::from_slice(&self.body()?).map_err(Error::InvalidJson)
+        serde_json::from_slice(&self.body()?).map_err(|error| {
+            #[cfg(feature = "opentelemetry")]
+            if let Some(span) = &self.decode_span {
+                crate::foundation::observability::failure::record(span, "decode", "HTTP response decode failed");
+            }
+            Error::InvalidJson(error)
+        })
     }
 
     pub fn successful(&self) -> bool {
@@ -318,6 +330,8 @@ impl Response {
         let headers = std::mem::take(response.headers_mut());
         if let Some(sink) = sink {
             Ok(Self {
+                #[cfg(feature = "opentelemetry")]
+                decode_span: None,
                 transfer_stats: None,
                 status: response.status(),
                 headers,
@@ -353,6 +367,8 @@ impl Response {
             }
         };
         Ok(Self {
+            #[cfg(feature = "opentelemetry")]
+            decode_span: None,
             transfer_stats: None,
             status,
             headers,

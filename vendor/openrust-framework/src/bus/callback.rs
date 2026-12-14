@@ -28,6 +28,8 @@ pub(crate) struct PendingBatchCallbacks {
     #[serde(with = "super::events::BatchSnapshot")]
     pub(crate) batch: Batch,
     pub(crate) failure: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) failure_timeout: Option<std::time::Duration>,
     pub(crate) actions: std::collections::VecDeque<BatchCallbackAction>,
 }
 

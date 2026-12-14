@@ -20,7 +20,7 @@
 
 `bootstrap/app.rs` 宣告設定、路由、中介軟體和命令入口。`bootstrap/mod.rs` 向應用程式庫入口匯出應用程式工廠。`bootstrap/providers.rs` 列出應用程式的[服務提供者](../architecture-concepts/providers.md#註冊服務提供者)。
 
-裝配入口透過 `with_routing` 宣告 Web 路由、控制台路由和健康路徑。Rust 使用 `Routing` Builder 表達這些選項，並透過 `with_config`、`with_providers` 和 `with_commands` 註冊編譯進應用程式的設定、Provider 和命令。
+裝配入口透過 `with_routing` 宣告 Web 路由、控制台路由和健康路徑。Rust 使用 `Routing` Builder 表達這些選項，並透過 `with_config`、`with_providers` 和 `with_artisan_commands` 註冊編譯進應用程式的設定、Provider 和命令。
 
 框架使用這些宣告的順序見[請求生命週期](../architecture-concepts/lifecycle.md)。
 ## 應用程式建構鉤子

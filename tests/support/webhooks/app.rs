@@ -12,7 +12,7 @@ mod packages;
 mod receipt_diagnostics;
 use openrust::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
     },
     container::ServiceKey,
@@ -1761,7 +1761,7 @@ async fn run() -> ExitCode {
                 config.get_mut("webhook-client").unwrap()["delete_after_days"] = serde_json::from_str(value).expect("夹具配置必须是有效 JSON");
             }
             Ok(config)
-        }).with_packages(packages::manifest()).with_providers(vec![Box::new(FixtureProvider)]).with_commands(commands).with_migrations(migrations::entries())
+        }).with_packages(packages::manifest()).with_providers(vec![Box::new(FixtureProvider)]).with_artisan_commands(commands).with_migrations(migrations::entries())
         .with_middleware(|middleware| { middleware.prevent_request_forgery(["webhook-web/except"],false,false); })
         .with_schedule_fallible(outbound::schedule)
         .with_routing(Routing::default().api(api_routes).web(web_routes).routes(ungrouped_routes))

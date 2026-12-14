@@ -1,5 +1,7 @@
 # 任務排程
 
+安裝行程內週期任務前，可呼叫 `task::Ticks::validate()` 檢查本組任務的間隔是否為零、抖動是否達到或超過間隔、名稱是否為空或重複。應用程式啟動時還會檢查跨組重名和注入的服務。
+
 ## 定義排程
 
 在 `routes/console.rs` 等參與編譯的應用程式模組中，用 `#[schedule::tasks]` 定義排程任務。應用程式骨架會自動探索這些函式。定義需要讀取已組裝的應用程式設定時，將 `&dyn openrust::contracts::config::Repository` 作為第二個參數。
@@ -186,7 +188,7 @@ use openrust::{support::facades::Schedule, testing::TestApp};
 #[tokio::test]
 async fn runs_a_task_with_a_frozen_clock() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut app = TestApp::create(|builder| {
-        builder.with_commands(|_| Schedule::configure(|schedule| {
+        builder.with_artisan_commands(|_| Schedule::configure(|schedule| {
             schedule.do_not_allow_pausing();
             schedule.call_with_output(|_, output| Box::pin(async move {
                 output.stdout.push_str("scheduled task ran\n");

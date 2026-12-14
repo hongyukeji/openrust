@@ -25,6 +25,8 @@ pub(super) fn load(
         |
         */
         "default": get(env, "MAIL_MAILER", "log")?,
+        "queue_connection": get(env, "MAIL_QUEUE_CONNECTION", Value::Null)?,
+        "queue": get(env, "MAIL_QUEUE", Value::Null)?,
 
         /*
         |--------------------------------------------------------------------------

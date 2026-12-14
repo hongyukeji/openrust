@@ -587,6 +587,8 @@ impl Factory {
                         });
                 let transfer = tokio::time::timeout(remaining, async move {
                     let response = client.execute(request).await.map_err(|error| {
+                        #[cfg(feature = "opentelemetry")]
+                        crate::foundation::observability::failure::transport(span, &error);
                         let kind = if error.is_timeout() {
                             "timeout"
                         } else if error.is_connect() {

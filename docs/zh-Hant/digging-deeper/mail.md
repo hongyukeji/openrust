@@ -152,6 +152,10 @@ fn envelope(&self) -> MailResult<Envelope> {
 
 ## 設定
 
+使用 `registrar.mail().extend("custom", async |app, definition| { ... })` 註冊非同步傳輸工廠，驅動名稱不區分大小寫。透過 `definition.name()` 和 `definition.settings::<Settings>()?` 讀取郵件器名稱及其專屬設定。首次傳送時才執行工廠，初始化失敗後下次傳送會重試。
+
+用 `MAIL_QUEUE_CONNECTION` 和 `MAIL_QUEUE` 設定郵件入列的預設連線和佇列。傳送時可分別覆寫這兩個值。傳輸未註冊、佇列連線不存在、組合郵件器清單為空或存在循環引用時，啟動會回傳 `StartupError::Mail`。
+
 `config/mail.rs` 定義預設郵件器、命名郵件器和寄件人。骨架預設使用 `log` 驅動，在 debug 層級寫入 MIME 郵件。`array` 驅動可透過 `Mailer::sent` 檢查目前應用程式的郵件。
 
 使用 SMTP 時設定 `MAIL_MAILER=smtp`，再設定 `MAIL_HOST`、`MAIL_PORT` 或 `MAIL_URL`。URL 覆寫其提供的連線欄位。`smtps` 使用隱含 TLS。`smtp` 在伺服器支援時使用 STARTTLS，設定憑證時必須成功升級 TLS。

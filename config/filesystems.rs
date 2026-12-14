@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use openrust::config::{ConfigError, Environment, Value};
+use openrust::config::{ConfigError, Environment, Value, filesystems::Filesystems};
 use serde_json::json;
 
 use super::{
@@ -23,6 +23,12 @@ pub(super) fn load(
         })
     };
     let default_url = format!("{}/storage", app.url.trim_end_matches('/'));
+    // 自定义公开地址继续由原静态盘或 CDN 提供，避免额外暴露默认路径。
+    let public_mount = if env.get_utf8("FILESYSTEM_PUBLIC_URL")?.is_none() {
+        default_url.parse::<openrust::http::Uri>().ok().map(|uri| uri.path().to_owned())
+    } else {
+        None
+    };
     let local_root = match env.get_utf8("FILESYSTEM_LOCAL_ROOT")? {
         Some(path) => base_path.join(path),
         None => env.storage_path(base_path, "app/private"),
@@ -43,7 +49,13 @@ pub(super) fn load(
     let public_path = base_path.join(web_root);
     let link = public_path.join("storage");
     let target = &public_root;
-    Ok(json!({
+    let mut filesystems = Filesystems {
+        default: env.get_utf8("FILESYSTEM_DISK")?.unwrap_or("local").into(),
+        disks: Default::default(),
+    };
+    filesystems.add_managed_disks(env)?;
+    let mut managed = filesystems.into_value()?;
+    let mut section = json!({
         /*
         |--------------------------------------------------------------------------
         | 默认存储磁盘
@@ -52,7 +64,7 @@ pub(super) fn load(
         | FILESYSTEM_DISK 决定未指定磁盘时使用哪个存储后端。
         |
         */
-        "default": get(env, "FILESYSTEM_DISK", "local")?,
+        "default": managed["default"].take(),
 
         /*
         |--------------------------------------------------------------------------
@@ -78,13 +90,16 @@ pub(super) fn load(
             "local": {
                 "driver": "local",
                 "root": path(&local_root)?,
-                "serve": true,
+                "mount": "/storage/private/local",
+                "public": false,
                 "throw": false,
                 "report": false,
             },
             "public": {
                 "driver": "local",
                 "root": path(&public_root)?,
+                "mount": public_mount,
+                "public": true,
                 "url": env.get_utf8("FILESYSTEM_PUBLIC_URL")?.unwrap_or(&default_url),
                 "visibility": "public",
                 "throw": false,
@@ -115,5 +130,12 @@ pub(super) fn load(
         |
         */
         "links": {(path(&link)?): path(target)?},
-    }))
+    });
+    if let (Some(disks), Some(extra)) = (
+        section["disks"].as_object_mut(),
+        managed["disks"].as_object_mut(),
+    ) {
+        disks.append(extra);
+    }
+    Ok(section)
 }

@@ -16,6 +16,22 @@ impl Facade for Redis {
 }
 
 impl Redis {
+    pub fn add_connection(
+        name: impl Into<String>,
+        connection: crate::config::redis::ConnectionConfig,
+    ) -> RedisResult<()> {
+        Self::get_facade_root()?.add_connection(name, connection)
+    }
+
+    pub fn remove_connection(name: &str) -> RedisResult<()> {
+        Self::get_facade_root()?.remove_connection(name);
+        Ok(())
+    }
+
+    pub fn default_connection() -> RedisResult<Arc<Connection>> {
+        Self::connection(None)
+    }
+
     pub fn purge(name: Option<&str>) -> RedisResult<()> {
         Self::get_facade_root()?.purge(name);
         Ok(())

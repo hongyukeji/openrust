@@ -514,7 +514,7 @@ fn user_routes() -> Result<(), openrust::routing::RoutingError> {
 
 struct PublishProbe(openrust::console::CommandDefinition);
 
-impl openrust::console::Command for PublishProbe {
+impl openrust::console::ArtisanCommand for PublishProbe {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }
@@ -600,7 +600,7 @@ async fn framework_application(
         })
         .with_broadcasting(room_channel)
         .with_routing(openrust::foundation::configuration::Routing::default().web(user_routes))
-        .with_commands(register_probe)
+        .with_artisan_commands(register_probe)
         .with_providers(vec![
             Box::new(openrust_reverb::ReverbServiceProvider),
             Box::new(RegisterGuard),

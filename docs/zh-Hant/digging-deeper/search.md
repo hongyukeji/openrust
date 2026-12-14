@@ -1,5 +1,9 @@
 # 搜尋
 
+`config/search.rs` 呼叫 `openrust::config::search::Search::from_env(env)?`，只讀取所選引擎的環境設定。Meilisearch 可指定現有嵌入器，也可指定嵌入來源及模型，兩種方式不能同時使用。`openAi` 來源還需要 API 金鑰。設定衝突會中止載入。
+
+對於已註冊的驅動程式，在呼叫 `search.into_value()` 前設定 `search.engine = EngineConfig::custom("catalog").settings(options)?.into()`。設定必須可序列化，讓設定快取和 Worker 讀取相同的值。
+
 模型觀察器、佇列同步和可擴充集合搜尋請見可選的 [Scout 擴充](../packages/scout.md)。
 
 ## 全文搜尋 {#full-text-search}
@@ -220,6 +224,8 @@ let matches = Post::search("green travel")
 
 批次操作後可用 `search::sync` 同步單一模型、模型清單或查詢傳回的資料列。透過 `search::without_syncing` 包裹模型寫入，可在目前的非同步範圍內暫停自動同步。資料庫引擎直接查詢模型資料表，文字搜尋無須同步文件。
 
+自動同步在派發時監聽 `Created<M>`、`Updated<M>` 和 `Deleted<M>`。符合條件的 `event::fake()` 會攔截事件，阻止該事件觸發索引同步。只需暫停索引同步時使用 `search::without_syncing`。索引寫入等待交易提交，回滾時捨棄。
+
 ```rust
 use openrust::search;
 
@@ -227,6 +233,12 @@ search::sync(Post::query().filter(Post::published.eq(true))).await?;
 ```
 
 設定 `SEARCH_QUEUE=true` 可將同步任務送到應用程式的預設佇列。Worker 執行時透過 `indexed` 重新讀取目前的資料列，遇到驅動程式錯誤會重試。同一索引、資料庫連線和主鍵連續發生自動寫入時，後續任務會取代先前仍在等候的任務。應用程式設定 `search.debounce_for` 與 `search.max_wait` 可按秒設定靜默區間和最長等候時間，預設分別為 5 秒和 60 秒。不同主機上的 Worker 需要共用快取才能協調這些任務。明確呼叫 `search::sync` 時，每批最多派發 500 個主鍵，且無須等候靜默區間。
+
+佇列同步使用實際解析的預設佇列連線。同步連線不寫入防抖快取。佇列替身在交易提交後記錄符合條件的工作，不取代快取中既有的待執行工作。手動派發失敗時，原工作保留其防抖等待期間。
+
+需要更短的靜默視窗時，在呼叫 `search.into_value()` 前設定 `search.debounce_for = std::time::Duration::from_millis(250).into()`。`debounce_for` 和 `max_wait` 在派送時均保留不足一秒的部分。實際執行時間取決於佇列驅動的時間精度和 Worker 輪詢間隔。
+
+手動同步與匯入不等待靜默視窗。在非同步佇列中，只有帶前綴的索引名稱、資料庫連線和主鍵清單（含順序）均相同，新任務才會取代仍在等待的任務。交易內的派送會等到提交後執行。
 
 ### 使用自訂引擎搜尋 {#custom-engine-search}
 

@@ -1,6 +1,6 @@
 use openrust::{
     config::{ConfigError, Environment, Repository, Value},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     container::ServiceKey,
     contracts::{
         config::Repository as RepositoryContract, console::Kernel as _, container::Container as _,
@@ -195,7 +195,7 @@ fn application(root: &Root, name: &str, seen: Arc<Mutex<Vec<String>>>) -> Applic
             repository: repository(name),
             seen,
         })])
-        .with_commands(commands)
+        .with_artisan_commands(commands)
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|_, _| true);
         })

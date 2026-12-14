@@ -27,7 +27,7 @@ async fn facade_and_artisan_keep_framework_version_when_application_version_chan
                 serde_json::json!({"version": environment.get_utf8("APP_VERSION")?.unwrap_or("9.0.0")}),
             )]))
         })
-        .with_commands(|artisan| {
+        .with_artisan_commands(|artisan| {
             artisan.command("version:probe", |output| {
                 assert_eq!(Config::get("app.version").unwrap(), Some("9.8.7-app".into()));
                 Config::set("app.version", "10.0.0-app".into()).unwrap();

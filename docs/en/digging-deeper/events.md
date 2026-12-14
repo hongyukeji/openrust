@@ -1,5 +1,7 @@
 # Events
 
+Packages can use `registrar.events().listen(listener)` or discover only listeners with `registrar.events().discover(env!("CARGO_CRATE_NAME"))`. Full crate discovery shares the same per-application discovery record. The `with_events` callback runs before providers boot, so its listeners can observe events dispatched from `boot`.
+
 With the `inertia` feature, implement `broadcast_props()` on a manual `broadcast::Broadcast` implementation to include live Inertia props. Return a JSON object keyed by prop name, such as `account.status`. Immediate and queued broadcasts carry the same prop envelope.
 
 Use `broadcast::event(value).to_others().await?` to exclude the originating socket. The current request's `X-Socket-ID` must contain two digit sequences separated by a dot. Outside a request, use `.except_socket("123.456")`. Set the broadcaster with `.via(...)` and the delivery job's queue connection and name with `.on_connection(...)` and `.on_queue(...)`. Otherwise the job uses `broadcasting.queue_connection` and `broadcasting.queue` when configured.
@@ -26,6 +28,12 @@ Register asynchronous typed listener functions receiving `Event<T>` and optional
 Declare a typed event with `#[derive(openrust::event::Event)]` and dispatch its value with `.dispatch().await?`. Use `#[event(at_dispatch)]` on the event type for synchronous listeners to execute at dispatch time. Declare asynchronous listener functions with `#[event::listener]` or `#[event::listener(at_dispatch)]`. The application event service discovers listeners in the `app` crate on boot. For other crates, call `event::Dispatcher::discover("crate_name")` on the application dispatcher. Each crate is discovered once per application.
 
 Declare a queued listener as an async function or an inherent `impl` using `#[event::listener(queued, queue = "people", tries = 2)]`. The event type must implement `Queueable`. A queued function receives `Event<T>`, optional injected services or configuration sections, and an optional `&Attempt`. The `impl` form declares `async fn handle` and may customize `should_queue`, `failed`, `middleware`, and `debounce_id` (with `debounce_for`). Use `connection` and `delay` to select dispatch settings. The macro registers the corresponding queue worker handler independently of event discovery.
+
+Listen for `openrust::model::{Created, Updated, Deleted}` with a concrete model type, such as `Event<Created<User>>`. Queued listeners for `Created` and `Updated` reload the row by key. Queued updates retain changed column names, not their values. Handle `Deleted` synchronously and pass any required values to a separate job. Wrap a future in `model::without_events(future).await` to suppress model events in the current task while keeping write hooks active.
+
+Keep the `event::fake()` guard alive through commit. A matching model event is recorded even if no listener is registered. Inside a transaction the fake records it only after the outermost commit; a rollback discards the pending record.
+
+For `event::dispatch`, `#[event(at_dispatch)]` on the event runs queued listeners’ `should_queue` checks immediately, even inside a transaction. The queue connection can still defer enqueueing until commit. Without this marker, the check waits for commit and is skipped on rollback. `dispatch_background` always waits for commit.
 
 ## Generating Events and Listeners {#generating-events-and-listeners}
 

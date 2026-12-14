@@ -18,7 +18,7 @@ use aws_sdk_s3::{
         CompletedMultipartUpload, CompletedPart, Grant, ObjectCannedAcl, ObjectOwnership, Owner,
     },
 };
-use futures_util::FutureExt as _;
+use futures_util::{FutureExt as _, StreamExt as _, stream::BoxStream};
 use serde::Deserialize;
 use tokio::{
     io::{AsyncRead, AsyncReadExt as _},
@@ -57,6 +57,7 @@ pub struct S3DiskConfig {
 
 /// Provides Amazon S3 and S3-compatible filesystem operations.
 pub struct AwsS3V3Adapter {
+    require_public_base: bool,
     config: S3DiskConfig,
     client: OnceCell<Client>,
     temporary_origin: Option<::http::Uri>,
@@ -115,6 +116,7 @@ impl AwsS3V3Adapter {
                 .map_err(|_| FilesystemError::InvalidConfiguration)?;
         }
         Ok(Self {
+            require_public_base: false,
             config,
             client: OnceCell::new(),
             temporary_origin,
@@ -171,13 +173,65 @@ impl AwsS3V3Adapter {
         }
     }
 
-    pub(super) async fn all_files(&self, directory: &str) -> FilesystemResult<Vec<String>> {
+    pub(super) fn entries(
+        &self,
+        directory: &str,
+        recursive: bool,
+        directories: bool,
+    ) -> BoxStream<'_, FilesystemResult<String>> {
         let root = self.key("");
         let prefix = if directory.is_empty() {
             root.clone()
         } else {
             format!("{root}{directory}/")
         };
+        Box::pin(async_stream::try_stream! {
+            let mut pages = self.client().await.list_objects_v2()
+                .bucket(&self.config.bucket)
+                .prefix(&prefix)
+                .set_delimiter((!recursive || directories).then(|| "/".to_owned()))
+                .into_paginator()
+                .send();
+            while let Some(page) = pages.next().await {
+                let page = page.map_err(|error| classify_error(&error))?;
+                if directories {
+                    for key in page.common_prefixes().iter().filter_map(|item| item.prefix()) {
+                        if !key.starts_with(&prefix) || key.len() <= prefix.len() {
+                            continue;
+                        }
+                        let Some(path) = key.strip_prefix(&root).and_then(|s| s.strip_suffix('/')) else {
+                            continue;
+                        };
+                        super::filesystem_adapter::validate_path(path)?;
+                        yield path.to_owned();
+                        if recursive {
+                            let mut children = self.entries(path, true, true);
+                            while let Some(child) = children.next().await {
+                                yield child?;
+                            }
+                        }
+                    }
+                } else {
+                    for key in page.contents().iter().filter_map(|object| object.key()) {
+                        if key.starts_with(&prefix) && !key.ends_with('/')
+                            && let Some(path) = key.strip_prefix(&root)
+                        {
+                            yield path.to_owned();
+                        }
+                    }
+                }
+            }
+        })
+    }
+
+    pub(super) async fn make_directory(&self, path: &str) -> FilesystemResult<()> {
+        self.write(&format!("{path}/"), &mut tokio::io::empty(), None).await
+    }
+
+    pub(super) async fn delete_directory(&self, directory: &str) -> FilesystemResult<()> {
+        super::filesystem_adapter::validate_path(directory)?;
+        let root = self.key("");
+        let prefix = format!("{root}{directory}/");
         let mut pages = self
             .client()
             .await
@@ -186,39 +240,77 @@ impl AwsS3V3Adapter {
             .prefix(&prefix)
             .into_paginator()
             .send();
-        let mut paths = Vec::new();
         while let Some(page) = pages.next().await {
             let page = page.map_err(|error| classify_error(&error))?;
             for key in page.contents().iter().filter_map(|object| object.key()) {
-                if key.starts_with(&prefix)
-                    && !key.ends_with('/')
-                    && let Some(path) = key.strip_prefix(&root)
-                {
-                    paths.push(path.to_owned());
+                // 目录标记也需要删除，同名普通文件不在此前缀内。
+                if key.starts_with(&prefix) && let Some(path) = key.strip_prefix(&root) {
+                    self.delete(path).await?;
                 }
             }
         }
-        paths.sort_unstable();
-        Ok(paths)
+        Ok(())
     }
 
     pub(super) async fn open(&self, path: &str) -> FilesystemResult<OpenedFile> {
-        let result = self
+        self.open_range(path, None).await
+    }
+
+    pub(super) async fn open_range(
+        &self, path: &str, range: Option<&str>,
+    ) -> FilesystemResult<OpenedFile> {
+        let mut request = self
             .client()
             .await
             .get_object()
             .bucket(&self.config.bucket)
-            .key(self.key(path))
+            .key(self.key(path));
+        let mut selected = None;
+        if let Some(value) = range {
+            let (metadata, etag) = self.head(path).await?;
+            let size = metadata.size;
+            match crate::storage::single_range(value, size) {
+                Some(Some(bytes)) => {
+                    let etag = etag.filter(|tag| !tag.is_empty()).ok_or_else(|| {
+                        std::io::Error::new(std::io::ErrorKind::InvalidData, "S3 未返回对象 ETag")
+                    })?;
+                    let interval = format!("{}-{}", bytes.start, bytes.end - 1);
+                    request = request.range(format!("bytes={interval}")).if_match(etag);
+                    selected = Some((size, bytes.end - bytes.start, format!("bytes {interval}/{size}")));
+                }
+                Some(None) => return Ok(OpenedFile {
+                    length: Some(size),
+                    content_type: metadata.content_type,
+                    last_modified: metadata.last_modified,
+                    reader: Box::new(tokio::io::empty()),
+                }),
+                None => {}
+            }
+        }
+        let result = request
             .send()
             .await
             .map_err(|error| classify_error(&error))?;
+        let mut length = result.content_length.and_then(|size| u64::try_from(size).ok());
+        if let Some((size, count, expected)) = selected {
+            if result.content_range.as_deref() != Some(expected.as_str()) || length != Some(count) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData, "S3 返回的字节范围或长度与请求不符",
+                ).into());
+            }
+            // HTTP 层用完整对象长度生成 Content-Range，正文已经定位到所选区间。
+            length = Some(size);
+        }
         Ok(OpenedFile {
-            length: result
-                .content_length
-                .and_then(|size| u64::try_from(size).ok()),
+            last_modified: result.last_modified.and_then(|time| SystemTime::try_from(time).ok()),
+            length,
             content_type: result.content_type,
             reader: Box::new(result.body.into_async_read()),
         })
+    }
+
+    pub(super) fn require_public_base(&mut self) {
+        self.require_public_base = true;
     }
 
     pub(super) fn url(&self, path: &str, base: Option<&str>) -> FilesystemResult<String> {
@@ -234,6 +326,9 @@ impl AwsS3V3Adapter {
         let key = utf8_percent_encode(&key, ENCODE);
         if let Some(base) = base {
             return Ok(format!("{}/{key}", base.trim_end_matches('/')));
+        }
+        if self.require_public_base {
+            return Err(FilesystemError::UnsupportedOperation);
         }
         let params = Params::builder()
             .bucket(&self.config.bucket)
@@ -353,6 +448,23 @@ impl AwsS3V3Adapter {
             .map_err(|_| FilesystemError::InvalidConfiguration)
     }
 
+    pub(super) async fn metadata(&self, path: &str) -> FilesystemResult<crate::storage::Metadata> {
+        Ok(self.head(path).await?.0)
+    }
+
+    async fn head(&self, path: &str) -> FilesystemResult<(crate::storage::Metadata, Option<String>)> {
+        let result = self.client().await.head_object()
+            .bucket(&self.config.bucket)
+            .key(self.key(path))
+            .send().await.map_err(|error| classify_error(&error))?;
+        Ok((crate::storage::Metadata {
+            size: result.content_length.and_then(|size| u64::try_from(size).ok())
+                .ok_or(FilesystemError::UnsupportedOperation)?,
+            content_type: result.content_type,
+            last_modified: result.last_modified.and_then(|time| SystemTime::try_from(time).ok()),
+        }, result.e_tag))
+    }
+
     pub(super) async fn file_exists(&self, path: &str) -> FilesystemResult<bool> {
         match self
             .client()
@@ -384,6 +496,42 @@ impl AwsS3V3Adapter {
             .await
             .map_err(|error| classify_error(&error))?;
         Ok(!result.contents().is_empty())
+    }
+
+    pub(super) fn same_object(&self, path: &str, other: &Self, destination: &str) -> bool {
+        self.config.bucket == other.config.bucket && self.key(path) == other.key(destination)
+    }
+
+    pub(super) async fn copy_from(
+        &self, source: &Self, path: &str, destination: &str,
+    ) -> FilesystemResult<bool> {
+        if self.config.endpoint != source.config.endpoint
+            || self.config.region != source.config.region
+            || source.metadata(path).await?.size > 5 * 1024 * 1024 * 1024
+        {
+            return Ok(false);
+        }
+        let key = source.key(path).split('/')
+            .map(|part| percent_encoding::utf8_percent_encode(part, percent_encoding::NON_ALPHANUMERIC).to_string())
+            .collect::<Vec<_>>()
+            .join("/");
+        let client = self.client().await;
+        if self.config.visibility.is_some() {
+            self.ensure_acl_writable(client).await?;
+        }
+        let result = client.copy_object()
+            .bucket(&self.config.bucket)
+            .key(self.key(destination))
+            .copy_source(format!("{}/{key}", source.config.bucket))
+            .set_acl(self.config.visibility.map(canned_acl))
+            .send().await;
+        match result {
+            Ok(_) => Ok(true),
+            Err(error) if error.as_service_error().is_some_and(|error| {
+                matches!(error.code(), Some("AccessDenied" | "NotImplemented"))
+            }) => Ok(false),
+            Err(error) => Err(classify_error(&error)),
+        }
     }
 
     pub(super) async fn copy(&self, from: &str, to: &str) -> FilesystemResult<()> {

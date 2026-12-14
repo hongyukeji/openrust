@@ -8,6 +8,12 @@ Declare a typed job with `#[openrust::queue::job]` on an inherent implementation
 
 Use `debounce_for` to delay dispatches and retain the latest job for each debounce ID. Define `debounce_id(&self)` to distinguish records and `max_wait` to limit the waiting window. An explicit dispatch delay takes precedence. Synchronous jobs bypass debounce. The waiting window resets when the handler starts, so middleware that releases the job before entering the handler preserves the window.
 
+At startup the queue provider checks the default connection, database queue and batch table names, and the failed-job table when using `database-uuids`. Use `table` or `schema.table`. Job names must be unique among jobs, and callback names among callbacks. Resolve conflicts with `#[queue::job(name = "reports.export")]` or `#[queue::callback(name = "reports.finished")]`.
+
+Typed job dispatch resolves the destination before registering an after-commit callback. Inside a transaction, receiving a job ID does not mean the job has been pushed yet. A rollback leaves no job for the worker or queue fake. `queue::dispatch_sync` runs immediately. Scheduled typed jobs borrow the registered job and encode it on each run, without requiring `Clone`.
+
+Use `queue::bulk((first, second)).on_connection("database").on_queue("emails").await?` to dispatch independent jobs and get their IDs in input order. Without `on_queue`, each job keeps its own queue. A bulk dispatch accepts a single job, a tuple or an iterator of jobs, but not a batch. It creates no batch record. Dispatch waits for transaction commit and is skipped on rollback. Earlier groups may already be queued if a later group fails.
+
 Use `queue::chain((first, second)).then(more).await?` to dispatch a typed chain. Each job may be supplied individually, in a tuple, or as an iterator of jobs of the same type. The chain supports `on_connection`, `on_queue` and `delay` for the initial job. A debounced successor registers its waiting window when the previous job succeeds. A superseded job stops its chain.
 
 In application tests, hold `let fake = queue::fake();` while dispatching typed jobs. Use `assert_pushed::<Job>()`, `assert_pushed_where::<Job>(...)`, `assert_pushed_times::<Job>(count)` and `assert_chained::<(First, Second)>()` to check the recorded jobs and their routing. The fake preserves model snapshots from dispatch time, records transaction-bound dispatches after commit, and restores the previous fake or real queue when dropped. Use `only::<Job>()` and `except::<Job>()` to select which job types it records.
@@ -198,7 +204,15 @@ The default `jobs` table has a `(queue, id)` index for ordered reservation. On P
 
 A stored connection exposes `pop`, `delete` and `release` through the queue and job contracts. An expired reservation can be claimed again. Its previous handle cannot confirm or release the new reservation. Redis `block_for` is measured in seconds. `null` returns immediately, and `0` waits for a job.
 
+Set `DB_QUEUE_FAILED_CONNECTION` and `DB_QUEUE_FAILED_TABLE` to store failed jobs separately. The defaults are the application database and `failed_jobs`. For a shorter Redis wait, serialize `openrust::config::queue::RedisQueue::new().block_for(std::time::Duration::from_millis(250))` as a `ConnectionConfig::Redis` connection. Integer `block_for` values still represent seconds.
+
 ### Registering a custom driver {#custom-queue-drivers}
+
+For asynchronous setup, register a factory in `with_services` using `app.queue().extend("reports", |container, definition| async move { ... })`. Return a concrete implementation of `openrust::contracts::queue::Queue`. The application checks driver registration after the boot hooks. The first queue operation initializes the connection in an isolated scope. Concurrent operations share a successful initialization. If the factory fails, the next operation can try again.
+
+Use `Queue::connection_async(Some("reports")).await?` before checking `clearable()` or calling `into_any()` on an asynchronous driver. It waits for initialization and returns the actual driver. `Queue::connection` can return a lazy handle without connecting.
+
+Build a connection with `openrust::config::queue::ConnectionConfig::custom("reports").queue("exports").settings(options)?` and serialize it under `queue.connections`. Register a factory with `Queue::extend_typed("reports", |app, definition| { ... })`. Use `definition.name()` for the connection name, `definition.config()` for the full JSON configuration and `definition.settings::<ReportOptions>()?` for a typed reference. Settings must support serialization and deserialization for configuration caching. Custom driver names ignore ASCII case; connection names remain case-sensitive.
 
 In a service provider, register a connector with `Queue::extend("custom", connector)?`, then set a named connection's `driver` to `custom` in `config/queue.rs`. The connector receives the application container, the connection name and the full connection configuration. Return an `Arc<dyn openrust::contracts::queue::Queue>` whose connection name and default queue match the configuration.
 
@@ -224,9 +238,13 @@ Across queue connections, the source worker dispatches the successor directly us
 
 ### Amazon SQS {#amazon-sqs}
 
+Use `openrust::config::queue::Queue::from_env(env)?` to build typed settings. Add a named connection with `queue.add_connection("exports", SqsQueue::new().queue("exports"))` before calling `queue.into_value()?`. `AWS_ENDPOINT_URL_SQS` takes precedence over `SQS_ENDPOINT`. For hosted queues, the current `MANAGED_CLOUD_QUEUES_CONFIG` supplies the queue list, endpoint and credentials. Cached settings do not replace those fields.
+
 Set `QUEUE_CONNECTION=sqs`, `SQS_PREFIX`, `SQS_QUEUE` and `AWS_DEFAULT_REGION`. You may provide a complete queue URL. `SQS_SUFFIX` applies to names and precedes the `.fifo` extension. Use the AWS credential chain or configure the access key, secret and optional session token. `SQS_ENDPOINT` selects a custom service endpoint. Run `./artisan queue:work sqs` after provisioning the queue.
 
 For FIFO, use `Payload::on_group` and `with_deduplication_id` to set stable keys. An empty deduplication ID uses the queue’s content-based setting. Per-message delay applies to standard queues. SQS visibility controls redelivery. Keep the worker timeout below the configured visibility period.
+
+For a typed job, use `queue::dispatch(job).on_group("orders").deduplication_id("order-42").await?`. The deduplication ID applies only to SQS FIFO queues.
 
 SQS standard queues round message timers up to whole seconds. For a delay longer than 15 minutes, the worker republishes the message in intervals of up to 900 seconds and keeps the original due time. FIFO queues reject positive per-message delays.
 
@@ -376,6 +394,10 @@ Listen for `JobProcessing` before the job runs and `JobProcessed` after it retur
 `JobAttempted` follows the other events for the attempt. It exposes `successful()`, an optional exception message, and the elapsed milliseconds if execution began. Events carry a read-only job snapshot. A `JobProcessing` listener error follows the normal retry policy. The worker reports errors from the other listeners through the application's exception handler and preserves the queue operation's result.
 
 `JobTimedOut` includes the configured timeout. OpenRust cancels the async job future and applies the worker retry policy, including `fail_on_timeout`.
+
+When a timeout ends a job permanently, its typed `failed` callback and the direct chain’s `catch` callback can use `error.downcast_ref::<queue::JobTimedOut>()` and call `after()` to read the effective time limit. This error is distinct from the `queue::events::JobTimedOut` event.
+
+Typed batch and nested chain `catch` callbacks also receive `queue::JobTimedOut` when the failure was a timeout. Pending callback and continuation records preserve the time limit so another worker can recover the error after a restart.
 
 With a job waiting on the default queue, run one attempt and print its status.
 
@@ -1132,6 +1154,18 @@ Run `queue:monitor` with a comma-separated list of queue names or `connection:qu
 ```
 
 The command reports total, pending, delayed, and reserved jobs, and the oldest pending job's Unix timestamp in JSON. The text view shows its age. Redis jobs written before creation timestamps were added can return `null` for `oldest_pending`.
+
+`queue::manager()?.connection_names()` lists configured connections in sorted order. `sizes` returns `None` if the driver cannot break down counts. Database and Redis queues count due jobs and expired reservations as pending. SQS counts are estimates (`approximate`).
+
+```rust
+use openrust::queue;
+
+let manager = queue::manager()?;
+let connection = manager.default_connection();
+if let Some(sizes) = manager.sizes(&connection, "emails").await? {
+    println!("{}/{}", sizes.pending, sizes.total());
+}
+```
 
 ## Queued listeners
 

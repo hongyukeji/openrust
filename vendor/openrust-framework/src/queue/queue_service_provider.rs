@@ -20,10 +20,11 @@ impl ServiceProvider for QueueServiceProvider {
         Box::pin(async move {
             use crate::foundation::console::QueuedCommand;
 
-            app.container_handle()
-                .make::<QueueManager>()?
-                .register(QueuedCommand::NAME, Arc::new(QueuedCommand))?;
-            let manager = app.container_handle().make::<QueueManager>()?;
+            let container = app.container_handle();
+            let config = container.get::<dyn Repository>("config")?;
+            super::validate(config.as_ref()).map_err(crate::foundation::BootstrapError::Queue)?;
+            let manager = container.make::<QueueManager>()?;
+            manager.register(QueuedCommand::NAME, Arc::new(QueuedCommand))?;
             super::typed_job::register(&manager)?;
             let registry = app
                 .container_handle()

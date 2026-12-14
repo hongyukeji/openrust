@@ -60,6 +60,17 @@ impl SecretPaths {
                     paths.mark_password();
                 }
                 inspect(value, paths);
+                // 确认对象使用另一别名时，主字段仍能按原提交路径找到对应的遮蔽规则。
+                if value.is_some() && !aliases.is_empty() && paths.paths.contains(&paths.prefix) {
+                    let parent = &paths.prefix[..paths.prefix.len() - 1];
+                    for alias in std::iter::once(name).chain(aliases.iter().copied()) {
+                        if !fields.contains_key(alias) {
+                            let mut equivalent = parent.to_vec();
+                            equivalent.push(alias.to_owned());
+                            paths.paths.insert(equivalent);
+                        }
+                    }
+                }
             });
             // 确认对象可以使用不同的别名和列表键，只收集遮蔽路径，不重复校验密码长度。
             if let Some(confirmation @ (Value::Object(_) | Value::Array(_))) = confirmation {
@@ -147,8 +158,11 @@ impl SecretPaths {
                     let mut confirmed = path[..index].to_vec();
                     confirmed.push(name);
                     let tail = &path[index + 1..];
-                    if submitted_at(confirmation, tail).is_some() {
-                        confirmed.extend_from_slice(tail);
+                    confirmed.extend_from_slice(tail);
+                    if submitted_at(confirmation, tail).is_none()
+                        && !secrets.paths.contains(&confirmed)
+                    {
+                        confirmed.truncate(index + 1);
                     }
                     secrets.paths.insert(confirmed);
                 }

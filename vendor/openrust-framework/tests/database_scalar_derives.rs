@@ -10,7 +10,7 @@ use std::{
 use openrust::{
     Enum, Newtype,
     config::{ConfigError, Environment, Repository},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     database::{
         Bindings, Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, FromRow, Json,
         query, sqlx,
@@ -530,7 +530,7 @@ async fn postgres_scalar_derives_through_artisan() {
         let root = tempfile::tempdir().unwrap();
         let mut app = Application::configure(root.path().to_path_buf())
             .with_config(config)
-            .with_commands(|artisan| {
+            .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(ScalarProbe(CommandDefinition::new(
                     clap::Command::new("db:neutral-scalars"),
                 ))))

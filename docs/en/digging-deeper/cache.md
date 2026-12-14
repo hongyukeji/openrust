@@ -1,5 +1,52 @@
 # Cache
 
+Use `registrar.cache().extend("custom", async |app, definition| { ... })` to register a store factory. Read the store name with `definition.name()` and decode its settings with `definition.settings::<Settings>()?`. The first asynchronous operation initializes the store. A failed initialization is retried on the next operation.
+
+For first access by tag, use `Cache::tags_async(&["orders"]).await?`. `cache:clear --tags` also waits for the driver. You can set a lock’s retry interval before its first blocking attempt.
+
+After provider registration and boot callbacks, the application checks every cache driver and failover chain. An unknown driver, empty failover list, missing target or cycle returns `StartupError::Cache`. Custom driver names are matched without regard to ASCII case; store names remain case-sensitive.
+
+## Typed cache values {#typed-cache-values}
+
+Use `cache::store("redis")?` for a named store or `cache::memo()?` for scoped reads. `get` and `pull` return an error if the stored value cannot be decoded. `pull` leaves that value in place. `remember` treats a decoding failure as a miss and writes a replacement only after the callback succeeds.
+
+```rust
+use openrust::{cache, time::ToSpan};
+
+cache::put("reports:count", 42_u64, 5.minutes()).await?;
+let count = cache::get::<u64>("reports:count").await?;
+let counts = cache::many::<u64>(["reports:count", "reports:missing"]).await?;
+let hits = cache::increment_or_add("reports:hits", 1, 5.minutes()).await?;
+```
+
+Array, database and Redis stores support millisecond lifetimes for typed `put`, `put_many`, `add`, `remember`, `touch`, new `increment_or_add` counters and both `flexible` windows.
+
+Database cache writes and lock attempts trigger a background cleanup check. `DB_CACHE_PRUNE_EVERY` sets the interval in seconds (default `3600`). Processes sharing the same tables coordinate through a lease. Set it to `0` to disable automatic cleanup without disabling `cache:prune`.
+
+Run `cache:prune database` in Artisan or call `cache::store("database")?.prune().await?` to remove expired entries and locks. The command uses the default store when no name is given. Array and database stores return `true` even if nothing expired. Redis handles expiry itself and returns `false`.
+
+`cache::lock` returns a `TypedLock`. `get` skips the callback and returns `None` when busy. `block(...).get(...)` waits and releases the lock after the callback. A timeout returns `cache::LockTimeout` (HTTP 423). After `block(...).await?` without a callback, release the lock yourself. Use `restore_lock` with the owner token and `refresh_for` to extend a restored lease.
+
+If a lock callback is cancelled while a root transaction is committing, the framework waits for the commit and its after-commit callbacks before releasing the lock. This does not extend the lease. Allow enough time for both the callback and the commit.
+
+```rust
+let lock = cache::lock("reports:refresh", 30.seconds())?;
+lock.block(2.seconds()).get(|| async {
+    cache::forget("reports:total").await?;
+    Ok(())
+}).await?;
+```
+
+`cache::flexible` returns fresh values immediately. Between the fresh and stale limits it returns the cached value and schedules a background refresh. Both limits start at the last write. Once the value expires, the caller waits for the callback. The existing `Cache::flexible` facade defers refresh until application termination.
+
+```rust
+let total = cache::flexible("reports:total", 5.seconds(), 30.seconds(), || async {
+    Ok(cache::get::<u64>("reports:count").await?.unwrap_or_default())
+}).await?;
+```
+
+`increment` and `decrement` return `None` for missing keys. `increment_or_add` sets the lifetime only on creation. With a zero lifetime, a missing key stays absent and the call returns the supplied amount.
+
 ## Configuration
 
 The default store is selected by `CACHE_STORE` in `config/cache.rs`. Use `array` for application-local memory, `file` for a directory shared by local processes, or `database` for a shared PostgreSQL, MySQL or SQLite store.
@@ -16,7 +63,7 @@ cargo build
 ./artisan migrate
 ```
 
-Database `expiration` columns store Unix seconds. Permanent entries use a ten-year lifetime, matching the framework DatabaseStore. Subsecond expiry and lock leases round up to the next second; use Redis when finer expiry precision is required.
+The `expiration` columns in `cache` and `cache_locks` store Unix milliseconds in `BIGINT`. Permanent entries use a ten-year lifetime. Before upgrading, stop old workers, let active leases finish and clear disposable second-based entries. Widen custom integer columns to `BIGINT`. Do not share these tables with processes that use seconds.
 
 ## Memcached {#memcached}
 

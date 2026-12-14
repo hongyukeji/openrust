@@ -1189,7 +1189,7 @@ async fn redis_worker_returns_a_reservation_if_the_second_check_denies_it() {
     assert!(port.is_some() || std::env::var_os("REQUIRE_QUEUE_REDIS").is_none());
     let Some(port) = port else { return };
     let mut app = TestApp::create(|builder| {
-        builder.with_commands(|artisan| {
+        builder.with_artisan_commands(|artisan| {
             artisan.add_command(Box::new(WorkCommand::new().with_reservation_guard(|| {
                 Box::pin(async {
                     let queue = Queue::connection(Some("redis"))?;

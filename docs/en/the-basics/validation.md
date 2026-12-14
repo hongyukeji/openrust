@@ -392,6 +392,8 @@ An API client receives 422 and field errors. A browser with a session returns to
 
 To collect errors before returning, create an `InvalidInput` from `openrust::validation`, call `add(field, message)` for each problem, then return `Err(errors.into())` when it contains messages. For a specific destination, return `Redirect::to("/cart").with_errors(errors)`. Use `errors.for_form("booking")` to choose an explicit bag for either path.
 
+Use `view("booking.form", ()).with_errors(&errors)` to render messages immediately, without flashing them to the session. Both `View` and `Redirect` accept owned or borrowed errors. An explicit `for_form` takes precedence over `_form`, then the validated form name, then `default`. In MiniJinja, read a named error with `error("email", form="booking")`.
+
 ### Enum and ID fields {#enum-and-id-fields}
 
 Derive `Enum` for a fieldless enum and declare its input names with Serde. Rules such as `one_of` compare the decoded variant by its serialized name. Derive `Newtype` for a single-field struct to validate the wrapped value while keeping the distinct Rust type in the handler.
@@ -444,6 +446,8 @@ struct Address {
 ```
 
 Clients can submit JSON objects or use bracketed form names such as `shipping[city]`. Validation errors include their location, for example `shipping.city`, `items.1.label`, or `titles.fr.label`. An omitted optional object does not run its child rules.
+
+Use `Rule::allowed_keys(["en", "fr"])` and `Rule::required_keys(["en"])` for the same checks in a rule builder. They compare submitted keys literally, before key conversion. Array positions are strings such as `"0"` and `"1"`.
 
 ### Collection rules {#collection-rules}
 
@@ -766,6 +770,8 @@ struct TeamEdit {
 ```
 
 Programmatic rules offer `ignore_user()`, `ignore_route::<Team>("team")` and `ignore_column("external_key")`. Use `ignore(id)` for an explicit identifier. The default column is `id`. Call `ignore_column` to select another column, and pass `None::<i64>` to skip excluding a row.
+
+`ignore_user()` prefers the request guard over the session. Its ID must serialize as a string or number. If the request user has the same model type as the configured session user, the rule uses that model’s identifier column. Otherwise it uses `id`. An explicit `ignore_column()` takes precedence.
 
 #### Filter by a bound route model {#database-route-filters}
 

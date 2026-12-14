@@ -208,7 +208,7 @@ impl openrust::support::ServiceProvider for Defaults {
     }
 }
 struct CheckDefaults(openrust::console::CommandDefinition);
-impl openrust::console::Command for CheckDefaults {
+impl openrust::console::ArtisanCommand for CheckDefaults {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }
@@ -330,7 +330,7 @@ async fn configured_defaults_are_app_local_and_run_in_artisan() {
     let app = Application::configure(root.path().to_owned())
         .with_config(app_config)
         .with_providers(vec![Box::new(Defaults(12))])
-        .with_commands(commands)
+        .with_artisan_commands(commands)
         .create()
         .unwrap();
     assert_eq!(

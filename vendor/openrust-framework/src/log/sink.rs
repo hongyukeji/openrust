@@ -56,6 +56,12 @@ pub(super) enum Handler {
         bubble: bool,
     },
     Buffered(Buffer),
+    Filtered {
+        writer: super::writer::Writer,
+        directive: crate::config::LogLevel,
+        targets: Option<tracing_subscriber::filter::Targets>,
+        handler: Arc<Handler>,
+    },
     Null(Level),
     IgnoreFailures(Handlers),
     Formatted {
@@ -183,6 +189,29 @@ impl FileOptions {
 }
 
 impl Handler {
+    pub(super) fn flush(&self) -> io::Result<()> {
+        match self {
+            Self::File { file, .. } => {
+                let mut file = file.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                file.as_mut().map_or(Ok(()), |file| file.flush())
+            }
+            Self::Rotating { file, .. } => file.flush(),
+            Self::Stdout { .. } => io::stdout().flush(),
+            Self::Stderr { .. } | Self::Errorlog { .. } => io::stderr().flush(),
+            Self::Filtered { writer, handler, .. } => writer.drain().and(handler.flush()),
+            Self::Formatted { handler, .. } => handler.flush(),
+            // 未触发的告警缓冲区不是待写队列。
+            Self::Buffered(buffer) => buffer.target.flush(),
+            Self::IgnoreFailures(handlers) => {
+                for handler in handlers.iter() {
+                    let _ = handler.flush();
+                }
+                Ok(())
+            }
+            Self::Custom { .. } | Self::Registered { .. } | Self::Null(_) => Ok(()),
+        }
+    }
+
     fn accepts(&self, level: Level) -> bool {
         match self {
             Self::File { level: minimum, .. }
@@ -195,6 +224,7 @@ impl Handler {
             | Self::Null(minimum) => level >= *minimum,
             Self::Buffered(_) => true,
             Self::IgnoreFailures(handlers) => accepts(handlers, level),
+            Self::Filtered { handler, .. } => handler.accepts(level),
             Self::Formatted { handler, .. } => handler.accepts(level),
         }
     }
@@ -230,48 +260,55 @@ impl Handler {
         }
     }
 
+    pub(super) fn write_line(&self, at: jiff::Timestamp, bytes: &[u8]) -> io::Result<()> {
+        match self {
+            Self::File { options, file, .. } => {
+                let mut file = file.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                options.write(&options.path, &mut file, bytes)
+            }
+            Self::Rotating { file, .. } => file.write(at.to_zoned(jiff::tz::TimeZone::UTC).date(), bytes),
+            Self::Stdout { .. } => io::stdout().lock().write_all(bytes),
+            Self::Stderr { .. } => io::stderr().lock().write_all(bytes),
+            Self::Errorlog { .. } => {
+                let mut stderr = io::stderr().lock();
+                stderr.write_all(bytes)?;
+                stderr.write_all(b"\n")
+            }
+            _ => Err(io::Error::other("日志处理器不支持文本写入")),
+        }
+    }
+
     fn write<'a>(
-        &self,
+        self: &Arc<Self>,
         record: &'a LogRecord<'_>,
         text: &RecordText<'a>,
         formatter: Option<&Arc<Formatter>>,
+        writer: Option<&super::writer::Writer>,
     ) -> io::Result<bool> {
         let level = record.level;
         let output = || match formatter {
             Some(formatter) => formatter(record).map(Cow::Owned).map_err(io::Error::other),
             None => Ok(Cow::Borrowed(text.line(record))),
         };
-        match self {
-            Self::File {
-                options,
-                file,
-                level: minimum,
-                bubble,
-            } if level >= *minimum => {
-                let output = output()?;
-                let mut file = file
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                options.write(&options.path, &mut file, output.as_bytes())?;
+        let write_line = || {
+            let line = output()?;
+            if let Some(writer) = writer.filter(|_| record.matched_filter.is_some()) {
+                writer.write(self.clone(), record.at, line.into_owned())
+            } else {
+                self.write_line(record.at, line.as_bytes())
+            }
+        };
+        match self.as_ref() {
+            Self::File { level: minimum, bubble, .. }
+            | Self::Rotating { level: minimum, bubble, .. }
+            | Self::Stderr { level: minimum, bubble }
+            | Self::Stdout { level: minimum, bubble } if level >= *minimum => {
+                write_line()?;
                 Ok(!bubble)
             }
             Self::Errorlog { level: minimum } if level >= *minimum => {
-                let output = output()?;
-                let mut stderr = std::io::stderr().lock();
-                stderr.write_all(output.as_bytes())?;
-                stderr.write_all(b"\n")?;
+                write_line()?;
                 Ok(false)
-            }
-            Self::Rotating {
-                file,
-                level: minimum,
-                bubble,
-            } if level >= *minimum => {
-                file.write(
-                    record.at.to_zoned(jiff::tz::TimeZone::UTC).date(),
-                    output()?.as_bytes(),
-                )?;
-                Ok(!bubble)
             }
             Self::Custom {
                 logger,
@@ -292,22 +329,6 @@ impl Handler {
                 result.map_err(io::Error::other)?;
                 Ok(!bubble)
             }
-            Self::Stderr {
-                level: minimum,
-                bubble,
-            } if level >= *minimum => {
-                let output = output()?;
-                io::stderr().lock().write_all(output.as_bytes())?;
-                Ok(!bubble)
-            }
-            Self::Stdout {
-                level: minimum,
-                bubble,
-            } if level >= *minimum => {
-                let output = output()?;
-                io::stdout().lock().write_all(output.as_bytes())?;
-                Ok(!bubble)
-            }
             Self::Registered {
                 write,
                 level: minimum,
@@ -321,24 +342,50 @@ impl Handler {
                     for (record, formatter) in batch {
                         buffer
                             .target
-                            .write(&record, &RecordText::default(), formatter.as_ref())?;
+                            .write(&record, &RecordText::default(), formatter.as_ref(), writer)?;
                     }
                 } else {
-                    buffer.target.write(record, text, formatter)?;
+                    buffer.target.write(record, text, formatter, writer)?;
                 }
                 Ok(false)
+            }
+            Self::Filtered { directive, targets, handler, writer } => {
+                // 同一指令已在活跃 span 中匹配，静态目标表无法重放动态选择器。
+                if let Some(filters) = &record.matched_filter {
+                    if filters.iter().any(|rule| rule.as_ref() == directive) {
+                        return handler.write(record, text, formatter, Some(writer));
+                    }
+                    return Ok(false);
+                }
+                let Some(targets) = targets else {
+                    return handler.write(record, text, formatter, Some(writer));
+                };
+                let target = record.context.get("target").and_then(|v| v.as_str())
+                    .unwrap_or(record.channel.as_ref());
+                let severity = match level {
+                    Level::Debug if record.context.get("tracing.level").and_then(|v| v.as_str()) == Some("TRACE") => tracing::Level::TRACE,
+                    Level::Debug => tracing::Level::DEBUG,
+                    Level::Info | Level::Notice => tracing::Level::INFO,
+                    Level::Warning => tracing::Level::WARN,
+                    _ => tracing::Level::ERROR,
+                };
+                if targets.would_enable(target, &severity) {
+                    handler.write(record, text, formatter, Some(writer))
+                } else {
+                    Ok(false)
+                }
             }
             Self::Null(minimum) => Ok(level >= *minimum),
             Self::IgnoreFailures(handlers) => {
                 for handler in handlers.iter() {
-                    let _ = handler.write(record, text, formatter);
+                    let _ = handler.write(record, text, formatter, writer);
                 }
                 Ok(false)
             }
             Self::Formatted {
                 handler,
                 formatter: default,
-            } => handler.write(record, text, formatter.or(Some(default))),
+            } => handler.write(record, text, formatter.or(Some(default)), writer),
             _ => Ok(false),
         }
     }
@@ -350,10 +397,16 @@ pub(super) fn accepts(handlers: &[Arc<Handler>], level: Level) -> bool {
 
 pub(super) fn write(handlers: &[Arc<Handler>], record: &LogRecord<'_>) -> io::Result<()> {
     let text = RecordText::default();
+    let mut result = Ok(());
     for handler in handlers {
-        if handler.write(record, &text, None)? {
-            break;
+        match handler.write(record, &text, None, None) {
+            Ok(true) => break,
+            Ok(false) => {}
+            Err(error) if record.matched_filter.is_some() && error.kind() == io::ErrorKind::WouldBlock => {
+                result = result.and(Err(error));
+            }
+            Err(error) => return Err(error),
         }
     }
-    Ok(())
+    result
 }

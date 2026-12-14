@@ -35,7 +35,15 @@ mod typed_callback;
 pub use typed_batch::{
     BatchId, IntoBatchJob, IntoBatchJobs, PendingBatch, batch, cancel_batch, find_batch,
 };
+mod typed_bulk;
+mod connection_definition;
+mod drivers;
+pub use drivers::Drivers;
+pub use connection_definition::ConnectionDefinition;
 mod typed_chain;
+mod validation;
+#[doc(hidden)]
+pub use validation::{duplicate_names, validate};
 pub use crate::bus::Batch;
 pub use openrust_routing_macros::queue_callback as callback;
 pub(crate) use typed_callback::ChainCatchEntry;
@@ -47,7 +55,8 @@ pub(crate) mod test_run;
 mod typed_job;
 pub use fake::{CallbackList, JobList, JobTypes, Pushed, PushedBatch, QueueFake, fake};
 pub use typed_chain::{ChainDispatched, IntoJobs, PendingChain, chain};
-pub(crate) use typed_job::dispatch_scheduled_job;
+pub use typed_bulk::{PendingBulk, bulk};
+pub use typed_job::{after_commit, dispatch_borrowed};
 pub(crate) use typed_job::register_typed_listener;
 mod typed_middleware;
 #[doc(hidden)]
@@ -58,7 +67,7 @@ pub use openrust_routing_macros::job;
 pub use openrust_routing_macros::job_middleware as middleware;
 #[doc(hidden)]
 pub use typed_job::__Registration;
-pub use typed_job::{Attempt, Job, JobId, PendingDispatch, dispatch, dispatch_sync};
+pub use typed_job::{Attempt, Job, JobId, JobTimedOut, PendingDispatch, dispatch, dispatch_sync};
 pub use typed_middleware::{IntoMiddleware, Middleware, MiddlewareGroup, Next};
 mod lifecycle_queue;
 pub use job_popper::{JobPopCallback, JobPopper};
@@ -95,13 +104,17 @@ use std::{
 pub use database_queue::DatabaseQueue;
 pub use facade::QueueFacade;
 pub use queue_base::{Deduplicator, Queue};
-pub use queue_manager::QueueManager;
+pub use queue_manager::{QueueManager, QueueSizes};
 pub use queue_service_provider::QueueServiceProvider;
 pub use redis_queue::RedisQueue;
 pub use sync_queue::SyncQueue;
 pub use worker::{WorkResult, Worker};
 pub use worker_options::WorkerOptions;
 pub use worker_stop_reason::WorkerStopReason;
+
+pub fn manager() -> QueueResult<std::sync::Arc<QueueManager>> {
+    QueueFacade::manager()
+}
 
 /// An asynchronous queue operation.
 pub type QueueFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -113,6 +126,10 @@ pub type QueueResult<T> = Result<T, QueueError>;
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub enum QueueError {
+    InvalidDriverSettings {
+        connection: String,
+        expected: &'static str,
+    },
     UnknownConnection {
         name: String,
     },
@@ -156,6 +173,9 @@ impl QueueError {
 impl std::fmt::Display for QueueError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::InvalidDriverSettings { connection, expected } => {
+                write!(f, "队列连接 `{connection}` 缺少设置或设置类型不符，预期 `{expected}`")
+            }
             Self::UnknownConnection { name } => {
                 write!(f, "queue connection {name:?} is not configured")
             }
@@ -418,6 +438,13 @@ pub struct Payload {
         skip_serializing_if = "Option::is_none"
     )]
     trace_context: Option<crate::foundation::observability::TraceContext>,
+    #[cfg(feature = "opentelemetry")]
+    #[serde(
+        default,
+        deserialize_with = "crate::foundation::observability::deserialize_trace",
+        skip_serializing_if = "Option::is_none"
+    )]
+    trace: Option<crate::foundation::observability::TraceContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     delivery_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -473,6 +500,8 @@ impl Payload {
             unique_lock: None,
             context: Default::default(),
             trace_context: None,
+            #[cfg(feature = "opentelemetry")]
+            trace: crate::foundation::observability::TraceContext::current_job_trace(),
             delivery_id: None,
             retry_of: None,
             redis_metadata_inputs: None,
@@ -666,13 +695,17 @@ impl Payload {
 
     /// 在实际派发时记录相对重试期限的起点。重复交付保留原有起点。
     pub fn for_dispatch(&self) -> std::borrow::Cow<'_, Self> {
-        if self.options.retry_for.is_some() && self.dispatched_at.is_none() {
-            let mut payload = self.clone();
-            payload.dispatched_at = Some(SystemTime::now());
-            std::borrow::Cow::Owned(payload)
-        } else {
-            std::borrow::Cow::Borrowed(self)
+        let mut payload = std::borrow::Cow::Borrowed(self);
+        #[cfg(feature = "opentelemetry")]
+        if self.trace.is_none()
+            && let Some(trace) = crate::foundation::observability::TraceContext::current_job_trace()
+        {
+            payload.to_mut().trace = Some(trace);
         }
+        if self.options.retry_for.is_some() && self.dispatched_at.is_none() {
+            payload.to_mut().dispatched_at = Some(SystemTime::now());
+        }
+        payload
     }
 
     pub(super) fn retry_window_expires_within(&self, delay: Duration) -> bool {
@@ -715,6 +748,7 @@ pub struct JobContext<'tx> {
     batch_additions: Vec<crate::bus::BatchJob>,
     cancel_batch: bool,
     running_handler: Option<&'tx worker::RunningHandler>,
+    failure_timeout: Option<Duration>,
 }
 
 impl JobContext<'_> {

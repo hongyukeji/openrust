@@ -32,10 +32,8 @@ impl ServiceProvider for WorkflowServiceProvider {
                 let workflow = Workflow::from_env(&env);
                 config.set(Workflow::KEY, serde_json::to_value(workflow)?)?;
             }
-            let workflow = config.section::<Workflow>()?;
-            container.make::<StoreManager>()?.validate(&workflow)?;
             super::__Registration::validate()
-                .map_err(|error| std::io::Error::other(error.to_string()))?;
+                .map_err(|error| crate::foundation::BootstrapError::Workflow(error.to_string()))?;
             container.make::<crate::queue::QueueManager>()?.register(
                 super::advance::AdvanceJob::NAME,
                 std::sync::Arc::new(super::advance::AdvanceJob),

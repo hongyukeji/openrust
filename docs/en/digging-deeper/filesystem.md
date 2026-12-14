@@ -1,5 +1,90 @@
 # File Storage
 
+`storage::get` and `storage::json` read up to 8 MiB from the default disk. Use `get_with_limit` to set a byte limit. Missing files return `storage::NotFound`; oversized reads return `storage::TooLarge`.
+
+```rust
+use openrust::storage;
+
+let disk = storage::disk("local")?;
+disk.put("reports/state.json", r#"{"ready":true}"#).await?;
+let state = disk.json::<serde_json::Value>("reports/state.json").await?;
+```
+
+`storage::manager()` resolves the application storage manager. `storage::build` creates a local or S3 disk without registering a name or replacing the default disk. A relative local root starts at the application base path. On-demand local disks do not support HTTP mounts.
+
+```rust
+use openrust::{config::filesystems::LocalDisk, storage};
+
+let exports = storage::build(LocalDisk::new("storage/app/exports"))?;
+exports.put("summary.txt", "ready").await?;
+```
+
+`ManagedCloudDisk::new(bucket, endpoint, access_key, secret_key)` creates a private bucket configuration with signing region `auto`. Use temporary URLs for private files. Call `.public_url(base)` only for a public bucket. Rebuild cached configuration after upgrading: `MANAGED_CLOUD_DISK_CONFIG` now uses the `managed_cloud` driver.
+
+During a migration, `storage::build(ReadThroughDisk::new("s3", "local"))` reads from `local` only when the file is missing on `s3`. Reads copy the file to `s3` by default. Use `without_promotion()` to skip the copy or `throw_on_promotion_failure()` to fail the read if the copy fails. Writes and listings use the primary disk. Deletes remove the fallback copy first.
+
+```rust
+use openrust::{config::filesystems::ReadThroughDisk, storage};
+
+let uploads = storage::build(ReadThroughDisk::new("s3", "local"))?;
+let bytes = uploads.get("avatars/user.png").await?;
+```
+
+Install all fakes before the application resolves its first disk. Each fake uses a separate temporary directory. A fake without a mount generates unsigned application URLs, including temporary URLs.
+
+```rust
+use openrust::storage;
+
+let public = storage::fake("public")?;
+public.assert_missing("reports/status.txt").await;
+storage::disk("public")?.put("reports/status.txt", "ready").await?;
+public.assert_exists("reports/status.txt").await;
+public.assert_contents("reports/status.txt", "ready").await;
+```
+
+Custom drivers must provide `size` for typed streaming and range downloads. MIME type and modification time are optional. For non-seekable streams, a range request reads and discards the bytes before the requested range.
+
+For a named local disk, `mount("/reports")` registers HTTP access. Add `public()` to allow unsigned downloads. Private downloads and all uploads require a signed URL for the matching operation. A parent mount cannot generate URLs for files under a more specific mount.
+
+Application routes take precedence over explicit disk mounts, including method errors. Among matching mounts, the longest prefix wins. Signed links require one integer `expires` value in Unix seconds and remain valid through that second. Invalid or expired links return 404.
+
+`Filesystems::from_env` reads `FILESYSTEM_DISK` and AWS settings. `add_disk` adds or replaces a disk. `MANAGED_CLOUD_DISK_CONFIG` accepts a JSON array of S3-compatible buckets. Each entry requires `disk`, `bucket`, `endpoint`, `access_key_id` and `access_key_secret`. Optional fields are `region`, `url` and `is_default`. The last entry marked as default overrides `FILESYSTEM_DISK`.
+
+`read_stream` returns the metadata and byte stream from one open file or S3 response. Use `metadata` to inspect a file without downloading it. The current custom disk adapter does not supply a length when opening a stream, so `read_stream` returns an unsupported-operation error for that adapter.
+
+```rust
+use openrust::storage;
+
+let file = storage::read_stream("reports/state.json").await?;
+storage::write_stream("archive/state.json", file.stream).await?;
+```
+
+Return `storage::download` for an attachment or `storage::response` for inline display. The HTTP kernel opens the file after the handler returns. Missing files produce 404. HEAD returns metadata only. A single satisfiable GET byte range returns 206; an unsatisfiable range returns 416. Requests with `If-Range` receive the full representation.
+
+Local range reads seek directly to the requested offset. S3 range reads use the ETag from HEAD as an `If-Match` condition. If the object changes or the returned range or length differs from the request, the read fails.
+
+```rust
+use openrust::storage::{self, FileResponse};
+
+pub async fn report() -> openrust::Result<FileResponse> {
+    Ok(storage::download("reports/state.json")?.name("state.json").content_type("application/json"))
+}
+```
+
+Use `copy` and `move_to` on one disk. Across disks, `copy_to_disk` and `move_to_disk` keep the path; the `_as` variants accept a new path. A move that streams the file deletes the source only after the destination write succeeds. If deletion fails, both copies may remain.
+
+```rust
+let local = openrust::storage::disk("local")?;
+let remote = openrust::storage::disk("s3")?;
+local.copy_to_disk_as(&remote, "reports/state.json", "archive/state.json").await?;
+```
+
+`put_file` generates a random name and keeps the detected extension. `put_file_as` accepts a relative name. Both return the stored path. Use `url` for a public file or `temporary_url` for a signed download. For direct uploads, send the file body using the `url`, `method` and `headers` returned by `temporary_upload_url`. Do not change the signed headers.
+
+`storage` streams local entries in traversal order and S3 entries by page. Do not assume sorted output. S3 directories use a trailing slash marker. Deleting `reports` removes objects under `reports/`, not the file `reports` or objects under `reports-old/`.
+
+Use relative paths. `.` and repeated separators are normalized; `..`, absolute paths and reserved staging names return `storage::InvalidPath`. Pass `""` to `files` or `directories` to list the root. Use `all_files` or `all_directories` for recursive listings. Read errors are stream items. `delete_directory` rejects the root.
+
 ## Configuration
 
 Configure the default disk with `FILESYSTEM_DISK` and named disks in `config/filesystems.rs`. The `local` and `public` disks both use the local driver. Each disk has its own root. The manager resolves and caches named disks within the current application.
@@ -160,7 +245,7 @@ For an on-demand disk, give these permissions to `Storage::build_with_permission
 
 ## Temporary file URLs
 
-Use `disk.temporary_url(path, expiration).await?` for a download or `disk.temporary_upload_url(path, expiration).await?` for an upload. Send the returned `headers` with the upload `url`. For a local disk, enable `serve` in the disk configuration. Its route uses the path in the disk's `url`, or `/storage` when no URL is set. The local upload link accepts PUT. The S3 adapter signs against the configured bucket endpoint. The client needs network access to that endpoint.
+The default private disk mounts at `/storage/private/local` and the public disk at `/storage`. Setting `FILESYSTEM_PUBLIC_URL` keeps the configured static or CDN address instead of registering the default public mount. Mounted temporary URLs sign the absolute URL, expiration and operation. Regenerate old links after switching mounts. Uploads use PUT with the returned headers. Disks configured only with `serve` retain relative signatures. S3 clients must be able to reach the signed endpoint.
 
 Pass a relative span such as `5.minutes()` after importing `openrust::time::ToSpan`, or pass an absolute `Timestamp`, `Moment`, or `SystemTime`.
 

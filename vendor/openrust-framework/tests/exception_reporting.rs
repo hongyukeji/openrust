@@ -14,7 +14,7 @@ use std::{
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
     cache::rate_limiting::Limit,
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::{debug::SharedException, http::Kernel as _},
     foundation::{
         Application,
@@ -281,7 +281,7 @@ fn commands(artisan: &mut openrust::console::Application) -> Result<(), ConsoleE
 
 async fn run_artisan(root: &Path, limited: bool) -> i32 {
     Application::configure(root.to_path_buf())
-        .with_commands(commands)
+        .with_artisan_commands(commands)
         .with_config(|_, _| Ok(array_cache()))
         .with_exceptions(move |exceptions| {
             if limited {

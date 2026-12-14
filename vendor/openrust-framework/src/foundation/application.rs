@@ -109,6 +109,10 @@ pub(super) struct ApplicationState {
     pub(super) schedule_configurators: Mutex<Vec<ScheduleConfigurator>>,
     pub(super) registered_schedule: Mutex<crate::schedule::Schedule>,
     pub(super) discovered_crates: tokio::sync::Mutex<Vec<String>>,
+    pub(super) static_commands: crate::console::Commands,
+    pub(super) log_layers: Mutex<Option<super::LogLayers>>,
+    pub(super) log_guard: OnceLock<super::LogGuard>,
+    pub(super) process_logging: AtomicBool,
     pub(super) service_crates: OnceLock<Vec<&'static str>>,
     public_path: RwLock<Option<PathBuf>>,
     paths: Arc<super::Paths>,
@@ -141,6 +145,7 @@ pub(super) struct ApplicationState {
     pub(super) package_commands: Mutex<Vec<PackageCommands>>,
     console_tasks: Mutex<Vec<(TaskCommand, String, String)>>,
     middleware_configurators: Mutex<Vec<MiddlewareConfigurator>>,
+    package_http: Mutex<(Middleware, super::configuration::PackageRouting)>,
     middleware: OnceLock<Middleware>,
     pub(super) commands: CommandRegistrar,
     pub(super) command_routes: OnceLock<Option<CommandRoutes>>,
@@ -267,6 +272,34 @@ impl Application {
             .unwrap_or_default()
     }
 
+    fn initial_configuration(&self, testing: bool) -> Result<PreparedConfiguration, ConfigError> {
+        let input = self.shared.environment_input.lock().expect("环境配置锁已损坏").clone();
+        let ConfigurationCache { path, environment, values } =
+            self.read_boot_configuration(None, true, testing, input)?;
+        let cached = values.is_some();
+        let repository = self.load_repository(&environment, values)?;
+        Ok(PreparedConfiguration { path, environment, repository, testing, cached })
+    }
+
+    pub(super) fn prepare_startup_configuration(&self, refresh: bool) -> Result<(), BootstrapError> {
+        let testing = self.shared.testing_environment.load(Ordering::Relaxed);
+        let prepared = self.initial_configuration(testing).map_err(BootstrapError::Env)?;
+        if refresh {
+            let name = match config::Repository::get(&prepared.repository, "app.env") {
+                None => "production".to_owned(),
+                Some(Value::String(name)) => name,
+                Some(_) => return Err(BootstrapError::Env(ConfigError::InvalidType {
+                    key: "app.env".into(), expected: "字符串",
+                })),
+            };
+            if name != "testing" {
+                return Err(BootstrapError::RefreshDatabase(name));
+            }
+        }
+        *self.shared.prepared_configuration.lock().expect("应用配置准备锁已损坏") = Some(prepared);
+        Ok(())
+    }
+
     /// 启动前使用应用的初始配置，启动后解析容器中的共享加密器。
     pub fn encrypter(&self) -> Result<Arc<Encrypter>, KeyError> {
         if self.shared.state.load(Ordering::Acquire) == PENDING {
@@ -281,30 +314,7 @@ impl Application {
                     .as_ref()
                     .is_none_or(|config| config.testing != testing)
                 {
-                    let environment_input = self
-                        .shared
-                        .environment_input
-                        .lock()
-                        .expect("环境配置锁已损坏")
-                        .clone();
-                    let ConfigurationCache {
-                        path,
-                        environment,
-                        values,
-                    } = self
-                        .read_boot_configuration(None, true, testing, environment_input)
-                        .map_err(KeyError::Configuration)?;
-                    let cached = values.is_some();
-                    let repository = self
-                        .load_repository(&environment, values)
-                        .map_err(KeyError::Configuration)?;
-                    *prepared = Some(PreparedConfiguration {
-                        path,
-                        environment,
-                        repository,
-                        testing,
-                        cached,
-                    });
+                    *prepared = Some(self.initial_configuration(testing).map_err(KeyError::Configuration)?);
                 }
                 return resolve_encrypter(&prepared.as_ref().unwrap().repository).map(Arc::new);
             }
@@ -615,8 +625,19 @@ impl Application {
         configure: impl FnOnce(&mut crate::container::Registrar<'_>) + Send,
     ) -> crate::support::ProviderResult {
         let config = self.configuration_repository()?;
-        let mut registrar = crate::container::Registrar::new(config.as_ref());
-        configure(&mut registrar);
+        let mut registrar = crate::container::Registrar::new(
+            config.as_ref(),
+            self.shared.static_commands.clone(),
+            crate::event::Dispatcher::for_application(self)?,
+        );
+        {
+            let mut http = self.shared.package_http.lock().expect("扩展 HTTP 配置锁中毒");
+            std::mem::swap(&mut registrar.middleware, &mut http.0);
+            std::mem::swap(&mut registrar.routing, &mut http.1);
+            configure(&mut registrar);
+            std::mem::swap(&mut registrar.middleware, &mut http.0);
+            std::mem::swap(&mut registrar.routing, &mut http.1);
+        }
         if let Some(schedule) = registrar.register(self).await? {
             self.append_schedule(schedule);
         }
@@ -642,6 +663,7 @@ impl Application {
         let mut schedule = crate::schedule::Schedule::default();
         crate::schedule::discover(&mut schedule, &[name], config.as_ref());
         self.append_schedule(schedule);
+        self.shared.static_commands.clone().discover(name);
         discovered.push(name.to_owned());
         Ok(())
     }
@@ -856,6 +878,10 @@ impl Application {
             schedule_configurators: Mutex::new(Vec::new()),
             registered_schedule: Mutex::new(crate::schedule::Schedule::default()),
             discovered_crates: tokio::sync::Mutex::new(Vec::new()),
+            static_commands: Default::default(),
+            log_layers: Mutex::new(Some(Default::default())),
+            log_guard: OnceLock::new(),
+            process_logging: AtomicBool::new(false),
             service_crates: OnceLock::new(),
             base_path,
             console_only,
@@ -890,6 +916,7 @@ impl Application {
             package_commands: Mutex::default(),
             console_tasks: Mutex::default(),
             middleware_configurators: Mutex::new(middleware_configurators),
+            package_http: Mutex::default(),
             middleware: OnceLock::new(),
             commands,
             command_routes,
@@ -1117,7 +1144,9 @@ impl Application {
 
     pub(super) fn configured_middleware(&self) -> &Middleware {
         self.shared.middleware.get_or_init(|| {
-            let mut middleware = Middleware::default();
+            let mut middleware = std::mem::take(
+                &mut self.shared.package_http.lock().expect("扩展 HTTP 配置锁中毒").0,
+            );
             let configure = std::mem::take(
                 &mut *self
                     .shared
@@ -1552,6 +1581,9 @@ impl Application {
                 }
             },
         };
+        if self.shared.container.bound::<crate::testing::RefreshDatabase>() && &*name != "testing" {
+            return Err(BootstrapError::RefreshDatabase(name.to_string()));
+        }
         environment_detector::install(&self.shared.container, name)?;
         if self
             .shared
@@ -1640,6 +1672,11 @@ impl Application {
                 .map_err(|source| BootstrapError::ServiceDiscoveryFailed { source })?;
         }
         self.run_lifecycle(0).await?;
+        if self.shared.process_logging.load(Ordering::Acquire) {
+            self.install_process_logging().map_err(|error| BootstrapError::LifecycleFailed {
+                source: Box::new(error),
+            })?;
+        }
         self.run_lifecycle(1).await?;
         self.shared.booting_started.store(true, Ordering::Release);
         deferred.boot_prepared().await?;
@@ -1655,16 +1692,53 @@ impl Application {
             provider
                 .boot(self)
                 .await
-                .map_err(|source| BootstrapError::ProviderBootFailed {
-                    provider: provider_type,
-                    name,
-                    source,
+                .map_err(|source| match source.downcast::<BootstrapError>() {
+                    Ok(error) => *error,
+                    Err(source) => BootstrapError::ProviderBootFailed {
+                        provider: provider_type,
+                        name,
+                        source,
+                    },
                 })?;
         }
         deferred.boot_registered().await?;
         self.run_lifecycle(2).await?;
         if !self.shared.console_only {
             use crate::database::DatabaseServiceProvider;
+            use crate::queue::QueueManager;
+
+            // 扩展可以在 boot 或 booted 中注册驱动；这里只检查配置，不连接后端。
+            let config = self.configuration_repository()?;
+            self.shared.container.make::<crate::cache::CacheManager>()?
+                .validate_drivers()
+                .map_err(BootstrapError::Cache)?;
+            self.shared.container.make::<crate::session::SessionManager>()
+                .map_err(|error| BootstrapError::Session(error.to_string()))?
+                .validate_driver()
+                .map_err(BootstrapError::Session)?;
+            self.shared.container.make::<crate::search::SearchRuntime>()?
+                .validate(config.as_ref())
+                .map_err(|error| BootstrapError::Search(error.to_string()))?;
+            let queues = self.shared.container.make::<QueueManager>()?;
+            queues.validate_drivers().map_err(BootstrapError::Queue)?;
+            self.shared.container.make::<crate::broadcasting::BroadcastManager>()?
+                .validate(&queues)
+                .map_err(BootstrapError::Broadcast)?;
+            self.shared.container.make::<crate::mail::MailManager>()?
+                .validate_drivers(&queues)
+                .map_err(BootstrapError::Mail)?;
+            self.shared.container.make::<crate::notifications::sms::SmsManager>()?
+                .validate(&queues)
+                .map_err(BootstrapError::Sms)?;
+            self.shared.container.make::<crate::hashing::HashManager>()
+                .map_err(|error| BootstrapError::Hashing(error.to_string()))?
+                .validate_rounds()
+                .map_err(BootstrapError::Hashing)?;
+            let workflow = config.section::<crate::config::workflow::Workflow>()
+                .map_err(|error| BootstrapError::Workflow(error.to_string()))?;
+            self.shared.container.make::<crate::workflow::StoreManager>()?
+                .validate(&workflow)
+                .map_err(|error| BootstrapError::Workflow(error.to_string()))?;
 
             crate::testing::RefreshDatabase::prepare(self)
                 .await
@@ -1719,6 +1793,9 @@ impl Application {
             .await?;
         self.shared.state.store(FINALIZING_BOOT, Ordering::Release);
         self.run_lifecycle(3).await?;
+        self.shared.static_commands.validate(self.version()).map_err(|source| {
+            BootstrapError::CommandRegistrationFailed { source }
+        })?;
         self.shared
             .container
             .make::<crate::task::ticks::Registry>()?
@@ -1742,6 +1819,13 @@ impl Application {
             .expect("application routing lock poisoned")
             .take()
             .unwrap_or_default();
+        let packages = std::mem::take(
+            &mut self.shared.package_http.lock().expect("扩展 HTTP 配置锁中毒").1,
+        );
+        let routing = packages.merge(routing);
+        if let Some(path) = routing.normalized_health_path() {
+            self.shared.health_path.get_or_init(|| path);
+        }
         let routing_config = self.configuration_repository()?;
         let api_prefix = routing
             .resolve_api_prefix(routing_config.as_ref())

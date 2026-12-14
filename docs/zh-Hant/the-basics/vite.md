@@ -34,6 +34,10 @@ Vite::use_script_tag_attributes([
 
 開發標記檔案存在時，其內容提供開發伺服器 URL，標籤包含 `@vite/client` 與指定入口。`react_refresh()`／`@viteReactRefresh` 僅在開發模式產生 React 前置指令碼。`asset(path, build)` 回傳 URL，`content(path, build)` 回傳原檔案位元組，即使開發模式也仍讀取正式清單；建置目錄參數以 `None` 採用預設值。`manifest_hash(None)` 在開發模式或清單缺少時回傳 `None`，其餘情況回傳目前檔案 MD5；摘要讀取獨立於已解析清單快取。
 
+Rust 視圖用 `view::vite(["resources/js/app.js"])` 產生資源標籤。使用 React 時，在標籤之前插入 `view::vite_react_refresh()`。用 `view::use_csp_nonce(nonce)` 設定目前請求的 nonce，`view::csp_nonce()` 讀取，傳入空字串清除。
+
+啟用 `app.debug` 且 Vite 開發伺服器執行時，頁面透過 `GET /_dev/reload` 監聽服務重新啟動。服務程序改變後，頁面在 `document` 上觸發 `app:restarted`。要保留尚未儲存的編輯，在監聽器中呼叫 `event.preventDefault()` 取消重新整理。重新連線至同一程序不會重新整理頁面。
+
 ## 回呼與隔離 {#callbacks-and-lifecycle}
 
 以 `create_asset_paths_using` 自訂資源 URL，`clear_asset_path_resolver` 還原 URL 產生器。標籤靜態屬性或 `use_script_tag_attributes_using`／`use_style_tag_attributes_using` 回呼接收實際入口、URL、資源區塊與清單組成的 `TagContext`，開發模式後兩者為空。`use_integrity_key(Some("integrity"))` 選擇摘要欄位，`None` 停用摘要；`use_preload_tag_attributes(None)` 停用預載。預載回呼回傳 `Option<Attributes>`，`None` 停止該標籤。

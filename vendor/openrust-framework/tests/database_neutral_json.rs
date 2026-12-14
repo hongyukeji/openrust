@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 use openrust::{
     config::{ConfigError, Environment, Repository},
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     database::{
         self, Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, FromRow, Json, query,
     },
@@ -300,7 +300,7 @@ async fn postgres_neutral_json_run_through_artisan() {
         let root = tempfile::tempdir().unwrap();
         let mut app = Application::configure(root.path().to_path_buf())
             .with_config(config)
-            .with_commands(|artisan| {
+            .with_artisan_commands(|artisan| {
                 artisan.add_command(Box::new(JsonProbe(CommandDefinition::new(
                     clap::Command::new("db:neutral-json"),
                 ))))

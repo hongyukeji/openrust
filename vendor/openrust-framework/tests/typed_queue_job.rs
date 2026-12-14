@@ -475,7 +475,7 @@ async fn typed_event_fake_records_http_and_artisan_in_its_application() {
                     })?;
                     Ok(())
                 }))
-                .with_commands(|artisan| {
+                .with_artisan_commands(|artisan| {
                     artisan.command_with(
                         "fixture:event-fake",
                         openrust::console::AsyncCommandCallback::new(|_, _, _| {
@@ -1658,7 +1658,7 @@ async fn typed_queue_fake_isolated_between_artisan_applications() {
                 .with_services(|services| {
                     services.instance(Recorded::default());
                 })
-                .with_commands(|artisan| {
+                .with_artisan_commands(|artisan| {
                     artisan.command_with(
                         "fixture:queue-fake",
                         openrust::console::AsyncCommandCallback::new(|_, _, _| {

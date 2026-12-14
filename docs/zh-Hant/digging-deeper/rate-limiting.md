@@ -1,5 +1,11 @@
 # 限流
 
+## 逐次恢復額度
+
+`openrust::rate_limit::Limit::per_minute(60)` 允許連續使用 60 次，之後每秒恢復一次。`rate_limit::attempt(key, limit).await??` 在允許時計數。`check` 只檢查，`hit` 強制計數，`clear` 重設該鍵。預設快取需支援帶有效期的原子操作 `compare_and_swap`，可使用陣列、資料庫或 Redis 儲存。
+
+`openrust::http::middleware::Throttle::per_second(2).and(Limit::per_minute(30))` 要求兩個週期均有額度。預設按使用者模型和 ID 或訪客 IP 計數。用 `bucket` 區分路由，`by` 指定自訂鍵，`global` 讓所有用戶端共用額度。拒絕時回傳 429 和 `Retry-After`，重試不會延長等待時間。
+
 ## 基本用法
 
 用 `RateLimiter::attempt` 檢查計數鍵、執行非同步操作並記錄成功結果。`Attempt::Throttled` 表示回呼未執行。最後一個參數是視窗秒數。

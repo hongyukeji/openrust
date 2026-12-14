@@ -400,7 +400,7 @@ fn question_fixture() {
 
 #[tokio::test]
 async fn supplied_kernel_input_keeps_its_stream_position_interaction_and_shutdown() {
-    use openrust::console::Command as _;
+    use openrust::console::ArtisanCommand as _;
     let root = tempfile::tempdir().unwrap();
     let application = Application::configure(root.path().into())
         .with_config(config)

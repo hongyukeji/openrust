@@ -244,6 +244,15 @@ pub struct Middleware {
     csrf: PreventRequestForgery,
 }
 
+impl std::fmt::Debug for Middleware {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Middleware")
+            .field("default_web", &self.default_web)
+            .field("default_api", &self.default_api)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Default for Middleware {
     fn default() -> Self {
         let mut middleware = Self {
@@ -396,9 +405,23 @@ impl Middleware {
         self
     }
 
+    /// 按默认转发头策略配置代理，解析失败时保留原策略。
+    pub fn try_trust_proxies(
+        &mut self,
+        proxies: impl IntoIterator<Item = impl AsRef<str>>,
+    ) -> Result<&mut Self, crate::http::middleware::InvalidProxy> {
+        self.trusted_proxies = Some(crate::http::ProxyPolicy::try_at(proxies)?);
+        Ok(self)
+    }
+
     pub fn trust_proxies(&mut self, at: &[&str], headers: u8) -> Result<&mut Self, ConfigError> {
         self.trusted_proxies = Some(crate::http::ProxyPolicy::new(at, headers)?);
         Ok(self)
+    }
+
+    /// 使用字面主机名和通配子域替换全局主机校验规则。
+    pub fn trust_only_hosts(&mut self, hosts: impl IntoIterator<Item = impl Into<String>>) -> &mut Self {
+        self.replace(crate::http::middleware::TrustHosts::only(hosts))
     }
 
     pub fn trust_hosts(&mut self, at: &[&str], subdomains: bool) -> Result<&mut Self, ConfigError> {

@@ -10,6 +10,8 @@ pub mod configuration;
 pub mod console;
 mod dev_commands;
 mod entry;
+mod logging;
+pub use logging::{LogGuard, LogLayers, LoggingError};
 mod environment_detector;
 pub(crate) use environment_detector::console_environment;
 pub mod events;
@@ -33,6 +35,7 @@ pub use application::Application;
 #[doc(hidden)]
 pub use application::ScopeCallback;
 pub use bootstrap_error::BootstrapError;
+pub use bootstrap_error::BootstrapError as StartupError;
 pub use dev_commands::{DevCommand, DevCommandMode, DevCommands, DevProcess};
 pub use entry::run_application;
 pub use inspiring::Inspiring;

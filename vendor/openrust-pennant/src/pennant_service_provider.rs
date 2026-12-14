@@ -7,7 +7,7 @@ use crate::{
 use openrust::{
     config::features::{Features, Store},
     contracts::{container::Container as _, foundation::Application as _},
-    database::migrations::MigrationRegistry,
+    database::migrations::Migrator,
     feature::{__PACKAGE_FEATURE_MIGRATION_NAME, __Store, __registered_store},
     foundation::Application,
     http::HttpFuture,
@@ -73,9 +73,10 @@ impl ServiceProvider for PennantServiceProvider {
                 && config
                     .get("pennant.stores.database.connection")
                     .is_none_or(|value| value.is_null());
-            let typed_migration = boot_typed_store(app, config.as_ref()).await?;
-            let registry = app.make::<MigrationRegistry>().await?;
-            let mut feature_tables = registry.0.iter().filter(|entry| {
+            let typed_migration = boot_typed_store(app, config.as_ref()).await
+                .map_err(|error| openrust::foundation::StartupError::Features(error.to_string()))?;
+            let migrator = app.make::<Migrator>().await?;
+            let mut feature_tables = migrator.application_entries().filter(|entry| {
                 entry.migration.__covered_by() == Some(__PACKAGE_FEATURE_MIGRATION_NAME)
             });
             let application_table = feature_tables.next();

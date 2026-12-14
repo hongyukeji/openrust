@@ -333,7 +333,7 @@ mod process {
 
     struct GrpcProbe(openrust::console::CommandDefinition);
 
-    impl openrust::console::Command for GrpcProbe {
+    impl openrust::console::ArtisanCommand for GrpcProbe {
         fn definition(&self) -> &openrust::console::CommandDefinition {
             &self.0
         }
@@ -378,7 +378,7 @@ mod process {
             .with_routing(
                 openrust::foundation::configuration::Routing::default().web(register_client_route),
             )
-            .with_commands(register_probe)
+            .with_artisan_commands(register_probe)
             .create()
             .unwrap();
         app.boot().await.unwrap();

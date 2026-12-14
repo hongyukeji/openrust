@@ -1,5 +1,5 @@
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::auth::Authenticatable,
     database::{Db, Value},
     events::Dispatcher,

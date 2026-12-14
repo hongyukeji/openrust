@@ -38,6 +38,7 @@ pub(crate) struct BatchMemberUpdate {
     pub(crate) rest: Vec<String>,
     pub(crate) joined: Vec<String>,
     pub(crate) failure: Option<String>,
+    pub(crate) failure_timeout: Option<std::time::Duration>,
     pub(crate) next: Option<Payload>,
 }
 
@@ -433,6 +434,7 @@ impl DatabaseBatchRepository {
             if canceled {
                 chain_catches = std::mem::take(&mut next.catches);
                 next.failure = failure.clone();
+                next.failure_timeout = update.failure_timeout;
             }
             if finished && (next.parent.is_some() || !batch.cancelled()) {
                 let pending = PendingBatchContinuation {
@@ -485,6 +487,7 @@ impl DatabaseBatchRepository {
         let callbacks = (!actions.is_empty()).then(|| PendingBatchCallbacks {
             batch: batch.clone(),
             failure: failure.clone(),
+            failure_timeout: update.failure_timeout,
             actions,
         });
         if let Some(callbacks) = &callbacks {

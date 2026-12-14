@@ -1,5 +1,7 @@
 # 雜湊
 
+`hash::valid_rounds` 接受 4 至 31 的 bcrypt 輪數。`hashing.bcrypt.rounds` 超出範圍時，啟動會回傳 `StartupError::Hashing`。執行預算可以限制更低的輪數上限。
+
 ## 簡介
 
 `Hash` 門面產生和驗證密碼雜湊，支援 bcrypt、Argon2i 和 Argon2id。密碼輸入為位元組字串。bcrypt 沿用 PHP 的 72 位元組行為。設定 `BCRYPT_LIMIT=72` 可在產生新雜湊時拒絕更長的輸入。

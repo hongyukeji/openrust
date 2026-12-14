@@ -551,18 +551,32 @@ impl Dispatcher {
             let payload = crate::queue::Payload::new(JOB, delivery)
                 .map_err(EventError::Queue)?
                 .with_job_subject(crate::queue::JobType::Broadcast, event.type_name());
-            let options = crate::queue::DispatchOptions {
-                connection: event.broadcast_queue_connection().map(str::to_owned),
-                queue: event.broadcast_queue().map(str::to_owned),
-                after_commit: event.broadcast_after_commit(),
-                ..Default::default()
-            };
+            let owner = self.owner.upgrade().ok_or(EventError::QueueUnavailable)?;
+            let mut options = Self::broadcast_options(
+                owner.config()?.as_ref(),
+                event.broadcast_queue_connection().map(str::to_owned),
+                event.broadcast_queue().map(str::to_owned),
+            );
+            options.after_commit = event.broadcast_after_commit();
             self.queue()?
                 .dispatch(payload, options, context.active_transaction())
                 .await
                 .map_err(EventError::Queue)?;
         }
         Ok(())
+    }
+
+    fn broadcast_options(
+        config: &dyn crate::contracts::config::Repository,
+        connection: Option<String>,
+        queue: Option<String>,
+    ) -> crate::queue::DispatchOptions {
+        let setting = |key: &str| config.get(key).and_then(|value| value.as_str().map(str::to_owned));
+        crate::queue::DispatchOptions {
+            connection: connection.or_else(|| setting("broadcasting.queue_connection")),
+            queue: queue.or_else(|| setting("broadcasting.queue")),
+            ..Default::default()
+        }
     }
 
     pub(crate) async fn deliver_typed_broadcast(
@@ -607,19 +621,7 @@ impl Dispatcher {
                     .map_err(EventError::Broadcast)?;
             }
         } else {
-            let options = crate::queue::DispatchOptions {
-                connection: connection.or_else(|| {
-                    config
-                        .get("broadcasting.queue_connection")
-                        .and_then(|value| value.as_str().map(str::to_owned))
-                }),
-                queue: queue.or_else(|| {
-                    config
-                        .get("broadcasting.queue")
-                        .and_then(|value| value.as_str().map(str::to_owned))
-                }),
-                ..Default::default()
-            };
+            let options = Self::broadcast_options(config.as_ref(), connection, queue);
             let manager = self.queue()?;
             manager
                 .route_chain_step(&options)
@@ -811,6 +813,8 @@ async fn invoke(
     context: &mut EventContext<'_>,
     after_commit: bool,
 ) -> EventResult<Option<ListenerResponse>> {
+    let wrapped = listener.wrap_payload(event);
+    let event = wrapped.as_ref().unwrap_or(event);
     if after_commit && let Some(transaction) = context.active_transaction() {
         let event = event.clone();
         defer(transaction, async move {
@@ -824,7 +828,7 @@ async fn invoke(
     listener.handle(event.as_ref(), context).await
 }
 
-fn defer(
+pub(crate) fn defer(
     transaction: &mut Transaction,
     callback: impl Future<Output = EventResult<()>> + Send + 'static,
 ) -> EventResult<()> {

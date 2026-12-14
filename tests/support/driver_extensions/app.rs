@@ -16,7 +16,7 @@ mod storage;
 
 use openrust::{
     console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
         Output,
     },
     contracts::{container::Container as _, foundation::Application as _},
@@ -162,7 +162,7 @@ async fn main() -> ExitCode {
                 #[cfg(all(feature = "content-moderation", feature = "webhook-client"))]
                 Box::new(moderation_callbacks::CallbackFixtureProvider),
             ])
-            .with_commands(commands)
+            .with_artisan_commands(commands)
             .with_routing(
                 Routing::default()
                     .web(|| {

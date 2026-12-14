@@ -31,6 +31,17 @@ pub(super) async fn failures(
     // PHP AuthManager treats empty and "0" guard names as the default driver.
     let guard = guard.filter(|guard| !guard.is_empty() && *guard != "0");
     let user = if let Some(request) = request {
+        // 请求守卫没有密码时同样拒绝，不得改用另一会话用户的密码。
+        if guard.is_none()
+            && let Some(valid) = request
+                .check_request_guard_password(value.as_str().unwrap_or_default())
+                .await
+        {
+            return Ok((!valid || !value.is_string())
+                .then(|| RuleFailure::new("validation.current_password"))
+                .into_iter()
+                .collect());
+        }
         Auth::manager()
             .map_err(execution)?
             .user_for_guard(request, guard)

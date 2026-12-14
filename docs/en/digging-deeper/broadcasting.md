@@ -1,5 +1,7 @@
 # Broadcasting
 
+Set `BROADCAST_QUEUE_CONNECTION` and `BROADCAST_QUEUE` for queued broadcasts. Both ordinary and typed events can override either setting independently. Immediate broadcasts bypass the queue. An invalid default broadcaster or unknown broadcast queue connection causes `StartupError::Broadcast` at startup.
+
 ## Broadcast connections
 
 Set `BROADCAST_CONNECTION` to the connection name defined in `config/broadcasting.rs`. The default `null` connection discards deliveries. The `log` driver writes the channel names, event name, payload, and originating socket to the application log.

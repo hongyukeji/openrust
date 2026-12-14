@@ -54,6 +54,13 @@ setters! {
     fn use_prefetch_strategy(strategy:Option<&str>,concurrency:Option<i64>);
 }
 impl ViteFacade {
+    pub(crate) fn set_view_nonce(nonce: String) -> ViteResult<()> {
+        Self::get_facade_root()?.update(|settings| {
+            settings.nonce = (!nonce.is_empty()).then_some(nonce);
+        })?;
+        Ok(())
+    }
+
     pub fn with_entry_points<I, S>(entries: I) -> ViteResult<Arc<Vite>>
     where
         I: IntoIterator<Item = S>,

@@ -201,16 +201,35 @@ impl Queue {
             attempt = context.attempts(),
             otel.name = job,
             otel.kind = "consumer",
+            messaging.system = tracing::field::Empty,
+            messaging.operation.name = "process",
+            messaging.operation.type = "process",
+            messaging.destination.name = context.queue(),
+            messaging.message.id = payload.uuid(),
             otel.status_code = tracing::field::Empty,
+            error.type = tracing::field::Empty,
             sentry.name = job,
             sentry.op = "queue.process",
         );
+        #[cfg(feature = "opentelemetry")]
+        if !span.is_disabled() {
+            if let Some(trace) = &payload.trace {
+                crate::foundation::observability::continue_http_trace(&span, &trace.headers(), false);
+            }
+            if let Some(system) = self.manager().ok().and_then(|m| m.messaging_system(context.connection())) {
+                span.record("messaging.system", system.as_str());
+            }
+        }
         let result = self
             .run_handler(context, payload)
             .instrument(span.clone())
             .await;
         if result.is_err() {
             span.record("otel.status_code", "ERROR");
+            #[cfg(feature = "opentelemetry")]
+            if let Err(error) = &result {
+                crate::foundation::observability::failure::error(&span, error, "job failed");
+            }
         }
         result
     }

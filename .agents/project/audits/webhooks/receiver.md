@@ -1,5 +1,9 @@
 # Webhook 手动接收与原文持久化批次
 
+## LR-02 控制器请求快照
+
+控制器按 get_real_method 保存 HTTP 原始方法，涉及覆盖方法的验签、收件和身份指纹；路由仍按有效方法选择。控制器读取正文前复用 WebhookRequest 请求头预算和存储层完整 URL 上限，超限分别返回 431、414，正文超限映射 413。未编译、未验收。待真实 HTTP 覆盖请求头与表单方法覆盖、边界值、重复头、查询串编码、超限无收件和无派发；不承诺控制器之前的中间件未读正文。
+
 ## 范围和固定依据
 
 持续目标中的 WH-00／WH-01／WH-02 局部实现，不关闭任一完整批次。沿用[首批固定来源与许可裁决](README.md#固定来源与采用理由)，Client 固定 `ff886d1bae33d35ad98b6c91403f280df158129d`，复核 `WebhookProcessor.php`、`Models/WebhookCall.php`、`WebhookConfig.php`、`Events/InvalidWebhookSignatureEvent.php`、`Jobs/ProcessWebhookJob.php` 与 Provider。未重新执行 PHP／Composer，Rust 参考行为按固定源码、实际消费者及既有字节向量验证。旧版无可复用的通用 Webhook 包，保留 Pay／Cashier 现有专用通知流程，不混用其事务或表。

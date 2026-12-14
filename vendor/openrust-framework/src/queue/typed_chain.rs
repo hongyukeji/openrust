@@ -154,23 +154,12 @@ impl PendingChain {
                 return Err(QueueError::InvalidPayload.into());
             }
             let (connection, queue) = manager.route_chain_step(&options)?;
-            let send = move || async move {
+            super::after_commit(move || async move {
                 QueueFacade::manager()?
                     .execute_chained_batch(&head, &connection, &queue)
-                    .await
-            };
-            if crate::database::Db::has_active_transaction()? {
-                crate::database::Db::after_commit(move || async move {
-                    send()
-                        .await
-                        .map_err(|source| crate::database::DatabaseError::AfterCommit {
-                            source: Box::new(source),
-                        })
-                })
-                .await?;
-            } else {
-                send().await?;
-            }
+                    .await?;
+                Ok(())
+            }).await?;
             return Ok(ChainDispatched::Batch(id));
         }
         typed_job::dispatch_payload(head, options, false)

@@ -103,6 +103,8 @@ pub async fn process_named(
 
 导入 `WebhookRoutes` 后调用 `Route::webhooks(uri, options)` 或 `Route::webhooks_with(uri, options, configure)`。`WebhookRouteOptions::default()` 使用 `default` 配置及 `post` 方法，可用 `name`、`methods` Builder 指定其他配置和方法列表。注册参数只接受小写 `get`、`query`、`post`、`put`、`patch`、`delete`；GET 继承原生 HEAD 匹配，但不能把 `head` 作为注册选项。大写或不支持的方法使注册失败；原生 OPTIONS 协商及405／Allow行为保留。
 
+Webhook 控制器将方法覆盖前的原始 HTTP 方法用于验签和持久化，路由匹配仍使用覆盖后的方法。控制器读取正文前会检查请求头和完整 URL：超过 128 个请求头条目或名称与值合计超过 64 KiB 返回 431，完整 URL 超过 8192 字节返回 414。正文超限返回 413。
+
 在应用现有 API 或 web 路由登记中注册。导入 `WebhookRouter` 后，底层 `Router` 也提供 `webhooks` 扩展，应在应用路由登记期间调用。组前缀、名称和中间件保留，`webhooks_with` 可设置原生参数约束、默认值和路由中间件。包不会关闭 CSRF；供应商使用 web 路由时，仅在应用请求伪造防护配置中显式排除该回调路径，其他 web 路由继续受保护。
 
 配置从路由器实际匹配的路由名选择，不跟随请求的自定义路由解析器，也不由 URL／正文里传入的账号选择。默认名称为 `webhook-client-{name}`，`add_unique_token_to_route_name=true` 追加八位随机后缀；这是命名机制，不是鉴权。与固定源码一致，唯一令牌模式按第一个点分隔名称，因此该模式下应使用不含点的配置名。

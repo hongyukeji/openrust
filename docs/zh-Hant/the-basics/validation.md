@@ -392,6 +392,8 @@ API 用戶端會收到 422 和欄位錯誤。有工作階段的瀏覽器會回�
 
 需要先收集多則錯誤時，從 `openrust::validation` 匯入 `InvalidInput`，對每個問題呼叫 `add(field, message)`。有錯誤時用 `Err(errors.into())` 回傳。要跳轉至指定位置，可回傳 `Redirect::to("/cart").with_errors(errors)`。兩種方式皆可用 `errors.for_form("booking")` 指定錯誤袋。
 
+用 `view("booking.form", ()).with_errors(&errors)` 直接顯示錯誤，不寫入下一次請求的工作階段。`View` 和 `Redirect` 都接受錯誤物件或其參照。表單名稱依序取明確指定的 `for_form`、已讀取的 `_form`、驗證型別宣告的表單名稱和 `default`。在 MiniJinja 中用 `error("email", form="booking")` 讀取具名錯誤。
+
 ### 列舉和 ID 欄位 {#enum-and-id-fields}
 
 為無欄位列舉衍生 `Enum`，使用 Serde 宣告輸入名稱。`one_of` 等規則按解碼後列舉的序列化名稱比對。為單欄位結構體衍生 `Newtype`，可驗證內部值，處理器仍接收獨立的 Rust 型別。
@@ -444,6 +446,8 @@ struct Address {
 ```
 
 用戶端可送出 JSON 物件，表單可用 `shipping[city]` 這類名稱。驗證錯誤會附上位置，例如 `shipping.city`、`items.1.label` 或 `titles.fr.label`。省略選用物件時不會執行其子欄位規則。
+
+手寫規則時使用 `Rule::allowed_keys(["en", "fr"])` 和 `Rule::required_keys(["en"])`。兩者按提交時的鍵名逐字比較，不使用型別轉換後的鍵。陣列索引寫成 `"0"`、`"1"` 等字串。
 
 ### 集合規則 {#collection-rules}
 
@@ -766,6 +770,8 @@ struct TeamEdit {
 ```
 
 程式化規則提供 `ignore_user()`、`ignore_route::<Team>("team")` 和 `ignore_column("external_key")`。已知明確識別碼時使用 `ignore(id)`，預設欄位為 `id`。可透過 `ignore_column` 指定其他欄位，傳入 `None::<i64>` 代表不排除任何記錄。
+
+`ignore_user()` 優先使用請求守衛的身分，其 ID 必須能序列化為字串或數字。請求使用者與已設定的工作階段使用者屬於同一模型型別時，使用該模型的認證識別欄位；否則使用 `id`。明確指定的 `ignore_column()` 始終優先。
 
 #### 按綁定的路由模型篩選 {#database-route-filters}
 

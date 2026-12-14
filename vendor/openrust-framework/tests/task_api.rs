@@ -474,7 +474,7 @@ async fn terminal_tick_process_fixture() {
                 })
                 .run_on_shutdown();
         })
-        .with_commands(|artisan| {
+        .with_artisan_commands(|artisan| {
             artisan
                 .command_with(
                     "tick:watch",

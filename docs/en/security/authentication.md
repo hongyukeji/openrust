@@ -349,6 +349,8 @@ Synchronous callbacks can use `manager.resolved_user(None)` or `Auth::resolved_u
 
 Implement `auth::guard::RequestGuard` on a container service and attach `Authenticate::via::<G>()` to the route. The guard can use the request headers and return a user for that request. Every successful resolution is reused for that user type during the request. The guard borrows `&mut Request` across asynchronous work because the streaming request body is not `Sync`.
 
+Use `request.authenticated().await?` to check sign-in without naming a model. This check and `#[validate(authenticated)]` prefer the request guard. An unqualified `current_password` checks that identity only. If it has no password, validation fails even when a session user has a password. Numeric throttles distinguish request users by model type and ID.
+
 ```rust
 use std::sync::Arc;
 

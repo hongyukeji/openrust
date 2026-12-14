@@ -202,6 +202,18 @@ impl<M> fmt::Debug for Changes<M> {
     }
 }
 
+/// 声明式模型插入成功后的快照。
+#[derive(Clone, Debug)]
+pub struct Created<M> {
+    pub model: M,
+}
+
+/// 声明式模型删除时的快照。删除后无法按主键恢复，因此不支持入队。
+#[derive(Clone, Debug)]
+pub struct Deleted<M> {
+    pub model: M,
+}
+
 /// 声明式模型实例写入变更后发出的类型化事件。
 #[derive(Clone, Debug)]
 pub struct Updated<M> {
@@ -209,6 +221,18 @@ pub struct Updated<M> {
     pub model: M,
     /// 实际变更的列。队列 Worker 的快照仅含列名。
     pub changes: Changes<M>,
+}
+
+impl<M: Model> Event for Created<M> {
+    fn name(&self) -> &str {
+        std::any::type_name::<Self>()
+    }
+}
+
+impl<M: Model> Event for Deleted<M> {
+    fn name(&self) -> &str {
+        std::any::type_name::<Self>()
+    }
 }
 
 impl<M: Model> Updated<M> {

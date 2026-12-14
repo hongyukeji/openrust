@@ -264,7 +264,7 @@ async fn application_encrypter_shares_artisan_keys_and_reports_configuration_err
             config.set("app.cipher", json!("AES-256-CBC"))?;
             Ok(())
         })
-        .with_commands(|artisan| {
+        .with_artisan_commands(|artisan| {
             artisan.command("encryption:probe", |output| {
                 let app = App::get_facade_root().unwrap();
                 let encrypter = app.encrypter().unwrap();
@@ -419,7 +419,7 @@ async fn preboot_encrypter_uses_cached_and_testing_keys_and_respects_artisan_env
     let app = Application::configure(root.path().into())
         .with_config(encryption_config)
         .with_env("APP_PREVIOUS_KEYS", "p".repeat(32))
-        .with_commands(|artisan| {
+        .with_artisan_commands(|artisan| {
             artisan.command("encryption:stage", |output| {
                 let payload = Crypt::encrypt_string("stage").unwrap();
                 output.stdout = payload;

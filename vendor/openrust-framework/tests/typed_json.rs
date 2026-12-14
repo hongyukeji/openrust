@@ -628,6 +628,7 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
     }
     for (confirmation, preserved) in [
         (json!([{"passcode":"cf-secret","note":"visible"}]), true),
+        (json!([{"secret":"cf-secret","note":"visible"}]), true),
         (json!("cf-secret"), false),
     ] {
         let payload = json!({
@@ -650,6 +651,18 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
         assert_eq!(snapshot.matches("[redacted]").count(), 2, "{snapshot}");
         assert_eq!(body["label"], "mixed");
     }
+    let reply = post(
+        address,
+        "/api/buffered-credential-group",
+        "application/json",
+        r#"{"entries":[{"passcode":"in-secret","label":false}],"entries_confirmation":[{"secret":"cf-secret","note":"visible"}]}"#,
+        422,
+    )
+    .await;
+    let body = json_body(&reply);
+    let snapshot = body["snapshot"].as_str().unwrap();
+    assert!(!snapshot.contains("-secret") && snapshot.contains("visible"));
+    assert_eq!(snapshot.matches("[redacted]").count(), 2, "{snapshot}");
     let reply = post(
         address, "/api/buffered-credential-group", "application/json",
         r#"{"entries":{"10":{"passcode":"b-secret","label":"B"},"2":{"passcode":"a-secret","label":"A","amount":9007199254740993.250}}}"#,

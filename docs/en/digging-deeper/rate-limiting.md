@@ -1,5 +1,11 @@
 # Rate Limiting
 
+## Gradual refill
+
+`openrust::rate_limit::Limit::per_minute(60)` allows an initial burst of 60 and restores one attempt each second. Use `rate_limit::attempt(key, limit).await??` to count an allowed attempt. `check` only checks, `hit` always charges, and `clear` resets the key. The default cache store must support atomic `compare_and_swap` with expiration. The array, database and Redis stores implement it.
+
+`openrust::http::middleware::Throttle::per_second(2).and(Limit::per_minute(30))` requires both limits to allow the request. The default key uses the user model and ID or the guest IP. Use `bucket` to separate routes, `by` for a custom key or `global` to share across clients. Rejected requests return 429 with `Retry-After` and do not extend the wait.
+
 ## Basic Usage
 
 Use `RateLimiter::attempt` to check a key, run the asynchronous operation and count a successful result. `Attempt::Throttled` means the callback did not run. The final argument is the decay period in seconds.

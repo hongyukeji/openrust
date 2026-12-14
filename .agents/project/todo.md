@@ -58,6 +58,22 @@ LR-01 的 `Application::providers().names()` 和 Builder 闭包注册已通过�
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
+- [ ] 跨请求写后读取已接入默认数据库连接与会话，待集中验收。 [开发记录](audits/00-02/lr-02-http-testing.md#跨请求写后读取)
+
+- [ ] 动态可信代理名单和非可信转发头清理已修改，待集中验收。 [开发记录](audits/00-02/lr-02-http-testing.md#动态可信代理)
+
+- [ ] 可信主机字面名单与全局栈编辑已接入，待集中验收。 [开发记录](audits/00-02/lr-02-http-testing.md#可信主机名单)
+
+- [ ] 全局 SecurityHeaders 及提前响应处理已修改，待集中验收。 [开发记录](audits/00-02/lr-02-http-testing.md#默认安全响应头)
+
+- [ ] 逐次恢复限流与多周期 Throttle 已接入缓存 CAS，待集中验收并发重试、有效期和额度归还。 [开发记录](audits/00-02/lr-02-http-testing.md#逐次恢复限流)
+
+- [ ] 请求身份已接入表单授权、当前密码、数字限流和数据库唯一性排除，待集中验收。 [开发记录](audits/00-02/lr-02-authentication.md#请求守卫与无类型身份)
+
+- [ ] Rust 视图资源函数和开发重启通知已修改，待集中验收。 [开发记录](audits/00-02/lr-02-http-testing.md#开发服务重启通知)
+
+- [ ] 开发优先：集合键规则、确认密码诊断、视图和重定向表单错误入口已修改，最后集中验收。 [开发记录](audits/00-02/lr-02-validation.md#集合键规则与确认诊断)
+
 - [x] **Sanctum 单条撤销**。三库真实 HTTP、令牌清理及调度钩子回归通过。 [验收记录](audits/00-02/lr-02-authentication.md#sanctum-单条撤销)
 - [x] **模型认证写入**。令牌轮换、显式改密、凭据竞争、自定义改密与验证钩子、邮箱验证的条件模型更新通过三库。生成应用默认 HTTP、安装、安装后消费者及回滚分批通过。 [验收记录](audits/00-02/lr-02-authentication.md#安装后模型消费者)
 
@@ -283,6 +299,10 @@ URL 域名空标签已通过真实 HTTP、经典规则及字符串助手回归�
 
 ### 3. LR-03 数据库、模型、Redis 与搜索
 
+- [ ] Redis 模块级 ttl 已迁移到枚举，集中验收三种返回值、快捷命令、脚本缓存、类型化连接、事务、阻塞传输与订阅重连。 [开发记录](audits/02-04/README.md#lr-03-redis-命名连接)
+
+- [ ] 类型化搜索配置已接入骨架，待集中验收配置缓存、亚秒派发、最长等待、重复导入和事务回滚。 [开发记录](audits/02-04/README.md#lr-03-类型化搜索配置)
+
 普通与类型化中间表的循环多对多关系已通过 Rust 1.95 编译回归、三库预加载及实际 HTTP 和 Artisan 验收。 [循环多对多验收](audits/laravel-rust-v030-delta.md#循环多对多关系)
 
 声明式单条、集合以及必填和可选多态所属字段已通过 Rust 1.95 的循环图回归及三库消费者验收。 [循环关系验收](audits/laravel-rust-v030-delta.md#循环模型关系的-send-和-sync) · [多态循环验收](audits/laravel-rust-v030-delta.md#循环多态所属字段)
@@ -319,6 +339,73 @@ PostgreSQL ULID 列定义、绑定查询的主键与唯一索引计划，以及 
 - [x] **Faker 原生日期区间**。六个日期入口已通过实际 HTTP、SQLite 工厂持久化与三语文档验收。 [工厂验收](audits/02-04/README.md#lr-03-faker-原生日期区间)
 
 ### 4. LR-04 核心服务与运行生命周期
+
+- [ ] 待实测客户端 DNS／TLS 与延迟解码、邮件短信拒绝和故障转移、三库 SQL 脱敏和错误码、HTTP 父链路、健康检查、客户端重试、缓存、Redis、命令与调度、同步队列、普通及隔离 Worker 重试、字段过滤、默认关闭、显式提供器、OTLP 自动导出、配置缓存、与 New Relic 组合和失败退出。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+- [ ] 待实测 HTTP／Artisan／Worker 默认通道切换、缓存重配、堆叠输出独立 span 过滤、分输出后台写入与退出排空、队列满和写入失败、log 门面、自定义层、宿主已有订阅器。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] Registrar 路由和中间件待实测多扩展顺序、HTTP 内核提前创建、API 前缀与健康路径覆盖、资源、冲突、route:list 和路由缓存。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] db::Migrations 与 Registrar::migrations 待三库实测扩展追加、重名失败、Artisan 状态与回滚、包覆盖规则及测试库构建标识。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] Registrar::events 和 with_events 待实测 Provider 启动事件、显式监听和自动发现顺序、重复发现、队列监听器和跨应用隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] Registrar::cache 继续核对 Store 公开契约，待实测首次标签访问、记忆缓存、cache:clear --tags、预设锁重试间隔、首次并发操作、工厂重试、循环依赖、故障转移和锁恢复。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] Registrar::sessions 与 MemoryStore 待实测 HTTP 跨请求复用、身份更新、加密、并发注销、工厂重试、时间推进和独立实例隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] Registrar::mail 待实测首次发送、并发初始化、错误和 panic 后重试、组合与直接发送共享、清除缓存、Worker 和替身隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] console::commands 待实测程序名、嵌套与跨应用隔离、定义副本和 CommandResult 非零退出码及错误传播；覆盖手写 Command、结构体宏注入和动态 ArtisanCommand 生成模板。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] 实测双参数 with_commands 的配置读取和覆盖顺序、with_artisan_commands 生成清单、Commands::add 与结构体宏、扩展仅发现命令、HTTP 启动拒绝冲突、延迟服务与 ArtisanStarting 隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] Artisan 待实测同 crate 重名、重复发现、跨 crate 覆盖、显式替换、无效 Clap 定义及注册失败后的缓存行为。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] 周期任务及 Artisan 待实测分组检查、跨组冲突、缺失依赖、嵌套参数别名、迁移／填充／密钥生成 -n 前后置和程序化调用。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] 短信及哈希待实测 SMS_SENDER 优先级、默认发送方、自定义驱动、队列 Worker、bcrypt 边界与执行预算。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] 广播待实测默认连接、未注册驱动、普通与类型化事件分别覆盖连接和队列、立即广播及 Worker 投递。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] 邮件及 Pennant 待实测组合邮件器、自定义传输、队列优先级与 Worker、功能表跨组覆盖和存储错误。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] 缓存和会话驱动启动校验已开发，待实测故障转移链、大小写匹配、应用自定义工厂和 memory 跨请求会话。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] 搜索、队列和工作流驱动已接入启动错误分类，待验收自定义 Provider 延后注册、错误配置、Artisan 与 Worker 启动。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] try_create 已预检显式环境和数据库刷新，boot 已区分队列驱动错误。待验收配置复用、环境切换和刷新保护，继续核对其他启动错误。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] 应用构建已接入多组迁移和重名检查，待验收三库 Artisan、路径筛选及扩展迁移覆盖，继续对齐启动错误分类。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+
+- [ ] Webhook 原始方法与控制器超限响应已开发，待实测方法覆盖、431／414／413 和拒绝后无收件、无派发。 [开发记录](audits/webhooks/receiver.md)
+
+- [ ] 阿里云点播回调严格表单解码已开发，待集中验收重复 Content-Type、无效转义、无效 UTF-8 与合法加号编码。 [开发记录](audits/content-moderation/README.md#aliyun-video-callback)
+
+- [ ] 搜索队列同步已接入实际连接及替身拦截，待验收同步连接、回滚、长窗口派发失败恢复与 Worker 去重。 [开发记录](audits/06-04/lr-04-workflows.md)
+
+- [ ] 搜索自动同步已接入类型化事件，待验收普通保存、计数器、静默范围、回滚、软删除恢复与独立 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
+
+- [ ] 模型生命周期事件、队列恢复、类型化替身与显式事务派发已开发，待集中验收无监听器记录、嵌套事务、空更新、删除和 Worker 缺行恢复。 [开发记录](audits/06-04/lr-04-workflows.md)
+
+- [ ] 类型化队列监听器已对齐事件级 at_dispatch，待集中验收事务提交、回滚和独立 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
+
+- [ ] storage 默认盘和具名盘已接入限量读取、JSON、路径、本地增量列举、S3 目录、文件流、元数据、跨盘传输、上传、签名 URL、HTTP 文件响应、原生范围读取、manager、build 和配置总入口，默认及显式挂载、读穿盘和自定义流元数据已接入，FakeDisk 与 ManagedCloudDisk 已开发，已接入应用路由优先、最长挂载前缀和严格到期秒校验，待集中验收。 [开发记录](audits/06-04/lr-04-storage.md)
+
+- [ ] 类型化缓存读写、计数器、flexible、锁及取消时等待事务提交、cache:prune、数据库自动清理及毫秒过期已接入，待集中验收。 [开发记录](audits/06-04/lr-04-cache-native.md)
+
+- [ ] Queue 总入口、数据库、Redis、批次、失败任务、SQS 与 Cloud 设置已开发，待集中验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+
+- [ ] 队列自定义连接设置、异步工厂、启动检查、清空与类型投影已接入，待验收独立扩展与 Horizon。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+
+- [ ] 队列提交后派发和调度器借用任务入口已开发，待集中验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+
+- [ ] 队列启动配置和重复注册校验已开发，待集中验收 HTTP、Artisan 和 Worker。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+
+- [ ] SQS 去重入口与类型化超时错误已开发，待集中验收批次回调、嵌套传播和重启恢复。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
+
+- [ ] 独立任务批量派发已接入，待集中验收。 [开发记录](audits/06-04/lr-04-queue-bulk.md)
+
+- [ ] 队列状态计数及过期租约分类已开发，待集中验收。 [开发记录](audits/06-04/lr-04-queue-sizes.md)
 
 队列模型的来源连接已通过 SQLite、PostgreSQL、MySQL 独立 Artisan Worker 验收。 [队列模型验收](audits/laravel-rust-v030-delta.md#队列模型的来源连接)
 

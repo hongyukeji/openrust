@@ -9,6 +9,8 @@ mod prerender;
 mod server;
 mod termination;
 
+use crate::http::middleware::{SecurityHeaders, TrustHosts};
+
 use termination::Termination;
 pub(crate) use termination::terminable;
 use tokio_util::task::TaskTracker;
@@ -66,6 +68,7 @@ impl RequestSpan {
                 tracing::field::display(format_args!("{method} {route}")),
             );
             span.0.record("http.route", route);
+            span.0.record("otel.name", tracing::field::display(format_args!("{method} {route}")));
         }
     }
 }
@@ -93,6 +96,8 @@ pub struct Kernel {
     application: Application,
     middleware: Middleware,
     global: Vec<Arc<dyn HttpMiddleware>>,
+    global_security_headers: bool,
+    origin_hosts: Vec<TrustHosts>,
     views: Option<Arc<Factory>>,
     browser_logs: Option<Arc<crate::log::browser::Control>>,
     timeout: Timeout,
@@ -118,7 +123,7 @@ impl Kernel {
     }
 
     pub fn new(application: Application) -> Self {
-        let middleware = application.configured_middleware().clone();
+        let middleware = Middleware::default();
         Self {
             views: None,
             browser_logs: None,
@@ -127,6 +132,8 @@ impl Kernel {
             body_timeout: BodyTimeout::default(),
             body_limits: BodyLimits::default(),
             global: Vec::new(),
+            global_security_headers: false,
+            origin_hosts: Vec::new(),
             middleware,
             ready: false,
             termination_tasks: TaskTracker::new(),
@@ -211,15 +218,19 @@ impl Kernel {
     }
 
     async fn prepare_response(&self, request: &mut Request, response: &mut Response, head: bool) {
-        if let Err(error) = response.resolve_pending_file().await {
+        if let Err(error) = response.resolve_pending_file(request.method(), request.headers()).await {
             let mut rendered = self.render_exception(request, error).await;
             rendered.preserve_non_file_headers(response);
-            if let Err(error) = rendered.resolve_pending_file().await {
+            if let Err(error) = rendered.resolve_pending_file(request.method(), request.headers()).await {
                 rendered = error.bare_response();
             }
             *response = rendered;
         }
         response.prepare_binary_file(request.method(), request.headers());
+        // 来源校验失败、健康检查和异常替换响应可能未经过全局管线。
+        if self.global_security_headers {
+            SecurityHeaders::apply(response);
+        }
         if !Response::allows_body(response.status()) {
             drop(response.take_body());
             for name in [
@@ -251,8 +262,14 @@ impl Kernel {
             .as_ref()
             .expect("ready kernel has a proxy policy")
             .apply(request)?;
-        if let Some(hosts) = &self.middleware.trusted_hosts {
-            hosts.snapshot().await?.check_request(request)?;
+        for rule in &self.origin_hosts {
+            if rule.uses_default() {
+                if let Some(hosts) = &self.middleware.trusted_hosts {
+                    hosts.snapshot().await?.check_request(request)?;
+                }
+            } else {
+                rule.check(request, None)?;
+            }
         }
         Ok(())
     }
@@ -273,6 +290,7 @@ impl Kernel {
                 self.application
                     .boot_with_configuration_signal(None, configuration_ready)
                     .await?;
+                self.middleware = self.application.configured_middleware().clone();
                 self.application
                     .include_configured_health_path(&mut self.middleware.maintenance_exceptions);
                 self.middleware
@@ -313,7 +331,10 @@ impl Kernel {
                     config.get("cors"),
                     &self.middleware.cors_skip_callbacks,
                 )?;
-                let mut defaults = Vec::new();
+                let mut defaults = vec![
+                    MiddlewareEntry::from(SecurityHeaders),
+                    MiddlewareEntry::from(TrustHosts::new()),
+                ];
                 defaults.extend(cors.map(MiddlewareEntry::from));
                 defaults.push(MiddlewareEntry::from(
                     middleware::PreventRequestsDuringMaintenance::for_application(
@@ -327,6 +348,18 @@ impl Kernel {
                     self.middleware.empty_strings_to_null.clone(),
                 ));
                 let mut global = self.middleware.global_stack(defaults)?;
+                // 主机校验须在生成请求来源和提前响应之前执行，保留全局栈编辑结果。
+                self.origin_hosts.clear();
+                global.retain(|entry| {
+                    let item: &dyn std::any::Any = entry.as_ref();
+                    let Some(rule) = item.downcast_ref::<TrustHosts>() else {
+                        return true;
+                    };
+                    if !matches!(environment.as_ref(), "local" | "testing") {
+                        self.origin_hosts.push(rule.clone());
+                    }
+                    false
+                });
                 #[cfg(feature = "inertia")]
                 if config.boolean_with_default("inertia.devtools", false)?
                     && self.application.container().get::<str>("env")?.as_ref() == "local"
@@ -382,6 +415,9 @@ impl Kernel {
                 }
                 self.timeout = Timeout::closest(&global).unwrap_or(Timeout::DEFAULT);
                 self.body_limits = BodyLimits::closest(&global);
+                self.global_security_headers = global.iter().any(|entry| {
+                    entry.matches_middleware_type(std::any::TypeId::of::<SecurityHeaders>())
+                });
                 self.global = global;
                 self.ready = true;
             }
@@ -392,16 +428,32 @@ impl Kernel {
 
 impl Kernel {
     async fn handle_observed(&self, request: &mut Request) -> (Response, RequestObservation) {
+        let method = observability::http_span_method(request.method());
+        let original = (method == "HTTP").then(|| request.method().as_str());
         let span = tracing::info_span!(
             target: "http",
             "request",
-            sentry.name = observability::http_span_method(request.method()),
+            sentry.name = method,
             sentry.op = "http.server",
+            otel.kind = "server",
+            otel.name = method,
+            http.request.method = if original.is_some() { "_OTHER" } else { method },
+            http.request.method_original = original,
+            url.path = %request.get_path_info(),
+            url.scheme = request.get_scheme(),
             http.route = tracing::field::Empty,
             http.response.status_code = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
+            error.type = tracing::field::Empty,
         );
         if !span.is_disabled() {
+            #[cfg(feature = "opentelemetry")]
+            {
+                let health = matches!(*request.get_real_method(), Method::GET | Method::HEAD)
+                    && self.application.shared.health_path.get()
+                        .is_some_and(|path| path == request.get_path_info());
+                observability::continue_http_trace(&span, request.headers(), health);
+            }
             request.extensions_mut().insert(RequestSpan(span.clone()));
         }
         let execution = observability::begin(
@@ -420,6 +472,8 @@ impl Kernel {
         span.record("http.response.status_code", status.as_u16());
         if status.is_server_error() {
             span.record("otel.status_code", "ERROR");
+            #[cfg(feature = "opentelemetry")]
+            observability::failure::http(&span, status, true);
         }
         (response, RequestObservation { span, execution })
     }
@@ -562,6 +616,15 @@ impl Kernel {
                                     .request_received(events::RequestReceived::new(request))
                                     .await
                                 {
+                                    Ok(()) if debug
+                                        && request.method() == Method::GET
+                                        && request.path() == super::vite::reload::PATH =>
+                                    {
+                                        match super::vite::reload::response() {
+                                            Ok(response) => response,
+                                            Err(error) => self.render_exception(request, error).await,
+                                        }
+                                    }
                                     Ok(()) if health => {
                                         match HealthCheck::new(self.application.container_handle())
                                             .handle(request)

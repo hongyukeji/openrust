@@ -1,5 +1,7 @@
 # Middleware
 
+Use `registrar.middleware()` to configure middleware during package registration. The application applies its `with_middleware` callbacks after package configuration.
+
 In `bootstrap/app.rs`, configure global middleware inside the `with_middleware` closure using `append` or `prepend`. Use `RouteGroup::middleware` for routes in a group and `Route::middleware` for a single route.
 
 Global middleware wraps route matching, so it can also inspect 404 and 405 responses. On a matching route, the outer group runs before the inner group, followed by middleware attached to the route. Each layer can call `next.run(request).await` to pass control downstream and inspect the returned response. A layer can return its own response immediately to skip the remaining layers and the handler.
@@ -108,6 +110,10 @@ Route::push_middleware_to_group("web", MiddlewareEntry::named("auth.session"))?;
 ```
 
 ## Edit the application middleware stacks {#edit-application-middleware}
+
+Use `middleware.trust_only_hosts(["shop.example.com", "*.partner.test"])` for literal names. Matching ignores case and ports. `*.partner.test` accepts subdomains but not `partner.test` itself. An empty list rejects all hosts. The default `TrustHosts` policy uses `APP_URL` and its subdomains. Host checks are skipped in `local` and `testing`. Keep using `trust_hosts(patterns, subdomains)` for regular expressions.
+
+The global `openrust::http::middleware::SecurityHeaders` middleware supplies `X-Frame-Options: SAMEORIGIN` and `X-Content-Type-Options: nosniff` when absent, including on error responses. Explicit headers such as `X-Frame-Options: DENY` win. To apply these defaults only to the Web group, use `middleware.remove::<SecurityHeaders>().web(|web| { web.prepend(SecurityHeaders); });`.
 
 Use `MiddlewareConfig::remove::<M>()` or `replace(...)` inside `with_middleware` to edit matching entries in the global, Web, and API stacks. Use the same methods inside `web` or `api` to edit just that group. A replacement uses the first matching position in each stack and removes the other matches. For `contains` and `remove`, you can name a Tower layer by its type or by `Layer<L>`. To edit the contents of a custom named group, edit its registration.
 

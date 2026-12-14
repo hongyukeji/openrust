@@ -81,7 +81,7 @@ fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
         })
         .with_providers(vec![Box::new(openrust_telescope::TelescopeServiceProvider)])
         .with_migrations(MIGRATIONS)
-        .with_commands(|artisan| artisan.add_command(Box::new(Stats(openrust::console::CommandDefinition::new(clap::Command::new("probe:diagnostic-stats"))))))
+        .with_artisan_commands(|artisan| artisan.add_command(Box::new(Stats(openrust::console::CommandDefinition::new(clap::Command::new("probe:diagnostic-stats"))))))
         .with_routing(Routing::default().api(|| {
             Route::group(openrust::routing::RouteGroup::new(), |router| {
                 router.post("/reset/{token}", probe)?.middleware_name("sensitive"); Ok(())
@@ -195,7 +195,7 @@ fn enqueue(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
     })
 }
 struct Stats(openrust::console::CommandDefinition);
-impl openrust::console::Command for Stats {
+impl openrust::console::ArtisanCommand for Stats {
     fn definition(&self) -> &openrust::console::CommandDefinition {
         &self.0
     }
