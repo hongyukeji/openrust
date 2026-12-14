@@ -706,6 +706,8 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 #### 自定义 Serde 字段的密码识别
 
+基点 `c14917ffd`，WSL2 Linux x86_64 Rust 1.95.0 守卫隔离运行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test typed_json --test typed_credentials --no-fail-fast` 三项通过。真实 HTTP 消费者先将别名字段解码到独立 JSON Value，再转为声明式 Password。请求诊断隐藏别名和确认字段、保留同值普通字段，72 字节通过、74 字节按别名返回 422。首次请求超过 128 字节触发 413，拆分同值和长度用例后通过。普通 String 目标未覆盖。
+
 同步 JSON 的 Serde 适配器观察 `Password` 读取标记，沿实际提交的映射键、数组索引和外部枚举标签登记路径。普通 JSON 解码、保留 Decimal 字面量的解码和错误恢复共用此过程。解码器可将读取结果存为另一种 Rust 类型，脱敏和字节上限仍按实际键处理。同值的其他输入保持可见。Serde 把数据完全缓冲到独立中间值后再进行的读取继续核对，声明式路径仍由 DTO 元数据登记。
 
 基于 `e2cf5fc5b` 的候选快照在 WSL2 Linux x86_64、Rust 1.95.0 执行 `cargo test --locked --offline -p openrust-framework --test typed_json --test typed_credentials --no-fail-fast -j 1`，通过 3 项。经 Artisan 启动的 TCP 应用验收自定义解码器将密码存为字符串、Serde 别名、转义文本、同值普通字段、精确 Decimal，以及先遇到另一个字段错误时仍定位密码并合并 422。三语站点与两个挂载路径的 6 项浏览器检查通过。日志见 `target/tmp/rel-v01-wsl/lr02-json-dynamic-password/`。

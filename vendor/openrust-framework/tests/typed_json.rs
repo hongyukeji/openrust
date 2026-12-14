@@ -138,6 +138,35 @@ async fn buffered_password(request: Request) -> Result<Json<usize>, HttpError> {
     Ok(Json(value.as_str().len()))
 }
 
+fn decode_detached<'de, D: serde::Deserializer<'de>>(
+    decoder: D,
+) -> Result<openrust::hash::Password, D::Error> {
+    serde_json::from_value(Value::deserialize(decoder)?).map_err(serde::de::Error::custom)
+}
+
+#[openrust::input]
+struct DetachedCredential {
+    #[serde(alias = "wire", deserialize_with = "decode_detached")]
+    proof: openrust::hash::Password,
+    label: String,
+}
+
+async fn detached_credentials(request: Request) -> Result<Response, HttpError> {
+    let decoded = request.json::<DetachedCredential>();
+    let snapshot = format!("{request:?}");
+    match decoded {
+        Ok(value) => {
+            assert!(!value.proof.as_str().is_empty() && !value.label.is_empty());
+            Response::json(StatusCode::OK, json!({"snapshot": snapshot}))
+        }
+        Err(HttpError::Validation(error)) => Response::json(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"snapshot": snapshot, "errors": error.errors().messages()}),
+        ),
+        Err(error) => Err(error),
+    }
+}
+
 fn decode_proof<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<String, D::Error> {
     let proof = openrust::hash::Password::deserialize(decoder)?;
     Ok(proof.as_str().to_owned())
@@ -216,6 +245,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/buffered-credentials", buffered_credentials)?;
     router.post("/buffered-credential-group", buffered_credential_group)?;
     router.post("/buffered-password", buffered_password)?;
+    router.post("/detached-credentials", detached_credentials)?;
     router.post(
         "/buffered-dynamic-credentials",
         buffered_dynamic_credentials,
@@ -570,6 +600,32 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
     let snapshot = body["snapshot"].as_str().unwrap();
     assert_eq!(snapshot.matches("[redacted]").count(), 1, "{snapshot}");
     assert_eq!(snapshot.matches("\"match\"").count(), 1, "{snapshot}");
+    for (count, status) in [(3, 200), (36, 200), (37, 422)] {
+        let proof = "é".repeat(count);
+        let label = if count == 3 { proof.as_str() } else { "ok" };
+        let payload = json!({"wire": proof, "wire_confirmation": "copy", "label": label});
+        let reply = post(
+            address,
+            "/api/detached-credentials",
+            "application/json",
+            &payload.to_string(),
+            status,
+        )
+        .await;
+        let body = json_body(&reply);
+        let snapshot = body["snapshot"].as_str().unwrap();
+        assert_eq!(snapshot.matches("[redacted]").count(), 2);
+        assert_eq!(snapshot.matches(&proof).count(), usize::from(count == 3));
+        assert!(!snapshot.contains("copy"));
+        if status == 422 {
+            assert!(
+                body["errors"]["wire"][0]
+                    .as_str()
+                    .unwrap()
+                    .contains("72 bytes")
+            );
+        }
+    }
     let password = "é".repeat(37);
     let reply = post(
         address,

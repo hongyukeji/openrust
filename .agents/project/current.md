@@ -4,7 +4,7 @@
 
 ## 主线接手点
 
-调度旧钩子和 Sanctum 令牌存储独立回归通过，修复 PostgreSQL 错误归属撤销。接续 LR-02 其他认证及请求契约。 [Sanctum 单条撤销](audits/00-02/lr-02-authentication.md#sanctum-单条撤销)
+LR-02 已验声明式 Password 经独立 Serde 中间值的别名脱敏与字节上限。接续核对解码后存为普通 String 的边界。 [JSON 验收](audits/00-02/lr-02-validation.md#已缓冲正文的原生-json-读取)
 
 2026-12-14，声明式用户显式改密的时间戳、模型事件和并发校验已通过三库。接续自定义钩子、版本竞争与邮箱验证写入。 [改密复验](audits/00-02/lr-02-authentication.md#显式改密的条件模型更新)
 
