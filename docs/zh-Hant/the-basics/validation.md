@@ -991,6 +991,8 @@ async fn validate_shipment(input: &Map<String, Value>) -> ValidationResult<()> {
 
 `f32` 和 `f64` 欄位只接受有限值。語法正確但超出欄位範圍的 JSON 數字（如 `f32` 的 `1e39` 或 `f64` 的 `1e309`）依提交欄位回傳 422。表單中的 `NaN` 和 `inf` 也回傳 422。JSON 語法錯誤（如 `1e+`）回傳 400。
 
+清單以 `rows` 提交時，`Valid<T>` 和 `Json<T>` 使用提交的欄位名稱和原始索引回報錯誤，例如 `rows.0.wire` 和 `rows.2.wide`。中間的有效項目不會改變錯誤索引。
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。

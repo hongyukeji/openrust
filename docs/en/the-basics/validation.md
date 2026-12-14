@@ -991,6 +991,8 @@ For `i64` and `u64` fields, `required_if` distinguishes the largest integer from
 
 Typed `f32` and `f64` fields require finite values. A valid JSON number outside the field’s range, such as `1e39` for `f32` or `1e309` for `f64`, returns 422 on the submitted field. Form values such as `NaN` and `inf` also return 422. Malformed JSON such as `1e+` returns 400.
 
+For a list submitted as `rows`, `Valid<T>` and `Json<T>` report errors using the submitted names and original indexes, such as `rows.0.wire` and `rows.2.wide`. Valid items between them do not renumber the errors.
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

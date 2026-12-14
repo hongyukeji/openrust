@@ -285,6 +285,21 @@ struct FloatConditions {
     precise: f64,
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct FloatBatch {
+    #[serde(alias = "rows")]
+    readings: Vec<FloatConditions>,
+}
+
+async fn validated_batch(Valid(batch): Valid<FloatBatch>) -> String {
+    batch.readings.len().to_string()
+}
+
+async fn json_batch(Json(batch): Json<FloatBatch>) -> String {
+    batch.readings.len().to_string()
+}
+
 async fn floats(Valid(values): Valid<FloatConditions>) -> &'static str {
     if values.number.is_finite() && values.precise.is_finite() {
         "accepted"
@@ -445,6 +460,8 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
             router.post("/integer-conditions", integers)?;
             router.post("/signed-conditions", signed_integers)?;
             router.post("/float-conditions", floats)?;
+            router.post("/float-batch", validated_batch)?;
+            router.post("/float-json", json_batch)?;
             router.post("/aggregate-conditions", aggregates)?;
             router.post("/object-conditions", objects)?;
             Ok(())
@@ -538,6 +555,33 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
     );
     let integer_url = url.replace("/programmatic-conditions", "/integer-conditions");
     let float_url = url.replace("/programmatic-conditions", "/float-conditions");
+    for route in ["/float-batch", "/float-json"] {
+        let endpoint = url.replace("/programmatic-conditions", route);
+        let post_batch = |payload| {
+            client
+                .post(&endpoint)
+                .header("accept", "application/json")
+                .header("content-type", "application/json")
+                .body(payload)
+        };
+        let valid = post_batch(r#"{"rows":[{"wire":1,"wide":1e308}]}"#)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(valid.status(), 200);
+        assert_eq!(valid.text().await.unwrap(), "1");
+        let invalid = post_batch(r#"{"rows":[{"wire":1e39,"wide":1e309},{"wire":2,"wide":3},{"wire":false,"wide":-1e400}]}"#)
+            .send().await.unwrap();
+        let status = invalid.status();
+        let body = invalid.text().await.unwrap();
+        assert_eq!(status, 422, "{route}: {body}");
+        let result: Value = serde_json::from_str(&body).unwrap();
+        let errors = result["errors"].as_object().unwrap();
+        assert_eq!(errors.len(), 4, "{route}: {body}");
+        for field in ["rows.0.wire", "rows.0.wide", "rows.2.wire", "rows.2.wide"] {
+            assert!(errors[field].is_array(), "{route}: {body}");
+        }
+    }
     for (number, precise, error) in [
         ("3.4e38", "1.79e308", None),
         ("1e39", "1", Some("wire")),

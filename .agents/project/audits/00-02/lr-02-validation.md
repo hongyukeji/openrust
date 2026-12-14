@@ -1,5 +1,9 @@
 # LR-02 类型化验证
 
+### 嵌套浮点错误恢复
+
+基点 `e9fa30124`，沿用浮点字段有限值的 WSL2 Linux x86_64、Rust 1.95.0 守卫命令，typed_conditional_rules 和 typed_json 四项通过。Valid 和 Json 两个 TCP 入口各校验正常列表 200、混合错误列表 422。别名 rows 下 0 和 2 两项的 wire、wide 四个字段错误均返回，包含 f32 溢出、正负 f64 溢出和布尔值类型错误，正常中间项未误报。
+
 ### 超范围浮点数字
 
 基点 `198a4a048`。固定框架 `tests/requests.rs` 保留 1e400，`crates/http/src/validation/typed.rs` 在目标浮点解码阶段检查可表示性。行为变更：声明式浮点字段保留数字原文，超范围输入从 400 改为按提交字段返回 422，客户端应读取字段错误。语法错误仍为 400。

@@ -991,6 +991,8 @@ async fn validate_shipment(input: &Map<String, Value>) -> ValidationResult<()> {
 
 `f32` 和 `f64` 字段只接受有限值。语法正确但超出字段范围的 JSON 数字（如 `f32` 的 `1e39` 或 `f64` 的 `1e309`）按提交字段返回 422。表单中的 `NaN` 和 `inf` 也返回 422。JSON 语法错误（如 `1e+`）返回 400。
 
+列表以 `rows` 提交时，`Valid<T>` 和 `Json<T>` 使用提交的字段名和原始下标报告错误，例如 `rows.0.wire` 和 `rows.2.wide`。中间的有效项不会改变错误下标。
+
 ## 验证传入请求 {#validating-incoming-requests}
 
 在处理器中直接调用 `request.validate(rules).await?`。它使用应用验证器和当前请求，只返回通过验证的输入。失败走正常的 JSON 422 或 Web 重定向／Session 错误管线。
