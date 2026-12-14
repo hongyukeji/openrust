@@ -122,16 +122,35 @@ pub struct JsonProjectionPaths {
 }
 
 impl JsonProjectionPaths {
-    pub(super) fn set_items_mut(&mut self) -> Option<&mut Value> {
+    pub(super) fn visit_set_items(&mut self, mut visit: impl FnMut(&mut Self, &mut Value)) {
         if self.set_items.is_empty() {
-            return None;
+            return;
         }
-        let field = self
+        let Ok(field) = self
             .path
             .iter()
             .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
-            .ok()?;
-        self.set_items.get_mut(&field)
+        else {
+            return;
+        };
+        // 暂时取出本层，允许成员在原提交位置递归访问下一层集合。
+        let Some(mut items) = self.set_items.remove(&field) else {
+            return;
+        };
+        match &mut items {
+            Value::Array(values) => {
+                for (index, item) in values.iter_mut().enumerate() {
+                    self.under(&index.to_string(), |paths| visit(paths, item));
+                }
+            }
+            Value::Object(values) => {
+                for (key, item) in values {
+                    self.under(key, |paths| visit(paths, item));
+                }
+            }
+            _ => {}
+        }
+        self.set_items.insert(field, items);
     }
     pub fn under(&mut self, key: &str, visit: impl FnOnce(&mut Self)) {
         self.path.push(key.to_owned());

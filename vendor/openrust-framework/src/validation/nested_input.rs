@@ -419,21 +419,16 @@ macro_rules! nested_sets {
             const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
 
             fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
-                let Some(items) = paths.set_items_mut() else { return };
                 // 自定义相等可能只比较主键，规则应读取集合保留的成员。
-                let project = |item: &mut Value| {
+                paths.visit_set_items(|paths, item| {
                     if let Ok(key) = T::deserialize(super::form_value::FormValue::new(item.clone()))
                         && let Some(stored) = self.get(&key)
                         && let Ok(Some(projected)) = stored.nested_value()
                     {
                         *item = projected;
+                        stored.collect_json_fields(paths);
                     }
-                };
-                match items {
-                    Value::Array(list) => list.iter_mut().for_each(project),
-                    Value::Object(map) => map.values_mut().for_each(project),
-                    _ => {}
-                }
+                });
             }
 
             fn nested_rules() -> ValidationResult<RuleSet> {

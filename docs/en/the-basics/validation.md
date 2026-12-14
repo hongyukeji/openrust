@@ -2129,6 +2129,8 @@ A `BTreeSet<Member>` can validate nested input fields without deriving `Serializ
 
 If `IndexSet<Contact>` compares contacts by ID only, validation checks the retained contact at each matching input position. For example, submitting two names for one ID checks the first name at both positions. Use `Vec<Contact>` to validate each name independently.
 
+Nested sets retain the submitted keys at each level. An error on `groups[3][contacts][5][name]` appears as `groups.3.contacts.5.name`, even when the collection removes duplicate contacts.
+
 For string sets, `each` checks transformed text at each submitted position. With `#[transform(uppercase)]`, `ß` becomes `SS` before the length check. Invalid entries still produce separate errors even if the transformation makes them identical.
 
 Use only one spelling of each UUID in a typed map. If two keys differ only in letter case but decode to the same UUID, request validation reports an error on the map itself.

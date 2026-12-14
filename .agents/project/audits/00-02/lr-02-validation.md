@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 双层集合投影
+
+基点 `053611335`。固定框架 `7837d40d8` 的 `validation/decoded.rs::project_set` 在实际存储成员上继续投影。旧版 `origin/v0.x@6d1a81924` 无同名 nested_input。本仓使用当前层提交键递归访问保留成员的子集合，不改变公开签名。
+
+WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test validation_password_input --test typed_query --test typed_json --test typed_nested_validation --test typed_conditional_rules --test typed_input_transforms --no-fail-fast`，25 项通过。真实 HTTP 双层 IndexSet 的 JSON 同 ID 联系人先提交 Ada 再提交 x，200 返回 Ada；反序稀疏表单 422 同时报告 groups.3.contacts.2.name 与 groups.3.contacts.5.name。
+
 ### 集合自定义相等
 
 基点 `c8d2fc4e7`。固定框架 `7837d40d8` 的 `validation/decoded.rs::project_set` 用解码键查找实际存储成员。旧版 `origin/v0.x@6d1a81924` 无同名 nested_input。Validate 增加带默认空实现的隐藏 project_set_items，手写实现无需补方法；框架和派生宏配套更新。解码成功的请求按集合 get 返回值投影，部分失败保留原诊断逻辑。

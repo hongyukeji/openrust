@@ -485,6 +485,34 @@ struct Contacts {
     contacts: indexmap::IndexSet<Contact>,
 }
 
+#[openrust::input]
+#[derive(PartialEq, Eq)]
+struct ContactGroup {
+    contacts: indexmap::IndexSet<Contact>,
+}
+
+impl std::hash::Hash for ContactGroup {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let mut ids = self
+            .contacts
+            .iter()
+            .map(|contact| contact.id)
+            .collect::<Vec<_>>();
+        ids.sort_unstable();
+        std::hash::Hash::hash(&ids, state);
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Directory {
+    groups: indexmap::IndexSet<ContactGroup>,
+}
+
+async fn save_directory(Valid(input): Valid<Directory>) -> Json<Value> {
+    Json(json!(input.groups[0].contacts[0].name))
+}
+
 async fn save_contacts(Valid(input): Valid<Contacts>) -> Json<Value> {
     Json(json!(
         input
@@ -507,6 +535,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/text-sets", save_text_sets)?;
     router.post("/member-sets", save_members)?;
     router.post("/contacts", save_contacts)?;
+    router.post("/directory", save_directory)?;
     router.post("/orders", order)?;
     router.post("/assignments", assignment)?;
     router.post("/roles", select_roles)?;
@@ -1511,6 +1540,25 @@ async fn set_limits_compare_submitted_count_and_duplicates_compare_decoded_count
     .await;
     assert!(invalid["errors"]["contacts.2.name"].is_array(), "{invalid}");
     assert!(invalid["errors"]["contacts.5.name"].is_array(), "{invalid}");
+    let saved = send(
+        address,
+        "/api/directory",
+        "application/json",
+        r#"{"groups":[{"contacts":[{"id":1,"name":"Ada"},{"id":1,"name":"x"}]}]}"#,
+        200,
+    )
+    .await;
+    assert_eq!(saved, "Ada");
+    let invalid = send(address, "/api/directory", "application/x-www-form-urlencoded",
+        "groups[3][contacts][2][id]=1&groups[3][contacts][2][name]=x&groups[3][contacts][5][id]=1&groups[3][contacts][5][name]=Ada", 422).await;
+    assert!(
+        invalid["errors"]["groups.3.contacts.2.name"].is_array(),
+        "{invalid}"
+    );
+    assert!(
+        invalid["errors"]["groups.3.contacts.5.name"].is_array(),
+        "{invalid}"
+    );
 
     let accepted = send(
         address,

@@ -2129,6 +2129,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 如果 `IndexSet<Contact>` 僅按 ID 判斷相等，驗證器會在每個相符的位置檢查集合保留的聯絡人。例如同一 ID 提交兩個姓名時，兩個位置都檢查第一個姓名。需要分別驗證每個姓名時，請使用 `Vec<Contact>`。
 
+巢狀集合的錯誤路徑保留每一層提交的鍵。即使集合移除了重複聯絡人，`groups[3][contacts][5][name]` 的錯誤仍顯示為 `groups.3.contacts.5.name`。
+
 字串集合的 `each` 按提交位置檢查轉換後的文字。`#[transform(uppercase)]` 在檢查長度前把 `ß` 轉為 `SS`。兩個無效項目即使轉換後相同，也會分別報錯。
 
 型別化映射中的每個 UUID 只能使用一種寫法。兩個鍵僅大小寫不同、解碼為同一個 UUID 時，請求驗證會在映射欄位本身報錯。
