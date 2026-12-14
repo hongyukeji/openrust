@@ -248,6 +248,19 @@ struct DecodedConditions {
     exact_text: Option<String>,
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct IntegerConditions {
+    #[serde(alias = "wire")]
+    number: u64,
+    #[validate(required_if(number, 18446744073709551615_u64))]
+    note: Option<String>,
+}
+
+async fn integers(Valid(_): Valid<IntegerConditions>) -> &'static str {
+    "accepted"
+}
+
 async fn decoded(Valid(_): Valid<DecodedConditions>) -> &'static str {
     "decoded"
 }
@@ -397,6 +410,7 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
         builder.with_routing(Routing::default().api(|router: &mut Router| {
             router.post("/programmatic-conditions", programmatic)?;
             router.post("/decoded-conditions", decoded)?;
+            router.post("/integer-conditions", integers)?;
             router.post("/aggregate-conditions", aggregates)?;
             router.post("/object-conditions", objects)?;
             Ok(())
@@ -488,6 +502,39 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
             .collect::<std::collections::BTreeSet<_>>(),
         ["items.0.reason", "label"].into_iter().collect()
     );
+    let integer_url = url.replace("/programmatic-conditions", "/integer-conditions");
+    for (number, error) in [
+        ("18446744073709551614", None),
+        ("18446744073709551615", Some("note")),
+        ("18446744073709551616", Some("wire")),
+        ("-1", Some("wire")),
+    ] {
+        for json in [true, false] {
+            let request = client
+                .post(&integer_url)
+                .header("accept", "application/json");
+            let request = if json {
+                request
+                    .header("content-type", "application/json")
+                    .body(format!(r#"{{"wire":{number}}}"#))
+            } else {
+                request.form(&[("wire", number)])
+            };
+            let response = request.send().await.unwrap();
+            let status = response.status();
+            let body = response.text().await.unwrap();
+            if let Some(key) = error {
+                assert_eq!(status, 422, "{json} {number}: {body}");
+                let result: Value = serde_json::from_str(&body).unwrap();
+                let errors = result["errors"].as_object().unwrap();
+                assert_eq!(errors.len(), 1, "{json} {number}: {body}");
+                assert!(errors.contains_key(key), "{json} {number}: {body}");
+            } else {
+                assert_eq!(status, 200, "{json} {number}: {body}");
+                assert_eq!(body, "accepted");
+            }
+        }
+    }
     let decoded_url = url.replace("/programmatic-conditions", "/decoded-conditions");
     let post_decoded = || {
         client

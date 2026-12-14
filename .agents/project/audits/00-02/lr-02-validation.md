@@ -1,5 +1,9 @@
 # LR-02 类型化验证
 
+### 无符号整数条件边界
+
+基点 `d09955ad8`，对照固定框架 `crates/http/src/validation/typed.rs` 的整数范围检查。WSL2 Linux x86_64 Rust 1.95.0 守卫隔离运行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test typed_conditional_rules`，两项通过。JSON 原文及表单各四个 TCP 请求：u64 最大值减一返回 200，最大值仅报 note，最大值加一及负一仅报别名 wire，均为 422。未扩展至其他整数或浮点类型。
+
 ## 独立验证
 
 固定框架为 v0.1.3／`7837d40d8508957fd0e48a25d0087c851095fcc9`。核对 `docs/validation.md` 的独立验证示例、`crates/http/src/validation/{mod,rules,text}.rs`、`macros/validation/src/lib.rs`。旧 `v0.x` 的 `validation::Validate` 可复用跨命令和 HTTP 共用规则的职责，以及构造 DTO 后读取字段的方式。旧规则执行器与当前工厂、异常和本地化机制不同，本批使用现有 `Factory`、`RuleSet` 和 `ValidationException`。
