@@ -41,6 +41,35 @@ pub trait PlainConfirmationRule {
     fn typed_confirmation(&self, is_set: bool) -> Rule;
 }
 
+/// 嵌套输入用与主字段相同的验证投影，不要求 DTO 可以序列化。
+pub trait ProjectedConfirmation {
+    fn projected_confirmation(&self, fallback: Rule) -> Rule;
+}
+
+impl<T: DeserializeOwned + super::nested_input::NestedInput> ProjectedConfirmation
+    for FieldInput<T>
+{
+    fn projected_confirmation(&self, _: Rule) -> Rule {
+        Rule::new(Kind::TypedConfirmation(TypedConfirmation {
+            transform: None,
+            order: None,
+            set: false,
+            normalize: |value, _, form_encoded| {
+                TypedConfirmation::decode::<T>(value, form_encoded)?
+                    .nested_value()
+                    .ok()
+                    .flatten()
+            },
+        }))
+    }
+}
+
+impl<T> ProjectedConfirmation for &FieldInput<T> {
+    fn projected_confirmation(&self, fallback: Rule) -> Rule {
+        fallback
+    }
+}
+
 impl<T: DeserializeOwned + Serialize> PlainConfirmationRule for FieldInput<T> {
     fn typed_confirmation(&self, is_set: bool) -> Rule {
         TypedConfirmation::plain::<T>(is_set)

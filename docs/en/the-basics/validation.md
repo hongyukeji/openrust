@@ -2135,6 +2135,8 @@ To compare `members.*.code` with another field in the same entry, use `confirmed
 
 With `Vec<IndexSet<String>>`, `confirmed` compares groups in list order but ignores the order of members within each group. Reordering the groups or changing a member fails confirmation.
 
+For a nested `#[openrust::input]` field, `confirmed` decodes the confirmation as the same input type. Its field aliases, custom deserializers and text transformations apply before comparison. The nested type does not need to derive `Serialize`.
+
 Nested sets retain the submitted keys at each level. An error on `groups[3][contacts][5][name]` appears as `groups.3.contacts.5.name`, even when the collection removes duplicate contacts.
 
 For string sets, `each` checks transformed text at each submitted position. With `#[transform(uppercase)]`, `ß` becomes `SS` before the length check. Invalid entries still produce separate errors even if the transformation makes them identical.

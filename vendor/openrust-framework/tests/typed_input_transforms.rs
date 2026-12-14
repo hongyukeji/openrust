@@ -303,6 +303,32 @@ struct ConfirmedCount {
     count: u32,
 }
 
+fn parse_reference<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<u32, D::Error> {
+    let raw = <String as serde::Deserialize>::deserialize(decoder)?;
+    raw.trim_start_matches('#')
+        .parse()
+        .map_err(serde::de::Error::custom)
+}
+
+#[openrust::input]
+struct Reference {
+    #[serde(alias = "ref", deserialize_with = "parse_reference")]
+    number: u32,
+    #[transform(uppercase)]
+    zone: String,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct ConfirmedReference {
+    #[validate(confirmed)]
+    entry: Reference,
+}
+
+async fn confirm_reference(Valid(input): Valid<ConfirmedReference>) -> Json<Value> {
+    Json(json!([input.entry.number, input.entry.zone]))
+}
+
 async fn confirm_count(Valid(input): Valid<ConfirmedCount>) -> Json<Value> {
     Json(json!({"count": input.count}))
 }
@@ -358,6 +384,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/batch", raw)?;
     router.post("/confirm", confirm)?;
     router.post("/confirm-count", confirm_count)?;
+    router.post("/confirm-reference", confirm_reference)?;
     router.post("/generic-confirm", generic_case)?;
     router.post("/dynamic-confirm", dynamic_confirmation)?;
     router.post("/confirm-members", confirm_members)?;
@@ -562,6 +589,27 @@ async fn field_transforms_run_before_rules_and_decoding_consumers() {
         .await;
         if status == 422 {
             assert!(result["errors"]["groups"].is_array(), "{result}");
+        }
+    }
+    let accepted = post(address, "/api/confirm-reference", "application/json",
+        r##"{"entry":{"ref":"#042","zone":"eu"},"entry_confirmation":{"number":"42","zone":"Eu"}}"##, 200).await;
+    assert_eq!(accepted, json!([42, "EU"]));
+    for (reference, status) in [("042", 200), ("43", 422), ("bad", 422)] {
+        let body = format!(
+            "entry[number]=42&entry[zone]=Eu&entry_confirmation[ref]={reference}&entry_confirmation[zone]=eu"
+        );
+        let result = post(
+            address,
+            "/api/confirm-reference",
+            "application/x-www-form-urlencoded",
+            &body,
+            status,
+        )
+        .await;
+        if status == 422 {
+            assert!(result["errors"]["entry"].is_array(), "{result}");
+        } else {
+            assert_eq!(result, json!([42, "EU"]));
         }
     }
     let dynamic = post(

@@ -125,7 +125,7 @@ pub mod __private {
     };
     pub use super::super::secret_paths::SecretPaths;
     pub use super::super::text_transform::{
-        ConfirmationCollection, ConfirmationRule, PlainConfirmationRule,
+        ConfirmationCollection, ConfirmationRule, PlainConfirmationRule, ProjectedConfirmation,
     };
     use std::marker::PhantomData;
 

@@ -544,19 +544,22 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                     + ::openrust::validation::__private::Serialize
             ));
         }
-        let (confirmation_trait, confirmation_call) = match &transform {
-            Some(transform) => (
-                quote!(ConfirmationRule),
-                quote!(field.transformed_confirmation(
-                    ::openrust::validation::TextTransform::#transform,
-                    field.is_confirmation_set(),
-                )),
-            ),
-            None => (
-                quote!(PlainConfirmationRule),
-                quote!(field.typed_confirmation(field.is_confirmation_set())),
-            ),
-        };
+        let (confirmation_trait, confirmation_call) =
+            match &transform {
+                Some(transform) => (
+                    quote!(ConfirmationRule),
+                    quote!(field.transformed_confirmation(
+                        ::openrust::validation::TextTransform::#transform,
+                        field.is_confirmation_set(),
+                    )),
+                ),
+                None => (
+                    quote!(PlainConfirmationRule as _, ProjectedConfirmation),
+                    quote!(field.projected_confirmation(
+                        field.typed_confirmation(field.is_confirmation_set())
+                    )),
+                ),
+            };
         let confirmation = quote! {{
             use ::openrust::validation::__private::{
                 ConfirmationCollection as _, #confirmation_trait as _, FieldInput, StructuredField as _, ScalarField as _,
