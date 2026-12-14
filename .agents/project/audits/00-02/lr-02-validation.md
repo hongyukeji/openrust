@@ -1,5 +1,9 @@
 # LR-02 类型化验证
 
+### 浮点字段有限值
+
+基点 `4e23c7a24`。固定框架 `crates/http/src/validation/typed.rs` 在目标类型转换后检查有限值。实测表单 1e39 进入 f32 处理器返回 200，修复表单与 JSON 解码后按别名返回 422。WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test typed_conditional_rules --test typed_json --no-fail-fast` 四项通过。12 个浮点 TCP 请求覆盖正常值、正负溢出及表单 NaN、inf。普通 JSON 裸数字 ±1e309 在正文解析阶段返回 400，沿用既有 1e400 回归，尚未确认与上游该阶段等价。
+
 ### 有符号整数条件边界
 
 基点 `ce6938d77`，沿用下节 WSL2 和最低工具链组合，`typed_conditional_rules` 两项通过。真实 JSON 和表单各增加六个请求：i64 上下界分别只触发对应依赖字段，范围内相邻值均返回 200，越界仅按提交别名 wire 返回 422。连同 u64 共 20 个整数边界请求。没有改变公开接口。

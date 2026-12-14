@@ -989,6 +989,8 @@ Use `required_if_value` when a rule depends on another input field. The existing
 
 For `i64` and `u64` fields, `required_if` distinguishes the largest integer from the next smaller one in both JSON and form input. It also distinguishes `i64::MIN` from `i64::MIN + 1`. An out-of-range integer produces a 422 error on the submitted field name, not on the dependent field.
 
+Typed `f32` and `f64` fields require finite values. For example, `1e39` overflows an `f32` field and returns 422, as do `NaN` and `inf` in form fields. An ordinary JSON number outside the `f64` range, such as `1e309`, returns 400 before field validation.
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

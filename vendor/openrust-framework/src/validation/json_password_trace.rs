@@ -176,16 +176,48 @@ impl<'de, D: de::Deserializer<'de>> de::Deserializer<'de> for Trace<'_, D> {
     type Error = D::Error;
 
     decode!(
-        deserialize_any, deserialize_bool,
-        deserialize_i8, deserialize_i16, deserialize_i32, deserialize_i64, deserialize_i128,
-        deserialize_u8, deserialize_u16, deserialize_u32, deserialize_u64, deserialize_u128,
-        deserialize_f32, deserialize_f64, deserialize_char, deserialize_str, deserialize_string,
-        deserialize_bytes, deserialize_byte_buf, deserialize_option, deserialize_unit,
-        deserialize_unit_struct(name: &'static str), deserialize_map,
+        deserialize_any,
+        deserialize_bool,
+        deserialize_i8,
+        deserialize_i16,
+        deserialize_i32,
+        deserialize_i64,
+        deserialize_i128,
+        deserialize_u8,
+        deserialize_u16,
+        deserialize_u32,
+        deserialize_u64,
+        deserialize_u128,
+        deserialize_char,
+        deserialize_str,
+        deserialize_string,
+        deserialize_bytes,
+        deserialize_byte_buf,
+        deserialize_option,
+        deserialize_unit,
+        deserialize_unit_struct(name: &'static str),
+        deserialize_map,
         deserialize_struct(name: &'static str, fields: &'static [&'static str]),
         deserialize_enum(name: &'static str, variants: &'static [&'static str]),
-        deserialize_identifier, deserialize_ignored_any,
+        deserialize_identifier,
+        deserialize_ignored_any,
     );
+
+    fn deserialize_f32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        let number = f32::deserialize(self.inner)?;
+        if !number.is_finite() {
+            return Err(de::Error::custom("JSON 数值超出有限浮点数范围"));
+        }
+        visitor.visit_f32(number)
+    }
+
+    fn deserialize_f64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        let number = f64::deserialize(self.inner)?;
+        if !number.is_finite() {
+            return Err(de::Error::custom("JSON 数值超出有限浮点数范围"));
+        }
+        visitor.visit_f64(number)
+    }
 
     fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
         self.deserialize_indexed(visitor, None, |inner, visitor| {

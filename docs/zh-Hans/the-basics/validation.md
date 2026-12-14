@@ -989,6 +989,8 @@ async fn validate_shipment(input: &Map<String, Value>) -> ValidationResult<()> {
 
 对于 `i64` 和 `u64` 字段，`required_if` 在 JSON 和表单中都能区分最大值与相邻的较小整数，也能区分 `i64::MIN` 和 `i64::MIN + 1`。越界整数会按提交的字段名返回 422，不会触发依赖字段的必填错误。
 
+`f32` 和 `f64` 字段只接受有限值。例如，`1e39` 超出 `f32` 范围时返回 422，表单中的 `NaN` 和 `inf` 也返回 422。普通 JSON 数字超出 `f64` 范围（如 `1e309`）时，正文解析器在字段验证前返回 400。
+
 ## 验证传入请求 {#validating-incoming-requests}
 
 在处理器中直接调用 `request.validate(rules).await?`。它使用应用验证器和当前请求，只返回通过验证的输入。失败走正常的 JSON 422 或 Web 重定向／Session 错误管线。

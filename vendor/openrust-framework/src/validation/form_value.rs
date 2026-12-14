@@ -195,8 +195,26 @@ impl<'de> de::Deserializer<'de> for FormValue<'_> {
     number!(deserialize_u32, visit_u32, u32);
     number!(deserialize_u64, visit_u64, u64);
     number!(deserialize_u128, visit_u128, u128);
-    number!(deserialize_f32, visit_f32, f32);
-    number!(deserialize_f64, visit_f64, f64);
+    fn deserialize_f32<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        let number = match self.0 {
+            Value::String(value) => value.parse::<f32>().map_err(de::Error::custom)?,
+            value => serde::Deserialize::deserialize(value).map_err(de::Error::custom)?,
+        };
+        if !number.is_finite() {
+            return Err(de::Error::custom("表单值超出有限浮点数范围"));
+        }
+        visitor.visit_f32(number)
+    }
+    fn deserialize_f64<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        let number = match self.0 {
+            Value::String(value) => value.parse::<f64>().map_err(de::Error::custom)?,
+            value => serde::Deserialize::deserialize(value).map_err(de::Error::custom)?,
+        };
+        if !number.is_finite() {
+            return Err(de::Error::custom("表单值超出有限浮点数范围"));
+        }
+        visitor.visit_f64(number)
+    }
     fn deserialize_bool<V: Visitor<'de>>(
         self,
         visitor: V,

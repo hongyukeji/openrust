@@ -276,6 +276,23 @@ async fn signed_integers(Valid(_): Valid<SignedConditions>) -> &'static str {
     "accepted"
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct FloatConditions {
+    #[serde(alias = "wire")]
+    number: f32,
+    #[serde(alias = "wide")]
+    precise: f64,
+}
+
+async fn floats(Valid(values): Valid<FloatConditions>) -> &'static str {
+    if values.number.is_finite() && values.precise.is_finite() {
+        "accepted"
+    } else {
+        "non-finite"
+    }
+}
+
 async fn decoded(Valid(_): Valid<DecodedConditions>) -> &'static str {
     "decoded"
 }
@@ -427,6 +444,7 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
             router.post("/decoded-conditions", decoded)?;
             router.post("/integer-conditions", integers)?;
             router.post("/signed-conditions", signed_integers)?;
+            router.post("/float-conditions", floats)?;
             router.post("/aggregate-conditions", aggregates)?;
             router.post("/object-conditions", objects)?;
             Ok(())
@@ -519,6 +537,50 @@ async fn programmatic_decoded_and_aggregate_conditions_run_on_real_http() {
         ["items.0.reason", "label"].into_iter().collect()
     );
     let integer_url = url.replace("/programmatic-conditions", "/integer-conditions");
+    let float_url = url.replace("/programmatic-conditions", "/float-conditions");
+    for (number, precise, error) in [
+        ("3.4e38", "1.79e308", None),
+        ("1e39", "1", Some("wire")),
+        ("-1e39", "1", Some("wire")),
+        ("1", "1e309", Some("wide")),
+        ("1", "-1e309", Some("wide")),
+        ("NaN", "1", Some("wire")),
+        ("1", "inf", Some("wide")),
+    ] {
+        for json in [false, true] {
+            if json && (number == "NaN" || precise == "inf") {
+                continue;
+            }
+            let request = client.post(&float_url).header("accept", "application/json");
+            let request = if json {
+                request
+                    .header("content-type", "application/json")
+                    .body(format!(r#"{{"wire":{number},"wide":{precise}}}"#))
+            } else {
+                request.form(&[("wire", number), ("wide", precise)])
+            };
+            let response = request.send().await.unwrap();
+            let status = response.status();
+            let body = response.text().await.unwrap();
+            if json && matches!(precise, "1e309" | "-1e309") {
+                // 普通 JSON 数字已超出正文解析器的 f64 范围。
+                assert_eq!(status, 400, "{body}");
+                assert_eq!(
+                    serde_json::from_str::<Value>(&body).unwrap()["code"],
+                    "bad_request"
+                );
+            } else if let Some(key) = error {
+                assert_eq!(status, 422, "{json} {number} {precise}: {body}");
+                let result: Value = serde_json::from_str(&body).unwrap();
+                let errors = result["errors"].as_object().unwrap();
+                assert_eq!(errors.len(), 1, "{body}");
+                assert!(errors.contains_key(key), "{body}");
+            } else {
+                assert_eq!(status, 200, "{body}");
+                assert_eq!(body, "accepted");
+            }
+        }
+    }
     let signed_url = url.replace("/programmatic-conditions", "/signed-conditions");
     for (endpoint, number, error) in [
         (&integer_url, "18446744073709551614", None),
