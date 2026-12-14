@@ -31,6 +31,7 @@ struct AccountInput {
     #[serde(rename = "pin.code", alias = "old_pin")]
     pin: Option<Box<Secret>>,
     members: Vec<MemberInput>,
+    teams: std::collections::BTreeMap<u32, MemberInput>,
     recovery_codes: std::collections::BTreeMap<String, Secret>,
     list: Vec<Secret>,
     #[validate(each(password(min = 1)))]
@@ -100,6 +101,7 @@ fn update(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         assert_eq!(input.display, "Ada");
         assert_eq!(input.members[0].label, "team");
         assert_eq!(input.members[0].credential.as_str(), "nested-secret");
+        assert_eq!(input.teams[&7].credential.as_str(), "team-secret");
         assert_eq!(input.recovery_codes["slot.1"].as_str(), "code-secret");
         assert_eq!(input.list[0].as_str(), "first-secret");
         assert_eq!(input.extra, ["typed-by-rule"]);
@@ -325,6 +327,7 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
     let payload = json!({
         "display":"Ada", "old_pin":"a-secret", "old_pin_confirmation":"a-secret",
         "members":[{"legacy":"nested-secret","legacy_confirmation":"nested-secret","label":"team"}],
+        "teams":{"7":{"legacy":"team-secret","legacy_confirmation":"team-secret","label":"group"}},
         "recovery_codes":{"slot.1":"code-secret"},
         "list":["first-secret", "second-secret"],
         "extra":["typed-by-rule"],
@@ -337,6 +340,9 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         ("members[0][legacy]", "nested-secret"),
         ("members[0][legacy_confirmation]", "nested-secret"),
         ("members[0][label]", "team"),
+        ("teams[7][legacy]", "team-secret"),
+        ("teams[7][legacy_confirmation]", "team-secret"),
+        ("teams[7][label]", "group"),
         ("recovery_codes[slot.1]", "code-secret"),
         ("list[]", "first-secret"),
         ("list[]", "second-secret"),
@@ -344,6 +350,28 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         ("alternate", "custom-secret"),
         ("alternate_confirmation", "custom-secret"),
     ];
+    for (key, label) in [("invalid", json!("group")), ("7", json!(false))] {
+        let (cookie, form) = get_form(&client, &base, None).await;
+        let mut data = payload.clone();
+        data["teams"] = json!({(key): {
+            "legacy":"team-secret","legacy_confirmation":"team-secret","label":label
+        }});
+        let response = client
+            .post(format!("{base}/update/redirect"))
+            .header("accept", "text/html")
+            .header("referer", format!("{base}/form"))
+            .header("cookie", &cookie)
+            .header("x-csrf-token", form["token"].as_str().unwrap())
+            .json(&data)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FOUND);
+        assert!(!response.headers().contains_key("x-validator-accepted"));
+        let cookie = session_cookie(&response);
+        let (_, form) = get_form(&client, &base, Some(&cookie)).await;
+        assert_eq!(form["old"]["teams"][key], json!({"label":label}));
+    }
     for (path, data, status, form_encoded) in [
         ("redirect", payload.clone(), 302, false),
         ("redirect", payload.clone(), 302, true),
@@ -386,6 +414,7 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         let (_, form) = get_form(&client, &base, Some(&cookie)).await;
         let old = &form["old"];
         assert_eq!(old["members"][0], json!({"label":"team"}));
+        assert_eq!(old["teams"]["7"], json!({"label":"group"}));
         assert_eq!(old["recovery_codes"], json!({}));
         assert_eq!(old["list"], json!([null, null]));
         assert_eq!(old["extra"], json!([null]));

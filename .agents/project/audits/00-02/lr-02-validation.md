@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 整数键嵌套映射
+
+基点 `2748abbe9`。固定框架 `7837d40d8` 的 `crates/http/src/validation/typed.rs::deserialize_enum` 和本仓 `input_scalar.rs` 均只承诺无字段 Enum，带数据枚举不作为该派生缺口。固定版 `validation/mod.rs` 支持可投影键的映射。旧版 `origin/v0.x@6d1a81924` 未找到同名 input_shape 或 secret_paths。原先非 Serialize 的 MemberInput 用作 BTreeMap<u32, _> 值时报 E0599。扩展嵌套映射的键类型，保留 String，整数按十进制投影，无签名迁移。
+
+WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test validation_password_input --test typed_choices --test typed_json --test typed_nested_validation --test typed_conditional_rules --no-fail-fast`，20 项通过。真实 JSON 与表单读取 teams[7]，会话回读保留 label 并剔除 legacy 和确认值；JSON 非法键与 label 类型错误均拒绝且仍剔除密码。未将 BTreeMap<u32, _> 的结果外推到其他键、HashMap 或 IndexMap。
+
 ### 无数据枚举与动态密码恢复
 
 基点 `ba0c677a3`。固定框架 `7837d40d8` 的 `crates/http/src/validation/typed.rs::deserialize_enum` 仅约定无数据枚举，恢复时使用首个变体。`origin/v0.x@6d1a81924` 未找到同名 validation_password_input 测试。修复前真实 HTTP 会话回读复现未知枚举列表项导致 alias_access 进入旧输入。JSON 与表单解码器现按单次读取记录首个变体，在原有重读预算内恢复，保留原始失败，不改公开接口。

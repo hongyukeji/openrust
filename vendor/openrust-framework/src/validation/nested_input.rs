@@ -304,12 +304,23 @@ impl<T: NestedInput> NestedInput for Vec<T> {
     }
 }
 
+// 仅支持能按标准文本形式投影到输入路径的键，不假定自定义 Display 等同于 Serde 名称。
+trait InputMapKey: ToString {}
+
+macro_rules! input_map_keys {
+    ($($key:ty),+ $(,)?) => {$(impl InputMapKey for $key {})+};
+}
+
+input_map_keys!(
+    String, i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize
+);
+
 macro_rules! nested_map_values {
     ($(($map:ident $(, $hasher:ident)?)),+ $(,)?) => {$(
-        impl<T: NestedInput $(, $hasher)?> NestedInput for $map<String, T $(, $hasher)?> {
+        impl<K: InputMapKey, T: NestedInput $(, $hasher)?> NestedInput for $map<K, T $(, $hasher)?> {
             fn collect_json_fields(&self, paths: &mut JsonProjectionPaths) {
                 for (key, value) in self {
-                    paths.under(key, |paths| value.collect_json_fields(paths));
+                    paths.under(&key.to_string(), |paths| value.collect_json_fields(paths));
                 }
             }
 
@@ -325,7 +336,7 @@ macro_rules! nested_map_values {
                 let indices: serde_json::Map<String, Value> = self
                     .iter()
                     .filter_map(|(key, value)| {
-                        value.project_uploads(files).map(|index| (key.clone(), index))
+                        value.project_uploads(files).map(|index| (key.to_string(), index))
                     })
                     .collect();
                 (!indices.is_empty()).then_some(Value::Object(indices))
@@ -352,7 +363,7 @@ macro_rules! nested_map_values {
 
             fn nested_value(&self) -> ValidationResult<Option<Value>> {
                 let values = self.iter()
-                    .map(|(key, value)| value.nested_value().map(|value| (key.clone(), value.unwrap_or_default())))
+                    .map(|(key, value)| value.nested_value().map(|value| (key.to_string(), value.unwrap_or_default())))
                     .collect::<ValidationResult<_>>()?;
                 Ok(Some(Value::Object(values)))
             }
