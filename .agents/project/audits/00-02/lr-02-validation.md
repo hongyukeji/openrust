@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 文本集合提交位置
+
+基点 `3e88a01c9`。固定框架 `7837d40d8` 的 `validation/decoded.rs::project_set` 按提交位置转换文本。旧版 `origin/v0.x@6d1a81924` 未找到同名 text_transform 或 nested_input。复用字段转换信息和 TransformText，处理器仍接收去重集合。
+
+WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test validation_password_input --test typed_query --test typed_json --test typed_nested_validation --test typed_conditional_rules --test typed_input_transforms --no-fail-fast`，25 项通过。真实 HTTP 200 验证 HashSet 小写合并、IndexSet 大写合并与顺序；ß 转 SS 通过长度下限。JSON 和稀疏表单 422 均准确报告两组各两个无效提交位置。
+
 ### 整数集合提交位置
 
 基点 `fab11ae6a`。固定框架 `7837d40d8` 的 `validation/decoded.rs::project_set` 逐个读取原始提交项。旧版 `origin/v0.x@6d1a81924` 未找到同名 typed_nested_validation 或 nested_input。此前 BTreeSet<u32> 对 [9,0,0] 的逐项下限仅错误报告 options.0。现按提交位置读取整数集合子项，集合本身保持去重投影，不改处理器签名。

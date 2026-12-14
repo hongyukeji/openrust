@@ -424,11 +424,27 @@ async fn category_link(Params(id): Params<CategoryId>) -> Json<Value> {
     Json(json!(openrust::url::route(show_category, id).unwrap()))
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct TextSets {
+    #[transform(lowercase)]
+    #[validate(each(min_length(2)))]
+    names: std::collections::HashSet<String>,
+    #[transform(uppercase)]
+    #[validate(each(min_length(2)))]
+    codes: indexmap::IndexSet<String>,
+}
+
+async fn save_text_sets(Valid(input): Valid<TextSets>) -> Json<Value> {
+    Json(json!({"names": input.names, "codes": input.codes}))
+}
+
 async fn save_set(Valid(input): Valid<SetSelection>) -> Json<Value> {
     Json(json!({"tags": input.group.tags, "options": input.options}))
 }
 
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router.post("/text-sets", save_text_sets)?;
     router.post("/orders", order)?;
     router.post("/assignments", assignment)?;
     router.post("/roles", select_roles)?;
@@ -1414,6 +1430,36 @@ async fn set_limits_compare_submitted_count_and_duplicates_compare_decoded_count
     let service = axum::Router::new()
         .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    let accepted = send(
+        address,
+        "/api/text-sets",
+        "application/json",
+        r#"{"names":["AB","ab"],"codes":["\u00df","ss","us"]}"#,
+        200,
+    )
+    .await;
+    assert_eq!(accepted, json!({"names":["ab"],"codes":["SS","US"]}));
+    for (content, body, expected) in [
+        (
+            "application/json",
+            r#"{"names":["OK","a","A"],"codes":["\u00df","b","B"]}"#,
+            ["names.1", "names.2", "codes.1", "codes.2"],
+        ),
+        (
+            "application/x-www-form-urlencoded",
+            "names[4]=OK&names[5]=a&names[6]=A&codes[2]=%C3%9F&codes[8]=b&codes[9]=B",
+            ["names.5", "names.6", "codes.8", "codes.9"],
+        ),
+    ] {
+        let reply = send(address, "/api/text-sets", content, body, 422).await;
+        let errors = reply["errors"].as_object().unwrap();
+        assert_eq!(errors.len(), expected.len(), "{reply}");
+        assert!(
+            expected.iter().all(|key| errors.contains_key(*key)),
+            "{reply}"
+        );
+    }
 
     for (content, body, expected) in [
         (

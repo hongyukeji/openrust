@@ -85,6 +85,10 @@ pub(super) struct TypedConfirmation {
 }
 
 impl TypedConfirmation {
+    pub(super) fn text_transform(&self) -> Option<TextTransform> {
+        self.transform
+    }
+
     fn plain<T: DeserializeOwned + Serialize>(set: bool) -> Rule {
         Rule::new(Kind::TypedConfirmation(Self {
             transform: None,

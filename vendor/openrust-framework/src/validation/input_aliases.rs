@@ -19,6 +19,20 @@ pub struct InputAliases {
 }
 
 impl InputAliases {
+    pub(super) fn set_transform(&self) -> Option<super::TextTransform> {
+        let mut field = String::new();
+        for key in &self.path {
+            path::push_segment(&mut field, key).ok()?;
+            if let Some(transform) = self
+                .confirmation(&field)
+                .and_then(TypedConfirmation::text_transform)
+            {
+                return Some(transform);
+            }
+        }
+        None
+    }
+
     pub(super) fn record_set_items(&mut self, items: Value) {
         if let Ok(field) = self
             .path

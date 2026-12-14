@@ -413,18 +413,35 @@ macro_rules! nested_map_values {
 
 nested_map_values!((BTreeMap), (HashMap, S), (IndexMap, S));
 
-trait IntegerItem: Serialize + std::str::FromStr {}
+trait SetItem: Serialize + std::str::FromStr {
+    fn normalize(item: &mut Value, _: Option<super::TextTransform>) {
+        if let Some(text) = item.as_str()
+            && let Ok(number) = text.parse::<Self>()
+            && let Ok(decoded) = super::__private::field_value(&number)
+        {
+            *item = decoded;
+        }
+    }
+}
+
+impl SetItem for String {
+    fn normalize(item: &mut Value, transform: Option<super::TextTransform>) {
+        if let (Value::String(text), Some(transform)) = (item, transform) {
+            super::TransformText::transform_text(text, transform);
+        }
+    }
+}
 
 macro_rules! integer_items {
-    ($($ty:ty),+ $(,)?) => {$(impl IntegerItem for $ty {})+};
+    ($($ty:ty),+ $(,)?) => {$(impl SetItem for $ty {})+};
 }
 integer_items!(
     i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize
 );
 
-macro_rules! integer_sets {
+macro_rules! scalar_sets {
     ($(($set:path $(, $hasher:ident)?)),+ $(,)?) => {$(
-        impl<T: IntegerItem $(, $hasher)?> NestedInput for $set {
+        impl<T: SetItem $(, $hasher)?> NestedInput for $set {
             const HAS_CHILD_RULES: bool = false;
 
             fn nested_rules() -> ValidationResult<RuleSet> {
@@ -437,14 +454,8 @@ macro_rules! integer_sets {
 
             fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
                 let mut items = value.clone();
-                let decode = |item: &mut Value| {
-                    if let Some(text) = item.as_str()
-                        && let Ok(number) = text.parse::<T>()
-                        && let Ok(decoded) = super::__private::field_value(&number)
-                    {
-                        *item = decoded;
-                    }
-                };
+                let transform = aliases.set_transform();
+                let decode = |item: &mut Value| T::normalize(item, transform);
                 match &mut items {
                     Value::Array(list) => list.iter_mut().for_each(decode),
                     Value::Object(map) => map.values_mut().for_each(decode),
@@ -456,7 +467,7 @@ macro_rules! integer_sets {
     )+};
 }
 
-integer_sets!(
+scalar_sets!(
     (std::collections::BTreeSet<T>),
     (std::collections::HashSet<T, S>, S),
     (indexmap::IndexSet<T, S>, S)

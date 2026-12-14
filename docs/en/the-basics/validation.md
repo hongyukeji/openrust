@@ -2125,6 +2125,8 @@ In a query map with `u32` keys, `rows[7]` and `rows[07]` refer to the same key. 
 
 For `BTreeSet<u32>`, `each` reports errors at the submitted positions. With `each(min_value(1))`, submitting `[9, 0, 0]` reports both `options.1` and `options.2`, even though the set stores only one zero.
 
+For string sets, `each` checks transformed text at each submitted position. With `#[transform(uppercase)]`, `ß` becomes `SS` before the length check. Invalid entries still produce separate errors even if the transformation makes them identical.
+
 Use only one spelling of each UUID in a typed map. If two keys differ only in letter case but decode to the same UUID, request validation reports an error on the map itself.
 
 When a fieldless enum is missing or invalid, `Valid<T>` can temporarily use its first variant to discover dynamic password rules. The request still fails validation. The original input is not replaced. Declare secrets with `hash::Password` or a static password rule when they must remain hidden even if a custom decoder prevents recovery.
