@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 整数集合提交位置
+
+基点 `fab11ae6a`。固定框架 `7837d40d8` 的 `validation/decoded.rs::project_set` 逐个读取原始提交项。旧版 `origin/v0.x@6d1a81924` 未找到同名 typed_nested_validation 或 nested_input。此前 BTreeSet<u32> 对 [9,0,0] 的逐项下限仅错误报告 options.0。现按提交位置读取整数集合子项，集合本身保持去重投影，不改处理器签名。
+
+WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test validation_password_input --test typed_query --test typed_json --test typed_nested_validation --test typed_conditional_rules --no-fail-fast`，20 项通过。真实 HTTP 422 分别报告 JSON 下标 1、2 和稀疏表单键 7、8；原有最小成员数、最大提交数、重复项及 200 消费者通过。未将本次结果外推至 HashSet、IndexSet 或字符串转换。
+
 ### 整数键查询映射
 
 基点 `0795e232a`。固定框架 `7837d40d8` 的 `validation/request.rs::query` 移除验证失败的宽松参数后重试，`validation/decoded.rs::project_map` 识别键碰撞。旧版 `origin/v0.x@6d1a81924` 未找到同名 typed_query。原先 String 值映射绕过嵌套键检查，真实 GET 复现 opts[7] 和 opts[07] 被合并并保留后者。普通标量现在复用原值转换并允许外层映射检查键，不再依赖后值覆盖。

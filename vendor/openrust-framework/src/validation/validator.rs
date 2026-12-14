@@ -666,9 +666,12 @@ impl Validator {
                     || segments
                         .iter()
                         .any(|part| matches!(part, path::Segment::Any)));
-            for (attribute, value) in
-                path::expand(original_data.as_value(), &segments, &mut budget)?
-            {
+            for (attribute, value) in path::expand_with_sets(
+                original_data.as_value(),
+                &segments,
+                &mut budget,
+                original_data.set_items(),
+            )? {
                 if excluded
                     .iter()
                     .any(|field| attribute == *field || attribute.starts_with(&format!("{field}.")))

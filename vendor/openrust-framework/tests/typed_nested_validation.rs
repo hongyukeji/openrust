@@ -314,7 +314,7 @@ struct TagGroup {
 #[validate(anyone)]
 struct SetSelection {
     group: TagGroup,
-    #[validate(min_items(2))]
+    #[validate(min_items(2), each(min_value(1)))]
     options: BTreeSet<u32>,
 }
 
@@ -1414,6 +1414,29 @@ async fn set_limits_compare_submitted_count_and_duplicates_compare_decoded_count
     let service = axum::Router::new()
         .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    for (content, body, expected) in [
+        (
+            "application/json",
+            r#"{"group":{"tags":["ok"]},"options":[9,0,0]}"#,
+            ["options.1", "options.2"],
+        ),
+        (
+            "application/x-www-form-urlencoded",
+            "group[tags][]=ok&options[3]=9&options[7]=0&options[8]=0",
+            ["options.7", "options.8"],
+        ),
+    ] {
+        let reply = send(address, "/api/sets", content, body, 422).await;
+        assert_eq!(
+            reply["errors"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
 
     let rejected = send(
         address,

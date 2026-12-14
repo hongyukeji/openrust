@@ -2123,6 +2123,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 查询映射使用 `u32` 键时，`rows[7]` 与 `rows[07]` 指向同一个键。两者同时提交时，必填映射返回 HTTP 400，可选映射回退到 `None`，其他有效参数保留。
 
+对于 `BTreeSet<u32>`，`each` 按提交位置报告错误。使用 `each(min_value(1))` 时，提交 `[9, 0, 0]` 会同时报告 `options.1` 和 `options.2`，即使集合只保留一个零。
+
 类型化映射中的每个 UUID 只能使用一种写法。两个键仅大小写不同、解码为同一个 UUID 时，请求验证会在映射字段本身报错。
 
 无数据枚举字段缺失或无效时，`Valid<T>` 可临时使用首个变体来识别动态密码规则。请求仍然验证失败，原始输入不会被替换。如果自定义解码器阻止恢复时也必须隐藏密码，请使用 `hash::Password` 或静态密码规则。

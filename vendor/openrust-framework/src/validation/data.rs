@@ -499,6 +499,10 @@ impl Data {
         self.aliases.map_collisions.iter()
     }
 
+    pub(super) fn set_items(&self) -> &BTreeMap<String, Value> {
+        &self.aliases.set_items
+    }
+
     pub(super) fn normalize_rule_aliases(
         &mut self,
         aliases: &[(String, Vec<String>)],

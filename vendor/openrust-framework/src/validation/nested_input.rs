@@ -413,6 +413,55 @@ macro_rules! nested_map_values {
 
 nested_map_values!((BTreeMap), (HashMap, S), (IndexMap, S));
 
+trait IntegerItem: Serialize + std::str::FromStr {}
+
+macro_rules! integer_items {
+    ($($ty:ty),+ $(,)?) => {$(impl IntegerItem for $ty {})+};
+}
+integer_items!(
+    i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize
+);
+
+macro_rules! integer_sets {
+    ($(($set:path $(, $hasher:ident)?)),+ $(,)?) => {$(
+        impl<T: IntegerItem $(, $hasher)?> NestedInput for $set {
+            const HAS_CHILD_RULES: bool = false;
+
+            fn nested_rules() -> ValidationResult<RuleSet> {
+                Ok(RuleSet::new())
+            }
+
+            fn nested_value(&self) -> ValidationResult<Option<Value>> {
+                self.iter().map(super::__private::field_value).collect::<ValidationResult<Vec<_>>>().map(Value::Array).map(Some)
+            }
+
+            fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
+                let mut items = value.clone();
+                let decode = |item: &mut Value| {
+                    if let Some(text) = item.as_str()
+                        && let Ok(number) = text.parse::<T>()
+                        && let Ok(decoded) = super::__private::field_value(&number)
+                    {
+                        *item = decoded;
+                    }
+                };
+                match &mut items {
+                    Value::Array(list) => list.iter_mut().for_each(decode),
+                    Value::Object(map) => map.values_mut().for_each(decode),
+                    _ => return,
+                }
+                aliases.record_set_items(items);
+            }
+        }
+    )+};
+}
+
+integer_sets!(
+    (std::collections::BTreeSet<T>),
+    (std::collections::HashSet<T, S>, S),
+    (indexmap::IndexSet<T, S>, S)
+);
+
 // 标量本身没有子规则，但外层映射仍需检查解码后的键是否唯一。
 macro_rules! scalar_input {
     ($($ty:ty),+ $(,)?) => {$(

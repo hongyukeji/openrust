@@ -151,12 +151,23 @@ pub(super) fn expand<'a>(
     segments: &[Segment],
     budget: &mut Budget,
 ) -> Result<Vec<(String, Option<&'a Value>)>> {
+    static EMPTY: std::collections::BTreeMap<String, Value> = std::collections::BTreeMap::new();
+    expand_with_sets(input, segments, budget, &EMPTY)
+}
+
+pub(super) fn expand_with_sets<'a>(
+    input: &'a Value,
+    segments: &[Segment],
+    budget: &mut Budget,
+    sets: &'a std::collections::BTreeMap<String, Value>,
+) -> Result<Vec<(String, Option<&'a Value>)>> {
     fn walk<'a>(
         value: Option<&'a Value>,
         segments: &[Segment],
         prefix: &mut String,
         output: &mut Vec<(String, Option<&'a Value>)>,
         budget: &mut Budget,
+        sets: &'a std::collections::BTreeMap<String, Value>,
     ) -> Result<()> {
         budget.steps += 1;
         if budget.steps > MAX_MATCH_STEPS {
@@ -171,6 +182,8 @@ pub(super) fn expand<'a>(
             output.push((prefix.to_owned(), value));
             return Ok(());
         };
+        // 只有继续向下读取时使用提交顺序，集合自身仍保留去重后的投影。
+        let value = sets.get(prefix.as_str()).or(value);
         match first {
             Segment::Key(key) => {
                 let next = match value {
@@ -183,21 +196,21 @@ pub(super) fn expand<'a>(
                     _ => None,
                 };
                 with_segment(prefix, key, |prefix| {
-                    walk(next, rest, prefix, output, budget)
+                    walk(next, rest, prefix, output, budget, sets)
                 })?;
             }
             Segment::Any => match value {
                 Some(Value::Object(map)) => {
                     for (key, value) in map {
                         with_segment(prefix, key, |prefix| {
-                            walk(Some(value), rest, prefix, output, budget)
+                            walk(Some(value), rest, prefix, output, budget, sets)
                         })?;
                     }
                 }
                 Some(Value::Array(values)) => {
                     for (key, value) in values.iter().enumerate() {
                         with_segment(prefix, &key.to_string(), |prefix| {
-                            walk(Some(value), rest, prefix, output, budget)
+                            walk(Some(value), rest, prefix, output, budget, sets)
                         })?;
                     }
                 }
@@ -213,6 +226,7 @@ pub(super) fn expand<'a>(
         &mut String::new(),
         &mut output,
         budget,
+        sets,
     )?;
     Ok(output)
 }
