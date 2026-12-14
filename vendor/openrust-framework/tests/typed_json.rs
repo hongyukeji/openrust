@@ -88,8 +88,18 @@ async fn buffered_decimal(request: Request) -> Result<Json<DecimalPayload>, Http
     request.json().map(Json)
 }
 
+fn decode_mode<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<Option<String>, D::Error> {
+    let mode = String::deserialize(decoder)?;
+    if mode != "allowed" {
+        return Err(serde::de::Error::custom("无效模式"));
+    }
+    Ok(Some(mode))
+}
+
 #[openrust::input]
 struct Credential {
+    #[serde(default, deserialize_with = "decode_mode")]
+    mode: Option<String>,
     #[serde(alias = "passcode")]
     secret: openrust::hash::Password,
     #[transform(lowercase)]
@@ -121,16 +131,29 @@ async fn buffered_credentials(request: Request) -> Result<Response, HttpError> {
 
 #[openrust::input]
 struct CredentialGroup {
+    #[serde(alias = "rows")]
     entries: Vec<Credential>,
 }
 
-async fn buffered_credential_group(request: Request) -> Result<Json<Value>, HttpError> {
-    let group = request.json::<CredentialGroup>()?;
-    Ok(Json(json!({
-        "label": group.entries[0].label,
-        "amount": group.entries[0].amount,
-        "snapshot": format!("{request:?}"),
-    })))
+async fn buffered_credential_group(request: Request) -> Result<Response, HttpError> {
+    let decoded = request.json::<CredentialGroup>();
+    let snapshot = format!("{request:?}");
+    match decoded {
+        Ok(group) => Response::json(
+            StatusCode::OK,
+            json!({
+                "label": group.entries[0].label,
+                "amount": group.entries[0].amount,
+                "mode": group.entries[0].mode,
+                "snapshot": snapshot,
+            }),
+        ),
+        Err(HttpError::Validation(error)) => Response::json(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"snapshot": snapshot, "errors": error.errors().messages()}),
+        ),
+        Err(error) => Err(error),
+    }
 }
 
 async fn buffered_password(request: Request) -> Result<Json<usize>, HttpError> {
@@ -579,6 +602,28 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
             );
         } else {
             assert_eq!(body, json!(72));
+        }
+    }
+    for (mode, status) in [("allowed", 200), ("broken", 422)] {
+        let payload = format!(
+            r#"{{"rows":[{{"mode":"{mode}","passcode":"in-secret","passcode_confirmation":"cf-secret","label":"visible"}}]}}"#
+        );
+        let reply = post(
+            address,
+            "/api/buffered-credential-group",
+            "application/json",
+            &payload,
+            status,
+        )
+        .await;
+        let body = json_body(&reply);
+        let snapshot = body["snapshot"].as_str().unwrap();
+        assert_eq!(snapshot.matches("[redacted]").count(), 2, "{snapshot}");
+        assert!(!snapshot.contains("-secret") && snapshot.contains("visible"));
+        if status == 422 {
+            assert!(body["errors"]["rows.0.mode"].is_array(), "{body}");
+        } else {
+            assert_eq!(body["mode"], mode);
         }
     }
     for (confirmation, preserved) in [

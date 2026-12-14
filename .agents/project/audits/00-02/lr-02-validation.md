@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 嵌套别名与自定义解码失败
+
+基点 `6db7bfb9a`。固定框架 `7837d40d8` 的 `crates/http/src/validation/request.rs` 分别收集声明与解码发现的密码路径。旧版 `origin/v0.x@6d1a81924` 无同名 typed_json、typed_credentials 或 json_password_trace 文件。本仓 `Request::json` 经 `SecretPaths::json_password_errors` 合并两类路径，无需修改公开接口。
+
+WSL2 Linux x86_64、Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test typed_credentials --test typed_json --no-fail-fast`，3 项通过。真实 TCP 请求提交列表别名 rows 和密码别名 passcode，200 与同项自定义解码器拒绝 mode 的 422 均遮蔽密码与确认值、保留 label，错误定位 rows.0.mode。仅覆盖声明式密码，不推断无法构造 DTO 时动态规则可执行。三语内容及定向 rustfmt 检查通过。
+
 #### 自定义 Serde 字段的密码识别
 
 基点 `2954bcd7c`，沿用下段命令，三项通过。固定框架 `crates/http/src/validation/typed.rs` 在输入解码器内观察 Password 标记。独立 Value 二次转换后以 String 保存时，原解码器无法观察二次转换。真实 TCP 请求对显式 `#[validate(password)]` 字段覆盖 200 与其他字段类型错误 422，均按别名遮蔽密码及确认字段，保留同值普通字段。不按值推断秘密路径，不把声明式 Password 的 72 字节限制套用到 String。

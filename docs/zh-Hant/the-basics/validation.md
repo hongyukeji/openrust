@@ -2115,6 +2115,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 自訂 JSON 解碼器先將輸入緩衝到獨立的 `serde_json::Value` 時，請將 DTO 欄位宣告為 `hash::Password`。這樣 `Request::json` 可按提交的別名檢查位元組上限，並在請求診斷中遮蔽該欄位和確認欄位。
 
+在巢狀清單中，請在清單項目的型別上宣告密碼欄位。即使自訂解碼器在讀取 `rows.0.passcode` 前就因 `rows.0.mode` 報錯，請求診斷仍能按提交的名稱遮蔽 `passcode` 和 `passcode_confirmation`。
+
 如果解碼器將該獨立值轉為一般 `String`，請在 DTO 欄位上標註 `#[validate(password)]`，以便在請求診斷中遮蔽該欄位和確認欄位。`Request::json` 不執行驗證規則，`String` 也不會繼承 `hash::Password` 的 72 位元組上限。
 
 型別化解碼失敗時，框架會嘗試用預留值補齊失敗欄位。若能取得暫時值，會呼叫 `ValidatesRequest::fluent_rules` 辨識密碼路徑，同時處理別名和確認欄位。請求仍使用原始輸入和宣告規則回傳解碼錯誤，動態規則和掛鉤錯誤不會覆寫它。欄位若在無法補齊型別時仍須遮蔽，請使用 `hash::Password` 或靜態密碼規則宣告。
