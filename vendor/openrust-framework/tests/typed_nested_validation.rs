@@ -435,6 +435,31 @@ struct TextSets {
     codes: indexmap::IndexSet<String>,
 }
 
+#[openrust::input]
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct SetMember {
+    #[serde(alias = "title")]
+    #[transform(uppercase)]
+    #[validate(min_length(2))]
+    name: String,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct MemberSet {
+    members: BTreeSet<SetMember>,
+}
+
+async fn save_members(Valid(input): Valid<MemberSet>) -> Json<Value> {
+    Json(json!(
+        input
+            .members
+            .into_iter()
+            .map(|member| member.name)
+            .collect::<Vec<_>>()
+    ))
+}
+
 async fn save_text_sets(Valid(input): Valid<TextSets>) -> Json<Value> {
     Json(json!({"names": input.names, "codes": input.codes}))
 }
@@ -445,6 +470,7 @@ async fn save_set(Valid(input): Valid<SetSelection>) -> Json<Value> {
 
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/text-sets", save_text_sets)?;
+    router.post("/member-sets", save_members)?;
     router.post("/orders", order)?;
     router.post("/assignments", assignment)?;
     router.post("/roles", select_roles)?;
@@ -1430,6 +1456,36 @@ async fn set_limits_compare_submitted_count_and_duplicates_compare_decoded_count
     let service = axum::Router::new()
         .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    let accepted = send(
+        address,
+        "/api/member-sets",
+        "application/json",
+        r#"{"members":[{"title":"zz"},{"title":"ab"},{"title":"AB"}]}"#,
+        200,
+    )
+    .await;
+    assert_eq!(accepted, json!(["AB", "ZZ"]));
+    for (content, body, expected) in [
+        (
+            "application/json",
+            r#"{"members":[{"title":"OK"},{"title":"a"},{"title":"A"}]}"#,
+            ["members.1.title", "members.2.title"],
+        ),
+        (
+            "application/x-www-form-urlencoded",
+            "members[3][title]=OK&members[5][title]=a&members[6][title]=A",
+            ["members.5.title", "members.6.title"],
+        ),
+    ] {
+        let reply = send(address, "/api/member-sets", content, body, 422).await;
+        let errors = reply["errors"].as_object().unwrap();
+        assert_eq!(errors.len(), expected.len(), "{reply}");
+        assert!(
+            expected.iter().all(|key| errors.contains_key(*key)),
+            "{reply}"
+        );
+    }
 
     let accepted = send(
         address,

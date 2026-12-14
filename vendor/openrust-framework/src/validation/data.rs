@@ -724,10 +724,11 @@ impl Data {
     /// An absent child beneath a matched parent is returned with no value.
     /// An explicit JSON null remains a supplied value.
     pub fn attributes(&self, attribute: &str) -> ValidationResult<Vec<(String, Option<&Value>)>> {
-        path::expand(
+        path::expand_with_sets(
             &self.input,
             &path::parse(attribute)?,
             &mut path::Budget::default(),
+            self.set_items(),
         )
     }
 }

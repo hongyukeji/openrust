@@ -202,7 +202,13 @@ impl Compiler<'_> {
         }
         let segments = path::parse(attribute)?;
         let wildcard = segments.iter().any(|s| matches!(s, path::Segment::Any));
-        let matches = path::expand(master.as_value(), &segments, &mut self.budget)?;
+        let matches = path::expand_with_sets(
+            master.as_value(),
+            &segments,
+            &mut self.budget,
+            // 递归编译时 master 由扁平数据重建，提交位置仅保存在原始数据上。
+            self.original.set_items(),
+        )?;
         let flat = gather(master, attribute, wildcard, &matches)?;
         for (actual, matched) in matches {
             let parent = if wildcard {

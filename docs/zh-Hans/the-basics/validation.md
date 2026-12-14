@@ -2125,6 +2125,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 对于 `BTreeSet<u32>`，`each` 按提交位置报告错误。使用 `each(min_value(1))` 时，提交 `[9, 0, 0]` 会同时报告 `options.1` 和 `options.2`，即使集合只保留一个零。
 
+`BTreeSet<Member>` 可以验证嵌套输入字段，无需为 `Member` 派生 `Serialize`。两个无效项经转换后相同时，错误仍使用各自提交的位置和别名，例如 `members.1.title` 和 `members.2.title`。
+
 字符串集合的 `each` 按提交位置检查转换后的文本。`#[transform(uppercase)]` 在检查长度前把 `ß` 转为 `SS`。两个无效项即使转换后相同，也会分别报错。
 
 类型化映射中的每个 UUID 只能使用一种写法。两个键仅大小写不同、解码为同一个 UUID 时，请求验证会在映射字段本身报错。

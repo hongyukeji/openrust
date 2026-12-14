@@ -726,6 +726,12 @@ Pulse 消费者通过 `cargo test --locked --offline -p openrust-framework -p op
 
 全工作区格式检查与框架库和两组测试的定向 Clippy 完成，告警来自本批未修改的文件。
 
+### 嵌套结构体集合
+
+基点 `f1a4342dd`。固定框架 `7837d40d8` 的 `validation/decoded.rs::project_set` 按提交键读取集合成员。旧版 `origin/v0.x@6d1a81924` 未找到同名 nested_input 或 typed_nested_validation。集合复用 NestedInput 子规则与别名，递归编译从原始数据读取提交位置，避免扁平数据重建后遗漏重复项。未要求 DTO 派生 Serialize。
+
+WSL2 Linux x86_64 Rust 1.95.0 守卫隔离执行 `cargo test --locked --offline -p openrust -p openrust-framework --features sanctum,passport,fortify --test validation_password_input --test typed_query --test typed_json --test typed_nested_validation --test typed_conditional_rules --test typed_input_transforms --no-fail-fast`，25 项通过。真实 HTTP 200 验证大写转换与 BTreeSet 去重，422 验证 JSON 下标 1、2 与稀疏表单键 5、6 均使用 title 别名。自定义相等仅比较部分字段时的实际存储值查找尚未闭合。
+
 ### 文本集合提交位置
 
 基点 `3e88a01c9`。固定框架 `7837d40d8` 的 `validation/decoded.rs::project_set` 按提交位置转换文本。旧版 `origin/v0.x@6d1a81924` 未找到同名 text_transform 或 nested_input。复用字段转换信息和 TransformText，处理器仍接收去重集合。
