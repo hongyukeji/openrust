@@ -1,5 +1,7 @@
 # LR-02 路由公开契约
 
+注册影响（7837d40d8 routing/pattern.rs 的 paths、field_problem）：以冒号或星号开头的段从静态路径改为 InvalidUri，参数迁移为 {id}、{*path}。未在应用 routes 找到依赖该字面形式的声明。绑定字段只需 ASCII 标识符，不受捕获组名长度与保留字限制。routing_literal_patterns 待运行。前批转义 f17819aca 已推送 master。
+
 对照 7837d40d8 routing/pattern.rs 的 validate_segment、Segment::parse：路径双花括号按静态文本匹配，生成 URL 时只编码一次。handler_urls 用 /{{tag}}/item-{id} 检查同名查询参数、HTTP 回读与错误路径 404，未运行。上游只允许完整尾段可选，现有中间可选段扩展本批未变。前批首错短路 1fbdae302 已推送 master。
 
 对照 7837d40d8 routing/table.rs 的 fill 与 routing/url.rs 的 take，resolve_params 在缺必填、域名标签非法或可选段断档时停止后续转换。handler_urls 新增 UnexpectedConversion，覆盖缺域名、签名链接缺路径值和跳传月份，未运行。

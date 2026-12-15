@@ -224,6 +224,8 @@ A value that cannot be parsed returns 404 before the handler runs. A declaration
 
 Use a final wildcard such as `/files/{*path}` to capture a nonempty remainder of the URI, including slashes. Put it in the last full segment. A wildcard cannot use an optional marker or a model binding field.
 
+Registration rejects segments starting with `:` or `*`. Replace `:id` with `{id}` and `*path` with `{*path}`. In `{post:slug}`, the binding field must start with an ASCII letter or underscore and contain only ASCII letters, digits and underscores. The 32-byte parameter name limit applies to `post`, not `slug`.
+
 ```rust
 use openrust::prelude::*;
 

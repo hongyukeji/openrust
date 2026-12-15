@@ -266,6 +266,17 @@ async fn literal_paths_preserve_http_defaults_order_domains_and_cached_registrat
 }
 
 #[test]
+fn binding_fields_are_identifiers_not_capture_names() {
+    let mut router = Router::new();
+    router
+        .get("/posts/{post:external_public_record_identifier_v2}", || "ok")
+        .unwrap();
+    router.get("/pages/{page:_fragment}", || "ok").unwrap();
+    router.get("/time-12:30/{id}", || "ok").unwrap();
+    assert_eq!(router.get_routes().len(), 3);
+}
+
+#[test]
 fn literal_validation_and_long_template_limits_remain_atomic() {
     let mut router = Router::new();
     router.get("/kept", || "ok").unwrap();
@@ -276,6 +287,14 @@ fn literal_validation_and_long_template_limits_remain_atomic() {
         "/bad\n",
         "/bad{",
         "/{bad name}",
+        "/posts/:id",
+        "/files/*path",
+        "/:tenant/{id}",
+        "/{tenant}/*path",
+        "/posts/{post:1field}",
+        "/posts/{post:bad-field}",
+        "/posts/{_fragment}",
+        "/posts/{external_public_record_identifier_v2}",
     ] {
         assert!(
             matches!(

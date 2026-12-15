@@ -152,6 +152,11 @@ impl RoutePattern {
         uri: &str,
         constraints: &HashMap<String, String>,
     ) -> Result<Self, RoutingError> {
+        if uri.split('/').any(|segment| segment.starts_with([':', '*'])) {
+            return Err(RoutingError::InvalidUri {
+                uri: uri.to_owned(),
+            });
+        }
         Self::compile_pattern(uri, constraints, false)
     }
 
@@ -209,7 +214,7 @@ impl RoutePattern {
                 .map_or((placeholder, None), |(name, field)| (name, Some(field)));
             if !valid_literal(literal)
                 || !valid_name(name)
-                || field.is_some_and(|field| !valid_name(field))
+                || field.is_some_and(|field| !valid_identifier(field))
                 || parameters.iter().any(|(previous, _)| *previous == name)
                 || wildcard
                     && (host
@@ -625,12 +630,14 @@ fn trailing_backslashes(prefix: &str) -> usize {
 }
 
 fn valid_name(name: &str) -> bool {
+    name != "_fragment" && name.len() <= 32 && valid_identifier(name)
+}
+
+fn valid_identifier(name: &str) -> bool {
     let mut bytes = name.bytes();
-    name != "_fragment"
-        && name.len() <= 32
-        && bytes
-            .next()
-            .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == b'_')
+    bytes
+        .next()
+        .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == b'_')
         && bytes.all(|ch| ch.is_ascii_alphanumeric() || ch == b'_')
 }
 

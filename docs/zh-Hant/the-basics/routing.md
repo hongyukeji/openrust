@@ -224,6 +224,8 @@ fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> 
 
 使用 `/files/{*path}` 這樣的尾端萬用字元擷取 URI 中剩餘的非空路徑，包括斜線。萬用字元應占用最後一個完整路徑區段，不能寫成選用參數或指定模型綁定欄位。
 
+註冊時會拒絕以 `:` 或 `*` 開頭的路徑段。請將 `:id` 改為 `{id}`，將 `*path` 改為 `{*path}`。在 `{post:slug}` 中，繫結欄位須以 ASCII 字母或底線開頭，只能包含 ASCII 字母、數字和底線。參數名稱的 32 位元組限制只適用於 `post`，不適用於 `slug`。
+
 ```rust
 use openrust::prelude::*;
 

@@ -224,6 +224,8 @@ fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> 
 
 使用 `/files/{*path}` 这样的末尾通配符捕获 URI 中剩余的非空路径，包括斜杠。通配符应占用最后一个完整路径段，不能写成可选参数或指定模型绑定字段。
 
+注册时会拒绝以 `:` 或 `*` 开头的路径段。请将 `:id` 改为 `{id}`，将 `*path` 改为 `{*path}`。在 `{post:slug}` 中，绑定字段须以 ASCII 字母或下划线开头，只能包含 ASCII 字母、数字和下划线。参数名的 32 字节限制只适用于 `post`，不适用于 `slug`。
+
 ```rust
 use openrust::prelude::*;
 
