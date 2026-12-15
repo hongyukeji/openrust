@@ -33,14 +33,16 @@ impl Shared {
     }
 
     fn session(&self) -> RedisResult<Arc<Session>> {
-        let mut current = self.0.current.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut current = self
+            .0
+            .current
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if let Some(session) = current.as_ref() {
             return Ok(session.clone());
         }
-        let manager = ConnectionManager::new_lazy_with_config(
-            self.0.client.clone(),
-            self.0.config.clone(),
-        )?;
+        let manager =
+            ConnectionManager::new_lazy_with_config(self.0.client.clone(), self.0.config.clone())?;
         let session = Arc::new(Session {
             manager,
             answered: Mutex::new(Instant::now()),
@@ -50,18 +52,34 @@ impl Shared {
     }
 
     fn forget(&self, used: &Arc<Session>) {
-        let mut current = self.0.current.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut current = self
+            .0
+            .current
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         // 旧请求迟到的错误不能撤销并发请求刚换上的连接。
-        if current.as_ref().is_some_and(|active| Arc::ptr_eq(active, used)) {
+        if current
+            .as_ref()
+            .is_some_and(|active| Arc::ptr_eq(active, used))
+        {
             *current = None;
         }
     }
 
     async fn checked(&self) -> RedisResult<Arc<Session>> {
         let session = self.session()?;
-        let idle = session.answered.lock().unwrap_or_else(PoisonError::into_inner).elapsed();
+        let idle = session
+            .answered
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .elapsed();
         if idle > Duration::from_secs(5) {
-            match session.manager.clone().req_packed_command(&::redis::cmd("PING")).await {
+            match session
+                .manager
+                .clone()
+                .req_packed_command(&::redis::cmd("PING"))
+                .await
+            {
                 Err(error) if unusable(&error) => {
                     self.forget(&session);
                     return self.session();
@@ -90,7 +108,11 @@ impl Shared {
     }
 
     async fn command(&self, cmd: &Cmd) -> RedisResult<Value> {
-        self.send(async |mut manager| manager.req_packed_command(cmd).await, read_only).await
+        self.send(
+            async |mut manager| manager.req_packed_command(cmd).await,
+            read_only,
+        )
+        .await
     }
 }
 
@@ -109,7 +131,11 @@ impl ConnectionLike for Shared {
                 Ok(value) => read_only(value),
                 Err(error) => error.is_connection_dropped() && is_read(cmd),
             };
-            if retry { self.command(cmd).await } else { reply }
+            if retry {
+                self.command(cmd).await
+            } else {
+                reply
+            }
         })
     }
 
@@ -120,7 +146,7 @@ impl ConnectionLike for Shared {
         count: usize,
     ) -> RedisFuture<'a, Vec<Value>> {
         Box::pin(self.send(
-            async |mut manager| manager.req_packed_commands(pipeline, offset, count).await,
+            async move |mut manager| manager.req_packed_commands(pipeline, offset, count).await,
             |replies: &Vec<Value>| replies.iter().any(read_only),
         ))
     }
@@ -142,7 +168,9 @@ fn is_read(cmd: &Cmd) -> bool {
     let Some(::redis::Arg::Simple(name)) = cmd.args_iter().next() else {
         return false;
     };
-    READS.iter().any(|read| name.eq_ignore_ascii_case(read.as_bytes()))
+    READS
+        .iter()
+        .any(|read| name.eq_ignore_ascii_case(read.as_bytes()))
 }
 
 const READS: &[&str] = &[

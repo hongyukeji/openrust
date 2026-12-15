@@ -121,7 +121,10 @@ async fn lock<M: Model + Authenticatable + Clone>(
         .table(user.get_table())
         .r#where(user.get_key_name(), "=", key)
         .r#where(VERSION_ATTRIBUTE, "=", Value::Unsigned(current_version))
-        .update([(VERSION_ATTRIBUTE.into(), Value::Unsigned(current_version))].into())
+        .update(openrust::database::query::Record::from([(
+            VERSION_ATTRIBUTE.into(),
+            Value::Unsigned(current_version),
+        )]))
         .await?;
     if let Err(error) = user.refresh_for_update(transaction).await {
         return Err(match error {

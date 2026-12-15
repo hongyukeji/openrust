@@ -133,7 +133,10 @@ impl ChallengeStore {
             transaction
                 .table(TABLE)
                 .r#where("id", "=", id.as_str())
-                .update([("id".into(), id.as_str().into())].into())
+                .update(openrust::database::query::Record::from([(
+                    "id".into(),
+                    id.as_str().into(),
+                )]))
                 .await?;
         }
         let row = transaction
@@ -173,7 +176,10 @@ impl ChallengeStore {
             .table(TABLE)
             .r#where("id", "=", id)
             .where_null("consumed_at")
-            .update([("consumed_at".into(), now.into())].into())
+            .update(openrust::database::query::Record::from([(
+                "consumed_at".into(),
+                now.into(),
+            )]))
             .await?;
         transaction.commit().await?;
         Ok((affected == 1).then_some(expires))

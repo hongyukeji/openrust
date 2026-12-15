@@ -8,11 +8,11 @@ use std::{
 use axum::{extract::Request, response::Response};
 use tower::{Layer, Service, ServiceExt};
 
-use crate::contracts::{http::Middleware, routing::Handler};
 use super::{
-    HttpError, HttpFuture, BorrowedNext,
+    BorrowedNext, HttpError, HttpFuture,
     middleware::{BodyLimits, TimedOut, Timeout},
 };
+use crate::contracts::{http::Middleware, routing::Handler};
 
 pub(crate) fn apply_group(router: axum::Router, stack: Vec<Arc<dyn Middleware>>) -> axum::Router {
     let limits = BodyLimits::closest(&stack);
@@ -25,7 +25,7 @@ pub(crate) fn apply_group(router: axum::Router, stack: Vec<Arc<dyn Middleware>>)
             let mut request = super::Request::from_http(native);
             let response = match request.overlay_body_limits(limits) {
                 Ok(()) => BorrowedNext::new(&stack, &target).run(&mut request).await,
-                Err(error) => BorrowedNext::render_error(&request, error).await,
+                Err(error) => BorrowedNext::render_error(&mut request, error).await,
             };
             Ok::<_, Infallible>(response.into_http())
         }

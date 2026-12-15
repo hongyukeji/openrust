@@ -146,7 +146,7 @@ impl EndpointStore {
                     ("revision".into(), i64::from(revision).into()),
                 ]
                 .into_iter()
-                .collect(),
+                .collect::<openrust::database::query::Record>(),
             )
             .await?;
         Self::check_changed(changed)?;
@@ -167,7 +167,11 @@ impl EndpointStore {
             .owned(self.connection.table(ENDPOINTS), &id)
             .r#where("revision", "=", i64::from(revision))
             .r#where("state", "<>", "deleted")
-            .update([("state".into(), "deleted".into())].into_iter().collect())
+            .update(
+                [("state".into(), "deleted".into())]
+                    .into_iter()
+                    .collect::<openrust::database::query::Record>(),
+            )
             .await?;
         Self::check_changed(changed)
     }
@@ -178,7 +182,11 @@ impl EndpointStore {
             .owned(self.connection.table(ENDPOINTS), &id)
             .r#where("revision", "=", i64::from(revision))
             .r#where("state", "=", from)
-            .update([("state".into(), to.into())].into_iter().collect())
+            .update(
+                [("state".into(), to.into())]
+                    .into_iter()
+                    .collect::<openrust::database::query::Record>(),
+            )
             .await?;
         Self::check_changed(changed)
     }

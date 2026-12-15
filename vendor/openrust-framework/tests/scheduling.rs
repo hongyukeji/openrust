@@ -379,12 +379,12 @@ fn routes() -> Result<(), ConsoleError> {
             schedule
                 .command_args("listed:staging", [])
                 .daily_at("17:30")?
-                .environments(&["staging"]);
+                .environments(["staging"]);
             schedule
                 .command_args("listed:production", [])
                 .daily_at("08:30")?
                 .timezone(jiff::tz::TimeZone::UTC)
-                .environments(&["production"]);
+                .environments(["production"]);
             return Ok(());
         }
 
@@ -416,7 +416,7 @@ fn routes() -> Result<(), ConsoleError> {
                         Ok(())
                     })
                 })
-                .environments(&["production"]);
+                .environments(["production"]);
             schedule
                 .call_with_output(|_, output| {
                     Box::pin(async move {
@@ -536,7 +536,7 @@ fn routes() -> Result<(), ConsoleError> {
             schedule
                 .daily_at("17:00")?
                 .timezone(openrust::support::Date::timezone("Asia/Tokyo").unwrap())
-                .environments(&["testing"])
+                .environments(["testing"])
                 .even_in_maintenance_mode()
                 .even_when_paused()
                 .with_attributes([("team".into(), json!("outer"))])

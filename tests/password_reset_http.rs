@@ -762,13 +762,10 @@ async fn exercise_email_change(database: Json) {
                         .r#where("id", "=", 1)
                 };
                 table()
-                    .update(
-                        [
-                            ("email".into(), "FIRST@example.test".into()),
-                            ("email_verified_at".into(), Value::Null),
-                        ]
-                        .into(),
-                    )
+                    .update(openrust::database::query::Record::from([
+                        ("email".into(), "FIRST@example.test".into()),
+                        ("email_verified_at".into(), Value::Null),
+                    ]))
                     .await
                     .unwrap();
                 assert!(!stale.mark_email_as_verified().await.unwrap());

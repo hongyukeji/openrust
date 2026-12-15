@@ -417,7 +417,10 @@ impl<M: TokenModel> TokenStore for Typed<M> {
                 let mut query = M::query_on(&connection);
                 query.where_key(id);
                 query
-                    .update([("revoked".into(), true.into())].into())
+                    .update(openrust::database::query::Record::from([(
+                        "revoked".into(),
+                        true.into(),
+                    )]))
                     .await?
                     > 0
             };

@@ -105,7 +105,10 @@ async fn durable_notifications_share_business_transaction_rollback_deduplicate_a
             Box::pin(async move {
                 tx.table("payment_orders")
                     .r#where("id", "=", n.out_trade_no())
-                    .update([("status".into(), "paid".into())].into_iter().collect())
+                    .update(openrust::database::query::Record::from([(
+                        "status".into(),
+                        "paid".into(),
+                    )]))
                     .await?;
                 Err(DatabaseError::InvalidConfiguration(
                     "simulated business failure",
@@ -141,11 +144,10 @@ async fn durable_notifications_share_business_transaction_rollback_deduplicate_a
             Box::pin(async move {
                 tx.table("payment_orders")
                     .r#where("id", "=", n.out_trade_no())
-                    .update(
-                        [("status".into(), "cancelled".into())]
-                            .into_iter()
-                            .collect(),
-                    )
+                    .update(openrust::database::query::Record::from([(
+                        "status".into(),
+                        "cancelled".into(),
+                    )]))
                     .await?;
                 signal.notify_one();
                 std::future::pending::<()>().await;
@@ -179,7 +181,10 @@ async fn durable_notifications_share_business_transaction_rollback_deduplicate_a
                     calls.fetch_add(1, Ordering::SeqCst);
                     tx.table("payment_orders")
                         .r#where("id", "=", n.out_trade_no())
-                        .update([("status".into(), "paid".into())].into_iter().collect())
+                        .update(openrust::database::query::Record::from([(
+                            "status".into(),
+                            "paid".into(),
+                        )]))
                         .await?;
                     Ok(())
                 })

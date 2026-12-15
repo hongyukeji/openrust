@@ -278,30 +278,56 @@ impl Application {
     }
 
     fn initial_configuration(&self, testing: bool) -> Result<PreparedConfiguration, ConfigError> {
-        let input = self.shared.environment_input.lock().expect("环境配置锁已损坏").clone();
-        let ConfigurationCache { path, environment, values } =
-            self.read_boot_configuration(None, true, testing, input)?;
+        let input = self
+            .shared
+            .environment_input
+            .lock()
+            .expect("环境配置锁已损坏")
+            .clone();
+        let ConfigurationCache {
+            path,
+            environment,
+            values,
+        } = self.read_boot_configuration(None, true, testing, input)?;
         let cached = values.is_some();
         let repository = self.load_repository(&environment, values)?;
-        Ok(PreparedConfiguration { path, environment, repository, testing, cached })
+        Ok(PreparedConfiguration {
+            path,
+            environment,
+            repository,
+            testing,
+            cached,
+        })
     }
 
-    pub(super) fn prepare_startup_configuration(&self, refresh: bool) -> Result<(), BootstrapError> {
+    pub(super) fn prepare_startup_configuration(
+        &self,
+        refresh: bool,
+    ) -> Result<(), BootstrapError> {
         let testing = self.shared.testing_environment.load(Ordering::Relaxed);
-        let prepared = self.initial_configuration(testing).map_err(BootstrapError::Env)?;
+        let prepared = self
+            .initial_configuration(testing)
+            .map_err(BootstrapError::Env)?;
         if refresh {
             let name = match config::Repository::get(&prepared.repository, "app.env") {
                 None => "production".to_owned(),
                 Some(Value::String(name)) => name,
-                Some(_) => return Err(BootstrapError::Env(ConfigError::InvalidType {
-                    key: "app.env".into(), expected: "字符串",
-                })),
+                Some(_) => {
+                    return Err(BootstrapError::Env(ConfigError::InvalidType {
+                        key: "app.env".into(),
+                        expected: "字符串",
+                    }));
+                }
             };
             if name != "testing" {
                 return Err(BootstrapError::RefreshDatabase(name));
             }
         }
-        *self.shared.prepared_configuration.lock().expect("应用配置准备锁已损坏") = Some(prepared);
+        *self
+            .shared
+            .prepared_configuration
+            .lock()
+            .expect("应用配置准备锁已损坏") = Some(prepared);
         Ok(())
     }
 
@@ -319,7 +345,10 @@ impl Application {
                     .as_ref()
                     .is_none_or(|config| config.testing != testing)
                 {
-                    *prepared = Some(self.initial_configuration(testing).map_err(KeyError::Configuration)?);
+                    *prepared = Some(
+                        self.initial_configuration(testing)
+                            .map_err(KeyError::Configuration)?,
+                    );
                 }
                 return resolve_encrypter(&prepared.as_ref().unwrap().repository).map(Arc::new);
             }
@@ -639,7 +668,11 @@ impl Application {
             crate::event::Dispatcher::for_application(self)?,
         );
         {
-            let mut http = self.shared.package_http.lock().expect("扩展 HTTP 配置锁中毒");
+            let mut http = self
+                .shared
+                .package_http
+                .lock()
+                .expect("扩展 HTTP 配置锁中毒");
             std::mem::swap(&mut registrar.middleware, &mut http.0);
             std::mem::swap(&mut registrar.routing, &mut http.1);
             configure(&mut registrar);
@@ -1159,7 +1192,12 @@ impl Application {
     pub(super) fn configured_middleware(&self) -> &Middleware {
         self.shared.middleware.get_or_init(|| {
             let mut middleware = std::mem::take(
-                &mut self.shared.package_http.lock().expect("扩展 HTTP 配置锁中毒").0,
+                &mut self
+                    .shared
+                    .package_http
+                    .lock()
+                    .expect("扩展 HTTP 配置锁中毒")
+                    .0,
             );
             let configure = std::mem::take(
                 &mut *self
@@ -1267,7 +1305,10 @@ impl Application {
         {
             tasks.cut_off();
         }
-        let Some(manager) = self.container_handle().built::<crate::database::DatabaseManager>() else {
+        let Some(manager) = self
+            .container_handle()
+            .built::<crate::database::DatabaseManager>()
+        else {
             return;
         };
         if tokio::time::timeout(tasks.remaining(timeout), manager.shutdown())
@@ -1435,7 +1476,7 @@ impl Application {
                 shared.container.clone(),
                 crate::support::facades::scope(
                     shared.container.clone(),
-                    self.boot_application(selected, configuration_ready, use_cache),
+                    Box::pin(self.boot_application(selected, configuration_ready, use_cache)),
                 ),
             )
             .await
@@ -1603,7 +1644,7 @@ impl Application {
             .container
             .instance_named("env.file", Arc::new(environment.file.clone()))?;
         self.shared.container.instance(environment)?;
-        let name = match selected {
+        let name: Arc<str> = match selected {
             Some(name) => Arc::from(name),
             None => match config::Repository::get(config.as_ref(), "app.env") {
                 None => Arc::from("production"),
@@ -1616,7 +1657,12 @@ impl Application {
                 }
             },
         };
-        if self.shared.container.bound::<crate::testing::RefreshDatabase>() && &*name != "testing" {
+        if self
+            .shared
+            .container
+            .bound::<crate::testing::RefreshDatabase>()
+            && &*name != "testing"
+        {
             return Err(BootstrapError::RefreshDatabase(name.to_string()));
         }
         environment_detector::install(&self.shared.container, name)?;
@@ -1708,9 +1754,10 @@ impl Application {
         }
         self.run_lifecycle(0).await?;
         if self.shared.process_logging.load(Ordering::Acquire) {
-            self.install_process_logging().map_err(|error| BootstrapError::LifecycleFailed {
-                source: Box::new(error),
-            })?;
+            self.install_process_logging()
+                .map_err(|error| BootstrapError::LifecycleFailed {
+                    source: Box::new(error),
+                })?;
         }
         self.run_lifecycle(1).await?;
         self.shared.booting_started.store(true, Ordering::Release);
@@ -1724,17 +1771,16 @@ impl Application {
                 previous_position = position;
             }
             let (provider_type, name) = (provider.provider_type(), provider.name());
-            provider
-                .boot(self)
-                .await
-                .map_err(|source| match source.downcast::<BootstrapError>() {
+            provider.boot(self).await.map_err(|source| {
+                match source.downcast::<BootstrapError>() {
                     Ok(error) => *error,
                     Err(source) => BootstrapError::ProviderBootFailed {
                         provider: provider_type,
                         name,
                         source,
                     },
-                })?;
+                }
+            })?;
         }
         deferred.boot_registered().await?;
         self.run_lifecycle(2).await?;
@@ -1744,34 +1790,51 @@ impl Application {
 
             // 扩展可以在 boot 或 booted 中注册驱动；这里只检查配置，不连接后端。
             let config = self.configuration_repository()?;
-            self.shared.container.make::<crate::cache::CacheManager>()?
+            self.shared
+                .container
+                .make::<crate::cache::CacheManager>()?
                 .validate_drivers()
                 .map_err(BootstrapError::Cache)?;
-            self.shared.container.make::<crate::session::SessionManager>()
+            self.shared
+                .container
+                .make::<crate::session::SessionManager>()
                 .map_err(|error| BootstrapError::Session(error.to_string()))?
                 .validate_driver()
                 .map_err(BootstrapError::Session)?;
-            self.shared.container.make::<crate::search::SearchRuntime>()?
+            self.shared
+                .container
+                .make::<crate::search::SearchRuntime>()?
                 .validate(config.as_ref())
                 .map_err(|error| BootstrapError::Search(error.to_string()))?;
             let queues = self.shared.container.make::<QueueManager>()?;
             queues.validate_drivers().map_err(BootstrapError::Queue)?;
-            self.shared.container.make::<crate::broadcasting::BroadcastManager>()?
+            self.shared
+                .container
+                .make::<crate::broadcasting::BroadcastManager>()?
                 .validate(&queues)
                 .map_err(BootstrapError::Broadcast)?;
-            self.shared.container.make::<crate::mail::MailManager>()?
+            self.shared
+                .container
+                .make::<crate::mail::MailManager>()?
                 .validate_drivers(&queues)
                 .map_err(BootstrapError::Mail)?;
-            self.shared.container.make::<crate::notifications::sms::SmsManager>()?
+            self.shared
+                .container
+                .make::<crate::notifications::sms::SmsManager>()?
                 .validate(&queues)
                 .map_err(BootstrapError::Sms)?;
-            self.shared.container.make::<crate::hashing::HashManager>()
+            self.shared
+                .container
+                .make::<crate::hashing::HashManager>()
                 .map_err(|error| BootstrapError::Hashing(error.to_string()))?
                 .validate_rounds()
                 .map_err(BootstrapError::Hashing)?;
-            let workflow = config.section::<crate::config::workflow::Workflow>()
+            let workflow = config
+                .section::<crate::config::workflow::Workflow>()
                 .map_err(|error| BootstrapError::Workflow(error.to_string()))?;
-            self.shared.container.make::<crate::workflow::StoreManager>()?
+            self.shared
+                .container
+                .make::<crate::workflow::StoreManager>()?
                 .validate(&workflow)
                 .map_err(|error| BootstrapError::Workflow(error.to_string()))?;
 
@@ -1828,9 +1891,10 @@ impl Application {
             .await?;
         self.shared.state.store(FINALIZING_BOOT, Ordering::Release);
         self.run_lifecycle(3).await?;
-        self.shared.static_commands.validate(self.version()).map_err(|source| {
-            BootstrapError::CommandRegistrationFailed { source }
-        })?;
+        self.shared
+            .static_commands
+            .validate(self.version())
+            .map_err(|source| BootstrapError::CommandRegistrationFailed { source })?;
         self.shared
             .container
             .make::<crate::task::ticks::Registry>()?
@@ -1855,7 +1919,12 @@ impl Application {
             .take()
             .unwrap_or_default();
         let packages = std::mem::take(
-            &mut self.shared.package_http.lock().expect("扩展 HTTP 配置锁中毒").1,
+            &mut self
+                .shared
+                .package_http
+                .lock()
+                .expect("扩展 HTTP 配置锁中毒")
+                .1,
         );
         let routing = packages.merge(routing);
         if let Some(path) = routing.normalized_health_path() {

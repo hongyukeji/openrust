@@ -599,7 +599,10 @@ async fn browser_devices_shared_session_keeps_an_independent_admin_guard_and_ign
         .unwrap();
         db.table("sessions")
             .r#where("id", "=", raw)
-            .update([("user_id".into(), openrust::database::Value::Integer(99))].into())
+            .update(openrust::database::query::Record::from([(
+                "user_id".into(),
+                openrust::database::Value::Integer(99),
+            )]))
             .await
             .unwrap();
     })

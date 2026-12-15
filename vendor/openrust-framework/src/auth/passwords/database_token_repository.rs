@@ -160,7 +160,7 @@ impl TokenRepository for DatabaseTokenRepository {
                     ">",
                     timestamp(self.policy.expiry_cutoff(now())),
                 )
-                .update([("token".into(), format!("!{hash}").into())].into())
+                .update(Record::from([("token".into(), format!("!{hash}").into())]))
                 .await?;
             Ok((changed == 1).then_some(TokenClaim { hash }))
         })
@@ -180,7 +180,7 @@ impl TokenRepository for DatabaseTokenRepository {
                 query.delete().await?;
             } else {
                 query
-                    .update([("token".into(), claim.hash.into())].into())
+                    .update(Record::from([("token".into(), claim.hash.into())]))
                     .await?;
             }
             Ok(())

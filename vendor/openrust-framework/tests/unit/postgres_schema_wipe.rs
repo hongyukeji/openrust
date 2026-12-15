@@ -16,7 +16,10 @@ async fn postgres_wipe_quotes_catalog_names_and_honors_table_exclusions() {
             Path::new("."),
         )
         .unwrap();
-    assert_eq!(connection.postgres_dont_drop.as_ref(), ["spatial_ref_sys"]);
+    assert_eq!(
+        connection.settings.postgres_dont_drop.as_ref(),
+        ["spatial_ref_sys"]
+    );
     let connection = factory
         .make(
             "pgsql",
@@ -41,7 +44,7 @@ async fn postgres_wipe_quotes_catalog_names_and_honors_table_exclusions() {
         &connection.grammar,
         "table",
         &rows,
-        &connection.postgres_dont_drop,
+        &connection.settings.postgres_dont_drop,
     )
     .unwrap();
     assert_eq!(
@@ -54,7 +57,7 @@ async fn postgres_wipe_quotes_catalog_names_and_honors_table_exclusions() {
             &grammar,
             "table",
             &rows[..2],
-            &connection.postgres_dont_drop
+            &connection.settings.postgres_dont_drop
         )
         .unwrap()
         .is_none()

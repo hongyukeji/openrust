@@ -117,7 +117,11 @@ impl UserProvider for Members {
         Ok(self.active_member("handle", login).await?)
     }
 
-    async fn update_password(&self, user: &Member, password: &PasswordHash) -> openrust::Result<()> {
+    async fn update_password(
+        &self,
+        user: &Member,
+        password: &PasswordHash,
+    ) -> openrust::Result<()> {
         let query = self
             .connection
             .table("native_members")
@@ -128,7 +132,10 @@ impl UserProvider for Members {
             None => query.where_null("password"),
         };
         let affected = query
-            .update([("password".into(), password.into())].into())
+            .update(openrust::database::query::Record::from([(
+                "password".into(),
+                password.into(),
+            )]))
             .await?;
         if affected != 1 {
             return Err(HttpError::Unauthenticated.into());
@@ -137,7 +144,10 @@ impl UserProvider for Members {
             self.connection
                 .table("native_members")
                 .r#where("id", "=", user.id.as_str())
-                .update([("enabled".into(), Value::Bool(false))].into())
+                .update(openrust::database::query::Record::from([(
+                    "enabled".into(),
+                    Value::Bool(false),
+                )]))
                 .await?;
         }
         Ok(())
@@ -149,7 +159,10 @@ impl UserProvider for Members {
             .where_exact_text("id", &user.id)
             .where_exact_text("email", &user.email)
             .r#where("verification_count", "=", 0_i64)
-            .update([("verification_count".into(), Value::Integer(1))].into())
+            .update(openrust::database::query::Record::from([(
+                "verification_count".into(),
+                Value::Integer(1),
+            )]))
             .await?;
         Ok(())
     }
@@ -158,7 +171,10 @@ impl UserProvider for Members {
         self.connection
             .table("native_members")
             .r#where("id", "=", user.id.as_str())
-            .update([("remember_token".into(), Value::from(token))].into())
+            .update(openrust::database::query::Record::from([(
+                "remember_token".into(),
+                Value::from(token),
+            )]))
             .await?;
         Ok(())
     }
@@ -390,8 +406,12 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
     let provider: std::sync::Arc<dyn Provider<Member>> =
         app.app().container().make_async::<Members>().await.unwrap();
     assert!(matches!(
-        provider.find_by_email("member@example.test").await.err()
-            .as_ref().and_then(|error| error.downcast_ref::<AuthError>()),
+        provider
+            .find_by_email("member@example.test")
+            .await
+            .err()
+            .as_ref()
+            .and_then(|error| error.downcast_ref::<AuthError>()),
         Some(AuthError::Configuration(_))
     ));
     let before = provider.find_for_login("member").await.unwrap().unwrap();
@@ -438,7 +458,14 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         .await
         .unwrap()
         .assert_status(403);
-    assert!(!provider.find(&before.id).await.unwrap().unwrap().has_verified_email());
+    assert!(
+        !provider
+            .find(&before.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .has_verified_email()
+    );
     app.call(visit(&format!("{url}&changed=true"), session))
         .await
         .unwrap()
@@ -560,25 +587,45 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         )
         .await
         .unwrap();
-    let login = app.call(post("/login", "", json!({
-        "handle": "disable-after-write", "password": "new-secret"
-    }))).await.unwrap();
+    let login = app
+        .call(post(
+            "/login",
+            "",
+            json!({
+                "handle": "disable-after-write", "password": "new-secret"
+            }),
+        ))
+        .await
+        .unwrap();
     login.assert_ok();
     let old_cookie = cookie(&login, "native_provider");
-    let logged_out = app.call(post("/password", old_cookie, json!({
-        "current_password": "new-secret",
-        "password": "changed-secret",
-        "password_confirmation": "changed-secret"
-    }))).await.unwrap();
+    let logged_out = app
+        .call(post(
+            "/password",
+            old_cookie,
+            json!({
+                "current_password": "new-secret",
+                "password": "changed-secret",
+                "password_confirmation": "changed-secret"
+            }),
+        ))
+        .await
+        .unwrap();
     logged_out.assert_ok().assert_exact_json(json!(false));
     assert!(provider.find(&"0007".into()).await.unwrap().is_none());
     connection
-        .statement("UPDATE native_members SET enabled = ?", &[Value::Bool(true)])
+        .statement(
+            "UPDATE native_members SET enabled = ?",
+            &[Value::Bool(true)],
+        )
         .await
         .unwrap();
     assert!(provider.find(&"0007".into()).await.unwrap().is_some());
     for credentials in [old_cookie, cookie(&logged_out, "native_provider")] {
-        app.call(account(credentials)).await.unwrap().assert_status(401);
+        app.call(account(credentials))
+            .await
+            .unwrap()
+            .assert_status(401);
     }
     assert_eq!(count.0.load(Ordering::SeqCst), 1);
 }

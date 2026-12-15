@@ -12,8 +12,8 @@ use crate::{
 };
 
 use super::{
-    AuthError, AuthManager, Authenticatable, EloquentUserProvider, UserProvider,
-    __private::DerivedAuthenticatable, authenticated::typed_user,
+    __private::DerivedAuthenticatable, AuthError, AuthManager, Authenticatable,
+    EloquentUserProvider, UserProvider, authenticated::typed_user,
 };
 
 /// 使用模型查询和受保护的凭据更新提供类型化会话用户。
@@ -28,6 +28,7 @@ impl<M> std::fmt::Debug for Users<M> {
 impl<M> UserProvider for Users<M>
 where
     M: Model + Authenticatable<Id = <M as Model>::Key> + LegacyUser + DerivedAuthenticatable,
+    M::Key: serde::Serialize + PartialEq,
 {
     type User = M;
 
@@ -45,18 +46,26 @@ where
         let manager = container.make::<AuthManager>()?;
         let configured = manager.config().get("auth.providers.users.connection");
         let prototype = M::from_state(Default::default());
-        let name = configured.as_ref().and_then(|value| value.as_str())
+        let name = configured
+            .as_ref()
+            .and_then(|value| value.as_str())
             .or_else(|| prototype.get_connection_name());
         let connection = container.make::<DatabaseManager>()?.connection(name)?;
         let hasher = container.make::<dyn Hasher>()?;
-        Ok(Arc::new(Self(EloquentUserProvider::new(connection, hasher).with_primary_reads(true))))
+        Ok(Arc::new(Self(
+            EloquentUserProvider::new(connection, hasher).with_primary_reads(true),
+        )))
     }
 
     async fn find(&self, id: &<M as Authenticatable>::Id) -> crate::Result<Option<M>> {
         let key = serde_json::from_value(serde_json::to_value(id)?)?;
         let user = self.0.retrieve_by_id(&key).await?;
-        Ok(user.as_deref().map(typed_user::<M>).transpose()?
-            .filter(|user| &user.auth_id() == id).cloned())
+        Ok(user
+            .as_deref()
+            .map(typed_user::<M>)
+            .transpose()?
+            .filter(|user| &user.auth_id() == id)
+            .cloned())
     }
 
     async fn find_for_login(&self, login: &str) -> crate::Result<Option<M>> {
@@ -81,18 +90,25 @@ where
     }
 
     async fn update_password(&self, user: &M, password: &PasswordHash) -> crate::Result<()> {
-        self.0.update_password_hash(user, password.as_str()).await?
+        self.0
+            .update_password_hash(user, password.as_str())
+            .await?
             .ok_or(AuthError::InvalidIdentity)?;
         Ok(())
     }
 
     async fn update_remember_token(&self, user: &M, token: &str) -> crate::Result<()> {
-        self.0.update_remember_token(&mut user.clone(), token).await?;
+        self.0
+            .update_remember_token(&mut user.clone(), token)
+            .await?;
         Ok(())
     }
 
     async fn mark_email_as_verified(&self, user: &M) -> crate::Result<()> {
-        self.0.verify_email(user).await?.ok_or(AuthError::InvalidIdentity)?;
+        self.0
+            .verify_email(user)
+            .await?
+            .ok_or(AuthError::InvalidIdentity)?;
         Ok(())
     }
 }

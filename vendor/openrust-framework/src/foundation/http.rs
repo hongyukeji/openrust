@@ -44,8 +44,8 @@ use crate::{
         http::Middleware as HttpMiddleware, routing::Handler as _,
     },
     http::{
-        BodyTimeout, HttpFuture, Method, BorrowedNext, Request, RequestParts, Response, ResponseParts,
-        StatusCode,
+        BodyTimeout, BorrowedNext, HttpFuture, Method, Request, RequestParts, Response,
+        ResponseParts, StatusCode,
         middleware::{BodyLimits, MethodOverrideApplied, SpoofMethods, Timeout},
         request_id::{self, RequestId},
     },
@@ -68,7 +68,10 @@ impl RequestSpan {
                 tracing::field::display(format_args!("{method} {route}")),
             );
             span.0.record("http.route", route);
-            span.0.record("otel.name", tracing::field::display(format_args!("{method} {route}")));
+            span.0.record(
+                "otel.name",
+                tracing::field::display(format_args!("{method} {route}")),
+            );
         }
     }
 }
@@ -218,10 +221,16 @@ impl Kernel {
     }
 
     async fn prepare_response(&self, request: &mut Request, response: &mut Response, head: bool) {
-        if let Err(error) = response.resolve_pending_file(request.method(), request.headers()).await {
+        if let Err(error) = response
+            .resolve_pending_file(request.method(), request.headers())
+            .await
+        {
             let mut rendered = self.render_exception(request, error).await;
             rendered.preserve_non_file_headers(response);
-            if let Err(error) = rendered.resolve_pending_file(request.method(), request.headers()).await {
+            if let Err(error) = rendered
+                .resolve_pending_file(request.method(), request.headers())
+                .await
+            {
                 rendered = error.bare_response();
             }
             *response = rendered;
@@ -450,7 +459,11 @@ impl Kernel {
             #[cfg(feature = "opentelemetry")]
             {
                 let health = matches!(*request.get_real_method(), Method::GET | Method::HEAD)
-                    && self.application.shared.health_path.get()
+                    && self
+                        .application
+                        .shared
+                        .health_path
+                        .get()
                         .is_some_and(|path| path == request.get_path_info());
                 observability::continue_http_trace(&span, request.headers(), health);
             }
@@ -486,8 +499,9 @@ impl Kernel {
             .unwrap_or_else(|| RequestId::of(request.headers()));
         request.extensions_mut().insert(id.clone());
         let response_id = id.clone();
-        let lifecycle =
-            crate::support::facades::scope(self.application.container_handle(), async move {
+        let lifecycle = crate::support::facades::scope(
+            self.application.container_handle(),
+            Box::pin(async move {
                 let _ = crate::log::context::Context::add("request_id", id.as_str().into());
                 if !self.ready {
                     return Response::empty(StatusCode::SERVICE_UNAVAILABLE);
@@ -540,7 +554,9 @@ impl Kernel {
                         .expect("ready kernel has an API prefix")
                         .clone(),
                 );
-                request.extensions_mut().insert(crate::auth::AuthCache::default());
+                request
+                    .extensions_mut()
+                    .insert(crate::auth::AuthCache::default());
                 if let Err(error) = self.prepare_request_origin(request).await {
                     return crate::http::request_context::scope(
                         self.application.container_handle(),
@@ -616,19 +632,22 @@ impl Kernel {
                     self.application.container_handle(),
                     crate::http::request_context::Metadata::capture(request),
                     crate::view::middleware::request_scope(
-                        crate::cookie::middleware::request_scope(async {
+                        crate::cookie::middleware::request_scope(Box::pin(async {
                             let dispatched = crate::errors::panic::catch(debug, async {
                                 match self
                                     .request_received(events::RequestReceived::new(request))
                                     .await
                                 {
-                                    Ok(()) if debug
-                                        && request.method() == Method::GET
-                                        && request.path() == super::vite::reload::PATH =>
+                                    Ok(())
+                                        if debug
+                                            && request.method() == Method::GET
+                                            && request.path() == super::vite::reload::PATH =>
                                     {
                                         match super::vite::reload::response() {
                                             Ok(response) => response,
-                                            Err(error) => self.render_exception(request, error).await,
+                                            Err(error) => {
+                                                self.render_exception(request, error).await
+                                            }
                                         }
                                     }
                                     Ok(()) if health => {
@@ -671,7 +690,7 @@ impl Kernel {
                                 head,
                             )
                             .await
-                        }),
+                        })),
                     ),
                 ));
                 let request_lifecycle = crate::log::context::Origin::scope(
@@ -708,7 +727,8 @@ impl Kernel {
                     extensions.remove::<Arc<Factory>>();
                 }
                 response
-            });
+            }),
+        );
         Box::pin(async move {
             let mut response = lifecycle.await;
             if let Ok(value) = ::http::HeaderValue::try_from(response_id.as_str()) {

@@ -15,8 +15,8 @@ use crate::{
 };
 
 use super::{
-    AuthError, AuthManager, AuthResult, EloquentUserProvider, Pages, UserProvider, __Page, __PageKind,
-    native_email_verification::verifies_email, native_provider::NativeProvider,
+    __Page, __PageKind, AuthError, AuthManager, AuthResult, EloquentUserProvider, Pages,
+    UserProvider, native_email_verification::verifies_email, native_provider::NativeProvider,
     native_request_guard::TestActors,
 };
 
@@ -83,9 +83,12 @@ impl<P: UserProvider> SessionUsers for P {
 
     fn definition() -> Option<Arc<dyn std::any::Any + Send + Sync>> {
         Some(Arc::new(super::guard::Definition::<P::User> {
-            provider: |container| Box::pin(async move {
-                Ok(NativeProvider::<P>::resolve(container).await? as Arc<dyn super::Provider<P::User>>)
-            }),
+            provider: |container| {
+                Box::pin(async move {
+                    Ok(NativeProvider::<P>::resolve(container).await?
+                        as Arc<dyn super::Provider<P::User>>)
+                })
+            },
         }))
     }
 
@@ -136,6 +139,8 @@ pub struct AuthConfig {
 type SessionRegistration =
     fn(&Application, &AuthManager, &mut Map<String, Value>) -> ProviderResult;
 
+type TestUserResolver = fn(&TestActors) -> AuthResult<Option<Arc<dyn Authenticatable>>>;
+
 pub(super) struct SessionConfigured {
     definition: Option<Arc<dyn std::any::Any + Send + Sync>>,
     pub(super) prepare: fn(Arc<Container>) -> super::AuthFuture<'static, crate::Result<()>>,
@@ -144,7 +149,7 @@ pub(super) struct SessionConfigured {
     pub(super) id_column: &'static str,
     pub(super) verifies_email: bool,
     pub(super) legacy_pages: bool,
-    pub(super) test_user: fn(&TestActors) -> AuthResult<Option<Arc<dyn Authenticatable>>>,
+    pub(super) test_user: TestUserResolver,
 }
 
 #[derive(Default)]
@@ -173,7 +178,12 @@ impl AuthConfig {
                 id_column: P::id_column(),
                 verifies_email: verifies_email::<P::User>(),
                 legacy_pages: P::LEGACY_PAGES,
-                test_user: |actors| actors.session_user::<P::User>().map(P::session_actor).transpose(),
+                test_user: |actors| {
+                    actors
+                        .session_user::<P::User>()
+                        .map(P::session_actor)
+                        .transpose()
+                },
             },
         ));
         self
@@ -186,8 +196,15 @@ impl AuthConfig {
     }
 
     #[doc(hidden)]
-    pub fn __page<H: RouteHandler<T>, T>(&mut self, kind: __PageKind, handler: H, location: &'static str) {
-        self.page_crates.explicit.push((kind, HandlerId::of(handler), location));
+    pub fn __page<H: RouteHandler<T>, T>(
+        &mut self,
+        kind: __PageKind,
+        handler: H,
+        location: &'static str,
+    ) {
+        self.page_crates
+            .explicit
+            .push((kind, HandlerId::of(handler), location));
     }
 
     #[doc(hidden)]
@@ -200,7 +217,8 @@ impl AuthConfig {
         for &(kind, handler, location) in &self.page_crates.explicit {
             pages.mark(kind, handler, location, &mut conflicts);
         }
-        let mut marks = inventory::iter::<__Page>.into_iter()
+        let mut marks = inventory::iter::<__Page>
+            .into_iter()
             .filter(|mark| self.page_crates.contains(mark.crate_name))
             .collect::<Vec<_>>();
         marks.sort_unstable_by_key(|mark| (mark.crate_name, mark.location));
@@ -221,10 +239,12 @@ impl AuthConfig {
             let mut crates = self.page_crates;
             if container.bound::<AuthPageCrates>() {
                 let previous = container.make::<AuthPageCrates>()?;
-                crates.discovered.extend(previous.discovered.iter().cloned());
+                crates
+                    .discovered
+                    .extend(previous.discovered.iter().cloned());
                 crates.explicit.extend_from_slice(&previous.explicit);
             }
-            container.instance(Arc::new(AuthPageCrates(crates)))?;
+            container.instance(Arc::new(crates))?;
         }
 
         let Some((registration, session)) = self.session else {
@@ -266,28 +286,39 @@ pub struct Registry {
 
 impl Registry {
     fn new(pages: Pages, session: Option<&SessionConfigured>) -> Self {
-        Self { pages, definition: session.and_then(|session| session.definition.clone()) }
+        Self {
+            pages,
+            definition: session.and_then(|session| session.definition.clone()),
+        }
     }
 
     pub(crate) fn install(
         container: &Container,
         pages: Pages,
     ) -> Result<(), crate::contracts::container::BindingResolutionError> {
-        let session = container.bound::<SessionConfigured>()
-            .then(|| container.make::<SessionConfigured>()).transpose()?;
+        let session = container
+            .bound::<SessionConfigured>()
+            .then(|| container.make::<SessionConfigured>())
+            .transpose()?;
         container.instance(Arc::new(Self::new(pages, session.as_deref())))?;
         Ok(())
     }
 
-    pub fn definition<U: super::Authenticatable>(&self) -> crate::Result<Arc<super::guard::Definition<U>>> {
-        self.definition.clone().and_then(|definition| definition.downcast().ok())
+    pub fn definition<U: super::Authenticatable>(
+        &self,
+    ) -> crate::Result<Arc<super::guard::Definition<U>>> {
+        self.definition
+            .clone()
+            .and_then(|definition| definition.downcast().ok())
             .ok_or_else(|| AuthError::Configuration("该用户类型未配置原生会话提供器").into())
     }
 }
 
 impl std::fmt::Debug for Registry {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Registry").field("pages", &self.pages).finish_non_exhaustive()
+        f.debug_struct("Registry")
+            .field("pages", &self.pages)
+            .finish_non_exhaustive()
     }
 }
 

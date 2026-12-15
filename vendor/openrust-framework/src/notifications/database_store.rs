@@ -1,7 +1,10 @@
 //! 数据库通知的连接、行映射及持久化适配。
 use super::database_notification::now;
 use super::{DatabaseNotification, DatabaseRoute, NotificationError, NotificationResult, delivery};
-use crate::database::{Db, Value, query::Builder};
+use crate::database::{
+    Db, Value,
+    query::{Builder, Record},
+};
 use jiff::{Timestamp, civil::DateTime as CivilDateTime};
 
 pub(super) fn query(route: &DatabaseRoute) -> NotificationResult<Builder<'static>> {
@@ -60,13 +63,10 @@ pub(super) async fn set_read_at(
 ) -> NotificationResult<bool> {
     let query = query(&record.route)?.r#where("id", "=", record.id.as_str());
     let affected = query
-        .update(
-            [
-                ("read_at".into(), timestamp(time)),
-                ("updated_at".into(), timestamp(Some(now()))),
-            ]
-            .into(),
-        )
+        .update(Record::from([
+            ("read_at".into(), timestamp(time)),
+            ("updated_at".into(), timestamp(Some(now()))),
+        ]))
         .await
         .map_err(NotificationError::Database)?;
     Ok(affected > 0)

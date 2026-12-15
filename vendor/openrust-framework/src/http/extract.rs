@@ -14,17 +14,13 @@ use super::{Body, HttpError, HttpResponseException, Request, RequestParts};
 #[derive(Clone)]
 pub(crate) struct RequestServices(pub(crate) std::sync::Weak<Container>);
 
-async fn service_from_parts<T: __ServiceDependency>(
-    parts: &RequestParts,
-) -> Result<T, axum::response::Response> {
+async fn service_from_parts<T: __ServiceDependency>(parts: &RequestParts) -> Result<T, HttpError> {
     let container = parts
         .extensions
         .get::<RequestServices>()
         .and_then(|services| services.0.upgrade())
-        .ok_or_else(|| super::native_rejection(BindingResolutionError::FacadeNotSet.into()))?;
-    T::resolve(&container)
-        .await
-        .map_err(|error| super::native_rejection(error.into()))
+        .ok_or(BindingResolutionError::FacadeNotSet)?;
+    T::resolve(&container).await.map_err(Into::into)
 }
 
 impl<S, T> axum::extract::FromRequestParts<S> for Inject<T>
@@ -35,7 +31,9 @@ where
     type Rejection = axum::response::Response;
 
     async fn from_request_parts(parts: &mut RequestParts, _: &S) -> Result<Self, Self::Rejection> {
-        service_from_parts(parts).await
+        service_from_parts(parts)
+            .await
+            .map_err(super::native_rejection)
     }
 }
 
@@ -43,7 +41,9 @@ impl<S: Send + Sync, T: ConfigSection> axum::extract::FromRequestParts<S> for Se
     type Rejection = axum::response::Response;
 
     async fn from_request_parts(parts: &mut RequestParts, _: &S) -> Result<Self, Self::Rejection> {
-        service_from_parts(parts).await
+        service_from_parts(parts)
+            .await
+            .map_err(super::native_rejection)
     }
 }
 

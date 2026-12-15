@@ -52,21 +52,38 @@ impl ConnectionFactory {
             .map_err(|_| invalid("time_precision"))?;
         config.sticky = options.boolean("sticky", true)?;
         config.acquire_timeout = ExactDuration::new(
-            options.duration("acquire_timeout", 30)?.unwrap_or(Duration::from_secs(30)),
+            options
+                .duration("acquire_timeout", 30)?
+                .unwrap_or(Duration::from_secs(30)),
         );
-        config.idle_timeout = options.duration("idle_timeout", 600)?.map(ExactDuration::new);
-        config.max_lifetime = options.duration("max_lifetime", 1800)?.map(ExactDuration::new);
-        config.init_sql = options.init_sql()?.iter()
+        config.idle_timeout = options
+            .duration("idle_timeout", 600)?
+            .map(ExactDuration::new);
+        config.max_lifetime = options
+            .duration("max_lifetime", 1800)?
+            .map(ExactDuration::new);
+        config.init_sql = options
+            .init_sql()?
+            .iter()
             .map(|sql| sqlx::AssertSqlSafe(sql.clone()).into_sql_str())
             .collect();
-        for key in ["max_connections", "time_precision", "sticky", "acquire_timeout",
-            "idle_timeout", "max_lifetime", "init_sql"] {
+        for key in [
+            "max_connections",
+            "time_precision",
+            "sticky",
+            "acquire_timeout",
+            "idle_timeout",
+            "max_lifetime",
+            "init_sql",
+        ] {
             options.0.remove(key);
         }
         // 仅转换类型化端点，保留传统读写配置中的其他驱动选项。
         for (key, endpoint) in [("read", &mut config.read), ("write", &mut config.write)] {
             if let Some(value) = options.0.get(key)
-                && value.as_object().is_some_and(|map| map.len() == 1 && map.contains_key("hosts"))
+                && value
+                    .as_object()
+                    .is_some_and(|map| map.len() == 1 && map.contains_key("hosts"))
                 && let Ok(parsed) = serde_json::from_value(value.clone())
             {
                 *endpoint = Some(parsed);
@@ -105,17 +122,19 @@ impl ConnectionFactory {
         );
         let root = root.to_owned();
         Ok(Connection {
+            settings: Arc::new(crate::database::connection::ConnectionSettings {
+                config: options.config,
+                configuration,
+                table_options: options.table_options,
+                postgres_dont_drop: options.postgres_dont_drop,
+                postgres_schemas: options.postgres_schemas,
+                database: options.database,
+            }),
             name: name.into(),
-            config: options.config,
-            configuration,
             time_precision: options.time_precision,
             prefix_indexes: options.prefix_indexes,
             sqlite_json_types: options.sqlite_json_types,
-            table_options: options.table_options,
-            postgres_dont_drop: options.postgres_dont_drop,
-            postgres_schemas: options.postgres_schemas,
             grammar: options.grammar,
-            database: options.database,
             pools: Arc::new(ConnectionPools::new(
                 options.pools,
                 server_test_owner.clone(),

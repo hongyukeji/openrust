@@ -1,5 +1,7 @@
 //! Public module layout and contracts for the OpenRust framework.
 
+#![recursion_limit = "256"]
+
 extern crate self as openrust;
 
 pub mod auth;
@@ -59,8 +61,8 @@ pub mod model {
     pub use crate::database::eloquent::{
         __declared_column_changes, __decode_join_column, __model_column, Assignments, BelongsTo,
         BelongsToMany, Change, Changes, ChildQuery, Column, Columns, CountOperand, CreateMany,
-        Created, Deleted, Draft, Eager, Fill, FillRef, FillValue, FindOrCreate, FoundOrCreated, HasMany,
-        HasManyThrough, HasOne, HasOneThrough, Hooks, IntoAggregate, IntoColumnList,
+        Created, Deleted, Draft, Eager, Fill, FillRef, FillValue, FindOrCreate, FoundOrCreated,
+        HasMany, HasManyThrough, HasOne, HasOneThrough, Hooks, IntoAggregate, IntoColumnList,
         IntoColumnOperand, IntoCount, IntoCreate, IntoEager, IntoHas, IntoMorph, IntoMorphParent,
         IntoParent, IntoRow, JoinColumn, JoinMorphColumns, JoinMorphField, JoinRow, JoinValues,
         Joined, Model, ModelList, Morph, MorphEager, MorphKey, MorphMany, MorphOf, MorphOne,
@@ -72,10 +74,10 @@ pub mod model {
         Fill, create, factory, join_row, joined, model, morph, row, update,
     };
 }
-pub mod notifications;
 pub mod notification;
-pub use openrust_routing_macros::notification;
+pub mod notifications;
 pub use notifications::slack;
+pub use openrust_routing_macros::notification;
 pub mod numeric;
 pub use openrust_routing_macros::{Enum, Newtype, embed, input, once, query, test};
 pub mod pagination;
@@ -93,8 +95,8 @@ pub mod schedule;
 pub mod search;
 pub mod session;
 pub mod sms;
-pub mod str;
 pub mod storage;
+pub mod str;
 pub mod stream;
 pub mod support;
 pub mod task;

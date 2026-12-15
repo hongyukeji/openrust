@@ -269,7 +269,7 @@ impl DeliveryStore {
             .update(
                 [("delivery_ids".into(), encoded.into())]
                     .into_iter()
-                    .collect(),
+                    .collect::<openrust::database::query::Record>(),
             )
             .await?;
         Ok(PublishedMessage {

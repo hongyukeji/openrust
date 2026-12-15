@@ -162,7 +162,7 @@ impl ModerationStore {
                                     ("state".into(), next.state.as_str().into()),
                                 ]
                                 .into_iter()
-                                .collect(),
+                                .collect::<openrust::database::query::Record>(),
                             )
                             .await?;
                         if closed_remotely && (changed == 0 || review.deadline_at <= now) {
@@ -239,31 +239,27 @@ impl ModerationStore {
                             .r#where("review_id", "=", next.id.as_str())
                             .r#where("submission", "=", "Submitted")
                             .where_exact_text("remote_task_id", task.as_str())
-                            .update(
-                                [
-                                    ("available_at".into(), next.available_at.into()),
-                                    (
-                                        "query_attempts".into(),
-                                        i64::from(next.query_attempts).into(),
-                                    ),
-                                    (
-                                        "query_lease_until".into(),
-                                        next.query_lease_until.map_or(Value::Null, Value::from),
-                                    ),
-                                    ("query_failure".into(), failure),
-                                    (
-                                        "provider_retry_at".into(),
-                                        next.provider_retry_at.map_or(Value::Null, Value::from),
-                                    ),
-                                    ("dispatch_lease_until".into(), Value::Null),
-                                    (
-                                        "assessment".into(),
-                                        assessment.map_or(Value::Null, Value::from),
-                                    ),
-                                ]
-                                .into_iter()
-                                .collect(),
-                            )
+                            .update(openrust::database::query::Record::from([
+                                ("available_at".into(), next.available_at.into()),
+                                (
+                                    "query_attempts".into(),
+                                    i64::from(next.query_attempts).into(),
+                                ),
+                                (
+                                    "query_lease_until".into(),
+                                    next.query_lease_until.map_or(Value::Null, Value::from),
+                                ),
+                                ("query_failure".into(), failure),
+                                (
+                                    "provider_retry_at".into(),
+                                    next.provider_retry_at.map_or(Value::Null, Value::from),
+                                ),
+                                ("dispatch_lease_until".into(), Value::Null),
+                                (
+                                    "assessment".into(),
+                                    assessment.map_or(Value::Null, Value::from),
+                                ),
+                            ]))
                             .await?;
                         if changed_check != 1 {
                             return Err(DatabaseError::InvalidQuery("查单检查状态与父审核不一致"));

@@ -4,8 +4,8 @@ use jiff::{SignedDuration, Timestamp};
 use super::{ErasedStore, Manager, RunId, RunInfo, Status, cancel, store::Filter};
 use crate::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     foundation::Application,
 };
@@ -170,7 +170,7 @@ async fn list(
                     run.created_at.to_string(),
                 ]
             }),
-        )?;
+        );
     }
     Ok(0)
 }
@@ -240,7 +240,7 @@ async fn show(
                         entry.error.clone().unwrap_or_default(),
                     ]
                 }),
-            )?;
+            );
         }
     }
     Ok(0)

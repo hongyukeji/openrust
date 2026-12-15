@@ -1,5 +1,6 @@
 //! AI SDK。
 #![forbid(unsafe_code)]
+#![recursion_limit = "256"]
 
 use std::sync::Arc;
 

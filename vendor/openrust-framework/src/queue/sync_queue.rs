@@ -34,99 +34,103 @@ impl SyncQueue {
         let queue = queue_name(queue, "default")?;
         let manager = self.registry.manager()?;
         let (owner, dispatcher) = manager.worker_dispatcher()?;
-        scope(owner.clone(), async {
-            let mut context = JobContext {
-                connection: self.name.clone(),
-                queue: queue.into(),
-                attempts: 1,
-                transaction,
-                ..JobContext::default()
-            };
-            let mut next = None;
-            loop {
-                let job = next.as_ref().unwrap_or(payload);
-                let mut inline_payload;
-                let job = if job.debounce_id.is_some() {
-                    inline_payload = job.clone();
-                    inline_payload.debounce_id = None;
-                    &inline_payload
-                } else {
-                    job
+        scope(
+            owner.clone(),
+            Box::pin(async {
+                let mut context = JobContext {
+                    connection: self.name.clone(),
+                    queue: queue.into(),
+                    attempts: 1,
+                    transaction,
+                    ..JobContext::default()
                 };
-                use crate::foundation::observability::{self, JobOutcome, Operation, Outcome};
-                context.deleted = false;
-                let (discarded, released, _, settled) = observability::begin(
-                    &owner,
-                    Operation::Job {
-                        name: job.name(),
-                        attempt: 1,
-                        trace: job.trace_context.as_ref(),
-                    },
-                )
-                .run(
-                    async {
-                        self.execute_attempt(&dispatcher, &mut context, job)
-                            .await
-                            .map(|discarded| {
-                                (
-                                    discarded,
-                                    context.release_after.is_some(),
-                                    context.deleted,
-                                    context.settled_failure,
-                                )
+                let mut next = None;
+                loop {
+                    let job = next.as_ref().unwrap_or(payload);
+                    let mut inline_payload;
+                    let job = if job.debounce_id.is_some() {
+                        inline_payload = job.clone();
+                        inline_payload.debounce_id = None;
+                        &inline_payload
+                    } else {
+                        job
+                    };
+                    use crate::foundation::observability::{self, JobOutcome, Operation, Outcome};
+                    context.deleted = false;
+                    let (discarded, released, _, settled) = observability::begin(
+                        &owner,
+                        Operation::Job {
+                            name: job.name(),
+                            attempt: 1,
+                            trace: job.trace_context.as_ref(),
+                        },
+                    )
+                    .run(
+                        async {
+                            Box::pin(self.execute_attempt(&dispatcher, &mut context, job))
+                                .await
+                                .map(|discarded| {
+                                    (
+                                        discarded,
+                                        context.release_after.is_some(),
+                                        context.deleted,
+                                        context.settled_failure,
+                                    )
+                                })
+                        },
+                        |result| {
+                            Outcome::Job(match result {
+                                Ok((_, _, _, true)) => JobOutcome::Failed,
+                                Ok((true, _, _, _)) => JobOutcome::MissingModels,
+                                Ok((_, true, _, _)) => JobOutcome::Released,
+                                Ok((false, false, true, _)) => JobOutcome::Deleted,
+                                Ok(_) => JobOutcome::Processed,
+                                Err(_) => JobOutcome::Failed,
                             })
-                    },
-                    |result| {
-                        Outcome::Job(match result {
-                            Ok((_, _, _, true)) => JobOutcome::Failed,
-                            Ok((true, _, _, _)) => JobOutcome::MissingModels,
-                            Ok((_, true, _, _)) => JobOutcome::Released,
-                            Ok((false, false, true, _)) => JobOutcome::Deleted,
-                            Ok(_) => JobOutcome::Processed,
-                            Err(_) => JobOutcome::Failed,
-                        })
-                    },
-                )
-                .await?;
-                if discarded || released || settled {
-                    return Ok(None);
-                }
-                next = context
-                    .chain_update
-                    .take()
-                    .map_or_else(|| job.next_chain_job(), |update| Some(update.next));
-                let Some(successor) = &next else {
-                    return Ok(None);
-                };
-                if successor
-                    .chained_batch
-                    .as_ref()
-                    .is_some_and(|batch| batch.id.is_some())
-                {
-                    let options = successor.chain_options(&self.name, &context.queue);
-                    let (connection, queue) = manager.route_chain_step(&options)?;
-                    Box::pin(manager.execute_chained_batch(successor, &connection, &queue)).await?;
-                    return Ok(None);
-                }
-                if successor.chain_route.is_some() || successor.dispatch_options.is_some() {
-                    let mut options = successor.chain_options(&self.name, &context.queue);
-                    let connection = manager.connection(options.connection.as_deref())?;
-                    if connection.get_connection_name() != self.name {
-                        options.connection = Some(connection.get_connection_name().to_owned());
-                        let successor = next.take().expect("successor is present");
-                        if successor.debounce_id.is_some() && context.transaction().is_none() {
-                            super::debounce::dispatch(successor, options).await?;
-                        } else {
-                            manager
-                                .dispatch(successor, options, context.transaction())
-                                .await?;
-                        }
+                        },
+                    )
+                    .await?;
+                    if discarded || released || settled {
                         return Ok(None);
                     }
-                    context.queue = queue_name(options.queue.as_deref(), "default")?.to_owned();
+                    next = context
+                        .chain_update
+                        .take()
+                        .map_or_else(|| job.next_chain_job(), |update| Some(update.next));
+                    let Some(successor) = &next else {
+                        return Ok(None);
+                    };
+                    if successor
+                        .chained_batch
+                        .as_ref()
+                        .is_some_and(|batch| batch.id.is_some())
+                    {
+                        let options = successor.chain_options(&self.name, &context.queue);
+                        let (connection, queue) = manager.route_chain_step(&options)?;
+                        Box::pin(manager.execute_chained_batch(successor, &connection, &queue))
+                            .await?;
+                        return Ok(None);
+                    }
+                    if successor.chain_route.is_some() || successor.dispatch_options.is_some() {
+                        let mut options = successor.chain_options(&self.name, &context.queue);
+                        let connection = manager.connection(options.connection.as_deref())?;
+                        if connection.get_connection_name() != self.name {
+                            options.connection = Some(connection.get_connection_name().to_owned());
+                            let successor = next.take().expect("successor is present");
+                            if successor.debounce_id.is_some() && context.transaction().is_none() {
+                                super::debounce::dispatch(successor, options).await?;
+                            } else {
+                                manager
+                                    .dispatch(successor, options, context.transaction())
+                                    .await?;
+                            }
+                            return Ok(None);
+                        }
+                        context.queue = queue_name(options.queue.as_deref(), "default")?.to_owned();
+                    }
                 }
-            }
-        })
+            }),
+        )
         .await
     }
 

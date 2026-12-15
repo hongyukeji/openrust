@@ -12,8 +12,8 @@ mod packages;
 mod receipt_diagnostics;
 use openrust::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     container::ServiceKey,
     foundation::{Application, configuration::Routing, run_application},
@@ -611,11 +611,17 @@ impl openrust_webhook_client::hints::ProcessWebhookHint for FixtureHint {
     ) -> HttpFuture<'a, openrust_webhook_client::Result<bool>> {
         Box::pin(async move {
             if std::env::var_os("FIXTURE_HINT_EXPIRE_ON_CHECK").is_some() {
-                let changed = self.0.as_ref().expect("提示任务验收连接")
+                let changed = self
+                    .0
+                    .as_ref()
+                    .expect("提示任务验收连接")
                     .table("webhook_hints")
                     .r#where("id", "=", hint.id())
                     .r#where("status", "=", "running")
-                    .update([("expires_at".to_owned(), 0_i64.into())].into_iter().collect())
+                    .update(openrust::database::query::Record::from([(
+                        "expires_at".to_owned(),
+                        0_i64.into(),
+                    )]))
                     .await?;
                 assert_eq!(changed, 1);
             }
@@ -1135,8 +1141,10 @@ impl openrust::support::ServiceProvider for FixtureProvider {
                 )?;
             }
             for profile in ["hint", "hint-standard"] {
-                fixture_hint_queue(&manager, profile)?
-                    .register(&queue, std::sync::Arc::new(FixtureHint(Some(manager.connection(None)?))))?;
+                fixture_hint_queue(&manager, profile)?.register(
+                    &queue,
+                    std::sync::Arc::new(FixtureHint(Some(manager.connection(None)?))),
+                )?;
             }
             for (name, scope) in [
                 ("fixture", "webhook-acceptance"),

@@ -240,7 +240,7 @@ impl Logger {
     }
 
     pub fn log(&self, level: Level, message: &str, context: &LogContext) -> LogResult<()> {
-        self.write(level, message, context, &self.extra(), None, None, None)
+        self.write(level, message, (context, &self.extra()), None, None, None)
     }
 
     pub(super) fn log_tracing(
@@ -250,7 +250,14 @@ impl Logger {
         context: &LogContext,
         filter: Vec<Arc<crate::config::LogLevel>>,
     ) -> LogResult<()> {
-        self.write(level, message, context, &self.extra(), None, None, Some(filter))
+        self.write(
+            level,
+            message,
+            (context, &self.extra()),
+            None,
+            None,
+            Some(filter),
+        )
     }
 
     /// Writes a record, then awaits observers that require the current request.
@@ -299,8 +306,7 @@ impl Logger {
         self.write(
             level,
             message,
-            context,
-            &self.extra(),
+            (context, &self.extra()),
             Some(&snapshot),
             Some(&exception),
             None,
@@ -328,8 +334,7 @@ impl Logger {
         &self,
         level: Level,
         message: &str,
-        context: &LogContext,
-        extra: &LogContext,
+        (context, extra): (&LogContext, &LogContext),
         exception: Option<&Value>,
         original: Option<&Exception<'_>>,
         matched_filter: Option<Vec<Arc<crate::config::LogLevel>>>,
@@ -466,7 +471,7 @@ impl crate::contracts::log::Logger for Logger {
         context: &LogContext,
         extra: &LogContext,
     ) -> LogResult<()> {
-        self.write(level, message, context, extra, None, None, None)
+        self.write(level, message, (context, extra), None, None, None)
     }
 
     fn log_with_exception(
@@ -485,7 +490,14 @@ impl crate::contracts::log::Logger for Logger {
                 &existing
             }
         };
-        self.write(level, message, context, extra, Some(exception), None, None)
+        self.write(
+            level,
+            message,
+            (context, extra),
+            Some(exception),
+            None,
+            None,
+        )
     }
 }
 

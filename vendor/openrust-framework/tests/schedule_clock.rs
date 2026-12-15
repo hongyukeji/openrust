@@ -835,16 +835,23 @@ async fn console_span_subscriber_fixture() -> TestResult {
         })?;
         artisan.command_with(
             "span:fail",
-            AsyncCommandCallback::new(|_, _, _| Box::pin(async {
-                let context = openrust::context::Context::current().unwrap();
-                let expected = openrust::console::command_span(&context).id().unwrap();
-                context.scope(async {
-                    tokio::task::yield_now().await;
-                    let restored = openrust::context::Context::current().unwrap();
-                    assert_eq!(openrust::console::command_span(&restored).id(), Some(expected));
-                }).await;
-                Ok(23)
-            })),
+            AsyncCommandCallback::new(|_, _, _| {
+                Box::pin(async {
+                    let context = openrust::context::Context::current().unwrap();
+                    let expected = openrust::console::command_span(&context).id().unwrap();
+                    context
+                        .scope(async {
+                            tokio::task::yield_now().await;
+                            let restored = openrust::context::Context::current().unwrap();
+                            assert_eq!(
+                                openrust::console::command_span(&restored).id(),
+                                Some(expected)
+                            );
+                        })
+                        .await;
+                    Ok(23)
+                })
+            }),
         )?;
         Schedule::configure(|schedule| {
             schedule.command_args("span:pass", ["private-argument".into()]);
@@ -1080,7 +1087,7 @@ fn list_json(_: &mut Artisan) -> Result<(), ConsoleError> {
                 .command_args(format!("fixture:{index}"), [])
                 .cron(cron)?
                 .timezone(Date::timezone(timezone).unwrap())
-                .environments(&["production"]);
+                .environments(["production"]);
             if index == 0 {
                 event.on_one_server();
             }
@@ -1164,7 +1171,8 @@ async fn schedule_list_json_shifts_cron_and_keeps_reference_metadata() -> TestRe
 
 #[tokio::test]
 async fn schedule_list_json_uses_complete_calendar_units_for_relative_dates() -> TestResult {
-    let mut app = TestApp::create(|builder| configure(builder).with_artisan_commands(relative_list))?;
+    let mut app =
+        TestApp::create(|builder| configure(builder).with_artisan_commands(relative_list))?;
     app.travel_to(date("2023-01-31T00:00:00Z"));
     let reply = app.artisan(["schedule:list", "--json"]).await;
     reply.assert_successful();

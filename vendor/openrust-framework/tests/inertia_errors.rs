@@ -155,7 +155,7 @@ async fn fallback_and_explicit_error_renderer_keep_status_shared_props_and_page_
         .await
         .assert_not_found()
         .assert_header_missing("x-inertia")
-        .assert_json_path("message", &json!("Not Found"));
+        .assert_json_path("message", json!("Not Found"));
 }
 
 #[tokio::test]
@@ -280,7 +280,7 @@ async fn boxed_application_errors_keep_status_source_and_headers() {
         .await
         .assert_status(410)
         .assert_header("x-report-state", "archived")
-        .assert_json_path("message", &json!("The report is archived."))
+        .assert_json_path("message", json!("The report is archived."))
         .assert_error::<std::io::Error>()
         .assert_dont_see_html("private report lookup");
 }

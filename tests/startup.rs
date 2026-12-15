@@ -239,7 +239,7 @@ async fn api_routing_and_json_follow_the_prefix_while_cors_uses_configured_paths
     use axum::handler::Handler as _;
     use openrust::{
         contracts::http::Middleware,
-        http::{HttpError, HttpFuture, BorrowedNext},
+        http::{BorrowedNext, HttpError, HttpFuture},
         routing::MiddlewareEntry,
         support::facades::Route,
     };
@@ -1838,7 +1838,20 @@ async fn welcome_route_reads_the_named_view_from_the_application_root() {
             config.get_mut("view").unwrap()["paths"] = json!(["custom-views", "resources/views"]);
             Ok(config)
         })
-        .with_routing(Routing::default().web(web::register).api(api::register))
+        .with_routing_config(|config| {
+            let routing = Routing::default().web(web::register).api(api::register);
+            if config.get("inertia.home").and_then(|value| value.as_bool()) == Some(true) {
+                return routing.web(web::register_inertia_fallback);
+            }
+            routing
+        })
+        .with_middleware(|middleware| {
+            middleware.web(|web| {
+                web.append(openrust::inertia::middleware(
+                    http::middleware::HandleInertiaRequests,
+                ));
+            });
+        })
         .create()
         .unwrap();
     let mut kernel = Kernel::new(application);

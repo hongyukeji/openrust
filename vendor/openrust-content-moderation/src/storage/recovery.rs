@@ -71,7 +71,7 @@ impl ModerationStore {
                         (observed + DISPATCH_LEASE_SECONDS).into(),
                     )]
                     .into_iter()
-                    .collect(),
+                    .collect::<openrust::database::query::Record>(),
                 )
                 .await
                 .map_err(|_| ModerationError::ReviewStorage)?;

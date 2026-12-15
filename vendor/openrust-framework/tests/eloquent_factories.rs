@@ -205,9 +205,11 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
                 .clone();
             assert_eq!(model.get_attribute("name"), Some(&value));
 
-            let seeded = || Factory::<Author>::with_faker(|faker| {
-                Attributes::from([("name".into(), faker.alphanumeric(24).into())])
-            });
+            let seeded = || {
+                Factory::<Author>::with_faker(|faker| {
+                    Attributes::from([("name".into(), faker.alphanumeric(24).into())])
+                })
+            };
             openrust::model::Faker::seed(731);
             let first = seeded().create_on(&connection).await.unwrap();
             openrust::model::Faker::seed(731);
@@ -256,10 +258,17 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
             let code = generated["code"].as_str().unwrap();
             assert_eq!(code.len(), 12);
             assert!(code.bytes().all(|byte| byte.is_ascii_alphanumeric()));
-            assert!(matches!(generated["state"].as_str(), Some("ready" | "pending")));
+            assert!(matches!(
+                generated["state"].as_str(),
+                Some("ready" | "pending")
+            ));
             assert!(!generated["postal"].as_str().unwrap().is_empty());
-            let id = generated["ulid"].as_str().unwrap().parse::<ulid::Ulid>().unwrap();
-            assert_eq!(id.timestamp_ms(), now.as_millisecond() as u64);
+            let id = generated["ulid"]
+                .as_str()
+                .unwrap()
+                .parse::<ulid::Ulid>()
+                .unwrap();
+            assert_eq!(id.timestamp_ms(), now.timestamp().as_millisecond() as u64);
             assert!((before.date()..=now.date()).contains(&date("past_date")));
             assert!((now.date()..=after.date()).contains(&date("future_date")));
             server.abort();
@@ -269,7 +278,11 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
             assert_eq!(actual, expected.uuid().to_string());
             let replay = || {
                 expected.reseed(42);
-                (expected.number::<u64>(..), expected.decimal(-10..10, 3), expected.alphanumeric(8))
+                (
+                    expected.number::<u64>(..),
+                    expected.decimal(-10..10, 3),
+                    expected.alphanumeric(8),
+                )
             };
             assert_eq!(replay(), replay());
             expected.reseed(12);
@@ -281,19 +294,32 @@ async fn test_seed_keeps_http_fake_and_persisted_factory_values_reproducible() {
             assert_eq!(unique.number(1_i64..=2).unwrap(), 2);
             assert!(unique.number(1_u32..=2).is_err());
             assert_eq!(unique.alphanumeric(0).unwrap(), "");
-            assert!(expected.unique_with_retries(false, 1).alphanumeric(0).is_err());
-            let codes: std::collections::HashSet<_> = (0..20)
-                .map(|_| unique.alphanumeric(1).unwrap())
-                .collect();
+            assert!(
+                expected
+                    .unique_with_retries(false, 1)
+                    .alphanumeric(0)
+                    .is_err()
+            );
+            let codes: std::collections::HashSet<_> =
+                (0..20).map(|_| unique.alphanumeric(1).unwrap()).collect();
             assert_eq!(codes.len(), 20);
             assert!(codes.iter().all(|code| code.len() == 1));
-            assert_eq!(expected.unique_with_reset(true).number(1_u8..=1).unwrap(), 1);
-            assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                expected.decimal(0..=1, 19)
-            })).is_err());
-            assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                expected.number(1..1)
-            })).is_err());
+            assert_eq!(
+                expected.unique_with_reset(true).number(1_u8..=1).unwrap(),
+                1
+            );
+            assert!(
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    expected.decimal(0..=1, 19)
+                }))
+                .is_err()
+            );
+            assert!(
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    expected.number(1..1)
+                }))
+                .is_err()
+            );
             assert_eq!(expected.between(now.clone(), now.clone()), now.timestamp());
             let pre_epoch_start = Timestamp::new(-3, -500_000_000).unwrap();
             let pre_epoch_end = Timestamp::new(-1, -250_000_000).unwrap();

@@ -52,7 +52,10 @@ impl Envelope {
         if self.to.is_empty() && self.cc.is_empty() && self.bcc.is_empty() {
             return Err(composition("邮件至少需要一个收件人"));
         }
-        let from = self.from.as_ref().ok_or_else(|| composition("邮件缺少发件人"))?;
+        let from = self
+            .from
+            .as_ref()
+            .ok_or_else(|| composition("邮件缺少发件人"))?;
         for address in std::iter::once(from)
             .chain(&self.to)
             .chain(&self.cc)
@@ -75,9 +78,13 @@ impl Envelope {
         for (name, value) in &self.named_tags {
             for field in [name, value] {
                 if !(1..=256).contains(&field.len())
-                    || !field.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                    || !field
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
                 {
-                    return Err(composition("邮件标签名和值必须为 1 到 256 个 ASCII 字母、数字、下划线或连字符"));
+                    return Err(composition(
+                        "邮件标签名和值必须为 1 到 256 个 ASCII 字母、数字、下划线或连字符",
+                    ));
                 }
             }
         }
@@ -113,26 +120,54 @@ impl Email {
         })
     }
 
-    pub fn id(&self) -> &str { &self.envelope().delivery_id }
-    pub fn from(&self) -> &Address { self.envelope().from.as_ref().expect("已组装的邮件必须有发件人") }
-    pub fn to(&self) -> &[Address] { &self.envelope().to }
-    pub fn cc(&self) -> &[Address] { &self.envelope().cc }
-    pub fn bcc(&self) -> &[Address] { &self.envelope().bcc }
-    pub fn reply_to(&self) -> &[Address] { &self.envelope().reply_to }
-    pub fn subject(&self) -> &str { &self.envelope().subject }
-    pub fn html(&self) -> Option<&str> { self.get_html_body() }
-    pub fn text(&self) -> Option<&str> { self.get_text_body() }
-    pub fn headers(&self) -> &[(String, String)] { &self.1.header_pairs }
+    pub fn id(&self) -> &str {
+        &self.envelope().delivery_id
+    }
+    pub fn from(&self) -> &Address {
+        self.envelope()
+            .from
+            .as_ref()
+            .expect("已组装的邮件必须有发件人")
+    }
+    pub fn to(&self) -> &[Address] {
+        &self.envelope().to
+    }
+    pub fn cc(&self) -> &[Address] {
+        &self.envelope().cc
+    }
+    pub fn bcc(&self) -> &[Address] {
+        &self.envelope().bcc
+    }
+    pub fn reply_to(&self) -> &[Address] {
+        &self.envelope().reply_to
+    }
+    pub fn subject(&self) -> &str {
+        &self.envelope().subject
+    }
+    pub fn html(&self) -> Option<&str> {
+        self.get_html_body()
+    }
+    pub fn text(&self) -> Option<&str> {
+        self.get_text_body()
+    }
+    pub fn headers(&self) -> &[(String, String)] {
+        &self.1.header_pairs
+    }
     pub fn attachments(&self) -> &[super::Attachment] {
         self.1.all_attachments.get_or_init(|| {
-            self.1.order.iter().map(|slot| match *slot {
-                AttachmentSlot::File(i) => self.1.attachments[i].clone().into(),
-                AttachmentSlot::Inline(i) => {
-                    let part = &self.1.inline_attachments[i];
-                    super::Attachment::from(part.attachment.clone()).inline(part.content_id.clone())
-                }
-                AttachmentSlot::Source(i) => self.1.attachment_sources[i].clone(),
-            }).collect()
+            self.1
+                .order
+                .iter()
+                .map(|slot| match *slot {
+                    AttachmentSlot::File(i) => self.1.attachments[i].clone().into(),
+                    AttachmentSlot::Inline(i) => {
+                        let part = &self.1.inline_attachments[i];
+                        super::Attachment::from(part.attachment.clone())
+                            .inline(part.content_id.clone())
+                    }
+                    AttachmentSlot::Source(i) => self.1.attachment_sources[i].clone(),
+                })
+                .collect()
         })
     }
     pub fn attachment_sources(&self) -> &[super::mailables::AttachmentSource] {
@@ -141,12 +176,20 @@ impl Email {
 
     fn contains(addresses: &[Address], email: &str) -> bool {
         let normalized = Address::new(email).into_ascii();
-        addresses.iter().any(|address| address.email().eq_ignore_ascii_case(normalized.email()))
+        addresses
+            .iter()
+            .any(|address| address.email().eq_ignore_ascii_case(normalized.email()))
     }
 
-    pub fn has_to(&self, email: &str) -> bool { Self::contains(self.to(), email) }
-    pub fn has_cc(&self, email: &str) -> bool { Self::contains(self.cc(), email) }
-    pub fn has_bcc(&self, email: &str) -> bool { Self::contains(self.bcc(), email) }
+    pub fn has_to(&self, email: &str) -> bool {
+        Self::contains(self.to(), email)
+    }
+    pub fn has_cc(&self, email: &str) -> bool {
+        Self::contains(self.cc(), email)
+    }
+    pub fn has_bcc(&self, email: &str) -> bool {
+        Self::contains(self.bcc(), email)
+    }
 
     pub(super) fn require_body(&self) -> MailResult<()> {
         if self.1.text.is_none() && self.1.html.is_none() {
@@ -160,18 +203,28 @@ impl Email {
     }
 
     pub fn option<T: super::TransportOption>(&self) -> crate::Result<Option<T>> {
-        self.1.envelope.transport_options.get(T::NAME)
-            .map(|value| serde_json::from_value(value.clone()).map_err(|error| {
-                crate::Error::from(error).context(format!("无法读取邮件传输选项 {}", T::NAME))
-            })).transpose()
+        self.1
+            .envelope
+            .transport_options
+            .get(T::NAME)
+            .map(|value| {
+                serde_json::from_value(value.clone()).map_err(|error| {
+                    crate::Error::from(error).context(format!("无法读取邮件传输选项 {}", T::NAME))
+                })
+            })
+            .transpose()
     }
     pub(super) fn mime(&self) -> MailResult<&lettre::Message> {
-        self.0.as_ref().ok_or_else(|| composition("邮件至少需要一个收件人"))
+        self.0
+            .as_ref()
+            .ok_or_else(|| composition("邮件至少需要一个收件人"))
     }
 
     /// 无收件人的预览没有可投递的 MIME 字节。
     pub fn formatted(&self) -> Vec<u8> {
-        let Some(message) = &self.0 else { return Vec::new() };
+        let Some(message) = &self.0 else {
+            return Vec::new();
+        };
         let mime = message.formatted();
         if self.1.tracking_headers.is_empty() {
             return mime;
@@ -197,7 +250,9 @@ impl Email {
     }
 
     pub fn recipients(&self) -> Vec<String> {
-        let Some(message) = &self.0 else { return Vec::new() };
+        let Some(message) = &self.0 else {
+            return Vec::new();
+        };
         message
             .envelope()
             .to()
@@ -217,9 +272,13 @@ impl Email {
     }
 
     fn compose_ordered(draft: MessageDraft, order: Vec<AttachmentSlot>) -> MailResult<Self> {
-        if draft.text.is_none() && draft.html.is_none() && !draft.envelope.transport_options.contains_key(
-            <super::resend::Template as super::TransportOption>::NAME
-        ) {
+        if draft.text.is_none()
+            && draft.html.is_none()
+            && !draft
+                .envelope
+                .transport_options
+                .contains_key(<super::resend::Template as super::TransportOption>::NAME)
+        {
             return Err(composition("The mailable has no content."));
         }
         let email = Self::render_ordered(draft, order)?;
@@ -233,7 +292,8 @@ impl Email {
     }
 
     fn draft_order(draft: &MessageDraft) -> Vec<AttachmentSlot> {
-        (0..draft.attachments.len()).map(AttachmentSlot::File)
+        (0..draft.attachments.len())
+            .map(AttachmentSlot::File)
             .chain((0..draft.inline_attachments.len()).map(AttachmentSlot::Inline))
             .chain((0..draft.attachment_sources.len()).map(AttachmentSlot::Source))
             .collect()
@@ -250,7 +310,9 @@ impl Email {
             attachment_sources,
             inline_attachments,
         } = draft;
-        for address in envelope.from.iter_mut()
+        for address in envelope
+            .from
+            .iter_mut()
             .chain(&mut envelope.to)
             .chain(&mut envelope.cc)
             .chain(&mut envelope.bcc)
@@ -260,7 +322,8 @@ impl Email {
         }
         envelope.ensure_delivery_id();
         envelope.validate_tags()?;
-        let has_recipients = !(envelope.to.is_empty() && envelope.cc.is_empty() && envelope.bcc.is_empty());
+        let has_recipients =
+            !(envelope.to.is_empty() && envelope.cc.is_empty() && envelope.bcc.is_empty());
         let api_envelope = envelope.clone();
         let api_headers = headers.clone();
         let tracking_headers = tracking_headers(&envelope)?;
@@ -270,7 +333,10 @@ impl Email {
             .from
             .ok_or_else(|| composition("The sender address is required."))?;
         let message_id = headers.message_id.unwrap_or_else(|| {
-            let domain = from.email().rsplit_once('@').map_or("localhost", |(_, domain)| domain);
+            let domain = from
+                .email()
+                .rsplit_once('@')
+                .map_or("localhost", |(_, domain)| domain);
             format!("<{}@{domain}>", api_envelope.delivery_id)
         });
         common.push(header::From::from(lettre::message::Mailboxes::from(mailbox(from)?)).display());
@@ -285,12 +351,17 @@ impl Email {
             builder = builder.bcc(mailbox(address)?);
         }
         if !envelope.reply_to.is_empty() {
-            let addresses = envelope.reply_to.into_iter().map(mailbox)
+            let addresses = envelope
+                .reply_to
+                .into_iter()
+                .map(mailbox)
                 .collect::<MailResult<lettre::message::Mailboxes>>()?;
-            common.push(header::ReplyTo(addresses).display());
+            common.push(header::ReplyTo::from(addresses).display());
         }
         if !headers.references.is_empty() {
-            common.push(header::References::from(header_text(headers.references.join(" "))?).display());
+            common.push(
+                header::References::from(header_text(headers.references.join(" "))?).display(),
+            );
         }
         for (name, value) in headers.text {
             if matches!(
@@ -332,7 +403,8 @@ impl Email {
                 .collect::<MailResult<Vec<_>>>()?;
             if has_recipients {
                 builder = builder.envelope(
-                    lettre::address::Envelope::new(Some(sender), recipients).map_err(composition)?,
+                    lettre::address::Envelope::new(Some(sender), recipients)
+                        .map_err(composition)?,
                 );
             }
         }
@@ -393,7 +465,8 @@ impl Email {
             let message = match body {
                 Body::Single(part) => builder.singlepart(part),
                 Body::Multipart(part) => builder.multipart(part),
-            }.map_err(composition)?;
+            }
+            .map_err(composition)?;
             (Some(message), None)
         } else {
             // lettre 的 Message 必须持有真实投递信封；预览只编码邮件头和 MIME 正文。
@@ -410,20 +483,27 @@ impl Email {
             });
             (None, Some(bytes))
         };
-        Ok(Self(message, Arc::new(ApiMessage {
-            order,
-            preview_mime,
-            all_attachments: Default::default(),
-            envelope: api_envelope,
-            header_pairs: api_headers.text.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
-            headers: api_headers,
-            tracking_headers,
-            text,
-            html,
-            attachments,
-            attachment_sources,
-            inline_attachments,
-        })))
+        Ok(Self(
+            message,
+            Arc::new(ApiMessage {
+                order,
+                preview_mime,
+                all_attachments: Default::default(),
+                envelope: api_envelope,
+                header_pairs: api_headers
+                    .text
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect(),
+                headers: api_headers,
+                tracking_headers,
+                text,
+                html,
+                attachments,
+                attachment_sources,
+                inline_attachments,
+            }),
+        ))
     }
 }
 
@@ -587,7 +667,10 @@ pub struct SentMessage {
 
 impl SentMessage {
     pub fn new(id: impl Into<String>) -> Self {
-        Self { id: Some(id.into()), headers: Vec::new() }
+        Self {
+            id: Some(id.into()),
+            headers: Vec::new(),
+        }
     }
 
     pub fn id(&self) -> Option<&str> {
@@ -601,7 +684,9 @@ impl SentMessage {
 }
 
 impl PartialEq for SentMessage {
-    fn eq(&self, other: &Self) -> bool { self.id == other.id }
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
 }
 
 impl Eq for SentMessage {}
@@ -614,13 +699,16 @@ pub struct DeliveredMessage {
 }
 
 impl DeliveredMessage {
-    pub fn id(&self) -> Option<&str> { self.receipt.id() }
+    pub fn id(&self) -> Option<&str> {
+        self.receipt.id()
+    }
 
     pub(super) fn new(mut message: Email, receipt: SentMessage) -> Self {
         if let (Some(id), Some(mime)) = (receipt.id(), message.0.as_mut()) {
             for &name in &receipt.headers {
                 mime.headers_mut().insert_raw(header::HeaderValue::new(
-                    header::HeaderName::new_from_ascii_str(name), id.into(),
+                    header::HeaderName::new_from_ascii_str(name),
+                    id.into(),
                 ));
             }
         }

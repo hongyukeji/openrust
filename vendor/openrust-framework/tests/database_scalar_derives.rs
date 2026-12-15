@@ -10,10 +10,12 @@ use std::{
 use openrust::{
     Enum, Newtype,
     config::{ConfigError, Environment, Repository},
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     database::{
         Bindings, Connection, DatabaseError, DatabaseManager, DatabaseResult, Db, FromRow, Json,
-        query, sqlx,
+        query,
     },
     foundation::Application,
     numeric::Decimal,
@@ -81,10 +83,13 @@ async fn roundtrip(connection: &Connection) -> DatabaseResult<()> {
                 .is_err()
         );
         assert!(
-            query!(connection, "SELECT CAST(9223372036854775808 AS DECIMAL(20, 0))")
-                .scalar::<i64>()
-                .await
-                .is_err()
+            query!(
+                connection,
+                "SELECT CAST(9223372036854775808 AS DECIMAL(20, 0))"
+            )
+            .scalar::<i64>()
+            .await
+            .is_err()
         );
         assert!(
             query!(connection, "SELECT '42'")

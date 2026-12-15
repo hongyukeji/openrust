@@ -138,9 +138,17 @@ async fn create_with_sqlx(
 }
 
 fn error(operation: &'static str) -> impl FnOnce(mysql_async::Error) -> DatabaseError {
-    move |source| DatabaseError::Mysql {
-        operation,
-        source,
-        query: None,
+    move |source| match source {
+        mysql_async::Error::Driver(DriverError::StmtParamsMismatch { required, supplied }) => {
+            DatabaseError::InvalidBindings {
+                expected: usize::from(required),
+                actual: supplied,
+            }
+        }
+        source => DatabaseError::Mysql {
+            operation,
+            source,
+            query: None,
+        },
     }
 }

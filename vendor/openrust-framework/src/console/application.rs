@@ -14,9 +14,9 @@ use crate::contracts::foundation::Application as _;
 use crate::{cache::Cache, foundation::Application as FoundationApplication};
 
 use super::{
-    ClosureCommand, ArtisanCommand as Command, CommandDefinition, ConsoleError, DebugFormatterHelper,
-    DefaultQuestionHelper, FormatterHelper, HelperSet, Input, Output, ProcessHelper, descriptor,
-    help_command, list_command, localization,
+    ArtisanCommand as Command, ClosureCommand, CommandDefinition, ConsoleError,
+    DebugFormatterHelper, DefaultQuestionHelper, FormatterHelper, HelperSet, Input, Output,
+    ProcessHelper, descriptor, help_command, list_command, localization,
     task_command::{self, TaskCommand},
 };
 
@@ -125,7 +125,10 @@ impl Application {
         self.add_shared_command(Arc::from(command))
     }
 
-    pub(crate) fn add_shared_command(&mut self, command: Arc<dyn Command>) -> Result<(), ConsoleError> {
+    pub(crate) fn add_shared_command(
+        &mut self,
+        command: Arc<dyn Command>,
+    ) -> Result<(), ConsoleError> {
         let helpers = self.get_helper_set();
         self.add(Entry::Command(command, helpers)).map(|_| ())
     }
@@ -318,12 +321,14 @@ impl Application {
         let name = definition.name();
         let mut names = std::collections::HashSet::new();
         for candidate in std::iter::once(name).chain(definition.syntax.get_all_aliases()) {
-            if !names.insert(candidate) || self.commands.values().any(|registered| {
-                let syntax = &registered.definition().syntax;
-                syntax.get_name() != name
-                    && (syntax.get_name() == candidate
-                        || syntax.get_all_aliases().any(|alias| alias == candidate))
-            }) {
+            if !names.insert(candidate)
+                || self.commands.values().any(|registered| {
+                    let syntax = &registered.definition().syntax;
+                    syntax.get_name() != name
+                        && (syntax.get_name() == candidate
+                            || syntax.get_all_aliases().any(|alias| alias == candidate))
+                })
+            {
                 return Err(ConsoleError::new(format!(
                     "Command name or alias '{candidate}' is already in use."
                 )));
@@ -350,8 +355,13 @@ impl Application {
 
     pub(super) fn resolve_exact(&self, name: &str) -> Option<&str> {
         self.commands.iter().find_map(|(canonical, entry)| {
-            (canonical == name || entry.definition().syntax.get_all_aliases().any(|alias| alias == name))
-                .then_some(canonical.as_str())
+            (canonical == name
+                || entry
+                    .definition()
+                    .syntax
+                    .get_all_aliases()
+                    .any(|alias| alias == name))
+            .then_some(canonical.as_str())
         })
     }
 
@@ -467,7 +477,9 @@ impl Application {
         let check = |name: &str, definition: Syntax| {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| definition.debug_assert()))
                 .map_err(|payload| {
-                    let reason = payload.downcast_ref::<String>().map(String::as_str)
+                    let reason = payload
+                        .downcast_ref::<String>()
+                        .map(String::as_str)
                         .or_else(|| payload.downcast_ref::<&str>().copied())
                         .unwrap_or("Clap 无法解析命令定义");
                     ConsoleError::new(format!("命令 `{name}` 定义无效：{reason}"))
@@ -513,9 +525,8 @@ impl Application {
         let quiet = flags().any(|argument| quiet_flag(argument));
         let stdout_start = output.stdout.len();
         let stderr_start = output.stderr.len();
-        let status = self
-            .handle_arguments(application, arguments, output, shutdown)
-            .await;
+        let status =
+            Box::pin(self.handle_arguments(application, arguments, output, shutdown)).await;
         if quiet || silent {
             output.suppress_stdout_since(stdout_start);
         }
@@ -552,7 +563,8 @@ impl Application {
             }
         }
         let parse = |syntax: &mut Syntax, arguments: &[OsString]| {
-            parse_command(syntax,
+            parse_command(
+                syntax,
                 std::iter::once(OsString::from("artisan")).chain(arguments.iter().cloned()),
             )
         };
@@ -656,21 +668,23 @@ impl Application {
         let stderr_start = output.stderr.len();
         let result = if let Some((name, matches)) = matches.remove_subcommand() {
             let entry = &self.commands[&name];
-            self.dispatch(
-                entry,
-                application,
-                Invocation {
-                    verbosity,
-                    invoked: position
-                        .and_then(|p| arguments[p].to_str())
-                        .unwrap_or(&name),
-                    matches: &matches,
-                    input: None,
-                    execution: super::CommandExecution::Application,
-                },
-                &syntax,
-                output,
-                shutdown,
+            Box::pin(
+                self.dispatch(
+                    entry,
+                    application,
+                    Invocation {
+                        verbosity,
+                        invoked: position
+                            .and_then(|p| arguments[p].to_str())
+                            .unwrap_or(&name),
+                        matches: &matches,
+                        input: None,
+                        execution: super::CommandExecution::Application,
+                    },
+                    &syntax,
+                    output,
+                    shutdown,
+                ),
             )
             .await
         } else {
@@ -804,16 +818,15 @@ impl Application {
         let mut syntax = self.syntax(application.version());
         syntax.build();
         let parsed = parse_command(
-                &mut local_verbosity(self.parsing_syntax(application.version())),
-                ["artisan", name]
-                    .into_iter()
-                    .map(OsStr::new)
-                    .chain(arguments.iter().map(OsString::as_os_str)),
-            );
+            &mut local_verbosity(self.parsing_syntax(application.version())),
+            ["artisan", name]
+                .into_iter()
+                .map(OsStr::new)
+                .chain(arguments.iter().map(OsString::as_os_str)),
+        );
         let flags = || arguments.iter().take_while(|argument| *argument != "--");
-        let suppress_stdout = || {
-            flags().any(|argument| argument == "--silent" || quiet_flag(argument))
-        };
+        let suppress_stdout =
+            || flags().any(|argument| argument == "--silent" || quiet_flag(argument));
         let (mut parsed, verbosity) = match parsed {
             Ok(matches) => matches,
             Err(help) if help.kind() == ErrorKind::DisplayHelp => {
@@ -1034,7 +1047,10 @@ impl Application {
             }),
         );
         let execution = COMMAND_BINARY.scope(
-            (application.container_handle(), self.executable.unwrap_or("artisan")),
+            CommandBinary {
+                owner: application.container_handle(),
+                name: self.executable.unwrap_or("artisan"),
+            },
             execution,
         );
         if entry.definition().long_running {
@@ -1244,7 +1260,8 @@ async fn trace_command(
         sentry.name = name,
         sentry.op = "console.command",
     );
-    let result = crate::task::with_command_span(span.clone(), command.instrument(span.clone())).await;
+    let result =
+        crate::task::with_command_span(span.clone(), command.instrument(span.clone())).await;
     let code = result
         .as_ref()
         .map_or_else(ConsoleError::command_exit_code, |code| *code);
@@ -1322,15 +1339,23 @@ async fn run_command(
     Ok(status)
 }
 
+// 把可执行文件名的静态生命周期固定在作用域值内，供跨线程的嵌套命令使用。
+struct CommandBinary {
+    owner: Arc<crate::container::Container>,
+    name: &'static str,
+}
+
 tokio::task_local! {
-    static COMMAND_BINARY: (Arc<crate::container::Container>, &'static str);
+    static COMMAND_BINARY: CommandBinary;
     static TERMINAL_ROOT: std::cell::Cell<bool>;
     static TERMINAL_COMMAND: bool;
 }
 
-pub(super) fn command_binary(application: &FoundationApplication) -> &'static str {
+pub(crate) fn command_binary(application: &FoundationApplication) -> &'static str {
     COMMAND_BINARY
-        .try_with(|(owner, name)| Arc::ptr_eq(owner, &application.container_handle()).then_some(*name))
+        .try_with(|binary| {
+            Arc::ptr_eq(&binary.owner, &application.container_handle()).then_some(binary.name)
+        })
         .ok()
         .flatten()
         .unwrap_or("app")
@@ -1374,7 +1399,9 @@ impl Drop for ScopedOutput<'_> {
 }
 
 pub fn is_global_option(argument: &OsStr) -> bool {
-    let Some(value) = argument.to_str() else { return false };
+    let Some(value) = argument.to_str() else {
+        return false;
+    };
     matches!(value, "--quiet" | "--verbose" | "--no-interaction")
         || value.strip_prefix('-').is_some_and(|flags| {
             !flags.is_empty() && flags.bytes().all(|b| matches!(b, b'q' | b'n' | b'v'))
@@ -1383,8 +1410,12 @@ pub fn is_global_option(argument: &OsStr) -> bool {
 
 // clap 的全局 Count 只保留最后一层；改为每层独立计数，保留原始参数顺序。
 fn local_verbosity(command: Syntax) -> Syntax {
-    let verbose = command.get_arguments().find(|arg| arg.get_id() == "verbose")
-        .expect("Artisan 已定义 verbose").clone().global(false);
+    let verbose = command
+        .get_arguments()
+        .find(|arg| arg.get_id() == "verbose")
+        .expect("Artisan 已定义 verbose")
+        .clone()
+        .global(false);
     fn configure(mut command: Syntax, verbose: &Arg) -> Syntax {
         let defined = command.get_arguments().any(|arg| arg.get_id() == "verbose");
         command = if defined {
@@ -1392,7 +1423,10 @@ fn local_verbosity(command: Syntax) -> Syntax {
         } else {
             command.arg(verbose.clone())
         };
-        let names: Vec<_> = command.get_subcommands().map(|child| child.get_name().to_owned()).collect();
+        let names: Vec<_> = command
+            .get_subcommands()
+            .map(|child| child.get_name().to_owned())
+            .collect();
         for name in names {
             command = command.mut_subcommand(name, |child| configure(child, verbose));
         }
@@ -1402,11 +1436,23 @@ fn local_verbosity(command: Syntax) -> Syntax {
 }
 
 pub(super) fn verbosity_count(matches: &clap::ArgMatches) -> u8 {
-    let count = matches.try_get_one::<u8>("verbose").ok().flatten().copied().unwrap_or(0);
-    count.saturating_add(matches.subcommand().map_or(0, |(_, child)| verbosity_count(child)))
+    let count = matches
+        .try_get_one::<u8>("verbose")
+        .ok()
+        .flatten()
+        .copied()
+        .unwrap_or(0);
+    count.saturating_add(
+        matches
+            .subcommand()
+            .map_or(0, |(_, child)| verbosity_count(child)),
+    )
 }
 
-fn parse_command<I, T>(syntax: &mut Syntax, tokens: I) -> clap::error::Result<(clap::ArgMatches, u8)>
+fn parse_command<I, T>(
+    syntax: &mut Syntax,
+    tokens: I,
+) -> clap::error::Result<(clap::ArgMatches, u8)>
 where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
@@ -1416,8 +1462,14 @@ where
     if verbosity > 0 && matches.get_flag("quiet") {
         use clap::error::{ContextKind, ContextValue};
         let mut error = clap::Error::new(ErrorKind::ArgumentConflict).with_cmd(syntax);
-        error.insert(ContextKind::InvalidArg, ContextValue::String("--quiet".into()));
-        error.insert(ContextKind::PriorArg, ContextValue::String("--verbose".into()));
+        error.insert(
+            ContextKind::InvalidArg,
+            ContextValue::String("--quiet".into()),
+        );
+        error.insert(
+            ContextKind::PriorArg,
+            ContextValue::String("--verbose".into()),
+        );
         return Err(error);
     }
     Ok((matches, verbosity))
@@ -1425,11 +1477,15 @@ where
 
 // 帮助与版本可能在 clap 返回匹配结果之前结束，仍需识别组合短选项。
 fn quiet_flag(argument: &OsStr) -> bool {
-    argument == "--quiet" || argument.to_str().is_some_and(|value| {
-        value.strip_prefix('-').is_some_and(|flags| {
-            flags.contains('q') && flags.bytes().all(|b| matches!(b, b'q' | b'n' | b'v' | b'h' | b'V'))
+    argument == "--quiet"
+        || argument.to_str().is_some_and(|value| {
+            value.strip_prefix('-').is_some_and(|flags| {
+                flags.contains('q')
+                    && flags
+                        .bytes()
+                        .all(|b| matches!(b, b'q' | b'n' | b'v' | b'h' | b'V'))
+            })
         })
-    })
 }
 
 fn command_position(arguments: &[OsString]) -> Option<usize> {

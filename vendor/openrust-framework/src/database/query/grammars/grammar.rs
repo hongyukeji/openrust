@@ -328,7 +328,7 @@ impl Grammar {
             Value::Integer(_) | Value::Unsigned(_) => "cast(? as bigint)",
             Value::Real(_) => "cast(? as double precision)",
             Value::Bytes(_) => "cast(? as bytea)",
-            Value::Json(_) | Value::RawJson(_) => "cast(? as jsonb)",
+            Value::Json(_) | Value::RawJson(_) | Value::InvalidJson(_) => "cast(? as jsonb)",
             Value::Null | Value::Text(_) => "?",
         }
     }
@@ -664,7 +664,9 @@ impl Grammar {
         let clause = match (self.dialect, lock) {
             (Dialect::MySql | Dialect::Postgres, QueryLock::Exclusive) => "for update",
             (Dialect::Postgres, QueryLock::Shared) => "for share",
-            (Dialect::MySql, QueryLock::Shared) if !self.is_mariadb() && *wait != LockWait::Block => {
+            (Dialect::MySql, QueryLock::Shared)
+                if !self.is_mariadb() && *wait != LockWait::Block =>
+            {
                 "for share"
             }
             (Dialect::MySql, QueryLock::Shared) => "lock in share mode",
@@ -739,8 +741,12 @@ fn compile_sql_server_hints(
     };
     let lock = match lock {
         Some((QueryLock::Exclusive, LockWait::SkipLocked)) => Some("rowlock, updlock, readpast"),
-        Some((QueryLock::Shared, LockWait::SkipLocked)) => Some("rowlock, repeatableread, readpast"),
-        Some((QueryLock::Exclusive, LockWait::NoWait)) => Some("rowlock, updlock, holdlock, nowait"),
+        Some((QueryLock::Shared, LockWait::SkipLocked)) => {
+            Some("rowlock, repeatableread, readpast")
+        }
+        Some((QueryLock::Exclusive, LockWait::NoWait)) => {
+            Some("rowlock, updlock, holdlock, nowait")
+        }
         Some((QueryLock::Shared, LockWait::NoWait)) => Some("rowlock, holdlock, nowait"),
         Some((QueryLock::Exclusive, LockWait::Block)) => Some("rowlock, updlock, holdlock"),
         Some((QueryLock::Shared, LockWait::Block)) => Some("rowlock, holdlock"),

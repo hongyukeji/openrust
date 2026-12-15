@@ -761,7 +761,7 @@ impl DeliveryStore {
                     .update(
                         [("owner".into(), claim.token.as_str().into())]
                             .into_iter()
-                            .collect(),
+                            .collect::<openrust::database::query::Record>(),
                     )
                     .await?;
                 if owned != 1 {

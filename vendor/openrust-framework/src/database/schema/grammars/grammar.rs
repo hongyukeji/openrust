@@ -37,8 +37,8 @@ impl Grammar {
             grammar: connection.grammar.clone(),
             prefix_indexes: connection.prefix_indexes,
             database: connection.get_database_name().into(),
-            postgres_schemas: Arc::clone(&connection.postgres_schemas),
-            table_options: connection.table_options.clone(),
+            postgres_schemas: Arc::clone(&connection.settings.postgres_schemas),
+            table_options: connection.settings.table_options.clone(),
             sqlite_json_types: connection.sqlite_json_types,
             mariadb_native_uuid: false,
         }

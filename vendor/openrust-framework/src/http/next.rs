@@ -24,21 +24,23 @@ impl<'a> BorrowedNext<'a> {
         before: &[Arc<dyn Middleware>],
         request: &mut Request,
     ) -> Response {
-        BorrowedNext::new(before, &Continuation(self)).run(request).await
-    }
-
-    pub async fn run(self, request: &mut Request) -> Response {
-        self.run_borrowed(request).await
+        BorrowedNext::new(before, &Continuation(self))
+            .run(request)
+            .await
     }
 
     pub(super) async fn run_borrowed(&self, request: &mut Request) -> Response {
-        let result = match self.middleware.split_first() {
-            Some((middleware, rest)) => {
-                middleware
-                    .handle(request, Self::new(rest, self.handler))
-                    .await
-            }
-            None => self.handler.handle(request).await,
+        Self::new(self.middleware, self.handler).run(request).await
+    }
+
+    pub async fn run(self, request: &mut Request) -> Response {
+        let Self {
+            middleware,
+            handler,
+        } = self;
+        let result = match middleware.split_first() {
+            Some((middleware, rest)) => middleware.handle(request, Self::new(rest, handler)).await,
+            None => handler.handle(request).await,
         };
         match result {
             Ok(mut response) => {
@@ -54,22 +56,32 @@ impl<'a> BorrowedNext<'a> {
         }
     }
 
-    pub(crate) async fn render_error(request: &mut Request, error: super::HttpError) -> Response {
-        let Some(container) = request
-            .exceptions
-            .as_ref()
-            .and_then(std::sync::Weak::upgrade)
-        else {
-            return error.bare_response();
-        };
-        use crate::contracts::container::Container as _;
-        match container.make::<dyn crate::contracts::debug::ExceptionHandler>() {
-            Ok(handler) => {
-                crate::foundation::exceptions::handle_http_error(handler.as_ref(), request, error)
+    // 中间件每层都持有此分支。只在真正出错时才分配异常处理状态。
+    pub(crate) fn render_error(
+        request: &mut Request,
+        error: super::HttpError,
+    ) -> super::HttpFuture<'_, Response> {
+        Box::pin(async move {
+            let Some(container) = request
+                .exceptions
+                .as_ref()
+                .and_then(std::sync::Weak::upgrade)
+            else {
+                return error.bare_response();
+            };
+            use crate::contracts::container::Container as _;
+            match container.make::<dyn crate::contracts::debug::ExceptionHandler>() {
+                Ok(handler) => {
+                    crate::foundation::exceptions::handle_http_error(
+                        handler.as_ref(),
+                        request,
+                        error,
+                    )
                     .await
+                }
+                Err(source) => super::HttpError::from(source).bare_response(),
             }
-            Err(source) => super::HttpError::from(source).bare_response(),
-        }
+        })
     }
 }
 

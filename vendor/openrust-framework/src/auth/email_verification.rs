@@ -6,6 +6,7 @@ use crate::{
     database::{
         Connection, Value,
         eloquent::{Attributes, Model, UpdateGuard, save_guarded_update},
+        query::Record,
     },
 };
 
@@ -71,13 +72,10 @@ pub async fn set_verification<M: Model + MustVerifyEmail>(
         query.where_not_null(verified_at_column)
     };
     let changed = query
-        .update(
-            [
-                (verified_at_column.into(), value.clone()),
-                (updated_at_column.into(), now.clone().into()),
-            ]
-            .into(),
-        )
+        .update(Record::from([
+            (verified_at_column.into(), value.clone()),
+            (updated_at_column.into(), now.clone().into()),
+        ]))
         .await?
         != 0;
     if changed {

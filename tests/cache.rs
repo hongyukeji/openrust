@@ -783,7 +783,7 @@ async fn cache_tags_facade_writes_reads_and_flushes_over_http() {
                 stream
                 .write_all(
                     format!(
-                        "{method} {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"
+                        "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
                     )
                     .as_bytes(),
                 )
@@ -2597,6 +2597,7 @@ async fn verify_flexible(root: &Sandbox) {
 
     fn request(path: &str) -> Request {
         let (parts, body) = axum::http::Request::get(path)
+            .header("Host", "localhost")
             .body(Body::empty())
             .unwrap()
             .into_parts();
@@ -2855,6 +2856,7 @@ async fn cache_helper_resolves_the_current_application_and_writes_first_entry() 
 
     async fn send(kernel: &Kernel, path: &str) -> StatusCode {
         let (parts, body) = axum::http::Request::get(path)
+            .header("Host", "localhost")
             .body(Body::empty())
             .unwrap()
             .into_parts();

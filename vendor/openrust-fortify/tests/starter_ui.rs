@@ -1466,17 +1466,14 @@ async fn stateless_factor_challenges_reject_replay_and_consume_recovery_codes_at
             .unwrap();
         db.table("users")
             .r#where("email", "=", "device@example.test")
-            .update(
-                [
-                    ("two_factor_secret".into(), secret.into()),
-                    ("two_factor_recovery_codes".into(), recovery.into()),
-                    (
-                        "two_factor_confirmed_at".into(),
-                        "2026-01-01 00:00:00".into(),
-                    ),
-                ]
-                .into(),
-            )
+            .update(openrust::database::query::Record::from([
+                ("two_factor_secret".into(), secret.into()),
+                ("two_factor_recovery_codes".into(), recovery.into()),
+                (
+                    "two_factor_confirmed_at".into(),
+                    "2026-01-01 00:00:00".into(),
+                ),
+            ]))
             .await
             .unwrap();
         let cache = app
@@ -1661,16 +1658,13 @@ async fn compiled_user_messages_preserve_overrides_and_artisan_prunes_challenges
             .unwrap();
         db.table("users")
             .r#where("email", "=", "device@example.test")
-            .update(
-                [
-                    ("two_factor_secret".into(), secret.into()),
-                    (
-                        "two_factor_confirmed_at".into(),
-                        "2026-01-01 00:00:00".into(),
-                    ),
-                ]
-                .into(),
-            )
+            .update(openrust::database::query::Record::from([
+                ("two_factor_secret".into(), secret.into()),
+                (
+                    "two_factor_confirmed_at".into(),
+                    "2026-01-01 00:00:00".into(),
+                ),
+            ]))
             .await
             .unwrap();
     })
@@ -4586,7 +4580,10 @@ async fn password_tokens_bind_primary_keys_even_when_passwordless_owners_share_o
         connection
             .table(first.get_table())
             .r#where("id", "=", 1)
-            .update([("password".into(), DbValue::Text(String::new()))].into())
+            .update(openrust::database::query::Record::from([(
+                "password".into(),
+                DbValue::Text(String::new()),
+            )]))
             .await
             .unwrap();
         first.refresh().await.unwrap();
@@ -4624,7 +4621,10 @@ async fn password_tokens_bind_primary_keys_even_when_passwordless_owners_share_o
         connection
             .table(second.get_table())
             .r#where("id", "=", 2)
-            .update([("password".into(), DbValue::Text(String::new()))].into())
+            .update(openrust::database::query::Record::from([(
+                "password".into(),
+                DbValue::Text(String::new()),
+            )]))
             .await
             .unwrap();
         second.refresh().await.unwrap();

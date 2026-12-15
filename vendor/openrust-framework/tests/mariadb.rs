@@ -85,7 +85,7 @@ async fn schema_and_query_over_mariadb() {
                     ),
                 ]
                 .into_iter()
-                .collect()
+                .collect::<openrust::database::query::Record>()
             )
             .await
             .unwrap(),

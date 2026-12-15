@@ -34,6 +34,8 @@ pub use subqueries::{IntoDerivedSource, Source, sub};
 use subqueries::{Join, SourceKind};
 pub(super) use subqueries::{SubqueryPredicate, Subselect};
 
+type ScalarSnapshot = (Builder<'static>, Option<(Transaction, Option<Arc<str>>)>);
+
 enum Executor<'connection> {
     Connection(Connection),
     Transaction(&'connection mut Transaction, Option<Arc<str>>),
@@ -990,7 +992,9 @@ impl Column {
                     if *function == "avg" {
                         sql.push_str(match connection.driver() {
                             crate::database::Driver::Postgres => " as double precision)",
-                            crate::database::Driver::MySql | crate::database::Driver::MariaDb => " as double)",
+                            crate::database::Driver::MySql | crate::database::Driver::MariaDb => {
+                                " as double)"
+                            }
                             crate::database::Driver::SqlServer => " as float)",
                             crate::database::Driver::Sqlite => " as real)",
                         });
@@ -2143,7 +2147,11 @@ impl<'connection> Builder<'connection> {
             let text = if grammar.is_postgres() {
                 parameters.prepare_postgres(&text)?.sql.into_owned()
             } else if grammar.is_sql_server() {
-                parameters.prepare(&text, false)?.sql_server().sql.into_owned()
+                parameters
+                    .prepare(&text, false)?
+                    .sql_server()
+                    .sql
+                    .into_owned()
             } else {
                 text
             };
@@ -2342,7 +2350,9 @@ impl<'connection> Builder<'connection> {
     #[track_caller]
     fn into_read_query(mut self, transaction: Option<&Transaction>) -> Query<'connection> {
         use crate::database::typed_query::{Source, TransactionHandle};
-        let Some(tx) = transaction else { return self.into_query() };
+        let Some(tx) = transaction else {
+            return self.into_query();
+        };
         // 捕获当前事务层级；即使延迟执行也不能改从连接池读取。
         let (sql, bindings) = match self.prepare_execution().and_then(|()| self.compile(None)) {
             Ok(compiled) => compiled,
@@ -2748,14 +2758,16 @@ impl<'connection> Builder<'connection> {
                     }
                     Value::Json(value) => write!(result, "{value}").expect("写入字符串"),
                     Value::RawJson(value) => result.push_str(value.0.get()),
-                    Value::InvalidJson(_) => return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
+                    Value::InvalidJson(_) => {
+                        return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败"));
+                    }
                 }
             }
             Ok(result)
         })
     }
 
-    fn scalar_snapshot(&self) -> DatabaseResult<(Builder<'static>, Option<(Transaction, Option<Arc<str>>)>)> {
+    fn scalar_snapshot(&self) -> DatabaseResult<ScalarSnapshot> {
         match &self.executor {
             Executor::Transaction(transaction, name) => Ok((
                 self.snapshot(),
@@ -2868,15 +2880,14 @@ impl<'connection> Builder<'connection> {
         if !derived {
             self = self.select([Expression::new("1 as aggregate_row")]);
         }
-        if self.columns.is_empty() && self.unions.is_empty() && self.group_limit.is_none() {
-            if grouped || !distinct {
-                self.select_implicit_group_projection();
-            }
-        }
-        if self.grammar()?.is_mysql()
+        if self.columns.is_empty()
             && self.unions.is_empty()
             && self.group_limit.is_none()
+            && (grouped || !distinct)
         {
+            self.select_implicit_group_projection();
+        }
+        if self.grammar()?.is_mysql() && self.unions.is_empty() && self.group_limit.is_none() {
             self.normalize_mysql_count_projection().await?;
         }
         let (inner, bindings) = self.compile_select(None, None)?;

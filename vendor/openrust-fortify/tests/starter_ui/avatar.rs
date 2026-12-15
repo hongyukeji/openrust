@@ -603,12 +603,18 @@ async fn avatar_storage_write_failure_keeps_account_and_tracks_any_staged_cleanu
             .connection(None)
             .unwrap();
         db.table("user_resource_cleanups")
-            .update([("created_at".into(), 0.into())].into())
+            .update(openrust::database::query::Record::from([(
+                "created_at".into(),
+                0.into(),
+            )]))
             .await
             .unwrap();
         db.table("jobs")
             .r#where("queue", "=", "user-resources")
-            .update([("available_at".into(), 0.into())].into())
+            .update(openrust::database::query::Record::from([(
+                "available_at".into(),
+                0.into(),
+            )]))
             .await
             .unwrap();
         assert_eq!(resource_cleanup::worker().await, 0);

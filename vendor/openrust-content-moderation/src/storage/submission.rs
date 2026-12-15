@@ -181,7 +181,7 @@ impl ModerationStore {
                                     ("state".into(), next.state.as_str().into()),
                                 ]
                                 .into_iter()
-                                .collect(),
+                                .collect::<openrust::database::query::Record>(),
                             )
                             .await?;
                         if known_task && (affected == 0 || review.deadline_at <= now) {
@@ -224,23 +224,19 @@ impl ModerationStore {
                             .r#where("id", "=", next.check_id.as_str())
                             .r#where("review_id", "=", next.id.as_str())
                             .r#where("submission", "=", review.submission.as_str())
-                            .update(
-                                [
-                                    ("submission".into(), next.submission.as_str().into()),
-                                    (
-                                        "submit_lease_until".into(),
-                                        next.submit_lease_until.map_or(Value::Null, Value::from),
-                                    ),
-                                    ("remote_task_id".into(), remote_id),
-                                    ("submit_failure".into(), failure),
-                                    ("assessment".into(), report),
-                                    ("query_failure".into(), query_failure),
-                                    ("available_at".into(), next.available_at.into()),
-                                    ("dispatch_lease_until".into(), Value::Null),
-                                ]
-                                .into_iter()
-                                .collect(),
-                            )
+                            .update(openrust::database::query::Record::from([
+                                ("submission".into(), next.submission.as_str().into()),
+                                (
+                                    "submit_lease_until".into(),
+                                    next.submit_lease_until.map_or(Value::Null, Value::from),
+                                ),
+                                ("remote_task_id".into(), remote_id),
+                                ("submit_failure".into(), failure),
+                                ("assessment".into(), report),
+                                ("query_failure".into(), query_failure),
+                                ("available_at".into(), next.available_at.into()),
+                                ("dispatch_lease_until".into(), Value::Null),
+                            ]))
                             .await?;
                         if changed_check != 1 {
                             return Err(DatabaseError::InvalidQuery("送审检查状态与父审核不一致"));

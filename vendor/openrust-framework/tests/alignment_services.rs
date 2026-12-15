@@ -541,14 +541,20 @@ impl openrust::contracts::events::Listener for CountListener {
 fn redis_connectors_resolve_dependencies_and_discard_superseded_results() {
     use openrust::redis::{RedisError, RedisManager, connections::Connection};
 
-    let config = openrust::config::Repository::new([("database".into(), json!({
-        "redis": {
-            "client": "audit",
-            "first": {"dependency": "second"},
-            "second": {"dependency": "first"},
-            "replaced": {"replace": true}
-        }
-    }))].into());
+    let config = openrust::config::Repository::new(
+        [(
+            "database".into(),
+            json!({
+                "redis": {
+                    "client": "audit",
+                    "first": {"dependency": "second"},
+                    "second": {"dependency": "first"},
+                    "replaced": {"replace": true}
+                }
+            }),
+        )]
+        .into(),
+    );
     let manager = Arc::new(RedisManager::from_repository(Arc::new(config)));
     let weak = Arc::downgrade(&manager);
     manager.extend("audit", move |config, _| {
@@ -565,10 +571,18 @@ fn redis_connectors_resolve_dependencies_and_discard_superseded_results() {
         Ok(Connection::new(
             redis::Client::open("redis://localhost").unwrap(),
             Default::default(),
-            if config["replace"] == true { "old:" } else { "new:" }.into(),
+            if config["replace"] == true {
+                "old:"
+            } else {
+                "new:"
+            }
+            .into(),
         ))
     });
-    assert!(matches!(manager.connection("first"), Err(RedisError::InvalidConfiguration)));
+    assert!(matches!(
+        manager.connection("first"),
+        Err(RedisError::InvalidConfiguration)
+    ));
     manager.add_connection(
         "second",
         openrust::config::redis::ConnectionConfig::new("redis://localhost"),
@@ -578,7 +592,10 @@ fn redis_connectors_resolve_dependencies_and_discard_superseded_results() {
     let new = manager.raw_connection(Some("replaced")).unwrap();
     assert_eq!(old.key("key"), "old:key");
     assert_eq!(new.key("key"), "new:key");
-    assert!(Arc::ptr_eq(&new, &manager.raw_connection(Some("replaced")).unwrap()));
+    assert!(Arc::ptr_eq(
+        &new,
+        &manager.raw_connection(Some("replaced")).unwrap()
+    ));
 }
 
 #[test]
@@ -588,17 +605,25 @@ fn redis_typed_names_are_independent_of_repository_fields() {
         redis::{RedisError, RedisManager},
     };
 
-    let mut settings = Redis::default();
-    settings.default = "options".into();
+    let mut settings = Redis {
+        default: "options".into(),
+        ..Default::default()
+    };
     for name in ["options", "client", "clusters"] {
         settings.add_connection(name, ConnectionConfig::new("redis://127.0.0.1:6379"));
     }
     assert!(settings.clone().into_value().is_err());
     settings.add_connection("invalid", ConnectionConfig::new(""));
-    settings.add_connection("invalid-seeds", ConnectionConfig::cluster(["redis://localhost", " "]));
+    settings.add_connection(
+        "invalid-seeds",
+        ConnectionConfig::cluster(["redis://localhost", " "]),
+    );
     let manager = RedisManager::new(&settings);
     for name in ["invalid", "invalid-seeds"] {
-        assert!(matches!(manager.connection(name), Err(RedisError::InvalidConfiguration)));
+        assert!(matches!(
+            manager.connection(name),
+            Err(RedisError::InvalidConfiguration)
+        ));
     }
     assert_eq!(manager.default_connection().unwrap().name(), "options");
     for name in ["client", "clusters"] {

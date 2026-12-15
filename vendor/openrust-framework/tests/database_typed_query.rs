@@ -473,7 +473,7 @@ async fn postgres_sqlx_bindings_preserve_specialized_types_through_cache_and_cur
             "INSERT INTO binding_probe VALUES ($1, $2, $3) RETURNING span, bounds, numbers",
         )
         .bind(interval)
-        .bind(range.clone())
+        .bind(range)
         .bind(numbers.as_slice())
         .insert_returning()
         .await?

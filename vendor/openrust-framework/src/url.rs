@@ -8,7 +8,7 @@ pub use crate::routing::signed::InvalidSignature;
 
 use crate::{
     contracts::routing::UrlRoutable,
-    routing::{HandlerId, RouteHandler, UrlError, UrlResult, UrlValue},
+    routing::{HandlerId, RouteHandler, UrlResult, UrlValue},
     support::facades::Url,
 };
 
@@ -291,7 +291,9 @@ pub struct Params<'a>(pub(crate) Vec<__private::Param<'a>>);
 
 impl std::fmt::Debug for Params<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Params").field("len", &self.0.len()).finish()
+        f.debug_struct("Params")
+            .field("len", &self.0.len())
+            .finish()
     }
 }
 
@@ -419,11 +421,17 @@ pub mod __private {
     }
 
     pub fn positional<'a, T: RouteParam + 'a>(value: T) -> Param<'a> {
-        Param { name: None, value: Box::new(value) }
+        Param {
+            name: None,
+            value: Box::new(value),
+        }
     }
 
     pub fn named<'a, T: RouteParam + 'a>(key: &str, value: T) -> Param<'a> {
-        Param { name: Some(key.to_owned()), value: Box::new(value) }
+        Param {
+            name: Some(key.to_owned()),
+            value: Box::new(value),
+        }
     }
 
     pub fn params(parameters: Vec<Param<'_>>) -> Params<'_> {

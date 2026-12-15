@@ -134,7 +134,7 @@ impl QuotaReservation {
             .r#where("id", "=", self.id.as_str())
             .r#where("charged_tokens", "<=", self.limit - self.amount)
             .r#where("overrun", "=", false)
-            .increment("charged_tokens", self.amount, Record::new())
+            .increment("charged_tokens", self.amount)
             .await?;
         Ok(updated == 1)
     }
@@ -190,7 +190,7 @@ pub(crate) async fn release_reservation(
         .table(TABLE)
         .r#where("id", "=", id)
         .r#where("charged_tokens", ">=", amount)
-        .decrement("charged_tokens", amount, Record::new())
+        .decrement("charged_tokens", amount)
         .await?;
     if changed != 1 {
         return Err(DatabaseError::InvalidQuery("AI 网关输出配额结算失败"));

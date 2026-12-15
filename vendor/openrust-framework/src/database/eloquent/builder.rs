@@ -99,10 +99,12 @@ fn bind_model_keys(
     keys: impl IntoIterator<Item: TryInto<Value, Error: Into<DatabaseError>>>,
 ) -> DatabaseResult<Vec<Value>> {
     keys.into_iter()
-        .map(|key| match key.try_into().map_err(Into::<DatabaseError>::into)? {
-            Value::InvalidJson(_) => Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
-            value => Ok(value),
-        })
+        .map(
+            |key| match key.try_into().map_err(Into::<DatabaseError>::into)? {
+                Value::InvalidJson(_) => Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
+                value => Ok(value),
+            },
+        )
         .collect()
 }
 
@@ -1350,9 +1352,15 @@ impl<'connection, M: Model, Mode: 'static> Builder<'connection, M, Mode> {
                 if integer { value } else { string_key(value) },
             ),
             Key::Many(values) if integer_list => {
-                let Some(values) = values.into_iter().map(integer_key).collect::<Option<Vec<_>>>() else {
+                let Some(values) = values
+                    .into_iter()
+                    .map(integer_key)
+                    .collect::<Option<Vec<_>>>()
+                else {
                     let mut group = group;
-                    group.deferred_raw(false, |_| Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")));
+                    group.deferred_raw(false, |_| {
+                        Err(DatabaseError::InvalidQuery("JSON 参数序列化失败"))
+                    });
                     return group;
                 };
                 if not {
@@ -2637,7 +2645,10 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
     }
 
     fn aggregate_base(&self) -> DatabaseResult<query::Builder<'static>> {
-        let scoped = self.snapshot_connection_query()?.apply_default_counts()?.apply_scopes()?;
+        let scoped = self
+            .snapshot_connection_query()?
+            .apply_default_counts()?
+            .apply_scopes()?;
         let table = scoped.table_name().to_owned();
         Ok(scoped.get_query().include_distinct_model(&table))
     }
@@ -5903,38 +5914,44 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
         let keys: Vec<query::Column> = unique_by.into_iter().map(Into::into).collect();
         let mut updates = updates.into_updates();
         let snapshot = self.snapshot_connection_query();
-        Box::pin(with_query_caller(std::panic::Location::caller(), async move {
-            let query = snapshot?;
-            let metadata = M::metadata();
-            let model = query.make_with_attributes(Attributes::new())?;
-            if model.uses_unique_ids_for_instance() {
-                for &column in model.unique_ids_for_instance() {
+        Box::pin(with_query_caller(
+            std::panic::Location::caller(),
+            async move {
+                let query = snapshot?;
+                let metadata = M::metadata();
+                let model = query.make_with_attributes(Attributes::new())?;
+                if model.uses_unique_ids_for_instance() {
+                    for &column in model.unique_ids_for_instance() {
+                        for row in &mut rows {
+                            if row.get(column).is_none() {
+                                let id = model.new_unique_id()?.map_or(Value::Null, Value::Text);
+                                *row = mem::take(row).set(column, id);
+                            }
+                        }
+                    }
+                }
+                let (base, connection) = query.scoped()?;
+                if metadata.created_at.is_some() || metadata.updated_at.is_some() {
+                    let now = timestamp(&connection, metadata.date_format)?;
                     for row in &mut rows {
-                        if row.get(column).is_none() {
-                            let id = model.new_unique_id()?.map_or(Value::Null, Value::Text);
-                            *row = mem::take(row).set(column, id);
+                        for column in [metadata.created_at, metadata.updated_at]
+                            .into_iter()
+                            .flatten()
+                        {
+                            if row.get(column).is_none() {
+                                *row = mem::take(row).set(column, now.clone());
+                            }
                         }
                     }
-                }
-            }
-            let (base, connection) = query.scoped()?;
-            if metadata.created_at.is_some() || metadata.updated_at.is_some() {
-                let now = timestamp(&connection, metadata.date_format)?;
-                for row in &mut rows {
-                    for column in [metadata.created_at, metadata.updated_at].into_iter().flatten() {
-                        if row.get(column).is_none() {
-                            *row = mem::take(row).set(column, now.clone());
-                        }
+                    if let Some(column) = metadata.updated_at
+                        && updates.get(column).is_none()
+                    {
+                        updates = updates.set(column, query::excluded(column));
                     }
                 }
-                if let Some(column) = metadata.updated_at
-                    && updates.get(column).is_none()
-                {
-                    updates = updates.set(column, query::excluded(column));
-                }
-            }
-            base.upsert(rows, keys, updates).await
-        }))
+                base.upsert(rows, keys, updates).await
+            },
+        ))
     }
 
     /// 以属性映射写入，省略更新列时使用首行的字段。
@@ -6008,7 +6025,7 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
                 columns
             };
             let time = timestamp(&self.source_connection()?, metadata.date_format)?;
-            let attributes = columns
+            let attributes: Attributes = columns
                 .iter()
                 .map(|&column| (column.into(), time.clone()))
                 .collect();

@@ -34,7 +34,7 @@ pub mod __placeholder {
     }
     impl<T: crate::contracts::routing::UrlRoutable> ModelRoutePart for &&Part<'_, T> {
         fn part(&self) -> String {
-            crate::url::RouteParam::to_route_param(&self.0)
+            crate::url::RouteParam::to_route_param(&crate::url::model(self.0))
         }
     }
     pub trait RoutePart {
@@ -335,7 +335,11 @@ pub struct Message {
 
 impl Message {
     #[doc(hidden)]
-    pub fn new(name: String, channels: Vec<String>, payload: impl serde::Serialize) -> Result<Self> {
+    pub fn new(
+        name: String,
+        channels: Vec<String>,
+        payload: impl serde::Serialize,
+    ) -> Result<Self> {
         validate_name(&name)?;
         let payload = serde_json::to_value(payload)?;
         if !payload.is_object() {

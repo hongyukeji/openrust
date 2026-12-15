@@ -16,12 +16,19 @@ use crate::{
 };
 
 use super::{
-    Batch, Error, Middleware, Next, RequestBuilder, Pool, Response, Result, transport::Incoming,
+    Batch, Error, Middleware, Next, Pool, RequestBuilder, Response, Result, transport::Incoming,
 };
 
 pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub(super) const TIMEOUT: Duration = Duration::from_secs(30);
 pub(super) const BODY_LIMIT: usize = usize::MAX;
+
+pub(super) struct Attempt<'a> {
+    pub remaining: Duration,
+    pub distinguish_connection_setup_failure: bool,
+    pub span: &'a tracing::Span,
+    pub faked: &'a mut bool,
+}
 
 type Stub = dyn Fn(&reqwest::Request) -> Option<Result<Response>> + Send + Sync;
 
@@ -254,7 +261,10 @@ pub(super) fn build_client_with_socket(
     builder.build().map_err(|_| Error::Configuration)
 }
 
-pub(super) fn client_builder(connect_timeout: Duration, verify_tls: bool) -> reqwest::ClientBuilder {
+pub(super) fn client_builder(
+    connect_timeout: Duration,
+    verify_tls: bool,
+) -> reqwest::ClientBuilder {
     crate::tls::install_crypto_provider();
     reqwest::Client::builder()
         .connect_timeout(connect_timeout)
@@ -555,21 +565,30 @@ impl Factory {
         &self,
         client: impl FnOnce() -> Result<reqwest::Client>,
         mut request: reqwest::Request,
-        remaining: Duration,
-        distinguish_connection_setup_failure: bool,
-        span: &tracing::Span,
-        faked: &mut bool,
+        attempt: Attempt<'_>,
         transport: &super::transport::Transport<'_>,
         finish: impl FnOnce(Incoming) -> F,
     ) -> Result<(Response, bool)> {
+        let Attempt {
+            remaining,
+            distinguish_connection_setup_failure,
+            span,
+            faked,
+        } = attempt;
         let recording = self.fakes.active().map(|fake| {
             let mut headers = request.headers().clone();
             let body = transport.sent_body.clone().unwrap_or_else(|| {
-                let bytes = request.body().and_then(reqwest::Body::as_bytes).unwrap_or_default();
+                let bytes = request
+                    .body()
+                    .and_then(reqwest::Body::as_bytes)
+                    .unwrap_or_default();
                 super::request::SentBody::Bytes(axum::body::Bytes::copy_from_slice(bytes))
             });
             if matches!(body, super::request::SentBody::Multipart { .. }) {
-                headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("multipart/form-data"));
+                headers.insert(
+                    http::header::CONTENT_TYPE,
+                    http::HeaderValue::from_static("multipart/form-data"),
+                );
             }
             let sent = super::Request {
                 method: request.method().clone(),
@@ -590,73 +609,77 @@ impl Factory {
             stubs.iter().find_map(|callback| callback(&request))
         };
         *faked = stub.is_some();
-        let outcome = async { match stub {
-            Some(result) => tokio::time::timeout(remaining, finish(Incoming::Fake(result?)))
-                .await
-                .unwrap_or(Err(Error::Timeout))
-                .map(|response| (response, false)),
-            None if !self.is_allowed_request_url(request.url().as_str()) => {
-                Err(Error::StrayRequest)
-            }
-            None => {
-                let client = client()?;
-                use crate::foundation::observability::{self, Operation, Outcome};
-                let owner = self.events.as_ref().and_then(|events| events.owner());
-                let method = request.method().clone();
-                let origin = request.url().origin();
-                let mut observation =
-                    owner
-                        .as_ref()
-                        .map_or_else(observability::Execution::default, |owner| {
-                            observability::begin(
-                                owner,
-                                Operation::HttpClient {
-                                    method: &method,
-                                    origin: &origin,
-                                    headers: request.headers_mut(),
-                                },
-                            )
-                        });
-                let transfer = tokio::time::timeout(remaining, async move {
-                    let response = client.execute(request).await.map_err(|error| {
-                        #[cfg(feature = "opentelemetry")]
-                        crate::foundation::observability::failure::transport(span, &error);
-                        let kind = if error.is_timeout() {
-                            "timeout"
-                        } else if error.is_connect() {
-                            "connection"
-                        } else {
-                            "transport"
-                        };
-                        let error = if distinguish_connection_setup_failure && error.is_connect() {
-                            Error::ConnectionNotEstablished
-                        } else {
-                            super::transport_error(error)
-                        };
-                        (error, kind)
-                    })?;
-                    finish(Incoming::Network(response)).await.map_err(|error| {
-                        let kind = super::response::transfer_error_category(&error);
-                        (error, kind)
-                    })
-                });
-                match observation
-                    .scope(transfer)
+        let outcome = async {
+            match stub {
+                Some(result) => tokio::time::timeout(remaining, finish(Incoming::Fake(result?)))
                     .await
-                    .unwrap_or(Err((Error::Timeout, "timeout")))
-                {
-                    Ok(response) => {
-                        response.observe_stream(span, &mut observation);
-                        observation.finish(Outcome::HttpClient(Ok(response.status())));
-                        Ok((response, true))
-                    }
-                    Err((error, category)) => {
-                        observation.finish(Outcome::HttpClient(Err(category)));
-                        Err(error)
+                    .unwrap_or(Err(Error::Timeout))
+                    .map(|response| (response, false)),
+                None if !self.is_allowed_request_url(request.url().as_str()) => {
+                    Err(Error::StrayRequest)
+                }
+                None => {
+                    let client = client()?;
+                    use crate::foundation::observability::{self, Operation, Outcome};
+                    let owner = self.events.as_ref().and_then(|events| events.owner());
+                    let method = request.method().clone();
+                    let origin = request.url().origin();
+                    let mut observation =
+                        owner
+                            .as_ref()
+                            .map_or_else(observability::Execution::default, |owner| {
+                                observability::begin(
+                                    owner,
+                                    Operation::HttpClient {
+                                        method: &method,
+                                        origin: &origin,
+                                        headers: request.headers_mut(),
+                                    },
+                                )
+                            });
+                    let transfer = tokio::time::timeout(remaining, async move {
+                        let response = client.execute(request).await.map_err(|error| {
+                            #[cfg(feature = "opentelemetry")]
+                            crate::foundation::observability::failure::transport(span, &error);
+                            let kind = if error.is_timeout() {
+                                "timeout"
+                            } else if error.is_connect() {
+                                "connection"
+                            } else {
+                                "transport"
+                            };
+                            let error =
+                                if distinguish_connection_setup_failure && error.is_connect() {
+                                    Error::ConnectionNotEstablished
+                                } else {
+                                    super::transport_error(error)
+                                };
+                            (error, kind)
+                        })?;
+                        finish(Incoming::Network(response)).await.map_err(|error| {
+                            let kind = super::response::transfer_error_category(&error);
+                            (error, kind)
+                        })
+                    });
+                    match observation
+                        .scope(transfer)
+                        .await
+                        .unwrap_or(Err((Error::Timeout, "timeout")))
+                    {
+                        Ok(response) => {
+                            response.observe_stream(span, &mut observation);
+                            observation.finish(Outcome::HttpClient(Ok(response.status())));
+                            Ok((response, true))
+                        }
+                        Err((error, category)) => {
+                            observation.finish(Outcome::HttpClient(Err(category)));
+                            Err(error)
+                        }
                     }
                 }
             }
-        }}.await;
+        }
+        .await;
         if let Some((fake, mut sent)) = recording {
             transport.redact_request(&mut sent.url, &mut sent.headers);
             if transport.redact_payload {

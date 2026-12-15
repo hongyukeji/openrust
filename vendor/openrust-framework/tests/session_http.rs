@@ -516,7 +516,10 @@ async fn verify(driver: &'static str) {
     if let Some(db) = database {
         db.table("sessions")
             .r#where("id", "=", renewed["id"].as_str().unwrap())
-            .update([("last_activity".into(), 1_i64.into())].into())
+            .update(openrust::database::query::Record::from([(
+                "last_activity".into(),
+                1_i64.into(),
+            )]))
             .await
             .unwrap();
         let expired_response = send(address, "read", invalidated_cookie).await;
@@ -585,11 +588,14 @@ async fn start_local_driver(
     fn config(driver: &str) -> std::collections::BTreeMap<String, Value> {
         let cookie = driver.starts_with("cookie");
         [
-            ("app".into(), json!({
-                "key": "a".repeat(32), "locale": "en",
-                "env": if driver == "cookie-clear" { "testing" } else { "production" },
-                "debug": driver == "cookie-debug"
-            })),
+            (
+                "app".into(),
+                json!({
+                    "key": "a".repeat(32), "locale": "en",
+                    "env": if driver == "cookie-clear" { "testing" } else { "production" },
+                    "debug": driver == "cookie-debug"
+                }),
+            ),
             (
                 "session".into(),
                 json!({
@@ -666,10 +672,9 @@ async fn cookie_sessions_round_trip_and_rotate_across_applications() {
     }
 
     let encrypter = Encrypter::new([b'a'; 32], Cipher::Aes256Cbc).unwrap();
-    let ciphertext =
-        percent_encoding::percent_decode_str(jar.split_once('=').unwrap().1)
-            .decode_utf8()
-            .unwrap();
+    let ciphertext = percent_encoding::percent_decode_str(jar.split_once('=').unwrap().1)
+        .decode_utf8()
+        .unwrap();
     let decoded = encrypter.decrypt_string(&ciphertext).unwrap();
     let mut envelope: Value = serde_json::from_slice(
         CookieValuePrefix::validate("probe_session", &decoded, encrypter.get_all_keys()).unwrap(),
@@ -718,7 +723,10 @@ async fn unreadable_encrypted_session_keeps_only_the_existing_id() {
     for damaged in [b"invalid ciphertext".as_slice(), &[0xff, 0xfe]] {
         let seed = send(address, "seed", "").await;
         let (cookie, original) = read(&seed);
-        let file = root.path().join("sessions").join(original["id"].as_str().unwrap());
+        let file = root
+            .path()
+            .join("sessions")
+            .join(original["id"].as_str().unwrap());
         std::fs::write(&file, damaged).unwrap();
         let response = send(address, "read", cookie).await;
         let (_, recovered) = read(&response);
@@ -726,7 +734,9 @@ async fn unreadable_encrypted_session_keeps_only_the_existing_id() {
         assert_ne!(recovered["token"], original["token"]);
         assert!(recovered["name"].is_null());
         assert!(recovered["message"].is_null());
-        assert!(Encrypter::appears_encrypted(&std::fs::read_to_string(file).unwrap()));
+        assert!(Encrypter::appears_encrypted(
+            &std::fs::read_to_string(file).unwrap()
+        ));
     }
     server.abort();
     server.await.unwrap_err();

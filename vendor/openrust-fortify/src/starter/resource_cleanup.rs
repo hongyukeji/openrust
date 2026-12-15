@@ -335,13 +335,10 @@ impl ResourceCleanup {
             .r#where("kind", "=", "avatar-upload")
             .r#where("status", "=", "pending")
             .r#where("created_at", ">", cutoff)
-            .update(
-                [
-                    ("status".into(), "completed".into()),
-                    ("updated_at".into(), now()?.into()),
-                ]
-                .into(),
-            )
+            .update(openrust::database::query::Record::from([
+                ("status".into(), "completed".into()),
+                ("updated_at".into(), now()?.into()),
+            ]))
             .await?;
         if changed != 1 {
             return Err(AuthError::Configuration(
@@ -364,13 +361,10 @@ impl ResourceCleanup {
             .r#where("owner_hash", "=", reservation.owner_hash.clone())
             .r#where("kind", "=", "avatar-upload")
             .r#where("status", "=", "pending")
-            .update(
-                [
-                    ("status".into(), "processing".into()),
-                    ("updated_at".into(), now()?.into()),
-                ]
-                .into(),
-            )
+            .update(openrust::database::query::Record::from([
+                ("status".into(), "processing".into()),
+                ("updated_at".into(), now()?.into()),
+            ]))
             .await?;
         let payload = Payload::new(
             JOB,
@@ -516,13 +510,10 @@ impl ResourceCleanup {
                     .r#where("id", "=", job.operation.clone())
                     .r#where("scope", "=", job.scope.clone())
                     .r#where("status", "=", "pending")
-                    .update(
-                        [
-                            ("status".into(), "processing".into()),
-                            ("updated_at".into(), current.into()),
-                        ]
-                        .into(),
-                    )
+                    .update(openrust::database::query::Record::from([
+                        ("status".into(), "processing".into()),
+                        ("updated_at".into(), current.into()),
+                    ]))
                     .await?;
                 if claimed == 0 {
                     let latest = connection
@@ -569,13 +560,10 @@ impl ResourceCleanup {
             .table(TABLE)
             .use_write_pdo()
             .r#where("id", "=", job.operation)
-            .update(
-                [
-                    ("status".into(), "completed".into()),
-                    ("updated_at".into(), now()?.into()),
-                ]
-                .into(),
-            )
+            .update(openrust::database::query::Record::from([
+                ("status".into(), "completed".into()),
+                ("updated_at".into(), now()?.into()),
+            ]))
             .await?;
         Ok(None)
     }
@@ -591,13 +579,10 @@ impl ResourceCleanup {
             .r#where("id", "=", job.operation)
             .r#where("scope", "=", job.scope)
             .r#where("status", "!=", "completed")
-            .update(
-                [
-                    ("status".into(), "failed".into()),
-                    ("updated_at".into(), now()?.into()),
-                ]
-                .into(),
-            )
+            .update(openrust::database::query::Record::from([
+                ("status".into(), "failed".into()),
+                ("updated_at".into(), now()?.into()),
+            ]))
             .await?;
         Ok(())
     }

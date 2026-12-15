@@ -1858,22 +1858,41 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .set("id", 4_i64)
         .set("created_on", 40_i64)
         .set("updated_on", "incoming");
-    batch.upsert_values(row.clone(), ["id"], ["updated_on"]).await.unwrap();
-    batch.upsert_values(
-        row.clone().set("created_on", 50_i64).set("updated_on", "copied"),
-        ["id"],
-        query::Values::new(),
-    ).await.unwrap();
+    batch
+        .upsert_values(row.clone(), ["id"], ["updated_on"])
+        .await
+        .unwrap();
+    batch
+        .upsert_values(
+            row.clone()
+                .set("created_on", 50_i64)
+                .set("updated_on", "copied"),
+            ["id"],
+            query::Values::new(),
+        )
+        .await
+        .unwrap();
     assert_eq!(
         db.scalar("select count(*) from parity_time_items where id = 4 and created_on = 40 and updated_on = 'copied'", &[]).await.unwrap(),
         1.into()
     );
-    batch.upsert_values(row, ["id"], query::Values::new().set("updated_on", "explicit")).await.unwrap();
+    batch
+        .upsert_values(
+            row,
+            ["id"],
+            query::Values::new().set("updated_on", "explicit"),
+        )
+        .await
+        .unwrap();
     assert_eq!(
-        db.scalar("select updated_on from parity_time_items where id = 4", &[]).await.unwrap(),
+        db.scalar("select updated_on from parity_time_items where id = 4", &[])
+            .await
+            .unwrap(),
         "explicit".into()
     );
-    db.statement("delete from parity_time_items where id = 4", &[]).await.unwrap();
+    db.statement("delete from parity_time_items where id = 4", &[])
+        .await
+        .unwrap();
     assert_eq!(q().touch(&[]).await.unwrap(), None);
     let mut default_touch = timed();
     default_touch.where_key(1);
@@ -2060,7 +2079,10 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     db.table("parity_time_items")
         .r#where("id", "=", 2)
-        .update([("updated_on".into(), "before deletion".into())].into())
+        .update(openrust::database::query::Record::from([(
+            "updated_on".into(),
+            "before deletion".into(),
+        )]))
         .await
         .unwrap();
     assert_eq!(joined_update().delete().await.unwrap(), 1);

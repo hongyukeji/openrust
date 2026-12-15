@@ -485,7 +485,7 @@ pub async fn assert_subscription_selection(
         .update(
             [("payload".into(), "invalid-json".into())]
                 .into_iter()
-                .collect(),
+                .collect::<openrust::database::query::Record>(),
         )
         .await
         .unwrap();

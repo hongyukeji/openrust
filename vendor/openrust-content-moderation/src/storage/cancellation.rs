@@ -130,7 +130,7 @@ impl ModerationStore {
                             .update(
                                 [("provider_cancellation".into(), status.as_str().into())]
                                     .into_iter()
-                                    .collect(),
+                                    .collect::<openrust::database::query::Record>(),
                             )
                             .await?;
                         if saved == 1 && status == ProviderCancellation::Acknowledged {
@@ -175,7 +175,7 @@ async fn freeze_check(
                 ("version".into(), version.into()),
             ]
             .into_iter()
-            .collect(),
+            .collect::<openrust::database::query::Record>(),
         )
         .await?;
     if changed == 0 {
@@ -191,17 +191,13 @@ async fn freeze_check(
         _ => check.where_null("remote_task_id"),
     };
     let saved = check
-        .update(
-            [
-                ("provider_cancellation".into(), status),
-                ("query_lease_until".into(), Value::Null),
-                ("provider_retry_at".into(), Value::Null),
-                ("submit_lease_until".into(), Value::Null),
-                ("dispatch_lease_until".into(), Value::Null),
-            ]
-            .into_iter()
-            .collect(),
-        )
+        .update(openrust::database::query::Record::from([
+            ("provider_cancellation".into(), status),
+            ("query_lease_until".into(), Value::Null),
+            ("provider_retry_at".into(), Value::Null),
+            ("submit_lease_until".into(), Value::Null),
+            ("dispatch_lease_until".into(), Value::Null),
+        ]))
         .await?;
     // 已过期的无租约检查可能没有额外字段可更新。
     if saved > 1 || (saved == 0 && state == ReviewState::Cancelled) {

@@ -27,7 +27,10 @@ async fn handle_success(
                 tx.table("orders")
                     .r#where("number", "=", notice.out_trade_no())
                     .r#where("status", "=", "pending")
-                    .update([("status".into(), "paid".into())].into_iter().collect())
+                    .update(openrust::database::query::Record::from([(
+                        "status".into(),
+                        "paid".into(),
+                    )]))
                     .await?;
                 Ok(())
             })

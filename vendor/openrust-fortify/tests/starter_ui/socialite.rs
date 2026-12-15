@@ -610,17 +610,14 @@ async fn socialite_binding_requires_explicit_confirmation_and_unlink_invalidates
             .unwrap();
         db.table("users")
             .r#where("email", "=", "device@example.test")
-            .update(
-                [
-                    ("two_factor_secret".into(), secret.into()),
-                    ("two_factor_recovery_codes".into(), recovery.into()),
-                    (
-                        "two_factor_confirmed_at".into(),
-                        "2026-01-01 00:00:00".into(),
-                    ),
-                ]
-                .into(),
-            )
+            .update(openrust::database::query::Record::from([
+                ("two_factor_secret".into(), secret.into()),
+                ("two_factor_recovery_codes".into(), recovery.into()),
+                (
+                    "two_factor_confirmed_at".into(),
+                    "2026-01-01 00:00:00".into(),
+                ),
+            ]))
             .await
             .unwrap();
     })

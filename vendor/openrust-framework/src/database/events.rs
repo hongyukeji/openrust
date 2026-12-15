@@ -152,11 +152,17 @@ pub(super) struct QueryListeners(Mutex<Vec<QueryListener>>);
 
 impl QueryListeners {
     pub(super) fn push(&self, callback: impl Fn(&QueryInfo) + Send + Sync + 'static) {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(Arc::new(callback));
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(Arc::new(callback));
     }
 
     fn snapshot(&self) -> Vec<QueryListener> {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 }
 
@@ -245,7 +251,7 @@ impl QueryExecution {
         let nanos = u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
         let _ = self
             .elapsed
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |elapsed| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |elapsed| {
                 Some(elapsed.saturating_add(nanos))
             });
     }

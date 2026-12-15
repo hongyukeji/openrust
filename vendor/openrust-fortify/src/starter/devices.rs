@@ -151,7 +151,9 @@ impl Policy {
             .r#where("id", "=", id)
             .first_row()
             .await?;
-        let remembered = session.get(&openrust::auth::SessionGuard::storage_key(&self.guard)).is_none();
+        let remembered = session
+            .get(&openrust::auth::SessionGuard::storage_key(&self.guard))
+            .is_none();
         match row {
             None => Ok(remembered),
             Some(row) => {
@@ -350,7 +352,10 @@ impl Policy {
                 .r#where("owner_hash", "=", owner)
                 .r#where("id", "=", id)
                 .where_null("revoked_at")
-                .update([("revoked_at".into(), now()?.into())].into())
+                .update(openrust::database::query::Record::from([(
+                    "revoked_at".into(),
+                    now()?.into(),
+                )]))
                 .await?;
         }
         Ok(true)
@@ -370,7 +375,10 @@ impl Policy {
             query = query.r#where("id", "!=", device_id(&owner, raw)?);
         }
         query
-            .update([("revoked_at".into(), now()?.into())].into())
+            .update(openrust::database::query::Record::from([(
+                "revoked_at".into(),
+                now()?.into(),
+            )]))
             .await?;
         Ok(())
     }

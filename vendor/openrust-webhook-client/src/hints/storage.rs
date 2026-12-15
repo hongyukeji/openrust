@@ -60,7 +60,10 @@ async fn expired_hints(
             .where_exact_text("scope", scope)
             .where_raw(&expired_condition(clock), Vec::new());
         if recover {
-            query.where_in("status", vec![Value::from("pending"), Value::from("running")])
+            query.where_in(
+                "status",
+                vec![Value::from("pending"), Value::from("running")],
+            )
         } else {
             query
         }
@@ -199,19 +202,18 @@ impl HintStore {
                     ("status".to_owned(), Value::from("running")),
                     ("claim_key".to_owned(), Value::from(claim)),
                 ]
-                    .into_iter()
-                    .collect(),
+                .into_iter()
+                .collect::<Record>(),
             )
             .await?;
         if changed == 0 {
             self.receipt(id, revision)
                 .r#where("status", "=", "pending")
                 .where_raw(&format!("expires_at <= {clock}"), vec![])
-                .update(
-                    [("status".to_owned(), Value::from("expired"))]
-                        .into_iter()
-                        .collect(),
-                )
+                .update(openrust::database::query::Record::from([(
+                    "status".to_owned(),
+                    Value::from("expired"),
+                )]))
                 .await?;
             return Ok(None);
         }
@@ -252,7 +254,8 @@ impl HintStore {
     // 登记核对可能等待外部资源。无论返回何种结果，都按写库时间复核。
     pub(super) async fn can_process(&self, hint: &WebhookHint, claim: &str) -> Result<bool> {
         let clock = database_clock(&self.database);
-        if self.running(hint, claim)
+        if self
+            .running(hint, claim)
             .use_write_pdo()
             .where_raw(&format!("expires_at > {clock}"), vec![])
             .select(["id"])
@@ -267,14 +270,19 @@ impl HintStore {
             .update(
                 [("status".to_owned(), Value::from("expired"))]
                     .into_iter()
-                    .collect(),
+                    .collect::<Record>(),
             )
             .await?;
         Ok(false)
     }
 
     // 超时可能中断正常收尾。重复失败回调不得覆盖已落库的处理结果。
-    pub(super) async fn fail_unfinished(&self, id: &str, revision: &str, claim: &str) -> Result<()> {
+    pub(super) async fn fail_unfinished(
+        &self,
+        id: &str,
+        revision: &str,
+        claim: &str,
+    ) -> Result<()> {
         self.receipt(id, revision)
             .where_raw(
                 "(status = 'pending' OR (status = 'running' AND claim_key = ?))",
@@ -283,19 +291,24 @@ impl HintStore {
             .update(
                 [("status".to_owned(), Value::from("failed"))]
                     .into_iter()
-                    .collect(),
+                    .collect::<Record>(),
             )
             .await?;
         Ok(())
     }
 
-    pub(super) async fn finish(&self, hint: &WebhookHint, claim: &str, status: &str) -> Result<bool> {
+    pub(super) async fn finish(
+        &self,
+        hint: &WebhookHint,
+        claim: &str,
+        status: &str,
+    ) -> Result<bool> {
         let changed = self
             .running(hint, claim)
             .update(
                 [("status".to_owned(), Value::from(status))]
                     .into_iter()
-                    .collect(),
+                    .collect::<Record>(),
             )
             .await?;
         if changed > 1 {

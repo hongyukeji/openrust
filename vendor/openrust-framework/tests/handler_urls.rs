@@ -77,7 +77,8 @@ const JINJA_LINKS: &str = r#"{% include "layouts.link" %}"#;
 const JINJA_NUMERIC_LINK: &str = r#"{{ values.negative }}|{{ values.fraction * 2 }}|{{ "number" if values.high is number else "other" }}|{{ route("admin_pages::show", values.high) }}"#;
 
 fn template_routes(router: &mut Router, reversed: bool) -> Result<(), RoutingError> {
-    let mut pages: [fn(&mut Router) -> Result<(), RoutingError>; 2] = [
+    type PageRoute = fn(&mut Router) -> Result<(), RoutingError>;
+    let mut pages: [PageRoute; 2] = [
         |route| {
             route.get("/articles/{post:slug}", public_pages::show)?;
             route.post("/articles/{post:slug}", public_pages::show)?;
@@ -375,7 +376,10 @@ async fn links() -> Result<Value, HttpError> {
         Err(UrlError::InvalidParameter)
     ));
     assert!(matches!(
-        url::signed_route(article, [("post", Projection(false)), ("signature", Projection(true))]),
+        url::signed_route(
+            article,
+            [("post", Projection(false)), ("signature", Projection(true))]
+        ),
         Err(UrlError::ReservedSignatureParameter)
     ));
     assert!(matches!(
@@ -590,9 +594,18 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
             "http://acme.example.test:8300/reports/7?utm-source=reports",
         ),
         ("model", "http://example.test:8300/articles/the%20article"),
-        ("projection", "http://example.test:8300/articles/resolved%20slug?source=42"),
-        ("directory", "http://example.test:8300/files/docs//user%20guide/"),
-        ("query_pairs", "http://example.test:8300/secure/7?tag=a+b%2Bc&tag="),
+        (
+            "projection",
+            "http://example.test:8300/articles/resolved%20slug?source=42",
+        ),
+        (
+            "directory",
+            "http://example.test:8300/files/docs//user%20guide/",
+        ),
+        (
+            "query_pairs",
+            "http://example.test:8300/secure/7?tag=a+b%2Bc&tag=",
+        ),
         ("legacy", "http://example.test:8300/archive/10"),
     ] {
         assert_eq!(actual[key], expected, "{key}");
@@ -621,8 +634,12 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
         "article"
     );
     assert_eq!(actual["reserved"], true);
-    assert!(actual["signed_directory"].as_str().unwrap()
-        .starts_with("http://example.test:8300/files/docs//user%20guide/?signature="));
+    assert!(
+        actual["signed_directory"]
+            .as_str()
+            .unwrap()
+            .starts_with("http://example.test:8300/files/docs//user%20guide/?signature=")
+    );
     assert_eq!(actual["explicit_expiry"], actual["temporary"]);
     let escaped = actual["escaped"]
         .as_str()
@@ -643,11 +660,23 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
         .strip_prefix("http://example.test:8300")
         .unwrap();
     assert!(signed.starts_with("/secure/7?z=2&a=1&q=a+b%2Bc&signature="));
-    let limited = actual["limited"].as_str().unwrap()
-        .strip_prefix("http://example.test:8300").unwrap();
-    assert!(limited.starts_with(&format!("/limited?expires={}&signature=", time.as_second() + 60)));
+    let limited = actual["limited"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("http://example.test:8300")
+        .unwrap();
+    assert!(limited.starts_with(&format!(
+        "/limited?expires={}&signature=",
+        time.as_second() + 60
+    )));
     assert_eq!(send(address, "example.test:8300", limited).await, "limited");
-    exchange(address, "example.test:8300", &format!("{limited}&expires=0"), 403).await;
+    exchange(
+        address,
+        "example.test:8300",
+        &format!("{limited}&expires=0"),
+        403,
+    )
+    .await;
     assert!(temporary.starts_with(&format!(
         "/secure/9?expires={}&signature=",
         time.as_second() + 60

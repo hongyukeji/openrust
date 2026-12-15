@@ -3,7 +3,9 @@ use std::{collections::BTreeMap, sync::Arc};
 use crate::database::{DatabaseError, DatabaseFuture, DatabaseResult, Row, Transaction, Value};
 
 use super::{Builder, Executor};
-use crate::database::query::{Record, UpdateAssignments, UpdateValue, ValueOperand, Values, col, grammars::Grammar};
+use crate::database::query::{
+    Record, UpdateAssignments, UpdateValue, ValueOperand, Values, col, grammars::Grammar,
+};
 
 mod json;
 mod upsert;
@@ -74,8 +76,8 @@ impl Builder<'_> {
     fn write_snapshot<T: Send + 'static>(
         &self,
         operation: impl for<'a> FnOnce(Builder<'a>) -> DatabaseFuture<'a, DatabaseResult<T>>
-            + Send
-            + 'static,
+        + Send
+        + 'static,
     ) -> DatabaseFuture<'static, DatabaseResult<T>> {
         let snapshot = self.scalar_snapshot();
         Box::pin(crate::database::events::with_query_caller(
@@ -103,9 +105,13 @@ impl Builder<'_> {
     pub fn insert<'a, R: InsertInput<'a>>(
         &self,
         rows: R,
-    ) -> impl Future<Output = DatabaseResult<R::Output>> + use<'a, R> {
+    ) -> DatabaseFuture<'a, DatabaseResult<R::Output>>
+    where
+        R::Output: 'a,
+    {
         let pending = self.insert_batch(rows.batch(), false);
-        async move { pending.await.map(R::result) }
+        let result: fn(u64) -> R::Output = R::result;
+        Box::pin(async move { pending.await.map(result) })
     }
 
     #[track_caller]
@@ -303,7 +309,8 @@ impl Builder<'_> {
             Box::pin(async move {
                 use crate::database::typed_query::{Source, TransactionHandle};
                 query.prepare_execution()?;
-                let (mut sql, bindings) = UpsertRows::Values(vec![row]).compile_insert(&query, false)?;
+                let (mut sql, bindings) =
+                    UpsertRows::Values(vec![row]).compile_insert(&query, false)?;
                 let grammar = query.grammar()?;
                 if grammar.is_sql_server() {
                     sql.push_str("; select cast(scope_identity() as bigint)");
@@ -318,7 +325,9 @@ impl Builder<'_> {
                 }
                 let source = match query.executor {
                     Executor::Connection(connection) => Source::Connection(connection),
-                    Executor::Transaction(tx, _) => Source::Transaction(TransactionHandle::Borrowed(tx)),
+                    Executor::Transaction(tx, _) => {
+                        Source::Transaction(TransactionHandle::Borrowed(tx))
+                    }
                     _ => return Err(DatabaseError::InvalidQuery("插入查询需要可执行的连接")),
                 };
                 crate::database::Query::from_compiled_select(source, sql, bindings)
@@ -331,7 +340,10 @@ impl Builder<'_> {
     }
 
     #[track_caller]
-    pub fn insert_get_id_untyped(self, values: Record) -> impl Future<Output = DatabaseResult<Value>> {
+    pub fn insert_get_id_untyped(
+        self,
+        values: Record,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             self.insert_get_id_for(values, "id").await
         })
@@ -384,17 +396,23 @@ impl Builder<'_> {
                     sql.push_str(" (");
                     for (index, column) in columns.iter().enumerate() {
                         let super::Column::Identifier(name) = column else {
-                            return Err(DatabaseError::InvalidQuery("insert_using 目标列必须是列名"));
+                            return Err(DatabaseError::InvalidQuery(
+                                "insert_using 目标列必须是列名",
+                            ));
                         };
                         if name.contains("->") || table_alias(name).is_some() {
-                            return Err(DatabaseError::InvalidQuery("insert_using 不接受 JSON 路径或别名"));
+                            return Err(DatabaseError::InvalidQuery(
+                                "insert_using 不接受 JSON 路径或别名",
+                            ));
                         }
                         if index != 0 {
                             sql.push_str(", ");
                         }
                         let name = name.rsplit('.').next().unwrap_or(name);
                         if name == "*" {
-                            return Err(DatabaseError::InvalidQuery("insert_using 目标列不能是通配符"));
+                            return Err(DatabaseError::InvalidQuery(
+                                "insert_using 目标列不能是通配符",
+                            ));
                         }
                         Grammar::validate_identifier(name)?;
                         sql.push_str(&query.grammar()?.quote(name)?);
@@ -468,7 +486,9 @@ impl Builder<'_> {
                     attributes.extend(values);
                     query.insert(attributes).await?;
                 } else if !values.is_empty() {
-                    query.update_statement(values, Record::new(), "+", true).await?;
+                    query
+                        .update_statement(values, Record::new(), "+", true)
+                        .await?;
                 }
                 Ok(())
             })

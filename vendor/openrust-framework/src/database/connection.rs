@@ -70,20 +70,25 @@ pub(super) enum Pool {
     SqlServer(super::sql_server::Pool),
 }
 
-/// A named database connection sharing its application's pool.
-#[derive(Clone)]
-pub struct Connection {
-    pub(super) name: Arc<str>,
+// 配置和方言选项在连接创建后保持不变，查询快照只需克隆一个共享引用。
+pub(super) struct ConnectionSettings {
     pub(super) config: Arc<serde_json::Value>,
     pub(super) configuration: Arc<crate::config::database::ConnectionConfig>,
-    pub(super) time_precision: Option<u8>,
-    pub(super) prefix_indexes: bool,
-    pub(super) sqlite_json_types: super::schema::SqliteJsonTypes,
     pub(super) table_options: Arc<super::schema::TableOptions>,
     pub(super) postgres_dont_drop: Arc<[String]>,
     pub(super) postgres_schemas: Arc<[String]>,
-    pub(super) grammar: super::query::grammars::Grammar,
     pub(super) database: Arc<str>,
+}
+
+/// A named database connection sharing its application's pool.
+#[derive(Clone)]
+pub struct Connection {
+    pub(super) settings: Arc<ConnectionSettings>,
+    pub(super) name: Arc<str>,
+    pub(super) time_precision: Option<u8>,
+    pub(super) prefix_indexes: bool,
+    pub(super) sqlite_json_types: super::schema::SqliteJsonTypes,
+    pub(super) grammar: super::query::grammars::Grammar,
     pub(super) pools: Arc<ConnectionPools>,
     pub(super) sqlite: bool,
     pub(super) sticky: bool,
@@ -239,7 +244,9 @@ impl<D: Database> Lease<D> {
         let sql = match command {
             TransactionCommand::Begin => begin_ansi_transaction_sql(depth),
             TransactionCommand::BeginImmediate => return Ok(Some("BEGIN IMMEDIATE".into())),
-            TransactionCommand::Commit | TransactionCommand::RollBack if depth == 0 => return Ok(None),
+            TransactionCommand::Commit | TransactionCommand::RollBack if depth == 0 => {
+                return Ok(None);
+            }
             TransactionCommand::Commit => commit_ansi_transaction_sql(depth),
             TransactionCommand::RollBack => rollback_ansi_transaction_sql(depth),
         };
@@ -407,7 +414,9 @@ fn bind_postgres<'a, 'b: 'a>(
                 Value::Bool(value) => Some(u8::from(*value).to_string()),
                 Value::Json(value) => Some(value.to_string()),
                 Value::RawJson(value) => Some(value.0.get().to_owned()),
-                Value::InvalidJson(_) => return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败")),
+                Value::InvalidJson(_) => {
+                    return Err(DatabaseError::InvalidQuery("JSON 参数序列化失败"));
+                }
                 Value::Bytes(value) => Some(
                     String::from_utf8(value.clone())
                         .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL text parameter"))?,
@@ -1620,7 +1629,7 @@ impl Connection {
 
     /// 创建句柄时的配置快照，可能包含凭据。
     pub fn configuration(&self) -> &crate::config::database::ConnectionConfig {
-        &self.configuration
+        &self.settings.configuration
     }
 
     /// 底层驱动名称，MariaDB 使用 MySQL 驱动。
@@ -1637,7 +1646,9 @@ impl Connection {
     pub async fn server_version(&self) -> DatabaseResult<String> {
         let sql = match self.driver() {
             super::Driver::Sqlite => "SELECT sqlite_version()",
-            super::Driver::SqlServer => "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128))",
+            super::Driver::SqlServer => {
+                "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128))"
+            }
             _ => "SELECT version()",
         };
         let rows = self.select_from_write_connection(sql, &[]).await?;
@@ -2015,7 +2026,10 @@ impl Connection {
     ) -> DatabaseResult<Option<QueryNotification>> {
         self.query_duration.add(time);
         let muted = test_events::muted(self);
-        if !muted && !self.pretending() && let Some(execution) = bindings.execution() {
+        if !muted
+            && !self.pretending()
+            && let Some(execution) = bindings.execution()
+        {
             self.notify_listeners(|| execution.query(self, sql, bindings.diagnostic_parameters()));
         }
         if !muted
@@ -2172,7 +2186,7 @@ impl Connection {
 
     /// Returns a value from the configuration used to construct this connection.
     pub fn get_config(&self, key: &str) -> Option<serde_json::Value> {
-        let mut value = self.config.as_ref();
+        let mut value = self.settings.config.as_ref();
         for segment in key.split('.') {
             value = value.get(segment)?;
         }
@@ -2188,7 +2202,7 @@ impl Connection {
     }
 
     pub fn get_database_name(&self) -> &str {
-        &self.database
+        &self.settings.database
     }
 
     /// Reports whether PostgreSQL has a separate direct endpoint configured.

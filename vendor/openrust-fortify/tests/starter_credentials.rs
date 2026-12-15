@@ -494,7 +494,10 @@ async fn verify(database: serde_json::Value) {
     connection
         .table("personal_access_tokens")
         .r#where("id", "=", token_id)
-        .update([("tokenable_id".into(), 2.into())].into())
+        .update(openrust::database::query::Record::from([(
+            "tokenable_id".into(),
+            2.into(),
+        )]))
         .await
         .unwrap();
     assert_eq!(
@@ -510,13 +513,10 @@ async fn verify(database: serde_json::Value) {
     connection
         .table("personal_access_tokens")
         .r#where("id", "=", token_id)
-        .update(
-            [
-                ("tokenable_id".into(), 1.into()),
-                ("tokenable_type".into(), "credential-users".into()),
-            ]
-            .into(),
-        )
+        .update(openrust::database::query::Record::from([
+            ("tokenable_id".into(), 1.into()),
+            ("tokenable_type".into(), "credential-users".into()),
+        ]))
         .await
         .unwrap();
     assert_eq!(
@@ -532,7 +532,10 @@ async fn verify(database: serde_json::Value) {
     connection
         .table("personal_access_tokens")
         .r#where("id", "=", token_id)
-        .update([("tokenable_type".into(), original_type)].into())
+        .update(openrust::database::query::Record::from([(
+            "tokenable_type".into(),
+            original_type,
+        )]))
         .await
         .unwrap();
     assert_eq!(

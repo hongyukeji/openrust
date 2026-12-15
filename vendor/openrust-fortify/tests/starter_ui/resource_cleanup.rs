@@ -332,7 +332,10 @@ async fn resource_cleanup_storage_failure_remains_trackable_and_redelivery_recov
         );
         db.table("user_resource_cleanups")
             .r#where("id", "=", ticket.id.clone())
-            .update([("expires_at".into(), 0.into())].into())
+            .update(openrust::database::query::Record::from([(
+                "expires_at".into(),
+                0.into(),
+            )]))
             .await
             .unwrap();
         assert!(
@@ -414,7 +417,10 @@ async fn avatar_reservation_attached_in_user_transaction_survives_cancellation_a
             .unwrap();
         tx.table("users")
             .r#where("id", "=", user.get_key().cloned().unwrap())
-            .update([("name".into(), "attached".into())].into())
+            .update(openrust::database::query::Record::from([(
+                "name".into(),
+                "attached".into(),
+            )]))
             .await
             .unwrap();
         tx.commit().await.unwrap();
@@ -422,7 +428,10 @@ async fn avatar_reservation_attached_in_user_transaction_survives_cancellation_a
         assert!(disk.exists(&path).await.unwrap());
         db.table("jobs")
             .r#where("queue", "=", "user-resources")
-            .update([("available_at".into(), 0.into())].into())
+            .update(openrust::database::query::Record::from([(
+                "available_at".into(),
+                0.into(),
+            )]))
             .await
             .unwrap();
         assert_eq!(worker().await, 0);
@@ -479,7 +488,10 @@ async fn avatar_reservation_rolled_back_attachment_and_late_write_are_reclaimed_
             .await
             .unwrap();
         tx.table("users")
-            .update([("name".into(), "not committed".into())].into())
+            .update(openrust::database::query::Record::from([(
+                "name".into(),
+                "not committed".into(),
+            )]))
             .await
             .unwrap();
         tx.roll_back(None).await.unwrap();
@@ -500,12 +512,18 @@ async fn avatar_reservation_rolled_back_attachment_and_late_write_are_reclaimed_
         assert!(disk.put(&path, b"late write fixture").await.unwrap());
         db.table("user_resource_cleanups")
             .r#where("id", "=", upload.id())
-            .update([("created_at".into(), 0.into())].into())
+            .update(openrust::database::query::Record::from([(
+                "created_at".into(),
+                0.into(),
+            )]))
             .await
             .unwrap();
         db.table("jobs")
             .r#where("queue", "=", "user-resources")
-            .update([("available_at".into(), 0.into())].into())
+            .update(openrust::database::query::Record::from([(
+                "available_at".into(),
+                0.into(),
+            )]))
             .await
             .unwrap();
         assert_eq!(worker().await, 0);
@@ -558,7 +576,10 @@ async fn avatar_reservation_abandoned_upload_is_reclaimed_and_cannot_attach_afte
         assert!(disk.put(&path, b"abandoned fixture").await.unwrap());
         db.table("user_resource_cleanups")
             .r#where("id", "=", upload.id())
-            .update([("created_at".into(), 0.into())].into())
+            .update(openrust::database::query::Record::from([(
+                "created_at".into(),
+                0.into(),
+            )]))
             .await
             .unwrap();
         let mut tx = db.begin_transaction().await.unwrap();
@@ -571,7 +592,10 @@ async fn avatar_reservation_abandoned_upload_is_reclaimed_and_cannot_attach_afte
         tx.roll_back(None).await.unwrap();
         db.table("jobs")
             .r#where("queue", "=", "user-resources")
-            .update([("available_at".into(), 0.into())].into())
+            .update(openrust::database::query::Record::from([(
+                "available_at".into(),
+                0.into(),
+            )]))
             .await
             .unwrap();
         assert_eq!(worker().await, 0);

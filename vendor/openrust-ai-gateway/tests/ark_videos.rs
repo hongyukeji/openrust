@@ -285,11 +285,10 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         db.table("ai_gateway_usage")
             .r#where("resource_id", "=", completed_id)
             .where_null("finished_at")
-            .update(
-                [("background_poll_at".into(), 1_i64.into())]
-                    .into_iter()
-                    .collect()
-            )
+            .update(openrust::database::query::Record::from([(
+                "background_poll_at".into(),
+                1_i64.into()
+            )]))
             .await?,
         1
     );

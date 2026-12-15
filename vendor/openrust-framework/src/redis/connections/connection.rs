@@ -30,12 +30,14 @@ pub struct Connection {
     )>,
 }
 
+struct Standalone {
+    client: Client,
+    config: ConnectionManagerConfig,
+}
+
 enum Backend {
-    Standalone {
-        client: Client,
-        config: ConnectionManagerConfig,
-    },
-    Cluster(Cluster),
+    Standalone(Box<Standalone>),
+    Cluster(Box<Cluster>),
 }
 
 #[derive(Clone)]
@@ -73,7 +75,7 @@ impl Connection {
     /// 通过原生 redis 客户端配置创建惰性连接，供自定义连接器复用。
     pub fn new(client: Client, config: ConnectionManagerConfig, prefix: String) -> Self {
         Self {
-            client: Backend::Standalone { client, config },
+            client: Backend::Standalone(Box::new(Standalone { client, config })),
             connect_timeout: Duration::from_secs(5),
             transport: OnceCell::new(),
             prefix,
@@ -96,9 +98,14 @@ impl Connection {
         response_timeout: Option<Duration>,
     ) -> Self {
         Self {
-            client: Backend::Cluster(Cluster::new(
-                client, blocking_client, seed, redirects, connect_timeout, response_timeout,
-            )),
+            client: Backend::Cluster(Box::new(Cluster::new(
+                client,
+                blocking_client,
+                seed,
+                redirects,
+                connect_timeout,
+                response_timeout,
+            ))),
             connect_timeout,
             transport: OnceCell::new(),
             prefix,
@@ -176,7 +183,12 @@ impl Connection {
                         unreachable!("cluster transport")
                     };
                     cluster
-                        .query(transport, command, known_single_target, cluster.response_timeout)
+                        .query(
+                            transport,
+                            command,
+                            known_single_target,
+                            cluster.response_timeout,
+                        )
                         .await
                 }
             }
@@ -229,20 +241,24 @@ impl Connection {
     }
 
     pub(crate) async fn dedicated(&self) -> RedisResult<::redis::aio::MultiplexedConnection> {
-        let Backend::Standalone { client, .. } = &self.client else {
+        let Backend::Standalone(standalone) = &self.client else {
             return Err(RedisError::UnsupportedClusterOperation("dedicated"));
         };
         let config = AsyncConnectionConfig::new()
             .set_connection_timeout(Some(self.connect_timeout))
             .set_response_timeout(None);
-        client.get_multiplexed_async_connection_with_config(&config).await.map_err(backend)
+        standalone
+            .client
+            .get_multiplexed_async_connection_with_config(&config)
+            .await
+            .map_err(backend)
     }
 
     pub(crate) async fn blocking_transport(&self) -> RedisResult<BlockingTransport<'_>> {
         // 每个阻塞消费者拥有独立传输，队列对每次等待设置期限。
         tokio::time::timeout(self.connect_timeout, async {
             match &self.client {
-                Backend::Standalone { .. } => self.dedicated().await.map(BlockingBackend::Standalone),
+                Backend::Standalone(_) => self.dedicated().await.map(BlockingBackend::Standalone),
                 Backend::Cluster(cluster) => cluster
                     .blocking_client
                     .get_async_generic_connection()
@@ -257,7 +273,9 @@ impl Connection {
     }
 
     pub(crate) fn name(&self) -> &str {
-        self.events.as_ref().map_or("default", |(name, _)| name.as_str())
+        self.events
+            .as_ref()
+            .map_or("default", |(name, _)| name.as_str())
     }
 
     pub(crate) async fn packed_commands(
@@ -267,17 +285,23 @@ impl Connection {
         count: usize,
     ) -> RedisResult<Vec<Value>> {
         use ::redis::aio::ConnectionLike;
-        trace_command(self.name(), None, pipeline.len(), pipeline_error, async {
-            match self.transport().await? {
-                Transport::Standalone(mut transport) => {
-                    transport.req_packed_commands(pipeline, offset, count).await
+        trace_command(
+            self.name(),
+            None,
+            pipeline.len(),
+            |replies: &Vec<Value>| pipeline_error(replies),
+            async {
+                match self.transport().await? {
+                    Transport::Standalone(mut transport) => {
+                        transport.req_packed_commands(pipeline, offset, count).await
+                    }
+                    Transport::Cluster(mut transport) => {
+                        transport.req_packed_commands(pipeline, offset, count).await
+                    }
                 }
-                Transport::Cluster(mut transport) => {
-                    transport.req_packed_commands(pipeline, offset, count).await
-                }
-            }
-            .map_err(backend)
-        })
+                .map_err(backend)
+            },
+        )
         .await
     }
 
@@ -285,9 +309,10 @@ impl Connection {
         self.transport
             .get_or_try_init(|| async {
                 match &self.client {
-                    Backend::Standalone { client, config } => {
-                        Ok(Transport::Standalone(Shared::new(client.clone(), config.clone())))
-                    }
+                    Backend::Standalone(standalone) => Ok(Transport::Standalone(Shared::new(
+                        standalone.client.clone(),
+                        standalone.config.clone(),
+                    ))),
                     Backend::Cluster(cluster) => cluster
                         .client
                         .get_async_generic_connection()
@@ -301,10 +326,10 @@ impl Connection {
     }
 
     pub(crate) fn standalone_location(&self) -> Option<(i64, &::redis::ConnectionAddr)> {
-        let Backend::Standalone { client, .. } = &self.client else {
+        let Backend::Standalone(standalone) = &self.client else {
             return None;
         };
-        let info = client.get_connection_info();
+        let info = standalone.client.get_connection_info();
         Some((info.redis_settings().db(), info.addr()))
     }
 
@@ -409,13 +434,19 @@ impl Connection {
         names: Vec<Vec<u8>>,
         pattern: bool,
     ) -> RedisResult<Subscription> {
-        let Backend::Standalone { client, .. } = &self.client else {
+        let Backend::Standalone(standalone) = &self.client else {
             return Err(RedisError::UnsupportedClusterOperation("subscriptions"));
         };
         if names.is_empty() {
             return Err(RedisError::InvalidConfiguration);
         }
-        Subscription::open(client.clone(), self.connect_timeout, names, pattern).await
+        Subscription::open(
+            standalone.client.clone(),
+            self.connect_timeout,
+            names,
+            pattern,
+        )
+        .await
     }
 
     async fn subscription(&self, names: &[&str], pattern: bool) -> RedisResult<Subscription> {
@@ -423,8 +454,9 @@ impl Connection {
             return Err(crate::redis::RedisError::InvalidConfiguration);
         }
         match &self.client {
-            Backend::Standalone { .. } => {
-                self.standalone_subscription(::redis::ToRedisArgs::to_redis_args(&names), pattern).await
+            Backend::Standalone(_) => {
+                self.standalone_subscription(::redis::ToRedisArgs::to_redis_args(&names), pattern)
+                    .await
             }
             Backend::Cluster(cluster) => {
                 let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
@@ -444,7 +476,7 @@ impl Connection {
     }
 }
 
-fn pipeline_error(replies: &Vec<Value>) -> Option<&str> {
+fn pipeline_error(replies: &[Value]) -> Option<&str> {
     replies.iter().find_map(|value| match value {
         Value::ServerError(error) => Some(error.code()),
         _ => None,
@@ -499,10 +531,13 @@ async fn trace_command<T>(
         Ok(reply) => reply_error(reply),
         Err(error) => {
             use std::error::Error as _;
-            Some(error.source()
-                .and_then(|source| source.downcast_ref::<::redis::RedisError>())
-                .and_then(|source| source.code())
-                .unwrap_or("_OTHER"))
+            Some(
+                error
+                    .source()
+                    .and_then(|source| source.downcast_ref::<::redis::RedisError>())
+                    .and_then(|source| source.code())
+                    .unwrap_or("_OTHER"),
+            )
         }
     };
     let duration_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -513,7 +548,11 @@ async fn trace_command<T>(
         span.record("db.response.status_code", code);
         span.record("error.type", code);
         #[cfg(feature = "opentelemetry")]
-        crate::foundation::observability::failure::record(&span, code, format!("redis error {code}"));
+        crate::foundation::observability::failure::record(
+            &span,
+            code,
+            format!("redis error {code}"),
+        );
         tracing::debug!(
             target: "redis", connection, command = %name, commands, duration_ms,
             error = code, "Redis command failed"

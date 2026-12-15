@@ -1,6 +1,8 @@
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::http::Kernel as _,
     database::Db,
     foundation::{Application, configuration::Routing, http::Kernel},
@@ -171,7 +173,10 @@ async fn probe() {
             .query()
             .unwrap()
             .r#where("id", "=", notice.0.as_str())
-            .update([("created_at".into(), "2000-01-01 00:00:00".into())].into())
+            .update(openrust::database::query::Record::from([(
+                "created_at".into(),
+                "2000-01-01 00:00:00".into(),
+            )]))
             .await
             .unwrap();
         let first = route

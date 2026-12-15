@@ -5,6 +5,7 @@ use ::http::{
 use serde_json::Value;
 
 use crate::{
+    contracts::session::Session as _,
     foundation::configuration::Exceptions,
     http::{Request, Response, StatusCode},
     validation::{ValidationException, submitted_form},

@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use openrust::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output, scheduling::Schedule,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output, scheduling::Schedule,
     },
     contracts::{
         events::{Event, Listener},
@@ -904,11 +904,10 @@ impl Command for FixtureEndpointCommand {
                 let count = tx
                     .table("webhook_deliveries")
                     .r#where("id", "=", name.as_str())
-                    .update(
-                        [("retention_hold_at".into(), 1_i64.into())]
-                            .into_iter()
-                            .collect(),
-                    )
+                    .update(openrust::database::query::Record::from([(
+                        "retention_hold_at".into(),
+                        1_i64.into(),
+                    )]))
                     .await
                     .map_err(ConsoleError::from_source)?;
                 if count != 1 {

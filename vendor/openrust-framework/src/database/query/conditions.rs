@@ -433,7 +433,7 @@ impl Conditions {
                 } else {
                     Operator::In
                 },
-                Json::Array(values.iter().map(search_json).collect()),
+                Json::Array(values.iter().map(search_json).collect::<Option<_>>()?),
             ),
             Predicate::Group(Conditions(predicates, None), true) => match predicates.as_slice() {
                 [(Boolean::And, Predicate::Null(name, false, _))]

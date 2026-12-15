@@ -403,7 +403,10 @@ async fn passkey_stages_enforce_scopes_clients_purposes_expiry_and_disabled_feat
             .table("user_auth_challenges")
             .r#where("purpose", "=", "passkey:confirm")
             .where_null("consumed_at")
-            .update([("expires_at".into(), 0i64.into())].into())
+            .update(openrust::database::query::Record::from([(
+                "expires_at".into(),
+                0i64.into(),
+            )]))
             .await
             .unwrap();
     })

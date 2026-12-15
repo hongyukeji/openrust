@@ -3,7 +3,10 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use super::{Application, ArtisanCommand, CommandDefinition, Console, ConsoleError, ConsoleFuture, Input, Output};
+use super::{
+    Application, ArtisanCommand, CommandDefinition, Console, ConsoleError, ConsoleFuture, Input,
+    Output,
+};
 
 /// 由结构体命令宏实现；每次调用从本次命令行重新解析参数。
 pub trait Command: clap::Parser + Send + 'static {
@@ -27,7 +30,8 @@ impl<C: Command> ArtisanCommand for Typed<C> {
         output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
-            let command = C::from_arg_matches(input.matches()).map_err(ConsoleError::from_source)?;
+            let command =
+                C::from_arg_matches(input.matches()).map_err(ConsoleError::from_source)?;
             command.handle(&mut input.io(output)).await.into_exit_code()
         })
     }
@@ -65,13 +69,18 @@ impl Commands {
         }
         let name = definition.name().to_owned();
         let command = Typed::<C>(definition, std::marker::PhantomData);
-        self.0.lock().expect("命令声明锁中毒").registered.insert(name, Arc::new(command));
+        self.0
+            .lock()
+            .expect("命令声明锁中毒")
+            .registered
+            .insert(name, Arc::new(command));
         self
     }
 
     pub fn discover(&mut self, crate_name: &str) -> &mut Self {
         let mut registry = self.0.lock().expect("命令声明锁中毒");
         if !registry.crates.insert(crate_name.to_owned()) {
+            drop(registry);
             return self;
         }
         let mut entries: Vec<_> = inventory::iter::<__CommandRegistration>
@@ -85,12 +94,13 @@ impl Commands {
             let name = command.definition().name().to_owned();
             let function = (entry.name)();
             if let Some(previous) = owners.insert(name.clone(), function) {
-                registry.conflict.get_or_insert_with(|| format!(
-                    "命令 `{name}` 在同一 crate 中由 `{previous}` 和 `{function}` 重复声明"
-                ));
+                registry.conflict.get_or_insert_with(|| {
+                    format!("命令 `{name}` 在同一 crate 中由 `{previous}` 和 `{function}` 重复声明")
+                });
             }
             registry.registered.insert(name, Arc::from(command));
         }
+        drop(registry);
         self
     }
 

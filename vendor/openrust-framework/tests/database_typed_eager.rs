@@ -10,7 +10,9 @@ use std::{
 
 use openrust::{
     config::{ConfigError, Environment},
-    console::{ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{
+        ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output,
+    },
     contracts::http::Kernel as _,
     database::{
         Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db, QueryDecode, Value, Values,
@@ -5150,7 +5152,12 @@ async fn exercise_model_unions(connection: &Connection) -> DatabaseResult<()> {
     );
     let empty =
         std::iter::empty::<openrust::database::eloquent::DeclaredBuilder<ProjectionTrack>>();
-    assert!(openrust::db::union_all(empty.clone()).pluck(id).await.is_err());
+    assert!(
+        openrust::db::union_all(empty.clone())
+            .pluck(id)
+            .await
+            .is_err()
+    );
     assert!(matches!(
         Db::union(empty),
         Err(DatabaseError::InvalidQuery(_))
@@ -6194,7 +6201,10 @@ async fn exercise_typed_morph_columns(connection: &Connection) -> DatabaseResult
     connection
         .table("typed_morph_labels")
         .r#where("id", "=", saved.id)
-        .update([(String::from("media_type"), Value::from("unlisted"))].into())
+        .update(openrust::database::query::Record::from([(
+            String::from("media_type"),
+            Value::from("unlisted"),
+        )]))
         .await?;
     let error = EagerMediaLabel::query()
         .find_or_fail(saved.id)
@@ -10439,7 +10449,9 @@ async fn sqlite_typed_eager_through_http() {
         direction: String,
     }
 
-    async fn sorted(input: openrust::http::Query<SortAuthors>) -> openrust::Result<ResponseJson<Json>> {
+    async fn sorted(
+        input: openrust::http::Query<SortAuthors>,
+    ) -> openrust::Result<ResponseJson<Json>> {
         let direction = input.direction.parse::<openrust::db::Direction>()?;
         let ids = openrust::db::table("eager_authors")
             .select(["id"])

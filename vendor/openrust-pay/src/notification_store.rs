@@ -38,7 +38,11 @@ pub(crate) async fn is_complete(tx: &mut Transaction, key: &str) -> DatabaseResu
 pub(crate) async fn complete(tx: &mut Transaction, key: &str) -> DatabaseResult<()> {
     tx.table("payment_notifications")
         .r#where("id", "=", key)
-        .update([("status".into(), "done".into())].into_iter().collect())
+        .update(
+            [("status".into(), "done".into())]
+                .into_iter()
+                .collect::<openrust::database::query::Record>(),
+        )
         .await?;
     Ok(())
 }

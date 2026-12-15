@@ -1,6 +1,11 @@
 mod rest_api;
 
-use std::{collections::{HashMap, HashSet}, io, sync::Arc, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    io,
+    sync::Arc,
+    time::Duration,
+};
 
 use axum::{
     Router,
@@ -13,9 +18,9 @@ use axum::{
     routing::get,
 };
 use futures_util::{FutureExt as _, SinkExt as _, StreamExt as _, stream};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::{
     net::TcpListener,
     sync::{Semaphore, mpsc},
@@ -225,7 +230,11 @@ impl Server {
         prefix: &str,
         max_request_size: usize,
     ) -> io::Result<Self> {
-        Self::with_limits(applications.into_iter().map(|app| (app, 1000, None)), prefix, max_request_size)
+        Self::with_limits(
+            applications.into_iter().map(|app| (app, 1000, None)),
+            prefix,
+            max_request_size,
+        )
     }
 
     pub(crate) fn with_limits(
@@ -266,7 +275,9 @@ impl Server {
                 || configuration.activity_timeout.is_zero()
                 || configuration.max_message_size == 0
             {
-                return Err(invalid("Reverb 心跳间隔、活动超时和消息大小上限必须为正数。"));
+                return Err(invalid(
+                    "Reverb 心跳间隔、活动超时和消息大小上限必须为正数。",
+                ));
             }
             let app = Arc::new(App {
                 max_channels,
@@ -444,7 +455,10 @@ impl ServerState {
             ScalingMessage::Event(delivery) => return self.deliver(delivery),
             ScalingMessage::Presence(delivery) => delivery,
             ScalingMessage::Metrics(_) => return,
-            ScalingMessage::Terminate { app_id, terminate_user } => {
+            ScalingMessage::Terminate {
+                app_id,
+                terminate_user,
+            } => {
                 if let Some(app) = self.ids.get(&app_id) {
                     app.broker.terminate_user(&terminate_user);
                 }
@@ -459,7 +473,8 @@ impl ServerState {
         };
         if let Some(recipient) = &delivery.recipient {
             if let Some(join) = delivery.join.as_deref() {
-                app.broker.presence_subscribed(recipient, channel, join, &delivery.frame);
+                app.broker
+                    .presence_subscribed(recipient, channel, join, &delivery.frame);
             }
         } else {
             app.broker
@@ -472,7 +487,8 @@ impl ServerState {
             return;
         };
         for channel in delivery.channels {
-            let mut frame = Frame::from_value(&delivery.event, delivery.data.clone(), Some(&channel));
+            let mut frame =
+                Frame::from_value(&delivery.event, delivery.data.clone(), Some(&channel));
             frame.user_id.clone_from(&delivery.user_id);
             app.broker
                 .broadcast_event(&channel, &frame, delivery.excluded.as_deref());
@@ -491,8 +507,12 @@ async fn upgrade(
     websocket: WebSocketUpgrade,
 ) -> Response {
     let app = state.keys.get(&key).cloned();
-    let size = app.as_ref().map_or(1024, |app| app.configuration.max_message_size);
-    let allowed = app.as_ref().is_some_and(|app| origin_allowed(&app.configuration, &headers));
+    let size = app
+        .as_ref()
+        .map_or(1024, |app| app.configuration.max_message_size);
+    let allowed = app
+        .as_ref()
+        .is_some_and(|app| origin_allowed(&app.configuration, &headers));
     let active = state.sockets.token();
     websocket
         .read_buffer_size(4096)
@@ -532,18 +552,25 @@ fn origin_allowed(application: &Application, headers: &HeaderMap) -> bool {
         return false;
     };
     let host = host.to_ascii_lowercase();
-    application.allowed_origins.iter().any(|pattern| matches_host(&pattern.to_ascii_lowercase(), &host))
+    application
+        .allowed_origins
+        .iter()
+        .any(|pattern| matches_host(&pattern.to_ascii_lowercase(), &host))
 }
 
 fn matches_host(pattern: &str, host: &str) -> bool {
     let Some((prefix, rest)) = pattern.split_once('*') else {
         return pattern == host;
     };
-    let Some(mut remaining) = host.strip_prefix(prefix) else { return false };
+    let Some(mut remaining) = host.strip_prefix(prefix) else {
+        return false;
+    };
     let mut parts = rest.split('*');
     let suffix = parts.next_back().unwrap_or_default();
     for part in parts {
-        let Some((_, tail)) = remaining.split_once(part) else { return false };
+        let Some((_, tail)) = remaining.split_once(part) else {
+            return false;
+        };
         remaining = tail;
     }
     remaining.ends_with(suffix)
@@ -570,7 +597,11 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
         disconnected.clone(),
         app.configuration.max_connections,
     ) {
-        refuse(websocket, error(4004, "Application is over connection quota")).await;
+        refuse(
+            websocket,
+            error(4004, "Application is over connection quota"),
+        )
+        .await;
         return;
     }
 
@@ -684,7 +715,9 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
         }
     }
     let distributed = app.broker.remove_connection(&socket);
-    state.debug.record(|| format!("disconnected socket={socket}"));
+    state
+        .debug
+        .record(|| format!("disconnected socket={socket}"));
     if let Some(publisher) = publisher {
         let id = &app.configuration.id;
         let socket = &socket;
@@ -702,7 +735,8 @@ fn handshake(app: &App, socket: &str) -> Frame {
         json!({
             "socket_id": socket,
             "activity_timeout": app.configuration.activity_timeout.as_secs(),
-        }).to_string(),
+        })
+        .to_string(),
         None,
     )
 }
@@ -710,7 +744,10 @@ fn handshake(app: &App, socket: &str) -> Frame {
 fn log_frame(debug: &ActivityLog, socket: &str, frame: &Frame) {
     debug.record(|| {
         let channel = frame.channel.as_deref().map(debug_channel);
-        format!("sending socket={socket} event={:?} channel={channel:?}", frame.event)
+        format!(
+            "sending socket={socket} event={:?} channel={channel:?}",
+            frame.event
+        )
     });
 }
 
@@ -784,7 +821,10 @@ async fn client_message(
             return Some(error(4200, "Invalid message format"));
         }
     } else if message.channel.is_none()
-        || !matches!(&message.data, Value::Null | Value::Object(_) | Value::Array(_))
+        || !matches!(
+            &message.data,
+            Value::Null | Value::Object(_) | Value::Array(_)
+        )
     {
         return Some(error(4200, "Invalid message format"));
     }
@@ -800,10 +840,12 @@ async fn client_message(
             };
             if message.event == "pusher:unsubscribe" {
                 if channels.remove(&subscription.channel) {
-                    debug.record(|| format!(
-                        "unsubscribed socket={socket} channel={:?}",
-                        debug_channel(&subscription.channel)
-                    ));
+                    debug.record(|| {
+                        format!(
+                            "unsubscribed socket={socket} channel={:?}",
+                            debug_channel(&subscription.channel)
+                        )
+                    });
                 }
                 if let Some(join) = app
                     .broker
@@ -820,14 +862,16 @@ async fn client_message(
                 let full = channels.len() >= app.max_channels && !channels.contains(&name);
                 match subscribe(app, socket, subscription, publisher, full).await {
                     Ok(()) => {
-                        debug.record(|| format!(
-                            "subscribed socket={socket} channel={:?}",
-                            debug_channel(&name)
-                        ));
+                        debug.record(|| {
+                            format!(
+                                "subscribed socket={socket} channel={:?}",
+                                debug_channel(&name)
+                            )
+                        });
                         channels.insert(name);
                         None
                     }
-                    Err(frame) => Some(frame),
+                    Err(frame) => Some(*frame),
                 }
             }
         }
@@ -835,6 +879,7 @@ async fn client_message(
             client_event(app, socket, event, message.channel, message.data, publisher)
                 .await
                 .err()
+                .map(|frame| *frame)
         }
         event if event.starts_with("pusher:") => Some(error(4200, "Invalid message format")),
         _ => None,
@@ -910,14 +955,14 @@ async fn subscribe(
     subscription: Subscription,
     publisher: Option<&Publisher>,
     full: bool,
-) -> Result<(), Frame> {
+) -> Result<(), Box<Frame>> {
     let channel = subscription.channel.as_str();
     if channel.chars().nth(164).is_some() {
-        return Err(subscription_error(
+        return Err(Box::new(subscription_error(
             channel,
             "InvalidChannelName",
             "Channel name is too long",
-        ));
+        )));
     }
     let data = subscription.channel_data.as_deref();
     if channel.starts_with("private-") || channel.starts_with("presence-") {
@@ -936,15 +981,15 @@ async fn subscribe(
                     )
             });
         if !authenticated {
-            return Err(error(4009, "Connection is unauthorized"));
+            return Err(Box::new(error(4009, "Connection is unauthorized")));
         }
     }
     if full {
-        return Err(subscription_error(
+        return Err(Box::new(subscription_error(
             channel,
             "LimitReached",
             "Connection is over channel quota",
-        ));
+        )));
     }
     let member = if channel.starts_with("presence-") {
         let member = data
@@ -961,9 +1006,11 @@ async fn subscribe(
                 .is_err()
             {
                 if let Some(join) = app.broker.remove_subscription(socket, channel) {
-                    publisher.leave(&app.configuration.id, channel, socket, &join).await;
+                    publisher
+                        .leave(&app.configuration.id, channel, socket, &join)
+                        .await;
                 }
-                return Err(error(4200, "Presence scaling is unavailable"));
+                return Err(Box::new(error(4200, "Presence scaling is unavailable")));
             }
             return Ok(());
         }
@@ -971,13 +1018,16 @@ async fn subscribe(
     } else {
         None
     };
-    app.broker.subscribe(socket, channel, member).map_err(|_| {
-        if user_channel_id(channel).is_some() {
-            error(4009, "Connection is unauthorized")
-        } else {
-            error(4200, "Invalid channel subscription")
-        }
-    })
+    app.broker
+        .subscribe(socket, channel, member)
+        .map_err(|_| {
+            if user_channel_id(channel).is_some() {
+                error(4009, "Connection is unauthorized")
+            } else {
+                error(4200, "Invalid channel subscription")
+            }
+        })
+        .map_err(Box::new)
 }
 
 async fn client_event(
@@ -987,14 +1037,14 @@ async fn client_event(
     channel: Option<String>,
     data: Value,
     publisher: Option<&Publisher>,
-) -> Result<(), Frame> {
+) -> Result<(), Box<Frame>> {
     let channel = channel.ok_or_else(|| error(4200, "Invalid message format"))?;
     let members_only = match app.configuration.client_events {
         ClientEvents::Disabled => {
-            return Err(error(
+            return Err(Box::new(error(
                 4301,
                 "The app does not have client messaging enabled.",
-            ));
+            )));
         }
         ClientEvents::Members => true,
         ClientEvents::All => false,
@@ -1003,10 +1053,10 @@ async fn client_event(
         .broker
         .client_frame(socket, &channel, event, data, members_only)
     else {
-        return Err(error(
+        return Err(Box::new(error(
             4009,
             "The client is not a member of the specified channel.",
-        ));
+        )));
     };
     if let Some(publisher) = publisher {
         publisher

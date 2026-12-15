@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use openrust::{
-    auth::{AuthResult, Authenticatable, MustVerifyEmail, RememberToken, UserProvider, page},
+    auth::{Authenticatable, MustVerifyEmail, RememberToken, UserProvider, page},
     foundation::{BootstrapError, configuration::Routing},
     hash::PasswordHash,
     routing::Router,
@@ -32,19 +32,19 @@ impl<U: Authenticatable<Id = u64> + openrust::contracts::auth::Authenticatable> 
 {
     type User = U;
 
-    async fn find(&self, _: &u64) -> AuthResult<Option<U>> {
+    async fn find(&self, _: &u64) -> openrust::Result<Option<U>> {
         panic!("HTTP 启动校验无需读取用户")
     }
 
-    async fn find_for_login(&self, _: &str) -> AuthResult<Option<U>> {
+    async fn find_for_login(&self, _: &str) -> openrust::Result<Option<U>> {
         panic!("HTTP 启动校验无需读取用户")
     }
 
-    async fn update_password(&self, _: &U, _: &PasswordHash) -> AuthResult<()> {
+    async fn update_password(&self, _: &U, _: &PasswordHash) -> openrust::Result<()> {
         panic!("HTTP 启动校验无需更新用户")
     }
 
-    async fn update_remember_token(&self, _: &U, _: &str) -> AuthResult<()> {
+    async fn update_remember_token(&self, _: &U, _: &str) -> openrust::Result<()> {
         panic!("HTTP 启动校验无需更新用户")
     }
 }

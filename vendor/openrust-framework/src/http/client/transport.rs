@@ -17,7 +17,10 @@ fn trace_attempt(span: &tracing::Span, request: &mut Request, redact_url: bool) 
     struct Headers<'a>(&'a mut HeaderMap);
     impl Injector for Headers<'_> {
         fn set(&mut self, key: &str, value: String) {
-            if let (Ok(name), Ok(value)) = (header::HeaderName::from_bytes(key.as_bytes()), HeaderValue::from_str(&value)) {
+            if let (Ok(name), Ok(value)) = (
+                header::HeaderName::from_bytes(key.as_bytes()),
+                HeaderValue::from_str(&value),
+            ) {
                 self.0.insert(name, value);
             }
         }
@@ -36,17 +39,22 @@ fn trace_attempt(span: &tracing::Span, request: &mut Request, redact_url: bool) 
         let _ = url.set_username("");
         url.set_fragment(None);
         if let Some(query) = url.query() {
-            let redacted = query.split('&').map(|pair| match pair.split_once('=') {
-                Some((name, _)) => format!("{name}=REDACTED"),
-                None => pair.to_owned(),
-            }).collect::<Vec<_>>().join("&");
+            let redacted = query
+                .split('&')
+                .map(|pair| match pair.split_once('=') {
+                    Some((name, _)) => format!("{name}=REDACTED"),
+                    None => pair.to_owned(),
+                })
+                .collect::<Vec<_>>()
+                .join("&");
             url.set_query(Some(&redacted));
         }
         span.record("url.full", url.as_str());
         span.record("server.address", url.host_str());
         span.record("server.port", url.port_or_known_default().map(i64::from));
     }
-    TraceContextPropagator::new().inject_context(&span.context(), &mut Headers(request.headers_mut()));
+    TraceContextPropagator::new()
+        .inject_context(&span.context(), &mut Headers(request.headers_mut()));
 }
 
 use super::{
@@ -136,11 +144,17 @@ impl Transport<'_> {
         if self.configure.is_empty() {
             return Ok(self.client.clone());
         }
-        self.configured.get_or_init(|| {
-            let builder = reqwest::Client::builder();
-            self.configure.iter().fold(builder, |builder, configure| configure(builder))
-                .build().map_err(|_| ())
-        }).clone().map_err(|()| Error::Configuration)
+        self.configured
+            .get_or_init(|| {
+                let builder = reqwest::Client::builder();
+                self.configure
+                    .iter()
+                    .fold(builder, |builder, configure| configure(builder))
+                    .build()
+                    .map_err(|_| ())
+            })
+            .clone()
+            .map_err(|()| Error::Configuration)
     }
 
     pub(super) async fn send(
@@ -155,7 +169,9 @@ impl Transport<'_> {
             .then(|| self.event_source(&request))
             .flatten();
         let started_at = Instant::now();
-        let stream_idle = self.stream.then_some((self.timeout, self.redact_url, self.native));
+        let stream_idle = self
+            .stream
+            .then_some((self.timeout, self.redact_url, self.native));
         let mut redirects = 0;
         let mut authentications = 0;
         loop {
@@ -243,10 +259,12 @@ impl Transport<'_> {
                         .dispatch(
                             || self.network_client(),
                             request,
-                            remaining,
-                            distinguish_setup,
-                            &span,
-                            faked,
+                            super::factory::Attempt {
+                                remaining,
+                                distinguish_connection_setup_failure: distinguish_setup,
+                                span: &span,
+                                faked,
+                            },
                             self,
                             |incoming| async {
                                 if let Incoming::Network(response) = &incoming {
@@ -257,7 +275,9 @@ impl Transport<'_> {
                                 if status.is_client_error() || status.is_server_error() {
                                     span.record("otel.status_code", "ERROR");
                                     #[cfg(feature = "opentelemetry")]
-                                    crate::foundation::observability::failure::http(&span, status, false);
+                                    crate::foundation::observability::failure::http(
+                                        &span, status, false,
+                                    );
                                 }
                                 if let Some(upgrade) = self.upgrade
                                     && status == StatusCode::SWITCHING_PROTOCOLS
@@ -296,9 +316,14 @@ impl Transport<'_> {
                         span.record("otel.status_code", "ERROR");
                         #[cfg(feature = "opentelemetry")]
                         if let Err(error) = &result
-                            && !matches!(error, Error::Connection(_) | Error::ConnectionNotEstablished)
+                            && !matches!(
+                                error,
+                                Error::Connection(_) | Error::ConnectionNotEstablished
+                            )
                         {
-                            crate::foundation::observability::failure::error(&span, error, "_OTHER");
+                            crate::foundation::observability::failure::error(
+                                &span, error, "_OTHER",
+                            );
                         }
                     }
                     let (mut response, network) = result?;
@@ -441,12 +466,14 @@ impl Transport<'_> {
             redacted.transfer_stats.clone_from(&response.transfer_stats);
             redacted
         } else {
-            let mut snapshot = response.clone();
             #[cfg(feature = "opentelemetry")]
             {
+                let mut snapshot = response.clone();
                 snapshot.decode_span = None;
+                snapshot
             }
-            snapshot
+            #[cfg(not(feature = "opentelemetry"))]
+            response.clone()
         }
     }
 
@@ -461,7 +488,8 @@ impl Transport<'_> {
         if self.redact_payload {
             url.set_query(None);
             headers.remove(header::AUTHORIZATION);
-            let sensitive = headers.iter()
+            let sensitive = headers
+                .iter()
                 .filter(|(_, value)| value.is_sensitive())
                 .map(|(name, _)| name.clone())
                 .collect::<Vec<_>>();
@@ -630,7 +658,9 @@ impl Incoming {
                 Ok(Response::new(status, headers, Vec::new()))
             }
             Self::Network(response) => {
-                if let Some((idle, redact, native)) = stream_idle.filter(|_| response.status().is_success()) {
+                if let Some((idle, redact, native)) =
+                    stream_idle.filter(|_| response.status().is_success())
+                {
                     Response::from_transport_stream(response, limit, idle, redact, native)
                 } else {
                     Response::from_transport(response, limit, sink).await

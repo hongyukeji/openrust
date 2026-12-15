@@ -80,21 +80,33 @@ fn fixture(root: &Path, url: &str, migrations: &'static [MigrationEntry]) -> App
         .replace_env(Env::from_iter([
             ("APP_ENV", "testing"),
             ("TEST_DATABASE_URL", url),
-            ("DB_MYSQL_NATIVE_DRIVER", if native { "true" } else { "false" }),
+            (
+                "DB_MYSQL_NATIVE_DRIVER",
+                if native { "true" } else { "false" },
+            ),
         ]))
         .with_config(|_, env| {
             Ok([
                 ("app".into(), json!({"env":"testing","locale":"en"})),
-                ("database".into(), json!({"default":"slot","connections":{"slot":{
-                    "driver":"mysql",
-                    "url":env.get_utf8("TEST_DATABASE_URL")?,
-                    "native_driver":env.get_utf8("DB_MYSQL_NATIVE_DRIVER")?.as_deref() == Some("true")
-                }}})),
-            ].into())
+                (
+                    "database".into(),
+                    json!({"default":"slot","connections":{"slot":{
+                        "driver":"mysql",
+                        "url":env.get_utf8("TEST_DATABASE_URL")?,
+                        "native_driver":env.get_utf8("DB_MYSQL_NATIVE_DRIVER")? == Some("true")
+                    }}}),
+                ),
+            ]
+            .into())
         })
         .with_routing(Routing::default().routes(|router: &mut Router| {
             router.get("/items", || async {
-                Ok::<_, HttpError>(Json(Db::connection(None)?.table("slot_items").count_column("*").await?))
+                Ok::<_, HttpError>(Json(
+                    Db::connection(None)?
+                        .table("slot_items")
+                        .count_column("*")
+                        .await?,
+                ))
             })?;
             Ok(())
         }))

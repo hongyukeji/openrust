@@ -241,7 +241,13 @@ async fn verify(encrypt: bool) {
             restored.session().unwrap().get("login_admin"),
             Some(&serde_json::json!(99))
         );
-        assert!(restored.session().unwrap().get(openrust::auth::USER_ID_KEY).is_none());
+        assert!(
+            restored
+                .session()
+                .unwrap()
+                .get(openrust::auth::USER_ID_KEY)
+                .is_none()
+        );
         assert_eq!(*order.lock().unwrap(), [1, 2]);
         assert!(!restored.session().unwrap().has(openrust::auth::USER_ID_KEY));
         let replacement_order = order.clone();
@@ -327,7 +333,10 @@ async fn verify(encrypt: bool) {
         );
         db.table(&table)
             .r#where("id", "=", id)
-            .update([("last_activity".into(), Value::Integer(0))].into())
+            .update(openrust::database::query::Record::from([(
+                "last_activity".into(),
+                Value::Integer(0),
+            )]))
             .await
             .unwrap();
         assert!(

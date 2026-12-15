@@ -329,16 +329,12 @@ impl BudgetReservation {
             }
             return Ok(());
         }
-        if allowed
-            .increment("occupied_atoms", self.atoms, Record::new())
-            .await?
-            != 1
-        {
+        if allowed.increment("occupied_atoms", self.atoms).await? != 1 {
             return Err(DatabaseError::InvalidQuery(denied));
         }
         if self
             .scope(transaction)
-            .increment("held_atoms", self.atoms, Record::new())
+            .increment("held_atoms", self.atoms)
             .await?
             != 1
         {
@@ -398,7 +394,7 @@ pub(crate) async fn release_reservation(
             .table(TABLE)
             .r#where("id", "=", id)
             .r#where("held_atoms", ">=", reserved)
-            .decrement("held_atoms", reserved, Record::new())
+            .decrement("held_atoms", reserved)
             .await?
             != 1
     {
@@ -410,7 +406,7 @@ pub(crate) async fn release_reservation(
             .table(TABLE)
             .r#where("id", "=", id)
             .r#where("occupied_atoms", ">=", returned)
-            .decrement("occupied_atoms", returned, Record::new())
+            .decrement("occupied_atoms", returned)
             .await?
             != 1
     {

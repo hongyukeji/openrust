@@ -40,8 +40,8 @@ mod view_exception;
 mod view_finder;
 mod view_service_provider;
 
-pub use crate::http::Html;
 use crate::foundation::vite::ViteFacade;
+pub use crate::http::Html;
 pub use attributes::{AttributeValue, Attributes};
 pub use component::{Component, ComponentOutput};
 pub use config::ViewConfig;
@@ -386,13 +386,20 @@ impl View {
     }
 
     /// 直接渲染表单错误，不写入下一次请求的会话。
-    pub fn with_errors(mut self, errors: impl std::borrow::Borrow<crate::validation::InvalidInput>) -> Self {
+    pub fn with_errors(
+        mut self,
+        errors: impl std::borrow::Borrow<crate::validation::InvalidInput>,
+    ) -> Self {
         let errors = errors.borrow();
         let form = errors.page_form();
         if form == "default" {
-            self.data.insert("errors".into(), serde_json::json!(errors.errors()).into());
+            self.data
+                .insert("errors".into(), serde_json::json!(errors.errors()).into());
         }
-        self.data.insert("form_errors".into(), serde_json::json!({ (form): errors.errors() }).into());
+        self.data.insert(
+            "form_errors".into(),
+            serde_json::json!({ (form): errors.errors() }).into(),
+        );
         self
     }
 
@@ -787,7 +794,7 @@ impl Response {
         let Some(PendingView(view)) = self.parts_mut().extensions.remove::<PendingView>() else {
             return Ok(());
         };
-        let mut rendered = Arc::unwrap_or_clone(view).render_response(request).await?;
+        let mut rendered = Box::pin(Arc::unwrap_or_clone(view).render_response(request)).await?;
         let parts = rendered.parts_mut();
         let source = self.parts_mut();
         parts.status = source.status;

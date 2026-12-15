@@ -15,16 +15,20 @@ use crate::{
 };
 
 use super::{
-    Ability, Auth as Facade, AuthError, AuthFuture, AuthIdentifier, AuthResult, Credentials, SessionGuard,
-    authenticated::typed_user, configuration::SessionConfigured,
+    Ability, Auth as Facade, AuthError, AuthFuture, AuthIdentifier, AuthResult, Credentials,
+    SessionGuard, authenticated::typed_user, configuration::SessionConfigured,
 };
 
 pub use super::native_request_guard::{AuthenticateVia, RequestGuard, RequestUser};
 
+type ProviderFactory<U> = fn(
+    Arc<crate::container::Container>,
+) -> AuthFuture<'static, crate::Result<Arc<dyn super::Provider<U>>>>;
+
 /// 原生会话守卫的提供器定义。
 pub struct Definition<U: super::Authenticatable> {
     #[doc(hidden)]
-    pub provider: fn(Arc<crate::container::Container>) -> AuthFuture<'static, crate::Result<Arc<dyn super::Provider<U>>>>,
+    pub provider: ProviderFactory<U>,
 }
 
 impl<U: super::Authenticatable> std::fmt::Debug for Definition<U> {
@@ -65,7 +69,9 @@ impl<U> std::fmt::Debug for Auth<U> {
 impl<U: Clone + Send + Sync + 'static> Auth<U> {
     #[doc(hidden)]
     pub async fn of(parts: &http::request::Parts) -> Result<Self, HttpError> {
-        let cache = parts.extensions.get::<AuthCache>()
+        let cache = parts
+            .extensions
+            .get::<AuthCache>()
             .filter(|cache| crate::http::request_context::owns_auth_cache(cache))
             .ok_or(AuthError::Configuration("认证请求部件不属于当前请求"))?;
         let container = current_container().ok_or(AuthError::Configuration("缺少请求容器"))?;
@@ -81,11 +87,17 @@ impl<U: Clone + Send + Sync + 'static> Auth<U> {
             } else if crate::http::request_context::session_cache(&container).is_some() {
                 (session.prepare)(container).await?;
             } else if !preset {
-                return Err(AuthError::Configuration("当前路由没有会话，请配置请求守卫或使用 web 路由组").into());
+                return Err(AuthError::Configuration(
+                    "当前路由没有会话，请配置请求守卫或使用 web 路由组",
+                )
+                .into());
             }
         }
         Ok(Self {
-            request: cache.0.get_or_init(|| Arc::new(RequestHandle::scoped(identity))).clone(),
+            request: cache
+                .0
+                .get_or_init(|| Arc::new(RequestHandle::scoped(identity)))
+                .clone(),
             user: PhantomData,
         })
     }
@@ -106,7 +118,8 @@ impl<U: Clone + Send + Sync + 'static> Auth<U> {
     where
         U: super::Authenticatable,
     {
-        self.read(|user| user.map(super::Authenticatable::auth_id)).await
+        self.read(|user| user.map(super::Authenticatable::auth_id))
+            .await
     }
 
     /// 读取动态守卫使用的通用标识。
@@ -152,7 +165,10 @@ impl<U: Clone + Send + Sync + 'static> Auth<U> {
         U: super::Authenticatable,
     {
         let hash = self
-            .read(|user| user.and_then(super::Authenticatable::auth_password).cloned())
+            .read(|user| {
+                user.and_then(super::Authenticatable::auth_password)
+                    .cloned()
+            })
             .await?;
         let Some(hash) = hash else {
             return Ok(false);
@@ -177,7 +193,6 @@ impl<U: Authenticatable + Clone> Auth<U> {
             .await
             .map_err(AuthError::backend)?)
     }
-
 }
 
 impl<U: super::Authenticatable> Auth<U> {
@@ -196,7 +211,6 @@ impl<U: super::Authenticatable> Auth<U> {
             })
             .await
     }
-
 }
 
 impl<U: Clone + Send + Sync + 'static> Auth<U> {
@@ -213,13 +227,13 @@ impl<U: Clone + Send + Sync + 'static> Auth<U> {
             })
             .await
     }
-
 }
 
 impl<U: super::Authenticatable> Auth<U> {
     /// 验证凭据并返回用户，保留当前登录状态。
     pub async fn validate(&self, login: &str, password: &Password) -> Result<Option<U>, HttpError> {
-        self.validate_credentials(credentials(U::LOGIN_FIELD, login, password)).await
+        self.validate_credentials(credentials(U::LOGIN_FIELD, login, password))
+            .await
     }
 
     pub fn attempt<'a>(&'a self, login: &str, password: &Password) -> PendingAttempt<'a, U> {
@@ -237,8 +251,13 @@ impl<U: super::Authenticatable> Auth<U> {
 }
 
 impl<U: Authenticatable + Clone> Auth<U> {
-    pub async fn validate_legacy(&self, login: &str, password: &Password) -> Result<Option<U>, HttpError> {
-        self.validate_credentials(credentials(U::username_field(), login, password)).await
+    pub async fn validate_legacy(
+        &self,
+        login: &str,
+        password: &Password,
+    ) -> Result<Option<U>, HttpError> {
+        self.validate_credentials(credentials(U::username_field(), login, password))
+            .await
     }
 
     pub fn attempt_legacy(&self, login: &str, password: &Password) -> PendingAttempt<'_, U> {
@@ -268,7 +287,12 @@ impl<U: Clone + Send + Sync + 'static> Auth<U> {
             .await
     }
 
-    fn pending_attempt(&self, field: &'static str, login: &str, password: &Password) -> PendingAttempt<'_, U> {
+    fn pending_attempt(
+        &self,
+        field: &'static str,
+        login: &str,
+        password: &Password,
+    ) -> PendingAttempt<'_, U> {
         PendingAttempt {
             auth: self,
             credentials: credentials(field, login, password),
@@ -342,9 +366,7 @@ impl<'a, U: Clone + Send + Sync + 'static> IntoFuture for PendingAttempt<'a, U> 
                                 .ok()
                                 .filter(|message| message != "auth.failed")
                                 .unwrap_or_else(|| "登录凭据与记录不符。".into());
-                            return Err(InvalidInput::new()
-                                .with(field, message)
-                                .into());
+                            return Err(InvalidInput::new().with(field, message).into());
                         };
                         guard.login(user, remember).await?;
                         let current = guard.user().await?.ok_or(AuthError::InvalidIdentity)?;
@@ -394,9 +416,7 @@ impl<'a, U: Clone + Send + Sync + 'static> IntoFuture for PendingLogin<'a, U> {
                 .request
                 .with_async(move |request| {
                     Box::pin(async move {
-                        session_for::<U>(request)?
-                            .login(user?, remember)
-                            .await?;
+                        session_for::<U>(request)?.login(user?, remember).await?;
                         request.clear_request_guard_user::<U>();
                         Ok(())
                     })
@@ -414,17 +434,12 @@ pub(super) fn session_for<U: Clone + Send + Sync + 'static>(
     if configured && owner.make::<SessionConfigured>()?.user_type != TypeId::of::<U>() {
         return Err(AuthError::Configuration("用户类型与会话守卫不匹配").into());
     }
-    if request.request_guard_user::<U>().is_some() {
-        if !request.has_session() || !configured {
-            return Err(AuthError::Configuration("当前无状态身份没有匹配的会话守卫").into());
-        }
+    if request.request_guard_user::<U>().is_some() && (!request.has_session() || !configured) {
+        return Err(AuthError::Configuration("当前无状态身份没有匹配的会话守卫").into());
     }
     Ok(Facade::session_guard(request, configured.then_some("web"))?)
 }
 
 fn credentials(field: &'static str, login: &str, password: &Password) -> Credentials {
-    Credentials::new(
-        [(field, Value::from(login))],
-        password.as_str(),
-    )
+    Credentials::new([(field, Value::from(login))], password.as_str())
 }

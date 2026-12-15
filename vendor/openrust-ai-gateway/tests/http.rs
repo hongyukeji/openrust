@@ -27,7 +27,7 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
             container::{BindingResolutionError, Container as _},
             foundation::Application as _,
         },
-        http::client::{Error as HttpError, Factory, TransportRequest as Request, Response},
+        http::client::{Error as HttpError, Factory, Response, TransportRequest as Request},
     };
 
     let files = tempfile::tempdir()?;
@@ -380,7 +380,7 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
 
 #[tokio::test]
 async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult {
-    use openrust::http::client::{Factory, TransportRequest as Request, Response};
+    use openrust::http::client::{Factory, Response, TransportRequest as Request};
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -4133,11 +4133,10 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     task_db
         .table("ai_gateway_image_tasks")
         .r#where("id", "=", poll.rsplit('/').next().unwrap())
-        .update(
-            [("claim_deadline".into(), 1_i64.into())]
-                .into_iter()
-                .collect(),
-        )
+        .update(openrust::database::query::Record::from([(
+            "claim_deadline".into(),
+            1_i64.into(),
+        )]))
         .await?;
     let dispatch = app.artisan(["ai:gateway:images:dispatch"]).await;
     dispatch.assert_successful();
@@ -4230,15 +4229,11 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     });
     db.table("ai_gateway_image_tasks")
         .r#where("id", "=", id)
-        .update(
-            [
-                ("status".into(), "processing".into()),
-                ("claim_deadline".into(), 1_i64.into()),
-                ("response".into(), checkpoint.to_string().into()),
-            ]
-            .into_iter()
-            .collect(),
-        )
+        .update(openrust::database::query::Record::from([
+            ("status".into(), "processing".into()),
+            ("claim_deadline".into(), 1_i64.into()),
+            ("response".into(), checkpoint.to_string().into()),
+        ]))
         .await?;
     let resumed = app.artisan(["ai:gateway:images:recover"]).await;
     resumed.assert_successful();
@@ -4272,7 +4267,10 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     );
     db.table("ai_gateway_image_tasks")
         .r#where("id", "=", id)
-        .update([("expires_at".into(), 1_i64.into())].into_iter().collect())
+        .update(openrust::database::query::Record::from([(
+            "expires_at".into(),
+            1_i64.into(),
+        )]))
         .await?;
     let expired = app.call(localized_get(url, "Bearer first-caller")?).await?;
     assert_eq!(expired.status(), StatusCode::NOT_FOUND);
@@ -4311,7 +4309,10 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         db.table("ai_gateway_image_tasks")
             .r#where("id", "=", expired_id)
             .r#where("status", "=", "queued")
-            .update([("expires_at".into(), 1_i64.into())].into_iter().collect())
+            .update(openrust::database::query::Record::from([(
+                "expires_at".into(),
+                1_i64.into()
+            )]))
             .await?,
         1
     );
@@ -4371,14 +4372,10 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     let before_dispatch_id = before_dispatch["id"].as_str().unwrap();
     db.table("ai_gateway_image_tasks")
         .r#where("id", "=", before_dispatch_id)
-        .update(
-            [
-                ("status".into(), "processing".into()),
-                ("claim_deadline".into(), 1_i64.into()),
-            ]
-            .into_iter()
-            .collect(),
-        )
+        .update(openrust::database::query::Record::from([
+            ("status".into(), "processing".into()),
+            ("claim_deadline".into(), 1_i64.into()),
+        ]))
         .await?;
     for recovered in [1, 0] {
         let recovery = app.artisan(["ai:gateway:images:recover"]).await;
@@ -4458,11 +4455,10 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     );
     db.table("ai_gateway_image_tasks")
         .r#where("id", "=", id.as_str())
-        .update(
-            [("claim_deadline".into(), 1_i64.into())]
-                .into_iter()
-                .collect(),
-        )
+        .update(openrust::database::query::Record::from([(
+            "claim_deadline".into(),
+            1_i64.into(),
+        )]))
         .await?;
     for recovered in [1, 0] {
         let result = app.artisan(["ai:gateway:images:recover"]).await;
@@ -4493,7 +4489,10 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
             .r#where("request_id", "=", request_id)
             .where_not_null("dispatch_started_at")
             .where_null("finished_at")
-            .update([("started_at".into(), 1_i64.into())].into_iter().collect())
+            .update(openrust::database::query::Record::from([(
+                "started_at".into(),
+                1_i64.into()
+            )]))
             .await?,
         1
     );
@@ -4623,11 +4622,10 @@ async fn recover_after_checkpoint_process_exit(
     }
     db.table("ai_gateway_image_tasks")
         .r#where("id", "=", id)
-        .update(
-            [("claim_deadline".into(), 1_i64.into())]
-                .into_iter()
-                .collect(),
-        )
+        .update(openrust::database::query::Record::from([(
+            "claim_deadline".into(),
+            1_i64.into(),
+        )]))
         .await?;
     let report = app.artisan(["ai:gateway:images:recover"]).await;
     report.assert_successful();
@@ -5667,11 +5665,10 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         };
         for &(missing, settled, expired, unavailable, pending) in expected {
             db.table("ai_gateway_usage")
-                .update(
-                    [("background_poll_at".into(), 0_i64.into())]
-                        .into_iter()
-                        .collect(),
-                )
+                .update(openrust::database::query::Record::from([(
+                    "background_poll_at".into(),
+                    0_i64.into(),
+                )]))
                 .await?;
             let command = if expiry {
                 "ai:gateway:responses:recover"
@@ -5849,7 +5846,10 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         let finished_at = usage().value_untyped("finished_at").await?;
         assert_ne!(finished_at, openrust::database::Value::Null);
         usage()
-            .update([("finished_at".into(), openrust::database::Value::Null)].into())
+            .update(openrust::database::query::Record::from([(
+                "finished_at".into(),
+                openrust::database::Value::Null,
+            )]))
             .await?;
         let unsettled = app.artisan(reconcile_unconfirmed).await;
         assert_eq!(unsettled.status, 1);
@@ -5858,7 +5858,10 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             "未精算の試行には、確認済みのプロバイダー費用証憑が必要です。"
         );
         usage()
-            .update([("finished_at".into(), finished_at)].into())
+            .update(openrust::database::query::Record::from([(
+                "finished_at".into(),
+                finished_at,
+            )]))
             .await?;
         let rejected = app.artisan(reconcile_unconfirmed).await;
         assert_eq!(rejected.status, 1);
@@ -5978,7 +5981,10 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         };
         assert_eq!(
             adjustment()
-                .update([("kind".into(), "credit".into())].into())
+                .update(openrust::database::query::Record::from([(
+                    "kind".into(),
+                    "credit".into()
+                )]))
                 .await?,
             1
         );
@@ -5987,7 +5993,10 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         assert_eq!(negative.stderr.trim(), "料金の純額が予算精算の範囲外です。");
         assert_eq!(
             adjustment()
-                .update([("kind".into(), "debit".into())].into())
+                .update(openrust::database::query::Record::from([(
+                    "kind".into(),
+                    "debit".into()
+                )]))
                 .await?,
             1
         );
@@ -6022,7 +6031,10 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         assert!(
             db.table("ai_gateway_budgets")
                 .r#where("currency", "=", "USD")
-                .update([("currency".into(), "EUR".into())].into())
+                .update(openrust::database::query::Record::from([(
+                    "currency".into(),
+                    "EUR".into()
+                )]))
                 .await?
                 > 0
         );
@@ -6043,7 +6055,10 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         assert!(
             db.table("ai_gateway_cost_evidence")
                 .r#where("attempt_id", "=", attempt)
-                .update([("state".into(), "unmatched".into())].into())
+                .update(openrust::database::query::Record::from([(
+                    "state".into(),
+                    "unmatched".into()
+                )]))
                 .await?
                 > 0
         );
@@ -6051,13 +6066,10 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             db.table("ai_gateway_charges")
                 .r#where("attempt_id", "=", attempt)
                 .r#where("direction", "=", "cost")
-                .update(
-                    [
-                        ("currency".into(), openrust::database::Value::Null),
-                        ("amount".into(), "0.05".into()),
-                    ]
-                    .into()
-                )
+                .update(openrust::database::query::Record::from([
+                    ("currency".into(), openrust::database::Value::Null),
+                    ("amount".into(), "0.05".into()),
+                ]))
                 .await?,
             1
         );

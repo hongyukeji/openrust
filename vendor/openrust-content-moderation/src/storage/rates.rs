@@ -97,7 +97,7 @@ impl RateBudget {
                     ("reset_at".into(), reset_at.into()),
                 ]
                 .into_iter()
-                .collect(),
+                .collect::<openrust::database::query::Record>(),
             )
             .await?;
         if affected != 1 {

@@ -62,19 +62,21 @@ impl<S: Send + Sync, U: Clone + Send + Sync + 'static> axum::extract::FromReques
 
 async fn extract_dependency<T: crate::routing::RouteDependency>(
     parts: &mut ::http::request::Parts,
-) -> Result<T, axum::response::Response> {
+) -> Result<T, HttpError> {
     let mut guard = RequestPartsGuard::new(parts);
-    T::resolve(guard.request()).await.map_err(native_rejection)
+    T::resolve(guard.request()).await
 }
 
-impl<S: Send + Sync, U: Clone + Send + Sync + 'static> axum::extract::FromRequestParts<S> for Auth<U> {
+impl<S: Send + Sync, U: Clone + Send + Sync + 'static> axum::extract::FromRequestParts<S>
+    for Auth<U>
+{
     type Rejection = axum::response::Response;
 
     async fn from_request_parts(
         parts: &mut ::http::request::Parts,
         _: &S,
     ) -> Result<Self, Self::Rejection> {
-        extract_dependency(parts).await
+        extract_dependency(parts).await.map_err(native_rejection)
     }
 }
 
@@ -87,7 +89,7 @@ impl<S: Send + Sync, U: MustVerifyEmail> axum::extract::FromRequestParts<S>
         parts: &mut ::http::request::Parts,
         _: &S,
     ) -> Result<Self, Self::Rejection> {
-        extract_dependency(parts).await
+        extract_dependency(parts).await.map_err(native_rejection)
     }
 }
 
@@ -100,7 +102,7 @@ impl<S: Send + Sync, U: super::Authenticatable> axum::extract::FromRequestParts<
         parts: &mut ::http::request::Parts,
         _: &S,
     ) -> Result<Self, Self::Rejection> {
-        extract_dependency(parts).await
+        extract_dependency(parts).await.map_err(native_rejection)
     }
 }
 

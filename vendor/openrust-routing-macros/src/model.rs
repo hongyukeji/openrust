@@ -972,9 +972,11 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
                 hidden.push(scalar.column.clone());
             }
             // model 已消费 column 标记，认证派生仍需区分表单字段和数据库列。
-            if auth && scalar.column.value() != scalar.field.unraw().to_string() {
+            if auth && scalar.field.unraw() != scalar.column.value() {
                 let column = &scalar.column;
-                field.attrs.push(syn::parse_quote!(#[__auth_column(#column)]));
+                field
+                    .attrs
+                    .push(syn::parse_quote!(#[__auth_column(#column)]));
             }
             columns.push(scalar);
         }

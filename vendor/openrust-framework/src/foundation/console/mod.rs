@@ -62,8 +62,8 @@ use std::{
 
 use crate::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output, command_arguments::CommandArguments, scheduling,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output, command_arguments::CommandArguments, scheduling,
     },
     contracts::{console, container::Container as _},
     support::facades,
@@ -274,15 +274,18 @@ pub(crate) async fn queued_named_tokens(
 ) -> Result<Vec<OsString>, ConsoleError> {
     let (_, application) = current_console()?;
     let mut kernel = Kernel::for_artisan(application);
-    facades::scope(kernel.application.container_handle(), async {
-        kernel
-            .bootstrap_with_environment(None)
-            .await
-            .map_err(ConsoleError::from_source)?;
-        kernel
-            .artisan
-            .tokens_for_named_arguments(&kernel.application, command, arguments)
-    })
+    facades::scope(
+        kernel.application.container_handle(),
+        Box::pin(async {
+            kernel
+                .bootstrap_with_environment(None)
+                .await
+                .map_err(ConsoleError::from_source)?;
+            kernel
+                .artisan
+                .tokens_for_named_arguments(&kernel.application, command, arguments)
+        }),
+    )
     .await
 }
 
@@ -304,33 +307,44 @@ async fn dispatch_in_application(
     execution: crate::console::CommandExecution,
 ) -> Result<i32, ConsoleError> {
     let mut kernel = Kernel::for_artisan(application);
-    facades::scope(kernel.application.container_handle(), async {
-        let custom = match execution {
-            crate::console::CommandExecution::Child => custom_artisan(&kernel.application),
-            crate::console::CommandExecution::Application => None,
-        };
-        if custom.is_none() {
-            kernel
-                .bootstrap_with_environment(None)
-                .await
-                .map_err(|error| ConsoleError::new(error.to_string()))?;
-        }
-        let application = &kernel.application;
-        let artisan = custom.as_deref().unwrap_or(&kernel.artisan);
-        let command = match command {
-            CommandTarget::Name(name) => name,
-            CommandTarget::ExactName(name) if artisan.has_exact_name(name) => name,
-            CommandTarget::ExactName(name) => {
-                return Err(ConsoleError::new(format!("未注册 Artisan 命令：{name}")));
+    facades::scope(
+        kernel.application.container_handle(),
+        Box::pin(async {
+            let custom = match execution {
+                crate::console::CommandExecution::Child => custom_artisan(&kernel.application),
+                crate::console::CommandExecution::Application => None,
+            };
+            if custom.is_none() {
+                kernel
+                    .bootstrap_with_environment(None)
+                    .await
+                    .map_err(|error| ConsoleError::new(error.to_string()))?;
             }
-            CommandTarget::Type(id, type_name) => artisan.resolve_command_type(id, type_name)?,
-        };
-        within_console_lifecycle(
-            application,
-            Box::pin(artisan.call_arguments(application, command, arguments, output, execution)),
-        )
-        .await
-    })
+            let application = &kernel.application;
+            let artisan = custom.as_deref().unwrap_or(&kernel.artisan);
+            let command = match command {
+                CommandTarget::Name(name) => name,
+                CommandTarget::ExactName(name) if artisan.has_exact_name(name) => name,
+                CommandTarget::ExactName(name) => {
+                    return Err(ConsoleError::new(format!("未注册 Artisan 命令：{name}")));
+                }
+                CommandTarget::Type(id, type_name) => {
+                    artisan.resolve_command_type(id, type_name)?
+                }
+            };
+            within_console_lifecycle(
+                application,
+                Box::pin(artisan.call_arguments(
+                    application,
+                    command,
+                    arguments,
+                    output,
+                    execution,
+                )),
+            )
+            .await
+        }),
+    )
     .await
 }
 
@@ -401,13 +415,13 @@ impl Kernel {
     ) -> ConsoleFuture<'a, Result<(), BootstrapError>> {
         Box::pin(facades::scope(
             self.application.container_handle(),
-            async move {
+            Box::pin(async move {
                 self.application.boot_with_environment(selected).await?;
                 self.application.load_deferred_providers().await?;
                 self.bootstrap_commands()
                     .await
                     .map_err(|source| BootstrapError::CommandRegistrationFailed { source })
-            },
+            }),
         ))
     }
     async fn bootstrap_commands(&mut self) -> Result<(), ConsoleError> {
@@ -496,7 +510,10 @@ impl Kernel {
                     for register in package_commands {
                         facades::Artisan::register(&mut self.artisan, register)?;
                     }
-                    self.application.shared.static_commands.install(&mut self.artisan)?;
+                    self.application
+                        .shared
+                        .static_commands
+                        .install(&mut self.artisan)?;
                     (self.application.shared.commands)(&mut self.artisan, &self.application)?;
                     for entry in commands {
                         self.artisan
@@ -528,7 +545,8 @@ impl Kernel {
                     self.has_scheduled_tasks = schedule.events().next().is_some();
                     scheduling::register(&mut self.artisan, schedule)?;
                 }
-                self.artisan.validate_definitions(self.application.version())
+                self.artisan
+                    .validate_definitions(self.application.version())
             })
             .clone()
     }

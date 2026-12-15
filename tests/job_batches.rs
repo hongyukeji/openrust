@@ -1353,7 +1353,7 @@ async fn exercise(mysql: Option<&str>) {
         .update(
             [("failed_at".into(), "2000-01-01 00:00:00".into())]
                 .into_iter()
-                .collect(),
+                .collect::<Record>(),
         )
         .await
         .unwrap();

@@ -249,7 +249,7 @@ impl UrlValue<'_> {
     pub(super) fn for_placeholder(
         self,
         field: Option<&str>,
-        preserve_segments: bool,
+        handler: bool,
     ) -> UrlResult<Option<Self>> {
         match self {
             Self::OwnedModel(model) => model.__route_parameter(field),
@@ -433,7 +433,9 @@ impl UrlGenerator {
         let signature = if native {
             // 保留字段不参与路径或域名占位符匹配，必须出现在待签名查询串中。
             if let Some(expiration) = expiration {
-                let seconds = expiration.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                let seconds = expiration
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs());
                 target.push(if target.contains('?') { '&' } else { '?' });
                 target.push_str("expires=");
                 target.push_str(&seconds.to_string());
@@ -497,7 +499,7 @@ impl UrlGenerator {
         root: &str,
         path: &str,
         route: Option<&RouteUrlGenerator>,
-        handler: bool,
+        preserve_segments: bool,
     ) -> String {
         let path = if preserve_segments {
             path.to_owned()

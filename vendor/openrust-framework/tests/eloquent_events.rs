@@ -973,7 +973,10 @@ async fn verify_mapped_events(config: Json, id: &str) {
     transaction
         .table("model_event_articles")
         .r#where("id", "=", article.get_key().unwrap().clone())
-        .update([("title".into(), "mapped-retrieved".into())].into())
+        .update(openrust::database::query::Record::from([(
+            "title".into(),
+            "mapped-retrieved".into(),
+        )]))
         .await
         .unwrap();
     article.refresh_for_update(&mut transaction).await.unwrap();

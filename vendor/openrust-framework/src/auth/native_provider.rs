@@ -48,7 +48,8 @@ pub trait UserProvider: Send + Sync + 'static {
             if Self::User::LOGIN_FIELD != "email" {
                 return Err(AuthError::Configuration(
                     "使用非邮箱登录字段的用户提供器须实现 find_by_email",
-                ).into());
+                )
+                .into());
             }
             self.find_for_login(email).await
         }
@@ -74,7 +75,8 @@ pub trait UserProvider: Send + Sync + 'static {
     ) -> impl Future<Output = crate::Result<()>> + Send {
         std::future::ready(Err(AuthError::Configuration(
             "用户提供器未实现邮箱验证写入",
-        ).into()))
+        )
+        .into()))
     }
 
     #[doc(hidden)]
@@ -100,7 +102,8 @@ pub trait Provider<U: Authenticatable>: Send + Sync {
             if U::LOGIN_FIELD != "email" {
                 return Err(AuthError::Configuration(
                     "使用非邮箱登录字段的用户提供器须实现 find_by_email",
-                ).into());
+                )
+                .into());
             }
             self.find_for_login(email).await
         })
@@ -126,11 +129,17 @@ impl<P: UserProvider> Provider<P::User> for P {
         Box::pin(UserProvider::find(self, id))
     }
 
-    fn find_for_login<'a>(&'a self, login: &'a str) -> AuthFuture<'a, crate::Result<Option<P::User>>> {
+    fn find_for_login<'a>(
+        &'a self,
+        login: &'a str,
+    ) -> AuthFuture<'a, crate::Result<Option<P::User>>> {
         Box::pin(UserProvider::find_for_login(self, login))
     }
 
-    fn find_by_email<'a>(&'a self, email: &'a str) -> AuthFuture<'a, crate::Result<Option<P::User>>> {
+    fn find_by_email<'a>(
+        &'a self,
+        email: &'a str,
+    ) -> AuthFuture<'a, crate::Result<Option<P::User>>> {
         Box::pin(UserProvider::find_by_email(self, email))
     }
 
@@ -150,7 +159,10 @@ impl<P: UserProvider> Provider<P::User> for P {
         Box::pin(UserProvider::update_remember_token(self, user, token))
     }
 
-    fn mark_email_as_verified<'a>(&'a self, user: &'a P::User) -> AuthFuture<'a, crate::Result<()>> {
+    fn mark_email_as_verified<'a>(
+        &'a self,
+        user: &'a P::User,
+    ) -> AuthFuture<'a, crate::Result<()>> {
         Box::pin(UserProvider::mark_email_as_verified(self, user))
     }
 }
@@ -179,7 +191,9 @@ impl<P: UserProvider> NativeProvider<P> {
     }
 
     async fn provider(&self) -> AuthResult<Arc<dyn Provider<P::User>>> {
-        Ok(Self::resolve(self.container()?).await.map_err(provider_error)?)
+        Ok(Self::resolve(self.container()?)
+            .await
+            .map_err(provider_error)?)
     }
 
     pub(super) async fn resolve(container: Arc<Container>) -> crate::Result<Arc<P>> {
@@ -201,7 +215,8 @@ impl<P: UserProvider> NativeProvider<P> {
         };
         Ok(provider
             .find(&typed_id)
-            .await.map_err(provider_error)?
+            .await
+            .map_err(provider_error)?
             .filter(|user| user.auth_id() == typed_id)
             .map(Authenticatable::__session_user)
             .transpose()?
@@ -219,13 +234,13 @@ impl<P: UserProvider> LegacyProvider for NativeProvider<P> {
         email: &'a str,
     ) -> AuthFuture<'a, AuthResult<Option<Box<dyn LegacyUser>>>> {
         Box::pin(async move {
-            Ok(self
-                .provider()
+            self.provider()
                 .await?
                 .find_by_email(email)
-                .await.map_err(provider_error)?
+                .await
+                .map_err(provider_error)?
                 .map(Authenticatable::__session_user)
-                .transpose()?)
+                .transpose()
         })
     }
 
@@ -258,7 +273,8 @@ impl<P: UserProvider> LegacyProvider for NativeProvider<P> {
             self.provider()
                 .await?
                 .update_remember_token(typed_user::<P::User>(user)?, token)
-                .await.map_err(provider_error)?;
+                .await
+                .map_err(provider_error)?;
             user.set_remember_token(Some(token.to_owned()));
             Ok(())
         })
@@ -275,13 +291,13 @@ impl<P: UserProvider> LegacyProvider for NativeProvider<P> {
             let Some(Value::Text(login)) = credentials.fields().get(P::User::LOGIN_FIELD) else {
                 return Ok(None);
             };
-            Ok(self
-                .provider()
+            self.provider()
                 .await?
                 .find_for_login(login)
-                .await.map_err(provider_error)?
+                .await
+                .map_err(provider_error)?
                 .map(Authenticatable::__session_user)
-                .transpose()?)
+                .transpose()
         })
     }
 
@@ -315,7 +331,8 @@ impl<P: UserProvider> LegacyProvider for NativeProvider<P> {
                 self.provider()
                     .await?
                     .update_password(typed_user::<P::User>(user)?, &PasswordHash::from(hash))
-                    .await.map_err(provider_error)?;
+                    .await
+                    .map_err(provider_error)?;
             }
             Ok(())
         })
@@ -330,7 +347,8 @@ impl<P: UserProvider> LegacyProvider for NativeProvider<P> {
             let provider = self.provider().await?;
             provider
                 .update_password(typed_user::<P::User>(user)?, &PasswordHash::from(hash))
-                .await.map_err(provider_error)?;
+                .await
+                .map_err(provider_error)?;
             Self::find(provider.as_ref(), &user.get_auth_identifier()).await
         })
     }
@@ -343,7 +361,8 @@ impl<P: UserProvider> LegacyProvider for NativeProvider<P> {
             let provider = self.provider().await?;
             provider
                 .mark_email_as_verified(typed_user::<P::User>(user)?)
-                .await.map_err(provider_error)?;
+                .await
+                .map_err(provider_error)?;
             Self::find(provider.as_ref(), &user.get_auth_identifier()).await
         })
     }

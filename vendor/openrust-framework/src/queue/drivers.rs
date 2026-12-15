@@ -6,18 +6,29 @@ use std::{
     time::Duration,
 };
 
-use futures_util::FutureExt;
 use crate::container::DriverCell;
+use futures_util::FutureExt;
 
-use super::{ConnectionDefinition, Delay, Payload, QueueError, QueueFuture, QueueManager, QueueResult};
+use super::{
+    ConnectionDefinition, Delay, Payload, QueueError, QueueFuture, QueueManager, QueueResult,
+};
 use crate::{
     container::Container,
-    contracts::{container::Container as _, queue::{Job, Queue, QueueMetrics}},
+    contracts::{
+        container::Container as _,
+        queue::{Job, Queue, QueueMetrics},
+    },
     database::Transaction,
 };
 
-type Factory = Arc<dyn Fn(Arc<Container>, ConnectionDefinition)
-    -> QueueFuture<'static, QueueResult<Arc<dyn Queue>>> + Send + Sync>;
+type Factory = Arc<
+    dyn Fn(
+            Arc<Container>,
+            ConnectionDefinition,
+        ) -> QueueFuture<'static, QueueResult<Arc<dyn Queue>>>
+        + Send
+        + Sync,
+>;
 
 #[derive(Default)]
 pub struct Drivers {
@@ -27,7 +38,9 @@ pub struct Drivers {
 
 impl std::fmt::Debug for Drivers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Drivers").field("drivers", &self.factories.keys()).finish()
+        f.debug_struct("Drivers")
+            .field("drivers", &self.factories.keys())
+            .finish()
     }
 }
 
@@ -44,15 +57,18 @@ impl Drivers {
         F: Fn(Arc<Container>, ConnectionDefinition) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = crate::Result<D>> + Send + 'static,
     {
-        self.factories.insert(name.to_ascii_lowercase(), Arc::new(move |app, definition| {
-            let pending = factory(app, definition);
-            Box::pin(async move {
-                let driver = pending.await.map_err(|error| QueueError::Backend {
-                    source: Arc::from(Box::<dyn std::error::Error + Send + Sync>::from(error)),
-                })?;
-                Ok(Arc::new(driver) as Arc<dyn Queue>)
-            })
-        }));
+        self.factories.insert(
+            name.to_ascii_lowercase(),
+            Arc::new(move |app, definition| {
+                let pending = factory(app, definition);
+                Box::pin(async move {
+                    let driver = pending.await.map_err(|error| QueueError::Backend {
+                        source: Arc::from(Box::<dyn std::error::Error + Send + Sync>::from(error)),
+                    })?;
+                    Ok(Arc::new(driver) as Arc<dyn Queue>)
+                })
+            }),
+        );
         self
     }
 
@@ -89,26 +105,37 @@ impl LazyQueue {
         if let Some(queue) = self.connection.get() {
             return Ok(queue);
         }
-        let app = self.owner.upgrade().ok_or(QueueError::InvalidConfiguration)?;
+        let app = self
+            .owner
+            .upgrade()
+            .ok_or(QueueError::InvalidConfiguration)?;
         let factory = self.factory.clone();
         let definition = self.definition.clone();
         let owner = app.clone();
-        self.connection.resolve(&app, || format!("队列连接 {}", self.definition.name()), move || async move {
-            let create = async { factory(owner, definition.clone()).await };
-            let queue = AssertUnwindSafe(create).catch_unwind().await
-                .map_err(|_| QueueError::InvalidConfiguration)??;
-            if queue.get_connection_name() != definition.name()
-                || queue.default_queue() != definition.config().queue()
-            {
-                return Err(QueueError::InvalidConfiguration);
-            }
-            Ok(queue)
-        }).await
+        self.connection
+            .resolve(
+                &app,
+                || format!("队列连接 {}", self.definition.name()),
+                move || async move {
+                    let create = async { factory(owner, definition.clone()).await };
+                    let queue = AssertUnwindSafe(create)
+                        .catch_unwind()
+                        .await
+                        .map_err(|_| QueueError::InvalidConfiguration)??;
+                    if queue.get_connection_name() != definition.name()
+                        || queue.default_queue() != definition.config().queue()
+                    {
+                        return Err(QueueError::InvalidConfiguration);
+                    }
+                    Ok(queue)
+                },
+            )
+            .await
     }
 }
 
 macro_rules! forward {
-    ($method:ident($($arg:ident: $ty:ty),*) -> $result:ty) => {
+    ($method:ident($($arg:ident: $ty:ty),* $(,)?) -> $result:ty) => {
         fn $method<'a>(&'a self, $($arg: $ty),*) -> QueueFuture<'a, QueueResult<$result>> {
             Box::pin(async move { self.resolve().await?.$method($($arg),*).await })
         }
@@ -145,7 +172,14 @@ impl Queue for LazyQueue {
     forward!(bulk(queue: &'a str, jobs: &'a [Payload]) -> ());
     forward!(push(payload: &'a Payload, queue: Option<&'a str>) -> Option<String>);
     forward!(later(delay: Delay, payload: &'a Payload, queue: Option<&'a str>) -> Option<String>);
-    forward!(push_in_transaction(payload: &'a Payload, queue: Option<&'a str>, delay: Option<Delay>, transaction: &'a mut Transaction) -> Option<String>);
+    forward!(
+        push_in_transaction(
+            payload: &'a Payload,
+            queue: Option<&'a str>,
+            delay: Option<Delay>,
+            transaction: &'a mut Transaction,
+        ) -> Option<String>
+    );
     forward!(pop(queue: Option<&'a str>) -> Option<Box<dyn Job>>);
     forward!(pop_now(queue: Option<&'a str>) -> Option<Box<dyn Job>>);
     forward!(pop_within(queue: Option<&'a str>, wait: Duration) -> Option<Box<dyn Job>>);

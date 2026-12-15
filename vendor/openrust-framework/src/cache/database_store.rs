@@ -377,12 +377,16 @@ impl DatabaseBackend {
     pub(super) async fn prune(&self, cutoff: i64) -> CacheResult<()> {
         const BATCH: u64 = 1000;
         loop {
-            let expired = self.connection.table(&self.table).use_write_pdo().r#where(
+            let mut expired = self.connection.table(&self.table).use_write_pdo().r#where(
                 "expiration",
                 "<=",
                 cutoff,
             );
-            let keys = expired.clone().limit(BATCH).pluck::<String>("key").await?;
+            let keys = expired
+                .clone_query()
+                .limit(BATCH)
+                .pluck::<String>("key")
+                .await?;
             let count = keys.len();
             if count > 0 {
                 // 读取键后可能已发生续租，删除时再次检查过期条件。

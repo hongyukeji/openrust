@@ -111,7 +111,7 @@ pub(crate) async fn consume(
                 ("reset_at".into(), expires.into()),
             ]
             .into_iter()
-            .collect(),
+            .collect::<openrust::database::query::Record>(),
         )
         .await?;
     if reset == 1 {

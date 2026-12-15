@@ -136,16 +136,27 @@ async fn isolated_attempts_do_not_resolve_a_delivery_driver() {
             .with_config(|_, _| {
                 Ok([
                     ("app".into(), json!({"env":"testing","locale":"en"})),
-                    ("queue".into(), json!({"default":"offline","connections":{}})),
-                ].into())
+                    (
+                        "queue".into(),
+                        json!({"default":"offline","connections":{}}),
+                    ),
+                ]
+                .into())
             })
             .with_services(|services| {
                 services.instance(Recorded::default());
             })
-    }).unwrap();
-    app.app().job(IsolatedProbe).attempt(0).await.assert_deleted();
+    })
+    .unwrap();
     app.app()
-        .job(Notice { message: "local".into() })
+        .job(IsolatedProbe)
+        .attempt(0)
+        .await
+        .assert_deleted();
+    app.app()
+        .job(Notice {
+            message: "local".into(),
+        })
         .await
         .assert_succeeded();
     let recorded = app.app().make::<Recorded>().await.unwrap();
@@ -189,7 +200,7 @@ async fn scheduled_typed_jobs_use_fresh_ids_and_the_selected_queue() {
         assert!(run.stderr.contains("missing"), "{}", run.stderr);
     }
     let recorded = app.app().make::<Recorded>().await.unwrap();
-    let records = recorded.0.lock().unwrap();
+    let records = recorded.0.lock().unwrap().clone();
     assert_eq!(records.len(), 4);
     assert_eq!(
         records
@@ -199,7 +210,7 @@ async fn scheduled_typed_jobs_use_fresh_ids_and_the_selected_queue() {
             .len(),
         4
     );
-    for window in records.chunks_exact(2) {
+    for window in records.as_chunks::<2>().0 {
         assert_eq!(
             (
                 window[0].1.as_str(),
@@ -339,13 +350,17 @@ async fn delivery_placement_resolves_each_default_independently() {
     );
     placement.queue = Some("priority".into());
     assert_eq!(
-        placement.resolve(services, Some("alternate"), Some("mail")).unwrap(),
+        placement
+            .resolve(services, Some("alternate"), Some("mail"))
+            .unwrap(),
         ("alternate".to_owned(), "priority".to_owned())
     );
     placement.connection = Some("database".into());
     placement.queue = None;
     assert_eq!(
-        placement.resolve(services, Some("alternate"), Some("mail")).unwrap(),
+        placement
+            .resolve(services, Some("alternate"), Some("mail"))
+            .unwrap(),
         ("database".to_owned(), "mail".to_owned())
     );
     placement.connection = Some("not-configured".into());
@@ -357,25 +372,44 @@ async fn queue_fake_uses_application_time_for_absolute_delays() {
     use openrust::time::{Timestamp, ToSpan};
     let mut app = TestApp::create(|builder| builder).unwrap();
     app.boot().await.unwrap();
-    app.travel_to("2033-05-18T12:00:00Z".parse::<Timestamp>().unwrap());
-    app.app().scope(async {
-        let fake = queue::fake();
-        for (message, at) in [
-            ("future", "2033-05-18T12:00:07Z"),
-            ("past", "2033-05-18T11:59:59Z"),
-        ] {
-            Notice { message: message.into() }
+    app.travel_to(openrust::support::Date::from_utc(
+        "2033-05-18T12:00:00Z".parse().unwrap(),
+        openrust::support::DateTimezone::UTC,
+    ));
+    app.app()
+        .scope(async {
+            let fake = queue::fake();
+            for (message, at) in [
+                ("future", "2033-05-18T12:00:07Z"),
+                ("past", "2033-05-18T11:59:59Z"),
+            ] {
+                Notice {
+                    message: message.into(),
+                }
                 .dispatch()
                 .delay(at.parse::<Timestamp>().unwrap())
                 .await
                 .unwrap();
-        }
-        Notice { message: "relative".into() }.dispatch().delay(3.seconds()).await.unwrap();
-        fake.assert_pushed_times::<Notice>(3)
-            .assert_pushed_where::<Notice>(|job| job.message == "future" && job.delay() == 7.seconds())
-            .assert_pushed_where::<Notice>(|job| job.message == "past" && job.delay() == 0.seconds())
-            .assert_pushed_where::<Notice>(|job| job.message == "relative" && job.delay() == 3.seconds());
-    }).await;
+            }
+            Notice {
+                message: "relative".into(),
+            }
+            .dispatch()
+            .delay(3.seconds())
+            .await
+            .unwrap();
+            fake.assert_pushed_times::<Notice>(3)
+                .assert_pushed_where::<Notice>(|job| {
+                    job.message == "future" && job.delay() == 7.seconds()
+                })
+                .assert_pushed_where::<Notice>(|job| {
+                    job.message == "past" && job.delay() == 0.seconds()
+                })
+                .assert_pushed_where::<Notice>(|job| {
+                    job.message == "relative" && job.delay() == 3.seconds()
+                });
+        })
+        .await;
 }
 
 #[tokio::test]
@@ -2006,7 +2040,10 @@ async fn malformed_model_keys_identify_the_field_before_querying() {
     for (field, payload) in [
         ("people", json!({"person": null, "people": false})),
         ("people", json!({"person": null, "people": [[256]]})),
-        ("person", json!({"person": {"connection":"tenant","key":[-1]}, "people": []})),
+        (
+            "person",
+            json!({"person": {"connection":"tenant","key":[-1]}, "people": []}),
+        ),
     ] {
         let error = <RecordPeopleFromConnections as queue::Queueable>::__restore(payload)
             .await
@@ -3569,7 +3606,7 @@ async fn typed_batch_acknowledges_settled_member_redelivery() {
         let connection = Db::connection(None).unwrap();
         // 保留原预约，并模拟运输层重复交付已成功成员的同一载荷。
         connection.unprepared("INSERT INTO jobs (queue, payload, attempts, reserved_at, available_at, created_at) SELECT queue, payload, 0, NULL, available_at, created_at FROM jobs WHERE reserved_at IS NOT NULL").await.unwrap();
-        assert_eq!(Db::table("jobs").unwrap().where_not_null("reserved_at").update([("reserved_at".into(), 0.into())].into_iter().collect()).await.unwrap(), 1);
+        assert_eq!(Db::table("jobs").unwrap().where_not_null("reserved_at").update([("reserved_at".into(), 0.into())].into_iter().collect::<openrust::database::query::Record>()).await.unwrap(), 1);
     }).await;
     for _ in 0..3 {
         app.artisan([
@@ -3777,7 +3814,11 @@ async fn verify_nested_terminal_recovery(outcome: NestedTerminalOutcome) {
                 Db::table("jobs")
                     .unwrap()
                     .where_not_null("reserved_at")
-                    .update([("reserved_at".into(), 0.into())].into_iter().collect())
+                    .update(
+                        [("reserved_at".into(), 0.into())]
+                            .into_iter()
+                            .collect::<openrust::database::query::Record>()
+                    )
                     .await
                     .unwrap(),
                 1
@@ -4003,7 +4044,11 @@ async fn typed_nested_batch_recovers_after_cross_transport_dispatch() {
                 Db::table("jobs")
                     .unwrap()
                     .where_not_null("reserved_at")
-                    .update([("reserved_at".into(), 0.into())].into_iter().collect())
+                    .update(
+                        [("reserved_at".into(), 0.into())]
+                            .into_iter()
+                            .collect::<openrust::database::query::Record>()
+                    )
                     .await
                     .unwrap(),
                 1
@@ -4393,7 +4438,11 @@ async fn typed_batch_registers_edited_chain_before_workers_consume() {
             assert_eq!(
                 Db::table("jobs")
                     .unwrap()
-                    .update([("reserved_at".into(), 0.into())].into_iter().collect())
+                    .update(
+                        [("reserved_at".into(), 0.into())]
+                            .into_iter()
+                            .collect::<openrust::database::query::Record>()
+                    )
                     .await
                     .unwrap(),
                 1
@@ -4538,16 +4587,17 @@ async fn typed_batch_tracks_skipped_and_failed_members() {
         .await;
     let mut deleted = 0;
     for _ in 0..4 {
-        let output = app.artisan([
-            "queue:work",
-            "database",
-            "--queue=people",
-            "--once",
-            "--sleep=0",
-            "--force",
-            "--json",
-        ])
-        .await;
+        let output = app
+            .artisan([
+                "queue:work",
+                "database",
+                "--queue=people",
+                "--once",
+                "--sleep=0",
+                "--force",
+                "--json",
+            ])
+            .await;
         output.assert_successful();
         for line in output.stdout.lines() {
             let row: serde_json::Value = serde_json::from_str(line).unwrap();
@@ -5355,7 +5405,9 @@ async fn runs_jobs_executes_single_attempt_and_callbacks_without_queue() {
     dynamic.assert_released();
     assert_eq!(dynamic.added_to_batch().names(), [ChainRecord::NAME]);
     let failed_edit = application
-        .job(EditChain { mode: "fail-after-edit".into() })
+        .job(EditChain {
+            mode: "fail-after-edit".into(),
+        })
         .in_batch()
         .await;
     failed_edit.assert_failed().assert_chained::<ChainRecord>();

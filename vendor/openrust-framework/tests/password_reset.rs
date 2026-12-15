@@ -353,7 +353,10 @@ async fn database_reset_tokens(configured: serde_json::Value) {
     assert!(!store.exists(&user, &second).await.unwrap());
     assert!(store.exists(&user, &third).await.unwrap());
     db.table("password_reset_tokens")
-        .update([("created_at".into(), "2000-01-01 00:00:00".into())].into())
+        .update(openrust::database::query::Record::from([(
+            "created_at".into(),
+            "2000-01-01 00:00:00".into(),
+        )]))
         .await
         .unwrap();
     assert!(!store.exists(&user, &third).await.unwrap());

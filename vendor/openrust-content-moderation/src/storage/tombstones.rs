@@ -106,7 +106,7 @@ pub(super) async fn retain(
         .update(
             [("expires_at".into(), expires.into())]
                 .into_iter()
-                .collect(),
+                .collect::<openrust::database::query::Record>(),
         )
         .await?;
     Ok(())

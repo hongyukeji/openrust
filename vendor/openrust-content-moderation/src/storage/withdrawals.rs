@@ -34,7 +34,11 @@ impl ModerationStore {
                             .r#where("id", "=", control.id.as_str())
                             .r#where("scope_key", "=", control.scope.as_str())
                             .where_null("withdrawn_at")
-                            .update([("withdrawn_at".into(), now.into())].into_iter().collect())
+                            .update(
+                                [("withdrawn_at".into(), now.into())]
+                                    .into_iter()
+                                    .collect::<openrust::database::query::Record>(),
+                            )
                             .await?;
                         if updated != 1 {
                             return Err(DatabaseError::InvalidQuery("无法保存内容修订撤回"));

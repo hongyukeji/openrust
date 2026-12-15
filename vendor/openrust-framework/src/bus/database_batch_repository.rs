@@ -101,7 +101,11 @@ impl DatabaseBatchRepository {
                     "job_id",
                     chunk.iter().map(|id| id.as_str().into()).collect(),
                 )
-                .update([("status".into(), to.into())].into_iter().collect())
+                .update(
+                    [("status".into(), to.into())]
+                        .into_iter()
+                        .collect::<Record>(),
+                )
                 .await?;
             let count = u32::try_from(count).map_err(|_| invalid())?;
             changed = increment(changed, count)?;
@@ -173,7 +177,7 @@ impl DatabaseBatchRepository {
             .table(&self.table)
             .r#where("id", "=", id)
             .r#where("total_jobs", "<=", i64::from(i32::MAX) - i64::from(count))
-            .increment(
+            .increment_with(
                 "total_jobs",
                 i64::from(count),
                 [("finished_at".into(), Value::Null)].into_iter().collect(),
@@ -190,7 +194,7 @@ impl DatabaseBatchRepository {
         transaction
             .table(&self.table)
             .r#where("id", "=", id)
-            .increment("pending_jobs", i64::from(count), Record::new())
+            .increment("pending_jobs", i64::from(count))
             .await
             .map_err(backend)?;
         self.find_in_transaction(transaction, id).await
@@ -388,7 +392,7 @@ impl DatabaseBatchRepository {
                             serde_json::to_string(next).map_err(|_| invalid())?.into(),
                         )]
                         .into_iter()
-                        .collect(),
+                        .collect::<Record>(),
                     )
                     .await?;
             }
@@ -396,7 +400,10 @@ impl DatabaseBatchRepository {
             batch.total_jobs = increment(batch.total_jobs, joined)?;
             batch.pending_jobs = increment(
                 increment(
-                    batch.pending_jobs.checked_sub(u64::from(changed)).ok_or(invalid())?,
+                    batch
+                        .pending_jobs
+                        .checked_sub(u64::from(changed))
+                        .ok_or(invalid())?,
                     revived,
                 )?,
                 joined,
@@ -454,7 +461,7 @@ impl DatabaseBatchRepository {
                                 .into(),
                         )]
                         .into_iter()
-                        .collect(),
+                        .collect::<Record>(),
                     )
                     .await?;
                 continuation = Some(next);
@@ -504,7 +511,7 @@ impl DatabaseBatchRepository {
                             .into(),
                     )]
                     .into_iter()
-                    .collect(),
+                    .collect::<Record>(),
                 )
                 .await?;
         }
@@ -618,7 +625,11 @@ impl DatabaseBatchRepository {
             .table(&self.jobs_table)
             .r#where("batch_id", "=", id)
             .r#where("job_id", "=", job)
-            .update([("batch_callbacks".into(), value)].into_iter().collect())
+            .update(
+                [("batch_callbacks".into(), value)]
+                    .into_iter()
+                    .collect::<Record>(),
+            )
             .await
             .map_err(backend)?;
         Ok(())
@@ -632,7 +643,7 @@ impl DatabaseBatchRepository {
             .update(
                 [("batch_continuation".into(), Value::Null)]
                     .into_iter()
-                    .collect(),
+                    .collect::<Record>(),
             )
             .await
             .map_err(backend)?;
@@ -647,7 +658,7 @@ impl DatabaseBatchRepository {
             .update(
                 [("chain_publication".into(), Value::Null)]
                     .into_iter()
-                    .collect(),
+                    .collect::<Record>(),
             )
             .await
             .map_err(backend)?;

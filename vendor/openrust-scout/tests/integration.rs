@@ -3380,7 +3380,10 @@ async fn native_queue_reloads_latest_models_deletes_tombstones_and_import_comman
     // Queue updates restore the current model instead of indexing stale serialized fields.
     f.db.table("scout_articles")
         .r#where("id", "=", 1_i64)
-        .update([("title".into(), "Updated Rust".into())].into())
+        .update(openrust::database::query::Record::from([(
+            "title".into(),
+            "Updated Rust".into(),
+        )]))
         .await
         .unwrap();
     engine
@@ -3403,7 +3406,10 @@ async fn native_queue_reloads_latest_models_deletes_tombstones_and_import_comman
     assert_eq!(f.db.table("jobs").count_column("*").await.unwrap(), 1);
     f.db.table("scout_articles")
         .r#where("id", "=", 1_i64)
-        .update([("title".into(), "Retried Rust".into())].into())
+        .update(openrust::database::query::Record::from([(
+            "title".into(),
+            "Retried Rust".into(),
+        )]))
         .await
         .unwrap();
     f.app

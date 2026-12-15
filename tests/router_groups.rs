@@ -3,7 +3,7 @@ use std::sync::Arc;
 use openrust::{
     contracts::http::Middleware,
     foundation::configuration::Routing,
-    http::{Body, HttpError, HttpFuture, BorrowedNext, Request, Response, StatusCode},
+    http::{Body, BorrowedNext, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{RouteGroup, Router, RoutingError},
     testing::TestApp,
 };
@@ -153,7 +153,7 @@ async fn forgery_builder_limits_same_site_and_exceptions_to_its_group() {
             .with_config(|_, _| {
                 Ok([("app".into(), json!({"env": "testing", "locale": "en"}))].into())
             })
-            .with_routing(Routing::default().routes(|router| {
+            .with_routing(Routing::default().routes(|router: &mut Router| {
                 let guard = PreventRequestForgery::new()
                     .except(["hooks/*"])
                     .except(["callback"])
@@ -200,12 +200,15 @@ async fn session_seed_is_read_only_from_request_extensions() {
         builder
             .with_config(|_, _| {
                 Ok([
-                    ("app".into(), json!({"env": "testing", "key": "a".repeat(32)})),
+                    (
+                        "app".into(),
+                        json!({"env": "testing", "key": "a".repeat(32), "locale": "en"}),
+                    ),
                     ("session".into(), json!({"driver": "array"})),
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|router| {
+            .with_routing(Routing::default().web(|router: &mut Router| {
                 router.get("/seed", || "ok")?;
                 Ok(())
             }))
@@ -242,7 +245,13 @@ impl Middleware for ReplaceRedirect {
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let response = next.run(request).await;
-            assert!(response.parts().extensions.get::<openrust::session::Flash>().is_some());
+            assert!(
+                response
+                    .parts()
+                    .extensions
+                    .get::<openrust::session::Flash>()
+                    .is_some()
+            );
             Ok(Response::from("replaced"))
         })
     }
@@ -256,28 +265,40 @@ async fn only_the_final_redirect_flashes_data() {
         builder
             .with_config(|_, _| {
                 Ok([
-                    ("app".into(), json!({"env": "testing", "key": "a".repeat(32)})),
+                    (
+                        "app".into(),
+                        json!({"env": "testing", "key": "a".repeat(32), "locale": "en"}),
+                    ),
                     ("session".into(), json!({"driver": "array"})),
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|router| {
+            .with_routing(Routing::default().web(|router: &mut Router| {
                 router.get("/keep", || Redirect::to("/done").with("status", "saved"))?;
-                router.middleware(Arc::new(ReplaceRedirect)).group(|router| {
-                    router.get("/replace", || Redirect::to("/done").with("status", "saved"))?;
-                    Ok(())
-                })
+                router
+                    .middleware(Arc::new(ReplaceRedirect))
+                    .group(|router| {
+                        router.get("/replace", || Redirect::to("/done").with("status", "saved"))?;
+                        Ok(())
+                    })
             }))
     })
     .unwrap();
 
-    let request = axum::http::Request::get("/keep").body(Body::empty()).unwrap();
+    let request = axum::http::Request::get("/keep")
+        .body(Body::empty())
+        .unwrap();
     let response = app.call(request).await.unwrap();
     assert!(response.status().is_redirection());
     response.assert_session_has("status", "saved");
-    let request = axum::http::Request::get("/replace").body(Body::empty()).unwrap();
+    let request = axum::http::Request::get("/replace")
+        .body(Body::empty())
+        .unwrap();
     let response = app.call(request).await.unwrap();
-    response.assert_ok().assert_content("replaced").assert_session_missing("status");
+    response
+        .assert_ok()
+        .assert_content("replaced")
+        .assert_session_missing("status");
 }
 
 #[tokio::test]
@@ -290,7 +311,7 @@ async fn flash_key_lists_are_validated_before_expiring_session_data() {
                 Ok([
                     (
                         "app".into(),
-                        json!({"env": "testing", "key": "a".repeat(32)}),
+                        json!({"env": "testing", "key": "a".repeat(32), "locale": "en"}),
                     ),
                     (
                         "session".into(),
@@ -299,7 +320,7 @@ async fn flash_key_lists_are_validated_before_expiring_session_data() {
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|router| {
+            .with_routing(Routing::default().web(|router: &mut Router| {
                 router.get("/flash", || "ok")?;
                 Ok(())
             }))
@@ -347,7 +368,9 @@ async fn flash_key_lists_are_validated_before_expiring_session_data() {
         if valid {
             response.assert_session_missing("next");
         } else {
-            response.assert_session_has("expired", 1).assert_session_has("next", 2);
+            response
+                .assert_session_has("expired", 1)
+                .assert_session_has("next", 2);
         }
     }
 }
@@ -371,21 +394,34 @@ impl Middleware for ContextSession {
                     session.destroy_other_sessions(json!(17));
                     let child = context.clone();
                     tokio::spawn(async move {
-                        child.clone().scope(async {
-                            Session::of(&child).unwrap().try_put("retained", true).unwrap();
-                        }).await;
-                    }).await.unwrap();
+                        child
+                            .clone()
+                            .scope(async {
+                                Session::of(&child)
+                                    .unwrap()
+                                    .try_put("retained", true)
+                                    .unwrap();
+                            })
+                            .await;
+                    })
+                    .await
+                    .unwrap();
                     assert_eq!(session.get::<bool>("retained"), Some(true));
                     context
                 })
                 .await;
-            previous.clone().scope(async {
-                assert!(Session::of(&previous).is_none());
-            }).await;
-            request.with_container(async {
-                assert!(Session::of(&previous).is_none());
-                assert!(Session::of(&Context::current().unwrap()).is_some());
-            }).await;
+            previous
+                .clone()
+                .scope(async {
+                    assert!(Session::of(&previous).is_none());
+                })
+                .await;
+            request
+                .with_container(async {
+                    assert!(Session::of(&previous).is_none());
+                    assert!(Session::of(&Context::current().unwrap()).is_some());
+                })
+                .await;
             Ok(next.run(request).await)
         })
     }
@@ -399,13 +435,13 @@ async fn context_session_remains_writable_after_scheduling_cleanup() {
                 Ok([
                     (
                         "app".into(),
-                        json!({"env": "testing", "key": "a".repeat(32)}),
+                        json!({"env": "testing", "key": "a".repeat(32), "locale": "en"}),
                     ),
                     ("session".into(), json!({"driver": "array"})),
                 ]
                 .into())
             })
-            .with_routing(Routing::default().web(|router| {
+            .with_routing(Routing::default().web(|router: &mut Router| {
                 router.middleware(Arc::new(ContextSession)).group(|router| {
                     router.get("/context", || "ok")?;
                     Ok(())

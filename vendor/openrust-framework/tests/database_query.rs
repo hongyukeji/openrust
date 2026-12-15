@@ -3826,7 +3826,11 @@ async fn verify_queries(db: Connection) {
         2
     );
     assert_eq!(
-        table().r#where("id", "=", 50).sum_untyped("score").await.unwrap(),
+        table()
+            .r#where("id", "=", 50)
+            .sum_untyped("score")
+            .await
+            .unwrap(),
         0.into()
     );
     assert!(table().r#where("id", "=", 1).exists().await.unwrap());
@@ -5506,7 +5510,7 @@ async fn json_values_bind_to_postgres_native_and_text_columns_in_both_prepare_mo
                 ["text_value", "varchar_value", "json_value", "jsonb_value"]
                     .into_iter()
                     .map(|column| (column.into(), Value::Null))
-                    .collect(),
+                    .collect::<openrust::database::query::Record>(),
             )
             .await
             .unwrap();

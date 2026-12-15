@@ -488,13 +488,10 @@ pub(crate) async fn verify<const K: u8, F: Flow>() {
     assert_eq!(events.load(Ordering::SeqCst), 1);
     db.table(&table)
         .r#where("identity", "=", keys[0].clone())
-        .update(
-            [
-                ("email".into(), "changed@example.test".into()),
-                ("email_verified_at".into(), Value::Null),
-            ]
-            .into(),
-        )
+        .update(openrust::database::query::Record::from([
+            ("email".into(), "changed@example.test".into()),
+            ("email_verified_at".into(), Value::Null),
+        ]))
         .await
         .unwrap();
     assert_eq!(exchange(address, link, "fixture-0").await.0, 403);

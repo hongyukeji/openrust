@@ -347,7 +347,7 @@ async fn github_browser_session(inertia: bool) {
         assert!(response.header("x-inertia-location").is_none());
     }
     let session = cookie(&response);
-    let redirect = url::Url::parse(location.to_str().unwrap()).unwrap();
+    let redirect = url::Url::parse(location).unwrap();
     assert_eq!(redirect.path(), "/authorize");
     assert_eq!(redirect.fragment(), Some("continue"));
     let state = redirect

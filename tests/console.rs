@@ -6,8 +6,8 @@ use std::{
 use clap::Arg;
 use openrust::{
     console::{
-        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
+        Application as Artisan, ArtisanCommand as Command, CommandDefinition, ConsoleError,
+        ConsoleFuture, Input, Output,
     },
     contracts::{console::Kernel as _, foundation::Application as _, http::Kernel as _},
     foundation::{Application, BootstrapError, configuration::Routing, console::Kernel, http},
@@ -240,8 +240,8 @@ async fn artisan_uses_application_provider_tasks_and_continues_after_nonzero_sta
         ),
     ] {
         RELOAD_STEPS.store(0, Ordering::Relaxed);
-        let mut builder =
-            Application::configure(std::env::current_dir().unwrap()).with_artisan_commands(|artisan| {
+        let mut builder = Application::configure(std::env::current_dir().unwrap())
+            .with_artisan_commands(|artisan| {
                 for (name, step, status) in [("probe:fail", 1, 7), ("probe:next", 2, 0)] {
                     artisan.add_command(Box::new(ReloadStep(
                         CommandDefinition::new(clap::Command::new(name)),
@@ -331,7 +331,7 @@ async fn artisan_reports_dispatch_errors_and_keeps_console_rendering() {
     assert_eq!(reports.load(Ordering::Relaxed), 1);
 
     let mut output = Output::default();
-    assert_eq!(kernel.handle(&["--invalid".into()], &mut output).await, 1);
+    assert_eq!(kernel.handle(&["--invalid".into()], &mut output).await, 2);
     assert!(output.stderr.contains("--invalid"));
     assert_eq!(reports.load(Ordering::Relaxed), 1);
 }
@@ -409,6 +409,13 @@ fn check_facade_application(
         .unwrap()
         .block_on(async {
             let app = Application::configure(base.clone())
+                .with_config(|_, _| {
+                    Ok([(
+                        "app".into(),
+                        serde_json::json!({"env":"testing","locale":"en"}),
+                    )]
+                    .into())
+                })
                 .with_routing(Routing::default().web(web))
                 .create()
                 .unwrap();
@@ -496,19 +503,22 @@ async fn facade_registration_errors_reach_the_kernel() {
 async fn registered_command_uses_the_same_definition_in_cli_and_programmatic_calls() {
     static PHASE: AtomicUsize = AtomicUsize::new(0);
     let app = Application::configure(std::env::current_dir().unwrap())
-        .with_middleware(|_| panic!("console must not configure HTTP middleware"))
+        .with_middleware(|_| {
+            // 控制台也需要装配路由表，但不执行 HTTP 请求管线。
+            assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 1);
+        })
         .with_routing(
             Routing::new(|_| {
                 assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 0);
                 Ok(openrust::routing::Router::new())
             })
             .commands(|| {
-                assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 2);
+                assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 3);
                 Ok(())
             }),
         )
         .with_artisan_commands(|_| {
-            assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 1);
+            assert_eq!(PHASE.fetch_add(1, Ordering::Relaxed), 2);
             Ok(())
         })
         .create()
@@ -543,5 +553,5 @@ async fn registered_command_uses_the_same_definition_in_cli_and_programmatic_cal
         .parse(&[])
         .unwrap();
     assert!(kernel.call("greet", &unrelated, None).await.is_err());
-    assert_eq!(PHASE.load(Ordering::Relaxed), 3);
+    assert_eq!(PHASE.load(Ordering::Relaxed), 4);
 }

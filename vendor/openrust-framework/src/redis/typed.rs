@@ -3,7 +3,10 @@ use std::{fmt, future::IntoFuture, marker::PhantomData, sync::Arc};
 use ::redis::{Cmd, FromRedisValue, ToRedisArgs, aio::ConnectionLike};
 use futures_util::Stream;
 
-use super::{Pipeline, Redis, RedisError, RedisFuture, RedisManager, RedisResult, Value, backend, connections};
+use super::{
+    Pipeline, Redis, RedisError, RedisFuture, RedisManager, RedisResult, Value, backend,
+    connections,
+};
 use crate::support::facades::Facade;
 
 #[track_caller]
@@ -27,7 +30,9 @@ pub struct Connection(pub(super) Arc<connections::Connection>);
 
 impl fmt::Debug for Connection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Connection").field("name", &self.name()).finish()
+        f.debug_struct("Connection")
+            .field("name", &self.name())
+            .finish()
     }
 }
 
@@ -48,7 +53,8 @@ impl Connection {
     }
 
     pub(super) fn prefixed_key(&self, key: impl ::redis::ToSingleRedisArg) -> RedisResult<Vec<u8>> {
-        let [key]: [Vec<u8>; 1] = self.prefixed_keys(key)
+        let [key]: [Vec<u8>; 1] = self
+            .prefixed_keys(key)
             .try_into()
             .map_err(|_| RedisError::InvalidConfiguration)?;
         Ok(key)
@@ -72,13 +78,22 @@ impl Connection {
         }
     }
 
-    pub async fn pipeline<T: FromRedisValue>(&self, commands: impl FnOnce(&mut Pipeline)) -> RedisResult<T> {
+    pub async fn pipeline<T: FromRedisValue>(
+        &self,
+        commands: impl FnOnce(&mut Pipeline),
+    ) -> RedisResult<T> {
         let mut pipeline = ::redis::pipe();
         commands(&mut pipeline);
-        pipeline.query_async(&mut self.clone()).await.map_err(backend)
+        pipeline
+            .query_async(&mut self.clone())
+            .await
+            .map_err(backend)
     }
 
-    pub async fn transaction<T: FromRedisValue>(&self, commands: impl FnOnce(&mut Pipeline)) -> RedisResult<T> {
+    pub async fn transaction<T: FromRedisValue>(
+        &self,
+        commands: impl FnOnce(&mut Pipeline),
+    ) -> RedisResult<T> {
         self.pipeline(|pipeline| commands(pipeline.atomic())).await
     }
 
@@ -86,7 +101,11 @@ impl Connection {
         self.0.dedicated().await
     }
 
-    pub async fn publish(&self, channel: &str, message: impl serde::Serialize) -> RedisResult<usize> {
+    pub async fn publish(
+        &self,
+        channel: &str,
+        message: impl serde::Serialize,
+    ) -> RedisResult<usize> {
         let body = match serde_json::to_value(message).map_err(backend)? {
             serde_json::Value::String(text) => text,
             value => value.to_string(),
@@ -95,11 +114,17 @@ impl Connection {
     }
 
     pub async fn subscribe(&self, channels: impl ToRedisArgs) -> RedisResult<Subscription> {
-        self.0.standalone_subscription(channels.to_redis_args(), false).await.map(Subscription)
+        self.0
+            .standalone_subscription(channels.to_redis_args(), false)
+            .await
+            .map(Subscription)
     }
 
     pub async fn psubscribe(&self, patterns: impl ToRedisArgs) -> RedisResult<Subscription> {
-        self.0.standalone_subscription(patterns.to_redis_args(), true).await.map(Subscription)
+        self.0
+            .standalone_subscription(patterns.to_redis_args(), true)
+            .await
+            .map(Subscription)
     }
 }
 
@@ -115,7 +140,10 @@ impl Stream for Subscription {
         std::pin::Pin::new(&mut self.0).poll_next(cx).map(|item| {
             item.map(|message| Message {
                 channel: message.get_channel_name().into(),
-                pattern: message.from_pattern().then(|| message.get_pattern().ok()).flatten(),
+                pattern: message
+                    .from_pattern()
+                    .then(|| message.get_pattern().ok())
+                    .flatten(),
                 body: message.get_payload_bytes().to_vec(),
             })
         })
@@ -152,10 +180,10 @@ impl Message {
 }
 
 fn client_error(error: RedisError) -> ::redis::RedisError {
-    if let RedisError::Backend { source } = error {
-        if let Ok(error) = source.downcast::<::redis::RedisError>() {
-            return *error;
-        }
+    if let RedisError::Backend { source } = error
+        && let Ok(error) = source.downcast::<::redis::RedisError>()
+    {
+        return *error;
     }
     std::io::Error::other("Redis 命令执行失败").into()
 }
@@ -172,7 +200,10 @@ impl ConnectionLike for Connection {
         count: usize,
     ) -> ::redis::RedisFuture<'a, Vec<Value>> {
         Box::pin(async move {
-            self.0.packed_commands(pipeline, offset, count).await.map_err(client_error)
+            self.0
+                .packed_commands(pipeline, offset, count)
+                .await
+                .map_err(client_error)
         })
     }
 
