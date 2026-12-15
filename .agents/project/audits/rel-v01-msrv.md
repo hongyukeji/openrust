@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+基于已推送 de65412c1，Windows x64 守卫 rel-p0-1990，Rust 1.99.0 --locked，profile.dev.debug=0。构建 -p openrust --bin main，通过 Windows PTY 执行 main.exe artisan migrate，发现库名晚于询问显示，修复后目标库和连接先显示。MySQL 8.4.13 强制安全传输，no 退出 1 且 SHOW DATABASES 无目标库；重新执行按回车退出 0，users、cache、jobs 完成，查询 test_tty_creation.migrations 共 3 行。另以独占 MySQL 和 PostgreSQL 18 执行 -p openrust-framework --test database_migrations -- --include-ignored creation_prompts_before_migrating，原生两库 2/2 通过（-n、拒绝、确认、强制）；环境 TEST_{MYSQL,POSTGRES}_CREATION_{PORT,PASSWORD}。构建与测试日志 target/tmp/rel-p0-{main,create}-de65-2.log。非 Release。
+
 基于已推送 585e0f738，Windows x64 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --lib --test database_migrations -- --include-ignored database_creation artisan_postgres_creation`，3 项单元与 1 项 Artisan 内核测试通过，日志 target/tmp/rel-p0-create-585.log。独占 PostgreSQL 18，使用上项端口及密码变量。migrate -n 失败并提示 --force，脚本拒绝退出 1，确认与另库 -n --force 成功；psql 独立核实两库 artisan_history 均为空表。本批未验真实终端按键及 MySQL。三语内容、rustfmt 和差异检查通过。
 
 基于已推送的 c73ff0f9e，Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --lib -- --include-ignored database_creation postgres_schema`，命中 database_creation 3 项全部通过（未命中独立 Schema 测试），日志 target/tmp/rel-p0-unit-c73-2.log。使用一次性 PostgreSQL 18 空实例，TEST_POSTGRES_CREATION_PORT 和 TEST_POSTGRES_CREATION_PASSWORD 指向本机独占容器。迁移器拒绝建库后仍为 3D000，允许后创建并重试迁移仓库，psql 复核 migration_history 为 0 行。原生连接模拟启动错误排除 28P01、42501、08006，核对直连端点及 SQLite 并发建库。未覆盖 Artisan 交互提示。

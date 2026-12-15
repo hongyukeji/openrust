@@ -1,5 +1,7 @@
 # 当前交接
 
+Windows 终端建库提示顺序已修正，MySQL 强制 TLS 的骨架迁移和 PostgreSQL、MySQL Artisan 内核建库通过，见 [账本](audits/rel-v01-msrv.md)。下一步继续服务端 SQLx 清理。
+
 Artisan migrate 已改用异步确认，PostgreSQL 18 实测脚本确认、拒绝、-n 和强制建库，见 [账本](audits/rel-v01-msrv.md)。保留真实终端和其他驱动验证。
 
 建库回归：修正旧 Pool::Postgres 解构，缺库识别改走框架原生连接；独占 PostgreSQL 18 验证拒绝及确认建库，详见 [账本](audits/rel-v01-msrv.md)。显式非池化 SQLx 直连仍有端点检查，随驱动迁移。

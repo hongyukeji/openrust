@@ -436,13 +436,22 @@ async fn confirm_database_creation(
             "Database `{name}` doesn't exist on connection `{}`.",
             connection.get_name()
         );
-        writeln!(output.stderr, "{missing}").unwrap();
+        let interactive = input.io(output).is_interactive();
+        // 缓冲的 stderr 在命令结束后才输出，终端必须先显示建库目标再询问。
+        if interactive {
+            use std::io::Write as _;
+            let mut stderr = std::io::stderr().lock();
+            writeln!(stderr, "{missing}")
+                .and_then(|()| stderr.flush())
+                .map_err(DatabaseError::SchemaIo)?;
+        } else {
+            writeln!(output.stderr, "{missing}").unwrap();
+        }
         let mut io = input.io(output);
         // 仅真实终端允许回车确认，重定向或无人值守时不能隐式同意。
         let answer = if input.matches().get_flag("no-interaction") {
             None
         } else {
-            let interactive = io.is_interactive();
             let question = io.confirm("Would you like to create it?");
             let question = if interactive {
                 question.default(true)
