@@ -1756,6 +1756,13 @@ pub(super) fn expand(options: Options, mut item: ItemStruct) -> Result<TokenStre
         #(#route_scopes)*
 
         impl ::openrust::url::RouteParam for #name {
+            fn __to_route_field(
+                &self,
+                field: ::std::option::Option<&str>,
+            ) -> ::std::result::Result<::std::string::String, ::std::string::String> {
+                ::openrust::url::RouteParam::__to_route_field(&::openrust::url::model(self), field)
+            }
+
             fn to_route_param(&self) -> ::std::string::String {
                 ::openrust::url::RouteParam::to_route_param(&::openrust::url::model(self))
             }

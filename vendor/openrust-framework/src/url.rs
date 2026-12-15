@@ -163,6 +163,11 @@ pub trait RouteParam {
     fn to_route_param(&self) -> String;
 
     #[doc(hidden)]
+    fn __to_route_field(&self, _field: Option<&str>) -> Result<String, String> {
+        Ok(self.to_route_param())
+    }
+
+    #[doc(hidden)]
     fn as_url_value(&self) -> UrlValue<'_> {
         UrlValue::String(self.to_route_param())
     }
@@ -206,6 +211,11 @@ display_parameters!(
 );
 
 impl<T: RouteParam> RouteParam for Option<T> {
+    fn __to_route_field(&self, field: Option<&str>) -> Result<String, String> {
+        self.as_ref()
+            .map_or_else(|| Ok(String::new()), |value| value.__to_route_field(field))
+    }
+
     fn to_route_param(&self) -> String {
         self.as_ref().map(T::to_route_param).unwrap_or_default()
     }
@@ -224,6 +234,10 @@ impl<T: RouteParam> RouteParam for Option<T> {
 }
 
 impl<T: RouteParam + ?Sized> RouteParam for &T {
+    fn __to_route_field(&self, field: Option<&str>) -> Result<String, String> {
+        T::__to_route_field(*self, field)
+    }
+
     fn to_route_param(&self) -> String {
         T::to_route_param(*self)
     }
@@ -248,12 +262,16 @@ pub fn model(value: &dyn UrlRoutable) -> impl RouteParam + '_ {
 struct ModelParam<'a>(&'a dyn UrlRoutable);
 
 impl RouteParam for ModelParam<'_> {
+    fn __to_route_field(&self, field: Option<&str>) -> Result<String, String> {
+        self.0
+            .__route_parameter(field)
+            .and_then(|key| key.map_or(Ok(None), |value| value.scalar()))
+            .map(Option::unwrap_or_default)
+            .map_err(|error| error.to_string())
+    }
+
     fn to_route_param(&self) -> String {
-        self.0.__route_parameter(None)
-            .ok()
-            .flatten()
-            .and_then(|key| key.scalar().ok().flatten())
-            .unwrap_or_default()
+        self.__to_route_field(None).unwrap_or_default()
     }
 
     fn as_url_value(&self) -> UrlValue<'_> {

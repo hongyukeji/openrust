@@ -99,8 +99,11 @@ where
         Ok(self.0.eq(value))
     }
 
-    fn parameter(self, _: &str, value: &T) -> UrlResult<Option<UrlValue<'static>>> {
-        Ok(Some(UrlValue::String(value.to_route_param())))
+    fn parameter(self, field: &str, value: &T) -> UrlResult<Option<UrlValue<'static>>> {
+        let value = value
+            .__to_route_field(Some(field))
+            .map_err(UrlError::ModelRouteField)?;
+        Ok(Some(UrlValue::String(value)))
     }
 }
 

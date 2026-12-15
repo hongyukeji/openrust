@@ -6,6 +6,8 @@
 
 依處理器產生 URL 時，可以傳入任意 `RouteParam` 的參照，包括選用值與自訂純量。宣告式模型可直接傳 `&post`。若手寫型別只實作了 `UrlRoutable`，請將 `&post` 改為 `openrust::url::model(&post)`，保留目標預留位置（如 `{post:slug}`）指定的欄位。
 
+參照和 `Some(model)` 會保留預留位置指定的欄位。例如 `{post:slug}` 使用模型的 `slug` 而非主鍵。傳入 `None` 可省略選用參數。
+
 ## 命名路由 URL
 
 透過 `Url::route` 傳入路由名稱與有序參數。傳 `true` 取得絕對 URL，傳 `false` 取得路徑。`RouteParameter` 支援具名參數和位置參數。替換路由預留位置後剩餘的參數會加入查詢字串。

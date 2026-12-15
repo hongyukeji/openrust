@@ -6,6 +6,8 @@ Handler URLs preserve the order of unused named parameters, including repeated k
 
 Handler URLs accept references to any `RouteParam`, including optional values and custom scalar types. Pass a declarative model as `&post`. For a handwritten type implementing only `UrlRoutable`, replace `&post` with `openrust::url::model(&post)` so the destination can select a field such as `{post:slug}`.
 
+References and `Some(model)` preserve the field selected by a placeholder. For `{post:slug}`, the URL uses the slug rather than the primary key. `None` omits an optional parameter.
+
 ## Named route URLs
 
 Use `Url::route` with a route name and ordered parameters. Pass `true` for an absolute URL or `false` for a path. A `RouteParameter` can be named or positional. Parameters left after substituting the route pattern become the query string.

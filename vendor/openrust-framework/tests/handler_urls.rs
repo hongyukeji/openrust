@@ -312,6 +312,13 @@ fn register(router: &mut Router) -> Result<(), RoutingError> {
 async fn links() -> Result<Value, HttpError> {
     use openrust::time::ToSpan;
     let model = Article;
+    let wrapped = Some(url::model(&model));
+    assert_eq!(
+        RouteParam::__to_route_field(&&wrapped, Some("slug")).unwrap(),
+        "the article"
+    );
+    assert_eq!(wrapped.__to_route_field(None).unwrap(), "42");
+    assert_eq!(None::<Tab>.__to_route_field(Some("slug")).unwrap(), "");
     let parameters = &[("post", url::model(&model))][..];
     Ok(json!({
         "plain": route!(archive)?,
