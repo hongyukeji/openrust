@@ -1,6 +1,6 @@
 # 项目待办
 
-LR-03：MySQL 原生端点已脱离 SQLx 配置，实际 Schema 客户端导出、Unix 套接字待验。
+LR-03：MySQL 原生端点已脱离 SQLx 配置，[双向 TLS 与 Schema 客户端导出恢复](audits/rel-v01-msrv.md)通过，Unix 套接字待验。
 
 LR-03：原生连接拒绝错误已脱离 SQLx 包装，IPv4 实测通过，Unix 套接字与 IPv6 待验。
 

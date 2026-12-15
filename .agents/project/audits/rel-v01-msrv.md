@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+Windows x64，c00f2d17a 加本批测试，Rust 1.99.0 --locked，Docker MySQL 8.4、Windows 客户端 8.4.8。`python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- python -B -X utf8 tests/mysql_tls_smoke.py --client-bin target/tmp/rel-p0-client/mysql-8.4.8-winx64/bin` 通过（target/tmp/rel-p0-mysql-snapshot-2.log）。原生与 SQLx 实测双向 TLS、字符集、预备语句缓存、Artisan 建库；缺身份导出失败无文件。原生 schema:dump、db:wipe、migrate 恢复表结构和 1 条迁移记录，业务行 0。未覆盖 Unix 套接字或 MariaDB 快照。
+
 Windows x64，守卫 rel-p0-1990，cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0，database_sql 过滤 mysql_socket_driver、native_mysql_queries、mysql_typed_tls_preference、refused_database_connections，database_testing 过滤 managed_mysql_test_schemas，5 项通过。临时 Docker MySQL 8.4、MariaDB 11.8.10 禁用 TLS，验证原生事务、混合读写、明文回退与拒绝连接、测试库隔离和 Artisan 迁移（target/tmp/rel-p0-mysql-endpoint-{1,2}.log）。未验 MySQL Schema 客户端导出、Unix 套接字。
 
 LR-03（2311edc61）：MySQL 原生连接、测试建库和迁移使用不含凭据的内部端点参数；Schema 与跨库比较使用同一端点，旧 SQLx 在适配分支转换。不改变公开配置或默认值。

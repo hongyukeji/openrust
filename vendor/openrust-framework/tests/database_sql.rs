@@ -1586,9 +1586,33 @@ async fn mysql_typed_options_reach_queries_and_artisan_over_mutual_tls() {
     }
 
     let db = app.scope(async { Db::default_connection().unwrap() }).await;
+    run("migrate", "native").await;
     db.unprepared("CREATE TABLE snapshot_probe (id integer PRIMARY KEY)")
         .await
         .unwrap();
+    db.statement("INSERT INTO snapshot_probe VALUES (42)", &[])
+        .await
+        .unwrap();
+    db.statement(
+        "INSERT INTO migrations (migration, batch) VALUES ('snapshot_ledger_probe', 1)",
+        &[],
+    )
+    .await
+    .unwrap();
+    let rejected = root.0.join("database/schema/rejected-schema.sql");
+    assert_eq!(
+        create()
+            .handle_command(&[
+                "schema:dump".into(),
+                "--database=no_identity".into(),
+                "--without-migration-data".into(),
+                "--path=database/schema/rejected-schema.sql".into(),
+            ])
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(!rejected.exists());
     assert_eq!(
         create()
             .handle_command(&["schema:dump".into()])
@@ -1610,6 +1634,18 @@ async fn mysql_typed_options_reach_queries_and_artisan_over_mutual_tls() {
             .has_table("snapshot_probe")
             .await
             .unwrap()
+    );
+    assert_eq!(
+        db.table("snapshot_probe").count_column("*").await.unwrap(),
+        0
+    );
+    assert_eq!(
+        db.table("migrations")
+            .r#where("migration", "=", "snapshot_ledger_probe")
+            .count_column("*")
+            .await
+            .unwrap(),
+        1
     );
 }
 

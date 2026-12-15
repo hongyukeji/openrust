@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：MySQL 双向 TLS 和 Artisan 客户端快照已实测，[复跑入口](audits/rel-v01-msrv.md)。继续处理 SQLx 类型化接口及 Unix 套接字。
+
 LR-03：MySQL 原生池及测试库不再保存 SQLx 连接配置；端点参数与凭据分离。[5 项验收](audits/rel-v01-msrv.md)通过。继续处理 SQLx 类型化入口。
 
 LR-03：PostgreSQL、MySQL 原生查询与 SQLx 类型化连接的拒绝端点统一为 DatabaseError::ConnectionRefused，[IPv4 端点回归](audits/rel-v01-msrv.md)通过。
