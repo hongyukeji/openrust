@@ -1,5 +1,7 @@
 # LR-02 路由公开契约
 
+对照 7837d40d8 routing/signed.rs，签名链接在目标查找及参数转换前拒绝 signature 和 expires 具名键。handler_urls 增加永久与临时签名错误优先级用例，尚未运行。
+
 按 7837d40d8 routing/url.rs 延迟保存 RouteParam，目标路由解析域名和路径字段时调用 __to_route_field，额外查询参数使用 to_route_param。handler_urls 补充自定义字段、签名和失败路径；未运行。
 
 对照 7837d40d8 routing/url.rs，新增 RouteParam::__to_route_field 默认实现、引用及 Option 转发、模型适配器和声明宏实现。handler_urls 已补契约断言。普通参数默认 into_url_value 仍提前转为字符串，未闭合。

@@ -104,8 +104,7 @@ where
 {
     let generator = Url::generator()?;
     let handler = HandlerId::of(handler);
-    let parameters = generator.handler_parameters(handler, parameters.into_params())?;
-    generator.signed_handler_route(handler, &parameters, None)
+    generator.signed_handler_route(handler, parameters.into_params(), None)
 }
 
 /// 签名链接到期时刻，或从应用时钟开始计算的有效时长。
@@ -155,8 +154,7 @@ pub fn temporary_signed_route_to(
 ) -> UrlResult<String> {
     let generator = Url::generator()?;
     let expiration = expiration.into().time();
-    let parameters = generator.handler_parameters(handler, parameters.into_params())?;
-    generator.signed_handler_route(handler, &parameters, Some(expiration))
+    generator.signed_handler_route(handler, parameters.into_params(), Some(expiration))
 }
 
 /// 可放入路由路径、域名或查询字符串的值。

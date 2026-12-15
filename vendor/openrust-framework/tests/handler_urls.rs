@@ -338,6 +338,14 @@ async fn links() -> Result<Value, HttpError> {
     let parameters = &[("post", url::model(&model))][..];
     let projected = Projection(true);
     assert!(matches!(
+        url::signed_route(article, [("post", Projection(false)), ("signature", Projection(true))]),
+        Err(UrlError::ReservedSignatureParameter)
+    ));
+    assert!(matches!(
+        url::temporary_signed_route(missing, Duration::from_secs(10), [("expires", 1)]),
+        Err(UrlError::ReservedSignatureParameter)
+    ));
+    assert!(matches!(
         route!(article, Projection(false)),
         Err(UrlError::ModelRouteField(_))
     ));

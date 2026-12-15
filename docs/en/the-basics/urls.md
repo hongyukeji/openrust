@@ -50,6 +50,8 @@ Use `Url::signed_route` for a persistent link or `Url::temporary_signed_route` w
 
 Use `url::signed_route` or `url::temporary_signed_route` for handlers. The latter accepts any value convertible to `Moment`, including `SystemTime`, `Duration` and `30.minutes()` with `openrust::time::ToSpan` in scope. The signature covers the absolute origin, path and query. The names `signature` and `expires` are reserved. Expiry is appended to the query after path substitution.
 
+Passing `signature` or `expires` as a named argument returns `UrlError::ReservedSignatureParameter` before handler lookup or custom parameter conversion.
+
 ```rust
 use std::time::Duration;
 use openrust::url;

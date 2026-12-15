@@ -372,10 +372,19 @@ impl UrlGenerator {
     pub(crate) fn signed_handler_route(
         &self,
         handler: HandlerId,
-        parameters: &[RouteParameter],
+        params: crate::url::Params<'_>,
         expiration: Option<SystemTime>,
     ) -> UrlResult<String> {
-        self.sign_route_url(parameters, expiration, true, |parameters| {
+        // 检查原始名称，不能让处理器查找或自定义字段取值掩盖保留键错误。
+        if params
+            .0
+            .iter()
+            .any(|param| matches!(param.name.as_deref(), Some("expires" | "signature")))
+        {
+            return Err(UrlError::ReservedSignatureParameter);
+        }
+        let parameters = self.handler_parameters(handler, params)?;
+        self.sign_route_url(&parameters, expiration, true, |parameters| {
             self.route_handler(handler, parameters)
         })
     }

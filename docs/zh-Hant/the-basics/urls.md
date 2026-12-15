@@ -50,6 +50,8 @@ let report_url = route!(report, tenant = "acme", id = 7, "utm-source" = "reports
 
 依處理器產生簽章連結時，使用 `url::signed_route` 或 `url::temporary_signed_route`。暫時連結接受可轉換為 `Moment` 的值，包括 `SystemTime`、`Duration` 和匯入 `openrust::time::ToSpan` 後的 `30.minutes()`。簽章涵蓋絕對來源、路徑和查詢字串。`signature` 與 `expires` 是保留參數名稱。到期時間在填入路徑後附加至查詢字串。
 
+具名參數含 `signature` 或 `expires` 時，產生器會在查找處理器或轉換自訂參數前回傳 `UrlError::ReservedSignatureParameter`。
+
 ```rust
 use std::time::Duration;
 use openrust::url;
