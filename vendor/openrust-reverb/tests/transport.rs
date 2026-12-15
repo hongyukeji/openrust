@@ -424,18 +424,27 @@ async fn serves_signed_http_and_websocket_with_reconnect_and_application_isolati
 
 #[tokio::test]
 async fn denies_invalid_origins_and_enforces_connection_limit() {
+    async fn refused(mut socket: Socket, code: u16, message: &str) {
+        let data = expected(&mut socket, "pusher:error").await;
+        assert_eq!(data["code"], code);
+        assert_eq!(data["message"], message);
+        assert!(matches!(
+            timeout(Duration::from_secs(2), socket.next()).await.unwrap(),
+            Some(Ok(Message::Close(_)))
+        ));
+    }
+
     let mut app = application("test", "test-key");
     app.max_connections = Some(1);
     let run = Running::start(vec![app]).await;
-    let mut denied = run.socket("test-key", "https://other.example.test").await;
-    assert_eq!(expected(&mut denied, "pusher:error").await["code"], 4009);
+    let unknown = run.socket("unknown-key", ORIGIN).await;
+    refused(unknown, 4001, "Application does not exist").await;
+    let denied = run.socket("test-key", "https://other.example.test").await;
+    refused(denied, 4009, "Origin not allowed").await;
     let mut first = run.socket("test-key", ORIGIN).await;
     hello(&mut first).await;
-    let mut over_limit = run.socket("test-key", ORIGIN).await;
-    assert_eq!(
-        expected(&mut over_limit, "pusher:error").await["code"],
-        4004
-    );
+    let over_limit = run.socket("test-key", ORIGIN).await;
+    refused(over_limit, 4004, "Application is over connection quota").await;
     run.stop().await;
 }
 

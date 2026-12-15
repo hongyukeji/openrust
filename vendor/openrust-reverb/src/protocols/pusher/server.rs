@@ -8,8 +8,8 @@ use axum::{
         DefaultBodyLimit, Path, State,
         ws::{Message, WebSocket, WebSocketUpgrade},
     },
-    http::{HeaderMap, StatusCode, header::ORIGIN},
-    response::{IntoResponse, Response},
+    http::{HeaderMap, header::ORIGIN},
+    response::Response,
     routing::get,
 };
 use futures_util::{FutureExt as _, SinkExt as _, StreamExt as _, stream};
@@ -487,18 +487,27 @@ async fn upgrade(
     headers: HeaderMap,
     websocket: WebSocketUpgrade,
 ) -> Response {
-    let Some(app) = state.keys.get(&key).cloned() else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    let allowed = origin_allowed(&app.configuration, &headers);
+    let app = state.keys.get(&key).cloned();
+    let size = app.as_ref().map_or(1024, |app| app.configuration.max_message_size);
+    let allowed = app.as_ref().is_some_and(|app| origin_allowed(&app.configuration, &headers));
     let active = state.sockets.token();
     websocket
-        .max_message_size(app.configuration.max_message_size)
-        .max_frame_size(app.configuration.max_message_size)
+        .read_buffer_size(4096)
+        .write_buffer_size(4096)
+        .max_message_size(size)
+        .max_frame_size(size)
         .on_upgrade(move |socket| async move {
             let _active = active;
-            session(socket, app, allowed, &state).await;
+            match app {
+                Some(app) => session(socket, app, allowed, &state).await,
+                None => refuse(socket, error(4001, "Application does not exist")).await,
+            }
         })
+}
+
+async fn refuse(mut socket: WebSocket, reason: Frame) {
+    send_frame(&mut socket, reason).await;
+    let _ = time::timeout(SEND_TIMEOUT, socket.send(Message::Close(None))).await;
 }
 
 fn origin_allowed(application: &Application, headers: &HeaderMap) -> bool {
@@ -545,7 +554,7 @@ enum Closing {
 
 async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: &ServerState) {
     if !allowed {
-        send_frame(&mut websocket, error(4009, "Origin not allowed")).await;
+        refuse(websocket, error(4009, "Origin not allowed")).await;
         return;
     }
     let socket = format!("{}.{}", fastrand::u32(..), fastrand::u32(..));
@@ -558,7 +567,7 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
         disconnected.clone(),
         app.configuration.max_connections,
     ) {
-        send_frame(&mut websocket, error(4004, "Connection limit exceeded")).await;
+        refuse(websocket, error(4004, "Application is over connection quota")).await;
         return;
     }
 
