@@ -1,5 +1,31 @@
 # 注册清单入口的 IDE 可见性
 
+## 2026-12-15 独立 Cargo 项目的路径解析
+
+基线 `6d7816a77`，macOS，RustRover 2026.2.4。只加载根清单时，IDE 按普通依赖分析被排除的包，缺少包自身测试和示例的开发依赖。根工作区保持 33 个成员，默认成员仍只有根应用。没有改动根锁文件、应用 feature、第三方源码或检查级别。
+
+### 在本机复现
+
+1. 保留根项目。对下表中前三个包，在首次单独加载前，用根 `Cargo.lock` 的副本作为各包的初始锁文件，仅在包内没有锁文件时操作。按构建保护规范分别运行 `cargo check --manifest-path vendor/<包名>/Cargo.toml --all-targets` 让 Cargo 补齐独立依赖，再加 `--locked` 复验。不要覆盖已有锁文件。
+2. 在 RustRover 的 Cargo 窗口点加号，依次附加这三个包的 `Cargo.toml`。等待同步完成。附加清单保存在本机的 `.idea/workspace.xml`，无需把包加入根工作区。单包构建目录和自动生成的锁文件不提交。
+3. 若单独解析依赖后出现 `Serialize` 的 E0277，先比对两份锁文件。本机独立解析得到 Serde 1.0.230 和 serde_json 1.0.157，`core.rs` 显示 10 条 E0277。用根锁文件作为起点重新解析后，共享版本为 1.0.229 和 1.0.154，重载后这 10 条消失。两种解析下单包测试均通过。
+
+| 路径 | 原提示 | 附加后 | 证据或限制 |
+| --- | ---: | ---: | --- |
+| `vendor/openrust-inertia` | 59 | 0 | `tests/core.rs` 37、`tests/axum.rs` 18、`src/testing.rs` 4。涉及 Tokio、Tower、会话及 HTTP 测试依赖 |
+| `vendor/imgalifier-avif` | 11 | 0 | 两个示例的 `png` |
+| `vendor/mysql_async` | 4 | 0 | 连接和连接池测试的 `tempfile`、`waker_fn` |
+| `vendor/rav1e` | 55 | 55 | 开发依赖、宏和重导出。隔离附加触发 RustRover 的 `image → ravif → rav1e → image` 循环，未采用 |
+| `vendor/crypto-glue` | 17 | 17 | 独立解析会改写跟踪中的第三方锁文件，包括升级 crypto-bigint，未采用 |
+| `vendor/sqlx-postgres` | 3 | 3 | 测试常量 `TEST_VAL`。单独加载会解析到注册表的 sqlx-core，脱离根清单的路径补丁。隔离对照在该包检出 203 条路径提示，且框架出现额外路径和可见性错误，未采用 |
+| `vendor/openrust-framework/src/image/heif_encoder.rs` | 1 | 1 | `ravif::PixelRange` 经 rav1e 间接重导出 |
+
+三个独立包的 `cargo check --locked --all-targets` 通过。Inertia 的 `cargo test --locked --lib --tests` 通过 29 项单元测试、15 项 Axum 测试及 40 项核心测试。单独查看框架的普通依赖树，默认不含 Inertia，启用 `inertia` 后包含运行库和宏。根应用本身显式启用了该功能。
+
+当前窗口检查了 Inertia 上述三个文件、`compare_avif.rs` 和 MySQL 连接池的 `mod.rs`，均无红色错误。部分文件仍有黄色提示。隔离复扫时仅在副本给三个清单添加空 `[workspace]`，避免嵌套副本向上找到真实项目。三份单包锁文件均与实际窗口所用文件逐字节相同。
+
+隔离复扫覆盖 Git 跟踪的 4,300 / 4,300 个 Rust 文件。排除基线副本的人工对照后，按文件、行号及诊断内容比较，`RsUnresolvedPath` 从 150 条降到 76 条，消除 74 条，新增 0 条。`RsReferenceIsNotPublic` 为 0 条。结果仅覆盖这两项检查和本机项目模型。没有重启 IDE 或在其他平台复测。
+
 ## 2026-12-15 迁移宏接入后复核
 
 基线 `e738c08bd`。迁移清单已从早期的 `include!` 改为过程宏。宏解析可见性并生成 `pub(crate) const fn entries()`，`application.rs` 在同一 crate 声明 `bootstrap` 与 `database`。修改前，同级模块以常量及运行时方式调用的测试和工作区检查均通过。用户在 `bootstrap/app.rs:23` 看到的 E0603 属于编辑器诊断。隔离扫描未在该行复现，无法把成因唯一归到宏展开或本地索引。

@@ -8,6 +8,13 @@
 
 # Build output and dependencies
 /target/
+# RustRover 单独附加的 Cargo 项目会在各包内生成锁文件和构建目录
+/vendor/openrust-inertia/Cargo.lock
+/vendor/openrust-inertia/target/
+/vendor/mysql_async/Cargo.lock
+/vendor/mysql_async/target/
+/vendor/imgalifier-avif/Cargo.lock
+/vendor/imgalifier-avif/target/
 /dist/
 /node_modules/
 /.vite/
