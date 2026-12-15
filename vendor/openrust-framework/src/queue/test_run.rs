@@ -299,9 +299,9 @@ impl<C: Callback> TestCallback<C> {
             let snapshot = crate::bus::Batch {
                 id: BatchId::generate().to_string(),
                 name: batch.name.unwrap_or_default(),
-                total_jobs: u32::try_from(total)?,
-                pending_jobs: u32::try_from(pending)?,
-                failed_jobs: u32::try_from(failed)?,
+                total_jobs: total,
+                pending_jobs: pending,
+                failed_jobs: failed,
                 failed_job_ids: Vec::new(),
                 options: Default::default(),
                 cancelled_at: batch.cancelled.then_some(now),

@@ -1,5 +1,7 @@
 # LR-04 持久化工作流契约
 
+对照 7837d40d8 src/testing/queue.rs TestCallback::call：Batch 公开计数字段与 processed_jobs 从 u32 迁移至 u64，事件快照同步，数据库仍按现有有符号整数列检查。前批 ee6a8e451 已推送 master。
+
 对照 7837d40d8 src/testing/queue.rs TestJob::run，隔离执行仅取默认连接名及任务队列，未声明时使用 default。真实投递不变。typed_queue_job 新增 offline 无驱动用例，未运行。前批 26b0e4adc 已推送 master。
 
 对照 7837d40d8 workflow.rs:189 和 store/database.rs。数据库投递首次读取后锁定同一运行并复查令牌，换主不再重试；查询和投递遇原文不符返回未找到，声明、等待及读取收件箱时检测排序规则冲突。内存等待与数据库一致拒绝编号 0。未编译，待三库双连接竞争、大小写与尾空格、签名回调和事务提交后投递实测。

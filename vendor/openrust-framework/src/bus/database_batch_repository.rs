@@ -103,9 +103,10 @@ impl DatabaseBatchRepository {
                 )
                 .update([("status".into(), to.into())].into_iter().collect())
                 .await?;
-            changed = increment(changed, u32::try_from(count).map_err(|_| invalid())?)?;
+            let count = u32::try_from(count).map_err(|_| invalid())?;
+            changed = increment(changed, count)?;
         }
-        Ok(changed)
+        u32::try_from(changed).map_err(|_| invalid())
     }
 
     pub async fn store(
@@ -358,9 +359,9 @@ impl DatabaseBatchRepository {
                 .move_members(transaction, &batch.id, rest, "pending", "skipped")
                 .await?;
             let count = if skipped {
-                increment(changed, skipped_count)?
+                increment(u64::from(changed), skipped_count)?
             } else {
-                skipped_count
+                u64::from(skipped_count)
             };
             batch.pending_jobs = batch.pending_jobs.checked_sub(count).ok_or(invalid())?;
         }
@@ -395,7 +396,7 @@ impl DatabaseBatchRepository {
             batch.total_jobs = increment(batch.total_jobs, joined)?;
             batch.pending_jobs = increment(
                 increment(
-                    batch.pending_jobs.checked_sub(changed).ok_or(invalid())?,
+                    batch.pending_jobs.checked_sub(u64::from(changed)).ok_or(invalid())?,
                     revived,
                 )?,
                 joined,
@@ -910,8 +911,8 @@ pub(crate) fn new_batch(
     Ok(Batch {
         id: uuid::Uuid::now_v7().to_string(),
         name,
-        total_jobs: count,
-        pending_jobs: count,
+        total_jobs: u64::from(count),
+        pending_jobs: u64::from(count),
         failed_jobs: 0,
         failed_job_ids: Vec::new(),
         options,
@@ -938,14 +939,19 @@ fn insert_values(batch: &Batch) -> DatabaseResult<Record> {
     Ok(values)
 }
 
-fn increment(value: u32, amount: u32) -> DatabaseResult<u32> {
+fn increment(value: u64, amount: u32) -> DatabaseResult<u64> {
     value
-        .checked_add(amount)
+        .checked_add(u64::from(amount))
         .filter(|value| i32::try_from(*value).is_ok())
         .ok_or(invalid())
 }
 
 fn state(batch: &Batch) -> DatabaseResult<Record> {
+    let count = |value: u64| {
+        i32::try_from(value)
+            .map(|count| Value::Integer(i64::from(count)))
+            .map_err(|_| invalid())
+    };
     let failed_ids = serde_json::to_string(&batch.failed_job_ids).map_err(|_| invalid())?;
     let time = |value: Option<Timestamp>| {
         value.map_or(Value::Null, |date| {
@@ -953,9 +959,9 @@ fn state(batch: &Batch) -> DatabaseResult<Record> {
         })
     };
     Ok([
-        ("total_jobs".into(), i64::from(batch.total_jobs).into()),
-        ("pending_jobs".into(), i64::from(batch.pending_jobs).into()),
-        ("failed_jobs".into(), i64::from(batch.failed_jobs).into()),
+        ("total_jobs".into(), count(batch.total_jobs)?),
+        ("pending_jobs".into(), count(batch.pending_jobs)?),
+        ("failed_jobs".into(), count(batch.failed_jobs)?),
         ("failed_job_ids".into(), failed_ids.into()),
         (
             "options".into(),
@@ -974,7 +980,7 @@ fn decode(row: Row) -> DatabaseResult<Batch> {
         _ => Err(invalid()),
     };
     let count = |key| match row.get(key) {
-        Some(Value::Integer(value)) => u32::try_from(*value).map_err(|_| invalid()),
+        Some(Value::Integer(value)) => u64::try_from(*value).map_err(|_| invalid()),
         _ => Err(invalid()),
     };
     let time = |key| match row.get(key) {

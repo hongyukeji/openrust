@@ -12,9 +12,9 @@ use super::Batch;
 pub(crate) struct BatchSnapshot {
     id: String,
     name: String,
-    total_jobs: u32,
-    pending_jobs: u32,
-    failed_jobs: u32,
+    total_jobs: u64,
+    pending_jobs: u64,
+    failed_jobs: u64,
     failed_job_ids: Vec<String>,
     options: serde_json::Map<String, serde_json::Value>,
     cancelled_at: Option<Timestamp>,

@@ -2354,6 +2354,13 @@ impl BatchRecord {
 
     async fn finally(self, batch: &queue::Batch) -> openrust::Result<()> {
         assert!(batch.is_finished());
+        if self.0 == "direct" {
+            assert_eq!(batch.total_jobs(), u64::MAX);
+            assert_eq!(batch.failed_jobs(), u64::MAX / 2);
+            assert_eq!(batch.pending_jobs(), batch.failed_jobs());
+            assert_eq!(batch.progress(), 50);
+            assert!(batch.is_cancelled());
+        }
         ChainRecord(format!("{}:finally", self.0)).handle().await?;
         if self.0 == "child-terminal"
             && std::env::var_os("TYPED_WORKER_EXIT_AFTER_CHILD_FINALLY").is_some()
@@ -5343,8 +5350,8 @@ async fn runs_jobs_executes_single_attempt_and_callbacks_without_queue() {
         .unwrap();
     application
         .callback(BatchRecord("direct".into()))
-        .total_jobs(3)
-        .failed_jobs(1)
+        .total_jobs(u64::MAX)
+        .failed_jobs(u64::MAX / 2)
         .cancelled()
         .finally()
         .await

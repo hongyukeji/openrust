@@ -1431,8 +1431,8 @@ impl QueueManager {
         }
         self.run_batch_callbacks(&batch, &[BatchPhase::Before], None, None)
             .await;
-        batch.total_jobs = count;
-        batch.pending_jobs = count;
+        batch.total_jobs = u64::from(count);
+        batch.pending_jobs = u64::from(count);
         if count == 0 && id.is_some() {
             batch.finished_at = Some(batch.created_at);
         }

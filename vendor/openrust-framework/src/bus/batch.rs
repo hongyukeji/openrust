@@ -14,9 +14,9 @@ use crate::{
 pub struct Batch {
     pub id: String,
     pub name: String,
-    pub total_jobs: u32,
-    pub pending_jobs: u32,
-    pub failed_jobs: u32,
+    pub total_jobs: u64,
+    pub pending_jobs: u64,
+    pub failed_jobs: u64,
     pub failed_job_ids: Vec<String>,
     pub options: Map<String, Value>,
     pub cancelled_at: Option<Timestamp>,
@@ -40,13 +40,13 @@ impl Batch {
     }
 
     pub const fn total_jobs(&self) -> u64 {
-        self.total_jobs as u64
+        self.total_jobs
     }
     pub const fn pending_jobs(&self) -> u64 {
-        self.pending_jobs as u64
+        self.pending_jobs
     }
     pub const fn failed_jobs(&self) -> u64 {
-        self.failed_jobs as u64
+        self.failed_jobs
     }
     pub const fn created_at(&self) -> Timestamp {
         self.created_at
@@ -80,7 +80,7 @@ impl Batch {
         Queue::manager()?.append_batch(&self.id, vec![chain]).await
     }
 
-    pub fn processed_jobs(&self) -> u32 {
+    pub fn processed_jobs(&self) -> u64 {
         self.total_jobs.saturating_sub(self.pending_jobs)
     }
 
@@ -88,8 +88,8 @@ impl Batch {
         if self.total_jobs == 0 {
             return 0;
         }
-        let total = u64::from(self.total_jobs);
-        let processed = u64::from(self.processed_jobs());
+        let total = u128::from(self.total_jobs);
+        let processed = u128::from(self.processed_jobs());
         ((100 * processed + total / 2) / total) as u32
     }
 
