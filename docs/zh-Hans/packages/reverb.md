@@ -1,5 +1,7 @@
 # Reverb
 
+`Frame.data` 已改为 `serde_json::Value`。客户端事件直接传递对象、数组和 null。REST 发布及协议消息的字符串数据可用 `as_str()` 读取。共享 Redis 的 Reverb 节点须同步升级。
+
 WebSocket 订阅频道名含前缀最多 164 个字符。超长时，服务在鉴权前返回 `pusher:subscription_error`，类型为 `InvalidChannelName`，状态为 `4300`。
 
 未知应用 Key 现在会完成 WebSocket 升级，不再返回 HTTP 404。Reverb 在关闭连接前发送 `pusher:error` 消息：未知应用为 `4001`，来源不允许为 `4009`，连接数超限为 `4004`。

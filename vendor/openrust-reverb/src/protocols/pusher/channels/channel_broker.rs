@@ -18,16 +18,24 @@ pub struct Member {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Frame {
     pub event: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub data: String,
+    #[serde(default, skip_serializing_if = "empty_data")]
+    pub data: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub channel: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_id: Option<String>,
 }
 
+fn empty_data(data: &Value) -> bool {
+    data.as_str() == Some("")
+}
+
 impl Frame {
     pub fn new(event: &str, data: String, channel: Option<&str>) -> Self {
+        Self::from_value(event, Value::String(data), channel)
+    }
+
+    pub(crate) fn from_value(event: &str, data: Value, channel: Option<&str>) -> Self {
         Self {
             event: event.into(),
             data,
@@ -350,7 +358,7 @@ impl ChannelBroker {
         socket: &str,
         channel: &str,
         event: &str,
-        data: String,
+        data: Value,
         members_only: bool,
     ) -> Option<Frame> {
         if !valid_channel(channel) {
@@ -365,7 +373,7 @@ impl ChannelBroker {
         if members_only && subscriber.is_none() {
             return None;
         }
-        let mut frame = Frame::new(event, data, Some(channel));
+        let mut frame = Frame::from_value(event, data, Some(channel));
         frame.user_id = subscriber
             .and_then(|subscription| subscription.member.as_ref())
             .map(|member| member.user_id.clone());

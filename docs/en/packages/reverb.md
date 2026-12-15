@@ -1,5 +1,7 @@
 # Reverb
 
+`Frame.data` is now a `serde_json::Value`. Client events deliver objects, arrays and null directly. For REST publications and protocol messages, use `as_str()` to read string data. Upgrade all Redis-connected Reverb nodes together.
+
 WebSocket subscription channel names may contain up to 164 characters, including the prefix. Longer names receive `pusher:subscription_error` with type `InvalidChannelName` and status `4300` before authorization.
 
 An unknown application key now completes the WebSocket upgrade instead of returning HTTP 404. Reverb sends a `pusher:error` message before closing: `4001` for an unknown key, `4009` for a disallowed origin, or `4004` when the connection quota is exhausted.

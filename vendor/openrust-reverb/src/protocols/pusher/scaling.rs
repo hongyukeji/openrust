@@ -27,7 +27,7 @@ pub(super) struct Delivery {
     pub(super) app_id: String,
     pub(super) channels: Vec<String>,
     pub(super) event: String,
-    pub(super) data: String,
+    pub(super) data: serde_json::Value,
     pub(super) excluded: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) user_id: Option<String>,

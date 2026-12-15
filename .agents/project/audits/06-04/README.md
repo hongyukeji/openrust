@@ -1,5 +1,7 @@
 # 06-04 Worker、失败任务与队列中间件
 
+LR-05：对照 7837d40d8 reverb/message.rs、app.rs 和 frame.rs，Frame.data 由 String 改为 serde_json::Value。REST 和协议事件仍传字符串，客户端事件直接传 JSON。迁移 channels 与 transport 消费者，Redis 节点须同步升级。未实测。前批 71918ed18 已推送 master。
+
 LR-05：对照 7837d40d8 reverb/app.rs 和 frame.rs，订阅频道名超过 164 字符时鉴权前返回 InvalidChannelName。新增 WebSocket 边界用例，未运行。前批 eed652f68 已推送 master。
 
 LR-05：对照 7837d40d8 reverb/connection.rs 和 frame.rs，未知应用由 HTTP 404 改为升级后 4001，消息和帧限制 1024 字节。transport 补三种拒绝及关闭帧断言，未运行。前批 40a568b97 已推送 master。

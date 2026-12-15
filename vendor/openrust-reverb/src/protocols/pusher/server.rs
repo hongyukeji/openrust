@@ -469,7 +469,7 @@ impl ServerState {
             return;
         };
         for channel in delivery.channels {
-            let mut frame = Frame::new(&delivery.event, delivery.data.clone(), Some(&channel));
+            let mut frame = Frame::from_value(&delivery.event, delivery.data.clone(), Some(&channel));
             frame.user_id.clone_from(&delivery.user_id);
             app.broker
                 .broadcast_event(&channel, &frame, delivery.excluded.as_deref());
@@ -993,10 +993,6 @@ async fn client_event(
         }
         ClientEvents::Members => true,
         ClientEvents::All => false,
-    };
-    let data = match data {
-        Value::String(data) => data,
-        data => data.to_string(),
     };
     let Some(frame) = app
         .broker

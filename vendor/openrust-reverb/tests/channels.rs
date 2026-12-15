@@ -17,7 +17,7 @@ fn connect(
 fn frame(receiver: &mut Receiver<Frame>, event: &str) -> Value {
     let frame = receiver.try_recv().unwrap();
     assert_eq!(frame.event, event);
-    serde_json::from_str(&frame.data).unwrap()
+    serde_json::from_str(frame.data.as_str().unwrap()).unwrap()
 }
 
 #[test]

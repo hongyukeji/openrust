@@ -240,7 +240,7 @@ impl Errors {
         };
         channels.sort_unstable();
         channels.dedup();
-        (Delivery { app_id: app.configuration.id.clone(), channels, event, data, excluded, user_id: None }, info)
+        (Delivery { app_id: app.configuration.id.clone(), channels, event, data: Value::String(data), excluded, user_id: None }, info)
     }
 }
 

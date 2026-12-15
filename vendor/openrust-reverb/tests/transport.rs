@@ -378,10 +378,17 @@ async fn serves_signed_http_and_websocket_with_reconnect_and_application_isolati
         json!({"event":"client-typing","channel":"private-orders","data":{"typing":true}}),
     )
     .await;
-    assert_eq!(
-        expected(&mut second, "client-typing").await,
-        json!({"typing":true})
-    );
+    let typing = next(&mut second).await;
+    assert_eq!(typing["event"], "client-typing");
+    assert_eq!(typing["data"], json!({"typing":true}));
+    for data in [json!([1, 2]), Value::Null] {
+        send(
+            &mut first,
+            json!({"event":"client-state","channel":"private-orders","data":data.to_string()}),
+        ).await;
+        let frame = next(&mut second).await;
+        assert_eq!(frame.get("data"), Some(&data));
+    }
 
     let channel = "presence-room";
     subscribe(

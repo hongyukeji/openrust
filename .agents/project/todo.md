@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-05：验证 Reverb transport、channels、缓存重放和 Redis 双节点转发中客户端 JSON 类型与 REST 字符串。
+
 - [ ] LR-05：运行 subscription_length_is_checked_before_authorization，验证超长拒绝后同连接仍可订阅。
 
 - [ ] LR-05：运行 denies_invalid_origins_and_enforces_connection_limit，核对 4001、4009、4004 消息及关闭顺序。
