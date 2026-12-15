@@ -66,6 +66,8 @@ Replace `transaction.typed_query::<DB>(sql)` with `transaction.query(sql)`. Bind
 
 The `Driver`, `Postgres`, `Mysql` and `Sqlite` variants of `DatabaseError` gained a `server` field. Use `..` in patterns and replace driver downcasts with `error.as_server_error()`.
 
+Native `Query` now honors the same opt-in retry policy as other drivers. Review calls that relied on automatic replay after a disconnect.
+
 Replace `Transaction::native` and `NativeConnection` with `Transaction::query`. Managed statements participate in query logging and transaction rollback.
 
 Replace `TypedConnection<DB>` with `Connection` and remove `.typed::<DB>()`. Use `Query` instead of `TypedQuery<DB>` and remove `TypedQueryBackend` bounds.

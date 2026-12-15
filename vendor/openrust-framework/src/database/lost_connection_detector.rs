@@ -9,12 +9,17 @@ impl Detector for LostConnectionDetector {
     fn caused_by_lost_connection(&self, error: &(dyn Error + 'static)) -> bool {
         let mut source = Some(error);
         while let Some(error) = source {
-            if matches!(
-                error.downcast_ref::<super::DatabaseError>(),
-                Some(super::DatabaseError::ConnectionRefused { .. })
-            ) || error
-                .downcast_ref::<sqlx::Error>()
-                .is_some_and(sql_connection_lost)
+            if error
+                .downcast_ref::<super::DatabaseError>()
+                .is_some_and(|db| {
+                    matches!(db, super::DatabaseError::ConnectionRefused { .. })
+                        || db
+                            .as_server_error()
+                            .is_some_and(super::ServerError::is_lost_connection)
+                })
+                || error
+                    .downcast_ref::<sqlx::Error>()
+                    .is_some_and(sql_connection_lost)
                 || error
                     .downcast_ref::<::redis::RedisError>()
                     .is_some_and(::redis::RedisError::is_connection_dropped)

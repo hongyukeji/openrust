@@ -10,7 +10,6 @@ use crate::{
 };
 
 use futures_util::TryStreamExt as _;
-use sqlx::error::DatabaseError as _;
 
 pub(super) mod cursor;
 mod session;
@@ -185,44 +184,24 @@ pub(super) fn sqlx_mysql_aborts_transaction(error: &sqlx::Error, mariadb: bool) 
 }
 
 fn concurrency_error(error: &DatabaseError, driver: super::Driver) -> bool {
-    use super::Driver;
+    use super::{Driver, ErrorKind};
 
     // 仅解开查询定位包装，不穿透提交或回滚后的回调错误。
-    match (driver, error.original()) {
-        (
-            Driver::MySql | Driver::MariaDb,
-            DatabaseError::Mysql {
-                source: mysql_async::Error::Server(error),
-                ..
-            },
-        ) => matches!(error.code, 1020 | 1205 | 1213),
-        (Driver::Sqlite, DatabaseError::Sqlite { source, .. }) => matches!(
-            source.sqlite_error_code(),
-            Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
-        ),
-        (Driver::Postgres, DatabaseError::Postgres { source, .. }) => source
-            .code()
-            .is_some_and(|code| matches!(code.code(), "40001" | "40P01")),
-        (Driver::SqlServer, DatabaseError::SqlServer { source, .. }) => source.is_deadlock(),
-        (_, DatabaseError::Driver { source, .. }) => {
-            source
-                .as_database_error()
-                .is_some_and(|error| match driver {
-                    Driver::MySql | Driver::MariaDb => error
-                        .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-                        .is_some_and(|error| matches!(error.number(), 1020 | 1205 | 1213)),
-                    Driver::Postgres => error
-                        .try_downcast_ref::<sqlx::postgres::PgDatabaseError>()
-                        .is_some_and(|error| matches!(error.code(), "40001" | "40P01")),
-                    Driver::Sqlite => error
-                        .try_downcast_ref::<sqlx::sqlite::SqliteError>()
-                        .and_then(|error| error.code()?.parse::<u32>().ok())
-                        .is_some_and(|code| matches!(code & 0xff, 5 | 6)),
-                    Driver::SqlServer => false,
-                })
-        }
-        _ => false,
+    if let (Driver::SqlServer, DatabaseError::SqlServer { source, .. }) = (driver, error.original())
+    {
+        return source.is_deadlock();
     }
+    error.as_server_error().is_some_and(|server| match driver {
+        Driver::MySql | Driver::MariaDb => matches!(server.mysql_errno, Some(1020 | 1205 | 1213)),
+        Driver::Postgres => {
+            matches!(
+                server.kind,
+                ErrorKind::Deadlock | ErrorKind::SerializationFailure
+            ) && server.mysql_errno.is_none()
+        }
+        Driver::Sqlite => matches!(server.kind, ErrorKind::Busy | ErrorKind::Locked),
+        Driver::SqlServer => false,
+    })
 }
 
 /// 为业务服务复用指定连接上的事务执行。实现者负责选择连接及业务规则。
@@ -1108,8 +1087,10 @@ impl Transaction {
                 }
             }
             let mariadb = self.connection.is_mariadb();
-            if matches!(&error, DatabaseError::Driver { source, .. } if sqlx_mysql_aborts_transaction(source, mariadb))
-                || matches!(&error, DatabaseError::Mysql { source: mysql_async::Error::Server(source), .. } if mysql_aborts_transaction(source.code, mariadb))
+            if error
+                .as_server_error()
+                .and_then(|server| server.mysql_errno)
+                .is_some_and(|code| mysql_aborts_transaction(code, mariadb))
             {
                 self.session.callbacks.rollback(0).await?;
             } else {

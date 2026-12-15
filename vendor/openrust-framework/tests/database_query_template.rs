@@ -256,18 +256,37 @@ async fn exercise_query_contract(connection: &Connection) -> DatabaseResult<()> 
 async fn transaction_retries_stop_at_savepoints_and_successful_commits() -> DatabaseResult<()> {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    fn busy() -> DatabaseError {
-        DatabaseError::Sqlite {
-            operation: "begin",
-            source: rusqlite::Error::SqliteFailure(
-                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
-                None,
-            ),
-            query: None,
-        }
-    }
-
     let root = tempfile::tempdir().unwrap();
+    let make = |name| {
+        database::connectors::ConnectionFactory.make(
+            name,
+            json!({"url":"sqlite://busy.sqlite?mode=rwc&busy_timeout=0","max_connections":1}),
+            root.path(),
+        )
+    };
+    let holder = make("holder")?;
+    let writer = make("writer")?;
+    holder.unprepared("CREATE TABLE locks (id INTEGER)").await?;
+    writer.unprepared("DELETE FROM locks").await?;
+    let mut lock = holder.begin_transaction().await?;
+    lock.query("INSERT INTO locks VALUES (1)").insert().await?;
+    let mut failures = Vec::new();
+    for _ in 0..3 {
+        let error = writer
+            .query("INSERT INTO locks VALUES (2)")
+            .insert()
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.as_server_error().unwrap().kind,
+            database::ErrorKind::Busy
+        );
+        failures.push(error);
+    }
+    lock.roll_back(None).await?;
+    let failures = std::sync::Mutex::new(failures);
+    let busy = move || failures.lock().unwrap().pop().unwrap();
+    let first = std::sync::Mutex::new(Some(busy()));
     let db = database::connectors::ConnectionFactory.make(
         "attempts",
         json!({"driver":"sqlite","database":":memory:","max_connections":1}),
@@ -278,7 +297,7 @@ async fn transaction_retries_stop_at_savepoints_and_successful_commits() -> Data
     let counter = starts.clone();
     db.before_starting_transaction(move |_, depth| {
         if depth == 0 && counter.fetch_add(1, Ordering::SeqCst) == 0 {
-            return Err(busy());
+            return Err(first.lock().unwrap().take().unwrap());
         }
         Ok(())
     });
@@ -297,7 +316,8 @@ async fn transaction_retries_stop_at_savepoints_and_successful_commits() -> Data
                 .await;
             assert!(inner.is_err());
             tx.query("INSERT INTO attempts VALUES (1)").insert().await?;
-            tx.after_commit(|| async { Err(busy()) }).await
+            let failure = busy();
+            tx.after_commit(move || async move { Err(failure) }).await
         })
         .await;
     assert!(matches!(result, Err(DatabaseError::AfterCommit { .. })));

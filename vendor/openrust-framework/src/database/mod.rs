@@ -424,7 +424,19 @@ pub fn is_check_violation(error: &crate::Error) -> bool {
         .is_some_and(DatabaseError::is_check_violation)
 }
 
+/// 判断应用错误是否来自已断开或无法继续服务的数据库连接。
+pub fn is_lost_connection(error: &crate::Error) -> bool {
+    error
+        .downcast_ref::<DatabaseError>()
+        .is_some_and(DatabaseError::is_lost_connection)
+}
+
 impl DatabaseError {
+    pub fn is_lost_connection(&self) -> bool {
+        use crate::contracts::database::LostConnectionDetector as _;
+        LostConnectionDetector.caused_by_lost_connection(self)
+    }
+
     /// 非服务端错误（如连接池超时）不附带诊断。
     pub fn as_server_error(&self) -> Option<&ServerError> {
         match self.original() {

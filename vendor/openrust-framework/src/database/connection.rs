@@ -1493,7 +1493,8 @@ macro_rules! observed_query {
                                     generation.as_ref(),
                                     &error,
                                     &mut replayed,
-                                ) => {}
+                                )
+                                && $values.allows_replay() => {}
                         Err(error) => break Err(error.execution_error($connection, $sql, $values)),
                     }
                 }
@@ -1842,7 +1843,7 @@ impl Connection {
         if *replayed || is_establishing(generation) {
             return false;
         }
-        if !LostConnectionDetector.caused_by_lost_connection(error) {
+        if !error.is_lost_connection() {
             return false;
         }
         self.pools.retire_if_current(generation);
@@ -2355,6 +2356,7 @@ impl Connection {
                     drop(physical);
                     if !observed && let Err(error) = &result
                         && self.retry_lost_connection(generation.as_ref(), error, &mut replayed)
+                        && bindings.allows_replay()
                     {
                         continue;
                     }

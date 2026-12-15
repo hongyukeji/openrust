@@ -1069,6 +1069,70 @@ async fn managed_binding_diagnostics_keep_caller_types_and_visibility() {
 }
 
 #[tokio::test]
+async fn postgres_read_only_writer_retires_without_implicit_query_replay() {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return;
+    };
+    let root = Root::new();
+    for native in [true, false] {
+        let db = manager(
+            &root,
+            json!({"default":"writer","connections":{"writer":{
+                "url":url,"max_connections":1,"native_driver":native
+            }}}),
+        )
+        .connection(None)
+        .unwrap();
+        db.unprepared("create table readonly_probe (id integer)")
+            .await
+            .unwrap();
+        // 序列不随语句回滚，首次调用和显式重试前的调用均模拟只读写端。
+        db.unprepared("create sequence readonly_attempt")
+            .await
+            .unwrap();
+        db.unprepared(
+            "create function probe_writer() returns integer language plpgsql as $$
+            begin
+                if nextval('readonly_attempt') <= 2 then
+                    raise exception 'read-only writer' using errcode = '25006';
+                end if;
+                return 1;
+            end $$",
+        )
+        .await
+        .unwrap();
+        let sql = "insert into readonly_probe values (probe_writer())";
+        let error = db.query(sql).statement().await.unwrap_err();
+        assert_eq!(
+            error.as_server_error().unwrap().code.as_deref(),
+            Some("25006")
+        );
+        assert!(openrust::db::is_lost_connection(&error.into()));
+        let attempts = "select last_value from readonly_attempt";
+        assert_eq!(db.query(attempts).scalar::<i64>().await.unwrap(), Some(1));
+        db.query(sql)
+            .retry_on_lost_connection()
+            .statement()
+            .await
+            .unwrap();
+        assert_eq!(
+            db.query("select count(*) from readonly_probe")
+                .scalar::<i64>()
+                .await
+                .unwrap(),
+            Some(1)
+        );
+        assert_eq!(db.query(attempts).scalar::<i64>().await.unwrap(), Some(3));
+        db.unprepared("drop function probe_writer()").await.unwrap();
+        db.unprepared("drop sequence readonly_attempt")
+            .await
+            .unwrap();
+        db.unprepared("drop table readonly_probe").await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn constraint_errors_are_distinct_after_application_conversion() {
     let mut urls = vec!["sqlite::memory:".to_owned()];
     for driver in ["POSTGRES", "MYSQL"] {
@@ -3540,19 +3604,12 @@ async fn mysql_retries_a_nested_deadlock_from_the_outer_transaction() {
                     })
                     .await;
                 if first {
-                    let code = match &nested {
-                        Err(DatabaseError::Mysql {
-                            source: mysql_async::Error::Server(error),
-                            ..
-                        }) => Some(error.code),
-                        Err(DatabaseError::Driver { source, .. }) => source
-                            .as_database_error()
-                            .and_then(|error| {
-                                error.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-                            })
-                            .map(sqlx::mysql::MySqlDatabaseError::number),
-                        _ => None,
-                    };
+                    let code = nested
+                        .as_ref()
+                        .unwrap_err()
+                        .as_server_error()
+                        .unwrap()
+                        .mysql_errno;
                     assert_eq!(
                         code,
                         Some(1213),

@@ -92,6 +92,13 @@ impl<'a> Bindings<'a> {
         }
     }
 
+    pub(super) fn allows_replay(self) -> bool {
+        match self {
+            Self::Observed(_, execution) => execution.replay,
+            _ => true,
+        }
+    }
+
     pub(super) fn execution(self) -> Option<ExecutionInfo> {
         match self {
             Self::Observed(_, execution) => Some(execution.info()),

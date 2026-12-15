@@ -632,7 +632,8 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
     ) -> DatabaseResult<(Source<'a>, sqlx::SqlStr, NativeParameters, bool)> {
         let joined = matches!(&self.source, Source::Connection(connection)
             if super::transaction::joined(Some(connection)).is_ok_and(|transaction| transaction.is_some()));
-        let execution = QueryExecution::new(self.caller, read, joined);
+        let mut execution = QueryExecution::new(self.caller, read, joined);
+        execution.replay = self.replay;
         self.arguments.map_err(|error| {
             let bindings = super::diagnostic_bindings(
                 self.report_positional,

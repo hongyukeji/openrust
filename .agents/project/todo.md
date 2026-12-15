@@ -1,5 +1,7 @@
 # 项目待办
 
+LR-03：原生 Query 显式断连重试已验；真实主从切换和 MariaDB 快照冲突仍需独立验证。
+
 LR-03：as_server_error 已接入三库，仍需移除 Driver.source 的 SQLx 类型，补验 MySQL 缺库自动创建与断连恢复。
 
 LR-03：唯一、外键和 CHECK 判断已覆盖三库双驱动，移除 SQLx 后保留原生驱动失败路径回归。

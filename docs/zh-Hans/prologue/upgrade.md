@@ -66,6 +66,8 @@ SQLite 默认使用 `rusqlite`。原生 SQLite 错误可通过 `DatabaseError::S
 
 `DatabaseError` 的 `Driver`、`Postgres`、`Mysql` 和 `Sqlite` 变体新增 `server` 字段。模式匹配请使用 `..`，通过 `error.as_server_error()` 读取诊断，替代驱动类型向下转换。
 
+原生 `Query` 现在与其他驱动一样，需要显式开启断连重试。请检查依赖自动重放的调用。
+
 将 `Transaction::native` 和 `NativeConnection` 替换为 `Transaction::query`，托管语句参与查询日志和事务回滚。
 
 将 `TypedConnection<DB>` 替换为 `Connection`，移除 `.typed::<DB>()`。将 `TypedQuery<DB>` 替换为 `Query`，删除 `TypedQueryBackend` 约束。

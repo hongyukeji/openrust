@@ -217,6 +217,7 @@ impl ExecutionInfo {
 #[doc(hidden)]
 #[derive(Debug)]
 pub struct QueryExecution {
+    pub(super) replay: bool,
     location: &'static Location<'static>,
     read: bool,
     joined_transaction: bool,
@@ -243,6 +244,7 @@ impl QueryExecution {
             location,
             read,
             joined_transaction,
+            replay: true,
             elapsed: AtomicU64::new(0),
         }
     }
