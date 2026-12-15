@@ -1602,7 +1602,9 @@ async fn mysql_typed_tls_preference_falls_back_only_when_tls_is_unavailable() {
         assert_mysql_tls(&db.connection(Some(name)).unwrap(), false).await;
     }
     if socket.is_some() {
-        assert_mysql_tls(&db.connection(Some("socket")).unwrap(), false).await;
+        let socket = db.connection(Some("socket")).unwrap();
+        assert_eq!(socket.typed::<sqlx::MySql>().is_err(), cfg!(unix));
+        assert_mysql_tls(&socket, false).await;
     }
     assert!(
         db.connection(Some("required"))
@@ -1611,6 +1613,27 @@ async fn mysql_typed_tls_preference_falls_back_only_when_tls_is_unavailable() {
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn mysql_socket_driver_respects_transport_and_tls() {
+    let root = Root::new();
+    for (mode, native, expected) in [
+        ("disabled", true, cfg!(unix)),
+        ("disabled", false, false),
+        ("preferred", true, false),
+        ("required", true, false),
+    ] {
+        let db = manager(
+            &root,
+            json!({"connections": {"local": {
+                "driver": "mysql", "database": "fixture", "unix_socket": "mysql.sock",
+                "native_driver": native, "ssl_mode": mode
+            }}}),
+        );
+        let local = db.connection(Some("local")).unwrap();
+        assert_eq!(local.typed::<sqlx::MySql>().is_err(), expected, "{mode}");
+    }
 }
 
 async fn assert_mysql_tls(db: &Connection, encrypted: bool) {

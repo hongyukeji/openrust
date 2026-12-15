@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：MySQL 明确关闭 TLS 的 Unix 套接字接入原生驱动。Windows 选择逻辑与 MariaDB TCP 验收通过，[Unix 真实套接字待验](audits/rel-v01-msrv.md)。
+
 5426bb6e2 默认应用干净源码构建与 .env.example 初始化分段通过，见 [REL-V01 记录](audits/rel-v01-msrv.md)。最终快照使用 --fresh 复跑；接续 SQLx 三库依赖清理。
 
 接续 47dfd2b9d：MySQL、PostgreSQL 和 Redis Worker 进程验收已通过，复跑入口见 [REL-V01 记录](audits/rel-v01-msrv.md)。继续处理 SQLx 残留与独立安装。

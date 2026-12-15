@@ -16,7 +16,12 @@ mod query;
 pub(super) use query::{cursor_kind, decode};
 
 pub(super) fn supports_native(selected: &MySqlConnectOptions) -> bool {
-    selected.get_socket().is_none()
+    // mysql_async 不为 Unix 套接字建立 TLS，不能静默降级加密要求。
+    selected.get_socket().is_none_or(|path| {
+        cfg!(unix)
+            && path.to_str().is_some()
+            && matches!(selected.get_ssl_mode(), MySqlSslMode::Disabled)
+    })
 }
 
 pub(super) async fn create_database(
@@ -82,6 +87,11 @@ pub(super) fn connect_options(
         .user(Some(selected.get_username()))
         .pass(Some(credentials.password.clone()))
         .prefer_socket(false)
+        .socket(
+            selected
+                .get_socket()
+                .map(|path| path.to_str().expect("原生 MySQL 套接字路径须为 UTF-8")),
+        )
         .ssl_opts(ssl)
         .init(vec![charset])
 }
