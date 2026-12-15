@@ -23,6 +23,8 @@ Register additional typed listeners with `Application::configure(base_path).with
 
 The typed `openrust::event` API accepts events with `Queueable` fields for queued listeners. Implement `QueuedListener`, register the listener with `Dispatcher::listen_queued::<L>()` during application boot, and dispatch with `event::dispatch(event).await?`. The listener runs through the queue worker, restores models from storage, and evaluates `should_queue` after the active transaction commits. In tests, use `queue::fake()` to inspect `Queued<L>` or `RunsJobs::job(Queued::<L>::new(event))` to execute one attempt.
 
+For registry-based listeners, use `ListenerRegistry::listen_queued::<Created<M>>()` with `Created::<M>::event_name()` or the corresponding `Updated<M>` API. Both default to dispatch after commit. The worker reloads the model without its previous relationships. An invalid payload reported during event restoration is not retried.
+
 Register asynchronous typed listener functions receiving `Event<T>` and optional injected services or configuration sections through `event::Dispatcher::current()?.listen(handler)`. These listeners run after the active transaction commits. Use `listen_at_dispatch(handler)` to execute inside the transaction. Outside a transaction, listeners execute in registration order.
 
 For a regular typed event inside a transaction, all immediate listeners must succeed before dispatch schedules the broadcast and remaining listeners. Even if the caller catches a listener error and commits, the failed dispatch leaves no pending broadcast or ordinary typed listeners. After commit, broadcasting precedes the remaining listeners.

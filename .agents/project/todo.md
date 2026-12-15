@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-04：运行 declared_model_updates_dispatch_through_http_and_independent_worker，并验证监听器损坏载荷不重试。
+
 - [ ] LR-04：执行 malformed_model_keys_identify_the_field_before_querying 和 Worker 损坏模型载荷不重试回归。
 
 - [ ] LR-04：验证 Worker 子进程返回已注册模型名、主键和 failed_jobs 诊断，回归旧式 MissingModel。

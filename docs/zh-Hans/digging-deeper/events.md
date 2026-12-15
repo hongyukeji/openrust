@@ -23,6 +23,8 @@ broadcast::private("exports.42")
 
 类型化 `openrust::event` 接口支持包含 `Queueable` 字段的队列事件。实现 `QueuedListener`，在应用启动时通过 `Dispatcher::listen_queued::<L>()` 注册监听器，并使用 `event::dispatch(event).await?` 派发事件。监听器由队列 Worker 执行并恢复模型，`should_queue` 在活动事务提交后判断。测试中可通过 `queue::fake()` 检查 `Queued<L>`，或通过 `RunsJobs::job(Queued::<L>::new(event))` 执行单次尝试。
 
+注册式监听器使用 `ListenerRegistry::listen_queued::<Created<M>>()` 和 `Created::<M>::event_name()`，更新事件使用对应的 `Updated<M>` 接口。两者默认在事务提交后派发。Worker 重新读取模型，不恢复此前加载的关联。事件恢复时报告的无效载荷不会重试。
+
 通过 `event::Dispatcher::current()?.listen(handler)` 注册异步类型化监听函数，监听函数接收 `Event<T>` 和可选的注入服务或配置分区。监听器在活动事务提交后执行。使用 `listen_at_dispatch(handler)` 在事务内部执行监听器。事务外的监听器按注册顺序执行。
 
 在事务内派发普通类型化事件时，所有即时监听器成功后，才会登记广播和其余监听器。即使调用方捕获即时监听器错误并提交事务，本次失败的派发也不会留下待执行的广播或普通类型化监听器。提交后先广播，再运行其余监听器。

@@ -41,7 +41,7 @@ use openrust::{
         http::Kernel,
     },
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
-    model::{Updated, model},
+    model::{Created, Updated, model},
     queue::{
         DispatchOptions, JobContext, JobOptions, Payload, QueueError, QueueFuture, QueueManager,
         QueueResult, UniqueJob, WorkerStopReason,
@@ -835,6 +835,33 @@ struct UpdatedEntryNote {
     entry_id: i64,
 }
 
+struct CreatedEntryListener;
+
+impl Listener for CreatedEntryListener {
+    fn handle<'a>(
+        &'a self,
+        event: &'a dyn PayloadEvent,
+        _: &'a mut EventContext<'_>,
+    ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
+        Box::pin(async move {
+            let event = event
+                .downcast_ref::<Created<UpdatedEntry>>()
+                .ok_or(EventError::InvalidPayload)?;
+            assert_eq!(event.model.label, "创建后修改");
+            assert!(!event.model.notes.is_loaded());
+            Db::connection(None)
+                .map_err(EventError::Transaction)?
+                .statement(
+                    "insert into receipts (name, value) values (?, ?)",
+                    &["模型创建队列".into(), event.model.id.into()],
+                )
+                .await
+                .map_err(EventError::Transaction)?;
+            Ok(None)
+        })
+    }
+}
+
 struct UpdatedEntryListener {
     queued: bool,
 }
@@ -922,6 +949,17 @@ fn listeners(registry: &mut ListenerRegistry) -> EventResult<()> {
         Updated::<UpdatedEntry>::event_name(),
         Arc::new(UpdatedEntryListener { queued: false }),
         Delivery::Sync,
+    )?;
+    registry.listen_queued::<Created<UpdatedEntry>>(
+        Created::<UpdatedEntry>::event_name(),
+        Arc::new(CreatedEntryListener),
+        QueuedListenerOptions {
+            listener_id: "entry.created.audit".into(),
+            connection: Some("database".into()),
+            queue: Some("created-entry".into()),
+            delay: None,
+            after_commit: None,
+        },
     )?;
     registry.listen_queued::<Updated<UpdatedEntry>>(
         Updated::<UpdatedEntry>::event_name(),
@@ -1455,6 +1493,19 @@ fn dispatch(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 Queue::get_paused_queues(&name, &["low", "default"]).await?,
                 ["default"]
             );
+        } else if matches!(kind, "entry-create" | "entry-create-rollback") {
+            let model = UpdatedEntry::query()
+                .with(UpdatedEntry::notes)
+                .find_or_fail(1)
+                .await?;
+            assert!(model.notes.is_loaded());
+            let mut transaction = Db::begin_transaction().await?;
+            Event::dispatch_in_transaction(Created { model }, &mut transaction).await?;
+            if kind == "entry-create-rollback" {
+                transaction.roll_back(None).await
+            } else {
+                transaction.commit().await
+            }?;
         } else if matches!(kind, "invoice" | "rollback") {
             let mut transaction = Db::begin_transaction().await?;
             Event::dispatch_in_transaction(Invoice(42), &mut transaction).await?;
@@ -4999,6 +5050,7 @@ async fn verify_declared_updated_event(url: Option<&str>) {
     });
 
     request(address, "entry-update-rollback").await;
+    request(address, "entry-create-rollback").await;
     assert_eq!(db.table("jobs").count().await.unwrap(), 0);
     assert_eq!(db.table("receipts").count().await.unwrap(), 0);
     assert_eq!(
@@ -5007,6 +5059,20 @@ async fn verify_declared_updated_event(url: Option<&str>) {
             .unwrap(),
         Value::Text("初始值".into())
     );
+    request(address, "entry-create").await;
+    assert_eq!(db.table("jobs").count().await.unwrap(), 1);
+    db.statement("update queue_updated_entries set label = ? where id = 1", &["创建后修改".into()])
+        .await
+        .unwrap();
+    let output = run(&root.0, &["queue:work", "--queue=created-entry", "--once", "--json"]).await;
+    assert_eq!(json_lines(&output)[1]["status"], "success");
+    assert_eq!(
+        db.table("receipts").r#where("name", "=", "模型创建队列").count().await.unwrap(),
+        1
+    );
+    db.statement("update queue_updated_entries set label = ? where id = 1", &["初始值".into()])
+        .await
+        .unwrap();
     request(address, "entry-update").await;
     assert_eq!(db.table("jobs").count().await.unwrap(), 1);
     assert_eq!(

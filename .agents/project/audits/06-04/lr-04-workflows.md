@@ -1,5 +1,7 @@
 # LR-04 持久化工作流契约
 
+对照 7837d40d8 queue/models.rs 的 Created，沿用本仓 Updated 注册式监听器的 ModelIdentifier 及提交后派发。queue_worker 新增 HTTP 事务回滚、提交及独立 Worker 读取最新记录断言，未运行。前批 b1fba87fd 已推送 master。
+
 对照 7837d40d8 queue/models.rs 的 parse 和 payload.rs 的 is_unrestorable，模型列表格式及字节键越界改为带字段名的 Undecodable；新增 Queueable 恢复用例，未运行。前批 e906a6182 已推送 master。
 
 对照 7837d40d8 queue/queueable.rs 和 payload.rs，类型化恢复统一返回 QueueError::MissingModels，保留旧式 MissingModel 分类。子进程按模型宏登记名重建静态引用，未注册回退旧式错误。typed_queue_job 增加 Worker 失败表诊断断言，未运行。前批 901a62f9b 已推送 master。

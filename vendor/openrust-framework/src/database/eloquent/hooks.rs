@@ -223,10 +223,42 @@ pub struct Updated<M> {
     pub changes: Changes<M>,
 }
 
-impl<M: Model> Event for Created<M> {
-    fn name(&self) -> &str {
+impl<M: Model> Created<M> {
+    /// 本模型创建事件的注册名称。
+    pub fn event_name() -> &'static str {
         std::any::type_name::<Self>()
     }
+}
+
+impl<M: Model> Event for Created<M> {
+    fn name(&self) -> &str {
+        Self::event_name()
+    }
+}
+
+impl<M: Model> QueueableEvent for Created<M> {
+    const AFTER_COMMIT: Option<bool> = Some(true);
+
+    fn encode_queued(&self) -> EventResult<serde_json::Value> {
+        let model = ModelIdentifier::capture(&self.model)
+            .map_err(|_| EventError::InvalidPayload)?
+            .without_relations();
+        serde_json::to_value(QueuedCreation { model }).map_err(|_| EventError::InvalidPayload)
+    }
+
+    async fn restore_queued(payload: serde_json::Value) -> QueueResult<Self> {
+        let payload: QueuedCreation<M> =
+            serde_json::from_value(payload).map_err(|_| QueueError::InvalidPayload)?;
+        Ok(Self {
+            model: payload.model.restore_for_job().await?,
+        })
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(bound = "")]
+struct QueuedCreation<M: Model> {
+    model: ModelIdentifier<M>,
 }
 
 impl<M: Model> Event for Deleted<M> {

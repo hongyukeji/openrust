@@ -51,11 +51,15 @@ impl<E> CallQueuedListener<E> {
 impl<E: QueueableEvent> JobHandler for CallQueuedListener<E> {
     fn handle<'a>(
         &'a self,
-        _: &'a mut JobContext<'_>,
+        context: &'a mut JobContext<'_>,
         payload: &'a Payload,
     ) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(async move {
-            let event = E::restore_queued(payload.data().clone()).await?;
+            let event = E::restore_queued(payload.data().clone()).await.inspect_err(|error| {
+                if matches!(error, QueueError::InvalidPayload) {
+                    context.fail_without_retry();
+                }
+            })?;
             self.listener
                 .handle(&event, &mut EventContext::new())
                 .await
