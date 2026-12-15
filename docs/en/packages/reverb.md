@@ -1,5 +1,7 @@
 # Reverb
 
+WebSocket subscription channel names may contain up to 164 characters, including the prefix. Longer names receive `pusher:subscription_error` with type `InvalidChannelName` and status `4300` before authorization.
+
 An unknown application key now completes the WebSocket upgrade instead of returning HTTP 404. Reverb sends a `pusher:error` message before closing: `4001` for an unknown key, `4009` for a disallowed origin, or `4004` when the connection quota is exhausted.
 
 During graceful shutdown, Reverb stops accepting new frames for the connection and attempts to send queued frames in order before closing. A write failure or timeout ends delivery.

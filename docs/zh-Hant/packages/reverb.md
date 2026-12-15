@@ -1,5 +1,7 @@
 # Reverb
 
+WebSocket 訂閱頻道名稱含前綴最多 164 個字元。超長時，服務在授權前回傳 `pusher:subscription_error`，類型為 `InvalidChannelName`，狀態為 `4300`。
+
 未知應用程式 Key 現在會完成 WebSocket 升級，不再回傳 HTTP 404。Reverb 在關閉連線前傳送 `pusher:error` 訊息：未知應用程式為 `4001`，來源不允許為 `4009`，連線數超限為 `4004`。
 
 正常關閉時，Reverb 停止接收該連線的新出站訊息，嘗試依序送出已排入佇列的訊息後再關閉連線。寫入失敗或逾時會終止傳送。

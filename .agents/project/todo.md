@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-05：运行 subscription_length_is_checked_before_authorization，验证超长拒绝后同连接仍可订阅。
+
 - [ ] LR-05：运行 denies_invalid_origins_and_enforces_connection_limit，核对 4001、4009、4004 消息及关闭顺序。
 
 - [ ] LR-05：运行 websocket_preserves_order_across_signed_batches，验证停服后的消息顺序、关闭帧及慢连接超时。

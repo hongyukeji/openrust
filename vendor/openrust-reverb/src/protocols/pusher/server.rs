@@ -893,6 +893,14 @@ fn user_sign_in(app: &App, socket: &str, data: Value) -> Frame {
     )
 }
 
+fn subscription_error(channel: &str, kind: &str, message: &str) -> Frame {
+    Frame::new(
+        "pusher:subscription_error",
+        json!({"type": kind, "error": message, "status": 4300}).to_string(),
+        Some(channel),
+    )
+}
+
 async fn subscribe(
     app: &App,
     socket: &str,
@@ -901,6 +909,13 @@ async fn subscribe(
     full: bool,
 ) -> Result<(), Frame> {
     let channel = subscription.channel.as_str();
+    if channel.chars().nth(164).is_some() {
+        return Err(subscription_error(
+            channel,
+            "InvalidChannelName",
+            "Channel name is too long",
+        ));
+    }
     let data = subscription.channel_data.as_deref();
     if channel.starts_with("private-") || channel.starts_with("presence-") {
         let authenticated = subscription
@@ -922,14 +937,10 @@ async fn subscribe(
         }
     }
     if full {
-        return Err(Frame::new(
-            "pusher:subscription_error",
-            json!({
-                "type": "LimitReached",
-                "error": "Connection is over channel quota",
-                "status": 4300,
-            }).to_string(),
-            Some(channel),
+        return Err(subscription_error(
+            channel,
+            "LimitReached",
+            "Connection is over channel quota",
         ));
     }
     let member = if channel.starts_with("presence-") {

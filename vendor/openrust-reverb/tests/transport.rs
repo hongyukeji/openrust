@@ -423,6 +423,26 @@ async fn serves_signed_http_and_websocket_with_reconnect_and_application_isolati
 }
 
 #[tokio::test]
+async fn subscription_length_is_checked_before_authorization() {
+    let run = Running::start(vec![application("test", "test-key")]).await;
+    let mut socket = run.socket("test-key", ORIGIN).await;
+    let id = hello(&mut socket).await;
+    let channel = format!("private-{}", "a".repeat(157));
+    send(&mut socket, json!({"event":"pusher:subscribe","data":{"channel":channel}})).await;
+    let frame = next(&mut socket).await;
+    assert_eq!(frame["event"], "pusher:subscription_error");
+    assert_eq!(frame["channel"], channel);
+    let data: Value = serde_json::from_str(frame["data"].as_str().unwrap()).unwrap();
+    assert_eq!(data, json!({
+        "type": "InvalidChannelName",
+        "error": "Channel name is too long",
+        "status": 4300
+    }));
+    subscribe(&mut socket, &id, &"a".repeat(164), None).await;
+    run.stop().await;
+}
+
+#[tokio::test]
 async fn denies_invalid_origins_and_enforces_connection_limit() {
     async fn refused(mut socket: Socket, code: u16, message: &str) {
         let data = expected(&mut socket, "pusher:error").await;
