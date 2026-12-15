@@ -28,6 +28,7 @@ pub fn register<E: Event + serde::Serialize + serde::de::DeserializeOwned>(regis
             queue: None,
             delay: None,
             after_commit: None,
+            fail_when_missing_models: false,
         },
     )
 }

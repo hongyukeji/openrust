@@ -712,6 +712,11 @@ impl Dispatcher {
                             .map_err(EventError::Queue)?
                             .with_job_subject(crate::queue::JobType::Event, queued.subject_type)
                             .with_event_type(event.type_name());
+                    let payload = if queued.options.fail_when_missing_models {
+                        payload
+                    } else {
+                        payload.delete_when_missing_models()
+                    };
                     let options = crate::queue::DispatchOptions {
                         connection: queued.options.connection.clone(),
                         queue: queued.options.queue.clone(),

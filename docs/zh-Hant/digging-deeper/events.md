@@ -25,6 +25,8 @@ broadcast::private("exports.42")
 
 註冊式監聽器使用 `ListenerRegistry::listen_queued::<Created<M>>()` 和 `Created::<M>::event_name()`，更新事件使用對應的 `Updated<M>` 介面。兩者預設在交易提交後派發。Worker 重新讀取模型，不還原先前載入的關聯。事件還原時回報的無效承載資料不會重試。
 
+Worker 還原事件時若模型已不存在，預設刪除任務，不呼叫監聽器。在 `QueuedListenerOptions` 中設定 `fail_when_missing_models: true` 可改為記錄失敗。現有結構體常值須補上新欄位或使用 `..Default::default()`。
+
 透過 `event::Dispatcher::current()?.listen(handler)` 註冊非同步型別化監聽函式，監聽函式接收 `Event<T>` 和選用的注入服務或設定區段。監聽器在活動交易提交後執行。使用 `listen_at_dispatch(handler)` 在交易內部執行監聽器。交易外的監聽器依註冊順序執行。
 
 在交易內派發一般型別化事件時，所有即時監聽器成功後，才會登記廣播和其餘監聽器。即使呼叫端捕獲即時監聽器錯誤並提交交易，本次失敗的派發也不會留下待執行的廣播或一般型別化監聽器。提交後先廣播，再執行其餘監聽器。

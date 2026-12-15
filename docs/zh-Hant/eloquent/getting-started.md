@@ -684,6 +684,7 @@ pub fn register_updates(
             queue: Some("search".into()),
             delay: None,
             after_commit: None,
+            fail_when_missing_models: false,
         },
     )
 }

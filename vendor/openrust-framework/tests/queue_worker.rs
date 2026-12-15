@@ -957,8 +957,7 @@ fn listeners(registry: &mut ListenerRegistry) -> EventResult<()> {
             listener_id: "entry.created.audit".into(),
             connection: Some("database".into()),
             queue: Some("created-entry".into()),
-            delay: None,
-            after_commit: None,
+            ..Default::default()
         },
     )?;
     registry.listen_queued::<Updated<UpdatedEntry>>(
@@ -966,6 +965,7 @@ fn listeners(registry: &mut ListenerRegistry) -> EventResult<()> {
         Arc::new(UpdatedEntryListener { queued: true }),
         QueuedListenerOptions {
             listener_id: "entry.updated.audit".into(),
+            fail_when_missing_models: true,
             connection: Some("database".into()),
             queue: Some("updated-entry".into()),
             delay: None,
@@ -977,6 +977,7 @@ fn listeners(registry: &mut ListenerRegistry) -> EventResult<()> {
         Arc::new(InvoiceListener),
         QueuedListenerOptions {
             listener_id: "invoice.audit".into(),
+            fail_when_missing_models: false,
             connection: None,
             queue: None,
             delay: None,
@@ -5116,9 +5117,17 @@ async fn verify_declared_updated_event(url: Option<&str>) {
     .await
     .unwrap();
     request(address, "entry-update").await;
+    request(address, "entry-create").await;
     db.statement("delete from queue_updated_entries where id = 1", &[])
         .await
         .unwrap();
+    let output = run(&root.0, &["queue:work", "--queue=created-entry", "--once", "--json"]).await;
+    assert_eq!(json_lines(&output)[1]["status"], "missing_models");
+    assert_eq!(db.table("failed_jobs").count().await.unwrap(), 0);
+    assert_eq!(
+        db.table("receipts").r#where("name", "=", "模型创建队列").count().await.unwrap(),
+        1
+    );
     let output = run(&root.0, &run_queue).await;
     assert_eq!(json_lines(&output)[1]["status"], "failed");
     assert_eq!(db.table("jobs").count().await.unwrap(), 0);

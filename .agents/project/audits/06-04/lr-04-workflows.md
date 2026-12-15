@@ -1,5 +1,9 @@
 # LR-04 持久化工作流契约
 
+Dispatcher 按监听器配置写入任务删除策略。queue_worker 通过 HTTP 派发 Created 和 Updated 后删除同一行，断言两种结果及失败表计数；两份 Artisan 模板和三语示例已迁移，未运行。
+
+公开契约影响：按 7837d40d8 docs/events.md，QueuedListenerOptions 增加 fail_when_missing_models，结构体字面量须补字段或使用默认值。默认缺行跳过，原有强制失败消费者须显式设 true。仓内涉及 queue_worker 与 Horizon runtime。前批 9bced3b2a 已推送 master。
+
 对照 7837d40d8 queue/models.rs 的 Created，沿用本仓 Updated 注册式监听器的 ModelIdentifier 及提交后派发。queue_worker 新增 HTTP 事务回滚、提交及独立 Worker 读取最新记录断言，未运行。前批 b1fba87fd 已推送 master。
 
 对照 7837d40d8 queue/models.rs 的 parse 和 payload.rs 的 is_unrestorable，模型列表格式及字节键越界改为带字段名的 Undecodable；新增 Queueable 恢复用例，未运行。前批 e906a6182 已推送 master。

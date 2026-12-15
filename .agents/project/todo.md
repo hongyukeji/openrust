@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-04：验证队列监听器生成代码、Horizon runtime、queue_worker 默认 missing_models 与显式 failed 两条路径。
+
 - [ ] LR-04：运行 declared_model_updates_dispatch_through_http_and_independent_worker，并验证监听器损坏载荷不重试。
 
 - [ ] LR-04：执行 malformed_model_keys_identify_the_field_before_querying 和 Worker 损坏模型载荷不重试回归。

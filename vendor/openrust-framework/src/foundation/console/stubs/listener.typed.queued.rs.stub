@@ -29,6 +29,7 @@ pub fn register(registry: &mut ListenerRegistry, name: &str) -> EventResult<()> 
             queue: None,
             delay: None,
             after_commit: None,
+            fail_when_missing_models: false,
         },
     )
 }

@@ -45,12 +45,15 @@ pub enum Delivery {
 }
 
 /// Options for dispatching a registered listener to a queue.
+#[derive(Default)]
 pub struct QueuedListenerOptions {
     pub listener_id: String,
     pub connection: Option<String>,
     pub queue: Option<String>,
     pub delay: Option<Duration>,
     pub after_commit: Option<bool>,
+    /// 事件模型已删除时将任务记为失败，默认跳过监听器并删除任务。
+    pub fail_when_missing_models: bool,
 }
 
 /// A response from a listener.

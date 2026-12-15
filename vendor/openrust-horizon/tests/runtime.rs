@@ -1978,6 +1978,7 @@ async fn redis_job_types_and_silencing_follow_native_producers_and_raw_retry() {
             Arc::new(AuditListener),
             QueuedListenerOptions {
                 listener_id: "custom.audit".into(),
+                fail_when_missing_models: false,
                 queue: Some("events".into()),
                 connection: None,
                 delay: None,
