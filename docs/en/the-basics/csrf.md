@@ -8,6 +8,8 @@ Use the `_token` form field, the `X-CSRF-TOKEN` header, or the decoded value of 
 
 ## Excluding URIs
 
+When building middleware directly, use `openrust::session::PreventRequestForgery::new().except(["hooks/*"]).origin_only()`. Each `except` consumes the builder and adds paths. Replace `use_origin_only(true)` with `origin_only()` and `allow_same_site(true)` with `allow_same_site()`. Omit either call for `false`. The three-argument application configuration is unchanged.
+
 Use `prevent_request_forgery` in `with_middleware` to exclude paths such as a third-party webhook. The second argument selects origin-only mode, which rejects origin mismatches with HTTP 403 and suppresses the XSRF cookie. The third argument permits same-site fetch metadata.
 
 ```rust

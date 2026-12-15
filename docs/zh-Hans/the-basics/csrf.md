@@ -8,6 +8,8 @@
 
 ## 排除 URI
 
+直接构造中间件时可用 `openrust::session::PreventRequestForgery::new().except(["hooks/*"]).origin_only()`。每次调用 `except` 都会取得构造器所有权并追加路径。将 `use_origin_only(true)` 改为 `origin_only()`，将 `allow_same_site(true)` 改为 `allow_same_site()`；原参数为 `false` 时省略对应调用。应用的三参数配置保持不变。
+
 在 `with_middleware` 中用 `prevent_request_forgery` 排除第三方 webhook 等路径。第二个参数开启仅来源模式，来源不匹配时返回 HTTP 403，并停止写入 XSRF Cookie。第三个参数允许同站来源。
 
 ```rust

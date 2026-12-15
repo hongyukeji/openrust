@@ -562,10 +562,7 @@ impl Middleware {
         origin_only: bool,
         allow_same_site: bool,
     ) -> &mut Self {
-        self.csrf
-            .except(except)
-            .use_origin_only(origin_only)
-            .allow_same_site(allow_same_site);
+        self.csrf.configure(except, origin_only, allow_same_site);
         self
     }
 

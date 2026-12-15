@@ -37,6 +37,7 @@ use std::{future::Future, pin::Pin};
 
 mod drivers;
 pub use crate::contracts::session::Write;
+pub use crate::foundation::http::middleware::PreventRequestForgery;
 pub use drivers::{Drivers, Identity, SessionStore};
 pub use array_session_handler::{ArraySessionHandler, MemoryStore};
 pub(crate) use blocking::{RouteBlock, SessionLock};

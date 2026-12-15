@@ -144,6 +144,54 @@ fn failing_group_leaves_later_routes_outside_its_prefix() {
     assert_eq!(router.get_routes()[0].uri, "outside");
 }
 
+#[tokio::test]
+async fn forgery_builder_limits_same_site_and_exceptions_to_its_group() {
+    use openrust::session::PreventRequestForgery;
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([("app".into(), json!({"env": "testing", "locale": "en"}))].into())
+            })
+            .with_routing(Routing::default().routes(|router| {
+                let guard = PreventRequestForgery::new()
+                    .except(["hooks/*"])
+                    .except(["callback"])
+                    .origin_only()
+                    .allow_same_site();
+                router.middleware(Arc::new(guard)).group(|router| {
+                    router.post("/hooks/payment", || "payment")?;
+                    router.post("/callback", || "callback")?;
+                    router.post("/save", || "saved")?;
+                    Ok(())
+                })?;
+                let strict = PreventRequestForgery::new().origin_only();
+                router.middleware(Arc::new(strict)).group(|router| {
+                    router.post("/strict", || "strict")?;
+                    Ok(())
+                })
+            }))
+    })
+    .unwrap();
+
+    for (path, site, expected) in [
+        ("/hooks/payment", "cross-site", StatusCode::OK),
+        ("/callback", "cross-site", StatusCode::OK),
+        ("/save", "same-site", StatusCode::OK),
+        ("/save", "cross-site", StatusCode::FORBIDDEN),
+        ("/strict", "same-site", StatusCode::FORBIDDEN),
+        ("/strict", "same-origin", StatusCode::OK),
+    ] {
+        let request = axum::http::Request::post(path)
+            .header("sec-fetch-site", site)
+            .body(Body::empty())
+            .unwrap();
+        let response = app.call(request).await.unwrap();
+        assert_eq!(response.status(), expected, "{path} {site}");
+        response.assert_header_missing("set-cookie");
+    }
+}
+
 fn csrf_routes(router: &mut Router) -> Result<(), RoutingError> {
     use openrust::foundation::http::middleware::PreventRequestForgery;
 

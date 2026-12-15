@@ -8,6 +8,8 @@
 
 ## 排除 URI
 
+直接建立中介軟體時可用 `openrust::session::PreventRequestForgery::new().except(["hooks/*"]).origin_only()`。每次呼叫 `except` 都會取得建構器所有權並追加路徑。將 `use_origin_only(true)` 改為 `origin_only()`，將 `allow_same_site(true)` 改為 `allow_same_site()`；原參數為 `false` 時省略對應呼叫。應用程式的三參數設定維持不變。
+
 在 `with_middleware` 中用 `prevent_request_forgery` 排除第三方 webhook 等路徑。第二個參數啟用僅來源模式，來源不相符時回傳 HTTP 403，並停止寫入 XSRF Cookie。第三個參數允許同站來源。
 
 ```rust

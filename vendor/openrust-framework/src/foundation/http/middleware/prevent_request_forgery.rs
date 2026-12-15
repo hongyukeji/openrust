@@ -37,19 +37,38 @@ pub struct PreventRequestForgery {
 }
 
 impl PreventRequestForgery {
-    pub fn except(&mut self, paths: impl IntoIterator<Item = impl Into<String>>) -> &mut Self {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    #[must_use]
+    pub fn except(mut self, paths: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.except.extend(paths.into_iter().map(Into::into));
         self
     }
 
-    pub fn allow_same_site(&mut self, allow: bool) -> &mut Self {
-        self.allow_same_site = allow;
+    #[must_use]
+    pub const fn allow_same_site(mut self) -> Self {
+        self.allow_same_site = true;
         self
     }
 
-    pub fn use_origin_only(&mut self, enabled: bool) -> &mut Self {
-        self.origin_only = enabled;
+    #[must_use]
+    pub const fn origin_only(mut self) -> Self {
+        self.origin_only = true;
         self
+    }
+
+    pub(crate) fn configure(
+        &mut self,
+        except: impl IntoIterator<Item = impl Into<String>>,
+        origin_only: bool,
+        allow_same_site: bool,
+    ) {
+        self.except.extend(except.into_iter().map(Into::into));
+        self.origin_only = origin_only;
+        self.allow_same_site = allow_same_site;
     }
 
     fn allowed_without_token(&self, request: &Request) -> Result<bool, HttpError> {
