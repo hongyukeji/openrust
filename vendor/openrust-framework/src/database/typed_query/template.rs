@@ -415,7 +415,7 @@ impl<'a> Query<'a> {
             QueryState::NativePositional(query) => query.execute_native_positional(false).await,
             QueryState::NativePostgres(query) => query.execute_native_postgres(false).await,
             state => {
-                dispatch!(state, query => query.statement().await.map(Into::into), error => Err(error))
+                dispatch!(state, query => query.statement().await, error => Err(error))
             }
         }
     }
@@ -425,7 +425,7 @@ impl<'a> Query<'a> {
             QueryState::NativePositional(query) => query.execute_native_positional(true).await,
             QueryState::NativePostgres(query) => query.execute_native_postgres(true).await,
             state => {
-                dispatch!(state, query => query.unprepared().await.map(Into::into), error => Err(error))
+                dispatch!(state, query => query.unprepared().await, error => Err(error))
             }
         }
     }
@@ -435,7 +435,7 @@ impl<'a> Query<'a> {
             QueryState::NativePositional(query) => query.execute_native_positional(false).await,
             QueryState::NativePostgres(query) => query.execute_native_postgres(false).await,
             state => {
-                dispatch!(state, query => query.insert().await.map(Into::into), error => Err(error))
+                dispatch!(state, query => query.insert().await, error => Err(error))
             }
         }
     }

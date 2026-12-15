@@ -269,11 +269,6 @@ pub trait TypedQueryBackend: Database + HasStatementCache + sealed::Backend {
 
     #[doc(hidden)]
     const INSERT_ID_FROM_RESULT: bool = false;
-
-    #[doc(hidden)]
-    fn last_insert_id(_: &Self::QueryResult) -> DatabaseResult<Option<i64>> {
-        Ok(None)
-    }
 }
 
 macro_rules! backend {
@@ -299,16 +294,6 @@ impl TypedQueryBackend for sqlx::MySql {
 
     fn rows_affected(result: &Self::QueryResult) -> u64 {
         result.rows_affected()
-    }
-
-    fn last_insert_id(result: &Self::QueryResult) -> DatabaseResult<Option<i64>> {
-        let id = result.last_insert_id();
-        if id == 0 {
-            return Ok(None);
-        }
-        i64::try_from(id)
-            .map(Some)
-            .map_err(|_| DatabaseError::InvalidScalar)
     }
 }
 
@@ -393,28 +378,30 @@ where
         .await
     }
 
-    pub async fn statement(self) -> DatabaseResult<DB::QueryResult>
+    pub async fn statement(self) -> DatabaseResult<template::QueryResult>
     where
-        DB::QueryResult: Default,
+        DB::QueryResult: Into<template::QueryResult>,
     {
         self.run(
             Access::Write,
-            DB::QueryResult::default(),
-            |connection, query| Box::pin(query.execute(connection)),
+            template::QueryResult::default(),
+            |connection, query| {
+                Box::pin(async move { query.execute(connection).await.map(Into::into) })
+            },
         )
         .await
     }
 
-    pub async fn insert(self) -> DatabaseResult<DB::QueryResult>
+    pub async fn insert(self) -> DatabaseResult<template::QueryResult>
     where
-        DB::QueryResult: Default,
+        DB::QueryResult: Into<template::QueryResult>,
     {
         self.statement().await
     }
 
-    pub async fn unprepared(mut self) -> DatabaseResult<DB::QueryResult>
+    pub async fn unprepared(mut self) -> DatabaseResult<template::QueryResult>
     where
-        DB::QueryResult: Default,
+        DB::QueryResult: Into<template::QueryResult>,
     {
         if !self.bindings.is_empty()
             || self
@@ -429,9 +416,14 @@ where
         self.prepared = false;
         self.run(
             Access::WriteIf(|_| true),
-            DB::QueryResult::default(),
+            template::QueryResult::default(),
             |connection, query| {
-                Box::pin(async move { sqlx::raw_sql(query.sql()).execute(connection).await })
+                Box::pin(async move {
+                    sqlx::raw_sql(query.sql())
+                        .execute(connection)
+                        .await
+                        .map(Into::into)
+                })
             },
         )
         .await
@@ -498,10 +490,10 @@ where
         i32: for<'row> Decode<'row, DB> + Type<DB>,
         i16: for<'row> Decode<'row, DB> + Type<DB>,
         usize: ColumnIndex<DB::Row>,
-        DB::QueryResult: Default,
+        DB::QueryResult: Into<template::QueryResult>,
     {
         if DB::INSERT_ID_FROM_RESULT {
-            return DB::last_insert_id(&self.insert().await?);
+            return self.insert().await?.last_insert_id();
         }
         let Some(row) = self.insert_returning().await? else {
             return Ok(None);

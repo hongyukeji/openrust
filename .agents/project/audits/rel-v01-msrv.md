@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_typed_query --locked --config profile.dev.debug=0`，TEST_TYPED_MYSQL_URL、TEST_TYPED_POSTGRES_URL 指向临时 MySQL 8.4、PostgreSQL 18，REQUIRE_MYSQL 和 REQUIRE_POSTGRES 均为 1。7 通过、1 子进程追踪夹具忽略（target/tmp/rel-p0-write-result-2.log）。覆盖 SQLite、MySQL 插入 ID、PostgreSQL 无 ID、两种 PostgreSQL 驱动事务内普通和空结果集。
+
+LR-03 迁移影响（368b4d66e）：TypedQuery 的 statement、insert、unprepared 改返回框架 QueryResult，移除 TypedQueryBackend 隐藏的 last_insert_id 钩子。SQLite 的 last_insert_rowid 和 MySQL 的无符号 ID 改用 last_insert_id()?，PostgreSQL 仍通过 RETURNING 读取生成值。
+
 Windows x64，守卫 rel-p0-1990，cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0，database_sql 过滤 sqlite_native_query、database_typed_query 过滤 mysql_typed_queries 通过（target/tmp/rel-p0-resultset-{1,2}.log）。TEST_TYPED_MYSQL_URL 指向独立 MySQL 8.4，REQUIRE_MYSQL=1；原生与 SQLx 调用同一存储过程，统一读取二进制、整数、末尾空集和影响行数。三语升级说明内容检查通过，PostgreSQL 待复测。
 
 LR-03 公开契约迁移（81d3001a5）：移除 TypedResultSet<DB> 和 TypedQuery::select_result_sets。框架测试及下游使用 Connection::query 或 Transaction::query 的 select_result_sets，返回 Vec<ResultSet>，用 Row::try_get 和 QueryResult 读取。SQLx 适配器内部直接聚合统一结果。

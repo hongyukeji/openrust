@@ -1,6 +1,6 @@
 # 项目待办
 
-LR-03：多结果集已切换至统一 ResultSet，PostgreSQL 路径待复测。
+LR-03：多结果集和写入已统一使用 ResultSet、QueryResult，含 PostgreSQL 双驱动在内的三库回归已通过。
 
 LR-03：MySQL 原生端点已脱离 SQLx 配置，[双向 TLS 与 Schema 客户端导出恢复](audits/rel-v01-msrv.md)通过，Unix 套接字待验。
 

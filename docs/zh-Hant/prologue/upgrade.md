@@ -62,6 +62,8 @@ SQLite 預設使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借�
 
 移除 `TypedQuery::select_result_sets` 和 `TypedResultSet<DB>`。改用 `connection.query(sql).select_result_sets().await?`，交易中也使用相同寫法。每個 `ResultSet` 提供 `rows` 和 `result`，透過 `row.try_get::<T>(name)?` 讀取欄位，透過 `result.rows_affected()` 取得受影響的列數。
 
+`TypedQuery` 的 `statement`、`insert` 和 `unprepared` 現在回傳框架的 `QueryResult`。用 `rows_affected()` 讀取受影響的列數，用 `last_insert_id()?` 讀取 SQLite 或 MySQL 產生的 ID。PostgreSQL 在此處回傳 `None`，請使用 `RETURNING`。
+
 SQLite 可透過 `ConnectionConfig::sqlite` 接收型別化的 `SqliteOptions`。將連線轉為設定值，放入 `database.connections`。 [SQLite 設定](../database/getting-started.md#configuration)
 
 PostgreSQL 可使用 `ConnectionConfig::postgres` 和 `PostgresOptions` 設定連線。將結果轉為連線設定值後放入 `database.connections`。 [PostgreSQL 設定](../database/getting-started.md#configuration)

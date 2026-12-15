@@ -7,7 +7,9 @@ use std::{
 use futures_util::TryStreamExt as _;
 use openrust::{
     config::Repository,
-    database::{Bindings, DatabaseError, DatabaseManager, DatabaseResult, TypedConnection},
+    database::{
+        Bindings, DatabaseError, DatabaseManager, DatabaseResult, QueryResult, TypedConnection,
+    },
 };
 use serde_json::{Value, json};
 use sqlx::{
@@ -266,6 +268,16 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
         json!({"driver": "sqlite", "database": ":memory:", "max_connections": 1, "native_driver": false}),
     );
     let db = manager.connection(None)?.typed::<Sqlite>()?;
+    let _: QueryResult = db
+        .query("CREATE TABLE generated_ids (id INTEGER PRIMARY KEY)")
+        .unprepared()
+        .await?;
+    let inserted: QueryResult = db
+        .query("INSERT INTO generated_ids DEFAULT VALUES")
+        .insert()
+        .await?;
+    assert_eq!(inserted.rows_affected(), 1);
+    assert_eq!(inserted.last_insert_id()?, Some(1));
     db.query("CREATE TABLE typed_probe (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
         .statement()
         .await?;
@@ -361,6 +373,17 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
         json!({"url": url, "native_driver":false,"max_connections":1}),
     );
     let db = manager.connection(None)?.typed::<Postgres>()?;
+    let result: QueryResult = db
+        .query("CREATE TEMP TABLE generated_ids (id serial)")
+        .statement()
+        .await?;
+    assert_eq!(result.last_insert_id()?, None);
+    let inserted: QueryResult = db
+        .query("INSERT INTO generated_ids DEFAULT VALUES")
+        .insert()
+        .await?;
+    assert_eq!(inserted.rows_affected(), 1);
+    assert_eq!(inserted.last_insert_id()?, None);
     assert_eq!(
         read_tags(&db).await?,
         Some(vec!["read".into(), "write".into()])
@@ -499,6 +522,36 @@ async fn postgres_sqlx_bindings_preserve_specialized_types_through_cache_and_cur
 }
 
 #[tokio::test]
+async fn postgres_result_sets_use_framework_rows() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let root = tempfile::tempdir().unwrap();
+    for native in [true, false] {
+        let manager = manager(root.path(), json!({"url":url,"native_driver":native}));
+        let db = manager.connection(None)?;
+        let mut tx = db.begin_transaction().await?;
+        let sets = tx
+            .query("SELECT 42::bigint AS n")
+            .select_result_sets()
+            .await?;
+        assert_eq!(sets.len(), 1);
+        assert_eq!(sets[0].rows[0].try_get::<i64>("n")?, 42);
+        assert_eq!(sets[0].result.rows_affected(), 1);
+        assert_eq!(sets[0].result.last_insert_id()?, None);
+        let empty = tx
+            .query("SELECT 42 WHERE false")
+            .select_result_sets()
+            .await?;
+        assert_eq!(empty.len(), 1);
+        assert!(empty[0].rows.is_empty());
+        tx.commit().await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn mysql_typed_queries_preserve_native_binary_arguments_and_rows() -> DatabaseResult<()> {
     let Ok(url) = std::env::var("TEST_TYPED_MYSQL_URL") else {
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
@@ -511,6 +564,16 @@ async fn mysql_typed_queries_preserve_native_binary_arguments_and_rows() -> Data
         json!({"url": url, "max_connections": 1, "native_driver": false}),
     );
     let db = manager.connection(None)?.typed::<MySql>()?;
+    let _: QueryResult = db
+        .query("CREATE TEMPORARY TABLE generated_ids (id BIGINT AUTO_INCREMENT PRIMARY KEY)")
+        .statement()
+        .await?;
+    let inserted: QueryResult = db
+        .query("INSERT INTO generated_ids VALUES (NULL)")
+        .insert()
+        .await?;
+    assert_eq!(inserted.rows_affected(), 1);
+    assert_eq!(inserted.last_insert_id()?, Some(1));
     let data = [0_u8, 0xff, 0x80, 7];
     let result = db
         .query("SELECT CAST(? AS BINARY) AS data")
