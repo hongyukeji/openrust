@@ -1032,7 +1032,12 @@ async fn postgres_url_preparation_options_select_the_effective_driver() -> Datab
         ("", 1, false),
         ("pooled=true", 0, false),
         ("pooled=true&statement_cache_capacity=3", 1, false),
-        ("pooled=true&native_driver=true", 1, false),
+        ("pooled=true&native_driver=true", 0, false),
+        (
+            "pooled=true&native_driver=true&statement_cache_capacity=3",
+            1,
+            false,
+        ),
         ("pooled=true&native_driver=false", 0, true),
         ("native_driver=false", 1, true),
         ("emulate_prepares=true", 0, true),
@@ -1174,6 +1179,50 @@ async fn exercise_contextual_strings(db: &Connection) -> DatabaseResult<()> {
         .await;
     assert!(invalid_host.is_err());
     tx.roll_back(None).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn postgres_native_clients_share_one_transaction_pool_backend() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_SINGLE_BACKEND_PGBOUNCER_URL") else {
+        assert!(std::env::var_os("REQUIRE_SINGLE_BACKEND_PGBOUNCER").is_none());
+        return Ok(());
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let config = Repository::new(BTreeMap::from([(
+        "database".into(),
+        json!({"connections":{
+            "first":{"url":url,"pooled":true,"native_driver":true,"max_connections":1},
+            "second":{"url":url,"pooled":true,"max_connections":1}
+        }}),
+    )]));
+    let manager = DatabaseManager::new(Arc::new(config), directory.path());
+    let first = manager.connection(Some("first"))?;
+    let second = manager.connection(Some("second"))?;
+    let mut backend = None;
+    for (index, db) in [&first, &second, &first, &second].into_iter().enumerate() {
+        assert!(db.uses_native_driver());
+        let id = db
+            .query("SELECT pg_backend_pid()")
+            .scalar::<i32>()
+            .await?
+            .unwrap();
+        assert_eq!(*backend.get_or_insert(id), id);
+        let value = index as i64;
+        assert_eq!(
+            db.query("SELECT $1::bigint")
+                .bind(value)
+                .scalar::<i64>()
+                .await?,
+            Some(value)
+        );
+        assert_eq!(
+            db.query("SELECT count(*) FROM pg_prepared_statements")
+                .scalar::<i64>()
+                .await?,
+            Some(0)
+        );
+    }
     Ok(())
 }
 

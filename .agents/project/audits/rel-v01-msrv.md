@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --test database_query_template -- postgres_native_clients_share postgres_url_preparation_options postgres_native_caches_by_parameter_type postgres_template_numbering postgres_template_encodes_contextual`，TEST_TYPED_POSTGRES_URL、TEST_SINGLE_BACKEND_PGBOUNCER_URL 和两项 REQUIRE 开关。Docker PostgreSQL 18 + PgBouncer 1.25.2（transaction，default_pool_size=1，max_prepared_statements=0）5 项通过。显式与默认原生客户端交替绑定 4 轮，后端 PID 相同，具名语句数均为 0。另验直连显式容量、类型缓存淘汰、数组、事务及上下文参数。日志 target/tmp/rel-p0-bouncer-58744.log。
+
+LR-03 迁移影响（587444702）：固定 e67594d1 docs/database.md 的事务池无名语句建议。显式 native_driver=true 与缺省原生驱动统一，池化 PostgreSQL 未设置容量时使用 0；需要具名语句的应用须设置正数 statement_cache_capacity 并确认事务池支持。非池化和显式 SQLx 配置不变。
+
 8c1ab194a，Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust --no-default-features --test queue_hard_timeout`。TEST_WORKER_BACKEND 依次为 sqlite、pgsql、mysql、redis，后三轮分别指定 TEST_WORKER_POSTGRES_URL、TEST_WORKER_MYSQL_URL、TEST_REDIS_PORT，独立 Docker PostgreSQL 18、MySQL 8.4、Redis 8。四轮退出 0，日志 target/tmp/rel-p0-worker-recovery-{1,2,3,4}.log。
 
 实测 Artisan 与应用托管 Worker：硬超时后租约内不可重领、到期重试成功、超时终止时无延迟副作用、失败记录与预留标识一致；关停期间等待当前任务完成，下一任务保留到新进程处理。Redis 另验唯一任务。未覆盖 Unix 专属分支、跨主机故障及最终 Release；不能由此推断任意任务恰好执行一次。

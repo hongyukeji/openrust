@@ -1,5 +1,7 @@
 # 项目待办
 
+LR-03：原生事务池的显式驱动选择与默认值已统一；继续处理 PostgreSQL 模拟和显式 SQLx 池、MySQL 套接字及连接池迁移。
+
 P0 Worker：Windows x64 四后端进程恢复已验；保留 Unix 专属分支、多节点、最终平台 Release 复验，见 [最低工具链](audits/rel-v01-msrv.md)。
 
 P0：默认空 feature 的 Windows x64 源码安装、迁移与启动已验，见 [最低工具链](audits/rel-v01-msrv.md)。保留 init:full、Worker 在途任务恢复、最终平台 Release 和交付制品验收。

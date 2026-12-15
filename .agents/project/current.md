@@ -1,5 +1,7 @@
 # 当前交接
 
+587444702 已推送。原生 PostgreSQL 事务池默认无名语句已在 PgBouncer 单后端实测，详见 [最低工具链](audits/rel-v01-msrv.md)。显式 SQLx 和模拟路径仍待迁移。
+
 8c1ab194a 已推送。Windows x64 Rust 1.99 的 SQLite、PostgreSQL、MySQL、Redis 四轮 Worker 在途任务关停与超时恢复通过，见 [实测](audits/rel-v01-msrv.md)。继续 SQLx 服务端池迁移及跨平台复验。
 
 2395e2d33 已推送。Windows x64 Rust 1.99 空 feature 独立源码安装到 HTTP 启动通过，同一二进制另验暂停 Worker 跨进程重启和数据库缓存清理。见 [实测](audits/rel-v01-msrv.md)，继续在途任务恢复及服务端驱动清理。

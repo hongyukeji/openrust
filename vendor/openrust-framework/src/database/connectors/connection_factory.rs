@@ -700,8 +700,8 @@ impl PostgresPreparation {
             .get("native_driver")
             .is_some_and(|value| !value.is_null());
         let native = config.boolean("native_driver", true)?;
-        // 事务池默认使用无名语句。有明确驱动选择的连接保留原有缓存默认值。
-        let default_capacity = if pooled && !explicit_driver { 0 } else { 100 };
+        // 原生事务池默认使用无名语句，驱动选择不能隐式启用具名语句。
+        let default_capacity = if pooled && native { 0 } else { 100 };
         let cache_capacity =
             usize::try_from(config.integer("statement_cache_capacity", default_capacity)?)
                 .map_err(|_| invalid("statement_cache_capacity"))?;
