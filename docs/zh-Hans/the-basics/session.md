@@ -66,7 +66,7 @@ pub async fn show(session: Session) -> Result<String, HttpError> {
 }
 ```
 
-类型化会话读取直接返回值或 `Option`，`put`、`flash` 等写入返回 `()`。失败时这些方法记录错误并返回默认值。授权判断或需要显式处理错误时请用 `try_get`、`try_put` 等 `try_*` 方法。轮换时驱动需要删除旧会话，调用 `regenerate` 和 `invalidate` 时使用 `.await`。向现有数组的下一个索引写入会追加元素，删除某个索引时该位置保留 `null`。
+类型化会话读取直接返回值或 `Option`，`put`、`flash` 等写入返回 `()`。失败时这些方法记录错误并返回默认值。授权判断或需要显式处理错误时请用 `try_get`、`try_put` 等 `try_*` 方法。调用 `session.regenerate()?` 保留数据，或用 `session.invalidate()?` 清空数据。两者都会立即轮换 ID 和 CSRF 令牌。即使连续轮换，保存时驱动也只删除最初的 ID。向现有数组的下一个索引写入会追加元素，删除某个索引时该位置保留 `null`。
 
 ## 闪存数据
 

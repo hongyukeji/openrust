@@ -66,7 +66,7 @@ pub async fn show(session: Session) -> Result<String, HttpError> {
 }
 ```
 
-Typed session reads return values or `Option`; writes such as `put` and `flash` return `()`. On failure these methods log the error and return the default value. For authorization or explicit error handling use `try_get`, `try_put` and the other `try_*` methods. Await `regenerate` and `invalidate` because the driver removes the old session. If an array already exists, writing at its next index appends the item, and forgetting an index leaves `null` at that position.
+Typed session reads return values or `Option`; writes such as `put` and `flash` return `()`. On failure these methods log the error and return the default value. For authorization or explicit error handling use `try_get`, `try_put` and the other `try_*` methods. Call `session.regenerate()?` to keep the data or `session.invalidate()?` to clear it. Both rotate the ID and CSRF token immediately. When saving, the driver removes only the original ID, even after multiple rotations. If an array already exists, writing at its next index appends the item, and forgetting an index leaves `null` at that position.
 
 ## Flash Data
 

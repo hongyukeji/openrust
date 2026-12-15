@@ -56,12 +56,17 @@ async fn read(session: Session) -> Result<Json<Value>, HttpError> {
 }
 
 async fn rotate(session: Session) -> Result<Json<Value>, HttpError> {
-    session.regenerate().await?;
+    session.regenerate()?;
+    let intermediate = session.id();
+    let token = session.token();
+    session.regenerate()?;
+    assert_ne!(session.id(), intermediate);
+    assert_ne!(session.token(), token);
     snapshot(session)
 }
 
 async fn invalidate(session: Session) -> Result<Json<Value>, HttpError> {
-    session.invalidate().await?;
+    session.invalidate()?;
     snapshot(session)
 }
 

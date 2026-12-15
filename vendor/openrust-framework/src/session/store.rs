@@ -48,6 +48,7 @@ pub struct Store {
     cache: CacheAttributes,
     started: bool,
     write_mode: Write,
+    replaced_id: Option<String>,
     stale_sessions: Vec<StaleSessions>,
 }
 
@@ -61,6 +62,7 @@ impl Store {
             cache: Arc::default(),
             started: false,
             write_mode: Write::New,
+            replaced_id: None,
             stale_sessions: Vec::new(),
         };
         store.set_name(&name.into())?;
@@ -97,6 +99,27 @@ impl Store {
 
     pub async fn gc(&mut self, lifetime: std::time::Duration) -> SessionResult<Option<u64>> {
         self.handler.gc(lifetime).await
+    }
+
+    pub(super) fn rotate(&mut self, invalidate: bool) -> SessionResult<()> {
+        let id = random_id()?;
+        let token = random_id()?;
+        // 同一请求内的中间 ID 尚未写入，只删除最初的记录。
+        let previous = std::mem::replace(&mut self.id, id);
+        self.replaced_id.get_or_insert(previous);
+        self.write_mode = Write::New;
+        if invalidate {
+            self.flush();
+        }
+        self.put("_token", token.into())
+    }
+
+    async fn destroy_replaced(&mut self) -> SessionResult<()> {
+        if let Some(id) = &self.replaced_id {
+            self.handler.destroy(id).await?;
+            self.replaced_id = None;
+        }
+        Ok(())
     }
 
     pub(super) async fn start_request(&mut self, resume: bool) -> SessionResult<()> {
@@ -278,6 +301,7 @@ impl Session for Store {
 
     fn save(&mut self) -> SessionFuture<'_, SessionResult<()>> {
         Box::pin(async move {
+            self.destroy_replaced().await?;
             let mut attributes = self.attributes.clone();
             age_attributes(&mut attributes);
             let cache = {
@@ -387,7 +411,11 @@ impl Session for Store {
         Box::pin(async move {
             let next = random_id()?;
             if destroy {
-                self.handler.destroy(&self.id).await?;
+                if self.replaced_id.is_some() {
+                    self.destroy_replaced().await?;
+                } else {
+                    self.handler.destroy(&self.id).await?;
+                }
             }
             self.id = next;
             self.write_mode = Write::New;

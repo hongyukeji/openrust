@@ -241,24 +241,12 @@ impl Session {
         self.write(StoreContract::regenerate_token)
     }
 
-    pub async fn regenerate(&self) -> Result<(), HttpError> {
-        self.request
-            .with_async(|request| {
-                Box::pin(async { Ok(request.session_mut()?.regenerate(true).await?) })
-            })
-            .await
+    pub fn regenerate(&self) -> crate::Result<()> {
+        Ok(self.write(|store| store.rotate(false))?)
     }
 
-    pub async fn invalidate(&self) -> Result<(), HttpError> {
-        self.request
-            .with_async(|request| {
-                Box::pin(async {
-                    let store = request.session_mut()?;
-                    store.regenerate(true).await?;
-                    Ok(flush_preserving_token(store)?)
-                })
-            })
-            .await
+    pub fn invalidate(&self) -> crate::Result<()> {
+        Ok(self.write(|store| store.rotate(true))?)
     }
 
     pub fn previous_url(&self) -> Option<String> {

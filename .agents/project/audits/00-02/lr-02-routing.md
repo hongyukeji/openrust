@@ -1,5 +1,7 @@
 # LR-02 路由公开契约
 
+类型化 Session 轮换迁移：按 7837d40d8 session/mod.rs 和 session/middleware.rs 将 regenerate、invalidate 改为同步 Result，调用者移除 .await。原 ID 延迟到保存前删除，连续轮换保留第一个 ID。Store 原异步入口仍兼容。尚待 HTTP 与驱动失败验收。
+
 迁移影响（7837d40d8 session/mod.rs）：类型化 Session 常规读写由 Result 改为直接值、Option 或 ()；显式错误处理改用 try_*，HTTP 与广播使用方同步迁移。底层 Store、静态门面不变。驱动异步再生成与失效仍独立核对。未验收。
 
 对照 7837d40d8 的 Session 部件提取，按值中间件通过请求扩展按需取得会话句柄，使用原 SessionLease 交接，未启动时拒绝提取。尚需 HTTP 验证转发前后写入、取消、嵌套、提前返回和无会话失败；未关闭。
