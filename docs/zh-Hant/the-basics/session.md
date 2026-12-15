@@ -60,6 +60,8 @@ fn remember(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 
 ## 型別化工作階段參數 {#typed-session-argument}
 
+在 `request.with_container(...)` 內擷取上下文，並在傳回前等待透過 `Context::scope` 執行的子任務結束。子任務可在本次借用期間透過 `Session::of` 存取工作階段。舊上下文無法存取後續借用。
+
 驗證擴充可匯入 `openrust::session::SessionInternals`。`Session::of(&context)` 要求上下文屬於目前請求且工作階段可借用。`destroy_other_sessions` 在工作階段儲存成功後由支援該操作的儲存區執行清理。它不驗證憑證，應用程式應使用驗證守衛。
 
 行程內請求可將 `openrust::session::SessionSeed(values)` 插入請求擴充。`openrust::session::StartSession` 載入工作階段後取出這個 JSON 對應表，寫入的值會與一般工作階段資料一同儲存。請勿使用不可信的請求標頭或表單欄位建立此對應表。

@@ -364,15 +364,28 @@ impl Middleware for ContextSession {
             use openrust::context::Context;
             use openrust::session::{Session, SessionInternals};
 
-            request
+            let previous = request
                 .with_container(async {
                     let context = Context::current().unwrap();
                     let session = Session::of(&context).unwrap();
                     session.destroy_other_sessions(json!(17));
-                    session.put("retained", true);
-                    assert_eq!(Session::of(&context).unwrap().get::<bool>("retained"), Some(true));
+                    let child = context.clone();
+                    tokio::spawn(async move {
+                        child.clone().scope(async {
+                            Session::of(&child).unwrap().try_put("retained", true).unwrap();
+                        }).await;
+                    }).await.unwrap();
+                    assert_eq!(session.get::<bool>("retained"), Some(true));
+                    context
                 })
                 .await;
+            previous.clone().scope(async {
+                assert!(Session::of(&previous).is_none());
+            }).await;
+            request.with_container(async {
+                assert!(Session::of(&previous).is_none());
+                assert!(Session::of(&Context::current().unwrap()).is_some());
+            }).await;
             Ok(next.run(request).await)
         })
     }

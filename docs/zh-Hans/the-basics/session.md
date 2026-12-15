@@ -60,6 +60,8 @@ fn remember(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 
 ## 类型化会话参数 {#typed-session-argument}
 
+在 `request.with_container(...)` 内捕获上下文，并在返回前等待通过 `Context::scope` 运行的子任务结束。子任务可在本次借用期间通过 `Session::of` 访问会话。旧上下文不能访问后续借用。
+
 认证扩展可导入 `openrust::session::SessionInternals`。`Session::of(&context)` 要求上下文属于当前请求且会话可借用。`destroy_other_sessions` 在会话保存成功后由支持该操作的存储执行清理。它不验证凭据，应用代码应使用认证守卫。
 
 进程内请求可将 `openrust::session::SessionSeed(values)` 插入请求扩展。`openrust::session::StartSession` 加载会话后取出这个 JSON 映射，写入的值与普通会话数据一样会持久化。不要用不可信的请求头或表单字段构造该映射。

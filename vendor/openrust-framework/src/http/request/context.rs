@@ -123,18 +123,48 @@ tokio::task_local! {
     static CURRENT: Option<Arc<RequestContext>>;
     pub(crate) static SERVER_SHUTDOWN: tokio_util::sync::CancellationToken;
     static RESOLVING_REQUEST: Option<Arc<tokio::sync::Mutex<Request>>>;
+    static SESSION_WINDOW: Option<SessionWindow>;
+}
+
+/// 仅同步借用当前请求的会话，不能把请求本身带入子任务。
+#[derive(Clone)]
+pub(crate) struct SessionWindow {
+    owner: Weak<RequestContext>,
+    source: Arc<Mutex<Weak<tokio::sync::Mutex<Request>>>>,
+}
+
+impl SessionWindow {
+    pub(crate) fn current() -> Option<Self> {
+        let window = SESSION_WINDOW.try_with(Clone::clone).ok()??;
+        with_context(|context| std::ptr::eq(window.owner.as_ptr(), context))?
+            .then_some(window)
+    }
+
+    pub(crate) fn with<T>(&self, operation: impl FnOnce(&mut crate::session::Store) -> T) -> Option<T> {
+        if !Arc::ptr_eq(&Self::current()?.source, &self.source) {
+            return None;
+        }
+        let window = self.source.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let source = window.upgrade()?;
+        let mut request = source.try_lock().ok()?;
+        Some(operation(request.session_mut().ok()?))
+    }
 }
 
 /// Keeps the request available to asynchronous dependency resolution and restores
 /// the original slot even if the resolution future is cancelled.
 pub(super) async fn resolving<T>(request: &mut Request, future: impl Future<Output = T>) -> T {
     struct Restore<'a> {
+        window: Option<SessionWindow>,
         destination: &'a mut Request,
         source: Arc<tokio::sync::Mutex<Request>>,
     }
 
     impl Drop for Restore<'_> {
         fn drop(&mut self) {
+            if let Some(window) = self.window.take() {
+                *window.source.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Weak::new();
+            }
             let mut request = self
                 .source
                 .try_lock()
@@ -152,12 +182,23 @@ pub(super) async fn resolving<T>(request: &mut Request, future: impl Future<Outp
             crate::http::Body::empty(),
         ),
     );
+    let owner = CURRENT.try_with(|current| {
+        let active = current.as_ref()?;
+        let metadata = active.metadata.lock().expect("请求元数据锁已损坏");
+        (original.has_session() && Arc::ptr_eq(&metadata.attributes.0, &original.attributes().0))
+            .then(|| Arc::downgrade(active))
+    }).ok().flatten();
     let slot = Arc::new(tokio::sync::Mutex::new(original));
+    let window = owner.map(|owner| SessionWindow {
+        owner,
+        source: Arc::new(Mutex::new(Arc::downgrade(&slot))),
+    });
     let restore = Restore {
+        window: window.clone(),
         destination: request,
         source: slot.clone(),
     };
-    let value = RESOLVING_REQUEST.scope(Some(slot), future).await;
+    let value = SESSION_WINDOW.scope(window, RESOLVING_REQUEST.scope(Some(slot), future)).await;
     drop(restore);
     value
 }
@@ -266,14 +307,12 @@ pub(crate) fn set_route_head(head: Option<Arc<crate::head::Head>>) {
     });
 }
 
-pub(crate) struct StreamRequestScope(Option<Arc<RequestContext>>);
+pub(crate) struct StreamRequestScope(Option<Arc<RequestContext>>, Option<SessionWindow>);
 
 impl StreamRequestScope {
     pub(crate) fn is_current_request(&self) -> bool {
-        self.0.as_ref().is_some_and(|expected| {
-            CURRENT
-                .try_with(|active| active.as_ref().is_some_and(|ctx| Arc::ptr_eq(ctx, expected)))
-                .unwrap_or(false)
+        self.1.as_ref().is_some_and(|expected| {
+            SessionWindow::current().is_some_and(|active| Arc::ptr_eq(&active.source, &expected.source))
         })
     }
 
@@ -292,11 +331,14 @@ impl StreamRequestScope {
                 })
                 .ok()
                 .flatten(),
+            SessionWindow::current(),
         )
     }
 
     pub(crate) fn run<R>(&self, operation: impl FnOnce() -> R) -> R {
-        RESOLVING_REQUEST.sync_scope(None, || CURRENT.sync_scope(self.0.clone(), operation))
+        SESSION_WINDOW.sync_scope(self.1.clone(), || {
+            RESOLVING_REQUEST.sync_scope(None, || CURRENT.sync_scope(self.0.clone(), operation))
+        })
     }
 }
 

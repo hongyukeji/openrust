@@ -1,5 +1,7 @@
 # LR-02 HTTP 测试应用与响应
 
+LR-02：接续 1c81ee1f2（已推送 master），Context::scope 传递仅能同步操作会话的弱引用；归还请求前撤销，后续借用不复用。扩展 context_session_remains_writable_after_scheduling_cleanup 覆盖子任务写入及旧上下文拒绝，未编译运行。与上游独立存储句柄不同，不能在请求归还后继续写入。
+
 LR-02：7837d40d8 session/mod.rs、auth/guard.rs 的 SessionInternals。新增 of 和 destroy_other_sessions，复用保存成功后的按用户清理；原 SessionGuard 保留更严格的指纹匹配。of 目前要求请求在当前作用域内可借用，与上游可独立持有的会话仍有差异。router_groups 新用例未运行。前批 497763b95 已推送 master。
 
 LR-02：对照 7837d40d8 session/mod.rs 的 flash_keys 与 save，旧、新键列表分别按完整字符串数组解码，异常列表不再部分生效。router_groups 新增两次 HTTP 请求和普通持久字段对照，待运行。前批 9b6461113 已推送 master。

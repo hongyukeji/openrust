@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     contracts::session::Session as StoreContract,
-    http::{HttpError, Request},
+    http::{HttpError, Request, request_context::SessionWindow},
     support::facades::RequestHandle,
 };
 
@@ -14,7 +14,13 @@ use super::{SessionError, SessionResult, Store};
 /// 路由处理器中的当前会话。克隆句柄访问同一个请求的会话存储。
 #[derive(Clone)]
 pub struct Session {
-    request: Arc<RequestHandle>,
+    source: SessionSource,
+}
+
+#[derive(Clone)]
+enum SessionSource {
+    Request(Arc<RequestHandle>),
+    Context(SessionWindow),
 }
 
 /// 供认证扩展在请求作用域内取得会话并安排保存后的清理。
@@ -29,8 +35,9 @@ impl SessionInternals for Session {
         if !context.is_current_request() {
             return None;
         }
-        let request = RequestHandle::for_current_request().ok()?;
-        request.with(Request::has_session).ok()?.then_some(Self { request })
+        let window = SessionWindow::current()?;
+        window.with(|_| ())?;
+        Some(Self { source: SessionSource::Context(window) })
     }
 
     fn destroy_other_sessions(&self, user_id: Value) {
@@ -58,7 +65,7 @@ impl SessionInternals for Session {
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct MiddlewareSession(Arc<std::sync::OnceLock<Session>>);
+pub(crate) struct MiddlewareSession(Arc<std::sync::OnceLock<Arc<RequestHandle>>>);
 
 impl MiddlewareSession {
     pub(crate) fn capture(request: &mut Request) -> Result<(), HttpError> {
@@ -69,23 +76,21 @@ impl MiddlewareSession {
                 .and_then(|slot| slot.0.get())
                 .cloned()
         {
-            session
-                .request
-                .with_mut(|holder| request.transfer_session(holder))?;
+            session.with_mut(|holder| request.transfer_session(holder))?;
         }
         Ok(())
     }
 
     pub(crate) fn resume(&self, request: &mut Request) -> Result<(), HttpError> {
         if let Some(session) = self.0.get() {
-            session.request.with_mut(|holder| request.lend_session(holder))??;
+            session.with_mut(|holder| request.lend_session(holder))??;
         }
         Ok(())
     }
 
     pub(crate) fn release(&self) -> Result<(), HttpError> {
         if let Some(session) = self.0.get() {
-            session.request.with_mut(Request::release_session_lease)?;
+            session.with_mut(Request::release_session_lease)?;
         }
         Ok(())
     }
@@ -99,14 +104,15 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Session {
         _: &S,
     ) -> Result<Self, Self::Rejection> {
         if let Some(slot) = parts.extensions.get::<MiddlewareSession>() {
-            return Ok(slot
+            let holder = slot
                 .0
-                .get_or_init(|| Self {
-                    request: Arc::new(RequestHandle::from_request(Request::from_http(
+                .get_or_init(|| {
+                    Arc::new(RequestHandle::from_request(Request::from_http(
                         http::Request::new(crate::http::Body::empty()),
-                    ))),
+                    )))
                 })
-                .clone());
+                .clone();
+            return Ok(Self { source: SessionSource::Request(holder) });
         }
         parts.extensions.get::<Self>().cloned().ok_or_else(|| {
             crate::http::native_rejection(SessionError::Configuration.into())
@@ -120,19 +126,30 @@ impl Session {
         request
             .with_container(async {
                 Ok(Self {
-                    request: RequestHandle::for_current_request()?,
+                    source: SessionSource::Request(RequestHandle::for_current_request()?),
                 })
             })
             .await
     }
 
     fn read<T>(&self, read: impl FnOnce(&Store) -> T) -> Result<T, HttpError> {
-        self.request.with(|request| Ok(read(request.session()?)))?
+        match &self.source {
+            SessionSource::Request(handle) => handle.with(|request| Ok(read(request.session()?)))?,
+            SessionSource::Context(window) => window
+                .with(|store| read(store))
+                .ok_or_else(|| SessionError::Configuration.into()),
+        }
     }
 
     fn write<T>(&self, write: impl FnOnce(&mut Store) -> SessionResult<T>) -> Result<T, HttpError> {
-        self.request
-            .with_mut(|request| Ok(write(request.session_mut()?)?))?
+        match &self.source {
+            SessionSource::Request(handle) => {
+                handle.with_mut(|request| Ok(write(request.session_mut()?)?))?
+            }
+            SessionSource::Context(window) => {
+                Ok(window.with(write).ok_or(SessionError::Configuration)??)
+            }
+        }
     }
 
     pub fn id(&self) -> String {

@@ -60,6 +60,8 @@ Use `put_many` to set multiple keys, including dotted paths. `replace` updates t
 
 ## Typed session argument {#typed-session-argument}
 
+Capture the context inside `request.with_container(...)` and await child tasks using `Context::scope` before returning. They can access the session through `Session::of` during that borrow. An expired context cannot access a later borrow.
+
 Authentication extensions can import `openrust::session::SessionInternals`. `Session::of(&context)` requires a matching active request with a borrowable session. `destroy_other_sessions` schedules cleanup after a successful save on supported stores. It does not verify credentials; application code should use the authentication guard.
 
 For in-process requests, insert `openrust::session::SessionSeed(values)` into the request extensions. `openrust::session::StartSession` consumes this JSON map after loading the session. The values are saved like ordinary session data. Never populate the map from untrusted headers or form fields.
