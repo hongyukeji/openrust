@@ -1,5 +1,131 @@
 # 06-06 邮件与通知
 
+## LR-04 通知队列显示名与事务（待验）
+
+对照 7837d40d8 notifications/src/notification.rs、mail/pending.rs 与 sms/pending.rs。通知各渠道传递通知类型作为任务显示名，直发邮件使用邮件类型，独立短信保留任务名。邮件和短信在提交前解析目标并加密消息，提交后派发；短信任务采用共用投递重试选项，保留投递状态账本。待编译及实际 Worker、失败列表、错误配置、回滚和重试验收。
+
+## LR-04 类型化邮件记录（待验）
+
+对照 7837d40d8 的 notifications/src/mail/fake.rs，原生 mail::fake() 返回 TypedMailFake，保留门面字符串记录器 MailFake 的公开名。原生后台接口持有邮件值，增加 'static 约束。按类型查询原始邮件与 Email；通知邮件共用记录，队列通过 route_chain_step 解析目标。尚未编译；待核对嵌套与乱序释放、后台和队列提交与回滚、错误连接、延迟、附件不提前读取及门面隔离。
+
+## LR-04 手写邮件（待验）
+
+对照 7837d40d8 notifications/src/mail/message.rs:41。手写类型可仅实现 build；分段接口保留，默认 build 组装原有信封、正文、邮件头及三类附件。Mailer、后台发送、队列、通知、预览和断言统一使用构建结果。待验证构建次数、构建失败、内嵌预览、Worker 与旧式模板。
+
+## LR-04 Mailable 派生（待验）
+
+对照 7837d40d8 macros/queue/src/mailable.rs 及 notifications/src/mail/message.rs。派生宏支持主题、HTML 与文本视图、地址和附件标注，生成 build、分段接口及 HTTP 响应。保留本地手写 envelope/content 和生成模板，补充转换到 Message 的默认 build。仅实现 build 的手写契约仍开放，待编译与实际发送验收。
+
+## LR-04 通知生成器（待验）
+
+按 7837d40d8 notifications/src/notification.rs 的 ReceivesMail 和 ToMail 接入本地 Artisan 生成器。纯文本及 Markdown 模板新增 #[openrust::notification]，保留旧 Notification 实现，两者共用 mail_message；骨架 User 复用既有地址转换。尚需 Artisan 生成、消费者编译和实际队列验收。
+
+## LR-04 类型化通知替身（待验）
+
+对照 7837d40d8 notifications/src/notification/fake.rs。notification::fake 在应用 ChannelManager 内维护作用域，按接收人保存整组渠道消息，使用路由匹配断言；排队先检查实际队列配置，提交后才记录。ToMail 返回对象增加 'static 约束以便 mailable::<M>() 读取原对象；借用数据须先转为自有值。待独立应用、事务和混合渠道实测。
+
+## LR-04 类型化短信和通知宏（待验）
+
+对照 7837d40d8 notifications/src/notification.rs 和 macros/queue/src/notification.rs。Sms、ToSms、ReceivesSms 与直接发送共用 PreparedSms 和原生短信持久任务。#[notification] 支持 mail、sms、slack、#[via] 及 channels 选择，默认顺序为邮件、短信、其余渠道。待独立消费者编译、缺失号码、失败路径、事务回滚与 Worker 验收。
+
+## LR-04 类型化邮件通知（待验）
+
+对照 7837d40d8 notifications/src/notification.rs 的 Mail 渠道。缺失 mail_address 时不构造邮件；有地址时追加收件人，按语言渲染并预检地址、主题和附件预算。普通队列邮件和类型化通知共享 PreparedMail::queue_after_commit。待验多接收人、混合渠道、事务及 Worker 解密投递。
+
+## LR-04 类型化通知派发（待验）
+
+对照 7837d40d8 core/src/notification.rs 和 notifications/src/notification.rs。Notifiables、Selected、PendingSend 与 PendingQueue 接入已注册的 Channel。按接收人去重，缺路由跳过，先构造和检查整批消息，再依次投递。尚待 Mail、Sms、通知宏、替身与消费者验证。
+
+## LR-04 通知渠道注册（待验）
+
+对照 7837d40d8 macros/queue/src/notification.rs:183 与 notification.rs:387。渠道宏生成 Channel 实现及 Worker 注册，__Deliver 绑定渠道名并加密路由与消息，复用三次尝试和永久拒绝策略。内置 Slack 已使用该宏，尚需类型化派发入口和独立消费者验收。
+
+## LR-04 Slack 路由与渠道（待验）
+
+对照 7837d40d8 notifications/src/slack/channel.rs 和 notification.rs。新增 slack::Route、notification::{Channel, Slack, Receives, ReceivesSlack, ToChannel}。直接发送复用 Bot/Webhook 请求，旧 NotificationRoute 可由 Route 转换。独立渠道任务和宏尚未完成，未取得实际消费者验收证据。
+
+## LR-04 Slack 类型化消息（待验）
+
+对照 7837d40d8 notifications/src/slack/{blocks,message,text,check,interaction}.rs 和 macros/queue/src/slack.rs。Message、Button、Select、Overflow、用户和会话选择器使用 Encoded 生成动作标识；回复和更新接收 Into<Message>，旧通知通过 SlackMessage::try_from 校验转换。待独立宏消费者与 HTTP/Worker 实测。
+
+## LR-04 Slack 交互（待验）
+
+参照 7837d40d8 notifications/src/slack/interaction.rs。slack::interactions 对原始正文验签后解析动作，#[slack::action] 同时注册动作和队列任务，Worker 解密恢复。回复暂用本地 SlackMessage，类型化按钮、菜单与 Message 仍需衔接，尚无实际 HTTP/Worker 通过证据。
+
+## LR-04 Slack 安装（待验）
+
+对照 7837d40d8 notifications/src/slack/install.rs。新增 slack::authorize_url、install、Installation 和 Webhook。复用应用 HTTP 表单和超时，禁止跟随重定向，隐藏请求载荷和调试输出中的令牌与 Webhook URL。应用持有并校验 state。待实际 HTTP 回调及授权工作区验收。
+
+## LR-04 Slack 配置（待验）
+
+对照 7837d40d8 core/src/config/slack.rs。config::slack::Slack 从环境读取 Bot、签名和 OAuth 凭据，Debug 隐藏三项机密。config/services.rs 通过 try_from_env 保留无效 UTF-8 报错，services.slack.timeout 供 Bot 和 Webhook 共用，默认 10 秒。尚待配置缓存、启动与 HTTP 实测。
+
+## LR-04 Slack 投递（待验）
+
+对照 7837d40d8 notifications/src/slack/channel.rs、core/src/config/slack.rs。Bot 和 Webhook 复用 HTTP 拒绝分类，Bot 的六种短暂错误允许重试，其他明确错误码终止重试。缺少错误码的 ok:false 仍按本地异常响应处理，不记作成功。令牌优先级为路由、SLACK_BOT_TOKEN、SLACK_BOT_USER_OAUTH_TOKEN。待 Worker 和实际工作区验收。
+
+## LR-04 投递重试（待验）
+
+对照 7837d40d8 queue/src/queue/delivery.rs 和 client/src/http/client/error.rs。邮件任务与 mail 通知默认三次尝试，退避 10、60 秒。邮件 HTTP API 和 URL 附件响应的 4xx（408/409/429 除外）及附件总量超限由 Refused 经错误链传递至 JobContext::fail_without_retry。尚需真实 Worker 验收，其他渠道另核。
+
+## LR-04 混合附件次序（待验）
+
+对照 7837d40d8 notifications/src/mail/resend.rs:172、email.rs:211。Message 来源读取时记录分组位置，Email::attachments 与 Resend 按声明顺序遍历；MIME 下载从有序列表开始，再区分内嵌和普通附件。待实际 Worker、HTTP 与自定义传输验收。
+
+## LR-04 统一附件入口（待验）
+
+对照 7837d40d8 notifications/src/mail/message.rs:204、218、470。mail::Attachment 改为统一来源类型，from_url 直接返回附件，旧 mail::mailables::Attachment::from_url 继续返回 Result。Message::attach、embed 和 Email::attachments 使用统一类型，保留内嵌 ID 到 Worker 和 Resend。仍需实测混合来源顺序、重复 ID 及应用消费者。
+
+## LR-04 无收件人 MIME（待验）
+
+固定框架 7837d40d8 notifications/src/mail/email.rs:211 允许无收件人导出。Email::to_mime 读取延迟来源，预览走 lettre Headers 和 SinglePart/MultiPart 编码，未创建投递信封。Email::compose 仍要求有投递信封；待实际消费者覆盖二者及密送邮件。
+
+## LR-04 远程附件与 MIME（待验）
+
+对照 7837d40d8 notifications/src/mail/resend.rs:170、email.rs:211。Resend 直接传 path，本地 MIME 和其他字节传输按需读取 URL 并合计限额。复合传输保留原始来源；默认 Message-ID 使用投递 ID 和发件域，显式值优先。尚未验证实际 HTTP 和 SMTP 切换；统一附件类型和无收件人 MIME 仍有差异。
+
+## LR-04 附件（待验）
+
+对照 7837d40d8 notifications/src/mail/attachment.rs。Message::attach 接受已读取附件与 AttachmentSource；预览、解密由 attachment_sources 查看延迟来源。相对路径按应用根解析，发送共享 25 MiB 预算，URL 限无凭据 HTTPS 且不自动重定向。仍保留本地 from_url 返回 Result 的契约，Resend 由供应商下载和统一附件类型尚待对齐。
+
+## LR-04 邮件队列快照（待验）
+
+对照 7837d40d8 notifications/src/mail/pending.rs:372、430 及 email.rs:63。普通邮件任务 data.email 和通知邮件通道载荷改用 Crypt 密文，保留渲染结果、投递 ID 和附件来源，Worker 不再重复执行模板和自定义器。Email::decrypt 可读取快照，不读取外部文件。旧明文任务不兼容。尚需实际 Worker、通知通道、历史密钥与失败路径验收。
+
+## LR-04 同步预览（待验）
+
+固定框架 7837d40d8 的 notifications/src/mail.rs:187 和 mail/email.rs:350 对应 mail::render 与 Email 的 IntoResponse。预览复用当前应用视图、默认发件人和语言，不解析传输，不读取异步附件源。无收件人时省略 MIME 信封，投递仍经 Email::compose 校验；待真实 HTTP 和发送路径验收。
+
+## LR-04 投递回执迁移
+
+固定框架 7837d40d8 的 notifications/src/mail/email.rs 以 SentMessage::new(id) 和 default() 表达供应商回执。原含 message 的返回类型迁至 DeliveredMessage，供借用式门面、通知、替身和事件使用；按值发送和 Transport 返回独立回执。待验证实际 API 和 SES 回执头、Telescope 及无 ID 发送。
+
+## LR-04 邮件构造与传输对象
+
+固定上游 email.rs 与 resend.rs：投递 ID 在 PreparedMail 构造时写入 Envelope.delivery_id，直接发送则在组装时生成。Resend 发送 Idempotency-Key；回执 ID 独立读取。回执类型迁移见本页 LR-04 投递回执迁移。待实际重试与供应商协议验收。
+
+对照固定上游 email.rs、message.rs、resend.rs 和 ses.rs，Envelope 新增 named_tags 和 transport_options，完整结构体字面量需补字段或使用默认值。键值标签与原单值标签分开；选项以稳定名称序列化，不加入 MIME 头。待验证 Worker 回放、非法标签、模板冲突与无正文切换。
+
+Message::view 使用 Html 和 TextVersion，显式文本视图用 PlainText。复用固定上游 7837d40d8 notifications/src/mail/text.rs 与 core/src/html.rs 解析逻辑，保留 MIT 声明。待验实际模板的请求隔离、链接、标题、表格、实体及覆盖顺序。
+
+对照固定版本 notifications/src/mail/message.rs 和 email.rs，原 mail::Message（已组装 MIME）迁至 mail::Email。Transport::send、事件和 SentMessage 使用 Email；新 Message 为可按值发送的构造器。自定义传输参数需改为 &Email。待验直接发送、附件、视图、排队与后台投递。
+
+## LR-04 后台邮件
+
+固定框架 7837d40d8 的 notifications/src/mail/pending.rs 在调用时渲染、提交后启动投递。当前接入 Db::defer_after_commit、BackgroundTasks 和 run_background；本地异步附件在后台读取，替身不请求外部存储。待集中验收。
+
+## LR-04 收件人转换
+
+按值调用迁移：对照 notifications/src/mail/pending.rs，模块函数返回 PendingMail，send 和 queue 按值接收邮件，在等待时执行。原 Mail::to 和 MailManager::to 的显式类型标注改用 BoundPendingMail，借用式调用及事务参数保持不变。直接发送被事件取消时不伪造 SentMessage。待验实际发送、未等待、事务提交与回滚。
+
+固定框架 7837d40d8 的 core/src/mail/address.rs、http/src/auth/guard.rs 和 notifications/src/mail/pending.rs 以 Recipients 接收单个地址或集合。现有 Into<Address> 调用仍适用，内部通知投递对象改用别名，保持序列化字段不变。待验直接发送、排队、认证用户和密送隔离。
+
+## LR-04 类型化邮件器工厂
+
+对照固定框架 core/src/mail/address.rs 和 http/src/view/jinja.rs，补充完整 Mail 注册、Address 构造及显示、国际化域名转换。根配置加载 MAIL_LOGO_URL，MAIL_FROM_NAME 未设置时回退 APP_NAME。待验模板、队列、MIME 和 API 投递。
+
+对照固定框架 7837d40d8 的 core/src/config/mail.rs 与 notifications/src/mail/drivers.rs、transport.rs。原 MailerDefinition::settings 反序列化入口迁至 json_settings，settings 改为借用原始参数，config 返回邮件器配置。涉及 Registrar、MailManager、工厂首次发送和三语说明。待验证多邮件器隔离、替换内置驱动、取消、并发失败重试及 Worker。
+
 依赖 03-07 视图、06-03 队列，Worker 验收沿用 06-04。对照固定 [Laravel Mail](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/mail.md)、[Notifications](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/notifications.md)、[Mailer 测试](https://github.com/laravel/framework/blob/v13.40.0/tests/Mail/MailMailerTest.php) 和 [NotificationSender](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Notifications/NotificationSender.php)。参考 。提取 `v0.x` 的 Lettre 异步 SMTP 配置与凭据校验、MIME 及附件验收和每渠道独立入队的思路。视图使用当前 Blade，语言复用当前 Translator。
 
 MailManager 解析默认或命名邮件器并在应用内缓存。SMTP、log 和 array 共用 MIME 组装。密送只进入投递信封。认证 SMTP 要求 TLS。通知由 ChannelManager 选择邮件或数据库渠道，支持显式立即发送、语言作用域、取消和投递事件。数据库通知保存关联键、数据及已读状态。Artisan 生成编译型通知迁移，应用登记后运行。

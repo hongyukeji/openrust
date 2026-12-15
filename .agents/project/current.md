@@ -1,12 +1,550 @@
 # 当前交接
 
+2026-12-15：用户要求全部在途代码提交推送，后续每批完成后及时提交推送。master 的代码快照 b6dc64bc0、三语文档 46d45744d 已推送 origin/master。git diff --cached --check 通过，按用户安排推迟编译与行为验收，以下历史未提交状态以此为准。
+
+LR-02：公开 http::Middleware/Next 按值实现，宏与 make:middleware 共用同一契约。借用入口已迁移到 BorrowedNext。未编译、未验收。
+
+LR-02：#[middleware] 新增按值 Request 签名和 Axum parts 提取，借用签名保留。尚未编译或验收。
+
+LR-02：修复 Web/API 组复用丢失默认栈及嵌套引用的问题，普通路由延迟解析，独立路由按调用时配置展开。未验收。
+
+LR-02：独立 Axum 路由接入 MiddlewareGroup 和原生 Around 层，尚未编译验收。
+
+LR-02：修正 AssertableJson 空路径 first、each 的父层访问记录和未覆盖项目路径，新增嵌套数组和对象 HTTP 用例，未运行。
+
+LR-02：TestResponse 的 JSON 子集、精确和相似比较定位首处差异，片段搜索共用比较逻辑但不生成失败文本。未编译验收。
+
+LR-02：Web 身份迁至 _auth.web.id，类型化会话保存时按会话状态写归属索引；Fortify 设备、旧会话清理和 TestResponse 同步迁移。未编译验收。
+
+LR-02：认证验证和两个限流入口统一按请求守卫优先解析，数字限流键改用用户类型与 JSON ID；修复包装用户的主键列解析。尚未编译验收。
+
+LR-02：模型派生将自定义列名传给认证派生，表单 LOGIN_FIELD 与查询列分离。model::Users 要求认证 ID 和模型主键类型一致。原生重置邮箱字段不再通过动态用户契约获取。未编译验收。
+
+LR-02：model::Users<M> 实现原生 UserProvider、接入 Registry，保留动态 Eloquent 模型注册和连接配置。邮箱验证使用写库快照与带原邮箱及原验证状态的条件更新；尚未编译验收。
+
+LR-02：AuthConfig 支持显式页面登记与 finish；应用路由装配后安装 Registry，原生提供器可按用户类型查询 Definition。动态 Eloquent 提供器尚无类型化定义，未编译验收。
+
+LR-02：公开 auth::Pages 和 check_routes，应用路由装配汇总认证页面冲突和缺少参数，标明处理器及位置。未编译验收。
+
+LR-02：会话身份消失停止回退，失效 web 会话销毁并轮换 CSRF 令牌，记住登录续签核对原用户、令牌、指纹与更新后令牌。尚未编译验收。
+
+LR-02：常规会话、记住登录和 Sanctum 指纹使用应用加密器解析的当前及历史密钥；密码更新与重置清理覆盖轮换前签发的会话。已移除缺密钥时的固定回退值，需查验既有应用夹具是否配置有效密钥。未编译验收。
+
+LR-02：已补 auth::signed、auth::unauthenticated，密码重置共用轮换密钥校验。会话指纹仍需核对旧密钥和凭据版本组合。未编译验收。
+
+LR-02：Auth::of 对声明类型化会话的应用检查用户类型、会话与请求身份；原生提供器成功解析后按请求复用。已更新 testing_request_identity 服务绑定和三语认证文档，未编译验收。
+
+LR-02：Passwords 和 EmailVerification 去除额外动态用户约束，邮箱中间件按包装内原生类型核对派生登记；AuthIdentifier 新增数组和对象，原生会话恢复同时比较类型化 ID。尚未编译或运行消费者验收。
+
+LR-02：会话适配层已接入原生用户包装，支持注册、凭据验证、登录、注销、密码更新与测试身份注入。派生用户直接使用动态实现，手写双契约的 ResetUser 显式选择动态实现。仍需核对密码重置、邮箱验证的双契约要求及非标量标识；未编译验收。
+
+LR-02：原生用户提供器与 Provider<U> 已改用框架 Result，旧用户契约限制移至会话适配层。三处消费者及三语认证说明已迁移，未编译验收。
+
+LR-02：认证提供器的主键列接入 user_id 与唯一性排除，同类型请求身份复用该列，尚未验收。
+
+LR-02：RequestGuard::user 改用共享请求与框架 Result，现有原生守卫及三语示例已迁移，未编译。
+
+LR-02：HTTP 内核初始化 AuthCache，Auth::of 校验请求部件归属并共享作用域句柄。尚未编译。
+
+LR-02：公开 RequestUser::insert，原生用户可注入 Auth<U> 读取身份。会话写入仍使用旧契约，尚未验收。
+
+LR-02：类型化 Auth<U>::id 改为模型原生标识，旧通用标识迁移到 identifier。三语说明与消费者已更新，尚未编译。
+
+CM-00：送审、查单、回调、取消和清理按读取时的原始配置快照复核。取消期间替换账号场景待验。
+
+CM-00：查单前与写回时核对供应商任务号，迟到诊断加锁复核任务和配置快照。三库并发待验。
+
+WH-00：领取摘要改为连接、队列、记录 ID、尝试次数的结构化摘要，载荷不变。三库 Worker 待验。
+
+LR-02：TestRequest::from 保留调用时的 Host，显式绝对来源不改写。请求消费者待集中验证。
+
+LR-01：forget_channel 已按实际成员关系递归清理引用栈，保留独立缓存与外部句柄；待集中验收。
+
+LR-01：命令追踪接入 Context 快照，with_ticks 自动标为常驻；schedule_clock 断言待验。
+
+LR-01：Artisan 直接输出与缓冲刷新接入断管退出码 141；保留命令本身的失败，子进程用例待验。
+
+LR-01：Artisan 和程序内命令调用改为逐层累加 verbose，Input 读取总开关，原生 matches 保留本层计数；未验收。
+
+LR-01：Unix 监听器共享订阅计数，已迁移 Artisan、应用运行器、Worker、Horizon 和启用框架的独立工具；未验收。
+
+LR-01：trap 支持信号集合及 FnMut，返回 io::Result；Unix number 改为直接取值，已迁移 RunningProcess::signal，待集中验证。
+
+LR-01：接入 trap_shutdown、Shutdown 和 shutdown，prelude:signal 增加共享关停句柄，待验。
+
+LR-01：Console 进度句柄、异步批处理和进度组已接入，新增 prelude:progress 消费者，未验收。
+
+LR-01：Console::table 按数组长度检查列数，动态入口迁到 table_dynamic。Rust 1.95 守卫下解析 comfy-table 7.2.2，未编译验收。
+
+LR-01：Console::line 原样输出，new_line 无参，ensure_written 取出首个写入错误；两条输出流独立停写，待集中验收。
+
+LR-01：Console::markup、escape_markup 和标记输出错误检查接入，保留 Laravel 与 Tailwind 许可证。待集中验收。
+
+LR-01：Console 状态消息统一写标准错误，原标准输出样式调用迁移到 *_with，新增 step、success、note，待集中验收。
+
+LR-01：Artisan 参数解析失败改为退出码 2，静默与详细选项互斥，帮助识别组合短选项。待集中验收。
+
+LR-01：Console 接入终端识别和分级诊断输出，类型化提示保留显式注入流。待集中验收。
+
+LR-01：类型化提示返回 PromptError，AI 命令转换至 ConsoleError，Cancelled 按来源链映射 130。尚未编译验收。
+
+LR-01：非交互参数优先于测试脚本，类型化提示、菜单与旧式 Question 共用应答选择规则；待集中验证。
+
+LR-01：Console 文本、确认与密码提示构建器已接入，原可选输入迁至 ask_optional，AI 生成与模型选择已同步。未编译验收。
+
+LR-01：Console 类型化菜单及测试脚本已接入，旧 JSON 入口迁至 choice_json；AI 连接选择迁移，待集中验证。
+
+LR-01：TestCommandResult 补 exit_code，与 Artisan 共享进程退出码映射，assert_exit_code 改用 u8，原始 status 不变；未运行。
+
+LR-04：Redis 自定义连接器移至注册表锁外执行，同一管理器按名称和集群标志协调初始化，待并发验收。
+
+LR-04：Redis 类型化定义独立解析，拒绝空白 URL；骨架与 Facade 保留字段限制不变。待集中验收。
+
+LR-04：Redis 调试事件覆盖命令和管道，内部重试共用一次记录；与追踪共用错误码过滤，待集中验收。
+
+LR-04：单机 Redis 共享传输接入空闲探活、按连接实例失效与单命令选择性重试，集群和专用连接保持独立；尚未编译验收。
+
+LR-04：RedisManager 接入类型化配置与按名解析，缓存、队列、Horizon 和初始化命令迁移到底层入口，待集中验收。
+
+LR-04：出站 Response 补 bytes/text 快照，header 改返 Option<&str>，原始头值迁至 header_value；已迁移相关消费者，待集中编译和验收。
+
+LR-04：原生 HTTP InvalidRequest 保留首个构造错误，区分未匹配拦截与模拟序列耗尽。待验。
+
+LR-04：HTTP 连接错误携带脱敏地址与超时标识，旧 RequestBuilder 仍保留 Timeout；扩展匹配已迁移，待集中验证。
+
+LR-04：HTTP 状态错误已迁为 Error::Status，缓冲正文摘要遵守脱敏设置，错误格式化不读取文件或流。待集中验收。
+
+LR-04：Response::json 解码错误已迁移为 Error::Decode，原生请求可按脱敏选项隐藏正文摘要和地址路径。待集中验证。
+
+LR-04：原生 HTTP 模拟器录制与事件共用脱敏规则，放行的网络流只录制响应元数据。未验收。
+
+LR-04：原生 client::fake 已接入应用 Factory，支持嵌套恢复、序列、附件及严格模式。中间件原 Request 迁为 TransportRequest。待集中验收。
+
+LR-04：HTTP Client 已接入容器、请求前及响应后钩子、客户端共享连接池与请求级独立配置。尚未运行。
+
+LR-04：原生 HTTP 文件和 multipart 使用项目内 reqwest 可重读正文；请求级 configure_transport 延迟至真实发送，重试复用。待集中验收。
+
+LR-04：原生 client::get/post 等及 PendingRequest 可等待构造器已接入现有工厂。原显式类型迁为 RequestBuilder。待编译和本机 HTTP 实测。
+
+LR-04：HTTP Response::url 返回最终地址，事件和录制只使用对应请求快照中的地址。重定向及脱敏用例待运行。
+
+LR-04：HTTP 流式响应接入 chunks、events、into_response，改为逐块空闲超时，保留累计正文上限。待集中验收。
+
+LR-04：HTTP 客户端总时限、指数退避、429/503 Retry-After 和模拟请求预算已接入发送循环，待集中验收。
+
+LR-04：HTTP 客户端请求及响应新增 ensure_successful，投递错误链区分永久拒绝与临时故障，Slack 接入 Rejection。未运行验收。
+
+LR-04：队列公开 Placement，邮件、短信、通知共用投递参数，短信模拟器改在事务提交后计算延迟。待集中验收。
+
+LR-04：Worker 跳过已取消批次成员改报 Deleted，主动释放的 Artisan 状态改为 released。已更新三语迁移说明，待验。
+
+LR-04：类型化任务解码错误直接失败，必需模型缺失保留链失败回调。未验收。
+
+LR-04：队列模拟器、Beanstalkd、限流和防重叠中间件按应用时钟换算绝对延迟，数据库与 Redis 租约时钟不变。待集中验收。
+
+LR-04：派发和 Worker 重试窗口统一使用应用时钟，回拨时按真实截止时间计算。三语 queues 和边界用例已补，未运行。
+
+LR-04：RunsJobs 单次尝试记录释放或返回错误前的链与批次追加，生产 Worker 仍只在成功或主动删除后提交。三语 queues 和 typed_queue_job 已补，未运行。
+
+LR-02：下载断言按首个扩展参数解码，区分缺头、解析失败和名称不符。test_response_metadata 与三语 http-tests 已补，尚未运行。
+
+LR-03：model::Unique 和无参 unique() 已实现，原 Result 调用迁至 unique_with_reset。工厂、Seeder 及三语文档同步，未验。
+
+LR-03：Faker::seed 设置当前应用模型工厂随机序列，实例方法改为 reseed，保留 seed_factory 错误入口；三语文档及调用已迁移，未编译。
+
+LR-03：Faker 默认唯一文本连续重复后按格式编号，显式重试上限不编号；三语 factories 和 seeding 已补，未验。
+
+LR-03：Faker 默认文本接口已接入，参数化和向量入口显式命名，动态格式保留旧行为。三语 factories 和 seeding 用例已迁移，未验。
+
+LR-03：Eloquent 的扩展 upsert_values 接入 IntoRows、IntoUpdates、模型唯一 ID 及时间戳。属性映射及关系继续使用 upsert；三语 getting-started、eloquent_scopes 已更新，待验。
+
+LR-03：查询构建器 upsert 支持自定义 IntoRows 批次，NoteBatch 事务用例及三语 queries 已更新，待集中验收。
+
+LR-03：插入 SQL 去除目标表别名，upsert 更新表达式重映射别名；派生表聚合复用 Column::map_identifiers。已补事务用例，未运行。truncate 别名限制仍有差异。
+
+LR-03：insert_using 接收来源查询，upsert 借用目标构建器，旧可变来源调用迁往 insert_using_mut。事务消费者、三语 queries 已更新，尚未运行。
+
+LR-03：update_or_insert 接入 Values、写库查重和全匹配更新；旧布尔入口迁至 _untyped。事务用例、三语查询文档已更新，尚未运行。
+
+LR-03：类型化 insert_get_id 已接入聊天建房与消息存储，保留字符串 ID；原 Record 测试已迁移，三语 queries 已更新，未验。
+
+LR-03：IntoRows 与借用式 insert/insert_or_ignore 已接入单行及批量 Values，沿用 Record 布尔结果。三语 queries 与事务用例已更新，尚未编译验收。
+
+LR-03：查询构建器借用写入、Values 更新及双参数列运算已实现。保留 Record 路径和附加列更新；三语 queries 与事务用例已更新，待集中验收。
+
+LR-03：Eloquent 借用式聚合接入作用域和模型去重，旧 Value 方法迁至 _untyped，count_rows 共用模型投影。eloquent_scopes 与三语 queries 已更新，未编译实测。
+
+LR-03：联合查询聚合按分支位置映射限定列和排序，沿用子查询连接与回调，待集中验收。
+
+LR-03：Query Builder 借用式 min/max/sum/avg 已接入事务快照和派生查询，旧 Value 消费者迁至 _untyped；三语 queries 已同步，未编译验收。
+
+LR-03：事务构建器类型化读取、分块与分页保留事务视图，已补未提交数据、跨页读取与关闭后延迟读取断言，未编译或实测。
+
+LR-03：查询构建器与 Eloquent 的存在性检查改为借用，新增事务内复用断言，未编译或实测。
+
+LR-03：手动事务 scope 与 after_commit 适配异步闭包，迁移执行器接入，旧装箱消费者已迁移。尚未编译或实测。
+
+LR-03：Connection::transaction 已改为单参数 async 闭包；双参数迁至 transaction_boxed，SQLite 快照和活动日志批量写入使用新接口。尚未编译、实测。
+
+LR-03：事务重试按连接驱动判定，旧式回调入口也涵盖开启阶段；补 SQLite 消费者，未编译或运行。
+
+LR-03：新增 db::Literal 与 Connection::escape，Schema 二进制默认值复用方言渲染。三库往返断言已补，尚未编译或运行。
+
+LR-03：连接配置快照、底层驱动名、写库版本查询和单连接关闭/重连已实现，未编译或实测。
+
+LR-03：连接及事务游标的驱动失败补原始查询诊断，事务流逐次累计取行耗时。已补消费者断言，未编译或实测。
+
+LR-03：QueryInfo.driver 已切换为 db::Driver，普通连接与事务的驱动执行错误附带查询信息，补 SQL Server 失败消费者，尚未运行。
+
+LR-03：已接入管理器和连接两级查询监听、事务开始前回调及显式事务控制语句通知，迁移原事件及异步消费者；三库消费者已补断言，未编译或验收。
+
+LR-03：Application::start 与 Artisan run_terminal 退出时关闭已构建的数据库管理器，共用后台退出时限。尚未编译或实测。
+
+LR-03：管理器支持直接传入连接名，新增 default_connection_name 和 Connection::name，已迁移 Fortify、Passport 等调用。尚未编译或运行。
+
+LR-03：purge 已改为保留旧池、事务身份和读写路由。新增 SQLite 事务内重新解析及新旧池隔离断言，未运行。
+
+LR-03：DatabaseManager::configuration(name) 已返回独立配置副本，运行时注册项保留类型化配置，迁移器改用内部 repository 入口。未编译、未实测。
+
+LR-03：DatabaseManager::shutdown 已接入连接池生命周期，SQLite 新旧连接及取消等待用例未运行。三库及 SQL Server 关闭行为待实测。
+
+LR-03：DatabaseManager 新增运行时注册、替换和移除。替换保留事务身份，移除后重建隔离。SQLite 旧句柄与活动事务用例尚未运行，shutdown 仍开放。
+
+LR-03：db::manager、DatabaseManager 的 connection_names、default_connection 和 connect 已接入。按需连接不注册名称。SQLite 隔离用例未编译或运行。
+
+LR-03：Faker 和 UniqueFaker 的 boolean 支持直接传入 u8，兼容 Option<i64>。已更新三语示例与播种用例，尚未编译。
+
+LR-03：Faker::uuid 改为 v4；文件名及 UuidExtension 保留 uuid3。新增使用应用时钟的 ulid 及唯一、具名入口。未编译或验收。
+
+LR-03：Faker::seed_factory 设置应用工厂种子。已缓存的生成器在再次解析时也能补入默认测试种子，保留显式种子。SQLite 重放用例未运行。
+
+LR-03：UniqueFaker 新增 number、alphanumeric 和 postal_code，沿用 unique(reset) 与 DatabaseResult。跨类型重叠范围和历史重置尚未实测。
+
+LR-03：模型工厂 Faker 新增范围采样、切片选项、字母数字串和邮编入口。已补 HTTP 断言与种子重放用例，未编译。
+
+LR-03：表与模型查询新增 skip_locked/no_wait，保留共享锁强度，拒绝联合结果行锁。队列既有按版本选取锁语句的路径不变。尚未编译、实测。
+
+LR-03：表查询和模型查询的 to_sql_with_bindings 返回 db::Sql，多对多约束比较已接入。原 to_sql 返回字符串，签名差异保留待裁决。未编译。
+
+LR-03：db::Direction 已接入查询表达式与模型列，非法排序方向通过 abort_with 返回 400。SQLite HTTP 用例未运行。
+
+LR-03：db::table、union、union_all 和查询表达式导出已接入现有表与模型构建器，保留 Db 门面的立即报错方式。尚未编译。
+
+LR-03：db 模块的连接、异步闭包事务、重试和提交回调入口已接入既有会话。连接与事务共享 Driver，保留 SqlServer。未编译、未实测。
+
+LR-03：新增 db::begin、Connection::begin、Transaction::begin/level/rollback 和借用父事务的 NestedTransaction。保留原有分层 API。三库保存点用例尚未运行。
+
+LR-03：补入原生精确小数到整数的无损读取、Enum 文本列检查与 Newtype 解码转发。三语已改，尚未编译或实测。
+
+LR-03：Value::json、Json<T>、集合与派生类型共享编码入口，参数 Debug 隐藏错误原文，类型化绑定保留序列化错误来源。Eloquent 主键转换不再把失败参数转为 0 或占位字符串。未编译，待验。
+
+LR-03：新增 db::Value::json，显式 JSON 参数支持延迟报告序列化错误，补三库事务断言，未编译。
+
+LR-03：PostgreSQL 原生和 SQLx 共用二进制日期时间范围检查，已补错误列与合法列同读断言，未编译。
+
+LR-03：原生 MySQL 时间文本对齐 SQLx，保留负时长和跨天小时数，全零日期映射为空值。已补时长查询断言，未编译。
+
+LR-03：SQLite 两种驱动的 Jiff 解码已接入 Unix 秒、儒略日和偏移文本解析，补查询断言，未编译。
+
+LR-03：SQLite 类型化 SQL 在原生与 SQLx 绑定前统一时间文本，已补跨日偏移和毫秒截断断言。未编译，待验。
+
+LR-03：PostgreSQL 类型化 SQL 向量共享二进制编码，原生连接按当前搜索路径描述 vector 类型。已补 pg_typeof 断言，尚未编译。
+
+LR-03：类型化 SQL 原生 MariaDB 与 SQLx 共用小端向量编码，SQLite 和普通 MySQL 拒绝向量参数。未编译，待验。
+
+LR-04：自定义磁盘可覆盖 Filesystem::list_entries 按需分页。原生 Disk 和适配器 trait 对象共用驱动枚举，默认实现复用旧批量接口。未编译，待验。
+
+LR-04：本地临时上传与下载交由命名路由一次编码原始路径，已补 HTTP 上传落盘文件名断言。未编译，待验。
+
+LR-04：存储完整流读取核对元数据长度，备用盘回填前拒绝短流或超长流，HTTP 分段短流保留 UnexpectedEof。未编译，待验。
+
+LR-02：原生 File、Download 和存储文件响应已共用固定版文件名编码。旧工厂保持原行为。已补生成下载响应头断言，未编译。
+
+CM-00：视频签名回调与查单版本冲突时仅对原审核立即重试一次确认排期，二次冲突重新核对归属和终态。未编译，待验。
+
+CM-00 / WH-00：WebhookHint::expires_at 提供收件库截止时间，Hive 首次和重试更新均在 SQL 中核对。未编译，待验。
+
+WH-00：查单提示登记核对所有返回分支均复查有效期，收尾匹配原任务和领取凭据，失去资格后忽略迟到结果。未编译，待验。
+
+LR-04：恢复投递在查找与加锁之间换主时返回 NotFound，核对令牌原文防止排序规则误匹配，内存等待拒绝编号 0。未编译，待验。
+
+LR-04：新增 workflow::Manager 同步取默认存储句柄，Artisan 已接入，具名异步接口共用 DriverCell。未编译，待验。
+
+LR-04：数据库工作流运行表新增 lease_nanos，领取、续租、释放及恢复扫描保留秒内精度，内存租期溢出返回错误。未编译，待验。
+
+LR-04：工作流 Drivers::register 与启动共用校验，StoreManager 同步读取工厂及运行时参数，首次解析后拒绝替换。未编译未验。
+
+LR-04：workflow 顶层导出 DatabaseStore、routes、now 和 encode_context，应用启动、PendingStart 与测试工具已接入。未编译未验。
+
+LR-04：workflow:recover 和 workflow:retry 对到期任务传递原排期，保留通知与失效租约的即时恢复。未编译未验。
+
+LR-04：运行和步骤表新增 wake_nanos，定时领取及恢复扫描按完整唤醒时间比较。已有开发库两表需补列。未编译未验。
+
+LR-04：定时推进领取租约时核对唤醒时间，内存与数据库原子拒绝失效排期。自定义 Store 默认预读，需覆盖 claim_for 才有原子性。未编译未验。
+
+LR-04：工作流定时推进提前交付时先核对唤醒时间，不领取租约；已补延迟启动数据库 Worker 场景，未编译未验。
+
+LR-04：AdvanceJob 已接入工作流自行记录失败后的队列收尾，普通、隔离与同步执行接入 settled_failure。未编译未验。
+
+LR-04：普通及隔离 Worker 已接入 TooManyAttempts 的等待时长，期限不足时保留限流错误，未编译未验。
+
+LR-04：自动退避重试改为 Retrying，主动释放仍为 Released；Artisan JSON 新增 retrying，重试告警与最终失败上报分开。待编译与验收。
+
+LR-04：硬超时隔离任务已接入防抖复核，Worker、Artisan 与 New Relic 区分 Debounced、MissingModels。尚未编译或实测。
+
+LR-04：显式删除任务的执行结果已接入普通 Worker、隔离执行、同步队列、Artisan 和 New Relic，尚未编译或实测。
+
+LR-04：硬超时隔离进程传递队列记录 ID，失败回调与子进程对比断言已补，尚未执行。
+
+WH-00：已接入 JobContext::job_id 和 webhook_hints.claim_key，运行中提示按队列记录和尝试次数限定写入。已有开发库需补列，未编译未验。
+
+WH-00：未验证提示通过登记检查后、调用 handle_registered 前按写库时间复查有效期和运行状态。未编译未验。
+
+LR-02：自定义验证规则新增 InputValue::get、at、array、object，Container 分支保留文件与数字原文，迁移说明见三语验证章节。未编译未验。
+
+LR-02：派生宏保留映射键类型，集合别名逐项诊断标量值，大映射从首次失败键继续。未编译未验。
+
+LR-02：键解码失败时记录映射游标，错误路径保留提交键；后续诊断按键类型检查其他条目。未编译未验。
+
+LR-02：表单和 JSON 在解码整数映射键时检查规范十进制，补充布尔键别名冲突和时间键投影。未编译未验。
+
+LR-02：声明式候选规则按时间、网络地址、标识符和浮点类型比较，包装 JSON 保留标量语义，未编译未验。
+
+LR-02：稀疏表单列表从首次解码失败键继续诊断，保留原始下标，待验见验证账本。
+
+LR-02：Redirect::with_errors 写入会话前解析隐式表单名，正文错误原样返回，待验见验证账本。
+
+WH-00：webhook-client:inspect --lookup-hint 已接入脱敏提示查询，与恢复及清理共用数据库时间门槛，待验见接收账本。
+
+WH-00：webhook-client:recover --lookup-hints 支持失联提示终态收尾，不重放；待三库验收。
+
+CM-00：Hive 提示写入遇查单版本推进时，复核原任务并限补写一次，待三库 Worker 验证。
+
+LR-02 Webhook：接收快照与解析共享原始 Bytes，附件回放移交存储缓冲区。待验见 webhooks/receiver。
+
+LR-02/05：Reverb 频道和用户授权共用连接 ID 校验，保留请求体错误，频道授权提前续存闪存数据。待验见 06-04。
+
+LR-04/05：Reverb 发布改用 Message 与分批 Event，逐批取时签名，仅接受 2xx。待验见 06-04。
+
+LR-04/05：广播类型化连接、discard 和 Reverb 请求超时、频道授权接入，保留 options 配置，待验见 06-04。
+
+LR-01/04：Inertia 实时属性可消费派生 Broadcast 事件与原生 Channel，旧 ShouldBroadcast 路径保留，见 06-04。
+
+LR-04：原生 run 不再建立输出块队列，wait/stop 移交结果缓冲区，工厂接口保留重复读取，待验见 06-04 工作流账本。
+
+LR-04：原生进程正常退出后限时读取剩余输出，保留 Unix 后台子进程，待验见 06-04 工作流账本。
+
+LR-04：调度命令精确解析及分钟内频率锁隔离已实现，待验见 06-05。新旧锁键不同，需停旧运行器并排空任务再切换。
+
+LR-04：schedule::events 四类事件接入 schedule:run 与后台 schedule:finish，保留 console::events。实现待验，见 06-05。
+
+LR-04：调度任务与组新增 on_one_runner 和可迭代环境参数，保留 on_one_server，待验见 06-05。
+
+LR-03：数据库混合搜索按融合排名取键、计数和分页加载，未编译验收，见 02-04。
+
+LR-05：Socialite Provider 补齐查询列表双重借用转换。未编译验收，见 02-04。
+
+LR-05：Pennant 类型化首次解析补齐冲突记录解码和失效值修复告警，旧门面保持严格解码。未编译验收，见 02-04。
+
+LR-05：Reverb 连接统计改按有效订阅去重，补充频道成员查询错误响应。未编译验收，见 06-04。
+
+LR-05：Reverb 发布接口补充非对象请求的 400 和字段级 422 响应。尚未编译验收，见 06-04。
+
+LR-05：Reverb 签名 REST 接入 600 秒时间窗和按在线成员断开连接的接口，支持 Redis 分发。未编译验收，见 06-04。
+
+LR-05：Reverb 二进制 JSON 帧、握手重发和控制帧心跳已接入。未编译验收，见 06-04。
+
+LR-05：Reverb 新增来源环境变量、连接级频道上限和消息限流。未编译验收，见 06-04。
+
+LR-05：Reverb 嵌入式和 reverb:start 接入直接 TLS。尚未编译或实测，见 06-04。
+
+LR-04：广播队列任务名统一为 broadcast.deliver.v1，补上显示名、退避和 Reverb 明确拒绝处理。未编译验收，见 06-04。
+
+LR-04：类型化事件派发在即时监听器全部成功后登记提交回调，补充调用位置。未编译验收，见 06-04。
+
+LR-04：读穿盘回填接入应用异常报告，暂存目录限定为基础目录下的 target/tmp，补充大小预检。未编译验收，见 03-01。
+
+LR-04：本地挂载链接核对应用磁盘实例，Disk 临时链接调用时固定过期时间。未编译验收，见 03-01。
+
+LR-04：新增独立 StorageManager 构造和读穿盘内复制、移动分支。未编译验收，见 03-01。
+
+LR-04：通知各渠道按通知类型显示队列任务；原生邮件及短信提前固定投递目标，实际派发保留在事务提交后。未编译验收。
+
+LR-04：原生 mail::fake() 接入即时、后台、队列与通知邮件；保留门面 Mail::fake()。未编译验收，见 06-06。
+
+LR-04：Mailable 派生宏、手写 build 和原分段邮件共用构建入口。发送、排队、预览和断言读取构建结果，未编译验收。
+
+LR-04：make:notification 纯文本和 Markdown 模板共用邮件构建方法，兼容类型化通知和原有门面。骨架 User 实现 ReceivesMail。尚未编译和验收。
+
+LR-04：notification::fake 接入应用级嵌套记录、按接收人断言、队列路由检查及事务提交后记录。ToMail 返回对象须为 'static。未编译或验收。
+
+LR-04：类型化短信与 #[notification] 已接入，复用原生短信准备、加密队列与提交后派发。通知替身待接续，未编译验收。
+
+LR-04：类型化通知接入 Mail、ToMail 和 ReceivesMail，批量准备邮件并复用提交后入队。短信、通知宏与替身待接续，未编译和验收。
+
+LR-04：notification::to 已接入类型化 Slack 与自定义渠道，支持批量准备、即时发送和加密排队。邮件、短信、通知宏与替身待接续，未编译验收。
+
+LR-04：新增 slack::Route 和 notification 类型化渠道契约，Slack 即时发送接入原有 Bot/Webhook。渠道宏与加密投递任务已实现，类型化通知派发入口待接续，尚未编译及验收。
+
+LR-04：Slack 类型化消息、按钮、菜单、Markdown 宏与回调动作编码已接入，旧通知渠道通过 SlackMessage::try_from 转换。尚未编译和验收。
+
+LR-04：新增 Slack 交互回调、动作注册宏、加密队列及回复接口。尚未编译或完成实际 HTTP 和 Worker 验收。
+
+LR-04：新增 openrust::slack 安装链接、授权码交换、Installation 与 Webhook；待编译、HTTP 和工作区验收。
+
+LR-04：Slack 类型化配置接入骨架 services，Bot 和 Webhook 共用超时。待编译及实际 HTTP 验收。
+
+LR-04：Slack 通知接入投递重试和永久拒绝分类；应用优先读取 SLACK_BOT_TOKEN。尚未编译、验收。
+
+LR-04：邮件与 mail 通知任务接入默认三次尝试、10/60 秒退避及不可重试错误标记。尚未编译或运行 Worker。
+
+LR-04：混合附件的读取和 Resend 发送按 Message 声明顺序处理，MIME 仍按正文关联分组。尚未编译和验收。
+
+LR-04：mail::Attachment 统一各来源，attach、embed 和 Email::attachments 共用；mail::mailables::Attachment 保留原有门面契约。未编译及验收。
+
+LR-04：无收件人预览可通过 Email::to_mime 导出，复用 lettre 邮件头与正文编码，不创建投递信封。待编译和验收。
+
+LR-04：Resend URL 附件改传 path，其他需要字节的传输按需读取；新增 Email::to_mime 和默认 Message-ID。未编译和验收。
+
+LR-04：即时、后台、队列共用附件读取限额；新增 from_upload、延迟来源构建和预览读取。URL 仅接受无凭据 HTTPS，未编译和验收。
+
+LR-04：邮件及通知邮件改为入队前渲染，用 Crypt 加密邮件快照，Worker 解密并解析附件源。新格式不读取明文旧任务，尚未编译和验收。
+
+LR-04：新增同步 mail::render 和 Email 的 HTTP 响应，支持无收件人预览；实际发送仍要求收件人。未编译、未验收。
+
+LR-04：SentMessage 已支持仅凭供应商 ID 构造或使用默认回执；完整邮件由 DeliveredMessage 保存。门面、事件、通知及自定义传输已迁移，尚未编译及验收。
+
+LR-04：Email 读取接口与投递 ID、Resend 幂等键、供应商回执 ID 已接入；自定义传输测试已迁移，未执行。
+
+LR-04：邮件键值标签、TransportOption、Resend 模板及主题已接入，待编译和投递验收。
+
+LR-04：Message::view 已接入独立邮件上下文与自动纯文本生成。未运行编译或消费者验收。
+
+LR-04：mail::Message 构造器已接入 Mailable，传输对象迁至 Email。视图正文及自动纯文本生成尚未完成，未运行验收。
+
+LR-04：send_background 已接入模板、语言作用域、事务提交回调和应用关停跟踪，尚未编译或实测。
+
+LR-04：按值 PendingSend / PendingQueue 已接入发送及提交后派发，原门面保留借用式调用。未运行编译或验收。
+
+LR-04：邮件与通知批量地址、认证用户转换及 mail::to / mail::mailer 已接入，发送仍为本地借用 Mailable 签名，待集中验收。
+
+LR-04：Mail 整体注册、发件人名称回退、mail_logo 和 Address 国际化域名已接入，待集中验收。
+
+LR-04：具名邮件器已接入类型化配置和共享驱动初始化，Resend 超时与 SES v2 接入现有传输。尚未编译及验收。
+
+LR-01/04：DriverCell 现以独立任务创建实例，同轮等待者共享结果，工厂结束后释放本轮入口；未执行编译及并发验收。
+
+LR-01/04：容器等待图已接入队列、缓存、搜索和工作流的异步工厂，跨任务循环及取消重试待集中验收。
+
+LR-04：队列连接定义已改为借用类型化配置，进程参数和缓存 JSON 分开读取。尚未运行编译或消费者验收。
+
+LR-04：工作流自定义存储已分离进程参数与 JSON，修改了配置及 HTTP 消费用例，均未运行。
+
+LR-03：完整 Search 配置已接入 Registrar，HTTP 与队列配置来源分开覆盖，待集中验收。
+
+LR-03：搜索工厂已分离类型化 settings 和 json_settings，配置加载及内置客户端已迁移；实际查询、配置缓存及独立 Worker 尚待集中验收。
+
+LR-03/04：搜索同步与通用队列已改用类型化任务 ID 判断替代关系，缓存内容损坏时不跳过任务。未运行 Worker 验收。
+
+LR-03 搜索同步已调整 Worker 去重记录保留期，待长窗口实测。见[搜索账本](audits/02-04/README.md#lr-03-搜索同步去重保留期)。
+
+LR-04 类型化 flexible 已为 memory、array、数据库和单机 Redis 接入双键原子刷新，其他驱动保留回调前后复查，待验三库并发写入、过期和回滚。见[缓存账本](audits/06-04/lr-04-cache-native.md)。
+
+LR-04 字符串驱动已区分无效 JSON 与后端故障，单键和批量读取待验。见[缓存账本](audits/06-04/lr-04-cache-native.md)。
+
+LR-04 故障转移仓储已固定创建时解析成功的成员实例，待验运行期替换和主存储锁归属。见[缓存账本](audits/06-04/lr-04-cache-native.md)。
+
+LR-04 缓存工厂新增 StoreDefinition::config()，注册表和配置文件路径均待实测。见[缓存账本](audits/06-04/lr-04-cache-native.md)。
+
+LR-04 具名仓储 memo 改为操作时解析作用域，类型化锁支持同一所有者克隆，未编译验收。见[缓存账本](audits/06-04/lr-04-cache-native.md)。
+
+LR-02 / LR-04 连续限流已调整日历周期、剩余额度和并发退避，待集中验收。见[缓存账本](audits/06-04/lr-04-cache-native.md)。
+
+LR-02 CacheHeaders 已接入时区时间运算和条件请求快照，普通及 Inertia 路径待集中验收。见[路由账本](audits/00-02/lr-02-routing.md)。
+
+LR-02 已迁移 TrimStrings::except 构造器、配置和三语示例，待集中验收输入转换。见[路由账本](audits/00-02/lr-02-routing.md)。
+
+LR-02 请求主机与可信代理端口校验已调整，待 HTTP 验收。见[路由账本](audits/00-02/lr-02-routing.md)。
+
+密码重置与普通改密共用旧会话指纹匹配逻辑，待核对并发新登录与多守卫场景。
+
+LR-02 已接入 Passwords<U>、重置邮件、一次性令牌及守卫、邮箱验证和密码重置的 AxumParts 入口。重置提供器沿用 web 配置，涵盖骨架 Eloquent 与类型化会话提供器，未编译验收。见[认证账本](audits/00-02/lr-02-authentication.md)。
+
+LR-02 已接入 auth::user_id 与唯一性验证，待核对请求和会话守卫及三库消费者。见[认证账本](audits/00-02/lr-02-authentication.md)。
+
+LR-02 类型化邮箱验证已接入 auth::id_string 和严格绝对签名校验，待邮件和 HTTP 回归。见[认证账本](audits/00-02/lr-02-authentication.md)。
+
+工作流恢复参数已按固定上游改为表单编码，保留原目标查询串，待验证特殊字符往返。见[路由账本](audits/00-02/lr-02-routing.md)。
+
+工作流默认及自定义恢复链接已接入原生绝对签名，保留令牌与恢复值的签名覆盖，待验证全局忽略配置冲突、固定值、JSON 正文、过期和重复参数。见[路由账本](audits/00-02/lr-02-routing.md)。
+
+LR-02 TestResponse 处理器重定向已复用严格签名校验，待实际 HTTP 回归。见[测试响应账本](audits/00-02/lr-02-http-testing.md)。
+
+Webhook 提示任务已接入队列终态失败回调，待验证超时和终态保护。见[接收账本](audits/webhooks/receiver.md)。
+
+Hive 提示处理结果已按实际关联区分完成和忽略，待运行 --expire-after-enqueue 及原有提示场景。见[审核账本](audits/content-moderation/README.md)。
+
+内容审核视频查单已补查单期间新增回调和 Hive 提示的调度处理及本地退避保护，待三库分别运行 --during-query 和 --local-backoff。见[审核账本](audits/content-moderation/README.md)。
+
+Webhook 默认控制器及验签、手动接收夹具共用 WebhookRequest::from_request 和 Error::into_http_error，已补拒绝用例，待集中验收。见[接收账本](audits/webhooks/receiver.md)。
+
+LR-02 已接入原始 JSON 值和对象的嵌套验证，未编译、未验收。见[开发记录](audits/00-02/lr-02-validation.md)。
+
+LR-02 已接入 same / different 的金额和集合比较，未编译、未验收。见[开发记录](audits/00-02/lr-02-validation.md)。
+
+LR-02 类型化 confirmed 与 distinct 已接入金额及嵌套集合比较，尚未编译、验收。见[开发记录](audits/00-02/lr-02-validation.md)。
+
+LR-02 集合 contains / doesnt_contain 已接入类型化成员比较，待集中验收。见[开发记录](audits/00-02/lr-02-validation.md)。
+
+LR-02 已接入 Decimal 条件与候选值的数值比较，待统一运行 HTTP 验收。见[开发记录](audits/00-02/lr-02-validation.md)。
+
+LR-02 已补嵌套时间值投影和标识符、IP、时长及非零整数条件比较，未编译、未验收。见[开发记录](audits/00-02/lr-02-validation.md)。
+
+LR-02 已扩展嵌套映射键、规范键与提交键关联、NonZero 整数值投影。未编译、未验收。
+
+LR-02 稀疏表单列表内的集合投影已接入原始下标，新增 HTTP 用例，未编译、未验收。
+
+LR-02 集合成员查找已接入嵌套文本转换，未编译、未验收。
+
+LR-02 重定向模板已统一处理站内路径开头的多个斜杠，补充 wildcard_routes 消费者用例。未编译、未验收。
+
+LR-02 通配符处理器链接已保留空段与尾斜杠，未编译、未验收。
+
+LR-02 处理器临时签名已改用 Moment，填充路径后追加 expires。已补同名可选占位符 HTTP 用例，未编译、未验收。
+
+LR-02 处理器链接与路由表共用查询编码，签名和普通链接的 handler_urls 用例已更新。未编译、未验收。
+
+LR-02 已修改 RouteParam 通用引用转发及模型宏，手写 UrlRoutable 使用 url::model(&value)。handler_urls 消费者已迁移，未编译、未验收。
+
+签名视频回调已补并发更新未命中后的任务归属复查，三库及 Worker 未验。
+
+审核回调和 Hive 提示共用的提前查单更新已追加任务号、重号和清理标记条件。三库未验。
+
+内容审核 Hive 提示 Worker 已增加同账号重号、清理标记及审核归属复核，待 HTTP 和独立 Worker 验收。
+
+Webhook 手动接收与控制器已统一 URL 和方法长度检查，待验证提示分支和拒绝观测。未编译。
+
+LR-04 自定义缓存工厂应用错误已接入 Error 和 HttpError 转换，未编译、未验收。
+
+LR-04 自定义缓存工厂已分离初始化任务和首次操作的等待生命周期，未编译、未验收。
+
+LR-04 故障转移已接入 10 秒冷却、首请求重试和首存储锁约束。未编译、未验收。
+
+LR-04 类型化 Cache 已支持进程内 DriverSettings，Registrar::cache().add_store 和 CacheManager::define_store 接入惰性工厂及依赖校验。JSON 参数改用 json_settings。未编译、未验收。
+
+LR-04 已接入数据库缓存配置构造器及非 SQLite 的 PostgreSQL/MySQL 系列锁事务隔离。未编译、未验收。
+
+LR-04 类型化缓存已接入跨句柄记忆失效与 flexible 写回，未编译、未验收。
+
+LR-04 新增 MemoryStore、memory 配置和 CacheManager::store(&str) 类型化入口，旧 Option<&str> 入口保留。故障转移、维护模式和唯一任务改用 driver。未编译、未验收。
+
 更新于 2026-12-10。接手先读 [AGENTS.md](../../AGENTS.md)、[项目指引](README.md)、[开发规范](conventions.md)与[项目待办](todo.md)，核对 Git 和当前测试进程。应用、框架和三语文档以[固定 Laravel Rust 基线](plans/laravel-rebuild-baseline.md)为主，Laravel PHP 补充 Rust 上游未定义的行为。主线按[对齐方案](plans/laravel-rust-alignment.md)推进，macOS 用于当前开发验收，Linux 64 位用于生产验收，Windows 原生复验安排在发布阶段。
 
 ## 主线接手点
 
 LR-02 新增 Request::authenticated 及请求守卫身份消费者，含 ignore_user() 的标识和主键列选择，尚未编译和验收。 [开发记录](audits/00-02/lr-02-authentication.md#请求守卫与无类型身份)
 
-LR-04 在开发快照 a5ce73573 后新增 discard 缓存驱动与 add_to_integer，未编译、未验收。 [开发记录](audits/06-04/lr-04-cache-native.md)
+LR-04 已接入字符串 Store、ErasedStore、DiscardStore、计数器、批量、比较交换及锁适配，键和锁名共用存储前缀。CacheManager 新增运行期注册、名称枚举和默认仓储查询。旧 Value 工厂使用 extend_value。未编译、未验收。 [开发记录](audits/06-04/lr-04-cache-native.md)
 
 LR-01／04 可选 opentelemetry 已补客户端 DNS、TLS、连接拒绝、延迟 JSON 解码及 Resend、Telnyx 失败摘要；未编译、未验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 

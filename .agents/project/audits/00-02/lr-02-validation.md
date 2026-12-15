@@ -1,5 +1,51 @@
 # LR-02 类型化验证
 
+公开接口影响：对照 7837d40d8 crates/http/src/http/input.rs::InputValue，为借用型 InputValue 增加字面键 get、数组下标 at 和类型化迭代 array、object。含上传或精确数值子项的对象与数组共用 Container 分支，保留 Copy 和 as_array、as_object 的 JSON 视图；外部穷举匹配需补 Container 分支或改用访问器。native_custom_validation.rs 的 AttachmentLayout 补充上传对象和数组检查，待真实 HTTP 验证嵌套文件、数字原文、字面点号键和提交前快照。
+
+承接 7837d40d8 validation/typed.rs 映射逐项诊断：probe_children 生成 CheckMap 调用，保留键类型和自定义键回退；NestedInput 新增带默认实现的 inspect_member，供集合别名复查标量成员，Option 跳过显式 null。大映射从首次失败键继续。待 HTTP 实测 BTreeMap、HashMap、IndexMap 直接声明及别名混合非法键、越界值和大映射尾部错误，未编译未验。
+
+对照 7837d40d8 validation/typed.rs::next_key_seed：键解码错误从父映射定位到原始键，JSON 和表单分别记录剩余条目数；InputProbe 按映射键类型继续收集非法键，复用路径筛选、字段数和字节预算。待 HTTP 核对 counts.01、多个越界键、嵌套别名、未知字段与字符串键对照，未编译未验。
+
+对照 7837d40d8 的 validation/typed.rs::is_canonical_integer_key 和 decoded.rs::project_map：JSON、表单映射键通过 KeySeed 检查整数拼写。行为收紧：整数键不再接受前导零、正号和负零，需要原始拼写的消费者改用 String。保留本仓表单布尔键扩展，冲突检测复用布尔解析；嵌套映射新增 Timestamp、civil 日期与时间和 SignedDuration 键。未编译，待 HTTP 核对规范键、非规范键、字符串对照、布尔别名碰撞与时间键错误路径。
+
+对照 7837d40d8 crates/http/src/validation/decoded.rs 的 matches_choice：派生 one_of/not_one_of 优先用字段解析器比较时间、IP、UUID、ULID 和有限浮点；ExactDuration 不接受调试文本，包装 JSON 沿用原始标量比较。保留 Serde 枚举回退与编程式 Rule 原值比较。待 typed_choices 真实 HTTP 覆盖等价时区、浮点越界、包装布尔值与排除规则，未编译未验。
+
+对照 7837d40d8 crates/http/src/validation/typed.rs 的重复读取预算。InputProbe 对稀疏列表从首次失败的提交键继续探查，避免重新检查成功前缀。typed_nested_validation 增补 HTTP 乱序 31/2/10 嵌套字段失败场景，尚未编译运行，长前缀预算待验。
+
+对照 7837d40d8 crates/http/src/validation/responses.rs 的多表单错误袋。Redirect 在首次写入会话前统一解析隐式 _form，所有错误袋都已显式指定则跳过，不再吞掉正文解析错误。未编译，待 HTTP 消费者核对 408、413、普通闪存与错误袋共存、同名替换和显式表单。
+
+## 嵌套原始 JSON（开发中）
+
+固定框架 7837d40d8 的 decoded.rs 为 Value 与 Map<String, Value> 实现 Project，raw_strict_eq 区分数组顺序但忽略对象键顺序。已接入 NestedInput、原始 JSON 路径、跨字段比较和对象成员验证。固定版未见定长数组 Project，本批不扩大其契约。尚未编译，待以 HTTP Valid<T> 验证嵌套对象换序、数组换序、键与值、数字与文本、null 及混合类型。
+
+## 跨字段比较（开发中）
+
+对照 7837d40d8 的 validation/text.rs::same_as_other 和 decoded.rs::eq。派生宏按规范路径登记 Decimal 与集合比较方式，作用域切换时保留相对路径。相对 same / different 对金额与数字按值比较，金额与普通字符串分开；两侧有规范化策略时在副本上处理集合顺序。旧字符串规则沿用 strict_same。未编译，待以 Valid<T> 验证 JSON、表单、嵌套别名、缺失与 null、金额与普通文本、乱序集合和旧规则。
+
+## 确认和去重比较（开发中）
+
+对照 7837d40d8 的 decoded.rs::ProjectConfirm、Decoded::eq 与 collections.rs::distinct。类型化 confirmed 在解码确认值后递归规范化 Decimal 和嵌套集合；distinct 对列表及映射的比较副本应用同一投影，保留集合提交计数检查。未编译；待通过 HTTP Valid<T> 验证等值不同小数位、原值精度、嵌套集合乱序、列表换序、字段别名和密码隐藏。
+
+## 集合成员比较（开发中）
+
+依据 7837d40d8 的 validation/collections.rs::holds 与 decoded.rs::matches_member，派生宏通过 MemberField 按元素选择比较器。字符串、原始 JSON 严格区分类型，其余已声明 ConditionOperand 的成员按条件比较；自定义 Serde 成员保留原有候选解码。错误消息保留声明的候选值。未编译，待以 Valid<T> 覆盖列表、集合、映射值、each、可空成员和正反向条件。
+
+## Decimal 条件和候选值（开发中）
+
+固定框架 7837d40d8 的 decoded.rs 对 Decimal 使用 RuleDecimal 比较。原先文本条件和序列化后的候选会受小数位数影响。现由 typed_condition.rs 和 typed_values.rs 复用 numeric_rule::number，声明宏通过 accepts_child_decimal(&[]) 识别字段，程序化规则保持原义。未编译；待通过 Valid<T> 覆盖 JSON、表单、Option、等值不同小数位、大数、无效候选与 String 对照。
+
+## 嵌套时间值和条件比较（开发中）
+
+对照框架 7837d40d8 的 `crates/http/src/validation/decoded.rs` 中 Project、matches_choice 和 matches_condition，补齐 nested_input.rs 的 DateTime、Time、Zoned、SignedDuration 和 ExactDuration 投影。typed_condition.rs 为非零整数复用整数比较，为 UUID、ULID、IP 和 SignedDuration 增加解析比较，ExactDuration 不以调试文本匹配条件。原先依赖字面拼写差异的条件可能改变结果。
+
+未编译、未验收。待通过 HTTP Valid<T> 验证嵌套列表和映射、等价 IPv6 与时长、非法 ULID、非零整数零值拒绝及 ExactDuration 文本不匹配。
+
+对照 7837d40d8 validation/decoded.rs 的 project_map 和非零整数投影：成功解码后，映射键按类型化文本进入规则，原始拼写经 InputAliases 回填错误路径。重号在改名之前识别。新增 ULID、IP、char、bool 键及 NonZero 整数嵌套值。未编译、未验收。
+
+对照 7837d40d8 project_set 对原始键的处理，Vec 下嵌套集合按表单数字键排序还原提交位置。typed_nested_validation 新增外层 9、内层 2 和 5 的重复联系人 HTTP 用例。未编译、未验收。
+
+对照 7837d40d8 validation/decoded.rs 的 transform_input_value 和 project_set，集合查找前对数组和映射值递归应用字段文本转换，映射键保持原样。未编译，待 JSON 与稀疏表单实测。
+
 ### 嵌套浮点错误恢复
 
 基点 `e9fa30124`，沿用浮点字段有限值的 WSL2 Linux x86_64、Rust 1.95.0 守卫命令，typed_conditional_rules 和 typed_json 四项通过。Valid 和 Json 两个 TCP 入口各校验正常列表 200、混合错误列表 422。别名 rows 下 0 和 2 两项的 wire、wide 四个字段错误均返回，包含 f32 溢出、正负 f64 溢出和布尔值类型错误，正常中间项未误报。

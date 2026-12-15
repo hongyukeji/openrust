@@ -1,5 +1,57 @@
 # LR-04 类型化缓存
 
+类型化 memory 驱动在同一临界区比较并更新值和版本，零 TTL 同时删除。字符串 Store 新增可选 replace_pair，默认不支持；Arc、ErasedStore、Adapter 与 LazyStore 均转发。属于本仓并发保护扩展，待实际消费验证前缀、过期、冲突不回退及独立驱动默认行为。
+
+数据库后续实现：DatabaseStore::replace_pair 复用缓存键前缀、摘要、毫秒过期和数据库事务。SQLite 先取得写锁，按摘要顺序锁行，等两行就绪再判断过期、同时更新或删除。此前数据库非原子窗口的记录为旧实现。尚未编译，待 SQLite、MySQL、PostgreSQL 实测并发写入、等待期间过期、第二行失败回滚和零 TTL。
+
+后续开发：Store::replace_pair 是可选能力，默认返回 None。array 在同一互斥锁内、单机 Redis 在同一 Lua 脚本内核对值与版本，再同时写入或删除。memo 同时失效两个键。比较冲突不回退写入。Redis Cluster、数据库和其他未实现该能力的驱动仍有下述非原子窗口。待实测冲突、过期、零 TTL、双键失效及事件行为。
+
+对照 7837d40d8 cache/repository.rs 的 refresh_flexible 与 tests/cache.rs。类型化 flexible 回调前后绕过 memo 批量复查值和版本，检测到覆盖、删除或过期时跳过写回。最后一次检查与写入仍非原子操作。待验证并发 put、forget、重建同值、失效和回调失败。未编译。
+
+对照 7837d40d8 cache/repository.rs 的 read、has、remember 和 cache/failover.rs 的 attempt。字符串驱动读取成功但 JSON 无效时，适配器将原文保留为 Value::Bytes，由类型化仓储解码；不进入故障冷却，也不读取备用数据。未编译，待验单键、批量、pull 保留原值、remember 成功及失败、真实后端故障对照。
+
+## 故障转移成员实例（开发中）
+
+对照 7837d40d8 crates/cache/src/cache.rs 的 add_store、create 和 cache/failover.rs 的 lock_store。已解析的故障转移仓储持有成员实例，运行期替换同名存储不再改变原链的读写、锁恢复与清锁后端。独立管理器中无法解析的成员仍按操作重试，不持有强引用，保留循环检测。应用启动时仍校验未定义成员和循环。未编译；待验证旧仓储、直接新仓储、重建链、持锁替换和嵌套循环。
+
+对照 7837d40d8 cache/lock.rs，TypedLock 克隆保留所有者，Debug 不输出所有者令牌，Block 提供 Debug 与未使用提示。待验证克隆续租、释放与同一所有者不可重入。
+
+## 具名仓储 memo（开发中）
+
+对照 7837d40d8 crates/cache/src/cache/repository.rs 与 tests/cache_extensions.rs。迁移影响：TypedRepository::memo() 从 Result<Self> 改为 Self，具名调用移除 memo() 后的问号；cache::memo()? 和 Cache::memo(name) 不变。仅记录读取策略，操作时解析当前作用域，不在句柄中保留旧作用域对象。无活动作用域时直接访问源仓储。待验证跨作用域复用、普通写入失效、并发读写和作用域退出释放。
+
+## 连续限流与 HTTP Throttle（开发中）
+
+对照 7837d40d8 的 crates/cache/src/rate_limit.rs 和 crates/http/src/http/middleware/throttle.rs，Limit::per 使用应用 UTC 时钟换算日历跨度，额度按周期减去已占时间计算，避免绝对截止时间饱和造成误差。比较交换冲突采用最大 64 毫秒窗口的随机退避，100 次冲突仍返回 LimiterTimeout。保留多周期失败补偿。未编译，待验证冻结时钟、超长周期、故障注入、并发竞争、请求守卫与访客分桶、429 及嵌套限流响应头。
+
+对照 7837d40d8 tests/cache_extensions.rs 的 a_driver_that_fails_to_build_keeps_its_status_and_headers：CacheError::Backend 直接包装框架应用错误时，转入 Error 与 HttpError 均恢复原对象，不透传普通后端错误。待实际 API 请求验证 503 与 Retry-After，未编译。
+
+对照 7837d40d8 tests/cache_extensions.rs 的 an_operation_that_stops_waiting_doesnt_cancel_its_stores_creation：缓存后端保留工厂任务句柄，等待者超时不取消创建，后续读写和锁操作复用创建结果。工厂运行在隔离作用域并携带解析路径。取消后失败结果由下一位等待者接收，之后可重试。未编译、未验收。
+
+对照 7837d40d8 cache/src/cache/failover.rs 和 tests/cache_failover.rs，故障链按成员冷却 10 秒，最后成员始终尝试；未命中、值错误不切换，连续故障只在首次告警并派发事件。锁及清锁固定首成员，改变原先可选后端及全链清锁行为。未编译、未验收。
+
+接口迁移：按 7837d40d8 core/src/config/driver_settings.rs、cache/src/cache/drivers.rs、tests/cache_extensions.rs，CustomStore::settings 与 StoreDefinition::settings 改为进程内原类型传递，原 JSON 构造与解码移至 json_settings。配置缓存拒绝序列化内存对象。待验独立工厂、错误类型与替换。
+
+7837d40d8 core/src/config/cache.rs：接入 Cache 配置段、StoreConfig、RedisStore、FailoverStore 和 CustomStore，骨架直接序列化 memory、discard、failover。类型化默认 memory，骨架保留 database；类型化默认前缀 app_cache_。数据库配置与管理器共用解析。尚未编译或实测。
+
+对照同版 cache/src/cache/drivers.rs、tests/cache_extensions.rs:401，StoreDefinition::config() 借用原始 StoreConfig，注册表路径保留 DriverSettings 对象身份，文件配置路径去掉内部 store 名后解码。待实测替换 memory、具名 Redis 配置、非序列化自定义参数及 JSON 配置。保留旧工厂拒绝运行期参数的约束。
+
+对照 7837d40d8 core/src/config/cache.rs 和 tests/cache_database.rs 的 transaction_lock_contract：公开 config::cache::DatabaseStore，经 Value 进入 CacheManager::build，保留整数秒并支持精确间隔。锁连接按驱动选择 outside_transaction，值连接和 SQLite 不变。待三库实测，未编译。
+
+对照 7837d40d8 cache/repository.rs 的 memos 和 forget_memoized：类型化读按当前作用域选择记忆视图，普通类型化写复用相同实例的写入保护，flexible 后台复查走原后端、写回使用发起方视图。旧 Value 普通仓储未改变。未编译，待验并发写和跨请求句柄。
+
+类型化 memo() 使用原仓储实例和原容器弱引用，不再经 Facade 按名称重新解析。待验替换前取得的句柄在替换后首次进入 memo()、容器释放及跨作用域隔离。
+
+接口影响：按 7837d40d8 cache.rs 增加 manager.store(&str) 类型化入口。原 Option<&str> 返回值不变；泛型选择不再自动将 Some(&String) 转为 Option<&str>，改用 driver(Some(&name)) 或 Some(name.as_str())。故障转移、维护模式、唯一任务使用 driver。memory.rs 的值和锁分开过期，接入冻结时钟；待验空名称、运行期替换、过期扫描和 flush 保锁。未编译。
+
+对照 7837d40d8 crates/cache/src/cache.rs：CacheManager::add_store 注册或替换字符串存储，复用仓储解析缓存并保留旧句柄；store_names 合并配置与运行期名称。default_store 返回类型化仓储，default_store_name 因运行时配置可变返回 CacheResult<String> 而非上游 &str。待验并发替换、旧句柄、记忆缓存和跨应用隔离。
+
+对照 7837d40d8 crates/cache/src/cache/repository.rs 的 key、lock 与 restore_lock，字符串适配层统一使用 CacheManager::prefix 处理单键、批量、计数、CAS 和锁名。旧 extend_value 路径不重复加前缀。flush 与 prune 仍由驱动决定范围。共用后端的不同前缀隔离未实测。
+
+续接 7837d40d8 crates/cache/src/cache/store.rs：字符串 Store 与 ErasedStore 已接入惰性工厂，批量、计数、CAS、触碰、清理和锁经同一实例转发。字符串适配器拒绝原始二进制值，旧值接口保留。待独立扩展验收，未编译。
+
+接口迁移影响：cache::Store 从旧契约重导出调整为上游字符串契约，原 Value 接口继续使用 contracts::cache::Store；Registrar::cache().extend 对应字符串 Store，旧工厂改用 extend_value。CacheManager::extend 和内置仓储不改签名。独立扩展、批量操作、锁与错误尚未验收。
+
 对照 7837d40d8 crates/cache/src/cache/store.rs，新增 discard 驱动、DiscardStore 与 add_to_integer。保留 null 的删除结果，discard 删除返回 false。基于现有 Store 契约，原生字符串 Store 与 ErasedStore 仍待对齐。未编译、未验收。
 
 存储契约变更：固定版 src/cache/database.rs 按连接时间精度向上取整。OpenRust 的 cache、cache_locks 保留现有 BIGINT 结构，expiration 从 Unix 秒改为 Unix 毫秒，与共享引擎统一；不混用新旧进程，不兼容旧缓存，定制表需使用 BIGINT。涉及读写、计数、清理、租约、Telescope 和 Console 隔离消费者，DynamoDB 的 TTL 仍为秒。

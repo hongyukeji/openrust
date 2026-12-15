@@ -1,5 +1,89 @@
 # 06-04 Worker、失败任务与队列中间件
 
+LR-04 对照 7837d40d8 redis.rs 具名共享与替换语义：本仓 extend 回调移至注册表锁外，按初始化身份发布，检测同管理器内的同步等待环。alignment_services.rs 补嵌套依赖、成环后恢复、回调内替换配置用例，尚未运行。
+
+LR-04 对照 7837d40d8 crates/redis/src/redis/connection.rs:65：单条类型化连接不经骨架名称映射，避免空 URL 静默连接本机。alignment_services.rs 增补独立名称和错误定义用例，未运行。
+
+LR-04 对照 7837d40d8 crates/redis/src/redis/connection.rs 的 log 与 tests/redis.rs 的 commands_are_logged_once_without_their_arguments：在传输重试外记录命令名、连接名、数量和耗时，失败只保留过滤后的错误码。cache_facade.rs 已补单命令和管道日志断言，未运行。
+
+LR-04 对照 7837d40d8 crates/redis/src/redis/connection.rs 的 Server::checked/send 与 should_repeat：共享连接超过 5 秒无回复时探活，超时或断线后按实例移除；单条命令仅 READONLY 或白名单读断线重试一次。tests/redis.rs 的 CLIENT KILL 后只读一次缓存，不由调用方重试。待运行及补故障注入。
+
+LR-04 对照 7837d40d8 crates/redis/src/redis.rs：RedisManager::new 接收类型化配置，按名延迟解析，manager 返回 Inject。原配置仓库和底层连接迁至 from_repository、raw_connection、purge_raw，Facade 保留即时配置检查。tests/redis.rs 增补真实双库连接替换、清除、移除后旧句柄读取，待运行。
+
+LR-04 对照 7837d40d8 crates/client/src/http/client/response.rs：header 返回文本，Scout RetryAfter 改用 header_value，邮件、AI、网关、Telescope 和登录回调按文本读取。bytes/text 共享原始缓冲，文件和流显式收集。http_client.rs 增加游标、非文本头、无效 UTF-8 与流收集用例，未运行。
+
+LR-04 对照 7837d40d8 client/error.rs:236 和 pending.rs:631，原生构造与模拟错误迁为 Error::Invalid(InvalidRequest)，保留首错，is_stray 区分未匹配请求。原 RequestBuilder 的单元变体不变，待集中验收。
+
+LR-04 对照 7837d40d8 client/error.rs:104。Error::Connection 从单元变体迁为携带 ConnectionError 的变体。保留旧构造器的 Timeout 和 ConnectionNotEstablished；原生请求超时走 ConnectionError。涉及 Webhook、Scout、搜索、云代理和观测用例，未验收。
+
+LR-04 对照 7837d40d8 client/error.rs:46、89，HTTP 状态错误由 RequestFailed 迁为 Status，影响 WebSocket、重试、搜索、AI、队列、Scout、云代理和观测分类。保留 response() 访问及 4xx 判定，待集中实测。
+
+LR-04 对照 7837d40d8 client/error.rs:292，Response::json 解码失败迁为 Error::Decode，保留 InvalidJson 用于编码。翻译驱动与观测分类同步迁移，待核对响应状态、错误来源和脱敏边界。
+
+LR-04 对照 7837d40d8 client/sending.rs:194 和 stream.rs::so_far，真实流的录制快照不共享可消费正文。原生 PendingRequest 支持本仓 redact_url 和 redact_payload，回调匹配后再脱敏。native_fake_redacts_recordings_without_consuming_a_live_stream 未运行。
+
+LR-04 对照 7837d40d8 client/fake.rs、request.rs，client::Request 迁为只读发送快照，原可变请求类型迁为 TransportRequest。涉及中间件、网关及 Telescope 测试，待验证嵌套、序列和放行行为。
+
+LR-04 对照 7837d40d8 client/service.rs，Client 由 HttpClientServiceProvider 默认注册；显式客户端仍使用应用 Factory 的模拟响应，客户端配置先于请求配置。native_client_runs_hooks_on_fakes_and_shares_only_client_transports 覆盖回调次数和客户端构建次数，尚未运行。
+
+LR-04 对照 7837d40d8 client/body.rs 和 pending.rs:515，原生 body_file、attach 按应用根目录打开文件并复用本仓可重读正文；configure_transport 在首次真实请求时构建并按请求复用。已补本机 503 后重试用例，未编译运行。
+
+LR-04 对照 7837d40d8 client.rs、client/pending.rs：PendingRequest 改为可复用并可直接等待的原生构造器。原 Factory、Http、Pool 和 Batch 使用的构造器改名 RequestBuilder；AI、内容审核、OIDC、Socialite、翻译、短信、搜索和云端代理显式类型同步迁移，原方法调用保持不变。需验证实际 HTTP、扩展组合与失败路径。
+
+LR-04 对照 7837d40d8 client/response.rs 和 stream.rs 的 url()，Transport 每跳保留实际地址，派发响应事件和录制时按对应请求快照替换，手工构造且尚未派发时为空。http_client 重定向和 redact_url 断言已补，未运行。
+
+LR-04 对照 7837d40d8 client/stream.rs：StreamedResponse 沿用 Response，新增 chunks、events 和 into_response，复用上游 SSE 解析。成功响应正文由整段限时改为逐块空闲限时，旧 into_stream 同步变化。client_events_preserve_fields_across_chunks_and_stop_after_errors 未运行，待真实 HTTP 验证。
+
+LR-04 对照 7837d40d8 client/sending.rs:35、client/retry.rs:70，PendingRequest 支持 total_timeout、Backoff::exponential，429/503 延长等待但不能越过截止时间。retry_budget_counts_fake_retry_after_and_exponential_backoff 覆盖模拟请求的临界值，未运行，真实网络待验。
+
+## LR-02/05 Reverb 授权边界（待验）
+
+对照 7837d40d8 crates/http/src/broadcast/channels.rs:234。频道与用户授权在处理器前复用 validate_socket，取消每段 20 位限制，总长最多 200 字节。空私有和在线频道名返回 400，公开及加密频道拒绝授权；请求体错误经 Binding 保留。会话 reflash 提前到连接解析前，自定义驱动继续负责解析。尚未编译，待 HTTP 与 Reverb 消费者核对状态码、超时、回调副作用及会话保留。
+
+## LR-04/05 广播消息与发布批次（待验）
+
+对照 7837d40d8 crates/events/src/broadcast.rs 与 broadcast/reverb.rs，Message 校验事件名和对象载荷，按 100 个频道借用生成 Event。扩展逐批取应用时间签名，非 2xx 停止后续发布，保留永久拒绝分类。尚未编译，待实际 HTTP 和 Worker 核对 100/101 频道、socket_id 省略、签名时间、3xx、4xx 与整条任务重试。
+
+## LR-04/05 类型化广播连接（待验）
+
+对照 7837d40d8 crates/core/src/config/broadcasting.rs 和 crates/http/src/broadcast/mod.rs。新增 Broadcasting、ConnectionConfig、Reverb、Channel::into_wire_name 和 grant；序列化配置交 BroadcastManager 与 ReverbBroadcaster，默认 discard，骨架 null 与 options 继续支持。未编译，待默认关闭与 Reverb 启用、IPv6、配置缓存、端点错误、超时、代理前缀、HTTP 授权与 WSS 在线频道签名验收。
+
+## LR-01/04 Inertia 实时属性接入原生广播（待验）
+
+对照 7837d40d8 crates/http/src/inertia/mod.rs:596、635。on 由事件推断原生 Error 或旧 HttpError，on_channel 使用派生事件名和原生 Channel；旧 BroadcastName 不再要求 ShouldBroadcast。原先显式指定 on 泛型的调用改为传事件引用推断；双契约类型需标注错误类型。待实际 HTTP、Reverb 与浏览器核对公有、私有、在线频道、运行时别名、空列表、错误传播及局部刷新；未编译验收。
+
+## LR-05 Reverb 订阅统计（待验）
+
+对照 7837d40d8 reverb/src/reverb/{app,api,channel}.rs。连接统计按有效订阅去重，分布式在线频道首次确认才计数，连接配额仍按打开的连接计算。成员列表错误返回空对象，info 字段去除首尾空白。待单节点与 Redis 多节点实测。
+
+## LR-05 Reverb 发布校验（待验）
+
+对照 7837d40d8 reverb/src/reverb/api.rs 的 Refusal 和 Errors。非对象返回 400，单条和批量事件按字段汇总 422，保留本地频道名检查。待实测错误字段索引、空批次、可选字段类型，以及校验失败时本地和 Redis 不投递。
+
+## LR-05 Reverb 签名 REST 成员断开（待验）
+
+对照 7837d40d8 reverb/src/reverb/{api,app,channel}.rs。SignedRequest 要求 auth_timestamp 与服务器时间差不超过 600 秒，Rust 和 Python 消费者改为动态时间戳。terminate_connections 按应用及在线频道成员 ID 取消连接，Redis 模式发布至各节点。待实测签名边界、重复请求、异应用同名成员、两节点断开与退订清理。
+
+## LR-05 Reverb 消息与心跳（待验）
+
+对照 7837d40d8 reverb/src/reverb/{connection,message}.rs。文本与二进制共用 JSON 解析和限流，支持重发握手；收到控制帧后使用控制 Ping。服务端连续两个 ping_interval 静默后发送 4201 并关闭，activity_timeout 保留为客户端握手参数。待实际 WebSocket 消费者、无效消息、签到及在线频道断开清理验收。
+
+## LR-05 Reverb 连接策略（待验）
+
+对照 7837d40d8 core/src/config/reverb.rs 与 reverb/src/reverb/{connection,app,frame}.rs。环境变量接入来源列表、频道配额和可选固定窗口限流。连接分别计数，频道超限返回 4300，文本帧超限返回 4301 并可断开。待实际 WebSocket、Redis 在线频道、重复订阅、退订复用、窗口恢复和多应用隔离验证。
+
+## LR-05 Reverb 直接 TLS（待验）
+
+对照 7837d40d8 的 reverb/src/reverb/tls.rs、commands.rs 和 core/src/config/reverb.rs。共用 ReverbRuntime 读取 options.tls.certificate/key，按应用根目录解析。tokio-rustls 直接监听 HTTPS/WSS，握手超时 10 秒并限制并发。既有反向代理测试不代表直接 TLS 已验。待验独立与嵌入入口、无证书、证书链与私钥错误、并发握手、关停、实际 HTTPS/WSS、包发现及配置发布。
+
+## LR-04 广播队列任务（待验）
+
+对照 7837d40d8 events/src/broadcast.rs:225、348。派发和 Worker 注册共用 broadcast.deliver.v1，未发布阶段不兼容旧任务名。原生类型化和匿名广播分别使用事件类型和广播名称显示，固定已解析的连接与队列，三次尝试，退避 1 秒、5 秒。Reverb 用 queue::delivery::refused_status 区分永久拒绝。待验独立 Worker、事务、失败列表、HTTP 400/408/409/429/503 及扩展启停组合。
+
+## LR-04 类型化事件提交时序（待验）
+
+对照 7837d40d8 events/src/event/mod.rs:490 的 hold 和 core/src/event.rs。按派发上下文暂存普通类型化监听器，即时监听器成功后才安排广播和普通监听器。event::dispatch 捕获调用位置，轮询时要求应用作用域。尚需三库提交与回滚、即时失败后捕获并提交、广播失败、嵌套派发、替身和队列 Worker 实测。
+
 - 核对固定 Laravel Worker 的尝试次数、退避、超时、停止条件、失败记录、手工重试、队列监听器和 Context。复用 `v0.x` 的尝试隔离、超时取消、失败重试、队列监听器和实际 Worker 验收路径。 [Laravel Worker](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Worker.php) · [Laravel RetryCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Console/RetryCommand.php) · [Laravel Context](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/context.md)
 - 实现 `queue:work` 的单次、空队列退出、数量、时间、重试和超时选项。SIGTERM 结束领取等待，并让正在执行的尝试完成。每次尝试使用独立容器与 Facade 作用域，Rust 超时取消当前 Future。可通过 JobMiddleware 继续、短路或释放任务。WithoutOverlapping 复用原子缓存锁。
 - 默认迁移创建 `failed_jobs`。支持数据库 UUID 失败存储、禁用失败存储、列表、重试、删除和清理。失败先保存记录再确认预约。手工重试保留原任务 UUID，生成新的派发标记，入队后仅移除原失败记录。跨存储的手工重试保持至少一次语义。

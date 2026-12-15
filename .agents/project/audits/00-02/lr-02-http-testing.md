@@ -1,5 +1,19 @@
 # LR-02 HTTP 测试应用与响应
 
+对照 7837d40d8 src/testing/json.rs assert_scoped：进入直接子项时把该项记录在父层，空路径 each 覆盖全部项目，first 只覆盖首项。test_response_json_matches 新增真实路由正反场景，待运行。
+
+对照 7837d40d8 src/testing/json.rs difference 和 response.rs：assert_json、assert_exact_json、assert_similar_json 报告首处差异路径与原因；相似比较以排序后位置为准，片段匹配不构造逐项诊断。待运行。
+
+对照 7837d40d8 src/testing/request.rs：from 固定调用时的 Host 或 URI authority，应用启动后使用 app.url 的协议解析相对来源，保留绝对值和后续显式 Referer 覆盖。testing_request_builder 新增三种 HTTP 消费场景，未运行。
+
+对照 7837d40d8 testing/response.rs:730、2112，assert_download 的首个 filename* 解码失败时回退首个 filename，诊断区分缺少响应头、无附件名和实际名称不符。保留引号转义及语言标签支持，PHP 断言不变。test_response_metadata 新增重复参数和三种诊断用例，未执行。
+
+响应头迁移影响：固定 7837d40d8 http/file.rs、http/download.rs 和 storage/web.rs 的原生 File、Download、存储 FileResponse 使用带引号的 ASCII filename，必要时追加 UTF-8 filename*。调用方按参数解析，不能依赖旧的裸文件名字符串；旧响应工厂、FilesystemAdapter 和流式响应工厂仍沿用 filename_header。待真实 HTTP 验证、下载断言及自定义响应头覆盖。
+
+## 处理器签名重定向（开发中）
+
+固定 7837d40d8 的 testing/response.rs 使用 routing/signed.rs::verify。处理器断言改为复用请求入口的严格绝对签名校验并传入断言时钟，拒绝重复签名并区分无效与过期。具名路由旧入口不变。test_response_metadata.rs 增加重复签名与过期诊断，未运行。
+
 ### 跨请求写后读取
 
 基点 `52f5bc8da`。对照固定版 `7837d40d8` 的 src/http/middleware/prevent_stale_database_reads.rs 与 tests/session_database.rs，新增可选 PreventStaleDatabaseReads。会话保存默认连接最后修改时间，窗口内设置当前作用域读写路由。数据库会话处理器的连接副本不标记业务写入，避免会话清理产生错误的写库偏好。

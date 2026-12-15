@@ -1,5 +1,71 @@
 # LR-02 认证契约验收
 
+7837d40d8 session/mod.rs、testing/response.rs：web 身份键由 login_web 迁为嵌套 _auth.web.id，公开 session::USER_ID_KEY 和 auth::USER_ID_KEY。原会话不迁移，具名守卫仍隔离。影响登录恢复、设备归属检查、密码变更清理、Fortify 和 TestResponse。
+
+对照 7837d40d8 auth/mod.rs Identify::user_key 和 __authenticated：派生验证和两种限流使用统一的类型与 JSON 标识；数字限流旧键不迁移。user_id 对包装用户先取原生类型再选主键列。仍依赖本仓可变请求，未实测。
+
+7837d40d8 src/model/users.rs 按模型列元数据查找登录字段。派生宏保留 LOGIN_FIELD 作为表单名，向动态用户契约增加有默认实现的 username_column，主键、密码、令牌和重置邮箱使用模型实际列。非模型的手写契约沿用默认字段名。
+
+对照 7837d40d8 src/model/users.rs：model::Users<M> 从动态提供器别名迁移至原生 UserProvider。显式构造动态服务仍用 auth::EloquentUserProvider::new；保留应用模型注册、连接选择与守卫读写，补充 Registry 解析及派生邮箱写入。
+
+对照 7837d40d8 auth/mod.rs、guard.rs：新增 AuthConfig::__page、finish、Registry::definition 与 guard::Definition。原生提供器解析参数沿用本仓 Arc<Container>；现有动态模型提供器仍需独立适配。应用容器注册最终页面和注册表，保留旧版路由发现入口。
+
+对照 7837d40d8 auth/pages.rs：保留现有 GET/ANY 页面要求，Pages::check_routes 返回问题列表，应用装配合并重复标记及路由错误；容器中的 Pages 提供 reset_password、verify_email 处理器。尚未运行启动及 HTTP 消费者。
+
+对照 7837d40d8 auth/guard.rs load、remember_token：会话中有身份但解析失败或用户消失时不再回退到记住登录。恢复失败删除无效 Cookie；update_password 和 logout_other_devices 只续签原先通过校验且写回后仍有效的令牌。保留具名守卫设备拒绝的局部清理。待真实 HTTP 验收。
+
+7837d40d8 auth/guard.rs：会话及记住登录按解码后的应用密钥签发 HMAC，接受轮换密钥。迁移影响包括旧版无密钥 Cookie 摘要、直接使用 base64 配置文本的旧指纹失效；不兼容旧格式。保留凭据版本和守卫隔离。同步常规守卫、Sanctum、密码变更与重置清理。
+
+7837d40d8 auth/mod.rs、auth/middleware.rs 和 core/src/crypt/hmac.rs：新增 signed、unauthenticated，复用 aws-lc-rs 及锁定的 hex 0.4.3；密码重置保留二进制缓存，HTTP 渲染仅识别带访客错误且状态为 401 的应用错误。待实测。
+
+7837d40d8 auth/guard.rs 的 Auth::of 在匹配会话上解析提供器，按请求复用成功结果；请求守卫可单独使用。计划由 SessionUsers 增加默认初始化钩子，原生提供器在请求上下文复用，动态守卫保留原配置入口。待验收请求隔离、失败重试与缺少会话。
+
+7837d40d8 auth/guard.rs 会话和记住登录使用可序列化的类型化标识。AuthIdentifier 新增 Array、Object，影响穷举匹配；限流、Reverb、验证通知、测试身份改用 Display。数据库 JSON 复合值保留结构，不把 JSON 文本猜作对象。待验收会话、记住登录和标识隔离。
+
+7837d40d8 auth/verification.rs 以原生 Authenticatable 和派生登记为准。放宽 Passwords<U>、EmailVerification<U> 及两套路由提取器的额外动态约束；动态用户增加默认隐藏方法用于识别会话包装内的原生用户。密码重置保留提供器对象用于签名和写回。待集中覆盖纯原生用户与原有双契约模型。
+
+7837d40d8 的 session<P: UserProvider> 不要求用户另实现动态接口。迁移 SessionUsers 的用户约束和测试身份转换，原生用户在守卫边界包装，派生及既有双契约类型保留动态能力。Auth 的登录、验证使用原生 LOGIN_FIELD，旧动态用户迁移到显式 legacy 方法。消费者：session_authentication、test_response_auth、password_reset；待运行。
+
+对照 7837d40d8 的 http/src/auth/mod.rs：原生 UserProvider 和 Provider<U>（含后续 find_by_email）从 AuthResult 迁至 openrust::Result。影响应用自定义实现及直接匹配错误的调用方；迁移 native_user_provider、testing_request_identity、password_reset，动态 contracts::auth::UserProvider 保留 AuthResult。登录、重置、写入冲突与 HTTP 错误传播待集中验收。
+
+对照 7837d40d8 crates/http/src/auth/mod.rs、src/model/users.rs：UserProvider::__id_column 默认 id，模型提供器取 metadata 主键，auth::user_id 按用户类型选择会话提供器列，未匹配的动态用户保留原列。testing_request_identity 增加 member_key 断言，尚未运行。
+
+对照 7837d40d8 crates/http/src/auth/mod.rs：RequestGuard::user 由 &mut Request、AuthResult 改为 &Request、框架 Result。迁移 native_request_guard、native_user_provider、testing_request_identity 的六个实现与三语示例。动态 via_request 不变。待验 400、401、重复提取及身份隔离。
+
+对照 7837d40d8 crates/http/src/auth/guard.rs：AuthCache 共享作用域 RequestHandle，实际身份仍由当前请求及会话守卫管理。Auth::of 检查内核建立的缓存归属；native_request_guard 新增直接读取与外来部件拒绝用例。待集中编译和实际 HTTP 验收。
+
+类型化 check_password 按 7837d40d8 guard.rs 读取原生 auth_password，动态 Identity 和 DatabaseUser 使用 check_legacy_password 保留旧错误传播；待 HTTP 验证。
+
+对照 7837d40d8 crates/http/src/auth/guard.rs：RequestUser::insert 复用请求守卫身份安装逻辑，Auth<U> 的 user、id、check 与策略调用不再要求动态用户契约。native_request_guard 新增仅实现原生契约的 HTTP 消费者，尚未编译或运行。
+
+## 类型化守卫标识迁移（开发中）
+
+7837d40d8 crates/http/src/auth/guard.rs 的 Auth<U>::id 返回 Option<U::Id>。原 Option<AuthIdentifier> 调用迁至 identifier，包括仅实现对象安全契约的授权、广播和 DatabaseUser 消费者。动态 Guard 与门面不变。应用 User 和派生 NamedUser 分别按 u64、String 约束 HTTP 消费者，待集中验证。
+
+## 认证请求部件提取（开发中）
+
+对照 7837d40d8 的 crates/http/src/auth/guard.rs 和 src/auth/{mod,verification,passwords}.rs，Auth、EmailVerification、Passwords 的 Axum FromRequestParts 复用 RouteDependency，新增守卫 Clone 和脱敏 Debug；auth 根导出 PendingAttempt、PendingLogin、AuthenticateVia、RedirectIfAuthenticated。保留既有门面及守卫 id 返回契约。未编译，待 HTTP 核对直接参数与 AxumParts 的会话一致性、提取失败和跨请求隔离。
+
+## 类型化密码重置（开发中）
+
+对照 7837d40d8 的 src/auth/passwords.rs，新增 ResetPasswordEmail 和 auth::reset-password 内嵌视图，Debug 隐藏链接及令牌。Passwords<U> 通过 SessionUsers 注册的类型化提供器注入，按 54c44ad0 使用 find_by_email。默认缓存按用户加锁，60 秒限流、60 分钟过期，HMAC 绑定邮箱，发送失败只回收对应记录。重置前消费令牌，写回后重读用户并安排会话清理。既有 broker 保留。
+
+改由 AuthManager 按 web 会话守卫配置解析提供器，替代仅适用于 SessionUsers 的独立绑定。Eloquent 核对模型类型、从主库读取并复用 update_password_hash 条件更新及回读；自定义提供器核对 SessionConfigured，再由 NativeProvider 转发。骨架 User 可转为邮件 Address。待分别验证骨架默认配置、非邮箱登录的类型化提供器及用户类型错配拒绝。
+
+密码重置回读同时检查类型化 ID、守卫 ID 与新哈希。沿用 SessionGuard 的旧指纹回收条件，未开启登录指纹校验时单独记录 web 回收指纹，不改变 auth.session 行为。待验旧登录、回读哈希不一致、改密后并发新登录、多守卫共存和无指纹记录。
+
+未编译运行。native_verification_mail_view.rs 已补 HTTP 邮件消费用例；仍需真实处理器、队列、非邮箱登录、密钥轮换、过期、并发消费、旧发送失败与新签发交错、写回失败和多会话验收。
+
+## 请求用户标识（开发中）
+
+对照 7837d40d8 的 crates/http/src/auth/mod.rs::user_id，新增 auth::user_id，供 unique.ignore_user 复用。请求守卫优先，保持 JSON ID 类型。OpenRust 当前 Request::user 需要可变借用，动态主键列返回 String 而非静态引用，错误沿用 AuthResult。native_request_guard.rs 加入带前导零字符串 ID 的 HTTP 对照。未编译、未验收；待验证访客、动态列、混合守卫和三库排除行为。
+
+## 类型化验证链接标识（开发中）
+
+对照 7837d40d8 的 src/auth/verification.rs，SessionGuard::verify_email 改为 Request::validate_signature，与 temporary_signed_route_to 共享原生绝对签名契约。native_user_provider.rs 已补重复签名返回 403 且重新读取用户仍未验证的断言。未运行，待三库 HTTP 与邮件回归。
+
+对照固定 7837d40d8 的 crates/http/src/auth/mod.rs::id_string 和 src/auth/verification.rs。新增 auth::id_string，EmailVerification::url 和会话验证按 auth_id 读写，提供器刷新后同时检查类型化 ID、原守卫 ID 和邮箱。自定义模型两种 ID 文本不同需重发链接。未编译；待真实 HTTP 和邮件消费者验证数字、字符串、序列化失败及刷新身份变化。
+
 ### 请求守卫与无类型身份
 
 数据库唯一性规则：对照固定版 `auth::user_id` 和 `src/validation/database.rs::id_text`，请求身份保存 JSON 标识，`Unique::resolve_exclusion` 优先取请求守卫的数字或字符串标识。会话模型同型时取认证标识列，异型或无注册时取 id，显式列继续由 DatabasePresenceVerifier 覆盖。待集中验收声明式和手写入口、三库同型自定义列、异型同 ID、复合标识拒绝和访客不排除。

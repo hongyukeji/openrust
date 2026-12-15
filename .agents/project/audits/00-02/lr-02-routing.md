@@ -1,5 +1,47 @@
 # LR-02 路由公开契约
 
+2026-12-15：b6dc64bc0 包含按值中间件取消转发、Inject/Section 请求级 Axum 提取，46d45744d 为三语文档；均已推送 origin/master。git diff --cached --check 通过，尚未编译、运行 HTTP 或 Artisan，不能据此关闭专项。
+
+后续实现：移除宏专用 OwnedNext，按值宏与 make:middleware 直接实现公开 trait。Next 通过一次性通道在原任务内交还请求和接收响应，借用栈保留响应后处理。待实际编译及 HTTP、Artisan、扩展组合验收。
+
+公开迁移影响：按 7837d40d8 pipeline.rs 将 http::Middleware / http::Next 切换为按值请求、无生命周期 Next、openrust::Result<Response>。手写借用实现继续使用 contracts::http::Middleware，Next<'a> 改为 http::BorrowedNext<'a>。框架、扩展、生成模板及借用宏消费者同步迁移，不变更队列、HTTP 客户端和通用 Pipeline。
+
+按 7837d40d8 macros/http/src/middleware.rs 与 http/middleware/pipeline.rs 增加按值宏入口，沿用借用型底层 Middleware，通过 OwnedNext 移交请求并归还会话。旧借用入口保留 RouteDependency。宏外直接实现上游按值 trait、把 Next 传给独立函数的类型一致性仍待处理。实际消费者未验收。
+
+Web/API 组复用于 Route、RouteGroup 和独立 Router 时保留默认条目与编辑顺序。独立装配仅递归解析本组引用，遇到循环或未注册名称拒绝装配；普通路由保留命名引用至应用装配。待验证嵌套组、循环、未引用的无效组与默认栈复用。
+
+对照 7837d40d8 的 http/middleware/pipeline.rs 和 http/mod.rs，新增 http::{Around, AroundLayer, AroundService, call_next} 及 MiddlewareGroup::apply_to_router。独立 Router 匹配前执行 Next 链，转发已解析输入和限制，拒绝未解析的独立别名。实际 HTTP 消费者与 Sanctum 组合未验收，本项保持开放。
+
+## CacheHeaders 时间与条件请求（开发中）
+
+对照 7837d40d8 的 crates/http/src/http/middleware/cache.rs 和 crates/core/src/clock.rs。迁移影响：max_age、s_maxage 参数从 Into<ExactDuration> 改为 Into<ZonedDateTimeArithmetic>，现有 ExactDuration、Duration、Span、SignedDuration 可直接传递；只实现旧转换的自定义类型须先显式转为 ExactDuration。普通与 Inertia 响应均应按进入中间件时的方法和 If-None-Match 判断，保留多行条件头。待实际 HTTP 验证日历跨度、负值、下游修改请求、304、显式 ETag 和 Inertia 延迟渲染。
+
+## 输入转换中间件（开发中）
+
+迁移影响：固定 7837d40d8 的 crates/http/src/http/middleware/input.rs 使用 TrimStrings::except(fields) 构造实例；Rust 不允许同名固有方法并存，原 trim.except(fields) 改为 trim.extend_exceptions(fields)。仓内消费者为 foundation/configuration/middleware.rs、request_route_limits.rs 和三语 middleware.md。保留 MiddlewareConfig::trim_strings 的累加行为、通配符及 skip_when。HTTP 裁剪限定为 Unicode 空白和 NUL，不再随通用 Str::trim 移除其他不可见字符。待验证默认密码例外、嵌套路径、数组、跳过回调和按需正文解析。
+
+## 请求来源主机与端口（开发中）
+
+对照 7837d40d8 的 crates/http/src/http/request.rs 中 is_valid_host 和 hosts_are_validated。Request::origin、host 与 TrustedProxies 共用 parse_authority，方括号内须为有效 IPv6，普通主机名限制 ASCII 字符，端口与 X-Forwarded-Port 共用一至五位十进制检查。保留本仓 u16 范围限制、转发端口非零及可信代理解析失败时拒绝请求的策略。尚未编译，待 HTTP 验证直连、可信及非可信代理、畸形主机和端口。
+
+## 工作流恢复链接（开发中）
+
+按固定上游 ResumeUrl::fmt 的表单编码规则追加令牌和恢复值，已有目标查询串不重编码。workflow_store.rs 增加自定义处理器的空格、加号和 & 原文及解码断言，待运行。
+
+OpenRust 额外约束：Resume<T> 保留 workflow_token、workflow_value 的签名覆盖，避免全局忽略配置改变令牌或恢复来源。普通签名请求不增加保留字段。workflow_store.rs 增加冲突配置、令牌和值变更、正文入口追加恢复值和普通追踪参数对照，未执行。
+
+固定 7837d40d8 的 crates/workflow/src/workflow/url.rs 使用 signed::sign_path 和 Request::validate_signature。默认与 respond 目标共用原生绝对地址签名，Resume<T> 在读取令牌和正文前严格验签。普通具名路由签名入口不变；旧链接的原点规范化、到期参数和忽略参数需要单独回归。workflow_store.rs 已补重复签名、重复过期参数被拒后原令牌仍能恢复的用例。未编译、未运行。
+
+对照 7837d40d8 routing/redirect.rs：无显式来源的重定向模板统一收拢路径开头的多个斜杠。原先依赖 //host 的路由须显式指定 https://host；绝对地址和路径内部斜杠不改。待路由缓存前后实测。
+
+按 7837d40d8 routing/url.rs 的 encode_path 及 routing/table.rs 的 fill，处理器通配符路径在格式化时保留空段与尾斜杠。按名入口保留既有格式化。handler_urls 已补普通及签名链接生成用例，未编译、未验收。
+
+对照 7837d40d8 crates/http/src/routing/signed.rs：处理器临时链接改接 Into<Moment>，保留 Expiration 的转换，外部仅实现 Into<Expiration> 的类型须显式转换或实现 Into<Moment>。先填路径再追加 expires，防止同名占位符消耗有效期。旧按名签名路径不变。未编译、未验收。
+
+迁移影响：按 7837d40d8 crates/http/src/routing/table.rs 的 fill 对齐处理器链接。未消费具名参数保留空值、重复键和顺序，空格编码为 +，字面加号为 %2B。处理器签名 URL 在编码后签名，旧按名入口不变。待实际 HTTP 验收。
+
+迁移影响：对齐 7837d40d8 crates/http/src/routing/url.rs 的引用转发。Rust 一致性规则不允许同时保留 &M: UrlRoutable 特化和 &T: RouteParam 通用转发。仅实现 UrlRoutable 的手写类型在处理器链接中改传 url::model(&value)，声明式模型由宏自动实现，按名 URL 入口不变。待实测。
+
 基准为 Laravel Rust Framework v0.1.3 `7837d40d8508957fd0e48a25d0087c851095fcc9`。沿用 LR-01 的 HTTP、Artisan 和共享路由表证据，按公开入口分批补齐。
 
 ## 路由文件与默认路由组

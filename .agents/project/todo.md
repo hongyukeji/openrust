@@ -1,5 +1,369 @@
 # 项目待办
 
+- [ ] LR-02：验收 make:middleware 生成物、手写按值实现与宏向辅助函数传递 Next、混合借用栈、会话及请求取消。
+
+- [ ] LR-02：实测按值中间件的同名类型、元组配置、Axum 拒绝响应、流式正文、嵌套会话归还与旧借用签名。
+
+- [ ] LR-02：覆盖 Web/API 组复用到 Route、RouteGroup 与 Axum 时的默认栈、嵌套名称、循环拒绝和无关组隔离。
+
+- [ ] LR-02：验证独立 Axum 中间件组、Around 层、未命中与短路、请求重放、正文限制、超时及未解析别名。
+
+- [ ] LR-02：集中运行 test_response_json_matches，覆盖空路径 first、each、对象空键和带点键名及未检查项的完整路径。
+
+- [ ] LR-02：通过 HTTP 响应覆盖 JSON 嵌套缺字段、额外字段、数组长度、相似比较重复项和片段搜索的失败路径。
+
+- [ ] LR-02：验证 Web 身份嵌套路径、登录注销后的数据库归属、acting_as 隔离、Fortify 设备识别、具名守卫并存及 TestResponse 会话断言。
+
+- [ ] LR-02：集中验证不同用户类型同 ID 限流隔离、同类型请求与会话共用计数、包装用户唯一性排除、访客拒绝和提供器失败。
+
+- [ ] LR-02：用带列别名的模型验证登录、表单错误、邮箱重置与验证、会话恢复和令牌写入，验证主键类型不一致的编译失败。
+
+- [ ] LR-02：验收模型提供器 Registry 定义、独立 finish 与真实应用发现、重复标记、类型不匹配、模型更新钩子、并发改邮箱、只更新令牌及连接配置。
+
+- [ ] LR-02：通过真实应用启动核对认证页面多处冲突、缺失 GET 及参数、扩展解析 Pages 与重置和验证链接。
+
+- [ ] LR-02：验收失效会话与其他账号 Cookie 并存、无效 Cookie 删除、同请求签发或删除后改密、改密时令牌已轮换、具名守卫隔离。
+
+- [ ] LR-02：集中验收签名格式、常规会话与 Sanctum 密钥轮换、记住登录、无效密钥、凭据版本撤销、跨密钥旧会话清理、重置令牌及访客跳转与普通 401 隔离。
+
+- [ ] LR-02：验证 Auth::of 匹配会话、无状态请求守卫与缺会话错误；用非单例原生提供器覆盖请求内复用、失败重试和跨请求隔离。
+
+- [ ] LR-02：集中验证纯原生用户的会话恢复、记住登录、测试身份、查无用户、旧密码写入冲突与 HTTP 错误传递；覆盖包装用户未验证邮箱拦截、重置令牌单次消费、复合 ID 和错误用户拒绝。
+
+- [ ] LR-02：验证 testing_request_identity 与 validation_database_exclusion 的模型主键、自定义提供器和不同类型请求身份。
+
+- [ ] LR-02：核对 RequestGuard 共享请求跨 await 和统一错误映射，运行 native_request_guard、native_user_provider 与 testing_request_identity。
+
+- [ ] LR-02：验证 Auth::of 请求隔离、路由与 Axum 提取、Request 门面借用与替换。
+
+- [ ] LR-02：集中验证 native_request_guard 中原生用户注入、替换、脱敏与请求隔离。
+
+- [ ] LR-02：集中验证 typed_auth_configuration、derived_authenticatable、native_request_guard、authorization、broadcasting 和 test_response_auth 的类型化与通用标识读取。
+
+- [ ] CM-00：验证配置替换后的取消确认、远端租约、送审与查单写回和清理回滚。
+
+- [ ] CM-00：三库验证查单中途替换任务后的事务回滚、迟到查单和签名回调诊断隔离。
+
+- [ ] WH-00：三库按实际 jobs 记录复算领取摘要，验证同载荷重复投递、跨队列及迟到失败隔离。
+
+- [ ] LR-02：验证 testing_request_builder 的来源设置顺序、跨协议地址及重定向回退。
+
+- [ ] LR-01：集中验证日志嵌套栈路径切换、独立通道与保留句柄、tracing 过滤刷新。
+
+- [ ] LR-01：集中验证 command_span 上下文恢复、嵌套命令隔离和常驻命令不建跨度。
+
+- [ ] LR-01：集中运行 console_artisan_signals 的断管消费者，核对退出码、独立 stderr 和主动处理。
+
+- [ ] LR-01：验证嵌套子命令多层 -v、跨层 -q 冲突、命令输入修改与分隔符后的参数。
+
+- [ ] LR-01/04：在 Unix 子进程验证并发订阅、取消、最后订阅结束后的默认行为，以及 Worker 和 Horizon 关停。
+
+- [ ] LR-01：验收 trap 数组与切片、重复编号、不可捕获信号、嵌套作用域和进程发信号。
+
+- [ ] LR-01：集中验证脚本信号、关停句柄、Unix SIGTERM 与 Windows Ctrl+C。
+
+- [ ] LR-01：集中验证 prelude:progress、终端动画、静默、取消及异步失败传播。
+
+- [ ] LR-01：验证固定列表格、多行中文、终端换行、静默模式、错误列数编译失败及旧动态表格消费者。
+
+- [ ] LR-01：验证普通行与标记行、单次错误交付、断管后的独立 stderr 和旧 line_with 消费者。
+
+- [ ] LR-01：验收 Artisan 标记嵌套、转义、控制字符、静默输出、终端颜色降级和断管错误传播。
+
+- [ ] LR-01：验证 Console 状态消息分流、多行标记、NO_COLOR、静默模式及旧样式调用。
+
+- [ ] LR-01：验证参数错误退出码、命令结束事件、静默帮助和跨命令位置选项冲突，核对存量断言。
+
+- [ ] LR-01：验证 Console 捕获、终端和重定向输入，检查 -v 至 -vvv 诊断流及跨命令位置的参数累加。
+
+- [ ] LR-01：验证 PromptError 各分支、真实终端取消、密码校验脱敏及 Artisan 退出码。
+
+- [ ] LR-01：验证 -q、-qn、--no-interaction 的问题记录、默认值和脚本剩余应答。
+
+- [ ] LR-01：验证文本、密码、确认的默认值、隐藏输入、必填与自定义校验，覆盖终端、非交互和命令测试脚本。
+
+- [ ] LR-01：验证类型化单选、多选、筛选、非交互默认值、验证失败、AI 连接选择与旧 JSON 入口。
+
+- [ ] LR-01：验证 Artisan 命令发现、退出码边界、标准流诊断与网关命令断言。
+
+- [ ] LR-04：验证 Redis 自定义连接器嵌套解析、跨线程循环、失败后重试和替换配置时旧结果隔离。
+
+- [ ] LR-04：验证 Redis 类型化连接名与骨架保留字段隔离、空白 URL 和集群节点错误按名称返回。
+
+- [ ] LR-04：验证 Redis 命令、管道、重试和错误码日志的条数及脱敏，复测 OpenTelemetry 开关。
+
+- [ ] LR-04：验证单机 Redis 空闲探活、READONLY 换主、断线读恢复、超时及写入回执丢失不重放，覆盖管道和事务。
+
+- [ ] LR-04：回归 RedisManager 类型化解析、连接替换、清除与移除，覆盖缓存、队列、Horizon 和集群消费者。
+
+- [ ] LR-04：验证 HTTP 客户端缓冲、流、文件、Fake 快照和原始头值，回归邮件、AI、网关、Scout、Telescope、OIDC 和 Socialite。
+
+- [ ] LR-04：验证 native_invalid_requests_preserve_first_cause_and_classify_stray_requests 及旧构造器错误分支。
+
+- [ ] LR-04：运行 native_connection_errors_keep_only_the_safe_address_and_timeout_flag，核对流式中断、Webhook 与搜索重试。
+
+- [ ] LR-04：运行 native_status_error_limits_the_preview_and_preserves_the_response，验证状态错误迁移及受影响扩展。
+
+- [ ] LR-04：运行 native_decode_errors_keep_status_and_source_without_exposing_secrets，核对翻译扩展和观测错误分类。
+
+- [ ] LR-04：验证模拟回调接收完整请求、录制副本脱敏及放行的真实流可独立消费。
+
+- [ ] LR-04：验证 native_fake_restores_outer_sequence_and_records_uploads、显式放行、跨应用隔离和扩展中间件类型迁移。
+
+- [ ] LR-04：验证 Client 应用替换、钩子次数、克隆连接复用、请求配置隔离及供应商禁止重定向。
+
+- [ ] LR-04：实测 native_upload_replays_files_and_reuses_the_configured_transport，补完全模拟请求和重定向策略覆盖。
+
+- [ ] LR-04：继续核对原生 HTTP 文件重放、multipart 和传输配置；验收 PendingRequest 与 RequestBuilder 的扩展消费路径。
+
+- [ ] LR-04：验证 HTTP 最终地址在重定向、模拟、错误和事件脱敏路径中的行为。
+
+- [ ] LR-04：实测流式 HTTP 客户端的 SSE 分块、断流、空闲超时及累计字节限制。
+
+- [ ] LR-04：验证 HTTP 总时限、Retry-After 日期和秒数、指数退避及模拟与真实网络行为。
+
+- [ ] LR-04：验证未跟随的重定向、HTTP 拒绝分类及 Slack Worker 重试，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
+
+- [ ] LR-04：验证 Placement 路由优先级及邮件、短信、通知提交和回滚行为，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
+
+- [ ] LR-04：核对 queue:work 文本和 JSON 的主动释放、异常重试和取消批次跳过状态，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
+
+- [ ] LR-04：验证损坏载荷不重试、临时查询错误可重试、必需模型缺失时链回调仅执行一次（同步、普通及隔离 Worker）。
+
+- [ ] LR-04：验证冻结时钟下的队列延迟、限流与锁冲突释放，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
+
+- [ ] LR-04：实测冻结时钟下的派发、Worker 重试、限流和回拨，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
+
+- [ ] LR-04：核验 RunsJobs 记录与 Worker 实际派发隔离，覆盖释放、失败和成功，见 [队列账本](audits/06-04/lr-04-queue-dispatch.md)。
+
+- [ ] LR-02：实测下载重复参数回退、失败诊断和 PHP 断言隔离，见 [HTTP 测试账本](audits/00-02/lr-02-http-testing.md)。
+
+- [ ] LR-03：实测 model::Unique 的跨入口共享历史、重置、耗尽和用户工厂生成，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测 Faker::seed 的应用隔离、实例 reseed 与默认种子优先级，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证 Faker 唯一文本编号、共享历史和有限重试，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测 Faker 默认文本、唯一值、种子重放和命名格式，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：三库实测声明式 Model::upsert 异形行默认值、跨段回滚，模型查询 upsert_values 时间戳优先级、唯一 ID 和原 upsert 关系转发，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证自定义 IntoRows 的插入、冲突更新、空批次和旧 Record 调用推断，核对模型时间戳，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验收带别名及前缀的插入、冲突更新和聚合表达式；核定 truncate 的别名限制，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：三库实测 insert_using 来源绑定及目标列限制、事务内复用 upsert、跨库与模型查询，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测 update_or_insert 在读写分离、空赋值、多行匹配与事务中的行为，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测插入主键、事务回滚、三库命名列及聊天 HTTP 写入，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测三库 IntoRows 插入、冲突忽略、列重排及旧 Record 消费者，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测借用写入、列运算、JSON 路径顺序与事务回滚后延迟删除拒绝，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测 Eloquent 类型化聚合及模型去重计数、空集、作用域、MySQL 重名列，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测联合查询聚合跨分支别名、联结重名、排序与分页，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测类型化聚合、分页别名、事务与三库数值解码，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测事务内分块、分页、类型化读取会话与失效边界，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证存在性检查后复用查询、排序参数保留、事务可见性及模型作用域，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测手动事务异步作用域、回滚丢弃、关闭后拒绝登记及迁移、队列与事件消费者，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证 Connection::transaction、transaction_boxed、SQLite schema:dump 和活动日志消费者，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验收开启事务并发失败、异驱动错误隔离、保存点重试边界和提交后错误，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测 SQL 字面量的三库往返、输入拒绝与 Schema 二进制默认值，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测连接 close、disconnect、管理器 shutdown 的边界及配置快照和写库版本，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证普通游标首次响应前后失败、事务中途失败和 PostgreSQL 跨批取行错误定位，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验收类型化诊断、执行失败与绑定隐藏，包括 SQL Server 的连接和事务。见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证事务控制语句的 QueryInfo 通知、两级查询监听、事务前置钩子和事件消费者，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测终端命令、HTTP 与伴随服务退出顺序、无数据库解析及借出连接超时，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测具名连接作用域、播种、并行测试库和 Fortify、Passport 消费者，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测 purge 对在途事务、旧句柄、读写路由及连接池释放的影响，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测连接配置副本、各驱动设置往返与迁移器读取，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测数据库管理器关闭、取消等待、旧连接归还及驱动组合，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测连接注册表并发替换、跨驱动事务、角色缓存和测试库隔离，继续实现 shutdown，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：继续处理运行时连接配置替换、移除和 shutdown，验证按需连接隔离与旧句柄，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证 boolean 直接百分比、可选参数和共享唯一值历史，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证 UUID 版本、文件名、应用时间及种子重放，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证模型工厂显式设种、缓存命中时默认种子与去重历史，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证唯一整数跨类型去重、范围耗尽、定长编码与重置，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测 Faker 数值范围、种子重放和 HTTP 消费，继续核对唯一值生成，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测多方言非阻塞锁、双事务竞争及联合结果拒绝加锁，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：核定 to_sql 返回类型迁移，实测 SQL 预览、绑定顺序及多对多约束匹配，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测动态排序、模型可空列及非法方向 HTTP 400，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测模块级联合查询去重、模型作用域、空输入延迟报错，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测模块级异步事务、方言、具名连接、并发重试与提交回调，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：三库实测借用保存点、父层回滚和丢弃后继续查询，补验默认连接、回调和开始钩子拒绝路径，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测精确小数聚合转整数、派生类型解码与拒绝路径，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证显式、包装、集合和派生 JSON 参数的 Debug 脱敏及类型化查询错误来源，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测 JSON 编码失败时模型整数列表、字符串主键与调试输出，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测显式 JSON 参数、无效键写入失败及事务后续可用性，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证 PostgreSQL 双驱动无限日期、时间戳、24 点、合法微秒及 NULL，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测 MySQL 和 MariaDB 全零日期、午夜、负时长、跨天时长及微秒，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测 SQLite 双驱动 Jiff 负秒、儒略日、偏移跨日及无效日期，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证 SQLite 原生与 SQLx 时间戳跨日、精度截断和类型化读回，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：验证 PostgreSQL 原生与 SQLx 向量 OID、NULL、缓存开关、游标及搜索路径切换，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-03：实测 MariaDB 原生及 SQLx 向量绑定、空值、非有限分量与 SQLite、MySQL 拒绝路径，见 [查询账本](audits/02-04/README.md)。
+
+- [ ] LR-04：独立自定义驱动验证枚举分页、取消、错误传播、递归与默认回退，见 [存储账本](audits/06-04/lr-04-storage.md)。
+
+- [ ] LR-04：验证签名上传下载保留字面量 %2F、百分号、井号及平台支持的问号，覆盖 mount 和 serve，见 [存储账本](audits/06-04/lr-04-storage.md)。
+
+- [ ] LR-04：实测自定义盘长短流、回填失败、跨盘移动保留源文件及 HTTP Range 短流，见 [存储账本](audits/06-04/lr-04-storage.md)。
+
+- [ ] LR-02：实测原生下载、文件和存储响应的 ASCII 与 UTF-8 文件名、控制字符及显式头覆盖，见 [HTTP 账本](audits/00-02/lr-02-http-testing.md)。
+
+- [ ] CM-00：三库真实 Worker 核对签名回调确认与查单写回竞争、二次延期、取消及重号，见 [内容审核账本](audits/content-moderation/README.md)。
+
+- [ ] CM-00 / WH-00：三库验证 Hive 登记后到写入前过期、重试刚好到期及有效提示提前查单，见 [内容审核账本](audits/content-moderation/README.md)。
+
+- [ ] WH-00：三库 Worker 验证未登记和核对异常期间过期、任务替换及迟到失败，见 [接收账本](audits/webhooks/receiver.md)。
+
+- [ ] LR-04：实测恢复令牌换主竞争、排序规则冲突及等待编号 0，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
+
+- [ ] LR-04：实测 Manager 独立构造、Artisan 与 HTTP 共享存储、并发首次解析及失败重试，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
+
+- [ ] LR-04：实测工作流同秒租约竞争、续租与恢复、零租期和溢出，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
+
+- [ ] LR-04：实测工作流驱动缺失、混合大小写覆盖、并发解析与运行时参数隔离，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
+
+- [ ] LR-04：实测工作流顶层数据库存储、签名恢复路由、冻结时钟及公开与隐藏上下文恢复，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
+
+- [ ] LR-04：核对恢复扫描后改期、重试任务晚到、通知与过期租约即时恢复，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
+
+- [ ] LR-04：实测三库同秒改期相差 1 纳秒的领取与恢复边界、步骤重放及表结构，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
+
+- [ ] LR-04：三库及内存实测旧定时任务晚到、改期竞争与新排期领取，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
+
+- [ ] LR-04：实测延迟启动和睡眠的提前投递、改期、取消及到期后推进，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
+
+- [ ] LR-04：实测工作流已记录失败时的 Worker 输出、失败表、报告次数、链与批次及存储异常重试，见 [工作流账本](audits/06-04/lr-04-workflows.md)。
+
+- [ ] LR-04：实测 TooManyAttempts 的普通及隔离释放时间、异常次数、retry_for 期限和显式失败回调，见 [派发账本](audits/06-04/lr-04-queue-dispatch.md)。
+
+- [ ] LR-04：核对异常重试告警、最终失败报告次数、主动释放及 Artisan JSON 和 New Relic 分类，见 [派发账本](audits/06-04/lr-04-queue-dispatch.md)。
+
+- [ ] LR-04：核对普通及隔离 Worker 跳过被替代任务、模型缺失的两种策略、链后继与观测状态，见 [派发账本](audits/06-04/lr-04-queue-dispatch.md)。
+
+- [ ] LR-04：实测显式删除的 Worker 结果、Artisan JSON、New Relic、任务链、批次与延迟回调，见 [派发账本](audits/06-04/lr-04-queue-dispatch.md)。
+
+- [ ] LR-04：实测隔离进程及失败回调的队列记录 ID 一致性和同步任务空值，见 [派发账本](audits/06-04/lr-04-queue-dispatch.md)。
+
+- [ ] WH-00：三库核对重复投递失败、失去租约的旧尝试、持有者超时和恢复收尾，见 [接收账本](audits/webhooks/receiver.md)。
+
+- [ ] WH-00：三库实测提示在登记核对期间过期、终态并发保护和正常查单，见 [接收账本](audits/webhooks/receiver.md)。
+
+- [ ] LR-02：实测 InputValue::get、at、array、object 字面键、嵌套上传、精确数字及提交快照，见 [验证账本](audits/00-02/lr-02-validation.md)。
+
+- [ ] LR-02：实测直接声明与别名集合中非法键和越界值并存、可空成员、大映射尾部错误及自定义键回退，见 [验证账本](audits/00-02/lr-02-validation.md)。
+
+- [ ] LR-02：实测 JSON 与表单多个非法映射键、嵌套路径、选择性验证和诊断预算，见 [验证账本](audits/00-02/lr-02-validation.md)。
+
+- [ ] LR-02：通过真实请求核对整数映射键、布尔别名冲突、时间键投影及错误路径，见 [验证账本](audits/00-02/lr-02-validation.md)。
+
+- [ ] LR-02：实测候选规则跨时区等值、浮点溢出、包装 JSON 与枚举回退，见 [验证账本](audits/00-02/lr-02-validation.md)。
+
+- [ ] LR-02：实测乱序稀疏列表的嵌套错误路径与诊断预算，见 [验证账本](audits/00-02/lr-02-validation.md)。
+
+- [ ] LR-02：HTTP 验证多错误袋顺序、显式表单免读正文、408/413 无部分闪存，见 [验证账本](audits/00-02/lr-02-validation.md)。
+
+- [ ] WH-00：三库验证提示查询脱敏、范围隔离、宽限与收尾前后状态，见 [接收账本](audits/webhooks/receiver.md)。
+
+- [ ] WH-00：验证过期提示恢复命令的范围、宽限、幂等及并发清理，见 [接收账本](audits/webhooks/receiver.md)。
+
+- [ ] CM-00：验证 Hive 提示与查单写回并发、重号和过期拒绝、失败退避不变，见 [内容审核账本](audits/content-moderation/README.md)。
+
+- [ ] Webhook：实测快照克隆、原始字节验签、multipart 附件回放、408/413 和内容审核回调，见 [接收账本](audits/webhooks/receiver.md)。
+
+- [ ] LR-02/05：HTTP 验证广播授权 200 字节连接 ID 边界、400/403/408、回调顺序及会话闪存，见 [06-04](audits/06-04/README.md)。
+
+- [ ] LR-04/05：实测 Reverb 100/101 频道、分批签名、重定向拒绝与队列重试，见 [06-04](audits/06-04/README.md)。
+
+- [ ] LR-04/05：验收类型化广播配置、Reverb 端点与超时、代理路径、私有及在线频道授权签名，见 [06-04](audits/06-04/README.md)。
+
+- [ ] LR-01/04：实测 Inertia 派生事件频道、别名、失败传播及 Reverb 局部刷新，见 [06-04](audits/06-04/README.md)。
+
+- [ ] LR-04：验收进程 run/start 大输出、quietly 回调、超时部分结果和工厂重复读取，见 [06-04](audits/06-04/lr-04-workflows.md)。
+
+- [ ] LR-04：实测原生进程退出后继承管道、后台任务存活、取消与超时清理、输出回调和流，见 [06-04](audits/06-04/lr-04-workflows.md)。
+
+- [ ] LR-04：实测调度完整命令及别名、缩写拒绝、自定义 schedule: 命令与不同秒级频率锁隔离，见 [06-05](audits/06-05/README.md)。
+
+- [ ] LR-04：实测调度类型化事件顺序、锁异常、监听器失败隔离和后台完成路径，见 [06-05](audits/06-05/README.md)。
+
+- [ ] LR-04：通过 Artisan 核对任务组环境继承、双运行器选举与旧入口共锁，见 [06-05](audits/06-05/README.md)。
+
+- [ ] LR-03：实测混合搜索排名窗口、SQL 次数、空页和自定义分页参数，见 [02-04](audits/02-04/README.md)。
+
+- [ ] LR-05：验证 Socialite 提供商借用列表的三库 IN 查询及空列表，见 [02-04](audits/02-04/README.md)。
+
+- [ ] LR-05：验收 Pennant 并发首次解析时损坏 JSON、类型变更、有效值优先及旧门面错误，见 [02-04](audits/02-04/README.md)。
+
+- [ ] LR-05：验证未订阅连接、多频道去重、最后退订、Redis 确认时机和成员查询错误体，见 [06-04](audits/06-04/README.md)。
+
+- [ ] LR-05：实测 Reverb 发布接口 400、422、批量错误索引和失败时零投递，见 [06-04](audits/06-04/README.md)。
+
+- [ ] LR-05：实测签名时效边界、成员多连接断开、跨应用隔离和 Redis 两节点清理，见 [06-04](audits/06-04/README.md)。
+
+- [ ] LR-05：实测 Reverb 二进制与文本混合限流、握手重发、控制帧心跳及 4201 断开清理，见 [06-04](audits/06-04/README.md)。
+
+- [ ] LR-05：验收 Reverb 来源匹配、重复订阅与退订、Redis 在线频道、限流窗口和终止选项，见 [06-04](audits/06-04/README.md)。
+
+- [ ] LR-05：验收 Reverb 直接 TLS 两种启动模式、独立与合并 PEM、错误密钥、慢握手、HTTPS 发布与 WSS 订阅、配置发布和默认关闭组合，见 [06-04](audits/06-04/README.md)。
+
+- [ ] LR-04：验证广播任务注册、匿名和类型化任务显示名、重试退避及 Reverb 拒绝响应，见 [06-04](audits/06-04/README.md)。
+
+- [ ] LR-04：验收事件监听器失败后捕获并提交、广播顺序、嵌套事务回滚及队列监听器，见 [06-04](audits/06-04/README.md)。
+
+- [ ] LR-04：验证读穿盘回填失败报告、暂存清理、范围请求及元数据和流大小限制，见 [03-01](audits/03-01/README.md)。
+
+- [ ] LR-04：验收跨应用同名挂载、旧磁盘句柄、并发解析、延迟等待及实际签名上传下载，见 [03-01](audits/03-01/README.md)。
+
+- [ ] LR-04：集中验收独立存储管理器、读穿盘复制与移动的目标保护和故障路径，见 [03-01](audits/03-01/README.md)。
+
+LR-04：验证通知队列任务显示名、事务内目标与加密错误、短信退避和 Worker 失败记录，见 06-06。
+
+LR-04：集中验收类型化邮件记录、嵌套守卫、事务提交与回滚、队列配置错误和延迟附件，见 06-06。
+
 集中列出已发现的未完成事项及条件性后续；已完成范围和验收边界见[当前交接](current.md)及对应主题记录。本页不是全框架审计已经结束的声明，接手时仍须按最新源码和逐项账本核对。
 
 已完成事项及详细验收入口见[待办归档](audits/completed-todo.md)，原计划见[开发计划归档](plans/archive/README.md)。
@@ -7,6 +371,46 @@
 2026-12-02 起，接续任务优先按 Laravel Rust 核对应用骨架、框架接口和可观察行为，并以 Laravel PHP 补充 Rust 上游未覆盖或未定义的部分。历史验收以各批次记录当时的来源为准。 [上游参考](conventions.md#上游参考)
 
 ## Laravel Rust 对齐开发与接续
+
+- [ ] LR-04：通过真实 HTTP 路由验收 mail::render 的语言、HTML、纯文本、空正文、无收件人、无效字段和不触发传输；回归发送拒绝缺失收件人。
+- [ ] LR-04：验证手写 Mailable 仅 build、单次构建、派生宏主题与视图、地址集合、附件、HTTP 预览、断言及原分段生成模板。
+- [ ] LR-04：实际运行 make:notification 两种模板，编译生成代码，覆盖 User 邮箱为空、即时发送、入队、旧门面及已发布模板覆盖。
+- [ ] LR-04：实测类型化通知替身嵌套、跨应用隔离、独立通知宏、邮件短信与 Slack 多接收人、重复渠道、整批地址校验、无效队列、延迟和回滚。
+- [ ] LR-04：接续类型化通知派发入口，验收独立渠道宏、加密队列、Slack 路由转换、凭据脱敏、工作区令牌覆盖和缺失路由跳过。
+- [ ] LR-04：验收 Slack 类型化按钮、菜单、Markdown 转义、签名和时间窗口、非法表单、动作解码、依赖注入、加密队列与交互回复。
+- [ ] LR-04：验证 Slack OAuth 安装链接编码、回调 state、表单、令牌脱敏、拒绝与缺字段；实际安装需授权工作区。
+- [ ] LR-04：验证 Slack 配置加载、调试脱敏、无效配置及 Bot/Webhook 超时。
+- [ ] LR-04：通过 Worker 验证 Slack Bot 和 Webhook 的临时错误、永久拒绝、脱敏、令牌优先级及显式重试覆盖。
+- [ ] LR-04：真实 Worker 验证邮件和通知邮件的永久拒绝、408/409/429、5xx、附件超限、失败记录及通知重试配置覆盖。
+- [ ] LR-04：交错声明 URL、内嵌图和同名文件，核对预览、解密、Worker、自定义传输、Resend 数组和 MIME 分组内顺序。
+- [ ] LR-04：验证统一附件入口、预览、解密、重复内容 ID、路径内嵌、Resend URL 内嵌、自定义传输的混合附件顺序及旧门面。
+- [ ] LR-04：验证无收件人预览 MIME 的头、附件、空正文及发送拒绝；回归密送和多 Reply-To。
+- [ ] LR-04：核对 Resend 附件 path 与 content 互斥、切换 SMTP 后的完整 MIME、重试 Message-ID、显式 ID 和自定义传输。
+- [ ] LR-04：迁移附件 HTTP 夹具，验证 HTTPS、凭据、重定向、上传、相对路径、混合来源及 25 MiB 边界；核对 Resend 远端下载。
+- [ ] LR-04：验证邮件与通知邮件真实入队、密文篡改、密钥轮换、事务回滚、模板变化、附件读取和重试 ID。
+- [ ] LR-04：验收 SentMessage 与 DeliveredMessage 的返回契约、邮件头、无 ID 回执及 Telescope 观测。
+
+- [ ] LR-04：验证 Email 国际化地址匹配、Worker 重试幂等键稳定、独立投递 ID 隔离及供应商回执读取。
+
+- [ ] LR-04：验收标签、传输选项排队回放、Resend 模板冲突和故障切换、SES 标签、Message::view 请求隔离、纯文本生成、显式覆盖、Email 传输迁移及附件。
+
+- [ ] LR-04：后台邮件验收覆盖模板失败、无收件人、事务回滚、替身、异步附件错误及关停等待。
+
+- [ ] LR-04：验收邮件按值发送、未等待、事件取消、排队提交与回滚、批量收件人、认证用户、显式邮件器优先级、Worker 回放及密送隔离。
+
+- [ ] LR-04：验证 Mail 整体配置、默认发件人、Jinja mail_logo、队列路由及 MIME/API 国际化地址一致性。
+
+- [ ] LR-04：验证邮件工厂借用参数、JSON 配置、内置驱动替换、Resend 超时、SES v2、并发失败与 Worker 初始化，见 [邮件器迁移](audits/06-06/README.md#lr-04-类型化邮件器工厂)。
+
+- [ ] LR-01/04：验证驱动工厂与异步服务的直接及并发循环、同轮成功与失败共享、重试、全部等待者取消及运行时终止后的恢复。
+
+- [ ] LR-04：验证同驱动多连接的参数隔离、内置连接替换、类型错误、缓存重载和独立 Worker 重建，见 [类型化队列连接迁移](audits/06-04/lr-04-queue-dispatch.md#类型化队列连接迁移)。
+
+- [ ] LR-04：验收工作流自定义存储的进程参数、JSON 缓存、独立 Worker 及具名实例隔离，见 [存储参数迁移](audits/06-04/lr-04-workflows.md#自定义存储参数迁移)。
+
+- [ ] LR-03：完整 Search 注册覆盖、初始化后拒绝替换、驱动工厂的原类型借用、类型错误、应用隔离与 JSON 配置缓存迁移待实际消费者验证，见 [迁移记录](audits/02-04/README.md#lr-03-搜索驱动参数迁移)。
+
+- [ ] LR-03/04：集中验收通用任务及搜索同步在无效 UUID、等价 UUID 表示、有效替代、缓存故障与派发回滚时的 Worker 行为。
 
 v0.3.0 差异优先。CSRF 403、默认后备路由、API JSON 404／405、正文读取超时、会话 ID 轮换、同源回跳和密码重置邮箱查找已通过 WSL2 定向验收，最终平台纳入 REL-V01。按 HTTP 方法匹配路径已通过 WSL2 定向验收。JSON 输入中间件已通过 WSL2 定向验收。可信代理通配配置已通过 WSL2 定向验收。HTTP 连接空闲超时已通过 WSL2 定向验收。根应用模块级迁移声明已通过三库 Artisan 及增量编译验收。Webhook 服务端和内容审核的模块级迁移已通过三库 Artisan、源码发布及重新编译覆盖验收。数据库默认读写路由和模型创查已通过 WSL2 定向验收，提交 `41ba0be05` 已推送至 `origin/master`。分页链接和模型别名游标已通过三库定向验收，提交 `1f4ec6630` 已推送至 `origin/master`。统一 `Query`、`QueryResult` 和 `ResultSet` 已通过三库定向验收，提交 `248cd6bfb` 已推送至 `origin/master`。统一数据库行已通过三库定向验收，提交 `00e65f572` 已推送至 `origin/master`。SQLite 连接配置已通过 WSL2 定向验收，提交 `6de0d8fb1` 已推送至 `origin/master`。PostgreSQL 迁移清理已通过真实 Artisan 定向验收，提交 `f8fe37aea` 已推送至 `origin/master`。SQLite 定点小数读取已通过三库定向验收，提交 `8a95d48ba` 已推送至 `origin/master`。PostgreSQL 原生枚举已通过实际查询、独立 Artisan 及三库回归，托管 SQL 的普通字符串和原生域待驱动迁移复核。PostgreSQL 无名预备语句已通过真实 PgBouncer、TLS、查询构建器和独立 Artisan 验收。数据库队列的复合索引与 PostgreSQL 单语句领取已通过三库 HTTP、迁移及独立 Artisan 验收。接续原生连接契约和驱动迁移。数据库已登记公开接口和消费者，继续推进统一执行类型及驱动，并复核 Webhook 验收夹具的模型批量清理独立连接约束，随后核对队列、工作流和模板。LR-06 补入 Upgrading。 [逐提交账本](audits/laravel-rust-v030-delta.md) · [数据库接口迁移影响](audits/laravel-rust-v030-delta.md#数据库接口迁移影响)
 
@@ -57,6 +461,61 @@ LR-01 的 `Application::providers().names()` 和 Builder 闭包注册已通过�
 - [ ] **Prelude**。原生 `data!`、`View::with_data` 已通过 HTTP 及三语验收，ModelList 和 Job 导入专项通过 SQLite 与同步任务验收。任意 Serialize 的整组视图数据、data 宏混合输入及渲染期错误通过 HTTP，固定上游双参数视图函数已迁移并通过框架消费者。DatabaseRules 导入及构造器迁移已通过 HTTP，其他剩余契约继续核对。Unique::ignore 单参数及数据库规则公开类型已通过 HTTP 验收。数据库验证 filter 接收 IntoCondition，已通过 HTTP。 [Prelude 验收](audits/00-02/lr-01-macos-skeleton.md#lr-01-prelude-原生视图数据) [验证验收](audits/00-02/lr-02-validation.md#类型化模型列的数据库规则)
 
 ### 2. LR-02 HTTP、认证、验证与测试
+
+- [ ] Throttle 与连续限流：验证应用时钟、长周期额度、并发冲突、多周期回退、访客与用户分桶及响应头。[缓存账本](audits/06-04/lr-04-cache-native.md)
+
+- [ ] CacheHeaders：验证日历跨度、负时长、条件请求快照、普通及 Inertia 响应 304。[路由账本](audits/00-02/lr-02-routing.md)
+
+- [ ] 输入转换：验证 TrimStrings::except、追加例外、Unicode 空白与 NUL、默认密码字段和按需解析。[路由账本](audits/00-02/lr-02-routing.md)
+
+- [ ] 请求来源：验证 IPv6、主机字符、端口边界和可信代理处理。[路由账本](audits/00-02/lr-02-routing.md)
+
+- [ ] 认证请求提取：验证守卫、邮箱验证、密码重置的 AxumParts 入口及请求隔离。[认证账本](audits/00-02/lr-02-authentication.md)
+- [ ] 类型化密码重置：分别验证骨架 Eloquent 和自定义提供器下 Passwords<U> 路由注入、并发单次消费、回读哈希、旧指纹回收、新登录与多守卫保留和 ResetPasswordEmail 实际投递。[认证账本](audits/00-02/lr-02-authentication.md)
+
+- [ ] auth::user_id：待验证混合守卫、动态主键列、访客和三库唯一性排除。[认证账本](audits/00-02/lr-02-authentication.md)
+
+- [ ] 类型化邮箱验证：待验证 auth::id_string 的序列化、重复签名拒绝且无写入、签名链接及刷新后身份一致性。[认证账本](audits/00-02/lr-02-authentication.md)
+
+- [ ] 工作流恢复链接：待 HTTP 验证默认和自定义入口、表单编码、原点规范化、全局忽略配置冲突、重复参数及失败后令牌可用性。[路由账本](audits/00-02/lr-02-routing.md)
+
+- [ ] 处理器签名重定向：待验证签名重复、到期时钟及相对地址。[测试响应账本](audits/00-02/lr-02-http-testing.md)
+
+- [ ] Webhook 提示任务：待验证 Worker 终态失败、超时及重复失败回调的状态保护。[接收账本](audits/webhooks/receiver.md)
+
+- [ ] Hive 提示结果：待三库验证排队后过期、重复关联、默认处理器和失败状态。[接收账本](audits/webhooks/receiver.md)
+
+- [ ] 内容审核查单与通知并发：待三库 Worker 验证 --during-query 提前一次调度及重复通知隔离、有无 Retry-After 两种退避和取消。[审核账本](audits/content-moderation/README.md)
+
+- [ ] Webhook 共享请求快照：待比对默认与自定义 HTTP 入口的原文、请求目标、414／431 无副作用和读取失败路径。[接收账本](audits/webhooks/receiver.md)
+
+- [ ] 嵌套原始 JSON：待验证对象与数组顺序、成员类型及混合字段比较。[开发记录](audits/00-02/lr-02-validation.md)
+
+- [ ] 跨字段比较：待验证金额与数字、普通文本、集合顺序及嵌套别名。[开发记录](audits/00-02/lr-02-validation.md)
+
+- [ ] 类型化 confirmed 和 distinct：待验证金额精度与嵌套集合顺序、密码隐藏。[开发记录](audits/00-02/lr-02-validation.md)
+
+- [ ] 集合成员比较：待验证严格字符串、原始 JSON、等值金额和自定义类型回退。[开发记录](audits/00-02/lr-02-validation.md)
+
+- [ ] Decimal 条件与候选值比较：待验证 JSON 和表单输入及普通字符串对照。[开发记录](audits/00-02/lr-02-validation.md)
+
+- [ ] 嵌套时间值和类型化条件比较：实现已写入，待集中验证 HTTP 正反路径。见[开发记录](audits/00-02/lr-02-validation.md)。
+
+- [ ] 验证嵌套映射的 UUID、ULID、IP 等键的规范化、碰撞和原始错误路径，以及 NonZero 整数列表和映射值。 [开发记录](audits/00-02/lr-02-validation.md)
+
+- [ ] 验证外层 Vec 和内层 IndexSet 的稀疏下标、重复成员投影与错误位置。 [开发记录](audits/00-02/lr-02-validation.md)
+
+- [ ] 验证集合嵌套数组及映射的大小写转换、去重成员查找、原始映射键和稀疏表单错误下标。 [开发记录](audits/00-02/lr-02-validation.md)
+
+- [ ] 路由缓存前后验证重定向模板中的静态双斜杠、省略可选段、通配符和完整绝对地址。 [开发记录](audits/00-02/lr-02-routing.md)
+
+- [ ] 处理器通配符 URL 覆盖连续斜杠、尾斜杠、普通和签名链接及按名路由回归。 [开发记录](audits/00-02/lr-02-routing.md)
+
+- [ ] 实测临时签名链接的 Moment、同名 expires 占位符、重复过期参数和到期拒绝。 [开发记录](audits/00-02/lr-02-routing.md)
+
+- [ ] 验证处理器查询参数的空值、重复键、空格及加号编码，实际请求覆盖签名校验与篡改拒绝。 [开发记录](audits/00-02/lr-02-routing.md)
+
+- [ ] 验证处理器 URL 的自定义标量多层引用、可选参数、声明式模型引用和手写模型字段选择，覆盖签名链接及重定向。 [开发记录](audits/00-02/lr-02-routing.md)
 
 - [ ] 跨请求写后读取已接入默认数据库连接与会话，待集中验收。 [开发记录](audits/00-02/lr-02-http-testing.md#跨请求写后读取)
 
@@ -299,6 +758,8 @@ URL 域名空标签已通过真实 HTTP、经典规则及字符串助手回归�
 
 ### 3. LR-03 数据库、模型、Redis 与搜索
 
+- [ ] 搜索同步：验证长窗口任务替换、配置缩短和派发失败后恢复原去重记录。[搜索账本](audits/02-04/README.md#lr-03-搜索同步去重保留期)
+
 - [ ] Redis 模块级 ttl 已迁移到枚举，集中验收三种返回值、快捷命令、脚本缓存、类型化连接、事务、阻塞传输与订阅重连。 [开发记录](audits/02-04/README.md#lr-03-redis-命名连接)
 
 - [ ] 类型化搜索配置已接入骨架，待集中验收配置缓存、亚秒派发、最长等待、重复导入和事务回滚。 [开发记录](audits/02-04/README.md#lr-03-类型化搜索配置)
@@ -340,6 +801,14 @@ PostgreSQL ULID 列定义、绑定查询的主键与唯一索引计划，以及 
 
 ### 4. LR-04 核心服务与运行生命周期
 
+- [ ] 类型化 flexible：验证 memory、独立字符串驱动、array、三库和单机 Redis 原子刷新、memo 双键失效、并发改写、删除、过期、重建、事务回滚和回调失败。[缓存账本](audits/06-04/lr-04-cache-native.md)
+
+- [ ] 字符串缓存：验证无效 JSON 不切换后端，覆盖批量读取、pull 和 remember 重建。[缓存账本](audits/06-04/lr-04-cache-native.md)
+
+- [ ] 故障转移：验证成员运行期替换前后的读写、锁归属、重建链及循环保护。[缓存账本](audits/06-04/lr-04-cache-native.md)
+
+- [ ] 类型化缓存：验证具名 memo 句柄跨作用域隔离、写入失效和锁克隆的所有权、续租与释放。[缓存账本](audits/06-04/lr-04-cache-native.md)
+
 - [ ] 待实测客户端 DNS／TLS 与延迟解码、邮件短信拒绝和故障转移、三库 SQL 脱敏和错误码、HTTP 父链路、健康检查、客户端重试、缓存、Redis、命令与调度、同步队列、普通及隔离 Worker 重试、字段过滤、默认关闭、显式提供器、OTLP 自动导出、配置缓存、与 New Relic 组合和失败退出。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] 待实测 HTTP／Artisan／Worker 默认通道切换、缓存重配、堆叠输出独立 span 过滤、分输出后台写入与退出排空、队列满和写入失败、log 门面、自定义层、宿主已有订阅器。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 
@@ -349,7 +818,14 @@ PostgreSQL ULID 列定义、绑定查询的主键与唯一索引计划，以及 
 
 - [ ] Registrar::events 和 with_events 待实测 Provider 启动事件、显式监听和自动发现顺序、重复发现、队列监听器和跨应用隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 
-- [ ] Registrar::cache 继续核对 Store 和 ErasedStore 公开契约，待实测 discard、add_to_integer、首次标签访问、记忆缓存、cache:clear --tags、预设锁重试间隔、首次并发操作、工厂重试、循环依赖、故障转移和锁恢复。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+- [ ] LR-04 使用实际 API 验证自定义缓存工厂的 503 和 Retry-After: 30、普通后端错误的 500 及重试成功路径。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [ ] LR-04 实测首次读写或加锁超时后工厂只创建一次、并发等待、失败后重试、循环依赖和应用释放。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [ ] LR-04 验证故障链并发恢复、冷却和事件去重、值错误透传、最后成员失败及锁操作不切换。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [ ] LR-04 验证 StoreDefinition::config() 替换内置驱动、非序列化 DriverSettings、类型不匹配、配置缓存拒写、JSON 往返、环境覆盖、Redis 锁连接、跨来源故障转移和自定义工厂。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [ ] LR-04 三库验证数据库缓存配置、亚秒清理间隔、禁用清理、事务内锁可见性、回滚后锁和值的差异及 SQLite 单写者行为。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [ ] LR-04 验证类型化普通写、批量、计数、清空和 flexible 刷新使同一作用域的 memo 命中与未命中失效，覆盖跨请求复用与并发读写。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [ ] LR-04 实测 memory 的冻结时钟、过期扫描、清空保锁、克隆共享和计数器，覆盖 CacheManager::store 新旧入口、空名称、维护模式、队列唯一锁及故障转移。 [开发记录](audits/06-04/lr-04-cache-native.md)
+- [ ] Registrar::cache 待实测字符串 Store、ErasedStore、运行期替换与旧句柄、名称枚举、共用后端的键与锁前缀隔离、旧 extend_value、批量、比较交换、discard、add_to_integer、首次标签访问、记忆缓存、cache:clear --tags、预设锁重试间隔、首次并发操作、工厂重试、循环依赖、故障转移和锁恢复。 [开发记录](audits/06-04/lr-04-cache-native.md)
 
 - [ ] Registrar::sessions 与 MemoryStore 待实测 HTTP 跨请求复用、身份更新、加密、并发注销、工厂重试、时间推进和独立实例隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 
@@ -377,7 +853,10 @@ PostgreSQL ULID 列定义、绑定查询的主键与唯一索引计划，以及 
 
 - [ ] 应用构建已接入多组迁移和重名检查，待验收三库 Artisan、路径筛选及扩展迁移覆盖，继续对齐启动错误分类。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 
-- [ ] Webhook 原始方法与控制器超限响应已开发，待实测方法覆盖、431／414／413 和拒绝后无收件、无派发。 [开发记录](audits/webhooks/receiver.md)
+- [ ] 签名视频回调验证首次缺失与更新后消失、清理、重号、归属变化、正常竞争及迟到诊断的 Worker 结果。 [开发记录](audits/content-moderation/README.md)
+- [ ] 审核回调与 Hive 提示三库实测复核后写入前的任务号变更、同账号重号、跨账号同号、清理标记生效和到期。 [开发记录](audits/content-moderation/README.md)
+- [ ] Hive 查单提示覆盖入队后新增重号、清理标记、正常提前查单和重复消费，验证审核状态与查单时间。 [开发记录](audits/content-moderation/README.md)
+- [ ] Webhook 原始方法与请求目标预算已开发，待实测控制器和手动处理器的方法覆盖、431／414／413／400、拒绝观测及拒绝后无验签、无提示、无收件和无派发。 [开发记录](audits/webhooks/receiver.md)
 
 - [ ] 阿里云点播回调严格表单解码已开发，待集中验收重复 Content-Type、无效转义、无效 UTF-8 与合法加号编码。 [开发记录](audits/content-moderation/README.md#aliyun-video-callback)
 

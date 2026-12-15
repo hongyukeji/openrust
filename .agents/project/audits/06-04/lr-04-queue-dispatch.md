@@ -1,5 +1,39 @@
 # LR-04 任务派发与超时错误
 
+对照 7837d40d8 queue/delivery.rs、client/error.rs。delivery::refused 改接收框架 Error，标准错误入口迁为 refused_source，邮件、广播及通知同步调整。HTTP 客户端错误沿用 RequestFailed，新增 response、is_timeout、is_permanent 判定。待验拒绝与重试分流。
+
+对照 7837d40d8 queue/delivery.rs:15，公开 queue::Placement，用本仓 Container 解析连接及队列；通知沿用原路径，邮件和短信 PendingQueue 共用同一类型。短信模拟器按提交时刻换算绝对延迟。delivery_placement_resolves_each_default_independently 已补，未运行。
+
+对照 7837d40d8 queue/worker.rs:258 和 queue/commands.rs:246。迁移影响：已取消批次跳过的成员由 Processed 改报 Deleted；主动释放的 Artisan JSON status 从 success 改为 released，result 仍为 released。异常后释放保留 released_after_exception。待 queue_worker 与 typed_queue_job 实测。
+
+对照 7837d40d8 queue/payload.rs:302、349，typed_job::restore 在 Undecodable 时标记 fail_without_retry，隔离进程沿用 fail_immediately；查询错误不作终态标记。Worker 和 SyncQueue 在缺失模型终态先运行链失败回调，再跳过无法恢复的任务钩子。待真实队列验收，未运行。
+
+对照 7837d40d8 queue/fake.rs:748、core/clock.rs:39，Delay::remaining 按应用时钟计算绝对延迟，供 fake、Beanstalkd、重叠锁和限流中间件使用。queue_fake_uses_application_time_for_absolute_delays 覆盖未来、过去和相对值。未运行，实际驱动与中间件仍待验证。
+
+LR-04 对照 7837d40d8 queue/payload.rs:385、worker.rs:452、core/clock.rs:39，派发与 Worker 改读应用时钟，保留亚秒精度，到期相等即拒绝。retry_deadline_includes_delay_and_clock_rollback 覆盖边界与回拨；未运行，HTTP 派发与 Artisan Worker 实测尚待完成。
+
+对照 7837d40d8 testing/queue.rs:129、queue/payload.rs:153，单次测试记录任务提出的链与批次操作，独立于 Worker 实际提交。typed_queue_job 增补 EditChain 和 DynamicBatchRecord 的首次释放断言，以及 fail-after-edit 的链和批次同时追加后失败断言。待集中运行及 Worker 路径实测。
+
+对照 7837d40d8 queue/worker.rs::retry_or_fail：可重试的 TooManyAttempts 按 retry_after 释放，不计普通异常次数；隔离响应传递额度及等待时长，父进程重建限流错误。等待超出 retry_for 或显式失败时走终态。待真实 Worker、限流缓存、隔离进程及失败回调验证。
+
+对照 7837d40d8 queue/worker.rs::retry_or_fail：自动退避重试新增 WorkResult::Retrying 和 JobOutcome::Retrying，穷举匹配需补分支。保留已有 Artisan JSON status=released_after_exception，补 retrying 标识；成功安排重试仅告警，不重复触发应用异常报告。主动释放仍为 Released。待 Worker 和 New Relic 实测。
+
+对照 7837d40d8 queue/payload.rs 与 worker.rs：WorkResult 和 JobOutcome 增加 Debounced、MissingModels，下游穷举需补分支。隔离进程在调用处理器前检查防抖，父进程按跳过处理，不派发链后继。模型缺失仅在配置允许丢弃时归类为 MissingModels。待真实 Worker、Artisan 与观测验收。
+
+公开契约影响：对照 7837d40d8 queue/payload.rs 与 worker.rs，显式 Attempt::delete() 成功时新增 WorkResult::Deleted、JobOutcome::Deleted。下游穷举 WorkResult 需要补分支；删除仍按成功推进链、批次和延迟回调。待普通 Worker、硬超时隔离、同步连续任务与 New Relic 消费验收。
+
+固定框架 7837d40d8 queue/attempt.rs 的 Attempt::id 保持派发 ID 语义。OpenRust JobContext::job_id 另取驱动记录 ID，隔离任务请求显式传递，不修改持久化载荷。tests/queue_hard_timeout.rs 的 blocking 场景记录并比较子进程、失败回调两端 ID；待编译及真实 Worker 执行。
+
+## 异步驱动依赖
+
+后续开发：按固定版本 Lazy::get_or_try_init 的独立任务契约，四类驱动共用独立应用作用域，每轮用 watch 通知等待者，成功值由 OnceLock 保留，失败后允许新一轮。取消所有等待者不取消创建；运行时终止导致通道关闭时返回工厂错误。待集中实测，未关闭。
+
+对照固定框架 7837d40d8 的 core/src/container/lazy.rs 中 LazyDriver::get。队列、搜索、工作流与缓存的 DriverCell 在等待初始化前借用容器等待图，缓存独立任务显式继承驱动身份。待验收服务和驱动互相等待、两个并发工厂形成环、正常并发共享、失败重试及取消；未声明与上游共享失败结果等价。
+
+## 类型化队列连接迁移
+
+对照固定框架 7837d40d8 的 queue/src/queue/driver.rs，工厂 config 改为借用 ConnectionConfig，settings 借用原始对象。原 JSON 入口迁至 raw_config 和 json_settings，原始 extend 签名保留。影响 Registrar、异步 LazyQueue、Manager 与 Facade 的 extend_typed 和三语队列教程。以下早期 JSON 实现记录只作历史对照。
+
 内建设置：对照固定框架 core/src/config/queue.rs，新增 DatabaseQueue、RedisQueue、DatabaseBatches、FailedJobs、DatabaseFailedJobs 及 Sync、Discard 连接。Discard 序列化到本地 null 驱动。骨架接入 DB_QUEUE_FAILED_CONNECTION 和 DB_QUEUE_FAILED_TABLE。Redis block_for 支持精确时长，保留整数秒，Beanstalkd 仍只接收整数。待集中验收配置缓存、独立失败库、批次表、Redis 亚秒阻塞及停止信号。
 
 Queue 总入口、SqsQueue、SqsOverflow、AwsCredentials 和 CloudQueue 已开发。沿用 MANAGED_CLOUD_QUEUES_CONFIG 与 MANAGED_CLOUD_LOG_SOCKET；Provider 保留平台原始队列清单、地址和轮换凭据。骨架与类型化入口优先读取 AWS_ENDPOINT_URL_SQS。待集中验收配置缓存、凭据脱敏、SQS 回环、溢出存储和托管 Worker。

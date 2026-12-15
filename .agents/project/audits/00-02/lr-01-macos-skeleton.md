@@ -1,5 +1,43 @@
 # LR-01 P2 macOS 默认骨架验收
 
+LR-01 续接分通道 writer：命名栈发布时同时记录成员，forget_channel 逐层失效引用栈并在锁外释放旧句柄。logging.rs 增加两层栈切换文件、旧句柄与独立缓存用例，未运行。
+
+LR-01 对照 7837d40d8 console/mod.rs：新增 command_span(&Context)，按应用上下文身份隔离并随 CapturedScope 恢复，with_ticks 自动走常驻命令路径。schedule_clock 中 span:pass、span:fail、span:daemon 新增断言，未运行。
+
+LR-01 对照 7837d40d8 console/output.rs 与 foundation/console.rs：OutputClosed 标记仅限控制台断管。新增 pipe:write 直接、缓冲、命令失败、子进程错误及主动处理路径，尚未执行。
+
+LR-01 对照 7837d40d8 console/arguments.rs：取消前置选项重排，逐层统计 Count，解析后检测 quiet 冲突；增加 is_global_option。prelude:verbosity 扩展前置与组合选项，嵌套命令与应用入口待集中验收。
+
+LR-01 Unix 信号恢复续接：按 7837d40d8 引入 signal-hook 条件默认行为，按编号跨运行时计数。Artisan、应用关停、dev/test、Worker、Horizon 与框架模式钱包工具已迁移；独立 Tokio 监听器不在计数范围。尚待 Unix 实测。
+
+LR-01 对照 7837d40d8 console/signals.rs：trap 改用 Into<Signals>、FnMut 和 io::Result，ConsoleError 接收 I/O 错误；保留 trap_many、Raw 与嵌套注册倒序。Unix number 直接取值，RunningProcess::signal 仍按发送语义校验。prelude:signal 增加空集合、重复编号和不可捕获信号场景，尚未运行。
+
+LR-01 对照 7837d40d8 console/signals.rs：trap_stop 和 trap_shutdown 复用命令作用域；shutdown 在捕获模式保持挂起。prelude:signal 新增克隆句柄等待，实测待执行；Unix 默认信号处理恢复尚未对齐。
+
+LR-01 对照 7837d40d8 console/progress.rs：接入 spinner、progress、spin、progress_each 和 progress_group，非终端走现有 stderr 诊断通道。依赖解析 cliclack 0.5.8；tests/application_prelude.rs 新增顺序、进度上限、释放取消和静默消费者，未编译或运行。
+
+LR-01 对照 7837d40d8 console/output.rs:626：接入 comfy-table 和固定列数组，保留 table_dynamic；Rust 1.95 经 build_guard 的 cargo tree -p comfy-table --depth 1 解析 7.2.2。tests/application_prelude.rs 补捕获用例，未运行。
+
+LR-01 对照 7837d40d8 console/output.rs:511：line、markup、状态与诊断输出记录首错，ensure_written 取走错误，未取走时命令返回失败。应用命令用例补原样文本和空行，既有样式调用迁至 line_with/new_lines。未运行。
+
+LR-01 对照 7837d40d8 console/markup.rs、color.rs、tests/console_presentation.rs：复用固定版本标记解析与调色板，原始输出路径避免二次解析。tests/application_prelude.rs 增补捕获和静默用例，未运行。
+
+LR-01 对照 7837d40d8 console/output.rs:431：状态消息写标准错误且不决定退出码，-q 保留 error。tests/application_prelude.rs 补普通、-q、--silent 捕获；console_io_tutorial 和 console_progress_async 改用显式样式入口。未运行。
+
+LR-01 对照 7837d40d8 tests/console_verbosity.rs:205：参数解析失败与命令失败分离，静默帮助和冲突选项用例见 tests/application_prelude.rs，进程断言见 tests/feature/main.rs。未运行。
+
+LR-01 对照 7837d40d8 console/output.rs:305：新增 Console::is_interactive、Verbosity 和三级标准错误诊断；tests/application_prelude.rs 增补五档捕获用例，未运行。
+
+LR-01 对照 7837d40d8 console/prompt.rs:23：类型化提示统一返回 PromptError，保留 ConsoleError 来源链。tests/application_prelude.rs 补缺省输入、配置冲突、重复菜单值、密码脱敏和显式取消传播，未运行；终端中断待单独验证。
+
+LR-01 对照 7837d40d8 console/prompt.rs 的 answer 和 tests/console_verbosity.rs:174：显式非交互先于脚本应答，保留问题记录和剩余预期检查。tests/application_prelude.rs 补 -q、-qn、--no-interaction，未运行。
+
+LR-01 对照 7837d40d8 console/prompt.rs：新增 Prompt、PasswordPrompt、Suggest，复用 Question 和脚本队列；tests/application_prelude.rs 增补默认值、脚本顺序和密码脱敏，未运行。
+
+LR-01 对照 7837d40d8 console/prompt/menu.rs：新增 Choice、ChoicePrompt、MultiselectPrompt，测试脚本支持原始枚举值，终端沿用编号输入，搜索使用筛选提示。tests/application_prelude.rs 补菜单类型化消费，AI select_model 调用类型化单选，未运行。
+
+LR-01 对照 7837d40d8 src/testing/console.rs:302：TestCommandResult::exit_code 和 assert_exit_code 采用 u8，断言诊断包含两个标准流。tests/container_registrar.rs 增补命令别名、255 与无效参数路径，AI 网关显式 i32 断言已迁移，均待运行。
+
 ## 多组迁移与启动检查
 
 续接 7837d40d8 crates/client/src/http/client/error.rs：在 reqwest 错误转换前提取 timeout、connection_refused、tls、dns 分类，响应保留发送 span 供 json() 标记 decode，录制快照不持有该引用。通知范围收集 Resend／Telnyx 拒绝状态，最终失败时写入摘要。未编译、未实测重试、故障转移及导出。

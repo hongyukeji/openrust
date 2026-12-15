@@ -1,5 +1,173 @@
 # 02-04 Query Builder 高级查询与写入
 
+LR-03 唯一生成迁移：按 7837d40d8 model/faker.rs:523-650 提供 unique() 和 model::Unique 的 12 个直接取值方法。原 unique(reset) 迁往 unique_with_reset(reset)，Result 和格式扩展能力不变，两套入口共用记录；不更改 JSON Schema 等同名 API。
+
+LR-03：eloquent_factories 的两次 SQLite 模型创建已使用 Faker::seed，seeding、locale_bcp47、naming_data_contracts 的实例调用迁至 reseed；三语 factories 示例同步。尚未运行。
+
+LR-03 种子迁移裁决（取代保留实例 seed 原名的旧安排）：7837d40d8 model/faker.rs:96-108、156 的 Faker::seed(u64) 设置应用工厂随机源，缺少应用上下文时 panic。实例方法迁往 reseed，保留 seed_factory 的 Result 入口；不清空唯一值历史。数据库 Seeder 的同名方法不变。
+
+LR-03 对照 7837d40d8 model/faker.rs:550-670，默认唯一文本连续 10 次重复后从 2 开始编号，编号值也写入共享历史。显式 unique_with_retries 保留硬上限。tests/seeding.rs 新增 1024 个单词的固定种子重放与重试耗尽断言，未运行。
+
+LR-03 Faker 文本迁移裁决：7837d40d8 model/faker.rs:196-225、592 要求 words/paragraphs 返回文本，sentence、paragraph、slug 无参。旧向量入口迁往 word_list、paragraph_list，旧参数入口迁往 sentence_in、paragraph_with_sentence_count、slug_with_word_count。动态命名格式及参数保留原义，UniqueFaker 保留可失败结果。
+
+LR-03 声明式模型分段：对照 7837d40d8 model/write.rs:734-790，仓内 model_write.rs 的 __insert_rows、__upsert_rows 经 write_rows 进入 persistence.rs 的 write_declared_rows，按相邻记录键集合分段，单段直写，多段经 begin_transaction 和 finish_transaction 统一提交或回滚。与工厂 insert_models 的参数上限分块及模型查询 upsert_values 分开验收；此处仅源码核对，未验收。
+
+LR-03：eloquent_scopes 的 Timed 查询补充 created_on 保留、updated_on 复制及显式覆盖用例。五处关系保留 upsert。尚未编译或运行。
+
+LR-03 模型批次裁决修正：7837d40d8 execute.rs:677、741 是普通 Builder，模型批次经 model/write.rs:750 的 __upsert 按列分段。保留模型查询的 Vec<Attributes> upsert，表达式扩展单独命名 upsert_values，不修改关系入口。
+
+LR-03：database_query_template 的外部 NoteBatch 仅实现 IntoRows，覆盖 insert、insert_or_ignore、upsert 的插入与更新混合批次、空批次和回读。尚未编译、运行。
+
+LR-03 批次扩展迁移：7837d40d8 execute.rs:741 的 upsert 允许任意 IntoRows。原 IntoUpsertRows 的内置类型宏改为统一实现，类型化分支的推断标记从 K 改为 (K,)，避免与旧 Record 分支重叠。仓内没有显式指定该标记的消费者；直接使用 upsert 无需迁移。
+
+LR-03 对照 7837d40d8 compile.rs:1411：插入目标去别名，冲突更新映射回原表，database_query_template 新增别名主键、冲突保留原值和回读。派生表聚合改用通用列遍历，包含条件、向量及搜索表达式。未实测。execute.rs:981 的 truncate 仅看表来源；本地 database_query_writes 明确拒绝别名和受限查询，暂保留保护，待核定。
+
+LR-03：按 compile.rs:1346 处理限定目标列、空清单及非法列；database_query_template 新增事务内复制、通配符及 JSON 路径拒绝、同构建器冲突更新和回读用例。未编译运行。
+
+LR-03 迁移裁决：7837d40d8 execute.rs:741、808 的 upsert 和 insert_using 借用目标构建器，insert_using 按值接收来源查询，保留原可变来源入口 insert_using_mut；Eloquent 原转发和跨库测试迁往该入口。
+
+LR-03：类型化和回调式 update_or_insert 查重均指定写库。database_query_template 新增事务内覆盖同名字段、命中空赋值、更新两行及回读；未执行，读写分离及三库待验。
+
+LR-03 条件写入迁移裁决：7837d40d8 execute.rs:879、expr.rs:2088 的 update_or_insert(&self, Values, Values) 返回 ()，查写库后更新所有匹配行；旧 Record 单行布尔入口改名 update_or_insert_untyped，保留回调入口 update_or_insert_with。两处布尔断言按旧语义迁移。
+
+LR-03：SQLite/PostgreSQL 使用 RETURNING，MySQL/MariaDB 使用驱动生成 ID，SQL Server 沿用 scope_identity。database_query_template 增补事务内 BIGINT 主键 81 与 SQLite rowid 区分用例。chat 房间与消息生产调用已迁，未编译实测。
+
+LR-03 主键迁移裁决：对照 7837d40d8 execute.rs:843、compile.rs:1334，Query Builder 的 insert_get_id(Values, column) 借用构建器并返回 i64。原单参数 Record 入口迁至 insert_get_id_untyped，保留 insert_get_id_for、Eloquent 和连接层签名。chat 两个写入入口迁入类型化路径，HTTP ID 保持字符串。
+
+LR-03：insert、insert_or_ignore 和 upsert 共用 Values 行转换及 SQL 编译，database_query_template 事务消费者覆盖空批次、缺列、不同列顺序、重复键及回读；未运行。
+
+LR-03 插入迁移：7837d40d8 execute.rs:695、762、1289 的 IntoRows 接受 Values、数组和向量，insert/insert_or_ignore 借用查询并返回 u64。既有 Eloquent、迁移及扩展的借用 Record 切片保留 insert 的布尔契约及二进制列处理。
+
+LR-03：write_snapshot 复用事务视图，UpdateAssignments 区分 Record 与有序 Values，迁移 database_sql、database_query_writes 的增减调用。database_query_template 已补连续写入、空赋值、受限 truncate 和事务回滚后延迟删除用例；未编译运行，带联结及分页的扩展写入语义仍需单独核对。
+
+LR-03 写入迁移裁决：按 7837d40d8 execute.rs:981、1363-1393 借用构建器执行 update、increment/decrement、delete、truncate。双参数增减接收 IntoExpr，旧三参数更新附加列迁往 increment_with/decrement_with；不改变 Eloquent、缓存同名入口。保留 Record 写入，接入 Values，空赋值拒绝；保留扩展 update_values 的空集零行约定。
+
+LR-03 后续迁移裁决（取代前批保留 Eloquent 原名的安排）：7837d40d8 execute.rs:371-442、1105 的 Builder<M> 对模型也使用借用式 Option 聚合，distinct 包含模型表列。Eloquent 的 min/max/sum/avg 同步迁至类型化结果，旧 Value 接口加 _untyped，保留 average 和自定义 aggregate。已定位 eloquent_scopes 消费者，待集中验收。
+
+LR-03 对照 7837d40d8 execute.rs:1169：db::union/union_all 聚合展开分支通配符，首分支输出去重；无外层联结时按位置重映射聚合、投影与排序。database_query_template 已补首分支 record_key、后续 b.id 的直接和限行求和用例，尚未执行。
+
+LR-03 对照 7837d40d8 db/builder/execute.rs:1105、1234 和 compile.rs:653：聚合保留事务和分页行集，拒绝单值读取分组结果，avg 按驱动转换浮点。派生表复用分页探测展开联结通配符，处理同名列、别名和算术表达式。database_query_template 新增事务内复用、分页、双表同名列、空集和分组拒绝用例。未编译运行；联合查询重名投影与三库行为待核。
+
+LR-03 聚合迁移裁决：按 7837d40d8 db/builder/execute.rs:371-442 的借用式 Option 聚合，原 Query Builder 的 Value 入口迁至 min_untyped、max_untyped、sum_untyped 和 avg_untyped。保留 Eloquent 旧接口以及自定义 aggregate，迁移仓库旧消费者。
+
+续接事务读取：chunk、chunk_by_id、lazy_by_id、paginate、simple_paginate 与 cursor_paginate 已保留事务视图，含计数与列探测。database_query_template 已加入事务内两条未提交记录的分块、分页断言，未运行。
+
+对照 7837d40d8 db/builder/execute.rs：事务绑定的 get/first/sole/find/cursor/value/pluck 从原事务捕获查询视图，不再调用拒绝事务的 clone_connection_query。database_query_template 覆盖未提交行、游标释放和回滚后的延迟读取。分块、分页仍需接入；尚未编译或运行。
+
+7837d40d8 db/builder/execute.rs:343：exists 与 doesnt_exist 借用查询，普通查询与计数共用事务快照逻辑，Eloquent 从副本应用作用域。清理只读副本的排序和绑定，不影响更新路径，保留分组限额及行锁排序。database_query_template 已补事务内连续检查、计数、SQL 和绑定比较与读取；尚未编译或实测。
+
+手动事务 scope 接入迁移执行器，after_commit 接入 Db 门面；database_query_template 补作用域内普通查询、回滚丢弃和事务关闭后拒绝登记断言。旧装箱回调迁至 scope_boxed、after_commit_boxed，尚未编译或运行。
+
+LR-03 手动事务迁移裁决：7837d40d8 db/neutral/transaction.rs:100、113 使用 AsyncFnOnce 作用域和异步 after_commit。旧式装箱作用域改名 scope_boxed，需同步登记回调的队列、事件等调用改用 after_commit_boxed；无参任务构造器 after_commit() 不变。
+
+连接单参数事务已接入 run_once；迁移既有装箱调用并保留原尝试次数。SQLite schema_state::dump、ActivityRepository::insert_buffered 与 activitylog 示例使用 async move 闭包，database_query_template 覆盖动态连接替换和事务回滚。待构建及实际入口验收。
+
+LR-03 连接事务迁移裁决：7837d40d8 db/neutral.rs:273 的 Connection::transaction 接收一个 AsyncFnOnce，不要求 Clone。Rust 不支持按参数个数重载，旧 Connection::transaction(callback, attempts) 迁为 transaction_boxed(callback, attempts)，保留 FnMut、Send 与重试次数。同步迁移框架、扩展、示例、文档与测试。Db 门面、TransactionalService 和 Transaction 保存点方法保持原签名。
+
+7837d40d8 db/backend.rs 与 db/transaction.rs:120：重试判定按当前驱动隔离，SQLx 按实际数据库错误类型判断，旧式 Connection::transaction 将开启失败计入尝试；保留嵌套一次与提交后错误不重试。database_query_template 的 transaction_retries_stop_at_savepoints_and_successful_commits 使用 SQLite 及注入的 BUSY 错误，未执行。外部三库并发验收及连接单参数 transaction 迁移仍开放。
+
+对照 7837d40d8 db/literal.rs 与 tests/database_queries.rs，新增 db::Literal、Connection::escape，复用查询方言并扩展 SQL Server Unicode 文本和字节。Schema 二进制默认值接入同一渲染器；database_query_template.rs 已增加文本、二进制、负数、NULL 及非法输入断言。三库与实际 Schema 建表尚待验收。
+
+7837d40d8 db/neutral.rs:216、db/connection.rs:444：Connection 增加 configuration、driver_name、server_version 和 close。克隆共享关闭状态，取消等待不重新借出，disconnect 允许重建但不撤销管理器关闭。use_write_connection_when_reading 返回 &Self。database_query_template 已加三库版本查询及 SQLite 借用/克隆/重连断言；尚未编译或实测。
+
+PostgreSQL 分批读取：ordinary_cursor_observes_first_response_and_resumes_listeners 在第 1001 行触发除零并断言应用 SQL、调用行及一次通知。待以 TEST_DATABASE_PRECISION_URL 实测。
+
+7837d40d8 db/query.rs:911：普通游标最终驱动失败、事务流以及 PostgreSQL DECLARE/FETCH/CLOSE 失败保留应用查询上下文。事务逐次计入执行耗时，排除调用方处理行的时间。database_typed_cursor_observation.rs 已补缺表首次失败与 SQLite 连接/事务首行后溢出断言，尚未运行；PostgreSQL 后续批次错误待验。
+
+普通 SQL 在连接重试结束及事务驱动执行失败处附加 QueryError，保留 driver source；非驱动错误不改变变体。SQL Server 走 select 与事务 statement，非类型化 query()。sql_server.rs 已补绑定隐藏与错误码 51017 的事务诊断断言。尚未编译、实测。
+
+LR-03 诊断字段迁移：对照 7837d40d8 db/diagnostics.rs 的 QueryInfo、Binding、QueryError，driver 从配置名字符串改用 db::Driver；依赖原值的调用方改读 driver.as_str()，保留 Connection::get_driver_name。SQL Server 驱动错误补 query 字段，外部模式匹配使用 ..。迁移 database_sql 和 database_typed_cursor_observation。
+
+对照 7837d40d8 db/transaction.rs:842，显式事务和保存点成功操作在释放会话锁后通知，SQLx 按物理层级取 ANSI SQL，原生驱动返回控制语句；MySQL 嵌套回滚与释放合并为一次，SQL Server 无 SQL 的嵌套提交不通知。database_query_template 的 exercise_query_contract 已补三库顺序、层级与失败过滤断言，待编译和行为验收。
+
+事务前置钩子迁移：按同版 db/diagnostics.rs 的管理器、连接两级 Fn(&str, usize) 契约，Connection 原异步方法改为 before_starting_transaction_with_context，Db 门面签名不变。迁移 database_sql 与 pipeline_transactions。
+
+LR-03 查询监听迁移裁决：7837d40d8 db/diagnostics.rs:191、224、246 与 db.rs:1039 约定成功后以 QueryInfo 同步通知管理器及连接。既有 Connection::listen(Arc<dyn Listener>) 注册应用级 QueryExecuted，语义和签名均不同，迁至 listen_event；保留 Db::listen 事件门面，迁移时长处理器、数据库和队列消费者。db::listen、DatabaseManager::listen 与 Connection::listen 不依赖事件分发器。待验回调顺序、绑定隐私、游标首次响应、事务控制语句、失败与隔离。
+
+7837d40d8 db.rs:1065：补 db::using_connection，复用管理器作用域并透传 F::Output，保留 Db 门面的 DatabaseResult 接口。待验证嵌套切换、取消恢复、普通返回值和模型查询。
+
+对照 7837d40d8 的 foundation/console.rs 中 close_database、finish：Application::start 在普通或预渲染 HTTP 与伴随 runner 全部返回后、run_terminal 在 terminate 后进入 finish_runtime。按首次关闭时间计算剩余预算，仅取根容器 Ready 管理器并同步停止借出，再限时等待。嵌套命令和单独 finish_background 不关池。待实测正常、错误退出、未使用数据库、关闭 tick 写库、持有事务超时与伴随服务延迟释放；尚未编译。
+
+具名连接接口已接入管理器。database_query_template 新增并发分支、嵌套缺失连接恢复、直接名称与默认名称断言，尚未执行。
+
+LR-03 具名连接签名影响：对照 7837d40d8 的 db.rs 和 tests/database_management.rs，管理器 connection、purge、disconnect 将同时接收 &str 与 Option<&str>。泛型参数不再对 Some(&String) 做隐式解引用，迁移 Fortify、Passport、关系、播种、并行测试库和 SQL 用例到显式切片。保留 ConnectionResolverInterface、Db 门面原签名。
+
+对照 7837d40d8 的 db.rs 和 tests/database_management.rs，purge 不再主动 disconnect 或删除事务身份，后续句柄复用读写路由状态。database_query_template 增加事务内重新解析、旧池可用与新池隔离断言，尚未编译或运行。
+
+对照 7837d40d8 的 db.rs、tests/database_management.rs，新增 DatabaseManager::configuration(name)，读取副本不建池。配置仓库的驱动专用参数由 Source::Configured 保存，运行时注册的 ConnectionConfig 延迟至连接解析时转换。迁移器内部配置仓库入口改名 repository。database_query_template 新增副本修改、移除和无效 URL 断言，尚未运行。
+
+对照 7837d40d8 的 db/pools.rs 与 tests/database_management.rs，DatabaseManager::shutdown 在调用时关闭连接池，等待时回收在用连接，登记按需、已替换及重建的连接池。SQL Server 增加租约等待。database_query_template 新增 SQLite 原生事务、旧 SQLx 连接、取消与再次等待用例。尚未编译和运行。
+
+对照 7837d40d8 的 db.rs、tests/database.rs，add_connection/remove_connection 使用管理器内的覆盖表，注册变更淘汰角色缓存，构建后核对版本。事务作用域以单独身份匹配，替换保留、移除重建隔离。database_query_template 增补 SQLite 活动事务与旧句柄用例，未编译或运行。跨驱动及测试库场景待核，shutdown 未完成。
+
+对照 7837d40d8 的 db.rs 和 tests/database.rs，db::manager() 从当前应用容器取得管理器，connection_names 按配置排序，connect 使用配置快照构建独立连接。database_query_template 补两个 SQLite 内存库分别建同名表及注册表不变断言，未运行。运行时注册、替换、移除、生命周期关闭仍开放。
+
+对照 7837d40d8 的 model/faker.rs，boolean 接受 u8 百分比并限制到 100，保留 Option<i64> 及默认 50%。tests/seeding.rs 增加直接百分比、上界及两种入参共用唯一值历史断言。未运行。
+
+Faker 的 uuid、uuid3、ulid 已接入类型化、唯一值和具名格式化器。tests/seeding.rs 保留文件名 v3 检查并区分普通 v4，eloquent_factories 增加 HTTP 时间戳和种子重放断言。未运行。
+
+LR-03 标识符迁移影响：7837d40d8 的 model/faker.rs 要求 uuid() 使用 v4，ulid() 使用应用时钟。原 tests/seeding.rs 断言 uuid() 为 v3，文件名、UuidExtension::uuid3 和具名格式化器也调用旧入口。保留 v3 为 uuid3() 并明确迁移文件与扩展，普通 uuid()、唯一值和具名 uuid 改用 v4。种子生成序列会改变，既有数据无需转换。
+
+对照 7837d40d8 的 model/faker.rs、model/factory.rs 与 testing.rs，已有实例方法 seed 保持不变，应用工厂通过 Faker::seed_factory 显式设种。测试名默认种子通过 OnceLock 仅初始化未设种的生成器。eloquent_factories 新增两次 SQLite 创建结果比较，尚未编译或运行。
+
+对照 7837d40d8 的 model/faker.rs 与 tests/model_factories.rs，唯一整数最多随机尝试十次后扫描剩余范围，定长编码最多抽取千次。保留 unique(reset) 和耗尽返回错误的本地契约。eloquent_factories 补重叠区间、重置及定长断言，未编译或运行。
+
+对照 7837d40d8 的 model/faker.rs 与 tests/model_factories.rs，新增 FakeInteger 和 Faker::number、decimal、float、pick、alphanumeric、postal_code。复用现有种子随机源和地区邮编格式。eloquent_factories 增补 HTTP、重放和失败断言，尚未执行。
+
+对照 7837d40d8 的 db/builder.rs、builder/compile.rs 与 tests/database_query_builder.rs，表与模型查询新增 skip_locked/no_wait，默认更新锁。MySQL 与 MariaDB 分开编译非阻塞共享锁，SQLite 省略行锁，SQL Server 使用表提示。database_query_writes 新增双事务竞争，database_query_template 新增 SQLite 省略和联合结果拒绝断言。未运行。
+
+对照 7837d40d8 的 db/builder/compile.rs 与 execute.rs，新增 db::Sql::text/bindings，通过 to_sql_with_bindings 单次编译并复用驱动占位符转换。原 to_sql 的 String 签名涉及模型构建器及 database_query、database_query_writes 等现有消费者，暂不替换，签名差异未闭合。belongs_to_many 的约束比较已改读同一次编译的 SQL 和参数。database_query_template 增补三库占位符、绑定顺序和调试输出断言，未运行。
+
+对照 7837d40d8 的 db/builder/expr.rs 和 tests/database_query_builder.rs，新增 Direction 解析和 order(direction)，声明模型列保留可空标志。database_typed_eager 增补 SQLite HTTP 升序、混合大小写降序及非法参数用例。未编译或运行。
+
+对照 7837d40d8 的 db/builder.rs 和 tests/database_query_builder.rs，新增模块级 table、union、union_all 及列、表达式和派生表入口。表查询通过失败来源、模型查询通过现有失败构建器保留构造错误。Db 门面仍返回 Result。database_query_template 与 database_typed_eager 增补消费路径，尚未运行。
+
+对照 7837d40d8 的 db.rs、db/neutral.rs、db/transaction.rs，新增模块级 default_connection、connection、transaction、transaction_with_attempts、after_commit。Driver 扩展 SqlServer，原配置名不变。沿用已有嵌套层不重试约定，保留原装箱闭包入口。database_query_template 补应用作用域下具名连接、嵌套删除回滚、提交回调和零次尝试拒绝。未运行，真实并发冲突仍需验收。
+
+对照 7837d40d8 的 db/neutral/transaction.rs、docs/database.md 和 tests/database.rs，补入 db::begin 与借用保存点入口。沿用 query_view 的父层下限、会话回滚及回调管理，保留原 begin_transaction、transaction_level 和 roll_back 调用。database_query_template 的 exercise_query_contract 增加三级提交、父层回滚和丢弃后读取用例。未编译、未实测。
+
+对照 7837d40d8 的 db/neutral/row.rs 中 whole 与 __decode_enum，Row::try_get 仅对精确小数列按 i64 检查整数值，再检查目标范围。Enum 使用本仓 PostgreSQL 文本列规则，Newtype 转发内部解码选项和 SQLite 专用解码。database_scalar_derives 增补 SUM、溢出、小数和文本拒绝用例，尚未编译或运行。
+
+Value::json、Json<T>、集合和派生类型共用 RawJson::encode。参数 Debug 隐藏错误原文，类型化绑定保留 serde_json 错误来源和原始 Display，遵循 database_neutral_json.rs 的三库事务契约。Eloquent 整数列表通过 deferred_raw 报错，批量查找在去重前拒绝失败值，字符串主键保留失败值交给驱动。eloquent_key_values.rs 和 database_neutral_json.rs 已补负向条件和自定义错误断言，待编译及实库验证。
+
+对照 7837d40d8 db/neutral/value.rs 新增 db::Value::json，沿用 RawJson 并新增隐藏 InvalidJson 分支传递序列化失败。涉及类型化和位置参数、原生及 SQLx 驱动、模拟预备和 SQL Server。database_query_template.rs 补字节数组和非法键事务用例，待编译及实库验证。
+
+对照 7837d40d8 db/neutral/temporal.rs guard_postgres。原生和 SQLx 二进制日期及时间戳按 2000 年纪元检查加法范围，TIME 限于一天内，保留微秒。database_time_boundary.rs 补无穷、24 点、合法列和空值混合读取，待编译及 PostgreSQL 双驱动实测。
+
+对照 7837d40d8 db/neutral/temporal.rs 的 mysql_time 及本仓 SQLx MySqlTime。原生 MySQL 二进制日期全零映射 NULL，其他日期校验日历合法性；TIME 保留带符号总小时，省略小时前导零和微秒尾零。database_time_boundary.rs 补合法时间与时长区分。未编译，待 MySQL、MariaDB 实测。
+
+对照 7837d40d8 db/neutral/temporal.rs 的 SQLite Parser。Row::try_get 经 QueryDecode::decode_sqlite_value 解码 Jiff 日期、时间、当地日期时间与时间戳；后两者接受 Unix 秒整数和儒略日实数。已补 database_time_boundary.rs 双驱动查询，待编译及实测。
+
+对照 7837d40d8 db/neutral/temporal.rs：SQLite 类型化 SQL 的时间、日期时间和瞬时值在绑定前统一文本格式。瞬时值改为 UTC +00:00，按 0/3/6/9 位输出小数；依赖旧文本直接相等比较的消费者需同步调整。未编译，待双驱动、非零偏移、跨日及精度验收。
+
+对照 7837d40d8 db/neutral/value.rs PgVector。PostgreSQL 原生类型化 SQL 使用大端维度、保留位及 f32 字节，按查询用同一连接的无名描述解析 vector OID，再进入缓存键、游标或列描述。SQLx 改用具名 vector 类型，二者共享编码。database_query_template.rs 已补无目标列 pg_typeof 断言。待编译及真实 pgvector、缺扩展、缓存和搜索路径验收。
+
+对照 7837d40d8 db/neutral/value.rs：Query::bind_parameter 的 NativePositional 分支在通用文本转换前处理 Vector，与 SQLx 共用 MariaDB 小端 f32 编码和分量校验；保留 NULL，普通 MySQL 与 SQLite 拒绝。查询构建器的向量表达式未改。未编译，待原生与 SQLx 实库往返及失败回归。
+
+## LR-03 混合搜索排名窗口（待验）
+
+对照 7837d40d8 的 crates/search/src/search/query.rs:394，SearchBuilder 混合模式直接解码融合键，get/first 按限制回表，分页按排名切片，简单分页多读一条；本地 paginate_with 复用选列规则和分页校验。未编译，待 PostgreSQL pgvector、MariaDB 向量实际 HTTP 消费者核对排序、SQL 次数、作用域、空页、溢出和自定义总数。
+
+## LR-05 Socialite 提供商查询绑定（待验）
+
+对照 7837d40d8 src/auth/social/mod.rs:168。补齐双重借用的 Provider 到数据库 Value 的转换，供 IntoList 和 ValueOperand 使用。待三库查询与自定义提供商名称实测。
+
+## LR-05 Pennant 冲突值修复（待验）
+
+对照 7837d40d8 feature/src/feature/check.rs:263。首次解析遇唯一键冲突时读取原始记录，类型化入口保留有效值并修复无效 JSON 或类型不符的记录，旧门面继续报解码错误。数组、数据库及自定义驱动路径增加失效值告警。待三库并发、批量读取与上下文隔离实测。
+
+### LR-03 搜索驱动参数迁移
+
+上游 `tests/search_engines.rs` 的自定义引擎用例以一份 Search 设置原生参数和索引前缀。当前骨架的 with_config 是 JSON 加载器，采用 Registrar 的 `services.search().configure(search)` 整体替换 search 配置，工厂仅在首次使用时解析。已将 HTTP 写入用例改为从 discard 切到类型化驱动，队列用例保留 JSON 参数读取；尚未执行。
+
+固定框架 `7837d40d8` 的 `crates/search/src/search/{config,engine}.rs` 通过 `DriverSettings` 保留原始参数类型，工厂借用 `settings::<T>()?`。本地原接口按 JSON 取所有权，迁至 `json_settings`；涉及根配置加载、三种内置客户端、search_write_sync 及三语教程。配置转换改为返回 Result，拒绝静默丢失进程内配置；Provider 逐应用注册类型化配置。待验收实际应用查询、类型不符、独立 Worker、配置缓存和跨应用隔离。
+
+### LR-03 搜索同步去重保留期
+
+关联 LR-04：对照固定框架 `queue/debounce.rs` 的 `get::<JobId>`，通用 Worker 与搜索同步按 UUID 值比较。搜索记录还要求正保留期。损坏记录告警并忽略；缓存读取故障时通用任务继续，搜索同步仍传播错误供重试。派发失败时通用任务清理自身标记的错误不再静默丢弃。待真实 Worker 验收。
+
+对照 7837d40d8 crates/queue/src/queue/debounce.rs 与 crates/search/src/search/sync.rs，搜索与通用队列共用保留期计算，Worker 开始执行只清除等待起点。替换任务不缩短既有保留期，派发失败恢复原记录。待真实 Worker 验证跨五分钟的延迟旧任务、配置缩短、手动同步和派发失败；未编译。
+
 ### LR-03 Redis 命名连接
 
 开发中，未验收。对照固定框架 7837d40d8 的 `crates/core/src/config/redis.rs` 与 `crates/redis/src/redis.rs`，新增类型化单机和集群配置、凭据脱敏、URL 选库及显式覆盖、默认连接选择、运行时替换和移除。沿用本地 Environment 与 Result 接口，转换为 database.redis 结构。骨架仍按 context.md 保留缓存库回退，类型化默认库为 0 和 1。普通连接的默认建连超时由 5 秒改为 1 秒，响应仍为 5 秒。

@@ -1,5 +1,19 @@
 # 06-05 任务调度
 
+## LR-04 命令注册与锁身份（待验）
+
+对照 7837d40d8 crates/schedule/src/schedule/task.rs 的 check 和 mutex_name。command 只按完整名称或别名解析；本地 command_args 保留进程内延迟查找，两者均拒绝内置调度命令，允许同前缀业务命令。锁摘要采用固定 64 位长度并计入秒级频率，影响选举、重叠锁、清锁及后台交接，切换前须停止旧运行器并排空任务。未编译，待 Artisan 与共享 Redis 多进程核对同频共锁、异频独立及上述命令路径。
+
+## LR-04 类型化调度事件（待验）
+
+公开 schedule::Task 指向调度 Event，命令和进程直接返回该类型的可变引用，回调和队列任务保留 CallbackEvent 并通过 DerefMut 传入共享配置函数。待独立消费者验证。
+
+对照 7837d40d8 crates/schedule/src/schedule/events.rs 与 commands.rs:320。原 console::events 保持独立，新增 schedule::events 的 Starting/Skipped 携带 TaskInfo、Finished/Failed 携带 TaskResult。执行完成后合入钩子和解锁错误，准入异常仅发 Failed；后台启动成功后由 schedule:finish 发送完成结果。待实际 Artisan 订阅核对非零退出、任务及监听器异常、后续任务继续、过滤与缓存错误、后台仅完成一次。未编译验收。
+
+## LR-04 运行器选举和环境筛选（待验）
+
+对照 7837d40d8 crates/schedule/src/schedule/task.rs:192、260。Event 和 Schedule 共享 on_one_runner 选举标记，on_one_server 委托新入口，锁键不变。environments 使用 AsRef<str> 以同时接收数组、字符串迭代器和旧借用切片，与上游 Into<String> 的自定义类型约束不同。尚未编译，待 schedule:run 实测组继承、空列表、环境不匹配及同分钟跨进程选举。
+
 依赖 03-06 Redis 与共享缓存锁、06-03 Queue，均已提交。应用在控制台路由注册作用域配置 Schedule。Kernel 为每次 Artisan 应用装配独立调度表，支持回调、Artisan、外部程序和队列任务。命令和参数独立传入。队列任务重用 QueueManager，每次产生新的任务 ID。
 
 对照 Laravel v13.40.0 的 [Schedule](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Console/Scheduling/Schedule.php)、[ScheduleRunCommand](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Console/Scheduling/ScheduleRunCommand.php)、[CacheEventMutex](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Console/Scheduling/CacheEventMutex.php) 与 [CacheSchedulingMutex](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Console/Scheduling/CacheSchedulingMutex.php)。核对 `openrust-v0.x` 的 `schedule.rs`、`schedule_calendar.rs`、`schedule_coordination.rs`，沿用 UTC 时点转换到任务时区及跨进程竞争用例。当前用 Croner 解析五字段 cron，支持日期与星期的 OR 语义。调度只评估本分钟，互斥由共享缓存实现。

@@ -1,5 +1,29 @@
 # 内容审核工程核对
 
+CM-00：VideoReview 内部保留读取时的原始 profile_revision，条件写入精确比对，取消及清理还需匹配原提交状态与任务号。moderation_cancellation_acceptance.py 新增暂停取消响应后替换账号的用例，未编译或运行。
+
+CM-00：query_is_live 和 transition_query 增加远端任务号精确匹配。note_late 复核配置，查单及签名通知还需同一已提交任务。moderation_callback_association_acceptance.py --during-query 新增查单中途替换任务，核对版本、状态和租约，未运行。
+
+阿里云、腾讯云和 Sightengine 共用 CallbackConfirmation::confirm。确认排期未写入时重新查询原账号任务；仅审核 ID、检查项和固定配置一致且版本推进、仍在运行并未登记时立即重试一次。再次竞争后复核终态，仍未登记才延期 10 秒。未编译，待三库真实回调与 Worker 并发、取消诊断、重复任务和退避验证。
+
+HiveLookupHint 首次及版本冲突重试均将原 WebhookHint::expires_at 传至 prioritize_lookup，审核库更新条件要求语句时间严格早于提示截止时间。已验证签名的确认回调不附加提示期限。尚未编译，待三库真实 Worker 在截止前、等于和晚于截止时核对提示引用、查单排期及退避。
+
+HiveLookupHint 首次条件写入未命中后按原供应商任务重新解析，限同审核、同检查、版本递增补写一次。复用原有账号、修订、清理标记、重复任务及截止时间约束。尚未编译，待 SQLite、MySQL、PostgreSQL 实测查单并发推进、重复提示、任务重用、退避和终态竞争。
+
+HiveLookupHint 按最终关联写入结果报告 HintOutcome，过期、关联落空不再误记 completed。tests/moderation_hive_hint_acceptance.py --expire-after-enqueue 验证 HTTP 入队后审核过期、数据库 Worker 忽略且不查单；未编译、未执行。
+
+tests/moderation_callback_association_acceptance.py 新增独立 --during-query 场景。Sightengine 夹具暂停首次查单响应，实际 HTTP 发出签名通知并由数据库 Worker 关联后再返回处理中。只在首次查单前调整到期时间，随后要求 schedule:run 派发一次恢复任务，第二次处理中响应后重复通知不得提前轮询。尚未运行，待 SQLite、MySQL、PostgreSQL 逐库记录结果。
+
+签名回调和 Hive 提示写入引用时保留失败退避及已到期的 available_at。tests/moderation_callback_association_acceptance.py 新增 --local-backoff：Sightengine 夹具返回无 Retry-After 的限流响应，核对 provider_retry_at 为空，延长本地退避窗口后验证回调关联、调度和到期恢复。默认场景继续覆盖供应商指定等待时间。两种场景均待三库实测。
+
+查单领取事务锁定检查行并读取签名回调和 Hive 提示引用。供应商返回 Waiting 后，在版本更新成功的事务内比较引用，只有查单期间新增的通知才提前下一次正常轮询，不覆盖 Retry、终态或预算耗尽。未编译、未验收；待 SQLite、MySQL、PostgreSQL 实测 Worker 阻塞期间插入通知、领取前通知、重复通知、失败退避及取消竞争。
+
+签名视频回调更新未命中后，按供应商、账号和任务号复查，清理或消失结束，重号或归属变化永久失败，原任务仍待确认才延期。读取数据库时间时记录已消失也进入该分支。Hive 提示共用清理标记判断。未编译、未验收。
+
+查单优先级更新补充写入时条件：签名回调和 Hive 提示均精确匹配远端任务号，排除语句可见的同范围同账号重号及有效清理标记。复用供应商匹配与清理查询，限制派生表一行。未编译，三库并发及 MySQL 更新目标表限制待验；不保证阻止语句快照外的并发插入。
+
+HiveLookupHint 的 HTTP 策略和 Worker 共用供应商任务解析。Worker 根据本地审核标识重新取得已提交任务，复查同账号任务唯一性、清理标记、配置修订及审核和检查标识，再沿用既有版本条件更新。查询与更新不是单个原子操作。未编译、未验收。
+
 [四家协议复验及真实验收前置](four-provider-recheck.md)记录了 12 条文本、图片、点播路径，三库点播与审核状态回归，以及四家测试资源。
 
 范围以[已确认开发计划](../../plans/content-moderation.md)为准。CM-00 起步核对公开契约与四家协议。下表为开发依据，运行验收随对应批次记录。

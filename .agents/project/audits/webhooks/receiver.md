@@ -1,6 +1,32 @@
 # Webhook 手动接收与原文持久化批次
 
+WH-00：HintJob 的 handle/failed 共用连接名、队列名、记录 ID、尝试次数的 JSON 元组摘要，消除分隔符歧义，Receipt 仍仅含 id 与 revision。tests/webhooks_routes_acceptance.py 按首次 jobs 记录独立计算预期 SHA-256；未运行。
+
+新增 WebhookHint::expires_at() -> i64。PendingHint 仅供入队，Worker 从写库恢复原始 Unix 秒截止时间，队列 Receipt 仍只有 id 和 revision。消费者为 HiveLookupHint，待三库查单和队列载荷实测。
+
+HintJob 在 is_registered 的全部分支后复核运行资格。领取回读限定 running，资格复查和结果写入共用包含 task_id 和 claim_key 的条件，只有实际写入 failed 的处理结果才触发队列失败。未编译，待三库真实 Worker 核对过期、任务替换与恢复命令并发。
+
+WH-00 领取归属：新增 JobContext::job_id() 可选队列记录标识，普通 ReservedJob 和 Worker 失败回调提供，非保留任务不保证存在。未发布初始迁移 webhook_hints 新增可空 claim_key，已有开发库需重建该测试表或补列。领取绑定队列记录和尝试次数，运行中失败回调只收尾本次领取。待三库重复载荷、超时与恢复验证。
+
+HintJob 在登记通过后复核写库中的范围、配置、修订、ID、任务、running 和有效期，过期只条件更新为 expired，不调用 handle_registered。tests/support/webhooks/app.rs 和 tests/webhooks_routes_acceptance.py 已加入登记期间改写过期时间的 Worker 场景，待 SQLite、MySQL、PostgreSQL 执行及并发终态验证，尚未编译。
+
+DatabaseWebhookStore::inspect_lookup_hint 与 Artisan inspect --lookup-hint 从写库查询提示，按范围和 ID 精确匹配；仅返回 ID、配置、修订、状态、过期时间与收尾资格，未命中返回 null。tests/webhooks_routes_acceptance.py 已补脱敏与收尾前后断言，未编译、未执行。
+
+webhook-client:recover --lookup-hints 复用清理的范围和数据库时间门槛，按过期时间与 ID 限批，写入时复核状态。仅将过期 pending 转为 expired、过期满 60 秒的 running 转为 failed，不派发或删除。tests/webhooks_routes_acceptance.py 已补预览、范围、幂等和清理场景，未编译运行；待三库实测及 Worker 并发终态保护。
+
+接收控制器与手动 WebhookRequest::from_request 使用 body_bytes_with_limit 返回的 Bytes；克隆快照和 ReceiptPayload 重建解析请求时共享正文。附件回放直接移交 read_body 的 Vec，不改变持久化格式、公开 new 和 body 签名。未编译，待真实 HTTP、三库 Worker、内容审核回调核对原文字节、multipart、超时和大小限制。
+
+HintJob 新增终态失败回调，复用领取载荷解析和范围、配置、修订、精确 ID 条件，仅更新 pending / running。新任务启用 fail_on_timeout。tests/webhooks_routes_acceptance.py 已补载荷断言，未执行；真实 Worker 超时、重复失败回调和终态保护仍待三库实测，强杀进程不保证触发回调。
+
+ProcessWebhookHint 新增默认 handle_registered，原实现继续调用 handle，成功视为 Completed。Worker 保留 is_registered 前置复核并按 HintOutcome 区分 completed 与 ignored，错误仍失败。Hive 为实际覆盖方，待验收旧实现和新实现。
+
+控制器和手动 Processor 共用请求目标预算。URL 超过 8192 字节返回 414，原始方法超过 32 字节返回 400，手动入口在验签、验证审计和未验证提示前拒绝。持久化仍独立兜底。未编译、未验收。
+
 ## LR-02 控制器请求快照
+
+新增 Error::into_http_error，默认控制器和 tests/support/webhooks/app.rs 的 verify、receive 消费共享错误映射和快照入口；夹具仍单独处理签名无效的 403。tests/webhooks_receiver_acceptance.py 已补 414、431 及无收件、无派发断言。用例尚未运行，不能作为通过证据。
+
+新增公开异步入口 WebhookRequest::from_request(&mut Request, &WebhookConfig)，默认控制器复用该入口，自定义处理器不再需要自行重组 URL 和方法。沿用现有 new / with_uri，不改变手动构造方式。未编译；待以真实 HTTP 比对默认控制器和自定义入口的快照及读取失败路径，包括正文超时传播。
 
 控制器按 get_real_method 保存 HTTP 原始方法，涉及覆盖方法的验签、收件和身份指纹；路由仍按有效方法选择。控制器读取正文前复用 WebhookRequest 请求头预算和存储层完整 URL 上限，超限分别返回 431、414，正文超限映射 413。未编译、未验收。待真实 HTTP 覆盖请求头与表单方法覆盖、边界值、重复头、查询串编码、超限无收件和无派发；不承诺控制器之前的中间件未读正文。
 

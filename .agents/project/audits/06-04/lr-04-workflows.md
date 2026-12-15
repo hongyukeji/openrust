@@ -1,5 +1,35 @@
 # LR-04 持久化工作流契约
 
+对照 7837d40d8 workflow.rs:189 和 store/database.rs。数据库投递首次读取后锁定同一运行并复查令牌，换主不再重试；查询和投递遇原文不符返回未找到，声明、等待及读取收件箱时检测排序规则冲突。内存等待与数据库一致拒绝编号 0。未编译，待三库双连接竞争、大小写与尾空格、签名回调和事务提交后投递实测。
+
+对照 7837d40d8 workflow.rs 的 Manager 及 store/lazy.rs。新增隐藏 Manager::new、of、store，以本仓 Arc<Container> 构造、&Container 解析；注册为应用单例，Artisan 解析 Manager，StoreManager 保留具名异步入口。延迟句柄直接转发 claim_for，独立构造保留容器与配置覆盖，应用注册使用弱引用。未编译，待实测独立消费者、HTTP 和命令共享、并发初始化、失败重试、循环依赖及原子领取。
+
+对照 7837d40d8 workflow/store/database.rs 的系统时钟租约和 store_contract.rs 零租期接管。运行表新增整数 lease_nanos 默认 0，已有开发库需补列。领取和恢复共用秒与纳秒判断，续租在持有记录后计时，释放清零。内存存储在变更运行状态前检查时间上限。未编译，待三库及内存 Worker 竞争、续租、冻结应用时钟和过期接管验收。
+
+对照 7837d40d8 workflow/drivers.rs，补隐藏 Drivers::register(&Workflow) 与 Factories，使用本仓配置节。独立注册和 StoreManager 启动共用默认存储、驱动与工作流名称检查。工厂与运行时参数共用读写锁，异步创建在锁外执行。workflow_config.rs 已补未注册、大小写匹配、延迟创建与调试信息断言。尚未编译，待应用和扩展消费者验收。
+
+对照 7837d40d8 workflow.rs：导出 workflow::DatabaseStore，保留 store::DatabaseStore；隐藏入口 routes 使用本仓 Router 注册错误返回值，encode_context 接受 log::context::Repository 引用，now 复用应用时钟。Application、PendingStart、testing/workflow 和 workflow_tables.rs 已迁入对应入口。待编译、HTTP 恢复及冻结时钟与隐藏上下文验证。
+
+对照固定 commands.rs 的立即派发契约：workflow:recover 对已到期 Pending、Waiting 携带原唤醒时间，workflow:retry 携带 retry 写入时间；通知提前到达及 Running 租约失效不等待将来排期。workflow_store.rs 已补恢复入队后改期再消费的断言，待实际 Artisan、Worker 和三库验证。
+
+存储变更：工作流运行表与步骤表新增整数 wake_nanos，记录 wake_at 的秒内纳秒数，无唤醒时为 0。已有开发库需同步两张表，原有秒级时间补 0。定时领取、提前交付、恢复扫描和步骤重放按完整时间比较。待三库同秒改期及恢复边界实测。
+
+公开接口影响：Store 和 ErasedStore 增加带默认实现的 claim_for，Claim 增加 Superseded；原 claim 仍用于无排期领取。内存、数据库驱动原子核对唤醒时间，自定义驱动默认预读检查，需自行覆盖以保证并发原子性。待改期旧任务与新任务竞争验收。
+
+提前交付的定时任务在 advance_run 领取租约前核对运行状态和唤醒时间。数据库存储精度为秒，重排沿用载荷中的完整截止时间；不改变即时通知和手动推进入口。workflow_store.rs 的 workflow_worker_reschedules_an_early_wakeup 增加延迟启动阶段，检查 Pending、空步骤和单条待执行任务。待真实 Worker、改期与取消场景验证。
+
+对照 7837d40d8 workflow/advance.rs、queue/attempt.rs 和 queue/payload.rs：补隐藏 Attempt::fail_settled，AdvanceJob 在 Advanced::Failed 后使用相同的收尾语义。Worker 删除任务、标记失败并通知批次，不写 failed_jobs、不重试、不再次上报或调用失败钩子。同步队列停止链，隔离进程传递收尾标识。存储与调度错误仍按普通错误处理。未编译，待真实工作流、队列、批次与钩子验收。
+
+## 原生进程退出与输出回收（待验）
+
+对照 7837d40d8 crates/schedule/src/process/mod.rs:310，run 不创建 chunks 队列，start 仍支持流和回调。原生结果移交标准输出与标准错误缓冲区，省去工厂专用块索引；工厂仍可多次读取。待真实进程和替身验证大输出、quietly、超时部分输出、回调、流与重复读取。
+
+对照 7837d40d8 crates/schedule/src/process/{driver,running}.rs。正常回收主进程后关闭控制通道，以 100 ms 读取尾部输出，替代总超时和空闲超时；运行中取消与超时保留进程组清理。wait/stop 在构建 Future 时释放未取走的输出队列。工厂接口仍使用原等待逻辑。未编译，待 Linux 与 Windows 实际进程核对后台存活、管道延迟、跨块 UTF-8、流及回调、超时和取消。
+
+## 自定义存储参数迁移
+
+固定框架 `7837d40d8` 的 `crates/workflow/src/workflow/drivers.rs` 以 `settings::<T>()?` 借用原始参数。原有 JSON 配置构造和工厂读取改用 `json_settings`，保留配置文件中的 settings 键；迁移 workflow_config 和 workflow_store。应用级配置由 Registrar 注册，进程内对象禁止序列化。待验 HTTP 共享实例、缺失和错误类型、配置缓存与 Worker 重建。
+
 核对 OpenRust `ac0a6a8c1`、Laravel Rust Framework v0.1.3 `7837d40d8508957fd0e48a25d0087c851095fcc9` 和旧版 `origin/v0.x` `6d1a81924451e15f595f68c8dfb520ad6d6c44cf`。固定上游的 Workflows 是经现有队列推进的独立状态机。OpenRust 现有的任务链、批次和 Scheduler 可以作为运行基础。项目的工作流模块、应用持久化表、运行与恢复命令、测试夹具及相关公开入口均待实现。旧版的 `dispatch_chain` 和 `TaskGroup` 可供核对顺序与失败用例。 [固定教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/workflows.md) · [固定根导出](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/workflow.rs)
 
 固定骨架 v0.1.2 `d72b9cec3a1ee5917950983e35148fff3f471321` 的 `src/app.rs` 通过编译期迁移和 Schema 挂载应用，`src/console/mod.rs` 只登记 `inspire` 的小时计划。应用采用工作流后，再依照框架教程把恢复与清理命令加入自己的 Scheduler。 [固定骨架装配](https://github.com/laravel/rust/blob/d72b9cec3a1ee5917950983e35148fff3f471321/src/app.rs) · [固定骨架调度](https://github.com/laravel/rust/blob/d72b9cec3a1ee5917950983e35148fff3f471321/src/console/mod.rs) · [固定教程运维命令](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/workflows.md#commands)

@@ -1,5 +1,17 @@
 # 03-01 本地文件系统与公共磁盘
 
+## LR-04 读穿回填与报告（待验）
+
+对照 7837d40d8 http/src/storage/disk.rs:158、337。默认回填写入失败改用 crate::report；严格模式直接返回错误。读穿盘 get_with_limit 检查元数据并继续逐块限量。暂存与替身共用基础目录下的 target/tmp。待验证异常处理器、暂存失败及清理、超限、范围请求和 HEAD 不回填。
+
+## LR-04 挂载归属与有效期（待验）
+
+对照 7837d40d8 http/src/storage/web.rs 的 require_registered_mount 和临时链接入口。原生本地挂载在生成公开、签名下载与上传地址前核对应用缓存或替身实例；磁盘初始化保持串行，归属检查只读 OnceLock。Disk 两个临时链接方法改为同步捕获截止时间并返回 Send future。待验跨应用同名盘、forget_disk 后旧句柄、嵌套路径、并发首次解析、延迟 await 和真实 HTTP 上传下载。
+
+## LR-04 独立管理器与读穿盘（待验）
+
+对照 7837d40d8 的 http/src/storage.rs:54 和 storage/disk.rs:521。StorageManager::new 使用配置快照创建独立 FilesystemManager；读穿盘内 copy 和 move_to 从备用盘直接写入主盘目标，主盘命中时沿用本地重命名等优化。待实际消费者验证相对目录、实例隔离、无效配置、原路径无回填、同一对象别名、目标写入失败和备用副本清理。
+
 核对固定 Laravel 13.x 的[配置、本地驱动、公共磁盘和磁盘实例](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/filesystem.md#configuration)、[磁盘管理器](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Filesystem/FilesystemManager.php)、[适配器](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Filesystem/FilesystemAdapter.php)、[适配器测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Filesystem/FilesystemAdapterTest.php)、[storage:link](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Console/StorageLinkCommand.php) 和 [storage:unlink](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Console/StorageUnlinkCommand.php)。参考固定  的单例装配，服务绑定在当前应用容器。核对旧版 `6d1a8192` 的 `src/filesystem.rs`、`src/config/storage.rs` 及 `tests/server/storage/{driver_contract,http}.rs`，提取按目录句柄逐段打开、可见性模式、暂存后发布和失败不覆盖旧内容的行为。
 
 - 接通 `Storage`、`FilesystemServiceProvider`、`FilesystemManager` 与本地适配器。支持默认、具名及按需磁盘，缓存按应用隔离，`forgetDisk` 后重新解析。读取、写入、流、存在性、删除、路径和可见性可用。默认读写失败回退至 `None` 或 `false`，可配置 `throw` 和 `report`。路径校验失败会直接返回错误。

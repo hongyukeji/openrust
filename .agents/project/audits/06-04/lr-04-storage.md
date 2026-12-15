@@ -1,5 +1,11 @@
 # LR-04 文件存储
 
+对照 7837d40d8 storage/disk.rs 的 EntryStream 和 storage/bucket.rs 的分页枚举。OpenRust 的自定义 Cloud 驱动仅提供 Vec 接口，新增 Filesystem::list_entries 默认方法保留现有实现，可选覆盖后按页返回目录项。原生 Disk 四个枚举入口接入，既有批量方法不变。待独立驱动分页、提前停止、递归与出错验收。
+
+对照 7837d40d8 storage/web.rs 的 signed_request。本地签名 URL 传入原始磁盘路径，避免适配器和 RouteUrlGenerator::substitute 重复编码。受影响的旧链接需重签。tests/urls.rs 在临时 PUT 后检查真实文件名和字面量 %2F 的编码。未编译，待 HTTP 验证显式挂载及旧 serve 路径。
+
+对照 7837d40d8 storage/web.rs 的 slice 和 storage/disk.rs 备用盘暂存。HTTP 分段流提前结束返回 UnexpectedEof。完整 read_stream 按元数据检查源流，提前结束或超长分别返回 UnexpectedEof、InvalidData，避免把错误内容从暂存文件回填主盘。待编译及自定义盘、跨盘移动、Range 读取和回填验收。
+
 骨架启用私有 /storage/private/local 和公开 /storage，显式 FILESYSTEM_PUBLIC_URL 继续使用原静态或 CDN 地址。显式挂载签发与验证切换为 Absolute，要求唯一 signature、expires、operation，旧 serve 仍相对签名。旧链接需重发。待实际 HTTP 核对 Host、协议、代理、子目录部署、重叠挂载、静态盘和应用路由优先级。
 
 显式本地 mount 接入路由注册、挂载校验、长前缀优先、子路径归属检查、公开下载和私有文件响应。上传和私有下载要求唯一 operation 与 expires，复用现有相对签名验证，旧 serve 保留。待核对上游 origin 签名、应用路由优先级、默认骨架切换和真实 HTTP 访问；未编译验收。
