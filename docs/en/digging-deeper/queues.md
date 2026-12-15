@@ -24,6 +24,8 @@ Import `openrust::testing::RunsJobs` to run a single job attempt with `app.job(j
 
 Batch counters and `processed_jobs()` now use `u64` instead of `u32`. Isolated callbacks accept the full range. Persisted counts must still fit the signed 32-bit database columns.
 
+Batch JSON uses snake_case: read `total_jobs`, `pending_jobs`, `failed_jobs`, `processed_jobs`, `created_at`, `cancelled_at` and `finished_at`. An unnamed batch has `name: null`. Internal `options` are omitted. `progress()` returns a `u8` percentage.
+
 `app.job()` uses the default connection name without resolving its delivery driver. The attempt uses the job's declared queue or `default`, regardless of the connection's queue setting.
 
 `chain()` and `added_to_batch()` show what the attempt requested, even if it released itself or returned an error. These assertions do not prove dispatch. The worker does not commit those additions on release or failure.

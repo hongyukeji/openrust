@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-04：运行 job_batches、migrations 和 Telescope provider，核对批次 JSON、进度与时间戳。
+
 - [ ] LR-04：运行 typed_queue_job 的最大计数回调，复核三库批次写入上限、完成和重试事件。
 
 - [ ] LR-04：运行 typed_queue_job，核对无投递驱动的隔离尝试、显式队列和真实 Worker 路由。

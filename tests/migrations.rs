@@ -655,10 +655,12 @@ async fn verify_batches(db: Connection) {
     assert_eq!(batch.pending_jobs, 0);
     assert_eq!(batch.progress(), 100);
     let json = serde_json::to_value(&batch).unwrap();
-    assert_eq!(json["processedJobs"], 8);
+    assert_eq!(json["processed_jobs"], 8);
     assert_eq!(json["progress"], 100);
-    assert!(json["createdAt"].as_str().unwrap().ends_with('Z'));
-    assert!(json.get("failedJobIds").is_none());
+    assert!(json["created_at"].as_str().unwrap().ends_with('Z'));
+    assert!(json.get("failed_job_ids").is_none());
+    assert!(json.get("options").is_none());
+    assert_eq!(json.as_object().unwrap().len(), 10);
     assert!(batch.finished());
     assert!(
         repository

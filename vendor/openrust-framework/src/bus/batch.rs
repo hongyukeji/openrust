@@ -80,17 +80,17 @@ impl Batch {
         Queue::manager()?.append_batch(&self.id, vec![chain]).await
     }
 
-    pub fn processed_jobs(&self) -> u64 {
+    pub const fn processed_jobs(&self) -> u64 {
         self.total_jobs.saturating_sub(self.pending_jobs)
     }
 
-    pub fn progress(&self) -> u32 {
+    pub const fn progress(&self) -> u8 {
         if self.total_jobs == 0 {
             return 0;
         }
-        let total = u128::from(self.total_jobs);
-        let processed = u128::from(self.processed_jobs());
-        ((100 * processed + total / 2) / total) as u32
+        let total = self.total_jobs as u128;
+        let processed = self.processed_jobs() as u128;
+        ((100 * processed + total / 2) / total) as u8
     }
 
     pub fn finished(&self) -> bool {
@@ -119,18 +119,17 @@ impl Batch {
 
 impl Serialize for Batch {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut batch = serializer.serialize_struct("Batch", 11)?;
+        let mut batch = serializer.serialize_struct("Batch", 10)?;
         batch.serialize_field("id", &self.id)?;
-        batch.serialize_field("name", &self.name)?;
-        batch.serialize_field("totalJobs", &self.total_jobs)?;
-        batch.serialize_field("pendingJobs", &self.pending_jobs)?;
-        batch.serialize_field("processedJobs", &self.processed_jobs())?;
+        batch.serialize_field("name", &self.name())?;
+        batch.serialize_field("total_jobs", &self.total_jobs)?;
+        batch.serialize_field("pending_jobs", &self.pending_jobs)?;
+        batch.serialize_field("failed_jobs", &self.failed_jobs)?;
+        batch.serialize_field("processed_jobs", &self.processed_jobs())?;
         batch.serialize_field("progress", &self.progress())?;
-        batch.serialize_field("failedJobs", &self.failed_jobs)?;
-        batch.serialize_field("options", &self.options)?;
-        batch.serialize_field("createdAt", &self.created_at)?;
-        batch.serialize_field("cancelledAt", &self.cancelled_at)?;
-        batch.serialize_field("finishedAt", &self.finished_at)?;
+        batch.serialize_field("created_at", &self.created_at)?;
+        batch.serialize_field("cancelled_at", &self.cancelled_at)?;
+        batch.serialize_field("finished_at", &self.finished_at)?;
         batch.end()
     }
 }

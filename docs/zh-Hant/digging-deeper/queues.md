@@ -24,6 +24,8 @@ Worker 只在快取中存在另一個有效的工作 UUID 時略過目前工作�
 
 批次計數欄位和 `processed_jobs()` 由 `u32` 改為 `u64`。隔離回呼支援完整範圍，持久化計數仍須符合資料庫有號 32 位元整數欄位的範圍。
 
+批次 JSON 改用底線欄位名稱：`total_jobs`、`pending_jobs`、`failed_jobs`、`processed_jobs`、`created_at`、`cancelled_at` 和 `finished_at`。未命名批次的 `name` 為 `null`，不再輸出內部 `options`。`progress()` 傳回 `u8` 百分比。
+
 `app.job()` 使用預設連線名稱，不解析投遞驅動程式。單次執行使用任務宣告的佇列，未宣告時使用 `default`，不讀取連線設定中的佇列名稱。
 
 `chain()` 和 `added_to_batch()` 記錄本次嘗試提出的操作，即使工作自行釋放或傳回錯誤也能斷言。這些斷言不能證明已派送。Worker 不會在釋放或失敗時提交這些追加操作。

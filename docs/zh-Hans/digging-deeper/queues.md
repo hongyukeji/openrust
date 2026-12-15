@@ -24,6 +24,8 @@ Worker 只在缓存中存在另一个有效的任务 UUID 时跳过当前任务�
 
 批次计数字段和 `processed_jobs()` 由 `u32` 改为 `u64`。隔离回调支持完整范围，持久化计数仍须符合数据库有符号 32 位整数列的范围。
 
+批次 JSON 改用下划线字段名：`total_jobs`、`pending_jobs`、`failed_jobs`、`processed_jobs`、`created_at`、`cancelled_at` 和 `finished_at`。未命名批次的 `name` 为 `null`，不再输出内部 `options`。`progress()` 返回 `u8` 百分比。
+
 `app.job()` 使用默认连接名，不解析投递驱动。单次执行使用任务声明的队列，未声明时使用 `default`，不读取连接配置中的队列名。
 
 `chain()` 和 `added_to_batch()` 记录本次尝试提出的操作，即使任务自行释放或返回错误也可断言。它们不能证明已投递。Worker 不会在释放或失败时提交这些追加操作。

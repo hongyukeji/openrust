@@ -2011,8 +2011,8 @@ async fn native_database_worker_and_batch_bulk_keep_attempts_isolated_from_the_c
         .await
         .unwrap();
     assert_eq!(batches.len(), 1);
-    assert_eq!(batches[0].content["pendingJobs"], 0);
-    assert!(batches[0].content["finishedAt"].as_str().is_some());
+    assert_eq!(batches[0].content["pending_jobs"], 0);
+    assert!(batches[0].content["finished_at"].as_str().is_some());
     let commands = repository
         .get(Some(EntryType::Command), EntryQueryOptions::default())
         .await

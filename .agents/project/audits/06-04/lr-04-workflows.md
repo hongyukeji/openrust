@@ -1,5 +1,7 @@
 # LR-04 持久化工作流契约
 
+对照 7837d40d8 crates/queue/src/queue/batch.rs 和 tests/queue_batches.rs：公开批次 JSON 从驼峰迁移为下划线键，未命名返回 null，不暴露内部 options；progress() 返回 u8。应用 job_batches、migrations 与 Telescope BatchWatcher 测试同步，Horizon 批次列表已读取 failed_jobs。数据库列与事件内部载荷不变。前批 ed9782db8 已推送 master。
+
 对照 7837d40d8 src/testing/queue.rs TestCallback::call：Batch 公开计数字段与 processed_jobs 从 u32 迁移至 u64，事件快照同步，数据库仍按现有有符号整数列检查。前批 ee6a8e451 已推送 master。
 
 对照 7837d40d8 src/testing/queue.rs TestJob::run，隔离执行仅取默认连接名及任务队列，未声明时使用 default。真实投递不变。typed_queue_job 新增 offline 无驱动用例，未运行。前批 26b0e4adc 已推送 master。

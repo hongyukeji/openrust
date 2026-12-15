@@ -999,7 +999,7 @@ async fn exercise(mysql: Option<&str>) {
     }
     let success = request(address, "success", 200).await.unwrap();
     let id = success["id"].as_str().unwrap();
-    assert_eq!(success["pendingJobs"], 2);
+    assert_eq!(success["pending_jobs"], 2);
     assert_eq!(callback_trace(&db, id).await, [("before".into(), None)]);
     let once = [
         "queue:work",
@@ -1383,7 +1383,7 @@ async fn verify_external_batch(
     }
     let batch = request(address, driver, 200).await.unwrap();
     let id = batch["id"].as_str().unwrap();
-    assert_eq!(batch["pendingJobs"], 3);
+    assert_eq!(batch["pending_jobs"], 3);
     let extra = format!("{driver}-external-extra");
     request(address, &format!("append/{id}/{extra}"), 200).await;
     assert_eq!(queue.size(None).await.unwrap(), 4);
@@ -1586,7 +1586,7 @@ async fn verify_batched_chains(
     assert_eq!(queue.size(Some("batched-chains")).await.unwrap(), 0);
     let batch = request(address, &request_path("start"), 200).await.unwrap();
     let id = batch["id"].as_str().unwrap();
-    assert_eq!(batch["pendingJobs"], 4);
+    assert_eq!(batch["pending_jobs"], 4);
     assert_eq!(queue.size(Some("batched-chains")).await.unwrap(), 2);
     let once = ["queue:work", connection, "--queue=batched-chains", "--once"];
     artisan(base, &once).await;
@@ -1623,8 +1623,8 @@ async fn verify_batched_chains(
     let added = request(address, &format!("append-chain/{id}"), 200)
         .await
         .unwrap();
-    assert_eq!(added["totalJobs"], 6);
-    assert_eq!(added["pendingJobs"], 2);
+    assert_eq!(added["total_jobs"], 6);
+    assert_eq!(added["pending_jobs"], 2);
     assert_eq!(queue.size(Some("batched-chains")).await.unwrap(), 1);
     artisan(base, &once).await;
     assert_eq!(repository.find(id).await.unwrap().unwrap().pending_jobs, 1);
@@ -2040,8 +2040,8 @@ async fn verify_database_append(base: &Path, db: &Connection, address: std::net:
         request(address, &second, 200)
     );
     let mut counts = [
-        first.unwrap()["totalJobs"].as_u64().unwrap(),
-        second.unwrap()["totalJobs"].as_u64().unwrap(),
+        first.unwrap()["total_jobs"].as_u64().unwrap(),
+        second.unwrap()["total_jobs"].as_u64().unwrap(),
     ];
     counts.sort_unstable();
     assert_eq!(counts, [2, 3]);
@@ -2060,9 +2060,9 @@ async fn verify_database_append(base: &Path, db: &Connection, address: std::net:
     let reopened = request(address, &format!("append/{id}/late-extra"), 200)
         .await
         .unwrap();
-    assert_eq!(reopened["totalJobs"], 4);
-    assert_eq!(reopened["pendingJobs"], 1);
-    assert!(reopened["finishedAt"].is_null());
+    assert_eq!(reopened["total_jobs"], 4);
+    assert_eq!(reopened["pending_jobs"], 1);
+    assert_eq!(reopened.get("finished_at"), Some(&serde_json::Value::Null));
     artisan(base, &work).await;
     assert_eq!(repository.find(id).await.unwrap().unwrap().progress(), 100);
     assert_eq!(
