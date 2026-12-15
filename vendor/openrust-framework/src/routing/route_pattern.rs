@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fmt::Write as _, sync::Arc};
+use std::{borrow::Cow, collections::HashMap, fmt::Write as _, sync::Arc};
 
 use regex::{Regex, RegexBuilder};
 
@@ -27,6 +27,36 @@ fn compile_pcre(expression: &str, host: bool) -> Result<pcre2::bytes::Regex, pcr
         .caseless(host)
         .dotall(true)
         .build(&format!("{PCRE_LIMITS}{expression}"))
+}
+
+// 双花括号属于静态文本，仅单个左花括号开始参数。
+pub(super) fn split_parameter(pattern: &str) -> Option<(&str, &str)> {
+    let mut rest = pattern;
+    while let Some((_, tail)) = rest.split_once('{') {
+        if let Some(after) = tail.strip_prefix('{') {
+            rest = after;
+        } else {
+            return Some((&pattern[..pattern.len() - tail.len() - 1], tail));
+        }
+    }
+    None
+}
+
+pub(super) fn placeholders(mut pattern: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        let (_, tail) = split_parameter(pattern)?;
+        let (slot, rest) = tail.split_once('}')?;
+        pattern = rest;
+        Some(slot)
+    })
+}
+
+pub(super) fn literal_text(text: &str) -> Cow<'_, str> {
+    if text.contains(['{', '}']) {
+        Cow::Owned(text.replace("{{", "{").replace("}}", "}"))
+    } else {
+        Cow::Borrowed(text)
+    }
 }
 
 enum Token<'a> {
@@ -93,7 +123,7 @@ pub(super) fn unnamed_path_shape(mut uri: &str) -> Option<String> {
     }
 
     let mut shape = String::with_capacity(uri.len());
-    while let Some((literal, tail)) = uri.split_once('{') {
+    while let Some((literal, tail)) = split_parameter(uri) {
         let (parameter, rest) = tail.split_once('}').expect("路由模板已经过解析");
         // 参数后缀也是原生扩展，例如 /files/{name}.json。
         if !rest.is_empty() && !rest.starts_with('/') {
@@ -130,6 +160,8 @@ impl RoutePattern {
         constraints: &HashMap<String, String>,
     ) -> Result<Self, RoutingError> {
         if host.is_empty()
+            || host.contains("{{")
+            || host.contains("}}")
             || host
                 .chars()
                 .any(|c| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '{' | '}')))
@@ -151,12 +183,12 @@ impl RoutePattern {
         };
         // 超长模板保留正则编译流程，维持原有资源限制及错误行为。
         const MAX_LITERAL_PATH_BYTES: usize = 1024;
-        if !host && uri.len() <= MAX_LITERAL_PATH_BYTES && !uri.contains('{') {
+        if !host && uri.len() <= MAX_LITERAL_PATH_BYTES && split_parameter(uri).is_none() {
             if !valid_literal(uri) {
                 return Err(invalid());
             }
             return Ok(Self {
-                matcher: Matcher::Literal(uri.into()),
+                matcher: Matcher::Literal(literal_text(uri).into_owned().into_boxed_str()),
                 parameters: Arc::default(),
                 uri_without_binding_fields: None,
             });
@@ -164,7 +196,7 @@ impl RoutePattern {
         let mut parameters = Vec::new();
         let mut tokens = Vec::new();
         let mut remaining = uri;
-        while let Some((literal, tail)) = remaining.split_once('{') {
+        while let Some((literal, tail)) = split_parameter(remaining) {
             let (placeholder, rest) = tail.split_once('}').ok_or_else(invalid)?;
             let (placeholder, optional) = placeholder
                 .strip_suffix('?')
@@ -259,7 +291,7 @@ impl RoutePattern {
         for (index, token) in tokens.iter().enumerate() {
             match token {
                 Token::Literal(text) => {
-                    let literal = regex::escape(text);
+                    let literal = regex::escape(&literal_text(text));
                     expression.push_str(&literal);
                     if let Some(structure) = &mut structure {
                         structure.push_str(&literal);
@@ -603,5 +635,14 @@ fn valid_name(name: &str) -> bool {
 }
 
 fn valid_literal(text: &str) -> bool {
-    !text.contains(['{', '}', '?', '#']) && !text.chars().any(char::is_control)
+    let mut chars = text.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '{' | '}' if chars.next() != Some(ch) => return false,
+            '?' | '#' => return false,
+            _ if ch.is_control() => return false,
+            _ => {}
+        }
+    }
+    true
 }

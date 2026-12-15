@@ -89,8 +89,8 @@ impl RedirectTarget {
             .domain
             .iter()
             .chain([&route.uri])
-            .flat_map(|pattern| pattern.split('{').skip(1))
-            .map(|tail| Parameter::parse(tail.split_once('}').expect("路由已解析").0))
+            .flat_map(|pattern| super::route_pattern::placeholders(pattern))
+            .map(Parameter::parse)
             .collect();
         let source_index = |parameter: &Parameter| {
             let index = sources

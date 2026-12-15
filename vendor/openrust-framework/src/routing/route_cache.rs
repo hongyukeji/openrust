@@ -133,5 +133,5 @@ fn segment(path: &str) -> &str {
 
 fn bucket(route: &Route) -> Option<&str> {
     let first = segment(route.registration_uri());
-    (!first.contains('{')).then_some(first)
+    (!first.contains(['{', '}'])).then_some(first)
 }

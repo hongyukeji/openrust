@@ -8,6 +8,8 @@ Handler URLs accept references to any `RouteParam`, including optional values an
 
 References and `Some(model)` preserve the field selected by a placeholder. For `{post:slug}`, the URL uses the slug rather than the primary key. `None` omits an optional parameter.
 
+Double braces mark literal braces in route paths. For `/{{tag}}/item-{id}`, only `id` is a placeholder. Passing `id = 7` and `tag = "news"` generates `/%7Btag%7D/item-7?tag=news`.
+
 Handler links resolve domain parameters before path parameters. Missing required values and gaps in optional parameters stop generation before query values are converted.
 
 Handler links, including signed links, resolve each `RouteParam` against the destination placeholder before encoding it. A field selection error stops URL generation. Extra named arguments use `to_route_param()` and keep their order in the query string.

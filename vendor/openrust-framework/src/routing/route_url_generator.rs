@@ -2,7 +2,11 @@ use std::{borrow::Cow, collections::HashMap};
 
 use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 
-use super::{RouteParameter, UrlError, UrlResult, UrlValue, url_generator::query_string};
+use super::{
+    RouteParameter, UrlError, UrlResult, UrlValue,
+    route_pattern::{literal_text, placeholders, split_parameter},
+    url_generator::query_string,
+};
 
 const ROUTE_ENCODE: &AsciiSet = &CONTROLS
     .add(b' ')
@@ -119,8 +123,7 @@ impl RouteUrlGenerator {
             .chain([(false, &self.path)])
         {
             let mut omitted = false;
-            for tail in pattern.split('{').skip(1) {
-                let (slot, _) = tail.split_once('}').ok_or(UrlError::InvalidParameter)?;
+            for slot in placeholders(pattern) {
                 let optional = slot.ends_with('?');
                 let slot = slot.trim_end_matches('?').trim_start_matches('*');
                 let (name, field) = slot
@@ -326,9 +329,8 @@ impl RouteUrlGenerator {
             .domain
             .iter()
             .chain(std::iter::once(&self.path))
-            .flat_map(|pattern| pattern.split('{').skip(1))
-            .filter_map(|tail| tail.split_once('}'));
-        for (index, (placeholder, _)) in placeholders.enumerate() {
+            .flat_map(|pattern| placeholders(pattern));
+        for (index, placeholder) in placeholders.enumerate() {
             let default_key = placeholder.trim_end_matches('?').trim_start_matches('*');
             let name = default_key
                 .split_once(':')
@@ -396,7 +398,7 @@ impl RouteUrlGenerator {
     ) -> UrlResult<String> {
         let mut output = String::new();
         let mut skipped = false;
-        while let Some((literal, tail)) = pattern.split_once('{') {
+        while let Some((literal, tail)) = split_parameter(pattern) {
             let (placeholder, rest) = tail.split_once('}').ok_or(UrlError::InvalidParameter)?;
             let (key, optional) = placeholder
                 .strip_suffix('?')
@@ -447,7 +449,7 @@ impl RouteUrlGenerator {
                 if host && !valid_label(&value, mode) {
                     return Err(UrlError::InvalidParameter);
                 }
-                output.push_str(literal);
+                output.push_str(&literal_text(literal));
                 if host {
                     output.push_str(&value);
                 } else if wildcard {
@@ -464,13 +466,13 @@ impl RouteUrlGenerator {
                 }
             } else if optional {
                 skipped = true;
-                output.push_str(literal.strip_suffix('/').unwrap_or(literal));
+                output.push_str(&literal_text(literal.strip_suffix('/').unwrap_or(literal)));
             } else {
                 return Err(UrlError::MissingParameter);
             }
             pattern = rest;
         }
-        output.push_str(pattern);
+        output.push_str(&literal_text(pattern));
         Ok(output)
     }
 }

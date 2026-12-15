@@ -28,10 +28,10 @@ enum SegmentSpecificity {
 
 impl From<&str> for SegmentSpecificity {
     fn from(segment: &str) -> Self {
-        match segment.split_once('{') {
+        match super::route_pattern::split_parameter(segment) {
             Some((_, placeholder)) if placeholder.starts_with('*') => Self::Wildcard,
             Some((prefix, placeholder)) => Self::Parameter {
-                prefix_len: prefix.len(),
+                prefix_len: super::route_pattern::literal_text(prefix).len(),
                 required: !placeholder.ends_with("?}"),
             },
             None => Self::Literal,
@@ -40,7 +40,7 @@ impl From<&str> for SegmentSpecificity {
 }
 
 fn path_specificity(uri: &str) -> Box<[SegmentSpecificity]> {
-    if uri.contains('{') {
+    if super::route_pattern::split_parameter(uri).is_some() {
         uri.trim_matches('/')
             .split('/')
             .map(SegmentSpecificity::from)

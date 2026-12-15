@@ -26,6 +26,10 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 
+async fn escaped_path() -> &'static str {
+    "escaped"
+}
+
 async fn archive() -> &'static str {
     "archive"
 }
@@ -310,6 +314,7 @@ fn web_routes(router: &mut Router) -> Result<(), RoutingError> {
 fn register(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/", home)?;
     router.get("/files/{*path}", files)?;
+    router.get("/{{tag}}/item-{id}", escaped_path)?;
     router
         .get("/archive/{year?}/{month?}", archive)?
         .name("archive");
@@ -372,6 +377,7 @@ async fn links() -> Result<Value, HttpError> {
     assert!(url::signed_route(article, &projected)?.contains("/articles/resolved%20slug?"));
     Ok(json!({
         "plain": route!(archive)?,
+        "escaped": route!(escaped_path, tag = "news", id = 7)?,
         "directory": route!(files, "docs//user guide/")?,
         "signed_directory": url::signed_route(files, "docs//user guide/")?,
         "tuple": openrust::url::route!(archive, (2026_u16, 10_u8))?,
@@ -601,6 +607,14 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
     assert!(actual["signed_directory"].as_str().unwrap()
         .starts_with("http://example.test:8300/files/docs//user%20guide/?signature="));
     assert_eq!(actual["explicit_expiry"], actual["temporary"]);
+    let escaped = actual["escaped"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("http://example.test:8300")
+        .unwrap();
+    assert_eq!(escaped, "/%7Btag%7D/item-7?tag=news");
+    assert_eq!(send(address, "example.test:8300", escaped).await, "escaped");
+    exchange(address, "example.test:8300", "/news/item-7", 404).await;
     let signed = actual["signed"]
         .as_str()
         .unwrap()
