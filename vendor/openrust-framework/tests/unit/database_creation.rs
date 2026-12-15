@@ -1,10 +1,7 @@
 use std::sync::Arc;
 
 use serde_json::json;
-use sqlx::{
-    Connection as _,
-    postgres::{PgConnectOptions, PgConnection, PgSslMode},
-};
+use sqlx::postgres::PgSslMode;
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::TcpListener,
@@ -28,6 +25,66 @@ async fn concurrent_sqlite_creation_preserves_the_winning_file() {
     assert_eq!(std::fs::read(path).unwrap(), b"existing database bytes");
 }
 
+#[tokio::test]
+#[ignore = "仅在独占的临时 PostgreSQL 实例上创建数据库"]
+async fn postgres_creation_requires_confirmation_and_retries_the_repository() {
+    use crate::database::migrations::{MigrationRegistry, Migrator, RunOptions};
+
+    let port: u16 = std::env::var("TEST_POSTGRES_CREATION_PORT")
+        .unwrap()
+        .parse()
+        .unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let manager = Arc::new(DatabaseManager::new(
+        Arc::new(Repository::new(
+            [(
+                "database".into(),
+                json!({"default":"pgsql","connections":{"pgsql":{
+                    "driver":"pgsql", "database":"test_migration_creation",
+                    "host":"127.0.0.1", "port":port, "username":"postgres",
+                    "password":std::env::var("TEST_POSTGRES_CREATION_PASSWORD").unwrap(),
+                    "sslmode":"disable"
+                }}}),
+            )]
+            .into(),
+        )),
+        root.path(),
+    ));
+    let db = manager.connection(None).unwrap();
+    assert!(db.uses_native_driver());
+    let migrator = Migrator::new(
+        manager,
+        Arc::new(MigrationRegistry(&[])),
+        "migration_history".into(),
+        root.path().to_owned(),
+    );
+    let declined = migrator
+        .run_with_schema(None, &[], RunOptions::default(), None, Some(&|_| Ok(false)))
+        .await;
+    assert!(matches!(
+        declined,
+        Err(DatabaseError::DatabaseCreationDeclined)
+    ));
+    let Err(error) = db.acquire(false).await else {
+        panic!("未确认前不应创建数据库");
+    };
+    assert!(matches!(
+        MissingDatabase::from_error(&error),
+        Some(MissingDatabase::Postgres)
+    ));
+    migrator
+        .run_with_schema(None, &[], RunOptions::default(), None, Some(&|_| Ok(true)))
+        .await
+        .unwrap();
+    assert_eq!(
+        db.table("migration_history")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+}
+
 async fn postgres_startup_error(code: &str) -> DatabaseError {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -41,20 +98,30 @@ async fn postgres_startup_error(code: &str) -> DatabaseError {
         socket.write_u32((response.len() + 4) as u32).await.unwrap();
         socket.write_all(response.as_bytes()).await.unwrap();
     };
-    let options = PgConnectOptions::new()
-        .host("127.0.0.1")
-        .port(port)
-        .database("app")
-        .ssl_mode(PgSslMode::Disable);
+    let manager = DatabaseManager::new(
+        Arc::new(Repository::new(
+            [(
+                "database".into(),
+                json!({"default":"pgsql","connections":{"pgsql":{
+                    "driver":"pgsql", "database":"app", "host":"127.0.0.1",
+                    "port":port, "username":"tester", "sslmode":"disable"
+                }}}),
+            )]
+            .into(),
+        )),
+        ".",
+    );
+    let connection = manager.connection(None).unwrap();
+    assert!(connection.uses_native_driver());
     let (result, ()) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        tokio::join!(PgConnection::connect_with(&options), startup)
+        tokio::join!(connection.acquire(false), startup)
     })
     .await
     .unwrap();
     let Err(error) = result else {
         panic!("PostgreSQL startup unexpectedly succeeded");
     };
-    DatabaseError::driver("connect")(error)
+    error
 }
 
 #[tokio::test]
@@ -80,10 +147,10 @@ fn assert_postgres_database_creation_target(missing: MissingDatabase, native_dri
                 json!({"default":"pgsql","connections":{"pgsql":{
                     "driver":"pgsql", "database":"app\"quoted", "host":"runtime",
                     "username":"migrator", "sslmode":"require",
-                    "native_driver":native_driver,
+                    "native_driver":true,
                     "read":{"host":"reader"},
                     "write":{"database":"override"},
-                    "direct":{"host":"direct", "port":5433}
+                    "direct":{"host":"direct", "port":5433, "native_driver":native_driver}
                 }}}),
             )]
             .into(),
@@ -99,7 +166,7 @@ fn assert_postgres_database_creation_target(missing: MissingDatabase, native_dri
     let writer = generation.writer.last();
     match &writer.pool {
         Pool::NativePostgres(_) if native_driver => {}
-        Pool::Postgres(pool, _) if !native_driver => {
+        Pool::Postgres(pool) if !native_driver => {
             let selected = pool.connect_options();
             assert_eq!(selected.get_host(), "direct");
             assert_eq!(selected.get_port(), 5433);

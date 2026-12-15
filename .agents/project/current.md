@@ -1,5 +1,7 @@
 # 当前交接
 
+建库回归：修正旧 Pool::Postgres 解构，缺库识别改走框架原生连接；独占 PostgreSQL 18 验证拒绝及确认建库，详见 [账本](audits/rel-v01-msrv.md)。显式非池化 SQLx 直连仍有端点检查，随驱动迁移。
+
 LR-03：已移除 PostgreSQL 模拟预备语句，池化连接要求原生驱动。Windows x64 Rust 1.99.0 实库回归 23 项通过，见 [最低工具链账本](audits/rel-v01-msrv.md)。继续迁移非池化 PostgreSQL、MySQL 的 SQLx 消费者。
 
 587444702 已推送。原生 PostgreSQL 事务池默认无名语句已在 PgBouncer 单后端实测，详见 [最低工具链](audits/rel-v01-msrv.md)。显式 SQLx 和模拟路径仍待迁移。

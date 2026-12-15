@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+基于已推送的 c73ff0f9e，Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework --lib -- --include-ignored database_creation postgres_schema`，命中 database_creation 3 项全部通过（未命中独立 Schema 测试），日志 target/tmp/rel-p0-unit-c73-2.log。使用一次性 PostgreSQL 18 空实例，TEST_POSTGRES_CREATION_PORT 和 TEST_POSTGRES_CREATION_PASSWORD 指向本机独占容器。迁移器拒绝建库后仍为 3D000，允许后创建并重试迁移仓库，psql 复核 migration_history 为 0 行。原生连接模拟启动错误排除 28P01、42501、08006，核对直连端点及 SQLite 并发建库。未覆盖 Artisan 交互提示。
+
 守卫 rel-p0-1990 冷启动 `cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust-framework`，默认 feature，8 个 database_* 集成目标单线程定向 23/23 通过，日志 target/tmp/rel-p0-emulate-7f8-4.log。Docker PostgreSQL 18 与 PgBouncer 单后端事务池，要求真实连接。模型写入 2、标识符 2、查询绑定 6、模板及事务池 7、原生表达式 2、事务游标 1、时间边界 1、关联预加载 2，含 3 项 Artisan。rustfmt、node docs/tests/check_content.mjs、git diff --check 通过。仅 Windows x64 测试构建，非最终 Release。
 
 Windows x64，master 7f8ca4ee2 加本批差异，Cargo.lock SHA-256 4f56acffce04a323be915d25d39f5bb0c5cf69376c019191d86b4bc2ca72d827。PostgreSQL 对无效时间 25:00:00 返回 SQLSTATE 22008，改验真实错误和连接复用；SQLx 零缓存仍产生具名语句，池化端点拒绝 native_driver=false（含 direct 导致的自动池化）。前两次日志 target/tmp/rel-p0-emulate-7f8{,-2}.log。第三次触及 32 GB 停线，守卫停止构建并持锁清理，释放 24,819,990,528 字节，剩余 64,211,759,104 字节。
