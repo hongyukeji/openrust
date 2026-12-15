@@ -66,6 +66,8 @@ SQLite 預設使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借�
 
 `TypedQuery` 的 `cursor`、`each` 和所有 `RETURNING` 方法均使用框架 `Row`。請在 SQL 中明確轉換 PostgreSQL 專有型別：範圍使用 `bounds::text AS bounds`，含空值的整數陣列使用 `to_jsonb(numbers) AS numbers`，分別透過 `row.try_get::<String>("bounds")?` 和 `row.try_get::<serde_json::Value>("numbers")?` 讀取。
 
+在 `Connection::query` 或 `Transaction::query` 中使用 `PgTextArray(&tags)` 繫結 PostgreSQL `text[]`。普通字串清單仍繫結為 JSON。`None::<PgTextArray>` 表示帶型別的 SQL `NULL`，與空陣列不同。SQLite 和 MySQL 不接受 `PgTextArray`。
+
 移除 `TypedQuery::select_result_sets` 和 `TypedResultSet<DB>`。改用 `connection.query(sql).select_result_sets().await?`，交易中也使用相同寫法。每個 `ResultSet` 提供 `rows` 和 `result`，透過 `row.try_get::<T>(name)?` 讀取欄位，透過 `result.rows_affected()` 取得受影響的列數。
 
 `TypedQuery` 的 `statement`、`insert` 和 `unprepared` 現在回傳框架的 `QueryResult`。用 `rows_affected()` 讀取受影響的列數，用 `last_insert_id()?` 讀取 SQLite 或 MySQL 產生的 ID。PostgreSQL 在此處回傳 `None`，請使用 `RETURNING`。

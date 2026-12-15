@@ -662,13 +662,14 @@ Use `TypedConnection::query` to bind SQLx parameters. `TypedQuery::select` and `
 
 `TypedQuery` now yields framework `Row` values for `cursor`, `each` and all `RETURNING` methods. Project PostgreSQL driver-specific types explicitly: use `bounds::text AS bounds` for a range or `to_jsonb(numbers) AS numbers` for an integer array containing nulls. Read these columns with `row.try_get::<String>("bounds")?` and `row.try_get::<serde_json::Value>("numbers")?`.
 
-```rust
-use openrust::database::{DatabaseResult, TypedConnection};
-use sqlx::Postgres;
+Bind PostgreSQL `text[]` with `PgTextArray(&tags)` in `Connection::query` or `Transaction::query`. Ordinary string vectors still bind as JSON. `None::<PgTextArray>` binds a typed SQL `NULL`, not an empty array. SQLite and MySQL reject `PgTextArray`.
 
-pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<Vec<String>>> {
+```rust
+use openrust::database::{Connection, DatabaseResult, PgTextArray};
+
+pub async fn read_tags(db: &Connection) -> DatabaseResult<Option<Vec<String>>> {
     db.query("SELECT $1::text[]")
-        .bind(vec!["read", "write"])
+        .bind(PgTextArray(&["read", "write"]))
         .scalar::<Vec<String>>()
         .await
 }

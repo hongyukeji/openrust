@@ -69,8 +69,8 @@ pub(crate) use transaction::{Scope as TransactionScope, capture_scope, restore_s
 #[doc(hidden)]
 pub use typed_query::template::{__decode_enum, __query_enum, __query_json};
 pub use typed_query::template::{
-    __query_default_connection, ColumnIndex, FromRow, Json, JsonElement, Query, QueryDecode,
-    QueryParameter, QueryResult, QueryValue, ResultSet,
+    __query_default_connection, ColumnIndex, FromRow, Json, JsonElement, PgTextArray, Query,
+    QueryDecode, QueryParameter, QueryResult, QueryValue, ResultSet,
 };
 pub use typed_query::{TypedQuery, TypedQueryBackend};
 

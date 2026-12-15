@@ -1,5 +1,7 @@
 # 项目待办
 
+LR-03：普通连接和事务已支持 PostgreSQL 文本数组绑定，常规列表保留 JSON 语义。其他驱动专用绑定及 SQLx 入口仍待清理。
+
 LR-03：select、select_one、RETURNING、each、cursor 已统一为框架行，scalar 已统一为 QueryDecode。SQLx 参数绑定与类型化连接仍待迁移。
 
 LR-03：多结果集和写入已统一使用 ResultSet、QueryResult，含 PostgreSQL 双驱动在内的三库回归已通过。

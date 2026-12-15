@@ -662,13 +662,14 @@ pub async fn load_model_note(
 
 `TypedQuery` 的 `cursor`、`each` 和所有 `RETURNING` 方法均使用框架 `Row`。请在 SQL 中显式转换 PostgreSQL 专有类型：范围使用 `bounds::text AS bounds`，含空值的整数数组使用 `to_jsonb(numbers) AS numbers`，分别通过 `row.try_get::<String>("bounds")?` 和 `row.try_get::<serde_json::Value>("numbers")?` 读取。
 
-```rust
-use openrust::database::{DatabaseResult, TypedConnection};
-use sqlx::Postgres;
+在 `Connection::query` 或 `Transaction::query` 中使用 `PgTextArray(&tags)` 绑定 PostgreSQL `text[]`。普通字符串列表仍绑定为 JSON。`None::<PgTextArray>` 表示带类型的 SQL `NULL`，与空数组不同。SQLite 和 MySQL 不接受 `PgTextArray`。
 
-pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<Vec<String>>> {
+```rust
+use openrust::database::{Connection, DatabaseResult, PgTextArray};
+
+pub async fn read_tags(db: &Connection) -> DatabaseResult<Option<Vec<String>>> {
     db.query("SELECT $1::text[]")
-        .bind(vec!["read", "write"])
+        .bind(PgTextArray(&["read", "write"]))
         .scalar::<Vec<String>>()
         .await
 }

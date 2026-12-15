@@ -21,7 +21,7 @@ pub use json::__query_json;
 pub use json::JsonElement;
 #[doc(hidden)]
 pub use parameter::__query_enum;
-pub use parameter::{QueryParameter, QueryValue};
+pub use parameter::{PgTextArray, QueryParameter, QueryValue};
 #[doc(hidden)]
 pub use row::__decode_enum;
 pub(in crate::database) use row::DriverRow;
@@ -305,6 +305,10 @@ impl<'a> Query<'a> {
             let postgres_type = native.then(|| value.postgres_type()).flatten();
             let positional = match value {
                 QueryValue::Invalid(error) => Err(error),
+                QueryValue::TextArray(value) if native => value
+                    .map(parameter::postgres_text_array)
+                    .transpose()
+                    .map(|bytes| bytes.map_or(Value::Null, Value::Bytes)),
                 QueryValue::Vector(value) if native => value
                     .map(parameter::postgres_vector)
                     .transpose()

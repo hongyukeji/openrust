@@ -8,7 +8,8 @@ use futures_util::TryStreamExt as _;
 use openrust::{
     config::Repository,
     database::{
-        Bindings, DatabaseError, DatabaseManager, DatabaseResult, QueryResult, TypedConnection,
+        Bindings, Connection, DatabaseError, DatabaseManager, DatabaseResult, PgTextArray,
+        QueryResult,
     },
 };
 use serde_json::{Value, json};
@@ -277,6 +278,15 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
         json!({"driver": "sqlite", "database": ":memory:", "max_connections": 1, "native_driver": false}),
     );
     let db = manager.connection(None)?.typed::<Sqlite>()?;
+    assert!(
+        manager
+            .connection(None)?
+            .query("SELECT ?")
+            .bind(PgTextArray(&["tag"]))
+            .select()
+            .await
+            .is_err()
+    );
     assert_eq!(
         db.query("SELECT 42").scalar::<ProbeId>().await?,
         Some(ProbeId(42))
@@ -439,9 +449,9 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
     Ok(())
 }
 
-pub async fn read_tags(db: &TypedConnection<Postgres>) -> DatabaseResult<Option<Vec<String>>> {
+pub async fn read_tags(db: &Connection) -> DatabaseResult<Option<Vec<String>>> {
     db.query("SELECT $1::text[]")
-        .bind(vec!["read", "write"])
+        .bind(PgTextArray(&["read", "write"]))
         .scalar::<Vec<String>>()
         .await
 }
@@ -458,7 +468,64 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
             root.path(),
             json!({"url":url,"native_driver":native,"max_connections":1}),
         );
-        let row = pool.connection(None)?
+        let connection = pool.connection(None)?;
+        assert_eq!(
+            connection
+                .query("SELECT $1::jsonb")
+                .bind(vec!["read", "write"])
+                .scalar::<Value>()
+                .await?,
+            Some(json!(["read", "write"]))
+        );
+        assert_eq!(read_tags(&connection).await?.unwrap(), ["read", "write"]);
+        let mut tx = connection.begin().await?;
+        tx.query("CREATE TEMP TABLE managed_tags(tags text[]) ON COMMIT DROP")
+            .statement()
+            .await?;
+        let tags = vec![
+            "a,b".to_owned(),
+            "NULL".to_owned(),
+            String::new(),
+            "a\"b".to_owned(),
+        ];
+        let returned = tx
+            .query("INSERT INTO managed_tags VALUES ($1) RETURNING tags")
+            .bind(PgTextArray(&tags))
+            .insert_returning()
+            .await?
+            .unwrap();
+        assert_eq!(returned.try_get::<Vec<String>>(0usize)?, tags);
+        assert_eq!(
+            tx.query("SELECT tags FROM managed_tags WHERE tags && $1")
+                .bind(PgTextArray(&["a,b"]))
+                .scalar::<Vec<String>>()
+                .await?,
+            Some(tags)
+        );
+        assert_eq!(
+            tx.query("SELECT cardinality($1)")
+                .bind(PgTextArray::<String>(&[]))
+                .scalar::<i32>()
+                .await?,
+            Some(0)
+        );
+        assert_eq!(
+            tx.query("SELECT pg_typeof($1)::text")
+                .bind(None::<PgTextArray>)
+                .scalar::<String>()
+                .await?
+                .as_deref(),
+            Some("text[]")
+        );
+        assert_eq!(
+            tx.query("SELECT $1::text[]")
+                .bind(None::<PgTextArray>)
+                .scalar::<Option<Vec<String>>>()
+                .await?,
+            Some(None)
+        );
+        tx.commit().await?;
+        let row = connection
             .query("SELECT ARRAY['a,b','c']::varchar[] AS tags, ARRAY[]::text[] AS empty_tags, NULL::text[] AS absent, ARRAY['a',NULL]::text[] AS nullable")
             .select_one().await?.unwrap();
         assert_eq!(row.try_get::<Vec<String>>("tags")?, ["a,b", "c"]);
@@ -683,6 +750,15 @@ async fn mysql_typed_queries_preserve_native_binary_arguments_and_rows() -> Data
         json!({"url": url, "max_connections": 1, "native_driver": false}),
     );
     let db = manager.connection(None)?.typed::<MySql>()?;
+    assert!(
+        manager
+            .connection(None)?
+            .query("SELECT ?")
+            .bind(PgTextArray(&["tag"]))
+            .select()
+            .await
+            .is_err()
+    );
     assert_eq!(
         db.query("SELECT 42").scalar::<ProbeId>().await?,
         Some(ProbeId(42))

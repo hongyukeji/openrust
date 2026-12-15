@@ -39,6 +39,7 @@ pub enum QueryValue<'a> {
     Float(Option<f32>),
     Double(Option<f64>),
     Text(Option<&'a str>),
+    TextArray(Option<Vec<&'a str>>),
     OwnedText(Option<String>),
     Ulid(Option<String>),
     Enum(Option<String>),
@@ -112,6 +113,7 @@ impl QueryValue<'_> {
             Self::Timestamp(_) => Type::TIMESTAMPTZ,
             Self::Uuid(_) => Type::UUID,
             Self::OwnedText(_) => Type::TEXT,
+            Self::TextArray(_) => Type::TEXT_ARRAY,
             Self::Vector(_) => Type::new(
                 "vector".into(),
                 0,
@@ -144,6 +146,9 @@ impl QueryValue<'_> {
             Self::Float(value) => optional!(value, |value| Value::Real(value.into())),
             Self::Double(value) => optional!(value, Value::Real),
             Self::Text(value) => optional!(value, Value::from),
+            Self::TextArray(_) => {
+                return Err(DatabaseError::InvalidQuery("文本数组需要 PostgreSQL 查询"));
+            }
             Self::OwnedText(value) | Self::Ulid(value) | Self::Enum(value) => {
                 optional!(value, Value::Text)
             }
@@ -165,7 +170,7 @@ impl QueryValue<'_> {
     }
 }
 
-/// 可在运行时选定的三种 SQLx 驱动上绑定的 Rust 类型。
+/// 可由查询按所选驱动编码的参数。
 pub trait QueryParameter {
     fn query_value(&self) -> QueryValue<'_>;
     fn null_query_value() -> QueryValue<'static>;
@@ -190,6 +195,27 @@ impl<T: QueryParameter> QueryParameter for Option<T> {
     fn null_query_value() -> QueryValue<'static> {
         T::null_query_value()
     }
+}
+
+/// 显式将字符串切片绑定为 PostgreSQL text[]，普通切片仍绑定为 JSON。
+#[derive(Debug)]
+pub struct PgTextArray<'a, T = &'a str>(pub &'a [T]);
+
+impl<T: AsRef<str>> QueryParameter for PgTextArray<'_, T> {
+    fn query_value(&self) -> QueryValue<'_> {
+        QueryValue::TextArray(Some(self.0.iter().map(AsRef::as_ref).collect()))
+    }
+
+    fn null_query_value() -> QueryValue<'static> {
+        QueryValue::TextArray(None)
+    }
+}
+
+pub(super) fn postgres_text_array(items: Vec<&str>) -> Result<Vec<u8>, BoxDynError> {
+    use tokio_postgres::types::{ToSql, Type};
+    let mut bytes = bytes::BytesMut::new();
+    items.to_sql(&Type::TEXT_ARRAY, &mut bytes)?;
+    Ok(bytes.to_vec())
 }
 
 impl QueryParameter for Vector {
@@ -570,6 +596,7 @@ macro_rules! driver_value {
             QueryValue::Timestamp(value) => ($query).encode(($timestamp)(value)),
             QueryValue::Uuid(value) => ($query).encode(($uuid)(value)),
             QueryValue::Vector(value) => ($vector)($query, value),
+            QueryValue::TextArray(_) => bind_invalid($query, "文本数组需要 PostgreSQL 查询".into()),
             QueryValue::Invalid(error) => bind_invalid($query, error),
         }
     };
@@ -579,6 +606,7 @@ pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>) -> Query<'a> {
     match query.0 {
         QueryState::NativePostgres(_) => unreachable!("原生查询使用中立参数"),
         QueryState::Postgres(query) => match value {
+            QueryValue::TextArray(value) => query.encode(value),
             QueryValue::Text(value) => query.encode(value.map(PgText)),
             QueryValue::Ulid(value) | QueryValue::Enum(value) => query.encode(value.map(PgText)),
             QueryValue::Json(value) => query.encode(value.map(|value| PgInferred(SqlJson(value)))),

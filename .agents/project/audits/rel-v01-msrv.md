@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_typed_query --locked --config profile.dev.debug=0`，REQUIRE_MYSQL、REQUIRE_POSTGRES 均为 1。初版与 JSON 列表绑定冲突，改为显式 PgTextArray 后 7 通过、1 独立追踪夹具忽略（target/tmp/rel-p0-array-2.log）。PostgreSQL 18 双驱动实测 read_tags、JSON 共存、事务 RETURNING、重叠查询、特殊字符、空数组及带类型 NULL；SQLite、MySQL 8.4 验证拒绝。三语内容检查通过。
+
+LR-03 迁移影响（4bd0fe1e0）：沿用 e67594d1 Query::bind 入口承接本仓 PostgreSQL text[] 参数；标签读取与事务写入不再要求 TypedConnection<Postgres>。非 PostgreSQL 连接拒绝该参数。
+
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_typed_query --locked --config profile.dev.debug=0`，REQUIRE_MYSQL、REQUIRE_POSTGRES 均为 1。修正测试驱动租约的错误处理后，SQLite、MySQL 8.4、PostgreSQL 18 上仅实现 QueryDecode 的 ProbeId 均可读取，SQLite 另验 NULL、无行、多列和类型错误。7 通过，1 独立追踪夹具忽略（target/tmp/rel-p0-scalar-2.log）。三语内容检查通过。
 
 LR-03 迁移影响（415d41d54）：按 e67594d1 crates/database/src/db/query.rs:498，将 TypedQuery::scalar 的 SQLx Decode、Type 和 ColumnIndex 约束替换为 QueryDecode，复用单列 FromRow。仅实现 SQLx Decode 的 PostgreSQL 特殊类型通过 SQL 投影读取，原值回读检查留在显式驱动租约。
