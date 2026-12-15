@@ -1500,7 +1500,7 @@ impl Application {
         Ok(configuration)
     }
 
-    fn load_repository(
+    pub(super) fn load_repository(
         &self,
         environment: &Environment,
         cached: Option<BTreeMap<String, Value>>,

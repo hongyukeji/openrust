@@ -86,27 +86,29 @@ pub(super) fn process_overrides(
     let mut overrides = BTreeMap::new();
     for (key, value) in std::env::vars_os() {
         let Some(key) = key.to_str() else { continue };
-        if !matches!(key, "DATABASE_URL" | crate::config::CLOUD_ENV)
-            && ![
-                "APP_",
-                "API_",
-                "DB_",
-                "REDIS_",
-                "CACHE_",
-                "SESSION_",
-                "QUEUE_",
-                "MAIL_",
-                "SMS_",
-                "USER_",
-                "REVERB_",
-                "BROADCAST_",
-                "PASSPORT_",
-                "FORTIFY_",
-                "HORIZON_",
-                "FILESYSTEM_",
-            ]
-            .iter()
-            .any(|prefix| key.starts_with(prefix))
+        if !matches!(
+            key,
+            "DATABASE_URL" | "MYSQL_ATTR_SSL_CA" | crate::config::CLOUD_ENV
+        ) && ![
+            "APP_",
+            "API_",
+            "DB_",
+            "REDIS_",
+            "CACHE_",
+            "SESSION_",
+            "QUEUE_",
+            "MAIL_",
+            "SMS_",
+            "USER_",
+            "REVERB_",
+            "BROADCAST_",
+            "PASSPORT_",
+            "FORTIFY_",
+            "HORIZON_",
+            "FILESYSTEM_",
+        ]
+        .iter()
+        .any(|prefix| key.starts_with(prefix))
         {
             continue;
         }

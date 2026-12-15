@@ -355,7 +355,7 @@ impl Command for InitCommand {
             }
             let mut source_lock = lock_manifest(&root)?;
             let database = loop {
-                match verify_connections(&root, &values, full).await {
+                match verify_connections(app, &values, full).await {
                     Ok(database) => break database,
                     Err(error) if interactive => {
                         eprintln!("{error}");
@@ -1173,137 +1173,54 @@ fn uses_redis(env: &BTreeMap<String, String>) -> bool {
         .any(|k| value(env, k, "") == "redis")
 }
 async fn verify_connections(
-    root: &Path,
+    app: &Application,
     env: &BTreeMap<String, String>,
     full: bool,
 ) -> Result<Option<String>, ConsoleError> {
-    use sqlx::Connection as _;
-    let driver = value(env, "DB_CONNECTION", "sqlite");
+    let root = app.base_path();
     let query = async {
-        if env.get("DATABASE_URL").is_some_and(|url| !url.is_empty()) {
-            let environment = env
-                .iter()
-                .map(|(key, value)| (key.as_str(), value.as_str()))
-                .collect();
-            let mut database =
-                crate::config::database::Database::from_env(&environment).map_err(|_| ())?;
-            let settings = database.connections.remove(&database.default).ok_or(())?;
-            let config = serde_json::Value::try_from(settings).map_err(|_| ())?;
-            let connection = crate::database::connectors::ConnectionFactory
-                .make(&database.default, config, root)
+        // 使用待写入的配置验证写端点，不能沿用启动时的缓存或读副本。
+        let environment = env
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect();
+        let repository = app.load_repository(&environment, None).map_err(|_| ())?;
+        let has_url = ["DATABASE_URL", "DB_URL", "DB_WRITE_URL"]
+            .iter()
+            .any(|key| {
+                env.get(*key)
+                    .is_some_and(|url| !url.is_empty() && url != "null")
+            });
+        if value(env, "DB_CONNECTION", "sqlite") == "sqlite" && !has_url {
+            let filename = value(env, "DB_DATABASE", "database/database.sqlite");
+            if filename != ":memory:"
+                && let Some(parent) = root.join(filename).parent()
+            {
+                fs::create_dir_all(parent).map_err(|_| ())?;
+            }
+            use crate::contracts::config::Repository as _;
+            repository
+                .set("database.connections.sqlite.create_if_missing", true.into())
                 .map_err(|_| ())?;
-            connection.use_write_connection_when_reading(true);
-            if full {
-                if connection.get_driver_name() != "mysql" {
-                    return Err(());
-                }
-                let selected = connection
-                    .scalar("SELECT DATABASE()", &[])
-                    .await
-                    .map_err(|_| ())?;
-                return match selected {
-                    crate::database::Value::Text(name) => Ok(Some(name)),
-                    _ => Err(()),
-                };
-            }
-            connection.scalar("SELECT 1", &[]).await.map_err(|_| ())?;
-            return Ok(None);
         }
-        let mut selected_database = None;
-        match driver {
-            "mysql" | "mariadb" => {
-                let port = value(env, "DB_PORT", "3306")
-                    .parse::<u16>()
-                    .map_err(|_| ())?;
-                let fields = sqlx::mysql::MySqlConnectOptions::new()
-                    .host(value(env, "DB_HOST", "127.0.0.1"))
-                    .port(port)
-                    .database(value(env, "DB_DATABASE", "openrust"))
-                    .username(value(env, "DB_USERNAME", "root"))
-                    .password(value(env, "DB_PASSWORD", ""));
-                let opts = match env
-                    .get("DB_URL")
-                    .filter(|s| !s.is_empty() && s.as_str() != "null")
-                {
-                    Some(url) => url
-                        .parse::<sqlx::mysql::MySqlConnectOptions>()
-                        .map_err(|_| ())?,
-                    None => fields,
-                };
-                let mut c = sqlx::MySqlConnection::connect_with(&opts)
-                    .await
-                    .map_err(|_| ())?;
-                if full {
-                    let database = sqlx::query_scalar::<_, Option<String>>("SELECT DATABASE()")
-                        .fetch_one(&mut c)
-                        .await
-                        .map_err(|_| ())?;
-                    selected_database = Some(database.ok_or(())?);
-                } else {
-                    sqlx::query("SELECT 1")
-                        .execute(&mut c)
-                        .await
-                        .map_err(|_| ())?;
-                }
-                c.close().await.map_err(|_| ())?;
-            }
-            "pgsql" | "postgres" => {
-                let port = value(env, "DB_PORT", "5432")
-                    .parse::<u16>()
-                    .map_err(|_| ())?;
-                let fields = sqlx::postgres::PgConnectOptions::new()
-                    .host(value(env, "DB_HOST", "127.0.0.1"))
-                    .port(port)
-                    .database(value(env, "DB_DATABASE", "openrust"))
-                    .username(value(env, "DB_USERNAME", "postgres"))
-                    .password(value(env, "DB_PASSWORD", ""));
-                let opts = match env
-                    .get("DB_URL")
-                    .filter(|s| !s.is_empty() && s.as_str() != "null")
-                {
-                    Some(url) => url
-                        .parse::<sqlx::postgres::PgConnectOptions>()
-                        .map_err(|_| ())?,
-                    None => fields,
-                };
-                let mut c = sqlx::PgConnection::connect_with(&opts)
-                    .await
-                    .map_err(|_| ())?;
-                sqlx::query("SELECT 1")
-                    .execute(&mut c)
-                    .await
-                    .map_err(|_| ())?;
-                c.close().await.map_err(|_| ())?;
-            }
-            _ => {
-                let filename = value(env, "DB_DATABASE", "database/database.sqlite");
-                let path = if filename == ":memory:" {
-                    PathBuf::from(filename)
-                } else {
-                    root.join(filename)
-                };
-                if filename != ":memory:"
-                    && let Some(parent) = path.parent()
-                {
-                    fs::create_dir_all(parent).map_err(|_| ())?;
-                }
-                let connection = crate::database::connectors::ConnectionFactory
-                    .make(
-                        "sqlite",
-                        serde_json::json!({
-                            "driver": "sqlite",
-                            "database": filename,
-                            "create_if_missing": true
-                        }),
-                        root,
-                    )
-                    .map_err(|_| ())?;
-                let result = connection.scalar("SELECT 1", &[]).await;
-                connection.close().await;
-                result.map_err(|_| ())?;
-            }
+        let manager = crate::database::DatabaseManager::new(std::sync::Arc::new(repository), root);
+        let connection = manager.connection(None).map_err(|_| ())?;
+        connection.use_write_connection_when_reading(true);
+        if full && connection.get_driver_name() != "mysql" {
+            return Err(());
         }
-        Ok::<_, ()>(selected_database)
+        let sql = if full {
+            "SELECT DATABASE()"
+        } else {
+            "SELECT 1"
+        };
+        let result = connection.scalar(sql, &[]).await;
+        connection.close().await;
+        match (full, result.map_err(|_| ())?) {
+            (true, crate::database::Value::Text(name)) if !name.is_empty() => Ok(Some(name)),
+            (true, _) => Err(()),
+            (false, _) => Ok(None),
+        }
     };
     let database = tokio::time::timeout(std::time::Duration::from_secs(10),query).await.map_err(|_| ConsoleError::new("Database connection timed out; check DB_* and retry."))?.map_err(|()| ConsoleError::new("Database connection check failed; verify DB_CONNECTION, DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD and server TLS requirements."))?;
     if value(env, "MAIL_MAILER", "log") == "smtp" {

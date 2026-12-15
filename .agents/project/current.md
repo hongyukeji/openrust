@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：dd3629a18 已推送。Artisan 初始化已改用应用配置和框架写连接，三库预检 23 项通过；继续独立安装及连接池迁移，见 [实测](audits/rel-v01-msrv.md)。
+
 LR-03：76d9373f7 已推送。框架已撤下 sqlite-bundled，Artisan 本地 SQLite 检查使用框架连接工厂；12 项框架、22 项无默认扩展应用测试通过。继续检查其余初始化驱动与全新安装，见 [验收记录](audits/rel-v01-msrv.md)。
 
 LR-03：aac197d07 已推送。SQLite 类型化查询和行解码已移除 SQLx SQLite 类型，三库 37 项通过。后续处理 Artisan 初始化数据库检查与 sqlite-bundled 依赖，见 [实测](audits/rel-v01-msrv.md)。

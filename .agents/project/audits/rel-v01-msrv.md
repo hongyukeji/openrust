@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+LR-03（dd3629a18 后）：Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust --no-default-features --test init`，REQUIRE_INIT_SERVERS=1，TEST_INIT_MYSQL_URL、TEST_INIT_POSTGRES_URL 指向本机独立 Docker MySQL 8.4 和 PostgreSQL 18，23 项通过（target/tmp/rel-p0-init-native-10.log）。SQLite 新建嵌套文件，两库同驱动 DB_URL 和 DB_WRITE_URL 互换可用与不可用地址，只有写库可用才到达预设的 Redis 失败点，未改写环境或路由。未覆盖 init:full、真实 TLS 和完整安装。
+
 LR-03（76d9373f7 后）：Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0` 追加 `-p openrust-framework --test sqlite_time_compatibility --test database_pool_health --test testing_sqlite_slots -- --skip mysql --skip postgres` 通过 12 项；追加 `-p openrust --no-default-features --test init` 通过 22 项（target/tmp/rel-p0-init-native-{4,7}.log）。校正空闲池配置、NULL 解码与未编入 Reverb 时的启动错误断言。覆盖原生时间、空闲回收、隔离恢复、真实 Artisan 预检和失败保护，未验 Reverb 启用、独立安装成功全流程。三语内容检查通过。
 
 首次构建触发硬停线，确认 PID 15772 已退出后由守卫持锁清理，31.985 GB（29.79 GiB）至 64.187 GB（59.78 GiB），净释放 32.201 GB。冷构建编入 rusqlite，无 sqlx-sqlite；可选钱包扩展仍依赖后者，保留工作区补丁和锁文件。

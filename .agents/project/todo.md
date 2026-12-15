@@ -1,5 +1,7 @@
 # 项目待办
 
+P0 LR-03：三库 Artisan 初始化写端点已验。继续全新应用安装到启动、init:full、服务端驱动 SQLx 池迁移。
+
 P0 LR-03：框架 SQLite 初始化和依赖迁移已验，继续 MySQL/PostgreSQL 初始化检查、连接池和独立安装实测。可选钱包扩展的 SQLx SQLite 依赖另行处理。
 
 P0 LR-03：SQLite 类型化查询、行解码和服务器错误转换已迁移。继续处理 foundation/console/init_command.rs 连接检查、测试及 Cargo 的 SQLx SQLite 依赖。

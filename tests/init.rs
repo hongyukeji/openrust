@@ -126,6 +126,72 @@ fn init_sqlite_probe_preserves_source_when_database_is_a_directory() {
 }
 
 #[test]
+fn init_checks_the_configured_writer_before_redis_and_source_changes() {
+    let root = project();
+    let original = "APP_ENV=local\nAPP_KEY=01234567890123456789012345678901\nCACHE_STORE=redis\nREDIS_HOST=127.0.0.1\nREDIS_PORT=1\n";
+    fs::write(root.path().join(".env"), original).unwrap();
+    let probe = |settings: &[(&str, &str)], expected: &str| {
+        let result = Command::new(env!("CARGO_BIN_EXE_main"))
+            .args(["artisan", "init", "--no-interaction", "--without-migration"])
+            .env("APP_BASE_PATH", root.path())
+            .env_remove("DATABASE_URL")
+            .envs(settings.iter().copied())
+            .output()
+            .unwrap();
+        let error = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            !result.status.success() && error.contains(expected),
+            "{error}"
+        );
+        assert_eq!(
+            fs::read_to_string(root.path().join(".env")).unwrap(),
+            original
+        );
+        assert!(!root.path().join("routes/api.rs").exists());
+    };
+    let redis = "Redis connection check failed";
+    probe(
+        &[
+            ("DB_CONNECTION", "sqlite"),
+            ("DB_DATABASE", "nested/init.sqlite"),
+        ],
+        redis,
+    );
+    assert!(root.path().join("nested/init.sqlite").is_file());
+    for (driver, variable) in [
+        ("mysql", "TEST_INIT_MYSQL_URL"),
+        ("pgsql", "TEST_INIT_POSTGRES_URL"),
+    ] {
+        let Ok(url) = std::env::var(variable) else {
+            assert!(std::env::var_os("REQUIRE_INIT_SERVERS").is_none());
+            continue;
+        };
+        probe(&[("DB_CONNECTION", driver), ("DB_URL", &url)], redis);
+        let unavailable = if driver == "mysql" {
+            "mysql://invalid@127.0.0.1:1/missing"
+        } else {
+            "postgres://invalid@127.0.0.1:1/missing"
+        };
+        probe(
+            &[
+                ("DB_CONNECTION", driver),
+                ("DB_URL", unavailable),
+                ("DB_WRITE_URL", &url),
+            ],
+            redis,
+        );
+        probe(
+            &[
+                ("DB_CONNECTION", driver),
+                ("DB_URL", &url),
+                ("DB_WRITE_URL", unavailable),
+            ],
+            "Database connection",
+        );
+    }
+}
+
+#[test]
 fn init_checks_the_process_database_url_before_mutating_source() {
     let root = project();
     let original = "APP_ENV=local\nAPP_KEY=01234567890123456789012345678901\nDB_CONNECTION=sqlite\nDB_URL=sqlite:legacy.sqlite\n";
