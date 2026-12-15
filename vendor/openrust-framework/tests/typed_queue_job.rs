@@ -1869,9 +1869,16 @@ async fn typed_queue_fake_records_batches_and_callback_snapshots() {
         connection.unprepared("DELETE FROM typed_job_people WHERE id=1").await.unwrap();
         inner.assert_nothing_batched().assert_pushed_where::<ChainRecord>(|job| {
             job.chain().names() == ["batch"] && job.chain().batch(0).unwrap().name() == Some("nested")
+            && job.chain().get::<ChainRecord>(0).is_none()
             && job.chain_catch().names() == [<ChainFailureRecord as queue::Callback>::NAME]
             && job.chain_catch().get::<ChainFailureRecord>(0).unwrap().person.name == "callback snapshot"
         });
+        let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            inner.assert_pushed_without_chain::<ChainRecord>();
+        })).unwrap_err();
+        let message = failure.downcast_ref::<String>().unwrap();
+        assert!(message.contains(r#"["batch"]"#));
+        assert!(!message.contains("bus.chained-batch"));
         let queued = queue::chain(queue::batch(ChainRecord("first".into())).name("first-batch")).then(ChainRecord("later".into())).await.unwrap();
         assert!(matches!(queued, queue::ChainDispatched::Batch(_)));
         inner.assert_batch_count(1).assert_batched(|batch| batch.name() == Some("first-batch"));

@@ -22,6 +22,8 @@ Worker 只在缓存中存在另一个有效的任务 UUID 时跳过当前任务�
 
 导入 `openrust::testing::RunsJobs` 后，使用 `app.job(job).attempt(2).await` 执行单次任务尝试，通过 `assert_succeeded`、`assert_released_after`、`assert_deleted` 或 `assert_failed` 断言结果。`in_batch()` 可检查批次任务追加及取消，`chain()` 可检查任务链修改。测试会恢复模型并运行中间件，且不会派发后续任务或调用失败钩子。使用 `app.callback(callback).then().await?`、`catch(error)` 或 `finally()` 执行回调，并可配置测试批次的任务计数及取消状态。
 
+链内批次在 `names()` 和断言诊断中均显示为 `batch`。请用 `batch(index)` 读取批次，`get::<J>(index)` 在该位置返回 `None`。
+
 `assert_chained` 失败时会列出以预期任务开头的实际任务链，只显示任务名，不输出载荷。
 
 使用 `queue::fake()` 时，`find_batch(id)` 的总数包含链上的每个任务。执行 `cancel_batch(id)` 后，重新查询批次即可读取取消时间，先前取得的快照不会改变。

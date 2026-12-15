@@ -238,7 +238,7 @@ impl QueueFake {
             .map(|record| {
                 record.payload.chain.iter()
                     .flat_map(|chain| &chain.remaining)
-                    .map(|payload| payload.name().to_owned())
+                    .map(|payload| link_name(payload).to_owned())
                     .collect()
             })
             .collect()
@@ -305,6 +305,14 @@ fn decode<J: Job>(payload: &Payload) -> Arc<J> {
 #[derive(Debug, Clone, Default)]
 pub struct JobList(pub(super) Vec<Payload>);
 
+fn link_name(payload: &Payload) -> &str {
+    if payload.chained_batch.is_some() {
+        "batch"
+    } else {
+        payload.name()
+    }
+}
+
 fn inherit_batch_routing(
     mut payload: Payload,
     connection: Option<&str>,
@@ -336,21 +344,12 @@ impl JobList {
         self.0.is_empty()
     }
     pub fn names(&self) -> Vec<&str> {
-        self.0
-            .iter()
-            .map(|payload| {
-                if payload.chained_batch.is_some() {
-                    "batch"
-                } else {
-                    payload.name()
-                }
-            })
-            .collect()
+        self.0.iter().map(link_name).collect()
     }
     pub fn get<J: Job>(&self, index: usize) -> Option<Arc<J>> {
         self.0
             .get(index)
-            .filter(|payload| payload.name() == J::NAME)
+            .filter(|payload| payload.chained_batch.is_none() && payload.name() == J::NAME)
             .map(decode)
     }
 

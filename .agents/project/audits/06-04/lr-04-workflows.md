@@ -1,5 +1,7 @@
 # LR-04 持久化工作流契约
 
+对照 7837d40d8 crates/queue/src/queue/chain.rs 的 Link::name 和 fake.rs 的 JobList::get，统一批次显示及类型隔离。typed_queue_job 已补嵌套链失败诊断，未运行。前批 25da11fb5 已推送 master。
+
 对照 7837d40d8 crates/queue/src/queue/fake.rs 的 chains 和 recorded_names，按首任务列出实际后续链，断言不打印任务载荷。typed_queue_job 已补失败用例，未运行。前批 06fdeb649 已推送 master。
 
 对照 7837d40d8 crates/queue/src/queue/batch.rs 的 Batch::new 与 pending，统一快照构造，模拟派发按 u64 累加链成员。typed_queue_job 已补取消前后断言，未运行。前批 32e1f4230 已推送 master。
