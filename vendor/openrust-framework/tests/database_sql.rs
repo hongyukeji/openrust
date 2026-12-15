@@ -3698,14 +3698,7 @@ async fn mariadb_snapshot_conflict_retries_only_the_outer_transaction() {
                                 .bind(id).scalar::<i64>().await
                         })).await;
                         if first {
-                            let code = match &result {
-                                Err(DatabaseError::Mysql { source: mysql_async::Error::Server(error), .. }) => Some(error.code),
-                                Err(DatabaseError::Driver { source, .. }) => source
-                                    .as_database_error()
-                                    .and_then(|error| error.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
-                                    .map(sqlx::mysql::MySqlDatabaseError::number),
-                                _ => None,
-                            };
+                            let code = result.as_ref().unwrap_err().as_server_error().unwrap().mysql_errno;
                             assert_eq!(code, Some(1020), "{result:?}");
                             assert!(matches!(
                                 tx.query("select 1").scalar::<i64>().await,
@@ -3919,9 +3912,8 @@ async fn mysql_tls_distinguishes_ca_and_server_identity() {
         .scalar("SELECT 1", &[])
         .await
         .unwrap_err();
-    let DatabaseError::Driver {
-        source: sqlx::Error::Io(io_error),
-        ..
+    let DatabaseError::Io {
+        source: io_error, ..
     } = error
     else {
         panic!("expected a TLS handshake I/O error, got {error}");

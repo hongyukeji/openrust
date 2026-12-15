@@ -167,21 +167,12 @@ async fn exercise_postgres_test_transaction(url: &str, native: bool) {
         "postgres_stale_statement",
         async move |app| {
             Box::pin(async move {
-                let assert_stale = |error: DatabaseError| match error.original() {
-                    DatabaseError::Driver {
-                        source: sqlx::Error::Database(error),
-                        ..
-                    } if !native => {
-                        assert_eq!(error.code().as_deref(), Some("0A000"), "{error}");
-                    }
-                    DatabaseError::Postgres { source, .. } if native => {
-                        assert_eq!(
-                            source.code().map(|code| code.code()),
-                            Some("0A000"),
-                            "{source}"
-                        );
-                    }
-                    error => panic!("预期收到 PostgreSQL 失效计划错误，实际为 {error:?}"),
+                let assert_stale = |error: DatabaseError| {
+                    assert_eq!(
+                        error.as_server_error().unwrap().code.as_deref(),
+                        Some("0A000"),
+                        "{error}"
+                    );
                 };
 
                 let db = connection(&app);

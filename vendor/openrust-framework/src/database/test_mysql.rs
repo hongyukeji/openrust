@@ -466,16 +466,7 @@ async fn select_recorded_schema(admin: &mut AdminSession, name: &str) -> io::Res
     // 权限不足也可能使信息架构隐藏数据库，因此直接核对 USE 的服务器结果。
     match admin.execute(&format!("USE `{name}`")).await {
         Ok(_) => Ok(true),
-        Err(DatabaseError::Mysql {
-            source: mysql_async::Error::Server(error),
-            ..
-        }) if error.code == 1049 => Ok(false),
-        Err(DatabaseError::Driver { source: error, .. })
-            if error
-                .as_database_error()
-                .and_then(|error| error.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
-                .is_some_and(|error| error.number() == 1049) =>
-        {
+        Err(error) if error.as_server_error().and_then(|e| e.mysql_errno) == Some(1049) => {
             Ok(false)
         }
         Err(_) => Err(failure(name, "could not verify the recorded schema")),

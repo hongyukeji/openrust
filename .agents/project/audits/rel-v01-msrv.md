@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64 守卫 rel-p0-1990：`cargo +1.99.0 test --locked --config profile.dev.debug=0` 分包运行，target/tmp/rel-p0-driver-{1,2,3,4}.log。框架 8 个目标 11 项通过（三库约束、MySQL 8.4 超时/断连/锁冲突、PostgreSQL 18 语句缓存与事务恢复等）；PostgreSQL 上 Pulse cache 2 项、Telescope provider 和 watchers 3 项通过。三语内容检查通过。独立 TLS 证书错误及 MariaDB 未重跑；SQLx 仍用于内部执行。
+
+LR-03 迁移影响（c39173376）：对照 e67594d1 db/driver/error.rs，Driver.source 从公开 sqlx::Error 改为标准装箱错误，I/O 改匹配 DatabaseError::Io。框架、Pulse、Telescope 读取 as_server_error()，不再拆解 SQLx 服务端错误；保留原始原因与连接拒绝的端点诊断。
+
 Windows x64 守卫 rel-p0-1990：`cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0 --test database_neutral_json --test database_scalar_derives --test database_query_template --test database_typed_eager -- scalar_derives neutral_json typed_eager sqlite_template_uses_bound_values` 14 项通过（target/tmp/rel-p0-encode-8.log）。SQLite、MySQL 8.4 和 PostgreSQL 18 实测 JSON 编码失败无额外写入、枚举与列解码、模型预加载，含 HTTP 及 Artisan 子进程。拆分大型测试 Future，Artisan 通过 task::spawn 继承作用域并等待，默认栈通过。三语内容检查通过；PgBouncer 和独立 TLS 未覆盖。
 
 LR-03 迁移影响（056948819）：按 e67594d1 db/driver/error.rs 的 Encode 和解码错误分类拆出 DatabaseError::Encode、Decode。原 Driver.source 中 SQLx Encode/Decode 模式改匹配框架变体，保留操作、诊断及原始错误链，ColumnDecode 仍携带列名。

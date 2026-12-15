@@ -99,6 +99,8 @@ For SQLite, MySQL and PostgreSQL, use `db::is_unique_violation(&error)`, `db::is
 
 `DatabaseError::Encode` reports a parameter conversion failure. A `ColumnDecode` error identifies the column and can wrap `DatabaseError::Decode`. Inspect the error chain for the original conversion error.
 
+`DatabaseError::Io` exposes the underlying `std::io::Error` in `source`. Connection refusals with endpoint information use `ConnectionRefused`.
+
 `db::is_lost_connection(&error)` checks an application error for a failed or unusable connection. A `Query` does not replay a failed statement by default. Outside a transaction, call `retry_on_lost_connection()` only when the statement is safe to repeat.
 
 MySQL, MariaDB, and SQLx PostgreSQL check reused connections when borrowing them. Native PostgreSQL checks connections that have been idle for at least one minute, including time spent suspended. Each check has up to five seconds within `acquire_timeout`. The pool discards a connection whose check fails and uses the remaining time to get a healthy one.

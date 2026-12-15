@@ -362,10 +362,10 @@ impl QueryPhysical {
             TransactionCommand::RollBack
         };
         let stale_plan = match &result {
-            Err(DatabaseError::Driver {
-                source: sqlx::Error::Database(error),
-                ..
-            }) => matches!(error.code().as_deref(), Some("0A000" | "26000")),
+            Err(error @ DatabaseError::Driver { .. }) => matches!(
+                error.as_server_error().and_then(|e| e.code.as_deref()),
+                Some("0A000" | "26000")
+            ),
             Err(DatabaseError::Postgres { source, .. }) => {
                 super::postgres_native::invalid_cached_plan(source)
             }

@@ -13,6 +13,7 @@ impl Detector for LostConnectionDetector {
                 .downcast_ref::<super::DatabaseError>()
                 .is_some_and(|db| {
                     matches!(db, super::DatabaseError::ConnectionRefused { .. })
+                    || matches!(db, super::DatabaseError::Io {source,..} if io_connection_lost(source))
                         || db
                             .as_server_error()
                             .is_some_and(super::ServerError::is_lost_connection)
@@ -43,19 +44,23 @@ impl Detector for LostConnectionDetector {
     }
 }
 
+fn io_connection_lost(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        ErrorKind::BrokenPipe
+            | ErrorKind::ConnectionAborted
+            | ErrorKind::ConnectionRefused
+            | ErrorKind::ConnectionReset
+            | ErrorKind::NetworkUnreachable
+            | ErrorKind::NotConnected
+            | ErrorKind::TimedOut
+            | ErrorKind::UnexpectedEof
+    )
+}
+
 fn sql_connection_lost(error: &sqlx::Error) -> bool {
     match error {
-        sqlx::Error::Io(error) => matches!(
-            error.kind(),
-            ErrorKind::BrokenPipe
-                | ErrorKind::ConnectionAborted
-                | ErrorKind::ConnectionRefused
-                | ErrorKind::ConnectionReset
-                | ErrorKind::NetworkUnreachable
-                | ErrorKind::NotConnected
-                | ErrorKind::TimedOut
-                | ErrorKind::UnexpectedEof
-        ),
+        sqlx::Error::Io(error) => io_connection_lost(error),
         sqlx::Error::Database(error) => {
             error
                 .code()
@@ -75,17 +80,7 @@ fn postgres_connection_lost(code: &str) -> bool {
 fn mysql_connection_lost(error: &mysql_async::Error) -> bool {
     match error {
         mysql_async::Error::Server(error) => matches!(error.code, 1053 | 1927 | 2006 | 2013),
-        mysql_async::Error::Io(mysql_async::IoError::Io(error)) => matches!(
-            error.kind(),
-            ErrorKind::BrokenPipe
-                | ErrorKind::ConnectionAborted
-                | ErrorKind::ConnectionRefused
-                | ErrorKind::ConnectionReset
-                | ErrorKind::NetworkUnreachable
-                | ErrorKind::NotConnected
-                | ErrorKind::TimedOut
-                | ErrorKind::UnexpectedEof
-        ),
+        mysql_async::Error::Io(mysql_async::IoError::Io(error)) => io_connection_lost(error),
         mysql_async::Error::Driver(mysql_async::DriverError::ConnectionClosed) => true,
         _ => false,
     }

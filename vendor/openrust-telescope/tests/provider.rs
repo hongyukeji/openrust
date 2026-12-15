@@ -1205,7 +1205,7 @@ async fn list_filters_preserve_fixed_zero_values_cursor_text_and_tag_whitespace(
 
 #[tokio::test]
 async fn list_filter_inputs_keep_native_batch_and_cursor_comparisons() {
-    use openrust::{database::DatabaseError, http::StatusCode};
+    use openrust::http::StatusCode;
     use openrust_telescope::{Error, contracts::EntriesRepository};
 
     fn sequences(rows: &serde_json::Value) -> Vec<i64> {
@@ -1352,14 +1352,11 @@ async fn list_filter_inputs_keep_native_batch_and_cursor_comparisons() {
                     )
                     .await
                     .unwrap_err();
-                let Error::Database(DatabaseError::Driver { source, .. }) = failure else {
+                let Error::Database(error) = failure else {
                     panic!("expected database driver error for {field}={input}, got {failure:?}");
                 };
                 assert_eq!(
-                    source
-                        .as_database_error()
-                        .and_then(|error| error.code())
-                        .as_deref(),
+                    error.as_server_error().and_then(|e| e.code.as_deref()),
                     Some(sqlstate),
                     "{field}={input}",
                 );

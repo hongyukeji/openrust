@@ -1565,17 +1565,7 @@ async fn verify_locked_reload(db: &Connection, model: &mut Article, mysql: bool)
             let sql = "SELECT article_id FROM articles WHERE article_id = ? FOR UPDATE NOWAIT";
             let bindings = std::slice::from_ref(&key);
             let blocked = contender.select_one(sql, bindings).await.unwrap_err();
-            let number = match &blocked {
-                DatabaseError::Mysql {
-                    source: mysql_async::Error::Server(error),
-                    ..
-                } => Some(error.code),
-                DatabaseError::Driver { source, .. } => source
-                    .as_database_error()
-                    .and_then(|error| error.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
-                    .map(sqlx::mysql::MySqlDatabaseError::number),
-                _ => None,
-            };
+            let number = blocked.as_server_error().unwrap().mysql_errno;
             let expected = if db.get_driver_name() == "mariadb" {
                 1205
             } else {

@@ -288,16 +288,10 @@ async fn postgres_native_enum_roundtrip(connection: &Connection) -> DatabaseResu
         )
         .await
         .unwrap_err();
-    assert!(match &rejected {
-        DatabaseError::Driver {
-            source: sqlx::Error::Database(error),
-            ..
-        } => error.code().as_deref() == Some("22P02"),
-        DatabaseError::Postgres { source, .. } => {
-            source.code().is_some_and(|code| code.code() == "22P02")
-        }
-        _ => false,
-    });
+    assert_eq!(
+        rejected.as_server_error().unwrap().code.as_deref(),
+        Some("22P02")
+    );
     tx.roll_back(None).await
 }
 

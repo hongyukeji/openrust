@@ -580,28 +580,16 @@ async fn assert_aggregate_lock_conflict(
     if driver == "pgsql" {
         assert_postgres_error_code(&error, "55P03");
     } else {
-        let DatabaseError::Driver { source, .. } = error else {
-            panic!("{error}");
-        };
-        let database = source.as_database_error().unwrap();
         assert_eq!(
-            database
-                .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-                .map(sqlx::mysql::MySqlDatabaseError::number),
+            error.as_server_error().unwrap().mysql_errno,
             Some(3572),
-            "{source}"
+            "{error}"
         );
     }
 }
 
 fn assert_postgres_error_code(error: &DatabaseError, expected: &str) {
-    let code = match error {
-        DatabaseError::Postgres { source, .. } => source.code().map(|code| code.code().into()),
-        DatabaseError::Driver { source, .. } => {
-            source.as_database_error().and_then(|error| error.code())
-        }
-        _ => None,
-    };
+    let code = &error.as_server_error().unwrap().code;
     assert_eq!(code.as_deref(), Some(expected), "{error}");
 }
 
@@ -2179,17 +2167,8 @@ async fn mysql_pessimistic_locks_block_a_competing_writer_until_commit() {
             .r#where("id", "=", 1)
             .increment("n", 1)
             .await;
-        let Err(DatabaseError::Driver { source, .. }) = result else {
-            panic!("expected row lock failure");
-        };
-        assert_eq!(
-            source
-                .as_database_error()
-                .unwrap()
-                .downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-                .number(),
-            1205
-        );
+        let error = result.unwrap_err();
+        assert_eq!(error.as_server_error().unwrap().mysql_errno, Some(1205));
         holder.commit().await.unwrap();
         assert_eq!(
             waiter

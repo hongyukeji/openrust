@@ -943,18 +943,10 @@ async fn exercise_postgres_server_deallocation(url: &str, native: bool) -> Datab
     db.unprepared("DEALLOCATE ALL").await?;
     let mut tx = db.begin_transaction().await?;
     let error = tx.query(sql).bind(4_i64).select_one().await.unwrap_err();
-    match error {
-        DatabaseError::Driver {
-            source: sqlx::Error::Database(server),
-            ..
-        } if !native => {
-            assert_eq!(server.code().as_deref(), Some("26000"));
-        }
-        DatabaseError::Postgres { source, .. } if native => {
-            assert_eq!(source.code().map(|code| code.code()), Some("26000"));
-        }
-        error => panic!("预期 PostgreSQL 返回已释放语句错误，实际为 {error:?}"),
-    }
+    assert_eq!(
+        error.as_server_error().unwrap().code.as_deref(),
+        Some("26000")
+    );
     tx.roll_back(None).await?;
     assert_eq!(db.query(sql).bind(4_i64).scalar::<i64>().await?, Some(5));
     Ok(())

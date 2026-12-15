@@ -352,9 +352,14 @@ pub enum DatabaseError {
         source: Box<dyn std::error::Error + Send + Sync>,
         query: Option<Box<QueryError>>,
     },
+    Io {
+        operation: &'static str,
+        source: std::io::Error,
+        query: Option<Box<QueryError>>,
+    },
     Driver {
         operation: &'static str,
-        source: sqlx::Error,
+        source: Box<dyn std::error::Error + Send + Sync>,
         server: Option<Box<ServerError>>,
         query: Option<Box<QueryError>>,
     },
@@ -547,10 +552,15 @@ impl DatabaseError {
                 source,
                 query: None,
             },
+            sqlx::Error::Io(source) => Self::Io {
+                operation,
+                source,
+                query: None,
+            },
             source => Self::Driver {
                 server: ServerError::from_driver(&source),
                 operation,
-                source,
+                source: Box::new(source),
                 query: None,
             },
         }
@@ -563,6 +573,7 @@ impl DatabaseError {
             | Self::Pool { query, .. }
             | Self::Encode { query, .. }
             | Self::Decode { query, .. }
+            | Self::Io { query, .. }
             | Self::Driver { query, .. }
             | Self::Postgres { query, .. }
             | Self::Mysql { query, .. }
@@ -580,6 +591,7 @@ impl DatabaseError {
             | Self::Pool { .. }
             | Self::Encode { .. }
             | Self::Decode { .. }
+            | Self::Io { .. }
             | Self::Driver { .. }
             | Self::Postgres { .. }
             | Self::Mysql { .. }
@@ -598,6 +610,7 @@ impl DatabaseError {
             | Self::Pool { query, .. }
             | Self::Encode { query, .. }
             | Self::Decode { query, .. }
+            | Self::Io { query, .. }
             | Self::Driver { query, .. }
             | Self::Postgres { query, .. }
             | Self::Mysql { query, .. }
@@ -812,6 +825,7 @@ impl DatabaseError {
             Self::Pool { operation, .. }
             | Self::Encode { operation, .. }
             | Self::Decode { operation, .. }
+            | Self::Io { operation, .. }
             | Self::Driver { operation, .. }
             | Self::Postgres { operation, .. }
             | Self::Mysql { operation, .. }
@@ -842,7 +856,8 @@ impl std::error::Error for DatabaseError {
             }
             Self::CompiledSeederFailed { source, .. } => Some(source.as_ref()),
             Self::Encode { source, .. } | Self::Decode { source, .. } => Some(source.as_ref()),
-            Self::Driver { source, .. } => Some(source),
+            Self::Io { source, .. } => Some(source),
+            Self::Driver { source, .. } => Some(source.as_ref()),
             Self::Postgres { source, .. } => Some(source),
             Self::Mysql { source, .. } => Some(source),
             Self::Sqlite { source, .. } => Some(source),

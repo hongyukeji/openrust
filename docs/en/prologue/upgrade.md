@@ -68,6 +68,8 @@ The `Driver`, `Postgres`, `Mysql` and `Sqlite` variants of `DatabaseError` gaine
 
 Match `DatabaseError::Encode { .. }` and `DatabaseError::Decode { .. }` instead of unpacking SQLx conversion errors from `Driver.source`.
 
+`Driver.source` now holds a boxed standard error instead of `sqlx::Error`. Use `as_server_error()` for server codes and `DatabaseError::Io { source, .. }` for I/O failures.
+
 Native `Query` now honors the same opt-in retry policy as other drivers. Review calls that relied on automatic replay after a disconnect.
 
 Replace `Transaction::native` and `NativeConnection` with `Transaction::query`. Managed statements participate in query logging and transaction rollback.

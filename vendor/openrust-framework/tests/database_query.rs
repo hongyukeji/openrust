@@ -2158,16 +2158,11 @@ async fn query_timeout_applies_to_one_mysql_select() {
         .unwrap()
         .cursor_rows();
     let assert_timeout = |operation: &str, result: Result<(), DatabaseError>| match result {
-        Err(DatabaseError::Driver { source, .. }) => {
-            let source = source.as_database_error().unwrap();
-            assert_eq!(
-                source
-                    .downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-                    .number(),
-                3024,
-                "{operation}"
-            );
-        }
+        Err(error) => assert_eq!(
+            error.as_server_error().unwrap().mysql_errno,
+            Some(3024),
+            "{operation}"
+        ),
         other => panic!("{operation} 预期 MySQL 停止超时查询，实际为 {other:?}"),
     };
     for (operation, result) in [

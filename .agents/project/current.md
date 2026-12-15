@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：Driver.source 已改为标准装箱错误，I/O 单独分类，框架、Pulse、Telescope [16 项通过](audits/rel-v01-msrv.md)。仍需清理 SQLx 内部执行与配置，补验 TLS。
+
 LR-03：Encode、Decode 已由框架直接暴露，[三库和 HTTP、Artisan 回归](audits/rel-v01-msrv.md) 14 项通过。其余 Driver.source 仍是 SQLx，下一步迁移服务端错误匹配与 I/O。
 
 LR-03：已修复原生 Query 默认重放，事务重试及回滚回调改读统一诊断。[三库回归](audits/rel-v01-msrv.md)通过。后续继续移除 SQLx 专属错误匹配与公开类型。

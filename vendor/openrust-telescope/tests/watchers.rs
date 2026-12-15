@@ -572,7 +572,7 @@ fn relationship_load_callers(_: &mut Request) -> HttpFuture<'_, Result<Response,
 
 fn relationship_write_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     use openrust::database::{
-        DatabaseError, Value,
+        Value,
         eloquent::{
             Attributes, Model as _,
             relations::{BelongsToMany, HasMany, HasManyThrough, HasOne, MorphMany},
@@ -725,8 +725,7 @@ fn relationship_write_callers(_: &mut Request) -> HttpFuture<'_, Result<Response
         let outside = through
             .create_or_first(&stranger, label("through"), through_values)
             .await;
-        assert!(matches!(outside, Err(DatabaseError::Driver { source, .. })
-            if source.as_database_error().is_some_and(|error| error.is_unique_violation())));
+        assert!(matches!(outside, Err(error) if error.is_unique_violation()));
 
         Response::json(
             http::StatusCode::OK,
@@ -1157,7 +1156,6 @@ async fn query_watcher_attributes_schema_queries_to_the_public_entry() {
 }
 
 fn pgsql_constraint_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    use openrust::database::DatabaseError;
     Box::pin(async {
         let connection = Db::connection(None).unwrap();
         assert_eq!(connection.get_driver_name(), "pgsql");
@@ -1188,8 +1186,9 @@ fn pgsql_constraint_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, 
             })
             .await
         };
-        assert!(matches!(outside, Err(DatabaseError::Driver { source, .. })
-            if source.as_database_error().and_then(|error| error.code()).as_deref() == Some("23503")));
+        assert!(
+            matches!(outside, Err(error) if error.as_server_error().and_then(|e| e.code.as_deref()) == Some("23503"))
+        );
         let success_parents = parents.clone();
         let success_children = children.clone();
         let (scope, insert) = connection
@@ -1244,8 +1243,9 @@ fn pgsql_constraint_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, 
                     1,
                 )
                 .await;
-            assert!(matches!(result, Err(DatabaseError::Driver { source, .. })
-                if source.as_database_error().and_then(|error| error.code()).as_deref() == Some("23503")));
+            assert!(
+                matches!(result, Err(error) if error.as_server_error().and_then(|e| e.code.as_deref()) == Some("23503"))
+            );
         }
         for (table, count) in [(&children, 1), (&immediate, 0)] {
             assert_eq!(

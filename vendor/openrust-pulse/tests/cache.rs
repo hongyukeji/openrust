@@ -618,19 +618,11 @@ async fn binary_cache_groups_follow_the_storage_driver_and_keep_distinct_metrics
         .await
         .unwrap()
         .handle_exceptions_using(move |error| {
-            if let openrust_pulse::Error::Database(openrust::database::DatabaseError::Driver {
-                source,
-                ..
-            }) = error
-            {
-                captured.lock().unwrap().push(
-                    source
-                        .as_database_error()
-                        .unwrap()
-                        .code()
-                        .unwrap()
-                        .into_owned(),
-                );
+            if let openrust_pulse::Error::Database(error) = error {
+                captured
+                    .lock()
+                    .unwrap()
+                    .push(error.as_server_error().unwrap().code.clone().unwrap());
             } else {
                 panic!("分组键应进入数据库：{error}");
             }
@@ -888,14 +880,10 @@ async fn value_keys_round_trip_through_the_pulse_facade_and_storage() {
             ByteValue::from_key_bytes(now, "probe", b"rollback".to_vec(), "failed").into(),
         ];
         let error = storage.store(&batch).await.unwrap_err();
-        let openrust_pulse::Error::Database(openrust::database::DatabaseError::Driver {
-            source,
-            ..
-        }) = error
-        else {
+        let openrust_pulse::Error::Database(error) = error else {
             panic!("预期数据库驱动拒绝无效 UTF-8 键：{error}");
         };
-        let code = source.as_database_error().unwrap().code().unwrap();
+        let code = error.as_server_error().unwrap().code.as_deref().unwrap();
         assert_eq!(code, if driver == "pgsql" { "22021" } else { "HY000" });
         assert_eq!(storage.values_bytes("probe", None).await.unwrap(), text);
     }

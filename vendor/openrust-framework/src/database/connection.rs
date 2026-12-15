@@ -1396,9 +1396,7 @@ async fn finish_postgres_cursor_declaration(
     }
     match declaration {
         Ok(()) => Ok(true),
-        Err(DatabaseError::Driver { source, .. }) if source.as_database_error().is_some() => {
-            Ok(false)
-        }
+        Err(error) if error.as_server_error().is_some() => Ok(false),
         Err(error) => Err(error),
     }
 }

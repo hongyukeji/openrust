@@ -68,6 +68,8 @@ SQLite 默认使用 `rusqlite`。原生 SQLite 错误可通过 `DatabaseError::S
 
 请直接匹配 `DatabaseError::Encode { .. }` 和 `DatabaseError::Decode { .. }`，不再从 `Driver.source` 拆解 SQLx 转换错误。
 
+`Driver.source` 改为装箱的标准错误，不再公开 `sqlx::Error`。服务端错误码请用 `as_server_error()` 获取，I/O 失败请匹配 `DatabaseError::Io { source, .. }`。
+
 原生 `Query` 现在与其他驱动一样，需要显式开启断连重试。请检查依赖自动重放的调用。
 
 将 `Transaction::native` 和 `NativeConnection` 替换为 `Transaction::query`，托管语句参与查询日志和事务回滚。
