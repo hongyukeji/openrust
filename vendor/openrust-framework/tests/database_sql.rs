@@ -1507,6 +1507,32 @@ async fn postgres_typed_options_restore_an_artisan_snapshot_over_mutual_tls() {
     run("migrate:install").await;
     let mut app = create();
     app.boot().await.unwrap();
+    for name in ["create_native", "create_compat"] {
+        assert_eq!(
+            create()
+                .handle_command(&[
+                    "migrate".into(),
+                    format!("--database={name}").into(),
+                    "--force".into(),
+                    "--no-interaction".into()
+                ])
+                .await
+                .unwrap(),
+            0,
+            "{name}"
+        );
+        let created = app
+            .scope(async { Db::connection(Some(name)).unwrap() })
+            .await;
+        assert_eq!(created.uses_native_driver(), name == "create_native");
+        assert!(
+            created
+                .get_schema_builder()
+                .has_table("migrations")
+                .await
+                .unwrap()
+        );
+    }
     let db = app
         .scope(async { Db::connection(Some("snapshot")).unwrap() })
         .await;
@@ -1618,6 +1644,8 @@ fn postgres_typed_options_config(
         "plain": config(options.clone().ssl_mode(SslMode::Disable), true),
         "allow": config(options.clone().ssl_mode(SslMode::Allow), true),
         "snapshot": serde_json::Value::try_from(snapshot).unwrap(),
+        "create_native": config(options.clone().options("-c statement_timeout=1300").database("typed_creation_native"), true),
+        "create_compat": config(options.clone().options("-c statement_timeout=1300").database("typed_creation_compat"), false),
     });
     if let Some(socket) = std::env::var_os("TEST_POSTGRES_TYPED_SOCKET_DIR") {
         let options = PostgresOptions::new()

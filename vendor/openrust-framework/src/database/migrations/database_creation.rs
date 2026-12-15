@@ -1,7 +1,5 @@
 use std::{fs, io, path::PathBuf, sync::Arc};
 
-use sqlx::{Connection as _, postgres::PgConnection};
-
 use crate::database::{
     Connection, DatabaseError, DatabaseResult, connection::Pool, connection_pools::PoolGeneration,
 };
@@ -79,22 +77,17 @@ impl DatabaseCreation {
             return pool.create_database(&sql).await;
         }
         if let Pool::Postgres(pool, _) = &generation.writer.last().pool {
-            let options = pool.connect_options().as_ref().clone().database("postgres");
-            return tokio::time::timeout(pool.options().get_acquire_timeout(), async {
-                let mut session =
-                    PgConnection::connect_with(&options)
-                        .await
-                        .map_err(DatabaseError::driver(
-                            "connect to PostgreSQL maintenance database",
-                        ))?;
-                sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
-                    .execute(&mut session)
-                    .await
-                    .map_err(DatabaseError::driver("create database"))?;
-                Ok(())
-            })
-            .await
-            .map_err(|_| DatabaseError::pool_timeout("create database"))?;
+            let maintenance = generation
+                .writer
+                .last()
+                .postgres_maintenance
+                .as_ref()
+                .ok_or(DatabaseError::UnsupportedSchema(
+                    "creating a missing PostgreSQL database",
+                ))?;
+            return maintenance()?
+                .create_database(&sql, pool.options().get_acquire_timeout())
+                .await;
         }
         create_mysql_database(&generation, &sql).await
     }

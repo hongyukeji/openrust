@@ -81,6 +81,8 @@ pub(super) struct PoolEndpoint {
     pub pool: Pool,
     pub schema_credentials: Option<SchemaCredentials>,
     pub postgres_schema_target: Option<PostgresSchemaTarget>,
+    pub postgres_maintenance:
+        Option<Box<dyn Fn() -> DatabaseResult<super::NativePostgresConnectOptions> + Send + Sync>>,
 }
 
 pub(super) struct PoolGroup(pub Vec<PoolEndpoint>);

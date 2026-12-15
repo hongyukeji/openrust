@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：PostgreSQL 自动建库已统一使用 tokio-postgres，[双向 TLS 与 Artisan 建库](audits/rel-v01-msrv.md)连续两轮通过。跟踪首轮快照库连接失败，继续清理 SQLx 业务池和 Unix 套接字分支。
+
 LR-03：MySQL TCP 建库已统一使用 mysql_async；[双向 TLS 和 Artisan 快照](audits/rel-v01-msrv.md)三项通过。继续核对 PostgreSQL 维护库与 MySQL 套接字路径。
 
 LR-03：Windows Rust 1.99 的 MySQL、MariaDB [TLS 和快照隔离复测](audits/rel-v01-msrv.md)通过。下一步继续清理 SQLx 内部执行。

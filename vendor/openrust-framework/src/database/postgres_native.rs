@@ -37,6 +37,25 @@ pub(crate) struct ConnectOptions {
 }
 
 impl ConnectOptions {
+    pub(super) async fn create_database(
+        mut self,
+        sql: &str,
+        timeout: Duration,
+    ) -> DatabaseResult<()> {
+        self.config.dbname("postgres");
+        tokio::time::timeout(timeout, async {
+            let (client, _task) = self.connect(()).await.map_err(|source| {
+                self.connect_error("connect to PostgreSQL maintenance database", source)
+            })?;
+            client
+                .batch_execute(sql)
+                .await
+                .map_err(|source| error("create database", source))
+        })
+        .await
+        .map_err(|_| DatabaseError::pool_timeout("create database"))?
+    }
+
     pub(super) fn new(config: Config, tls: Tls) -> Self {
         Self { config, tls }
     }
@@ -199,19 +218,11 @@ impl Pool {
     }
 
     pub(super) async fn create_database(&self, sql: &str) -> DatabaseResult<()> {
-        let mut options = self.0.options.clone();
-        options.config.dbname("postgres");
-        tokio::time::timeout(self.0.timeout, async {
-            let (client, _task) = options.connect(()).await.map_err(|source| {
-                options.connect_error("connect to PostgreSQL maintenance database", source)
-            })?;
-            client
-                .batch_execute(sql)
-                .await
-                .map_err(|source| error("create database", source))
-        })
-        .await
-        .map_err(|_| DatabaseError::pool_timeout("create database"))?
+        self.0
+            .options
+            .clone()
+            .create_database(sql, self.0.timeout)
+            .await
     }
 
     pub(super) async fn acquire(&self) -> DatabaseResult<Lease> {
