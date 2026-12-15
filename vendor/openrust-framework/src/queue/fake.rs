@@ -90,18 +90,27 @@ impl QueueFake {
         self
     }
 
-    fn records(&self) -> Vec<Record> {
+    fn recorded_names(&self) -> Vec<String> {
         self.recording
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .jobs
-            .clone()
+            .iter()
+            .map(|record| record.payload.name().to_owned())
+            .collect()
     }
 
     pub fn pushed<J: Job>(&self) -> Vec<Pushed<J>> {
-        self.records()
-            .into_iter()
+        // 只复制目标类型的记录，并在释放锁后解码用户任务。
+        let records: Vec<_> = self.recording
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .jobs
+            .iter()
             .filter(|record| record.payload.name() == J::NAME)
+            .cloned()
+            .collect();
+        records.into_iter()
             .map(|record| Pushed {
                 job: decode::<J>(&record.payload),
                 id: record.payload.uuid().parse().expect("任务 ID 有效"),
@@ -142,7 +151,12 @@ impl QueueFake {
 
     #[track_caller]
     pub fn assert_pushed<J: Job>(&self) -> &Self {
-        assert!(self.count::<J>() > 0, "未派发任务 {}", type_name::<J>());
+        assert!(
+            self.count::<J>() > 0,
+            "未派发任务 {}，实际记录：{:?}",
+            type_name::<J>(),
+            self.recorded_names()
+        );
         self
     }
 
@@ -164,10 +178,12 @@ impl QueueFake {
 
     #[track_caller]
     pub fn assert_pushed_where<J: Job>(&self, predicate: impl Fn(&Pushed<J>) -> bool) -> &Self {
+        let jobs = self.pushed::<J>();
         assert!(
-            self.pushed::<J>().iter().any(predicate),
-            "没有符合条件的任务 {}",
-            type_name::<J>()
+            jobs.iter().any(predicate),
+            "没有符合条件的任务 {}，该类型共记录 {} 次",
+            type_name::<J>(),
+            jobs.len()
         );
         self
     }
@@ -184,7 +200,8 @@ impl QueueFake {
 
     #[track_caller]
     pub fn assert_nothing_pushed(&self) -> &Self {
-        assert!(self.records().is_empty(), "存在已派发任务");
+        let names = self.recorded_names();
+        assert!(names.is_empty(), "存在已派发任务：{names:?}");
         self
     }
 
@@ -192,40 +209,46 @@ impl QueueFake {
     pub fn assert_chained<C: JobTypes>(&self) -> &Self {
         let names = C::names();
         let (first, rest) = names.split_first().expect("任务链非空");
+        let chains = self.chains(first);
         assert!(
-            self.records()
-                .iter()
-                .any(|record| record.payload.name() == *first
-                    && record
-                        .payload
-                        .chain
-                        .iter()
-                        .flat_map(|chain| chain.remaining.iter().map(Payload::name))
-                        .eq(rest.iter().copied())),
-            "未派发任务链 {names:?}"
+            chains.iter().any(|chain| chain == rest),
+            "未派发任务链 {names:?}，任务 {first} 的实际后续链：{chains:?}"
         );
         self
     }
 
     #[track_caller]
     pub fn assert_pushed_without_chain<J: Job>(&self) -> &Self {
+        let chains = self.chains(J::NAME);
         assert!(
-            self.records()
-                .iter()
-                .any(|record| record.payload.name() == J::NAME
-                    && record
-                        .payload
-                        .chain
-                        .as_ref()
-                        .is_none_or(|chain| chain.remaining.is_empty())),
-            "未派发无后续链的任务 {}",
+            chains.iter().any(Vec::is_empty),
+            "未派发无后续链的任务 {}，实际后续链：{chains:?}",
             type_name::<J>()
         );
         self
     }
 
+    fn chains(&self, first: &str) -> Vec<Vec<String>> {
+        self.recording
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .jobs
+            .iter()
+            .filter(|record| record.payload.name() == first)
+            .map(|record| {
+                record.payload.chain.iter()
+                    .flat_map(|chain| &chain.remaining)
+                    .map(|payload| payload.name().to_owned())
+                    .collect()
+            })
+            .collect()
+    }
+
     fn count<J: Job>(&self) -> usize {
-        self.records()
+        self.recording
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .jobs
             .iter()
             .filter(|record| record.payload.name() == J::NAME)
             .count()
@@ -266,14 +289,7 @@ impl fmt::Debug for QueueFake {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("QueueFake")
-            .field(
-                "jobs",
-                &self
-                    .records()
-                    .iter()
-                    .map(|record| record.payload.name())
-                    .collect::<Vec<_>>(),
-            )
+            .field("jobs", &self.recorded_names())
             .finish()
     }
 }

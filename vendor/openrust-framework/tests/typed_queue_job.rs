@@ -445,6 +445,13 @@ async fn typed_queue_fake_records_http_dispatch_and_restores_nested_selection() 
             .unwrap();
         })
         .await;
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        outer.assert_chained::<(Notice, IsolatedProbe)>();
+    }))
+    .unwrap_err();
+    let message = failure.downcast_ref::<String>().unwrap();
+    assert!(message.contains(r#"["test.typed.notice"]"#));
+    assert!(!message.contains("head") && !message.contains("tail"));
     outer
         .assert_pushed_times::<Notice>(2)
         .assert_chained::<(Notice, Notice)>()

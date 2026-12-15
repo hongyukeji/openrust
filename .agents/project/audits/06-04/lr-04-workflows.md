@@ -1,5 +1,7 @@
 # LR-04 持久化工作流契约
 
+对照 7837d40d8 crates/queue/src/queue/fake.rs 的 chains 和 recorded_names，按首任务列出实际后续链，断言不打印任务载荷。typed_queue_job 已补失败用例，未运行。前批 06fdeb649 已推送 master。
+
 对照 7837d40d8 crates/queue/src/queue/batch.rs 的 Batch::new 与 pending，统一快照构造，模拟派发按 u64 累加链成员。typed_queue_job 已补取消前后断言，未运行。前批 32e1f4230 已推送 master。
 
 对照 7837d40d8 crates/queue/src/queue/batch.rs 和 tests/queue_batches.rs：公开批次 JSON 从驼峰迁移为下划线键，未命名返回 null，不暴露内部 options；progress() 返回 u8。应用 job_batches、migrations 与 Telescope BatchWatcher 测试同步，Horizon 批次列表已读取 failed_jobs。数据库列与事件内部载荷不变。前批 ed9782db8 已推送 master。

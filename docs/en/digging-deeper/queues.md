@@ -22,6 +22,8 @@ In application tests, hold `let fake = queue::fake();` while dispatching typed j
 
 Import `openrust::testing::RunsJobs` to run a single job attempt with `app.job(job).attempt(2).await`. Assert its result with `assert_succeeded`, `assert_released_after`, `assert_deleted` or `assert_failed`. Use `in_batch()` to inspect batch additions and cancellation, and `chain()` to inspect chain edits. The test restores models and runs middleware, without dispatching the resulting jobs or invoking the failure hook. Use `app.callback(callback).then().await?`, `catch(error)` or `finally()` to run a callback against a test batch with configurable job counts and cancellation state.
 
+When `assert_chained` fails, the diagnostic lists recorded chains for the expected first job, using job names without payload data.
+
 With `queue::fake()`, `find_batch(id)` counts every job in a chain. After `cancel_batch(id)`, fetch the batch again to read the cancellation time. Previously returned snapshots do not change.
 
 Batch counters and `processed_jobs()` now use `u64` instead of `u32`. Isolated callbacks accept the full range. Persisted counts must still fit the signed 32-bit database columns.

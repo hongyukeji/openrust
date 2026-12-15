@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-04：运行 typed_queue_job，核对嵌套模拟、错误链诊断和载荷隔离。
+
 - [ ] LR-04：运行 typed_queue_job，核对模拟批次链内总数、取消前后快照和批次选项。
 
 - [ ] LR-04：运行 job_batches、migrations 和 Telescope provider，核对批次 JSON、进度与时间戳。
