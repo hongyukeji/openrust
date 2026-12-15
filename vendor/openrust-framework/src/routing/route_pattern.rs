@@ -629,6 +629,13 @@ fn trailing_backslashes(prefix: &str) -> usize {
         .count()
 }
 
+pub(super) fn is_host_label(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
 fn valid_name(name: &str) -> bool {
     name != "_fragment" && name.len() <= 32 && valid_identifier(name)
 }

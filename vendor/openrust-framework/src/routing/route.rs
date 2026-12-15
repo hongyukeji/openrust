@@ -555,7 +555,9 @@ impl Route {
     pub(super) fn matches(&self, host: &str, path: &RequestPath<'_>) -> bool {
         self.host_pattern
             .as_ref()
-            .is_none_or(|pattern| pattern.matches(host))
+            .is_none_or(|pattern| {
+                host.split('.').all(super::route_pattern::is_host_label) && pattern.matches(host)
+            })
             && self.pattern.matches_path(path)
     }
 
@@ -571,6 +573,9 @@ impl Route {
             };
         };
         let mut parameters = pattern.parameters(host, &HashMap::new());
+        for (_, value) in &mut parameters {
+            value.make_ascii_lowercase();
+        }
         let defaults = self
             .defaults
             .iter()

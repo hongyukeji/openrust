@@ -8,6 +8,8 @@ Handler URLs accept references to any `RouteParam`, including optional values an
 
 References and `Some(model)` preserve the field selected by a placeholder. For `{post:slug}`, the URL uses the slug rather than the primary key. `None` omits an optional parameter.
 
+For `{tenant}.example.test`, a request to `AcME.example.test` supplies `acme` as the tenant. Handler URLs use `to_route_param()` for domain values, not model field projection. Each label must contain one or more ASCII letters, digits, hyphens or underscores.
+
 Double braces mark literal braces in route paths. For `/{{tag}}/item-{id}`, only `id` is a placeholder. Passing `id = 7` and `tag = "news"` generates `/%7Btag%7D/item-7?tag=news`.
 
 Handler links resolve domain parameters before path parameters. Missing required values and gaps in optional parameters stop generation before query values are converted.

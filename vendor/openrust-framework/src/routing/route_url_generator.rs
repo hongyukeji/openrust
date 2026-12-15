@@ -135,11 +135,18 @@ impl RouteUrlGenerator {
                     .or_else(|| remaining.iter().position(|p| p.name.is_none()));
                 if let Some(index) = index {
                     let param = remaining.remove(index);
-                    let value = param
-                        .value
-                        .__to_route_field(field)
-                        .map_err(UrlError::ModelRouteField)?;
+                    let value = if host {
+                        param.value.to_route_param()
+                    } else {
+                        param
+                            .value
+                            .__to_route_field(field)
+                            .map_err(UrlError::ModelRouteField)?
+                    };
                     if value.is_empty() {
+                        if host {
+                            return Err(UrlError::InvalidParameter);
+                        }
                         if !optional {
                             return Err(UrlError::MissingParameter);
                         }
@@ -478,7 +485,7 @@ impl RouteUrlGenerator {
 }
 
 fn valid_label(value: &str, mode: Parameters) -> bool {
-    value.bytes().all(|byte| {
-        byte.is_ascii_alphanumeric() || byte == b'-' || (mode == Parameters::Handler && byte == b'_')
-    }) && (mode == Parameters::Handler || !(value.starts_with('-') || value.ends_with('-')))
+    super::route_pattern::is_host_label(value)
+        && (mode == Parameters::Handler
+            || !(value.contains('_') || value.starts_with('-') || value.ends_with('-')))
 }

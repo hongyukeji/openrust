@@ -1,5 +1,7 @@
 # LR-02 路由公开契约
 
+对照 7837d40d8 routing/domain.rs 的 captures、host：域名捕获按 ASCII 小写交给消费者；依赖原大小写的租户查找应改用小写键。处理器域名参数走 to_route_param，显式空值为 InvalidParameter，缺失为 MissingParameter。handler_urls、routing_params 已改，未运行。前批注册校验 a52172eda 已推送 master。
+
 注册影响（7837d40d8 routing/pattern.rs 的 paths、field_problem）：以冒号或星号开头的段从静态路径改为 InvalidUri，参数迁移为 {id}、{*path}。未在应用 routes 找到依赖该字面形式的声明。绑定字段只需 ASCII 标识符，不受捕获组名长度与保留字限制。routing_literal_patterns 待运行。前批转义 f17819aca 已推送 master。
 
 对照 7837d40d8 routing/pattern.rs 的 validate_segment、Segment::parse：路径双花括号按静态文本匹配，生成 URL 时只编码一次。handler_urls 用 /{{tag}}/item-{id} 检查同名查询参数、HTTP 回读与错误路径 404，未运行。上游只允许完整尾段可选，现有中间可选段扩展本批未变。前批首错短路 1fbdae302 已推送 master。

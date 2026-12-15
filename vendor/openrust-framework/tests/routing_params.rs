@@ -244,7 +244,7 @@ async fn typed_params_use_real_http_and_do_not_change_the_route_catalog() {
         ("localhost", "/archive/not-a-year", 404, ""),
         ("localhost", "/archive/2026/256", 404, ""),
         (
-            "acme.example.test",
+            "AcME.Example.Test",
             "/posts/13/comments",
             200,
             "acme:13:None",

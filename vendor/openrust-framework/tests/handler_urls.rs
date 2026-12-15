@@ -244,6 +244,18 @@ impl UrlRoutable for Article {
     }
 }
 
+struct TenantLabel;
+
+impl RouteParam for TenantLabel {
+    fn to_route_param(&self) -> String {
+        "AcME".into()
+    }
+
+    fn __to_route_field(&self, _: Option<&str>) -> Result<String, String> {
+        Err("域名标签不应使用路径字段投影".into())
+    }
+}
+
 struct UnexpectedConversion;
 
 impl RouteParam for UnexpectedConversion {
@@ -382,7 +394,7 @@ async fn links() -> Result<Value, HttpError> {
         "signed_directory": url::signed_route(files, "docs//user guide/")?,
         "tuple": openrust::url::route!(archive, (2026_u16, 10_u8))?,
         "optional": route!(archive, 2026, &None::<u8>)?,
-        "domain": route!(report, tenant = "acme", id = 7, "utm-source" = &&Tab)?,
+        "domain": route!(report, tenant = TenantLabel, id = 7, "utm-source" = &&Tab)?,
         "model": route!(article, parameters)?,
         "projection": route!(article, post = Some(&projected), source = &projected)?,
         "query_pairs": url::route(secured, [
@@ -516,6 +528,11 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
             HandlerId::of(report),
             ().into_params(),
             UrlError::MissingParameter,
+        ),
+        (
+            HandlerId::of(report),
+            ("", 7).into_params(),
+            UrlError::InvalidParameter,
         ),
         (
             HandlerId::of(report),
