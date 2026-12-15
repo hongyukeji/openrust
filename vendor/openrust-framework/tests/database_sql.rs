@@ -703,6 +703,18 @@ async fn postgres_typed_options_apply_tls_and_startup_settings() {
         for name in ["no_identity", "wrong_name"] {
             assert!(Db::connection(Some(name)).unwrap().scalar("SELECT 1", &[]).await.is_err());
         }
+        let denied = Db::connection(Some("plain")).unwrap().scalar("SELECT 1", &[]).await.unwrap_err();
+        assert!(matches!(
+            denied.original(),
+            DatabaseError::Postgres { source, .. }
+                if source.code() == Some(&tokio_postgres::error::SqlState::INVALID_AUTHORIZATION_SPECIFICATION)
+        ), "{denied:?}");
+        let fallback = Db::connection(Some("allow")).unwrap();
+        let row = fallback.select_one(
+            "SELECT ssl, client_dn FROM pg_stat_ssl WHERE pid = pg_backend_pid()", &[]
+        ).await.unwrap().unwrap();
+        assert_eq!(row.get("ssl"), Some(&true.into()));
+        assert_eq!(row.get("client_dn"), Some(&"/CN=typed-client".into()));
     })
     .await;
 }
@@ -1461,6 +1473,8 @@ fn postgres_typed_options_config(
         "no_key": config(no_key, true),
         "no_identity": config(no_identity, true),
         "wrong_name": config(wrong_name, true),
+        "plain": config(options.clone().ssl_mode(SslMode::Disable), true),
+        "allow": config(options.clone().ssl_mode(SslMode::Allow), true),
         "snapshot": serde_json::Value::try_from(snapshot).unwrap(),
     });
     if let Some(socket) = std::env::var_os("TEST_POSTGRES_TYPED_SOCKET_DIR") {

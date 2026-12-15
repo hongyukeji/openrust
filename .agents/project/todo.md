@@ -1,6 +1,6 @@
 # 项目待办
 
-LR-03：PostgreSQL 原生 TLS 配置脱离 SQLx，[四种策略已验](audits/rel-v01-msrv.md)。拒绝明文后重连、双向认证仍需回归。
+LR-03：PostgreSQL 原生 TLS 配置脱离 SQLx，[四种策略、拒绝明文后重连和双向认证已验](audits/rel-v01-msrv.md)。
 
 LR-03：SQLite 原生配置已脱离 SQLx 参数导出，[实测记录](audits/rel-v01-msrv.md)。显式旧驱动和类型化接口仍待清理。
 
