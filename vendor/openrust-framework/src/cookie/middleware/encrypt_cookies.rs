@@ -170,15 +170,29 @@ impl EncryptCookies {
                 })?;
         let ciphertext =
             utf8_percent_encode(&ciphertext, super::super::cookie_definition::URL_ENCODE);
-        let wire = if attributes.is_empty() {
-            format!("{name}={ciphertext}")
-        } else {
-            format!("{name}={ciphertext};{attributes}")
-        };
-        let limit = cookie
-            .and_then(crate::cookie::Cookie::encrypted_header_limit)
-            .unwrap_or(64 * 1024);
-        if wire.len() > limit {
+        let mut wire = format!("{name}={ciphertext}");
+        // 浏览器预算只计编码后的名称、等号和密文，不计 Path 等属性。
+        if let Some(limit) = cookie.and_then(crate::cookie::Cookie::encrypted_header_limit)
+            && wire.len() > limit
+        {
+            use crate::support::facades::Config;
+
+            let error = crate::fail(format!(
+                "加密会话 Cookie 为 {} 字节，超过浏览器的 {limit} 字节限制，请减少会话数据或改用服务端驱动",
+                wire.len()
+            ));
+            if Config::get("app.debug")?.and_then(|value| value.as_bool()) == Some(true)
+                || Config::get("app.env")?.as_ref().and_then(|value| value.as_str()) == Some("testing")
+            {
+                return Err(error.into());
+            }
+            crate::report(error);
+        }
+        if !attributes.is_empty() {
+            wire.push(';');
+            wire.push_str(attributes);
+        }
+        if wire.len() > 64 * 1024 {
             return Err(CookieError.into());
         }
         let mut result = HeaderValue::from_str(&wire).map_err(|_| CookieError)?;

@@ -585,7 +585,11 @@ async fn start_local_driver(
     fn config(driver: &str) -> std::collections::BTreeMap<String, Value> {
         let cookie = driver.starts_with("cookie");
         [
-            ("app".into(), json!({"key": "a".repeat(32), "locale": "en"})),
+            ("app".into(), json!({
+                "key": "a".repeat(32), "locale": "en",
+                "env": if driver == "cookie-clear" { "testing" } else { "production" },
+                "debug": driver == "cookie-debug"
+            })),
             (
                 "session".into(),
                 json!({
@@ -605,6 +609,7 @@ async fn start_local_driver(
         "null" => builder.with_config(|_, _| Ok(config("null"))),
         "cookie" => builder.with_config(|_, _| Ok(config("cookie"))),
         "cookie-clear" => builder.with_config(|_, _| Ok(config("cookie-clear"))),
+        "cookie-debug" => builder.with_config(|_, _| Ok(config("cookie-debug"))),
         "cookie-lock" => builder.with_config(|_, _| Ok(config("cookie-lock"))),
         _ => unreachable!(),
     }
@@ -631,7 +636,7 @@ async fn cookie_sessions_round_trip_and_rotate_across_applications() {
     let id = state["id"].as_str().unwrap();
     let payload_header = cookie_header(&original, "probe_session");
     assert!(!original.contains(&format!("set-cookie: {id}=")));
-    assert!(payload_header.len() <= 4096);
+    assert!(jar.len() <= 4096);
     assert!(payload_header.contains("; httponly"));
     assert!(!payload_header.contains("Max-Age="));
     assert!(!payload_header.contains("Ada"));
@@ -688,13 +693,22 @@ async fn cookie_sessions_round_trip_and_rotate_across_applications() {
 #[tokio::test]
 async fn cookie_sessions_reject_over_budget_headers_and_session_blocking() {
     let root = tempfile::tempdir().unwrap();
-    for (driver, action) in [("cookie-clear", "oversized"), ("cookie-lock", "seed")] {
+    for (driver, action) in [
+        ("cookie-clear", "oversized"),
+        ("cookie-debug", "oversized"),
+        ("cookie-lock", "seed"),
+    ] {
         let (address, server) = start_local_driver(root.path(), driver).await;
         let response = send(address, action, "").await;
         assert!(response.starts_with("HTTP/1.1 500 "));
         assert!(!response.contains("set-cookie:"));
         server.abort();
     }
+    let (address, server) = start_local_driver(root.path(), "cookie").await;
+    let response = send(address, "oversized", "").await;
+    let (pair, _) = read(&response);
+    assert!(pair.len() > 4096);
+    server.abort();
 }
 
 #[tokio::test]

@@ -18,7 +18,7 @@
 
 用 `SESSION_DRIVER=redis`、`memcached` 或 `dynamodb` 將工作階段儲存在快取後端。`SESSION_STORE` 選擇具名快取儲存，預設使用驅動程式名稱。Redis 的 `SESSION_CONNECTION` 選擇連線名稱，預設為 `default`。應用程式設定中的 `session.prefix` 可覆寫 Redis 工作階段使用的快取前綴。工作階段使用獨立的 Redis 儲存庫，一般快取保留自己的連線和前綴。後端會在 `SESSION_LIFETIME` 分鐘後使儲存內容失效。
 
-`SESSION_DRIVER=cookie` 將 `id`、`data` 和 `expires` 存入單一加密工作階段 Cookie。請勿在 `EncryptCookies` 中排除此名稱。原雙 Cookie 格式的工作階段會失效。`SESSION_EXPIRE_ON_CLOSE` 不會取消內容有效期限。加密回應標頭上限為 4096 位元組。複製的 Cookie 在到期前仍可重播。工作階段阻塞需要伺服器端驅動程式。
+`SESSION_DRIVER=cookie` 將 `id`、`data` 和 `expires` 存入單一加密工作階段 Cookie。請勿在 `EncryptCookies` 中排除此名稱。原雙 Cookie 格式的工作階段會失效。`SESSION_EXPIRE_ON_CLOSE` 不會取消內容有效期限。瀏覽器的 4096 位元組限制依編碼後的 `名稱=密文` 計算，不計 Cookie 屬性。偵錯模式或 `testing` 環境下超限會使請求失敗。其他環境會回報錯誤並傳送回應，但瀏覽器可能保留舊工作階段。複製的 Cookie 在到期前仍可重播。工作階段阻塞需要伺服器端驅動程式。
 
 設定工作階段驅動程式後，預設 `web` 群組會在處理器執行前啟動工作階段。自訂群組需要將 `EncryptCookies` 放在 `StartSession` 前面。 Cookie 驅動程式還需要在兩者之間放置 `AddQueuedCookiesToResponse`。
 

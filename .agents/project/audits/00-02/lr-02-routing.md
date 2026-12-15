@@ -1,5 +1,7 @@
 # LR-02 路由公开契约
 
+对照 e67594d1f session/middleware.rs 的 ensure_browsers_keep，按最终编码的名称、等号和密文计算浏览器预算，调试或 testing 环境返回错误，其他环境报告错误后保留响应；仍受通用 64 KiB 响应头限制。session_http 已补环境分支，未运行。
+
 迁移影响：按 7837d40d8 和 e67594d1f session/middleware.rs，内置 cookie 会话改用一个加密 Cookie 承载 id/data/expires，停用旧指针及按 ID 命名的载荷 Cookie，已有浏览器会话需重新登录。自定义驱动不变。
 
 对照 7837d40d8 与 e67594d1f 的 session/middleware.rs，已有记录解密失败按空属性启动并保留 Write::Existing，缺失记录按发布版签发新 ID。session_http 增加两种损坏文件的实际请求用例，尚未运行。

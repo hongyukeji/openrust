@@ -18,7 +18,7 @@
 
 用 `SESSION_DRIVER=redis`、`memcached` 或 `dynamodb` 将会话保存在缓存后端。`SESSION_STORE` 选择具名缓存存储，默认使用驱动名。Redis 的 `SESSION_CONNECTION` 选择连接名，默认为 `default`。应用配置中的 `session.prefix` 可覆盖 Redis 会话使用的缓存前缀。会话使用独立的 Redis 仓库，普通缓存保留自己的连接和前缀。后端在 `SESSION_LIFETIME` 分钟后使载荷过期。
 
-`SESSION_DRIVER=cookie` 将 `id`、`data` 和 `expires` 存入一个加密会话 Cookie。不要在 `EncryptCookies` 中排除该名称。原双 Cookie 格式的会话会失效。`SESSION_EXPIRE_ON_CLOSE` 不取消载荷有效期。加密响应头上限为 4096 字节。复制的 Cookie 在过期前仍可重放。会话阻塞需要服务端驱动。
+`SESSION_DRIVER=cookie` 将 `id`、`data` 和 `expires` 存入一个加密会话 Cookie。不要在 `EncryptCookies` 中排除该名称。原双 Cookie 格式的会话会失效。`SESSION_EXPIRE_ON_CLOSE` 不取消载荷有效期。浏览器的 4096 字节限制按编码后的 `名称=密文` 计算，不计 Cookie 属性。调试模式或 `testing` 环境下超限会使请求失败。其他环境会报告错误并发送响应，但浏览器可能保留旧会话。复制的 Cookie 在过期前仍可重放。会话阻塞需要服务端驱动。
 
 配置会话驱动后，默认 `web` 组会在处理器运行前启动会话。自定义组需要把 `EncryptCookies` 放在 `StartSession` 前面。 Cookie 驱动还需要在两者之间放置 `AddQueuedCookiesToResponse`。
 
