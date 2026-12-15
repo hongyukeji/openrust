@@ -10,7 +10,7 @@
 
 应用内置 SQLite 3.54.1。可写 SQLite 文件默认使用 WAL。SQLite 连接默认使用 `synchronous=NORMAL`，锁等待超时为 5 秒，并启用外键约束。URL 支持 `journal_mode`、`synchronous`、以毫秒计的 `busy_timeout`、`foreign_keys` 和 `statement_cache_capacity`。例如，`sqlite://database/app.sqlite?mode=rwc&busy_timeout=1500` 允许 SQLite 创建文件，锁等待上限为 1.5 秒。这些 URL 参数优先于对应的连接配置。用 `mode=ro` 以只读方式打开已有文件。
 
-SQLite 默认通过 `rusqlite` 执行框架查询、事务和迁移。应用的 `sqlite` 连接可通过 `DB_SQLITE_NATIVE_DRIVER=false` 切换到 SQLx，也可在 SQLite URL 中加入 `native_driver=false`。
+SQLite 统一通过 `rusqlite` 执行框架查询、事务和迁移。
 
 在代码中配置 SQLite 时，从 `openrust::config::database` 导入 `ConnectionConfig` 和 `SqliteOptions`。将结果转换为 `openrust::config::Value`，放入 `database.connections`。相对文件名以应用根目录为基准。`SqliteOptions::new()` 使用私有内存数据库。用 `create_if_missing(true)` 允许连接创建文件，用 `read_only(true)` 以只读方式打开文件。
 

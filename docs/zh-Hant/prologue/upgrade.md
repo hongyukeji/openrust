@@ -58,7 +58,7 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 PostgreSQL 預設使用原生驅動程式。集區連線預設使用無名陳述式。原生驅動程式處理 PostgreSQL 伺服器錯誤時，可從 `DatabaseError::Postgres` 讀取 SQLSTATE。 [PostgreSQL 連線](../database/getting-started.md#direct-connection-alias)
 
-SQLite 預設使用 `rusqlite`。原生 SQLite 錯誤可透過 `DatabaseError::Sqlite` 處理，常見約束錯誤可用與驅動程式無關的判斷方法。 [SQLite 設定](../database/getting-started.md#configuration)
+SQLite 僅使用 `rusqlite`。請移除 `DB_SQLITE_NATIVE_DRIVER` 和 SQLite 連線設定及 URL 中的 `native_driver`。原生 SQLite 錯誤可透過 `DatabaseError::Sqlite` 處理，常見約束錯誤可用與驅動程式無關的判斷方法。 [SQLite 設定](../database/getting-started.md#configuration)
 
 將 `transaction.typed_query::<DB>(sql)` 改為 `transaction.query(sql)`，透過框架 `QueryParameter` 繫結參數。PostgreSQL 整數範圍可用 `int4range($1, $2)` 和兩個 `i32` 參數建構。
 

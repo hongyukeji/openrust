@@ -11,7 +11,7 @@ use std::{
 
 use sqlx::{
     Connection as _, Database, Execute as _, Executor as _, MySql, MySqlPool, PgPool, Postgres,
-    Sqlite, SqlitePool, Statement as _, pool::PoolConnection,
+    Statement as _, pool::PoolConnection,
 };
 
 use sqlx_core::transaction::TransactionManager;
@@ -61,7 +61,6 @@ pub(super) enum BeforeExecutingHook {
 
 #[derive(Clone)]
 pub(super) enum Pool {
-    Sqlite(SqlitePool),
     NativeSqlite(super::sqlite_native::Pool),
     Mysql(Arc<[MySqlPool]>),
     NativeMysql(Arc<[super::mysql_native::Pool]>),
@@ -151,7 +150,6 @@ impl ConnectionScope {
 }
 
 pub(super) enum PhysicalConnection {
-    Sqlite(Lease<Sqlite>),
     NativeSqlite(Box<super::sqlite_native::Lease>),
     Mysql(Lease<MySql>),
     NativeMysql(Box<super::mysql_native::Lease>),
@@ -281,7 +279,6 @@ pub(super) enum TransactionCommand {
 impl Pool {
     pub(super) fn drained(&self) -> bool {
         match self {
-            Self::Sqlite(pool) => pool.size() == 0,
             Self::NativeSqlite(pool) => pool.drained(),
             Self::Postgres(pool, _) => pool.size() == 0,
             Self::NativePostgres(pool) => pool.drained(),
@@ -293,7 +290,6 @@ impl Pool {
 
     pub(super) async fn wait_closed(&self) {
         match self {
-            Self::Sqlite(pool) => pool.close().await,
             Self::NativeSqlite(pool) => pool.close().await,
             Self::Postgres(pool, _) => pool.close().await,
             Self::NativePostgres(pool) => pool.wait_closed().await,
@@ -321,7 +317,6 @@ impl Pool {
             }
         }
         match self {
-            Self::Sqlite(pool) => retire(pool),
             Self::NativeSqlite(pool) => pool.retire(),
             Self::Postgres(pool, _) => retire(pool),
             Self::NativePostgres(pool) => pool.retire(),
@@ -333,7 +328,6 @@ impl Pool {
 
     pub(super) async fn acquire(&self) -> DatabaseResult<PhysicalConnection> {
         match self {
-            Self::Sqlite(pool) => Ok(PhysicalConnection::Sqlite(Lease::acquire(pool).await?)),
             Self::NativeSqlite(pool) => Ok(PhysicalConnection::NativeSqlite(Box::new(
                 Box::pin(pool.acquire()).await?,
             ))),
@@ -590,7 +584,7 @@ fn bind_postgres<'a, 'b: 'a>(
                 _ => query.bind(value),
             };
         } else {
-            query = bind!(query, [value], sqlite_unsigned);
+            query = bind!(query, [value], postgres_unsigned);
         }
     }
     Ok(query)
@@ -603,14 +597,10 @@ macro_rules! bind_statement {
     ($statement:ident, $values:ident, mysql) => {
         bind!($statement.query(), $values, Ok::<u64, DatabaseError>)
     };
-    ($statement:ident, $values:ident, sqlite) => {
-        bind!($statement.query(), $values, sqlite_unsigned)
-    };
 }
 
-fn sqlite_unsigned(value: u64) -> DatabaseResult<i64> {
-    i64::try_from(value)
-        .map_err(|_| DatabaseError::InvalidConfiguration("SQLite integer parameter"))
+fn postgres_unsigned(value: u64) -> DatabaseResult<i64> {
+    i64::try_from(value).map_err(|_| DatabaseError::InvalidQuery("PostgreSQL integer parameter"))
 }
 
 fn validate_bindings(statement: &impl sqlx::Statement, actual: usize) -> DatabaseResult<()> {
@@ -683,35 +673,12 @@ macro_rules! cursor_rows {
     };
 }
 
-macro_rules! sqlite_persistent {
-    (execute) => {
-        true
-    };
-    ($method:ident) => {
-        false
-    };
-}
-
 macro_rules! query {
-    ($self:ident, $sql:ident, $bindings:ident, $method:ident, $operation:literal, $map:expr, $sqlite_map:expr, $mysql_map:expr, $pg_map:expr, $native_pg:expr, $tds:expr) => {{
+    ($self:ident, $sql:ident, $bindings:ident, $method:ident, $operation:literal, $map:expr, $mysql_map:expr, $pg_map:expr, $native_pg:expr, $tds:expr) => {{
         let prepared = $self.prepare($sql, $bindings.into())?;
         let $sql = prepared.sql.as_ref();
         let $bindings = prepared.values();
         match $self {
-            Self::Sqlite(lease) => {
-                // SQLx caches SQLite result metadata across schema changes. Reprepare
-                // the executing statement so a changed projection is decoded correctly.
-                let result = execute_query!(
-                    lease,
-                    $sql,
-                    $bindings,
-                    sqlite,
-                    $method,
-                    $operation,
-                    sqlite_persistent!($method)
-                );
-                $map(result, $sqlite_map)
-            }
             Self::NativeSqlite(lease) => Box::pin(lease.$method($sql, $bindings)).await,
             Self::NativeMysql(lease) => Box::pin(lease.$method($sql, $bindings)).await,
             Self::Mysql(lease) => {
@@ -814,7 +781,6 @@ impl PhysicalConnection {
         command: TransactionCommand,
     ) -> DatabaseResult<Option<String>> {
         match self {
-            Self::Sqlite(lease) => lease.control(operation, command).await,
             Self::NativeSqlite(lease) => Box::pin(lease.control(command)).await,
             Self::Mysql(lease) => lease.control(operation, command).await,
             Self::NativeMysql(lease) => Box::pin(lease.control(command)).await,
@@ -826,7 +792,6 @@ impl PhysicalConnection {
 
     pub(super) fn retire_on_drop(&mut self, retire: bool) {
         match self {
-            Self::Sqlite(lease) => lease.retire = retire,
             Self::NativeSqlite(lease) => lease.retire = retire,
             Self::Mysql(lease) => lease.retire = retire,
             Self::NativeMysql(lease) => lease.retire = retire,
@@ -838,10 +803,6 @@ impl PhysicalConnection {
 
     pub(super) fn in_transaction(&self) -> bool {
         match self {
-            Self::Sqlite(lease) => {
-                <Sqlite as Database>::TransactionManager::get_transaction_depth(&lease.connection)
-                    > 0
-            }
             Self::NativeSqlite(lease) => lease.depth > 0,
             Self::Mysql(lease) => {
                 <MySql as Database>::TransactionManager::get_transaction_depth(&lease.connection)
@@ -859,7 +820,6 @@ impl PhysicalConnection {
 
     pub(super) fn interrupted(&self) -> bool {
         match self {
-            Self::Sqlite(lease) => lease.dirty,
             Self::NativeSqlite(lease) => lease.dirty,
             Self::Mysql(lease) => lease.dirty,
             Self::NativeMysql(lease) => lease.dirty,
@@ -877,16 +837,7 @@ impl PhysicalConnection {
         let sql = prepared.sql.as_ref();
         let bindings = prepared.values();
         match self {
-            Self::Sqlite(lease) => Either::Left(Either::Left(cursor_rows!(
-                lease,
-                sql,
-                bindings,
-                sqlite,
-                value::sqlite,
-                false,
-                resumable
-            ))),
-            Self::Mysql(lease) => Either::Left(Either::Right(cursor_rows!(
+            Self::Mysql(lease) => Either::Left(cursor_rows!(
                 lease,
                 sql,
                 bindings,
@@ -894,7 +845,7 @@ impl PhysicalConnection {
                 value::mysql,
                 true,
                 resumable
-            ))),
+            )),
             Self::Postgres(lease, false) => {
                 Either::Right(Either::Left(Either::Left(cursor_rows!(
                     lease,
@@ -1064,7 +1015,6 @@ impl PhysicalConnection {
             fetch_all,
             "select",
             |rows: Vec<_>, decode| rows.into_iter().map(decode).collect(),
-            value::sqlite,
             value::mysql,
             value::postgres,
             super::postgres_native::Lease::fetch_all,
@@ -1142,16 +1092,6 @@ impl PhysicalConnection {
         let prepared = bindings.prepare(sql, false)?;
         match self {
             Self::NativeSqlite(lease) => lease.column_names(&prepared.sql).await,
-            Self::Sqlite(lease) => {
-                let sql = prepared.sql.as_ref();
-                let values = prepared.values();
-                let statement = prepare_query!(lease, sql, values);
-                Ok(statement
-                    .columns()
-                    .iter()
-                    .map(|column| sqlx::Column::name(column).to_owned())
-                    .collect())
-            }
             _ => Err(DatabaseError::InvalidQuery("需要 SQLite 投影元数据")),
         }
     }
@@ -1174,37 +1114,7 @@ impl PhysicalConnection {
         if let Self::NativeSqlite(lease) = self {
             return Box::pin(lease.result_sets(sql, values)).await;
         }
-        let Self::Sqlite(lease) = self else {
-            return Err(DatabaseError::InvalidQuery("需要 SQLite 查询连接"));
-        };
-        let query = bind!(
-            sqlx::query(sqlx::AssertSqlSafe(sql)),
-            values,
-            sqlite_unsigned
-        );
-        lease.start()?;
-        let mut sets = Vec::new();
-        let mut rows = Vec::new();
-        let result = {
-            let mut packets = (&mut *lease.connection).fetch_many(query);
-            loop {
-                match packets.try_next().await {
-                    Ok(Some(sqlx::Either::Right(row))) => rows.push(Row::from_driver(row)),
-                    Ok(Some(sqlx::Either::Left(result))) => sets.push((
-                        StatementResult {
-                            affected: result.rows_affected(),
-                            insert_id: result.last_insert_rowid().into(),
-                        },
-                        std::mem::take(&mut rows),
-                    )),
-                    Ok(None) => break Ok(sets),
-                    Err(error) => break Err(error),
-                }
-            }
-        };
-        lease
-            .finish(result)
-            .map_err(DatabaseError::driver("select result sets"))
+        Err(DatabaseError::InvalidQuery("需要 SQLite 查询连接"))
     }
 
     pub(super) async fn select_one<'a>(
@@ -1219,7 +1129,6 @@ impl PhysicalConnection {
             fetch_optional,
             "select",
             |row: Option<_>, decode| row.map(decode).transpose(),
-            value::sqlite,
             value::mysql,
             value::postgres,
             super::postgres_native::Lease::fetch_optional,
@@ -1279,10 +1188,6 @@ impl PhysicalConnection {
             execute,
             "execute",
             |result, map: fn(_) -> StatementResult| Ok(map(result)),
-            |result: sqlx::sqlite::SqliteQueryResult| StatementResult {
-                affected: result.rows_affected(),
-                insert_id: result.last_insert_rowid().into(),
-            },
             |result: sqlx::mysql::MySqlQueryResult| StatementResult {
                 affected: result.rows_affected(),
                 insert_id: i64::try_from(result.last_insert_id())
@@ -1312,7 +1217,6 @@ impl PhysicalConnection {
                 .map_err(DatabaseError::driver("execute"))
         }
         match self {
-            Self::Sqlite(lease) => execute(lease, sql).await,
             Self::NativeSqlite(lease) => Box::pin(lease.raw(sql)).await,
             Self::Mysql(lease) => execute(lease, sql).await,
             Self::NativeMysql(lease) => Box::pin(lease.raw(sql)).await,

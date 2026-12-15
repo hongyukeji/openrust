@@ -34,7 +34,7 @@ impl MissingDatabase {
             return Ok(None);
         }
         let verb = match (self, &generation.writer.last().pool) {
-            (Self::Sqlite, Pool::Sqlite(_) | Pool::NativeSqlite(_)) => {
+            (Self::Sqlite, Pool::NativeSqlite(_)) => {
                 let path = PathBuf::from(connection.get_database_name());
                 return Ok(match fs::symlink_metadata(&path) {
                     Err(error) if error.kind() == io::ErrorKind::NotFound => {

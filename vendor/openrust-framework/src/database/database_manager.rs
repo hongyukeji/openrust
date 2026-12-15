@@ -460,7 +460,6 @@ impl DatabaseManager {
             std::time::Duration::from_secs(2),
             futures_util::future::join_all(pools.iter().map(|pool| async {
                 match pool {
-                    super::connection::Pool::Sqlite(pool) => pool.close().await,
                     super::connection::Pool::NativeSqlite(pool) => pool.close().await,
                     _ => unreachable!("测试池只包含 SQLite 连接"),
                 }

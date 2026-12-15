@@ -90,7 +90,6 @@ pub(super) fn load(
                 "prefix": get(env, "DB_PREFIX", "")?,
                 "prefix_indexes": null,
                 "mask_bindings_in_exception_messages": mask_bindings,
-                "native_driver": get(env, "DB_SQLITE_NATIVE_DRIVER", true)?,
                 "foreign_key_constraints": get(env, "DB_FOREIGN_KEYS", true)?,
                 "busy_timeout": null,
                 "journal_mode": null,

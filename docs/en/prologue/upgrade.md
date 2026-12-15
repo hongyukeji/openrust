@@ -58,7 +58,7 @@ For PostgreSQL query results, update any `String` fields that read UUID, numeric
 
 PostgreSQL now uses the native driver by default. Pooled connections use unnamed statements by default. When handling PostgreSQL-specific server errors with the native driver, read the SQLSTATE from `DatabaseError::Postgres`. [PostgreSQL connections](../database/getting-started.md#direct-connection-alias)
 
-SQLite now uses `rusqlite` by default. Handle native SQLite errors through `DatabaseError::Sqlite` or use the driver-independent error predicates for common constraints. [SQLite configuration](../database/getting-started.md#configuration)
+SQLite uses `rusqlite` exclusively. Remove `DB_SQLITE_NATIVE_DRIVER` and the SQLite `native_driver` setting from connection options and URLs. Handle native SQLite errors through `DatabaseError::Sqlite` or use the driver-independent error predicates for common constraints. [SQLite configuration](../database/getting-started.md#configuration)
 
 Replace `transaction.typed_query::<DB>(sql)` with `transaction.query(sql)`. Bind framework `QueryParameter` values. For PostgreSQL ranges, use `int4range($1, $2)` with two `i32` parameters.
 

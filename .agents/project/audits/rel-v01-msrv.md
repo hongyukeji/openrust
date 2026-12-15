@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0`：追加 `--test database_sql --test database_pool_health --test database_seeding -- sqlite` 通过 24 项（含 1 项独立 SQLx 池测试，其他覆盖 HTTP、Artisan、事务、游标和池寿命）；追加 `--test testing_refresh_database --test testing_sqlite_slots -- --skip mysql --skip postgres` 通过 22 项。首次编译修复测试事务枚举引用，Windows 删除测试目录前显式关闭保留连接后通过。见 target/tmp/rel-p0-sqlitepool-{2,4}.log。三语内容、rustfmt 和差异检查通过。旧 value::sqlite 未使用警告随类型化解码清理。
+
+LR-03 迁移影响（2d96e4655）：固定框架 e67594d1 的 database-sqlite 采用 rusqlite。移除 SQLite SQLx 连接池与 DB_SQLITE_NATIVE_DRIVER 开关，应用、URL、读写连接和测试统一走原生池；删除 SQLite 的 native_driver 配置，旧 false 不再选择 SQLx。MySQL、PostgreSQL 独立处理。
+
 Windows x64，守卫 rel-p0-1990：`cargo +1.99.0 test -p openrust-framework --test database_query_template --test database_raw_expression --test database_pool_health --test database_sql --locked --config profile.dev.debug=0 -- sqlite_template_uses_bound postgres_template_numbering mysql_template_preserves raw_templates_compose postgres_raw_keeps initialization managed_query_failures`。独立 Docker PostgreSQL 18、MySQL 8.4 与本地 SQLite，默认和 DB_SQLITE_NATIVE_DRIVER=true 两轮各 10 项通过（target/tmp/rel-p0-sqlstr-{5,6}.log）。第 2 轮 SQLite 初始化连接失败未复现，继续观察；第 3、4 轮暴露已过时的事务 get 拒绝断言及复用库污染，改验事务内可见 17、回滚恢复 9，并逐轮新建库。三语内容和变更文件 rustfmt 通过。
 
 LR-03 迁移影响（279d5b273）：按 e67594d1 crates/core/src/db/sql.rs，查询、事务、连接初始化、escape 和原样表达式使用框架 SqlSafeStr、SqlStr 与 AssertSqlSafe。原 sqlx::AssertSqlSafe 调用方改从 openrust::db 导入，参数仍须绑定。

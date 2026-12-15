@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：2d96e4655 已推送。SQLite 已统一原生池，Windows x64 Rust 1.99 回归 24 + 22 项通过。下一批清理 typed_query、value 与 server_error 的 SQLx SQLite 残留，见 [验收记录](audits/rel-v01-msrv.md)。
+
 LR-03：已推送 279d5b273。框架可信 SQL 类型已迁移，三库初始化、模板、原样表达式和错误上下文两轮各 10 项通过，详见 [最低工具链账本](audits/rel-v01-msrv.md)。仍需移除内部 SQLx 池，跟踪 SQLite 初始化偶发失败。
 
 LR-03：非 Unix 套接字配置已提前拒绝，[Windows 双库 TCP 切换](audits/rel-v01-msrv.md)通过；WSL 缺少 Cargo，保留 Unix 加密套接字回退。

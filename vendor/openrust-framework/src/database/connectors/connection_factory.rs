@@ -1,16 +1,14 @@
 use std::{
     path::{Path, PathBuf},
-    str::FromStr,
     sync::Arc,
     time::Duration,
 };
 
 use serde_json::{Map, Value};
 use sqlx::{
-    ConnectOptions as _, Connection as _,
+    ConnectOptions as _,
     mysql::{MySqlConnectOptions, MySqlPoolOptions, MySqlSslMode},
     postgres::{PgConnectOptions, PgPoolOptions},
-    sqlite::{SqliteConnectOptions, SqlitePoolOptions},
 };
 
 use super::super::{
@@ -116,10 +114,7 @@ impl ConnectionFactory {
             None => Arc::new(Self::configuration(raw.clone())?),
         };
         let options = resolve(raw, root, role, server_test_owner.as_ref())?;
-        let sqlite = matches!(
-            options.pools.writer.first().pool,
-            Pool::Sqlite(_) | Pool::NativeSqlite(_)
-        );
+        let sqlite = matches!(options.pools.writer.first().pool, Pool::NativeSqlite(_));
         let root = root.to_owned();
         Ok(Connection {
             settings: Arc::new(crate::database::connection::ConnectionSettings {
@@ -140,11 +135,7 @@ impl ConnectionFactory {
                 server_test_owner.clone(),
                 move || {
                     let fresh = resolve(reload()?, &root, role, server_test_owner.as_ref())?.pools;
-                    if matches!(
-                        fresh.writer.first().pool,
-                        Pool::Sqlite(_) | Pool::NativeSqlite(_)
-                    ) != sqlite
-                    {
+                    if matches!(fresh.writer.first().pool, Pool::NativeSqlite(_)) != sqlite {
                         return Err(invalid("reconnecting with a different database driver"));
                     }
                     Ok(fresh)
@@ -248,7 +239,7 @@ fn resolve(
         Pool::Mysql(_) | Pool::NativeMysql(_) => {
             Grammar::mysql(prefix, primary_write.boolean("use_upsert_alias", false)?)
         }
-        Pool::Sqlite(_) | Pool::NativeSqlite(_) => Grammar::sqlite(prefix),
+        Pool::NativeSqlite(_) => Grammar::sqlite(prefix),
         Pool::Postgres(..) | Pool::NativePostgres(_) => Grammar::postgres(prefix)
             .with_truncate_cascade(primary_write.boolean("cascade_on_truncate", true)?),
         Pool::SqlServer(_) => Grammar::sql_server(prefix),
@@ -290,17 +281,16 @@ fn resolve(
         },
         _ => TableOptions::default(),
     };
-    let sqlite_json_types =
-        if matches!(writer.first().pool, Pool::Sqlite(_) | Pool::NativeSqlite(_)) {
-            SqliteJsonTypes {
-                json: write_options.boolean("use_native_json", false)?,
-                jsonb: write_options.boolean("use_native_jsonb", false)?,
-            }
-        } else {
-            SqliteJsonTypes::default()
-        };
+    let sqlite_json_types = if matches!(writer.first().pool, Pool::NativeSqlite(_)) {
+        SqliteJsonTypes {
+            json: write_options.boolean("use_native_json", false)?,
+            jsonb: write_options.boolean("use_native_jsonb", false)?,
+        }
+    } else {
+        SqliteJsonTypes::default()
+    };
     let can_create = match &writer.first().pool {
-        Pool::Sqlite(_) | Pool::NativeSqlite(_) if database != ":memory:" => {
+        Pool::NativeSqlite(_) if database != ":memory:" => {
             let url = write_options.string("sqlite_url", "")?;
             writers.len() == 1 && !sqlite_read_only(write_options, url)?
         }
@@ -1072,135 +1062,83 @@ fn sqlite(
     }
     let lifetime = config.pool_lifetime()?;
     let init_sql = config.init_sql()?;
-    if config.boolean("native_driver", true)? {
-        let mut flags = OpenFlags::SQLITE_OPEN_NO_MUTEX | OpenFlags::SQLITE_OPEN_URI;
-        flags |= if read_only {
-            OpenFlags::SQLITE_OPEN_READ_ONLY
-        } else if target.create {
-            OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_READ_WRITE
-        } else {
-            OpenFlags::SQLITE_OPEN_READ_WRITE
-        };
-        flags |= if target.shared {
-            OpenFlags::SQLITE_OPEN_SHARED_CACHE
-        } else {
-            OpenFlags::SQLITE_OPEN_PRIVATE_CACHE
-        };
-        let mut filename = database.clone();
-        if memory {
-            flags |= OpenFlags::SQLITE_OPEN_MEMORY;
-            if target.path != ":memory:" {
-                filename = target.path;
-            }
-        }
-        if !target.uri.is_empty() {
-            filename = format!(
-                "file:{}?{}",
-                percent_encoding::utf8_percent_encode(
-                    &filename,
-                    percent_encoding::NON_ALPHANUMERIC
-                ),
-                target.uri
-            );
-        }
-        // 页大小和自动回收等必须在进入 WAL 前设置。
-        let mut pragmas = Vec::new();
-        for key in [
-            "key",
-            "cipher_plaintext_header_size",
-            "cipher_salt",
-            "kdf_iter",
-            "cipher_kdf_algorithm",
-            "cipher_use_hmac",
-            "cipher_compatibility",
-            "cipher_page_size",
-            "cipher_hmac_algorithm",
-            "page_size",
-            "locking_mode",
-            "auto_vacuum",
-        ] {
-            if let Some(value) = settings.shift_remove(key) {
-                pragmas.push(format!("PRAGMA {key} = {value}"));
-            }
-        }
-        pragmas.extend(
-            settings
-                .into_iter()
-                .map(|(key, value)| format!("PRAGMA {key} = {value}")),
-        );
-        let options = super::super::sqlite_native::Options {
-            filename,
-            flags,
-            busy_timeout: Duration::from_millis(busy_timeout),
-            cache_capacity,
-            pragmas,
-            init_sql,
-        };
-        let (max, lifetime) = if memory {
-            (
-                1,
-                PoolLifetime {
-                    idle_timeout: None,
-                    max_lifetime: None,
-                },
-            )
-        } else {
-            (max, lifetime)
-        };
-        return Ok((
-            database,
-            Pool::NativeSqlite(super::super::sqlite_native::Pool::new(
-                options, max, timeout, lifetime,
-            )),
-        ));
-    }
-    let mut options = if !url.is_empty() {
-        SqliteConnectOptions::from_str(url).map_err(|_| invalid("url"))?
-    } else if memory {
-        SqliteConnectOptions::from_str("sqlite::memory:").map_err(|_| invalid("database"))?
+    let mut flags = OpenFlags::SQLITE_OPEN_NO_MUTEX | OpenFlags::SQLITE_OPEN_URI;
+    flags |= if read_only {
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+    } else if target.create {
+        OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_READ_WRITE
     } else {
-        SqliteConnectOptions::new()
+        OpenFlags::SQLITE_OPEN_READ_WRITE
     };
-    if !memory {
-        options = options.filename(&database);
-    }
-    options = options
-        .read_only(read_only)
-        .create_if_missing(target.create)
-        .shared_cache(target.shared)
-        .busy_timeout(Duration::from_millis(busy_timeout))
-        .statement_cache_capacity(cache_capacity);
-    for (key, value) in settings {
-        options = options.pragma(key.to_owned(), value);
-    }
-    let mut pool = SqlitePoolOptions::new()
-        .max_connections(max)
-        .acquire_timeout(timeout)
-        .idle_timeout(lifetime.idle_timeout)
-        .max_lifetime(lifetime.max_lifetime)
-        .before_acquire(|connection, _| {
-            Box::pin(async move { Ok(!connection.is_in_transaction()) })
-        });
-    if !init_sql.is_empty() {
-        pool = pool.after_connect(move |connection, _| {
-            let statements = init_sql.clone();
-            Box::pin(async move {
-                for sql in &*statements {
-                    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
-                        .execute(&mut *connection)
-                        .await?;
-                }
-                Ok(())
-            })
-        });
-    }
+    flags |= if target.shared {
+        OpenFlags::SQLITE_OPEN_SHARED_CACHE
+    } else {
+        OpenFlags::SQLITE_OPEN_PRIVATE_CACHE
+    };
+    let mut filename = database.clone();
     if memory {
-        pool = pool
-            .max_connections(1)
-            .idle_timeout(None)
-            .max_lifetime(None);
+        flags |= OpenFlags::SQLITE_OPEN_MEMORY;
+        if target.path != ":memory:" {
+            filename = target.path;
+        }
     }
-    Ok((database, Pool::Sqlite(pool.connect_lazy_with(options))))
+    if !target.uri.is_empty() {
+        filename = format!(
+            "file:{}?{}",
+            percent_encoding::utf8_percent_encode(&filename, percent_encoding::NON_ALPHANUMERIC),
+            target.uri
+        );
+    }
+    // 页大小和自动回收等必须在进入 WAL 前设置。
+    let mut pragmas = Vec::new();
+    for key in [
+        "key",
+        "cipher_plaintext_header_size",
+        "cipher_salt",
+        "kdf_iter",
+        "cipher_kdf_algorithm",
+        "cipher_use_hmac",
+        "cipher_compatibility",
+        "cipher_page_size",
+        "cipher_hmac_algorithm",
+        "page_size",
+        "locking_mode",
+        "auto_vacuum",
+    ] {
+        if let Some(value) = settings.shift_remove(key) {
+            pragmas.push(format!("PRAGMA {key} = {value}"));
+        }
+    }
+    pragmas.extend(
+        settings
+            .into_iter()
+            .map(|(key, value)| format!("PRAGMA {key} = {value}")),
+    );
+    let options = super::super::sqlite_native::Options {
+        filename,
+        flags,
+        busy_timeout: Duration::from_millis(busy_timeout),
+        cache_capacity,
+        pragmas,
+        init_sql,
+    };
+    let (max, lifetime) = if memory {
+        (
+            1,
+            PoolLifetime {
+                idle_timeout: None,
+                max_lifetime: None,
+            },
+        )
+    } else {
+        (max, lifetime)
+    };
+    Ok((
+        database,
+        Pool::NativeSqlite(super::super::sqlite_native::Pool::new(
+            options, max, timeout, lifetime,
+        )),
+    ))
 }
 
 struct SqliteTarget {

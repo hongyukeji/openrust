@@ -399,10 +399,7 @@ impl QueryPhysical {
             ]
             .iter()
             .any(|allowed| verb.eq_ignore_ascii_case(allowed));
-            let sqlite = matches!(
-                physical.as_ref(),
-                Some(PhysicalConnection::Sqlite(_) | PhysicalConnection::NativeSqlite(_))
-            );
+            let sqlite = matches!(physical.as_ref(), Some(PhysicalConnection::NativeSqlite(_)));
             let sqlite_schema = sqlite
                 && ["CREATE", "ALTER", "DROP"]
                     .iter()

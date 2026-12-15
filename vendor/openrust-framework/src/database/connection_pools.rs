@@ -366,7 +366,7 @@ impl ConnectionPools {
             .iter()
             .flat_map(|generation| std::iter::once(&generation.writer).chain(&generation.reader))
             .flat_map(PoolGroup::pools)
-            .filter(|pool| matches!(pool, Pool::Sqlite(_) | Pool::NativeSqlite(_)))
+            .filter(|pool| matches!(pool, Pool::NativeSqlite(_)))
             .cloned()
             .collect()
     }

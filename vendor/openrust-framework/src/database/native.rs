@@ -102,7 +102,6 @@ impl std::error::Error for RefusedEndpoint {
 impl PhysicalConnection {
     pub(super) fn sqlx_lease<DB: Database>(&mut self) -> Option<&mut Lease<DB>> {
         let lease: &mut dyn Any = match self {
-            Self::Sqlite(lease) => lease,
             Self::Mysql(lease) => lease,
             Self::Postgres(lease, _) => lease,
             Self::NativeSqlite(_)

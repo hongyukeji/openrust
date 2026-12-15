@@ -338,7 +338,7 @@ async fn sqlite_framework_and_rusqlite_share_the_bundled_engine() {
         &root,
         json!({
             "default": "sqlite",
-            "connections": {"sqlite": {"driver": "sqlite", "database": path, "native_driver": false}}
+            "connections": {"sqlite": {"driver": "sqlite", "database": path}}
         }),
     );
     let connection = databases.connection(None).unwrap();
@@ -378,15 +378,15 @@ async fn sqlite_native_query_transactions_cursor_and_bindings() {
         &root,
         json!({"default":"native","connections":{
             "native":"sqlite::memory:",
-            "sqlx":{"url":"sqlite::memory:?native_driver=false","native_driver":true}
+            "legacy":{"url":"sqlite::memory:?native_driver=false","native_driver":true}
         }}),
     );
     let connection = databases.connection(None).unwrap();
     assert!(connection.uses_native_driver());
-    let sqlx_connection = databases.connection(Some("sqlx")).unwrap();
-    assert!(!sqlx_connection.uses_native_driver());
+    let legacy_connection = databases.connection(Some("legacy")).unwrap();
+    assert!(legacy_connection.uses_native_driver());
     assert_eq!(
-        sqlx_connection
+        legacy_connection
             .query("select 42")
             .scalar::<i64>()
             .await
@@ -548,15 +548,12 @@ async fn sqlite_typed_options_open_files_and_enforce_read_only() {
     let settings = |options: SqliteOptions| {
         serde_json::Value::try_from(ConnectionConfig::sqlite(options)).unwrap()
     };
-    let mut sqlx = settings(options.clone().read_only(true));
-    sqlx["native_driver"] = false.into();
     let databases = manager(
         &root,
         json!({"connections": {
             "missing": settings(options.clone()),
             "writer": settings(options.clone().create_if_missing(true)),
             "reader": settings(options.read_only(true)),
-            "sqlx": sqlx,
             "memory": settings(SqliteOptions::new().shared_cache(true)),
         }}),
     );
@@ -583,8 +580,8 @@ async fn sqlite_typed_options_open_files_and_enforce_read_only() {
         .await
         .unwrap();
     assert!(root.0.join(path).is_file());
-    for name in ["reader", "sqlx"] {
-        let reader = databases.connection(Some(name)).unwrap();
+    {
+        let reader = databases.connection(Some("reader")).unwrap();
         assert_eq!(
             reader
                 .scalar("SELECT count(*) FROM typed_settings", &[])
@@ -2235,15 +2232,11 @@ async fn real_mysql_executes_prepared_queries_and_retires_cancelled_connections(
 fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, serde_json::Value>, ConfigError> {
     use openrust::config::database::{ConnectionConfig, SqliteOptions};
 
-    let native = std::env::var("DB_SQLITE_NATIVE_DRIVER")
-        .ok()
-        .map(|value| value == "true");
     let mut writer = serde_json::Value::try_from(
         ConnectionConfig::sqlite(SqliteOptions::new().filename("database/database.sqlite"))
             .initialize("create temp table connection_initialized (id integer)")
             .initialize("insert into connection_initialized values (37)"),
     )?;
-    writer["native_driver"] = json!(native);
     writer["read"] = json!({"database":"database/reader.sqlite"});
     Ok(BTreeMap::from([
         ("app".into(), json!({"locale":"en"})),
@@ -2251,7 +2244,7 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, serde_json::Valu
             "database".into(),
             json!({"default":"split","connections":{
                 "split":writer,
-                "reporting":{"driver":"sqlite","database":"database/reader.sqlite","native_driver":native}
+                "reporting":{"driver":"sqlite","database":"database/reader.sqlite"}
             }}),
         ),
     ]))

@@ -388,10 +388,7 @@ async fn sqlite_sqlx_checkout_discards_expired_sessions_before_the_reaper() -> D
 async fn sqlite_memory_pool_keeps_its_data_past_configured_lifetime() -> DatabaseResult<()> {
     let directory = tempfile::tempdir().unwrap();
     let connection = lifetime_connection(
-        json!(format!(
-            "sqlite::memory:?idle_timeout=1&max_lifetime=1&native_driver={}",
-            sqlite_native_driver()
-        )),
+        json!("sqlite::memory:?idle_timeout=1&max_lifetime=1"),
         directory.path(),
     )?;
     connection
@@ -420,8 +417,7 @@ async fn sqlite_memory_pool_reuses_session_after_abandoned_work() -> DatabaseRes
         json!({
             "driver": "sqlite",
             "database": ":memory:",
-            "acquire_timeout": 2,
-            "native_driver": sqlite_native_driver()
+            "acquire_timeout": 2
         }),
         directory.path(),
     )?;
@@ -466,10 +462,7 @@ async fn sqlite_memory_pool_reuses_session_after_abandoned_work() -> DatabaseRes
 async fn sqlite_file_pool_reopens_after_max_lifetime() -> DatabaseResult<()> {
     let directory = tempfile::tempdir().unwrap();
     let connection = lifetime_connection(
-        json!(format!(
-            "sqlite:pool.sqlite?mode=rwc&max_lifetime=1&native_driver={}",
-            sqlite_native_driver()
-        )),
+        json!("sqlite:pool.sqlite?mode=rwc&max_lifetime=1"),
         directory.path(),
     )?;
     let mut transaction = connection.begin_transaction().await?;
@@ -636,9 +629,8 @@ async fn sqlite_initialization_runs_in_configuration_order() -> DatabaseResult<(
     .initialize("insert into init_probe values (9)");
     assert!(!format!("{config:?}").contains("init_probe"));
     config.idle_timeout = None;
-    let mut configured = serde_json::Value::try_from(config).unwrap();
+    let configured = serde_json::Value::try_from(config).unwrap();
     assert!(configured["idle_timeout"].is_null());
-    configured["native_driver"] = sqlite_native_driver().into();
     let initialized = lifetime_connection(configured, root.path())?;
     assert_eq!(
         initialized
@@ -688,8 +680,4 @@ fn is_pool_timeout(error: &DatabaseError) -> bool {
             ..
         }
     )
-}
-
-fn sqlite_native_driver() -> bool {
-    std::env::var("DB_SQLITE_NATIVE_DRIVER").as_deref() == Ok("true")
 }

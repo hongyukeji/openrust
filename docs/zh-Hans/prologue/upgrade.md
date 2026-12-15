@@ -58,7 +58,7 @@ node .agents/skills/upgrading-openrust/scripts/docs-path.mjs
 
 PostgreSQL 默认使用原生驱动。池化连接默认使用无名语句。使用原生驱动处理 PostgreSQL 服务端错误时，从 `DatabaseError::Postgres` 读取 SQLSTATE。 [PostgreSQL 连接](../database/getting-started.md#direct-connection-alias)
 
-SQLite 默认使用 `rusqlite`。原生 SQLite 错误可通过 `DatabaseError::Sqlite` 处理，常见约束错误可用与驱动无关的判断方法。 [SQLite 配置](../database/getting-started.md#configuration)
+SQLite 仅使用 `rusqlite`。请移除 `DB_SQLITE_NATIVE_DRIVER` 和 SQLite 连接配置及 URL 中的 `native_driver`。原生 SQLite 错误可通过 `DatabaseError::Sqlite` 处理，常见约束错误可用与驱动无关的判断方法。 [SQLite 配置](../database/getting-started.md#configuration)
 
 将 `transaction.typed_query::<DB>(sql)` 改为 `transaction.query(sql)`，通过框架 `QueryParameter` 绑定参数。PostgreSQL 整数范围可用 `int4range($1, $2)` 和两个 `i32` 参数构造。
 

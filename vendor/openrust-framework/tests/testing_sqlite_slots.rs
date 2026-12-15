@@ -72,10 +72,6 @@ async fn seeds_slot_items() -> ProviderResult {
     Ok(())
 }
 
-fn native_driver() -> bool {
-    std::env::var("DB_SQLITE_NATIVE_DRIVER").as_deref() == Ok("true")
-}
-
 fn fixture(root: &Path, migrations: &'static [MigrationEntry]) -> ApplicationBuilder {
     Application::configure(root.to_path_buf())
         .replace_env(Env::from_iter([("APP_ENV", "testing")]))
@@ -85,7 +81,7 @@ fn fixture(root: &Path, migrations: &'static [MigrationEntry]) -> ApplicationBui
                 (
                     "database".into(),
                     json!({"default":"slot","connections":{"slot":{
-                        "driver":"sqlite","database":"source.sqlite","native_driver":native_driver()
+                        "driver":"sqlite","database":"source.sqlite"
                     }}}),
                 ),
             ]
@@ -103,7 +99,7 @@ fn connection(app: &Application) -> Connection {
         .unwrap()
         .connection(None)
         .unwrap();
-    assert_eq!(connection.uses_native_driver(), native_driver());
+    assert!(connection.uses_native_driver());
     connection
 }
 
@@ -300,7 +296,7 @@ async fn a_dropped_application_cannot_offer_a_slot_with_unverified_connections()
     assert_eq!(first.parent(), second.parent());
     assert!(first.with_extension("blocked").is_file());
 
-    drop(connection);
+    connection.close().await;
     fs::remove_dir_all(second.parent().unwrap()).unwrap();
 }
 
