@@ -546,12 +546,10 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
         db.query("SELECT 42").scalar::<ProbeId>().await?,
         Some(ProbeId(42))
     );
-    let row: openrust::database::Row = db
+    let query: openrust::database::Query<'_> = db
         .query("SELECT $1::text[] AS tags")
-        .bind(vec!["read", "write"])
-        .select_one()
-        .await?
-        .unwrap();
+        .bind(PgTextArray(&["read", "write"]));
+    let row: openrust::database::Row = query.select_one().await?.unwrap();
     assert_eq!(row.try_get::<Vec<String>>("tags")?, ["read", "write"]);
     let result: QueryResult = db
         .query("CREATE TEMP TABLE generated_ids (id serial)")
@@ -591,7 +589,7 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
         Box::pin(async move {
             let mut count = 0;
             db.query("SELECT $1::text[] AS tags FROM generate_series(1, 1001)")
-                .bind(tags.as_slice())
+                .bind(PgTextArray(&tags))
                 .each(|row| {
                     count += 1;
                     let first = count == 1;
@@ -618,8 +616,7 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
 }
 
 #[tokio::test]
-async fn postgres_sqlx_bindings_preserve_specialized_types_through_cache_and_cursors()
--> DatabaseResult<()> {
+async fn postgres_query_bindings_preserve_types_through_cache_and_cursors() -> DatabaseResult<()> {
     let Ok(url) = std::env::var("TEST_TYPED_POSTGRES_URL") else {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return Ok(());
@@ -635,27 +632,27 @@ async fn postgres_sqlx_bindings_preserve_specialized_types_through_cache_and_cur
     for _ in 0..2 {
         assert_eq!(
             db.query(sql)
-                .bind(None::<PgInterval>)
+                .bind(None::<i32>)
                 .scalar::<String>()
                 .await?
                 .as_deref(),
-            Some("interval"),
+            Some("integer"),
         );
         assert_eq!(
             db.query(sql)
-                .bind(None::<PgRange<i32>>)
+                .bind(None::<i64>)
                 .scalar::<String>()
                 .await?
                 .as_deref(),
-            Some("int4range"),
+            Some("bigint"),
         );
         assert_eq!(
             db.query(sql)
-                .bind(None::<Vec<Option<i32>>>)
+                .bind(None::<PgTextArray>)
                 .scalar::<String>()
                 .await?
                 .as_deref(),
-            Some("integer[]"),
+            Some("text[]"),
         );
     }
 

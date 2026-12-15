@@ -62,17 +62,19 @@ SQLite now uses `rusqlite` by default. Move code using `TypedConnection<Sqlite>`
 
 Replace `transaction.typed_query::<DB>(sql)` with `transaction.query(sql)`. Bind framework `QueryParameter` values. For PostgreSQL ranges, use `int4range($1, $2)` with two `i32` parameters.
 
-`TypedQuery::select` and `select_one` now return `Vec<Row>` and `Option<Row>`. Replace `row.get::<T, _>(name)` with `row.try_get::<T>(name)?`.
+Replace `TypedQuery<DB>` with `Query` and remove `TypedQueryBackend` bounds. `TypedConnection` now uses the same query API as `Connection`.
 
-`TypedQuery::scalar::<T>()` now uses `QueryDecode`, just like `Query::scalar`. Implement `QueryDecode` for custom results instead of SQLx `Decode` and `Type`. For `scalar::<Option<T>>()`, no row yields `None`, while a SQL `NULL` yields `Some(None)`. A row with multiple columns returns `DatabaseError::InvalidScalar`.
+`Query::select` and `select_one` now return `Vec<Row>` and `Option<Row>`. Replace `row.get::<T, _>(name)` with `row.try_get::<T>(name)?`.
 
-`TypedQuery` now yields framework `Row` values for `cursor`, `each` and all `RETURNING` methods. Project PostgreSQL driver-specific types explicitly: use `bounds::text AS bounds` for a range or `to_jsonb(numbers) AS numbers` for an integer array containing nulls. Read these columns with `row.try_get::<String>("bounds")?` and `row.try_get::<serde_json::Value>("numbers")?`.
+lar`.
+
+`Query` now yields framework `Row` values for `cursor`, `each` and all `RETURNING` methods. Project PostgreSQL driver-specific types explicitly: use `bounds::text AS bounds` for a range or `to_jsonb(numbers) AS numbers` for an integer array containing nulls. Read these columns with `row.try_get::<String>("bounds")?` and `row.try_get::<serde_json::Value>("numbers")?`.
 
 Bind PostgreSQL `text[]` with `PgTextArray(&tags)` in `Connection::query` or `Transaction::query`. Ordinary string vectors still bind as JSON. `None::<PgTextArray>` binds a typed SQL `NULL`, not an empty array. SQLite and MySQL reject `PgTextArray`.
 
 Replace `TypedQuery::select_result_sets` and `TypedResultSet<DB>` with `connection.query(sql).select_result_sets().await?` or the same call on a transaction. Each `ResultSet` exposes `rows` and `result`. Read columns with `row.try_get::<T>(name)?` and the affected count with `result.rows_affected()`.
 
-`TypedQuery::statement`, `insert` and `unprepared` now return the framework’s `QueryResult`. Use `rows_affected()` for the affected count and `last_insert_id()?` for SQLite or MySQL generated IDs. PostgreSQL returns `None` for this field; use `RETURNING` instead.
+`Query::statement`, `insert` and `unprepared` now return the framework’s `QueryResult`. Use `rows_affected()` for the affected count and `last_insert_id()?` for SQLite or MySQL generated IDs. PostgreSQL returns `None` for this field; use `RETURNING` instead.
 
 The SQLite connection accepts typed `SqliteOptions` via `ConnectionConfig::sqlite`. Convert the connection to a configuration value and insert it under `database.connections`. [SQLite configuration](../database/getting-started.md#configuration)
 

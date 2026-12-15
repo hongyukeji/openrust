@@ -62,17 +62,19 @@ SQLite 默认使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借�
 
 将 `transaction.typed_query::<DB>(sql)` 改为 `transaction.query(sql)`，通过框架 `QueryParameter` 绑定参数。PostgreSQL 整数范围可用 `int4range($1, $2)` 和两个 `i32` 参数构造。
 
-`TypedQuery::select` 和 `select_one` 现在返回 `Vec<Row>` 和 `Option<Row>`。请将 `row.get::<T, _>(name)` 改为 `row.try_get::<T>(name)?`。
+请将 `TypedQuery<DB>` 替换为 `Query`，删除 `TypedQueryBackend` 约束。`TypedConnection` 现在与 `Connection` 共用查询入口。
 
-`TypedQuery::scalar::<T>()` 与 `Query::scalar` 统一使用 `QueryDecode`。自定义结果类型请实现 `QueryDecode`，无需实现 SQLx 的 `Decode` 和 `Type`。`scalar::<Option<T>>()` 没有结果行时返回 `None`，列值为 SQL `NULL` 时返回 `Some(None)`。多列结果行会返回 `DatabaseError::InvalidScalar`。
+`Query::select` 和 `select_one` 现在返回 `Vec<Row>` 和 `Option<Row>`。请将 `row.get::<T, _>(name)` 改为 `row.try_get::<T>(name)?`。
 
-`TypedQuery` 的 `cursor`、`each` 和所有 `RETURNING` 方法均使用框架 `Row`。请在 SQL 中显式转换 PostgreSQL 专有类型：范围使用 `bounds::text AS bounds`，含空值的整数数组使用 `to_jsonb(numbers) AS numbers`，分别通过 `row.try_get::<String>("bounds")?` 和 `row.try_get::<serde_json::Value>("numbers")?` 读取。
+。
+
+`Query` 的 `cursor`、`each` 和所有 `RETURNING` 方法均使用框架 `Row`。请在 SQL 中显式转换 PostgreSQL 专有类型：范围使用 `bounds::text AS bounds`，含空值的整数数组使用 `to_jsonb(numbers) AS numbers`，分别通过 `row.try_get::<String>("bounds")?` 和 `row.try_get::<serde_json::Value>("numbers")?` 读取。
 
 在 `Connection::query` 或 `Transaction::query` 中使用 `PgTextArray(&tags)` 绑定 PostgreSQL `text[]`。普通字符串列表仍绑定为 JSON。`None::<PgTextArray>` 表示带类型的 SQL `NULL`，与空数组不同。SQLite 和 MySQL 不接受 `PgTextArray`。
 
 移除 `TypedQuery::select_result_sets` 和 `TypedResultSet<DB>`。改用 `connection.query(sql).select_result_sets().await?`，事务上也使用相同写法。每个 `ResultSet` 提供 `rows` 和 `result`，通过 `row.try_get::<T>(name)?` 读取列，通过 `result.rows_affected()` 获取影响行数。
 
-`TypedQuery` 的 `statement`、`insert` 和 `unprepared` 现在返回框架的 `QueryResult`。用 `rows_affected()` 读取影响行数，用 `last_insert_id()?` 读取 SQLite 或 MySQL 生成的 ID。PostgreSQL 在此处返回 `None`，请使用 `RETURNING`。
+`Query` 的 `statement`、`insert` 和 `unprepared` 现在返回框架的 `QueryResult`。用 `rows_affected()` 读取影响行数，用 `last_insert_id()?` 读取 SQLite 或 MySQL 生成的 ID。PostgreSQL 在此处返回 `None`，请使用 `RETURNING`。
 
 SQLite 可通过 `ConnectionConfig::sqlite` 接收类型化的 `SqliteOptions`。将连接转换为配置值，放入 `database.connections`。 [SQLite 配置](../database/getting-started.md#configuration)
 

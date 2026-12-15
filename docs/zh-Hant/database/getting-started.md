@@ -656,11 +656,11 @@ pub async fn load_model_note(
 
 ### 型別化 SQL 查詢 {#typed-sql-queries}
 
-透過 `TypedConnection::query` 繫結 SQLx 參數。 `TypedQuery::select` 和 `select_one` 現在回傳 `Vec<Row>` 和 `Option<Row>`。請將 `row.get::<T, _>(name)` 改為 `row.try_get::<T>(name)?`。在明確交易中呼叫 `transaction.query(sql)`。透過型別化連線送出查詢時，同一邏輯連線的查詢也會加入進行中的交易。`bind` 在查詢診斷中只記錄參數的 Rust 型別。可公開的值可以用 `bind_visible` 繫結。
+`Connection::query`、`Transaction::query` 和 `query!` 均回傳 `Query`。參數使用 `QueryParameter`，純量結果使用 `QueryDecode`。`bind` 只記錄 Rust 型別，僅對可寫入日誌的值使用 `bind_visible`。
 
-`TypedQuery::scalar::<T>()` 與 `Query::scalar` 統一使用 `QueryDecode`。自訂結果型別請實作 `QueryDecode`，無需實作 SQLx 的 `Decode` 和 `Type`。`scalar::<Option<T>>()` 沒有結果列時回傳 `None`，欄位值為 SQL `NULL` 時回傳 `Some(None)`。多欄結果列會回傳 `DatabaseError::InvalidScalar`。
+。
 
-`TypedQuery` 的 `cursor`、`each` 和所有 `RETURNING` 方法均使用框架 `Row`。請在 SQL 中明確轉換 PostgreSQL 專有型別：範圍使用 `bounds::text AS bounds`，含空值的整數陣列使用 `to_jsonb(numbers) AS numbers`，分別透過 `row.try_get::<String>("bounds")?` 和 `row.try_get::<serde_json::Value>("numbers")?` 讀取。
+`Query` 的 `cursor`、`each` 和所有 `RETURNING` 方法均使用框架 `Row`。請在 SQL 中明確轉換 PostgreSQL 專有型別：範圍使用 `bounds::text AS bounds`，含空值的整數陣列使用 `to_jsonb(numbers) AS numbers`，分別透過 `row.try_get::<String>("bounds")?` 和 `row.try_get::<serde_json::Value>("numbers")?` 讀取。
 
 在 `Connection::query` 或 `Transaction::query` 中使用 `PgTextArray(&tags)` 繫結 PostgreSQL `text[]`。普通字串清單仍繫結為 JSON。`None::<PgTextArray>` 表示帶型別的 SQL `NULL`，與空陣列不同。SQLite 和 MySQL 不接受 `PgTextArray`。
 

@@ -1993,14 +1993,13 @@ async fn postgres_template_numbering_retains_native_arrays_and_joins_transaction
     assert!(partial.try_get::<String>("unsupported").is_err());
     let native = db.typed::<Postgres>()?;
     let tags = vec!["value".to_owned(), "needs ' escaping".to_owned()];
+    let array = database::PgTextArray(&tags);
     let id = 5_i64;
-    let row = database::query!(
+    let query: database::Query<'_> = database::query!(
         native,
-        "SELECT {tags}::text[] AS tags, {id}::bigint + {id} AS repeated"
-    )
-    .select_one()
-    .await?
-    .unwrap();
+        "SELECT {array}::text[] AS tags, {id}::bigint + {id} AS repeated"
+    );
+    let row = query.select_one().await?.unwrap();
     assert_eq!(row.try_get::<Vec<String>>("tags")?, tags);
     assert_eq!(row.try_get::<i64>("repeated")?, 10);
     let mut tx = db.begin_transaction().await?;

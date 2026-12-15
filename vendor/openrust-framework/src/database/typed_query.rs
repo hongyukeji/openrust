@@ -1,7 +1,6 @@
 use std::{
     any::Any,
     fmt::{self, Write as _},
-    ops::Deref as _,
     panic::Location,
     time::{Duration, Instant},
 };
@@ -16,7 +15,7 @@ use crate::foundation::observability::{self, Execution, Outcome};
 
 use super::{
     Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
-    Transaction, TypedConnection, Value,
+    Transaction, Value,
     connection::{PhysicalConnection, QueryLease},
     events::{
         QueryExecution, TypedQueryBinding, start_cursor_notification, stream_in_query_scope,
@@ -70,9 +69,8 @@ impl Source<'_> {
     }
 }
 
-/// 使用 SQLx 原生参数和结果的框架查询。
-#[must_use = "查询在执行方法中才会运行"]
-pub struct TypedQuery<'a, DB: Database> {
+/// 框架查询的内部驱动状态。
+struct TypedQuery<'a, DB: Database> {
     source: Source<'a>,
     sql: SqlStr,
     arguments: sqlx::Result<DB::Arguments>,
@@ -98,14 +96,6 @@ impl<DB: Database> fmt::Debug for TypedQuery<'_, DB> {
     }
 }
 
-impl<DB: Database> TypedConnection<DB> {
-    /// 构造使用此驱动占位符的查询。
-    #[track_caller]
-    pub fn query(&self, sql: impl SqlSafeStr) -> TypedQuery<'static, DB> {
-        TypedQuery::new(Source::Connection(self.deref().clone()), sql)
-    }
-}
-
 impl<'a, DB: Database> TypedQuery<'a, DB> {
     #[track_caller]
     fn new(source: Source<'a>, sql: impl SqlSafeStr) -> Self {
@@ -123,41 +113,6 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
             replay: false,
             prepared: true,
         }
-    }
-
-    /// 按 SQLx 类型编码下一个参数。诊断记录其类型。
-    pub fn bind<'value, T: Encode<'value, DB> + Type<DB>>(self, value: T) -> Self {
-        self.push(value, None)
-    }
-
-    /// 允许诊断记录此参数的调试文本。敏感参数使用 `bind`。
-    pub fn bind_visible<'value, T: Encode<'value, DB> + Type<DB> + fmt::Debug>(
-        self,
-        value: T,
-    ) -> Self {
-        let shown = format!("{value:?}");
-        self.push(value, Some(shown))
-    }
-
-    fn push<'value, T: Encode<'value, DB> + Type<DB>>(
-        mut self,
-        value: T,
-        shown: Option<String>,
-    ) -> Self {
-        if DB::NAME == sqlx::Postgres::NAME && self.positional.is_some() {
-            if self.arguments.is_ok() {
-                self.arguments = Err(sqlx::Error::Encode(
-                    "请通过转换所得的 Query 追加 PostgreSQL 参数".into(),
-                ));
-            }
-            return self;
-        }
-        self.report_positional = false;
-        self.bindings.push(TypedQueryBinding {
-            type_name: std::any::type_name::<T>(),
-            value: shown,
-        });
-        self.encode(value)
     }
 
     fn encode<'value, T: Encode<'value, DB> + Type<DB>>(mut self, value: T) -> Self {
@@ -249,31 +204,19 @@ where
 
 type DriverQuery<DB> = sqlx::query::Query<'static, DB, <DB as Database>::Arguments>;
 
-mod sealed {
-    pub trait Backend: sqlx::Database {
-        fn wrap_row(row: Self::Row) -> crate::database::Row;
-    }
-}
-
-/// A SQLx driver supported by framework typed queries.
-pub trait TypedQueryBackend: Database + HasStatementCache + sealed::Backend {
-    #[doc(hidden)]
+trait TypedQueryBackend: Database + HasStatementCache {
+    fn wrap_row(row: Self::Row) -> super::Row;
     fn rows_affected(result: &Self::QueryResult) -> u64;
-
-    #[doc(hidden)]
-    const INSERT_ID_FROM_RESULT: bool = false;
 }
 
 macro_rules! backend {
     ($($driver:ty),+) => {
         $(
-            impl sealed::Backend for $driver {
+            impl TypedQueryBackend for $driver {
                 fn wrap_row(row: Self::Row) -> super::Row {
                     super::Row::from_driver(row)
                 }
-            }
 
-            impl TypedQueryBackend for $driver {
                 fn rows_affected(result: &Self::QueryResult) -> u64 {
                     result.rows_affected()
                 }
@@ -282,21 +225,7 @@ macro_rules! backend {
     };
 }
 
-backend!(sqlx::Sqlite, sqlx::Postgres);
-
-impl sealed::Backend for sqlx::MySql {
-    fn wrap_row(row: Self::Row) -> super::Row {
-        super::Row::from_driver(row)
-    }
-}
-
-impl TypedQueryBackend for sqlx::MySql {
-    const INSERT_ID_FROM_RESULT: bool = true;
-
-    fn rows_affected(result: &Self::QueryResult) -> u64 {
-        result.rows_affected()
-    }
-}
+backend!(sqlx::Sqlite, sqlx::Postgres, sqlx::MySql);
 
 enum Access<T> {
     Read,
@@ -338,14 +267,6 @@ where
         })
         .await
         .map(|row| row.map(DB::wrap_row))
-    }
-
-    pub async fn scalar<T: template::QueryDecode>(self) -> DatabaseResult<Option<T>> {
-        self.select_one()
-            .await?
-            .as_ref()
-            .map(template::FromRow::from_row)
-            .transpose()
     }
 
     async fn result_sets(self) -> DatabaseResult<Vec<template::ResultSet>>
@@ -478,43 +399,12 @@ where
         .map(|(rows, _)| rows)
     }
 
-    pub async fn insert_returning_id(self) -> DatabaseResult<Option<i64>>
-    where
-        DB::QueryResult: Into<template::QueryResult>,
-    {
-        if DB::INSERT_ID_FROM_RESULT {
-            return self.insert().await?.last_insert_id();
-        }
-        self.insert_returning()
-            .await?
-            .map(|row| {
-                if row.len() != 1 {
-                    return Err(DatabaseError::InvalidScalar);
-                }
-                row.try_get(0usize)
-            })
-            .transpose()
-    }
-
     pub async fn update(self) -> DatabaseResult<u64> {
         self.affecting_statement().await
     }
 
     pub async fn delete(self) -> DatabaseResult<u64> {
         self.affecting_statement().await
-    }
-
-    /// 逐行执行回调，遇到数据库或回调错误时结束读取。
-    pub async fn each<F, Fut>(self, mut callback: F) -> DatabaseResult<()>
-    where
-        F: FnMut(super::Row) -> Fut,
-        Fut: Future<Output = DatabaseResult<()>>,
-    {
-        let mut cursor = self.cursor();
-        while let Some(row) = cursor.try_next().await? {
-            callback(row).await?;
-        }
-        Ok(())
     }
 
     /// 按需读取框架行。PostgreSQL 事务优先使用服务端游标。

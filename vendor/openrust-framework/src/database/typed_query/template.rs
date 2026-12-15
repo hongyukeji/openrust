@@ -5,7 +5,7 @@ use sqlx::{Database, MySql, Postgres, SqlSafeStr, Sqlite};
 
 use crate::database::{
     Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseResult, Db, Row, Transaction,
-    TypedConnection, Value,
+    Value,
     bindings::NativePostgresBindings,
     events::{QueryExecution, TypedQueryBinding},
 };
@@ -30,14 +30,6 @@ pub use row::{ColumnIndex, FromRow, Json, QueryDecode};
 const UNSUPPORTED_DRIVER: DatabaseError =
     DatabaseError::UnsupportedOperation("SQL 模板需要 SQLx 驱动");
 
-impl<DB: Database> TypedConnection<DB> {
-    #[doc(hidden)]
-    #[track_caller]
-    pub fn __query_template(&self) -> TypedQuery<'static, DB> {
-        self.query("")
-    }
-}
-
 impl<DB: Database> TypedQuery<'_, DB> {
     fn append_placeholder(&self, sql: &mut String) {
         if DB::NAME == Postgres::NAME {
@@ -47,17 +39,6 @@ impl<DB: Database> TypedQuery<'_, DB> {
         }
     }
 
-    #[doc(hidden)]
-    pub fn __bind_template<'v, T: sqlx::Encode<'v, DB> + sqlx::Type<DB>>(
-        self,
-        sql: &mut String,
-        value: T,
-    ) -> Self {
-        self.append_placeholder(sql);
-        self.bind(value)
-    }
-
-    #[doc(hidden)]
     pub fn __finish_template(mut self, sql: impl SqlSafeStr, empty: bool) -> Self {
         self.sql = sql.into_sql_str();
         if empty && self.arguments.is_ok() {

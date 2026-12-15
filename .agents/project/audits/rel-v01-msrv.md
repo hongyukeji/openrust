@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_typed_query --test database_typed_cursor_observation --test database_query_template --locked --config profile.dev.debug=0`，REQUIRE_MYSQL、REQUIRE_POSTGRES 均为 1。SQLite、MySQL 8.4、PostgreSQL 18，测试报告 7+9+20 通过，1 独立追踪夹具忽略（target/tmp/rel-p0-query-1.log）。普通查询和宏显式声明 Query，验证 PostgreSQL 缓存切换 integer、bigint、text[]。未提供专用环境的条件返回不计实测，包括 MariaDB 向量与 PgBouncer。三语内容检查通过。
+
+LR-03 迁移影响（b4f297bdf）：按 e67594d1 crates/database/src/db/connection.rs:310 和 query.rs:341，连接查询及 query! 均返回 Query，撤下 TypedQuery、TypedQueryBackend 导出及 SQLx 泛型参数入口，改用 QueryParameter。TypedConnection 仅保留底层租约用途；标签使用 PgTextArray，专用类型回读仍由事务租约验证。
+
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0`，先加 `--test database_typed_query --test database_typed_cursor_observation`（SQLite、MySQL 8.4、PostgreSQL 18，REQUIRE_MYSQL/REQUIRE_POSTGRES=1，16 通过、1 独立夹具忽略），再加 `--test database_sql postgres_transaction_cursor_runs_through_http_and_artisan`（TEST_POSTGRES_URL 指向同一临时实例，1 通过）。覆盖事务查询错误、提前释放游标、专用类型回读和 HTTP/Artisan，日志 target/tmp/rel-p0-tx-{1,2}.log。三语内容检查通过。
 
 LR-03 迁移影响（750e9712d）：按 e67594d1 crates/database/src/db/transaction.rs:188 删除 Transaction::typed_query::<DB>，改用 Transaction::query 与 QueryParameter。迁移 SQLite、PostgreSQL 事务、游标、HTTP 与 Artisan 调用，文本数组用 PgTextArray，特殊类型用显式 SQL 转换。上批合入远程 8149c1200 后触发守卫清理，重建复验 7 通过、1 独立夹具忽略（rel-p0-array-4.log），已推送。

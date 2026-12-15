@@ -656,11 +656,11 @@ The model keeps the connection that read it. Changing a field and calling `Model
 
 ### Typed SQL queries {#typed-sql-queries}
 
-Use `TypedConnection::query` to bind SQLx parameters. `TypedQuery::select` and `select_one` now return `Vec<Row>` and `Option<Row>`. Replace `row.get::<T, _>(name)` with `row.try_get::<T>(name)?`. On an explicit transaction, use `transaction.query(sql)`. Through the typed connection, queries on the same logical connection also join the active transaction. `bind` records only the argument's Rust type in query diagnostics. Use `bind_visible` for values that can appear in diagnostics.
+`Connection::query`, `Transaction::query` and `query!` return `Query`. Use `QueryParameter` for bindings and `QueryDecode` for scalar results. `bind` records only the Rust type; use `bind_visible` only for values safe to log.
 
-`TypedQuery::scalar::<T>()` now uses `QueryDecode`, just like `Query::scalar`. Implement `QueryDecode` for custom results instead of SQLx `Decode` and `Type`. For `scalar::<Option<T>>()`, no row yields `None`, while a SQL `NULL` yields `Some(None)`. A row with multiple columns returns `DatabaseError::InvalidScalar`.
+lar`.
 
-`TypedQuery` now yields framework `Row` values for `cursor`, `each` and all `RETURNING` methods. Project PostgreSQL driver-specific types explicitly: use `bounds::text AS bounds` for a range or `to_jsonb(numbers) AS numbers` for an integer array containing nulls. Read these columns with `row.try_get::<String>("bounds")?` and `row.try_get::<serde_json::Value>("numbers")?`.
+`Query` now yields framework `Row` values for `cursor`, `each` and all `RETURNING` methods. Project PostgreSQL driver-specific types explicitly: use `bounds::text AS bounds` for a range or `to_jsonb(numbers) AS numbers` for an integer array containing nulls. Read these columns with `row.try_get::<String>("bounds")?` and `row.try_get::<serde_json::Value>("numbers")?`.
 
 Bind PostgreSQL `text[]` with `PgTextArray(&tags)` in `Connection::query` or `Transaction::query`. Ordinary string vectors still bind as JSON. `None::<PgTextArray>` binds a typed SQL `NULL`, not an empty array. SQLite and MySQL reject `PgTextArray`.
 
