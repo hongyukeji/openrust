@@ -1,5 +1,6 @@
 use std::{path::Path, sync::Arc};
 
+use crate::config::database::SslMode as PgSslMode;
 use rustls::{
     ClientConfig, DigitallySignedStruct, Error, RootCertStore, SignatureScheme,
     client::{
@@ -9,7 +10,6 @@ use rustls::{
     crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature},
     pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime, pem::PemObject as _},
 };
-use sqlx::postgres::PgSslMode;
 use tokio_postgres::config::SslMode;
 use tokio_postgres_rustls::MakeRustlsConnect;
 
@@ -76,7 +76,7 @@ impl Tls {
 }
 
 fn tls_setup_error(error: impl std::error::Error + Send + Sync + 'static) -> DatabaseError {
-    DatabaseError::driver("configure PostgreSQL TLS")(sqlx::Error::Configuration(Box::new(error)))
+    DatabaseError::TlsConfiguration(Box::new(error))
 }
 
 fn roots(ca: Option<&Path>) -> DatabaseResult<RootCertStore> {

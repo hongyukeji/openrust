@@ -447,6 +447,8 @@ fn pool_duration(duration: ExactDuration) -> Value {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum SslMode {
     Disable,
+    /// PostgreSQL 先尝试明文，服务端拒绝后再尝试 TLS。
+    Allow,
     #[default]
     Prefer,
     Require,
@@ -458,6 +460,7 @@ impl SslMode {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Disable => "disable",
+            Self::Allow => "allow",
             Self::Prefer => "prefer",
             Self::Require => "require",
             Self::VerifyCa => "verify-ca",
@@ -478,7 +481,8 @@ impl std::str::FromStr for SslMode {
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value.to_ascii_lowercase().as_str() {
             "disable" | "disabled" => Ok(Self::Disable),
-            "allow" | "prefer" | "preferred" => Ok(Self::Prefer),
+            "allow" => Ok(Self::Allow),
+            "prefer" | "preferred" => Ok(Self::Prefer),
             "require" | "required" => Ok(Self::Require),
             "verify-ca" | "verify_ca" => Ok(Self::VerifyCa),
             "verify-full" | "verify_full" | "verify-identity" | "verify_identity" => {
@@ -791,7 +795,10 @@ impl MySqlOptions {
             "username": self.username,
             "password": self.password,
             "database": self.database,
-            "ssl_mode": self.ssl_mode.as_str(),
+            "ssl_mode": match self.ssl_mode {
+                SslMode::Allow => SslMode::Prefer.as_str(),
+                mode => mode.as_str(),
+            },
             "ssl_ca": config_path(self.ssl_root_cert.as_deref(), "ssl_ca")?,
             "ssl_cert": config_path(self.ssl_client_cert.as_deref(), "ssl_cert")?,
             "ssl_key": config_path(self.ssl_client_key.as_deref(), "ssl_key")?,

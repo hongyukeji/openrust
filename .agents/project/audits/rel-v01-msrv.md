@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_sql postgres_tls_modes --locked --config profile.dev.debug=0` 通过。首次验证缺失 CA、错误来源和路径保护，设置 TEST_POSTGRES_DUAL_TLS_URL 后再连接允许明文和 TLS 的临时 PostgreSQL 18，pg_stat_ssl 实测 allow/disable 为 false，prefer/require 为 true。日志 target/tmp/rel-p0-pg-mode-{1,2}.log。三语内容检查通过。未覆盖拒绝明文后的二次握手及双向认证。
+
+LR-03 迁移影响（9685244eb）：SslMode 新增 PostgreSQL Allow，原先解析 allow 得 Prefer 的调用方如需优先加密须显式传 prefer；穷举匹配须处理 Allow。MySQL 类型化转换保留原先 Prefer 语义。原生 PostgreSQL TLS 配置失败改用 DatabaseError::TlsConfiguration，底层错误通过 Error::source 读取。
+
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_sql sqlite_ --locked --config profile.dev.debug=0` 首轮 17/18，修正 DatabaseError 的 Debug 暴露 SQL 且保留 query_error 后 18/18（target/tmp/rel-p0-sqlite-target-2.log）。覆盖 URL、文件只读、命名内存、非法参数、事务、重连、真实 HTTP 和 Artisan；未覆盖自定义 VFS 及跨平台。SQLx 显式旧驱动仍在。
 
 LR-03 迁移影响（7d9fc5f82）：SQLite 原生分支直接构造 rusqlite 打开参数，移除仅本仓工厂调用的 SQLx 隐藏补丁 native_connection_settings。保留配置键、显式旧驱动入口及 URL 参数校验，覆盖普通、只读、命名内存和测试库入口。

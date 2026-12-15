@@ -212,6 +212,8 @@ PostgreSQL 的 `direct` 設定非空時，`Db::connection(Some("pgsql::direct"))
 
 PgBouncer 交易池使用 `max_prepared_statements=0` 時，選用原生驅動程式並將 `statement_cache_capacity` 設為 `0`。查詢建構器、`Connection::query` 和 `query!` 在交易內外均使用無名預備陳述式。設定 `sslmode=verify-full` 可驗證伺服器憑證和主機名稱。使用私有憑證授權單位時，以 `sslrootcert` 指定 CA 憑證路徑。
 
+PostgreSQL 的 `SslMode::Allow`（`allow`）先嘗試明文連線。舊版型別化設定將 `allow` 解析為 `prefer`。需要優先嘗試 TLS 時，請明確使用 `SslMode::Prefer`（`prefer`）。兩種模式都允許明文連線。
+
 使用 `Connection::query` 或 `query!` 時，PostgreSQL 會保留可為 NULL 的基本型別與 `Decimal` 的參數型別。例如，`None::<i32>` 是 `integer` 參數，`None::<Decimal>` 是 `numeric` 參數。同一型別參數在 `Some` 和 `None` 間切換時可重用快取的預備陳述式。
 
 PostgreSQL 根據所在運算式或目標欄位推斷字串、ULID、JSON 和向量參數的 SQL 型別。運算式有型別歧義時，在 SQL 中明確轉換預留位置，例如 `concat($1::text, $2::text)`。

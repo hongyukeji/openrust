@@ -225,6 +225,7 @@ pub enum DatabaseError {
     UnsupportedDriver,
     UnsupportedOperation(&'static str),
     InvalidConfiguration(&'static str),
+    TlsConfiguration(Box<dyn std::error::Error + Send + Sync>),
     UnknownSeeder(String),
     CompiledSeederNotFound {
         requested: Option<String>,
@@ -568,6 +569,7 @@ impl DatabaseError {
                 )
             }
             Self::InvalidConfiguration(key) => write!(formatter, "invalid database option {key}"),
+            Self::TlsConfiguration(_) => formatter.write_str("数据库 TLS 配置失败"),
             Self::SchemaIo(_) => formatter.write_str("database schema file operation failed"),
             Self::QueryDiagnosticIo(_) => formatter.write_str("写入查询诊断失败"),
             Self::QueryDate(_) => formatter.write_str("无法取得查询使用的日期"),
@@ -747,6 +749,7 @@ impl std::error::Error for DatabaseError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::SchemaIo(source) => Some(source),
+            Self::TlsConfiguration(source) => Some(source.as_ref()),
             Self::QueryDiagnosticIo(source) => Some(source),
             Self::QueryDate(source) => Some(source),
             Self::SearchEngine(source) => Some(source.cause()),

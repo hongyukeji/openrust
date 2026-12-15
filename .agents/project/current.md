@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：PostgreSQL 原生 TLS 与 Schema 改用框架 SslMode，类型化 allow 不再变为 prefer；[实测四种策略](audits/rel-v01-msrv.md)。继续清理旧 SQLx 分支。
+
 LR-03：原生 SQLite 工厂已直接构造 rusqlite 打开参数并移除 SQLx 参数导出补丁，Debug 不再附加查询文本。[18 项回归通过](audits/rel-v01-msrv.md)。继续处理服务端驱动配置及显式 SQLx 入口。
 
 LR-03：连接池关闭与超时切换为 DatabaseError::Pool，三库和旧适配器回归见 [最低工具链记录](audits/rel-v01-msrv.md)。后续继续移除 SQLx 连接配置及类型化接口。

@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use sqlx::{
     ConnectOptions as _, Connection as _,
     mysql::{MySqlConnectOptions, MySqlPoolOptions, MySqlSslMode},
-    postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
+    postgres::{PgConnectOptions, PgPoolOptions},
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
 };
 
@@ -507,14 +507,7 @@ fn postgres_schema_endpoint(
     root: &Path,
     database: &str,
 ) -> DatabaseResult<super::super::migrations::PostgresSchemaTarget> {
-    let sslmode = match postgres_ssl_mode(options)? {
-        PgSslMode::Disable => "disable",
-        PgSslMode::Allow => "allow",
-        PgSslMode::Prefer => "prefer",
-        PgSslMode::Require => "require",
-        PgSslMode::VerifyCa => "verify-ca",
-        PgSslMode::VerifyFull => "verify-full",
-    };
+    let sslmode = postgres_ssl_mode(options)?.as_str();
     let socket = postgres_socket(options, root)?;
     let host = match socket.as_deref() {
         Some(socket) => socket.to_str().ok_or_else(|| invalid("unix_socket"))?,
@@ -857,7 +850,10 @@ fn postgres_connect_options(
     let database = config.string("database", "openrust")?;
     let host = config.string("host", "127.0.0.1")?;
     let port = u16::try_from(config.integer("port", 5432)?).map_err(|_| invalid("port"))?;
-    let sslmode = postgres_ssl_mode(config)?;
+    let sslmode = postgres_ssl_mode(config)?
+        .as_str()
+        .parse()
+        .map_err(|_| invalid("sslmode"))?;
     let path = postgres_quoted_search_path(config)?;
     let mut options = PgConnectOptions::new()
         .host(host)
@@ -983,7 +979,7 @@ fn postgres_identity(options: &Options, root: &Path) -> DatabaseResult<Option<(P
     }
 }
 
-fn postgres_ssl_mode(options: &Options) -> DatabaseResult<PgSslMode> {
+fn postgres_ssl_mode(options: &Options) -> DatabaseResult<crate::config::database::SslMode> {
     options
         .string("sslmode", "prefer")?
         .parse()

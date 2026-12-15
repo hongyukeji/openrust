@@ -620,6 +620,55 @@ async fn sqlite_typed_options_open_files_and_enforce_read_only() {
 }
 
 #[tokio::test]
+async fn postgres_tls_modes_preserve_typed_policy() {
+    use openrust::config::database::{ConnectionConfig, PostgresOptions, SslMode};
+    let root = Root::new();
+    let options = PostgresOptions::new()
+        .ssl_mode(SslMode::VerifyFull)
+        .ssl_root_cert(root.0.join("private-missing-ca.pem"));
+    let config = serde_json::Value::try_from(ConnectionConfig::postgres(options)).unwrap();
+    let databases = manager(&root, json!({"connections": {"invalid": config}}));
+    let Err(error) = databases.connection(Some("invalid")) else {
+        panic!("缺失 CA 文件应拒绝连接");
+    };
+    assert!(matches!(error, DatabaseError::TlsConfiguration(_)));
+    assert!(std::error::Error::source(&error).is_some());
+    assert!(!error.to_string().contains("private-missing-ca"));
+    assert_eq!("allow".parse::<SslMode>().unwrap(), SslMode::Allow);
+    assert_eq!(SslMode::Allow.as_str(), "allow");
+
+    let Ok(raw) = std::env::var("TEST_POSTGRES_DUAL_TLS_URL") else {
+        return;
+    };
+    let url = url::Url::parse(&raw).unwrap();
+    for (mode, encrypted) in [
+        ("allow", false),
+        ("prefer", true),
+        ("require", true),
+        ("disable", false),
+    ] {
+        let options = PostgresOptions::new()
+            .host(url.host_str().unwrap())
+            .port(url.port().unwrap())
+            .username(url.username())
+            .password(url.password().unwrap())
+            .database(url.path().trim_start_matches('/'))
+            .ssl_mode(mode.parse().unwrap());
+        let config = serde_json::Value::try_from(ConnectionConfig::postgres(options)).unwrap();
+        let databases = manager(&root, json!({"connections": {"probe": config}}));
+        let db = databases.connection(Some("probe")).unwrap();
+        let actual = db
+            .scalar(
+                "SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()",
+                &[],
+            )
+            .await
+            .unwrap();
+        assert_eq!(actual, Value::from(encrypted), "{mode}");
+    }
+}
+
+#[tokio::test]
 async fn postgres_typed_options_apply_tls_and_startup_settings() {
     if std::env::var_os("TEST_POSTGRES_TYPED_OPTIONS_URL").is_none() {
         assert!(std::env::var_os("REQUIRE_POSTGRES_TYPED_OPTIONS").is_none());
