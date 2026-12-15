@@ -1,5 +1,7 @@
 # LR-02 类型化验证
 
+对照 7837d40d8 view/mod.rs 的 request_data：自定义 Engine 在请求层从 errors.default 迁移到 errors，全部错误袋从 form_errors 读取。显式请求层 form_errors 阻止会话注入，视图层仍优先，Blade 原有数据不变。package_assets 待运行。前批 1a15a8369 已推送 master。
+
 对照 7837d40d8 view/jinja.rs 的 ErrorBag、FormErrors：缺失表单或字段可直接遍历，空值不进入实际键集合。package_assets 已补无会话与具名表单用例，未运行。前批 e6960951a 已推送 master。
 
 对照 7837d40d8 errors/input.rs 的 scrub_input：本地 Request::flash、flash_only、flash_except 扩展入口统一遵循密码与 dont_flash 排除规则，显式选择不再绕过排除。native_errors_registration 待运行。前批 e66c4aab9 已推送 master。

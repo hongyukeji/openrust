@@ -24,6 +24,8 @@
 
 直接回填表单用 `view("form", ()).with_input(&request)`，重定向后回填用 `Redirect::back().with_input(&request)`。两者都读取已解析的输入快照，并过滤密码字段和配置的排除项。若正文尚未加载，先调用 `request.load_input().await?`。手工过滤的映射请从 `view.with_input(map)` 迁移到 `view.with_input_map(map)`。
 
+自定义引擎从 `template.data_layers().request["errors"]` 读取默认表单字段，从 `form_errors` 读取全部表单。请将 `errors.default.email` 改为 `errors.email`。请求显式提供的数据优先于会话错误。邮件渲染不继承请求会话。
+
 可以直接遍历 `errors.email` 或 `form_errors.login.email`。缺少字段时返回空列表，缺少表单时返回空错误映射。读取不存在的键不会改变计数或遍历顺序。
 
 MiniJinja 的 `old("items.0.code")` 和类型化 `Session::old` 逐层读取对象和数组。名为 `items.0.code` 的扁平键不能覆盖嵌套值。视图中缺少该路径时，`old()` 先查会话，再使用默认值。

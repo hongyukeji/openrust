@@ -185,17 +185,6 @@ fn render(template: &Template<'_>, environment: &Environment<'static>) -> crate:
                 .map(|(key, value)| (key.as_str(), Value::from_serialize(value))),
         );
     }
-    if let Some(bags) = layers
-        .request
-        .get("errors")
-        .and_then(serde_json::Value::as_object)
-    {
-        data.insert("form_errors", Value::from_serialize(bags));
-        data.insert("errors", Value::from_serialize(bags.get("default").unwrap_or(&serde_json::json!({}))));
-        for (key, value) in layers.view {
-            data.insert(key, Value::from_serialize(value));
-        }
-    }
     for (key, forms) in [("errors", false), ("form_errors", true)] {
         let value = data.entry(key).or_insert_with(|| Value::from_serialize(serde_json::json!({})));
         *value = ValidationMap::wrap(value.clone(), forms);

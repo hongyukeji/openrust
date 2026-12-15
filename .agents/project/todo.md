@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-02：运行 package_assets 默认与 minijinja 组合，核对请求错误覆盖顺序、自定义引擎和邮件隔离。
+
 - [ ] LR-02：运行 minijinja 下的 package_assets，核对无会话、缺失字段、错误计数、遍历和转义。
 
 - [ ] LR-02：运行 native_errors_registration、session_http 和 validation_password_input，核对请求闪存的默认与自定义排除。

@@ -478,6 +478,8 @@ impl Engine for ContextEngine {
         assert_eq!(layers.shared["label"], "global");
         if let Some(session) = template.session() {
             assert_eq!(session.get("status"), Some(&json!("Saved")));
+            assert_eq!(layers.request["errors"]["email"], json!(["Invalid"]));
+            assert_eq!(layers.request["form_errors"]["login"]["name"], json!(["Required"]));
             assert_eq!(layers.request["label"], "request");
             assert_eq!(layers.view["label"], "view");
             assert_eq!(data["label"], "view");
@@ -541,6 +543,13 @@ async fn template_context_is_preserved_by_http_and_mail_consumers() {
                         .web(|| {
                             Route::get("/context", |mut request: Request| async move {
                                 request.session_mut()?.put("status", json!("Saved"))?;
+                                request.session_mut()?.put(
+                                    "errors",
+                                    json!({
+                                        "default": {"email": ["Invalid"]},
+                                        "login": {"name": ["Required"]}
+                                    }),
+                                )?;
                                 ViewFacade::share("label", "request")?;
                                 Ok::<_, HttpError>(
                                     view("probe", ())

@@ -749,15 +749,27 @@ impl Factory {
         context: &RenderContext<'_>,
     ) -> ViewResult<String> {
         let shared = json_data(&self.events.read().unwrap().shared.clone())?;
-        let mut request = if context.mail {
+        let request = if context.mail {
             ViewData::new()
         } else {
             self.shared_data().map_or_else(ViewData::new, |data| data.lock().unwrap().clone())
         };
-        if !context.mail && let Some(errors) = super::middleware::shared_errors() {
-            request.insert("errors".into(), errors);
+        let mut request = json_data(&request)?;
+        let session = if context.mail {
+            None
+        } else {
+            context.request.template_session()
+        };
+        if !request.contains_key("form_errors")
+            && let Some(forms) = session.as_ref().and_then(|session| session.get("errors"))
+        {
+            if !request.contains_key("errors")
+                && let Some(errors) = forms.get("default")
+            {
+                request.insert("errors".into(), errors.clone());
+            }
+            request.insert("form_errors".into(), forms.clone());
         }
-        let request = json_data(&request)?;
         let mut local = serde_json::Map::new();
         let mut markup = Vec::new();
         for (key, value) in &view.data {
@@ -774,7 +786,6 @@ impl Factory {
                 );
             }
         }
-        let session = context.request.template_session();
         static EMPTY_CONFIG: LazyLock<crate::config::Repository> =
             LazyLock::new(|| crate::config::Repository::new(Default::default()));
         let config = self

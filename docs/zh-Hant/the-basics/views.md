@@ -24,6 +24,8 @@
 
 直接回填表單用 `view("form", ()).with_input(&request)`，重新導向後回填用 `Redirect::back().with_input(&request)`。兩者都讀取已解析的輸入快照，並過濾密碼欄位和設定的排除項目。若尚未載入本文，先呼叫 `request.load_input().await?`。手動過濾的對應表請從 `view.with_input(map)` 遷移到 `view.with_input_map(map)`。
 
+自訂引擎從 `template.data_layers().request["errors"]` 讀取預設表單欄位，從 `form_errors` 讀取所有表單。請將 `errors.default.email` 改為 `errors.email`。請求明確提供的資料優先於工作階段錯誤。郵件算繪不繼承請求的工作階段。
+
 可以直接走訪 `errors.email` 或 `form_errors.login.email`。缺少欄位時傳回空清單，缺少表單時傳回空的錯誤對應表。讀取不存在的鍵不會改變計數或走訪順序。
 
 MiniJinja 的 `old("items.0.code")` 和型別化 `Session::old` 逐層讀取物件和陣列。名為 `items.0.code` 的扁平鍵不能覆蓋巢狀值。檢視中缺少該路徑時，`old()` 先查詢工作階段，再使用預設值。
