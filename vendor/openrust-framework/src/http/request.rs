@@ -516,6 +516,19 @@ impl Request {
         self.session.set(session);
     }
 
+    pub(crate) fn transfer_session(&mut self, holder: &mut Self) {
+        holder.session = std::mem::take(&mut self.session);
+    }
+
+    pub(crate) fn lend_session(&mut self, holder: &mut Self) -> Result<(), HttpError> {
+        holder.session = self.session.lend()?;
+        Ok(())
+    }
+
+    pub(crate) fn release_session_lease(&mut self) {
+        self.session = Default::default();
+    }
+
     pub(crate) fn restore_handler_session(&mut self) -> Result<(), crate::session::SessionError> {
         if self.session.reclaim()? {
             context::set_session_cache(

@@ -17,6 +17,63 @@ pub struct Session {
     request: Arc<RequestHandle>,
 }
 
+#[derive(Clone, Default)]
+pub(crate) struct MiddlewareSession(Arc<std::sync::OnceLock<Session>>);
+
+impl MiddlewareSession {
+    pub(crate) fn capture(request: &mut Request) -> Result<(), HttpError> {
+        if request.has_session()
+            && let Some(session) = request
+                .extensions()
+                .get::<Self>()
+                .and_then(|slot| slot.0.get())
+                .cloned()
+        {
+            session
+                .request
+                .with_mut(|holder| request.transfer_session(holder))?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn resume(&self, request: &mut Request) -> Result<(), HttpError> {
+        if let Some(session) = self.0.get() {
+            session.request.with_mut(|holder| request.lend_session(holder))??;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn release(&self) -> Result<(), HttpError> {
+        if let Some(session) = self.0.get() {
+            session.request.with_mut(Request::release_session_lease)?;
+        }
+        Ok(())
+    }
+}
+
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Session {
+    type Rejection = axum::response::Response;
+
+    async fn from_request_parts(
+        parts: &mut crate::http::RequestParts,
+        _: &S,
+    ) -> Result<Self, Self::Rejection> {
+        if let Some(slot) = parts.extensions.get::<MiddlewareSession>() {
+            return Ok(slot
+                .0
+                .get_or_init(|| Self {
+                    request: Arc::new(RequestHandle::from_request(Request::from_http(
+                        http::Request::new(crate::http::Body::empty()),
+                    ))),
+                })
+                .clone());
+        }
+        parts.extensions.get::<Self>().cloned().ok_or_else(|| {
+            crate::http::native_rejection(SessionError::Configuration.into())
+        })
+    }
+}
+
 impl Session {
     pub(crate) async fn extract(request: &mut Request) -> Result<Self, HttpError> {
         request.session()?;

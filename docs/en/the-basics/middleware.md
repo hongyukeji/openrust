@@ -20,6 +20,8 @@ An existing source file is kept unless you pass `--force`. To customize the temp
 
 An owned middleware function can extract `openrust::http::RequestId` before `Request`. It uses the ID installed by the application, falling back to the request header or a generated ID. With the `inertia` feature, use `openrust::inertia::Inertia` to require the request’s Inertia state, or `Option<Inertia>` to accept requests without it.
 
+After `StartSession`, an owned `#[middleware]` function can take `openrust::session::Session` before `Request`. Use this handle instead of `request.session()` before and after `next.run(request).await`. While the downstream code runs, it has exclusive access to the store. Extraction fails if no session has started.
+
 With an owned `Request`, `#[middleware]` declares a type named after the function. Register `pass_through` without parentheses. Parameters after `Next` become tuple fields. Parameters before `Request` use Axum’s `FromRequestParts<()>`; a rejection returns its response without calling the next layer. Return `Response` or `openrust::Result<Response>`.
 
 ```rust

@@ -29,6 +29,7 @@ pub(crate) use blocking::{RouteBlock, SessionLock};
 pub use cache_based_session_handler::CacheBasedSessionHandler;
 pub use cookie_session_handler::CookieSessionHandler;
 pub use current::Session;
+pub(crate) use current::MiddlewareSession;
 pub use database_session_handler::{
     DatabaseSessionHandler, DatabaseSessionMetadata, DatabaseSessionRecord,
 };

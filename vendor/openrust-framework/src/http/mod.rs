@@ -128,9 +128,12 @@ where
     T: axum::extract::FromRequestParts<()>,
 {
     Box::pin(async move {
-        T::from_request_parts(request.parts_mut(), &())
+        let value = T::from_request_parts(request.parts_mut(), &())
             .await
-            .map_err(|error| Box::new(Response::from_http(axum::response::IntoResponse::into_response(error))))
+            .map_err(|error| Box::new(Response::from_http(axum::response::IntoResponse::into_response(error))))?;
+        crate::session::MiddlewareSession::capture(request)
+            .map_err(|error| Box::new(error.bare_response()))?;
+        Ok(value)
     })
 }
 

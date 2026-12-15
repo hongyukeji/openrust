@@ -20,6 +20,8 @@
 
 按值中介層可在 `Request` 前擷取 `openrust::http::RequestId`。擷取器優先使用應用程式已設定的識別碼，其次讀取請求標頭，缺少或無效時產生新識別碼。啟用 `inertia` 後，使用 `openrust::inertia::Inertia` 要求請求帶有 Inertia 狀態，或用 `Option<Inertia>` 允許狀態缺失。
 
+在 `StartSession` 之後，按值 `#[middleware]` 函式可在 `Request` 前宣告 `openrust::session::Session`。在 `next.run(request).await` 前後使用這個控制代碼取代 `request.session()`。下游執行時獨占工作階段儲存區。未啟動工作階段時擷取失敗。
+
 按值傳入 `Request` 時，`#[middleware]` 會產生與函式同名的型別。註冊 `pass_through` 時不加括號。`Next` 後的設定參數成為元組欄位。`Request` 前的參數使用 Axum 的 `FromRequestParts<()>` 擷取，失敗時直接回傳拒絕回應，不呼叫下游。回傳值可用 `Response` 或 `openrust::Result<Response>`。
 
 ```rust
