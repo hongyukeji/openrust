@@ -62,6 +62,8 @@ SQLite 預設使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借�
 
 `TypedQuery::select` 和 `select_one` 現在回傳 `Vec<Row>` 和 `Option<Row>`。請將 `row.get::<T, _>(name)` 改為 `row.try_get::<T>(name)?`。
 
+`TypedQuery::scalar::<T>()` 與 `Query::scalar` 統一使用 `QueryDecode`。自訂結果型別請實作 `QueryDecode`，無需實作 SQLx 的 `Decode` 和 `Type`。`scalar::<Option<T>>()` 沒有結果列時回傳 `None`，欄位值為 SQL `NULL` 時回傳 `Some(None)`。多欄結果列會回傳 `DatabaseError::InvalidScalar`。
+
 `TypedQuery` 的 `cursor`、`each` 和所有 `RETURNING` 方法均使用框架 `Row`。請在 SQL 中明確轉換 PostgreSQL 專有型別：範圍使用 `bounds::text AS bounds`，含空值的整數陣列使用 `to_jsonb(numbers) AS numbers`，分別透過 `row.try_get::<String>("bounds")?` 和 `row.try_get::<serde_json::Value>("numbers")?` 讀取。
 
 移除 `TypedQuery::select_result_sets` 和 `TypedResultSet<DB>`。改用 `connection.query(sql).select_result_sets().await?`，交易中也使用相同寫法。每個 `ResultSet` 提供 `rows` 和 `result`，透過 `row.try_get::<T>(name)?` 讀取欄位，透過 `result.rows_affected()` 取得受影響的列數。

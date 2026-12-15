@@ -17,6 +17,15 @@ use sqlx::{
     postgres::types::{PgInterval, PgRange},
 };
 
+#[derive(Debug, PartialEq)]
+struct ProbeId(i64);
+
+impl openrust::database::QueryDecode for ProbeId {
+    fn decode_query_value(value: openrust::database::Value) -> DatabaseResult<Self> {
+        i64::decode_query_value(value).map(Self)
+    }
+}
+
 fn manager(root: &Path, connection: Value) -> DatabaseManager {
     DatabaseManager::new(
         Arc::new(Repository::new(BTreeMap::from([(
@@ -268,6 +277,28 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
         json!({"driver": "sqlite", "database": ":memory:", "max_connections": 1, "native_driver": false}),
     );
     let db = manager.connection(None)?.typed::<Sqlite>()?;
+    assert_eq!(
+        db.query("SELECT 42").scalar::<ProbeId>().await?,
+        Some(ProbeId(42))
+    );
+    assert_eq!(
+        db.query("SELECT NULL").scalar::<Option<ProbeId>>().await?,
+        Some(None)
+    );
+    assert_eq!(
+        db.query("SELECT 42 WHERE 0").scalar::<ProbeId>().await?,
+        None
+    );
+    assert!(matches!(
+        db.query("SELECT 1, 2").scalar::<ProbeId>().await,
+        Err(DatabaseError::InvalidScalar)
+    ));
+    assert!(
+        db.query("SELECT 'wrong'")
+            .scalar::<ProbeId>()
+            .await
+            .is_err()
+    );
     let rows: Vec<openrust::database::Row> = db
         .query("SELECT 41 AS n UNION ALL SELECT 42")
         .select()
@@ -444,6 +475,10 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
         json!({"url": url, "native_driver":false,"max_connections":1}),
     );
     let db = manager.connection(None)?.typed::<Postgres>()?;
+    assert_eq!(
+        db.query("SELECT 42").scalar::<ProbeId>().await?,
+        Some(ProbeId(42))
+    );
     let row: openrust::database::Row = db
         .query("SELECT $1::text[] AS tags")
         .bind(vec!["read", "write"])
@@ -582,27 +617,15 @@ async fn postgres_sqlx_bindings_preserve_specialized_types_through_cache_and_cur
     assert!(row.try_get::<bool>("same_span")?);
     assert_eq!(row.try_get::<String>("bounds")?, "[4,9)");
     assert_eq!(row.try_get::<Value>("numbers")?, json!(numbers));
-    assert_eq!(
-        transaction
-            .typed_query::<Postgres>("SELECT span FROM binding_probe")
-            .scalar::<PgInterval>()
-            .await?,
-        Some(interval)
-    );
-    assert_eq!(
-        transaction
-            .typed_query::<Postgres>("SELECT bounds FROM binding_probe")
-            .scalar::<PgRange<i32>>()
-            .await?,
-        Some(range)
-    );
-    assert_eq!(
-        transaction
-            .typed_query::<Postgres>("SELECT numbers FROM binding_probe")
-            .scalar::<Vec<Option<i32>>>()
-            .await?,
-        Some(numbers.clone())
-    );
+    {
+        let mut lease = transaction.native::<Postgres>().await?;
+        let raw: (PgInterval, PgRange<i32>, Vec<Option<i32>>) =
+            sqlx::query_as("SELECT span, bounds, numbers FROM binding_probe")
+                .fetch_one(&mut *lease)
+                .await
+                .expect("应能从同一事务读取 PostgreSQL 原始类型");
+        assert_eq!(raw, (interval, range, numbers.clone()));
+    }
     let mut cursor = transaction
         .typed_query::<Postgres>(
             "SELECT bounds::text AS bounds FROM binding_probe WHERE span = $1 AND numbers = $2",
@@ -660,6 +683,10 @@ async fn mysql_typed_queries_preserve_native_binary_arguments_and_rows() -> Data
         json!({"url": url, "max_connections": 1, "native_driver": false}),
     );
     let db = manager.connection(None)?.typed::<MySql>()?;
+    assert_eq!(
+        db.query("SELECT 42").scalar::<ProbeId>().await?,
+        Some(ProbeId(42))
+    );
     let _: QueryResult = db
         .query("CREATE TEMPORARY TABLE generated_ids (id BIGINT AUTO_INCREMENT PRIMARY KEY)")
         .statement()

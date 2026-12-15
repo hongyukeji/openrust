@@ -8,8 +8,8 @@ use std::{
 
 use futures_util::TryStreamExt as _;
 use sqlx::{
-    Arguments, Column as _, ColumnIndex, Database, Decode, Either, Encode, Execute as _, Executor,
-    IntoArguments, Row, SqlSafeStr, SqlStr, Statement as _, Type, database::HasStatementCache,
+    Arguments, Column as _, Database, Either, Encode, Execute as _, Executor, IntoArguments,
+    SqlSafeStr, SqlStr, Statement as _, Type, database::HasStatementCache,
 };
 
 use crate::foundation::observability::{self, Execution, Outcome};
@@ -341,30 +341,19 @@ where
     }
 
     pub async fn select_one(self) -> DatabaseResult<Option<super::Row>> {
-        Ok(self.fetch_one_row().await?.map(DB::wrap_row))
-    }
-
-    async fn fetch_one_row(self) -> DatabaseResult<Option<DB::Row>> {
         self.run(Access::Read, None, |connection, query| {
             Box::pin(query.fetch_optional(connection))
         })
         .await
+        .map(|row| row.map(DB::wrap_row))
     }
 
-    pub async fn scalar<T>(self) -> DatabaseResult<Option<T>>
-    where
-        T: for<'row> Decode<'row, DB> + Type<DB> + Send,
-        usize: ColumnIndex<DB::Row>,
-    {
-        let Some(row) = self.fetch_one_row().await? else {
-            return Ok(None);
-        };
-        if row.len() != 1 {
-            return Err(DatabaseError::InvalidScalar);
-        }
-        row.try_get(0usize)
-            .map(Some)
-            .map_err(DatabaseError::driver("decode typed scalar"))
+    pub async fn scalar<T: template::QueryDecode>(self) -> DatabaseResult<Option<T>> {
+        self.select_one()
+            .await?
+            .as_ref()
+            .map(template::FromRow::from_row)
+            .transpose()
     }
 
     async fn result_sets(self) -> DatabaseResult<Vec<template::ResultSet>>

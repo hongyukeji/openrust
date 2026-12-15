@@ -62,6 +62,8 @@ SQLite 默认使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借�
 
 `TypedQuery::select` 和 `select_one` 现在返回 `Vec<Row>` 和 `Option<Row>`。请将 `row.get::<T, _>(name)` 改为 `row.try_get::<T>(name)?`。
 
+`TypedQuery::scalar::<T>()` 与 `Query::scalar` 统一使用 `QueryDecode`。自定义结果类型请实现 `QueryDecode`，无需实现 SQLx 的 `Decode` 和 `Type`。`scalar::<Option<T>>()` 没有结果行时返回 `None`，列值为 SQL `NULL` 时返回 `Some(None)`。多列结果行会返回 `DatabaseError::InvalidScalar`。
+
 `TypedQuery` 的 `cursor`、`each` 和所有 `RETURNING` 方法均使用框架 `Row`。请在 SQL 中显式转换 PostgreSQL 专有类型：范围使用 `bounds::text AS bounds`，含空值的整数数组使用 `to_jsonb(numbers) AS numbers`，分别通过 `row.try_get::<String>("bounds")?` 和 `row.try_get::<serde_json::Value>("numbers")?` 读取。
 
 移除 `TypedQuery::select_result_sets` 和 `TypedResultSet<DB>`。改用 `connection.query(sql).select_result_sets().await?`，事务上也使用相同写法。每个 `ResultSet` 提供 `rows` 和 `result`，通过 `row.try_get::<T>(name)?` 读取列，通过 `result.rows_affected()` 获取影响行数。

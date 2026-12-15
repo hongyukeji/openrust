@@ -62,6 +62,8 @@ SQLite now uses `rusqlite` by default. Move code using `TypedConnection<Sqlite>`
 
 `TypedQuery::select` and `select_one` now return `Vec<Row>` and `Option<Row>`. Replace `row.get::<T, _>(name)` with `row.try_get::<T>(name)?`.
 
+`TypedQuery::scalar::<T>()` now uses `QueryDecode`, just like `Query::scalar`. Implement `QueryDecode` for custom results instead of SQLx `Decode` and `Type`. For `scalar::<Option<T>>()`, no row yields `None`, while a SQL `NULL` yields `Some(None)`. A row with multiple columns returns `DatabaseError::InvalidScalar`.
+
 `TypedQuery` now yields framework `Row` values for `cursor`, `each` and all `RETURNING` methods. Project PostgreSQL driver-specific types explicitly: use `bounds::text AS bounds` for a range or `to_jsonb(numbers) AS numbers` for an integer array containing nulls. Read these columns with `row.try_get::<String>("bounds")?` and `row.try_get::<serde_json::Value>("numbers")?`.
 
 Replace `TypedQuery::select_result_sets` and `TypedResultSet<DB>` with `connection.query(sql).select_result_sets().await?` or the same call on a transaction. Each `ResultSet` exposes `rows` and `result`. Read columns with `row.try_get::<T>(name)?` and the affected count with `result.rows_affected()`.

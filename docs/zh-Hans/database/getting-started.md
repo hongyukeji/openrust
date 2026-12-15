@@ -658,6 +658,8 @@ pub async fn load_model_note(
 
 通过 `TypedConnection::query` 绑定 SQLx 参数。 `TypedQuery::select` 和 `select_one` 现在返回 `Vec<Row>` 和 `Option<Row>`。请将 `row.get::<T, _>(name)` 改为 `row.try_get::<T>(name)?`。在显式事务中调用 `transaction.typed_query::<DB>(sql)`。通过类型化连接发出查询时，同一逻辑连接上的查询也会加入活动事务。`bind` 在查询诊断中仅记录参数的 Rust 类型。可公开的值可以用 `bind_visible` 绑定。
 
+`TypedQuery::scalar::<T>()` 与 `Query::scalar` 统一使用 `QueryDecode`。自定义结果类型请实现 `QueryDecode`，无需实现 SQLx 的 `Decode` 和 `Type`。`scalar::<Option<T>>()` 没有结果行时返回 `None`，列值为 SQL `NULL` 时返回 `Some(None)`。多列结果行会返回 `DatabaseError::InvalidScalar`。
+
 `TypedQuery` 的 `cursor`、`each` 和所有 `RETURNING` 方法均使用框架 `Row`。请在 SQL 中显式转换 PostgreSQL 专有类型：范围使用 `bounds::text AS bounds`，含空值的整数数组使用 `to_jsonb(numbers) AS numbers`，分别通过 `row.try_get::<String>("bounds")?` 和 `row.try_get::<serde_json::Value>("numbers")?` 读取。
 
 ```rust
