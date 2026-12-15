@@ -279,7 +279,7 @@ fn generated_model_and_request_options_match_fixed_template_selection() {
             ],
         ),
     ];
-    for (kind, name, filename, options) in cases {
+    for (case_name, name, filename, options) in cases {
         let mut args = vec!["make:controller", name, "--no-interaction"];
         args.extend(options);
         let output = fixture.succeeds(&args);
@@ -297,7 +297,7 @@ fn generated_model_and_request_options_match_fixed_template_selection() {
             "store_request":generated.contains("StorePhotoRequest>"),
             "update_request":generated.contains("UpdatePhotoRequest>"),
         });
-        assert_eq!(observed, oracle[kind], "{kind}");
+        assert_eq!(observed, oracle[case_name], "{case_name}");
     }
     assert!(fixture.0.join("app/models/photo.rs").is_file());
     assert!(fixture.0.join("app/models/album.rs").is_file());

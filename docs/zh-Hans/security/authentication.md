@@ -61,6 +61,8 @@ use crate::app::models::User;
 
 async fn profile(Authenticated(user): Authenticated<User>) -> String {
     format!("User {}", user.get_auth_identifier())
+}
+```
 
 `unique(..., ignore = user)` 使用模型提供器声明的主键。自定义 `UserProvider` 默认使用 `id`，可覆盖 `__id_column()` 指定其他列。同类型请求守卫使用该列，其他类型的请求身份使用 `id`。
 
@@ -69,8 +71,6 @@ async fn profile(Authenticated(user): Authenticated<User>) -> String {
 路由注入与 `Auth::<U>::of(request.parts()).await?` 共享当前请求的守卫句柄。持有可变请求时，通过 `request.with_container(auth.id()).await?` 读取身份。其他请求的部件会被拒绝。
 
 `check_password` 使用模型的 `auth_password()`，访客和无密码用户返回 false。仅实现动态契约的用户改用 `check_legacy_password`，保留哈希驱动错误。
-}
-```
 
 允许访客访问时，在当前请求上调用 `request.user_as::<User>(None).await?`，访客返回 `None`。传入守卫名称可以显式选择守卫。
 

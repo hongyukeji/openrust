@@ -149,17 +149,18 @@ async fn value_batch_uses_php_loose_comparison_of_type_and_key() {
         ),
     ];
     for (index, (keys, expected)) in cases.iter().enumerate() {
-        let kind = format!("numeric-probe-{index}");
+        let metric_type = format!("numeric-probe-{index}");
         let mut batch = keys
             .iter()
-            .map(|key| PulseValue::new(now, &kind, *key, *key).into())
+            .map(|key| PulseValue::new(now, &metric_type, *key, *key).into())
             .collect::<Vec<_>>();
         let last = keys.last().unwrap();
         batch.push(
-            ByteValue::from_key_bytes(now - 1, &kind, last.as_bytes().to_vec(), *last).into(),
+            ByteValue::from_key_bytes(now - 1, &metric_type, last.as_bytes().to_vec(), *last)
+                .into(),
         );
         storage.store(&batch).await.unwrap();
-        let rows = storage.values(&kind, None).await.unwrap();
+        let rows = storage.values(&metric_type, None).await.unwrap();
         let mut persisted = rows
             .iter()
             .map(|row| match row.get("key").unwrap() {
@@ -168,7 +169,7 @@ async fn value_batch_uses_php_loose_comparison_of_type_and_key() {
             })
             .collect::<Vec<_>>();
         persisted.sort_unstable();
-        assert_eq!(&persisted, expected, "{kind}");
+        assert_eq!(&persisted, expected, "{metric_type}");
         let last_row = rows
             .iter()
             .find(|row| row.get("key") == Some(&Sql::from(*last)))

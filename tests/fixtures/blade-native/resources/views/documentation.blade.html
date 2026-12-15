@@ -1,5 +1,5 @@
 @rust
-let name = context.get::<String>("name")?;
+let name: String = context.get("name")?;
 context.set("title", format!("<{}>", name.to_uppercase()));
 @endrust
 {{ $title }}

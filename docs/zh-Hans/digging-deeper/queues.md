@@ -1016,8 +1016,10 @@ fn register_batch_events() -> EventResult<()> {
 声明中间件模块，并在生成任务的 `impl JobHandler` 中加入以下方法以启用中间件。
 
 ```rust
-fn middleware(&self) -> Vec<std::sync::Arc<dyn openrust::queue::middleware::JobMiddleware>> {
-    vec![std::sync::Arc::new(crate::app::jobs::middleware::guard_report::GuardReport)]
+impl JobHandler for ProcessReport {
+    fn middleware(&self) -> Vec<std::sync::Arc<dyn openrust::queue::middleware::JobMiddleware>> {
+        vec![std::sync::Arc::new(crate::app::jobs::middleware::guard_report::GuardReport)]
+    }
 }
 ```
 

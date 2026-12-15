@@ -221,6 +221,7 @@ async fn browser_devices_list_and_persistent_revocation_reject_stale_session_wri
         for row in rows {
             let record = row
                 .columns()
+                .expect("会话行应能解码为列值")
                 .iter()
                 .cloned()
                 .collect::<openrust::database::query::Record>();

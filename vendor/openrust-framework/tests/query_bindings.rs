@@ -46,11 +46,11 @@ fn check(name: &str, query: &mut Builder<'_>, driver: &str, reference: &Json) {
             "unionOrder"
         ]
     );
-    for (kind, actual) in raw {
+    for (clause, actual) in raw {
         assert_eq!(
             actual,
-            values(&expected["raw"][kind]),
-            "{driver}_{name}_{kind}"
+            values(&expected["raw"][clause]),
+            "{driver}_{name}_{clause}"
         );
     }
     assert_eq!(

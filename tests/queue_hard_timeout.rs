@@ -3480,15 +3480,6 @@ mod acceptance {
         {
             return external_fixture(&mode, Path::new(&std::env::args_os().nth(2).unwrap()));
         }
-        let entry: fn() -> ExitCode = if std::env::var_os("APP_BASE_PATH").is_some()
-            || std::env::args_os()
-                .nth(1)
-                .is_some_and(|argument| argument == "artisan")
-        {
-            run_artisan
-        } else {
-            run_acceptance
-        };
         // 此测试同时充当 Artisan 子进程，栈大小与 build.rs 中的 Windows 主程序一致。
         #[cfg(windows)]
         {
@@ -3505,6 +3496,18 @@ mod acceptance {
     }
 
     #[tokio::main(flavor = "current_thread")]
+    async fn entry() -> ExitCode {
+        if std::env::var_os("APP_BASE_PATH").is_some()
+            || std::env::args_os()
+                .nth(1)
+                .is_some_and(|argument| argument == "artisan")
+        {
+            run_artisan().await
+        } else {
+            run_acceptance().await
+        }
+    }
+
     async fn run_artisan() -> ExitCode {
         Box::pin(run_application(|| {
             application(PathBuf::from(std::env::var_os("APP_BASE_PATH").unwrap()))
@@ -3512,7 +3515,6 @@ mod acceptance {
         .await
     }
 
-    #[tokio::main(flavor = "current_thread")]
     async fn run_acceptance() -> ExitCode {
         #[cfg(windows)]
         {

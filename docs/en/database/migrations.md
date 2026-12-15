@@ -99,14 +99,16 @@ Production commands that change schema prompt for confirmation. Use `--force` fo
 Set the policy in a service provider's `boot` hook. This example prohibits `db:wipe`, `migrate:fresh`, `migrate:refresh`, `migrate:reset` and `migrate:rollback` in production. A prohibited command exits with status 1 before connecting to the database, even with `--force`. The policy applies to the current application. `migrate` and `migrate:status` remain available.
 
 ```rust
-fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
-    Box::pin(async move {
-        use openrust::support::facades::Db;
+impl ServiceProvider for AppServiceProvider {
+    fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            use openrust::support::facades::Db;
 
-        let production = app.environment(Some("production".into()))?;
-        Db::prohibit_destructive_commands(bool::from(&production))?;
-        Ok(())
-    })
+            let production = app.environment(Some("production".into()))?;
+            Db::prohibit_destructive_commands(bool::from(&production))?;
+            Ok(())
+        })
+    }
 }
 ```
 

@@ -336,9 +336,8 @@ async fn reset_success_is_localized_and_failure_keeps_field_errors() {
     assert!(body["errors"]["email"].is_array(), "{body}");
 }
 
-mod application_user {
-    include!("../../../app/models/user.rs");
-}
+#[path = "../../../app/models/user.rs"]
+mod application_user;
 #[test]
 fn default_application_model_projects_casts_without_hidden_fields() {
     use openrust::database::eloquent::{Model, ModelState};

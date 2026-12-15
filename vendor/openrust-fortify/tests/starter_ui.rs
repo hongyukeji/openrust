@@ -1,3 +1,5 @@
+#[path = "support/application_user.rs"]
+mod application_user;
 #[cfg(feature = "sanctum")]
 #[path = "../stubs/starter/migrations/auth-challenges.rs"]
 mod auth_challenge_migration;
@@ -28,13 +30,7 @@ mod app {
         }
     }
     pub(crate) mod models {
-        mod user {
-            include!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../app/models/user.rs"
-            ));
-        }
-        pub(crate) type User = user::User;
+        pub(crate) use crate::application_user::User;
     }
     pub(crate) mod actions {
         pub(crate) mod fortify {
@@ -58,8 +54,6 @@ mod app {
 }
 #[cfg(feature = "sanctum")]
 impl openrust::sanctum::HasApiTokens for app::models::User {}
-impl openrust_fortify::TwoFactorAuthenticatable for app::models::User {}
-impl openrust_fortify::passkeys::PasskeyAuthenticatable for app::models::User {}
 
 use openrust::{
     auth::AuthManager,
@@ -5227,9 +5221,8 @@ async fn auth_mail_queue_disabled_verification_never_queues_delayed_verification
     );
 }
 
-mod unrelated_verification_user {
-    include!("../../../app/models/user.rs");
-}
+#[path = "../../../app/models/user.rs"]
+mod unrelated_verification_user;
 
 #[tokio::test]
 async fn verification_mail_policy_is_scoped_to_the_user_type_and_application() {

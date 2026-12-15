@@ -1029,9 +1029,11 @@ Implement `Tool::should_request_approval` to request approval for selected argum
 ```rust
 use openrust_ai::{Approval, ToolRequest};
 
-fn should_request_approval(&self, request: &ToolRequest<'_>) -> Option<Approval> {
-    let amount = request.get("amount")?.as_u64()?;
-    (amount > 100).then(|| Approval::new(Some("Confirm this amount.".into())))
+impl Tool for TransferFunds {
+    fn should_request_approval(&self, request: &ToolRequest<'_>) -> Option<Approval> {
+        let amount = request.get("amount")?.as_u64()?;
+        (amount > 100).then(|| Approval::new(Some("Confirm this amount.".into())))
+    }
 }
 ```
 

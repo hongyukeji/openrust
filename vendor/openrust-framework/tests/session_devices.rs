@@ -15,9 +15,8 @@ use openrust::{
 };
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, time::Duration};
-mod user {
-    include!("../../../app/models/user.rs");
-}
+#[path = "../../../app/models/user.rs"]
+mod user;
 
 #[tokio::test]
 async fn array_storage_physically_removes_only_other_matching_sessions() {

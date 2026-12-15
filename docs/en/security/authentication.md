@@ -61,6 +61,8 @@ use crate::app::models::User;
 
 async fn profile(Authenticated(user): Authenticated<User>) -> String {
     format!("User {}", user.get_auth_identifier())
+}
+```
 
 For `unique(..., ignore = user)`, model providers use the model's primary key. A custom `UserProvider` defaults to `id`; override `__id_column()` for another column. A request guard for the same user type uses that column too. A different request user type uses `id`.
 
@@ -69,8 +71,6 @@ After verifying a user, middleware can call `RequestUser::insert(request.extensi
 Route injection and `Auth::<U>::of(request.parts()).await?` share the current request's guard handle. When holding a mutable request, use `request.with_container(auth.id()).await?` to read the identity. Parts from a different request are rejected.
 
 `check_password` uses the model's `auth_password()` and returns false for a guest or a user without a password. For dynamic users, migrate to `check_legacy_password` to preserve hash driver errors.
-}
-```
 
 For a route that also accepts guests, call `request.user_as::<User>(None).await?` on the current request. It returns `None` for guests. Pass a guard name to use that guard explicitly.
 

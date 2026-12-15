@@ -1,17 +1,13 @@
 // Compile the actual published actions and provider against the application's real User.
+#[path = "support/application_user.rs"]
+mod application_user;
 #[path = "../stubs/mod.rs"]
 mod installed;
 #[path = "../stubs/fortify_service_provider.rs"]
 mod installed_provider;
 mod app {
     pub(crate) mod models {
-        mod user {
-            include!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../app/models/user.rs"
-            ));
-        }
-        pub(crate) type User = user::User;
+        pub(crate) use crate::application_user::User;
     }
     pub(crate) mod actions {
         pub(crate) mod fortify {
@@ -19,9 +15,6 @@ mod app {
         }
     }
 }
-
-impl openrust_fortify::TwoFactorAuthenticatable for app::models::User {}
-impl openrust_fortify::passkeys::PasskeyAuthenticatable for app::models::User {}
 
 #[test]
 fn installed_provider_and_actions_are_native_contracts() {

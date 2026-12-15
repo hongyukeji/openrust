@@ -54,12 +54,14 @@ For the installed starter, login and valid remember-cookie recovery immediately 
 Signed verification URLs use the model primary key, which can differ from the authentication identifier. The default User implements `get_email_verification_identifier` on `MustVerifyEmail`; non-Eloquent implementations retain the authentication-identifier default. If your model authenticates by email or another field, add this method to its existing `MustVerifyEmail` implementation, returning the actual Eloquent key:
 
 ```rust
-fn get_email_verification_identifier(
-    &self,
-) -> openrust::auth::AuthResult<openrust::auth::AuthIdentifier> {
-    self.get_key()
-        .ok_or(openrust::auth::AuthError::InvalidIdentity)?
-        .try_into()
+impl MustVerifyEmail for User {
+    fn get_email_verification_identifier(
+        &self,
+    ) -> openrust::auth::AuthResult<openrust::auth::AuthIdentifier> {
+        self.get_key()
+            .ok_or(openrust::auth::AuthError::InvalidIdentity)?
+            .try_into()
+    }
 }
 ```
 

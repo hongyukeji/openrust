@@ -1016,8 +1016,10 @@ Generate a middleware under `app/jobs/middleware`. Its handler forwards the payl
 Declare the middleware module and add this method to the generated job's `impl JobHandler` to apply it.
 
 ```rust
-fn middleware(&self) -> Vec<std::sync::Arc<dyn openrust::queue::middleware::JobMiddleware>> {
-    vec![std::sync::Arc::new(crate::app::jobs::middleware::guard_report::GuardReport)]
+impl JobHandler for ProcessReport {
+    fn middleware(&self) -> Vec<std::sync::Arc<dyn openrust::queue::middleware::JobMiddleware>> {
+        vec![std::sync::Arc::new(crate::app::jobs::middleware::guard_report::GuardReport)]
+    }
 }
 ```
 

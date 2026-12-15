@@ -545,23 +545,20 @@ async fn present_null_boolean_and_numeric_verifiers_preserve_php_signing_and_for
     let (remote, r, task) = remote().await;
     let (base, _, app) = rp(&remote).await;
     let http = Factory::new().unwrap();
-    for kind in ["null", "false", "true", "numeric"] {
+    for verifier in ["null", "false", "true", "numeric"] {
         *r.mode.lock().unwrap() = String::new();
         let start = call(&http, &format!("{base}/login"), None).await;
         let session = cookie(&start);
-        *r.mode.lock().unwrap() = format!("typed-{kind}");
+        *r.mode.lock().unwrap() = format!("typed-{verifier}");
         let response = call(
             &http,
-            &format!("{base}/callback?oauth_token=temp&typed={kind}"),
+            &format!("{base}/callback?oauth_token=temp&typed={verifier}"),
             Some(&session),
         )
         .await;
-        assert_eq!(response.status(), StatusCode::OK, "{kind}");
+        assert_eq!(response.status(), StatusCode::OK, "{verifier}");
         assert_eq!(
-            oracle()["callbacks"][format!(
-                "{}-verifier",
-                if kind == "numeric" { "numeric" } else { kind }
-            )]["error"],
+            oracle()["callbacks"][format!("{verifier}-verifier")]["error"],
             Value::Null
         );
     }

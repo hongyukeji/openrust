@@ -99,14 +99,16 @@ openrust::migration!(transaction migrate);
 在服务提供者的 `boot` 钩子中设置策略。下例在生产环境禁用 `db:wipe`、`migrate:fresh`、`migrate:refresh`、`migrate:reset` 和 `migrate:rollback`。即使传入 `--force`，被禁用的命令也会在连接数据库前以状态码 1 退出。该策略作用于当前应用，仍可运行 `migrate` 和 `migrate:status`。
 
 ```rust
-fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
-    Box::pin(async move {
-        use openrust::support::facades::Db;
+impl ServiceProvider for AppServiceProvider {
+    fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            use openrust::support::facades::Db;
 
-        let production = app.environment(Some("production".into()))?;
-        Db::prohibit_destructive_commands(bool::from(&production))?;
-        Ok(())
-    })
+            let production = app.environment(Some("production".into()))?;
+            Db::prohibit_destructive_commands(bool::from(&production))?;
+            Ok(())
+        })
+    }
 }
 ```
 

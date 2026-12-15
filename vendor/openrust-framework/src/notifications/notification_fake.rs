@@ -64,13 +64,13 @@ impl NotificationFake {
     pub fn assert_sent_to_times(
         &self,
         target: &NotificationTarget,
-        kind: &str,
+        notification: &str,
         count: usize,
     ) -> &Self {
         assert_eq!(
-            self.sent(target, kind).len(),
+            self.sent(target, notification).len(),
             count,
-            "Count for notification [{kind}] to the recipient."
+            "Count for notification [{notification}] to the recipient."
         );
         self
     }
@@ -107,11 +107,11 @@ impl NotificationFake {
         self
     }
 
-    pub fn assert_sent_on_demand_times(&self, kind: &str, count: usize) -> &Self {
+    pub fn assert_sent_on_demand_times(&self, notification: &str, count: usize) -> &Self {
         assert_eq!(
-            self.on_demand(kind).len(),
+            self.on_demand(notification).len(),
             count,
-            "On-demand count for notification [{kind}]."
+            "On-demand count for notification [{notification}]."
         );
         self
     }
@@ -120,11 +120,11 @@ impl NotificationFake {
         self.assert_sent_on_demand_times(kind, 1)
     }
 
-    pub fn assert_sent_times(&self, kind: &str, count: usize) -> &Self {
+    pub fn assert_sent_times(&self, notification: &str, count: usize) -> &Self {
         assert_eq!(
-            self.matching(|notice| notice.kind == kind).len(),
+            self.matching(|notice| notice.kind == notification).len(),
             count,
-            "Total count for notification [{kind}]."
+            "Total count for notification [{notification}]."
         );
         self
     }

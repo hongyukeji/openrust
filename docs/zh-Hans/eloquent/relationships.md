@@ -1297,8 +1297,10 @@ pub async fn first_subject_author_post_count<Root: Model, Post: Model, Author: M
 覆盖 `Model::prevents_lazy_loading`，可在读取已保存模型的关系时阻止隐式单条查询。已加载关系、显式 `load` 和集合自动批量加载仍可使用。默认策略允许未保存或刚创建的模型加载关系。
 
 ```rust
-fn prevents_lazy_loading(&self) -> bool {
-    true
+impl Model for User {
+    fn prevents_lazy_loading(&self) -> bool {
+        true
+    }
 }
 ```
 

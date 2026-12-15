@@ -1297,8 +1297,10 @@ pub async fn first_subject_author_post_count<Root: Model, Post: Model, Author: M
 覆寫 `Model::prevents_lazy_loading`，可在讀取已儲存模型的關聯時阻止隱式單筆查詢。已載入關聯、明確呼叫 `load` 和集合自動批次載入仍可使用。預設策略允許未儲存或剛建立的模型載入關聯。
 
 ```rust
-fn prevents_lazy_loading(&self) -> bool {
-    true
+impl Model for User {
+    fn prevents_lazy_loading(&self) -> bool {
+        true
+    }
 }
 ```
 

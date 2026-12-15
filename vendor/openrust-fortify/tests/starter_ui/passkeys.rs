@@ -2,8 +2,32 @@ use super::passkey_authenticator::Authenticator;
 use super::*;
 
 async fn server() -> Server {
-    start_security_catalog_mail("full", false, false, "api", false, Some(json!({"default":"array","mailers":{"array":{"transport":"array"}},"from":{"address":"admin@example.test","name":"验收"},"__user_passkeys":true}))).await
+    passkey_server(false).await
 }
+
+async fn passkey_server(two_factor: bool) -> Server {
+    start_security_catalog_mail("full", false, two_factor, "api", false, Some(json!({"default":"array","mailers":{"array":{"transport":"array"}},"from":{"address":"admin@example.test","name":"验收"},"__user_passkeys":true}))).await
+}
+
+#[tokio::test]
+async fn passkey_login_provides_only_configured_challenge_urls() {
+    for two_factor in [false, true] {
+        let server = passkey_server(two_factor).await;
+        let mut client = Client {
+            address: server.address,
+            cookies: Default::default(),
+            csrf: String::new(),
+        };
+        let (status, page) = client.send("GET", "/login", "", false).await;
+        assert_eq!(status, 200, "{page}");
+        assert!(page.contains("id=\"passkey-auth\""));
+        assert!(page.contains("data-cancelled=\""));
+        assert_eq!(page.contains("data-two-factor-url=\"\""), !two_factor);
+        assert_eq!(page.contains("/two-factor-challenge"), two_factor);
+        assert!(!page.contains("@if("));
+    }
+}
+
 async fn browser(server: &Server) -> Client {
     register_token_user(server).await;
     let mut browser = Client {
@@ -224,6 +248,8 @@ async fn passwordless_user_confirms_with_passkey_and_safely_establishes_a_passwo
     assert_eq!(page.0, 200, "{}", page.1);
     assert!(!page.1.contains("id=\"password\""));
     assert!(page.1.contains("id=\"passkey-auth\""));
+    assert!(page.1.contains("data-failed=\""));
+    assert!(page.1.contains("data-two-factor-url=\"\""));
     assert_eq!(browser.send("PUT","/user/password",r#"{"password":"new-local-password-123","password_confirmation":"new-local-password-123"}"#,true).await.0,423);
     let opts = options(&mut browser, "/passkeys/confirm/options").await;
     assert_eq!(

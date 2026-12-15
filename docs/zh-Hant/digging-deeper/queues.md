@@ -1016,8 +1016,10 @@ fn register_batch_events() -> EventResult<()> {
 宣告中介層模組，並在產生工作的 `impl JobHandler` 中加入以下方法以啟用中介層。
 
 ```rust
-fn middleware(&self) -> Vec<std::sync::Arc<dyn openrust::queue::middleware::JobMiddleware>> {
-    vec![std::sync::Arc::new(crate::app::jobs::middleware::guard_report::GuardReport)]
+impl JobHandler for ProcessReport {
+    fn middleware(&self) -> Vec<std::sync::Arc<dyn openrust::queue::middleware::JobMiddleware>> {
+        vec![std::sync::Arc::new(crate::app::jobs::middleware::guard_report::GuardReport)]
+    }
 }
 ```
 

@@ -53,16 +53,18 @@ use openrust::mail::{
     mailables::{Attachment, AttachmentSource},
 };
 
-fn attachment_sources(&self) -> MailResult<Vec<AttachmentSource>> {
-    Ok(vec![
-        Attachment::from_path(&self.local_report),
-        Attachment::from_storage("reports/monthly.csv"),
-        Attachment::from_storage_disk("s3", "reports/annual.pdf")
-            .r#as("annual-report.pdf")
-            .with_mime("application/pdf"),
-        Attachment::from_data(self.generated_report.clone(), "summary.csv")
-            .with_mime("text/csv"),
-    ])
+impl Mailable for MonthlyReport {
+    fn attachment_sources(&self) -> MailResult<Vec<AttachmentSource>> {
+        Ok(vec![
+            Attachment::from_path(&self.local_report),
+            Attachment::from_storage("reports/monthly.csv"),
+            Attachment::from_storage_disk("s3", "reports/annual.pdf")
+                .r#as("annual-report.pdf")
+                .with_mime("application/pdf"),
+            Attachment::from_data(self.generated_report.clone(), "summary.csv")
+                .with_mime("text/csv"),
+        ])
+    }
 }
 ```
 
@@ -115,13 +117,15 @@ impl Attachable for Report {
 Set `Envelope::tags` and `Envelope::metadata` to group and track a message. Both fields travel with a queued mailable.
 
 ```rust
-fn envelope(&self) -> MailResult<Envelope> {
-    Ok(Envelope {
-        subject: "Order shipped".into(),
-        tags: vec!["shipment".into()],
-        metadata: [("order-id".into(), "R123".into())].into(),
-        ..Envelope::default()
-    })
+impl Mailable for OrderShipped {
+    fn envelope(&self) -> MailResult<Envelope> {
+        Ok(Envelope {
+            subject: "Order shipped".into(),
+            tags: vec!["shipment".into()],
+            metadata: [("order-id".into(), "R123".into())].into(),
+            ..Envelope::default()
+        })
+    }
 }
 ```
 
@@ -141,14 +145,16 @@ manager.register_message_customizer("shipment.tracking", |draft, data| {
 ```
 
 ```rust
-fn envelope(&self) -> MailResult<Envelope> {
-    Ok(Envelope {
-        subject: "Order shipped".into(),
-        using: vec![
-            MessageCustomization::new("shipment.tracking", serde_json::json!({"code":"R123"})),
-        ],
-        ..Envelope::default()
-    })
+impl Mailable for OrderShipped {
+    fn envelope(&self) -> MailResult<Envelope> {
+        Ok(Envelope {
+            subject: "Order shipped".into(),
+            using: vec![
+                MessageCustomization::new("shipment.tracking", serde_json::json!({"code":"R123"})),
+            ],
+            ..Envelope::default()
+        })
+    }
 }
 ```
 

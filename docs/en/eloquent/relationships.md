@@ -1297,8 +1297,10 @@ pub async fn first_subject_author_post_count<Root: Model, Post: Model, Author: M
 Override `Model::prevents_lazy_loading` to reject implicit single-model relation queries when accessing persisted models. Already-loaded relations, explicit `load`, and collection autoloading remain available. The default policy allows unsaved and recently created models.
 
 ```rust
-fn prevents_lazy_loading(&self) -> bool {
-    true
+impl Model for User {
+    fn prevents_lazy_loading(&self) -> bool {
+        true
+    }
 }
 ```
 

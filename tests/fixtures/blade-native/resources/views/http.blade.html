@@ -1,5 +1,5 @@
 @rust
-let name=context.get::<String>("name")?;
+let name: String=context.get("name")?;
 let locale=openrust::support::facades::App::current_locale()?;
 context.set("message",format!("<{name}:{locale}>"));
 let nested=openrust::support::facades::View::render("part",&openrust::view::ViewData::from_iter([("name".into(),"nested".into())]))?;

@@ -54,12 +54,14 @@ API 预设也提供最小登录、密码重置与验证网页。未登录浏览�
 签名验证 URL 使用模型主键，它可以与认证标识不同。默认 User 在 `MustVerifyEmail` 中声明 `get_email_verification_identifier`，非 Eloquent 实现保留沿用认证标识的默认值。自定义模型按邮箱或其他字段认证时，在现有 `MustVerifyEmail` 实现中加入以下方法，返回真实 Eloquent 主键：
 
 ```rust
-fn get_email_verification_identifier(
-    &self,
-) -> openrust::auth::AuthResult<openrust::auth::AuthIdentifier> {
-    self.get_key()
-        .ok_or(openrust::auth::AuthError::InvalidIdentity)?
-        .try_into()
+impl MustVerifyEmail for User {
+    fn get_email_verification_identifier(
+        &self,
+    ) -> openrust::auth::AuthResult<openrust::auth::AuthIdentifier> {
+        self.get_key()
+            .ok_or(openrust::auth::AuthError::InvalidIdentity)?
+            .try_into()
+    }
 }
 ```
 

@@ -64,13 +64,21 @@ impl MailFake {
         self
     }
 
-    pub fn assert_sent_times(&self, kind: &str, count: usize) -> &Self {
-        assert_eq!(self.sent(kind).len(), count, "Sent count for [{kind}].");
+    pub fn assert_sent_times(&self, mailable: &str, count: usize) -> &Self {
+        assert_eq!(
+            self.sent(mailable).len(),
+            count,
+            "Sent count for [{mailable}]."
+        );
         self
     }
 
-    pub fn assert_queued_times(&self, kind: &str, count: usize) -> &Self {
-        assert_eq!(self.queued(kind).len(), count, "Queued count for [{kind}].");
+    pub fn assert_queued_times(&self, mailable: &str, count: usize) -> &Self {
+        assert_eq!(
+            self.queued(mailable).len(),
+            count,
+            "Queued count for [{mailable}]."
+        );
         self
     }
 
