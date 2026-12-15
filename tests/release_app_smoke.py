@@ -1,5 +1,6 @@
 """用已链接的应用验证隔离 SQLite、命令入口和真实 HTTP。"""
 import json
+from contextlib import closing
 import os
 from pathlib import Path
 import shutil
@@ -39,6 +40,42 @@ def build_snapshot(root, base):
         cwd=base, check=True,
     )
     return target / "debug" / ("main.exe" if os.name == "nt" else "main")
+
+
+def verify_worker_restart(executable, base, env, db, artisan):
+    artisan("queue:pause", "database:default")
+    log = base / "worker.log"
+
+    def events():
+        return [json.loads(line) for line in log.read_bytes().splitlines() if line.endswith(b"}")]
+
+    with log.open("wb") as output:
+        worker = subprocess.Popen(
+            [executable, "artisan", "queue:work", "database", "--json", "--sleep=1"],
+            cwd=base, env=env, stdout=output, stderr=subprocess.STDOUT,
+        )
+        try:
+            deadline = time.monotonic() + 15
+            while worker.poll() is None and time.monotonic() < deadline:
+                if any(event.get("status") == "paused" for event in events()):
+                    break
+                time.sleep(0.1)
+            else:
+                raise AssertionError(log.read_text(encoding="utf-8"))
+            artisan("queue:restart")
+            assert worker.wait(timeout=15) == 0
+            assert any(event.get("status") == "stopped" and event.get("reason") == "restart_signal"
+                       for event in events()), events()
+        finally:
+            if worker.poll() is None:
+                worker.kill()
+                worker.wait()
+    artisan("queue:resume", "database:default")
+    with closing(sqlite3.connect(db)) as connection:
+        assert connection.execute("SELECT count(*) FROM cache").fetchone()[0] > 0
+        artisan("cache:clear")
+        assert connection.execute("SELECT count(*) FROM cache").fetchone() == (0,)
+    print("Worker restart and database cache clear PASS")
 
 
 def verify(executable, root, base, fresh=False):
@@ -87,7 +124,7 @@ def verify(executable, root, base, fresh=False):
         assert connection.execute("select count(*) from migrations").fetchone() == (3,)
     connection.close()
     artisan("migrate:status")
-    artisan("cache:clear")
+    verify_worker_restart(executable, base, env, db, artisan)
     artisan("queue:work", "database", "--stop-when-empty", "--sleep=0")
     artisan("schedule:list")
     artisan("schedule:run")

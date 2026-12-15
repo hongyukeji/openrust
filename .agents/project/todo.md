@@ -1,5 +1,7 @@
 # 项目待办
 
+P0：默认空 feature 的 Windows x64 源码安装、迁移与启动已验，见 [最低工具链](audits/rel-v01-msrv.md)。保留 init:full、Worker 在途任务恢复、最终平台 Release 和交付制品验收。
+
 P0 LR-03：三库 Artisan 初始化写端点已验。继续全新应用安装到启动、init:full、服务端驱动 SQLx 池迁移。
 
 P0 LR-03：框架 SQLite 初始化和依赖迁移已验，继续 MySQL/PostgreSQL 初始化检查、连接池和独立安装实测。可选钱包扩展的 SQLx SQLite 依赖另行处理。

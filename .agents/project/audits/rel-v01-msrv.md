@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，源码 2395e2d336f5632c2034d2d8c4795b9405d0e7f3，Cargo.lock SHA-256 4F56ACFFCE04A323BE915D25D39F5BB0C5CF69376C019191D86B4BC2CA72D827。守卫 rel-p0-1990 下 `python -B -X utf8 tests/release_app_smoke.py --fresh`：git archive 隔离源码，Cargo 1.99.0 tree 根 feature []，build --locked --bin main --config profile.dev.debug=0 成功，使用 .env.example 生成密钥、inspire、路由、未知命令失败、重复 migrate 后 3 条记录、状态、缓存清理、空队列、调度、真实 HTTP / 与 /up 200、GET/POST 未知 API JSON 404 通过。见 target/tmp/rel-p0-fresh-2395.log。
+
+复用上述二进制执行增强后的 `python -B -X utf8 tests/release_app_smoke.py target/tmp/rel-p0-1990/cargo-target/debug/main.exe`，隔离 APP_BASE_PATH，数据库 Worker 报 paused 后跨进程 queue:restart，退出码 0、原因为 restart_signal，恢复队列后 cache:clear 清空非空 SQLite 缓存表，新 Worker 空队列退出；HTTP 复测通过。见 target/tmp/rel-p0-worker-2395.log。非 Release，不含在途任务、init:full 或独立制品验证。
+
 LR-03（dd3629a18 后）：Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0 -p openrust --no-default-features --test init`，REQUIRE_INIT_SERVERS=1，TEST_INIT_MYSQL_URL、TEST_INIT_POSTGRES_URL 指向本机独立 Docker MySQL 8.4 和 PostgreSQL 18，23 项通过（target/tmp/rel-p0-init-native-10.log）。SQLite 新建嵌套文件，两库同驱动 DB_URL 和 DB_WRITE_URL 互换可用与不可用地址，只有写库可用才到达预设的 Redis 失败点，未改写环境或路由。未覆盖 init:full、真实 TLS 和完整安装。
 
 LR-03（76d9373f7 后）：Windows x64 守卫 rel-p0-1990，`cargo +1.99.0 test --locked --config profile.dev.debug=0` 追加 `-p openrust-framework --test sqlite_time_compatibility --test database_pool_health --test testing_sqlite_slots -- --skip mysql --skip postgres` 通过 12 项；追加 `-p openrust --no-default-features --test init` 通过 22 项（target/tmp/rel-p0-init-native-{4,7}.log）。校正空闲池配置、NULL 解码与未编入 Reverb 时的启动错误断言。覆盖原生时间、空闲回收、隔离恢复、真实 Artisan 预检和失败保护，未验 Reverb 启用、独立安装成功全流程。三语内容检查通过。
