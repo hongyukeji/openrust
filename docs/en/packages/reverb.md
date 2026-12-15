@@ -1,5 +1,7 @@
 # Reverb
 
+Redis metrics return HTTP 503 if an expected reply is missing, invalid or late. A publish request with `info` may already have delivered the event before metrics failed. Do not retry it blindly.
+
 The signed `POST /apps/{app}/users/{user}/terminate_connections` endpoint closes matching presence connections and sockets authenticated through `pusher:signin`, even without a channel subscription. Other applications are unaffected.
 
 Redis removes a presence member on unsubscribe or disconnect only if the subscription ID still matches. Delayed cleanup cannot remove a newer subscription.

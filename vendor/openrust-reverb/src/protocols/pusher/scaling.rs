@@ -229,26 +229,15 @@ impl Publisher {
         if expected == 0 {
             return Err(redis_error());
         }
-        let mut messages = reply.on_message();
-        let mut combined = Metrics::default();
-        let mut received = 0;
-        let _ = time::timeout(self.timeout.min(Duration::from_secs(10)), async {
-            while received < expected {
-                let Some(message) = messages.next().await else {
-                    break;
-                };
-                if let Ok(metrics) = serde_json::from_slice::<Metrics>(message.get_payload_bytes())
-                {
-                    combined.merge(metrics);
-                    received += 1;
-                }
-            }
-        })
-        .await;
-        if received == 0 {
-            return Err(redis_error());
-        }
-        Ok(combined)
+        let replies = reply.on_message().map(|message| {
+            serde_json::from_slice::<Metrics>(message.get_payload_bytes()).map_err(|_| redis_error())
+        });
+        time::timeout(
+            self.timeout.min(Duration::from_secs(10)),
+            collect_metrics(replies, expected),
+        )
+        .await
+        .map_err(|_| redis_error())?
     }
 
     pub(super) async fn join(
@@ -332,6 +321,30 @@ async fn subscribe(client: &Client, channel: &str, timeout: Duration) -> io::Res
     .await
     .map_err(|_| redis_error())?
     .map_err(|_| redis_error())
+}
+
+async fn collect_metrics(
+    mut replies: impl futures_util::Stream<Item = io::Result<Metrics>> + Unpin,
+    expected: usize,
+) -> io::Result<Metrics> {
+    let mut combined = Metrics::default();
+    for _ in 0..expected {
+        combined.merge(replies.next().await.ok_or_else(redis_error)??);
+    }
+    Ok(combined)
+}
+
+#[tokio::test]
+async fn incomplete_metrics_are_not_returned_as_cluster_totals() {
+    use futures_util::stream;
+
+    let snapshot = || Metrics { connections: 2, ..Metrics::default() };
+    let partial = stream::iter([Ok(snapshot())]);
+    assert!(collect_metrics(partial, 2).await.is_err());
+    let invalid = stream::iter([Ok(snapshot()), Err(redis_error())]);
+    assert!(collect_metrics(invalid, 2).await.is_err());
+    let complete = stream::iter([Ok(snapshot()), Ok(snapshot())]);
+    assert_eq!(collect_metrics(complete, 2).await.unwrap().connections, 4);
 }
 
 fn redis_error() -> io::Error {

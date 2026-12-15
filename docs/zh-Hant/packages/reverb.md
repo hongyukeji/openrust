@@ -1,5 +1,7 @@
 # Reverb
 
+Redis 統計回覆缺失、無效或逾時時，介面會回傳 HTTP 503。帶有 `info` 的發布請求在統計失敗前可能已投遞事件，請勿直接重送。
+
 簽章端點 `POST /apps/{app}/users/{user}/terminate_connections` 會中斷指定應用程式中該使用者的 Presence 連線和透過 `pusher:signin` 登入的連線，包括尚未訂閱頻道的連線。其他應用程式不受影響。
 
 取消訂閱或中斷連線時，Redis 僅在訂閱識別碼仍相符時移除線上成員，避免延遲的清理請求誤刪新訂閱。
