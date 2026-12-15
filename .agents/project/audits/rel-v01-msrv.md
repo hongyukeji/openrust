@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test <目标> --locked --config profile.dev.debug=0`，REQUIRE_MYSQL 和 REQUIRE_POSTGRES 均为 1。SQLite、MySQL 8.4、PostgreSQL 18：database_typed_query 7 通过、1 独立追踪夹具忽略；database_typed_cursor_observation 9 通过。首次误断言带来源读取为游标创建行，第二次误断言迟发错误为失败行；按 extension-parity.md 的消费位置契约分别断言普通读取的创建位置和首次触发 SQL 的消费位置。另设 TEST_DATABASE_PRECISION_URL 实测 PostgreSQL 第 1001 行失败，1 通过。日志 target/tmp/rel-p0-ret-1.log、rel-p0-observe-1 至 4.log。三语内容检查通过。
+
+LR-03 迁移影响（cb5396cdd）：对照 e67594d1 crates/database/src/db/query.rs:562、688、755、791 和 tests/database_neutral.rs，TypedQuery 的六个 RETURNING 方法、each 与 cursor 统一使用框架 Row。驱动专属 interval、range、可空整数数组不再通过驱动行读取，消费者改用显式 SQL 投影；SQLx 绑定与 scalar 原类型回读另验。
+
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_typed_query --locked --config profile.dev.debug=0`。首次编译发现 Vec<String> 缺 QueryDecode，修复后以 REQUIRE_MYSQL=1、REQUIRE_POSTGRES=1 连接临时 MySQL 8.4 和 PostgreSQL 18，7 通过、1 独立追踪夹具忽略（target/tmp/rel-p0-rows-2.log）。覆盖 SQLite 按名和位置读列、缺列及空结果，MySQL 二进制，PostgreSQL 原生及 SQLx 文本数组、空数组、NULL 列和 NULL 元素。三语 check_content.mjs 通过。RETURNING、游标和绑定仍待迁移。
 
 LR-03 迁移影响（f4e499d7c）：TypedQuery::select、select_one 的行从 SQLx DB::Row 改为框架 Row，列读取使用 try_get::<T>(name)?，标量仍在适配器内部解码；不改变事务与游标持有期。

@@ -1,6 +1,6 @@
 # 项目待办
 
-LR-03：select 和 select_one 已统一返回框架行。剩余 SQLx 行接口包括 RETURNING、each、cursor，继续核对特殊类型与参数绑定。
+LR-03：select、select_one、RETURNING、each、cursor 已统一为框架行。SQLx 参数绑定、标量解码与类型化连接仍待迁移。
 
 LR-03：多结果集和写入已统一使用 ResultSet、QueryResult，含 PostgreSQL 双驱动在内的三库回归已通过。
 

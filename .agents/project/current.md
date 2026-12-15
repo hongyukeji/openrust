@@ -1,6 +1,6 @@
 # 当前交接
 
-LR-03：TypedQuery 单行和多行读取已统一为框架 Row，[三库及 PostgreSQL 双驱动数组验收](audits/rel-v01-msrv.md)通过。下批继续处理 RETURNING、each、cursor 及绑定。
+LR-03：TypedQuery 单行、多行、RETURNING、each、cursor 均使用框架 Row，[三库及游标观测验收](audits/rel-v01-msrv.md)通过。下批继续处理 SQLx 参数绑定、标量解码及类型化连接。
 
 LR-03：TypedQuery 写入统一返回 QueryResult，[三库及 PostgreSQL 结果集回归](audits/rel-v01-msrv.md)通过。继续迁移驱动行与绑定接口。
 

@@ -517,6 +517,13 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
                 let missing = "SELECT * FROM missing_cursor_observation_table";
                 let line = line!() + 1;
                 let mut cursor = connection.cursor(missing, &[]);
+                let failure = futures_util::TryStreamExt::try_next(&mut cursor)
+                    .await
+                    .unwrap_err();
+                drop(cursor);
+                assert_eq!(failure.query_error().unwrap().location.line(), line);
+                let mut cursor = connection.cursor(missing, &[]);
+                let line = line!() + 1;
                 let failure = cursor.try_next_with_source().await.unwrap_err();
                 drop(cursor);
                 let details = failure.query_error().unwrap();
@@ -546,9 +553,10 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
                     // 第一次 FETCH 返回 1000 行，第二批才触发除零。
                     let sql = "SELECT 1 / (1001 - n) FROM generate_series(1, 1001) AS t(n)";
                     let mut tx = connection.begin().await?;
-                    let line = line!() + 1;
                     let mut cursor = tx.cursor(sql, &[]);
-                    for _ in 0..1000 {
+                    let line = line!() + 1;
+                    assert!(cursor.try_next_with_source().await?.is_some());
+                    for _ in 1..1000 {
                         assert!(cursor.try_next_with_source().await?.is_some());
                     }
                     let failure = cursor.try_next_with_source().await.unwrap_err();
@@ -593,8 +601,8 @@ async fn ordinary_cursor_observes_first_response_and_resumes_listeners() -> Data
                         1
                     );
                     let mut tx = connection.begin().await?;
-                    let line = line!() + 1;
                     let mut cursor = tx.cursor(overflow, &[]);
+                    let line = line!() + 1;
                     assert!(cursor.try_next_with_source().await?.is_some());
                     let failure = cursor.try_next_with_source().await.unwrap_err();
                     drop(cursor);

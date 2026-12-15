@@ -503,7 +503,7 @@ impl<'a> Query<'a> {
             QueryState::NativePositional(query) => query.cursor_native_positional(),
             QueryState::NativePostgres(query) => query.cursor_native_postgres(),
             state => {
-                dispatch!(state, query => Box::pin(query.cursor().map_ok(Row::from_driver)), error => Box::pin(futures_util::stream::once(async { Err(error) })))
+                dispatch!(state, query => query.cursor(), error => Box::pin(futures_util::stream::once(async { Err(error) })))
             }
         }
     }
@@ -552,7 +552,7 @@ macro_rules! rows {
                     match self.0 {
                         QueryState::NativePositional(query) => Ok(query.select_native_positional(true).await?.into_iter().next()),
                         QueryState::NativePostgres(query) => Ok(query.select_native_postgres(true).await?.into_iter().next()),
-                        state => dispatch!(state, query => Ok(query.$first().await?.map(Row::from_driver)), error => Err(error)),
+                        state => dispatch!(state, query => query.$first().await, error => Err(error)),
                     }
                 }
 
@@ -560,7 +560,7 @@ macro_rules! rows {
                     match self.0 {
                         QueryState::NativePositional(query) => query.select_native_positional(true).await,
                         QueryState::NativePostgres(query) => query.select_native_postgres(true).await,
-                        state => dispatch!(state, query => Ok(query.$all().await?.into_iter().map(Row::from_driver).collect()), error => Err(error)),
+                        state => dispatch!(state, query => query.$all().await, error => Err(error)),
                     }
                 }
 

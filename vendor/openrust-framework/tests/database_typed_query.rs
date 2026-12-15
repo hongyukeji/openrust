@@ -13,7 +13,7 @@ use openrust::{
 };
 use serde_json::{Value, json};
 use sqlx::{
-    MySql, Postgres, Row as _, Sqlite,
+    MySql, Postgres, Sqlite,
     postgres::types::{PgInterval, PgRange},
 };
 
@@ -286,6 +286,52 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
         .await?;
     assert_eq!(inserted.rows_affected(), 1);
     assert_eq!(inserted.last_insert_id()?, Some(1));
+    let rows: Vec<openrust::database::Row> = db
+        .query("INSERT INTO generated_ids VALUES (2),(3) RETURNING id")
+        .insert_returning_all()
+        .await?;
+    assert_eq!(rows.len(), 2);
+    assert!(
+        db.query("UPDATE generated_ids SET id=4 WHERE id=5 RETURNING id")
+            .update_returning()
+            .await?
+            .is_none()
+    );
+    let updated = db
+        .query("UPDATE generated_ids SET id=id+10 RETURNING id")
+        .update_returning_all()
+        .await?;
+    assert_eq!(updated.len(), 3);
+    let deleted = db
+        .query("DELETE FROM generated_ids WHERE id=12 RETURNING id")
+        .delete_returning()
+        .await?
+        .unwrap();
+    assert_eq!(deleted.try_get::<i64>("id")?, 12);
+    assert_eq!(
+        db.query("DELETE FROM generated_ids RETURNING id")
+            .delete_returning_all()
+            .await?
+            .len(),
+        2
+    );
+    assert!(matches!(
+        db.query("INSERT INTO generated_ids VALUES (1) RETURNING id,id")
+            .insert_returning_id()
+            .await,
+        Err(DatabaseError::InvalidScalar)
+    ));
+    let stopped = db
+        .query("SELECT id FROM generated_ids")
+        .each(|_| async { Err(DatabaseError::InvalidScalar) })
+        .await;
+    assert!(matches!(stopped, Err(DatabaseError::InvalidScalar)));
+    assert_eq!(
+        db.query("SELECT id FROM generated_ids")
+            .scalar::<i64>()
+            .await?,
+        Some(1)
+    );
     db.query("CREATE TABLE typed_probe (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
         .statement()
         .await?;
@@ -326,7 +372,7 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
                         Some("secret".into()),
                     );
                     let mut rows = db.query("SELECT id FROM typed_probe").cursor();
-                    assert_eq!(rows.try_next().await?.unwrap().get::<i64, _>(0), 41);
+                    assert_eq!(rows.try_next().await?.unwrap().try_get::<i64>(0usize)?, 41);
                     let error = db.query("SELECT 1").scalar::<i64>().await.unwrap_err();
                     assert!(matches!(
                         error.original(),
@@ -431,7 +477,7 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
         .insert_returning()
         .await?
         .expect("应返回新写入的数据");
-    assert_eq!(returned.get::<Vec<String>, _>("tags"), tags);
+    assert_eq!(returned.try_get::<Vec<String>>("tags")?, tags);
     assert_eq!(
         tx.typed_query::<Postgres>("SELECT tags FROM typed_probe WHERE tags && $1")
             .bind(vec!["two"])
@@ -450,7 +496,7 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
                     let db = db.clone();
                     let expected = &tags;
                     async move {
-                        assert_eq!(&row.get::<Vec<String>, _>("tags"), expected);
+                        assert_eq!(&row.try_get::<Vec<String>>("tags")?, expected);
                         if first {
                             assert_eq!(
                                 db.query("SELECT 42::bigint").scalar::<i64>().await?,
@@ -525,7 +571,7 @@ async fn postgres_sqlx_bindings_preserve_specialized_types_through_cache_and_cur
         .await?;
     let row = transaction
         .typed_query::<Postgres>(
-            "INSERT INTO binding_probe VALUES ($1, $2, $3) RETURNING span, bounds, numbers",
+            "INSERT INTO binding_probe VALUES ($1, $2, $3) RETURNING span = $1 AS same_span, bounds::text AS bounds, to_jsonb(numbers) AS numbers",
         )
         .bind(interval)
         .bind(range)
@@ -533,21 +579,39 @@ async fn postgres_sqlx_bindings_preserve_specialized_types_through_cache_and_cur
         .insert_returning()
         .await?
         .unwrap();
-    assert_eq!(row.try_get::<PgInterval, _>("span").unwrap(), interval);
-    assert_eq!(row.try_get::<PgRange<i32>, _>("bounds").unwrap(), range);
+    assert!(row.try_get::<bool>("same_span")?);
+    assert_eq!(row.try_get::<String>("bounds")?, "[4,9)");
+    assert_eq!(row.try_get::<Value>("numbers")?, json!(numbers));
     assert_eq!(
-        row.try_get::<Vec<Option<i32>>, _>("numbers").unwrap(),
-        numbers
+        transaction
+            .typed_query::<Postgres>("SELECT span FROM binding_probe")
+            .scalar::<PgInterval>()
+            .await?,
+        Some(interval)
+    );
+    assert_eq!(
+        transaction
+            .typed_query::<Postgres>("SELECT bounds FROM binding_probe")
+            .scalar::<PgRange<i32>>()
+            .await?,
+        Some(range)
+    );
+    assert_eq!(
+        transaction
+            .typed_query::<Postgres>("SELECT numbers FROM binding_probe")
+            .scalar::<Vec<Option<i32>>>()
+            .await?,
+        Some(numbers.clone())
     );
     let mut cursor = transaction
         .typed_query::<Postgres>(
-            "SELECT bounds FROM binding_probe WHERE span = $1 AND numbers = $2",
+            "SELECT bounds::text AS bounds FROM binding_probe WHERE span = $1 AND numbers = $2",
         )
         .bind(interval)
         .bind(numbers.as_slice())
         .cursor();
     let row = cursor.try_next().await?.unwrap();
-    assert_eq!(row.try_get::<PgRange<i32>, _>("bounds").unwrap(), range);
+    assert_eq!(row.try_get::<String>("bounds")?, "[4,9)");
     assert!(cursor.try_next().await?.is_none());
     drop(cursor);
     transaction.commit().await

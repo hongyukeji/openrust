@@ -9,8 +9,7 @@ use std::{
 use futures_util::TryStreamExt as _;
 use sqlx::{
     Arguments, Column as _, ColumnIndex, Database, Decode, Either, Encode, Execute as _, Executor,
-    IntoArguments, Row, SqlSafeStr, SqlStr, Statement as _, Type, ValueRef as _,
-    database::HasStatementCache,
+    IntoArguments, Row, SqlSafeStr, SqlStr, Statement as _, Type, database::HasStatementCache,
 };
 
 use crate::foundation::observability::{self, Execution, Outcome};
@@ -443,37 +442,37 @@ where
         .await
     }
 
-    pub async fn insert_returning(self) -> DatabaseResult<Option<DB::Row>> {
+    pub async fn insert_returning(self) -> DatabaseResult<Option<super::Row>> {
         self.returning(true, 1)
             .await
             .map(|rows| rows.into_iter().next())
     }
 
-    pub async fn insert_returning_all(self) -> DatabaseResult<Vec<DB::Row>> {
+    pub async fn insert_returning_all(self) -> DatabaseResult<Vec<super::Row>> {
         self.returning(true, usize::MAX).await
     }
 
-    pub async fn update_returning(self) -> DatabaseResult<Option<DB::Row>> {
+    pub async fn update_returning(self) -> DatabaseResult<Option<super::Row>> {
         self.returning(false, 1)
             .await
             .map(|rows| rows.into_iter().next())
     }
 
-    pub async fn update_returning_all(self) -> DatabaseResult<Vec<DB::Row>> {
+    pub async fn update_returning_all(self) -> DatabaseResult<Vec<super::Row>> {
         self.returning(false, usize::MAX).await
     }
 
-    pub async fn delete_returning(self) -> DatabaseResult<Option<DB::Row>> {
+    pub async fn delete_returning(self) -> DatabaseResult<Option<super::Row>> {
         self.returning(false, 1)
             .await
             .map(|rows| rows.into_iter().next())
     }
 
-    pub async fn delete_returning_all(self) -> DatabaseResult<Vec<DB::Row>> {
+    pub async fn delete_returning_all(self) -> DatabaseResult<Vec<super::Row>> {
         self.returning(false, usize::MAX).await
     }
 
-    async fn returning(self, insert: bool, limit: usize) -> DatabaseResult<Vec<DB::Row>> {
+    async fn returning(self, insert: bool, limit: usize) -> DatabaseResult<Vec<super::Row>> {
         let access = if insert {
             Access::Write
         } else {
@@ -487,7 +486,7 @@ where
                 while let Some(item) = stream.try_next().await? {
                     match item {
                         Either::Left(result) => modified |= DB::rows_affected(&result) > 0,
-                        Either::Right(row) if rows.len() < limit => rows.push(row),
+                        Either::Right(row) if rows.len() < limit => rows.push(DB::wrap_row(row)),
                         Either::Right(_) => {}
                     }
                 }
@@ -500,37 +499,20 @@ where
 
     pub async fn insert_returning_id(self) -> DatabaseResult<Option<i64>>
     where
-        i64: for<'row> Decode<'row, DB> + Type<DB>,
-        i32: for<'row> Decode<'row, DB> + Type<DB>,
-        i16: for<'row> Decode<'row, DB> + Type<DB>,
-        usize: ColumnIndex<DB::Row>,
         DB::QueryResult: Into<template::QueryResult>,
     {
         if DB::INSERT_ID_FROM_RESULT {
             return self.insert().await?.last_insert_id();
         }
-        let Some(row) = self.insert_returning().await? else {
-            return Ok(None);
-        };
-        if row.len() != 1 {
-            return Err(DatabaseError::InvalidScalar);
-        }
-        let raw = row
-            .try_get_raw(0usize)
-            .map_err(DatabaseError::driver("decode typed insert ID"))?;
-        if raw.is_null() {
-            return Err(DatabaseError::InvalidScalar);
-        }
-        let ty = row.columns()[0].type_info();
-        let id = if <i64 as Type<DB>>::compatible(ty) {
-            row.try_get::<i64, _>(0usize)
-        } else if <i32 as Type<DB>>::compatible(ty) {
-            row.try_get::<i32, _>(0usize).map(i64::from)
-        } else {
-            row.try_get::<i16, _>(0usize).map(i64::from)
-        };
-        id.map(Some)
-            .map_err(DatabaseError::driver("decode typed insert ID"))
+        self.insert_returning()
+            .await?
+            .map(|row| {
+                if row.len() != 1 {
+                    return Err(DatabaseError::InvalidScalar);
+                }
+                row.try_get(0usize)
+            })
+            .transpose()
     }
 
     pub async fn update(self) -> DatabaseResult<u64> {
@@ -544,7 +526,7 @@ where
     /// 逐行执行回调，遇到数据库或回调错误时结束读取。
     pub async fn each<F, Fut>(self, mut callback: F) -> DatabaseResult<()>
     where
-        F: FnMut(DB::Row) -> Fut,
+        F: FnMut(super::Row) -> Fut,
         Fut: Future<Output = DatabaseResult<()>>,
     {
         let mut cursor = self.cursor();
@@ -554,8 +536,8 @@ where
         Ok(())
     }
 
-    /// 按需读取原生驱动行。PostgreSQL 事务优先使用服务端游标。
-    pub fn cursor(self) -> DatabaseCursor<'a, DB::Row> {
+    /// 按需读取框架行。PostgreSQL 事务优先使用服务端游标。
+    pub fn cursor(self) -> DatabaseCursor<'a, super::Row> {
         let connection = self.source.connection().clone();
         let sql = self.sql.clone();
         let start = move || {
@@ -569,7 +551,7 @@ where
             )
         };
         let caller = self.caller;
-        let stream = self.cursor_rows();
+        let stream = self.cursor_rows().map_ok(DB::wrap_row);
         Box::pin(stream_in_query_scope(stream_with_query_caller(
             caller,
             observability::sql_stream(start, stream),
