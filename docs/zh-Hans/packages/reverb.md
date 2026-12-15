@@ -1,5 +1,7 @@
 # Reverb
 
+请通过应用可执行文件运行 `reverb:start`。捕获输出的 Artisan 调用会返回退出码 1，不启动服务。
+
 ## 安装
 
 在应用 `Cargo.toml` 的 `[features].default` 列表中加入 `reverb`，保留已有功能。该功能注册 Reverb Provider、`reverb` 广播驱动和 Artisan 命令。源码命令使用 `./artisan`。

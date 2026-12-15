@@ -1,5 +1,7 @@
 # 06-04 Worker、失败任务与队列中间件
 
+LR-05：对照 7837d40d8 crates/reverb/src/reverb/commands.rs，reverb:start 使用长运行定义，捕获输出时在读取配置和绑定端口前返回 1。新增 TestApp 消费者，未运行。前批 62c9944e8 已推送 master。
+
 LR-04 对照 7837d40d8 redis.rs 具名共享与替换语义：本仓 extend 回调移至注册表锁外，按初始化身份发布，检测同管理器内的同步等待环。alignment_services.rs 补嵌套依赖、成环后恢复、回调内替换配置用例，尚未运行。
 
 LR-04 对照 7837d40d8 crates/redis/src/redis/connection.rs:65：单条类型化连接不经骨架名称映射，避免空 URL 静默连接本机。alignment_services.rs 增补独立名称和错误定义用例，未运行。

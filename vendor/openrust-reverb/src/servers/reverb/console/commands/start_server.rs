@@ -22,9 +22,13 @@ impl Command for StartServer {
         &'a self,
         app: &'a Application,
         input: &'a Input,
-        _: &'a mut Output,
+        output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
+            if !output.streams_to_terminal() {
+                output.error("请通过应用可执行文件运行 reverb:start，不能在捕获输出时启动服务。");
+                return Ok(1);
+            }
             let config = app.config().map_err(console_error)?;
             let mut runtime = ReverbRuntime::from_config(config.as_ref()).map_err(console_error)?;
             if let Some(host) = input.matches().get_one::<String>("host") {

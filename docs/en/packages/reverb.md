@@ -1,5 +1,7 @@
 # Reverb
 
+Run `reverb:start` through the application binary. Captured Artisan calls return exit code 1 without starting the server.
+
 ## Installation
 
 Add `reverb` to the application’s `[features].default` list in `Cargo.toml`, preserving existing features. The feature registers the Reverb service provider, the `reverb` broadcast driver, and the Artisan commands. Use `./artisan` to run source commands.

@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-05：验证 Reverb commands 捕获退出码、应用二进制独立启动与关停。
+
 - [ ] LR-04：运行 wakeups_respect_rescheduling_and_cancellation，验证 Worker 租约竞争及通知期间取消和改期后的队列计数。
 
 - [ ] LR-04：运行 malformed_advance_is_not_retried，验证 Worker 损坏载荷失败表、重试次数与调度错误链。

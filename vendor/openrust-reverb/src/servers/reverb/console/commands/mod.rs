@@ -33,7 +33,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                     .action(clap::ArgAction::SetTrue)
                     .help("Display protocol diagnostics in the terminal"),
             ),
-    ))))?;
+    ).long_running())))?;
     Artisan::add(Box::new(RestartServer(CommandDefinition::new(
         clap::Command::new("reverb:restart").about("Restart the Reverb server"),
     ))))
