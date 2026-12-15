@@ -1,5 +1,7 @@
 # 当前交接
 
+8c1ab194a 已推送。Windows x64 Rust 1.99 的 SQLite、PostgreSQL、MySQL、Redis 四轮 Worker 在途任务关停与超时恢复通过，见 [实测](audits/rel-v01-msrv.md)。继续 SQLx 服务端池迁移及跨平台复验。
+
 2395e2d33 已推送。Windows x64 Rust 1.99 空 feature 独立源码安装到 HTTP 启动通过，同一二进制另验暂停 Worker 跨进程重启和数据库缓存清理。见 [实测](audits/rel-v01-msrv.md)，继续在途任务恢复及服务端驱动清理。
 
 LR-03：dd3629a18 已推送。Artisan 初始化已改用应用配置和框架写连接，三库预检 23 项通过；继续独立安装及连接池迁移，见 [实测](audits/rel-v01-msrv.md)。
