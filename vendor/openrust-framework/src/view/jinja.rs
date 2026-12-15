@@ -5,7 +5,7 @@ use std::{
 
 use minijinja::{
     AutoEscape, Environment, Error, ErrorKind, State, UndefinedBehavior, Value,
-    value::{Kwargs, Object, Rest, ValueKind},
+    value::{Enumerator, Kwargs, Object, ObjectRepr, Rest, ValueKind},
 };
 
 use crate::{
@@ -196,8 +196,10 @@ fn render(template: &Template<'_>, environment: &Environment<'static>) -> crate:
             data.insert(key, Value::from_serialize(value));
         }
     }
-    data.entry("errors").or_insert_with(|| Value::from_serialize(serde_json::json!({})));
-    data.entry("form_errors").or_insert_with(|| Value::from_serialize(serde_json::json!({})));
+    for (key, forms) in [("errors", false), ("form_errors", true)] {
+        let value = data.entry(key).or_insert_with(|| Value::from_serialize(serde_json::json!({})));
+        *value = ValidationMap::wrap(value.clone(), forms);
+    }
     data.extend(
         layers
             .markup
@@ -425,6 +427,52 @@ fn escape(value: &Value) -> Value {
 }
 
 #[expect(clippy::needless_pass_by_value, reason = "MiniJinja 按值传递模板参数")]
+// 缺少表单或字段时提供可遍历的空值，不向实际错误集合添加占位键。
+#[derive(Debug)]
+struct ValidationMap {
+    entries: Value,
+    forms: bool,
+}
+
+impl ValidationMap {
+    fn wrap(entries: Value, forms: bool) -> Value {
+        if entries.kind() == ValueKind::Map {
+            Value::from_object(Self { entries, forms })
+        } else {
+            entries
+        }
+    }
+}
+
+impl Object for ValidationMap {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Map
+    }
+
+    fn is_true(self: &Arc<Self>) -> bool {
+        self.entries.is_true()
+    }
+
+    fn enumerator_len(self: &Arc<Self>) -> Option<usize> {
+        self.entries.len()
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        Enumerator::Values(self.entries.try_iter().into_iter().flatten().collect())
+    }
+
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        key.as_str()?;
+        let item = self.entries.get_item(key).ok()?;
+        Some(match (self.forms, item.is_undefined()) {
+            (true, true) => Self::wrap(Value::from_serialize(serde_json::json!({})), false),
+            (true, false) => Self::wrap(item, false),
+            (false, true) => Value::from(Vec::<Value>::new()),
+            (false, false) => item,
+        })
+    }
+}
+
 fn field_error(state: &State<'_, '_>, field: &str, options: Kwargs) -> Result<Value, Error> {
     let form: Option<&str> = options.get("form")?;
     options.assert_all_used()?;

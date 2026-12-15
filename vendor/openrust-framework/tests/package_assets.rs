@@ -347,6 +347,7 @@ async fn minijinja_helpers_use_the_http_and_mail_template_contexts() {
                     })
                     .routes(|router: &mut Router| {
                         router.get("/jinja-no-session", || view("form", ()))?;
+                        router.get("/jinja-errors", || view("errors-empty", ()))?;
                         router.get("/jinja-block", || view("blocks", ()).fragment("summary"))?;
                         router.get("/jinja-mail-text", || async {
                             ContextMail::Plain.to_response().await
@@ -371,8 +372,12 @@ async fn minijinja_helpers_use_the_http_and_mail_template_contexts() {
     fs::write(root.join("public/hot"), "http://localhost:5173").unwrap();
     for (name, source) in [
         (
+            "errors-empty.html",
+            r#"{% for message in form_errors.login.email %}unexpected{% endfor %}{% if errors or form_errors.login %}unexpected{% endif %}{{ errors.email|length }}:{{ form_errors|length }}"#,
+        ),
+        (
             "form.html",
-            r#"{{ csrf_field() }}{{ csrf_token() }}|{{ session("notice") }}|{{ old("name") }}|{{ old("profile.town") }}|{{ old("items.0.code") }}|{{ old("missing", "fallback") }}|{{ error("email") }}|{{ error("name", form="login") }}|{{ banner }}"#,
+            r#"{{ csrf_field() }}{{ csrf_token() }}|{{ session("notice") }}|{{ old("name") }}|{{ old("profile.town") }}|{{ old("items.0.code") }}|{{ old("missing", "fallback") }}|{{ error("email") }}|{{ error("name", form="login") }}|{{ banner }}|{{ form_errors.login.missing|length }}:{{ form_errors.login|length }}:{% for field in errors %}{{ field }}{% endfor %}"#,
         ),
         (
             "blocks.html",
@@ -404,8 +409,13 @@ async fn minijinja_helpers_use_the_http_and_mail_template_contexts() {
     assert!(field.contains(&format!("name=\"_token\" value=\"{token}\"")));
     assert_eq!(
         messages,
-        "&lt;session&gt;|explicit name|flash|nested|fallback|&lt;invalid email&gt;|login error|<b>trusted</b>"
+        "&lt;session&gt;|explicit name|flash|nested|fallback|&lt;invalid email&gt;|login error|<b>trusted</b>|0:1:email"
     );
+    app.get("/jinja-errors")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("0:0");
     app.get("/jinja-no-session")
         .await
         .unwrap()

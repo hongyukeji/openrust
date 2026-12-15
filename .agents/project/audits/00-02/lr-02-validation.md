@@ -1,5 +1,7 @@
 # LR-02 类型化验证
 
+对照 7837d40d8 view/jinja.rs 的 ErrorBag、FormErrors：缺失表单或字段可直接遍历，空值不进入实际键集合。package_assets 已补无会话与具名表单用例，未运行。前批 e6960951a 已推送 master。
+
 对照 7837d40d8 errors/input.rs 的 scrub_input：本地 Request::flash、flash_only、flash_except 扩展入口统一遵循密码与 dont_flash 排除规则，显式选择不再绕过排除。native_errors_registration 待运行。前批 e66c4aab9 已推送 master。
 
 对照 7837d40d8 http/input.rs 的 get、session/mod.rs 的 old 与 view/jinja.rs：类型化 Session 和 MiniJinja 的 old 按点分段。扁平带点键需迁为嵌套对象，传统 Store::get_old_input 不变。package_assets 待运行。前批 c003e8407 已推送 master。
