@@ -1,5 +1,7 @@
 # LR-02 路由公开契约
 
+对照 7837d40d8 的 FromRequestParts 与 OptionalFromRequestParts 实现：RequestId 与框架抽取共用标头回退逻辑；Inertia 优先使用框架句柄，独立路由委托协议层。实际 HTTP 及 inertia 开关组合尚未验收，Session 按值提取未闭合。
+
 2026-12-15：b6dc64bc0 包含按值中间件取消转发、Inject/Section 请求级 Axum 提取，46d45744d 为三语文档；均已推送 origin/master。git diff --cached --check 通过，尚未编译、运行 HTTP 或 Artisan，不能据此关闭专项。
 
 后续实现：移除宏专用 OwnedNext，按值宏与 make:middleware 直接实现公开 trait。Next 通过一次性通道在原任务内交还请求和接收响应，借用栈保留响应后处理。待实际编译及 HTTP、Artisan、扩展组合验收。

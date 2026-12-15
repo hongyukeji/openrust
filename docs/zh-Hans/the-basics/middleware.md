@@ -18,6 +18,8 @@
 
 ## 以异步函数编写中间件 {#function-middleware}
 
+按值中间件可在 `Request` 前提取 `openrust::http::RequestId`。提取器优先使用应用已设置的标识，其次读取请求头，缺失或无效时生成新标识。启用 `inertia` 后，用 `openrust::inertia::Inertia` 要求请求带有 Inertia 状态，或用 `Option<Inertia>` 允许状态缺失。
+
 按值传入 `Request` 时，`#[middleware]` 生成与函数同名的类型。注册 `pass_through` 时不加括号。`Next` 后的配置参数成为元组字段。`Request` 前的参数使用 Axum 的 `FromRequestParts<()>` 提取，失败时直接返回拒绝响应，不调用下游。返回值可用 `Response` 或 `openrust::Result<Response>`。
 
 ```rust

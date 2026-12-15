@@ -18,6 +18,8 @@ An existing source file is kept unless you pass `--force`. To customize the temp
 
 ## Write middleware as an async function {#function-middleware}
 
+An owned middleware function can extract `openrust::http::RequestId` before `Request`. It uses the ID installed by the application, falling back to the request header or a generated ID. With the `inertia` feature, use `openrust::inertia::Inertia` to require the request’s Inertia state, or `Option<Inertia>` to accept requests without it.
+
 With an owned `Request`, `#[middleware]` declares a type named after the function. Register `pass_through` without parentheses. Parameters after `Next` become tuple fields. Parameters before `Request` use Axum’s `FromRequestParts<()>`; a rejection returns its response without calling the next layer. Return `Response` or `openrust::Result<Response>`.
 
 ```rust

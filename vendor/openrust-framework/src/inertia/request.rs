@@ -6,6 +6,41 @@ use super::{Config, IntoProp, IntoProps, Page, ProtocolInertia, ValidationErrors
 #[derive(Clone, Debug)]
 pub struct Inertia(pub(super) ProtocolInertia);
 
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Inertia {
+    type Rejection = ::inertia::axum::MissingInertiaLayer;
+
+    async fn from_request_parts(
+        parts: &mut crate::http::RequestParts,
+        state: &S,
+    ) -> Result<Self, Self::Rejection> {
+        if let Some(current) = parts.extensions.get::<Self>() {
+            return Ok(current.clone());
+        }
+        // 独立 Axum 路由由协议层直接安装句柄。
+        <ProtocolInertia as axum::extract::FromRequestParts<S>>::from_request_parts(parts, state)
+            .await
+            .map(Self)
+    }
+}
+
+impl<S: Send + Sync> axum::extract::OptionalFromRequestParts<S> for Inertia {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(
+        parts: &mut crate::http::RequestParts,
+        state: &S,
+    ) -> Result<Option<Self>, Self::Rejection> {
+        if let Some(current) = parts.extensions.get::<Self>() {
+            return Ok(Some(current.clone()));
+        }
+        <ProtocolInertia as axum::extract::OptionalFromRequestParts<S>>::from_request_parts(
+            parts, state,
+        )
+        .await
+        .map(|current| current.map(Self))
+    }
+}
+
 impl Inertia {
     pub(crate) fn current() -> Result<Self, HttpError> {
         super::current().map(Self)

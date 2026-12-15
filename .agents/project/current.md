@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-02：按值中间件新增 RequestId、Inertia 和 Option<Inertia> 的 Axum 部件提取；Session 仍需处理独占请求借用与共享会话句柄。未编译验收。
+
 2026-12-15：用户要求全部在途代码提交推送，后续每批完成后及时提交推送。master 的代码快照 b6dc64bc0、三语文档 46d45744d 已推送 origin/master。git diff --cached --check 通过，按用户安排推迟编译与行为验收，以下历史未提交状态以此为准。
 
 LR-02：公开 http::Middleware/Next 按值实现，宏与 make:middleware 共用同一契约。借用入口已迁移到 BorrowedNext。未编译、未验收。

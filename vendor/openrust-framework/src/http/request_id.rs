@@ -56,10 +56,24 @@ impl fmt::Display for RequestId {
 
 impl FromRequestParts for RequestId {
     async fn from_request_parts(parts: &mut RequestParts) -> Result<Self, HttpError> {
-        Ok(parts
+        Ok(Self::from_parts(parts))
+    }
+}
+
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for RequestId {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut RequestParts, _: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self::from_parts(parts))
+    }
+}
+
+impl RequestId {
+    fn from_parts(parts: &RequestParts) -> Self {
+        parts
             .extensions
             .get::<Self>()
             .cloned()
-            .unwrap_or_else(|| Self::of(&parts.headers)))
+            .unwrap_or_else(|| Self::of(&parts.headers))
     }
 }
