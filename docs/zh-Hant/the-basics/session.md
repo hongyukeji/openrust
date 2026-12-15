@@ -60,6 +60,8 @@ fn remember(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 
 ## 型別化工作階段參數 {#typed-session-argument}
 
+行程內請求可將 `openrust::session::SessionSeed(values)` 插入請求擴充。`openrust::session::StartSession` 載入工作階段後取出這個 JSON 對應表，寫入的值會與一般工作階段資料一同儲存。請勿使用不可信的請求標頭或表單欄位建立此對應表。
+
 在啟動工作階段的路由（例如 `web` 群組）中，將 `openrust::session::Session` 宣告為處理器參數。處理器、複製的工作階段控制代碼和 `openrust::support::facades::Session` 門面會存取同一份工作階段。缺少工作階段中介軟體時，請求會在執行處理器之前回傳 500。靜態呼叫時從 `support::facades` 匯入門面。
 
 ```rust

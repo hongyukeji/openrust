@@ -38,6 +38,7 @@ use std::{future::Future, pin::Pin};
 mod drivers;
 pub use crate::contracts::session::Write;
 pub use crate::foundation::http::middleware::PreventRequestForgery;
+pub use middleware::StartSession;
 pub use drivers::{Drivers, Identity, SessionStore};
 pub use array_session_handler::{ArraySessionHandler, MemoryStore};
 pub(crate) use blocking::{RouteBlock, SessionLock};
@@ -118,6 +119,10 @@ impl std::error::Error for SessionError {}
 
 /// A typed attribute stored in a session.
 pub type Value = serde_json::Value;
+
+/// 由可信的进程内请求扩展提供，在启动会话后写入一次。
+#[derive(Debug, Clone)]
+pub struct SessionSeed(pub serde_json::Map<String, Value>);
 
 impl From<SessionError> for crate::http::HttpError {
     fn from(source: SessionError) -> Self {

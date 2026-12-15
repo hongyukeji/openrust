@@ -50,7 +50,6 @@ pub use database_migrations::DatabaseMigrationsOptions;
 pub use database_truncation::{DatabaseTruncationOptions, DatabaseTruncationTables};
 pub use facade_spy::{FacadeSpy, ReceivedCalls};
 pub use json::AssertableJson;
-pub(crate) use request::TestSessionSeed;
 pub use request::{MakesHttpRequests, TestRequest};
 pub use response::{ContentValues, TestResponse};
 pub use response_metadata::{ResponseOffset, ViewExpectation};

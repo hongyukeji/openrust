@@ -3,12 +3,12 @@ use crate::{
         container::Container as _, http::Middleware, routing::UrlGenerator as _, session::Session,
     },
     http::{HttpError, HttpFuture, Method, BorrowedNext, Request, Response, ResponseFlash},
-    session::{SessionError, SessionManager, session_manager::RequestSession},
+    session::{SessionError, SessionManager, SessionSeed, session_manager::RequestSession},
     support::facades::{Auth, Url, current_container},
-    testing::TestSessionSeed,
 };
 
-/// Loads the request session and persists it on the response path.
+/// 请求进入时加载会话，返回响应时持久化会话。
+#[derive(Debug, Clone, Copy, Default)]
 pub struct StartSession;
 
 impl Middleware for StartSession {
@@ -59,7 +59,7 @@ async fn handle_session(
     }: RequestSession,
 ) -> Result<Response, HttpError> {
     session.start_request(resume).await?;
-    if let Some(TestSessionSeed(values)) = request.extensions_mut().remove::<TestSessionSeed>() {
+    if let Some(SessionSeed(values)) = request.extensions_mut().remove::<SessionSeed>() {
         for (key, value) in values {
             session.put(&key, value)?;
         }

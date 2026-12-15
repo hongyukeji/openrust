@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-02：运行 router_groups 的 session_seed_is_read_only_from_request_extensions 及 TestRequest 会话回归。
+
 - [ ] LR-02：运行 router_groups 的 forgery_builder_limits_same_site_and_exceptions_to_its_group，核对来源、例外累加及 Cookie 行为。
 
 - [ ] LR-05：运行 incomplete_metrics_are_not_returned_as_cluster_totals，验证 Redis 多节点缺失回复、超时和带 info 发布后的状态。

@@ -23,6 +23,7 @@ use crate::{
         Body,
         client::{Attachment, Form},
     },
+    session::SessionSeed,
     support::utc_now_for,
 };
 
@@ -74,9 +75,6 @@ impl MakesHttpRequests for Application {
         TestRequest::new(self.share(), method, uri.as_ref())
     }
 }
-
-#[derive(Clone)]
-pub(crate) struct TestSessionSeed(pub(crate) Map<String, Value>);
 
 /// 可配置的测试请求，等待时启动应用并捕获响应。
 #[must_use = "测试请求需等待执行"]
@@ -403,7 +401,7 @@ impl TestRequest {
             .insert(ConnectInfo(SocketAddr::new(self.ip, 0)));
         request.extensions_mut().extend(self.extensions.clone());
         if let Some(values) = self.session.take() {
-            request.extensions_mut().insert(TestSessionSeed(values));
+            request.extensions_mut().insert(SessionSeed(values));
         }
         self.cookies.apply(
             &mut request,

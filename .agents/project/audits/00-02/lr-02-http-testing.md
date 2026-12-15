@@ -1,5 +1,7 @@
 # LR-02 HTTP 测试应用与响应
 
+LR-02：对照 7837d40d8 session/mod.rs 和 session/middleware.rs，公开 session::StartSession 和 SessionSeed，原私有 TestSessionSeed 已替换。测试请求写入同一扩展，StartSession 在加载会话后取出并逐键写入。router_groups 请求头负例及扩展正例待运行。前批 3aa2b75c9 已推送 master。
+
 LR-02：对照 7837d40d8 session/forgery.rs，公开 session::PreventRequestForgery，except 改为消费自身，allow_same_site 改为无参数，use_origin_only 改为 origin_only。应用配置 prevent_request_forgery 三参数入口保持不变。前批 8e711ad9c 已推送 master。
 
 对照 7837d40d8 src/testing/request.rs 的 multipart 和 escape_name，使用带引号的 UTF-8 name，避免 name*。本地保留拒绝控制字符规则并扩展至文本字段。testing_request_attachments 待运行。前批 ed930ad9c 已推送 master。

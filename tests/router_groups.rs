@@ -192,6 +192,46 @@ async fn forgery_builder_limits_same_site_and_exceptions_to_its_group() {
     }
 }
 
+#[tokio::test]
+async fn session_seed_is_read_only_from_request_extensions() {
+    use openrust::session::SessionSeed;
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"env": "testing", "key": "a".repeat(32)})),
+                    ("session".into(), json!({"driver": "array"})),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|router| {
+                router.get("/seed", || "ok")?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+
+    for seeded in [true, false] {
+        let mut request = axum::http::Request::get("/seed")
+            .header("x-session-seed", r#"{"cart":{"count":99}}"#)
+            .body(Body::empty())
+            .unwrap();
+        if seeded {
+            request.extensions_mut().insert(SessionSeed(
+                [("cart".into(), json!({"count": 2}))].into_iter().collect(),
+            ));
+        }
+        let response = app.call(request).await.unwrap();
+        response.assert_ok();
+        if seeded {
+            response.assert_session_has("cart.count", 2);
+        } else {
+            response.assert_session_missing("cart");
+        }
+    }
+}
+
 fn csrf_routes(router: &mut Router) -> Result<(), RoutingError> {
     use openrust::foundation::http::middleware::PreventRequestForgery;
 

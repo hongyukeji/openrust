@@ -13,7 +13,7 @@ use crate::{
         IntoMiddleware, MiddlewareEntry,
         middleware::{MiddlewareRegistry, SubstituteBindings},
     },
-    session::middleware::StartSession,
+    session::StartSession,
     view::middleware::ShareErrorsFromSession,
 };
 

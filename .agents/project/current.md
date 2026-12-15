@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-02：StartSession 与 TestRequest 共用 session::SessionSeed；已增加请求扩展和普通请求头对照用例，待集中验收。
+
 LR-02：已补 session::PreventRequestForgery 链式配置，保留应用三参数入口。router_groups 新增分组来源及例外路径用例，未编译验收。
 
 LR-05：Redis 统计回复不完整时返回 503，不再返回部分汇总。未编译验收。
