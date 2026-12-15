@@ -404,6 +404,8 @@ An API client receives 422 and field errors. A browser with a session returns to
 
 To collect errors before returning, create an `InvalidInput` from `openrust::validation`, call `add(field, message)` for each problem, then return `Err(errors.into())` when it contains messages. For a specific destination, return `Redirect::to("/cart").with_errors(errors)`. Use `errors.for_form("booking")` to choose an explicit bag for either path.
 
+Automatic HTML redirects for `Valid<T>` failures and `InvalidInput` also flash only the current form's errors.
+
 Chain `with_errors` on the same redirect to keep errors for several forms. A later call for the same form replaces its messages. Errors from a previous request are not flashed again.
 
 When a redirect needs `_form`, it reads the input before flashing any values. A timeout (408) or oversized body (413) stops the redirect without flashing partial data. If every error bag uses `for_form`, the redirect skips this read. Different bags coexist; the last set of messages for the same bag wins.

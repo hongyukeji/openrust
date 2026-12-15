@@ -43,7 +43,7 @@ pub(super) async fn response(
         .and_then(Value::as_str)
         .or_else(|| exception.selected_error_bag())
         .or_else(|| {
-            if exception.resolve_submitted_form() {
+            if exception.is_typed_input() {
                 submitted_form(&input)
             } else {
                 None
@@ -59,7 +59,13 @@ pub(super) async fn response(
     );
     let session = request.session_mut().ok()?;
     session.flash_input(input).ok()?;
-    session.flash_errors(&bag, exception.errors()).ok()?;
+    if exception.is_typed_input() {
+        session
+            .flash("errors", serde_json::json!({ (bag): exception.errors() }))
+            .ok()?;
+    } else {
+        session.flash_errors(&bag, exception.errors()).ok()?;
+    }
     Some(Response::empty(StatusCode::FOUND).header(LOCATION, target))
 }
 

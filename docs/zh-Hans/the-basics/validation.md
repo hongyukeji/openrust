@@ -404,6 +404,8 @@ API 客户端收到 422 和字段错误。使用会话的浏览器会回到表�
 
 需要先汇总多条错误时，从 `openrust::validation` 引入 `InvalidInput`，对每个问题调用 `add(field, message)`。有错误时用 `Err(errors.into())` 返回。要跳转到指定位置，可返回 `Redirect::to("/cart").with_errors(errors)`。两种方式都可以用 `errors.for_form("booking")` 指定错误袋。
 
+`Valid<T>` 验证失败和 `InvalidInput` 触发的 HTML 自动重定向也只会暂存当前表单的错误。
+
 在同一个重定向上连续调用 `with_errors` 可以保留多个表单的错误。同名表单以后一次的消息为准。上一请求的错误不会再次写入闪存。
 
 重定向需要 `_form` 时，会在写入任何闪存数据前读取输入。正文超时（408）或超限（413）会中止重定向，不会留下部分闪存数据。所有错误袋都通过 `for_form` 指定时，跳过这次读取。不同错误袋可以共存，同一错误袋以最后一次写入为准。

@@ -176,7 +176,7 @@ impl Request {
             data.normalize_aliases::<T>();
             let errors = decode_errors(self, data, rules, &form, failures).await?;
             if !errors.is_empty() {
-                let error = ValidationException::new(errors).for_form(form);
+                let error = ValidationException::new(errors).with_input_form(Some(form.into_owned()));
                 return Err(HttpError::Validation(Box::new(error)));
             }
             return Err(Precognition::success().throw_response());
@@ -246,7 +246,7 @@ impl Request {
                     partial.overlay_projection(&mut data, &failures);
                 }
                 let errors = decode_errors(self, data, declared, &form, failures).await?;
-                let error = ValidationException::new(errors).for_form(form);
+                let error = ValidationException::new(errors).with_input_form(Some(form.into_owned()));
                 Err(HttpError::Validation(Box::new(error)))
             }
         }
@@ -292,7 +292,7 @@ async fn run_validator(
     let validation: ValidationFuture<'_, _> = Box::pin(validator.validate_request(request));
     validation.await.map_err(|mut error| {
         if let ValidationError::Invalid(exception) = &mut error {
-            exception.error_bag(form);
+            exception.set_input_form(Some(form.to_owned()));
         }
         HttpError::from(error)
     })?;

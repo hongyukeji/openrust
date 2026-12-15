@@ -8,7 +8,7 @@ pub struct ValidationException {
     errors: MessageBag,
     message: String,
     error_bag: Option<String>,
-    resolve_submitted_form: bool,
+    typed_input: bool,
     redirect_target: Option<String>,
     redirect: bool,
     status: crate::http::StatusCode,
@@ -28,7 +28,7 @@ impl ValidationException {
             errors,
             message,
             error_bag: None,
-            resolve_submitted_form: false,
+            typed_input: false,
             redirect_target: None,
             redirect: true,
             status: crate::http::StatusCode::UNPROCESSABLE_ENTITY,
@@ -85,13 +85,17 @@ impl ValidationException {
     }
 
     pub(super) fn with_input_form(mut self, form: Option<String>) -> Self {
-        self.error_bag = form;
-        self.resolve_submitted_form = true;
+        self.set_input_form(form);
         self
     }
 
-    pub(crate) fn resolve_submitted_form(&self) -> bool {
-        self.resolve_submitted_form
+    pub(super) fn set_input_form(&mut self, form: Option<String>) {
+        self.error_bag = form;
+        self.typed_input = true;
+    }
+
+    pub(crate) fn is_typed_input(&self) -> bool {
+        self.typed_input
     }
 
     pub(crate) fn redirect_target(&self) -> Option<&str> {

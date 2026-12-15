@@ -207,7 +207,22 @@ async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
             Some("Select a venue."),
         ),
     ] {
-        let response = send(address, "POST", path, body, "Accept: text/html\r\n", 302).await;
+        let seed = send(
+            address,
+            "POST",
+            "/booking/redirect-explicit",
+            r#"{"starts_on":"today"}"#,
+            "Accept: text/html\r\n",
+            302,
+        )
+        .await;
+        let session = seed
+            .lines()
+            .find_map(|line| line.strip_prefix("set-cookie: booking_session="))
+            .and_then(|cookie| cookie.split(';').next())
+            .unwrap();
+        let html = format!("Cookie: booking_session={session}\r\nAccept: text/html\r\n");
+        let response = send(address, "POST", path, body, &html, 302).await;
         assert!(
             response.contains("\r\nlocation: /booking/errors"),
             "{response}"
@@ -247,6 +262,7 @@ async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
         }
         let response = send(address, "GET", "/booking/errors", "", &headers, 200).await;
         let response = json_body(&response);
+        assert_eq!(response["errors"].as_object().unwrap().len(), 1, "{response}");
         let messages = response["errors"][bag][field]
             .as_array()
             .unwrap_or_else(|| panic!("{response}"));

@@ -1,5 +1,7 @@
 # LR-02 类型化验证
 
+对照 7837d40d8 validation/invalid_input.rs：类型化自动重定向与显式 Redirect 一致，不再续存旧表单。Valid 解码、规则和 InvalidInput 路径标识来源，传统验证异常仍调用 flash_errors。typed_form_errors 增加同会话旧错误前置请求，未运行。前批 22a64d4ed 已推送 master。
+
 对照 7837d40d8 validation/responses.rs：Redirect::with_errors 不再从会话读取并续存前次表单错误。需保留的各表单在同一响应显式传入。旧 RedirectResponse 不变。typed_form_errors 已补连续 HTTP 请求，未运行。
 
 公开接口影响：对照 7837d40d8 crates/http/src/http/input.rs::InputValue，为借用型 InputValue 增加字面键 get、数组下标 at 和类型化迭代 array、object。含上传或精确数值子项的对象与数组共用 Container 分支，保留 Copy 和 as_array、as_object 的 JSON 视图；外部穷举匹配需补 Container 分支或改用访问器。native_custom_validation.rs 的 AttachmentLayout 补充上传对象和数组检查，待真实 HTTP 验证嵌套文件、数字原文、字面点号键和提交前快照。
