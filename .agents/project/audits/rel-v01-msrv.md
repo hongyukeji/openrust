@@ -2,6 +2,22 @@
 
 Laravel Rust v0.3.0 框架 e67594d1f2f941b69cd873c1f20aee96cce907c7、骨架 fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2：最低 Rust 1.99。原 1.95 记录保留，不计本轮验收。
 
+## 历史基线
+
 Windows x86_64-pc-windows-msvc，master 907cb3f65e5e0307b9be1c1fa65fbd1ac6b18018，Cargo.lock SHA-256 BADC4F9F8547FC9AF31AB7EFF59BD9B1337E1F17FD5F30E230AED5A4FFE32F61。切换前用 tests/build_guard.py --workflow rel-p0 执行 cargo +1.95.0 check --locked --message-format short，默认功能，框架 92 错误、2 警告，日志 target/tmp/rel-p0-first.log。涉及路由参数、公开可见性、查询构造器、InsertInput 和 Send 约束等。三库原生驱动与 SQLx 仍同时存在。
 
-最低版本声明调整后，守卫下 cargo +stable metadata --locked --format-version 1 --no-deps 确认 33 个工作区包均声明 1.99。python -B -X utf8 tests/build_guard_test.py：14 通过、9 跳过。尚需 1.99.0 实编、各平台及功能组合实测。
+最低版本声明调整后，守卫下 cargo +stable metadata --locked --format-version 1 --no-deps 确认 33 个工作区包均声明 1.99。python -B -X utf8 tests/build_guard_test.py：14 通过、9 跳过。当时尚未进行 1.99.0 实编及各平台功能组合实测。
+
+## 2026-12-15 macOS arm64 工作区复验
+
+从 `9e9fad624` 开始，依赖锁文件摘要与上文相同。实现修复见 `5ef7735f2`，纯格式调整见 `2402b86a3`。编译与运行使用项目内隔离源码、独占 Cargo 目录及 `tests/build_guard.py`。开发和测试配置使用 `line-tables-only` 调试信息，正式回归使用默认线程栈。
+
+- Rust 1.99.0 通过 `cargo check --locked`、`cargo check --workspace --locked` 和 `cargo check -p openrust-framework --no-default-features --locked`。修正查询写入返回类型、路由与认证接口、命令作用域和扩展调用。图片保存及 AI 结构化对话的异步类型布局在此版本需要 130 层查询，两个包的编译递归上限设为 256。
+- Rust 1.100.0 通过 `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings`。工作区之外的随附 SQLx 仍有一处弃用和两处未使用警告。
+- Rust 1.100.0 定向测试去重后 93 项通过。应用骨架、缓存、控制台、路由组、入门测试和欢迎页选跑 76 项。文件锁子进程夹具由父测试启动。同步队列嵌套调用 Artisan 及 HTTP 渲染曾在默认栈溢出，已在作用域和调度边界减少按值移动的大型 Future，相关测试复验通过。
+- 补跑 6 项，覆盖实际应用模板、类型化链接、Inertia 异常页、默认语言检测、缺少语言配置报错和类型化输入。真实 TCP 对照 `/api/owned/4` 和 `/api/borrow/4`，完整及选字段预验证分别验证 204、422，业务处理器断言不会收到预验证请求。
+- 数据库与缓存隔离选跑 11 项，其中 3 项与上面的应用测试重复。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 覆盖缓存事务与 JSON 条件，PostgreSQL 验证两种预处理模式。SQLite 和 MySQL 另测查询构造器，MySQL 原生驱动的参数数量不匹配现映射为 `InvalidBindings`。Redis 8.12.2 实测共享值及锁所有者校验。服务端使用临时容器，未复用开发库。
+- 扩展选跑 3 项，覆盖 AI 网关实时断开后的转发文本与累计音频、支付通知的事务回滚与取消恢复、Reverb 订阅长度检查。未调用付费上游。
+- 独立进程实测 `/up` 和 `/` 返回 200，缺失路径返回 404。Artisan 列表、帮助、inspire 返回 0，未知命令返回 1，非法选项返回 2。默认列表不含 pail、tinker。三语站点构建、导航与 Artisan 浏览器验收见[导航账本](laravel-rust-navigation.md)。
+
+本轮未执行全量测试套件、全部可选功能组合、Linux 64 位和 Windows 发布实机验收。锁定检查不计作跨平台发布构建，其他专项按[项目待办](../todo.md)继续。

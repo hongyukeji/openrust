@@ -1,10 +1,10 @@
 # 当前交接
 
-首发 P0：最低 Rust 跟随 Laravel Rust v0.3.0，当前 1.99。先解除编译阻塞，详见 [首发编译账本](audits/rel-v01-msrv.md)。旧版本实测仅作历史对照。
+首发 P0：macOS arm64 已通过 Rust 1.99.0 默认应用、工作区和框架无默认功能的锁定检查，Rust 1.100.0 全工作区严格 Clippy 通过。接手时按[首发编译账本](audits/rel-v01-msrv.md)补 Linux 及发布阶段的 Windows 验收。
 
-LR-02：借用型请求在预验证时直接验证输入，已补按值和借用 HTTP 对照，未编译验收。
+LR-02：按值和借用请求的完整及选字段预验证已通过真实 TCP 对照，详见[验收记录](audits/rel-v01-msrv.md)。
 
-LR-02：ValidRequest<T> 按值持有请求，原独占借用入口迁至 BorrowedValidRequest。已迁移模型绑定和请求修改用例，尚未编译验收。
+LR-02：ValidRequest<T> 按值持有请求，原独占借用入口迁至 BorrowedValidRequest。模型绑定和请求修改用例已通过编译检查，仍需完成整组运行验收。
 
 LR-02：改密写入后查无用户走完整登出，新增停用和重新启用回归，尚未编译验收。
 

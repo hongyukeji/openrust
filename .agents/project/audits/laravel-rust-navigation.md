@@ -6,6 +6,8 @@
 
 `npm run build` 通过，每语 117 个导航章节、119 份 Markdown。[浏览器检查](../../../docs/tests/check_browser.mjs) 和[全导航检查](../../../docs/tests/check_scope.mjs) 在 `/`、`/docs/` 前缀均通过，覆盖三语桌面端与移动端、每语 21 个辅助页及每前缀 6,690 个章节锚点链接。此项只验证站点与导航，文档中各 API 的行为按所属模块验收。
 
+`be4800b91` 同步了默认骨架的 API 注册、`with_routing_config` 与 `with_providers_config`，以及 Artisan 的退出码。三语站点重建、上述导航与浏览器检查再次通过。[Artisan 教程检查](../../../docs/tests/check_artisan_tutorial.mjs) 在两个前缀、三种语言及 375 和 1440 像素宽度共 12 组通过。默认命令列表和 HTTP 进程结果见[首发编译账本](rel-v01-msrv.md)。
+
 ## v0.1.3 初次核对
 
 对照[框架 v0.1.3 的固定章节索引](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/documentation.md)，核对 67 个入口及 OpenRust 三语导航。此表登记页面，契约由 LR-01 至 LR-06 按实际消费者验收。部分对应涵盖合并章节、原生适配和可选包。Inertia 与 Workflows 现有页面记录支持缺口。Prelude 已新增部分对应页。
