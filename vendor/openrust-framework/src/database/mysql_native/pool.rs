@@ -117,14 +117,14 @@ impl Pool {
                 .clone()
                 .acquire_owned()
                 .await
-                .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolClosed))?;
+                .map_err(|_| DatabaseError::pool_closed())?;
             let lease_guard = self.0.leases.clone().read_owned().await;
             let owner = self.0.test_owner.as_ref().and_then(Weak::upgrade);
             if self.0.permits.is_closed()
                 || (self.0.test_owner.is_some()
                     && !owner.as_ref().is_some_and(|owner| owner.active()))
             {
-                return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+                return Err(DatabaseError::pool_closed());
             }
             let session = loop {
                 let idle = self
@@ -155,7 +155,7 @@ impl Pool {
                 }
             };
             if self.0.permits.is_closed() {
-                return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+                return Err(DatabaseError::pool_closed());
             }
             Ok(Lease {
                 session: Some(session),
@@ -169,7 +169,7 @@ impl Pool {
             })
         })
         .await
-        .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolTimedOut))?
+        .map_err(|_| DatabaseError::pool_timeout("connect"))?
     }
 }
 

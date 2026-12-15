@@ -686,8 +686,8 @@ async fn sqlite_initialization_runs_in_configuration_order() -> DatabaseResult<(
 fn is_pool_timeout(error: &DatabaseError) -> bool {
     matches!(
         error.original(),
-        DatabaseError::Driver {
-            source: sqlx::Error::PoolTimedOut,
+        DatabaseError::Pool {
+            reason: openrust::database::PoolError::TimedOut,
             ..
         }
     )

@@ -45,7 +45,7 @@ pub(super) async fn create_database(
             .map_err(error("create database"))
     })
     .await
-    .map_err(|_| DatabaseError::driver("create database")(sqlx::Error::PoolTimedOut))?
+    .map_err(|_| DatabaseError::pool_timeout("create database"))?
 }
 
 pub(super) fn connect_options(

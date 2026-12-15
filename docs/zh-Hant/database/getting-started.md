@@ -91,6 +91,8 @@ docker build --platform linux/amd64 -t openrust/mysql57-ecdhe docker/mysql57-ecd
 
 MySQL 或 SQLx PostgreSQL 的空連線池建立連線超過三秒時，應用程式會檢查設定的端點。連線遭拒時，錯誤會回報主機和連接埠或套接字路徑。連線池已滿時，仍在 `acquire_timeout` 內等待可用連線。
 
+透過 `error.original()` 比對 `DatabaseError::Pool { reason, .. }`，無須檢查 SQLx 錯誤。`PoolError::TimedOut` 表示取得連線逾時，`PoolError::Closed` 表示連線池已關閉。
+
 MySQL、MariaDB 和 SQLx PostgreSQL 在借出重複使用的連線時檢查連線狀態。原生 PostgreSQL 檢查閒置至少一分鐘的連線，系統暫停時間也計入閒置時間。每次檢查最多使用 `acquire_timeout` 內的五秒。檢查失敗時，連線池會捨棄該連線，並在剩餘時間內取得可用連線。
 
 PostgreSQL、MySQL、MariaDB 和檔案型 SQLite 可在具名連線或連線 URL 中按秒設定 `idle_timeout` 和 `max_lifetime`，預設分別為 600 秒與 1800 秒。在連線設定中將欄位設為 `null` 即可停用對應限制。記憶體 SQLite 會保持連線開啟以保留資料庫內容。

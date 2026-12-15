@@ -210,7 +210,7 @@ impl Pool {
                 .map_err(|source| error("create database", source))
         })
         .await
-        .map_err(|_| DatabaseError::driver("create database")(sqlx::Error::PoolTimedOut))?
+        .map_err(|_| DatabaseError::pool_timeout("create database"))?
     }
 
     pub(super) async fn acquire(&self) -> DatabaseResult<Lease> {
@@ -232,7 +232,7 @@ impl Pool {
                 .clone()
                 .acquire_owned()
                 .await
-                .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolClosed))?;
+                .map_err(|_| DatabaseError::pool_closed())?;
             let session = loop {
                 let idle = self
                     .0
@@ -248,7 +248,7 @@ impl Pool {
                 }
             };
             if self.0.permits.is_closed() {
-                return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+                return Err(DatabaseError::pool_closed());
             }
             Ok(Lease {
                 session: Some(session),
@@ -260,7 +260,7 @@ impl Pool {
             })
         })
         .await
-        .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolTimedOut))?
+        .map_err(|_| DatabaseError::pool_timeout("connect"))?
     }
 }
 
@@ -285,7 +285,7 @@ impl PoolState {
     async fn connect(&self) -> DatabaseResult<Session> {
         let session_guard = self.sessions.clone().read_owned().await;
         if self.permits.is_closed() {
-            return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+            return Err(DatabaseError::pool_closed());
         }
         let (client, task) = self
             .options
@@ -299,9 +299,7 @@ impl PoolState {
             statements: IndexMap::new(),
         };
         if let Some(owner) = &self.test_owner {
-            let owner = owner
-                .upgrade()
-                .ok_or_else(|| DatabaseError::driver("connect")(sqlx::Error::PoolClosed))?;
+            let owner = owner.upgrade().ok_or_else(DatabaseError::pool_closed)?;
             owner.verify_native(&session.client).await?;
         }
         for sql in &*self.init_sql {

@@ -1083,8 +1083,8 @@ async fn sqlite_native_access_rejects_active_cursors_and_closed_pools() -> Datab
         .expect("调用方关闭当前池后应返回驱动错误");
     assert!(matches!(
         attempt,
-        Err(DatabaseError::Driver {
-            source: sqlx::Error::PoolClosed,
+        Err(DatabaseError::Pool {
+            reason: openrust::database::PoolError::Closed,
             ..
         })
     ));
@@ -1093,8 +1093,8 @@ async fn sqlite_native_access_rejects_active_cursors_and_closed_pools() -> Datab
         .expect("普通查询不能对同一个关闭的连接池无限重试");
     assert!(matches!(
         attempt,
-        Err(DatabaseError::Driver {
-            source: sqlx::Error::PoolClosed,
+        Err(DatabaseError::Pool {
+            reason: openrust::database::PoolError::Closed,
             ..
         })
     ));

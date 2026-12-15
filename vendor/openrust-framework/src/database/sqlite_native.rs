@@ -236,7 +236,7 @@ impl Pool {
             })
         })
         .await
-        .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolTimedOut))?
+        .map_err(|_| DatabaseError::pool_timeout("connect"))?
     }
 }
 
@@ -653,5 +653,5 @@ fn sqlite_error(operation: &'static str) -> impl FnOnce(rusqlite::Error) -> Data
 }
 
 fn worker_closed() -> DatabaseError {
-    DatabaseError::driver("connect")(sqlx::Error::PoolClosed)
+    DatabaseError::pool_closed()
 }

@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_pool_health --test database_seeding --test database_typed_cursor_observation --locked --config profile.dev.debug=0 -- initialization sqlite_native_access query_guards_run` 5 项通过。DB_SQLITE_NATIVE_DRIVER=true，TEST_TYPED_MYSQL_URL、TEST_TYPED_POSTGRES_URL 指向独立 Docker MySQL 8.4、PostgreSQL 18，REQUIRE_MYSQL=1、REQUIRE_POSTGRES=1。三库初始化、超时、SQLite 关闭及重取、查询守卫与调用位置通过（target/tmp/rel-p0-pool-2.log）。三语内容检查通过。未覆盖 SQL Server 真机、并发换代及建库超时。
+
+LR-03 公开契约迁移（7afbb4faf）：原生池不再构造 SQLx 的 PoolClosed、PoolTimedOut；旧 SQLx 适配器在框架边界转换。匹配 DatabaseError::Driver.source 的应用改匹配 error.original() 的 DatabaseError::Pool { reason: PoolError::Closed 或 PoolError::TimedOut, .. }。迁移连接换代重试、池健康、类型化游标和关闭后重取连接消费者；保留操作名及查询诊断。
+
 Windows x64，守卫 rel-p0-1990，cargo +1.99.0 test -p openrust-framework --test database_sql --locked --config profile.dev.debug=0 分别过滤 mysql_socket_driver 和 mysql_typed_tls_preference，均通过。后者设置 TEST_MYSQL_TYPED_PLAIN_URL 和 REQUIRE_MYSQL_TYPED_PLAIN=1，使用临时 MariaDB 11.8.10 --skip-ssl，TCP 查询成功且强制 TLS 拒绝明文。日志 rel-p0-mysql-socket-1.log、rel-p0-mysql-tcp.log。node docs/tests/check_content.mjs 三语通过。Windows 仅覆盖非 Unix 驱动选择；LR-03 后续须在 Unix 配置 TEST_MYSQL_TYPED_SOCKET 和上述明文测试库，复跑两项确认真实套接字，当前 WSL 默认环境未找到 Cargo。
 
 LR-03 迁移影响（24c1ee6b2）：Unix 上 MySQL/MariaDB 的 UTF-8 套接字路径且明确关闭 TLS 时，默认连接、测试建库和迁移建库改用 mysql_async；直接 TypedConnection<MySql> 使用者需迁移到框架查询或显式选择 native_driver=false。mysql_async 的 rustls_io 跳过 socket 加密，故 TLS 模式不能切换至该路径。

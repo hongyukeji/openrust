@@ -1808,8 +1808,8 @@ impl Connection {
             let result = pool.acquire().await;
             wait += start.elapsed();
             match result {
-                Err(DatabaseError::Driver {
-                    source: sqlx::Error::PoolClosed,
+                Err(DatabaseError::Pool {
+                    reason: super::PoolError::Closed,
                     ..
                 }) if !Arc::ptr_eq(&generation, &self.pools.generation()?) => continue,
                 result => {

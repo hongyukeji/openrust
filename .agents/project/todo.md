@@ -1,5 +1,7 @@
 # 项目待办
 
+LR-03：原生连接池超时和关闭错误已解除对 SQLx 的依赖，[三库回归](audits/rel-v01-msrv.md)通过；并发换代和建库超时仍待测。
+
 P0 LR-03：继续 SQLx 清理；Unix 复测 MySQL 原生套接字，含测试和迁移建库，[条件及命令](audits/rel-v01-msrv.md)。
 
 P0 默认应用：Windows x64 Rust 1.99 干净源码、默认空 feature、SQLite 初始化及 HTTP 分段验证通过，[最终快照待整体验收](audits/rel-v01-msrv.md)。

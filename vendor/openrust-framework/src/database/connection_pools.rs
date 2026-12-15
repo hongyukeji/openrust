@@ -289,7 +289,7 @@ impl ConnectionPools {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if current.closed {
-            return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+            return Err(DatabaseError::pool_closed());
         }
         if let Some(generation) = current.generation.as_ref() {
             return Ok(generation.clone());
@@ -299,7 +299,7 @@ impl ConnectionPools {
             .get()
             .is_some_and(|lifecycle| lifecycle.closed.load(Ordering::Acquire))
         {
-            return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+            return Err(DatabaseError::pool_closed());
         }
         let generation = Arc::new((self.resolve)()?);
         if let Some(lifecycle) = self.lifecycle.get() {

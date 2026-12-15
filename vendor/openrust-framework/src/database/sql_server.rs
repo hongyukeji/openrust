@@ -63,10 +63,10 @@ impl Pool {
                 .clone()
                 .acquire_owned()
                 .await
-                .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolClosed))?;
+                .map_err(|_| DatabaseError::pool_closed())?;
             let lease = self.0.leases.clone().read_owned().await;
             if self.0.permits.is_closed() {
-                return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+                return Err(DatabaseError::pool_closed());
             }
             let idle = self
                 .0
@@ -89,7 +89,7 @@ impl Pool {
                 }
             };
             if self.0.permits.is_closed() {
-                return Err(DatabaseError::driver("connect")(sqlx::Error::PoolClosed));
+                return Err(DatabaseError::pool_closed());
             }
             Ok(Lease {
                 client: Some(client),
@@ -102,7 +102,7 @@ impl Pool {
             })
         })
         .await
-        .map_err(|_| DatabaseError::driver("connect")(sqlx::Error::PoolTimedOut))?
+        .map_err(|_| DatabaseError::pool_timeout("connect"))?
     }
 }
 

@@ -125,7 +125,7 @@ impl DatabaseCreation {
                 Ok(())
             })
             .await
-            .map_err(|_| DatabaseError::driver("create database")(sqlx::Error::PoolTimedOut))?;
+            .map_err(|_| DatabaseError::pool_timeout("create database"))?;
         }
         create_mysql_database(&generation, &sql).await
     }

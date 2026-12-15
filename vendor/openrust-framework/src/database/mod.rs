@@ -211,6 +211,13 @@ pub use value::RawJson;
 pub use value::{__NewtypeValue, __enum_value};
 pub use value::{Row, Value};
 
+/// 不依赖底层驱动的连接池失败原因。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PoolError {
+    Closed,
+    TimedOut,
+}
+
 /// A configuration, connection, or SQL execution failure.
 #[non_exhaustive]
 pub enum DatabaseError {
@@ -324,6 +331,11 @@ pub enum DatabaseError {
     },
     RowDecode(std::sync::Arc<DatabaseError>),
     Unavailable(crate::contracts::container::BindingResolutionError),
+    Pool {
+        operation: &'static str,
+        reason: PoolError,
+        query: Option<Box<QueryError>>,
+    },
     Driver {
         operation: &'static str,
         source: sqlx::Error,
@@ -432,18 +444,43 @@ impl DatabaseError {
         }
     }
 
-    fn driver(operation: &'static str) -> impl FnOnce(sqlx::Error) -> Self {
-        move |source| Self::Driver {
-            operation,
-            source,
+    fn pool_closed() -> Self {
+        Self::Pool {
+            operation: "connect",
+            reason: PoolError::Closed,
             query: None,
+        }
+    }
+
+    fn pool_timeout(operation: &'static str) -> Self {
+        Self::Pool {
+            operation,
+            reason: PoolError::TimedOut,
+            query: None,
+        }
+    }
+
+    fn driver(operation: &'static str) -> impl FnOnce(sqlx::Error) -> Self {
+        move |source| match source {
+            sqlx::Error::PoolClosed => Self::Pool {
+                operation,
+                reason: PoolError::Closed,
+                query: None,
+            },
+            sqlx::Error::PoolTimedOut => Self::pool_timeout(operation),
+            source => Self::Driver {
+                operation,
+                source,
+                query: None,
+            },
         }
     }
 
     /// 读取数据库操作附带的查询诊断。
     pub fn query_error(&self) -> Option<&QueryError> {
         match self {
-            Self::Driver { query, .. }
+            Self::Pool { query, .. }
+            | Self::Driver { query, .. }
             | Self::Postgres { query, .. }
             | Self::Mysql { query, .. }
             | Self::Sqlite { query, .. }
@@ -456,7 +493,8 @@ impl DatabaseError {
     // 普通 SQL 仅在驱动执行失败时添加诊断，保留其他错误的原始变体。
     fn execution_error(self, connection: &Connection, sql: &str, bindings: Bindings<'_>) -> Self {
         match self {
-            Self::Driver { .. }
+            Self::Pool { .. }
+            | Self::Driver { .. }
             | Self::Postgres { .. }
             | Self::Mysql { .. }
             | Self::Sqlite { .. }
@@ -470,7 +508,8 @@ impl DatabaseError {
             return self;
         };
         match &mut self {
-            Self::Driver { query, .. }
+            Self::Pool { query, .. }
+            | Self::Driver { query, .. }
             | Self::Postgres { query, .. }
             | Self::Mysql { query, .. }
             | Self::Sqlite { query, .. }
@@ -691,7 +730,8 @@ impl DatabaseError {
                     endpoint.endpoint
                 )
             }
-            Self::Driver { operation, .. }
+            Self::Pool { operation, .. }
+            | Self::Driver { operation, .. }
             | Self::Postgres { operation, .. }
             | Self::Mysql { operation, .. }
             | Self::Sqlite { operation, .. }

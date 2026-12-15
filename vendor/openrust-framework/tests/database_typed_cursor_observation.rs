@@ -143,8 +143,8 @@ async fn query_guards_run_before_acquisition_and_stop_on_rejection() -> Database
             let error = query.select().await.unwrap_err();
             assert!(matches!(
                 error.original(),
-                DatabaseError::Driver {
-                    source: sqlx::Error::PoolTimedOut,
+                DatabaseError::Pool {
+                    reason: openrust::database::PoolError::TimedOut,
                     ..
                 }
             ));
