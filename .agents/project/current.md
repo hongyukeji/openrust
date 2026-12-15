@@ -1,5 +1,7 @@
 # 当前交接
 
+接续 47dfd2b9d：MySQL、PostgreSQL 和 Redis Worker 进程验收已通过，复跑入口见 [REL-V01 记录](audits/rel-v01-msrv.md)。继续处理 SQLx 残留与独立安装。
+
 Windows x64 Rust 1.99 锁定依赖的 SQLite Worker 进程验收通过，修正 Windows 测试栈、信号继承及过期断言，生产实现未变。见 [REL-V01 记录](audits/rel-v01-msrv.md)。继续隔离 MySQL、Redis 验收及原生驱动收口。
 
 Windows x64 默认功能实际链接及 tests/release_app_smoke.py 通过。接续验证测试目标、真实任务执行与关停恢复，见 [最低版本账本](audits/rel-v01-msrv.md)。

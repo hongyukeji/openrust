@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+Windows x64 MSVC，47dfd2b9d 加本批测试修改，默认功能、锁文件及守卫命令同下。独占临时 Docker 库，TEST_WORKER_MYSQL_URL、TEST_WORKER_POSTGRES_URL、TEST_REDIS_PORT 指向各自回环端口（会重建 jobs 和 failed_jobs）。TEST_WORKER_BACKEND 分别取 pgsql、redis、mysql，PostgreSQL 18、Redis 8、MySQL 8.4 退出码均为 0，日志依次为 target/tmp/rel-p0-worker-{9,10,11}.log。Redis 首轮短命令被控制台中断，改为无窗口捕获输出后通过，长运行进程仍验证真实 Ctrl+C。覆盖唯一任务、硬超时、重试、关停排空、内存策略、真实 main 默认和显式关闭；Redis 队列使用 SQLite 存失败记录。临时容器已清除。未证明 SQLx 已移除或跨平台 Release 通过。
+
 Windows x64 MSVC，8ef3fef3c 加本批测试修订，锁文件同下，默认功能。执行 `python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- cargo +1.99.0 test --test queue_hard_timeout --locked --config profile.dev.debug=0` 退出 0（target/tmp/rel-p0-worker-7.log）。测试入口与 Artisan 子进程使用主程序同等栈，启动独立控制台前恢复 Ctrl+C 接收。SQLite 实测缺失模型、失败回调保留原始错误、空队列连接拒绝启动、硬超时、重试、在途任务排空、独立和托管 Worker 内存策略、默认 main 和禁用运行器通过。未覆盖 MySQL、Redis、其他平台或 Release。
 
 Windows x64 MSVC，542a22529，锁文件与下条相同。python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- cargo +1.99.0 build --bin main --locked --config profile.dev.debug=0 默认功能链接成功（10m11s，target/tmp/rel-p0-main.log）。python -B -X utf8 tests/release_app_smoke.py target/tmp/rel-p0-1990/cargo-target/debug/main.exe 通过。隔离 APP_BASE_PATH 提供视图及语言资源，route:list --json 含 home，未知命令退出 1，SQLite 两次 migrate 后 3 条记录，migrate:status、cache:clear、空数据库队列退出及空调度成功。真实 TCP /、/up 为 200，GET 和 POST /api/unknown 为 JSON 404。预探测空目录不带资源时首页 500，不能把普通二进制当作 standalone 制品。未覆盖 Release、独立安装、任务执行、优雅关停与恢复。

@@ -883,17 +883,32 @@ mod acceptance {
         Ok(())
     }
 
+    // 这些专用库的 jobs、failed_jobs 会被重建，不能复用应用或其他测试的连接。
+    const WORKER_DATABASES: [(&str, &str); 2] = [
+        ("mysql", "TEST_WORKER_MYSQL_URL"),
+        ("pgsql", "TEST_WORKER_POSTGRES_URL"),
+    ];
+
+    fn worker_database(backend: &str) -> (&'static str, Option<String>) {
+        for (driver, key) in WORKER_DATABASES {
+            if driver == backend {
+                return (driver, Some(std::env::var(key).unwrap()));
+            }
+        }
+        ("sqlite", None)
+    }
+
     fn application(root: PathBuf) -> Result<Application, SetupError> {
         let report_root = root.clone();
         Ok(Application::configure(root.clone())
             .with_config(|base, env| {
                 let name = base.file_name().unwrap().to_str().unwrap();
                 let backend = name.rsplit('-').next().unwrap();
-                let database = if backend == "mysql" { "mysql" } else { "sqlite" };
+                let (database, url) = worker_database(backend);
                 let queue = if backend == "redis" { "redis" } else { "database" };
                 let mut connections = json!({"sqlite": {"driver": "sqlite", "database": base.join("queue.sqlite")}});
-                if backend == "mysql" {
-                    connections["mysql"] = json!({"url": std::env::var("TEST_WORKER_MYSQL_URL").unwrap()});
+                if let Some(url) = url {
+                    connections[database] = json!({"url": url});
                 }
                 let redis_port = std::env::var("TEST_REDIS_PORT")
                     .ok().and_then(|port| port.parse::<u16>().ok()).unwrap_or(6379);
@@ -2269,6 +2284,9 @@ mod acceptance {
     }
 
     async fn runtime_output(command: &mut tokio::process::Command) -> std::process::Output {
+        // 短命令只读取输出和退出码，不需要独立的交互控制台。
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         tokio::time::timeout(Duration::from_secs(10), command.output())
             .await
             .expect("application process did not exit")
@@ -2688,20 +2706,14 @@ mod acceptance {
         queue.push(&payload, Some("main-runtime")).await.unwrap();
         for enabled in [false, true] {
             let mut command = runtime_binary(Path::new(env!("CARGO_BIN_EXE_main")), root, address);
+            let (database, url) = worker_database(backend);
             command
                 .env("APP_ENV", "testing")
                 .env("APP_HOST", "127.0.0.1")
                 .env("APP_KEY", "01234567890123456789012345678901")
                 .env("CACHE_STORE", "array")
                 .env("SESSION_DRIVER", "array")
-                .env(
-                    "DB_CONNECTION",
-                    if backend == "mysql" {
-                        "mysql"
-                    } else {
-                        "sqlite"
-                    },
-                )
+                .env("DB_CONNECTION", database)
                 .env("DB_DATABASE", root.join("queue.sqlite"))
                 .env(
                     "QUEUE_CONNECTION",
@@ -2714,8 +2726,8 @@ mod acceptance {
                 .env("DB_QUEUE", "main-runtime")
                 .env_remove("DB_URL")
                 .env("QUEUE_FAILED_DRIVER", "database-uuids");
-            if backend == "mysql" {
-                command.env("DB_URL", std::env::var_os("TEST_WORKER_MYSQL_URL").unwrap());
+            if let Some(url) = url {
+                command.env("DB_URL", url);
             }
             if backend == "redis" {
                 let prefix = format!("{}:", root.file_name().unwrap().to_str().unwrap());
@@ -3518,9 +3530,25 @@ mod acceptance {
             );
         }
         // 大型异步场景的轮询状态放在堆上，避免叠加占用入口栈。
+        if let Ok(backend) = std::env::var("TEST_WORKER_BACKEND") {
+            match backend.as_str() {
+                "sqlite" => (),
+                "redis" => assert!(std::env::var_os("TEST_REDIS_PORT").is_some()),
+                _ => assert!(
+                    WORKER_DATABASES.iter().any(|(driver, key)| {
+                        *driver == backend && std::env::var_os(key).is_some()
+                    }),
+                    "未配置队列测试后端：{backend}"
+                ),
+            }
+            Box::pin(exercise(&backend)).await;
+            return ExitCode::SUCCESS;
+        }
         Box::pin(exercise("sqlite")).await;
-        if std::env::var_os("TEST_WORKER_MYSQL_URL").is_some() {
-            Box::pin(exercise("mysql")).await;
+        for (backend, key) in WORKER_DATABASES {
+            if std::env::var_os(key).is_some() {
+                Box::pin(exercise(backend)).await;
+            }
         }
         if std::env::var_os("TEST_REDIS_PORT").is_some() {
             Box::pin(exercise("redis")).await;
