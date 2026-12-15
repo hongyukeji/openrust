@@ -153,7 +153,7 @@ class BuildGuardTest(unittest.TestCase):
 
     @unittest.skipIf(os.name == 'nt', '验证 POSIX 进程行为')
     def test_process_scan_detects_macos_truncated_command(self):
-        listing = '123 /Users/Home/.rus /Users/Home/.rustup/toolchains/1.95.0/bin/cargo check\n'
+        listing = '123 /Users/Home/.rus /Users/Home/.rustup/toolchains/1.99.0/bin/cargo check\n'
         cwd = subprocess.CompletedProcess([], 0, stdout=f'p123\nfcwd\nn{self.root}\n')
         with patch('build_guard.subprocess.check_output', return_value=listing), patch('build_guard.subprocess.run', return_value=cwd):
             self.assertEqual(Project(self.root).active_builds(), [123])
@@ -217,7 +217,7 @@ class BuildGuardTest(unittest.TestCase):
             'assert Path(os.environ["CARGO_TARGET_DIR"]) == Path(sys.argv[3]); '
             'assert Path(os.environ["CARGO_BUILD_BUILD_DIR"]) == Path(sys.argv[3])'
         )
-        for toolchain in (None, 'stable', '1.95.0'):
+        for toolchain in (None, 'stable', '1.99.0'):
             with self.subTest(toolchain=toolchain):
                 env = os.environ.copy()
                 env['CARGO_BUILD_BUILD_DIR'] = str(self.root / 'previous-build')

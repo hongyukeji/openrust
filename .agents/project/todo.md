@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] 首发 P0：先完成 Rust 1.99.0 锁定编译与回归，逐项解除 [编译阻塞](audits/rel-v01-msrv.md)，再固定 REL-V01 候选组合。
+
 - [ ] LR-02：运行 typed_request_validation，核对 /api/owned/4 和 /api/borrow/4 的完整、选字段预验证及业务动作隔离。
 
 - [ ] LR-02：运行 typed_request_validation 和 implicit_route_model；复验 ValidRequest 按值提取、Axum 拒绝、预验证及会话归还。

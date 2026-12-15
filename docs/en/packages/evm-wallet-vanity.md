@@ -140,8 +140,8 @@ The standalone tool saves encrypted keys and checkpoints at `storage/app/evm-wal
 Use a build machine with the same operating system and CPU architecture as the deployment target. These commands build the standalone tool and the full Web3-enabled application.
 
 ```sh
-cargo +1.95.0 build --locked --profile evm-wallet-vanity-release -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
-cargo +1.95.0 build --locked --release -p openrust --bin main --features standalone,evm-wallet-vanity
+cargo +1.99.0 build --locked --profile evm-wallet-vanity-release -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
+cargo +1.99.0 build --locked --release -p openrust --bin main --features standalone,evm-wallet-vanity
 cargo run --features evm-wallet-vanity -- artisan evm:wallet:vanity --prefix=8 --suffix=88 --exclude=4 --estimate
 ```
 
@@ -164,7 +164,7 @@ Run these commands from the project root on Windows x64. The release build stati
 
 ```powershell
 $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
-cargo +1.95.0 build --locked --profile evm-wallet-vanity-release --target x86_64-pc-windows-msvc -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
+cargo +1.99.0 build --locked --profile evm-wallet-vanity-release --target x86_64-pc-windows-msvc -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
 Remove-Item Env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS
 
 $package = 'target/tmp/evm-wallet-vanity-windows-x64'

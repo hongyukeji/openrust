@@ -171,10 +171,10 @@ Docker 方案调研区分开发环境与发布运行环境：Sail／Laradock用�
 
 ## 验收清单
 
-- **Rust 代码。** 日常开发、构建和测试使用较新的稳定版 Rust。在仓库根目录运行 `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings`。代码使用的语言特性、标准库 API 及锁定依赖须兼容 `Cargo.toml` 的 `rust-version`，当前为 Rust 1.95。按改动验证实际入口、默认行为和关键失败路径。骨架改动验证公开导入和签名编译，分别记录骨架、实现与行为验收状态。
+- **Rust 代码。** 日常开发、构建和测试使用较新的稳定版 Rust。在仓库根目录运行 `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings`。代码使用的语言特性、标准库 API 及锁定依赖须兼容 `Cargo.toml` 的 `rust-version`，当前为 Rust 1.99。按改动验证实际入口、默认行为和关键失败路径。骨架改动验证公开导入和签名编译，分别记录骨架、实现与行为验收状态。
 - **应用行为。** 从 HTTP、Artisan 等实际应用入口验证业务结果和关键失败路径。隔离邮件、队列、通知等副作用时，优先复用已有测试替身并验证预期派发。作业、监听器和调度逻辑按影响范围直接测试。 [上游应用测试指南](https://github.com/laravel/rust/blob/d72b9cec3a1ee5917950983e35148fff3f471321/.agents/skills/testing-laravel-rust-apps/SKILL.md)
 - **框架与扩展。** 复用所属 crate 的回归测试，并从公开接口或实际消费应用验证行为。涉及 feature 装配时，检查受影响功能关闭、单独启用及相关组合。涉及公开文档示例时，验证其真实调用或编译结果。按实际改动选择构建和测试范围。 [上游框架 CI](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/.github/workflows/ci.yml)
-- **发布前最低版本验收。** 在待发布提交的独立源码快照中，显式设置 `RUSTUP_TOOLCHAIN=1.95.0`（随 `rust-version` 更新），先运行 `rustc -V` 和 `cargo -V` 确认实际版本。使用该工具链和提交的 `Cargo.lock`，实际构建发布目标及其 feature 组合，并运行相应的测试与验收矩阵。使用 `--locked`，记录提交、平台、工具链版本、命令和结果。构建和测试均通过后方可发布。
+- **发布前最低版本验收。** 在待发布提交的独立源码快照中，显式设置 `RUSTUP_TOOLCHAIN=1.99.0`（随 `rust-version` 更新），先运行 `rustc -V` 和 `cargo -V` 确认实际版本。使用该工具链和提交的 `Cargo.lock`，实际构建发布目标及其 feature 组合，并运行相应的测试与验收矩阵。使用 `--locked`，记录提交、平台、工具链版本、命令和结果。构建和测试均通过后方可发布。
 - **持久化时间单位。** 缓存过期和锁租约等共享引擎值须在驱动边界转换为固定上游迁移声明的单位与列类型；数据库缓存 `expiration` 使用 Unix 秒，永久值按上游有限时长持久化，不把引擎毫秒或无限哨兵直接写入整数列。验收使用正式迁移类型，并覆盖永久值、过期和锁，不能通过扩大测试列类型掩盖三库错误。
 - **方言修饰符。** 按固定 Laravel grammar 分别核对每个驱动的输出和忽略行为；某项仅由 MySQL 输出，不代表其他驱动应报错。共享迁移使用 `first`／`after` 时，非 MySQL 驱动忽略排序提示，保留其原生列顺序。回归同时覆盖跨驱动 SQL、实际迁移和数据保留。
 - **测试范围。** 数据库覆盖 PostgreSQL 18、MySQL 8（现有夹具为 8.4）、SQLite，缓存覆盖 Redis 8、database、file。执行与改动相关的定向测试：共享数据库行为在三库分别验收，共享缓存行为在三种缓存驱动分别验收；database 缓存涉及 SQL 的路径同时覆盖三库。驱动专属能力核对对应驱动和其他驱动的适用行为，不将单一驱动通过扩展为全部通过。筛选、隔离和版本核对见下文；缺少覆盖如实列为未验，不延后到发布才发现日常三库兼容问题。

@@ -1,5 +1,7 @@
 # 当前交接
 
+首发 P0：最低 Rust 跟随 Laravel Rust v0.3.0，当前 1.99。先解除编译阻塞，详见 [首发编译账本](audits/rel-v01-msrv.md)。旧版本实测仅作历史对照。
+
 LR-02：借用型请求在预验证时直接验证输入，已补按值和借用 HTTP 对照，未编译验收。
 
 LR-02：ValidRequest<T> 按值持有请求，原独占借用入口迁至 BorrowedValidRequest。已迁移模型绑定和请求修改用例，尚未编译验收。

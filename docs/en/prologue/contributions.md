@@ -13,9 +13,9 @@ Git checks out text with LF line endings by default and uses CRLF for `.bat` and
 Run the repository checks from the root:
 
 ```sh
-cargo +1.95.0 fmt --all --check
-cargo +1.95.0 test --workspace --locked
-cargo +1.95.0 clippy --workspace --all-targets --locked -- -D warnings
+cargo +1.99.0 fmt --all --check
+cargo +1.99.0 test --workspace --locked
+cargo +1.99.0 clippy --workspace --all-targets --locked -- -D warnings
 ```
 
 Use actual HTTP, Artisan or backend requests for behavior specific to those entry points. State the environment and result in the contribution. For documentation changes, see the [documentation workspace](https://github.com/hongyukeji/openrust/tree/master/docs).
