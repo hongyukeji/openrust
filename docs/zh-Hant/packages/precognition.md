@@ -36,7 +36,7 @@ fn routes() -> Result<(), RoutingError> {
 
 ## 型別化輸入的局部驗證 {#typed-partial-validation}
 
-使用 `Valid<T>` 或 `ValidRequest<'_, T>` 的路由依宣告的序列化名稱選取欄位。選取的欄位執行 JSON 或表單解碼及宣告規則，解碼錯誤使用實際提交的名稱，包括 Serde 別名。選取整個集合可檢查其形狀，也可以用萬用字元選取集合中的元素。
+使用 `Valid<T>` 或 `ValidRequest<T>` 的路由依宣告的序列化名稱選取欄位。選取的欄位執行 JSON 或表單解碼及宣告規則，解碼錯誤使用實際提交的名稱，包括 Serde 別名。選取整個集合可檢查其形狀，也可以用萬用字元選取集合中的元素。
 
 ```rust
 use openrust::{routing::RoutingError, support::facades::Route, validation::Valid};

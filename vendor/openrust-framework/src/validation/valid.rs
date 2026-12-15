@@ -88,13 +88,67 @@ impl<T: ValidatesRequest> DerefMut for Valid<T> {
     }
 }
 
+/// 已验证的输入及其按值持有的请求。
+pub struct ValidRequest<T: ValidatesRequest> {
+    input: T,
+    request: Request,
+}
+
+impl<T: ValidatesRequest> ValidRequest<T> {
+    pub const fn request(&self) -> &Request {
+        &self.request
+    }
+
+    pub fn into_parts(self) -> (T, Request) {
+        (self.input, self.request)
+    }
+}
+
+impl<T: ValidatesRequest> Deref for ValidRequest<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.input
+    }
+}
+
+impl<T: ValidatesRequest> DerefMut for ValidRequest<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.input
+    }
+}
+
+impl<T: DeserializeOwned + ValidatesRequest + Send + 'static> crate::http::FromRequest
+    for ValidRequest<T>
+{
+    const VALIDATES: bool = true;
+
+    async fn from_request(request: &mut Request) -> Result<Self, HttpError> {
+        let input = request.validate_input::<T>().await?;
+        let request = <Request as crate::http::FromRequest>::from_request(request).await?;
+        Ok(Self { input, request })
+    }
+}
+
+impl<S: Send + Sync, T: DeserializeOwned + ValidatesRequest + Send> axum::extract::FromRequest<S>
+    for ValidRequest<T>
+{
+    type Rejection = axum::response::Response;
+
+    async fn from_request(request: ::http::Request<Body>, _: &S) -> Result<Self, Self::Rejection> {
+        let mut request = Request::from(request);
+        let input = request.validate_input::<T>().await.map_err(native_rejection)?;
+        Ok(Self { input, request })
+    }
+}
+
 /// 验证输入后保留对当前请求的独占借用。
-pub struct ValidRequest<'a, T: ValidatesRequest> {
+pub struct BorrowedValidRequest<'a, T: ValidatesRequest> {
     input: T,
     request: &'a mut Request,
 }
 
-impl<'a, T: ValidatesRequest> ValidRequest<'a, T> {
+impl<'a, T: ValidatesRequest> BorrowedValidRequest<'a, T> {
     pub(crate) async fn from_request(request: &'a mut Request) -> Result<Self, HttpError>
     where
         T: DeserializeOwned + Send,
@@ -116,7 +170,7 @@ impl<'a, T: ValidatesRequest> ValidRequest<'a, T> {
     }
 }
 
-impl<T: ValidatesRequest> Deref for ValidRequest<'_, T> {
+impl<T: ValidatesRequest> Deref for BorrowedValidRequest<'_, T> {
     type Target = T;
 
     fn deref(&self) -> &T {
@@ -124,7 +178,7 @@ impl<T: ValidatesRequest> Deref for ValidRequest<'_, T> {
     }
 }
 
-impl<T: ValidatesRequest> DerefMut for ValidRequest<'_, T> {
+impl<T: ValidatesRequest> DerefMut for BorrowedValidRequest<'_, T> {
     fn deref_mut(&mut self) -> &mut T {
         &mut self.input
     }

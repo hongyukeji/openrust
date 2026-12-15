@@ -556,17 +556,15 @@ impl ValidatesRequest for StoreOrder {
     }
 }
 
-fn store(input: ValidRequest<'_, StoreOrder>) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
-    Box::pin(async move {
-        let (one, two) = tokio::try_join!(
-            input.request().model::<Product>("product"),
-            input.request().model::<Product>("product"),
-        )?;
-        assert_eq!(one, two);
-        Ok(Json(
-            json!({"quantity": input.quantity, "lookup": one.lookup}),
-        ))
-    })
+async fn store(input: ValidRequest<StoreOrder>) -> Result<Json<Value>, HttpError> {
+    let (one, two) = tokio::try_join!(
+        input.request().model::<Product>("product"),
+        input.request().model::<Product>("product"),
+    )?;
+    assert_eq!(one, two);
+    Ok(Json(
+        json!({"quantity": input.quantity, "lookup": one.lookup}),
+    ))
 }
 
 async fn show(Bound(product): Bound<Product>, Bound(again): Bound<Product>) -> Json<Value> {

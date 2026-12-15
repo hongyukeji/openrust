@@ -84,7 +84,7 @@ pub use rule_value::RuleValue;
 pub use rules::{Exists, PasswordRule, Unique};
 pub use sometimes::Sometimes;
 pub use text_transform::{TextTransform, TransformText};
-pub use valid::{Valid, ValidRequest, ValidatesRequest};
+pub use valid::{BorrowedValidRequest, Valid, ValidRequest, ValidatesRequest};
 pub use validated_input::{ValidatedInput, ValidatedInputIter};
 pub use validation_exception::ValidationException;
 pub use validation_service_provider::ValidationServiceProvider;

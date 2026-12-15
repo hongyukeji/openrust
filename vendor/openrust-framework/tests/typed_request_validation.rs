@@ -67,7 +67,7 @@ impl Responsable for BorrowedReply {
 fn borrow_request(
     Params(id): Params<u32>,
     auth: Inject<AuthManager>,
-    mut input: ValidRequest<'_, StorePost>,
+    mut input: BorrowedValidRequest<'_, StorePost>,
 ) -> HttpFuture<'_, Result<BorrowedReply, HttpError>> {
     Box::pin(async move {
         let marker = input.request().try_header("x-marker")?.map(str::to_owned);
@@ -413,26 +413,22 @@ struct CompareArticles {
     title: String,
 }
 
-fn update_article(input: ValidRequest<'_, UpdateArticle>) -> HttpFuture<'_, Json<Value>> {
-    Box::pin(async move {
-        let (article, request) = input.into_parts();
-        let bound = request.route_model::<PolicyPost>("post").unwrap();
-        Json(json!({"title": article.title, "checked": bound.checked.load(Ordering::Acquire)}))
-    })
+async fn update_article(input: ValidRequest<UpdateArticle>) -> Json<Value> {
+    let (article, request) = input.into_parts();
+    let bound = request.route_model::<PolicyPost>("post").unwrap();
+    Json(json!({"title": article.title, "checked": bound.checked.load(Ordering::Acquire)}))
 }
 
-fn update_implicit_article(
-    input: ValidRequest<'_, UpdateImplicitArticle>,
-) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
-    Box::pin(async move {
-        let (article, request) = input.into_parts();
-        let loaded = request.model::<PolicyLookupPost>("post").await?;
-        let bound = request.route_model::<PolicyLookupPost>("post").unwrap();
-        assert!(Arc::ptr_eq(&loaded.0, &bound.0));
-        Ok(Json(
-            json!({"title": article.title, "checked": bound.0.checked.load(Ordering::Acquire)}),
-        ))
-    })
+async fn update_implicit_article(
+    input: ValidRequest<UpdateImplicitArticle>,
+) -> Result<Json<Value>, HttpError> {
+    let (article, request) = input.into_parts();
+    let loaded = request.model::<PolicyLookupPost>("post").await?;
+    let bound = request.route_model::<PolicyLookupPost>("post").unwrap();
+    assert!(Arc::ptr_eq(&loaded.0, &bound.0));
+    Ok(Json(
+        json!({"title": article.title, "checked": bound.0.checked.load(Ordering::Acquire)}),
+    ))
 }
 
 async fn mixed_articles(Valid(input): Valid<MixedArticles>) -> Json<Value> {

@@ -362,11 +362,19 @@ A fill accepts only the fields declared in the input type. The model still appli
 
 ### Keeping the request with validated input {#retaining-the-validated-request}
 
-Use `ValidRequest<'_, T>` as the last handler argument when the handler needs the request as well as the validated data. It gives the handler a mutable borrow of the same request used by middleware and response rendering.
+Use `ValidRequest<T>` as the last argument of an async handler. `into_parts()` returns `(T, Request)` by value. To modify the original request seen by middleware, migrate the former lifetime-based parameter to `BorrowedValidRequest` as shown below.
+
+```rust
+async fn store_owned(input: ValidRequest<StorePost>) -> Json<StorePost> {
+    let (post, request) = input.into_parts();
+    let _client_ip = request.ip();
+    Json(post)
+}
+```
 
 ```rust
 fn store(
-    input: ValidRequest<'_, StorePost>,
+    input: BorrowedValidRequest<'_, StorePost>,
 ) -> HttpFuture<'_, Result<Json<StorePost>, HttpError>> {
     Box::pin(async move {
         let (post, request) = input.into_parts();
@@ -1441,7 +1449,7 @@ A rule can await database queries and propagate service errors with `?`. `field.
 
 ### Accessing the request {#custom-rule-request}
 
-Use `field.request(rule_name)` in a rule invoked by `Valid<T>`, `ValidRequest<'_, T>`, or `request.validate(rules)`. The shared request exposes headers and route metadata. Calling the same rule from standalone validation returns an execution error identifying the rule.
+Use `field.request(rule_name)` in a rule invoked by `Valid<T>`, `ValidRequest<T>`, or `request.validate(rules)`. The shared request exposes headers and route metadata. Calling the same rule from standalone validation returns an execution error identifying the rule.
 
 The same access works for a native `Query<T>` handler and for `Request::query_as` on the current request. Await the query while the request is still borrowed. The standalone Axum extractor supplies a bodyless request view for rules that read headers, the URI, or request extensions.
 

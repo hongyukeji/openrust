@@ -362,11 +362,19 @@ async fn store(Valid(form): Valid<StorePost>) -> Result<Json<Value>, HttpError> 
 
 ### 和已驗證輸入一起使用請求 {#retaining-the-validated-request}
 
-處理器同時需要目前請求和已驗證資料時，將 `ValidRequest<'_, T>` 放在最後一個參數。處理器可獨佔借用中介層和回應呈現所使用的同一個請求。
+將 `ValidRequest<T>` 放在非同步處理器的最後一個參數，`into_parts()` 以傳值方式傳回 `(T, Request)`。需要修改中介層使用的原始請求時，請將原來帶生命週期的參數遷移為下例中的 `BorrowedValidRequest`。
+
+```rust
+async fn store_owned(input: ValidRequest<StorePost>) -> Json<StorePost> {
+    let (post, request) = input.into_parts();
+    let _client_ip = request.ip();
+    Json(post)
+}
+```
 
 ```rust
 fn store(
-    input: ValidRequest<'_, StorePost>,
+    input: BorrowedValidRequest<'_, StorePost>,
 ) -> HttpFuture<'_, Result<Json<StorePost>, HttpError>> {
     Box::pin(async move {
         let (post, request) = input.into_parts();
@@ -1441,7 +1449,7 @@ struct StoreArticle {
 
 ### 讀取目前請求 {#custom-rule-request}
 
-透過 `Valid<T>`、`ValidRequest<'_, T>` 或 `request.validate(rules)` 執行規則時，可以用 `field.request(rule_name)` 讀取請求標頭和路由中繼資料。獨立驗證呼叫同一規則時回傳包含規則名稱的執行錯誤。
+透過 `Valid<T>`、`ValidRequest<T>` 或 `request.validate(rules)` 執行規則時，可以用 `field.request(rule_name)` 讀取請求標頭和路由中繼資料。獨立驗證呼叫同一規則時回傳包含規則名稱的執行錯誤。
 
 原生 `Query<T>` 處理器及目前請求的 `Request::query_as` 也可讀取同一請求。請在請求借用釋放前等待查詢驗證完成。單獨使用 Axum 擷取器時，規則也可從不含本文的請求檢視讀取請求標頭、URI 和請求擴充資料。
 

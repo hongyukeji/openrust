@@ -15,7 +15,7 @@ use crate::{
     http::{FromRequest, FromRequestParts, HttpError, HttpFuture, Request, Response},
     session::Session,
     support::facades::current_container,
-    validation::{Query, QueryInput, ValidRequest, ValidatesRequest},
+    validation::{BorrowedValidRequest, Query, QueryInput, ValidatesRequest},
 };
 
 use super::{
@@ -339,7 +339,7 @@ macro_rules! body_handlers {
         impl<Action, Input, T, $($part,)*>
             IntoRouteHandler<(ValidRequestResponse, ($($part,)* Input,), T)> for Action
         where
-            Action: for<'r> Fn($($part,)* ValidRequest<'r, Input>) -> HttpFuture<'r, T>
+            Action: for<'r> Fn($($part,)* BorrowedValidRequest<'r, Input>) -> HttpFuture<'r, T>
                 + Send + Sync + 'static,
             Input: DeserializeOwned + ValidatesRequest + Send + 'static,
             T: Output,
@@ -357,7 +357,7 @@ macro_rules! body_handlers {
         impl<Action, Input, T, $($part,)*> Handler
             for ValidRequestOutputHandler<Action, ($($part,)* Input,)>
         where
-            Action: for<'r> Fn($($part,)* ValidRequest<'r, Input>) -> HttpFuture<'r, T>
+            Action: for<'r> Fn($($part,)* BorrowedValidRequest<'r, Input>) -> HttpFuture<'r, T>
                 + Send + Sync,
             Input: DeserializeOwned + ValidatesRequest + Send + 'static,
             T: Output,
@@ -369,7 +369,7 @@ macro_rules! body_handlers {
             ) -> HttpFuture<'a, Result<Response, HttpError>> {
                 Box::pin(async {
                     body_handlers!(@resolve request; $($part : $arg),*);
-                    let input = ValidRequest::from_request(request).await?;
+                    let input = BorrowedValidRequest::from_request(request).await?;
                     let output = (self.0)($($arg,)* input).await;
                     output.respond(request).await
                 })
