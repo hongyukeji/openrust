@@ -1,5 +1,7 @@
 # 项目待办
 
+LR-03：唯一、外键和 CHECK 判断已覆盖三库双驱动，移除 SQLx 后保留原生驱动失败路径回归。
+
 LR-03：原始事务租约、池出口及 TypedConnection 已删除，统一使用 Connection。SQLx 内部执行、错误类型及配置分支仍待迁移。
 
 LR-03：已撤下 TypedQuery 和 TypedQueryBackend 导出，普通参数统一为 QueryParameter。仍需迁移 SQLx 租约、内部驱动状态和依赖。

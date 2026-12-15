@@ -1069,6 +1069,80 @@ async fn managed_binding_diagnostics_keep_caller_types_and_visibility() {
 }
 
 #[tokio::test]
+async fn constraint_errors_are_distinct_after_application_conversion() {
+    let mut urls = vec!["sqlite::memory:".to_owned()];
+    for driver in ["POSTGRES", "MYSQL"] {
+        if let Ok(url) = std::env::var(format!("TEST_{driver}_URL")) {
+            urls.push(url);
+        } else {
+            assert!(std::env::var_os(format!("REQUIRE_{driver}")).is_none());
+        }
+    }
+    let root = Root::new();
+    for url in urls {
+        for native in [true, false] {
+            let db = manager(
+                &root,
+                json!({"default":"probe","connections":{"probe":{
+                    "url":url,"max_connections":1,"native_driver":native
+                }}}),
+            )
+            .connection(None)
+            .unwrap();
+            if db.get_driver_name() == "sqlite" {
+                db.unprepared("pragma foreign_keys = on").await.unwrap();
+            }
+            for sql in [
+                "create table constraint_parent (id integer primary key)",
+                "create table constraint_child (id integer primary key, parent_id integer, n integer check (n > 0), foreign key (parent_id) references constraint_parent(id))",
+                "insert into constraint_parent values (1)",
+                "insert into constraint_child values (1, 1, 1)",
+            ] {
+                db.unprepared(sql).await.unwrap();
+            }
+            for (sql, expected) in [
+                (
+                    "insert into constraint_child values (1, 1, 1)",
+                    [true, false, false],
+                ),
+                (
+                    "insert into constraint_child values (2, 2, 1)",
+                    [false, true, false],
+                ),
+                (
+                    "delete from constraint_parent where id = 1",
+                    [false, true, false],
+                ),
+                (
+                    "insert into constraint_child values (3, 1, 0)",
+                    [false, false, true],
+                ),
+                (
+                    "insert into constraint_child (missing) values (1)",
+                    [false, false, false],
+                ),
+            ] {
+                let error = db.query(sql).statement().await.unwrap_err();
+                assert_eq!(error.query_error().unwrap().sql, sql);
+                let error: openrust::Error = error.into();
+                assert_eq!(
+                    [
+                        openrust::db::is_unique_violation(&error),
+                        openrust::db::is_foreign_key_violation(&error),
+                        openrust::db::is_check_violation(&error)
+                    ],
+                    expected,
+                    "{} native={native}: {error:?}",
+                    db.get_driver_name()
+                );
+            }
+            db.unprepared("drop table constraint_child").await.unwrap();
+            db.unprepared("drop table constraint_parent").await.unwrap();
+        }
+    }
+}
+
+#[tokio::test]
 async fn managed_query_failures_report_query_context_and_preserve_driver_errors() {
     use openrust::config::database::ConnectionConfig;
 

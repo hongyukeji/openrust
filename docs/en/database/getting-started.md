@@ -93,6 +93,8 @@ When MySQL or PostgreSQL refuses a connection, match `error.original()` against 
 
 Match `error.original()` against `DatabaseError::Pool { reason, .. }` instead of inspecting SQLx errors. `PoolError::TimedOut` means the acquisition deadline elapsed; `PoolError::Closed` means the pool was closed.
 
+For SQLite, MySQL and PostgreSQL, use `db::is_unique_violation(&error)`, `db::is_foreign_key_violation(&error)` or `db::is_check_violation(&error)` with an `openrust::Error`. On a `DatabaseError`, call the corresponding method directly, for example `error.is_foreign_key_violation()`.
+
 MySQL, MariaDB, and SQLx PostgreSQL check reused connections when borrowing them. Native PostgreSQL checks connections that have been idle for at least one minute, including time spent suspended. Each check has up to five seconds within `acquire_timeout`. The pool discards a connection whose check fails and uses the remaining time to get a healthy one.
 
 For PostgreSQL, MySQL, MariaDB, and file-backed SQLite, set `idle_timeout` and `max_lifetime` in seconds in a named connection or its URL. The defaults are 600 and 1800 seconds. Set either key to `null` in the connection configuration to disable that limit. In-memory SQLite keeps its connection open to preserve the database.

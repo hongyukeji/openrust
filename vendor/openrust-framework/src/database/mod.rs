@@ -397,6 +397,27 @@ impl From<std::convert::Infallible> for DatabaseError {
     }
 }
 
+/// 判断应用错误是否来自唯一约束冲突。
+pub fn is_unique_violation(error: &crate::Error) -> bool {
+    error
+        .downcast_ref::<DatabaseError>()
+        .is_some_and(DatabaseError::is_unique_violation)
+}
+
+/// 判断应用错误是否来自外键约束冲突。
+pub fn is_foreign_key_violation(error: &crate::Error) -> bool {
+    error
+        .downcast_ref::<DatabaseError>()
+        .is_some_and(DatabaseError::is_foreign_key_violation)
+}
+
+/// 判断应用错误是否来自CHECK约束冲突。
+pub fn is_check_violation(error: &crate::Error) -> bool {
+    error
+        .downcast_ref::<DatabaseError>()
+        .is_some_and(DatabaseError::is_check_violation)
+}
+
 impl DatabaseError {
     /// 判断数据库是否拒绝了违反唯一约束的写入。
     pub fn is_unique_violation(&self) -> bool {
@@ -418,6 +439,44 @@ impl DatabaseError {
                 )
             }),
             Self::SqlServer { source, .. } => matches!(source.code(), Some(2601 | 2627)),
+            _ => false,
+        }
+    }
+
+    /// 判断数据库是否拒绝了违反外键约束的写入。
+    pub fn is_foreign_key_violation(&self) -> bool {
+        match self.original() {
+            Self::Driver { source, .. } => source
+                .as_database_error()
+                .is_some_and(|error| error.is_foreign_key_violation()),
+            Self::Postgres { source, .. } => {
+                source.code() == Some(&tokio_postgres::error::SqlState::FOREIGN_KEY_VIOLATION)
+            }
+            Self::Mysql { source, .. } => {
+                matches!(source, mysql_async::Error::Server(error) if matches!(error.code, 1216 | 1217 | 1451 | 1452))
+            }
+            Self::Sqlite { source, .. } => source.sqlite_error().is_some_and(|error| {
+                error.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY
+            }),
+            _ => false,
+        }
+    }
+
+    /// 判断数据库是否拒绝了违反 CHECK 约束的写入。
+    pub fn is_check_violation(&self) -> bool {
+        match self.original() {
+            Self::Driver { source, .. } => source
+                .as_database_error()
+                .is_some_and(|error| error.is_check_violation()),
+            Self::Postgres { source, .. } => {
+                source.code() == Some(&tokio_postgres::error::SqlState::CHECK_VIOLATION)
+            }
+            Self::Mysql { source, .. } => {
+                matches!(source, mysql_async::Error::Server(error) if matches!(error.code, 3819 | 4025))
+            }
+            Self::Sqlite { source, .. } => source
+                .sqlite_error()
+                .is_some_and(|error| error.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_CHECK),
             _ => false,
         }
     }

@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+LR-03（基于 3cc9663c7）：对齐 e67594d1 crates/database/src/db/{diagnostics,driver/error}.rs 的三类约束判断。Windows x64 守卫 rel-p0-1990 下 `cargo +1.99.0 test -p openrust-framework --test database_sql --locked --config profile.dev.debug=0 -- managed_query_failures constraint_errors_are_distinct` 2 项通过（target/tmp/rel-p0-constraint-1.log）。SQLite、Docker MySQL 8.4 和 PostgreSQL 18 各跑原生及 SQLx，验证重复主键、无效外键、删除被引用行、CHECK、未知列在转为应用错误后的分类。三语内容检查通过。未覆盖 MariaDB；SQL Server 547 不区分外键与 CHECK，不据此猜测类型。
+
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0`，定向运行 10 个测试目标，默认栈连续两轮各 22 项通过（target/tmp/rel-p0-typed-8.log、rel-p0-typed-9.log）。SQLite、MySQL 8.4、PostgreSQL 18 覆盖查询、宏、游标、模型和测试库复用。修正 PostgreSQL 失效计划用例的默认栈溢出和 MySQL 探针表残留；16 MiB 栈仅用于诊断。三语内容检查通过，未重跑独立 mTLS 和 Unix 套接字场景。
 
 LR-03 迁移影响（05db1836d）：对齐 e67594d1 crates/database/src/db/connection.rs 的单一 Connection 接口，删除 TypedConnection、Connection::typed 和 SQLx 池类型转换。调用方直接用 Connection；在双驱动过渡期通过与 Query 分派共用的 uses_native_driver() 核对实际池选择。

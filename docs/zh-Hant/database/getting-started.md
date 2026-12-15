@@ -93,6 +93,8 @@ MySQL 或 PostgreSQL 拒絕連線時，透過 `error.original()` 比對 `Databas
 
 透過 `error.original()` 比對 `DatabaseError::Pool { reason, .. }`，無須檢查 SQLx 錯誤。`PoolError::TimedOut` 表示取得連線逾時，`PoolError::Closed` 表示連線池已關閉。
 
+使用 SQLite、MySQL 或 PostgreSQL 時，可將 `openrust::Error` 傳給 `db::is_unique_violation(&error)`、`db::is_foreign_key_violation(&error)` 或 `db::is_check_violation(&error)`，分別判斷唯一、外鍵或 CHECK 約束衝突。取得 `DatabaseError` 時可直接呼叫同名方法，如 `error.is_foreign_key_violation()`。
+
 MySQL、MariaDB 和 SQLx PostgreSQL 在借出重複使用的連線時檢查連線狀態。原生 PostgreSQL 檢查閒置至少一分鐘的連線，系統暫停時間也計入閒置時間。每次檢查最多使用 `acquire_timeout` 內的五秒。檢查失敗時，連線池會捨棄該連線，並在剩餘時間內取得可用連線。
 
 PostgreSQL、MySQL、MariaDB 和檔案型 SQLite 可在具名連線或連線 URL 中按秒設定 `idle_timeout` 和 `max_lifetime`，預設分別為 600 秒與 1800 秒。在連線設定中將欄位設為 `null` 即可停用對應限制。記憶體 SQLite 會保持連線開啟以保留資料庫內容。
