@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_sql sqlite_ --locked --config profile.dev.debug=0` 首轮 17/18，修正 DatabaseError 的 Debug 暴露 SQL 且保留 query_error 后 18/18（target/tmp/rel-p0-sqlite-target-2.log）。覆盖 URL、文件只读、命名内存、非法参数、事务、重连、真实 HTTP 和 Artisan；未覆盖自定义 VFS 及跨平台。SQLx 显式旧驱动仍在。
+
+LR-03 迁移影响（7d9fc5f82）：SQLite 原生分支直接构造 rusqlite 打开参数，移除仅本仓工厂调用的 SQLx 隐藏补丁 native_connection_settings。保留配置键、显式旧驱动入口及 URL 参数校验，覆盖普通、只读、命名内存和测试库入口。
+
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_pool_health --test database_seeding --test database_typed_cursor_observation --locked --config profile.dev.debug=0 -- initialization sqlite_native_access query_guards_run` 5 项通过。DB_SQLITE_NATIVE_DRIVER=true，TEST_TYPED_MYSQL_URL、TEST_TYPED_POSTGRES_URL 指向独立 Docker MySQL 8.4、PostgreSQL 18，REQUIRE_MYSQL=1、REQUIRE_POSTGRES=1。三库初始化、超时、SQLite 关闭及重取、查询守卫与调用位置通过（target/tmp/rel-p0-pool-2.log）。三语内容检查通过。未覆盖 SQL Server 真机、并发换代及建库超时。
 
 LR-03 公开契约迁移（7afbb4faf）：原生池不再构造 SQLx 的 PoolClosed、PoolTimedOut；旧 SQLx 适配器在框架边界转换。匹配 DatabaseError::Driver.source 的应用改匹配 error.original() 的 DatabaseError::Pool { reason: PoolError::Closed 或 PoolError::TimedOut, .. }。迁移连接换代重试、池健康、类型化游标和关闭后重取连接消费者；保留操作名及查询诊断。

@@ -1,5 +1,7 @@
 # 项目待办
 
+LR-03：SQLite 原生配置已脱离 SQLx 参数导出，[实测记录](audits/rel-v01-msrv.md)。显式旧驱动和类型化接口仍待清理。
+
 LR-03：原生连接池超时和关闭错误已解除对 SQLx 的依赖，[三库回归](audits/rel-v01-msrv.md)通过；并发换代和建库超时仍待测。
 
 P0 LR-03：继续 SQLx 清理；Unix 复测 MySQL 原生套接字，含测试和迁移建库，[条件及命令](audits/rel-v01-msrv.md)。

@@ -22,7 +22,7 @@ use super::{
 
 pub(super) struct Options {
     pub filename: String,
-    pub flags: i32,
+    pub flags: OpenFlags,
     pub busy_timeout: Duration,
     pub cache_capacity: usize,
     pub pragmas: Vec<String>,
@@ -102,11 +102,8 @@ impl Session {
 }
 
 fn open_connection(options: &Options) -> DatabaseResult<NativeConnection> {
-    let connection = NativeConnection::open_with_flags(
-        &options.filename,
-        OpenFlags::from_bits_truncate(options.flags),
-    )
-    .map_err(sqlite_error("connect"))?;
+    let connection = NativeConnection::open_with_flags(&options.filename, options.flags)
+        .map_err(sqlite_error("connect"))?;
     connection
         .busy_timeout(options.busy_timeout)
         .map_err(sqlite_error("connect"))?;

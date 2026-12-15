@@ -257,6 +257,7 @@ async fn sqlite_uses_default_file_and_rejects_bad_connections_and_driver_errors(
         .unwrap_err();
     assert!(matches!(failed, DatabaseError::Sqlite { .. }));
     assert!(!format!("{failed:?}").contains("INSERT INTO"));
+    assert!(failed.query_error().unwrap().sql.contains("INSERT INTO"));
     assert_eq!(
         conn.update(
             "UPDATE items SET name = ? WHERE id = ?",
@@ -474,6 +475,10 @@ async fn sqlite_connection_applies_url_and_default_pragmas() {
             },
             "readonly": "sqlite://database/test%20options.sqlite?mode=ro",
             "memory": "sqlite:?busy_timeout=0",
+            "named_memory": "sqlite://transient?mode=memory&cache=private",
+            "bad_mode": "sqlite://database/db?mode=unknown",
+            "bad_cache": "sqlite::memory:?cache=invalid",
+            "bad_path": "sqlite://database/%FF",
             "wrong_timeout": "sqlite::memory:?busy_timeout=5s",
             "overflow_timeout": "sqlite::memory:?busy_timeout=2147483648",
             "wrong_journal": "sqlite::memory:?journal_mode=sideways",
@@ -486,6 +491,7 @@ async fn sqlite_connection_applies_url_and_default_pragmas() {
         ("file", "delete", 2, 1_500, 0),
         ("readonly", "delete", 1, 5_000, 1),
         ("memory", "memory", 1, 0, 1),
+        ("named_memory", "memory", 1, 5000, 1),
     ] {
         let db = databases.connection(Some(name)).unwrap();
         assert_eq!(
@@ -516,6 +522,9 @@ async fn sqlite_connection_applies_url_and_default_pragmas() {
     );
     for (name, field) in [
         ("wrong_timeout", "busy_timeout"),
+        ("bad_mode", "url"),
+        ("bad_cache", "url"),
+        ("bad_path", "url"),
         ("overflow_timeout", "busy_timeout"),
         ("wrong_journal", "journal_mode"),
         ("wrong_sync", "synchronous"),

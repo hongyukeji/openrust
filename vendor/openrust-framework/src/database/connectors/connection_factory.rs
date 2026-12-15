@@ -10,7 +10,7 @@ use sqlx::{
     ConnectOptions as _, Connection as _,
     mysql::{MySqlConnectOptions, MySqlPoolOptions, MySqlSslMode},
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
-    sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
+    sqlite::{SqliteConnectOptions, SqlitePoolOptions},
 };
 
 use super::super::{
@@ -998,41 +998,17 @@ fn sqlite(
 ) -> DatabaseResult<(String, Pool)> {
     let url = config.string("sqlite_url", "")?;
     let declared = config.string("database", "database/database.sqlite")?;
-    let mut options = if url.is_empty() {
-        if declared == ":memory:" {
-            SqliteConnectOptions::from_str("sqlite::memory:").map_err(|_| invalid("database"))?
-        } else {
-            SqliteConnectOptions::new().filename(declared)
-        }
-    } else {
-        SqliteConnectOptions::from_str(url).map_err(|_| invalid("url"))?
-    };
+    use rusqlite::OpenFlags;
     let read_only = sqlite_read_only(config, url)?;
-    if url.is_empty() {
-        options = options
-            .read_only(read_only)
-            .create_if_missing(config.boolean("create_if_missing", false)?)
-            .shared_cache(config.boolean("shared_cache", false)?);
-    }
-    let path = options.get_filename();
     let memory = sqlite_in_memory(url, declared);
+    let target = sqlite_target(config, url, declared)?;
     let database = if memory {
-        if !url.is_empty() {
-            let shared = url.split_once('?').is_some_and(|(_, query)| {
-                url::form_urlencoded::parse(query.as_bytes())
-                    .any(|(key, value)| key == "cache" && value == "shared")
-            });
-            options = options.shared_cache(shared);
-        }
         ":memory:".to_owned()
     } else {
-        let path = root.join(path);
-        if path.to_str().is_none() {
-            return Err(invalid("database path encoding"));
-        }
-        let name = path.to_string_lossy().into_owned();
-        options = options.filename(path);
-        name
+        root.join(&target.path)
+            .into_os_string()
+            .into_string()
+            .map_err(|_| invalid("database path encoding"))?
     };
     let busy_timeout = config.integer("busy_timeout", 5_000)?;
     if busy_timeout > i32::MAX as u64 {
@@ -1040,28 +1016,35 @@ fn sqlite(
     }
     let cache_capacity = usize::try_from(config.integer("statement_cache_capacity", 100)?)
         .map_err(|_| invalid("statement_cache_capacity"))?;
-    options = options
-        .foreign_keys(config.boolean("foreign_key_constraints", true)?)
-        .busy_timeout(Duration::from_millis(busy_timeout))
-        .statement_cache_capacity(cache_capacity);
-    let journal = config.string("journal_mode", "")?;
-    if !journal.is_empty() {
-        options = options.journal_mode(
-            journal
-                .parse::<SqliteJournalMode>()
-                .map_err(|_| invalid("journal_mode"))?,
-        );
-    } else if !memory && !read_only {
-        options = options.journal_mode(SqliteJournalMode::Wal);
+    let mut settings = indexmap::IndexMap::new();
+    let journal = config.string("journal_mode", "")?.to_ascii_uppercase();
+    match journal.as_str() {
+        "" if memory || read_only => {}
+        "" => {
+            settings.insert("journal_mode", "WAL".to_owned());
+        }
+        "DELETE" | "TRUNCATE" | "PERSIST" | "MEMORY" | "WAL" | "OFF" => {
+            settings.insert("journal_mode", journal);
+        }
+        _ => return Err(invalid("journal_mode")),
     }
-    let synchronous = match config.string("synchronous", "")? {
-        "0" => SqliteSynchronous::Off,
-        "" | "1" => SqliteSynchronous::Normal,
-        "2" => SqliteSynchronous::Full,
-        "3" => SqliteSynchronous::Extra,
-        mode => mode.parse().map_err(|_| invalid("synchronous"))?,
+    let foreign_keys = config.boolean("foreign_key_constraints", true)?;
+    settings.insert(
+        "foreign_keys",
+        if foreign_keys { "ON" } else { "OFF" }.to_owned(),
+    );
+    let synchronous = match config
+        .string("synchronous", "")?
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "0" | "off" => "OFF",
+        "" | "1" | "normal" => "NORMAL",
+        "2" | "full" => "FULL",
+        "3" | "extra" => "EXTRA",
+        _ => return Err(invalid("synchronous")),
     };
-    options = options.synchronous(synchronous);
+    settings.insert("synchronous", synchronous.to_owned());
     match config.0.get("pragmas") {
         Some(Value::Object(pragmas)) => {
             for (key, value) in pragmas {
@@ -1074,7 +1057,7 @@ fn sqlite(
                     Value::String(value) => format!("'{}'", value.replace('\'', "''")),
                     _ => return Err(invalid("pragmas")),
                 };
-                options = options.pragma(key.to_owned(), value);
+                settings.insert(key.as_str(), value);
             }
         }
         None | Some(Value::Null) => {}
@@ -1083,13 +1066,65 @@ fn sqlite(
     let lifetime = config.pool_lifetime()?;
     let init_sql = config.init_sql()?;
     if config.boolean("native_driver", true)? {
-        let (filename, flags, busy_timeout, cache_capacity, pragmas) = options
-            .native_connection_settings()
-            .map_err(|_| invalid("database path encoding"))?;
+        let mut flags = OpenFlags::SQLITE_OPEN_NO_MUTEX | OpenFlags::SQLITE_OPEN_URI;
+        flags |= if read_only {
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+        } else if target.create {
+            OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_READ_WRITE
+        } else {
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+        };
+        flags |= if target.shared {
+            OpenFlags::SQLITE_OPEN_SHARED_CACHE
+        } else {
+            OpenFlags::SQLITE_OPEN_PRIVATE_CACHE
+        };
+        let mut filename = database.clone();
+        if memory {
+            flags |= OpenFlags::SQLITE_OPEN_MEMORY;
+            if target.path != ":memory:" {
+                filename = target.path;
+            }
+        }
+        if !target.uri.is_empty() {
+            filename = format!(
+                "file:{}?{}",
+                percent_encoding::utf8_percent_encode(
+                    &filename,
+                    percent_encoding::NON_ALPHANUMERIC
+                ),
+                target.uri
+            );
+        }
+        // 页大小和自动回收等必须在进入 WAL 前设置。
+        let mut pragmas = Vec::new();
+        for key in [
+            "key",
+            "cipher_plaintext_header_size",
+            "cipher_salt",
+            "kdf_iter",
+            "cipher_kdf_algorithm",
+            "cipher_use_hmac",
+            "cipher_compatibility",
+            "cipher_page_size",
+            "cipher_hmac_algorithm",
+            "page_size",
+            "locking_mode",
+            "auto_vacuum",
+        ] {
+            if let Some(value) = settings.shift_remove(key) {
+                pragmas.push(format!("PRAGMA {key} = {value}"));
+            }
+        }
+        pragmas.extend(
+            settings
+                .into_iter()
+                .map(|(key, value)| format!("PRAGMA {key} = {value}")),
+        );
         let options = super::super::sqlite_native::Options {
             filename,
             flags,
-            busy_timeout,
+            busy_timeout: Duration::from_millis(busy_timeout),
             cache_capacity,
             pragmas,
             init_sql,
@@ -1111,6 +1146,25 @@ fn sqlite(
                 options, max, timeout, lifetime,
             )),
         ));
+    }
+    let mut options = if !url.is_empty() {
+        SqliteConnectOptions::from_str(url).map_err(|_| invalid("url"))?
+    } else if memory {
+        SqliteConnectOptions::from_str("sqlite::memory:").map_err(|_| invalid("database"))?
+    } else {
+        SqliteConnectOptions::new()
+    };
+    if !memory {
+        options = options.filename(&database);
+    }
+    options = options
+        .read_only(read_only)
+        .create_if_missing(target.create)
+        .shared_cache(target.shared)
+        .busy_timeout(Duration::from_millis(busy_timeout))
+        .statement_cache_capacity(cache_capacity);
+    for (key, value) in settings {
+        options = options.pragma(key.to_owned(), value);
     }
     let mut pool = SqlitePoolOptions::new()
         .max_connections(max)
@@ -1140,6 +1194,55 @@ fn sqlite(
             .max_lifetime(None);
     }
     Ok((database, Pool::Sqlite(pool.connect_lazy_with(options))))
+}
+
+struct SqliteTarget {
+    path: String,
+    create: bool,
+    shared: bool,
+    uri: String,
+}
+
+fn sqlite_target(config: &Options, url: &str, declared: &str) -> DatabaseResult<SqliteTarget> {
+    let mut target = SqliteTarget {
+        path: declared.to_owned(),
+        create: false,
+        shared: false,
+        uri: String::new(),
+    };
+    if url.is_empty() {
+        target.create = config.boolean("create_if_missing", false)?;
+        target.shared = config.boolean("shared_cache", false)?;
+    } else {
+        let tail = url
+            .strip_prefix("sqlite://")
+            .or_else(|| url.strip_prefix("sqlite:"))
+            .ok_or_else(|| invalid("url"))?;
+        let (path, query) = tail.split_once('?').unwrap_or((tail, ""));
+        target.path = percent_encoding::percent_decode_str(path)
+            .decode_utf8()
+            .map_err(|_| invalid("url"))?
+            .into_owned();
+        let mut uri = url::form_urlencoded::Serializer::new(String::new());
+        for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+            match (key.as_ref(), value.as_ref()) {
+                ("mode", "rw" | "ro" | "memory") => {}
+                ("mode", "rwc") => target.create = true,
+                ("cache", "shared") => target.shared = true,
+                ("cache", "private") => target.shared = false,
+                ("immutable", "true" | "1") | ("vfs", _) => {
+                    uri.append_pair(&key, &value);
+                }
+                ("immutable", "false" | "0") => {}
+                _ => return Err(invalid("url")),
+            }
+        }
+        target.uri = uri.finish();
+    }
+    if target.path.contains('\0') {
+        return Err(invalid("database path encoding"));
+    }
+    Ok(target)
 }
 
 fn sqlite_in_memory(url: &str, declared: &str) -> bool {
@@ -1381,7 +1484,7 @@ pub(crate) fn test_database_configuration(
         let url = config.string("sqlite_url", "")?;
         let database = config.string("database", "database/database.sqlite")?;
         if !url.is_empty() {
-            SqliteConnectOptions::from_str(url).map_err(|_| invalid("url"))?;
+            sqlite_target(&config, url, database)?;
         }
         if sqlite_in_memory(url, database) {
             return Ok(None);

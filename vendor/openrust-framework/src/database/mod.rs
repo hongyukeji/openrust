@@ -528,7 +528,8 @@ impl DatabaseError {
 
 impl std::fmt::Debug for DatabaseError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Display::fmt(self, formatter)
+        // 调试日志只输出错误原因，查询文本可能包含敏感字面量。
+        self.original().fmt_reason(formatter)
     }
 }
 
