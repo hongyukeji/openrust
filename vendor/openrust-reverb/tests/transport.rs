@@ -142,6 +142,25 @@ impl Running {
     }
 }
 
+#[test]
+fn invalid_apps_report_the_problem_without_credentials() {
+    let mut blank = application("one", "private-key");
+    blank.secret = "  ".into();
+    for (apps, expected) in [
+        (vec![], "REVERB_APP_ID"),
+        (vec![blank], "非空"),
+        (vec![application("one", "private-key"), application("one", "other")], "ID 重复"),
+        (vec![application("one", "private-key"), application("two", "private-key")], "Key 重复"),
+    ] {
+        let error = Server::new(apps, PREFIX, 2048).err().expect("应拒绝无效应用配置");
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        let message = error.to_string();
+        assert!(message.contains(expected));
+        assert!(!message.contains("private-key"));
+        assert!(!message.contains(SECRET));
+    }
+}
+
 fn application(id: &str, key: &str) -> Application {
     Application {
         id: id.into(),

@@ -129,19 +129,26 @@ impl Server {
         let mut ids = HashMap::new();
         let mut keys = HashMap::new();
         for (configuration, max_channels, rate_limit) in applications {
-            if configuration.id.is_empty()
-                || configuration.key.is_empty()
-                || configuration.key.contains(':')
-                || configuration.secret.is_empty()
-                || configuration.ping_interval.is_zero()
+            if configuration.id.trim().is_empty()
+                || configuration.key.trim().is_empty()
+                || configuration.secret.trim().is_empty()
+            {
+                return Err(invalid("每个 Reverb 应用都需要非空的 ID、Key 和 Secret。"));
+            }
+            if configuration.key.contains(':') {
+                return Err(invalid("Reverb 应用 Key 不能包含冒号。"));
+            }
+            if ids.contains_key(&configuration.id) {
+                return Err(invalid("Reverb 应用 ID 重复。"));
+            }
+            if keys.contains_key(&configuration.key) {
+                return Err(invalid("Reverb 应用 Key 重复。"));
+            }
+            if configuration.ping_interval.is_zero()
                 || configuration.activity_timeout.is_zero()
                 || configuration.max_message_size == 0
-                || ids.contains_key(&configuration.id)
-                || keys.contains_key(&configuration.key)
             {
-                return Err(invalid(
-                    "Invalid or duplicate Reverb application configuration.",
-                ));
+                return Err(invalid("Reverb 心跳间隔、活动超时和消息大小上限必须为正数。"));
             }
             let app = Arc::new(App {
                 max_channels,
@@ -152,10 +159,13 @@ impl Server {
             ids.insert(app.configuration.id.clone(), app.clone());
             keys.insert(app.configuration.key.clone(), app);
         }
-        if ids.is_empty() || max_request_size == 0 {
+        if ids.is_empty() {
             return Err(invalid(
-                "Reverb requires applications and a positive request size limit.",
+                "未配置 Reverb 应用，请设置 REVERB_APP_ID、REVERB_APP_KEY 和 REVERB_APP_SECRET。",
             ));
+        }
+        if max_request_size == 0 {
+            return Err(invalid("Reverb 请求大小上限必须为正数。"));
         }
         Ok(Self {
             state: Arc::new(ServerState {

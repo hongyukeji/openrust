@@ -1,5 +1,7 @@
 # 06-04 Worker、失败任务与队列中间件
 
+LR-05：对照 7837d40d8 reverb/commands.rs，拆分无应用和缺凭据诊断，补充重复 ID、Key 及空白凭据拒绝用例。未运行。前批 0f7b465c9 已推送 master。
+
 LR-05：对照 7837d40d8 reverb/commands.rs，使用 rustix 调高独立启动进程的文件软上限，macOS 目标不超过 10240。补充上限计算用例，未运行。前批 c9eaa5eb7 已推送 master。
 
 LR-05：对照 7837d40d8 crates/reverb/src/reverb/commands.rs，reverb:start 使用长运行定义，捕获输出时在读取配置和绑定端口前返回 1。新增 TestApp 消费者，未运行。前批 62c9944e8 已推送 master。

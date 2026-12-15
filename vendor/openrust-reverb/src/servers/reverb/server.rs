@@ -75,8 +75,11 @@ impl RedisSettings {
 
 #[derive(Deserialize)]
 struct AppSettings {
+    #[serde(default)]
     app_id: String,
+    #[serde(default)]
     key: String,
+    #[serde(default)]
     secret: String,
     allowed_origins: Vec<String>,
     activity_timeout: u64,
@@ -111,13 +114,10 @@ impl ReverbRuntime {
             })?;
         let applications = config
             .get("reverb.apps.apps")
-            .and_then(|value| serde_json::from_value(value).ok())
-            .ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "Invalid Reverb application configuration.",
-                )
-            })?;
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "Reverb 应用配置格式无效。"))?
+            .unwrap_or_default();
         Ok(Self {
             settings,
             debug: false,
