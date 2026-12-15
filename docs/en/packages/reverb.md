@@ -1,5 +1,7 @@
 # Reverb
 
+`reverb:start --debug` reports connections, subscriptions, unsubscriptions and message metadata. If the 1,024-entry diagnostic queue fills, new log entries are skipped without delaying delivery.
+
 Configure at least one application. Each ID and Key must be unique across applications. IDs, Keys and Secrets cannot be blank. Startup errors identify the configuration problem without printing credentials.
 
 On Unix, standalone `reverb:start` tries to raise the soft open-file limit to the hard limit, targeting at most 10,240 on macOS. It never lowers an existing limit. Hosted services keep the host process settings.

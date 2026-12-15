@@ -118,17 +118,17 @@ impl SignedRequest {
 
     async fn dispatch(&self, deliveries: Vec<Delivery>) -> Result<(), StatusCode> {
         for delivery in deliveries {
-            if self.state.debug {
+            self.state.debug.record(|| {
                 let channels: Vec<_> = delivery
                     .channels
                     .iter()
                     .map(|channel| debug_channel(channel))
                     .collect();
-                eprintln!(
-                    "[reverb] publishing app={:?} event={:?} channels={:?}",
+                format!(
+                    "publishing app={:?} event={:?} channels={:?}",
                     delivery.app_id, delivery.event, channels
-                );
-            }
+                )
+            });
             if let Some(publisher) = &self.state.publisher {
                 publisher
                     .publish(&delivery)

@@ -231,7 +231,7 @@ impl ReverbRuntime {
                 &self.settings.path,
                 self.settings.max_request_size,
             )?
-            .with_debug(self.debug);
+            .with_debug(self.debug)?;
             if let Some(scaling) = self
                 .settings
                 .scaling

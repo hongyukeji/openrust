@@ -84,8 +84,50 @@ struct App {
     broker: ChannelBroker,
 }
 
+#[derive(Default)]
+struct ActivityLog(Option<mpsc::Sender<String>>);
+
+impl ActivityLog {
+    fn start() -> io::Result<Self> {
+        use std::io::Write as _;
+
+        let (sender, mut entries) = mpsc::channel::<String>(1024);
+        std::thread::Builder::new()
+            .name("reverb-debug".into())
+            .spawn(move || {
+                while let Some(entry) = entries.blocking_recv() {
+                    if writeln!(io::stderr(), "[reverb] {entry}").is_err() {
+                        break;
+                    }
+                }
+            })?;
+        Ok(Self(Some(sender)))
+    }
+
+    fn record(&self, describe: impl FnOnce() -> String) {
+        // 终端写入慢时跳过诊断，不能阻塞连接或积压消息。
+        if let Some(sender) = &self.0
+            && let Ok(slot) = sender.try_reserve()
+        {
+            slot.send(describe());
+        }
+    }
+}
+
+#[test]
+fn debug_log_skips_formatting_when_unavailable() {
+    ActivityLog::default().record(|| panic!("未开启调试"));
+    let (sender, mut receiver) = mpsc::channel(1);
+    let log = ActivityLog(Some(sender));
+    log.record(|| "first".into());
+    log.record(|| panic!("诊断队列已满"));
+    assert_eq!(receiver.try_recv().unwrap(), "first");
+    drop(receiver);
+    log.record(|| panic!("接收端已退出"));
+}
+
 struct ServerState {
-    debug: bool,
+    debug: ActivityLog,
     prefix: String,
     ids: HashMap<String, Arc<App>>,
     keys: HashMap<String, Arc<App>>,
@@ -169,7 +211,7 @@ impl Server {
         }
         Ok(Self {
             state: Arc::new(ServerState {
-                debug: false,
+                debug: ActivityLog::default(),
                 prefix: if prefix.is_empty() {
                     String::new()
                 } else {
@@ -187,11 +229,13 @@ impl Server {
     }
 
     /// Enables protocol diagnostics without dumping payloads or credentials.
-    pub(crate) fn with_debug(mut self, debug: bool) -> Self {
-        Arc::get_mut(&mut self.state)
-            .expect("unshared listener state")
-            .debug = debug;
-        self
+    pub(crate) fn with_debug(mut self, debug: bool) -> io::Result<Self> {
+        if debug {
+            Arc::get_mut(&mut self.state)
+                .expect("unshared listener state")
+                .debug = ActivityLog::start()?;
+        }
+        Ok(self)
     }
 
     /// Connects this listener to a shared Redis delivery channel before accepting traffic.
@@ -435,9 +479,7 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
         return;
     }
 
-    if state.debug {
-        eprintln!("[reverb] connected socket={socket}");
-    }
+    state.debug.record(|| format!("connected socket={socket}"));
     let hello = handshake(&app, &socket);
     if send_frame(&mut websocket, hello).await {
         let mut channels = HashSet::new();
@@ -495,7 +537,7 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
                         tokio::select! {
                             biased;
                             () = disconnected.cancelled() => break,
-                            frame = client_message(&app, &socket, bytes, publisher, state.debug, &mut channels) => frame,
+                            frame = client_message(&app, &socket, bytes, publisher, &state.debug, &mut channels) => frame,
                         }
                     }
                 }
@@ -505,13 +547,13 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
                 }
             };
             if let Some(frame) = outgoing {
-                if state.debug {
+                state.debug.record(|| {
                     let channel = frame.channel.as_deref().map(debug_channel);
-                    eprintln!(
-                        "[reverb] sending socket={socket} event={:?} channel={:?}",
+                    format!(
+                        "sending socket={socket} event={:?} channel={:?}",
                         frame.event, channel
-                    );
-                }
+                    )
+                });
                 if !send_frame(&mut websocket, frame).await {
                     break;
                 }
@@ -519,9 +561,7 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
         }
     }
     let distributed = app.broker.remove_connection(&socket);
-    if state.debug {
-        eprintln!("[reverb] disconnected socket={socket}");
-    }
+    state.debug.record(|| format!("disconnected socket={socket}"));
     if let Some(publisher) = publisher {
         let id = &app.configuration.id;
         let socket = &socket;
@@ -575,7 +615,7 @@ async fn client_message(
     socket: &str,
     input: &[u8],
     publisher: Option<&Publisher>,
-    debug: bool,
+    debug: &ActivityLog,
     channels: &mut HashSet<String>,
 ) -> Option<Frame> {
     let Ok(mut message) = serde_json::from_slice::<ClientMessage>(input) else {
@@ -595,12 +635,7 @@ async fn client_message(
     {
         return Some(error(4200, "Invalid message format"));
     }
-    if debug {
-        eprintln!(
-            "[reverb] received socket={socket} event={:?}",
-            message.event
-        );
-    }
+    debug.record(|| format!("received socket={socket} event={:?}", message.event));
     match message.event.as_str() {
         "pusher:ping" => Some(Frame::new("pusher:pong", "{}".into(), None)),
         "pusher:pong" => None,
@@ -611,7 +646,12 @@ async fn client_message(
                 return Some(error(4200, "Invalid message format"));
             };
             if message.event == "pusher:unsubscribe" {
-                channels.remove(&subscription.channel);
+                if channels.remove(&subscription.channel) {
+                    debug.record(|| format!(
+                        "unsubscribed socket={socket} channel={:?}",
+                        debug_channel(&subscription.channel)
+                    ));
+                }
                 if app
                     .broker
                     .remove_subscription(socket, &subscription.channel)
@@ -627,6 +667,10 @@ async fn client_message(
                 let full = channels.len() >= app.max_channels && !channels.contains(&name);
                 match subscribe(app, socket, subscription, publisher, full).await {
                     Ok(()) => {
+                        debug.record(|| format!(
+                            "subscribed socket={socket} channel={:?}",
+                            debug_channel(&name)
+                        ));
                         channels.insert(name);
                         None
                     }

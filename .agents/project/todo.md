@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-05：运行 debug_log_skips_formatting_when_unavailable，验证慢终端下 WebSocket、REST 投递与用户频道脱敏。
+
 - [ ] LR-05：运行 invalid_apps_report_the_problem_without_credentials，验证独立及托管模式启动配置错误。
 
 - [ ] LR-05：验证 Linux 和 macOS 独立 Reverb 进程文件上限、托管模式及无效主机名提前失败。
