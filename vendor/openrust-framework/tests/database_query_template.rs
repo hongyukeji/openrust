@@ -12,7 +12,7 @@ use openrust::{
     numeric::Decimal,
 };
 use serde_json::{Value, json};
-use sqlx::{Postgres, Row as _};
+use sqlx::Postgres;
 
 async fn exercise_query_contract(connection: &Connection) -> DatabaseResult<()> {
     assert!(!connection.server_version().await?.is_empty());
@@ -2001,8 +2001,8 @@ async fn postgres_template_numbering_retains_native_arrays_and_joins_transaction
     .select_one()
     .await?
     .unwrap();
-    assert_eq!(row.try_get::<Vec<String>, _>("tags").unwrap(), tags);
-    assert_eq!(row.try_get::<i64, _>("repeated").unwrap(), 10);
+    assert_eq!(row.try_get::<Vec<String>>("tags")?, tags);
+    assert_eq!(row.try_get::<i64>("repeated")?, 10);
     let mut tx = db.begin_transaction().await?;
     database::query!(
         tx,
