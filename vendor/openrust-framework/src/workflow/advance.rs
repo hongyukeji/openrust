@@ -111,7 +111,9 @@ async fn advance_job(id: RunId, scheduled_for: Option<Timestamp>, outcome: Advan
             queue,
         } => schedule(id, &workflow, &connection, &queue, wake_at).await,
         Advanced::Held => {
-            if let Some(run) = super::store().await?.find(id).await? {
+            if let Some(run) = super::store().await?.find(id).await?
+                && run.accepts_wakeup(scheduled_for)
+            {
                 let at = now().checked_add(HELD_RETRY).ok();
                 enqueue(
                     id,

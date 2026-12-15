@@ -1,5 +1,7 @@
 # LR-04 持久化工作流契约
 
+对照 7837d40d8 workflow/advance.rs 的 Held 路径，重读时跳过已结束或已改期运行，保留即时通知提前唤醒。入队前检查不替代 claim_for 领取校验。纳秒改期与取消用例未运行。前批 8b3f2dc77 已推送 master。
+
 对照 7837d40d8 workflow/advance.rs 和 queue/payload.rs，AdvanceJob 解码失败即终止，推进及调度错误复用类型化任务转换。新增处理器反例，未运行。前批 56de5a1b4 已推送 master。
 
 对照 7837d40d8 queue/models.rs 的 __RowIsGone，Deleted 的 Queueable 约束提示改用非队列监听器捕获字段值；已增加 E0277 反例，未运行。前批 58a4adf64 已推送 master。

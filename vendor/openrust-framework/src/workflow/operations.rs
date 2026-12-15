@@ -32,7 +32,9 @@ pub fn resume<T: serde::Serialize>(
                 super::store::Delivery::NotFound => Ok(Resumed::NotFound),
                 super::store::Delivery::Queued(_) => Ok(Resumed::Delivered),
                 super::store::Delivery::Due(id) => {
-                    if let Some(run) = store.find(id).await? {
+                    if let Some(run) = store.find(id).await?
+                        && run.accepts_wakeup(None)
+                    {
                         super::advance::schedule(
                             id,
                             &run.workflow,
