@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-04：运行 malformed_advance_is_not_retried，验证 Worker 损坏载荷失败表、重试次数与调度错误链。
+
 - [ ] LR-04：最低工具链执行 Deleted 的 compile_fail 文档测试并核对队列监听器诊断提示。
 
 - [ ] LR-04：验证队列监听器生成代码、Horizon runtime、queue_worker 默认 missing_models 与显式 failed 两条路径。

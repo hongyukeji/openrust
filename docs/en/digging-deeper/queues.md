@@ -575,6 +575,8 @@ Match resume tokens exactly. If ownership changes between lookup and locking, th
 
 `workflow:recover` carries the scanned deadline for overdue pending and waiting runs. `workflow:retry` carries the time recorded for that retry. A worker skips the queued advance if its deadline has since changed. A received notification or expired lease can still wake a run immediately without waiting for a future timer.
 
+An invalid workflow advance payload fails before the worker claims a lease and is not retried. Errors while advancing or scheduling the next wake-up retain their original cause inside the worker.
+
 External programs started through `Process` inherit the isolation boundary. A Unix program can escape by creating a new session or process group. Windows assigns the executor to its Job Object before the job starts and waits for all member processes to exit. Hard execution requires a built-in persistent queue reservation. The behavior was verified on Windows 11 with SQLite and on macOS and arm64 Linux with SQLite, MySQL, and Redis.
 
 ```rust

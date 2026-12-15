@@ -292,7 +292,7 @@ pub(crate) fn register_typed_listener<J: Job>(manager: &QueueManager) -> QueueRe
 
 struct Handler<J>(PhantomData<fn() -> J>);
 
-pub(super) fn execution(error: Error) -> QueueError {
+pub(crate) fn execution(error: Error) -> QueueError {
     QueueError::Execution {
         source: Arc::from(Box::<dyn std::error::Error + Send + Sync>::from(error)),
     }

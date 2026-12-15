@@ -70,23 +70,35 @@ impl crate::contracts::queue::JobHandler for AdvanceJob {
         payload: &'a crate::queue::Payload,
     ) -> crate::queue::QueueFuture<'a, crate::queue::QueueResult<()>> {
         Box::pin(async move {
-            let data = serde_json::from_value(payload.data().clone())
-                .map_err(|_| crate::queue::QueueError::InvalidPayload)?;
+            let data = serde_json::from_value(payload.data().clone()).map_err(|_| {
+                context.fail_without_retry();
+                crate::queue::QueueError::InvalidPayload
+            })?;
             let (id, wake_at) = match data {
                 AdvancePayload::Scheduled { run_id, wake_at } => (run_id, Some(wake_at)),
                 AdvancePayload::Immediate(run_id) => (run_id, None),
             };
             match advance_run(id, wake_at, HashMap::new()).await {
                 Ok(Advanced::Failed(error)) => Err(context.settled_error(error)),
-                Ok(outcome) => advance_job(id, wake_at, outcome).await.map_err(|error| {
-                    crate::queue::QueueError::execution(std::io::Error::other(error.to_string()))
-                }),
-                Err(error) => Err(crate::queue::QueueError::execution(std::io::Error::other(
-                    error.to_string(),
-                ))),
+                Ok(outcome) => advance_job(id, wake_at, outcome)
+                    .await
+                    .map_err(crate::queue::execution_error),
+                Err(error) => Err(crate::queue::execution_error(error)),
             }
         })
     }
+}
+
+#[tokio::test]
+async fn malformed_advance_is_not_retried() {
+    use crate::contracts::queue::JobHandler as _;
+    use crate::queue::{JobContext, Payload, QueueError};
+
+    let payload = Payload::new(AdvanceJob::NAME, serde_json::json!({"wake_at": false})).unwrap();
+    let mut context = JobContext::default();
+    let result = AdvanceJob.handle(&mut context, &payload).await;
+    assert!(matches!(result, Err(QueueError::InvalidPayload)));
+    assert!(context.fail_without_retry_requested());
 }
 
 async fn advance_job(id: RunId, scheduled_for: Option<Timestamp>, outcome: Advanced) -> Result<()> {

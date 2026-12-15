@@ -60,7 +60,7 @@ pub use fake::{CallbackList, JobList, JobTypes, Pushed, PushedBatch, QueueFake, 
 pub use typed_chain::{ChainDispatched, IntoJobs, PendingChain, chain};
 pub use typed_bulk::{PendingBulk, bulk};
 pub use typed_job::{after_commit, dispatch_borrowed};
-pub(crate) use typed_job::register_typed_listener;
+pub(crate) use typed_job::{execution as execution_error, register_typed_listener};
 mod typed_middleware;
 #[doc(hidden)]
 pub use crate::workflow::{__WorkflowResult as __JobResult, __resolve_dependency};

@@ -1,5 +1,7 @@
 # LR-04 持久化工作流契约
 
+对照 7837d40d8 workflow/advance.rs 和 queue/payload.rs，AdvanceJob 解码失败即终止，推进及调度错误复用类型化任务转换。新增处理器反例，未运行。前批 56de5a1b4 已推送 master。
+
 对照 7837d40d8 queue/models.rs 的 __RowIsGone，Deleted 的 Queueable 约束提示改用非队列监听器捕获字段值；已增加 E0277 反例，未运行。前批 58a4adf64 已推送 master。
 
 Dispatcher 按监听器配置写入任务删除策略。queue_worker 通过 HTTP 派发 Created 和 Updated 后删除同一行，断言两种结果及失败表计数；两份 Artisan 模板和三语示例已迁移，未运行。

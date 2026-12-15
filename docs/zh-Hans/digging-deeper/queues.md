@@ -575,6 +575,8 @@ Rust Worker 在进入执行作用域前，将较大的任务尝试、链和批�
 
 `workflow:recover` 为已到期的待执行和等待中运行保留扫描时的唤醒时间，`workflow:retry` 保留本次重试写入的时间。如果领取前排期已经改变，Worker 会跳过旧任务。已收到通知或租约失效的运行仍可立即唤醒，无需等到未来的定时点。
 
+工作流推进载荷无法解码时，Worker 在领取租约前终止任务，不再重试。推进或安排下次唤醒时的错误在 Worker 进程内保留原始原因。
+
 通过 `Process` 启动的外部程序继承隔离边界。Unix 程序可以通过创建新会话或进程组脱离此边界。Windows 在任务启动前将执行进程加入 Job Object，并等待其中的所有进程退出。强制超时需要内置持久队列的预约。已在 Windows 11 上使用 SQLite 验证，并在 macOS 和 arm64 Linux 上使用 SQLite、MySQL 和 Redis 验证。
 
 ```rust
