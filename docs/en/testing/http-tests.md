@@ -337,6 +337,8 @@ fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResp
 
 Use `assert_authenticated`, `assert_guest`, and `assert_authenticated_as` on responses from routes with a session. The assertions read the session guard selected for the request or the configured default guard. `assert_authenticated_as(&user)` compares the JSON value of `openrust::auth::Authenticatable::auth_id()`. Use `assert_authenticated_as_legacy` for users exposed through `openrust::contracts::auth::Authenticatable`. `assert_status` accepts an integer or a `StatusCode`.
 
+If neither guard can be resolved, the assertions read the Web session identity. A selected guard with no logged-in user never falls back to the Web identity.
+
 ```rust
 let response = post(&mut app, "/login/001", None).await?;
 response.assert_status(204).assert_authenticated_as(&user);

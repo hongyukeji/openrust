@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-02：运行 auth_assertions 和 test_response_auth，验证无守卫元数据、显式守卫隔离与无会话失败。
+
 - [ ] LR-02：运行 test_response_assertions 验证异常表单隔离、JSON 同名字段优先和无会话错误。
 
 - [ ] LR-02：运行 package_assets 默认与 minijinja 组合，核对请求错误覆盖顺序、自定义引擎和邮件隔离。

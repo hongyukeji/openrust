@@ -337,6 +337,8 @@ fn check_responses(users: &TestResponse, numbers: &TestResponse, card: &TestResp
 
 对启用会话的路由响应使用 `assert_authenticated`、`assert_guest` 和 `assert_authenticated_as`。断言读取该请求选定的会话守卫，缺省时读取应用配置的默认守卫。`assert_authenticated_as(&user)` 比较 `openrust::auth::Authenticatable::auth_id()` 的 JSON 值。通过 `openrust::contracts::auth::Authenticatable` 获取的用户可用 `assert_authenticated_as_legacy`。`assert_status` 接受整数或 `StatusCode`。
 
+若请求守卫和默认守卫都无法解析，认证断言会读取 Web 会话身份。已选定的守卫没有登录用户时，不会回退到 Web 身份。
+
 ```rust
 let response = post(&mut app, "/login/001", None).await?;
 response.assert_status(204).assert_authenticated_as(&user);
