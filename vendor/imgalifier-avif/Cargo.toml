@@ -109,6 +109,13 @@ default-features = false
 [dev-dependencies.png]
 version = "0.18"
 
+# Cargo 不允许同时继承 workspace.lints 和定义包级 Clippy 规则。
+[lints.rust]
+linker_messages = "allow"
+non_snake_case = "deny"
+non_camel_case_types = "deny"
+non_upper_case_globals = "deny"
+
 [lints.clippy]
 allow_attributes = "warn"
 assertions_on_result_states = "warn"

@@ -1,10 +1,33 @@
 # 注册清单入口的 IDE 可见性
 
-## 2026-12-15 独立 Cargo 项目的路径解析
+## 2026-12-16 单根 Cargo 工作区
+
+RustRover 只需打开根 `Cargo.toml`。如果以前单独附加过这几个包，在 Cargo 窗口选中各自的顶层入口，点击「分离 Cargo 项目」，再刷新根项目。不要分离 `openrust` 或删除包目录。下节的单包附加和复制锁文件步骤只用于复现历史基线。
+
+根项目共 37 个成员，默认成员只有应用。四个包共用根锁文件与构建目录。保留各自的上游版本、许可及来源说明，工作区版本探针分别验证了默认版本、框架单点升级、业务应用独立版本。根锁文件增加 42 个包，原有包的版本、来源和校验和不变。应用的普通依赖和功能树按项目路径归一后，变更前后 5,026 行一致。
+
+| 成员 | 上游版本 | 配置及验证 |
+| --- | --- | --- |
+| `openrust-inertia` | 0.1.1 | 根应用显式启用，框架保留可选 feature。通过 `openrust::inertia` 与 `props!` 使用 |
+| `openrust-inertia-macros` | 0.1.0 | 由运行库重导出。框架单包的普通依赖树仅在启用 `inertia` 时包含两包 |
+| `imgalifier-avif` | 0.1.0 | 保留上游 Clippy 规则，包内 Rust lint 与工作区逐项比较。使用与源文件一致的 120 列格式。按命名规则调整私有模块的九个静态表及引用，不改表值 |
+| `mysql_async` | 0.37.1 | 保留根路径补丁和应用选定的 Rustls 功能组合。将包内 bench 调试配置移至根清单的包级设置，私有连接枚举用 Box 存放 Rustls 流，保持证书校验逻辑 |
+
+AVIF 默认测试通过 9 项单元测试和 2 项异常输入回归。为 `image_hooks` 另行提供 256×192 生成的 AVIF 测试图，实际运行图片解码和内存限制断言。MySQL 连接选项 14 项通过。`tests/mysql_acceptance.py` 启动隔离的 MySQL 8.4.13，普通和 TLS 各通过连接、复用测试，泛型查询也通过。驱动的 TLS 测试使用上游测试选项，不覆盖生产证书信任校验。
+
+Inertia 的 84 项运行库测试、3 项宏测试和 32 项文档测试通过。框架的回退跳转测试最初收到 400，因为请求使用了与应用配置 `example.test` 无关的 `app.test`。测试改用子域 `app.example.test:8080`，仍检查外站、协议和端口不匹配、同源跳转与会话历史。未改生产主机校验。在 `9685244eb` 上复跑，关闭默认功能时 CSRF 和响应头测试共 6 项通过，启用 `inertia` 后 10 组框架测试共 35 项通过，应用的两项启动页测试与默认构建通过。
+
+以 `d303a76de` 为基线的工作区改动通过 `cargo clippy --workspace --all-targets --locked -- -D warnings`。修正测试域名并同步远端后，复核全仓格式及应用和框架启用 Inertia 的严格 Clippy 检查，均通过。额外的 `tests/rust_naming.py` 在改动前的 `d303a76de` 和本轮都因 `vendor/openrust-framework/src/queue/typed_batch.rs` 的 `#[allow(non_snake_case)]` 停止。此脚本未全量通过，不调整无关的队列宏。AVIF 上游已有的 C 类型及 SMPTE 名称豁免仍在，未新增豁免。
+
+macOS 上用 RustRover 2026.2.4 复扫。最终隔离扫描覆盖 4,300 / 4,300 个 Rust 文件。扫描副本中的 Rust 源码、Cargo 清单、根锁文件和 AVIF 格式配置已与同步 `0032162e6` 后的待提交版本逐文件比对一致。按文件、行号和诊断文本对照上一轮，`RsUnresolvedPath` 仍为 76 条，新增 0 条。`RsReferenceIsNotPublic` 仍为 0 条。剩余路径提示为 rav1e 55 条、crypto-glue 17 条、sqlx-postgres 3 条及框架 HEIF 1 条。中间复用旧索引时数据库测试出现的 8 条 Pool 和 PoolError 提示，在独立索引未复现。
+
+实际窗口只登记根清单。抽查 Inertia 的 `core.rs`、`axum.rs`、`testing.rs`、宏库入口、AVIF 的 `compare_avif.rs`、MySQL 的连接池和 Rustls 入口，以及框架的连接池健康检查和回退跳转测试，未见红色错误。部分文件仍有黄色提示。结果不覆盖其他 IDE 检查、版本或平台。
+
+## 2026-12-15 独立 Cargo 项目的路径解析（历史基线）
 
 基线 `6d7816a77`，macOS，RustRover 2026.2.4。只加载根清单时，IDE 按普通依赖分析被排除的包，缺少包自身测试和示例的开发依赖。根工作区保持 33 个成员，默认成员仍只有根应用。没有改动根锁文件、应用 feature、第三方源码或检查级别。
 
-### 在本机复现
+### 复现当时的独立附加方案
 
 1. 保留根项目。对下表中前三个包，在首次单独加载前，用根 `Cargo.lock` 的副本作为各包的初始锁文件，仅在包内没有锁文件时操作。按构建保护规范分别运行 `cargo check --manifest-path vendor/<包名>/Cargo.toml --all-targets` 让 Cargo 补齐独立依赖，再加 `--locked` 复验。不要覆盖已有锁文件。
 2. 在 RustRover 的 Cargo 窗口点加号，依次附加这三个包的 `Cargo.toml`。等待同步完成。附加清单保存在本机的 `.idea/workspace.xml`，无需把包加入根工作区。单包构建目录和自动生成的锁文件不提交。

@@ -24,7 +24,7 @@ use crate::rav1d::levels::{
 };
 use crate::rav1d::libc::ptrdiff_t;
 use crate::rav1d::strided::Strided as _;
-use crate::rav1d::tables::{dav1d_dr_intra_derivative, dav1d_filter_intra_taps, dav1d_sm_weights, filter_fn, FLT_INCR};
+use crate::rav1d::tables::{filter_fn, DAV1D_DR_INTRA_DERIVATIVE, DAV1D_FILTER_INTRA_TAPS, DAV1D_SM_WEIGHTS, FLT_INCR};
 use crate::rav1d::wrap_fn_ptr::wrap_fn_ptr;
 
 wrap_fn_ptr!(pub unsafe extern "C" fn angular_ipred(
@@ -579,8 +579,8 @@ fn ipred_smooth_rust<BD: BitDepth>(
 ) {
     let [width, height] = [width, height].map(|it| it as usize);
 
-    let weights_hor = &dav1d_sm_weights.0[width..][..width];
-    let weights_ver = &dav1d_sm_weights.0[height..][..height];
+    let weights_hor = &DAV1D_SM_WEIGHTS.0[width..][..width];
+    let weights_ver = &DAV1D_SM_WEIGHTS.0[height..][..height];
     let right = topleft[topleft_off + width].as_::<c_int>();
     let bottom = topleft[topleft_off - height].as_::<c_int>();
 
@@ -630,7 +630,7 @@ fn ipred_smooth_v_rust<BD: BitDepth>(
 ) {
     let [width, height] = [width, height].map(|it| it as usize);
 
-    let weights_ver = &dav1d_sm_weights.0[height..][..height];
+    let weights_ver = &DAV1D_SM_WEIGHTS.0[height..][..height];
     let bottom = topleft[topleft_off - height].as_::<c_int>();
 
     for y in 0..height {
@@ -677,7 +677,7 @@ fn ipred_smooth_h_rust<BD: BitDepth>(
 ) {
     let [width, height] = [width, height].map(|it| it as usize);
 
-    let weights_hor = &dav1d_sm_weights.0[width..][..width];
+    let weights_hor = &DAV1D_SM_WEIGHTS.0[width..][..width];
     let right = topleft[topleft_off + width].as_::<c_int>();
 
     for y in 0..height {
@@ -826,7 +826,7 @@ fn ipred_z1_rust<BD: BitDepth>(
     let enable_intra_edge_filter = (angle >> 10) != 0;
     angle &= 511;
     assert!(angle < 90);
-    let mut dx = dav1d_dr_intra_derivative[(angle >> 1) as usize] as c_int;
+    let mut dx = DAV1D_DR_INTRA_DERIVATIVE[(angle >> 1) as usize] as c_int;
     let mut top_out = [0.into(); 64 + 64];
     let upsample_above = if enable_intra_edge_filter {
         get_upsample(width + height, 90 - angle, is_sm)
@@ -906,8 +906,8 @@ fn ipred_z2_rust<BD: BitDepth>(
     let enable_intra_edge_filter = angle >> 10;
     angle &= 511;
     assert!(angle > 90 && angle < 180);
-    let mut dy = dav1d_dr_intra_derivative[(angle - 90 >> 1) as usize] as c_int;
-    let mut dx = dav1d_dr_intra_derivative[(180 - angle >> 1) as usize] as c_int;
+    let mut dy = DAV1D_DR_INTRA_DERIVATIVE[(angle - 90 >> 1) as usize] as c_int;
+    let mut dx = DAV1D_DR_INTRA_DERIVATIVE[(180 - angle >> 1) as usize] as c_int;
     let upsample_left = if enable_intra_edge_filter != 0 {
         get_upsample(width + height, 180 - angle, is_sm)
     } else {
@@ -1042,7 +1042,7 @@ fn ipred_z3_rust<BD: BitDepth>(
     let enable_intra_edge_filter = angle >> 10;
     angle &= 511;
     assert!(angle > 180);
-    let mut dy = dav1d_dr_intra_derivative[(270 - angle >> 1) as usize] as usize;
+    let mut dy = DAV1D_DR_INTRA_DERIVATIVE[(270 - angle >> 1) as usize] as usize;
     let mut left_out = [0.into(); 64 + 64];
     let left;
     let left_off;
@@ -1170,7 +1170,7 @@ fn ipred_filter_rust<BD: BitDepth>(
     let stride = dst.pixel_stride::<BD>();
     let filt_idx = filt_idx & 511;
 
-    let filter = &dav1d_filter_intra_taps[filt_idx];
+    let filter = &DAV1D_FILTER_INTRA_TAPS[filt_idx];
     let mut top = &topleft_in[topleft_off + 1..][..width];
     let mut top_guard;
     for y in (0..height).step_by(2) {
@@ -1564,7 +1564,7 @@ mod neon {
         let is_sm = (angle >> 9) & 1 != 0;
         let enable_intra_edge_filter = angle >> 10;
         angle &= 511;
-        let mut dx = dav1d_dr_intra_derivative[(angle >> 1) as usize] as c_int;
+        let mut dx = DAV1D_DR_INTRA_DERIVATIVE[(angle >> 1) as usize] as c_int;
         const TOP_OUT_SIZE: usize = 64 + 64 + (64 + 15) * 2 + 16;
         let mut top_out = [0.into(); TOP_OUT_SIZE];
         let max_base_x;
@@ -1634,8 +1634,8 @@ mod neon {
         let enable_intra_edge_filter = angle >> 10;
         angle &= 511;
         assert!(angle > 90 && angle < 180);
-        let mut dy = dav1d_dr_intra_derivative[((angle - 90) >> 1) as usize] as c_int;
-        let mut dx = dav1d_dr_intra_derivative[((180 - angle) >> 1) as usize] as c_int;
+        let mut dy = DAV1D_DR_INTRA_DERIVATIVE[((angle - 90) >> 1) as usize] as c_int;
+        let mut dx = DAV1D_DR_INTRA_DERIVATIVE[((180 - angle) >> 1) as usize] as c_int;
         let mut buf = [0.to::<BD::Pixel>(); 3 * (64 + 1)]; // NOTE: C code doesn't initialize
 
         // The asm can underread below the start of top[] and left[]; to avoid
@@ -1800,7 +1800,7 @@ mod neon {
         let enable_intra_edge_filter = angle >> 10;
         angle &= 511;
         assert!(angle > 180);
-        let mut dy = dav1d_dr_intra_derivative[(270 - angle >> 1) as usize] as c_int;
+        let mut dy = DAV1D_DR_INTRA_DERIVATIVE[(270 - angle >> 1) as usize] as c_int;
         let mut flipped = [0.into(); 64 + 64 + 16];
         let mut left_out = [0.into(); 64 + 64 + (64 + 15) * 2];
         let max_base_y;

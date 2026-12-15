@@ -10,8 +10,8 @@ readme = "README.md"
 publish = false
 
 [workspace]
-members = ["vendor/openrust-*"]
-exclude = ["vendor/reqwest", "vendor/pcre2", "vendor/sqlx-core", "vendor/sqlx-mysql", "vendor/sqlx-postgres", "vendor/crypto-glue", "vendor/sqlx-sqlite", "vendor/rav1e", "vendor/imgalifier-avif", "vendor/openrust-inertia", "vendor/openrust-inertia-macros", "vendor/tokio-postgres", "vendor/mysql_async"]
+members = ["vendor/openrust-*", "vendor/imgalifier-avif", "vendor/mysql_async"]
+exclude = ["vendor/reqwest", "vendor/pcre2", "vendor/sqlx-core", "vendor/sqlx-mysql", "vendor/sqlx-postgres", "vendor/crypto-glue", "vendor/sqlx-sqlite", "vendor/rav1e", "vendor/tokio-postgres"]
 default-members = ["."]
 resolver = "3"
 
@@ -28,6 +28,9 @@ non_upper_case_globals = "deny"
 
 [lints]
 workspace = true
+
+[profile.bench.package.mysql_async]
+debug = 2
 
 # 独立钱包工具的发布构建。
 [profile.evm-wallet-vanity-release]

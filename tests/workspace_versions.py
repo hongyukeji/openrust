@@ -26,6 +26,13 @@ application_version = parsed['package']['version']
 independent = application_version if isinstance(application_version, str) else None
 probe = '999.0.0-workspace-probe' if canonical != '999.0.0-workspace-probe' else '999.0.1-workspace-probe'
 results = {'canonical': canonical, 'probe': probe, 'business': '9.8.7', 'checks': []}
+# 本地派生包和补丁包随工作区构建，保留各自的上游版本。
+upstream_versions = {
+    'openrust-inertia': '0.1.1',
+    'openrust-inertia-macros': '0.1.0',
+    'imgalifier-avif': '0.1.0',
+    'mysql_async': '0.37.1',
+}
 
 
 def run(name, command):
@@ -41,10 +48,18 @@ def metadata(name, expected, business=None):
     data = json.loads(run(name, ['cargo', 'metadata', '--offline', '--format-version', '1']))
     members = set(data['workspace_members'])
     packages = [p for p in data['packages'] if p['id'] in members]
-    expected_count = len(list((source / 'vendor').glob('openrust-*/Cargo.toml'))) + 1
-    assert len(packages) == expected_count
+    expected_paths = {manifest, *(source / 'vendor').glob('openrust-*/Cargo.toml')}
+    expected_paths.update(source / 'vendor' / name / 'Cargo.toml' for name in upstream_versions)
+    assert {Path(p['manifest_path']) for p in packages} == expected_paths
+    assert upstream_versions.keys() <= {p['name'] for p in packages}
+    assert data['workspace_default_members'] == [data['resolve']['root']]
+    framework = next(p for p in packages if p['name'] == 'openrust-framework')
+    inertia = next(dep for dep in framework['dependencies'] if dep['name'] == 'openrust-inertia')
+    assert inertia['optional'] and 'dep:inertia' in framework['features']['inertia']
     for package in packages:
-        value = business if business and Path(package['manifest_path']) == manifest else expected
+        value = upstream_versions.get(package['name'], expected)
+        if business and Path(package['manifest_path']) == manifest:
+            value = business
         assert package['version'] == value, (package['name'], package['version'], value)
     results[name] = {p['name']: p['version'] for p in packages}
 

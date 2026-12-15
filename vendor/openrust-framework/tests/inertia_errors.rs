@@ -212,7 +212,7 @@ async fn typed_handle_preserves_response_options_and_redirected_error_bags() {
 async fn inertia_back_and_empty_responses_follow_the_request_origin_and_session_history() {
     let fixture = fixture::<false>();
     let app = fixture.app();
-    let host = "app.test:8080";
+    let host = "app.example.test:8080";
     let external = "http://docs.test/guide";
 
     app.post("/form")
@@ -227,8 +227,8 @@ async fn inertia_back_and_empty_responses_follow_the_request_origin_and_session_
         .await;
     for referer in [
         external,
-        "http://app.test:8080/form",
-        "https://app.test/form",
+        "http://app.example.test:8080/form",
+        "https://app.example.test/form",
     ] {
         app.post("/form")
             .with_cookies_from(&visited)
@@ -236,16 +236,16 @@ async fn inertia_back_and_empty_responses_follow_the_request_origin_and_session_
             .header("referer", referer)
             .header("x-inertia", "true")
             .await
-            .assert_header("location", "https://app.test:8080/form?step=1");
+            .assert_header("location", "https://app.example.test:8080/form?step=1");
     }
 
     app.post("/form")
         .with_cookies_from(&visited)
         .header("host", host)
-        .header("referer", "https://app.test:8080/specific")
+        .header("referer", "https://app.example.test:8080/specific")
         .header("x-inertia", "true")
         .await
-        .assert_header("location", "https://app.test:8080/specific");
+        .assert_header("location", "https://app.example.test:8080/specific");
 
     app.put("/empty")
         .with_cookies_from(&visited)
@@ -254,7 +254,7 @@ async fn inertia_back_and_empty_responses_follow_the_request_origin_and_session_
         .header("x-inertia", "true")
         .await
         .assert_status(303)
-        .assert_header("location", "https://app.test:8080/form?step=1");
+        .assert_header("location", "https://app.example.test:8080/form?step=1");
 }
 
 #[tokio::test]

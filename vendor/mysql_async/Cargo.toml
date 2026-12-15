@@ -235,5 +235,5 @@ features = [
 [dev-dependencies.waker-fn]
 version = "1"
 
-[profile.bench]
-debug = 2
+[lints]
+workspace = true

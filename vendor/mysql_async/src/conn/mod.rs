@@ -1722,10 +1722,9 @@ mod test {
                         ]
                     } else if version < (8, 0, 0) {
                         vec![
-                            format!(
-                                "CREATE USER '__mats'@'%' IDENTIFIED WITH mysql_native_password"
-                            ),
-                            format!("SET old_passwords = 0"),
+                            "CREATE USER '__mats'@'%' IDENTIFIED WITH mysql_native_password"
+                                .to_owned(),
+                            "SET old_passwords = 0".to_owned(),
                             format!("SET PASSWORD FOR '__mats'@'%' = PASSWORD('{pass}')"),
                         ]
                     } else {

@@ -49,6 +49,5 @@ features = [
 ]
 default-features = false
 
-[lints.clippy.all]
-level = "warn"
-priority = -1
+[lints]
+workspace = true

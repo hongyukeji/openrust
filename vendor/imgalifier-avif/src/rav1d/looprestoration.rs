@@ -25,7 +25,7 @@ use crate::rav1d::include::common::intops::iclip;
 use crate::rav1d::include::dav1d::picture::{FFISafeRav1dPictureDataComponentOffset, Rav1dPictureDataComponentOffset};
 use crate::rav1d::libc::ptrdiff_t;
 use crate::rav1d::strided::Strided as _;
-use crate::rav1d::tables::dav1d_sgr_x_by_x;
+use crate::rav1d::tables::DAV1D_SGR_X_BY_X;
 use crate::rav1d::wrap_fn_ptr::wrap_fn_ptr;
 
 bitflags! {
@@ -625,7 +625,7 @@ fn selfguided_filter<BD: BitDepth>(
 
             let p = cmp::max(a * n - b * b, 0) as c_uint;
             let z = (p * s + (1 << 19)) >> 20;
-            let x = dav1d_sgr_x_by_x[cmp::min(z, 255) as usize] as c_uint;
+            let x = DAV1D_SGR_X_BY_X[cmp::min(z, 255) as usize] as c_uint;
 
             // This is where we invert A and B, so that B is of size coef.
             aa[i] = ((x * bb[i].as_::<c_uint>() * sgr_one_by_x + (1 << 11)) >> 12) as c_int;

@@ -88,7 +88,7 @@ impl Endpoint {
                     .to_owned();
                 let connection = tls_connector.connect(server_name, stream).await?;
 
-                Endpoint::Secure(connection)
+                Endpoint::Secure(Box::new(connection))
             }
             Endpoint::Secure(_) => unreachable!(),
             #[cfg(unix)]
@@ -173,10 +173,7 @@ impl ServerCertVerifier for DangerousVerifier {
                 Err(rustls::Error::InvalidCertificate(
                     rustls::CertificateError::NotValidForName
                     | rustls::CertificateError::NotValidForNameContext { .. },
-                )) if self.skip_domain_validation =>
-                {
-                    Ok(ServerCertVerified::assertion())
-                }
+                )) if self.skip_domain_validation => Ok(ServerCertVerified::assertion()),
                 Err(e) => Err(e),
             }
         }

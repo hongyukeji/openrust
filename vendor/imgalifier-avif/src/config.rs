@@ -48,13 +48,13 @@ mod tests {
 
     #[test]
     fn parses_8bit_420() {
-        let c = Av1Config::parse(&[0x81, 0x00, 0x0C, 0x00]).unwrap();
+        let c = Av1Config::parse(&[0x81, 0x00, 0x0C, 0x00]).expect("应能解析 8 位 4:2:0 配置");
         assert_eq!((c.bit_depth, c.chroma), (8, ChromaFormat::Yuv420));
     }
 
     #[test]
     fn parses_10bit_mono() {
-        let c = Av1Config::parse(&[0x81, 0x00, 0x5C, 0x00, 0x0A]).unwrap();
+        let c = Av1Config::parse(&[0x81, 0x00, 0x5C, 0x00, 0x0A]).expect("应能解析 10 位单色配置");
         assert_eq!(
             (c.bit_depth, c.chroma, c.config_obus),
             (10, ChromaFormat::Monochrome, &[0x0A][..])
@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn rejects_short_and_bad_marker() {
-        Av1Config::parse(&[0x81]).unwrap_err();
-        Av1Config::parse(&[0x01, 0, 0, 0]).unwrap_err();
+        assert!(matches!(Av1Config::parse(&[0x81]), Err(Error::Invalid(_))));
+        assert!(matches!(Av1Config::parse(&[0x01, 0, 0, 0]), Err(Error::Unsupported(_))));
     }
 }

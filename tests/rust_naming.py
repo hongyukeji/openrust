@@ -19,6 +19,10 @@ def main():
     manifests = [Path(package["manifest_path"]) for package in metadata["packages"] if package["id"] in metadata["workspace_members"]]
     for path in manifests:
         data = tomllib.loads(path.read_text())
+        if path == ROOT / "vendor/imgalifier-avif/Cargo.toml":
+            # 上游自带 Clippy 规则，包内的 Rust 检查必须与工作区完全一致。
+            assert data["lints"]["clippy"] and data["lints"]["rust"] == policy, path
+            continue
         assert data.get("lints") == {"workspace": True}, f"未继承统一命名检查：{path}"
     paths = list(ROOT.glob("*.rs"))
     for folder in ("app", "bootstrap", "config", "routes", "database", "tests"):

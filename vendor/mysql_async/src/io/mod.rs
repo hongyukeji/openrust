@@ -121,7 +121,7 @@ pub(crate) enum Endpoint {
     #[cfg(feature = "native-tls-tls")]
     Secure(tokio_native_tls::TlsStream<TcpStream>),
     #[cfg(feature = "rustls-tls")]
-    Secure(tokio_rustls::client::TlsStream<tokio::net::TcpStream>),
+    Secure(Box<tokio_rustls::client::TlsStream<tokio::net::TcpStream>>),
     #[cfg(unix)]
     Socket(Socket),
 }

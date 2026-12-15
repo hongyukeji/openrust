@@ -191,3 +191,6 @@ features = ["memory-store"]
 [dev-dependencies.validator]
 version = "0.21"
 features = ["derive"]
+
+[lints]
+workspace = true
