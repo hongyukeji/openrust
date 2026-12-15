@@ -19,7 +19,7 @@ use openrust::{
 )]
 #[derive(openrust::auth::Authenticatable)]
 #[auth(manual_contract)]
-pub(crate) struct User {
+pub struct User {
     pub id: u64,
     pub name: String,
     pub email: String,

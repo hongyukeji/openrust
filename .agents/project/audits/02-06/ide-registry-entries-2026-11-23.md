@@ -1,5 +1,14 @@
 # 注册清单入口的 IDE 可见性
 
+## 2026-12-16 数据库补扫与实时编辑器复核
+
+以 `b4f297bdf` 为基线。RustRover 2026.2.4 在隔离快照检查 `RsUnresolvedPath` 和 `RsReferenceIsNotPublic`，逐字节核对受检文件。本轮为定向复扫，未重跑全仓所有检查。
+
+- 框架 `src/database/typed_query.rs` 和 `tests/database_typed_query.rs` 最终均为 0 条。合入 PostgreSQL 文本数组后，测试文件在原扫描索引连续两次报 11 条 PgTextArray 引用错误，保持源码和检查配置不变，换独立系统目录重建索引后为 0。实时窗口曾误报同文件 ProbeId，合入事务入口调整后又标记已删除的 typed_query 调用，刷新 Cargo 和重新解析后消失。数据库源码和测试均未修改。
+- 实时窗口另发现应用模型在 Seeder 中的可见性诊断和 Passkeys 测试跨 crate 引入同一模型产生的类型诊断。User 在私有模块内声明为 pub，模块及重导出边界不变。外部 rustc 探针可访问 app::create_application，直接访问 app::app::models 下的 User 和 user::User 均按预期返回 E0603。
+- Passkeys 契约用包内 users 测试模型替代直接包含应用源码，保留 48 组向量和断言。该测试不再直接覆盖应用 User，真实模型通过应用默认 Seeder 验证。模型、Seeder、Passkeys 契约文件定向复扫均为 0 条，重启后复查已打开的编辑器及项目错误面板，未见剩余 Rust 红色错误。保留 SQL 数据源、风格和英文语法等提示。本机 IDE 堆上限从 2048 调至 4096 MiB，未更改检查配置。
+- 隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7 实跑类型化查询相关 7 项，SQLite 和 MySQL 默认 Seeder 2 项，Passkeys 契约 4 项，均通过。全仓格式和 Rust 命名检查通过。
+
 ## 2026-12-16 根工作区的测试依赖和命名检查
 
 基线为 `075b46e54` 的 76 条路径提示。对照根清单及各补丁包自己的开发依赖，继续使用单个 Cargo 项目。直接把 rav1e 作为成员试跑，Cargo 确认 `image → ravif → rav1e → image` 成环，未采用。根工作区仍为 37 个成员。

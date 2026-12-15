@@ -5,13 +5,37 @@ use openrust::database::{
 use openrust_passkeys::{Passkey, PasskeyAuthenticatable, Passkeys};
 use std::sync::Arc;
 
-mod user {
-    include!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../app/models/user.rs"
-    ));
+// 契约向量按 users 表和模型主键计算句柄，不依赖宿主应用的私有模型。
+#[openrust::model::model(table = "users")]
+struct ContractUser {
+    id: u64,
+    name: String,
+    email: String,
 }
-impl PasskeyAuthenticatable for user::User {}
+
+impl openrust::contracts::auth::Authenticatable for ContractUser {
+    fn get_auth_identifier_name(&self) -> &str {
+        self.get_key_name()
+    }
+    fn get_auth_identifier(&self) -> openrust::auth::AuthIdentifier {
+        self.get_key().unwrap().try_into().unwrap()
+    }
+    fn get_auth_password_name(&self) -> &str {
+        "password"
+    }
+    fn get_auth_password(&self) -> Option<&str> {
+        None
+    }
+    fn get_remember_token(&self) -> Option<&str> {
+        None
+    }
+    fn set_remember_token(&mut self, _: Option<String>) {}
+    fn get_remember_token_name(&self) -> &str {
+        "remember_token"
+    }
+}
+
+impl PasskeyAuthenticatable for ContractUser {}
 
 #[test]
 fn user_defaults_match_48_pinned_php_trait_vectors() {
@@ -20,7 +44,7 @@ fn user_defaults_match_48_pinned_php_trait_vectors() {
     assert_eq!(cases.as_array().unwrap().len(), 48);
     for case in cases.as_array().unwrap() {
         let input = &case["input"];
-        let mut user = <user::User as Model>::from_state(ModelState::default());
+        let mut user = <ContractUser as Model>::from_state(ModelState::default());
         for key in ["id", "name", "email"] {
             if let Some(value) = input.get(key) {
                 let value = if let Some(v) = value.as_str() {
@@ -48,7 +72,7 @@ async fn login_authorization_and_route_configuration_are_application_local() {
     let second = Passkeys::new(config);
     let (parts, body) = http::Request::new(openrust::http::Body::empty()).into_parts();
     let mut request = openrust::http::Request::from_parts(parts, body);
-    let user = <user::User as Model>::from_state(ModelState::default());
+    let user = <ContractUser as Model>::from_state(ModelState::default());
     let passkey = openrust_passkeys::PasskeyRecord::new(Passkey::default());
     assert!(
         first
