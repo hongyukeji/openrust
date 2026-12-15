@@ -425,8 +425,13 @@ impl View {
         )
     }
 
-    /// 将旧输入单独附加给渲染引擎。
-    pub fn with_input(mut self, input: serde_json::Map<String, serde_json::Value>) -> Self {
+    /// 从已加载的请求中提取过滤后的旧输入，仅用于本次渲染。
+    pub fn with_input(self, request: &crate::http::Request) -> Self {
+        self.with_input_map(request.old_input_snapshot())
+    }
+
+    /// 将调用方已过滤的旧输入单独附加给渲染引擎。
+    pub fn with_input_map(mut self, input: serde_json::Map<String, serde_json::Value>) -> Self {
         self.options.get_or_insert_default().old_input = Some(input);
         self
     }

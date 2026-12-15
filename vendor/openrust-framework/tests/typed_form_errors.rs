@@ -45,11 +45,14 @@ async fn explicit_form(_: Valid<Booking>) -> Result<Json<Value>, HttpError> {
     Err(error.into())
 }
 
-async fn redirect_with_errors(_: Valid<Booking>) -> Redirect {
+async fn redirect_with_errors(mut request: Request) -> Result<Redirect, HttpError> {
+    request.load_input().await?;
     let mut errors = InvalidInput::new();
     errors.add("starts_on", "Pick another day.");
     errors.add("starts_on", "Pick another day.");
-    Redirect::to("/booking/errors").with_errors(errors)
+    Ok(Redirect::to("/booking/errors")
+        .with_input(&request)
+        .with_errors(errors))
 }
 
 async fn redirect_to_explicit_form(_: Valid<Booking>) -> Redirect {
@@ -194,7 +197,7 @@ async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
         ),
         (
             "/booking/redirect",
-            r#"{"starts_on":"today","_form":"row-redirect"}"#,
+            r#"{"starts_on":"today","_form":"row-redirect","password":"hidden"}"#,
             "row-redirect",
             "starts_on",
             Some("Pick another day."),
@@ -271,6 +274,8 @@ async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
             assert_eq!(messages[0], message, "{response}");
         }
         if path == "/booking/redirect" {
+            assert_eq!(response["old"]["starts_on"], "today");
+            assert!(response["old"].get("password").is_none());
             assert_eq!(
                 messages.as_slice(),
                 [json!("Pick another day."), json!("Pick another day.")]

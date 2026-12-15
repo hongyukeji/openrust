@@ -1,5 +1,7 @@
 # LR-02 类型化验证
 
+对照 7837d40d8 errors/input.rs：View::with_input(map) 迁移为 with_input_map(map)，已定位 package_assets 三处消费者；新 View 和 Redirect 的 with_input(&Request) 使用已解析输入快照，未加载正文时须先 load_input。旧 RedirectResponse 异步入口保留。前批 77d8d8d64 已推送 master。
+
 对照 7837d40d8 validation/invalid_input.rs：类型化自动重定向与显式 Redirect 一致，不再续存旧表单。Valid 解码、规则和 InvalidInput 路径标识来源，传统验证异常仍调用 flash_errors。typed_form_errors 增加同会话旧错误前置请求，未运行。前批 22a64d4ed 已推送 master。
 
 对照 7837d40d8 validation/responses.rs：Redirect::with_errors 不再从会话读取并续存前次表单错误。需保留的各表单在同一响应显式传入。旧 RedirectResponse 不变。typed_form_errors 已补连续 HTTP 请求，未运行。

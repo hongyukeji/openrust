@@ -148,6 +148,11 @@ impl Redirect {
         self
     }
 
+    /// 暂存已加载的请求输入，移除密码和应用配置的排除字段。
+    pub fn with_input(self, request: &Request) -> Self {
+        self.with("_old_input", request.old_input_snapshot())
+    }
+
     /// 在重定向时把业务错误写入当前表单的会话错误袋。
     pub fn with_errors(mut self, errors: impl std::borrow::Borrow<InvalidInput>) -> Self {
         self.flash.push(Flash::Errors(errors.borrow().clone()));

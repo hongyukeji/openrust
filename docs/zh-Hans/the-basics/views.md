@@ -22,6 +22,8 @@
 
 在启动会话的 Web 路由中，`session(key)`、`csrf_token()` 和 `csrf_field()` 使用该请求的会话。`old(key, fallback)` 优先读取 `with_input(...)` 显式传入的值，其次读取会话闪存。`error(field)` 返回首条验证消息，使用 `error(field, form="login")` 读取具名错误包。
 
+直接回填表单用 `view("form", ()).with_input(&request)`，重定向后回填用 `Redirect::back().with_input(&request)`。两者都读取已解析的输入快照，并过滤密码字段和配置的排除项。若正文尚未加载，先调用 `request.load_input().await?`。手工过滤的映射请从 `view.with_input(map)` 迁移到 `view.with_input_map(map)`。
+
 HTML 视图会转义普通值，`with_html(...)` 绑定的可信 HTML 会直接渲染。纯文本邮件视图按原文输出值。使用 `view(...).fragment("summary")` 可单独渲染具名块。
 
 ### 格式化日期、JavaScript 和属性 {#jinja-formatting-helpers}

@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-02：Redirect 和 View 接受 with_input(&Request)，手工映射迁至 View::with_input_map。未编译验收。
+
 LR-02：类型化验证失败自动重定向仅暂存当前表单，旧验证器保留错误袋合并。未编译验收。
 
 LR-02：类型化 Redirect 只合并本次响应的表单错误。typed_form_errors 连续请求用例待运行。

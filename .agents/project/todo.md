@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-02：运行 typed_form_errors、package_assets、validation_password_input，补视图请求快照的敏感字段与未加载正文验收。
+
 - [ ] LR-02：运行 typed_form_errors 和 validation_web，核对连续提交时类型化与传统验证器的错误袋隔离边界。
 
 - [ ] LR-02：运行 typed_form_errors 验证同响应多表单和连续重定向的错误隔离。

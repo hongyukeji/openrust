@@ -248,8 +248,30 @@ impl RedirectResponse {
     }
 
     fn flash_input(self, request: &mut Request, mut input: Value) -> UrlResult<Self> {
+        request.sanitize_old_input(&mut input);
+        request
+            .session_mut()
+            .and_then(|session| session.flash_input(input))
+            .map_err(UrlError::Session)?;
+        Ok(self)
+    }
+}
+
+impl Request {
+    pub(crate) fn old_input_snapshot(&self) -> serde_json::Map<String, Value> {
+        let Some(mut input @ Value::Object(_)) = self.input_snapshot() else {
+            return Default::default();
+        };
+        self.sanitize_old_input(&mut input);
+        match input {
+            Value::Object(fields) => fields,
+            _ => Default::default(),
+        }
+    }
+
+    fn sanitize_old_input(&self, input: &mut Value) {
         use crate::contracts::container::Container as _;
-        let exclusions = request
+        let exclusions = self
             .exceptions
             .as_ref()
             .and_then(std::sync::Weak::upgrade)
@@ -260,12 +282,7 @@ impl RedirectResponse {
             })
             .map(|handler| handler.flash_exclusions())
             .unwrap_or_default();
-        crate::foundation::exceptions::sanitize_input(request, &mut input, &exclusions);
-        request
-            .session_mut()
-            .and_then(|session| session.flash_input(input))
-            .map_err(UrlError::Session)?;
-        Ok(self)
+        crate::foundation::exceptions::sanitize_input(self, input, &exclusions);
     }
 }
 

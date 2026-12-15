@@ -186,7 +186,7 @@ async fn minijinja_caches_templates_per_application_and_keeps_request_data_scope
                         request.session_mut()?.put("value", json!(value))?;
                         Ok::<_, HttpError>(
                             view("cache", ())
-                                .with_input([("value".into(), json!(value))].into_iter().collect()),
+                                .with_input_map([("value".into(), json!(value))].into_iter().collect()),
                         )
                     })?;
                     Ok(())
@@ -328,7 +328,7 @@ async fn minijinja_helpers_use_the_http_and_mail_template_contexts() {
                             Ok::<_, HttpError>(
                                 view("form", ())
                                     .with_html("banner", Html::raw("<b>trusted</b>"))
-                                    .with_input(
+                                    .with_input_map(
                                         [("name".into(), json!("explicit name"))]
                                             .into_iter()
                                             .collect(),
@@ -528,7 +528,7 @@ async fn template_context_is_preserved_by_http_and_mail_consumers() {
                                     view("probe", ())
                                         .with("label", "view")
                                         .with_html("mark", Html::raw("<b>safe</b>"))
-                                        .with_input(
+                                        .with_input_map(
                                             [("name".into(), json!("prior"))].into_iter().collect(),
                                         ),
                                 )
