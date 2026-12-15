@@ -656,7 +656,7 @@ pub async fn load_model_note(
 
 ### 类型化 SQL 查询 {#typed-sql-queries}
 
-通过 `TypedConnection::query` 在框架查询中使用 SQLx 参数与驱动行。在显式事务中调用 `transaction.typed_query::<DB>(sql)`。通过类型化连接发出查询时，同一逻辑连接上的查询也会加入活动事务。`bind` 在查询诊断中仅记录参数的 Rust 类型。可公开的值可以用 `bind_visible` 绑定。
+通过 `TypedConnection::query` 绑定 SQLx 参数。 `TypedQuery::select` 和 `select_one` 现在返回 `Vec<Row>` 和 `Option<Row>`。请将 `row.get::<T, _>(name)` 改为 `row.try_get::<T>(name)?`。在显式事务中调用 `transaction.typed_query::<DB>(sql)`。通过类型化连接发出查询时，同一逻辑连接上的查询也会加入活动事务。`bind` 在查询诊断中仅记录参数的 Rust 类型。可公开的值可以用 `bind_visible` 绑定。
 
 ```rust
 use openrust::database::{DatabaseResult, TypedConnection};

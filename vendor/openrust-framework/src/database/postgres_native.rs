@@ -776,6 +776,9 @@ pub(super) fn decode(row: &NativeRow, index: usize, raw_json: bool) -> DatabaseR
         Type::FLOAT8 => map(row, index, Value::Real),
         Type::NUMERIC => map(row, index, |value: Numeric| Value::Text(value.into_text())),
         Type::BYTEA => map(row, index, Value::Bytes),
+        Type::TEXT_ARRAY | Type::VARCHAR_ARRAY => map(row, index, |items: Vec<Option<String>>| {
+            Value::Json(items.into())
+        }),
         Type::JSON | Type::JSONB if raw_json => map(
             row,
             index,

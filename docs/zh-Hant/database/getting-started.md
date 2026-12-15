@@ -656,7 +656,7 @@ pub async fn load_model_note(
 
 ### 型別化 SQL 查詢 {#typed-sql-queries}
 
-透過 `TypedConnection::query` 在框架查詢中使用 SQLx 參數與驅動程式資料列。在明確交易中呼叫 `transaction.typed_query::<DB>(sql)`。透過型別化連線送出查詢時，同一邏輯連線的查詢也會加入進行中的交易。`bind` 在查詢診斷中只記錄參數的 Rust 型別。可公開的值可以用 `bind_visible` 繫結。
+透過 `TypedConnection::query` 繫結 SQLx 參數。 `TypedQuery::select` 和 `select_one` 現在回傳 `Vec<Row>` 和 `Option<Row>`。請將 `row.get::<T, _>(name)` 改為 `row.try_get::<T>(name)?`。在明確交易中呼叫 `transaction.typed_query::<DB>(sql)`。透過型別化連線送出查詢時，同一邏輯連線的查詢也會加入進行中的交易。`bind` 在查詢診斷中只記錄參數的 Rust 型別。可公開的值可以用 `bind_visible` 繫結。
 
 ```rust
 use openrust::database::{DatabaseResult, TypedConnection};

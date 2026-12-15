@@ -268,6 +268,14 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
         json!({"driver": "sqlite", "database": ":memory:", "max_connections": 1, "native_driver": false}),
     );
     let db = manager.connection(None)?.typed::<Sqlite>()?;
+    let rows: Vec<openrust::database::Row> = db
+        .query("SELECT 41 AS n UNION ALL SELECT 42")
+        .select()
+        .await?;
+    assert_eq!(rows[0].try_get::<i64>("n")?, 41);
+    assert_eq!(rows[1].try_get::<i64>(0usize)?, 42);
+    assert!(rows[0].try_get::<i64>("missing").is_err());
+    assert!(db.query("SELECT 1 WHERE 0").select_one().await?.is_none());
     let _: QueryResult = db
         .query("CREATE TABLE generated_ids (id INTEGER PRIMARY KEY)")
         .unprepared()
@@ -368,11 +376,35 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
+    for native in [true, false] {
+        let pool = manager(
+            root.path(),
+            json!({"url":url,"native_driver":native,"max_connections":1}),
+        );
+        let row = pool.connection(None)?
+            .query("SELECT ARRAY['a,b','c']::varchar[] AS tags, ARRAY[]::text[] AS empty_tags, NULL::text[] AS absent, ARRAY['a',NULL]::text[] AS nullable")
+            .select_one().await?.unwrap();
+        assert_eq!(row.try_get::<Vec<String>>("tags")?, ["a,b", "c"]);
+        assert!(row.try_get::<Vec<String>>("empty_tags")?.is_empty());
+        assert_eq!(row.try_get::<Option<Vec<String>>>("absent")?, None);
+        assert!(row.try_get::<Vec<String>>("nullable").is_err());
+        assert_eq!(
+            row.try_get::<serde_json::Value>("nullable")?,
+            json!(["a", null])
+        );
+    }
     let manager = manager(
         root.path(),
         json!({"url": url, "native_driver":false,"max_connections":1}),
     );
     let db = manager.connection(None)?.typed::<Postgres>()?;
+    let row: openrust::database::Row = db
+        .query("SELECT $1::text[] AS tags")
+        .bind(vec!["read", "write"])
+        .select_one()
+        .await?
+        .unwrap();
+    assert_eq!(row.try_get::<Vec<String>>("tags")?, ["read", "write"]);
     let result: QueryResult = db
         .query("CREATE TEMP TABLE generated_ids (id serial)")
         .statement()
@@ -575,6 +607,12 @@ async fn mysql_typed_queries_preserve_native_binary_arguments_and_rows() -> Data
     assert_eq!(inserted.rows_affected(), 1);
     assert_eq!(inserted.last_insert_id()?, Some(1));
     let data = [0_u8, 0xff, 0x80, 7];
+    let rows: Vec<openrust::database::Row> = db
+        .query("SELECT CAST(? AS BINARY) AS data")
+        .bind(data.as_slice())
+        .select()
+        .await?;
+    assert_eq!(rows[0].try_get::<Vec<u8>>("data")?, data);
     let result = db
         .query("SELECT CAST(? AS BINARY) AS data")
         .bind(data.as_slice())

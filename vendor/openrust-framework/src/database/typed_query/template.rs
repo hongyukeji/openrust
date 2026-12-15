@@ -383,7 +383,7 @@ impl<'a> Query<'a> {
             QueryState::NativePositional(query) => query.select_native_positional(false).await,
             QueryState::NativePostgres(query) => query.select_native_postgres(false).await,
             state => {
-                dispatch!(state, query => Ok(query.select().await?.into_iter().map(Row::from_driver).collect()), error => Err(error))
+                dispatch!(state, query => query.select().await, error => Err(error))
             }
         }
     }
@@ -401,7 +401,7 @@ impl<'a> Query<'a> {
             QueryState::NativePositional(query) => query.select_one_native_positional().await,
             QueryState::NativePostgres(query) => query.select_one_native_postgres().await,
             state => {
-                dispatch!(state, query => Ok(query.select_one().await?.map(Row::from_driver)), error => Err(error))
+                dispatch!(state, query => query.select_one().await, error => Err(error))
             }
         }
     }

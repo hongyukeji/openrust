@@ -545,6 +545,21 @@ impl QueryDecode for jiff::Timestamp {
     }
 }
 
+impl QueryDecode for Vec<String> {
+    fn decode_query_value(value: Value) -> DatabaseResult<Self> {
+        match value {
+            Value::Json(serde_json::Value::Array(items)) => items
+                .into_iter()
+                .map(|item| match item {
+                    serde_json::Value::String(text) => Ok(text),
+                    _ => Err(invalid::<Self>()),
+                })
+                .collect(),
+            _ => Err(invalid::<Self>()),
+        }
+    }
+}
+
 impl QueryDecode for Vec<u8> {
     fn decode_query_value(value: Value) -> DatabaseResult<Self> {
         match value {

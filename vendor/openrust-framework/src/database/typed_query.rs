@@ -259,7 +259,9 @@ where
 type DriverQuery<DB> = sqlx::query::Query<'static, DB, <DB as Database>::Arguments>;
 
 mod sealed {
-    pub trait Backend {}
+    pub trait Backend: sqlx::Database {
+        fn wrap_row(row: Self::Row) -> crate::database::Row;
+    }
 }
 
 /// A SQLx driver supported by framework typed queries.
@@ -274,7 +276,11 @@ pub trait TypedQueryBackend: Database + HasStatementCache + sealed::Backend {
 macro_rules! backend {
     ($($driver:ty),+) => {
         $(
-            impl sealed::Backend for $driver {}
+            impl sealed::Backend for $driver {
+                fn wrap_row(row: Self::Row) -> super::Row {
+                    super::Row::from_driver(row)
+                }
+            }
 
             impl TypedQueryBackend for $driver {
                 fn rows_affected(result: &Self::QueryResult) -> u64 {
@@ -287,7 +293,11 @@ macro_rules! backend {
 
 backend!(sqlx::Sqlite, sqlx::Postgres);
 
-impl sealed::Backend for sqlx::MySql {}
+impl sealed::Backend for sqlx::MySql {
+    fn wrap_row(row: Self::Row) -> super::Row {
+        super::Row::from_driver(row)
+    }
+}
 
 impl TypedQueryBackend for sqlx::MySql {
     const INSERT_ID_FROM_RESULT: bool = true;
@@ -309,11 +319,12 @@ where
     DB::Arguments: Clone + IntoArguments<DB>,
     for<'c> &'c mut DB::Connection: Executor<'c, Database = DB>,
 {
-    pub async fn select(self) -> DatabaseResult<Vec<DB::Row>> {
+    pub async fn select(self) -> DatabaseResult<Vec<super::Row>> {
         self.run(Access::Read, Vec::new(), |connection, query| {
             Box::pin(query.fetch_all(connection))
         })
         .await
+        .map(|rows| rows.into_iter().map(DB::wrap_row).collect())
     }
 
     async fn column_names(self) -> DatabaseResult<Vec<String>> {
@@ -330,7 +341,11 @@ where
         .await
     }
 
-    pub async fn select_one(self) -> DatabaseResult<Option<DB::Row>> {
+    pub async fn select_one(self) -> DatabaseResult<Option<super::Row>> {
+        Ok(self.fetch_one_row().await?.map(DB::wrap_row))
+    }
+
+    async fn fetch_one_row(self) -> DatabaseResult<Option<DB::Row>> {
         self.run(Access::Read, None, |connection, query| {
             Box::pin(query.fetch_optional(connection))
         })
@@ -342,7 +357,7 @@ where
         T: for<'row> Decode<'row, DB> + Type<DB> + Send,
         usize: ColumnIndex<DB::Row>,
     {
-        let Some(row) = self.select_one().await? else {
+        let Some(row) = self.fetch_one_row().await? else {
             return Ok(None);
         };
         if row.len() != 1 {
@@ -355,7 +370,6 @@ where
 
     async fn result_sets(self) -> DatabaseResult<Vec<template::ResultSet>>
     where
-        DB::Row: Into<template::DriverRow>,
         DB::QueryResult: Into<template::QueryResult>,
     {
         self.run(Access::Read, Vec::new(), |connection, query| {
@@ -365,7 +379,7 @@ where
                 let mut rows = Vec::new();
                 while let Some(item) = stream.try_next().await? {
                     match item {
-                        Either::Right(row) => rows.push(super::Row::from_driver(row)),
+                        Either::Right(row) => rows.push(DB::wrap_row(row)),
                         Either::Left(result) => sets.push(template::ResultSet {
                             rows: std::mem::take(&mut rows),
                             result: result.into(),

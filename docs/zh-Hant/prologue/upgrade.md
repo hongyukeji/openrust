@@ -60,6 +60,8 @@ PostgreSQL 預設使用原生驅動程式。使用 `TypedConnection<Postgres>` �
 
 SQLite 預設使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借用 SQLx 連線的程式碼應改用設定了 `native_driver=false` 的具名連線。原生 SQLite 錯誤可透過 `DatabaseError::Sqlite` 處理，常見約束錯誤可用與驅動程式無關的判斷方法。 [SQLite 設定](../database/getting-started.md#configuration)
 
+`TypedQuery::select` 和 `select_one` 現在回傳 `Vec<Row>` 和 `Option<Row>`。請將 `row.get::<T, _>(name)` 改為 `row.try_get::<T>(name)?`。
+
 移除 `TypedQuery::select_result_sets` 和 `TypedResultSet<DB>`。改用 `connection.query(sql).select_result_sets().await?`，交易中也使用相同寫法。每個 `ResultSet` 提供 `rows` 和 `result`，透過 `row.try_get::<T>(name)?` 讀取欄位，透過 `result.rows_affected()` 取得受影響的列數。
 
 `TypedQuery` 的 `statement`、`insert` 和 `unprepared` 現在回傳框架的 `QueryResult`。用 `rows_affected()` 讀取受影響的列數，用 `last_insert_id()?` 讀取 SQLite 或 MySQL 產生的 ID。PostgreSQL 在此處回傳 `None`，請使用 `RETURNING`。

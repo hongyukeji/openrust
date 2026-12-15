@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_typed_query --locked --config profile.dev.debug=0`。首次编译发现 Vec<String> 缺 QueryDecode，修复后以 REQUIRE_MYSQL=1、REQUIRE_POSTGRES=1 连接临时 MySQL 8.4 和 PostgreSQL 18，7 通过、1 独立追踪夹具忽略（target/tmp/rel-p0-rows-2.log）。覆盖 SQLite 按名和位置读列、缺列及空结果，MySQL 二进制，PostgreSQL 原生及 SQLx 文本数组、空数组、NULL 列和 NULL 元素。三语 check_content.mjs 通过。RETURNING、游标和绑定仍待迁移。
+
+LR-03 迁移影响（f4e499d7c）：TypedQuery::select、select_one 的行从 SQLx DB::Row 改为框架 Row，列读取使用 try_get::<T>(name)?，标量仍在适配器内部解码；不改变事务与游标持有期。
+
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_typed_query --locked --config profile.dev.debug=0`，TEST_TYPED_MYSQL_URL、TEST_TYPED_POSTGRES_URL 指向临时 MySQL 8.4、PostgreSQL 18，REQUIRE_MYSQL 和 REQUIRE_POSTGRES 均为 1。7 通过、1 子进程追踪夹具忽略（target/tmp/rel-p0-write-result-2.log）。覆盖 SQLite、MySQL 插入 ID、PostgreSQL 无 ID、两种 PostgreSQL 驱动事务内普通和空结果集。
 
 LR-03 迁移影响（368b4d66e）：TypedQuery 的 statement、insert、unprepared 改返回框架 QueryResult，移除 TypedQueryBackend 隐藏的 last_insert_id 钩子。SQLite 的 last_insert_rowid 和 MySQL 的无符号 ID 改用 last_insert_id()?，PostgreSQL 仍通过 RETURNING 读取生成值。

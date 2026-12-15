@@ -60,6 +60,8 @@ PostgreSQL now uses the native driver by default. Move code using `TypedConnecti
 
 SQLite now uses `rusqlite` by default. Move code using `TypedConnection<Sqlite>` or raw SQLx leases to a named connection with `native_driver=false`. Handle native SQLite errors through `DatabaseError::Sqlite` or use the driver-independent error predicates for common constraints. [SQLite configuration](../database/getting-started.md#configuration)
 
+`TypedQuery::select` and `select_one` now return `Vec<Row>` and `Option<Row>`. Replace `row.get::<T, _>(name)` with `row.try_get::<T>(name)?`.
+
 Replace `TypedQuery::select_result_sets` and `TypedResultSet<DB>` with `connection.query(sql).select_result_sets().await?` or the same call on a transaction. Each `ResultSet` exposes `rows` and `result`. Read columns with `row.try_get::<T>(name)?` and the affected count with `result.rows_affected()`.
 
 `TypedQuery::statement`, `insert` and `unprepared` now return the framework’s `QueryResult`. Use `rows_affected()` for the affected count and `last_insert_id()?` for SQLite or MySQL generated IDs. PostgreSQL returns `None` for this field; use `RETURNING` instead.

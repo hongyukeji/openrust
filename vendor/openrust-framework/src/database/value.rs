@@ -688,6 +688,9 @@ pub(super) fn postgres_value(row: &PgRow, index: usize, kind: &str) -> DatabaseR
             .map_err(|error| DatabaseError::driver("decode")(sqlx::Error::Decode(error)));
     }
     let value = match kind {
+        "TEXT[]" | "VARCHAR[]" => row
+            .try_get::<Vec<Option<String>>, _>(index)
+            .map(|items| Value::Json(items.into())),
         "BOOL" => row.try_get::<bool, _>(index).map(Value::Bool),
         "INT2" => row
             .try_get::<i16, _>(index)
