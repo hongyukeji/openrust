@@ -259,6 +259,8 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 `assert_invalid_in` 檢查工作階段中的具名表單。傳入空欄位清單時，要求表單至少有一項錯誤。`assert_invalid_messages` 在 JSON 或預設表單中檢查訊息片段。同名欄位優先採用 JSON 中的錯誤。
 
+`assert_invalid_in` 要求回應帶有工作階段。這些斷言僅讀取指定表單，其他表單格式異常不會影響欄位或訊息檢查。
+
 斷言失敗時，即使回應不是重新導向，回應診斷也會列出工作階段中具名表單的驗證錯誤。
 
 回應診斷顯示 HTTP 狀態、可用的重新導向目標和最多 2,000 位元組的本文摘要。摘要依 UTF-8 字元邊界截斷，HTML 含有 `<body` 時從該處開始。已捕獲例外的伺服器錯誤不顯示 HTML 摘要。單獨列出的例外和驗證錯誤不受此長度限制。

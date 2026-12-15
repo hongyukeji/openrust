@@ -2223,7 +2223,11 @@ async fn native_session_and_errors_read_real_response_snapshots() {
     let fixture = json!({
         "body":json!({"errors":{"email":["from JSON"],"account.name":["required"]}}).to_string(),
         "content_type":"text/plain",
-        "session":{"errors":{"default":{"email":["from session"],"name":["name is required"]}}},
+        "session":{"errors":{
+            "default":{"email":["from session"],"name":["name is required"]},
+            "other":"malformed",
+            "login":{"email":["required"]}
+        }},
     });
     let merged = app
         .call(
@@ -2236,6 +2240,7 @@ async fn native_session_and_errors_read_real_response_snapshots() {
         .unwrap();
     merged
         .assert_invalid(&["email", "name", "account.name"])
+        .assert_invalid_in("login", &["email"])
         .assert_valid(&["unused"])
         .assert_invalid_messages(&[("email", "from JSON"), ("name", "required")]);
     fails(&merged, |response| {

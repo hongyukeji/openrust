@@ -1,5 +1,7 @@
 # LR-02 HTTP 测试应用与响应
 
+对照 7837d40d8 src/testing/response.rs 的 form_errors、validation_errors，类型化字段与消息断言不再反序列化无关错误袋，具名表单先要求会话。test_response_assertions 混合来源用例已补，未运行。前批 60d67232e 已推送 master。
+
 对照 7837d40d8 src/testing/json.rs assert_scoped：进入直接子项时把该项记录在父层，空路径 each 覆盖全部项目，first 只覆盖首项。test_response_json_matches 新增真实路由正反场景，待运行。
 
 对照 7837d40d8 src/testing/json.rs difference 和 response.rs：assert_json、assert_exact_json、assert_similar_json 报告首处差异路径与原因；相似比较以排序后位置为准，片段匹配不构造逐项诊断。待运行。

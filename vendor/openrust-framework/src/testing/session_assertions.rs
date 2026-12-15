@@ -1,4 +1,4 @@
-use std::{borrow::Cow, collections::BTreeSet};
+use std::borrow::Cow;
 
 use super::TestResponse;
 use crate::support::{Arr, MessageLookup, ViewErrorBag};
@@ -94,16 +94,16 @@ impl TestResponse {
     /// 断言命名表单至少有一项错误，并覆盖指定字段。
     #[track_caller]
     pub fn assert_invalid_in(&self, form: &str, fields: &[&str]) -> &Self {
-        let bags = self.error_bags();
-        let messages = bags.get_bag(form).get_messages();
+        self.expect_session();
+        let messages = self.form_errors(form);
         assert!(
-            !messages.is_empty(),
+            messages.is_some_and(|fields| !fields.is_empty()),
             "表单 {form} 没有验证错误{}",
             self.response_diagnostic()
         );
         for field in fields {
             assert!(
-                messages.contains_key(*field),
+                messages.is_some_and(|fields| fields.contains_key(*field)),
                 "表单 {form} 缺少字段 {field} 的验证错误{}",
                 self.response_diagnostic()
             );
@@ -114,24 +114,17 @@ impl TestResponse {
     /// 断言默认表单或 JSON 正文的验证文案含有指定文本。
     #[track_caller]
     pub fn assert_invalid_messages(&self, expected: &[(&str, &str)]) -> &Self {
-        let json = self
-            .decode_response_json()
-            .ok()
-            .and_then(|body| body.get("errors"));
-        let bags = self.error_bags();
-        let session = bags.get_bag("default").get_messages();
+        let errors = self.validation_errors();
         for &(field, text) in expected {
-            let found = match json.and_then(|errors| errors.get(field)) {
-                Some(messages) => messages.as_array().is_some_and(|messages| {
+            let found = errors
+                .get(field)
+                .and_then(|value| value.as_array())
+                .is_some_and(|messages| {
                     messages
                         .iter()
                         .filter_map(Value::as_str)
                         .any(|message| message.contains(text))
-                }),
-                None => session
-                    .get(field)
-                    .is_some_and(|messages| messages.iter().any(|message| message.contains(text))),
-            };
+                });
             assert!(
                 found,
                 "字段 {field} 缺少包含 {text:?} 的验证错误{}",
@@ -551,11 +544,11 @@ impl TestResponse {
     /// 传入空切片时，要求两处均无验证错误。
     #[track_caller]
     pub fn assert_valid(&self, fields: &[&str]) -> &Self {
-        let errors = self.validation_error_fields(&self.error_bags());
+        let errors = self.validation_errors();
         let failed = if fields.is_empty() {
-            errors.first().map(String::as_str)
+            errors.keys().next().copied()
         } else {
-            fields.iter().copied().find(|field| errors.contains(*field))
+            fields.iter().copied().find(|field| errors.contains_key(*field))
         };
         if let Some(field) = failed {
             panic!("字段 {field} 有验证错误{}", self.response_diagnostic());
@@ -566,20 +559,22 @@ impl TestResponse {
     /// 断言默认表单或响应 JSON 中存在验证错误，并覆盖所有指定字段。
     #[track_caller]
     pub fn assert_invalid(&self, fields: &[&str]) -> &Self {
-        let bags = self.error_bags();
-        let errors = self.validation_error_fields(&bags);
+        let errors = self.validation_errors();
         if errors.is_empty() {
-            let hint = bags
-                .get_bags()
-                .iter()
-                .find(|(form, bag)| form.as_str() != "default" && !bag.get_messages().is_empty())
+            let hint = self.session("errors")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .find(|(form, bag)| {
+                    form.as_str() != "default" && bag.as_object().is_some_and(|fields| !fields.is_empty())
+                })
                 .map(|(form, _)| format!("。检查具名表单 {form} 时使用 assert_invalid_in"))
                 .unwrap_or_default();
             panic!("响应缺少验证错误{hint}{}", self.response_diagnostic());
         }
         for field in fields {
             assert!(
-                errors.contains(*field),
+                errors.contains_key(*field),
                 "字段 {field} 缺少验证错误{}",
                 self.response_diagnostic()
             );
@@ -587,22 +582,22 @@ impl TestResponse {
         self
     }
 
-    fn validation_error_fields(&self, bags: &ViewErrorBag) -> BTreeSet<String> {
-        let mut fields = bags
-            .get_bag("default")
-            .get_messages()
-            .keys()
-            .cloned()
-            .collect::<BTreeSet<_>>();
-        if let Some(json_errors) = self
+    fn form_errors(&self, form: &str) -> Option<&serde_json::Map<String, Value>> {
+        self.session("errors")?.get(form)?.as_object()
+    }
+
+    fn validation_errors(&self) -> indexmap::IndexMap<&str, &Value> {
+        let json = self
             .decode_response_json()
             .ok()
             .and_then(|body| body.get("errors"))
-            .and_then(Value::as_object)
-        {
-            fields.extend(json_errors.keys().cloned());
-        }
-        fields
+            .and_then(Value::as_object);
+        self.form_errors("default")
+            .into_iter()
+            .chain(json)
+            .flatten()
+            .map(|(field, messages)| (field.as_str(), messages))
+            .collect()
     }
 
     /// 按显式错误包或 JSON 路径检查指定字段。

@@ -259,6 +259,8 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 `assert_invalid_in` selects a named form in the session. An empty field list checks that the form has at least one error. `assert_invalid_messages` checks message substrings in JSON or the default form. A field in the JSON errors takes precedence over the same session field.
 
+`assert_invalid_in` requires a session. These assertions read only the selected form, so a malformed unrelated form does not prevent field or message checks.
+
 When an assertion fails, response diagnostics include validation errors from named session forms even if the response is not a redirect.
 
 Response diagnostics show the HTTP status, the redirect destination when available, and up to 2,000 bytes of body text, truncated at a UTF-8 boundary. HTML excerpts start at `<body` when present. A handled server error omits the HTML excerpt. The limit does not apply to separately listed exceptions and validation errors.

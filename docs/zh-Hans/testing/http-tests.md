@@ -259,6 +259,8 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 `assert_invalid_in` 检查会话中的具名表单。传入空字段列表时，要求表单至少有一项错误。`assert_invalid_messages` 在 JSON 或默认表单中检查消息片段。同名字段优先使用 JSON 中的错误。
 
+`assert_invalid_in` 要求响应带有会话。这些断言仅读取选定的表单，其他表单格式异常不会影响字段或消息检查。
+
 断言失败时，即使响应不是重定向，响应诊断也会列出会话中具名表单的验证错误。
 
 响应诊断显示 HTTP 状态、可用的重定向目标和最多 2,000 字节的正文摘要。摘要按 UTF-8 字符边界截断，HTML 含有 `<body` 时从该处开始。已捕获异常的服务端错误不展示 HTML 摘要。单独列出的异常和验证错误不受此长度限制。
