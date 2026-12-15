@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-02：运行 testing_request_attachments，核对中文字段、重复附件、控制字符及 307 正文保留。
+
 - [ ] LR-02：运行 auth_assertions 和 test_response_auth，验证无守卫元数据、显式守卫隔离与无会话失败。
 
 - [ ] LR-02：运行 test_response_assertions 验证异常表单隔离、JSON 同名字段优先和无会话错误。

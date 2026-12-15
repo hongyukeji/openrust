@@ -18,17 +18,17 @@ fn inspect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             .await?
             .ok_or(HttpError::InvalidRequest)?;
         let note = request
-            .file("files.0")
+            .file("附件.0")
             .await?
             .ok_or(HttpError::InvalidRequest)?;
         let document = request
-            .file("files.1")
+            .file("附件.1")
             .await?
             .ok_or(HttpError::InvalidRequest)?;
         Response::json(
             StatusCode::OK,
             json!({
-                "title":request.input(Some("title")).await?,
+                "title":request.input(Some("标题")).await?,
                 "method":request.method().as_str(),
                 "avatar": {"name":avatar.get_client_original_name(),"type":avatar.get_client_mime_type(),"detected":avatar.extension()},
                 "files":[
@@ -85,17 +85,17 @@ async fn multipart_uploads_use_real_files_fields_and_preserve_the_request_on_red
     let request = fixture
         .app()
         .post("/upload/preserve")
-        .form([("title", "Ada & Lin")])
+        .form([("标题", "Ada & Lin")])
         .attach("avatar", Attachment::fake_image("avatar.png", 2, 3))
-        .attach("files[]", Attachment::fake("one.txt", 1))
+        .attach("附件[]", Attachment::fake("one.txt", 1))
         .attach(
-            "files[]",
+            "附件[]",
             Attachment::from_path("fixture.bin")
                 .named("报告.bin")
                 .mime("application/octet-stream"),
         )
         .follow_redirects();
-    let variant = request.clone().form([("title", "Other title")]);
+    let variant = request.clone().form([("标题", "Other title")]);
     let (response, variant) = tokio::join!(request.send(), variant.send());
     variant
         .unwrap()

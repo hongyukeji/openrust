@@ -1,5 +1,7 @@
 # LR-02 HTTP 测试应用与响应
 
+对照 7837d40d8 src/testing/request.rs 的 multipart 和 escape_name，使用带引号的 UTF-8 name，避免 name*。本地保留拒绝控制字符规则并扩展至文本字段。testing_request_attachments 待运行。前批 ed930ad9c 已推送 master。
+
 对照 7837d40d8 src/testing/response.rs 的 logged_in_id：无守卫元数据时使用 USER_ID_KEY，保留本地显式守卫与默认守卫优先级。新增会话快照对照用例，尚未运行，待补未解析守卫的实际 HTTP 证据。前批 367def219 已推送 master。
 
 对照 7837d40d8 src/testing/response.rs 的 form_errors、validation_errors，类型化字段与消息断言不再反序列化无关错误袋，具名表单先要求会话。test_response_assertions 混合来源用例已补，未运行。前批 60d67232e 已推送 master。

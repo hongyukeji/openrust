@@ -95,6 +95,8 @@ pub async fn check_cart(app: &Application, member: &Member) {
 
 使用 `attach` 发送 multipart 文件，其他字段用 `form`。`Attachment::from_data` 接收内存字节，`Attachment::from_path` 在发送时读取磁盘文件。相对路径以应用根目录为准。默认媒体类型按文件名推断，可用 `named` 或 `mime` 设置客户端元数据。
 
+上传测试保留 `标题`、`附件[]` 等 UTF-8 字段名。字段名包含控制字符时，请求会在发送前被拒绝。
+
 用 `fake` 验证文件大小规则，用 `fake_image` 生成指定尺寸的 PNG。处理器仍检测并验证实际文件内容。multipart 上传不能同时携带 JSON 或原始正文。
 
 ```rust

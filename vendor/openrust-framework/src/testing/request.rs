@@ -342,7 +342,8 @@ impl TestRequest {
         if self.attachments.is_empty() {
             return Ok(());
         }
-        let mut form = Form::new();
+        // 保留 UTF-8 的 name 参数，避免编码器改写为接收端不识别的 name*。
+        let mut form = Form::new().percent_encode_noop();
         if self.headers.get(header::CONTENT_TYPE).is_some_and(|value| {
             value.to_str().is_ok_and(|value| {
                 value.split(';').next() == Some("application/x-www-form-urlencoded")
@@ -350,7 +351,7 @@ impl TestRequest {
         }) {
             let fields: Vec<(String, String)> = serde_urlencoded::from_bytes(&self.body)?;
             for (name, value) in fields {
-                form = form.text(name, value);
+                form = form.text(multipart_field_name(name)?, value);
             }
         } else if !self.body.is_empty() {
             return Err(io::Error::new(
@@ -360,11 +361,7 @@ impl TestRequest {
             .into());
         }
         for (name, attachment) in std::mem::take(&mut self.attachments) {
-            if name.chars().any(char::is_control) {
-                return Err(
-                    io::Error::new(io::ErrorKind::InvalidInput, "附件字段名包含控制字符").into(),
-                );
-            }
+            let name = multipart_field_name(name)?;
             let part = attachment
                 .buffered_part(self.application.base_path())
                 .await?;
@@ -439,6 +436,16 @@ impl IntoFuture for TestRequest {
                 .unwrap_or_else(|error| panic!("测试请求失败，{error}\n请求构造位置 {location}"))
         })
     }
+}
+
+fn multipart_field_name(name: String) -> io::Result<String> {
+    if name.chars().any(char::is_control) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "上传字段名包含控制字符",
+        ));
+    }
+    Ok(name.replace('\\', "%5C").replace('"', "%22"))
 }
 
 fn redirect_target(response: &TestResponse) -> Option<Uri> {

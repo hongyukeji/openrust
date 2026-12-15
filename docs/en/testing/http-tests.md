@@ -95,6 +95,8 @@ pub async fn check_cart(app: &Application, member: &Member) {
 
 Use `attach` to send multipart files and `form` for the other fields. `Attachment::from_data` uses in-memory bytes, and `Attachment::from_path` reads a file when the request is sent. Relative paths resolve against the application root. The file name determines the default media type. Use `named` or `mime` to set the client metadata.
 
+Multipart requests preserve UTF-8 field names such as `标题` and `附件[]`. Control characters in field names are rejected before dispatch.
+
 Use `fake` to exercise file-size rules and `fake_image` to generate a PNG with specific dimensions. The handler still detects and validates the actual content. A multipart upload cannot also carry a JSON or raw request body.
 
 ```rust
