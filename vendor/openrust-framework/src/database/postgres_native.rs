@@ -674,6 +674,7 @@ pub(super) fn invalid_cached_plan(error: &tokio_postgres::Error) -> bool {
 
 fn error(operation: &'static str, source: tokio_postgres::Error) -> DatabaseError {
     DatabaseError::Postgres {
+        server: super::ServerError::from_postgres(&source),
         operation,
         source,
         query: None,

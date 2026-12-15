@@ -202,6 +202,7 @@ fn error(operation: &'static str) -> impl FnOnce(mysql_async::Error) -> Database
             }
         }
         source => DatabaseError::Mysql {
+            server: super::ServerError::from_mysql(&source),
             operation,
             source,
             query: None,

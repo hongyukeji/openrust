@@ -643,6 +643,7 @@ fn decode_row(row: &rusqlite::Row<'_>, columns: &[(String, bool)]) -> DatabaseRe
 
 fn sqlite_error(operation: &'static str) -> impl FnOnce(rusqlite::Error) -> DatabaseError {
     move |source| DatabaseError::Sqlite {
+        server: super::ServerError::from_sqlite(&source),
         operation,
         source,
         query: None,

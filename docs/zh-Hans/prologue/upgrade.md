@@ -64,6 +64,8 @@ SQLite 默认使用 `rusqlite`。原生 SQLite 错误可通过 `DatabaseError::S
 
 已移除 `TypedConnection::native_pool`。`connection.close().await` 阻止所有副本借出新连接并等待已借连接归还。`connection.disconnect()` 允许下次查询重建连接池，但不能撤销管理器关停。
 
+`DatabaseError` 的 `Driver`、`Postgres`、`Mysql` 和 `Sqlite` 变体新增 `server` 字段。模式匹配请使用 `..`，通过 `error.as_server_error()` 读取诊断，替代驱动类型向下转换。
+
 将 `Transaction::native` 和 `NativeConnection` 替换为 `Transaction::query`，托管语句参与查询日志和事务回滚。
 
 将 `TypedConnection<DB>` 替换为 `Connection`，移除 `.typed::<DB>()`。将 `TypedQuery<DB>` 替换为 `Query`，删除 `TypedQueryBackend` 约束。

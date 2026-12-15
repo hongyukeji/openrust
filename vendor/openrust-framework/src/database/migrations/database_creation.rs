@@ -1,11 +1,6 @@
 use std::{fs, io, path::PathBuf, sync::Arc};
 
-use sqlx::{
-    Connection as _,
-    mysql::MySqlDatabaseError,
-    postgres::{PgConnection, PgDatabaseError},
-    sqlite::SqliteError,
-};
+use sqlx::{Connection as _, postgres::PgConnection};
 
 use crate::database::{
     Connection, DatabaseError, DatabaseResult, connection::Pool, connection_pools::PoolGeneration,
@@ -22,40 +17,14 @@ pub(super) enum MissingDatabase {
 
 impl MissingDatabase {
     pub(super) fn from_error(error: &DatabaseError) -> Option<Self> {
-        if let DatabaseError::Sqlite { source, .. } = error {
-            return (source.sqlite_error_code() == Some(rusqlite::ErrorCode::CannotOpen))
-                .then_some(Self::Sqlite);
+        let server = error.as_server_error()?;
+        if let Some(errno) = server.mysql_errno {
+            return (errno == 1049).then_some(Self::Mysql);
         }
-        if let DatabaseError::Postgres { source, .. } = error {
-            return (source.code() == Some(&tokio_postgres::error::SqlState::INVALID_CATALOG_NAME))
-                .then_some(Self::Postgres);
+        if let Some(code) = server.sqlite_code {
+            return (code as u32 & 0xff == SQLITE_CANTOPEN).then_some(Self::Sqlite);
         }
-        if let DatabaseError::Mysql { source, .. } = error {
-            return matches!(source, mysql_async::Error::Server(error) if error.code == 1049)
-                .then_some(Self::Mysql);
-        }
-        let DatabaseError::Driver { source, .. } = error else {
-            return None;
-        };
-        let error = source.as_database_error()?;
-        if error.try_downcast_ref::<SqliteError>().is_some()
-            && error
-                .code()
-                .and_then(|code| code.parse::<u32>().ok())
-                .is_some_and(|code| code & 0xff == SQLITE_CANTOPEN)
-        {
-            return Some(Self::Sqlite);
-        }
-        if error
-            .try_downcast_ref::<MySqlDatabaseError>()
-            .is_some_and(|error| error.number() == 1049)
-        {
-            return Some(Self::Mysql);
-        }
-        error
-            .try_downcast_ref::<PgDatabaseError>()
-            .filter(|error| error.code() == "3D000")
-            .map(|_| Self::Postgres)
+        (server.code.as_deref() == Some("3D000")).then_some(Self::Postgres)
     }
 
     pub(super) fn prepare(

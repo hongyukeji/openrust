@@ -1124,6 +1124,25 @@ async fn constraint_errors_are_distinct_after_application_conversion() {
             ] {
                 let error = db.query(sql).statement().await.unwrap_err();
                 assert_eq!(error.query_error().unwrap().sql, sql);
+                let server = error.as_server_error().unwrap();
+                assert!(!server.message.is_empty());
+                assert!(!server.is_lost_connection());
+                if expected[0] {
+                    assert_eq!(server.kind, openrust::db::ErrorKind::UniqueViolation);
+                    match db.get_driver_name() {
+                        "pgsql" => {
+                            assert_eq!(server.code.as_deref(), Some("23505"));
+                            assert_eq!(server.constraint.as_deref(), Some("constraint_child_pkey"));
+                            assert!(server.routine.is_some());
+                        }
+                        "mysql" => {
+                            assert_eq!(server.mysql_errno, Some(1062));
+                            assert_eq!(server.code.as_deref(), Some("23000"));
+                        }
+                        "sqlite" => assert_eq!(server.code.as_deref(), Some("1555")),
+                        driver => panic!("{driver}"),
+                    }
+                }
                 let error: openrust::Error = error.into();
                 assert_eq!(
                     [

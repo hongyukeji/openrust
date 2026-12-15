@@ -97,6 +97,7 @@ impl AdminSession {
 fn mysql_admin_error(source: mysql_async::Error) -> DatabaseError {
     DatabaseError::Mysql {
         operation: "manage test database",
+        server: super::ServerError::from_mysql(&source),
         source,
         query: None,
     }

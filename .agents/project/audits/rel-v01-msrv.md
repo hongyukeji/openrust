@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64 守卫 rel-p0-1990：修复首轮 E0063（MySQL 管理连接漏填 server），复测 `cargo +1.99.0 test -p openrust-framework --lib --test database_sql --locked --config profile.dev.debug=0 -- database_creation managed_query_failures constraint_errors_are_distinct` 4 项通过（target/tmp/rel-p0-server-2.log）。覆盖 SQLite 并发建库、PostgreSQL 缺库直连写端选择、三库双驱动约束诊断（SQLite 1555、MySQL 8.4 1062/23000、PostgreSQL 18 23505 和约束名、例程）。三语内容检查通过，未实测 MySQL 缺库自动创建及全部断连分类。
+
+LR-03 迁移影响（c1bf0631d）：按 e67594d1 crates/database/src/db/driver/error.rs 增加 ServerError、ErrorKind 和 DatabaseError::as_server_error。Driver、Postgres、Mysql、Sqlite 变体增加 server 字段，外部模式使用 ..，服务端诊断改读统一字段。先迁移缺库判定和约束分类，保留 source 错误链，后续清理驱动专属模式。
+
 LR-03（基于 3cc9663c7）：对齐 e67594d1 crates/database/src/db/{diagnostics,driver/error}.rs 的三类约束判断。Windows x64 守卫 rel-p0-1990 下 `cargo +1.99.0 test -p openrust-framework --test database_sql --locked --config profile.dev.debug=0 -- managed_query_failures constraint_errors_are_distinct` 2 项通过（target/tmp/rel-p0-constraint-1.log）。SQLite、Docker MySQL 8.4 和 PostgreSQL 18 各跑原生及 SQLx，验证重复主键、无效外键、删除被引用行、CHECK、未知列在转为应用错误后的分类。三语内容检查通过。未覆盖 MariaDB；SQL Server 547 不区分外键与 CHECK，不据此猜测类型。
 
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0`，定向运行 10 个测试目标，默认栈连续两轮各 22 项通过（target/tmp/rel-p0-typed-8.log、rel-p0-typed-9.log）。SQLite、MySQL 8.4、PostgreSQL 18 覆盖查询、宏、游标、模型和测试库复用。修正 PostgreSQL 失效计划用例的默认栈溢出和 MySQL 探针表残留；16 MiB 栈仅用于诊断。三语内容检查通过，未重跑独立 mTLS 和 Unix 套接字场景。

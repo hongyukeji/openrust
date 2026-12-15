@@ -95,6 +95,8 @@ Match `error.original()` against `DatabaseError::Pool { reason, .. }` instead of
 
 For SQLite, MySQL and PostgreSQL, use `db::is_unique_violation(&error)`, `db::is_foreign_key_violation(&error)` or `db::is_check_violation(&error)` with an `openrust::Error`. On a `DatabaseError`, call the corresponding method directly, for example `error.is_foreign_key_violation()`.
 
+`error.as_server_error()` returns `Some(&ServerError)` for engine errors and `None` for pool timeouts. Inspect `kind` for the normalized `ErrorKind`, `code` for SQLSTATE or the SQLite extended code, and `mysql_errno` for the MySQL error number. PostgreSQL may also supply `constraint` and `routine`.
+
 MySQL, MariaDB, and SQLx PostgreSQL check reused connections when borrowing them. Native PostgreSQL checks connections that have been idle for at least one minute, including time spent suspended. Each check has up to five seconds within `acquire_timeout`. The pool discards a connection whose check fails and uses the remaining time to get a healthy one.
 
 For PostgreSQL, MySQL, MariaDB, and file-backed SQLite, set `idle_timeout` and `max_lifetime` in seconds in a named connection or its URL. The defaults are 600 and 1800 seconds. Set either key to `null` in the connection configuration to disable that limit. In-memory SQLite keeps its connection open to preserve the database.

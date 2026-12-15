@@ -45,6 +45,8 @@ pub(crate) mod commit_scope;
 pub mod query;
 mod query_log;
 pub mod schema;
+mod server_error;
+pub use server_error::{ErrorKind, ServerError};
 pub mod seeder;
 mod sql_server;
 pub(crate) mod test_events;
@@ -343,21 +345,25 @@ pub enum DatabaseError {
     Driver {
         operation: &'static str,
         source: sqlx::Error,
+        server: Option<Box<ServerError>>,
         query: Option<Box<QueryError>>,
     },
     Postgres {
         operation: &'static str,
         source: tokio_postgres::Error,
+        server: Option<Box<ServerError>>,
         query: Option<Box<QueryError>>,
     },
     Mysql {
         operation: &'static str,
         source: mysql_async::Error,
+        server: Option<Box<ServerError>>,
         query: Option<Box<QueryError>>,
     },
     Sqlite {
         operation: &'static str,
         source: rusqlite::Error,
+        server: Option<Box<ServerError>>,
         query: Option<Box<QueryError>>,
     },
     SqlServer {
@@ -419,66 +425,31 @@ pub fn is_check_violation(error: &crate::Error) -> bool {
 }
 
 impl DatabaseError {
-    /// 判断数据库是否拒绝了违反唯一约束的写入。
+    /// 非服务端错误（如连接池超时）不附带诊断。
+    pub fn as_server_error(&self) -> Option<&ServerError> {
+        match self.original() {
+            Self::Driver { server, .. }
+            | Self::Mysql { server, .. }
+            | Self::Postgres { server, .. }
+            | Self::Sqlite { server, .. } => server.as_deref(),
+            _ => None,
+        }
+    }
+
     pub fn is_unique_violation(&self) -> bool {
-        match self.original() {
-            Self::Driver { source, .. } => source
-                .as_database_error()
-                .is_some_and(|error| error.is_unique_violation()),
-            Self::Postgres { source, .. } => {
-                source.code() == Some(&tokio_postgres::error::SqlState::UNIQUE_VIOLATION)
-            }
-            Self::Mysql { source, .. } => {
-                matches!(source, mysql_async::Error::Server(error) if error.code == 1062)
-            }
-            Self::Sqlite { source, .. } => source.sqlite_error().is_some_and(|error| {
-                matches!(
-                    error.extended_code,
-                    rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
-                        | rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY
-                )
-            }),
-            Self::SqlServer { source, .. } => matches!(source.code(), Some(2601 | 2627)),
-            _ => false,
-        }
+        self.as_server_error()
+            .is_some_and(|e| e.kind == ErrorKind::UniqueViolation)
+            || matches!(self.original(), Self::SqlServer {source,..} if matches!(source.code(), Some(2601 | 2627)))
     }
 
-    /// 判断数据库是否拒绝了违反外键约束的写入。
     pub fn is_foreign_key_violation(&self) -> bool {
-        match self.original() {
-            Self::Driver { source, .. } => source
-                .as_database_error()
-                .is_some_and(|error| error.is_foreign_key_violation()),
-            Self::Postgres { source, .. } => {
-                source.code() == Some(&tokio_postgres::error::SqlState::FOREIGN_KEY_VIOLATION)
-            }
-            Self::Mysql { source, .. } => {
-                matches!(source, mysql_async::Error::Server(error) if matches!(error.code, 1216 | 1217 | 1451 | 1452))
-            }
-            Self::Sqlite { source, .. } => source.sqlite_error().is_some_and(|error| {
-                error.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY
-            }),
-            _ => false,
-        }
+        self.as_server_error()
+            .is_some_and(|e| e.kind == ErrorKind::ForeignKeyViolation)
     }
 
-    /// 判断数据库是否拒绝了违反 CHECK 约束的写入。
     pub fn is_check_violation(&self) -> bool {
-        match self.original() {
-            Self::Driver { source, .. } => source
-                .as_database_error()
-                .is_some_and(|error| error.is_check_violation()),
-            Self::Postgres { source, .. } => {
-                source.code() == Some(&tokio_postgres::error::SqlState::CHECK_VIOLATION)
-            }
-            Self::Mysql { source, .. } => {
-                matches!(source, mysql_async::Error::Server(error) if matches!(error.code, 3819 | 4025))
-            }
-            Self::Sqlite { source, .. } => source
-                .sqlite_error()
-                .is_some_and(|error| error.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_CHECK),
-            _ => false,
-        }
+        self.as_server_error()
+            .is_some_and(|e| e.kind == ErrorKind::CheckViolation)
     }
 
     /// 返回查询定位所包装的原始数据库错误。
@@ -545,6 +516,7 @@ impl DatabaseError {
                 }
             }
             source => Self::Driver {
+                server: ServerError::from_driver(&source),
                 operation,
                 source,
                 query: None,

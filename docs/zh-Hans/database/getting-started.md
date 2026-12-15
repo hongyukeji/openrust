@@ -95,6 +95,8 @@ MySQL 或 PostgreSQL 拒绝连接时，通过 `error.original()` 匹配 `Databas
 
 使用 SQLite、MySQL 或 PostgreSQL 时，可将 `openrust::Error` 传给 `db::is_unique_violation(&error)`、`db::is_foreign_key_violation(&error)` 或 `db::is_check_violation(&error)`，分别判断唯一、外键或 CHECK 约束冲突。拿到 `DatabaseError` 时可直接调用同名方法，如 `error.is_foreign_key_violation()`。
 
+引擎报错时 `error.as_server_error()` 返回 `Some(&ServerError)`，连接池超时则返回 `None`。`kind` 是统一的 `ErrorKind`，`code` 是 SQLSTATE 或 SQLite 扩展码，`mysql_errno` 是 MySQL 错误编号。PostgreSQL 还可能提供 `constraint` 和 `routine`。
+
 MySQL、MariaDB 和 SQLx PostgreSQL 在借出复用连接时执行探活。原生 PostgreSQL 检查空闲至少一分钟的连接，系统挂起时间也计入空闲时间。单次探活最多使用 `acquire_timeout` 内的五秒。探活失败时，连接池丢弃该连接，并在剩余时间内获取健康连接。
 
 PostgreSQL、MySQL、MariaDB 和文件型 SQLite 可在具名连接或连接 URL 中按秒配置 `idle_timeout` 和 `max_lifetime`，默认分别为 600 秒和 1800 秒。在连接配置中将字段设为 `null` 即可关闭对应限制。内存 SQLite 始终保留连接以保存数据库内容。

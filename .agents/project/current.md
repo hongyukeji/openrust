@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：迁移器缺库判断、约束分类已统一使用 ServerError，[最低版本回归](audits/rel-v01-msrv.md)通过；继续迁移事务和扩展中的驱动错误匹配。
+
 LR-03：三库约束冲突可通过 db 自由函数或 DatabaseError 方法判断，[Rust 1.99 定向实测](audits/rel-v01-msrv.md)通过。仍需迁移公开错误中的 SQLx 来源。
 
 LR-03：TypedConnection 和 Connection::typed 已移除，[三库定向回归](audits/rel-v01-msrv.md)连续两次通过。继续清理 SQLx 内部执行与错误类型依赖。
