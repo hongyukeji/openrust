@@ -1845,9 +1845,16 @@ async fn typed_queue_fake_records_batches_and_callback_snapshots() {
             && batch.finally().get::<BatchRecord>(0).unwrap().0 == "finished"
         });
         let snapshot = queue::find_batch(id).await.unwrap().unwrap();
-        assert_eq!((snapshot.total_jobs(), snapshot.pending_jobs()), (3,3));
+        assert_eq!(snapshot.id(), id);
+        assert_eq!(snapshot.name(), Some("import"));
+        assert_eq!((snapshot.total_jobs(), snapshot.pending_jobs()), (3, 3));
+        assert_eq!(snapshot.progress(), 0);
+        assert!(snapshot.allows_failures());
         queue::cancel_batch(id).await.unwrap();
-        assert!(queue::find_batch(id).await.unwrap().unwrap().is_cancelled());
+        assert!(!snapshot.is_cancelled());
+        let cancelled = queue::find_batch(id).await.unwrap().unwrap();
+        assert!(cancelled.cancelled_at().is_some());
+        assert_eq!(cancelled.pending_jobs(), 3);
         let inner = queue::fake();
         assert!(queue::find_batch(id).await.unwrap().unwrap().is_cancelled());
         queue::chain(ChainRecord("root".into())).then(queue::batch(ChainRecord("nested".into())).name("nested"))

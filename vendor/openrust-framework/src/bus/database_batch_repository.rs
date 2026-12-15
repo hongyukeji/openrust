@@ -908,18 +908,17 @@ pub(crate) fn new_batch(
     options: Map<String, Json>,
     count: u32,
 ) -> QueueResult<Batch> {
-    Ok(Batch {
-        id: uuid::Uuid::now_v7().to_string(),
-        name,
-        total_jobs: u64::from(count),
-        pending_jobs: u64::from(count),
-        failed_jobs: 0,
-        failed_job_ids: Vec::new(),
-        options,
-        cancelled_at: None,
-        created_at: now(),
-        finished_at: None,
-    })
+    let count = u64::from(count);
+    let mut batch = Batch::new(
+        crate::queue::BatchId::generate(),
+        Some(name),
+        (count, count, 0),
+        now(),
+        None,
+        None,
+    );
+    batch.options = options;
+    Ok(batch)
 }
 
 fn insert_values(batch: &Batch) -> DatabaseResult<Record> {

@@ -10,7 +10,7 @@ use crate::{
 };
 
 /// A snapshot of the persisted state of a job batch.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Batch {
     pub id: String,
     pub name: String,
@@ -25,6 +25,29 @@ pub struct Batch {
 }
 
 impl Batch {
+    #[doc(hidden)]
+    pub fn new(
+        id: crate::queue::BatchId,
+        name: Option<String>,
+        (total_jobs, pending_jobs, failed_jobs): (u64, u64, u64),
+        created_at: Timestamp,
+        cancelled_at: Option<Timestamp>,
+        finished_at: Option<Timestamp>,
+    ) -> Self {
+        Self {
+            id: id.to_string(),
+            name: name.unwrap_or_default(),
+            total_jobs,
+            pending_jobs,
+            failed_jobs,
+            failed_job_ids: Vec::new(),
+            options: Map::new(),
+            created_at,
+            cancelled_at,
+            finished_at,
+        }
+    }
+
     pub(crate) fn tracks_members(&self) -> bool {
         self.options
             .get("member_tracking")

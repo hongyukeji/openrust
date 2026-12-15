@@ -556,13 +556,17 @@ impl super::QueueManager {
                 BatchJob::Chain(chain) => chain.len(),
                 BatchJob::TypedChain(chain) => chain.jobs.len(),
             })
-            .sum::<usize>();
-        let mut snapshot = crate::bus::new_batch(
-            spec.name.clone(),
-            spec.options.clone(),
-            u32::try_from(count).map_err(|_| super::QueueError::InvalidPayload)?,
-        )?;
-        snapshot.id = id.to_string();
+            .try_fold(0_u64, |total, size| total.checked_add(u64::try_from(size).ok()?))
+            .ok_or(super::QueueError::InvalidPayload)?;
+        let mut snapshot = Batch::new(
+            id,
+            Some(spec.name.clone()),
+            (count, count, 0),
+            crate::time::clock_timestamp(),
+            None,
+            None,
+        );
+        snapshot.options = spec.options.clone();
         snapshot
             .options
             .insert("member_tracking".into(), true.into());

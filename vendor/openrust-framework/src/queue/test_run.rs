@@ -296,18 +296,14 @@ impl<C: Callback> TestCallback<C> {
             let pending = batch.pending.unwrap_or(failed);
             let total = batch.total.unwrap_or(1).max(pending).max(failed);
             let now = crate::time::clock_timestamp();
-            let snapshot = crate::bus::Batch {
-                id: BatchId::generate().to_string(),
-                name: batch.name.unwrap_or_default(),
-                total_jobs: total,
-                pending_jobs: pending,
-                failed_jobs: failed,
-                failed_job_ids: Vec::new(),
-                options: Default::default(),
-                cancelled_at: batch.cancelled.then_some(now),
-                created_at: now,
-                finished_at: (pending == failed).then_some(now),
-            };
+            let snapshot = crate::bus::Batch::new(
+                BatchId::generate(),
+                batch.name,
+                (total, pending, failed),
+                now,
+                batch.cancelled.then_some(now),
+                (pending == failed).then_some(now),
+            );
             let encoded = EncodedCallback::new(callback)?;
             let point = match &method {
                 CallbackMethod::Then => Point::Then(&snapshot),
