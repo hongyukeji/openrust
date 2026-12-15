@@ -1,5 +1,7 @@
 # 项目待办
 
+P0 LR-03：查询与初始化公开可信 SQL 类型已脱离 SQLx，继续迁移内部执行与连接池，保留 Unix 加密套接字验收项。见 [实测](audits/rel-v01-msrv.md)。
+
 LR-03：Windows 套接字配置边界已验。Unix 仍需补齐 mysql_async 套接字 TLS 与真实握手验收后再移除回退。
 
 LR-03：PostgreSQL 兼容池维护建库已迁移；跟踪 Windows 快照库 migrate:install 偶发连接失败、Unix 套接字与 SQLx 业务池。

@@ -36,8 +36,8 @@ impl ConnectionFactory {
         value: Value,
     ) -> DatabaseResult<crate::config::database::ConnectionConfig> {
         use crate::config::database::{ConnectionConfig, Source};
+        use crate::database::{AssertSqlSafe, SqlSafeStr as _};
         use crate::time::ExactDuration;
-        use sqlx::SqlSafeStr as _;
 
         let settings = match value {
             Value::Object(settings) => settings,
@@ -65,7 +65,7 @@ impl ConnectionFactory {
         config.init_sql = options
             .init_sql()?
             .iter()
-            .map(|sql| sqlx::AssertSqlSafe(sql.clone()).into_sql_str())
+            .map(|sql| AssertSqlSafe(sql.clone()).into_sql_str())
             .collect();
         for key in [
             "max_connections",

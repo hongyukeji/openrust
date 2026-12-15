@@ -14,6 +14,9 @@ use openrust::{
 use serde_json::{Value, json};
 
 async fn exercise_query_contract(connection: &Connection) -> DatabaseResult<()> {
+    use openrust::db::{AssertSqlSafe, SqlSafeStr, SqlStr};
+    const SELECT: SqlStr = SqlStr::from_static("SELECT 7");
+    assert_eq!(connection.query(SELECT).scalar::<i64>().await?, Some(7));
     assert!(!connection.server_version().await?.is_empty());
     let text = "雪\\'quoted'";
     let bytes = vec![0_u8, 39, 92, 255];
@@ -24,11 +27,8 @@ async fn exercise_query_contract(connection: &Connection) -> DatabaseResult<()> 
         connection.escape(binary)?.as_str(),
         connection.escape(-7_i64)?.as_str(),
     );
-    let row = connection
-        .query(sqlx::AssertSqlSafe(sql))
-        .select_one()
-        .await?
-        .unwrap();
+    let trusted: SqlStr = AssertSqlSafe(sql).into_sql_str();
+    let row = connection.query(trusted).select_one().await?.unwrap();
     assert_eq!(row.try_get::<String>("label")?, text);
     assert_eq!(row.try_get::<Vec<u8>>("payload")?, bytes);
     assert_eq!(row.try_get::<i64>("difference")?, 17);
@@ -1229,7 +1229,9 @@ async fn postgres_template_string_results_follow_the_column_type() -> DatabaseRe
             "CREATE TYPE template_text_state AS ENUM ('ready')",
             "CREATE DOMAIN template_text_domain AS varchar(12)",
         ] {
-            tx.query(sqlx::AssertSqlSafe(sql)).statement().await?;
+            tx.query(openrust::db::AssertSqlSafe(sql))
+                .statement()
+                .await?;
         }
         for (sql, expected) in [
             ("SELECT 'Taylor'::citext", "Taylor"),
@@ -1241,7 +1243,7 @@ async fn postgres_template_string_results_follow_the_column_type() -> DatabaseRe
             ("SELECT inet '127.0.0.1'::text", "127.0.0.1/32"),
         ] {
             let text = tx
-                .query(sqlx::AssertSqlSafe(sql))
+                .query(openrust::db::AssertSqlSafe(sql))
                 .scalar::<String>()
                 .await
                 .unwrap_or_else(|error| panic!("cache={cache}, {sql}: {error:?}"));
@@ -1256,7 +1258,7 @@ async fn postgres_template_string_results_follow_the_column_type() -> DatabaseRe
             "SELECT '9eabbda8-1975-4c32-9d8d-68b3bf14823c'::uuid",
         ] {
             let row = tx
-                .query(sqlx::AssertSqlSafe(sql))
+                .query(openrust::db::AssertSqlSafe(sql))
                 .select_one()
                 .await?
                 .unwrap();
@@ -1265,7 +1267,7 @@ async fn postgres_template_string_results_follow_the_column_type() -> DatabaseRe
                 "cache={cache}, {sql}"
             );
             assert!(
-                tx.query(sqlx::AssertSqlSafe(sql))
+                tx.query(openrust::db::AssertSqlSafe(sql))
                     .scalar::<String>()
                     .await
                     .is_err(),

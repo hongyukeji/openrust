@@ -68,6 +68,8 @@ SQLite 默认使用 `rusqlite`。原生 SQLite 错误可通过 `DatabaseError::S
 
 请直接匹配 `DatabaseError::Encode { .. }` 和 `DatabaseError::Decode { .. }`，不再从 `Driver.source` 拆解 SQLx 转换错误。
 
+请从 `openrust::db` 而非 SQLx 导入 `AssertSqlSafe`、`SqlSafeStr` 和 `SqlStr`。连接与事务查询、`initialize` 和 `escape` 现在使用框架 SQL 类型。
+
 Windows 用户请移除 `unix_socket` 并配置 TCP 主机和端口。MySQL、MariaDB 和 PostgreSQL 现在会在构造连接时拒绝非空的 Unix 套接字路径。
 
 `Driver.source` 改为装箱的标准错误，不再公开 `sqlx::Error`。服务端错误码请用 `as_server_error()` 获取，I/O 失败请匹配 `DatabaseError::Io { source, .. }`。

@@ -109,7 +109,7 @@ impl Expression {
     }
 
     #[doc(hidden)]
-    pub fn __verbatim(sql: impl sqlx::SqlSafeStr) -> Self {
+    pub fn __verbatim(sql: impl crate::database::SqlSafeStr) -> Self {
         let mut expression = Self::new(sql.into_sql_str().as_str());
         expression.fragment = Fragment::Verbatim;
         expression

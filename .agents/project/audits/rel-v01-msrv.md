@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990：`cargo +1.99.0 test -p openrust-framework --test database_query_template --test database_raw_expression --test database_pool_health --test database_sql --locked --config profile.dev.debug=0 -- sqlite_template_uses_bound postgres_template_numbering mysql_template_preserves raw_templates_compose postgres_raw_keeps initialization managed_query_failures`。独立 Docker PostgreSQL 18、MySQL 8.4 与本地 SQLite，默认和 DB_SQLITE_NATIVE_DRIVER=true 两轮各 10 项通过（target/tmp/rel-p0-sqlstr-{5,6}.log）。第 2 轮 SQLite 初始化连接失败未复现，继续观察；第 3、4 轮暴露已过时的事务 get 拒绝断言及复用库污染，改验事务内可见 17、回滚恢复 9，并逐轮新建库。三语内容和变更文件 rustfmt 通过。
+
+LR-03 迁移影响（279d5b273）：按 e67594d1 crates/core/src/db/sql.rs，查询、事务、连接初始化、escape 和原样表达式使用框架 SqlSafeStr、SqlStr 与 AssertSqlSafe。原 sqlx::AssertSqlSafe 调用方改从 openrust::db 导入，参数仍须绑定。
+
 Windows x64 守卫 rel-p0-1990：`cargo +1.99.0 test -p openrust-framework --test database_sql --locked --config profile.dev.debug=0 -- unix_socket_requires server_endpoint_candidates`。设置 REQUIRE_DATABASE_ENDPOINT=1、TEST_DATABASE_ENDPOINT_URL 分别指向 Docker PostgreSQL 18 和 MySQL 8.4，两轮各 2 项通过（target/tmp/rel-p0-socket-{2,3}.log）。验证三种配置的原生和兼容池均拒绝非空 Unix 路径、空路径可用及真实 TCP 端点切换。三语内容检查通过。Ubuntu-24.04 WSL 未找到 Cargo；LR-03 在具备 Rust 1.99 的 Unix 环境补验，mysql_async rustls_io.rs 对 Socket 跳过 TLS，故加密套接字仍须保留 SQLx。
 
 LR-03 迁移影响（2c7259b4e）：非 Unix 平台上的非空 unix_socket 在连接构造时统一返回 InvalidConfiguration，覆盖 MySQL、MariaDB 和 PostgreSQL 的原生及兼容池。Windows 应改用 TCP，不再等到首次查询才报告驱动不支持套接字。

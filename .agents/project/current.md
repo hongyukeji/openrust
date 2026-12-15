@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：已推送 279d5b273。框架可信 SQL 类型已迁移，三库初始化、模板、原样表达式和错误上下文两轮各 10 项通过，详见 [最低工具链账本](audits/rel-v01-msrv.md)。仍需移除内部 SQLx 池，跟踪 SQLite 初始化偶发失败。
+
 LR-03：非 Unix 套接字配置已提前拒绝，[Windows 双库 TCP 切换](audits/rel-v01-msrv.md)通过；WSL 缺少 Cargo，保留 Unix 加密套接字回退。
 
 LR-03：PostgreSQL 自动建库已统一使用 tokio-postgres，[双向 TLS 与 Artisan 建库](audits/rel-v01-msrv.md)连续两轮通过。跟踪首轮快照库连接失败，继续清理 SQLx 业务池和 Unix 套接字分支。

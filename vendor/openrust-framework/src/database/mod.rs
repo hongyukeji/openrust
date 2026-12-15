@@ -203,7 +203,8 @@ pub use query::{
 };
 pub use query_log::{QueryLogEntry, RawQueryLogEntry};
 pub use seeder::Seeders;
-pub use sqlx::AssertSqlSafe;
+mod trusted_sql;
+pub use trusted_sql::{AssertSqlSafe, SqlSafeStr, SqlStr};
 pub(crate) use value::CursorValueKind;
 #[doc(hidden)]
 pub use value::RawJson;

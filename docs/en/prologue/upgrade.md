@@ -68,6 +68,8 @@ The `Driver`, `Postgres`, `Mysql` and `Sqlite` variants of `DatabaseError` gaine
 
 Match `DatabaseError::Encode { .. }` and `DatabaseError::Decode { .. }` instead of unpacking SQLx conversion errors from `Driver.source`.
 
+Import `AssertSqlSafe`, `SqlSafeStr` and `SqlStr` from `openrust::db` instead of SQLx. Connection and transaction queries, `initialize` and `escape` now use framework SQL types.
+
 On Windows, remove `unix_socket` and configure a TCP host and port. MySQL, MariaDB and PostgreSQL now reject nonempty Unix socket paths when constructing a connection.
 
 `Driver.source` now holds a boxed standard error instead of `sqlx::Error`. Use `as_server_error()` for server codes and `DatabaseError::Io { source, .. }` for I/O failures.

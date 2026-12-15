@@ -72,7 +72,7 @@ impl Source<'_> {
 /// 框架查询的内部驱动状态。
 struct TypedQuery<'a, DB: Database> {
     source: Source<'a>,
-    sql: SqlStr,
+    sql: super::SqlStr,
     arguments: sqlx::Result<DB::Arguments>,
     bindings: Vec<TypedQueryBinding>,
     positional: Option<Vec<Value>>,
@@ -98,7 +98,7 @@ impl<DB: Database> fmt::Debug for TypedQuery<'_, DB> {
 
 impl<'a, DB: Database> TypedQuery<'a, DB> {
     #[track_caller]
-    fn new(source: Source<'a>, sql: impl SqlSafeStr) -> Self {
+    fn new(source: Source<'a>, sql: impl super::SqlSafeStr) -> Self {
         Self {
             source,
             sql: sql.into_sql_str(),
@@ -133,7 +133,7 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
 
     fn execution_sql(&self) -> SqlStr {
         if self.postgres_parameter_types.is_empty() {
-            return self.sql.clone();
+            return self.sql.for_sqlx();
         }
         // SQLx 通过 SQL 文本命中 PostgreSQL 的物理语句缓存。类型签名用十六进制
         // 写入尾部注释，避免同一 SQL 的不同二进制参数复用同一预备语句。

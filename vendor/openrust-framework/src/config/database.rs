@@ -9,9 +9,9 @@ use std::{
     time::Duration,
 };
 
+use crate::database::{SqlSafeStr, SqlStr};
 use serde::{Serialize, Serializer, ser::Error as _};
 use serde_json::{Value, json};
-use sqlx::{SqlSafeStr, SqlStr};
 
 use crate::time::{ExactDuration, ZonedDateTimeArithmetic};
 

@@ -280,6 +280,8 @@ SQLite、PostgreSQL、MySQL 和 MariaDB 可透過 `ConnectionConfig` 的 `acquir
 
 使用 `initialize` 在每次建立實體連線時依序執行可信任的 SQL。初始化失敗的連線無法用於查詢。傳入 SQL 字面值或透過 `AssertSqlSafe` 明確宣告為可信任的陳述式。
 
+`openrust::db::SqlStr::from_static` 儲存靜態 SQL 時無須配置記憶體。對已審查的執行期 SQL，可匯入 `openrust::db::SqlSafeStr` 並使用 `AssertSqlSafe(sql).into_sql_str()`。這個包裝不會驗證或跳脫輸入，使用者提供的值應作為參數繫結。
+
 #### 設定 MySQL 和 MariaDB {#mysql-and-mariadb-connection-options}
 
 使用 `openrust::config::database` 的 `ConnectionConfig::mysql(MySqlOptions::new())` 或 `ConnectionConfig::mariadb(MySqlOptions::new())`。將設定轉為 `openrust::config::Value` 後加入 `database.connections`。可設定每個實體連線的字元集和陳述式快取容量，容量為零時停用預備陳述式快取。使用明確的 Unix 通訊端時，將通訊端檔案路徑傳給 `socket`。

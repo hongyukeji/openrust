@@ -1,6 +1,6 @@
 use std::{borrow::Cow, fmt::Write as _};
 
-use super::{Connection, DatabaseError, DatabaseResult, Driver};
+use super::{AssertSqlSafe, Connection, DatabaseError, DatabaseResult, Driver, SqlSafeStr, SqlStr};
 
 /// 用于不接受绑定参数的 SQL 值，不用于表名或列名。
 #[derive(Clone, Debug)]
@@ -51,9 +51,9 @@ conversions!(Binary: Vec<u8>);
 
 impl Connection {
     /// 按连接方言生成字面量，不访问连接池。普通查询应优先绑定参数。
-    pub fn escape<'a>(&self, value: impl Into<Literal<'a>>) -> DatabaseResult<sqlx::SqlStr> {
+    pub fn escape<'a>(&self, value: impl Into<Literal<'a>>) -> DatabaseResult<SqlStr> {
         let sql = render(self.driver(), value.into())?;
-        Ok(sqlx::SqlSafeStr::into_sql_str(sqlx::AssertSqlSafe(sql)))
+        Ok(AssertSqlSafe(sql).into_sql_str())
     }
 }
 

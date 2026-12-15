@@ -1,7 +1,8 @@
 use std::fmt::Write as _;
 
+use crate::database::{AssertSqlSafe, SqlSafeStr, SqlStr};
 use futures_util::TryStreamExt as _;
-use sqlx::{Database, MySql, Postgres, SqlSafeStr, Sqlite};
+use sqlx::{Database, MySql, Postgres, Sqlite};
 
 use crate::database::{
     Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseResult, Db, Row, Transaction,
@@ -165,7 +166,7 @@ impl<'a> Query<'a> {
         sql: String,
         values: Vec<Value>,
     ) -> Self {
-        let mut query = Self::new(source, sqlx::AssertSqlSafe(sql));
+        let mut query = Self::new(source, AssertSqlSafe(sql));
         if !matches!(
             query.0,
             QueryState::Postgres(_)
@@ -629,7 +630,7 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
     fn into_native_parts(
         self,
         read: bool,
-    ) -> DatabaseResult<(Source<'a>, sqlx::SqlStr, NativeParameters, bool)> {
+    ) -> DatabaseResult<(Source<'a>, SqlStr, NativeParameters, bool)> {
         let joined = matches!(&self.source, Source::Connection(connection)
             if super::transaction::joined(Some(connection)).is_ok_and(|transaction| transaction.is_some()));
         let mut execution = QueryExecution::new(self.caller, read, joined);

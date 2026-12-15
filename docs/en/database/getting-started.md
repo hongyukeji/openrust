@@ -280,6 +280,8 @@ For SQLite, PostgreSQL, MySQL, and MariaDB, set `acquire_timeout`, `idle_timeout
 
 Use `initialize` to run trusted SQL in order whenever the pool opens a physical connection. A failed initializer prevents the connection from serving queries. Pass a SQL literal or an explicitly trusted `AssertSqlSafe` statement.
 
+`openrust::db::SqlStr::from_static` stores a literal without allocating. For reviewed runtime SQL, use `AssertSqlSafe(sql).into_sql_str()` with `openrust::db::SqlSafeStr` in scope. This wrapper does not validate or escape input. Bind user values as parameters.
+
 #### Configuring MySQL and MariaDB {#mysql-and-mariadb-connection-options}
 
 Use `ConnectionConfig::mysql(MySqlOptions::new())` or `ConnectionConfig::mariadb(MySqlOptions::new())` from `openrust::config::database`. Convert the configuration to `openrust::config::Value` and add it to `database.connections`. Use `charset` and `statement_cache_capacity` to configure each physical connection. A cache capacity of zero disables prepared statement caching. Use `socket` with the Unix socket file path.

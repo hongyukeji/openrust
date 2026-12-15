@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 use futures_util::TryStreamExt as _;
+use openrust::db::AssertSqlSafe;
 use openrust::{
     config::Repository,
     database::{
@@ -12,7 +13,6 @@ use openrust::{
     },
 };
 use serde_json::json;
-use sqlx::AssertSqlSafe;
 
 #[openrust::model::model(table = "raw_orders")]
 struct RawOrder {
@@ -306,17 +306,17 @@ async fn verify_native_reads(connection: &Connection) -> DatabaseResult<()> {
     }
 
     let mut transaction = connection.begin_transaction().await?;
+    transaction
+        .update("UPDATE raw_orders SET score = 17 WHERE id = 2", &[])
+        .await?;
     let query_in_transaction = transaction
         .table("raw_orders")
-        .select(["id"])
+        .select(["score"])
         .filter(col("id").eq(2));
-    assert!(matches!(
-        query_in_transaction.get::<i64>().await,
-        Err(DatabaseError::InvalidQuery(_))
-    ));
+    assert_eq!(query_in_transaction.get::<i64>().await?, [17]);
     assert_eq!(
         query_in_transaction.into_query().select_as::<i64>().await?,
-        [2]
+        [17]
     );
     let first_row = transaction
         .table("raw_orders")
@@ -324,8 +324,10 @@ async fn verify_native_reads(connection: &Connection) -> DatabaseResult<()> {
         .filter(col("id").eq(2))
         .first_row()
         .await?;
-    assert_eq!(first_row.unwrap().get("score"), Some(&9.into()));
+    assert_eq!(first_row.unwrap().get("score"), Some(&17.into()));
     transaction.roll_back(None).await?;
+    assert_eq!(single.sole::<CursorScore>().await?.score, 7);
+    assert_eq!(query.find::<CursorScore>(2_i64).await?.unwrap().score, 9);
     Ok(())
 }
 
