@@ -1,5 +1,7 @@
 # 项目待办
 
+LR-03：MySQL 与 MariaDB 单向 TLS 身份校验和 MariaDB 1020 快照冲突已补验；双向 TLS、真实主从切换仍待验。
+
 LR-03：Driver.source 的 SQLx 公开类型和扩展匹配已迁移，继续处理原生驱动替换及 TLS 失败路径。
 
 LR-03：编码与解码错误已拆出，继续迁移框架、Pulse 和 Telescope 的 Driver.source 消费者。

@@ -3700,10 +3700,11 @@ async fn mariadb_snapshot_conflict_retries_only_the_outer_transaction() {
                         if first {
                             let code = result.as_ref().unwrap_err().as_server_error().unwrap().mysql_errno;
                             assert_eq!(code, Some(1020), "{result:?}");
+                            let interrupted = tx.query("select 1").scalar::<i64>().await.unwrap_err();
                             assert!(matches!(
-                                tx.query("select 1").scalar::<i64>().await,
-                                Err(DatabaseError::TransactionInterrupted | DatabaseError::TransactionClosed)
-                            ));
+                                interrupted.original(),
+                                DatabaseError::TransactionInterrupted | DatabaseError::TransactionClosed
+                            ), "{interrupted:?}");
                         }
                         result
                     })

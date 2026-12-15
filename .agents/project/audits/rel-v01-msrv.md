@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+Windows x64，基于 c57232466，守卫 rel-p0-1990：`cargo +1.99.0 test -p openrust-framework --test database_sql --locked --config profile.dev.debug=0 -- mysql_tls_distinguishes native_mysql_queries_and_transactions`。本机 Docker 强制安全传输，证书 SAN 仅 127.0.0.1，设置 TEST_MYSQL_TLS_URL、TEST_MYSQL_TLS_WRONG_CA 和 TEST_MYSQL_NATIVE_URL。MySQL 8.4.13 两项通过，MariaDB 11.8.10 追加 TEST_MARIADB_SNAPSHOT_URL 与 mariadb_snapshot_conflict 三项通过（target/tmp/rel-p0-tls-1.log、rel-p0-tls-3.log）。验证匹配证书、localhost 名称拒绝、verify_ca、错误 CA 拒绝及事务；MariaDB 首轮断言未解开查询位置包装，改读 original() 后双驱动均确认 1020、旧事务不可复用、回滚回调一次和仅外层重试。未覆盖双向 TLS 或真实主从切换。
+
 Windows x64 守卫 rel-p0-1990：`cargo +1.99.0 test --locked --config profile.dev.debug=0` 分包运行，target/tmp/rel-p0-driver-{1,2,3,4}.log。框架 8 个目标 11 项通过（三库约束、MySQL 8.4 超时/断连/锁冲突、PostgreSQL 18 语句缓存与事务恢复等）；PostgreSQL 上 Pulse cache 2 项、Telescope provider 和 watchers 3 项通过。三语内容检查通过。独立 TLS 证书错误及 MariaDB 未重跑；SQLx 仍用于内部执行。
 
 LR-03 迁移影响（c39173376）：对照 e67594d1 db/driver/error.rs，Driver.source 从公开 sqlx::Error 改为标准装箱错误，I/O 改匹配 DatabaseError::Io。框架、Pulse、Telescope 读取 as_server_error()，不再拆解 SQLx 服务端错误；保留原始原因与连接拒绝的端点诊断。
