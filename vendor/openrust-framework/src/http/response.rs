@@ -25,8 +25,9 @@ use super::{
 #[derive(Clone)]
 struct ResponseException(Arc<dyn Error + Send + Sync>);
 
-#[derive(Clone, Default)]
-pub(crate) struct ResponseFlash(pub(crate) Vec<(String, Value)>);
+/// 随响应返回、由会话中间件消费的闪存。
+#[derive(Debug, Clone, Default)]
+pub struct ResponseFlash(pub(crate) Vec<(String, Value)>);
 
 #[derive(Clone)]
 struct ResponseBuildError(Arc<Mutex<Option<HttpError>>>);

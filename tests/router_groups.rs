@@ -232,6 +232,54 @@ async fn session_seed_is_read_only_from_request_extensions() {
     }
 }
 
+struct ReplaceRedirect;
+
+impl Middleware for ReplaceRedirect {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: BorrowedNext<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let response = next.run(request).await;
+            assert!(response.parts().extensions.get::<openrust::session::Flash>().is_some());
+            Ok(Response::from("replaced"))
+        })
+    }
+}
+
+#[tokio::test]
+async fn only_the_final_redirect_flashes_data() {
+    use openrust::http::Redirect;
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"env": "testing", "key": "a".repeat(32)})),
+                    ("session".into(), json!({"driver": "array"})),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|router| {
+                router.get("/keep", || Redirect::to("/done").with("status", "saved"))?;
+                router.middleware(Arc::new(ReplaceRedirect)).group(|router| {
+                    router.get("/replace", || Redirect::to("/done").with("status", "saved"))?;
+                    Ok(())
+                })
+            }))
+    })
+    .unwrap();
+
+    let request = axum::http::Request::get("/keep").body(Body::empty()).unwrap();
+    let response = app.call(request).await.unwrap();
+    assert!(response.status().is_redirection());
+    response.assert_session_has("status", "saved");
+    let request = axum::http::Request::get("/replace").body(Body::empty()).unwrap();
+    let response = app.call(request).await.unwrap();
+    response.assert_ok().assert_content("replaced").assert_session_missing("status");
+}
+
 fn csrf_routes(router: &mut Router) -> Result<(), RoutingError> {
     use openrust::foundation::http::middleware::PreventRequestForgery;
 

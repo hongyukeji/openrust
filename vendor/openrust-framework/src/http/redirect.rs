@@ -217,6 +217,7 @@ impl Responsable for Redirect {
                 response.with_encoded_fragment(fragment.strip_prefix('#').unwrap_or(&fragment))?;
         }
 
+        let mut response = Response::from(response);
         if !self.flash.is_empty() && !request.has_session() {
             let _ = Log::log(Level::Warning, "重定向闪存需要会话", &Default::default());
         } else {
@@ -236,7 +237,7 @@ impl Responsable for Redirect {
                         pending_errors = Some(value);
                     }
                     Flash::Value(key, Ok(value)) => {
-                        response = response.with(request, &key, value)?
+                        response = response.with(key, value);
                     }
                     Flash::Value(_, Err(error)) => {
                         let _ = Log::log_exception(
@@ -258,11 +259,11 @@ impl Responsable for Redirect {
                 }
             }
             if let Some(errors) = pending_errors {
-                response = response.with(request, "errors", errors)?;
+                response = response.with("errors", errors);
             }
         }
 
-        Ok(Response::from(response).with_response_cookies(self.cookies))
+        Ok(response.with_response_cookies(self.cookies))
     }
 }
 

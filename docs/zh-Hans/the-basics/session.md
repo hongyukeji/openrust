@@ -80,6 +80,8 @@ pub async fn show(session: Session) -> Result<String, HttpError> {
 
 ## 闪存数据
 
+`Redirect::with`、`with_input` 和 `with_errors` 将数据附在重定向响应上，由 `StartSession` 在响应返回时保存。位于 `StartSession` 内层的中间件若替换响应，需将 `openrust::session::Flash` 扩展转移到新响应才能保留这些值。
+
 `flash` 写入的值在当前请求和下一次请求可用。用 `keep` 延长指定字段的可用期，或用 `reflash` 将所有闪存数据保留到再下一次请求。
 
 ## 重新生成会话 ID

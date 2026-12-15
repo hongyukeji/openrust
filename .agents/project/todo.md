@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-02：运行 router_groups 的 only_the_final_redirect_flashes_data，复验 Inertia、表单错误袋和跨请求过期。
+
 - [ ] LR-02：运行 router_groups 的 session_seed_is_read_only_from_request_extensions 及 TestRequest 会话回归。
 
 - [ ] LR-02：运行 router_groups 的 forgery_builder_limits_same_site_and_exceptions_to_its_group，核对来源、例外累加及 Cookie 行为。

@@ -1,5 +1,7 @@
 # LR-02 HTTP 测试应用与响应
 
+LR-02：7837d40d8 http/redirect.rs、http/flash.rs、session/middleware.rs 将闪存随响应交给 StartSession。公开 session::Flash，Redirect::with、with_input、with_errors 不再提前改会话；会话中间件内侧替换响应时需要显式保留扩展。保留 RedirectResponse::with(request, ...) 即时写入接口。前批 a6c3a6c92 已推送 master。
+
 LR-02：对照 7837d40d8 session/mod.rs 和 session/middleware.rs，公开 session::StartSession 和 SessionSeed，原私有 TestSessionSeed 已替换。测试请求写入同一扩展，StartSession 在加载会话后取出并逐键写入。router_groups 请求头负例及扩展正例待运行。前批 3aa2b75c9 已推送 master。
 
 LR-02：对照 7837d40d8 session/forgery.rs，公开 session::PreventRequestForgery，except 改为消费自身，allow_same_site 改为无参数，use_origin_only 改为 origin_only。应用配置 prevent_request_forgery 三参数入口保持不变。前批 8e711ad9c 已推送 master。
