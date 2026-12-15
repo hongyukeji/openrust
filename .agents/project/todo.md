@@ -2,6 +2,11 @@
 
 - [ ] 首发 P0：在 [macOS 检查与定向回归](audits/rel-v01-msrv.md) 基础上，补 Rust 1.99.0 的 Linux 64 位、发布阶段 Windows 及候选 feature 组合验收，再固定 REL-V01 候选组合。
 
+- [x] 首发 P0：解决 Artisan 分发链 Send 推导、图片存储布局超限，Windows x64 Rust 1.99.0 默认功能 check --locked 通过。
+- [ ] 首发 P0：Windows x64 最低工具链测试目标、实际链接和 Artisan 运行验收。
+
+- [ ] 首发 P0：先完成 Rust 1.99.0 锁定编译与回归，逐项解除 [编译阻塞](audits/rel-v01-msrv.md)，再固定 REL-V01 候选组合。
+
 - [ ] LR-02：运行 typed_request_validation 和 implicit_route_model；复验 ValidRequest 按值提取、Axum 拒绝、预验证及会话归还。
 
 - [ ] LR-02：三库运行 native_user_provider，复验改密后用户消失、重新启用与会话失效。

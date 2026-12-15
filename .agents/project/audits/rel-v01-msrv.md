@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64 MSVC，源码 e738c08bde74d6d328d2a7afef1b2f4fb44e9e1e，Cargo.lock SHA-256 BADC4F9F8547FC9AF31AB7EFF59BD9B1337E1F17FD5F30E230AED5A4FFE32F61。保留主线 5ef7735f2 修复，移除本地重复试验后执行 python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- cargo +1.99.0 check --locked，默认功能框架和应用均通过（36.01s，target/tmp/rel-p0-1.99.0-6.log）。SQLx 和 tokio-postgres 依赖仍有警告。本次不覆盖链接、测试目标和独立安装。
+
+Windows x86_64-pc-windows-msvc，3a2f72492 加本地修复，非冻结快照。已安装并核实 rustc 1.99.0 (b940084d7)、cargo 1.99.0 (5f94df478)。执行 python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- cargo +1.99.0 check --locked，默认功能，失败，日志 target/tmp/rel-p0-1.99.0-1.log。框架 8 错误、3 警告：控制台调度 2、嵌套任务 1、foundation/console 4 均为 Send 推导，另有 image::store_as 类型布局查询超限。应用及运行时验收未通过。先处理 Artisan 分发和图片存储，再复跑。
+
 Laravel Rust v0.3.0 框架 e67594d1f2f941b69cd873c1f20aee96cce907c7、骨架 fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2：最低 Rust 1.99。原 1.95 记录保留，不计本轮验收。
 
 ## 历史基线
