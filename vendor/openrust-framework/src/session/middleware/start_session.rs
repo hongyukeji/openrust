@@ -69,7 +69,6 @@ async fn handle_session(
             session.put(&key, value)?;
         }
     }
-    manager.collect_garbage(&mut session).await?;
     request.attach_session(session);
     let mut response = next.run(request).await;
     // Login and logout can change the identity. The guard still needs the active store.
@@ -107,6 +106,8 @@ async fn handle_session(
     response.set_cookie(&cookie, request.is_secure())?;
     if !request.is_precognitive() {
         session.save().await?;
+        // 回收可能写入主库，不能让它影响路由中的读写分离。
+        manager.collect_garbage(&mut session).await;
     }
     // 框架 请求在响应完成后仍可访问 Session，供终止回调及 HTTP 断言读取。
     request.attach_session(session);

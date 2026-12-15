@@ -439,12 +439,18 @@ impl SessionManager {
         FileSessionHandler::new(directory, self.lifetime)
     }
 
-    pub(crate) async fn collect_garbage(&self, store: &mut Store) -> SessionResult<()> {
+    pub(crate) async fn collect_garbage(&self, store: &mut Store) {
         let [hits, total] = self.settings.lottery;
-        if crate::lottery::Lottery::odds(hits, total).draw() {
-            store.gc(self.lifetime).await?;
+        if crate::lottery::Lottery::odds(hits, total).draw()
+            && let Err(error) = store.gc(self.lifetime).await
+        {
+            let _ = crate::log::Log::log_exception(
+                crate::log::Level::Warning,
+                "自动清理过期会话失败",
+                &error,
+                &Default::default(),
+            );
         }
-        Ok(())
     }
 
     pub(crate) async fn collect_expired_sessions(&self) -> SessionResult<Option<u64>> {

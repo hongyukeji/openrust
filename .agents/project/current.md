@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-02：会话自动回收移至保存成功后，失败记录警告，手动清理保持原错误语义。未编译验收。
+
 LR-02：新增 session::csrf_token 和 csrf_field，请求上下文同步会话令牌，Blade 和 MiniJinja 复用字段生成逻辑。尚未编译验收。
 
 LR-02：类型化 Session 同步轮换 ID 和令牌，保存时异步删除原 ID。底层异步 Store 入口不变。未实测。
