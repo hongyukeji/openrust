@@ -1,5 +1,7 @@
 # Reverb
 
+On Unix, standalone `reverb:start` tries to raise the soft open-file limit to the hard limit, targeting at most 10,240 on macOS. It never lowers an existing limit. Hosted services keep the host process settings.
+
 Run `reverb:start` through the application binary. Captured Artisan calls return exit code 1 without starting the server.
 
 ## Installation

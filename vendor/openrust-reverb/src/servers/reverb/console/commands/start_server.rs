@@ -51,6 +51,8 @@ impl Command for StartServer {
                 .store(None)
                 .map_err(console_error)?;
             let restart = cache.get(RESTART).await.map_err(console_error)?;
+            #[cfg(unix)]
+            raise_open_file_limit();
             let shutdown = CancellationToken::new();
             let mut service = runtime
                 .prepare(shutdown.clone(), app.base_path())
@@ -79,4 +81,35 @@ impl Command for StartServer {
             Ok(0)
         })
     }
+}
+
+#[cfg(unix)]
+fn raise_open_file_limit() {
+    use rustix::process::{Resource, getrlimit, setrlimit};
+
+    let mut limit = getrlimit(Resource::Nofile);
+    let target = file_limit_target(limit.maximum, cfg!(target_os = "macos"));
+    if limit.current.is_some_and(|current| target.is_none_or(|max| current < max)) {
+        limit.current = target;
+        // 系统拒绝提高软上限时，仍可沿用原有限制启动。
+        let _ = setrlimit(Resource::Nofile, limit);
+    }
+}
+
+#[cfg(any(unix, test))]
+fn file_limit_target(maximum: Option<u64>, macos: bool) -> Option<u64> {
+    if macos {
+        Some(maximum.unwrap_or(u64::MAX).min(10_240))
+    } else {
+        maximum
+    }
+}
+
+#[test]
+fn file_limit_respects_hard_limit_and_macos_ceiling() {
+    assert_eq!(file_limit_target(Some(4096), true), Some(4096));
+    assert_eq!(file_limit_target(Some(65536), true), Some(10_240));
+    assert_eq!(file_limit_target(None, true), Some(10_240));
+    assert_eq!(file_limit_target(Some(65536), false), Some(65536));
+    assert_eq!(file_limit_target(None, false), None);
 }

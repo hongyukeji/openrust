@@ -1,5 +1,7 @@
 # 06-04 Worker、失败任务与队列中间件
 
+LR-05：对照 7837d40d8 reverb/commands.rs，使用 rustix 调高独立启动进程的文件软上限，macOS 目标不超过 10240。补充上限计算用例，未运行。前批 c9eaa5eb7 已推送 master。
+
 LR-05：对照 7837d40d8 crates/reverb/src/reverb/commands.rs，reverb:start 使用长运行定义，捕获输出时在读取配置和绑定端口前返回 1。新增 TestApp 消费者，未运行。前批 62c9944e8 已推送 master。
 
 LR-04 对照 7837d40d8 redis.rs 具名共享与替换语义：本仓 extend 回调移至注册表锁外，按初始化身份发布，检测同管理器内的同步等待环。alignment_services.rs 补嵌套依赖、成环后恢复、回调内替换配置用例，尚未运行。

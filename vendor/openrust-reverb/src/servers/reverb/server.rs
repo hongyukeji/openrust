@@ -189,6 +189,14 @@ impl ReverbRuntime {
         base: &'a std::path::Path,
     ) -> HttpFuture<'a, RuntimeResult<RunningService>> {
         Box::pin(async move {
+            let hostname = self.settings.hostname.as_deref().unwrap_or_default();
+            if hostname.chars().any(char::is_control) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Invalid Reverb hostname.",
+                )
+                .into());
+            }
             let tls = self.settings.options.acceptor(base)?;
             let applications = self
                 .applications
@@ -247,14 +255,6 @@ impl ReverbRuntime {
                     )
                 })?;
             let address = listener.local_addr()?;
-            let hostname = self.settings.hostname.as_deref().unwrap_or_default();
-            if hostname.chars().any(char::is_control) {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "Invalid Reverb hostname.",
-                )
-                .into());
-            }
             let advertised = if hostname.is_empty() || hostname == self.settings.host {
                 String::new()
             } else {

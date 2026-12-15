@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-05：验证 Linux 和 macOS 独立 Reverb 进程文件上限、托管模式及无效主机名提前失败。
+
 - [ ] LR-05：验证 Reverb commands 捕获退出码、应用二进制独立启动与关停。
 
 - [ ] LR-04：运行 wakeups_respect_rescheduling_and_cancellation，验证 Worker 租约竞争及通知期间取消和改期后的队列计数。
