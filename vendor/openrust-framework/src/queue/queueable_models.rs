@@ -117,7 +117,11 @@ impl QueuedKey {
         }
     }
 
-    fn from_json(value: Json) -> Result<Self> {
+    fn from_json(value: Json, name: &str) -> Result<Self> {
+        Self::parse(value).map_err(|error| __undecodable(format!("模型字段 `{name}`：{error}")))
+    }
+
+    fn parse(value: Json) -> Result<Self> {
         if let Json::Object(mut fields) = value {
             if fields.len() == 2
                 && let Some(Json::String(connection)) = fields.remove("connection")
@@ -268,7 +272,7 @@ impl<M: Model + Clone> ModelField<M> for Field<M> {
         rows: &mut ModelRows,
     ) -> Result<Pending<M>> {
         let key = stored.ok_or_else(|| __undecodable(format!("缺少模型字段 `{name}`")))?;
-        let key = QueuedKey::from_json(key)?;
+        let key = QueuedKey::from_json(key, name)?;
         collect::<M>(rows, &key, true);
         Ok(Pending::models(move |rows| {
             restored(rows, &key).expect("缺少已恢复的模型")
@@ -288,13 +292,13 @@ impl<M: Model + Clone> ModelField<Option<M>> for Field<Option<M>> {
     fn collect(
         &self,
         stored: Option<Json>,
-        _: &str,
+        name: &str,
         rows: &mut ModelRows,
     ) -> Result<Pending<Option<M>>> {
         let Some(key) = stored.filter(|key| !key.is_null()) else {
             return Ok(Pending::ready(None));
         };
-        let key = QueuedKey::from_json(key)?;
+        let key = QueuedKey::from_json(key, name)?;
         collect::<M>(rows, &key, true);
         Ok(Pending::models(move |rows| {
             Some(restored(rows, &key).expect("缺少已恢复的可选模型"))
@@ -317,12 +321,12 @@ impl<M: Model + Clone> ModelField<Vec<M>> for Field<Vec<M>> {
         name: &str,
         rows: &mut ModelRows,
     ) -> Result<Pending<Vec<M>>> {
-        let keys: Vec<Json> = serde_json::from_value(
-            stored.ok_or_else(|| __undecodable(format!("缺少模型列表字段 `{name}`")))?,
-        )?;
+        let Some(Json::Array(keys)) = stored else {
+            return Err(__undecodable(format!("模型列表字段 `{name}` 必须为数组")));
+        };
         let keys = keys
             .into_iter()
-            .map(QueuedKey::from_json)
+            .map(|key| QueuedKey::from_json(key, name))
             .collect::<Result<Vec<_>>>()?;
         for key in &keys {
             collect::<M>(rows, key, false);

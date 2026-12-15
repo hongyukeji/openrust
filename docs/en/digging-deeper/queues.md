@@ -26,6 +26,8 @@ When a required model is missing and `fail_when_missing_models` is enabled, use 
 
 Typed job restoration now reports `QueueError::MissingModels` with the model name and keys. Keep handling `MissingModel(String)` for legacy jobs and unregistered models returned by child processes.
 
+A malformed model list or invalid byte key fails decoding before any model query. The error identifies the field and the worker does not retry the payload.
+
 If a handler calls `release`, `delete`, or `fail` more than once and returns `Ok(())`, the last request wins. For example, `fail` followed by `delete` results in deletion.
 
 A batch in a chain appears as `batch` in `names()` and assertion diagnostics. Read it with `batch(index)`; `get::<J>(index)` returns `None` for a batch.

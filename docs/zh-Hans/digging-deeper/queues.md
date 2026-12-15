@@ -26,6 +26,8 @@ Worker 只在缓存中存在另一个有效的任务 UUID 时跳过当前任务�
 
 类型化任务恢复缺行时，`QueueError::MissingModels` 携带模型名和主键。旧式任务和子进程返回的未注册模型仍需处理 `MissingModel(String)`。
 
+模型列表格式错误或字节主键无效时，任务在查询模型前解码失败。错误会指出字段名，Worker 不会重试该载荷。
+
 同一次任务执行中多次调用 `release`、`delete` 或 `fail`，且处理器返回 `Ok(())` 时，以最后一次请求为准。例如先调用 `fail` 再调用 `delete`，最终会删除任务。
 
 链内批次在 `names()` 和断言诊断中均显示为 `batch`。请用 `batch(index)` 读取批次，`get::<J>(index)` 在该位置返回 `None`。

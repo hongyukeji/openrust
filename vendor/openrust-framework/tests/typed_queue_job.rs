@@ -1999,6 +1999,23 @@ struct RecordPeopleFromConnections {
     people: Vec<Person>,
 }
 
+#[tokio::test]
+async fn malformed_model_keys_identify_the_field_before_querying() {
+    use serde_json::json;
+
+    for (field, payload) in [
+        ("people", json!({"person": null, "people": false})),
+        ("people", json!({"person": null, "people": [[256]]})),
+        ("person", json!({"person": {"connection":"tenant","key":[-1]}, "people": []})),
+    ] {
+        let error = <RecordPeopleFromConnections as queue::Queueable>::__restore(payload)
+            .await
+            .err()
+            .expect("损坏的模型字段必须在查询前失败");
+        assert!(error.to_string().contains(field), "{error}");
+    }
+}
+
 #[queue::job(name = "test.typed.record-people-connections", queue = "people")]
 impl RecordPeopleFromConnections {
     async fn handle(self) -> openrust::Result<()> {

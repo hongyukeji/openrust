@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-04：模型列表和字节主键解码失败已标记字段及不可重试分类，未编译验收。
+
 LR-04：同步及 Worker 共用 MissingModels 分类，模型宏登记子进程恢复所需静态名称。未编译验收。
 
 LR-04：RunsJobs 必需模型缺失失败保留 MissingModels 及键，原 QueueError 断言已迁移，未编译。
