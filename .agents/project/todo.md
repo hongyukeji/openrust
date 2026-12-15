@@ -1,5 +1,7 @@
 # 项目待办
 
+P0 / LR-03：PostgreSQL 受管测试库仅用原生连接，已验拒绝旧配置、重连与失败回收。继续清理非受管 SQLx 连接和 MySQL 测试库路径。
+
 P0 / LR-03：原生 PostgreSQL 和 MySQL 缺库确认通过 Artisan 内核实测，Windows 终端按键已覆盖 MySQL 拒绝与确认建库。
 
 P0 / LR-03：PostgreSQL 客户端模拟已删除，池化端点已验证原生参数绑定；继续清理非池化 SQLx 连接、事务及测试辅助接口，保留原生驱动行为回归。见 [实测](audits/rel-v01-msrv.md)。

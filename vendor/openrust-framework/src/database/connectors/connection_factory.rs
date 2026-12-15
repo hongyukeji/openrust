@@ -22,7 +22,7 @@ use super::super::{
     schema::{SqliteJsonTypes, TableOptions},
     test_mysql::{MySqlTestConnectOptions, MySqlTestOwner, TestPool as MySqlTestPool},
     test_owners::ServerTestOwner,
-    test_postgres::{PostgresTestOwner, TestPool as PostgresTestPool},
+    test_postgres::PostgresTestOwner,
 };
 
 /// Creates logical connections from configuration and driver connectors.
@@ -724,6 +724,9 @@ fn postgres(
     let lifetime = config.pool_lifetime()?;
     let init_sql = config.init_sql()?;
     let preparation = PostgresPreparation::from_config(config)?;
+    if owner.is_some() && !preparation.native {
+        return Err(invalid("native_driver"));
+    }
     if preparation.native {
         let mut pool = super::super::postgres_native::Pool::new(
             native_postgres_options(config, root)?,
@@ -735,36 +738,24 @@ fn postgres(
         );
         if let Some(owner) = owner {
             pool = pool.with_test_owner(owner);
-            owner.attach(PostgresTestPool::Native(pool.clone()));
+            owner.attach(pool.clone());
         }
         return Ok((database, Pool::NativePostgres(pool)));
     }
     let options = postgres_connect_options(config, root, &preparation)?;
-    let active_owner = owner.cloned();
     let mut pool = PgPoolOptions::new()
         .max_connections(max)
         .acquire_timeout(timeout)
         .idle_timeout(lifetime.idle_timeout)
         .max_lifetime(lifetime.max_lifetime)
         .test_before_acquire(false)
-        .before_acquire(move |connection, _| {
-            let active = active_owner.as_ref().is_none_or(|owner| owner.active());
-            Box::pin(async move {
-                if !active {
-                    return Ok(false);
-                }
-                ping_sqlx_connection::<sqlx::Postgres>(connection).await
-            })
+        .before_acquire(|connection, _| {
+            Box::pin(ping_sqlx_connection::<sqlx::Postgres>(connection))
         });
-    if owner.is_some() || !init_sql.is_empty() {
-        let verify = owner.cloned();
+    if !init_sql.is_empty() {
         pool = pool.after_connect(move |connection, _| {
-            let owner = verify.clone();
             let statements = init_sql.clone();
             Box::pin(async move {
-                if let Some(owner) = owner {
-                    owner.verify_pool(connection).await?;
-                }
                 for sql in &*statements {
                     sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
                         .execute(&mut *connection)
@@ -775,9 +766,6 @@ fn postgres(
         });
     }
     let pool = pool.connect_lazy_with(options);
-    if let Some(owner) = owner {
-        owner.attach(PostgresTestPool::Sqlx(pool.clone()));
-    }
     Ok((database, Pool::Postgres(pool)))
 }
 
@@ -1445,7 +1433,9 @@ pub(crate) fn test_database_configuration(
         if config.string("database", "")?.is_empty() {
             return Err(invalid("database"));
         }
-        PostgresPreparation::from_config(&config)?;
+        if !PostgresPreparation::from_config(&config)?.native {
+            return Err(invalid("native_driver"));
+        }
         let options = native_postgres_options(&config, root)?;
         return Ok(Some(TestDatabaseConfiguration::Postgres(
             config.0,

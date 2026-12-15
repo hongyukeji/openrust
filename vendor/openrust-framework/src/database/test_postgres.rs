@@ -7,12 +7,11 @@ use std::{
     time::Duration,
 };
 
-use sqlx::{PgConnection, PgPool};
 use tokio::task::JoinHandle;
 use tokio_postgres::Client;
 
 use super::{
-    DatabaseError, DatabaseResult, NativePostgresConnectOptions, postgres_native,
+    DatabaseError, DatabaseResult, NativePostgresConnectOptions, postgres_native::Pool as TestPool,
     test_owners::TestDatabaseReopen,
 };
 
@@ -22,27 +21,6 @@ const CURRENT_IDENTITY: &str =
     "SELECT datname, oid::bigint, pg_catalog.shobj_description(oid, 'pg_database')
      FROM pg_catalog.pg_database WHERE datname = pg_catalog.current_database()";
 const INVALID_IDENTITY: &str = "PostgreSQL 测试库所有权校验失败";
-
-pub(super) enum TestPool {
-    Sqlx(PgPool),
-    Native(postgres_native::Pool),
-}
-
-impl TestPool {
-    fn retire(&self) {
-        match self {
-            Self::Sqlx(pool) => drop(pool.close()),
-            Self::Native(pool) => pool.retire(),
-        }
-    }
-
-    async fn close(&self) {
-        match self {
-            Self::Sqlx(pool) => pool.close().await,
-            Self::Native(pool) => pool.wait_closed().await,
-        }
-    }
-}
 
 pub(crate) struct PostgresTestOwner {
     name: String,
@@ -84,21 +62,6 @@ impl PostgresTestOwner {
             pool.retire();
         }
         pools
-    }
-
-    pub(super) async fn verify_pool(
-        &self,
-        connection: &mut PgConnection,
-    ) -> Result<(), sqlx::Error> {
-        let rejected = || sqlx::Error::Protocol(INVALID_IDENTITY.into());
-        let (name, oid, marker): (String, i64, Option<String>) = sqlx::query_as(CURRENT_IDENTITY)
-            .fetch_one(connection)
-            .await
-            .map_err(|_| rejected())?;
-        if !self.matches_identity(&name, oid, marker.as_deref()) {
-            return Err(rejected());
-        }
-        Ok(())
     }
 
     pub(super) async fn verify_native(
@@ -348,7 +311,7 @@ async fn identity(client: &Client, name: &str) -> io::Result<Option<(i64, Option
 async fn close_pools(name: &str, pools: Vec<TestPool>) -> io::Result<()> {
     tokio::time::timeout(
         CLOSE_TIMEOUT,
-        futures_util::future::join_all(pools.iter().map(TestPool::close)),
+        futures_util::future::join_all(pools.iter().map(TestPool::wait_closed)),
     )
     .await
     .map_err(|_| failure(name, "尚有测试连接"))?;

@@ -1002,6 +1002,29 @@ async fn postgres_database_exists(db: &mut sqlx::PgConnection, name: &str) -> bo
 }
 
 #[tokio::test]
+async fn automatic_postgres_rejects_sqlx_before_provisioning() {
+    let mut fixture = openrust::testing::TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"env":"testing"})),
+                    (
+                        "database".into(),
+                        json!({"default":"pgsql","connections":{"pgsql":{
+                            "url":"postgres://localhost:1/source?native_driver=false"
+                        }}}),
+                    ),
+                ]
+                .into())
+            })
+            .refresh_database()
+    })
+    .unwrap();
+    let error = fixture.boot().await.unwrap_err();
+    assert!(format!("{error:?}").contains("native_driver"), "{error:?}");
+}
+
+#[tokio::test]
 async fn automatic_refresh_isolates_postgres_and_checks_reconnections() {
     let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
@@ -1073,6 +1096,22 @@ async fn automatic_refresh_isolates_postgres_and_checks_reconnections() {
     let connection = fixture.database().await.unwrap();
     let name = connection.get_database_name().to_owned();
     let config = fixture.app().config().unwrap();
+    assert!(connection.uses_native_driver());
+    config
+        .set("database.connections.pgsql.native_driver", false.into())
+        .unwrap();
+    connection.disconnect();
+    assert!(matches!(
+        connection
+            .select("SELECT current_database()", &[])
+            .await
+            .unwrap_err()
+            .original(),
+        DatabaseError::InvalidConfiguration("native_driver")
+    ));
+    config
+        .set("database.connections.pgsql.native_driver", true.into())
+        .unwrap();
     config
         .set(
             "database.connections.pgsql.database",

@@ -251,7 +251,7 @@ async fn recover_test_schema(admin_url: &str, receipt: &Path) -> std::io::Result
 
 将 PostgreSQL 设为测试应用的默认连接，并提供带数据库名的 URL。使用专用测试服务器，以及有权限创建和管理测试数据库的角色。每个测试应用在该服务器上使用独立数据库。
 
-在测试 URL 中加入 `native_driver=true`，可使用原生 PostgreSQL 驱动执行查询。框架会在每个新建原生会话上核对数据库身份，并在释放测试槽位前关闭连接。逐语句保存点也覆盖流式查询。
+`refresh_database()` 仅使用原生 PostgreSQL 驱动。请从连接配置和 URL 中移除 `native_driver=false`。框架会在每个新建原生会话上核对数据库身份，并在释放测试槽位前关闭连接。逐语句保存点也覆盖流式查询。
 
 迁移具有编译标识且 Provider 尚未解析连接时，`refresh_database()` 可复用 PostgreSQL 测试槽位。槽位使用期间，框架持有文件锁，并通过原生 PostgreSQL 专用管理连接持有咨询锁。复用前会核对已分配数据库的 OID 和所有权标记，并跳过仍有活跃连接的数据库。测试写入在结束后回滚，缺失或过期的基线在下次测试前重建。Provider 提前解析连接时，测试继续使用原本的独立库，结束后回收。可复用槽位在两次运行之间保留在测试服务器。
 

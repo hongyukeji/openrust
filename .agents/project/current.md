@@ -1,5 +1,7 @@
 # 当前交接
 
+PostgreSQL 自动测试库的 SQLx 池已删除，启动及重连走原生身份校验，3 项实测见 [账本](audits/rel-v01-msrv.md)。非受管直连与 MySQL 仍需清理。
+
 Windows 终端建库提示顺序已修正，MySQL 强制 TLS 的骨架迁移和 PostgreSQL、MySQL Artisan 内核建库通过，见 [账本](audits/rel-v01-msrv.md)。下一步继续服务端 SQLx 清理。
 
 Artisan migrate 已改用异步确认，PostgreSQL 18 实测脚本确认、拒绝、-n 和强制建库，见 [账本](audits/rel-v01-msrv.md)。保留真实终端和其他驱动验证。
