@@ -1,4 +1,27 @@
-include!("support/accounts.rs");
+#[path = "support/accounts.rs"]
+mod accounts;
+
+use std::sync::Arc;
+
+use accounts::{
+    Client, LOGIN, REGISTER, RESET_NOTIFICATIONS, SERIAL, Server, mysql, settings, start,
+};
+use openrust::{
+    auth::Auth,
+    contracts::{
+        auth::CanResetPassword,
+        container::Container as _,
+        events::{Dispatcher as _, Event, Listener},
+        foundation::Application as _,
+    },
+    database::Value,
+    hashing::HashOptions,
+    http::{HttpError, HttpFuture, Request, RequestValue, Response, StatusCode},
+    validation::ValidationException,
+};
+use openrust_fortify::contracts;
+use serde_json::{Value as Json, json};
+
 fn reset_settings() -> Json {
     let mut config = settings();
     config["features"]

@@ -11,7 +11,7 @@ mod app {
                 "/../../app/models/user.rs"
             ));
         }
-        pub(crate) use user::User;
+        pub(crate) type User = user::User;
     }
     pub(crate) mod actions {
         pub(crate) mod fortify {
@@ -61,6 +61,7 @@ async fn installed_password_action_checks_web_guard_independently_of_the_updated
     use serde_json::json;
     let mut app=openrust::foundation::Application::configure(std::env::temp_dir())
         .with_config(|_,_|Ok([
+            ("app".into(),json!({"locale":"en","supported_locales":[],"url":"http://localhost"})),
             ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
             ("auth".into(),json!({"defaults":{"guard":"admin"},"guards":{"web":{"driver":"web-fixture"},"admin":{"driver":"admin-fixture"}}})),
         ].into()))
@@ -80,7 +81,7 @@ async fn installed_password_action_checks_web_guard_independently_of_the_updated
             .await
             .unwrap();
         manager.via_request(driver, move |_| {
-            let mut user = app::models::User::from_state(ModelState::default());
+            let mut user = <app::models::User as Model>::from_state(ModelState::default());
             user.set_attribute("password", hash.clone());
             Box::pin(async move { Ok(Some(Box::new(user) as Box<dyn Authenticatable>)) })
         });
@@ -94,6 +95,7 @@ async fn installed_password_action_checks_web_guard_independently_of_the_updated
         let request = axum::http::Request::builder()
             .method("POST")
             .uri("/api/update")
+            .header("host", "localhost")
             .header("accept", "application/json")
             .header("content-type", "application/json")
             .body(axum::body::Body::from(input.to_string()))

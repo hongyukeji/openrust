@@ -34,7 +34,7 @@ mod app {
                 "/../../app/models/user.rs"
             ));
         }
-        pub(crate) use user::User;
+        pub(crate) type User = user::User;
     }
     pub(crate) mod actions {
         pub(crate) mod fortify {
@@ -5227,8 +5227,9 @@ async fn auth_mail_queue_disabled_verification_never_queues_delayed_verification
     );
 }
 
-#[path = "../../../app/models/user.rs"]
-mod unrelated_verification_user;
+mod unrelated_verification_user {
+    include!("../../../app/models/user.rs");
+}
 
 #[tokio::test]
 async fn verification_mail_policy_is_scoped_to_the_user_type_and_application() {
@@ -5248,10 +5249,11 @@ async fn verification_mail_policy_is_scoped_to_the_user_type_and_application() {
     )
     .await;
     let enabled = start().await;
-    let mut user = app::models::User::new_instance(Default::default()).unwrap();
+    let mut user = <app::models::User as Model>::new_instance(Default::default()).unwrap();
     user.set_attribute("id", DbValue::Integer(70));
     user.set_attribute("email", DbValue::Text("suite-policy@example.test".into()));
-    let mut other = unrelated_verification_user::User::new_instance(Default::default()).unwrap();
+    let mut other =
+        <unrelated_verification_user::User as Model>::new_instance(Default::default()).unwrap();
     other.set_attribute("id", DbValue::Integer(71));
     other.set_attribute("email", DbValue::Text("admin-policy@example.test".into()));
     App::set_facade_application(Some(disabled._kernel.get_application()), async {

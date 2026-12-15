@@ -75,8 +75,9 @@ impl Drop for Languages {
     }
 }
 
-#[path = "../database/migrations/mod.rs"]
-mod application_migrations;
+mod application_migrations {
+    include!("../database/migrations/mod.rs");
+}
 #[path = "../vendor/openrust-fortify/database/migrations/2014_10_12_200000_add_two_factor_columns_to_users_table.rs"]
 mod fortify;
 #[path = "../vendor/openrust-passkeys/database/migrations/2024_01_01_000000_create_passkeys_table.rs"]
@@ -84,8 +85,9 @@ mod passkeys;
 #[path = "../vendor/openrust-passport/src/migrations.rs"]
 #[allow(dead_code)]
 mod passport;
-#[path = "../vendor/openrust-framework/src/sanctum/stubs/personal_access_tokens.stub"]
-mod sanctum;
+mod sanctum {
+    include!("../vendor/openrust-framework/src/sanctum/stubs/personal_access_tokens.stub");
+}
 mod app {
     pub mod models {
         use openrust::database::eloquent::{Model, ModelMetadata, ModelState};

@@ -234,6 +234,9 @@ fn artisan_installs_optional_routes_without_overwriting_or_duplication() {
     );
 }
 
+#[path = "../vendor/openrust-framework/src/foundation/console/stubs/api-config.stub.rs"]
+mod installed_api;
+
 #[tokio::test]
 async fn api_routing_and_json_follow_the_prefix_while_cors_uses_configured_paths_over_tcp() {
     use axum::handler::Handler as _;
@@ -264,10 +267,6 @@ async fn api_routing_and_json_follow_the_prefix_while_cors_uses_configured_paths
 
     fn probe(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async { Ok(Response::empty(StatusCode::NO_CONTENT)) })
-    }
-
-    mod installed_api {
-        include!("../vendor/openrust-framework/src/foundation/console/stubs/api-config.stub");
     }
 
     fn api_config(root: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {

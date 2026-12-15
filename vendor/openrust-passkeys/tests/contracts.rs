@@ -20,7 +20,7 @@ fn user_defaults_match_48_pinned_php_trait_vectors() {
     assert_eq!(cases.as_array().unwrap().len(), 48);
     for case in cases.as_array().unwrap() {
         let input = &case["input"];
-        let mut user = user::User::from_state(ModelState::default());
+        let mut user = <user::User as Model>::from_state(ModelState::default());
         for key in ["id", "name", "email"] {
             if let Some(value) = input.get(key) {
                 let value = if let Some(v) = value.as_str() {
@@ -48,7 +48,7 @@ async fn login_authorization_and_route_configuration_are_application_local() {
     let second = Passkeys::new(config);
     let (parts, body) = http::Request::new(openrust::http::Body::empty()).into_parts();
     let mut request = openrust::http::Request::from_parts(parts, body);
-    let user = user::User::from_state(ModelState::default());
+    let user = <user::User as Model>::from_state(ModelState::default());
     let passkey = openrust_passkeys::PasskeyRecord::new(Passkey::default());
     assert!(
         first

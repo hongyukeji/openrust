@@ -1,4 +1,18 @@
-include!("support/accounts.rs");
+#[path = "support/accounts.rs"]
+mod accounts;
+
+use std::sync::Arc;
+
+use accounts::{Client, LOGIN, NOTIFICATIONS, REGISTER, SERIAL, mysql, settings, start};
+use openrust::{
+    auth::Auth,
+    contracts::{container::Container as _, foundation::Application as _},
+    database::Value,
+    hashing::HashOptions,
+    http::{HttpError, HttpFuture, Request, Response, StatusCode},
+};
+use openrust_fortify::contracts;
+use serde_json::{Value as Json, json};
 
 #[tokio::test]
 async fn registration_profile_and_password_updates_use_native_eloquent_sessions_and_named_broker() {

@@ -2,8 +2,9 @@
 mod app;
 #[path = "../../../config/mod.rs"]
 mod config;
-#[path = "../../../database/migrations/mod.rs"]
-mod migrations;
+mod migrations {
+    include!("../../../database/migrations/mod.rs");
+}
 
 use std::{error::Error, process::ExitCode, sync::Arc};
 

@@ -1,5 +1,7 @@
-#[path = "../app/models/user.rs"]
-mod user;
+mod user {
+    include!("../app/models/user.rs");
+}
+type User = user::User;
 
 use openrust::{
     auth::{AuthManager, guard::Auth},
@@ -29,7 +31,6 @@ use openrust::{
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
-use user::User;
 
 #[derive(Clone, Default)]
 struct UserUpdates(Arc<Mutex<Vec<ModelEvent>>>);

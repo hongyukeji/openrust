@@ -45,8 +45,9 @@ use tokio::{
     time::timeout,
 };
 
-#[path = "../database/migrations/mod.rs"]
-mod migrations;
+mod migrations {
+    include!("../database/migrations/mod.rs");
+}
 
 struct Provider;
 

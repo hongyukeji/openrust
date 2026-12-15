@@ -181,6 +181,7 @@ async fn call(
 ) -> (u16, Json, axum::http::HeaderMap) {
     let mut builder = axum::http::Request::builder()
         .uri(format!("/api{path}"))
+        .header("host", "localhost")
         .header("accept", accept);
     if guest {
         builder = builder.header("x-guest", "1");
@@ -288,7 +289,7 @@ async fn real_http_wire_preserves_projection_and_no_content() {
     for (path, status) in [("login", 200), ("register", 201), ("logout", 204)] {
         let wire=tokio::time::timeout(std::time::Duration::from_secs(5),async {
             let mut socket=tokio::net::TcpStream::connect(address).await.unwrap();
-            socket.write_all(format!("GET /api/{path} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+            socket.write_all(format!("GET /api/{path} HTTP/1.1\r\nHost: localhost\r\nAccept: application/json\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
             let mut wire=String::new();socket.read_to_string(&mut wire).await.unwrap();wire
         }).await.unwrap();
         assert!(wire.starts_with(&format!("HTTP/1.1 {status} ")), "{wire}");
@@ -335,12 +336,13 @@ async fn reset_success_is_localized_and_failure_keeps_field_errors() {
     assert!(body["errors"]["email"].is_array(), "{body}");
 }
 
-#[path = "../../../app/models/user.rs"]
-mod application_user;
+mod application_user {
+    include!("../../../app/models/user.rs");
+}
 #[test]
 fn default_application_model_projects_casts_without_hidden_fields() {
     use openrust::database::eloquent::{Model, ModelState};
-    let mut user = application_user::User::from_state(ModelState::default());
+    let mut user = <application_user::User as Model>::from_state(ModelState::default());
     user.set_attribute("id", Value::Integer(42));
     user.set_attribute("name", "示例用户");
     user.set_attribute("email", "user@example.test");
@@ -451,7 +453,7 @@ async fn application_resource_is_request_aware_and_isolated_over_real_http() {
     ] {
         let address = addresses[index];
         let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
-        socket.write_all(format!("GET /api/{path} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\n{header}Connection: close\r\n\r\n").as_bytes()).await.unwrap();
+        socket.write_all(format!("GET /api/{path} HTTP/1.1\r\nHost: localhost\r\nAccept: application/json\r\n{header}Connection: close\r\n\r\n").as_bytes()).await.unwrap();
         let mut wire = String::new();
         socket.read_to_string(&mut wire).await.unwrap();
         assert!(wire.starts_with(&format!("HTTP/1.1 {status} ")), "{wire}");

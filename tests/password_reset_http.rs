@@ -46,9 +46,10 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 
-#[path = "../app/models/user.rs"]
-mod user;
-use user::User;
+mod user {
+    include!("../app/models/user.rs");
+}
+type User = user::User;
 
 #[derive(Clone, Copy)]
 enum MailCustomization {

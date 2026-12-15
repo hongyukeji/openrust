@@ -56,7 +56,7 @@ const INSTALLERS: &[InstallSpec] = &[
         registration_methods: &[".channels(", ".with_broadcasting("],
         equivalent: Some(".with_broadcasting(routes::channels::register)"),
         bootstrap_anchor: ".health(",
-        stub: include_bytes!("stubs/broadcasting-routes.stub"),
+        stub: include_bytes!("stubs/broadcasting-routes.stub.rs"),
         next_steps: "Configure a broadcast driver, add your channel rules, and rebuild the application.",
     },
     InstallSpec {
@@ -532,7 +532,7 @@ fn install_api_configuration(
     let directory = root.join("config");
     let path = directory.join("api.rs");
     fs::create_dir_all(&directory).map_err(|error| file_error(&directory, error))?;
-    create_source(&path, include_bytes!("stubs/api-config.stub"))?;
+    create_source(&path, include_bytes!("stubs/api-config.stub.rs"))?;
 
     let loader = directory.join("mod.rs");
     if !loader.is_file() {

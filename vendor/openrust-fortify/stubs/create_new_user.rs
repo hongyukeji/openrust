@@ -15,7 +15,7 @@ impl CreatesNewUsers for CreateNewUser {
         input: &'a RequestValue,
     ) -> HttpFuture<'a, Result<Box<dyn Account>, HttpError>> {
         Box::pin(async move {
-            let model = User::from_state(ModelState::default());
+            let model = <User as Model>::from_state(ModelState::default());
             let rules = RuleSet::new()
                 .field("name", [Rule::required(), Rule::string(), Rule::max(255)])?
                 .field(

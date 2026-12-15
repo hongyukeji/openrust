@@ -1,4 +1,24 @@
-include!("support/accounts.rs");
+#[path = "support/accounts.rs"]
+mod accounts;
+
+use std::sync::Arc;
+
+use accounts::{
+    Client, LOGIN, MARK_EMAIL_RETURNS_FALSE, NOTIFICATIONS, REGISTER, SERIAL, Wire, mysql,
+    settings, start,
+};
+use openrust::{
+    auth::Auth,
+    contracts::{
+        container::Container as _,
+        events::{Dispatcher as _, Event, Listener},
+        foundation::Application as _,
+    },
+    database::Value,
+    http::{HttpError, HttpFuture, Request, Response, StatusCode},
+};
+use openrust_fortify::contracts;
+use serde_json::{Value as Json, json};
 
 fn email_settings() -> Json {
     let mut config = settings();

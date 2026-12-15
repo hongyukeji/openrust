@@ -156,8 +156,9 @@ async fn disabling_verification_does_not_redirect_to_an_absent_notice() {
     assert_eq!(config.get("fortify.home"), Some(json!("/")));
 }
 
-#[path = "../../../app/models/user.rs"]
-mod queued_mail_user;
+mod queued_mail_user {
+    include!("../../../app/models/user.rs");
+}
 #[tokio::test]
 async fn auth_mail_queue_rejects_invalid_and_nonpersistent_connections_before_installing_policy() {
     let mut app = Application::configure(std::env::temp_dir())

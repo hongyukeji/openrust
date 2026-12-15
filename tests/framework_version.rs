@@ -1,11 +1,9 @@
 use openrust::{contracts::foundation::Application as _, foundation::Application};
 
-#[allow(dead_code)]
-#[path = "../config/app.rs"]
-mod app_config;
-#[allow(dead_code)]
-#[path = "../config/env.rs"]
-mod env;
+#[path = "support/config_app.rs"]
+mod app;
+#[path = "../config/mod.rs"]
+mod config;
 
 #[tokio::test]
 async fn application_package_version_and_env_override_do_not_change_framework_version() {
@@ -20,12 +18,7 @@ async fn application_package_version_and_env_override_do_not_change_framework_ve
             std::fs::write(root.join(".env"), format!("APP_VERSION={version}\n")).unwrap();
         }
         let mut application = Application::configure(root.clone())
-            .with_config(|_, environment| {
-                Ok(std::collections::BTreeMap::from([(
-                    "app".into(),
-                    app_config::load(environment)?.config,
-                )]))
-            })
+            .with_config(config::load)
             .create()
             .unwrap();
         application.boot().await.unwrap();
@@ -80,12 +73,7 @@ async fn http_reports_independent_application_and_framework_versions_with_cached
         for cached in [false, true] {
             let app = || {
                 Application::configure(root.clone())
-                    .with_config(|_, environment| {
-                        Ok(std::collections::BTreeMap::from([(
-                            "app".into(),
-                            app_config::load(environment)?.config,
-                        )]))
-                    })
+                    .with_config(config::load)
                     .with_routing(Routing::new(|_| {
                         let mut router = Router::new();
                         router.get("/version", version_response)?;

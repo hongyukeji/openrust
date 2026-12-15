@@ -42,7 +42,7 @@ use openrust::{
 };
 use serde_json::{Value, json};
 
-#[path = "../src/foundation/console/stubs/broadcasting-routes.stub"]
+#[path = "../src/foundation/console/stubs/broadcasting-routes.stub.rs"]
 mod installed_channel_routes;
 
 type Delivery = (Vec<String>, String, BroadcastPayload, Option<String>);

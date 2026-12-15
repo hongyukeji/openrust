@@ -39,12 +39,13 @@ use openrust::database::eloquent::{Model, ModelMetadata, ModelState};
 use openrust::http::RequestValue;
 use openrust::validation::{Data, RuleSet, ValidationException};
 use openrust_fortify::contracts;
-static RESET_NOTIFICATIONS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+pub(super) static RESET_NOTIFICATIONS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 // 保护同一进程内共享的通知观察状态。
-static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-static MARK_EMAIL_RETURNS_FALSE: std::sync::atomic::AtomicBool =
+pub(super) static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(super) static MARK_EMAIL_RETURNS_FALSE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
-static NOTIFICATIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub(super) static NOTIFICATIONS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
 #[derive(Clone)]
 struct AccountUser(ModelState);
 impl Model for AccountUser {
@@ -404,18 +405,19 @@ async fn transport(
 ) -> axum::response::Response {
     kernel.handle_transport(request).await
 }
-struct Server {
-    address: SocketAddr,
+// 三个集成测试各自通过私有模块装配夹具。仅将测试使用的成员作为夹具接口，任务和资源由 Server 管理。
+pub(super) struct Server {
+    pub address: SocketAddr,
     task: tokio::task::JoinHandle<()>,
     fixture: Option<TestApp>,
-    database: openrust::database::Connection,
-    fortify: Arc<Fortify>,
-    events: Arc<Mutex<Vec<String>>>,
+    pub database: openrust::database::Connection,
+    pub fortify: Arc<Fortify>,
+    pub events: Arc<Mutex<Vec<String>>>,
     #[allow(dead_code, reason = "Shared fixture also supports password HTTP tests")]
-    hasher: Arc<dyn Hasher>,
+    pub hasher: Arc<dyn Hasher>,
 }
 impl Server {
-    async fn close(mut self) {
+    pub async fn close(mut self) {
         self.task.abort();
         let stopped = (&mut self.task).await;
         let fixture = self.fixture.take().unwrap();
@@ -481,7 +483,11 @@ impl Listener for Observe {
         })
     }
 }
-async fn start(settings: Json, callbacks: bool, configure: impl FnOnce(&Application)) -> Server {
+pub(super) async fn start(
+    settings: Json,
+    callbacks: bool,
+    configure: impl FnOnce(&Application),
+) -> Server {
     let url = std::env::var("TEST_MYSQL_URL").unwrap();
     let mut fixture = TestApp::mysql(&url, |builder| {
         builder
@@ -489,7 +495,7 @@ async fn start(settings: Json, callbacks: bool, configure: impl FnOnce(&Applicat
                 Ok([
                     ("app".into(), json!({
                         "key": "a".repeat(32), "timezone": "UTC", "locale": "en",
-                        "url": "http://localhost", "debug": true
+                        "url": "http://127.0.0.1", "debug": true
                     })),
                     ("session".into(), json!({
                         "driver": "database", "table": "fortify_account_sessions",
@@ -605,28 +611,28 @@ async fn start(settings: Json, callbacks: bool, configure: impl FnOnce(&Applicat
         hasher,
     }
 }
-fn mysql() -> bool {
+pub(super) fn mysql() -> bool {
     if std::env::var_os("TEST_MYSQL_URL").is_none() {
         assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return false;
     }
     true
 }
-fn settings() -> Json {
+pub(super) fn settings() -> Json {
     json!({"features":["registration","update-profile-information","update-passwords"],"passwords":"accounts","lowercase_usernames":true})
 }
-struct Wire {
-    headers: String,
-    body: Json,
+pub(super) struct Wire {
+    pub headers: String,
+    pub body: Json,
 }
-struct Client {
+pub(super) struct Client {
     address: SocketAddr,
-    cookies: BTreeMap<String, String>,
-    html: bool,
-    fetch: bool,
+    pub cookies: BTreeMap<String, String>,
+    pub html: bool,
+    pub fetch: bool,
 }
 impl Client {
-    fn new(server: &Server) -> Self {
+    pub fn new(server: &Server) -> Self {
         Self {
             address: server.address,
             cookies: BTreeMap::new(),
@@ -634,7 +640,7 @@ impl Client {
             fetch: true,
         }
     }
-    async fn send(&mut self, method: &str, path: &str, body: &str, status: u16) -> Wire {
+    pub async fn send(&mut self, method: &str, path: &str, body: &str, status: u16) -> Wire {
         timeout(Duration::from_secs(7),async {
    let mut socket=TcpStream::connect(self.address).await.unwrap();
    let cookies=self.cookies.iter().map(|(k,v)|format!("{k}={v}")).collect::<Vec<_>>().join("; ");
@@ -647,9 +653,9 @@ impl Client {
   }).await.unwrap()
     }
 }
-const LOGIN: &str = r#"{"email":"a@example.test","password":"good:secret"}"#;
+pub(super) const LOGIN: &str = r#"{"email":"a@example.test","password":"good:secret"}"#;
 
-const REGISTER: &str = r#"{"name":"Tester","email":"A@EXAMPLE.TEST","password":"good:secret","password_confirmation":"good:secret","remember":true}"#;
+pub(super) const REGISTER: &str = r#"{"name":"Tester","email":"A@EXAMPLE.TEST","password":"good:secret","password_confirmation":"good:secret","remember":true}"#;
 
 fn verification_link(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {

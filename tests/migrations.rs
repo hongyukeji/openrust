@@ -121,8 +121,9 @@ fn success(output: Output) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-#[path = "../database/migrations/mod.rs"]
-mod application_migrations;
+mod application_migrations {
+    include!("../database/migrations/mod.rs");
+}
 
 async fn assert_application_migration_ledger(db: &Connection) {
     let recorded = db

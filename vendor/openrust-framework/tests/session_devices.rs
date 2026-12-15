@@ -15,8 +15,9 @@ use openrust::{
 };
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, time::Duration};
-#[path = "../../../app/models/user.rs"]
-mod user;
+mod user {
+    include!("../../../app/models/user.rs");
+}
 
 #[tokio::test]
 async fn array_storage_physically_removes_only_other_matching_sessions() {
@@ -129,7 +130,7 @@ async fn verify(encrypt: bool) {
         .await
         .unwrap();
     App::set_facade_application(Some(&app), async {
-        let mut user = user::User::from_state(Default::default());
+        let mut user = <user::User as Model>::from_state(Default::default());
         user.set_attribute("id", Value::Integer(7));
         user.set_attribute("email", Value::Text("device@example.test".into()));
         user.set_attribute("password", Value::Text("hash-before".into()));
@@ -154,7 +155,7 @@ async fn verify(encrypt: bool) {
         store.start().await.unwrap();
         let mut request: Request = http::Request::new(Body::empty()).into();
         request.set_session(store);
-        let copied = user::User::from_state(user.state().clone());
+        let copied = <user::User as Model>::from_state(user.state().clone());
         Auth::session_guard(&mut request, Some("web"))
             .unwrap()
             .login(Box::new(copied), false)
