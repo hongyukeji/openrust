@@ -68,7 +68,8 @@ impl ServiceProvider for Provider {
             Queue::register("chain.routing", Arc::new(ChainRoutingProbe))?;
             Bus::register_chain_callback("chain.batch-failed", |job, error| {
                 Box::pin(async move {
-                    assert!(matches!(error, QueueError::ChainedBatchFailed(_)));
+                    // 当前 Worker 直接执行失败回调，仍持有原始错误。仅恢复回调时才需要字符串包装。
+                    assert!(matches!(error, QueueError::InvalidPayload), "{error:?}");
                     let data = job.data().as_str().unwrap();
                     record_chain_receipt(&format!("{data}.catch")).await;
                     Ok(())
@@ -778,6 +779,8 @@ async fn artisan_status(base: &Path, args: &[&str], status: i32) -> String {
                 "--ignored",
                 "--nocapture",
             ])
+            // Debug 下嵌套同步任务和数据库驱动共用 libtest 子线程栈，按真实 CLI 主线程预留空间。
+            .env("RUST_MIN_STACK", "8388608")
             .env("BATCH_FIXTURE", base)
             .env("BATCH_STATUS", status.to_string())
             .env("BATCH_ARGS", serde_json::to_string(args).unwrap())
@@ -891,6 +894,7 @@ async fn exercise(mysql: Option<&str>) {
         .unwrap();
     let mut schema = db.get_schema_builder();
     for table in [
+        "job_batch_jobs",
         "job_batches",
         "failed_jobs",
         "jobs",
@@ -918,7 +922,18 @@ async fn exercise(mysql: Option<&str>) {
             "unexpected auxiliary table {table}"
         );
     }
-    assert_eq!(migrations::entries().len(), 4);
+    assert_eq!(
+        migrations::entries()
+            .iter()
+            .map(|entry| entry.path)
+            .collect::<Vec<_>>(),
+        [
+            "database/migrations/0001_01_01_000000_create_users_table.rs",
+            "database/migrations/0001_01_01_000001_create_cache_table.rs",
+            "database/migrations/0001_01_01_000002_create_jobs_table.rs",
+        ]
+    );
+    assert!(schema.has_table("job_batch_jobs").await.unwrap());
     for command in ["queue:publish-batches", "queue:prune-chain-deliveries"] {
         artisan_status(&root.0, &[command], 1).await;
     }
@@ -1165,7 +1180,21 @@ async fn exercise(mysql: Option<&str>) {
             };
             db.unprepared(reject_retry).await.unwrap();
             artisan_status(&root.0, &["queue:retry-batch", id, "--isolated"], 1).await;
-            assert_eq!(db.table("cache_locks").count_column("*").await.unwrap(), 0);
+            // 同一批次必须立即重新拿到锁并进入重试。锁冲突会返回 12，入队被拒绝才返回 1。
+            let rejected =
+                artisan_status(&root.0, &["queue:retry-batch", id, "--isolated=12"], 1).await;
+            assert!(rejected.contains(id), "{rejected}");
+            // 数据库缓存的清理租约自然到期，只排除 SHA-256("cache:prune:cache")。
+            const PRUNE_LEASE: &str =
+                "638f05328b89c089d68276e0024745738a415e66d6e7be187da9b7214dcc7dff";
+            assert_eq!(
+                db.table("cache_locks")
+                    .r#where("key", "!=", PRUNE_LEASE)
+                    .count_column("*")
+                    .await
+                    .unwrap(),
+                0
+            );
             assert_eq!(
                 db.table("failed_jobs")
                     .r#where("uuid", "=", batch.failed_job_ids[0].as_str())

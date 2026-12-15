@@ -198,7 +198,9 @@ async fn all_builtin_migrations_write_localized_comments_on_postgres() {
         assert_eq!(rows.len(),11);
         let mut schema = db.get_schema_builder();
         let tables = schema.get_tables(Some(&namespace)).await.unwrap();
-        assert_eq!(tables.len(),16);
+        assert_eq!(tables.len(), 17);
+        assert!(tables.iter().any(|table| table.name == "job_batch_jobs"));
+        assert_eq!(schema.get_columns("job_batch_jobs").await.unwrap().len(), 6);
         for table in &tables {
             assert!(table.comment.as_deref().is_some_and(|s|!s.is_empty() && !s.starts_with("schema.")),"{locale}: {}",table.name);
             for column in schema.get_columns(&table.name).await.unwrap() {
@@ -233,6 +235,7 @@ async fn all_builtin_migrations_write_localized_comments_on_postgres() {
         assert!(schema.get_columns("users").await.unwrap().iter().find(|c|c.name=="email").unwrap().comment.is_none());
         assert_eq!(migrator.reset(None,&[],false).await.unwrap().len(),11);
         assert!(!schema.has_table("users").await.unwrap());
+        assert!(!schema.has_table("job_batch_jobs").await.unwrap());
         // Failed callbacks must not execute partial DDL.
         let result = openrust::localization::Lang::with_locale("de", schema.create("invalid_catalog", |table| -> openrust::database::DatabaseResult<()> {
             assert_eq!(openrust::localization::Lang::get_locale().unwrap(), "de");
@@ -320,7 +323,9 @@ async fn builtin_migrations_run_on_mysql_and_sqlite() {
                 // MySQL 默认列举所有可见 schema；本夹具只检查本库的内置迁移。
                 let namespace = (driver == "mysql").then(|| db.get_database_name());
                 let tables = schema.get_tables(namespace).await.unwrap();
-                assert_eq!(tables.len(), 16, "{driver}: {locale}");
+                assert_eq!(tables.len(), 17, "{driver}: {locale}");
+                assert!(tables.iter().any(|table| table.name == "job_batch_jobs"));
+                assert_eq!(schema.get_columns("job_batch_jobs").await.unwrap().len(), 6);
                 if driver == "mysql" {
                     for table in &tables {
                         assert!(table.comment.as_deref().is_some_and(|s| !s.is_empty() && !s.starts_with("schema.")), "{locale}: {}", table.name);
@@ -348,6 +353,7 @@ async fn builtin_migrations_run_on_mysql_and_sqlite() {
                 assert!(!schema.has_table("invalid_catalog").await.unwrap());
                 assert_eq!(migrator.reset(None, &[], false).await.unwrap().len(), 11);
                 assert!(!schema.has_table("users").await.unwrap());
+                assert!(!schema.has_table("job_batch_jobs").await.unwrap());
                 schema.drop("migrations").await.unwrap();
                 Ok(())
             }), Default::default()).await.unwrap();

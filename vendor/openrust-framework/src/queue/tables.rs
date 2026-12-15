@@ -85,12 +85,28 @@ impl Migration for QueueTables {
                 .await?;
             schema
                 .create("job_batch_jobs", |table| -> DatabaseResult<()> {
-                    table.string("batch_id", Some(36));
-                    table.string("job_id", Some(36));
-                    table.string("status", Some(16));
-                    table.long_text("chain_publication").nullable();
-                    table.long_text("batch_continuation").nullable();
-                    table.long_text("batch_callbacks").nullable();
+                    table.comment(__("schema.tables.job_batch_jobs", &Default::default())?);
+                    table
+                        .string("batch_id", Some(36))
+                        .comment(__("schema.columns.batch_id", &Default::default())?);
+                    table
+                        .string("job_id", Some(36))
+                        .comment(__("schema.columns.job_id", &Default::default())?);
+                    table
+                        .string("status", Some(16))
+                        .comment(__("schema.columns.job_status", &Default::default())?);
+                    table
+                        .long_text("chain_publication")
+                        .nullable()
+                        .comment(__("schema.columns.chain_publication", &Default::default())?);
+                    table.long_text("batch_continuation").nullable().comment(__(
+                        "schema.columns.batch_continuation",
+                        &Default::default(),
+                    )?);
+                    table
+                        .long_text("batch_callbacks")
+                        .nullable()
+                        .comment(__("schema.columns.batch_callbacks", &Default::default())?);
                     table.primary(&["batch_id", "job_id"], None);
                     Ok(())
                 })
