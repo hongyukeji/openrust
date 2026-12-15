@@ -422,19 +422,17 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
     assert_eq!(count, 1);
     drop(pooled);
     let mut native_transaction = typed.begin_transaction().await?;
-    {
-        let mut native = native_transaction.native::<MySql>().await?;
-        sqlx::query("INSERT INTO items (name) VALUES (?)")
-            .bind("raw sqlx")
-            .execute(&mut *native)
-            .await?;
-    }
+    native_transaction
+        .query("INSERT INTO items (name) VALUES (?)")
+        .bind("managed")
+        .insert()
+        .await?;
     assert_eq!(
         native_transaction.table("items").count_column("*").await?,
         2
     );
     native_transaction.roll_back(None).await?;
-    test.assert_database_missing("items", &[("name", "raw sqlx".into())])
+    test.assert_database_missing("items", &[("name", "managed".into())])
         .await?;
 
     test.database_transaction(|test| {
@@ -443,7 +441,12 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
             assert!(db.acquire().await.is_err());
             assert!(db.native_pool().await.is_err());
             let mut nested = db.begin_transaction().await?;
-            assert!(nested.native::<MySql>().await.is_err());
+            nested
+                .query("INSERT INTO items (name) VALUES (?)")
+                .bind("nested")
+                .insert()
+                .await?;
+            assert_eq!(nested.table("items").count_column("*").await?, 2);
             nested.roll_back(None).await?;
             Ok(())
         })

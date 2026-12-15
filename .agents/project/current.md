@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：原始事务租约已撤下，[三库事务实测](audits/rel-v01-msrv.md)通过。连接池侧 TypedConnection、acquire 和 native_pool 仍待迁移。
+
 LR-03：连接、事务和 query! 统一使用 Query，[三库、宏与游标实测](audits/rel-v01-msrv.md)。TypedQuery 已内收，继续迁移 TypedConnection 和 SQLx 租约。
 
 LR-03：事务已统一使用 Transaction::query，[三库、HTTP 与 Artisan 复验](audits/rel-v01-msrv.md)通过。连接侧 TypedConnection::query 及 SQLx 租约仍在。

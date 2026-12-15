@@ -685,24 +685,19 @@ Bind framework `QueryParameter` values. For PostgreSQL ranges, use `int4range($1
 
 Get the current connection with `Db::default_connection()` or a named connection with `Db::connection(Some(name))`. If you use direct SQLx access, add SQLx to your application dependencies and import the driver type from that crate. Call `connection.typed::<DB>()` on a connection configured for SQLx. Use `MySql` for MariaDB.
 
-`acquire().await?` checks out a native connection from the write pool. In an active transaction, use `transaction.native::<DB>()` for the same session, or explicitly call `connection.outside_transaction().acquire()` for a separate one. Drop the native transaction guard before running another framework query on that transaction.
+For the current session, use `transaction.query(sql)`. `connection.outside_transaction().acquire()` explicitly checks out a separate write connection.
 
 This example assumes PostgreSQL and a `native_access_probe` table with a `tags text[]` column.
 
 ```rust
 pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
-    use openrust::database::Db;
-    use sqlx::Postgres;
+    use openrust::database::{Db, PgTextArray};
 
-    let connection = Db::default_connection()?.typed::<Postgres>()?;
-    let mut transaction = connection.begin_transaction().await?;
-    {
-        let mut native = transaction.native::<Postgres>().await?;
-        sqlx::query("INSERT INTO native_access_probe (tags) VALUES ($1)")
-            .bind(tags)
-            .execute(&mut *native)
-            .await?;
-    }
+    let mut transaction = Db::default_connection()?.begin_transaction().await?;
+    transaction.query("INSERT INTO native_access_probe (tags) VALUES ($1)")
+        .bind(PgTextArray(&tags))
+        .insert()
+        .await?;
     transaction.commit().await?;
     Ok(())
 }

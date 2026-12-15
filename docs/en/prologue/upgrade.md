@@ -62,6 +62,8 @@ SQLite now uses `rusqlite` by default. Move code using `TypedConnection<Sqlite>`
 
 Replace `transaction.typed_query::<DB>(sql)` with `transaction.query(sql)`. Bind framework `QueryParameter` values. For PostgreSQL ranges, use `int4range($1, $2)` with two `i32` parameters.
 
+Replace `Transaction::native` and `NativeConnection` with `Transaction::query`. Managed statements participate in query logging and transaction rollback.
+
 Replace `TypedQuery<DB>` with `Query` and remove `TypedQueryBackend` bounds. `TypedConnection` now uses the same query API as `Connection`.
 
 `Query::select` and `select_one` now return `Vec<Row>` and `Option<Row>`. Replace `row.get::<T, _>(name)` with `row.try_get::<T>(name)?`.

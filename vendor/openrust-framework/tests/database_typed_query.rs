@@ -13,10 +13,7 @@ use openrust::{
     },
 };
 use serde_json::{Value, json};
-use sqlx::{
-    MySql, Postgres, Sqlite,
-    postgres::types::{PgInterval, PgRange},
-};
+use sqlx::{MySql, Postgres, Sqlite};
 
 #[derive(Debug, PartialEq)]
 struct ProbeId(i64);
@@ -656,12 +653,6 @@ async fn postgres_query_bindings_preserve_types_through_cache_and_cursors() -> D
         );
     }
 
-    let interval = PgInterval {
-        months: 2,
-        days: -3,
-        microseconds: 123_456,
-    };
-    let range: PgRange<i32> = (4..9).into();
     let numbers = vec![Some(11), None, Some(23)];
     let mut transaction = db.begin_transaction().await?;
     transaction
@@ -683,15 +674,13 @@ async fn postgres_query_bindings_preserve_types_through_cache_and_cursors() -> D
     assert!(row.try_get::<bool>("same_span")?);
     assert_eq!(row.try_get::<String>("bounds")?, "[4,9)");
     assert_eq!(row.try_get::<Value>("numbers")?, json!(numbers));
-    {
-        let mut lease = transaction.native::<Postgres>().await?;
-        let raw: (PgInterval, PgRange<i32>, Vec<Option<i32>>) =
-            sqlx::query_as("SELECT span, bounds, numbers FROM binding_probe")
-                .fetch_one(&mut *lease)
-                .await
-                .expect("应能从同一事务读取 PostgreSQL 原始类型");
-        assert_eq!(raw, (interval, range, numbers.clone()));
-    }
+    let stored = transaction.query("SELECT extract(month FROM span)::int AS months, extract(day FROM span)::int AS days, extract(microseconds FROM span)::int AS micros, bounds::text AS bounds, to_jsonb(numbers) AS numbers FROM binding_probe")
+        .select_one().await?.unwrap();
+    assert_eq!(stored.try_get::<i32>("months")?, 2);
+    assert_eq!(stored.try_get::<i32>("days")?, -3);
+    assert_eq!(stored.try_get::<i32>("micros")?, 123456);
+    assert_eq!(stored.try_get::<String>("bounds")?, "[4,9)");
+    assert_eq!(stored.try_get::<Value>("numbers")?, json!(numbers));
     let mut cursor = transaction
         .query(
             "SELECT bounds::text AS bounds FROM binding_probe WHERE span = $1::text::interval AND to_jsonb(numbers) = $2::jsonb",

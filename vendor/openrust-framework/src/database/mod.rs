@@ -190,7 +190,7 @@ pub type DatabaseResult<T> = Result<T, DatabaseError>;
 pub use crate::values;
 pub use facade::{Db, DeferredUnionQuery, UnionQuery, table, union, union_all};
 pub use migrations::{Migrations, SchemaDumps, SchemaFile};
-pub use native::{NativeConnection, TypedConnection};
+pub use native::TypedConnection;
 pub use openrust_routing_macros::database_query as query;
 pub use openrust_routing_macros::database_raw as raw;
 pub use openrust_routing_macros::{FromRow, Json, schema, seeder};
@@ -324,7 +324,6 @@ pub enum DatabaseError {
     TransactionSavepointConflict,
     TransactionCursorActive,
     TransactionCursorClosed,
-    TransactionNativeActive,
     InvalidBindings {
         expected: usize,
         actual: usize,
@@ -720,9 +719,6 @@ impl DatabaseError {
                 formatter.write_str("游标正在读取事务连接，请读完或释放游标后再运行其他操作")
             }
             Self::TransactionCursorClosed => formatter.write_str("打开游标的事务或保存点已经结束"),
-            Self::TransactionNativeActive => {
-                formatter.write_str("事务连接正在由 Transaction::native 持有")
-            }
             Self::InvalidBindings { expected, actual } => write!(
                 formatter,
                 "expected {expected} database bindings, received {actual}"

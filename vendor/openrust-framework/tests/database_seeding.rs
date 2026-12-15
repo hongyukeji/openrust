@@ -958,22 +958,17 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
                         .await
                         .expect("活动事务中的池借用必须立即拒绝")
                         .expect_err("池连接无法加入当前事务");
-                    assert!(error.to_string().contains("Transaction::native"));
-                    let mut native = transaction.native::<Postgres>().await?;
-                    sqlx::query("INSERT INTO native_access_probe VALUES ($1)")
-                        .bind(vec!["alpha", "beta"])
-                        .execute(&mut *native)
-                        .await
-                        .unwrap();
-                    assert!(connection.get_query_log().is_empty());
-                    let joined =
-                        tokio::time::timeout(Duration::from_secs(1), Db::scalar("SELECT 1", &[]))
-                            .await
-                            .expect("普通查询不能等待已被原生守卫持有的会话");
-                    assert!(matches!(
-                        joined,
-                        Err(DatabaseError::TransactionNativeActive)
-                    ));
+                    assert!(error.to_string().contains("Transaction::query"));
+                    transaction
+                        .query("INSERT INTO native_access_probe VALUES ($1)")
+                        .bind(openrust::database::PgTextArray(&["alpha", "beta"]))
+                        .insert()
+                        .await?;
+                    assert_eq!(connection.get_query_log().len(), 1);
+                    assert_eq!(
+                        Db::scalar("SELECT count(*) FROM native_access_probe", &[]).await?,
+                        openrust::database::Value::Integer(1)
+                    );
                     let mut outside = connection.clone().outside_transaction().acquire().await?;
                     let visible: i64 =
                         sqlx::query_scalar("SELECT count(*) FROM native_access_probe")
@@ -982,7 +977,6 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
                             .unwrap();
                     assert_eq!(visible, 0);
                     drop(outside);
-                    drop(native);
 
                     let count = connection
                         .table("native_access_probe")
@@ -1019,18 +1013,14 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
 }
 
 pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
-    use openrust::database::Db;
-    use sqlx::Postgres;
+    use openrust::database::{Db, PgTextArray};
 
-    let connection = Db::default_connection()?.typed::<Postgres>()?;
-    let mut transaction = connection.begin_transaction().await?;
-    {
-        let mut native = transaction.native::<Postgres>().await?;
-        sqlx::query("INSERT INTO native_access_probe (tags) VALUES ($1)")
-            .bind(tags)
-            .execute(&mut *native)
-            .await?;
-    }
+    let mut transaction = Db::default_connection()?.begin_transaction().await?;
+    transaction
+        .query("INSERT INTO native_access_probe (tags) VALUES ($1)")
+        .bind(PgTextArray(&tags))
+        .insert()
+        .await?;
     transaction.commit().await?;
     Ok(())
 }
@@ -1055,21 +1045,21 @@ async fn sqlite_native_access_rejects_active_cursors_and_closed_pools() -> Datab
             Box::pin(async move {
                 let mut cursor = connection.cursor("SELECT 5 UNION ALL SELECT 6", &[]);
                 assert!(cursor.try_next().await?.is_some());
-                let attempt =
-                    tokio::time::timeout(Duration::from_secs(1), transaction.native::<Sqlite>())
-                        .await
-                        .expect("流式游标已持有 SQLite 连接，原生访问应立即失败");
+                let attempt = tokio::time::timeout(
+                    Duration::from_secs(1),
+                    transaction.query("SELECT 42").scalar::<i64>(),
+                )
+                .await
+                .expect("流式游标占用连接时查询应立即失败");
                 assert!(matches!(
-                    attempt,
-                    Err(DatabaseError::TransactionCursorActive)
+                    attempt.unwrap_err().original(),
+                    DatabaseError::TransactionCursorActive
                 ));
                 drop(cursor);
-                let mut native = transaction.native::<Sqlite>().await?;
-                let actual: i64 = sqlx::query_scalar("SELECT 42")
-                    .fetch_one(&mut *native)
-                    .await
-                    .unwrap();
-                assert_eq!(actual, 42);
+                assert_eq!(
+                    transaction.query("SELECT 42").scalar::<i64>().await?,
+                    Some(42)
+                );
                 Ok(())
             })
         })

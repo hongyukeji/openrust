@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0 --test database_sql --test database_testing --test database_seeding --test database_typed_query`，定向过滤 5 项（target/tmp/rel-p0-lease-4.log）。修正 Db::scalar 值类型和错误上下文断言后全部通过。SQLite 验证活动游标拒绝并恢复，PostgreSQL 18 验证独立连接隔离、日志、回滚、特殊参数及原生 HTTP/Artisan，MySQL 8.4 验证 HTTP、Artisan 与嵌套写入回滚。三语内容检查通过。
+
+LR-03 迁移影响（da1733c03）：按 e67594d1 crates/database/src/db/transaction.rs:188 统一通过 Transaction::query 访问同一会话。删除 Transaction::native、NativeConnection 和 TransactionNativeActive，驱动专用参数改为框架绑定或显式 SQL 投影；查询重新纳入监听与事务保护，游标占用仍立即报错。
+
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --test database_typed_query --test database_typed_cursor_observation --test database_query_template --locked --config profile.dev.debug=0`，REQUIRE_MYSQL、REQUIRE_POSTGRES 均为 1。SQLite、MySQL 8.4、PostgreSQL 18，测试报告 7+9+20 通过，1 独立追踪夹具忽略（target/tmp/rel-p0-query-1.log）。普通查询和宏显式声明 Query，验证 PostgreSQL 缓存切换 integer、bigint、text[]。未提供专用环境的条件返回不计实测，包括 MariaDB 向量与 PgBouncer。三语内容检查通过。
 
 LR-03 迁移影响（b4f297bdf）：按 e67594d1 crates/database/src/db/connection.rs:310 和 query.rs:341，连接查询及 query! 均返回 Query，撤下 TypedQuery、TypedQueryBackend 导出及 SQLx 泛型参数入口，改用 QueryParameter。TypedConnection 仅保留底层租约用途；标签使用 PgTextArray，专用类型回读仍由事务租约验证。

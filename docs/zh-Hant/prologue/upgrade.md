@@ -62,6 +62,8 @@ SQLite 預設使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借�
 
 將 `transaction.typed_query::<DB>(sql)` 改為 `transaction.query(sql)`，透過框架 `QueryParameter` 繫結參數。PostgreSQL 整數範圍可用 `int4range($1, $2)` 和兩個 `i32` 參數建構。
 
+將 `Transaction::native` 和 `NativeConnection` 替換為 `Transaction::query`，託管陳述式參與查詢日誌和交易回滾。
+
 請將 `TypedQuery<DB>` 替換為 `Query`，刪除 `TypedQueryBackend` 約束。`TypedConnection` 現在與 `Connection` 共用查詢入口。
 
 `Query::select` 和 `select_one` 現在回傳 `Vec<Row>` 和 `Option<Row>`。請將 `row.get::<T, _>(name)` 改為 `row.try_get::<T>(name)?`。

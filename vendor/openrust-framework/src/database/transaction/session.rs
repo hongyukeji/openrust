@@ -64,16 +64,10 @@ struct State {
     depth: usize,
 }
 
-#[derive(Clone, Copy)]
-enum Holder {
-    Cursor,
-    Native,
-}
-
 pub(super) struct Session {
     state: Arc<Mutex<State>>,
     interrupted: AtomicBool,
-    holder: watch::Sender<Option<Holder>>,
+    cursor_active: watch::Sender<bool>,
     abandoned_cursors: std::sync::Mutex<Vec<CursorId>>,
     pub(super) callbacks: DatabaseTransactionsManager,
     pub(super) migration_schema: bool,
@@ -88,7 +82,7 @@ impl Session {
                 depth: 0,
             })),
             interrupted: AtomicBool::new(false),
-            holder: watch::Sender::new(None),
+            cursor_active: watch::Sender::new(false),
             abandoned_cursors: std::sync::Mutex::default(),
             callbacks: DatabaseTransactionsManager::default(),
             migration_schema,
@@ -135,14 +129,12 @@ impl Session {
     }
 
     async fn acquire(&self) -> DatabaseResult<OwnedMutexGuard<State>> {
-        let mut waiting = self.holder.subscribe();
+        let mut waiting = self.cursor_active.subscribe();
         let lock = self.state.clone().lock_owned();
         tokio::pin!(lock);
         let mut state = loop {
-            match *waiting.borrow() {
-                Some(Holder::Cursor) => return Err(DatabaseError::TransactionCursorActive),
-                Some(Holder::Native) => return Err(DatabaseError::TransactionNativeActive),
-                None => {}
+            if *waiting.borrow() {
+                return Err(DatabaseError::TransactionCursorActive);
             }
             tokio::select! {
                 biased;
@@ -236,15 +228,7 @@ pub(in crate::database) struct Lease {
 
 impl Lease {
     pub(super) fn hold_cursor(&mut self, session: &Arc<Session>) {
-        self.hold(session, Holder::Cursor);
-    }
-
-    pub(super) fn hold_native(&mut self, session: &Arc<Session>) {
-        self.hold(session, Holder::Native);
-    }
-
-    fn hold(&mut self, session: &Arc<Session>, holder: Holder) {
-        session.holder.send_replace(Some(holder));
+        session.cursor_active.send_replace(true);
         self.holder = Some(session.clone());
     }
 
@@ -294,7 +278,7 @@ impl DerefMut for Lease {
 impl Drop for Lease {
     fn drop(&mut self) {
         if let Some(session) = &self.holder {
-            session.holder.send_replace(None);
+            session.cursor_active.send_replace(false);
         }
     }
 }

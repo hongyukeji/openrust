@@ -2364,9 +2364,9 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
             )))
         })
     }
-    fn native_sqlx(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    fn transaction_tags(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async {
-            let count = native_sqlx_probe().await?;
+            let count = transaction_tags_probe().await?;
             Ok(Response::new((
                 StatusCode::OK,
                 Body::from(count.to_string()),
@@ -2378,7 +2378,7 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     router.get("/database/dump", dump)?;
     router.get("/db-scope/{connection}", scoped)?;
     router.get("/db-transaction-cursor", transaction_cursor)?;
-    router.get("/db-native-sqlx", native_sqlx)?;
+    router.get("/db-transaction-tags", transaction_tags)?;
     router.get("/replica/{mode}", replica)?;
     router.get("/model-reload", model_reload)?;
     router.get("/model-find-or-create", model_find_or_create)?;
@@ -2530,11 +2530,13 @@ impl Command for DatabaseCommand {
                     .push_str(&format!("transaction cursor {count}\n"));
                 return Ok(0);
             }
-            if input.option("native-sqlx") == Some(json!(true)) {
-                let count = native_sqlx_probe()
+            if input.option("transaction-tags") == Some(json!(true)) {
+                let count = transaction_tags_probe()
                     .await
                     .map_err(|error| ConsoleError::new(error.to_string()))?;
-                output.stdout.push_str(&format!("native SQLx {count}\n"));
+                output
+                    .stdout
+                    .push_str(&format!("transaction tags {count}\n"));
                 return Ok(0);
             }
             let value = if input.option("reporting") == Some(json!(true)) {
@@ -2571,8 +2573,8 @@ fn commands(artisan: &mut openrust::console::Application) -> Result<(), ConsoleE
                     .action(clap::ArgAction::SetTrue),
             )
             .arg(
-                clap::Arg::new("native-sqlx")
-                    .long("native-sqlx")
+                clap::Arg::new("transaction-tags")
+                    .long("transaction-tags")
                     .action(clap::ArgAction::SetTrue),
             ),
     ))))
@@ -2612,10 +2614,8 @@ async fn transaction_cursor_probe() -> Result<u64, DatabaseError> {
     .await
 }
 
-async fn native_sqlx_probe() -> openrust::Result<i64> {
-    use sqlx::{self, Postgres};
-
-    let connection = Db::connection(Some("pg_sqlx"))?.typed::<Postgres>()?;
+async fn transaction_tags_probe() -> openrust::Result<i64> {
+    let connection = Db::default_connection()?;
     let mut transaction = connection.begin_transaction().await?;
     transaction
         .statement(
@@ -2623,16 +2623,16 @@ async fn native_sqlx_probe() -> openrust::Result<i64> {
             &[],
         )
         .await?;
-    let count: i64 = {
-        let mut native = transaction.native::<Postgres>().await?;
-        sqlx::query("INSERT INTO native_probe (tags) VALUES ($1)")
-            .bind(vec!["http", "artisan"])
-            .execute(&mut *native)
-            .await?;
-        sqlx::query_scalar("SELECT cardinality(tags)::bigint FROM native_probe")
-            .fetch_one(&mut *native)
-            .await?
-    };
+    transaction
+        .query("INSERT INTO native_probe (tags) VALUES ($1)")
+        .bind(openrust::database::PgTextArray(&["http", "artisan"]))
+        .insert()
+        .await?;
+    let count = transaction
+        .query("SELECT cardinality(tags)::bigint FROM native_probe")
+        .scalar::<i64>()
+        .await?
+        .unwrap();
     assert_eq!(
         transaction.table("native_probe").count_column("*").await?,
         1
@@ -2679,8 +2679,7 @@ async fn postgres_transaction_cursor_runs_through_http_and_artisan() {
             (
                 "database".into(),
                 json!({"default":"pg", "connections":{
-                    "pg":{"url":url},
-                    "pg_sqlx":{"url":url,"native_driver":false}
+                    "pg":{"url":url}
                 }}),
             ),
         ]))
@@ -2709,12 +2708,12 @@ async fn postgres_transaction_cursor_runs_through_http_and_artisan() {
     let service = transport.with_state(Arc::new(kernel)).into_make_service();
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
     send(address, "/db-transaction-cursor", "1002").await;
-    send(address, "/db-native-sqlx", "2").await;
+    send(address, "/db-transaction-tags", "2").await;
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
     for (option, expected) in [
         ("--transaction-cursor", "transaction cursor 1002"),
-        ("--native-sqlx", "native SQLx 2"),
+        ("--transaction-tags", "transaction tags 2"),
     ] {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([

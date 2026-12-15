@@ -1,20 +1,12 @@
-use std::{
-    any::Any,
-    fmt, io,
-    marker::PhantomData,
-    ops::{Deref, DerefMut},
-    sync::Arc,
-    time::Duration,
-};
+use std::{any::Any, fmt, io, marker::PhantomData, ops::Deref, sync::Arc, time::Duration};
 
 use sqlx::{ConnectOptions as _, Connection as _, Database, pool::PoolConnection};
 
 use super::{
-    Connection, DatabaseError, DatabaseResult, Transaction,
+    Connection, DatabaseError, DatabaseResult,
     connection::{Lease, PhysicalConnection, Pool},
     connection_pools::PoolGroup,
-    test_transaction,
-    transaction::{self, TransactionLease},
+    test_transaction, transaction,
 };
 
 /// 保留数据库驱动类型的应用连接。与普通 `Connection` 共享连接池和应用作用域。
@@ -73,7 +65,7 @@ impl<DB: Database> TypedConnection<DB> {
         self.ensure_native_pool_access()?;
         if transaction::joined(Some(&self.connection))?.is_some() {
             return Err(DatabaseError::UnsupportedOperation(
-                "当前连接存在活动事务，请使用 Transaction::native 或 outside_transaction()",
+                "当前连接存在活动事务，请使用 Transaction::query 或 outside_transaction()",
             ));
         }
         loop {
@@ -241,23 +233,6 @@ impl std::error::Error for RefusedEndpoint {
 }
 
 impl PhysicalConnection {
-    pub(super) fn sqlx<DB: Database>(&self) -> Option<&DB::Connection> {
-        let connection: &dyn Any = match self {
-            Self::Sqlite(lease) => &*lease.connection,
-            Self::Mysql(lease) => &*lease.connection,
-            Self::Postgres(lease, _) => &*lease.connection,
-            Self::NativeSqlite(_)
-            | Self::NativePostgres(_)
-            | Self::NativeMysql(_)
-            | Self::SqlServer(_) => return None,
-        };
-        connection.downcast_ref()
-    }
-
-    fn sqlx_mut<DB: Database>(&mut self) -> Option<&mut DB::Connection> {
-        Some(&mut *self.sqlx_lease::<DB>()?.connection)
-    }
-
     pub(super) fn sqlx_lease<DB: Database>(&mut self) -> Option<&mut Lease<DB>> {
         let lease: &mut dyn Any = match self {
             Self::Sqlite(lease) => lease,
@@ -269,45 +244,5 @@ impl PhysicalConnection {
             | Self::SqlServer(_) => return None,
         };
         lease.downcast_mut()
-    }
-}
-
-/// 持有事务写会话的 SQLx 连接，释放后允许框架查询继续使用事务。
-pub struct NativeConnection<'transaction, DB: Database> {
-    lease: TransactionLease,
-    transaction: PhantomData<&'transaction mut Transaction>,
-    driver: PhantomData<fn() -> DB>,
-}
-
-impl<'transaction, DB: Database> NativeConnection<'transaction, DB> {
-    pub(super) fn from_lease(_: &'transaction mut Transaction, lease: TransactionLease) -> Self {
-        Self {
-            lease,
-            transaction: PhantomData,
-            driver: PhantomData,
-        }
-    }
-}
-
-impl<DB: Database> fmt::Debug for NativeConnection<'_, DB> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("NativeConnection")
-            .field("backend", &DB::NAME)
-            .finish()
-    }
-}
-
-impl<DB: Database> Deref for NativeConnection<'_, DB> {
-    type Target = DB::Connection;
-
-    fn deref(&self) -> &Self::Target {
-        self.lease.sqlx::<DB>().expect("已确认事务的 SQLx 驱动")
-    }
-}
-
-impl<DB: Database> DerefMut for NativeConnection<'_, DB> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        self.lease.sqlx_mut::<DB>().expect("已确认事务的 SQLx 驱动")
     }
 }

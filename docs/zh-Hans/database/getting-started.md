@@ -685,24 +685,19 @@ pub async fn read_tags(db: &Connection) -> DatabaseResult<Option<Vec<String>>> {
 
 使用 `Db::default_connection()` 获取当前连接，或用 `Db::connection(Some(name))` 获取具名连接。直接使用 SQLx 的应用需要声明 SQLx 依赖并从该 crate 导入驱动类型，再对配置为 SQLx 的连接调用 `connection.typed::<DB>()`。MariaDB 使用 `MySql` 类型。
 
-`acquire().await?` 从写库连接池借用原生连接。活动事务内使用 `transaction.native::<DB>()` 借用同一会话，需要独立池连接时显式调用 `connection.outside_transaction().acquire()`。在事务内继续执行框架查询前，先释放原生连接守卫。
+使用 `transaction.query(sql)` 访问当前会话。`connection.outside_transaction().acquire()` 显式借用另一条写连接。
 
 下例使用 PostgreSQL，假设 `native_access_probe` 表包含 `tags text[]` 列。
 
 ```rust
 pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
-    use openrust::database::Db;
-    use sqlx::Postgres;
+    use openrust::database::{Db, PgTextArray};
 
-    let connection = Db::default_connection()?.typed::<Postgres>()?;
-    let mut transaction = connection.begin_transaction().await?;
-    {
-        let mut native = transaction.native::<Postgres>().await?;
-        sqlx::query("INSERT INTO native_access_probe (tags) VALUES ($1)")
-            .bind(tags)
-            .execute(&mut *native)
-            .await?;
-    }
+    let mut transaction = Db::default_connection()?.begin_transaction().await?;
+    transaction.query("INSERT INTO native_access_probe (tags) VALUES ($1)")
+        .bind(PgTextArray(&tags))
+        .insert()
+        .await?;
     transaction.commit().await?;
     Ok(())
 }

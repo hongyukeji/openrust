@@ -21,7 +21,7 @@ pub(crate) use session::{Scope, capture as capture_scope, restore as restore_sco
 
 use super::{
     Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult,
-    DatabaseTransactionsManager, NativeConnection, Row, Value,
+    DatabaseTransactionsManager, Row, Value,
     connection::{PhysicalConnection, TransactionCommand},
     events::{
         QueryExecution, QueryNotification, TransactionBeginning, TransactionCommitted,
@@ -692,25 +692,6 @@ impl Transaction {
         self.session.lock(&self.levels).await
     }
 
-    /// 借用当前事务的 SQLx 写连接。释放守卫后，其他查询才能继续使用此事务。
-    /// 直接驱动调用跳过框架查询监听与 sticky 状态更新。
-    pub async fn native<DB: sqlx::Database>(&mut self) -> DatabaseResult<NativeConnection<'_, DB>> {
-        self.connection.ensure_real_operation()?;
-        let mut lease = self.physical().await?;
-        if matches!(&*lease, QueryPhysical::Scoped { .. }) {
-            return Err(DatabaseError::UnsupportedOperation(
-                "回滚型测试事务无法暴露未受语句约束的 SQLx 连接",
-            ));
-        }
-        lease
-            .sqlx::<DB>()
-            .ok_or(DatabaseError::UnsupportedOperation(
-                "事务与请求的原生 SQLx 驱动不匹配",
-            ))?;
-        lease.hold_native(&self.session);
-        Ok(NativeConnection::from_lease(self, lease))
-    }
-
     fn discard_to(&mut self, depth: usize) {
         if self.levels.len() > depth {
             for level in self.levels.drain(depth..) {
@@ -1000,10 +981,7 @@ impl Transaction {
         let mut statements = Vec::new();
         let (release, lost) = {
             let mut physical = match self.physical().await {
-                Err(
-                    error @ (DatabaseError::TransactionCursorActive
-                    | DatabaseError::TransactionNativeActive),
-                ) => {
+                Err(error @ DatabaseError::TransactionCursorActive) => {
                     self.session.interrupt();
                     return Err(error);
                 }
