@@ -1,5 +1,7 @@
 # 当前交接
 
+5426bb6e2 默认应用干净源码构建与 .env.example 初始化分段通过，见 [REL-V01 记录](audits/rel-v01-msrv.md)。最终快照使用 --fresh 复跑；接续 SQLx 三库依赖清理。
+
 接续 47dfd2b9d：MySQL、PostgreSQL 和 Redis Worker 进程验收已通过，复跑入口见 [REL-V01 记录](audits/rel-v01-msrv.md)。继续处理 SQLx 残留与独立安装。
 
 Windows x64 Rust 1.99 锁定依赖的 SQLite Worker 进程验收通过，修正 Windows 测试栈、信号继承及过期断言，生产实现未变。见 [REL-V01 记录](audits/rel-v01-msrv.md)。继续隔离 MySQL、Redis 验收及原生驱动收口。

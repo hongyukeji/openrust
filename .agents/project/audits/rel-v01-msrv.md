@@ -1,5 +1,7 @@
 # REL-V01 最低工具链
 
+Windows x64 MSVC，源码 5426bb6e2cdc79bbdce35800e5bf880e5adc9cab，锁文件同下。复跑入口 `python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- python -B -X utf8 tests/release_app_smoke.py --fresh`。本轮分段：git archive 干净源码，cargo +1.99.0 build --locked --bin main --config profile.dev.debug=0 成功（8m01s，复用依赖缓存）。首次 cargo tree 输出附带分组标题导致测试误报，限定 normal 边后在原路径重新导出同 SHA、复用上述二进制，根 feature 为空。未注入 APP_BASE_PATH、密钥或驱动，复制 .env.example、创建 database/database.sqlite，key:generate 写入密钥，inspire、路由、两次 migrate（3 条记录）、缓存清理、空队列、调度通过；未知命令退出 1，首页和 /up 200，未知 API GET/POST 返回 JSON 404。日志 target/tmp/rel-p0-fresh-{1,2}.log。旧二进制模式回归通过。待最终快照整条命令复跑；不覆盖 init:full、独立发布包或其他平台，SQLx 三库仍参与编译。
+
 Windows x64 MSVC，47dfd2b9d 加本批测试修改，默认功能、锁文件及守卫命令同下。独占临时 Docker 库，TEST_WORKER_MYSQL_URL、TEST_WORKER_POSTGRES_URL、TEST_REDIS_PORT 指向各自回环端口（会重建 jobs 和 failed_jobs）。TEST_WORKER_BACKEND 分别取 pgsql、redis、mysql，PostgreSQL 18、Redis 8、MySQL 8.4 退出码均为 0，日志依次为 target/tmp/rel-p0-worker-{9,10,11}.log。Redis 首轮短命令被控制台中断，改为无窗口捕获输出后通过，长运行进程仍验证真实 Ctrl+C。覆盖唯一任务、硬超时、重试、关停排空、内存策略、真实 main 默认和显式关闭；Redis 队列使用 SQLite 存失败记录。临时容器已清除。未证明 SQLx 已移除或跨平台 Release 通过。
 
 Windows x64 MSVC，8ef3fef3c 加本批测试修订，锁文件同下，默认功能。执行 `python -B -X utf8 tests/build_guard.py --workflow rel-p0-1990 -- cargo +1.99.0 test --test queue_hard_timeout --locked --config profile.dev.debug=0` 退出 0（target/tmp/rel-p0-worker-7.log）。测试入口与 Artisan 子进程使用主程序同等栈，启动独立控制台前恢复 Ctrl+C 接收。SQLite 实测缺失模型、失败回调保留原始错误、空队列连接拒绝启动、硬超时、重试、在途任务排空、独立和托管 Worker 内存策略、默认 main 和禁用运行器通过。未覆盖 MySQL、Redis、其他平台或 Release。

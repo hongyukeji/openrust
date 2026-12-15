@@ -11,24 +11,56 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 
-def verify(executable, root, base):
-    for folder in ("resources/views", "lang"):
-        if (root / folder).is_dir():
-            shutil.copytree(root / folder, base / folder)
-    for folder in ("database", "storage/logs", "storage/framework/cache", "bootstrap/cache"):
-        (base / folder).mkdir(parents=True, exist_ok=True)
-    db = base / "database/test.sqlite"
-    db.touch()
+def export_snapshot(root, base):
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    print("源码快照", revision, flush=True)
+    with tempfile.TemporaryFile(dir=base) as archive:
+        subprocess.run(["git", "archive", "--format=zip", revision], cwd=root, stdout=archive, check=True)
+        with zipfile.ZipFile(archive) as files:
+            files.extractall(base)
+    features = subprocess.check_output(
+        ["cargo", "+1.99.0", "tree", "--locked", "--edges", "normal", "--depth", "0", "--format", "{p} [{f}]"],
+        cwd=base, text=True,
+    ).strip()
+    print(features)
+    assert features.endswith("[]"), "默认应用不应启用可选功能"
+
+
+def build_snapshot(root, base):
+    target = Path(os.environ["CARGO_TARGET_DIR"]).resolve()
+    if not target.is_relative_to(root / "target/tmp"):
+        raise ValueError("请使用项目构建守卫")
+    export_snapshot(root, base)
+    subprocess.run(
+        ["cargo", "+1.99.0", "build", "--locked", "--bin", "main", "--config", "profile.dev.debug=0"],
+        cwd=base, check=True,
+    )
+    return target / "debug" / ("main.exe" if os.name == "nt" else "main")
+
+
+def verify(executable, root, base, fresh=False):
     keep = {"SYSTEMROOT", "PATH", "WINDIR", "COMSPEC", "USERPROFILE", "APPDATA", "LOCALAPPDATA"}
     env = {k: v for k, v in os.environ.items() if k.upper() in keep}
-    env.update(
-        APP_BASE_PATH=str(base), APP_ENV="testing", APP_KEY="k" * 32,
-        DB_CONNECTION="sqlite", DB_DATABASE=str(db), SESSION_DRIVER="array",
-        CACHE_STORE="database", QUEUE_CONNECTION="database",
-        TMPDIR=str(base), TEMP=str(base), TMP=str(base),
-    )
+    env.update(TMPDIR=str(base), TEMP=str(base), TMP=str(base))
+    if fresh:
+        shutil.copyfile(base / ".env.example", base / ".env")
+        db = base / "database/database.sqlite"
+    else:
+        for folder in ("resources/views", "lang"):
+            if (root / folder).is_dir():
+                shutil.copytree(root / folder, base / folder)
+        for folder in ("database", "storage/logs", "storage/framework/cache", "bootstrap/cache"):
+            (base / folder).mkdir(parents=True, exist_ok=True)
+        db = base / "database/test.sqlite"
+        env.update(
+            APP_BASE_PATH=str(base), APP_ENV="testing", APP_KEY="k" * 32,
+            DB_CONNECTION="sqlite", DB_DATABASE=str(db), SESSION_DRIVER="array",
+            CACHE_STORE="database", QUEUE_CONNECTION="database",
+        )
+    db.touch(exist_ok=False)
 
     def artisan(*args, status=0):
         result = subprocess.run(
@@ -40,11 +72,17 @@ def verify(executable, root, base):
         print(*args, result.returncode)
         return result.stdout
 
+    if fresh:
+        artisan("key:generate")
+        lines = (base / ".env").read_text(encoding="utf-8").splitlines()
+        assert any(line.startswith("APP_KEY=base64:") for line in lines)
+        artisan("inspire")
     routes = json.loads(artisan("route:list", "--json"))
     assert any(route["name"] == "home" for route in routes)
     artisan("not:a:command", status=1)
+    migrate_args = () if fresh else ("--force",)
     for _ in range(2):
-        artisan("migrate", "--force")
+        artisan("migrate", *migrate_args)
     with sqlite3.connect(db) as connection:
         assert connection.execute("select count(*) from migrations").fetchone() == (3,)
     connection.close()
@@ -101,4 +139,6 @@ def verify(executable, root, base):
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory(dir=root / "target/tmp", prefix="release-app-") as stage:
-        verify(Path(sys.argv[1]).resolve(strict=True), root, Path(stage))
+        fresh = sys.argv[1] == "--fresh"
+        executable = build_snapshot(root, Path(stage)) if fresh else Path(sys.argv[1]).resolve(strict=True)
+        verify(executable, root, Path(stage), fresh)

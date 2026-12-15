@@ -1,5 +1,7 @@
 # 项目待办
 
+P0 默认应用：Windows x64 Rust 1.99 干净源码、默认空 feature、SQLite 初始化及 HTTP 分段验证通过，[最终快照待整体验收](audits/rel-v01-msrv.md)。
+
 P0 Worker：Windows x64 Rust 1.99 SQLite、MySQL、PostgreSQL、Redis 硬超时、重试与关停进程验收已通过，见 [最低工具链记录](audits/rel-v01-msrv.md)。最终交付快照仍待验。
 
 - [ ] 首发 P0：在 [macOS 检查与定向回归](audits/rel-v01-msrv.md) 基础上，补 Rust 1.99.0 的 Linux 64 位、发布阶段 Windows 及候选 feature 组合验收，再固定 REL-V01 候选组合。
