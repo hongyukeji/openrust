@@ -495,10 +495,7 @@ impl<'a> Query<'a> {
                 rows,
             }]);
         }
-        dispatch!(self.0, query => Ok(query.select_result_sets().await?.into_iter().map(|set| ResultSet {
-            rows: set.rows.into_iter().map(Row::from_driver).collect(),
-            result: set.result.into(),
-        }).collect()), error => Err(error))
+        dispatch!(self.0, query => query.result_sets().await, error => Err(error))
     }
 
     pub fn cursor(self) -> DatabaseCursor<'a, Row> {

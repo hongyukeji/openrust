@@ -505,6 +505,7 @@ async fn mysql_typed_queries_preserve_native_binary_arguments_and_rows() -> Data
         return Ok(());
     };
     let root = tempfile::tempdir().unwrap();
+    let native = manager(root.path(), json!({"url": url, "max_connections": 1}));
     let manager = manager(
         root.path(),
         json!({"url": url, "max_connections": 1, "native_driver": false}),
@@ -519,7 +520,13 @@ async fn mysql_typed_queries_preserve_native_binary_arguments_and_rows() -> Data
     assert_eq!(result.as_deref(), Some(data.as_slice()));
     db.query("CREATE PROCEDURE typed_result_sets() BEGIN SELECT CAST(X'00FF' AS BINARY) AS data; SELECT CAST(42 AS SIGNED) AS number; END")
         .unprepared().await?;
-    let sets = db
+    let sets = manager
+        .connection(None)?
+        .query("CALL typed_result_sets()")
+        .select_result_sets()
+        .await;
+    let native_sets = native
+        .connection(None)?
         .query("CALL typed_result_sets()")
         .select_result_sets()
         .await;
@@ -532,15 +539,12 @@ async fn mysql_typed_queries_preserve_native_binary_arguments_and_rows() -> Data
                 std::error::Error::source(&error)
             )
         });
-    let sets = sets.unwrap_or_else(|error| {
-        panic!(
-            "读取 MySQL 多结果集失败: {error}: {:?}",
-            std::error::Error::source(&error)
-        )
-    });
-    assert_eq!(sets.len(), 3);
-    assert_eq!(sets[0].rows[0].get::<Vec<u8>, _>("data"), [0, 0xff]);
-    assert_eq!(sets[1].rows[0].get::<i64, _>("number"), 42);
-    assert!(sets[2].rows.is_empty());
+    for sets in [sets?, native_sets?] {
+        assert_eq!(sets.len(), 3);
+        assert_eq!(sets[0].rows[0].try_get::<Vec<u8>>("data")?, [0, 0xff]);
+        assert_eq!(sets[1].rows[0].try_get::<i64>("number")?, 42);
+        assert!(sets[2].rows.is_empty());
+        assert_eq!(sets[2].result.rows_affected(), 0);
+    }
     Ok(())
 }

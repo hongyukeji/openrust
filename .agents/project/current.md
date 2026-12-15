@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：移除 TypedResultSet，统一由 Query 返回 ResultSet，[SQLite 与 MySQL 回归](audits/rel-v01-msrv.md)通过。继续迁移剩余 TypedQuery 入口。
+
 LR-03：MySQL 双向 TLS 和 Artisan 客户端快照已实测，[复跑入口](audits/rel-v01-msrv.md)。继续处理 SQLx 类型化接口及 Unix 套接字。
 
 LR-03：MySQL 原生池及测试库不再保存 SQLx 连接配置；端点参数与凭据分离。[5 项验收](audits/rel-v01-msrv.md)通过。继续处理 SQLx 类型化入口。

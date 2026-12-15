@@ -72,7 +72,7 @@ pub use typed_query::template::{
     __query_default_connection, ColumnIndex, FromRow, Json, JsonElement, Query, QueryDecode,
     QueryParameter, QueryResult, QueryValue, ResultSet,
 };
-pub use typed_query::{TypedQuery, TypedQueryBackend, TypedResultSet};
+pub use typed_query::{TypedQuery, TypedQueryBackend};
 
 use std::{future::Future, pin::Pin};
 

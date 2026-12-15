@@ -60,6 +60,8 @@ PostgreSQL 默认使用原生驱动。使用 `TypedConnection<Postgres>` 或直�
 
 SQLite 默认使用 `rusqlite`。使用 `TypedConnection<Sqlite>` 或直接借用 SQLx 连接的代码应改用配置了 `native_driver=false` 的具名连接。原生 SQLite 错误可通过 `DatabaseError::Sqlite` 处理，常见约束错误可用与驱动无关的判断方法。 [SQLite 配置](../database/getting-started.md#configuration)
 
+移除 `TypedQuery::select_result_sets` 和 `TypedResultSet<DB>`。改用 `connection.query(sql).select_result_sets().await?`，事务上也使用相同写法。每个 `ResultSet` 提供 `rows` 和 `result`，通过 `row.try_get::<T>(name)?` 读取列，通过 `result.rows_affected()` 获取影响行数。
+
 SQLite 可通过 `ConnectionConfig::sqlite` 接收类型化的 `SqliteOptions`。将连接转换为配置值，放入 `database.connections`。 [SQLite 配置](../database/getting-started.md#configuration)
 
 PostgreSQL 可使用 `ConnectionConfig::postgres` 和 `PostgresOptions` 配置连接。将结果转换为连接配置值后放入 `database.connections`。 [PostgreSQL 配置](../database/getting-started.md#configuration)

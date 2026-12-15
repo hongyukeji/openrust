@@ -318,13 +318,6 @@ enum Access<T> {
     WriteIf(fn(&T) -> bool),
 }
 
-/// A result set paired with the driver's command result, including an empty row set.
-#[non_exhaustive]
-pub struct TypedResultSet<DB: Database> {
-    pub rows: Vec<DB::Row>,
-    pub result: DB::QueryResult,
-}
-
 impl<'a, DB> TypedQuery<'a, DB>
 where
     DB: TypedQueryBackend,
@@ -375,7 +368,11 @@ where
             .map_err(DatabaseError::driver("decode typed scalar"))
     }
 
-    pub async fn select_result_sets(self) -> DatabaseResult<Vec<TypedResultSet<DB>>> {
+    async fn result_sets(self) -> DatabaseResult<Vec<template::ResultSet>>
+    where
+        DB::Row: Into<template::DriverRow>,
+        DB::QueryResult: Into<template::QueryResult>,
+    {
         self.run(Access::Read, Vec::new(), |connection, query| {
             Box::pin(async move {
                 let mut stream = connection.fetch_many(query);
@@ -383,10 +380,10 @@ where
                 let mut rows = Vec::new();
                 while let Some(item) = stream.try_next().await? {
                     match item {
-                        Either::Right(row) => rows.push(row),
-                        Either::Left(result) => sets.push(TypedResultSet {
+                        Either::Right(row) => rows.push(super::Row::from_driver(row)),
+                        Either::Left(result) => sets.push(template::ResultSet {
                             rows: std::mem::take(&mut rows),
-                            result,
+                            result: result.into(),
                         }),
                     }
                 }
