@@ -93,6 +93,8 @@ type DriverFactory = dyn Fn(&Container, &Request, &mut Option<RequestUser>, Dura
 
 pub(super) struct RequestSession {
     pub(super) store: Store,
+    pub(super) resume: bool,
+    pub(super) cookie_payload: Option<Arc<std::sync::Mutex<String>>>,
     pub(super) database_user: Option<Arc<OnceLock<crate::database::Value>>>,
 }
 
@@ -350,8 +352,10 @@ impl SessionManager {
     pub(super) fn build(
         &self,
         request: &Request,
-        id: Option<&str>,
+        incoming: Option<&str>,
     ) -> SessionResult<Option<RequestSession>> {
+        let mut id = incoming.filter(|id| super::store::valid_id(id)).map(str::to_owned);
+        let mut cookie_payload = None;
         let mut database_user = None;
         let Some(driver) = self.settings.driver.as_deref() else {
             return Ok(None);
@@ -401,17 +405,17 @@ impl SessionManager {
                 }
                 "file" | "native" => Box::new(self.file_handler()?),
                 "null" => Box::new(NullSessionHandler),
-                "cookie" => Box::new(CookieSessionHandler::for_request(
-                    request,
-                    id,
-                    self.settings.lifetime,
-                    self.settings.expire_on_close,
-                )?),
+                "cookie" => {
+                    let handler = CookieSessionHandler::new(incoming, self.lifetime)?;
+                    id = handler.incoming_id().map(str::to_owned);
+                    cookie_payload = Some(handler.output.clone());
+                    Box::new(handler)
+                }
                 "redis" | "apc" | "memcached" | "dynamodb" => Box::new(self.cache_handler(driver)?),
                 _ => return Err(SessionError::Configuration),
             }
         };
-        let handler = if self.settings.encrypt {
+        let handler = if self.settings.encrypt && cookie_payload.is_none() {
             let encrypter = facades::current_container()
                 .ok_or(SessionError::Configuration)?
                 .get::<dyn Encrypter>(crate::container::ServiceKey::typed::<dyn Encrypter>())
@@ -420,9 +424,14 @@ impl SessionManager {
         } else {
             handler
         };
-        let store = Store::new(&self.settings.cookie, handler)?;
+        let mut store = Store::new(&self.settings.cookie, handler)?;
+        if let Some(id) = id.as_deref() {
+            store.set_id(Some(id))?;
+        }
         Ok(Some(RequestSession {
             store,
+            resume: id.is_some(),
+            cookie_payload,
             database_user,
         }))
     }
@@ -496,6 +505,7 @@ impl SessionManager {
     pub(crate) fn cookie(
         &self,
         store: &Store,
+        payload: Option<&str>,
         stateful_frontend: bool,
     ) -> Result<Cookie, crate::http::HttpError> {
         let minutes = if self.settings.expire_on_close {
@@ -503,9 +513,9 @@ impl SessionManager {
         } else {
             i64::try_from(self.settings.lifetime).map_err(|_| SessionError::Configuration)?
         };
-        Ok(facades::Cookie::make(
+        let cookie = facades::Cookie::make(
             store.get_name(),
-            store.get_id(),
+            payload.unwrap_or_else(|| store.get_id()),
             minutes,
             &CookieOptions {
                 http_only: stateful_frontend || self.settings.http_only,
@@ -513,6 +523,11 @@ impl SessionManager {
                 partitioned: self.settings.partitioned,
                 ..CookieOptions::default()
             },
-        )?)
+        )?;
+        Ok(if payload.is_some() {
+            cookie.with_encrypted_header_limit(super::cookie_session_handler::COOKIE_LIMIT)
+        } else {
+            cookie
+        })
     }
 }

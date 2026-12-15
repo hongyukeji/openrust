@@ -627,34 +627,33 @@ async fn cookie_sessions_round_trip_and_rotate_across_applications() {
     let root = tempfile::tempdir().unwrap();
     let (first, first_server) = start_local_driver(root.path(), "cookie").await;
     let original = send(first, "seed", "").await;
-    let (pointer, state) = read(&original);
+    let (jar, state) = read(&original);
     let id = state["id"].as_str().unwrap();
-    let payload_header = cookie_header(&original, id);
+    let payload_header = cookie_header(&original, "probe_session");
+    assert!(!original.contains(&format!("set-cookie: {id}=")));
     assert!(payload_header.len() <= 4096);
     assert!(payload_header.contains("; httponly"));
     assert!(!payload_header.contains("Max-Age="));
-    let payload_cookie = payload_header.split(';').next().unwrap();
     assert!(!payload_header.contains("Ada"));
-    let jar = format!("{pointer}; {payload_cookie}");
     first_server.abort();
 
     let (second, second_server) = start_local_driver(root.path(), "cookie").await;
-    let continued = send(second, "read", &jar).await;
+    let continued = send(second, "read", jar).await;
     let (_, continued_state) = read(&continued);
     assert_eq!(continued_state["id"], state["id"]);
     assert_eq!(continued_state["token"], state["token"]);
     assert_eq!(continued_state["name"], "Ada");
     assert_eq!(continued_state["message"], "Saved");
 
-    let rotated = send(second, "rotate", &jar).await;
+    let rotated = send(second, "rotate", jar).await;
     let (_, rotated_state) = read(&rotated);
     assert_ne!(rotated_state["id"], state["id"]);
     assert_ne!(rotated_state["token"], state["token"]);
     assert_eq!(rotated_state["name"], "Ada");
-    assert!(cookie_header(&rotated, id).contains("Max-Age=0"));
-    assert!(!cookie_header(&rotated, rotated_state["id"].as_str().unwrap()).contains("Max-Age="));
+    assert!(!rotated.contains(&format!("set-cookie: {id}=")));
+    assert!(!cookie_header(&rotated, "probe_session").contains("Max-Age="));
 
-    for cookies in [pointer.to_owned(), format!("{pointer}; {id}=tampered")] {
+    for cookies in [String::new(), "probe_session=tampered".to_owned()] {
         let (_, fresh) = read(&send(second, "read", &cookies).await);
         assert!(fresh["name"].is_null());
         assert_ne!(fresh["id"], state["id"]);
@@ -663,22 +662,22 @@ async fn cookie_sessions_round_trip_and_rotate_across_applications() {
 
     let encrypter = Encrypter::new([b'a'; 32], Cipher::Aes256Cbc).unwrap();
     let ciphertext =
-        percent_encoding::percent_decode_str(payload_cookie.split_once('=').unwrap().1)
+        percent_encoding::percent_decode_str(jar.split_once('=').unwrap().1)
             .decode_utf8()
             .unwrap();
     let decoded = encrypter.decrypt_string(&ciphertext).unwrap();
     let mut envelope: Value = serde_json::from_slice(
-        CookieValuePrefix::validate(id, &decoded, encrypter.get_all_keys()).unwrap(),
+        CookieValuePrefix::validate("probe_session", &decoded, encrypter.get_all_keys()).unwrap(),
     )
     .unwrap();
-    assert!(Encrypter::appears_encrypted(
-        envelope["data"].as_str().unwrap()
-    ));
+    assert_eq!(envelope["id"], id);
+    assert!(envelope["data"].is_object());
+    assert_eq!(envelope["data"]["_token"], state["token"]);
     envelope["expires"] = 0.into();
-    let mut expired = CookieValuePrefix::create(id, encrypter.get_key()).to_vec();
+    let mut expired = CookieValuePrefix::create("probe_session", encrypter.get_key()).to_vec();
     expired.extend(serde_json::to_vec(&envelope).unwrap());
     let expired = encrypter.encrypt_string(&expired).unwrap();
-    let (_, fresh) = read(&send(second, "read", &format!("{pointer}; {id}={expired}")).await);
+    let (_, fresh) = read(&send(second, "read", &format!("probe_session={expired}")).await);
     assert!(fresh["name"].is_null());
     assert_ne!(fresh["id"], state["id"]);
     assert_ne!(fresh["token"], state["token"]);

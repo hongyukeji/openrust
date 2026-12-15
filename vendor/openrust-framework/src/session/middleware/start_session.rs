@@ -3,7 +3,7 @@ use crate::{
         container::Container as _, http::Middleware, routing::UrlGenerator as _, session::Session,
     },
     http::{HttpError, HttpFuture, Method, BorrowedNext, Request, Response, ResponseFlash},
-    session::{SessionError, SessionManager, session_manager::RequestSession, store::valid_id},
+    session::{SessionError, SessionManager, session_manager::RequestSession},
     support::facades::{Auth, Url, current_container},
     testing::TestSessionSeed,
 };
@@ -27,21 +27,15 @@ impl Middleware for StartSession {
             if !request.cookie_is_protected(manager.cookie_name()) {
                 return Err(SessionError::UnprotectedCookie.into());
             }
-            let id = request.cookie_input(Some(manager.cookie_name()))?;
-            let id = id
-                .as_ref()
-                .and_then(serde_json::Value::as_str)
-                .filter(|id| valid_id(id));
-            let Some(mut session) = manager.build(request, id)? else {
+            let cookie = request.cookie_input(Some(manager.cookie_name()))?;
+            let incoming = cookie.as_ref().and_then(serde_json::Value::as_str);
+            let Some(session) = manager.build(request, incoming)? else {
                 return Ok(next.run(request).await);
             };
-            if let Some(id) = id {
-                session.store.set_id(Some(id))?;
-            }
             let lock = manager
                 .lock(request.session_block, session.store.get_id())
                 .await?;
-            let response = handle_session(&manager, request, next, session, id.is_some()).await;
+            let response = handle_session(&manager, request, next, session).await;
             if let Some(lock) = lock {
                 let release = lock.release().await;
                 if response.is_ok() {
@@ -59,9 +53,10 @@ async fn handle_session(
     next: BorrowedNext<'_>,
     RequestSession {
         store: mut session,
+        resume,
+        cookie_payload,
         database_user,
     }: RequestSession,
-    resume: bool,
 ) -> Result<Response, HttpError> {
     session.start_request(resume).await?;
     if let Some(TestSessionSeed(values)) = request.extensions_mut().remove::<TestSessionSeed>() {
@@ -113,12 +108,18 @@ async fn handle_session(
     let stateful_frontend = crate::sanctum::StatefulFrontend::is_active(request);
     #[cfg(not(feature = "sanctum"))]
     let stateful_frontend = false;
-    let cookie = manager.cookie(&session, stateful_frontend)?;
-    response.set_cookie(&cookie, request.is_secure())?;
     if !precognitive {
         session.save().await?;
         // 回收可能写入主库，不能让它影响路由中的读写分离。
         manager.collect_garbage(&mut session).await;
+    }
+    if !precognitive || cookie_payload.is_none() {
+        let payload = cookie_payload
+            .as_ref()
+            .map(|value| value.lock().map_err(|_| SessionError::Storage))
+            .transpose()?;
+        let cookie = manager.cookie(&session, payload.as_ref().map(|v| v.as_str()), stateful_frontend)?;
+        response.set_cookie(&cookie, request.is_secure())?;
     }
     // 框架 请求在响应完成后仍可访问 Session，供终止回调及 HTTP 断言读取。
     request.attach_session(session);

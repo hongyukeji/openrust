@@ -1,5 +1,7 @@
 # LR-02 路由公开契约
 
+迁移影响：按 7837d40d8 和 e67594d1f session/middleware.rs，内置 cookie 会话改用一个加密 Cookie 承载 id/data/expires，停用旧指针及按 ID 命名的载荷 Cookie，已有浏览器会话需重新登录。自定义驱动不变。
+
 对照 7837d40d8 与 e67594d1f 的 session/middleware.rs，已有记录解密失败按空属性启动并保留 Write::Existing，缺失记录按发布版签发新 ID。session_http 增加两种损坏文件的实际请求用例，尚未运行。
 
 对照 7837d40d8 session/middleware.rs，路由入口快照 URL、查询参数与名称，返回时复查预验证状态。typed_session 新增下游改写 URI 及方法的消费者；未运行。
