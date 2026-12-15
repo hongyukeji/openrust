@@ -1000,13 +1000,15 @@ impl<'a> SessionGuard<'a> {
             .provider
             .update_password_hash(user.as_ref(), hash.as_str())
             .await?;
-        let Some(refreshed) =
-            refreshed.filter(|user| user.get_auth_password() == Some(hash.as_str()))
-        else {
+        let Some(refreshed) = refreshed else {
+            // 写入成功后用户可能已被停用或删除，按完整登出流程结束当前会话。
+            return self.logout_and_invalidate().await;
+        };
+        if refreshed.get_auth_password() != Some(hash.as_str()) {
             self.clear_device()?;
             AuthContext::set(self.request, &self.name, None, false);
             return Err(crate::http::HttpError::Unauthenticated.into());
-        };
+        }
         super::authenticated::typed_user::<U>(refreshed.as_ref())?;
         let id = refreshed.get_auth_identifier();
         if !super::providers::same_identity(&id, &user.get_auth_identifier()) {

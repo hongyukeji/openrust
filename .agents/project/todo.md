@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-02：三库运行 native_user_provider，复验改密后用户消失、重新启用与会话失效。
+
 - [ ] LR-02：复验 Context::scope 会话子任务、请求取消、旧上下文撤销及再次借用隔离。
 
 - [ ] LR-02：运行 context_session_remains_writable_after_scheduling_cleanup；核对独立任务上下文、不同请求、其他用户、多设备和保存失败不清理。

@@ -207,6 +207,8 @@ pub async fn update(auth: Auth<User>, Valid(form): Valid<ChangePassword>) -> Res
 }
 ```
 
+如果密码写入后用户提供器已查不到该用户，`update_password` 会返回登出并使会话失效的结果。继续执行需要登录的操作前，请通过 `auth.check().await?` 确认登录状态。
+
 ## 手动认证用户
 
 用应用选定的查询列和密码创建 `Credentials`。`attempt` 验证凭据，按配置升级密码哈希，成功后轮换 Session ID 和 CSRF 令牌。登录处理器可使用 `attempt_throttled`，限流键由规范化账号和可信客户端地址生成。限流器原子记账，达到上限返回带 `Retry-After` 的 429，验证通过后清除计数。

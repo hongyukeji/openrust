@@ -207,6 +207,8 @@ pub async fn update(auth: Auth<User>, Valid(form): Valid<ChangePassword>) -> Res
 }
 ```
 
+If the provider can no longer find the user after writing the password, `update_password` returns the result of logging out and invalidating the session. Check `auth.check().await?` before continuing with actions that require an authenticated user.
+
 ## Manually Authenticating Users
 
 Build `Credentials` from application-selected lookup columns and a password. `attempt` verifies credentials, rehashes the password when configured, and rotates the session ID and CSRF token on success. Use `attempt_throttled` in a login handler and supply a key derived from the normalized account identifier and a trusted client address. The limiter atomically charges attempts, returns 429 with `Retry-After` when exhausted, and clears the counter after verification.

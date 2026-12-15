@@ -1,5 +1,7 @@
 # LR-02 HTTP 测试应用与响应
 
+LR-02：对照 7837d40d8 auth/guard.rs 的 update_password，写入成功后查无用户改为返回完整登出结果；刷新哈希不匹配仍拒绝。native_user_provider 增加停用、重新启用后新旧会话拒绝用例，待三库运行。前批 659091bdb 已推送 master。
+
 LR-02：接续 1c81ee1f2（已推送 master），Context::scope 传递仅能同步操作会话的弱引用；归还请求前撤销，后续借用不复用。扩展 context_session_remains_writable_after_scheduling_cleanup 覆盖子任务写入及旧上下文拒绝，未编译运行。与上游独立存储句柄不同，不能在请求归还后继续写入。
 
 LR-02：7837d40d8 session/mod.rs、auth/guard.rs 的 SessionInternals。新增 of 和 destroy_other_sessions，复用保存成功后的按用户清理；原 SessionGuard 保留更严格的指纹匹配。of 目前要求请求在当前作用域内可借用，与上游可独立持有的会话仍有差异。router_groups 新用例未运行。前批 497763b95 已推送 master。

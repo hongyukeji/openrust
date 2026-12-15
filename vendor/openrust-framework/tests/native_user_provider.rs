@@ -133,6 +133,13 @@ impl UserProvider for Members {
         if affected != 1 {
             return Err(HttpError::Unauthenticated.into());
         }
+        if user.handle == "disable-after-write" {
+            self.connection
+                .table("native_members")
+                .r#where("id", "=", user.id.as_str())
+                .update([("enabled".into(), Value::Bool(false))].into())
+                .await?;
+        }
         Ok(())
     }
 
@@ -546,5 +553,32 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
         .await
         .unwrap()
         .assert_status(401);
+    connection
+        .statement(
+            "UPDATE native_members SET enabled = ?, handle = 'disable-after-write'",
+            &[Value::Bool(true)],
+        )
+        .await
+        .unwrap();
+    let login = app.call(post("/login", "", json!({
+        "handle": "disable-after-write", "password": "new-secret"
+    }))).await.unwrap();
+    login.assert_ok();
+    let old_cookie = cookie(&login, "native_provider");
+    let logged_out = app.call(post("/password", old_cookie, json!({
+        "current_password": "new-secret",
+        "password": "changed-secret",
+        "password_confirmation": "changed-secret"
+    }))).await.unwrap();
+    logged_out.assert_ok().assert_exact_json(json!(false));
+    assert!(provider.find(&"0007".into()).await.unwrap().is_none());
+    connection
+        .statement("UPDATE native_members SET enabled = ?", &[Value::Bool(true)])
+        .await
+        .unwrap();
+    assert!(provider.find(&"0007".into()).await.unwrap().is_some());
+    for credentials in [old_cookie, cookie(&logged_out, "native_provider")] {
+        app.call(account(credentials)).await.unwrap().assert_status(401);
+    }
     assert_eq!(count.0.load(Ordering::SeqCst), 1);
 }
