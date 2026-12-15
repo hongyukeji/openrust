@@ -142,13 +142,13 @@ impl<'a> Query<'a> {
     #[track_caller]
     fn new(source: Source<'a>, sql: impl SqlSafeStr) -> Self {
         match source.connection().get_driver_name() {
-            "pgsql" if source.connection().uses_native_postgres() => {
+            "pgsql" if source.connection().uses_native_driver() => {
                 let mut query = TypedQuery::<Postgres>::new(source, sql);
                 query.positional = Some(Vec::new());
                 Self(QueryState::NativePostgres(query))
             }
             "pgsql" => TypedQuery::<Postgres>::new(source, sql).into(),
-            "sqlite" | "mysql" | "mariadb" if source.connection().uses_native_positional() => {
+            "sqlite" | "mysql" | "mariadb" if source.connection().uses_native_driver() => {
                 let mut query = TypedQuery::<Sqlite>::new(source, sql);
                 query.positional = Some(Vec::new());
                 Self(QueryState::NativePositional(query))

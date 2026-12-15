@@ -20,7 +20,6 @@ use openrust::{
     foundation::Application,
 };
 use serde_json::{Value, json};
-use sqlx::{MySql, Sqlite};
 
 const QUERY: &str = "SELECT 1 UNION ALL SELECT 2";
 
@@ -640,7 +639,7 @@ async fn typed_cursor_records_first_response_and_allows_pooled_listener_reentry(
         .unwrap();
     app.boot().await.unwrap();
     app.scope(async {
-        let connection = Db::default_connection()?.typed::<Sqlite>()?;
+        let connection = Db::default_connection()?;
         let probe = Arc::new(ListenerProbe::default());
         connection.listen_event(probe.clone())?;
         connection.enable_query_log();
@@ -685,7 +684,7 @@ async fn typed_cursor_observes_joined_and_empty_results_at_the_first_response() 
         .unwrap();
     app.boot().await.unwrap();
     app.scope(async {
-        let connection = Db::default_connection()?.typed::<Sqlite>()?;
+        let connection = Db::default_connection()?;
         let probe = Arc::new(ListenerProbe::default());
         connection.listen_event(probe.clone())?;
         connection.enable_query_log();
@@ -742,7 +741,7 @@ async fn dropping_a_typed_cursor_resumes_its_pending_pooled_listener() -> Databa
         .unwrap();
     app.boot().await.unwrap();
     app.scope(async {
-        let connection = Db::default_connection()?.typed::<Sqlite>()?;
+        let connection = Db::default_connection()?;
         let probe = Arc::new(ListenerProbe::default());
         connection.listen_event(probe.clone())?;
         connection.enable_query_log();
@@ -790,7 +789,7 @@ async fn mysql_typed_cursor_records_first_response_after_an_early_drop() -> Data
     let root = tempfile::tempdir().unwrap();
     let mut url = url::Url::parse(&url).unwrap();
     url.query_pairs_mut().append_pair("native_driver", "false");
-    let db = live_connection(root.path(), url.into())?.typed::<MySql>()?;
+    let db = live_connection(root.path(), url.into())?;
     db.enable_query_log();
     let mut rows = db.query(QUERY).cursor();
     assert!(rows.try_next_with_source().await?.is_some());

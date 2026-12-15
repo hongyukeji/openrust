@@ -544,7 +544,7 @@ pub async fn load_note(id: i64) -> DatabaseResult<Option<String>> {
 }
 ```
 
-Use `{...ids}` for an `IN` list and `{...records(id, profile.note)}` for rows in an `INSERT`. Lists and row collections must contain at least one item. Double literal braces as <code v-pre>{{</code> and <code v-pre>}}</code>, including within quoted SQL text and comments. With a `TypedConnection`, the result retains the driver's native row type.
+Use `{...ids}` for an `IN` list and `{...records(id, profile.note)}` for rows in an `INSERT`. Lists and row collections must contain at least one item. Double literal braces as <code v-pre>{{</code> and <code v-pre>}}</code>, including within quoted SQL text and comments. The query returns framework `Row` values.
 
 For a query on a runtime-selected driver, derive `database::FromRow` on a named-field struct and read it with `select_as` or `select_one_as`. Use `#[db(rename = "column")]` for a different column name and `#[db(json)]` to decode a JSON column into the field type.
 

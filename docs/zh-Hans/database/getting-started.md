@@ -544,7 +544,7 @@ pub async fn load_note(id: i64) -> DatabaseResult<Option<String>> {
 }
 ```
 
-在 `IN` 中用 `{...ids}` 展开列表，在 `INSERT` 中用 `{...records(id, profile.note)}` 展开多行。列表或行集合至少要有一个元素。字面花括号用 <code v-pre>{{</code> 和 <code v-pre>}}</code> 表示，SQL 引号和注释中的字面花括号也使用这个写法。传入 `TypedConnection` 时，结果保留驱动的原生行类型。
+在 `IN` 中用 `{...ids}` 展开列表，在 `INSERT` 中用 `{...records(id, profile.note)}` 展开多行。列表或行集合至少要有一个元素。字面花括号用 <code v-pre>{{</code> 和 <code v-pre>}}</code> 表示，SQL 引号和注释中的字面花括号也使用这个写法。查询结果使用框架 `Row`。
 
 对运行时选择驱动的查询，在具名字段结构体上派生 `database::FromRow`，再通过 `select_as` 或 `select_one_as` 读取。列名与字段名不同时用 `#[db(rename = "column")]` 指定列名，用 `#[db(json)]` 将 JSON 列解码为字段类型。
 

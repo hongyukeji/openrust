@@ -66,7 +66,7 @@ SQLite 默认使用 `rusqlite`。原生 SQLite 错误可通过 `DatabaseError::S
 
 将 `Transaction::native` 和 `NativeConnection` 替换为 `Transaction::query`，托管语句参与查询日志和事务回滚。
 
-请将 `TypedQuery<DB>` 替换为 `Query`，删除 `TypedQueryBackend` 约束。`TypedConnection` 现在与 `Connection` 共用查询入口。
+将 `TypedConnection<DB>` 替换为 `Connection`，移除 `.typed::<DB>()`。将 `TypedQuery<DB>` 替换为 `Query`，删除 `TypedQueryBackend` 约束。
 
 `Query::select` 和 `select_one` 现在返回 `Vec<Row>` 和 `Option<Row>`。请将 `row.get::<T, _>(name)` 改为 `row.try_get::<T>(name)?`。
 

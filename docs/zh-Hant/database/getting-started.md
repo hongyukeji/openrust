@@ -544,7 +544,7 @@ pub async fn load_note(id: i64) -> DatabaseResult<Option<String>> {
 }
 ```
 
-在 `IN` 中以 `{...ids}` 展開清單，在 `INSERT` 中以 `{...records(id, profile.note)}` 展開多筆資料列。清單或資料列集合至少要有一個元素。常值大括號以 <code v-pre>{{</code> 和 <code v-pre>}}</code> 表示，SQL 引號和註解內的常值大括號也使用相同寫法。傳入 `TypedConnection` 時，結果保留驅動程式的原生資料列型別。
+在 `IN` 中以 `{...ids}` 展開清單，在 `INSERT` 中以 `{...records(id, profile.note)}` 展開多筆資料列。清單或資料列集合至少要有一個元素。常值大括號以 <code v-pre>{{</code> 和 <code v-pre>}}</code> 表示，SQL 引號和註解內的常值大括號也使用相同寫法。查詢結果使用框架 `Row`。
 
 對執行時期選定驅動程式的查詢，在具名欄位結構體上衍生 `database::FromRow`，再透過 `select_as` 或 `select_one_as` 讀取。欄位與資料庫欄位名稱不同時，以 `#[db(rename = "column")]` 指定資料庫欄位名稱，以 `#[db(json)]` 將 JSON 欄位解碼為目標型別。
 

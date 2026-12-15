@@ -13,7 +13,6 @@ use openrust::{
     },
 };
 use serde_json::{Value, json};
-use sqlx::{MySql, Postgres, Sqlite};
 
 #[derive(Debug, PartialEq)]
 struct ProbeId(i64);
@@ -213,8 +212,8 @@ async fn sqlite_typed_queries_follow_read_write_routing_and_sticky_updates() -> 
         root.path(),
         json!({"driver": "sqlite", "database": writer, "read": {"database": reader}, "native_driver": false}),
     );
-    let connection = manager.connection(None)?.typed::<Sqlite>()?;
-    let replica = manager.connection(Some("main::read"))?.typed::<Sqlite>()?;
+    let connection = manager.connection(None)?;
+    let replica = manager.connection(Some("main::read"))?;
     for (db, value) in [(&connection, 10_i64), (&replica, 20_i64)] {
         db.query("CREATE TABLE routed_probe (id INTEGER PRIMARY KEY, value INTEGER)")
             .statement()
@@ -257,7 +256,7 @@ async fn sqlite_typed_queries_follow_read_write_routing_and_sticky_updates() -> 
         root.path(),
         json!({"driver": "sqlite", "database": writer, "read": {"database": reader}, "sticky": false, "native_driver": false}),
     );
-    let read_through = read_through.connection(None)?.typed::<Sqlite>()?;
+    let read_through = read_through.connection(None)?;
     read_through
         .query("UPDATE routed_probe SET value = 12 WHERE id = 1")
         .update()
@@ -274,7 +273,7 @@ async fn sqlite_typed_queries_join_transactions_and_report_native_binding_metada
         root.path(),
         json!({"driver": "sqlite", "database": ":memory:", "max_connections": 1, "native_driver": false}),
     );
-    let db = manager.connection(None)?.typed::<Sqlite>()?;
+    let db = manager.connection(None)?;
     assert!(
         manager
             .connection(None)?
@@ -538,7 +537,7 @@ async fn postgres_typed_queries_preserve_native_array_arguments_and_rows() -> Da
         root.path(),
         json!({"url": url, "native_driver":false,"max_connections":1}),
     );
-    let db = manager.connection(None)?.typed::<Postgres>()?;
+    let db = manager.connection(None)?;
     assert_eq!(
         db.query("SELECT 42").scalar::<ProbeId>().await?,
         Some(ProbeId(42))
@@ -624,7 +623,7 @@ async fn postgres_query_bindings_preserve_types_through_cache_and_cursors() -> D
         json!({"url": url, "native_driver": false, "max_connections": 1}),
     );
     let connection = manager.connection(None)?;
-    let db = connection.typed::<Postgres>()?;
+    let db = connection;
     let sql = "SELECT pg_typeof($1)::text";
     for _ in 0..2 {
         assert_eq!(
@@ -737,7 +736,7 @@ async fn mysql_typed_queries_preserve_native_binary_arguments_and_rows() -> Data
         root.path(),
         json!({"url": url, "max_connections": 1, "native_driver": false}),
     );
-    let db = manager.connection(None)?.typed::<MySql>()?;
+    let db = manager.connection(None)?;
     assert!(
         manager
             .connection(None)?

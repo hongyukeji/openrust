@@ -12,7 +12,6 @@ use openrust::{
     numeric::Decimal,
 };
 use serde_json::{Value, json};
-use sqlx::Postgres;
 
 async fn exercise_query_contract(connection: &Connection) -> DatabaseResult<()> {
     assert!(!connection.server_version().await?.is_empty());
@@ -1031,7 +1030,7 @@ async fn postgres_url_preparation_options_select_the_effective_driver() -> Datab
         ("statement_cache_capacity=0&emulate_prepares=true", 0, true),
     ] {
         let db = connection(options)?;
-        assert_eq!(db.typed::<sqlx::Postgres>().is_ok(), sqlx, "{options}");
+        assert_eq!(!db.uses_native_driver(), sqlx, "{options}");
         assert_eq!(db.query(sql).bind(42_i64).scalar::<i64>().await?, Some(42));
         let statements = db
             .query("SELECT statement FROM pg_prepared_statements")
@@ -1991,12 +1990,11 @@ async fn postgres_template_numbering_retains_native_arrays_and_joins_transaction
     assert!(partial.columns().is_err());
     assert_eq!(partial.get("ok"), Some(&1.into()));
     assert!(partial.try_get::<String>("unsupported").is_err());
-    let native = db.typed::<Postgres>()?;
     let tags = vec!["value".to_owned(), "needs ' escaping".to_owned()];
     let array = database::PgTextArray(&tags);
     let id = 5_i64;
     let query: database::Query<'_> = database::query!(
-        native,
+        db,
         "SELECT {array}::text[] AS tags, {id}::bigint + {id} AS repeated"
     );
     let row = query.select_one().await?.unwrap();

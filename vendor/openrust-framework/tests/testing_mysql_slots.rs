@@ -139,7 +139,7 @@ async fn run_slot(root: &Path, url: &str, migrations: &'static [MigrationEntry])
                 .assert_json_exact(1);
             let db = connection(&app);
             assert_eq!(
-                db.typed::<sqlx::MySql>().is_err(),
+                db.uses_native_driver(),
                 std::env::var("DB_MYSQL_NATIVE_DRIVER").as_deref() == Ok("true")
             );
             db.statement("INSERT INTO slot_items (id) VALUES (2)", &[])

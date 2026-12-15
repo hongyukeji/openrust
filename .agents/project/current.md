@@ -1,6 +1,6 @@
 # 当前交接
 
-LR-03：原始事务租约、native_pool、acquire 已撤下，[三库及连接池故障恢复实测](audits/rel-v01-msrv.md)通过。继续迁移 TypedConnection 驱动选择断言及内部依赖。
+LR-03：TypedConnection 和 Connection::typed 已移除，[三库定向回归](audits/rel-v01-msrv.md)连续两次通过。继续清理 SQLx 内部执行与错误类型依赖。
 
 LR-03：连接、事务和 query! 统一使用 Query，[三库、宏与游标实测](audits/rel-v01-msrv.md)。TypedQuery 已内收，继续迁移 TypedConnection 和 SQLx 租约。
 

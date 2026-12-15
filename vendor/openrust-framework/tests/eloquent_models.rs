@@ -1882,7 +1882,7 @@ async fn model_date_casts_use_the_mysql_connection_precision() {
         let mut settings = Json::try_from(ConnectionConfig::new(&url).time_precision(3)).unwrap();
         settings["native_driver"] = native.into();
         let db = connect_with_timezone(settings, "UTC");
-        assert_eq!(db.typed::<sqlx::MySql>().is_err(), native);
+        assert_eq!(db.uses_native_driver(), native);
         db.statement("DROP TABLE IF EXISTS cast_records", &[])
             .await
             .unwrap();

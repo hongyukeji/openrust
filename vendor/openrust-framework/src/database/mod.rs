@@ -190,7 +190,6 @@ pub type DatabaseResult<T> = Result<T, DatabaseError>;
 pub use crate::values;
 pub use facade::{Db, DeferredUnionQuery, UnionQuery, table, union, union_all};
 pub use migrations::{Migrations, SchemaDumps, SchemaFile};
-pub use native::TypedConnection;
 pub use openrust_routing_macros::database_query as query;
 pub use openrust_routing_macros::database_raw as raw;
 pub use openrust_routing_macros::{FromRow, Json, schema, seeder};

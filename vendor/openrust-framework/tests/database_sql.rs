@@ -193,7 +193,7 @@ async fn sqlite_uses_default_file_and_rejects_bad_connections_and_driver_errors(
     );
     let conn = db.connection(None).unwrap();
     assert_eq!(conn.get_name(), "sqlite");
-    assert!(conn.typed::<sqlx::Sqlite>().is_err());
+    assert!(conn.uses_native_driver());
     assert_eq!(
         conn.get_database_name(),
         root.0.join("database/database.sqlite").to_str().unwrap()
@@ -382,12 +382,9 @@ async fn sqlite_native_query_transactions_cursor_and_bindings() {
         }}),
     );
     let connection = databases.connection(None).unwrap();
-    assert!(connection.typed::<sqlx::Sqlite>().is_err());
-    let sqlx_connection = databases
-        .connection(Some("sqlx"))
-        .unwrap()
-        .typed::<sqlx::Sqlite>()
-        .unwrap();
+    assert!(connection.uses_native_driver());
+    let sqlx_connection = databases.connection(Some("sqlx")).unwrap();
+    assert!(!sqlx_connection.uses_native_driver());
     assert_eq!(
         sqlx_connection
             .query("select 42")
@@ -684,7 +681,7 @@ async fn postgres_typed_options_apply_tls_and_startup_settings() {
             } else {
                 Db::connection(Some("compat")).unwrap()
             };
-            assert_eq!(db.typed::<sqlx::Postgres>().is_err(), native);
+            assert_eq!(db.uses_native_driver(), native);
             let sql = "SELECT current_setting('application_name') AS name, current_setting('statement_timeout') AS timeout, current_schema()::text AS schema, ssl, client_dn FROM pg_stat_ssl WHERE pid = pg_backend_pid()";
             let row = db.select_one(sql, &[]).await.unwrap().unwrap();
             assert_eq!(row.get("name"), Some(&"typed connection".into()));
@@ -732,10 +729,7 @@ async fn postgres_typed_options_use_the_configured_unix_socket() {
     app.scope(async {
         for name in ["socket_native", "socket_compat"] {
             let db = Db::connection(Some(name)).unwrap();
-            assert_eq!(
-                db.typed::<sqlx::Postgres>().is_err(),
-                name == "socket_native"
-            );
+            assert_eq!(db.uses_native_driver(), name == "socket_native");
             assert_eq!(
                 db.scalar("SELECT inet_client_addr() IS NULL", &[])
                     .await
@@ -1511,7 +1505,7 @@ async fn mysql_typed_options_reach_queries_and_artisan_over_mutual_tls() {
         ] {
             let db = Db::connection(Some(name)).unwrap();
             assert_eq!(db.get_driver_name(), driver);
-            assert_eq!(db.typed::<sqlx::MySql>().is_err(), native);
+            assert_eq!(db.uses_native_driver(), native);
             assert_eq!(
                 db.scalar("SELECT @@character_set_connection", &[])
                     .await
@@ -1702,7 +1696,7 @@ async fn mysql_typed_tls_preference_falls_back_only_when_tls_is_unavailable() {
     }
     if socket.is_some() {
         let socket = db.connection(Some("socket")).unwrap();
-        assert_eq!(socket.typed::<sqlx::MySql>().is_err(), cfg!(unix));
+        assert_eq!(socket.uses_native_driver(), cfg!(unix));
         assert_mysql_tls(&socket, false).await;
     }
     assert!(
@@ -1731,7 +1725,7 @@ async fn mysql_socket_driver_respects_transport_and_tls() {
             }}}),
         );
         let local = db.connection(Some("local")).unwrap();
-        assert_eq!(local.typed::<sqlx::MySql>().is_err(), expected, "{mode}");
+        assert_eq!(local.uses_native_driver(), expected, "{mode}");
     }
 }
 
@@ -1818,13 +1812,12 @@ async fn native_mysql_queries_and_transactions_use_the_selected_pool() {
         }),
     );
     let connection = databases.connection(None).unwrap();
-    assert!(connection.typed::<sqlx::MySql>().is_err());
+    assert!(connection.uses_native_driver());
     assert!(
-        databases
+        !databases
             .connection(Some("compat"))
             .unwrap()
-            .typed::<sqlx::MySql>()
-            .is_ok()
+            .uses_native_driver()
     );
     let bytes = Value::Bytes(vec![0, 255, 16]);
     let row = connection
@@ -1915,6 +1908,10 @@ async fn native_mysql_queries_and_transactions_use_the_selected_pool() {
             .as_deref(),
         Some("已提交")
     );
+    connection
+        .unprepared("DROP TABLE native_pool_probe")
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -3790,7 +3787,7 @@ async fn mysql_tls_distinguishes_ca_and_server_identity() {
     ));
 
     let matching_identity = connect(&url, true);
-    assert!(matching_identity.typed::<sqlx::MySql>().is_err());
+    assert!(matching_identity.uses_native_driver());
     assert_eq!(
         matching_identity.scalar("SELECT 1", &[]).await.unwrap(),
         1.into()
@@ -3813,7 +3810,7 @@ async fn mysql_tls_distinguishes_ca_and_server_identity() {
         1.into()
     );
     let ca_only = connect(mismatch.as_str(), true);
-    assert!(ca_only.typed::<sqlx::MySql>().is_err());
+    assert!(ca_only.uses_native_driver());
     assert_eq!(ca_only.scalar("SELECT 1", &[]).await.unwrap(), 1.into());
 
     let wrong_ca = std::env::var("TEST_MYSQL_TLS_WRONG_CA")

@@ -103,7 +103,7 @@ fn connection(app: &Application) -> Connection {
         .unwrap()
         .connection(None)
         .unwrap();
-    assert_eq!(connection.typed::<sqlx::Sqlite>().is_err(), native_driver());
+    assert_eq!(connection.uses_native_driver(), native_driver());
     connection
 }
 

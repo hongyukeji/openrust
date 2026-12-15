@@ -1,5 +1,9 @@
 # REL-V01 最低工具链
 
+Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0`，定向运行 10 个测试目标，默认栈连续两轮各 22 项通过（target/tmp/rel-p0-typed-8.log、rel-p0-typed-9.log）。SQLite、MySQL 8.4、PostgreSQL 18 覆盖查询、宏、游标、模型和测试库复用。修正 PostgreSQL 失效计划用例的默认栈溢出和 MySQL 探针表残留；16 MiB 栈仅用于诊断。三语内容检查通过，未重跑独立 mTLS 和 Unix 套接字场景。
+
+LR-03 迁移影响（05db1836d）：对齐 e67594d1 crates/database/src/db/connection.rs 的单一 Connection 接口，删除 TypedConnection、Connection::typed 和 SQLx 池类型转换。调用方直接用 Connection；在双驱动过渡期通过与 Query 分派共用的 uses_native_driver() 核对实际池选择。
+
 Windows x64，守卫 rel-p0-1990，`cargo +1.99.0 test -p openrust-framework --locked --config profile.dev.debug=0`，定向 database_pool_health、database_sql、database_query_template、database_seeding、database_testing，10 通过（target/tmp/rel-p0-acq-2.log）。SQLite、PostgreSQL 18、MySQL 8.4 覆盖关停、事务隔离、网络池饱和、拒绝连接、空闲连接故障恢复和端点切换。TEST_DATABASE_ENDPOINT_URL 从 PostgreSQL 切为 MySQL 后复测 server_endpoint_candidates，1 通过（rel-p0-acq-3.log）。三语内容检查通过。
 
 LR-03 迁移影响（33507d4c5）：按 e67594d1 crates/database/src/db/connection.rs 的 query、begin、close、disconnect 契约移除 TypedConnection::acquire。占用会话使用托管事务，独立读取用 Connection::outside_transaction；池饱和、关闭、拒绝连接与故障恢复均通过公开入口复验。

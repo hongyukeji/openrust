@@ -156,80 +156,83 @@ async fn postgres_test_transaction_recovers_from_stale_statement_plans() {
     let separator = if url.contains('?') { '&' } else { '?' };
     for native in [false, true] {
         let url = format!("{url}{separator}native_driver={native}");
-        exercise_postgres_test_transaction(&url, native).await;
+        Box::pin(exercise_postgres_test_transaction(&url, native)).await;
     }
 }
 
 async fn exercise_postgres_test_transaction(url: &str, native: bool) {
     let root = tempfile::tempdir().unwrap();
-    let database = __with_application(
+    let database = Box::pin(__with_application(
         fixture(root.path(), url, MIGRATIONS).create().unwrap(),
         "postgres_stale_statement",
         async move |app| {
-            let assert_stale = |error: DatabaseError| match error {
-                DatabaseError::Driver {
-                    source: sqlx::Error::Database(error),
-                    ..
-                } if !native => {
-                    assert_eq!(error.code().as_deref(), Some("0A000"), "{error}");
-                }
-                DatabaseError::Postgres { source, .. } if native => {
-                    assert_eq!(
-                        source.code().map(|code| code.code()),
-                        Some("0A000"),
-                        "{source}"
-                    );
-                }
-                error => panic!("预期收到 PostgreSQL 失效计划错误，实际为 {error:?}"),
-            };
+            Box::pin(async move {
+                let assert_stale = |error: DatabaseError| match error.original() {
+                    DatabaseError::Driver {
+                        source: sqlx::Error::Database(error),
+                        ..
+                    } if !native => {
+                        assert_eq!(error.code().as_deref(), Some("0A000"), "{error}");
+                    }
+                    DatabaseError::Postgres { source, .. } if native => {
+                        assert_eq!(
+                            source.code().map(|code| code.code()),
+                            Some("0A000"),
+                            "{source}"
+                        );
+                    }
+                    error => panic!("预期收到 PostgreSQL 失效计划错误，实际为 {error:?}"),
+                };
 
-            let db = connection(&app);
-            assert_eq!(db.typed::<sqlx::Postgres>().is_err(), native);
-            const TYPED: &str = "SELECT * FROM slot_items";
-            const ORDINARY: &str = "SELECT * FROM slot_items ORDER BY id";
-            assert_eq!(db.query(TYPED).select().await.unwrap().len(), 1);
-            db.query("ALTER TABLE slot_items ADD COLUMN display_name TEXT DEFAULT 'seed'")
-                .statement()
+                let db = connection(&app);
+                assert_eq!(db.uses_native_driver(), native);
+                const TYPED: &str = "SELECT * FROM slot_items";
+                const ORDINARY: &str = "SELECT * FROM slot_items ORDER BY id";
+                assert_eq!(db.query(TYPED).select().await.unwrap().len(), 1);
+                db.query("ALTER TABLE slot_items ADD COLUMN display_name TEXT DEFAULT 'seed'")
+                    .statement()
+                    .await
+                    .unwrap();
+                assert_stale(db.query(TYPED).select().await.unwrap_err());
+                let rows = db.query(TYPED).select().await.unwrap();
+                assert_eq!(rows[0].try_get::<String>("display_name").unwrap(), "seed");
+
+                assert_eq!(db.select(ORDINARY, &[]).await.unwrap().len(), 1);
+                db.statement(
+                    "ALTER TABLE slot_items ADD COLUMN rank INTEGER DEFAULT 4",
+                    &[],
+                )
                 .await
                 .unwrap();
-            assert_stale(db.query(TYPED).select().await.unwrap_err());
-            let rows = db.query(TYPED).select().await.unwrap();
-            assert_eq!(rows[0].try_get::<String>("display_name").unwrap(), "seed");
+                let mut cursor = db.cursor(ORDINARY, &[]);
+                assert_stale(cursor.try_next().await.unwrap_err());
+                drop(cursor);
+                let rows = db.select(ORDINARY, &[]).await.unwrap();
+                assert_eq!(rows[0].try_get::<i32>("rank").unwrap(), 4);
 
-            assert_eq!(db.select(ORDINARY, &[]).await.unwrap().len(), 1);
-            db.statement(
-                "ALTER TABLE slot_items ADD COLUMN rank INTEGER DEFAULT 4",
-                &[],
-            )
+                assert_eq!(db.query(TYPED).select().await.unwrap().len(), 1);
+                db.query("ALTER TABLE slot_items ADD COLUMN active BOOLEAN DEFAULT TRUE")
+                    .statement()
+                    .await
+                    .unwrap();
+                let mut cursor = db.query(TYPED).cursor();
+                assert_stale(cursor.try_next().await.unwrap_err());
+                drop(cursor);
+                let mut cursor = db.query(TYPED).cursor();
+                let row = cursor.try_next().await.unwrap().unwrap();
+                assert!(row.try_get::<bool>("active").unwrap());
+                assert!(cursor.try_next().await.unwrap().is_none());
+                drop(cursor);
+
+                assert!(db.query("SELECT 1 / 0").select().await.is_err());
+                MakesHttpRequests::get(&app, "/items")
+                    .await
+                    .assert_json_exact(1);
+                db.get_database_name().to_owned()
+            })
             .await
-            .unwrap();
-            let mut cursor = db.cursor(ORDINARY, &[]);
-            assert_stale(cursor.try_next().await.unwrap_err());
-            drop(cursor);
-            let rows = db.select(ORDINARY, &[]).await.unwrap();
-            assert_eq!(rows[0].try_get::<i32>("rank").unwrap(), 4);
-
-            assert_eq!(db.query(TYPED).select().await.unwrap().len(), 1);
-            db.query("ALTER TABLE slot_items ADD COLUMN active BOOLEAN DEFAULT TRUE")
-                .statement()
-                .await
-                .unwrap();
-            let mut cursor = db.query(TYPED).cursor();
-            assert_stale(cursor.try_next().await.unwrap_err());
-            drop(cursor);
-            let mut cursor = db.query(TYPED).cursor();
-            let row = cursor.try_next().await.unwrap().unwrap();
-            assert!(row.try_get::<bool>("active").unwrap());
-            assert!(cursor.try_next().await.unwrap().is_none());
-            drop(cursor);
-
-            assert!(db.query("SELECT 1 / 0").select().await.is_err());
-            MakesHttpRequests::get(&app, "/items")
-                .await
-                .assert_json_exact(1);
-            db.get_database_name().to_owned()
         },
-    )
+    ))
     .await;
     cleanup(url, &database).await;
 }

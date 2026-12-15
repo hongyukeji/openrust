@@ -917,8 +917,6 @@ async fn verify_postgres_cursor_scope(connection: Connection) -> DatabaseResult<
 
 #[tokio::test]
 async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResult<()> {
-    use sqlx::Sqlite;
-
     if std::env::var_os("TEST_POSTGRES_URL").is_none() {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return Ok(());
@@ -940,7 +938,8 @@ async fn postgres_native_sqlx_access_preserves_the_transaction() -> DatabaseResu
     app.scope(async {
         let connection = Db::default_connection()?;
         let named = Db::connection(Some("primary"))?;
-        assert!(Db::connection(Some("primary"))?.typed::<Sqlite>().is_err());
+        assert_eq!(named.driver(), openrust::db::Driver::Postgres);
+        assert!(!named.uses_native_driver());
         assert!(!connection.server_version().await?.is_empty());
 
         connection
@@ -1018,17 +1017,14 @@ pub async fn write_native_tags(tags: Vec<String>) -> openrust::Result<()> {
 
 #[tokio::test]
 async fn sqlite_native_access_rejects_active_cursors_and_closed_pools() -> DatabaseResult<()> {
-    use sqlx::{self, Sqlite};
-
     let config = Repository::new(BTreeMap::from([(
         "database".into(),
         json!({"default":"notes","connections":{"notes":{
             "driver":"sqlite", "database":":memory:", "max_connections":1, "native_driver":false
         }}}),
     )]));
-    let connection = DatabaseManager::new(Arc::new(config), ".")
-        .connection(None)?
-        .typed::<Sqlite>()?;
+    let connection = DatabaseManager::new(Arc::new(config), ".").connection(None)?;
+    assert!(!connection.uses_native_driver());
     let mut transaction = connection.begin_transaction().await?;
     transaction
         .scope_boxed(|transaction| {

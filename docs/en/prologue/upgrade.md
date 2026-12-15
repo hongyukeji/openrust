@@ -66,7 +66,7 @@ Replace `transaction.typed_query::<DB>(sql)` with `transaction.query(sql)`. Bind
 
 Replace `Transaction::native` and `NativeConnection` with `Transaction::query`. Managed statements participate in query logging and transaction rollback.
 
-Replace `TypedQuery<DB>` with `Query` and remove `TypedQueryBackend` bounds. `TypedConnection` now uses the same query API as `Connection`.
+Replace `TypedConnection<DB>` with `Connection` and remove `.typed::<DB>()`. Use `Query` instead of `TypedQuery<DB>` and remove `TypedQueryBackend` bounds.
 
 `Query::select` and `select_one` now return `Vec<Row>` and `Option<Row>`. Replace `row.get::<T, _>(name)` with `row.try_get::<T>(name)?`.
 

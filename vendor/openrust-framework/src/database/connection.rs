@@ -1507,21 +1507,18 @@ macro_rules! observed_query {
 }
 
 impl Connection {
-    pub(super) fn uses_native_positional(&self) -> bool {
+    /// 当前连接是否通过原生 SQLite、MySQL 或 PostgreSQL 连接池执行查询。
+    pub fn uses_native_driver(&self) -> bool {
         self.pools.generation().is_ok_and(|pools| {
             std::iter::once(&pools.writer)
                 .chain(&pools.reader)
                 .flat_map(super::connection_pools::PoolGroup::pools)
-                .any(|pool| matches!(pool, Pool::NativeSqlite(_) | Pool::NativeMysql(_)))
-        })
-    }
-
-    pub(super) fn uses_native_postgres(&self) -> bool {
-        self.pools.generation().is_ok_and(|pools| {
-            std::iter::once(&pools.writer)
-                .chain(&pools.reader)
-                .flat_map(super::connection_pools::PoolGroup::pools)
-                .any(|pool| matches!(pool, Pool::NativePostgres(_)))
+                .any(|pool| {
+                    matches!(
+                        pool,
+                        Pool::NativeSqlite(_) | Pool::NativeMysql(_) | Pool::NativePostgres(_)
+                    )
+                })
         })
     }
 

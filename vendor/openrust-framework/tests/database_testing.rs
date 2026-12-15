@@ -553,8 +553,8 @@ async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
     let first_db = first.database().await?;
     let second_db = second.database().await?;
     let native_driver = std::env::var("DB_MYSQL_NATIVE_DRIVER").as_deref() != Ok("false");
-    assert_eq!(first_db.typed::<sqlx::MySql>().is_err(), native_driver);
-    assert_eq!(second_db.typed::<sqlx::MySql>().is_err(), native_driver);
+    assert_eq!(first_db.uses_native_driver(), native_driver);
+    assert_eq!(second_db.uses_native_driver(), native_driver);
     let first_name = first_db.get_database_name().to_owned();
     let second_name = second_db.get_database_name().to_owned();
     assert_ne!(first_name, second_name);
