@@ -1,5 +1,7 @@
 # Reverb
 
+Reverb writes up to 64 ready frames in order without waiting to fill a batch. Each batch has a 10-second write timeout.
+
 `reverb:start --debug` reports connections, subscriptions, unsubscriptions and message metadata. If the 1,024-entry diagnostic queue fills, new log entries are skipped without delaying delivery.
 
 Configure at least one application. Each ID and Key must be unique across applications. IDs, Keys and Secrets cannot be blank. Startup errors identify the configuration problem without printing credentials.

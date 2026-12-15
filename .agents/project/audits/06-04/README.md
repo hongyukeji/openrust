@@ -1,5 +1,7 @@
 # 06-04 Worker、失败任务与队列中间件
 
+LR-05：对照 7837d40d8 reverb/connection.rs，出站每批至多 64 帧并共享 10 秒超时。已补签名发布顺序用例，未运行；并发写入调度仍待核对。前批 bbdb5f06d 已推送 master。
+
 LR-05：对照 7837d40d8 reverb/mod.rs 的 Log，诊断队列容量 1024，满时跳过格式化；WebSocket 与 REST 不再直接写标准错误。新增关闭、满队列及接收端退出用例，未运行。前批 66d6602ec 已推送 master。
 
 LR-05：对照 7837d40d8 reverb/commands.rs，拆分无应用和缺凭据诊断，补充重复 ID、Key 及空白凭据拒绝用例。未运行。前批 0f7b465c9 已推送 master。

@@ -12,7 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use futures_util::{StreamExt as _, stream};
+use futures_util::{SinkExt as _, StreamExt as _, stream};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::{
@@ -28,7 +28,8 @@ use super::{
     signatures,
 };
 
-const SEND_TIMEOUT: Duration = Duration::from_secs(5);
+const SEND_TIMEOUT: Duration = Duration::from_secs(10);
+const WRITE_BATCH: usize = 64;
 
 /// Runtime policy and credentials for one Reverb application.
 pub struct Application {
@@ -491,17 +492,23 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
         let mut deadline = Instant::now() + app.configuration.ping_interval;
         let mut waiting = false;
         let mut control_frames = false;
+        let check = time::sleep_until(deadline);
+        tokio::pin!(check);
         loop {
             let outgoing = tokio::select! {
-                biased;
                 () = disconnected.cancelled() => break,
-                () = time::sleep_until(deadline) => {
+                () = &mut check => {
+                    if Instant::now() < deadline {
+                        check.as_mut().reset(deadline);
+                        continue;
+                    }
                     if waiting {
                         send_frame(&mut websocket, error(4201, "Pong reply not received in time")).await;
                         break;
                     }
                     waiting = true;
                     deadline = Instant::now() + app.configuration.ping_interval;
+                    check.as_mut().reset(deadline);
                     if control_frames {
                         let ping = websocket.send(Message::Ping(Default::default()));
                         if !matches!(time::timeout(SEND_TIMEOUT, ping).await, Ok(Ok(()))) {
@@ -543,17 +550,14 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
                 }
                 outgoing = receive.recv() => {
                     let Some(outgoing) = outgoing else { break };
-                    Some(outgoing)
+                    if !send_batch(&mut websocket, outgoing, &mut receive, &state.debug, &socket).await {
+                        break;
+                    }
+                    continue;
                 }
             };
             if let Some(frame) = outgoing {
-                state.debug.record(|| {
-                    let channel = frame.channel.as_deref().map(debug_channel);
-                    format!(
-                        "sending socket={socket} event={:?} channel={:?}",
-                        frame.event, channel
-                    )
-                });
+                log_frame(&state.debug, &socket, &frame);
                 if !send_frame(&mut websocket, frame).await {
                     break;
                 }
@@ -583,6 +587,37 @@ fn handshake(app: &App, socket: &str) -> Frame {
         }).to_string(),
         None,
     )
+}
+
+fn log_frame(debug: &ActivityLog, socket: &str, frame: &Frame) {
+    debug.record(|| {
+        let channel = frame.channel.as_deref().map(debug_channel);
+        format!("sending socket={socket} event={:?} channel={channel:?}", frame.event)
+    });
+}
+
+async fn send_batch(
+    websocket: &mut WebSocket,
+    first: Frame,
+    receive: &mut mpsc::Receiver<Frame>,
+    debug: &ActivityLog,
+    socket: &str,
+) -> bool {
+    // 仅合并当前已就绪的帧；整批共享写入超时，不等待凑满。
+    let write = async {
+        let queued = std::iter::from_fn(|| receive.try_recv().ok());
+        for frame in std::iter::once(first).chain(queued).take(WRITE_BATCH) {
+            log_frame(debug, socket, &frame);
+            let Ok(text) = serde_json::to_string(&frame) else {
+                return false;
+            };
+            if websocket.feed(Message::Text(text.into())).await.is_err() {
+                return false;
+            }
+        }
+        websocket.flush().await.is_ok()
+    };
+    time::timeout(SEND_TIMEOUT, write).await.unwrap_or(false)
 }
 
 async fn send_frame(websocket: &mut WebSocket, frame: Frame) -> bool {

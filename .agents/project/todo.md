@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-05：运行 websocket_preserves_order_across_signed_batches，实测连续入站、慢连接超时和心跳刷新。
+
 - [ ] LR-05：运行 debug_log_skips_formatting_when_unavailable，验证慢终端下 WebSocket、REST 投递与用户频道脱敏。
 
 - [ ] LR-05：运行 invalid_apps_report_the_problem_without_credentials，验证独立及托管模式启动配置错误。

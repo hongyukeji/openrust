@@ -953,6 +953,29 @@ async fn verify_framework_broadcast(driver: &'static str) {
 }
 
 #[tokio::test]
+async fn websocket_preserves_order_across_signed_batches() {
+    let run = Running::start(vec![application("test", "test-key")]).await;
+    let mut socket = run.socket("test-key", ORIGIN).await;
+    let id = hello(&mut socket).await;
+    subscribe(&mut socket, &id, "private-orders", None).await;
+    for start in [0, 10] {
+        let batch = (start..start + 10)
+            .map(|sequence| json!({
+                "name": "ordered",
+                "channel": "private-orders",
+                "data": json!({"sequence": sequence}).to_string()
+            }))
+            .collect::<Vec<_>>();
+        assert!(run.batch(json!({"batch": batch})).await.status().is_success());
+    }
+    for sequence in 0..20 {
+        assert_eq!(expected(&mut socket, "ordered").await, json!({"sequence": sequence}));
+    }
+    drop(socket);
+    run.stop().await;
+}
+
+#[tokio::test]
 async fn signed_rest_metrics_batch_and_cache_channels_follow_reverb() {
     let run = Running::start(vec![
         application("test", "test-key"),
