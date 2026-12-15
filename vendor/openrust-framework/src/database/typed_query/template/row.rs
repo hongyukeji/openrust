@@ -7,7 +7,6 @@ use sqlx::{
     Column as _, Row as SqlxRow, TypeInfo as _, ValueRef as _,
     mysql::MySqlRow,
     postgres::{PgRow, PgTypeKind, PgValueFormat},
-    sqlite::SqliteRow,
 };
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 use ulid::Ulid;
@@ -25,7 +24,6 @@ pub(in crate::database) enum DriverRow {
     NativePostgres(tokio_postgres::Row),
     MySql(MySqlRow),
     NativeMysql(mysql_async::Row),
-    Sqlite(SqliteRow),
 }
 
 macro_rules! driver_rows {
@@ -42,7 +40,6 @@ driver_rows!(
     Postgres(PgRow),
     MySql(MySqlRow),
     NativeMysql(mysql_async::Row),
-    Sqlite(SqliteRow)
 );
 
 /// 结果行的列名或从零开始的列序号。
@@ -76,7 +73,6 @@ macro_rules! dispatch_row {
             DriverRow::Postgres($row) => $operation,
             DriverRow::NativePostgres($row) => $operation,
             DriverRow::MySql($row) => $operation,
-            DriverRow::Sqlite($row) => $operation,
             DriverRow::NativeMysql(_) => unreachable!("原生 MySQL 由调用方读取"),
         }
     };
@@ -94,7 +90,6 @@ impl DriverRow {
                 crate::database::mysql_native::cursor_kind(&row.columns_ref()[index]),
                 Some(CursorValueKind::Decimal)
             ),
-            Self::Sqlite(_) => false,
         }
     }
 
@@ -134,7 +129,6 @@ impl DriverRow {
             }
             Self::MySql(row) => read_column(row, index, Value::Null, value::mysql_value),
             Self::NativeMysql(row) => crate::database::mysql_native::decode(row, index, false),
-            Self::Sqlite(row) => read_column(row, index, Value::Null, value::sqlite_value),
         }
     }
 
@@ -191,7 +185,6 @@ impl DriverRow {
                     _ => value::mysql_value(row, index, kind),
                 })
             }
-            Self::Sqlite(_) => self.read(index),
         }
     }
 
@@ -277,9 +270,6 @@ impl DriverRow {
                     crate::database::mysql_native::cursor_kind(column),
                 ))
             }
-            Self::Sqlite(row) => read_cursor_column(row, name, position, |row, index, kind| {
-                value::sqlite_value(row, index, kind).map(|value| (value, None))
-            }),
         }
     }
 }

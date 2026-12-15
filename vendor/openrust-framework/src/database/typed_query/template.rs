@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 
 use crate::database::{AssertSqlSafe, SqlSafeStr, SqlStr};
 use futures_util::TryStreamExt as _;
-use sqlx::{Database, MySql, Postgres, Sqlite};
+use sqlx::{MySql, Postgres};
 
 use crate::database::{
     Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseResult, Db, Row, Transaction,
@@ -11,7 +11,7 @@ use crate::database::{
     events::{QueryExecution, TypedQueryBinding},
 };
 
-use super::{Source, TypedQuery};
+use super::{NativePositional, QueryStorage, Source, TypedQuery};
 
 mod json;
 mod parameter;
@@ -29,11 +29,11 @@ pub(in crate::database) use row::DriverRow;
 pub use row::{ColumnIndex, FromRow, Json, QueryDecode};
 
 const UNSUPPORTED_DRIVER: DatabaseError =
-    DatabaseError::UnsupportedOperation("SQL 模板需要 SQLx 驱动");
+    DatabaseError::UnsupportedOperation("当前驱动不支持 SQL 模板");
 
-impl<DB: Database> TypedQuery<'_, DB> {
+impl<DB: QueryStorage> TypedQuery<'_, DB> {
     fn append_placeholder(&self, sql: &mut String) {
-        if DB::NAME == Postgres::NAME {
+        if DB::DRIVER == Postgres::DRIVER {
             write!(sql, "${}", self.bindings.len() + 1).expect("写入字符串不会失败");
         } else {
             sql.push('?');
@@ -101,8 +101,7 @@ enum QueryState<'a> {
     Postgres(TypedQuery<'a, Postgres>),
     NativePostgres(TypedQuery<'a, Postgres>),
     MySql(TypedQuery<'a, MySql>),
-    Sqlite(TypedQuery<'a, Sqlite>),
-    NativePositional(TypedQuery<'a, Sqlite>),
+    NativePositional(TypedQuery<'a, NativePositional>),
     Failed(DatabaseError),
 }
 
@@ -118,19 +117,24 @@ impl<'a> From<TypedQuery<'a, MySql>> for Query<'a> {
     }
 }
 
-impl<'a> From<TypedQuery<'a, Sqlite>> for Query<'a> {
-    fn from(query: TypedQuery<'a, Sqlite>) -> Self {
-        Self(QueryState::Sqlite(query))
-    }
-}
-
 macro_rules! dispatch {
     ($source:expr, $query:ident => $run:expr, $error:ident => $failure:expr) => {
         match $source {
             QueryState::Postgres($query) | QueryState::NativePostgres($query) => $run,
             QueryState::MySql($query) => $run,
-            QueryState::Sqlite($query) | QueryState::NativePositional($query) => $run,
+            QueryState::NativePositional($query) => $run,
             QueryState::Failed($error) => $failure,
+        }
+    };
+}
+
+macro_rules! dispatch_sqlx {
+    ($source:expr, $query:ident => $run:expr, $error:ident => $failure:expr) => {
+        match $source {
+            QueryState::Postgres($query) => $run,
+            QueryState::MySql($query) => $run,
+            QueryState::Failed($error) => $failure,
+            _ => unreachable!("原生查询已在入口分派"),
         }
     };
 }
@@ -150,12 +154,11 @@ impl<'a> Query<'a> {
             }
             "pgsql" => TypedQuery::<Postgres>::new(source, sql).into(),
             "sqlite" | "mysql" | "mariadb" if source.connection().uses_native_driver() => {
-                let mut query = TypedQuery::<Sqlite>::new(source, sql);
+                let mut query = TypedQuery::<NativePositional>::new(source, sql);
                 query.positional = Some(Vec::new());
                 Self(QueryState::NativePositional(query))
             }
             "mysql" | "mariadb" => TypedQuery::<MySql>::new(source, sql).into(),
-            "sqlite" => TypedQuery::<Sqlite>::new(source, sql).into(),
             _ => Self::failed(UNSUPPORTED_DRIVER.at_query(std::panic::Location::caller())),
         }
     }
@@ -331,7 +334,7 @@ impl<'a> Query<'a> {
                 query.__finish_template(sql, empty),
             )),
             state => {
-                dispatch!(state, query => query.__finish_template(sql, empty).into(), error => Self::failed(error))
+                dispatch_sqlx!(state, query => query.__finish_template(sql, empty).into(), error => Self::failed(error))
             }
         }
     }
@@ -345,7 +348,7 @@ impl<'a> Query<'a> {
                 Self(QueryState::NativePostgres(query.use_write_connection()))
             }
             state => {
-                dispatch!(state, query => query.use_write_connection().into(), error => Self::failed(error))
+                dispatch_sqlx!(state, query => query.use_write_connection().into(), error => Self::failed(error))
             }
         }
     }
@@ -359,7 +362,7 @@ impl<'a> Query<'a> {
                 Self(QueryState::NativePostgres(query.retry_on_lost_connection()))
             }
             state => {
-                dispatch!(state, query => query.retry_on_lost_connection().into(), error => Self::failed(error))
+                dispatch_sqlx!(state, query => query.retry_on_lost_connection().into(), error => Self::failed(error))
             }
         }
     }
@@ -369,7 +372,7 @@ impl<'a> Query<'a> {
             QueryState::NativePositional(query) => query.select_native_positional(false).await,
             QueryState::NativePostgres(query) => query.select_native_postgres(false).await,
             state => {
-                dispatch!(state, query => query.select().await, error => Err(error))
+                dispatch_sqlx!(state, query => query.select().await, error => Err(error))
             }
         }
     }
@@ -378,7 +381,9 @@ impl<'a> Query<'a> {
         match self.0 {
             QueryState::NativePositional(query) => query.column_names_native_positional().await,
             QueryState::NativePostgres(query) => query.column_names_native_postgres().await,
-            state => dispatch!(state, query => query.column_names().await, error => Err(error)),
+            state => {
+                dispatch_sqlx!(state, query => query.column_names().await, error => Err(error))
+            }
         }
     }
 
@@ -387,7 +392,7 @@ impl<'a> Query<'a> {
             QueryState::NativePositional(query) => query.select_one_native_positional().await,
             QueryState::NativePostgres(query) => query.select_one_native_postgres().await,
             state => {
-                dispatch!(state, query => query.select_one().await, error => Err(error))
+                dispatch_sqlx!(state, query => query.select_one().await, error => Err(error))
             }
         }
     }
@@ -401,7 +406,7 @@ impl<'a> Query<'a> {
             QueryState::NativePositional(query) => query.execute_native_positional(false).await,
             QueryState::NativePostgres(query) => query.execute_native_postgres(false).await,
             state => {
-                dispatch!(state, query => query.statement().await, error => Err(error))
+                dispatch_sqlx!(state, query => query.statement().await, error => Err(error))
             }
         }
     }
@@ -411,7 +416,7 @@ impl<'a> Query<'a> {
             QueryState::NativePositional(query) => query.execute_native_positional(true).await,
             QueryState::NativePostgres(query) => query.execute_native_postgres(true).await,
             state => {
-                dispatch!(state, query => query.unprepared().await, error => Err(error))
+                dispatch_sqlx!(state, query => query.unprepared().await, error => Err(error))
             }
         }
     }
@@ -421,7 +426,7 @@ impl<'a> Query<'a> {
             QueryState::NativePositional(query) => query.execute_native_positional(false).await,
             QueryState::NativePostgres(query) => query.execute_native_postgres(false).await,
             state => {
-                dispatch!(state, query => query.insert().await, error => Err(error))
+                dispatch_sqlx!(state, query => query.insert().await, error => Err(error))
             }
         }
     }
@@ -453,7 +458,7 @@ impl<'a> Query<'a> {
             QueryState::NativePostgres(query) => {
                 Ok(query.execute_native_postgres(false).await?.rows_affected())
             }
-            state => dispatch!(state, query => query.update().await, error => Err(error)),
+            state => dispatch_sqlx!(state, query => query.update().await, error => Err(error)),
         }
     }
 
@@ -466,7 +471,7 @@ impl<'a> Query<'a> {
             QueryState::NativePostgres(query) => {
                 Ok(query.execute_native_postgres(false).await?.rows_affected())
             }
-            state => dispatch!(state, query => query.delete().await, error => Err(error)),
+            state => dispatch_sqlx!(state, query => query.delete().await, error => Err(error)),
         }
     }
 
@@ -481,7 +486,7 @@ impl<'a> Query<'a> {
                 rows,
             }]);
         }
-        dispatch!(self.0, query => query.result_sets().await, error => Err(error))
+        dispatch_sqlx!(self.0, query => query.result_sets().await, error => Err(error))
     }
 
     pub fn cursor(self) -> DatabaseCursor<'a, Row> {
@@ -489,7 +494,7 @@ impl<'a> Query<'a> {
             QueryState::NativePositional(query) => query.cursor_native_positional(),
             QueryState::NativePostgres(query) => query.cursor_native_postgres(),
             state => {
-                dispatch!(state, query => query.cursor(), error => Box::pin(futures_util::stream::once(async { Err(error) })))
+                dispatch_sqlx!(state, query => query.cursor(), error => Box::pin(futures_util::stream::once(async { Err(error) })))
             }
         }
     }
@@ -538,7 +543,7 @@ macro_rules! rows {
                     match self.0 {
                         QueryState::NativePositional(query) => Ok(query.select_native_positional(true).await?.into_iter().next()),
                         QueryState::NativePostgres(query) => Ok(query.select_native_postgres(true).await?.into_iter().next()),
-                        state => dispatch!(state, query => query.$first().await, error => Err(error)),
+                        state => dispatch_sqlx!(state, query => query.$first().await, error => Err(error)),
                     }
                 }
 
@@ -546,7 +551,7 @@ macro_rules! rows {
                     match self.0 {
                         QueryState::NativePositional(query) => query.select_native_positional(true).await,
                         QueryState::NativePostgres(query) => query.select_native_postgres(true).await,
-                        state => dispatch!(state, query => query.$all().await, error => Err(error)),
+                        state => dispatch_sqlx!(state, query => query.$all().await, error => Err(error)),
                     }
                 }
 
@@ -626,7 +631,7 @@ impl NativeParameters {
     }
 }
 
-impl<'a, DB: Database> TypedQuery<'a, DB> {
+impl<'a, DB: QueryStorage> TypedQuery<'a, DB> {
     fn into_native_parts(
         self,
         read: bool,
@@ -662,7 +667,7 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
     }
 }
 
-impl<'a> TypedQuery<'a, Sqlite> {
+impl<'a> TypedQuery<'a, NativePositional> {
     async fn select_native_positional(self, returning: bool) -> DatabaseResult<Vec<Row>> {
         let (source, sql, parameters, force_writer) = self.into_native_parts(!returning)?;
         let bindings = parameters.positional_bindings();
@@ -987,15 +992,6 @@ impl From<sqlx::mysql::MySqlQueryResult> for QueryResult {
         Self {
             rows_affected: result.rows_affected(),
             last_insert_id: (id != 0).then_some(LastInsertId::Unsigned(id)),
-        }
-    }
-}
-
-impl From<sqlx::sqlite::SqliteQueryResult> for QueryResult {
-    fn from(result: sqlx::sqlite::SqliteQueryResult) -> Self {
-        Self {
-            rows_affected: result.rows_affected(),
-            last_insert_id: Some(LastInsertId::Signed(result.last_insert_rowid())),
         }
     }
 }

@@ -123,8 +123,7 @@ impl ServerError {
                 my.message(),
             ));
         }
-        e.try_downcast_ref::<sqlx::sqlite::SqliteError>()?;
-        Some(Self::sqlite(e.code()?.parse().ok()?, e.message().into()))
+        None
     }
 }
 

@@ -926,10 +926,14 @@ async fn compiled_select_captures_the_application_connection_and_keeps_read_writ
     )
     .connection(None)?;
     assert!(matches!(
-        sql_server.table("raw_route").into_query().select().await,
-        Err(DatabaseError::UnsupportedOperation(
-            "SQL 模板需要 SQLx 驱动"
-        ))
+        sql_server
+            .table("raw_route")
+            .into_query()
+            .select()
+            .await
+            .unwrap_err()
+            .original(),
+        DatabaseError::UnsupportedOperation("当前驱动不支持 SQL 模板")
     ));
     Ok(())
 }

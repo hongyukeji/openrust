@@ -7,7 +7,6 @@ use sqlx::{
     Column as _, Row as _, TypeInfo as _, ValueRef as _,
     mysql::MySqlRow,
     postgres::{PgRow, PgTypeKind, PgValueFormat, PgValueRef},
-    sqlite::SqliteRow,
 };
 
 use super::{
@@ -348,14 +347,13 @@ impl Row {
 
     pub(super) fn from_driver(driver: impl Into<DriverRow>) -> Self {
         let driver = driver.into();
-        let sqlite = matches!(&driver, DriverRow::Sqlite(_));
         Self(
             RowStorage::Driver(Arc::new(LazyRow {
                 driver,
                 columns: OnceLock::new(),
                 values: OnceLock::new(),
             })),
-            sqlite,
+            false,
         )
     }
 
@@ -547,7 +545,7 @@ impl LazyRow {
 }
 
 macro_rules! decode_row {
-    ($function:ident, $row:ty, $decode:expr, $kind:expr, $sqlite:literal) => {
+    ($function:ident, $row:ty, $decode:expr, $kind:expr) => {
         pub(super) fn $function(row: $row) -> DatabaseResult<Row> {
             let mut values = Vec::with_capacity(row.len());
             let mut cursor_kinds = Vec::new();
@@ -572,21 +570,14 @@ macro_rules! decode_row {
                     values,
                     (!cursor_kinds.is_empty()).then(|| cursor_kinds.into_boxed_slice()),
                 ),
-                $sqlite,
+                false,
             ))
         }
     };
 }
 
-decode_row!(sqlite, SqliteRow, sqlite_value, |_: &str| None, true);
-decode_row!(mysql, MySqlRow, mysql_value, CursorValueKind::mysql, false);
-decode_row!(
-    postgres,
-    PgRow,
-    postgres_value,
-    CursorValueKind::postgres,
-    false
-);
+decode_row!(mysql, MySqlRow, mysql_value, CursorValueKind::mysql);
+decode_row!(postgres, PgRow, postgres_value, CursorValueKind::postgres);
 
 pub(super) fn postgres_text(
     oid: Option<u32>,
@@ -770,23 +761,6 @@ pub(super) fn postgres_vector_binary(raw: &[u8]) -> Result<String, sqlx::error::
         .map(|bytes| f32::from_be_bytes(*bytes))
         .collect::<Vec<_>>();
     Ok(serde_json::to_string(&values)?)
-}
-
-pub(super) fn sqlite_value(row: &SqliteRow, index: usize, kind: &str) -> DatabaseResult<Value> {
-    let value = match kind {
-        "INTEGER" => row.try_get_unchecked::<i64, _>(index).map(Value::Integer),
-        "BOOLEAN" => row.try_get_unchecked::<bool, _>(index).map(Value::Bool),
-        "REAL" => row.try_get_unchecked::<f64, _>(index).map(Value::Real),
-        "TEXT" => row.try_get_unchecked::<Vec<u8>, _>(index).map(|bytes| {
-            String::from_utf8(bytes)
-                .map(Value::Text)
-                .unwrap_or_else(|error| Value::Bytes(error.into_bytes()))
-        }),
-        "DATE" | "TIME" | "DATETIME" => row.try_get_unchecked::<String, _>(index).map(Value::Text),
-        "BLOB" => row.try_get_unchecked::<Vec<u8>, _>(index).map(Value::Bytes),
-        _ => return Err(DatabaseError::UnsupportedColumnType(kind.to_owned())),
-    };
-    value.map_err(DatabaseError::driver("decode"))
 }
 
 pub(super) fn mysql_value(row: &MySqlRow, index: usize, kind: &str) -> DatabaseResult<Value> {

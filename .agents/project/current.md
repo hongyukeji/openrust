@@ -1,5 +1,7 @@
 # 当前交接
 
+LR-03：aac197d07 已推送。SQLite 类型化查询和行解码已移除 SQLx SQLite 类型，三库 37 项通过。后续处理 Artisan 初始化数据库检查与 sqlite-bundled 依赖，见 [实测](audits/rel-v01-msrv.md)。
+
 LR-03：2d96e4655 已推送。SQLite 已统一原生池，Windows x64 Rust 1.99 回归 24 + 22 项通过。下一批清理 typed_query、value 与 server_error 的 SQLx SQLite 残留，见 [验收记录](audits/rel-v01-msrv.md)。
 
 LR-03：已推送 279d5b273。框架可信 SQL 类型已迁移，三库初始化、模板、原样表达式和错误上下文两轮各 10 项通过，详见 [最低工具链账本](audits/rel-v01-msrv.md)。仍需移除内部 SQLx 池，跟踪 SQLite 初始化偶发失败。

@@ -69,15 +69,35 @@ impl Source<'_> {
     }
 }
 
-/// 框架查询的内部驱动状态。
-struct TypedQuery<'a, DB: Database> {
+// 原生位置参数由框架保存，不需要构造 SQLx 的驱动参数和类型信息。
+trait QueryStorage {
+    type ArgumentsBuffer: Default;
+    type ParameterType;
+    const DRIVER: &'static str;
+}
+
+impl<DB: Database> QueryStorage for DB {
+    type ArgumentsBuffer = DB::Arguments;
+    type ParameterType = DB::TypeInfo;
+    const DRIVER: &'static str = DB::NAME;
+}
+
+struct NativePositional;
+
+impl QueryStorage for NativePositional {
+    type ArgumentsBuffer = ();
+    type ParameterType = ();
+    const DRIVER: &'static str = "native";
+}
+
+struct TypedQuery<'a, DB: QueryStorage> {
     source: Source<'a>,
     sql: super::SqlStr,
-    arguments: sqlx::Result<DB::Arguments>,
+    arguments: sqlx::Result<DB::ArgumentsBuffer>,
     bindings: Vec<TypedQueryBinding>,
     positional: Option<Vec<Value>>,
     report_positional: bool,
-    postgres_parameter_types: Vec<DB::TypeInfo>,
+    postgres_parameter_types: Vec<DB::ParameterType>,
     native_postgres_types: Vec<Option<tokio_postgres::types::Type>>,
     caller: &'static Location<'static>,
     force_writer: bool,
@@ -85,24 +105,24 @@ struct TypedQuery<'a, DB: Database> {
     prepared: bool,
 }
 
-impl<DB: Database> fmt::Debug for TypedQuery<'_, DB> {
+impl<DB: QueryStorage> fmt::Debug for TypedQuery<'_, DB> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("TypedQuery")
-            .field("driver", &DB::NAME)
+            .field("driver", &DB::DRIVER)
             .field("sql", &self.sql.as_str())
             .field("bindings", &self.bindings)
             .finish()
     }
 }
 
-impl<'a, DB: Database> TypedQuery<'a, DB> {
+impl<'a, DB: QueryStorage> TypedQuery<'a, DB> {
     #[track_caller]
     fn new(source: Source<'a>, sql: impl super::SqlSafeStr) -> Self {
         Self {
             source,
             sql: sql.into_sql_str(),
-            arguments: Ok(DB::Arguments::default()),
+            arguments: Ok(DB::ArgumentsBuffer::default()),
             bindings: Vec::new(),
             positional: None,
             report_positional: false,
@@ -114,7 +134,9 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
             prepared: true,
         }
     }
+}
 
+impl<'a, DB: Database> TypedQuery<'a, DB> {
     fn encode<'value, T: Encode<'value, DB> + Type<DB>>(mut self, value: T) -> Self {
         if let Ok(arguments) = &mut self.arguments {
             let result = if DB::NAME == sqlx::Postgres::NAME {
@@ -145,7 +167,9 @@ impl<'a, DB: Database> TypedQuery<'a, DB> {
         sql.push_str(" */");
         sqlx::AssertSqlSafe(sql).into_sql_str()
     }
+}
 
+impl<DB: QueryStorage> TypedQuery<'_, DB> {
     /// 从写连接执行当前读取。
     pub fn use_write_connection(mut self) -> Self {
         self.force_writer = true;
@@ -225,7 +249,7 @@ macro_rules! backend {
     };
 }
 
-backend!(sqlx::Sqlite, sqlx::Postgres, sqlx::MySql);
+backend!(sqlx::Postgres, sqlx::MySql);
 
 enum Access<T> {
     Read,

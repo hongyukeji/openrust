@@ -6,7 +6,7 @@ use std::{
 use bigdecimal::BigDecimal;
 use serde_json::Value as Json;
 use sqlx::{
-    Database, Encode, MySql, Postgres, Sqlite, Type,
+    Database, Encode, MySql, Postgres, Type,
     encode::IsNull,
     error::BoxDynError,
     postgres::{PgArgumentBuffer, PgTypeInfo, types::Oid},
@@ -566,13 +566,6 @@ pub(super) fn encode_mariadb_vector(
         .map_err(Into::into)
 }
 
-fn reject_sqlite_vector<'a>(
-    query: TypedQuery<'a, Sqlite>,
-    _value: Option<&[f32]>,
-) -> TypedQuery<'a, Sqlite> {
-    bind_invalid(query, "向量参数需要 PostgreSQL 或 MariaDB".into())
-}
-
 macro_rules! driver_value {
     ($query:expr, $value:expr, $integer:expr, $decimal:expr, $timestamp:expr, $uuid:expr, $enum:expr, $vector:expr) => {
         match $value {
@@ -632,18 +625,6 @@ pub(super) fn bind<'a>(query: Query<'a>, value: QueryValue<'_>) -> Query<'a> {
             uuid_text,
             std::convert::identity,
             bind_mariadb_vector
-        )
-        .into(),
-        QueryState::Sqlite(query) => driver_value!(
-            query,
-            value,
-            bind_signed,
-            |value: Option<BigDecimal>| value
-                .map(|value| Decimal::from_bigdecimal(value).to_string()),
-            std::convert::identity,
-            uuid_text,
-            std::convert::identity,
-            reject_sqlite_vector
         )
         .into(),
         QueryState::NativePositional(_) => unreachable!("原生 SQLite 绑定在查询入口处理"),
