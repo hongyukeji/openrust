@@ -228,23 +228,20 @@ impl<DB: Database> PoolInner<DB> {
         self: &'a Arc<Self>,
         permit: AsyncSemaphoreReleaser<'a>,
     ) -> Result<DecrementSizeGuard<DB>, AsyncSemaphoreReleaser<'a>> {
-        let result = self
-            .size
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |size| {
-                if self.is_closed() {
-                    return None;
-                }
-
-                size.checked_add(1)
-                    .filter(|size| size <= &self.options.max_connections)
-            });
-
-        match result {
-            // we successfully incremented the size
-            Ok(_) => Ok(DecrementSizeGuard::from_permit((*self).clone(), permit)),
-            // the pool is at max capacity or is closed
-            Err(_) => Err(permit),
+        // SQLx 支持 Rust 1.94。竞争失败后重新检查关闭状态和容量上限。
+        let mut size = self.size.load(Ordering::Acquire);
+        while !self.is_closed() && size < self.options.max_connections {
+            match self.size.compare_exchange_weak(
+                size,
+                size + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Ok(DecrementSizeGuard::from_permit((*self).clone(), permit)),
+                Err(current) => size = current,
+            }
         }
+        Err(permit)
     }
 
     pub(super) async fn acquire(self: &Arc<Self>) -> Result<Floating<DB, Live<DB>>, Error> {

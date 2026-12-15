@@ -1,5 +1,4 @@
 use sqlx_core::bytes::Buf;
-use std::num::Saturating;
 
 use crate::error::BoxDynError;
 use crate::PgArgumentBuffer;
@@ -77,6 +76,7 @@ impl PgNumericSign {
 
 impl PgNumeric {
     /// Equivalent value of `0::numeric`.
+    #[cfg(feature = "rust_decimal")]
     pub const ZERO: Self = PgNumeric::Number {
         sign: PgNumericSign::Positive,
         digits: vec![],
@@ -88,8 +88,9 @@ impl PgNumeric {
         (0..10_000).contains(&digit)
     }
 
+    #[cfg(feature = "bigdecimal")]
     pub(crate) fn size_hint(decimal_digits: u64) -> usize {
-        let mut size_hint = Saturating(decimal_digits);
+        let mut size_hint = std::num::Saturating(decimal_digits);
 
         // BigDecimal::digits() gives us base-10 digits, so we divide by 4 to get base-10000 digits
         // and since this is just a hint we just always round up

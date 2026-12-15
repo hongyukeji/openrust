@@ -1,12 +1,11 @@
 use crate::decode::Decode;
 use crate::encode::{Encode, IsNull};
 use crate::error::BoxDynError;
-use crate::types::array_compatible;
+use crate::types::{array_compatible, Json, Type};
 use crate::{PgArgumentBuffer, PgHasArrayType, PgTypeInfo, PgValueFormat, PgValueRef, Postgres};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue as JsonRawValue;
 use serde_json::Value as JsonValue;
-pub(crate) use sqlx_core::types::{Json, Type};
 
 // <https://www.postgresql.org/docs/12/datatype-json.html>
 
