@@ -70,7 +70,7 @@ fn default_application_does_not_ship_optional_package_configuration() {
     for directory in ["app", "bootstrap", "config", "database", "routes"] {
         check_application_sources(&root.join(directory));
     }
-    for filename in ["application.rs", "main.rs", "build.rs"] {
+    for filename in ["lib.rs", "main.rs", "build.rs"] {
         let path = root.join(filename);
         check_feature_wiring(&path, &fs::read_to_string(&path).unwrap());
     }

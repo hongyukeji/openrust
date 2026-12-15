@@ -1,12 +1,6 @@
 use openrust::database::{migrations::MigrationEntry, seeder::SeederEntry};
 
-#[path = "../app/models/mod.rs"]
-pub(crate) mod models;
-mod app {
-    pub(crate) use crate::models;
-}
-#[path = "../database/mod.rs"]
-mod database;
+use crate::database;
 
 // 通过同级调用方和常量上下文验证装配入口，不依赖生成文件中的函数声明。
 mod bootstrap_consumer {

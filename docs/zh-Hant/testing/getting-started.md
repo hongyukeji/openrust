@@ -205,4 +205,6 @@ cargo +1.99.0 test --locked --test feature test_health_test
 cargo +1.99.0 test --locked --test unit test_greeting_test
 ```
 
+需要存取應用程式私有模組的程式庫內部測試放在 `tests/unit/`，在 `tests/unit/mod.rs` 宣告。根目錄的 `lib.rs` 僅在測試時引入該模組。執行 `cargo test --locked -p openrust --lib` 執行這些測試。不要在獨立的 `tests/unit/main.rs` 中重複宣告。
+
 使用 `-f` 或 `--force` 覆寫既有測試檔案。在應用程式根目錄加入 `stubs/test.rs.stub` 或 `stubs/test.unit.rs.stub` 可自訂樣板。產生器會將 `{{test}}` 替換為 Rust 測試函式名稱。

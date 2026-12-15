@@ -51,7 +51,7 @@ mysql_async = { path = "vendor/mysql_async" }
 
 [lib]
 name = "app"
-path = "application.rs"
+path = "lib.rs"
 doc = false
 
 [[bin]]

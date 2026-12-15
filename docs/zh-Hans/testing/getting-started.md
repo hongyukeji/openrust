@@ -205,4 +205,6 @@ cargo +1.99.0 test --locked --test feature test_health_test
 cargo +1.99.0 test --locked --test unit test_greeting_test
 ```
 
+需要访问应用私有模块的库内测试放在 `tests/unit/`，在 `tests/unit/mod.rs` 声明。根目录的 `lib.rs` 仅在测试时引入该模块。运行 `cargo test --locked -p openrust --lib` 执行这些测试。不要在独立的 `tests/unit/main.rs` 中重复声明它们。
+
 使用 `-f` 或 `--force` 覆盖已有测试文件。在应用根目录添加 `stubs/test.rs.stub` 或 `stubs/test.unit.rs.stub` 可自定义模板。生成器把 `{{test}}` 替换为 Rust 测试函数名。

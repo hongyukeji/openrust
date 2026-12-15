@@ -12,11 +12,7 @@ use openrust::{
 };
 use serde_json::json;
 
-#[path = "../app/mod.rs"]
-#[allow(dead_code, unused_imports, reason = "测试只调用默认应用的分层入口")]
-mod app;
-
-use app::{
+use crate::app::{
     models::{User, model::Model},
     repositories::{
         repository::{EloquentRepository, Repository},

@@ -2,7 +2,7 @@
 
 ## 应用目录
 
-根目录的 `main.rs` 将 Tokio 接到 `app::create_application`。由 `application.rs` 定义的 `app` 库将同一套装配提供给 `testing.rs` 的测试工厂。`Cargo.toml` 与 `Cargo.lock` 声明应用、工作区和锁定依赖。应用代码位于 `app/`，编译型配置加载器位于 `config/`，Web 和控制台路由声明位于 `routes/`。
+根目录的 `main.rs` 将 Tokio 接到 `app::create_application`。由 `lib.rs` 定义的 `app` 库将同一套装配提供给 `testing.rs` 的测试工厂。`Cargo.toml` 与 `Cargo.lock` 声明应用、工作区和锁定依赖。应用代码位于 `app/`，编译型配置加载器位于 `config/`，Web 和控制台路由声明位于 `routes/`。
 
 框架源码位于 `vendor/openrust-framework/`。视图位于 `resources/views/`，网站文件位于 `public/`，公共存储磁盘位于 `storage/app/public/`。测试放在根应用或所属 crate 的 `tests/` 目录。
 

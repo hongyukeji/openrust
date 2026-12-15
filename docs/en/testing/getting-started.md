@@ -205,4 +205,6 @@ cargo +1.99.0 test --locked --test feature test_health_test
 cargo +1.99.0 test --locked --test unit test_greeting_test
 ```
 
+For tests that need private application modules, place the file in `tests/unit/` and declare it in `tests/unit/mod.rs`. The root `lib.rs` includes this module only for tests. Run these tests with `cargo test --locked -p openrust --lib`. Avoid declaring them again in the separate `tests/unit/main.rs` test crate.
+
 Use `-f` or `--force` to replace a generated file. To customize the templates, add `stubs/test.rs.stub` or `stubs/test.unit.rs.stub` at the application root. The generator substitutes `{{test}}` with the Rust function name.

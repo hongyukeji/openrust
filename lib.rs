@@ -6,3 +6,7 @@ mod routes;
 
 pub use bootstrap::create_application;
 pub mod testing;
+
+#[cfg(test)]
+#[path = "tests/unit/mod.rs"]
+mod unit;

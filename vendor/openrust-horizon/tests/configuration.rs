@@ -290,7 +290,7 @@ async fn environment_defaults_and_provider_routes_follow_configuration_without_r
             "resources/views",
             "routes",
             "main.rs",
-            "application.rs",
+            "lib.rs",
             "build.rs",
             "Cargo.lock",
             "Cargo.toml",

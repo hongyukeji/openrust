@@ -2,7 +2,7 @@
 
 ## Application directories
 
-The root `main.rs` connects Tokio to `app::create_application`. The `app` library entry in `application.rs` shares that assembly with the test factory in `testing.rs`. `Cargo.toml` and `Cargo.lock` define the application, workspace and locked dependencies. Application code is in `app/`, compiled configuration loaders in `config/`, and Web and console declarations in `routes/`.
+The root `main.rs` connects Tokio to `app::create_application`. The `app` library entry in `lib.rs` shares that assembly with the test factory in `testing.rs`. `Cargo.toml` and `Cargo.lock` define the application, workspace and locked dependencies. Application code is in `app/`, compiled configuration loaders in `config/`, and Web and console declarations in `routes/`.
 
 The framework lives in `vendor/openrust-framework/`. Views are in `resources/views/`, website files in `public/`, and the public storage disk in `storage/app/public/`. Tests belong in the root application's or the owning crate's `tests/` directory.
 

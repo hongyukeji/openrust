@@ -1,7 +1,7 @@
 {
     "watch": [
         "main.rs",
-        "application.rs",
+        "lib.rs",
         "app",
         "bootstrap",
         "config",
