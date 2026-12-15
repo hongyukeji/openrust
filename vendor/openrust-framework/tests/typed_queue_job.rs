@@ -112,6 +112,46 @@ impl Notice {
     }
 }
 
+#[derive(queue::Queueable)]
+struct IsolatedProbe;
+
+#[queue::job(name = "test.typed.isolated")]
+impl IsolatedProbe {
+    async fn handle(self, attempt: &Attempt) -> openrust::Result<()> {
+        assert_eq!(attempt.connection(), "offline");
+        assert_eq!(attempt.queue(), "default");
+        assert_eq!(attempt.number(), 1);
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn isolated_attempts_do_not_resolve_a_delivery_driver() {
+    use openrust::testing::RunsJobs;
+
+    let app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"env":"testing","locale":"en"})),
+                    ("queue".into(), json!({"default":"offline","connections":{}})),
+                ].into())
+            })
+            .with_services(|services| {
+                services.instance(Recorded::default());
+            })
+    }).unwrap();
+    app.app().job(IsolatedProbe).attempt(0).await.assert_succeeded();
+    app.app()
+        .job(Notice { message: "local".into() })
+        .await
+        .assert_succeeded();
+    let recorded = app.app().make::<Recorded>().await.unwrap();
+    let entries = recorded.0.lock().unwrap();
+    assert_eq!(entries[0].1, "offline");
+    assert_eq!(entries[0].2, "notices");
+}
+
 #[tokio::test]
 async fn scheduled_typed_jobs_use_fresh_ids_and_the_selected_queue() {
     let mut app = TestApp::create(|builder| {

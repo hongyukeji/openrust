@@ -5,7 +5,7 @@ use std::{future::IntoFuture, time::Duration};
 use futures_util::future::BoxFuture;
 
 use super::{
-    BatchId, Callback, Catch, DispatchOptions, EncodedCallback, Finally, Job, JobContext, JobList,
+    BatchId, Callback, Catch, EncodedCallback, Finally, Job, JobContext, JobList,
     JobTypes, Point, QueueError, QueueFacade, Then, typed_job,
 };
 use crate::{Application, Error, Result, bus::BatchJob};
@@ -78,12 +78,9 @@ impl<J: Job> TestJob<J> {
             payload.debounce_id = None;
             payload.batch_id = batch.map(|id| id.to_string());
             let manager = QueueFacade::manager().expect("测试应用队列不可用");
-            let (connection, queue) = manager
-                .route_chain_step(&DispatchOptions {
-                    queue: payload.options().queue.clone(),
-                    ..Default::default()
-                })
-                .expect("测试任务队列不可用");
+            // 单次执行只需要调度元数据，不解析实际投递驱动。
+            let connection = manager.default_connection();
+            let queue = payload.options().queue.clone().unwrap_or_else(|| "default".into());
             let mut context = JobContext {
                 connection,
                 queue,

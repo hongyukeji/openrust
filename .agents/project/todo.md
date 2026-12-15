@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-04：运行 typed_queue_job，核对无投递驱动的隔离尝试、显式队列和真实 Worker 路由。
+
 - [ ] LR-02：运行 testing_request_attachments，核对中文字段、重复附件、控制字符及 307 正文保留。
 
 - [ ] LR-02：运行 auth_assertions 和 test_response_auth，验证无守卫元数据、显式守卫隔离与无会话失败。

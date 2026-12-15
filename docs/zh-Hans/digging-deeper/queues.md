@@ -22,6 +22,8 @@ Worker 只在缓存中存在另一个有效的任务 UUID 时跳过当前任务�
 
 导入 `openrust::testing::RunsJobs` 后，使用 `app.job(job).attempt(2).await` 执行单次任务尝试，通过 `assert_succeeded`、`assert_released_after`、`assert_deleted` 或 `assert_failed` 断言结果。`in_batch()` 可检查批次任务追加及取消，`chain()` 可检查任务链修改。测试会恢复模型并运行中间件，且不会派发后续任务或调用失败钩子。使用 `app.callback(callback).then().await?`、`catch(error)` 或 `finally()` 执行回调，并可配置测试批次的任务计数及取消状态。
 
+`app.job()` 使用默认连接名，不解析投递驱动。单次执行使用任务声明的队列，未声明时使用 `default`，不读取连接配置中的队列名。
+
 `chain()` 和 `added_to_batch()` 记录本次尝试提出的操作，即使任务自行释放或返回错误也可断言。它们不能证明已投递。Worker 不会在释放或失败时提交这些追加操作。
 
 处理方法可调用 `Attempt::prepend_to_chain` 或 `Attempt::append_to_chain`，传入单个类型化任务、元组或迭代器。前置任务保留传入顺序。新增步骤在本次尝试成功或显式删除自己时加入任务链，编码失败会使本次尝试进入终态失败。

@@ -22,6 +22,8 @@ In application tests, hold `let fake = queue::fake();` while dispatching typed j
 
 Import `openrust::testing::RunsJobs` to run a single job attempt with `app.job(job).attempt(2).await`. Assert its result with `assert_succeeded`, `assert_released_after`, `assert_deleted` or `assert_failed`. Use `in_batch()` to inspect batch additions and cancellation, and `chain()` to inspect chain edits. The test restores models and runs middleware, without dispatching the resulting jobs or invoking the failure hook. Use `app.callback(callback).then().await?`, `catch(error)` or `finally()` to run a callback against a test batch with configurable job counts and cancellation state.
 
+`app.job()` uses the default connection name without resolving its delivery driver. The attempt uses the job's declared queue or `default`, regardless of the connection's queue setting.
+
 `chain()` and `added_to_batch()` show what the attempt requested, even if it released itself or returned an error. These assertions do not prove dispatch. The worker does not commit those additions on release or failure.
 
 Within a handler, call `Attempt::prepend_to_chain` or `Attempt::append_to_chain` with a single typed job, tuple or iterable. Prepending preserves the order of the supplied jobs. Added steps join the chain only when the attempt succeeds or explicitly deletes itself. Encoding failures permanently fail the attempt.

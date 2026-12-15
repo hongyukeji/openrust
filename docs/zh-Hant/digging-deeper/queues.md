@@ -22,6 +22,8 @@ Worker 只在快取中存在另一個有效的工作 UUID 時略過目前工作�
 
 匯入 `openrust::testing::RunsJobs` 後，使用 `app.job(job).attempt(2).await` 執行單次工作嘗試，透過 `assert_succeeded`、`assert_released_after`、`assert_deleted` 或 `assert_failed` 斷言結果。`in_batch()` 可檢查批次工作追加及取消，`chain()` 可檢查工作鏈修改。測試會恢復模型及執行中介軟體，且不會派送後續工作或呼叫失敗掛鉤。使用 `app.callback(callback).then().await?`、`catch(error)` 或 `finally()` 執行回呼，並可設定測試批次的工作計數及取消狀態。
 
+`app.job()` 使用預設連線名稱，不解析投遞驅動程式。單次執行使用任務宣告的佇列，未宣告時使用 `default`，不讀取連線設定中的佇列名稱。
+
 `chain()` 和 `added_to_batch()` 記錄本次嘗試提出的操作，即使工作自行釋放或傳回錯誤也能斷言。這些斷言不能證明已派送。Worker 不會在釋放或失敗時提交這些追加操作。
 
 處理方法可呼叫 `Attempt::prepend_to_chain` 或 `Attempt::append_to_chain`，傳入單一型別化工作、元組或迭代器。前置工作保留傳入順序。新增步驟在本次嘗試成功或明確刪除自己時加入工作鏈，編碼失敗會使本次嘗試進入終態失敗。

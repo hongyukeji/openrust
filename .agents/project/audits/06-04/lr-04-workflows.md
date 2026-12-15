@@ -1,5 +1,7 @@
 # LR-04 持久化工作流契约
 
+对照 7837d40d8 src/testing/queue.rs TestJob::run，隔离执行仅取默认连接名及任务队列，未声明时使用 default。真实投递不变。typed_queue_job 新增 offline 无驱动用例，未运行。前批 26b0e4adc 已推送 master。
+
 对照 7837d40d8 workflow.rs:189 和 store/database.rs。数据库投递首次读取后锁定同一运行并复查令牌，换主不再重试；查询和投递遇原文不符返回未找到，声明、等待及读取收件箱时检测排序规则冲突。内存等待与数据库一致拒绝编号 0。未编译，待三库双连接竞争、大小写与尾空格、签名回调和事务提交后投递实测。
 
 对照 7837d40d8 workflow.rs 的 Manager 及 store/lazy.rs。新增隐藏 Manager::new、of、store，以本仓 Arc<Container> 构造、&Container 解析；注册为应用单例，Artisan 解析 Manager，StoreManager 保留具名异步入口。延迟句柄直接转发 claim_for，独立构造保留容器与配置覆盖，应用注册使用弱引用。未编译，待实测独立消费者、HTTP 和命令共享、并发初始化、失败重试、循环依赖及原子领取。
