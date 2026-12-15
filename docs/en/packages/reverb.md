@@ -1,5 +1,7 @@
 # Reverb
 
+During graceful shutdown, Reverb stops accepting new frames for the connection and attempts to send queued frames in order before closing. A write failure or timeout ends delivery.
+
 When many connections write at once, the server schedules batches according to available CPU parallelism. A blocked socket releases its turn while it waits.
 
 Reverb writes up to 64 ready frames in order without waiting to fill a batch. Each batch has a 10-second write timeout.

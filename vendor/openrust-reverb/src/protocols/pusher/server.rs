@@ -537,6 +537,12 @@ fn matches_host(pattern: &str, host: &str) -> bool {
     remaining.ends_with(suffix)
 }
 
+enum Closing {
+    Server,
+    Client,
+    Gone,
+}
+
 async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: &ServerState) {
     if !allowed {
         send_frame(&mut websocket, error(4009, "Origin not allowed")).await;
@@ -570,17 +576,19 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
         let mut control_frames = false;
         let check = time::sleep_until(deadline);
         tokio::pin!(check);
-        loop {
+        let closing = loop {
             let outgoing = tokio::select! {
-                () = disconnected.cancelled() => break,
+                () = disconnected.cancelled() => break Closing::Server,
                 () = &mut check => {
                     if Instant::now() < deadline {
                         check.as_mut().reset(deadline);
                         continue;
                     }
                     if waiting {
-                        send_frame(&mut websocket, error(4201, "Pong reply not received in time")).await;
-                        break;
+                        if !send_frame(&mut websocket, error(4201, "Pong reply not received in time")).await {
+                            break Closing::Gone;
+                        }
+                        break Closing::Server;
                     }
                     waiting = true;
                     deadline = Instant::now() + app.configuration.ping_interval;
@@ -588,20 +596,20 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
                     if control_frames {
                         let ping = websocket.send(Message::Ping(Default::default()));
                         if !matches!(time::timeout(SEND_TIMEOUT, ping).await, Ok(Ok(()))) {
-                            break;
+                            break Closing::Gone;
                         }
                         continue;
                     }
                     Some(Frame::new("pusher:ping", "{}".into(), None))
                 }
                 incoming = websocket.recv() => {
-                    let Some(Ok(message)) = incoming else { break };
+                    let Some(Ok(message)) = incoming else { break Closing::Gone };
                     waiting = false;
                     deadline = Instant::now() + app.configuration.ping_interval;
                     let bytes: &[u8] = match &message {
                         Message::Text(text) => text.as_bytes(),
                         Message::Binary(bytes) => bytes.as_ref(),
-                        Message::Close(_) => break,
+                        Message::Close(_) => break Closing::Client,
                         Message::Ping(_) | Message::Pong(_) => {
                             control_frames = true;
                             continue;
@@ -612,22 +620,24 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
                     {
                         let frame = error(4301, "Rate limit exceeded");
                         if window.limit.terminate {
-                            send_frame(&mut websocket, frame).await;
-                            break;
+                            if !send_frame(&mut websocket, frame).await {
+                                break Closing::Gone;
+                            }
+                            break Closing::Server;
                         }
                         Some(frame)
                     } else {
                         tokio::select! {
                             biased;
-                            () = disconnected.cancelled() => break,
+                            () = disconnected.cancelled() => break Closing::Server,
                             frame = client_message(&app, &socket, bytes, publisher, &state.debug, &mut channels) => frame,
                         }
                     }
                 }
                 outgoing = receive.recv() => {
-                    let Some(outgoing) = outgoing else { break };
+                    let Some(outgoing) = outgoing else { break Closing::Server };
                     if !send_batch(&mut websocket, outgoing, &mut receive, state, &socket).await {
-                        break;
+                        break Closing::Gone;
                     }
                     continue;
                 }
@@ -635,9 +645,30 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
             if let Some(frame) = outgoing {
                 log_frame(&state.debug, &socket, &frame);
                 if !send_frame(&mut websocket, frame).await {
-                    break;
+                    break Closing::Gone;
                 }
             }
+        };
+        receive.close();
+        match closing {
+            Closing::Server => {
+                // 只排空关闭前已经入队的消息，写入失败时不再尝试发送关闭帧。
+                let mut writable = true;
+                while let Ok(frame) = receive.try_recv() {
+                    if !send_batch(&mut websocket, frame, &mut receive, state, &socket).await {
+                        writable = false;
+                        break;
+                    }
+                }
+                if writable {
+                    let _ = time::timeout(SEND_TIMEOUT, websocket.send(Message::Close(None))).await;
+                }
+            }
+            Closing::Client => {
+                // WebSocket 库已自动排入关闭回复。
+                let _ = time::timeout(SEND_TIMEOUT, websocket.flush()).await;
+            }
+            Closing::Gone => {}
         }
     }
     let distributed = app.broker.remove_connection(&socket);
@@ -651,7 +682,6 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
             })
             .await;
     }
-    let _ = time::timeout(SEND_TIMEOUT, websocket.send(Message::Close(None))).await;
 }
 
 fn handshake(app: &App, socket: &str) -> Frame {

@@ -968,11 +968,14 @@ async fn websocket_preserves_order_across_signed_batches() {
             .collect::<Vec<_>>();
         assert!(run.batch(json!({"batch": batch})).await.status().is_success());
     }
+    run.stop().await;
     for sequence in 0..20 {
         assert_eq!(expected(&mut socket, "ordered").await, json!({"sequence": sequence}));
     }
-    drop(socket);
-    run.stop().await;
+    assert!(matches!(
+        timeout(Duration::from_secs(2), socket.next()).await.unwrap(),
+        Some(Ok(Message::Close(_)))
+    ));
 }
 
 #[tokio::test]

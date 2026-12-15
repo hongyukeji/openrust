@@ -1,5 +1,7 @@
 # 06-04 Worker、失败任务与队列中间件
 
+LR-05：对照 7837d40d8 reverb/connection.rs 的 Closing 路径，服务关停先关闭接收端再排空出站帧。签名批量发布用例改为停止服务后读取 20 条消息及关闭帧，未运行。前批 802c320e8 已推送 master。
+
 LR-05：按 7837d40d8 的 reverb/mod.rs 和 connection.rs 实现并发写入调度，慢连接释放许可后继续等待原超时。新增等待取消与单许可竞争用例，未运行。前批 163a40934 已推送 master。
 
 LR-05：对照 7837d40d8 reverb/connection.rs，出站每批至多 64 帧并共享 10 秒超时。已补签名发布顺序用例，未运行；并发写入调度仍待核对。前批 bbdb5f06d 已推送 master。
