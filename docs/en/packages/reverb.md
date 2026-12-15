@@ -1,5 +1,7 @@
 # Reverb
 
+Redis removes a presence member on unsubscribe or disconnect only if the subscription ID still matches. Delayed cleanup cannot remove a newer subscription.
+
 Redis lease refreshes use the subscription ID. A delayed refresh result cannot disconnect a newer subscription on the same socket and channel.
 
 Redis presence subscriptions become active only after the first acknowledgment for the latest join request. Late or duplicate acknowledgments do not replay the membership snapshot.

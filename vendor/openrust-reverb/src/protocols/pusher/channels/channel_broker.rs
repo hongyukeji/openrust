@@ -242,7 +242,7 @@ impl ChannelBroker {
         self.remove_connection(socket);
     }
 
-    pub(crate) fn remove_connection(&self, socket: &str) -> Vec<String> {
+    pub(crate) fn remove_connection(&self, socket: &str) -> Vec<(String, String)> {
         let mut state = self.state.lock().unwrap();
         state.connections.remove(socket);
         let channels: Vec<_> = state
@@ -253,11 +253,11 @@ impl ChannelBroker {
             .collect();
         channels
             .into_iter()
-            .filter(|channel| state.unsubscribe(socket, channel))
+            .filter_map(|channel| state.unsubscribe(socket, &channel).map(|join| (channel, join)))
             .collect()
     }
 
-    pub(crate) fn remove_subscription(&self, socket: &str, channel: &str) -> bool {
+    pub(crate) fn remove_subscription(&self, socket: &str, channel: &str) -> Option<String> {
         self.state.lock().unwrap().unsubscribe(socket, channel)
     }
 
@@ -475,25 +475,23 @@ fn only_latest_presence_join_can_acknowledge_once() {
     assert!(!disconnected.is_cancelled());
     broker.close_stale_presence(channel, socket, &current);
     assert!(disconnected.is_cancelled());
+    assert_eq!(broker.remove_subscription(socket, channel), Some(current));
+    assert_eq!(broker.remove_subscription(socket, channel), None);
+    let pending = join("pending");
+    assert_eq!(broker.remove_connection(socket), vec![(channel.to_owned(), pending)]);
+    assert!(broker.remove_connection(socket).is_empty());
 }
 
 impl State {
-    fn unsubscribe(&mut self, socket: &str, channel: &str) -> bool {
-        let Some(subscribers) = self.channels.get_mut(channel) else {
-            return false;
-        };
-        let subscription = subscribers.remove(socket);
-        if subscription.as_ref().is_some_and(|item| item.ready)
+    fn unsubscribe(&mut self, socket: &str, channel: &str) -> Option<String> {
+        let subscribers = self.channels.get_mut(channel)?;
+        let subscription = subscribers.remove(socket)?;
+        if subscription.ready
             && let Some(connection) = self.connections.get_mut(socket)
         {
             connection.active_channels -= 1;
         }
-        let distributed = subscription
-            .as_ref()
-            .is_some_and(|subscription| subscription.distributed);
-        let member = subscription
-            .filter(|subscription| !subscription.distributed)
-            .and_then(|subscription| subscription.member);
+        let member = subscription.member.filter(|_| !subscription.distributed);
         let departed = member.filter(|member| !has_member(subscribers, &member.user_id));
         if subscribers.is_empty() {
             self.channels.remove(channel);
@@ -507,7 +505,7 @@ impl State {
             );
             self.publish(channel, &removed, None);
         }
-        distributed
+        subscription.join_id
     }
 
     fn replay_cache(&self, socket: &str, channel: &str) {

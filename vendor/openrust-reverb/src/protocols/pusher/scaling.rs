@@ -268,9 +268,9 @@ impl Publisher {
         Ok(())
     }
 
-    pub(super) async fn leave(&self, app: &str, channel: &str, socket: &str) {
+    pub(super) async fn leave(&self, app: &str, channel: &str, socket: &str, join: &str) {
         // If Redis is unavailable the socket lease expires without being renewed.
-        let _ = self.presence(app, channel, "leave", socket, "", &[]).await;
+        let _ = self.presence(app, channel, "leave", socket, join, &[]).await;
     }
 
     pub(super) async fn refresh(

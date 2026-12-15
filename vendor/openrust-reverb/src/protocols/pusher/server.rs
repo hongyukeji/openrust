@@ -689,8 +689,8 @@ async fn session(mut websocket: WebSocket, app: Arc<App>, allowed: bool, state: 
         let id = &app.configuration.id;
         let socket = &socket;
         stream::iter(distributed)
-            .for_each_concurrent(16, |channel| async move {
-                publisher.leave(id, &channel, socket).await;
+            .for_each_concurrent(16, |(channel, join)| async move {
+                publisher.leave(id, &channel, socket, &join).await;
             })
             .await;
     }
@@ -805,13 +805,13 @@ async fn client_message(
                         debug_channel(&subscription.channel)
                     ));
                 }
-                if app
+                if let Some(join) = app
                     .broker
                     .remove_subscription(socket, &subscription.channel)
                     && let Some(publisher) = publisher
                 {
                     publisher
-                        .leave(&app.configuration.id, &subscription.channel, socket)
+                        .leave(&app.configuration.id, &subscription.channel, socket, &join)
                         .await;
                 }
                 None
@@ -960,7 +960,9 @@ async fn subscribe(
                 .await
                 .is_err()
             {
-                app.broker.remove_subscription(socket, channel);
+                if let Some(join) = app.broker.remove_subscription(socket, channel) {
+                    publisher.leave(&app.configuration.id, channel, socket, &join).await;
+                }
                 return Err(error(4200, "Presence scaling is unavailable"));
             }
             return Ok(());
