@@ -17,6 +17,18 @@ impl LoadConfiguration {
         let values = load(base_path, env)?;
         #[cfg(feature = "sanctum")]
         let values = crate::sanctum::with_default_configuration(values, env)?;
+        #[cfg(feature = "opentelemetry")]
+        let values = {
+            let mut values = values;
+            if let std::collections::btree_map::Entry::Vacant(entry) =
+                values.entry("opentelemetry".to_owned())
+            {
+                entry.insert(serde_json::json!(
+                    crate::config::opentelemetry::OpenTelemetry::from_env(env)?
+                ));
+            }
+            values
+        };
         Ok(Repository::new(values))
     }
 }

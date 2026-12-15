@@ -21,3 +21,10 @@
 ## 交付边界
 
 固定框架 Rust 公开入口按表完成消费者验收。官方 Inertia React 3.11.0 已通过公共频道更新和重载，私有／成员频道的官方浏览器认证组合归 LR-04／LR-05。客户端选择、Vue／Svelte 应用资产、浏览器网络安全策略和 Web Crypto 环境属于应用及发布组合；当前框架不附带前端工程。macOS 验收与 REL-V01 的 Linux 和 Windows 复核分开记录。
+
+## 应用骨架的 Inertia 装配
+
+从 `3a2f72492` 接续。固定 Laravel Rust v0.3.0 在骨架直接向 Web 组注册 Inertia 中间件，从框架依赖获得 Inertia 能力。OpenRust 骨架在依赖声明中启用该能力，框架仍提供 `inertia` feature 给其他消费者。首页和 Web 后备错误页面沿用 `INERTIA_HOME`，默认首页使用 Blade。框架同时负责启用 OpenTelemetry 时加载默认配置，以及选择源码构建与独立发布的应用根目录。 [固定骨架启动入口](https://github.com/laravel/rust/blob/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2/src/app.rs) · [固定框架 feature](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/Cargo.toml#L79)
+
+- macOS arm64、Rust 1.100.0。骨架源码检查两项通过；Cargo metadata 与依赖树确认应用默认引入 Inertia、正向转发独立部署和 OpenTelemetry feature，单独解析框架时可排除 Inertia。应用 HTTP 测试在编译框架时停止。使用 Git 归档的 `3a2f72492` 源码显式启用原有 `inertia`，两轮构建的 94 条编译错误标题逐项一致，例如 Artisan 的 `command_binary` 可见性、路由的未定义变量和数据库输入的泛型生命周期错误。HTTP 与独立部署的实际运行仍待复验。验收日志见 `target/tmp/application-feature-baseline/`。
+- 三语正文、导航和命令入口静态检查通过。完整站点构建在三语缓存章节的已有重复锚点 `typed-cache-values` 处失败。在隔离文档目录临时去重后，站点构建及 `/`、`/docs/` 下三语前端页面共六项浏览器检查通过。全站浏览器导航检查另有跳转超时。源码仓库的缓存文档保留原状。验收日志见 `target/tmp/application-wiring-docs/`。

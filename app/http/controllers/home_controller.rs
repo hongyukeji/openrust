@@ -1,8 +1,11 @@
 use super::controller::Controller;
 use openrust::{
+    Application,
+    contracts::support::Responsable,
     http::{HeaderMap, HttpError, HttpFuture, Request, Response, StatusCode},
+    inertia,
     routing::{RedirectOptions, UrlError},
-    support::facades::{App, Config, Redirect},
+    support::facades::{App, Config, Lang, Redirect},
     view::view,
 };
 
@@ -55,11 +58,7 @@ impl HomeController {
         let locale = App::current_locale()?;
         let mut headers = HeaderMap::new();
         headers.insert("content-language", locale.parse()?);
-        #[cfg(feature = "inertia")]
         if Config::get("inertia.home")?.and_then(|value| value.as_bool()) == Some(true) {
-            use openrust::{
-                Application, contracts::support::Responsable, inertia, support::facades::Lang,
-            };
             let name = Config::string_or("app.name", "OpenRust");
             let heading = Lang::get("welcome.heading", &Default::default(), None)?;
             let description = Lang::get(

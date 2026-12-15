@@ -2,11 +2,11 @@
 
 ## Support status {#support-status}
 
-Blade, public files, and JSON responses are available by default. Enable the optional `inertia` feature to return Inertia pages from Web routes.
+The application skeleton registers Inertia in the Web middleware group. Web routes support Blade, Inertia pages, public files, and JSON responses.
 
 The application skeleton includes a React and Vite entry at `resources/js/app.tsx`. Run `npm ci`, `npm run types:check`, and `npm run build` from the project root to generate `public/build`. The homepage defaults to Blade.
 
-Run `npm run dev` to start the HTTP server, queue worker, and Vite together. The server and worker restart when application source, `.env`, Cargo files, migrations, or schema dumps change. Run the application's migrations before starting a database-backed worker. Run `npm run dev:vite` to start only Vite. For example, use it alongside `cargo run --locked --features inertia` and set `INERTIA_HOME=true` in `.env` to use the included `Welcome` page at `/`.
+Run `npm run dev` to start the HTTP server, queue worker, and Vite together. The server and worker restart when application source, `.env`, Cargo files, migrations, or schema dumps change. Run the application's migrations before starting a database-backed worker. Run `npm run dev:vite` to start only Vite. For example, use it alongside `cargo run --locked` and set `INERTIA_HOME=true` in `.env` to use the included `Welcome` page at `/`.
 
 The welcome card displays the bundled framework version and links to the project source, documentation, and deployment guide. The links use translated guides where available and English otherwise. The artwork follows the browser’s reduced-motion preference.
 
@@ -20,19 +20,15 @@ See [Views](../the-basics/views.md) for Blade and [Asset Bundling / Vite](../the
 
 ## Inertia pages {#inertia-pages}
 
-Enable `inertia` in your project’s Cargo features. Define the following handler and call `register` from your Web route registration. The route uses the Web group for browser sessions.
+Define the following handler and call `register` from your Web route registration. The route uses the Web group’s Inertia middleware and browser session.
 
 ```rust
 use openrust::{
     head::{self, Head},
-    inertia::{self, Middleware, Page, props},
+    inertia::{self, Page, props},
     routing::RoutingError,
     support::facades::Route,
 };
-
-struct Pages;
-
-impl Middleware for Pages {}
 
 async fn index() -> Page {
     head::merge(Head::new().title_template("%s").title("Example"));
@@ -40,7 +36,7 @@ async fn index() -> Page {
 }
 
 pub fn register() -> Result<(), RoutingError> {
-    Route::get("/pages", index)?.middleware(inertia::middleware(Pages))?;
+    Route::get("/pages", index)?;
     Ok(())
 }
 ```
@@ -51,7 +47,7 @@ The root Blade layout uses the active Web request, including query parameters an
 
 Implement `Middleware::share` with `&Request` for shared props. A custom `Middleware::root_view` returns `Result<Html, HttpError>` and can use `RootPage::body`, `RootPage::head` and `RootPage::view`. The body and head are trusted `Html` values and also render through ordinary Blade echo tags.
 
-Configure the Web middleware group once in `bootstrap/app.rs` with `middleware.web(|web| { web.append(inertia::middleware(Pages)); });`. The default session and CSRF middleware remain in the group. The same configuration API provides `middleware.api` and supports `prepend`.
+To customize shared props or the root view for Web pages, edit `HandleInertiaRequests` in `app/http/middleware/mod.rs`. The skeleton registers it in `bootstrap/app.rs` alongside the Web group’s session and CSRF middleware.
 
 Inertia middleware can register a callback with `Config::observe_page` inside `Middleware::configure`. It receives the resolved page object for the initial HTML response and later Inertia responses, including the props selected for a partial reload.
 
@@ -66,9 +62,8 @@ use openrust::{
 };
 
 pub fn extra_pages(router: &mut Router) -> Result<(), RoutingError> {
-    let middleware = inertia::middleware(Pages);
-    router.inertia("/about", "Pages/About")?.middleware(middleware.clone());
-    router.get("/dashboard", dashboard)?.middleware(middleware);
+    router.inertia("/about", "Pages/About")?;
+    router.get("/dashboard", dashboard)?;
     Ok(())
 }
 
@@ -308,4 +303,4 @@ Set `INERTIA_SSR=true` to enable server-side rendering. During `npm run dev`, th
 
 ## Scope {#scope}
 
-Install and configure your chosen frontend client separately. The application skeleton ships no frontend scaffold or installer. The framework integration covers root views, shared and optional props, partial reloads, version negotiation, redirects, and session flash.
+The application skeleton includes a React starter. Follow your client’s installation and configuration instructions when using another frontend. The framework integration covers root views, shared and optional props, partial reloads, version negotiation, redirects, and session flash.

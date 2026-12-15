@@ -15,7 +15,6 @@ fn database(app: &Application) -> Connection {
         .unwrap()
 }
 
-#[cfg(feature = "inertia")]
 #[tokio::test]
 async fn starter_inertia_pages_share_the_application_name_and_session_status() {
     use serde_json::{Value, json};
@@ -62,7 +61,6 @@ async fn starter_inertia_pages_share_the_application_name_and_session_status() {
     }
 }
 
-#[cfg(feature = "inertia")]
 #[tokio::test]
 async fn starter_inertia_welcome_localizes_links_and_reports_the_framework_version() {
     let public = std::env::temp_dir().join(openrust::support::Str::random(20));

@@ -15,7 +15,6 @@ mod filesystems;
 mod grpc;
 mod hashing;
 mod images;
-#[cfg(feature = "inertia")]
 mod inertia;
 mod logging;
 mod mail;
@@ -55,18 +54,12 @@ pub(crate) fn load(
         ("grpc".to_owned(), grpc::load(env)?),
         ("hashing".to_owned(), hashing::load(env)?),
         ("images".to_owned(), images::load(env)?),
-        #[cfg(feature = "inertia")]
         ("inertia".to_owned(), inertia::load(env)?),
         (
             "logging".to_owned(),
             logging::load(base_path, env, app.name)?,
         ),
         ("mail".to_owned(), mail::load(base_path, env, &app.url)?),
-        #[cfg(feature = "opentelemetry")]
-        (
-            "opentelemetry".to_owned(),
-            serde_json::json!(openrust::config::opentelemetry::OpenTelemetry::from_env(env)?),
-        ),
         ("queue".to_owned(), queue),
         ("search".to_owned(), search::load(env)?),
         ("server".to_owned(), server::load(env)?),

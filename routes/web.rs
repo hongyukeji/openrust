@@ -14,7 +14,6 @@ pub(crate) fn register() -> Result<(), RoutingError> {
     Ok(())
 }
 
-#[cfg(feature = "inertia")]
 pub(crate) fn register_inertia_fallback() -> Result<(), RoutingError> {
     Route::fallback_with(
         || async { Err::<(), _>(openrust::http::HttpError::NotFound) },

@@ -2,11 +2,11 @@
 
 ## 支持状态 {#support-status}
 
-默认支持 Blade、公共文件和 JSON 响应。启用可选的 `inertia` feature 后，Web 路由可以返回 Inertia 页面。
+应用骨架已在 Web 中间件组接入 Inertia，Web 路由可以返回 Blade、Inertia 页面和 JSON 响应，并可提供公共文件。
 
 应用骨架提供 `resources/js/app.tsx` React 和 Vite 入口。在项目根运行 `npm ci`、`npm run types:check` 和 `npm run build`，生成 `public/build`。首页默认使用 Blade。
 
-运行 `npm run dev` 同时启动 HTTP 服务、队列 Worker 和 Vite。应用源码、`.env`、Cargo 文件、迁移或 Schema 转储变更时，HTTP 服务和 Worker 会自动重启。启动使用数据库的 Worker 前，请先运行应用迁移。单独启动 Vite 使用 `npm run dev:vite`。例如，同时运行 `cargo run --locked --features inertia` 并在 `.env` 设置 `INERTIA_HOME=true`，即可在 `/` 使用内置的 `Welcome` 页面。
+运行 `npm run dev` 同时启动 HTTP 服务、队列 Worker 和 Vite。应用源码、`.env`、Cargo 文件、迁移或 Schema 转储变更时，HTTP 服务和 Worker 会自动重启。启动使用数据库的 Worker 前，请先运行应用迁移。单独启动 Vite 使用 `npm run dev:vite`。例如，同时运行 `cargo run --locked` 并在 `.env` 设置 `INERTIA_HOME=true`，即可在 `/` 使用内置的 `Welcome` 页面。
 
 欢迎卡片显示框架版本，并提供项目源码、开发文档与部署指南入口。文档优先使用当前语言，缺少对应译本时链接到英文版。图案遵循浏览器的减少动态效果偏好。
 
@@ -20,19 +20,15 @@ Blade 用法见[视图](../the-basics/views.md)，资源清单和开发服务器
 
 ## Inertia 页面 {#inertia-pages}
 
-启用项目的 `inertia` feature，定义以下处理器，并在 Web 路由注册时调用 `register`。路由通过 Web 组获得浏览器会话。
+定义以下处理器，并在 Web 路由注册时调用 `register`。路由使用 Web 组已有的 Inertia 中间件和浏览器会话。
 
 ```rust
 use openrust::{
     head::{self, Head},
-    inertia::{self, Middleware, Page, props},
+    inertia::{self, Page, props},
     routing::RoutingError,
     support::facades::Route,
 };
-
-struct Pages;
-
-impl Middleware for Pages {}
 
 async fn index() -> Page {
     head::merge(Head::new().title_template("%s").title("Example"));
@@ -40,7 +36,7 @@ async fn index() -> Page {
 }
 
 pub fn register() -> Result<(), RoutingError> {
-    Route::get("/pages", index)?.middleware(inertia::middleware(Pages))?;
+    Route::get("/pages", index)?;
     Ok(())
 }
 ```
@@ -51,7 +47,7 @@ pub fn register() -> Result<(), RoutingError> {
 
 根 Blade 布局可以读取当前 Web 请求的查询参数和闪存输入。布局包含普通 HTML 表单时，使用 `@csrf` 生成令牌字段。
 
-可在 `bootstrap/app.rs` 中通过 `middleware.web(|web| { web.append(inertia::middleware(Pages)); });` 一次配置 Web 中间件组，保留默认会话和 CSRF 中间件。同一配置入口也提供 `middleware.api`，支持 `prepend`。
+要自定义 Web 页面的共享属性或根视图，编辑 `app/http/middleware/mod.rs` 中的 `HandleInertiaRequests`。骨架在 `bootstrap/app.rs` 将它注册到 Web 组，该组也包含默认会话和 CSRF 中间件。
 
 Inertia 中间件可在 `Middleware::configure` 中通过 `Config::observe_page` 注册回调。回调接收首访 HTML 和后续 Inertia 响应已解析的页面对象，包括局部刷新实际选中的属性。
 
@@ -66,9 +62,8 @@ use openrust::{
 };
 
 pub fn extra_pages(router: &mut Router) -> Result<(), RoutingError> {
-    let middleware = inertia::middleware(Pages);
-    router.inertia("/about", "Pages/About")?.middleware(middleware.clone());
-    router.get("/dashboard", dashboard)?.middleware(middleware);
+    router.inertia("/about", "Pages/About")?;
+    router.get("/dashboard", dashboard)?;
     Ok(())
 }
 
@@ -308,4 +303,4 @@ pub async fn assert_delivery(page: &openrust::inertia::AssertablePage) {
 
 ## 范围 {#scope}
 
-前端客户端由应用自行安装和配置，应用骨架未提供前端模板或安装命令。框架已接入根视图、共享和可选属性、局部重载、版本协商、重定向和会话闪存。
+应用骨架提供 React 示例。使用其他前端客户端时，按客户端的说明安装和配置。框架已接入根视图、共享和可选属性、局部重载、版本协商、重定向和会话闪存。

@@ -1,6 +1,5 @@
 //! 应用 HTTP 中间件。
 
-#[cfg(feature = "inertia")]
 use openrust::{
     contracts::session::Session as _,
     http::{HttpError, Request},
@@ -8,10 +7,8 @@ use openrust::{
     support::facades::Config,
 };
 
-#[cfg(feature = "inertia")]
 pub(crate) struct HandleInertiaRequests;
 
-#[cfg(feature = "inertia")]
 impl openrust::inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> Result<Props, HttpError> {
         let status = request

@@ -243,6 +243,11 @@ impl Application {
         ApplicationBuilder::new(base_path)
     }
 
+    /// 使用源码根目录启动，启用独立部署构建时改用可执行文件所在目录。
+    pub fn infer_source_base_path(source_root: &str) -> Result<PathBuf, BootstrapError> {
+        Self::infer_base_path((!cfg!(feature = "standalone")).then_some(source_root))
+    }
+
     /// Resolves an explicit override, a source root, or the executable's directory.
     pub fn infer_base_path(source_root: Option<&str>) -> Result<PathBuf, BootstrapError> {
         let base_path = match (std::env::var_os("APP_BASE_PATH"), source_root) {

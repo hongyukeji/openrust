@@ -17,6 +17,7 @@ opentelemetry = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetr
 inertia = ["dep:inertia"]
 minijinja = ["dep:minijinja"]
 sanctum = []
+standalone = []
 
 [dependencies]
 inertia = { package = "openrust-inertia", path = "../openrust-inertia", version = "=0.1.1", default-features = false, features = ["axum", "ssr"], optional = true }

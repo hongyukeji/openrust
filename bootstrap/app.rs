@@ -8,9 +8,7 @@ use openrust::foundation::{
 use crate::{app::console::commands, config, database, routes};
 
 pub fn create_application() -> Result<Application, Box<dyn Error + Send + Sync>> {
-    let base_path = Application::infer_base_path(
-        (!cfg!(feature = "standalone")).then_some(env!("CARGO_MANIFEST_DIR")),
-    )?;
+    let base_path = Application::infer_source_base_path(env!("CARGO_MANIFEST_DIR"))?;
     configure(base_path).try_create().map_err(Into::into)
 }
 
@@ -26,20 +24,18 @@ pub(crate) fn configure(base_path: PathBuf) -> ApplicationBuilder {
         .with_schema(openrust::database::schema!("database/schema"))
         .with_seeders(database::seeders::entries())
         .with_artisan_commands(commands::register)
-        .with_routing_config(|#[allow(unused_variables)] config| {
+        .with_routing_config(|config| {
             let routing = Routing::default()
                 .api(routes::api::register)
                 .web(routes::web::register)
                 .commands(routes::console::register)
                 .health("/up");
-            #[cfg(feature = "inertia")]
             if config.get("inertia.home").and_then(|value| value.as_bool()) == Some(true) {
                 return routing.web(routes::web::register_inertia_fallback);
             }
             routing
         })
-        .with_middleware(|#[allow(unused_variables)] middleware| {
-            #[cfg(feature = "inertia")]
+        .with_middleware(|middleware| {
             middleware.web(|web| {
                 web.append(openrust::inertia::middleware(
                     crate::app::http::middleware::HandleInertiaRequests,

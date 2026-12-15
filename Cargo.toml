@@ -61,9 +61,8 @@ doc = false
 
 [features]
 opentelemetry = ["openrust/opentelemetry"]
-inertia = ["openrust/inertia"]
 minijinja = ["openrust/minijinja"]
-standalone = []
+standalone = ["openrust/standalone"]
 sanctum = ["openrust/sanctum", "openrust-fortify?/sanctum"]
 reverb = ["dep:openrust-reverb"]
 chat = ["reverb", "dep:openrust-chat"]
@@ -96,7 +95,7 @@ telescope = ["dep:openrust-telescope", "openrust-pulse?/telescope"]
 [dependencies]
 jiff = { version = "=0.2.46", features = ["serde"] }
 clap = "4.6.1"
-openrust = { package = "openrust-framework", path = "vendor/openrust-framework" }
+openrust = { package = "openrust-framework", path = "vendor/openrust-framework", features = ["inertia"] }
 openrust-reverb = { path = "vendor/openrust-reverb", optional = true }
 openrust-chat = { path = "vendor/openrust-chat", optional = true }
 openrust-pail = { path = "vendor/openrust-pail", optional = true }

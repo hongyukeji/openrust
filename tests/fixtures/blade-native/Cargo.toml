@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.99"
 [workspace]
 [features]
-standalone = []
+standalone = ["openrust/standalone"]
 [dependencies]
 openrust = { package = "openrust-framework", path = "../../../vendor/openrust-framework" }
 native-package = { path = "package" }

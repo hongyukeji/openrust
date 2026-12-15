@@ -2,11 +2,11 @@
 
 ## 支援狀態 {#support-status}
 
-預設支援 Blade、公開檔案和 JSON 回應。啟用選用的 `inertia` feature 後，Web 路由可以回傳 Inertia 頁面。
+應用程式骨架已在 Web 中介軟體群組接入 Inertia，Web 路由可以回傳 Blade、Inertia 頁面和 JSON 回應，並可提供公開檔案。
 
 應用程式骨架提供 `resources/js/app.tsx` React 與 Vite 入口。在專案根執行 `npm ci`、`npm run types:check` 與 `npm run build`，產生 `public/build`。首頁預設使用 Blade。
 
-執行 `npm run dev` 同時啟動 HTTP 服務、佇列 Worker 與 Vite。應用程式原始碼、`.env`、Cargo 檔案、遷移或 Schema 傾印變更時，HTTP 服務與 Worker 會自動重啟。啟動使用資料庫的 Worker 前，請先執行應用程式遷移。單獨啟動 Vite 使用 `npm run dev:vite`。例如，同時執行 `cargo run --locked --features inertia` 並在 `.env` 設定 `INERTIA_HOME=true`，即可在 `/` 使用內建的 `Welcome` 頁面。
+執行 `npm run dev` 同時啟動 HTTP 服務、佇列 Worker 與 Vite。應用程式原始碼、`.env`、Cargo 檔案、遷移或 Schema 傾印變更時，HTTP 服務與 Worker 會自動重啟。啟動使用資料庫的 Worker 前，請先執行應用程式遷移。單獨啟動 Vite 使用 `npm run dev:vite`。例如，同時執行 `cargo run --locked` 並在 `.env` 設定 `INERTIA_HOME=true`，即可在 `/` 使用內建的 `Welcome` 頁面。
 
 歡迎卡片顯示框架版本，並提供專案原始碼、開發文件與部署指南入口。文件優先使用目前語言，缺少對應譯本時連結至英文版。圖案遵循瀏覽器的減少動態效果偏好。
 
@@ -20,19 +20,15 @@ Blade 用法見[視圖](../the-basics/views.md)，資源清單與開發伺服器
 
 ## Inertia 頁面 {#inertia-pages}
 
-啟用專案的 `inertia` feature，定義以下處理器，並在 Web 路由註冊時呼叫 `register`。路由透過 Web 群組取得瀏覽器工作階段。
+定義以下處理器，並在 Web 路由註冊時呼叫 `register`。路由使用 Web 群組既有的 Inertia 中介軟體和瀏覽器工作階段。
 
 ```rust
 use openrust::{
     head::{self, Head},
-    inertia::{self, Middleware, Page, props},
+    inertia::{self, Page, props},
     routing::RoutingError,
     support::facades::Route,
 };
-
-struct Pages;
-
-impl Middleware for Pages {}
 
 async fn index() -> Page {
     head::merge(Head::new().title_template("%s").title("Example"));
@@ -40,7 +36,7 @@ async fn index() -> Page {
 }
 
 pub fn register() -> Result<(), RoutingError> {
-    Route::get("/pages", index)?.middleware(inertia::middleware(Pages))?;
+    Route::get("/pages", index)?;
     Ok(())
 }
 ```
@@ -51,7 +47,7 @@ pub fn register() -> Result<(), RoutingError> {
 
 根 Blade 版面可以讀取目前 Web 請求的查詢參數及暫存輸入。版面含一般 HTML 表單時，使用 `@csrf` 產生權杖欄位。
 
-可在 `bootstrap/app.rs` 中透過 `middleware.web(|web| { web.append(inertia::middleware(Pages)); });` 一次設定 Web 中介軟體群組，保留預設工作階段和 CSRF 中介軟體。同一設定入口也提供 `middleware.api`，支援 `prepend`。
+若要自訂 Web 頁面的共用屬性或根視圖，請編輯 `app/http/middleware/mod.rs` 中的 `HandleInertiaRequests`。骨架在 `bootstrap/app.rs` 將它註冊到 Web 群組，該群組也包含預設工作階段和 CSRF 中介軟體。
 
 Inertia 中介軟體可在 `Middleware::configure` 中透過 `Config::observe_page` 註冊回呼。回呼會收到首訪 HTML 與後續 Inertia 回應已解析的頁面物件，包括局部重新載入實際選取的屬性。
 
@@ -66,9 +62,8 @@ use openrust::{
 };
 
 pub fn extra_pages(router: &mut Router) -> Result<(), RoutingError> {
-    let middleware = inertia::middleware(Pages);
-    router.inertia("/about", "Pages/About")?.middleware(middleware.clone());
-    router.get("/dashboard", dashboard)?.middleware(middleware);
+    router.inertia("/about", "Pages/About")?;
+    router.get("/dashboard", dashboard)?;
     Ok(())
 }
 
@@ -308,4 +303,4 @@ pub async fn assert_delivery(page: &openrust::inertia::AssertablePage) {
 
 ## 範圍 {#scope}
 
-前端用戶端由應用程式自行安裝與設定，應用骨架尚未提供前端範本或安裝指令。框架已接入根視圖、共用與選用屬性、局部重新載入、版本協商、重新導向及工作階段暫存。
+應用程式骨架提供 React 範例。使用其他前端用戶端時，請依照用戶端的說明安裝與設定。框架已接入根視圖、共用與選用屬性、局部重新載入、版本協商、重新導向及工作階段暫存。

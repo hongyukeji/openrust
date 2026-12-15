@@ -16,9 +16,7 @@ fn suffix() -> &'static str {
 }
 
 fn application() -> Result<Application, Box<dyn Error + Send + Sync>> {
-    let root = Application::infer_base_path(
-        (!cfg!(feature = "standalone")).then_some(env!("CARGO_MANIFEST_DIR")),
-    )?;
+    let root = Application::infer_source_base_path(env!("CARGO_MANIFEST_DIR"))?;
     Ok(Application::configure(root)
         .with_config(|_, env| {
             Ok(std::collections::BTreeMap::from([(
