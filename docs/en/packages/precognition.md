@@ -36,7 +36,7 @@ The middleware adds `Precognition: true` to attempted requests and appends `Prec
 
 ## Partial validation for typed input {#typed-partial-validation}
 
-On a route using `Valid<T>` or `ValidRequest<T>`, the field selector uses the declared serialized names. Selected fields run their JSON or form decoders and declared validation rules. Decode errors use the submitted names, including Serde aliases. Select a collection field to check its shape or use a wildcard to select its individual elements.
+On a route using `Valid<T>` or `ValidRequest<T>` or `BorrowedValidRequest<'_, T>`, the field selector uses the declared serialized names. Selected fields run their JSON or form decoders and declared validation rules. Decode errors use the submitted names, including Serde aliases. Select a collection field to check its shape or use a wildcard to select its individual elements.
 
 ```rust
 use openrust::{routing::RoutingError, support::facades::Route, validation::Valid};

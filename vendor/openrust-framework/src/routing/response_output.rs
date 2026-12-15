@@ -379,7 +379,12 @@ macro_rules! body_handlers {
                 &'a self,
                 request: &'a mut Request,
             ) -> HttpFuture<'a, Result<Response, HttpError>> {
-                self.handle(request)
+                Box::pin(async {
+                    body_handlers!(@resolve request; $($part : $arg),*);
+                    $(let _ = $arg;)*
+                    request.validate_input::<Input>().await?;
+                    Ok(crate::foundation::Precognition::success())
+                })
             }
         }
     )+};

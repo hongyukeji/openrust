@@ -1,5 +1,7 @@
 # LR-02 HTTP 测试应用与响应
 
+LR-02：接续已推送的 51b16a6a7。借用型预验证分支仅解析依赖及验证输入，不调用业务处理器。typed_request_validation 增加按值与借用入口 HTTP 204、422 对照及普通提交，待运行。
+
 LR-02：对照 7837d40d8 validation/mod.rs，ValidRequest<T> 按值返回 (T, Request)，原独占借用入口迁至 BorrowedValidRequest<'_, T>。原请求修改依赖保留借用，模型绑定消费者迁至按值。前批 780828f6c 已推送 master。
 
 LR-02：对照 7837d40d8 auth/guard.rs 的 update_password，写入成功后查无用户改为返回完整登出结果；刷新哈希不匹配仍拒绝。native_user_provider 增加停用、重新启用后新旧会话拒绝用例，待三库运行。前批 659091bdb 已推送 master。

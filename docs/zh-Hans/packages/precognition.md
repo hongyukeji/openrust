@@ -36,7 +36,7 @@ fn routes() -> Result<(), RoutingError> {
 
 ## 类型化输入的局部验证 {#typed-partial-validation}
 
-使用 `Valid<T>` 或 `ValidRequest<T>` 的路由按声明的序列化名称选择字段。选中的字段执行 JSON 或表单解码及声明规则，解码错误使用实际提交的名称，包括 Serde 别名。选中整个集合可检查其形状，也可以用通配符选择集合中的元素。
+使用 `Valid<T>` 或 `ValidRequest<T>` 或 `BorrowedValidRequest<'_, T>` 的路由按声明的序列化名称选择字段。选中的字段执行 JSON 或表单解码及声明规则，解码错误使用实际提交的名称，包括 Serde 别名。选中整个集合可检查其形状，也可以用通配符选择集合中的元素。
 
 ```rust
 use openrust::{routing::RoutingError, support::facades::Route, validation::Valid};

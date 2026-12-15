@@ -48,6 +48,12 @@ async fn store(Params(id): Params<u32>, Valid(post): Valid<StorePost>) -> Json<V
     Json(json!({"id":id, "post": post}))
 }
 
+async fn owned_request(Params(id): Params<u32>, input: ValidRequest<StorePost>) -> Json<Value> {
+    let (post, request) = input.into_parts();
+    assert!(!request.is_precognitive());
+    Json(json!({"id": id, "title": post.title}))
+}
+
 struct BorrowedReply {
     post: StorePost,
 }
@@ -70,6 +76,7 @@ fn borrow_request(
     mut input: BorrowedValidRequest<'_, StorePost>,
 ) -> HttpFuture<'_, Result<BorrowedReply, HttpError>> {
     Box::pin(async move {
+        assert!(!input.request().is_precognitive());
         let marker = input.request().try_header("x-marker")?.map(str::to_owned);
         input.request_mut().merge(json!({"marker": marker})).await?;
         input.title.push('!');
@@ -629,6 +636,9 @@ fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/decode/fixed-sequence", decode_fixed_sequence)?;
     router.post("/decode/tickets", decode_ticket_batch)?;
     router.post("/budget/rules/{mode}", rule_error_budget)?;
+    router
+        .post("/owned/{id}", owned_request)?
+        .middleware_name("precognitive");
     router
         .post("/borrow/{id}", borrow_request)?
         .middleware_name("precognitive");
@@ -1381,19 +1391,21 @@ async fn typed_input_checks_authorization_rules_and_shape_over_real_tcp() {
     assert!(reply.ends_with("Ada"), "{reply}");
 
     let preflight = "Precognition: true\r\nPrecognition-Validate-Only: title\r\n";
+    let complete = r#"{"title":"Post","count":1,"published":true}"#;
+    let reply = post(address, "/api/owned/4", media, complete, "", 200).await;
+    assert!(reply.contains(r#""title":"Post""#), "{reply}");
+    for path in ["/api/owned/4", "/api/borrow/4"] {
+        let full = "Precognition: true\r\n";
+        let reply = post(address, path, media, complete, full, 204).await;
+        assert!(reply.contains("precognition-success: true"), "{reply}");
+        post(address, path, media, r#"{"title":"Post"}"#, full, 422).await;
+        post(address, path, media, r#"{"title":"P"}"#, preflight, 422).await;
+        let reply = post(address, path, media, r#"{"title":"Post"}"#, preflight, 204).await;
+        assert!(reply.contains("precognition-success: true"), "{reply}");
+    }
     let reply = post(
         address,
         "/api/posts/7",
-        media,
-        r#"{"title":"Post"}"#,
-        preflight,
-        204,
-    )
-    .await;
-    assert!(reply.contains("precognition-success: true"), "{reply}");
-    let reply = post(
-        address,
-        "/api/borrow/4",
         media,
         r#"{"title":"Post"}"#,
         preflight,

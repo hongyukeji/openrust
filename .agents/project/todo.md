@@ -1,5 +1,7 @@
 # 项目待办
 
+- [ ] LR-02：运行 typed_request_validation，核对 /api/owned/4 和 /api/borrow/4 的完整、选字段预验证及业务动作隔离。
+
 - [ ] LR-02：运行 typed_request_validation 和 implicit_route_model；复验 ValidRequest 按值提取、Axum 拒绝、预验证及会话归还。
 
 - [ ] LR-02：三库运行 native_user_provider，复验改密后用户消失、重新启用与会话失效。
