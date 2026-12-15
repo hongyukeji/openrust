@@ -209,6 +209,15 @@ pub struct Created<M> {
 }
 
 /// 声明式模型删除时的快照。删除后无法按主键恢复，因此不支持入队。
+///
+/// ```compile_fail,E0277
+/// use openrust::{model::{Deleted, Model}, queue::Queueable};
+///
+/// fn require_queued<T: Queueable>() {}
+/// fn register<M: Model + Clone>() {
+///     require_queued::<Deleted<M>>();
+/// }
+/// ```
 #[derive(Clone, Debug)]
 pub struct Deleted<M> {
     pub model: M,

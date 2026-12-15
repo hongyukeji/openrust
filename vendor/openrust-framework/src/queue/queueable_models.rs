@@ -9,7 +9,7 @@ use crate::{
     Result,
     database::{
         Db, Value,
-        eloquent::{Builder, Changes, Created, Model, Updated},
+        eloquent::{Builder, Changes, Created, Deleted, Model, Updated},
     },
     support::facades::Facade as _,
 };
@@ -69,6 +69,28 @@ fn updated<M: Model + Clone>(mut stored: Json, rows: &mut ModelRows) -> Result<P
     let changes = Changes::columns_only(columns);
     let key = stored.get_mut("model").map(Json::take);
     Ok(Field::<M>::new().collect(key, "model", rows)?.map(move |model| Updated { model, changes }))
+}
+
+// 此模块不公开，应用无法为模型实现该约束。仅用于给出针对删除事件的诊断。
+#[diagnostic::on_unimplemented(
+    message = "队列监听器无法接收 `Deleted<{Self}>`，Worker 执行时该行已删除",
+    label = "无法将 `Deleted<{Self}>` 存入队列",
+    note = "请使用非队列监听器，并将所需字段值传给单独的任务"
+)]
+pub trait RowIsGone {}
+
+impl<M: Model + RowIsGone> super::queueable::Queueable for Deleted<M> {
+    fn __store(&self, _: &mut ModelRows) -> Result<Json> {
+        unreachable!("删除事件不能入队")
+    }
+
+    fn __assemble(_: Json, _: &ModelRows) -> Result<Self> {
+        unreachable!("删除事件不能入队")
+    }
+
+    async fn __restore(_: Json) -> Result<Self> {
+        unreachable!("删除事件不能入队")
+    }
 }
 
 struct Rows<M> {

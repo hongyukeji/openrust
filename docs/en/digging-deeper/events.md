@@ -25,6 +25,8 @@ The typed `openrust::event` API accepts events with `Queueable` fields for queue
 
 For registry-based listeners, use `ListenerRegistry::listen_queued::<Created<M>>()` with `Created::<M>::event_name()` or the corresponding `Updated<M>` API. Both default to dispatch after commit. The worker reloads the model without its previous relationships. An invalid payload reported during event restoration is not retried.
 
+`Deleted<M>` cannot be queued because the worker cannot reload a deleted row. Use a non-queued listener to capture the values you need and dispatch a separate job with those values.
+
 If a model is missing when the worker restores the event, it deletes the job without running the listener. Set `fail_when_missing_models: true` in `QueuedListenerOptions` to record a failure instead. Existing struct literals must specify the new field or use `..Default::default()`.
 
 Register asynchronous typed listener functions receiving `Event<T>` and optional injected services or configuration sections through `event::Dispatcher::current()?.listen(handler)`. These listeners run after the active transaction commits. Use `listen_at_dispatch(handler)` to execute inside the transaction. Outside a transaction, listeners execute in registration order.

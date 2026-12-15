@@ -25,6 +25,8 @@ broadcast::private("exports.42")
 
 注册式监听器使用 `ListenerRegistry::listen_queued::<Created<M>>()` 和 `Created::<M>::event_name()`，更新事件使用对应的 `Updated<M>` 接口。两者默认在事务提交后派发。Worker 重新读取模型，不恢复此前加载的关联。事件恢复时报告的无效载荷不会重试。
 
+`Deleted<M>` 不能入队，因为 Worker 无法重新读取已删除的记录。请在非队列监听器中提取需要的字段值，再用这些值派发单独的任务。
+
 Worker 恢复事件时若模型已不存在，默认删除任务，不调用监听器。在 `QueuedListenerOptions` 中设置 `fail_when_missing_models: true` 可改为记录失败。现有结构体字面量须补上新字段或使用 `..Default::default()`。
 
 通过 `event::Dispatcher::current()?.listen(handler)` 注册异步类型化监听函数，监听函数接收 `Event<T>` 和可选的注入服务或配置分区。监听器在活动事务提交后执行。使用 `listen_at_dispatch(handler)` 在事务内部执行监听器。事务外的监听器按注册顺序执行。
